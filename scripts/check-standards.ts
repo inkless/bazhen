@@ -4594,6 +4594,8 @@ const RUST_FLAG_EXEMPT: Record<string, string> = {
   "crates/bazhen-xtask/src/gate.rs":
     "removes them from every gate's environment, and tests it does",
   "crates/bazhen-xtask/src/cargo_config.rs": "plants them in configs to check they are refused",
+  "crates/bazhen-xtask/tests/wrapper.rs":
+    "sets a host runner, RUSTFLAGS and CARGO_ALIAS_XTASK to show scripts/xtask.sh fails a run xtask never saw",
   "scripts/cargo-config.medium.test.ts":
     "sets a host runner and CARGO_ALIAS_XTASK to show scripts/xtask.sh fails a run xtask never saw",
   "scripts/rust-gate.ts":

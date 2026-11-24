@@ -1823,6 +1823,7 @@ describe("rustFailures on the gates' own configuration", () => {
     "scripts/xtask-gate.medium.test.ts": "RUSTFLAGS",
     "crates/bazhen-xtask/src/gate.rs": "RUSTFLAGS",
     "crates/bazhen-xtask/src/cargo_config.rs": "RUSTFLAGS",
+    "crates/bazhen-xtask/tests/wrapper.rs": "RUSTFLAGS",
     "scripts/check-standards.ts": "RUSTFLAGS",
     "scripts/check-standards.test.ts": "RUSTFLAGS",
     "docs/standards/rust.md": "`RUSTFLAGS` and `--cap-lints` are removed by the gate.",
