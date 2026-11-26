@@ -98,6 +98,8 @@ pub(crate) struct Shared {
     pub(crate) agents: Option<Arc<crate::agents::Agents>>,
     /// What doctor says that was settled at start.
     pub(crate) doctor: Option<Arc<crate::doctor::Settled>>,
+    /// What runs the harnesses' commands doctor asks of them.
+    pub(crate) runs: Option<Arc<crate::doctor::Runs>>,
     /// This machine's name, as the state names its environment's host.
     pub(crate) host: Arc<str>,
     /// Where the web client's build is, which loopback HTTP serves off the API.
@@ -133,6 +135,7 @@ impl Shared {
             shells: None,
             agents: None,
             doctor: None,
+            runs: None,
             host: Arc::from(hostname()),
             web: None,
             streams: None,
@@ -167,6 +170,12 @@ impl Shared {
     ) -> Self {
         self.shells = Some(shells);
         self.doctor = Some(Arc::new(doctor));
+        self
+    }
+
+    /// The same, running the harnesses' commands doctor asks of them as `runs` does.
+    pub(crate) fn with_runs(mut self, runs: crate::doctor::Runs) -> Self {
+        self.runs = Some(Arc::new(runs));
         self
     }
 

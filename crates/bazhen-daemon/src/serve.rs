@@ -560,6 +560,9 @@ async fn run_on(
     let mut shared = shared
         .with_shells(Arc::clone(&watched.shells), doctor)
         .with_agents(Arc::clone(&watched.agents))
+        .with_runs(crate::doctor::Runs::new(
+            Arc::clone(&commands) as Arc<dyn bazhen_harness::RunPort>
+        ))
         .with_web(bundle);
     shared.streams = crate::stream::on_holders(store, streaming, &watched.shells, tracker, stop);
     tracker.spawn(crate::mail::hand_over(shared.clone(), handed, stop.clone()));
@@ -1443,7 +1446,7 @@ mod tests {
         });
         let shared = Shared::new("f".repeat(64).as_str(), Stop::default(), store)
             .with_shells(Arc::new(shells), runner.doctor);
-        let asked = || crate::doctor::doctor(axum::extract::State(shared.clone()));
+        let asked = || crate::doctor::doctor(axum::extract::State(shared.clone()), None);
         let answered = runtime().block_on(async {
             let listed = asked().await.status().as_u16();
             fake.set(|state| state.fail_holders = true);

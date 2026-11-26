@@ -1,18 +1,24 @@
 //! `GET /v1/daemon/doctor` (`socket/routes.ts`): what `bazhen doctor` shows of the daemon, its
 //! settings, its terminals and the holders they run on, and the environment it captured.
 
+use std::collections::HashMap;
 use std::path::Path;
+use std::sync::{Arc, Mutex as StdMutex, PoisonError};
+use std::time::Duration;
 
 use axum::extract::State;
 use axum::response::{IntoResponse, Response};
+use bazhen_harness::{BoxFuture, ChannelPort, Output, RunError, RunPort};
+use bazhen_protocol::agents::HarnessId;
 use bazhen_protocol::daemon::{
-    AgentShell, AgentsSettings, CapturedEnv, ConfigFile, DoctorResponse, EnvSource, HookClient,
-    OriginsFrom, Pairing, PairingMode, RuntimeHealthReport, SocketConnections, Web,
+    AgentShell, AgentsSettings, CapturedEnv, Codex, ConfigFile, DoctorResponse, EnvSource,
+    HookClient, OriginsFrom, Pairing, PairingMode, RuntimeHealthReport, SocketConnections, Web,
 };
 use bazhen_protocol::nullable::Nullable;
 use bazhen_protocol::record::Record;
 
 use crate::budget::Counts;
+use crate::callers::{Caller, caller_of};
 use crate::env::Capture;
 use crate::holder::{Install, holder_doctor};
 use crate::hook_link::InstalledHook;
@@ -123,8 +129,106 @@ impl Settled {
     }
 }
 
+/// How long an agent's doctor is given the answer a harness's command gave last, rather than
+/// running it again.
+const REUSED_FOR: Duration = Duration::from_secs(60);
+
+/// What a harness's command answered last, and when.
+type Last = Option<(tokio::time::Instant, Output)>;
+
+/// The harnesses' commands doctor runs, such as `codex --version`, over `port`. Each command runs
+/// once at a time, so agents asking at once start one run between them. An agent is given what
+/// the command answered in the last [`REUSED_FOR`] where it answered; the human is always given a
+/// run of their own, and a command that failed is run again.
+pub(crate) struct Runs {
+    port: Arc<dyn RunPort>,
+    last: StdMutex<HashMap<Vec<String>, Arc<tokio::sync::Mutex<Last>>>>,
+}
+
+impl std::fmt::Debug for Runs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Runs").finish_non_exhaustive()
+    }
+}
+
+impl Runs {
+    pub(crate) fn new(port: Arc<dyn RunPort>) -> Self {
+        Self {
+            port,
+            last: StdMutex::default(),
+        }
+    }
+
+    /// The commands run for a doctor asked by an agent, or by the human where `agent` is false.
+    fn asked(&self, agent: bool) -> Asked<'_> {
+        Asked { runs: self, agent }
+    }
+
+    fn last(&self, argv: &[String]) -> Arc<tokio::sync::Mutex<Last>> {
+        let mut last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
+        Arc::clone(last.entry(argv.to_vec()).or_default())
+    }
+}
+
+/// [`Runs`] for one doctor, as who asked it is given them.
+struct Asked<'a> {
+    runs: &'a Runs,
+    agent: bool,
+}
+
+impl RunPort for Asked<'_> {
+    fn run<'a>(
+        &'a self,
+        argv: &'a [String],
+        timeout: Duration,
+    ) -> BoxFuture<'a, Result<Output, RunError>> {
+        Box::pin(async move {
+            let last = self.runs.last(argv);
+            // Held across the run, so the command runs once at a time.
+            let mut last = last.lock().await;
+            if let Some((at, output)) = last.as_ref()
+                && self.agent
+                && at.elapsed() < REUSED_FOR
+            {
+                return Ok(output.clone());
+            }
+            let ran = self.runs.port.run(argv, timeout).await;
+            *last = match &ran {
+                Ok(output) if output.code == Some(0) => {
+                    Some((tokio::time::Instant::now(), output.clone()))
+                }
+                Ok(_) | Err(_) => None,
+            };
+            ran
+        })
+    }
+}
+
+/// Doctor's Codex block: the version of the app-server its channel last shook hands with, and of
+/// the CLI the agents run. None where the daemon runs no Codex agents.
+async fn codex(shared: &Shared, agent: bool) -> Option<Codex> {
+    let (Some(agents), Some(runs)) = (&shared.agents, &shared.runs) else {
+        return None;
+    };
+    let harness = agents.harnesses().get(HarnessId::Codex)?;
+    let channel = agents
+        .channel(HarnessId::Codex)
+        .ok()
+        .flatten()
+        .map(|channel| channel as &dyn ChannelPort);
+    let found = harness.doctor(channel, &runs.asked(agent)).await?;
+    Some(Codex {
+        daemon: found.server,
+        cli: found.cli,
+        tool_calls: found.tool_calls.map_or(Nullable::Null, Nullable::Value),
+    })
+}
+
 /// What doctor shows now: the runtime and its holders read as it is asked.
-pub(crate) async fn doctor(State(shared): State<Shared>) -> Response {
+pub(crate) async fn doctor(
+    State(shared): State<Shared>,
+    caller: Option<axum::Extension<Caller>>,
+) -> Response {
     let (Some(shells), Some(settled)) = (&shared.shells, &shared.doctor) else {
         return internal(&"doctor asked of a daemon that runs no terminals");
     };
@@ -169,6 +273,7 @@ pub(crate) async fn doctor(State(shared): State<Shared>) -> Response {
         Err(err) => return internal(&err),
     };
     (settled.web.app, settled.web.app_refused) = app;
+    let codex = codex(&shared, caller_of(caller).is_some()).await;
     let answer = DoctorResponse {
         app_version: shared.health.app_version.clone(),
         protocol_id: shared.health.protocol_id.clone(),
@@ -180,7 +285,7 @@ pub(crate) async fn doctor(State(shared): State<Shared>) -> Response {
         agent_cli: Some(agent_cli),
         config: settled.config,
         agents: settled.agents,
-        codex: None,
+        codex,
         web: Some(settled.web),
         notifications: None,
         terminals: Some(shells.budget().report(counts)),
@@ -192,3 +297,6 @@ pub(crate) async fn doctor(State(shared): State<Shared>) -> Response {
     };
     axum::Json(answer).into_response()
 }
+
+#[cfg(test)]
+mod tests;
