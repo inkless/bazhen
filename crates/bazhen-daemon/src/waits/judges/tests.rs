@@ -54,18 +54,17 @@ fn said(judged: Judgement) -> Result<(bool, WaitVerdict, String), Unknown> {
     judged.map(|j| (j.done, j.value.verdict, j.value.said))
 }
 
-fn ok(
-    done: bool,
-    verdict: WaitVerdict,
-    said: &str,
-) -> Result<(bool, WaitVerdict, String), Unknown> {
-    Ok((done, verdict, said.to_owned()))
+fn ok(done: bool, verdict: WaitVerdict, said: &str) -> (bool, WaitVerdict, String) {
+    (done, verdict, said.to_owned())
 }
 
 const ADA: &str = "ada (agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d)";
 
 #[test]
 fn judges_an_agent_by_its_state_and_one_gone_by_whether_it_was_ever_there() {
+    use AgentCondition as C;
+    use AgentState as S;
+    use WaitVerdict::{Met, Never, Pending};
     let id = AgentId::parse(AGENT).unwrap();
     let at = |state: AgentState, want: AgentCondition| {
         let mut view = view();
@@ -75,9 +74,6 @@ fn judges_an_agent_by_its_state_and_one_gone_by_whether_it_was_ever_there() {
     let mut empty = view();
     empty.agents.clear();
     let gone = |want, first| said(agent(&empty, &id, want, first, None));
-    use AgentCondition as C;
-    use AgentState as S;
-    use WaitVerdict::{Met, Never, Pending};
     assert_eq!(
         [
             at(S::Running, C::Ready),
@@ -92,30 +88,31 @@ fn judges_an_agent_by_its_state_and_one_gone_by_whether_it_was_ever_there() {
             gone(C::Running, false),
         ],
         [
-            ok(true, Met, &format!("{ADA} is ready")),
-            ok(false, Pending, &format!("{ADA} is starting")),
-            ok(true, Met, &format!("{ADA} is exited")),
-            ok(true, Met, &format!("{ADA} is failed")),
-            ok(false, Pending, &format!("{ADA} is lost")),
-            ok(
+            Ok(ok(true, Met, &format!("{ADA} is ready"))),
+            Ok(ok(false, Pending, &format!("{ADA} is starting"))),
+            Ok(ok(true, Met, &format!("{ADA} is exited"))),
+            Ok(ok(true, Met, &format!("{ADA} is failed"))),
+            Ok(ok(false, Pending, &format!("{ADA} is lost"))),
+            Ok(ok(
                 true,
                 Never,
                 &format!("{ADA} is closed, and can't be running now")
-            ),
-            ok(false, Pending, &format!("{ADA} is closing")),
+            )),
+            Ok(ok(false, Pending, &format!("{ADA} is closing"))),
             Err(Unknown::Agent(id.clone())),
-            ok(true, Met, &format!("{AGENT} is gone")),
-            ok(
+            Ok(ok(true, Met, &format!("{AGENT} is gone"))),
+            Ok(ok(
                 true,
                 Never,
                 &format!("{AGENT} is gone, and can't be running now")
-            ),
+            )),
         ]
     );
 }
 
 #[test]
 fn judges_an_agent_idle_only_on_its_harness_saying_so_after_its_last_message() {
+    use WaitVerdict::{Met, Pending};
     let id = AgentId::parse(AGENT).unwrap();
     let activity = |value, source| Activity {
         value,
@@ -137,8 +134,7 @@ fn judges_an_agent_idle_only_on_its_harness_saying_so_after_its_last_message() {
         view.agents[0].state = state;
         said(agent(&view, &id, AgentCondition::Idle, true, turn.as_ref()))
     };
-    use WaitVerdict::{Met, Pending};
-    let running = |why: &str| ok(false, Pending, &format!("{ADA} is running: {why}"));
+    let running = |why: &str| Ok(ok(false, Pending, &format!("{ADA} is running: {why}")));
     assert_eq!(
         [
             judged(AgentState::Running, Some(turn(0, idle(), Some(9), Some(7)))),
@@ -168,21 +164,24 @@ fn judges_an_agent_idle_only_on_its_harness_saying_so_after_its_last_message() {
             judged(AgentState::Starting, Some(turn(0, idle(), Some(9), None))),
         ],
         [
-            ok(true, Met, &format!("{ADA} is idle")),
-            ok(true, Met, &format!("{ADA} is idle")),
+            Ok(ok(true, Met, &format!("{ADA} is idle"))),
+            Ok(ok(true, Met, &format!("{ADA} is idle"))),
             running("1 message to it on the way"),
             running("3 messages on the way"),
             running("no turn since its last message"),
             running("no turn reported"),
             running("working"),
             running("no turn reported"),
-            ok(false, Pending, &format!("{ADA} is starting")),
+            Ok(ok(false, Pending, &format!("{ADA} is starting"))),
         ]
     );
 }
 
 #[test]
 fn judges_a_shell_by_its_state_and_one_gone_by_whether_it_was_ever_there() {
+    use ShellCondition as C;
+    use TerminalState as S;
+    use WaitVerdict::{Met, Never, Pending};
     let id = TerminalId::parse(SHELL).unwrap();
     let at = |state: TerminalState, want: ShellCondition| {
         let mut view = view();
@@ -193,9 +192,6 @@ fn judges_a_shell_by_its_state_and_one_gone_by_whether_it_was_ever_there() {
     empty.shells.clear();
     let gone = |want, first| said(shell(&empty, &id, want, first));
     let build = format!("build ({SHELL})");
-    use ShellCondition as C;
-    use TerminalState as S;
-    use WaitVerdict::{Met, Never, Pending};
     assert_eq!(
         [
             at(S::Running, C::Running),
@@ -208,28 +204,29 @@ fn judges_a_shell_by_its_state_and_one_gone_by_whether_it_was_ever_there() {
             gone(C::Running, false),
         ],
         [
-            ok(true, Met, &format!("{build} is running")),
-            ok(true, Met, &format!("{build} is closed")),
-            ok(false, Pending, &format!("{build} is creating")),
-            ok(
+            Ok(ok(true, Met, &format!("{build} is running"))),
+            Ok(ok(true, Met, &format!("{build} is closed"))),
+            Ok(ok(false, Pending, &format!("{build} is creating"))),
+            Ok(ok(
                 true,
                 Never,
                 &format!("{build} is failed, and can't be running now")
-            ),
-            ok(false, Pending, &format!("{build} is exited")),
+            )),
+            Ok(ok(false, Pending, &format!("{build} is exited"))),
             Err(Unknown::Shell(id.clone())),
-            ok(true, Met, &format!("{SHELL} is gone")),
-            ok(
+            Ok(ok(true, Met, &format!("{SHELL} is gone"))),
+            Ok(ok(
                 true,
                 Never,
                 &format!("{SHELL} is gone, and can't be running now")
-            ),
+            )),
         ]
     );
 }
 
 #[test]
 fn judges_a_task_done_once_it_is_or_once_no_one_is_on_it_and_someone_completed_their_part() {
+    use WaitVerdict::{Met, Never, Pending};
     let id = TaskId::parse(TASK).unwrap();
     let judged = |state: TaskState, assignments: Vec<Assignment>| {
         let mut view = view();
@@ -255,7 +252,6 @@ fn judges_a_task_done_once_it_is_or_once_no_one_is_on_it_and_someone_completed_t
     let mut empty = view();
     empty.tasks.clear();
     let ship = format!("ship ({TASK})");
-    use WaitVerdict::{Met, Never, Pending};
     assert_eq!(
         [
             judged(TaskState::Done, vec![active()]),
@@ -284,31 +280,32 @@ fn judges_a_task_done_once_it_is_or_once_no_one_is_on_it_and_someone_completed_t
             said(task(&empty, &id, false)),
         ],
         [
-            ok(true, Met, &format!("{ship} is done")),
-            ok(
+            Ok(ok(true, Met, &format!("{ship} is done"))),
+            Ok(ok(
                 true,
                 Never,
                 &format!("{ship} is cancelled, and can't be done now")
-            ),
-            ok(false, Pending, &format!("{ship} is open, with 2 on it")),
-            ok(
+            )),
+            Ok(ok(false, Pending, &format!("{ship} is open, with 2 on it"))),
+            Ok(ok(
                 true,
                 Met,
                 &format!("{ship} is open, and the work on it is done")
-            ),
-            ok(
+            )),
+            Ok(ok(
                 false,
                 Pending,
                 &format!("{ship} is open, with no one on it")
-            ),
+            )),
             Err(Unknown::Task(id.clone())),
-            ok(true, Never, &format!("{TASK} is gone")),
+            Ok(ok(true, Never, &format!("{TASK} is gone"))),
         ]
     );
 }
 
 #[test]
 fn judges_a_reply_met_once_queued_bounced_once_undeliverable_and_never_once_its_recipient_ends() {
+    use WaitVerdict::{Bounced, Met, Never, Pending};
     let id = MessageId::parse(MESSAGE).unwrap();
     let sent = |state, reply: Option<&str>| Sent {
         from: Some("agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c9d".to_owned()),
@@ -331,7 +328,6 @@ fn judges_a_reply_met_once_queued_bounced_once_undeliverable_and_never_once_its_
     };
     let running = Some(AgentState::Running);
     let delivered = sent(MailboxState::Delivered, None);
-    use WaitVerdict::{Bounced, Met, Never, Pending};
     assert_eq!(
         [
             judged(running, &sent(MailboxState::Seen, Some(REPLY))),
@@ -342,27 +338,27 @@ fn judges_a_reply_met_once_queued_bounced_once_undeliverable_and_never_once_its_
         ],
         [
             (
-                ok(true, Met, &format!("{ADA} replied")),
+                Ok(ok(true, Met, &format!("{ADA} replied"))),
                 Some((true, MessageId::parse(REPLY)))
             ),
             (
-                ok(true, Bounced, &format!("the message to {ADA} bounced")),
+                Ok(ok(true, Bounced, &format!("the message to {ADA} bounced"))),
                 Some((true, None))
             ),
             (
-                ok(false, Pending, &format!("{ADA} hasn't replied")),
+                Ok(ok(false, Pending, &format!("{ADA} hasn't replied"))),
                 Some((true, None))
             ),
             (
-                ok(
+                Ok(ok(
                     true,
                     Never,
                     &format!("{ADA} is closed, and can't reply now")
-                ),
+                )),
                 Some((true, None))
             ),
             (
-                ok(true, Never, &format!("{AGENT} is gone")),
+                Ok(ok(true, Never, &format!("{AGENT} is gone"))),
                 Some((false, None))
             ),
         ]

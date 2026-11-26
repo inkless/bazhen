@@ -22,7 +22,7 @@ use bazhen_protocol::daemon::{
 };
 use bazhen_protocol::events::EVENT_FRAME_MAX_BYTES;
 use bazhen_protocol::ids::TaskId;
-use bazhen_store::{NewTask, SnapshotError, SnapshotView, TaskReadError};
+use bazhen_store::{NewTask, Reads, SnapshotError, SnapshotView, TaskReadError};
 use tokio_util::sync::CancellationToken;
 
 use crate::accept::Held;
@@ -268,32 +268,50 @@ pub(crate) fn internal(err: &dyn std::fmt::Display) -> Response {
     (StatusCode::INTERNAL_SERVER_ERROR, "Internal Server Error").into_response()
 }
 
+/// What a `/v1/state` snapshot is read with, as the daemon stands when it is taken.
+pub(crate) struct Snapshotter {
+    view: SnapshotView,
+    agents: Option<crate::agents::view::AgentsView>,
+    inbox: crate::attention::Inbox,
+}
+
+impl Snapshotter {
+    pub(crate) fn of(shared: &Shared) -> Self {
+        Self {
+            view: SnapshotView {
+                host: shared.host.to_string(),
+                restart_holders: shared
+                    .shells
+                    .as_ref()
+                    .map_or_else(Default::default, |shells| shells.restarts().holders()),
+                shells_report: shared
+                    .shells
+                    .as_ref()
+                    .is_some_and(|shells| shells.reports()),
+            },
+            agents: shared.agents.as_ref().map(crate::agents::Agents::view),
+            inbox: crate::attention::Inbox(Arc::clone(&shared.hooks.approvals)),
+        }
+    }
+
+    /// The snapshot, as the owner sees it, read through `reads`.
+    pub(crate) fn take(&self, reads: Reads<'_>) -> Result<StateSnapshot, SnapshotError> {
+        match &self.agents {
+            Some(agents) => reads.snapshot_with_agents(&self.view, agents, Some(&self.inbox)),
+            None => reads.snapshot(&self.view),
+        }
+    }
+}
+
 /// Every read model a client draws, with the cursor its event stream resumes from.
 pub(crate) async fn state(
     State(shared): State<Shared>,
     viewer: Option<Extension<Viewer>>,
 ) -> Response {
     let store = shared.store.clone();
-    let view = SnapshotView {
-        host: shared.host.to_string(),
-        restart_holders: shared
-            .shells
-            .as_ref()
-            .map_or_else(Default::default, |shells| shells.restarts().holders()),
-        shells_report: shared
-            .shells
-            .as_ref()
-            .is_some_and(|shells| shells.reports()),
-    };
-    let agents = shared.agents.as_ref().map(crate::agents::Agents::view);
-    let inbox = crate::attention::Inbox(Arc::clone(&shared.hooks.approvals));
+    let snapshotter = Snapshotter::of(&shared);
     let read = tokio::task::spawn_blocking(move || -> Result<StateSnapshot, SnapshotError> {
-        let reader = store.reader()?;
-        let reads = reader.reads();
-        match &agents {
-            Some(agents) => reads.snapshot_with_agents(&view, agents, Some(&inbox)),
-            None => reads.snapshot(&view),
-        }
+        snapshotter.take(store.reader()?.reads())
     })
     .await;
     match read {
@@ -453,6 +471,7 @@ pub(crate) fn socket_router(shared: Shared) -> Router {
         .route("/v1/agents/{id}/relaunch", post(agent_routes::relaunch))
         .route("/v1/agents/{id}/messages", post(crate::mail::send))
         .route("/v1/messages/wait", post(crate::waits::messages))
+        .route("/v1/waits", post(crate::waits::condition::wait))
         .route("/v1/attention/{id}/answer", post(crate::attention::answer))
         .route("/v1/attention/{id}/reply", post(crate::attention::reply))
         .route(
@@ -534,6 +553,7 @@ pub(crate) fn http_router(shared: Shared, gate: Gate) -> Router {
         .route("/agents/{id}/relaunch", post(agent_routes::relaunch))
         .route("/agents/{id}/messages", post(crate::mail::send))
         .route("/messages/wait", post(crate::waits::messages))
+        .route("/waits", post(crate::waits::condition::wait))
         .route("/attention/{id}/answer", post(crate::attention::answer))
         .route("/attention/{id}/reply", post(crate::attention::reply))
         .route("/attention/{id}/dismiss", post(crate::attention::dismiss))

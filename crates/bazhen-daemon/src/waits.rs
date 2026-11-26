@@ -69,6 +69,9 @@ struct Registry {
     /// Each message an open wait is on, with how many are on it.
     watched: Mutex<HashMap<MessageId, usize>>,
     latest: tokio::sync::Mutex<Latest>,
+    /// Each target an open wait on a condition reads besides the snapshot, with how many read it.
+    targets: Mutex<HashMap<condition::Target, usize>>,
+    seen: tokio::sync::Mutex<condition::Seen>,
     /// How many reads the waits have made.
     #[cfg(test)]
     reads: std::sync::atomic::AtomicUsize,
@@ -121,6 +124,8 @@ impl Waits {
             held: Mutex::default(),
             watched: Mutex::default(),
             latest: tokio::sync::Mutex::default(),
+            targets: Mutex::default(),
+            seen: tokio::sync::Mutex::default(),
             #[cfg(test)]
             reads: std::sync::atomic::AtomicUsize::new(0),
         }))
@@ -496,6 +501,7 @@ pub(crate) async fn messages(
     }
 }
 
+pub(crate) mod condition;
 mod judges;
 
 #[cfg(test)]

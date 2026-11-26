@@ -217,7 +217,7 @@ pub(crate) fn task(view: &StateSnapshot, id: &TaskId, first: bool) -> Judgement 
                 on,
             ));
         }
-        _ => {}
+        TaskState::Open => {}
     }
     let its = || view.assignments.iter().filter(|a| &a.task_id == id);
     let active = its().filter(|a| a.state == AssignmentState::Active).count();

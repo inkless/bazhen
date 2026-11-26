@@ -1075,6 +1075,8 @@ const NOT_DECODERS: Record<string, string> = {
     "hands its body to edge::edge for SendMessageRequest, which the protocol's edge target fuzzes; reads the path only as the agent's id or live name, for the store to resolve",
   "crates/bazhen-daemon/src/waits.rs::messages":
     "hands its body to edge::edge for WaitMessagesRequest, which the protocol's edge target fuzzes; reads no path",
+  "crates/bazhen-daemon/src/waits/condition.rs::wait":
+    "hands its body to edge::edge for WaitRequest, which the protocol's edge target fuzzes; reads no path",
   "crates/bazhen-daemon/src/attention.rs::answer":
     "hands its body to edge::edge for AnswerAttentionRequest, which the protocol's edge target fuzzes; reads the path only as the item's id, for the store to look up",
   "crates/bazhen-daemon/src/attention.rs::reply":
