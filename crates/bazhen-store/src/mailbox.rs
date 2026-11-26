@@ -1,13 +1,14 @@
 //! An agent's mail as the mailbox reads and writes it (`mailbox.ts`): a message queued for it, a
 //! step it takes towards delivery, and who sent it.
 
+use bazhen_protocol::agents::Activity;
 use bazhen_protocol::ids::{AgentId, MessageId, ObservedId};
 use bazhen_protocol::mail::MailboxState;
 use bazhen_protocol::mail_events::{MailQueued, MailRequeued, MessageObserved, RequeueReason};
 use rusqlite::OptionalExtension;
 use rusqlite::types::Type;
 
-use crate::events::{AppendError, NewEvent};
+use crate::events::{AppendError, NewEvent, int, unsigned_or_null};
 use crate::{MailChange, Reads, Writer};
 
 /// One message in an agent's mailbox, as its row records it.
@@ -24,6 +25,28 @@ pub struct MessageState {
     pub id: String,
     pub agent: String,
     pub state: MailboxState,
+}
+
+/// A message as a wait for its reply reads it: who sent it to whom, its state, and the first
+/// message its recipient queued back to its sender once it had reached the recipient.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Sent {
+    /// The agent that sent it; none for one from the human or Bazhen.
+    pub from: Option<String>,
+    pub to: String,
+    pub state: MailboxState,
+    pub reply: Option<String>,
+}
+
+/// What a wait for an agent's turn after its mail reads of it: what it was last recorded doing,
+/// and at which event; how many messages to it are still on their way; and the last event that
+/// settled one, other than as undeliverable.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TurnAfterMail {
+    pub activity: Option<Activity>,
+    pub activity_at: Option<u64>,
+    pub in_flight: u64,
+    pub last_settled: Option<u64>,
 }
 
 /// How many ids one statement reads, well under `SQLite`'s limit on a statement's parameters.
@@ -137,6 +160,94 @@ impl Reads<'_> {
             }
         }
         Ok(agents)
+    }
+
+    /// The message `id` as a wait for its reply reads it, none for one the store doesn't know.
+    /// Mail its recipient queued before the message reached it crossed it, and answers something
+    /// else; a message reaches its recipient once offered to it, or taken in another way.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s, or a stored state the protocol doesn't name.
+    pub fn sent(self, id: &str) -> rusqlite::Result<Option<Sent>> {
+        let found = self
+            .0
+            .query_row(
+                "SELECT m.agent_session_id, m.from_agent_id, m.state,
+                   (SELECT min(e.id) FROM events e
+                     WHERE e.entity_type = 'message' AND e.entity_id = m.id
+                       AND e.type IN ('mailbox.offered', 'mailbox.accepted', 'mailbox.seen',
+                                      'mailbox.delivered'))
+                 FROM mailbox m WHERE m.id = ?",
+                [id],
+                |row| {
+                    let to: String = row.get(0)?;
+                    let from: Option<String> = row.get(1)?;
+                    Ok((
+                        to,
+                        from,
+                        state_at(2, row.get(2)?)?,
+                        unsigned_or_null(row, 3)?,
+                    ))
+                },
+            )
+            .optional()?;
+        let Some((to, from, state, reached)) = found else {
+            return Ok(None);
+        };
+        let reply = match (&from, reached) {
+            (Some(sender), Some(reached)) => self
+                .0
+                .query_row(
+                    "SELECT id FROM mailbox
+                      WHERE from_agent_id = ? AND agent_session_id = ? AND created_event_id > ?
+                      ORDER BY created_event_id LIMIT 1",
+                    (to.as_str(), sender.as_str(), int(reached)?),
+                    |row| row.get(0),
+                )
+                .optional()?,
+            _ => None,
+        };
+        Ok(Some(Sent {
+            from,
+            to,
+            state,
+            reply,
+        }))
+    }
+
+    /// `agent_id`'s turn as it stands against its mail.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s.
+    pub fn turn_after_mail(self, agent_id: &str) -> rusqlite::Result<TurnAfterMail> {
+        let latest = self
+            .0
+            .query_row(
+                "SELECT activity, updated_event_id FROM activity_latest
+                  WHERE agent_session_id = ?",
+                [agent_id],
+                |row| Ok((row.get::<_, String>(0)?, unsigned_or_null(row, 1)?)),
+            )
+            .optional()?;
+        let (in_flight, last_settled) = self.0.query_row(
+            "SELECT count(*) FILTER (WHERE state NOT IN ('seen', 'delivered', 'undeliverable')),
+               max(settled_event_id) FILTER (WHERE state <> 'undeliverable')
+             FROM mailbox WHERE agent_session_id = ?",
+            [agent_id],
+            |row| Ok((crate::events::unsigned(row, 0)?, unsigned_or_null(row, 1)?)),
+        )?;
+        let (activity, activity_at) = match latest {
+            Some((text, at)) => (serde_json::from_str(&text).ok(), at),
+            None => (None, None),
+        };
+        Ok(TurnAfterMail {
+            activity,
+            activity_at,
+            in_flight,
+            last_settled,
+        })
     }
 
     /// `agent_id`'s messages in any of `states`, oldest first.
@@ -332,7 +443,11 @@ mod tests {
     use rusqlite::OptionalExtension as _;
     use rusqlite::types::Type;
 
-    use super::{IDS_A_READ, Mail, Message, MessageState, ObservedSend, Sender};
+    use bazhen_protocol::agents::{Activity, ActivitySource, ActivityValue};
+
+    use super::{
+        IDS_A_READ, Mail, Message, MessageState, ObservedSend, Sender, Sent, TurnAfterMail,
+    };
     use crate::testing::TempDir;
     use crate::{MailChange, Store};
 
@@ -477,6 +592,104 @@ mod tests {
         ];
         want.sort_by(|a, b| a.id.cmp(&b.id));
         assert_eq!(read, want);
+    }
+
+    fn sent_to(store: &mut Store, to: &str, from: Option<&str>) -> MessageId {
+        let from = from.map(id);
+        store
+            .write(|w| w.queue_mail(&id(to), "hi", from.as_ref()))
+            .unwrap()
+            .0
+    }
+
+    #[test]
+    fn reads_as_a_messages_reply_the_first_its_recipient_queued_its_sender_once_it_reached_it() {
+        let dir = TempDir::new("reply");
+        let mut store = store(&dir);
+        let asked = sent_to(&mut store, AGENT, Some(PEER));
+        let from_human = sent_to(&mut store, AGENT, None);
+        // Queued before the message reached its recipient: it crossed the message.
+        sent_to(&mut store, PEER, Some(AGENT));
+        let before = store.reads().sent(asked.as_str()).unwrap();
+        step(&mut store, &asked, offered(None));
+        step(&mut store, &from_human, offered(None));
+        sent_to(&mut store, PEER, None);
+        let reply = sent_to(&mut store, PEER, Some(AGENT));
+        sent_to(&mut store, PEER, Some(AGENT));
+        let reads = store.reads();
+        let sent = |from: Option<&str>, state, reply: Option<&MessageId>| {
+            Some(Sent {
+                from: from.map(str::to_owned),
+                to: AGENT.to_owned(),
+                state,
+                reply: reply.map(|id| id.as_str().to_owned()),
+            })
+        };
+        assert_eq!(
+            [
+                before,
+                reads.sent(asked.as_str()).unwrap(),
+                reads.sent(from_human.as_str()).unwrap(),
+                reads.sent("msg_01900000000070008000000000000099").unwrap(),
+            ],
+            [
+                sent(Some(PEER), MailboxState::Queued, None),
+                sent(Some(PEER), MailboxState::Offered, Some(&reply)),
+                sent(None, MailboxState::Offered, None),
+                None,
+            ]
+        );
+    }
+
+    #[test]
+    fn reads_an_agents_turn_against_the_mail_still_on_its_way_and_the_last_that_reached_it() {
+        let dir = TempDir::new("turn");
+        let mut store = store(&dir);
+        let none = store.reads().turn_after_mail(AGENT).unwrap();
+        let idle = Activity {
+            value: ActivityValue::Idle,
+            source: ActivitySource::Native,
+            confidence: 1.0,
+            observed_at: "2026-11-20T00:00:01.000Z".to_owned(),
+            detail: None,
+            resets_at: None,
+        };
+        let recorded = store
+            .write(|w| w.record_activity(&id(AGENT), &idle))
+            .unwrap();
+        let (delivered, lost) = (queued(&mut store, None), queued(&mut store, None));
+        let (offered_one, _queued) = (queued(&mut store, None), queued(&mut store, None));
+        sent_to(&mut store, PEER, None);
+        step(&mut store, &delivered, offered(None));
+        step(&mut store, &delivered, MailChange::Emitted);
+        let settled = store
+            .write(|w| w.mail_step(&delivered, MailChange::Delivered))
+            .unwrap();
+        step(&mut store, &offered_one, offered(None));
+        step(
+            &mut store,
+            &lost,
+            MailChange::Undeliverable(MailUndeliverable {
+                reason: UndeliverableReason::AgentClosed,
+            }),
+        );
+        assert_eq!(
+            (none, store.reads().turn_after_mail(AGENT).unwrap()),
+            (
+                TurnAfterMail {
+                    activity: None,
+                    activity_at: None,
+                    in_flight: 0,
+                    last_settled: None,
+                },
+                TurnAfterMail {
+                    activity: Some(idle),
+                    activity_at: recorded,
+                    in_flight: 2,
+                    last_settled: Some(settled),
+                }
+            )
+        );
     }
 
     #[test]
