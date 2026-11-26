@@ -155,10 +155,15 @@ pub enum WaitCondition {
 pub struct WaitRequest {
     pub condition: WaitCondition,
     #[cfg_attr(feature = "schema", schemars(range(max = crate::mail::MESSAGE_WAIT_MAX_MS)))]
+    #[serde(deserialize_with = "crate::js_number::whole")]
     pub timeout_ms: u64,
     /// The caller waited on this condition before, and the daemon answered: a target gone from
     /// the state since then is judged gone, rather than refused as unknown.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::nullable::optional"
+    )]
     #[cfg_attr(feature = "schema", schemars(with = "bool"))]
     pub resumed: Option<bool>,
 }

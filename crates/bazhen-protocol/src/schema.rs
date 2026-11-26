@@ -589,6 +589,7 @@ pub fn verdict(name: &str, body: &[u8]) -> Option<Result<serde_json::Value, Stri
         "UnassignTaskRequest" => given(edge::<UnassignTaskRequest>(body)),
         "UnlinkShellRequest" => given(edge::<UnlinkShellRequest>(body)),
         "WaitMessagesRequest" => given(edge::<WaitMessagesRequest>(body)),
+        "WaitRequest" => given(edge::<WaitRequest>(body)),
         _ => return None,
     })
 }

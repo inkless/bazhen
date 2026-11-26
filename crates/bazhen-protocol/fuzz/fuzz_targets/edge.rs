@@ -17,6 +17,7 @@ use bazhen_protocol::tasks::{
     AddTaskNoteRequest, AssignTaskRequest, CreateTaskRequest, DelegateTaskRequest, EscalateRequest,
     FinishTaskRequest, UnassignTaskRequest,
 };
+use bazhen_protocol::waits::WaitRequest;
 use libfuzzer_sys::fuzz_target;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -71,6 +72,7 @@ fuzz_target!(|body: &[u8]| {
     settled::<DismissAttentionRequest>(body);
     settled::<ResendAttentionRequest>(body);
     settled::<WaitMessagesRequest>(body);
+    settled::<WaitRequest>(body);
     settled::<AssignTaskRequest>(body);
     settled::<UnassignTaskRequest>(body);
     settled::<FinishTaskRequest>(body);

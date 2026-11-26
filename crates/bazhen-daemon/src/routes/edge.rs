@@ -95,6 +95,7 @@ const ROUTES: &[(&str, &str, bool)] = &[
         false,
     ),
     ("WaitMessagesRequest", "/v1/messages/wait", false),
+    ("WaitRequest", "/v1/waits", false),
     ("PairRequest", "/v1/pairing", true),
 ];
 
