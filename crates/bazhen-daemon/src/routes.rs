@@ -440,6 +440,7 @@ pub(crate) fn socket_router(shared: Shared) -> Router {
         .route("/v1/tasks/{id}/notes", post(crate::task_verbs::note))
         .route("/v1/tasks/{id}/assign", post(crate::task_verbs::assign))
         .route("/v1/tasks/{id}/unassign", post(crate::task_verbs::unassign))
+        .route("/v1/escalations", post(crate::task_verbs::escalate))
         .route("/v1/tasks/{id}/finish", post(crate::task_verbs::finish))
         .route("/v1/pairing/codes", post(paired::issue))
         .route("/v1/devices", get(paired::list))
@@ -524,6 +525,7 @@ pub(crate) fn http_router(shared: Shared, gate: Gate) -> Router {
         .route("/tasks/{id}/assign", post(crate::task_verbs::assign))
         .route("/tasks/{id}/unassign", post(crate::task_verbs::unassign))
         .route("/tasks/{id}/finish", post(crate::task_verbs::finish))
+        .route("/escalations", post(crate::task_verbs::escalate))
         .route("/pairing", post(paired::pair))
         .route("/notices/{id}/dismiss", post(paired::dismiss))
         .route("/agents", post(agent_routes::launch))
@@ -1840,6 +1842,33 @@ mod tests {
                 (400, json!("invalid_request")),
                 (503, json!("this daemon runs no terminals")),
                 (503, json!("this daemon runs no terminals")),
+            ]
+        );
+    }
+
+    #[test]
+    fn refuses_an_escalation_it_cant_read_and_the_humans_over_either_listener() {
+        let (socket, http, _path, _finish) = over_a_store();
+        let path = "/v1/escalations";
+        let (status, invalid) = send(
+            socket.clone(),
+            post(path, &[], &json!({ "idempotencyKey": "a", "summary": " " })),
+        );
+        let asked = |router: Router, headers: &[(&str, &str)], key: &str| {
+            let body = json!({ "idempotencyKey": key, "summary": "Pin 24 or 26?" });
+            let (status, answer) = send(router, post(path, headers, &body));
+            (status, answer["message"].clone())
+        };
+        assert_eq!(
+            [
+                (status, invalid["error"].clone()),
+                asked(socket, &[], "b"),
+                asked(http, &LOCAL, "c"),
+            ],
+            [
+                (400, json!("invalid_request")),
+                (403, json!("only an agent escalates")),
+                (403, json!("only an agent escalates")),
             ]
         );
     }
