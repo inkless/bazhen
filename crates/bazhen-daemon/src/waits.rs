@@ -496,5 +496,7 @@ pub(crate) async fn messages(
     }
 }
 
+mod judges;
+
 #[cfg(test)]
 mod tests;
