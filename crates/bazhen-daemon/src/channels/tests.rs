@@ -102,6 +102,11 @@ fn agents_over(
 }
 
 fn fixture() -> Fixture {
+    fixture_with(Hooks::default())
+}
+
+/// The same, with `hooks`.
+fn fixture_with(hooks: Hooks) -> Fixture {
     let dir = TempDir::new("channels");
     let path = dir.path().join("bazhen.db");
     let (store, thread) =
@@ -111,7 +116,7 @@ fn fixture() -> Fixture {
     let codex = TempDir::short("cx");
     let codex_home = codex.path().to_path_buf();
     std::fs::create_dir_all(codex_home.join("app-server-control")).unwrap();
-    let hooks = Arc::new(Hooks::default());
+    let hooks = Arc::new(hooks);
     // Launched by a harness of the test's under Codex's id, as Codex launches only over its server.
     let launcher = agents_over(
         &store,
@@ -1754,7 +1759,14 @@ impl bazhen_harness::PushPort for Queues {
 
 /// A fixture whose agent's mail is pushed through `Queues`, as Codex queues it.
 fn queueing() -> (Fixture, Arc<Queues>) {
-    let mut f = fixture();
+    queueing_timed(super::follow::Follows::default())
+}
+
+/// The same, its follows `follows`.
+fn queueing_timed(follows: super::follow::Follows) -> (Fixture, Arc<Queues>) {
+    let mut hooks = Hooks::default();
+    hooks.follows = Arc::new(follows);
+    let mut f = fixture_with(hooks);
     let queues = Arc::new(Queues::default());
     f.shared.push = Some(crate::mail::PushTo(Arc::clone(&queues) as Arc<_>));
     (f, queues)
@@ -1818,9 +1830,9 @@ async fn listed(server: &mut Server, threads: &[&str]) {
     answered(server, "thread/list", page).await;
 }
 
-/// Answers a follow's resume of `thread`, idle.
-async fn resumed_to(server: &mut Server, thread: &str) {
-    let loaded = json!({ "thread": { "id": thread, "status": { "type": "idle" } } });
+/// Answers a follow's resume of `thread`, the thread `status`.
+async fn resumed_as(server: &mut Server, thread: &str, status: &str) {
+    let loaded = json!({ "thread": { "id": thread, "status": { "type": status } } });
     let params = answered(server, "thread/resume", loaded).await;
     assert_eq!(params["threadId"], thread, "{params}");
 }
@@ -1891,19 +1903,24 @@ fn detail(f: &Fixture) -> Option<String> {
 }
 
 #[test]
-fn moves_the_agent_to_the_one_thread_its_title_names() {
+fn moves_the_agent_to_the_one_thread_its_title_names_and_applies_what_its_resume_said() {
     let f = fixture();
     let moved = runtime().block_on(async {
         let (mut server, terminal, generation) = up_on_thread(&f).await;
         titled(&f, &terminal, generation, OTHER);
         listed(&mut server, &[OTHER]).await;
-        resumed_to(&mut server, OTHER).await;
-        within_wait(Duration::from_secs(2), || {
+        resumed_as(&mut server, OTHER, "active").await;
+        let bound = within_wait(Duration::from_secs(2), || {
             f.bound_to(&f.agent).as_deref() == Some(OTHER)
         })
-        .await
+        .await;
+        let working = within_wait(Duration::from_secs(1), || {
+            f.activity() == Some(ActivityValue::Working)
+        })
+        .await;
+        (bound, working)
     });
-    assert!(moved, "{:?}", f.bound_to(&f.agent));
+    assert_eq!(moved, (true, true), "{:?}", f.bound_to(&f.agent));
 }
 
 #[test]
@@ -2081,4 +2098,138 @@ fn dials_no_connection_for_a_move_while_none_is_up() {
             .is_ok()
     });
     assert!(!dialed);
+}
+
+/// Answers each `thread/list` of a follow's next try as a page with more after it: how many pages
+/// it asked, until it stopped, or a try after it began, asking from the start again.
+async fn paged(server: &mut Server) -> usize {
+    let mut pages = 0;
+    while let Ok(asked) = tokio::time::timeout(Duration::from_millis(300), heard(server)).await {
+        assert_eq!(asked["method"], "thread/list", "{asked}");
+        if pages > 0 && asked["params"].get("cursor").is_none() {
+            break;
+        }
+        let page = json!({ "data": [], "nextCursor": "more" });
+        say(server, json!({ "id": asked["id"], "result": page })).await;
+        pages += 1;
+    }
+    pages
+}
+
+#[test]
+fn gives_a_move_up_in_time_showing_it_untracked_letting_its_mail_go_and_forgetting_it() {
+    let follows = super::follow::Follows::timed(Duration::from_millis(100), Duration::from_secs(1));
+    let (f, queues) = queueing_timed(follows);
+    let after = runtime().block_on(async {
+        let (mut server, terminal, generation) = up_on_thread(&f).await;
+        titled(&f, &terminal, generation, OTHER);
+        listed(&mut server, &[]).await;
+        mailed(&f, &f.agent).await;
+        tokio::select! {
+            () = following_through(&mut server, &[]) => {}
+            _ = within_wait(Duration::from_secs(3), || !queues.threads().is_empty()) => {}
+        }
+        let shown = detail(&f);
+        // Forgotten by the harness too: the next try reads the list from its start again.
+        titled(&f, &terminal, generation, OTHER);
+        (shown, queues.threads(), paged(&mut server).await)
+    });
+    assert_eq!(
+        after,
+        (
+            Some(bazhen_harness::UNTRACKED.to_owned()),
+            vec![THREAD.to_owned()],
+            40
+        )
+    );
+}
+
+#[test]
+fn gives_a_move_up_in_time_from_the_title_it_waits_on_not_the_one_before() {
+    let follows =
+        super::follow::Follows::timed(Duration::from_millis(100), Duration::from_millis(1500));
+    let f = {
+        let mut hooks = Hooks::default();
+        hooks.follows = Arc::new(follows);
+        fixture_with(hooks)
+    };
+    let shown = runtime().block_on(async {
+        let (mut server, terminal, generation) = up_on_thread(&f).await;
+        titled(&f, &terminal, generation, OTHER);
+        let later = async {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            titled(&f, &terminal, generation, THIRD);
+            // Past the first title's give-up time, within the second's.
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            detail(&f)
+        };
+        tokio::select! {
+            () = following_through(&mut server, &[]) => None,
+            shown = later => shown,
+        }
+    });
+    assert_eq!(shown, None);
+}
+
+#[test]
+fn tries_a_waiting_move_again_as_soon_as_a_connection_is_made() {
+    let follows = super::follow::Follows::timed(Duration::from_secs(5), Duration::from_secs(600));
+    let f = {
+        let mut hooks = Hooks::default();
+        hooks.follows = Arc::new(follows);
+        fixture_with(hooks)
+    };
+    let asked = runtime().block_on(async {
+        let listener = f.started_retrying(Duration::from_millis(100));
+        let bound = format!(
+            "external_ref = json_set(external_ref, '$.kind', 'codex-thread', '$.id', '{THREAD}')"
+        );
+        set_now(&f, &bound).await;
+        let (mut server, _) = f.pickup(&listener, &[]).await;
+        let found = f
+            .shared
+            .store
+            .reader()
+            .unwrap()
+            .reads()
+            .agent_terminal(f.agent.as_str())
+            .unwrap()
+            .unwrap();
+        let (terminal, generation) = (found.terminal_id.unwrap(), found.generation.unwrap());
+        f.fake.start_unseen(terminal.as_str(), &f.agent, generation);
+        titled(&f, &terminal, generation, OTHER);
+        // Not listed: the move waits out its 5 s first wait.
+        listed(&mut server, &[]).await;
+        drop(server);
+        let (mut again, _) = f.pickup(&listener, &[]).await;
+        let next = tokio::time::timeout(Duration::from_secs(1), heard(&mut again)).await;
+        next.ok().map(|asked| asked["method"].clone())
+    });
+    assert_eq!(asked, Some(json!("thread/list")));
+}
+
+#[test]
+fn leaves_an_agent_whose_title_names_no_thread_untracked_letting_its_mail_go() {
+    let follows =
+        super::follow::Follows::timed(Duration::from_millis(100), Duration::from_secs(600));
+    let (f, queues) = queueing_timed(follows);
+    let after = runtime().block_on(async {
+        let (mut server, terminal, generation) = up_on_thread(&f).await;
+        titled(&f, &terminal, generation, OTHER);
+        listed(&mut server, &[]).await;
+        mailed(&f, &f.agent).await;
+        titled(&f, &terminal, generation, "a title of the user's own");
+        tokio::select! {
+            () = following_through(&mut server, &[]) => {}
+            _ = within_wait(Duration::from_secs(2), || !queues.threads().is_empty()) => {}
+        }
+        (detail(&f), queues.threads())
+    });
+    assert_eq!(
+        after,
+        (
+            Some(bazhen_harness::UNTRACKED.to_owned()),
+            vec![THREAD.to_owned()]
+        )
+    );
 }

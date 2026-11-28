@@ -21,7 +21,7 @@ use bazhen_protocol::agents::{
 };
 use bazhen_protocol::ids::{AgentId, TerminalId};
 use bazhen_protocol::shells::TerminalState;
-use bazhen_store::AppendError;
+use bazhen_store::{AgentTerminal, AppendError};
 use tokio::sync::Notify;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -57,6 +57,11 @@ struct Follow {
     /// Its title names another session than the one it is bound to, and the move hasn't settled:
     /// its mail is held.
     moving: bool,
+    /// What its title named, while the move waits on it.
+    candidate: Option<String>,
+    /// Its title named another than the move waited on: the move is a new one, with a give-up time
+    /// of its own.
+    restarted: bool,
     /// Wakes a follow waiting to try again.
     wake: Arc<Notify>,
 }
@@ -70,13 +75,34 @@ struct State {
 
 /// Every running agent's follows, kept from the daemon's start, so the hold on an agent's mail is
 /// read where its mail is pushed.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct Follows {
     state: StdMutex<State>,
     due: Notify,
+    /// The wait before a pending follow's first retry: [`FIRST`].
+    first: Duration,
+    /// How long a move is tried before it is given up: [`GIVE_UP`].
+    give_up: Duration,
+}
+
+impl Default for Follows {
+    fn default() -> Self {
+        Self::timed(FIRST, GIVE_UP)
+    }
 }
 
 impl Follows {
+    /// Follows whose pending moves first try again after `first`, and are given up after
+    /// `give_up`.
+    pub(crate) fn timed(first: Duration, give_up: Duration) -> Self {
+        Self {
+            state: StdMutex::default(),
+            due: Notify::new(),
+            first,
+            give_up,
+        }
+    }
+
     fn state(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -104,6 +130,8 @@ impl Follows {
                 running: false,
                 again: false,
                 moving: false,
+                candidate: None,
+                restarted: false,
                 wake: Arc::default(),
             });
         follow.watched = watched;
@@ -117,8 +145,9 @@ impl Follows {
         self.due.notify_waiters();
     }
 
-    /// Whether `agent`'s mail is held, as its TUI moves between sessions.
-    pub(crate) fn moving(&self, agent: &AgentId) -> bool {
+    /// Whether `agent`'s mail is held, as its TUI moves between sessions: what a harness is told
+    /// as its agent's mail being held.
+    pub(crate) fn held(&self, agent: &AgentId) -> bool {
         self.state()
             .follows
             .get(agent)
@@ -190,18 +219,32 @@ impl Follows {
             .is_some_and(|follow| follow.again)
     }
 
-    fn hold(&self, agent: &AgentId) {
+    /// Holds `agent`'s mail, its move waiting on what its title names, `candidate`: a move of its
+    /// own, restarted, if it named another before.
+    fn hold(&self, agent: &AgentId, candidate: &str) {
         if let Some(follow) = self.state().follows.get_mut(agent) {
             follow.moving = true;
+            if follow.candidate.as_deref() != Some(candidate) {
+                follow.restarted = follow.candidate.is_some();
+                follow.candidate = Some(candidate.to_owned());
+            }
         }
+    }
+
+    /// Whether the move restarted, waiting on another title, since this was last asked.
+    fn restarted(&self, agent: &AgentId) -> bool {
+        self.state()
+            .follows
+            .get_mut(agent)
+            .is_some_and(|follow| std::mem::take(&mut follow.restarted))
     }
 
     /// The move settled: the mail is let go; whether it was held.
     fn let_go(&self, agent: &AgentId) -> bool {
-        self.state()
-            .follows
-            .get_mut(agent)
-            .is_some_and(|follow| std::mem::take(&mut follow.moving))
+        self.state().follows.get_mut(agent).is_some_and(|follow| {
+            (follow.candidate, follow.restarted) = (None, false);
+            std::mem::take(&mut follow.moving)
+        })
     }
 
     /// The follow ends, unless the title changed since its last try began, in the same hold of
@@ -248,10 +291,11 @@ enum Tried {
 }
 
 /// Follows `agent` until its move settles, trying again from [`FIRST`] doubling to [`MOST`]
-/// apart, and giving it up after [`GIVE_UP`]: then once more for each change told meanwhile.
+/// apart, and giving it up after [`GIVE_UP`], each title it waits on with a give-up time of its
+/// own: then once more for each change told meanwhile.
 async fn follow(shared: &Shared, agent: &AgentId, stop: &CancellationToken) {
     let follows = Arc::clone(&shared.hooks.follows);
-    let (mut wait, mut since) = (FIRST, None::<Instant>);
+    let (mut wait, mut since) = (follows.first, None::<Instant>);
     loop {
         let Some((watched, wake)) = follows.watched(agent) else {
             return;
@@ -267,24 +311,30 @@ async fn follow(shared: &Shared, agent: &AgentId, stop: &CancellationToken) {
                 Tried::Pending
             }
         };
+        // A title naming another than the move waited on is a move of its own.
+        if follows.restarted(agent) {
+            (wait, since) = (follows.first, None);
+        }
         let settled = match tried {
             Tried::Settled(detail) => Some(detail),
-            Tried::Pending if since.is_some_and(|since| since.elapsed() >= GIVE_UP) => {
-                given_up(shared, agent, &watched).await;
+            Tried::Pending if since.is_some_and(|since| since.elapsed() >= follows.give_up) => {
+                given_up(shared, agent, &watched, follows.give_up).await;
                 Some(Some(UNTRACKED))
             }
             Tried::Pending => None,
         };
         if let Some(detail) = settled {
             settle(shared, agent, detail).await;
-            (wait, since) = (FIRST, None);
+            (wait, since) = (follows.first, None);
             if follows.end(agent) {
                 return;
             }
             continue;
         }
         since.get_or_insert_with(Instant::now);
-        // A change told, or a connection made, while it waits cuts the wait short.
+        // A change told, or a connection made, while it waits cuts the wait short. A permit left by
+        // one told while no follow waited wakes the next wait at once, which then reads the title
+        // again, as it would anyway.
         let woken = wake.notified();
         let slept = async {
             tokio::select! {
@@ -296,10 +346,19 @@ async fn follow(shared: &Shared, agent: &AgentId, stop: &CancellationToken) {
             return;
         }
         wait = if follows.changed_since(agent) {
-            FIRST
+            follows.first
         } else {
             (wait * 2).min(MOST)
         };
+    }
+}
+
+/// Whether the agent is up: running, or starting with its terminal running.
+fn up(found: &AgentTerminal) -> bool {
+    match found.state {
+        AgentState::Running => true,
+        AgentState::Starting => found.terminal_state == Some(TerminalState::Running),
+        _ => false,
     }
 }
 
@@ -325,14 +384,10 @@ async fn tried(shared: &Shared, agent: &AgentId, watched: &Watched) -> Result<Tr
         return Ok(Tried::Settled(None));
     };
     // Up in the terminal the change was told of, at that process: anything else ends the move.
-    let up = match found.state {
-        AgentState::Running => true,
-        AgentState::Starting => found.terminal_state == Some(TerminalState::Running),
-        _ => false,
-    };
     let its = found.terminal_id.as_ref() == Some(&watched.terminal)
         && found.generation == Some(watched.generation);
-    let Some(locator) = found.locator.filter(|_| up && its) else {
+    let is_up = up(&found);
+    let Some(locator) = found.locator.filter(|_| is_up && its) else {
         return Ok(Tried::Settled(None));
     };
     let recorded = Recorded {
@@ -365,7 +420,7 @@ async fn tried(shared: &Shared, agent: &AgentId, watched: &Watched) -> Result<Tr
     let fact = ingested.observed.into_iter().map(|keyed| keyed.fact).next();
     match fact {
         Some(Observed::TitleNames { candidate }) => {
-            shared.hooks.follows.hold(agent);
+            shared.hooks.follows.hold(agent, &candidate);
             moved(shared, agent, watched, &candidate).await
         }
         // Back on its own session, or the TUI gone.
@@ -437,7 +492,7 @@ async fn rebound(
             store.write(|w| {
                 let reads = w.reads();
                 let up = reads.agent_terminal(agent.as_str())?.is_some_and(|now| {
-                    matches!(now.state, AgentState::Running | AgentState::Starting)
+                    up(&now)
                         && now.terminal_id.as_ref() == Some(&watched.terminal)
                         && now.generation == Some(watched.generation)
                 });
@@ -452,8 +507,9 @@ async fn rebound(
                 if !up || !on_from || others {
                     return Ok::<_, AppendError>(false);
                 }
-                w.bind_session(&agent, to.kind, &to.id)?;
-                Ok(true)
+                // Bound now, or already on it, as a title back on its own session finds it.
+                let same = to.kind == from.kind && to.id == from.id;
+                Ok(w.bind_session(&agent, to.kind, &to.id)?.is_some() || same)
             })
         })
         .await
@@ -461,12 +517,12 @@ async fn rebound(
         .map_err(|err| err.to_string())
 }
 
-/// The move was given up: the harness forgets what its follows waited on.
-async fn given_up(shared: &Shared, agent: &AgentId, watched: &Watched) {
+/// The move was given up after `waited`: the harness forgets what its follows waited on.
+async fn given_up(shared: &Shared, agent: &AgentId, watched: &Watched, waited: Duration) {
     tracing::info!(
         "bazhen: agent {}'s move wasn't found in {} s: it stays where it was",
         agent.as_str(),
-        GIVE_UP.as_secs()
+        waited.as_secs()
     );
     let channel = shared
         .agents
