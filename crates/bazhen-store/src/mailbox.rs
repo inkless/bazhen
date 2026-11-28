@@ -642,6 +642,31 @@ mod tests {
     }
 
     #[test]
+    fn reads_a_reply_to_a_message_that_reached_its_recipient_without_an_offer() {
+        let dir = TempDir::new("unoffered");
+        let mut store = store(&dir);
+        let seen = sent_to(&mut store, AGENT, Some(PEER));
+        let accepted = sent_to(&mut store, AGENT, Some(PEER));
+        step(
+            &mut store,
+            &seen,
+            MailChange::Seen(MailSeen {
+                prompt_id: "p-1".to_owned(),
+            }),
+        );
+        step(
+            &mut store,
+            &accepted,
+            MailChange::Accepted(MailAccepted { offline: false }),
+        );
+        let reply = sent_to(&mut store, PEER, Some(AGENT));
+        let reads = store.reads();
+        let replied = |id: &MessageId| reads.sent(id.as_str()).unwrap().and_then(|sent| sent.reply);
+        let reply = Some(reply.as_str().to_owned());
+        assert_eq!([replied(&seen), replied(&accepted)], [reply.clone(), reply]);
+    }
+
+    #[test]
     fn reads_an_agents_turn_against_the_mail_still_on_its_way_and_the_last_that_reached_it() {
         let dir = TempDir::new("turn");
         let mut store = store(&dir);

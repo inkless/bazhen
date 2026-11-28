@@ -142,6 +142,7 @@ fn judges_an_agent_idle_only_on_its_harness_saying_so_after_its_last_message() {
             judged(AgentState::Running, Some(turn(1, idle(), Some(9), Some(7)))),
             judged(AgentState::Running, Some(turn(3, idle(), Some(9), Some(7)))),
             judged(AgentState::Running, Some(turn(0, idle(), Some(5), Some(7)))),
+            judged(AgentState::Running, Some(turn(0, idle(), Some(7), Some(7)))),
             judged(
                 AgentState::Running,
                 Some(turn(
@@ -168,6 +169,7 @@ fn judges_an_agent_idle_only_on_its_harness_saying_so_after_its_last_message() {
             Ok(ok(true, Met, &format!("{ADA} is idle"))),
             running("1 message to it on the way"),
             running("3 messages on the way"),
+            running("no turn since its last message"),
             running("no turn since its last message"),
             running("no turn reported"),
             running("working"),

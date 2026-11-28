@@ -1,8 +1,10 @@
 //! `POST /v1/waits`: a wait on an agent, a shell, a task or a reply, judged from what `/v1/state`
 //! shows. Every open wait judges from one snapshot a commit, with one read of what the waits on an
-//! agent's turn or a reply watch besides; a wait's first judgement reads alone.
+//! agent's turn or a reply watch besides, kept while any is open; a wait's first judgement reads
+//! alone.
 
 use std::collections::HashMap;
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, PoisonError};
 use std::time::Duration;
 
@@ -101,16 +103,20 @@ impl Unjudged {
 }
 
 impl Waits {
-    /// Marks `target` as watched until the guard is dropped, so each commit's read takes it in.
-    fn watch_target(&self, target: Target) -> WatchedTarget {
-        *self
-            .0
-            .targets
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .entry(target.clone())
-            .or_insert(0) += 1;
-        WatchedTarget {
+    /// Counts one more open wait on a condition, and marks its `target` as watched, until the
+    /// guard is dropped, so each commit's read takes it in.
+    fn hold(&self, target: Option<Target>) -> Open {
+        self.0.conditions.fetch_add(1, Ordering::SeqCst);
+        if let Some(target) = &target {
+            *self
+                .0
+                .targets
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .entry(target.clone())
+                .or_insert(0) += 1;
+        }
+        Open {
             waits: Arc::clone(&self.0),
             target,
         }
@@ -128,7 +134,8 @@ impl Waits {
 
     /// The snapshot as of the store's latest commit or later, with `target` as read then. One
     /// read of a commit serves every wait it wakes: the first judged after it reads the snapshot
-    /// and every watched target, and the rest answer from that.
+    /// and every watched target, and the rest answer from that. The targets are read just after
+    /// the snapshot's own transaction, so may be a commit or more newer than it.
     async fn seen(
         &self,
         shared: &Shared,
@@ -156,25 +163,34 @@ impl Waits {
     }
 }
 
-/// The target one wait watches, given back when it ends.
+/// One open wait on a condition and the target it watches, given back when it ends. The last
+/// to end lets the shared read go, which no wait reads then; the next to open reads afresh.
 #[derive(Debug)]
-struct WatchedTarget {
+struct Open {
     waits: Arc<Registry>,
-    target: Target,
+    target: Option<Target>,
 }
 
-impl Drop for WatchedTarget {
+impl Drop for Open {
     fn drop(&mut self) {
-        let mut targets = self
-            .waits
-            .targets
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        if let Some(on) = targets.get_mut(&self.target) {
-            *on = on.saturating_sub(1);
-            if *on == 0 {
-                targets.remove(&self.target);
+        if let Some(target) = &self.target {
+            let mut targets = self
+                .waits
+                .targets
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            if let Some(on) = targets.get_mut(target) {
+                *on = on.saturating_sub(1);
+                if *on == 0 {
+                    targets.remove(target);
+                }
             }
+        }
+        // Locked only by an open wait's read, so free once none is open.
+        if self.waits.conditions.fetch_sub(1, Ordering::SeqCst) == 1
+            && let Ok(mut seen) = self.waits.seen.try_lock()
+        {
+            *seen = Seen::default();
         }
     }
 }
@@ -216,7 +232,8 @@ fn targets_on(reads: Reads<'_>, targets: Vec<Target>) -> Result<HashMap<Target, 
         .collect()
 }
 
-/// The snapshot, as `/v1/state` gives the owner it, with each of `targets`.
+/// The snapshot, as `/v1/state` gives the owner it, with each of `targets` read just after it on
+/// the same connection.
 async fn snapshot_with(
     shared: &Shared,
     targets: Vec<Target>,
@@ -238,8 +255,9 @@ async fn targets(
 }
 
 /// Where `req`'s condition stands: at its first judgement read alone, refusing a reply waited on
-/// by anyone but the agent `sender`, so the human's own mail too; after, from each commit's shared read. A target missing at the first
-/// judgement is unknown, unless the caller waited on it before.
+/// by anyone but the agent `sender`, so the human's own mail too; after, from each commit's
+/// shared read. A target missing at the first judgement is unknown, unless the caller waited on
+/// it before.
 async fn judge(
     shared: &Shared,
     req: &WaitRequest,
@@ -332,9 +350,7 @@ pub(crate) async fn wait(
             );
         }
     };
-    let _watched = target
-        .clone()
-        .map(|target| shared.waits.watch_target(target));
+    let _open = shared.waits.hold(target.clone());
     // A stop drops the wait unanswered, so its client asks the next daemon.
     let _holding = holdable.as_ref().map(|Extension(holdable)| holdable.hold());
     match watching.until(first, || judging(false)).await {
