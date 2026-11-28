@@ -457,6 +457,10 @@ pub(crate) fn socket_router(shared: Shared) -> Router {
         .route("/v1/tasks/{id}", get(show_task))
         .route("/v1/tasks/{id}/notes", post(crate::task_verbs::note))
         .route("/v1/tasks/{id}/assign", post(crate::task_verbs::assign))
+        .route(
+            "/v1/tasks/{id}/messages",
+            post(crate::task_verbs::broadcast),
+        )
         .route("/v1/tasks/{id}/unassign", post(crate::task_verbs::unassign))
         .route("/v1/escalations", post(crate::task_verbs::escalate))
         .route("/v1/tasks/delegate", post(crate::task_verbs::delegate))
@@ -543,6 +547,7 @@ pub(crate) fn http_router(shared: Shared, gate: Gate) -> Router {
         .route("/tasks/{id}", get(show_task))
         .route("/tasks/{id}/notes", post(crate::task_verbs::note))
         .route("/tasks/{id}/assign", post(crate::task_verbs::assign))
+        .route("/tasks/{id}/messages", post(crate::task_verbs::broadcast))
         .route("/tasks/{id}/unassign", post(crate::task_verbs::unassign))
         .route("/tasks/{id}/finish", post(crate::task_verbs::finish))
         .route("/escalations", post(crate::task_verbs::escalate))

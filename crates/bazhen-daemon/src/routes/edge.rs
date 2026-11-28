@@ -108,6 +108,11 @@ const ROUTES: &[(&str, &str, bool)] = &[
     ),
     ("WaitMessagesRequest", "/v1/messages/wait", false),
     ("WaitRequest", "/v1/waits", false),
+    (
+        "BroadcastMessageRequest",
+        "/v1/tasks/task_01900000000070008000000000000001/messages",
+        false,
+    ),
     ("PairRequest", "/v1/pairing", true),
 ];
 
