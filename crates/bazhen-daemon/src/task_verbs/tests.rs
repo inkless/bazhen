@@ -14,6 +14,8 @@ use super::*;
 use crate::mail::tests::{Fixture, fixture, left_before_it_committed, pull, taking};
 use crate::testing::stub_harness::StubHarness;
 
+mod escalate;
+
 /// A task the human made, with `brief`.
 fn made(f: &Fixture, key: &str, brief: &str) -> String {
     let task = NewTask {

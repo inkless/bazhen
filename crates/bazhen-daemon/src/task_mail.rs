@@ -280,13 +280,14 @@ pub(crate) fn done_summary(task: &Task, note: Option<&str>) -> String {
     })
 }
 
-/// `text` as one line the inbox can show: each run of control and format characters a space,
-/// trimmed, and cut short with an ellipsis past [`SUMMARY_MAX`] (`printable`).
+/// `text` as one line the inbox can show: each run of control and format characters, and of the
+/// line and paragraph separators, a space, trimmed, and cut short with an ellipsis past
+/// [`SUMMARY_MAX`]. TypeScript's `printable` keeps the separators.
 pub(crate) fn printable(text: &str) -> String {
     let mut clean = String::with_capacity(text.len());
     let mut run = false;
     for c in text.chars() {
-        if control_or_format(c) {
+        if control_or_format(c) || matches!(c, '\u{2028}' | '\u{2029}') {
             if !run {
                 clean.push(' ');
             }

@@ -1176,6 +1176,72 @@ mod tests {
         }
 
         #[test]
+        fn takes_an_agents_escalation_on_the_socket_and_over_http_and_refuses_the_humans_and_a_closing_agents()
+         {
+            let (_dir, store, thread) = daemon();
+            let post = |token: Option<&str>, key: &str| {
+                let mut headers = vec![("content-type", "application/json")];
+                headers.extend(token.map(|token| ("bazhen-agent-token", token)));
+                ask(
+                    router(&store, None),
+                    "POST",
+                    "/v1/escalations",
+                    &headers,
+                    Some(json!({ "idempotencyKey": key, "summary": "Pin 24 or 26?" })),
+                    false,
+                )
+            };
+            let (status, raised) = post(Some(TOKEN), "mine");
+            assert_eq!(status, 200, "{raised}");
+            assert!(raised["attentionId"].as_str().unwrap().starts_with("attn_"));
+            // Over loopback HTTP the agent is read from its terminal, as the guard reads it, and
+            // escalates about a task it made, its untasked one still waiting.
+            let (status, made) = ask(
+                router(&store, None),
+                "POST",
+                "/v1/tasks",
+                &[
+                    ("content-type", "application/json"),
+                    ("bazhen-agent-token", TOKEN),
+                ],
+                Some(json!({ "idempotencyKey": "task", "title": "T", "brief": "b" })),
+                false,
+            );
+            assert_eq!(status, 200, "{made}");
+            let (status, over_http) = ask(
+                http(&store, reading(Ok(peer(150, &[100, 10, 1], None))), false),
+                "POST",
+                "/v1/escalations",
+                &[HOST, ("content-type", "application/json")],
+                Some(json!({
+                    "idempotencyKey": "http",
+                    "summary": "Pin 24 or 26?",
+                    "taskId": made["taskId"]
+                })),
+                true,
+            );
+            assert_eq!(status, 200, "{over_http}");
+            assert_ne!(over_http["attentionId"], raised["attentionId"]);
+            assert_eq!(
+                [post(None, "humans"), post(Some(CLOSING_TOKEN), "closing")],
+                [
+                    (
+                        403,
+                        json!({ "error": "forbidden", "message": "only an agent escalates" })
+                    ),
+                    (
+                        404,
+                        json!({
+                            "error": "not_found",
+                            "message": format!("no agent {} that is open", agent('2').as_str())
+                        })
+                    ),
+                ]
+            );
+            thread.finish();
+        }
+
+        #[test]
         fn shows_a_task_in_full_to_an_agent_and_the_human_and_no_task_for_an_unknown_id() {
             let (_dir, store, thread) = daemon();
             let token = [("bazhen-agent-token", TOKEN)];

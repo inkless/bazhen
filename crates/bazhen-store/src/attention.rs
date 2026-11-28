@@ -39,6 +39,9 @@ pub struct AttentionItem {
     pub message_id: Option<MessageId>,
     /// Its agent's state; none for an agent the store no longer has.
     pub agent_state: Option<AgentState>,
+    /// The task it is about, as recorded: not parsed, so a value that names no task matches no
+    /// other item's, and none at all only another without one.
+    pub task_id: Option<String>,
 }
 
 impl Reads<'_> {
@@ -50,7 +53,8 @@ impl Reads<'_> {
     pub fn attention_item(self, id: &str) -> rusqlite::Result<Option<AttentionItem>> {
         self.0
             .query_row(
-                "SELECT i.id, i.agent_session_id, i.kind, i.state = 'open', i.message_id, a.state
+                "SELECT i.id, i.agent_session_id, i.kind, i.state = 'open', i.message_id, a.state,
+                        i.task_id
                  FROM attention_items i LEFT JOIN agent_sessions a ON a.id = i.agent_session_id
                  WHERE i.id = ?",
                 [id],
@@ -67,7 +71,7 @@ impl Reads<'_> {
     pub fn open_attention(self, agent: &str) -> rusqlite::Result<Vec<AttentionItem>> {
         self.0
             .prepare(
-                "SELECT i.id, i.agent_session_id, i.kind, 1, i.message_id, a.state
+                "SELECT i.id, i.agent_session_id, i.kind, 1, i.message_id, a.state, i.task_id
                  FROM attention_items i LEFT JOIN agent_sessions a ON a.id = i.agent_session_id
                  WHERE i.agent_session_id = ? AND i.state = 'open' ORDER BY i.created_event_id",
             )?
@@ -93,6 +97,7 @@ fn item(row: &rusqlite::Row<'_>) -> rusqlite::Result<AttentionItem> {
             .get::<_, Option<String>>(5)?
             .map(|state| word(5, state))
             .transpose()?,
+        task_id: row.get(6)?,
     })
 }
 
@@ -729,6 +734,7 @@ mod tests {
                     open: false,
                     message_id: None,
                     agent_state: Some(AgentState::Running),
+                    task_id: None,
                 })
             )
         );
@@ -754,5 +760,40 @@ mod tests {
             })
             .unwrap();
         assert_eq!(closed, 1);
+    }
+
+    #[test]
+    fn reads_the_task_an_item_is_about_as_recorded_and_none_for_one_about_none() {
+        let dir = TempDir::new("attention-task");
+        let mut store = store(&dir, "running");
+        let task = "task_0190a1b2c3d47abc8def0123456789b1";
+        let about = |task: Option<&str>| {
+            let mut opened = raised(&agent(), AttentionKind::Escalation, "s", None);
+            opened.task_id = task.map(str::to_owned);
+            opened
+        };
+        let first = store
+            .write(|w| w.open_attention(about(Some(task))))
+            .unwrap()
+            .0;
+        store
+            .write(|w| w.open_attention(about(Some("not a task"))))
+            .unwrap();
+        store.write(|w| w.open_attention(about(None))).unwrap();
+        let reads = store.reads();
+        let open: Vec<Option<String>> = reads
+            .open_attention(agent().as_str())
+            .unwrap()
+            .into_iter()
+            .map(|item| item.task_id)
+            .collect();
+        let read = reads.attention_item(first.as_str()).unwrap().unwrap();
+        assert_eq!(
+            (open, read.task_id),
+            (
+                vec![Some(task.to_owned()), Some("not a task".to_owned()), None],
+                Some(task.to_owned())
+            )
+        );
     }
 }
