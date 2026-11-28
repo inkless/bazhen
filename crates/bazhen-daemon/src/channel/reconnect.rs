@@ -107,7 +107,8 @@ pub struct Channel {
 }
 
 /// Where the channel's task stands in what the server sent: its queue, the message it holds, and
-/// the requests sent before the connection's pickup asked anything.
+/// the requests sent before the connection's pickup asked anything. Gathered only to keep
+/// `Driver::serve` within clippy's line limit.
 struct Place<'a> {
     inbox: &'a mut rpc::Inbox,
     held: &'a mut Option<Heard>,
@@ -127,18 +128,22 @@ enum Reload {
     },
 }
 
-/// A session being picked up ([`Channel::picking_up`]), and the port its requests go through.
-/// Dropped without [`Pickup::ended`], it ends with nothing to tell.
+/// A session being picked up on the connection a [`Locked`] was taken on ([`Locked::pickup`]),
+/// and the port its requests go through. It borrows the lock, so it can neither outlive it nor
+/// ask on another connection. Until it ends, a message the server sends after one of its replies,
+/// while no request waits, waits for its next request or its end, so what the pickup found is told
+/// where its last reply came ([`Event::Reloaded`]). Dropped without [`Pickup::ended`], it ends with
+/// nothing to tell.
 #[derive(Debug)]
-pub struct Pickup {
-    reloads: mpsc::UnboundedSender<Reload>,
-    on: Rpc,
+pub struct Pickup<'a> {
+    reloads: &'a mpsc::UnboundedSender<Reload>,
+    on: &'a Rpc,
     /// The replies read once the last of its own was.
     last: AtomicU64,
     ended: AtomicBool,
 }
 
-impl Pickup {
+impl Pickup<'_> {
     /// The pickup found `facts`, or nothing to tell.
     pub fn ended(self, facts: Option<Vec<Keyed>>) {
         self.end(facts);
@@ -153,13 +158,13 @@ impl Pickup {
     }
 }
 
-impl Drop for Pickup {
+impl Drop for Pickup<'_> {
     fn drop(&mut self) {
         self.end(None);
     }
 }
 
-impl ChannelPort for Pickup {
+impl ChannelPort for Pickup<'_> {
     fn request<'a>(
         &'a self,
         method: &'a str,
@@ -171,7 +176,7 @@ impl ChannelPort for Pickup {
                 on: self.on.clone(),
                 before,
             });
-            let answer = ChannelPort::request(&self.on, method, params).await;
+            let answer = ChannelPort::request(self.on, method, params).await;
             // Read as its reply settles it, before the reader reads much more.
             let read = self.on.progress().borrow().read;
             self.last.store(read, Ordering::Release);
@@ -184,7 +189,7 @@ impl ChannelPort for Pickup {
         method: &'a str,
         params: Value,
     ) -> BoxFuture<'a, Result<(), ChannelError>> {
-        ChannelPort::notify(&self.on, method, params)
+        ChannelPort::notify(self.on, method, params)
     }
 }
 
@@ -193,9 +198,23 @@ impl ChannelPort for Pickup {
 pub struct Locked<'a> {
     session: MutexGuard<'a, Box<dyn Session>>,
     on: Option<Rpc>,
+    reloads: &'a mpsc::UnboundedSender<Reload>,
 }
 
 impl Locked<'_> {
+    /// The session, and a pickup of one of its sessions on the connection up when this was taken,
+    /// if one was ([`Pickup`]): ask through it alone, and end it before this is let go.
+    pub fn pickup(&mut self) -> Option<(&mut dyn Session, Pickup<'_>)> {
+        let on = self.on.as_ref()?;
+        let pickup = Pickup {
+            reloads: self.reloads,
+            on,
+            last: AtomicU64::new(on.progress().borrow().read),
+            ended: AtomicBool::new(false),
+        };
+        Some((&mut **self.session, pickup))
+    }
+
     /// Whether the connection up when it was taken is `on`.
     pub fn is_on(&self, on: &Rpc) -> bool {
         self.on.as_ref().is_some_and(|up| up.same(on))
@@ -282,21 +301,6 @@ impl Channel {
         self.shared.link.borrow().up.as_ref().is_some_and(Rpc::open)
     }
 
-    /// A session about to be picked up on `on`, the connection [`Locked`] was taken on, with the
-    /// requests asked through what this gives, one or many: until it ends, a message the server
-    /// sends after one of their replies, while no request waits, waits for the next of them or
-    /// the end, so what the pickup found is told where its last reply came
-    /// ([`Event::Reloaded`]). Take it under the lock, ask through it alone, and end it under the
-    /// same lock.
-    pub fn picking_up(&self, on: &Rpc) -> Pickup {
-        Pickup {
-            reloads: self.shared.reloads.clone(),
-            on: on.clone(),
-            last: AtomicU64::new(on.progress().borrow().read),
-            ended: AtomicBool::new(false),
-        }
-    }
-
     /// The session, once the channel's task isn't using it, and the connection up then. While it
     /// is held the channel can neither pick up the bound sessions on a new connection nor tell of
     /// one that ended, so never call [`Channel::request`] or [`Channel::notify`] while holding
@@ -304,7 +308,12 @@ impl Channel {
     pub async fn locked(&self) -> Locked<'_> {
         let session = self.shared.session.lock().await;
         let on = self.shared.link.borrow().up.clone();
-        Locked { session, on }
+        let reloads = &self.shared.reloads;
+        Locked {
+            session,
+            on,
+            reloads,
+        }
     }
 
     /// One request's result. A server draining before it exits refuses new work, so the request
@@ -620,7 +629,7 @@ impl Driver {
         picked_up
     }
 
-    /// Tells what a session's pickup on `on` says of it ([`Channel::picking_up`]): asked again,
+    /// Tells what a session's pickup on `on` says of it ([`Locked::pickup`]): asked again,
     /// the message `at` holds came before this ask's reply; ended, what it found where its last
     /// reply came. `reloading` is the requests sent when it last asked, while it is under way.
     async fn tell_reload(
@@ -1338,20 +1347,16 @@ mod tests {
         told
     }
 
-    /// Picks the session `s1` up again on the connection up, as a reload clock does: under the
-    /// lock, one request, which the server answers with a note before its reply and one after.
-    /// The reload, still under way, and the lock.
-    async fn reloaded_with_notes<'a>(rig: &'a Rig, server: &mut Server) -> (Pickup, Locked<'a>) {
-        let locked = rig.channel.locked().await;
-        let pickup = rig.channel.picking_up(locked.on.as_ref().unwrap());
-        asked_through(&pickup, server, "reload", Some(1), Some(2)).await;
-        (pickup, locked)
+    /// Asks a reload through `pickup`, as a reload clock does: one request, which the server
+    /// answers with a note before its reply and one after.
+    async fn reloaded_with_notes(pickup: &Pickup<'_>, server: &mut Server) {
+        asked_through(pickup, server, "reload", Some(1), Some(2)).await;
     }
 
     /// Asks `method` through `pickup`, which the server answers with the note `before` ahead of
     /// its reply and the note `after` behind it, then lets the channel's task read them.
     async fn asked_through(
-        pickup: &Pickup,
+        pickup: &Pickup<'_>,
         server: &mut Server,
         method: &str,
         before: Option<u64>,
@@ -1401,7 +1406,9 @@ mod tests {
             let listener = listen(&dir);
             let mut rig = rig(&dir, vec![bound("s1")], never_started());
             let mut server = picked_up(&mut rig, &listener).await;
-            let (reloading, locked) = reloaded_with_notes(&rig, &mut server).await;
+            let mut locked = rig.channel.locked().await;
+            let (_, reloading) = locked.pickup().unwrap();
+            reloaded_with_notes(&reloading, &mut server).await;
             reloading.ended(Some(vec![resumed("s1")]));
             drop(locked);
             assert_eq!(
@@ -1418,9 +1425,11 @@ mod tests {
             let listener = listen(&dir);
             let mut rig = rig(&dir, vec![bound("s1")], never_started());
             let mut server = picked_up(&mut rig, &listener).await;
-            let (reloading, locked) = reloaded_with_notes(&rig, &mut server).await;
-            // Another request on the connection, as a launch makes outside the lock.
+            let mut locked = rig.channel.locked().await;
             let on = locked.on.clone().unwrap();
+            let (_, reloading) = locked.pickup().unwrap();
+            reloaded_with_notes(&reloading, &mut server).await;
+            // Another request on the connection, as a launch makes outside the lock.
             asked_outside(&on, &mut server, "thread/start").await;
             reloading.ended(Some(vec![resumed("s1")]));
             drop(locked);
@@ -1431,6 +1440,8 @@ mod tests {
         }));
     }
 
+    /// A follow's last reply and an outside request after it; that a follow's earlier pages let
+    /// what waited go is its sibling's, `tells_what_waited_after_a_follows_page_once_it_asks_for_the_next`.
     #[test]
     fn keeps_what_waits_on_a_follow_behind_what_it_found_whatever_else_is_asked() {
         let dir = TempDir::new("channel-follow-asked");
@@ -1438,9 +1449,9 @@ mod tests {
             let listener = listen(&dir);
             let mut rig = rig(&dir, vec![bound("s1")], never_started());
             let mut server = picked_up(&mut rig, &listener).await;
-            let locked = rig.channel.locked().await;
+            let mut locked = rig.channel.locked().await;
             let on = locked.on.clone().unwrap();
-            let pickup = rig.channel.picking_up(&on);
+            let (_, pickup) = locked.pickup().unwrap();
             asked_through(&pickup, &mut server, "thread/list", None, None).await;
             asked_through(&pickup, &mut server, "thread/resume", None, Some(2)).await;
             // As a launch asks outside the lock, before the follow's binding is written.
@@ -1461,8 +1472,8 @@ mod tests {
             let listener = listen(&dir);
             let mut rig = rig(&dir, vec![bound("s1")], never_started());
             let mut server = picked_up(&mut rig, &listener).await;
-            let locked = rig.channel.locked().await;
-            let pickup = rig.channel.picking_up(locked.on.as_ref().unwrap());
+            let mut locked = rig.channel.locked().await;
+            let (_, pickup) = locked.pickup().unwrap();
             asked_through(&pickup, &mut server, "thread/list", None, Some(1)).await;
             asked_through(&pickup, &mut server, "thread/resume", None, Some(2)).await;
             pickup.ended(Some(vec![resumed("s2")]));
@@ -1485,8 +1496,8 @@ mod tests {
             let on = locked.on.clone().unwrap();
             let (reloads, mut told) = mpsc::unbounded_channel();
             let pickup = Pickup {
-                reloads,
-                on: on.clone(),
+                reloads: &reloads,
+                on: &on,
                 last: AtomicU64::new(0),
                 ended: AtomicBool::new(false),
             };
@@ -1538,7 +1549,9 @@ mod tests {
             let listener = listen(&dir);
             let mut rig = rig(&dir, vec![bound("s1")], never_started());
             let mut server = picked_up(&mut rig, &listener).await;
-            let (reloading, locked) = reloaded_with_notes(&rig, &mut server).await;
+            let mut locked = rig.channel.locked().await;
+            let (_, reloading) = locked.pickup().unwrap();
+            reloaded_with_notes(&reloading, &mut server).await;
             drop(reloading);
             drop(locked);
             drop(server);
