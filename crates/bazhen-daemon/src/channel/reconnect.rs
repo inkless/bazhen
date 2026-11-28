@@ -14,6 +14,7 @@
 use std::fmt;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
 use bazhen_harness::{
@@ -105,12 +106,20 @@ pub struct Channel {
     shared: Arc<Shared>,
 }
 
-/// A session picked up again on a connection, as the channel's task is told of it.
+/// Where the channel's task stands in what the server sent: its queue, the message it holds, and
+/// the requests sent before the connection's pickup asked anything.
+struct Place<'a> {
+    inbox: &'a mut rpc::Inbox,
+    held: &'a mut Option<Heard>,
+    before: u64,
+}
+
+/// A session picked up on a connection, as the channel's task is told of it.
 #[derive(Debug)]
 enum Reload {
-    /// Asked, when the requests sent numbered `before`.
+    /// One of its requests is about to be asked, the requests sent numbering `before`.
     Asked { on: Rpc, before: u64 },
-    /// Its reply read, the `last`th, with what it holds; none, as when it isn't loaded yet.
+    /// Its last reply read, the `last`th, with what it found; none, as when it isn't loaded yet.
     Ended {
         on: Rpc,
         facts: Option<Vec<Keyed>>,
@@ -118,32 +127,64 @@ enum Reload {
     },
 }
 
-/// A session being picked up again ([`Channel::reloading`]). Dropped without [`Reloading::ended`],
-/// it ends with nothing to tell.
+/// A session being picked up ([`Channel::picking_up`]), and the port its requests go through.
+/// Dropped without [`Pickup::ended`], it ends with nothing to tell.
 #[derive(Debug)]
-pub struct Reloading {
+pub struct Pickup {
     reloads: mpsc::UnboundedSender<Reload>,
-    on: Option<Rpc>,
+    on: Rpc,
+    /// The replies read once the last of its own was.
+    last: AtomicU64,
+    ended: AtomicBool,
 }
 
-impl Reloading {
-    /// The pickup's reply was read, and holds `facts`, or nothing to tell.
-    pub fn ended(mut self, facts: Option<Vec<Keyed>>) {
+impl Pickup {
+    /// The pickup found `facts`, or nothing to tell.
+    pub fn ended(self, facts: Option<Vec<Keyed>>) {
         self.end(facts);
     }
 
-    fn end(&mut self, facts: Option<Vec<Keyed>>) {
-        if let Some(on) = self.on.take() {
-            // The replies read by the pickup's own, as no other request is asked under the lock.
-            let last = on.progress().borrow().read;
+    fn end(&self, facts: Option<Vec<Keyed>>) {
+        if !self.ended.swap(true, Ordering::AcqRel) {
+            let (on, last) = (self.on.clone(), self.last.load(Ordering::Acquire));
+            // Unread only once the channel's task has ended, when nothing is told any more.
             let _ = self.reloads.send(Reload::Ended { on, facts, last });
         }
     }
 }
 
-impl Drop for Reloading {
+impl Drop for Pickup {
     fn drop(&mut self) {
         self.end(None);
+    }
+}
+
+impl ChannelPort for Pickup {
+    fn request<'a>(
+        &'a self,
+        method: &'a str,
+        params: Value,
+    ) -> BoxFuture<'a, Result<Value, ChannelError>> {
+        Box::pin(async move {
+            let before = self.on.progress().borrow().sent;
+            let _ = self.reloads.send(Reload::Asked {
+                on: self.on.clone(),
+                before,
+            });
+            let answer = ChannelPort::request(&self.on, method, params).await;
+            // Read as its reply settles it, before the reader reads much more.
+            let read = self.on.progress().borrow().read;
+            self.last.store(read, Ordering::Release);
+            answer
+        })
+    }
+
+    fn notify<'a>(
+        &'a self,
+        method: &'a str,
+        params: Value,
+    ) -> BoxFuture<'a, Result<(), ChannelError>> {
+        ChannelPort::notify(&self.on, method, params)
     }
 }
 
@@ -241,20 +282,18 @@ impl Channel {
         self.shared.link.borrow().up.as_ref().is_some_and(Rpc::open)
     }
 
-    /// A session is about to be picked up again on `on`, the one [`Locked`] was taken on, with
-    /// one request: until what this gives ends, a message the server sends after its reply waits,
-    /// so what the pickup holds is told where its reply came ([`Event::Reloaded`]). Take it under
-    /// the lock just before asking, and end it under the same lock.
-    pub fn reloading(&self, on: &Rpc) -> Reloading {
-        let before = on.progress().borrow().sent;
-        // Unread only once the channel's task has ended, when nothing is told any more.
-        let _ = self.shared.reloads.send(Reload::Asked {
-            on: on.clone(),
-            before,
-        });
-        Reloading {
+    /// A session about to be picked up on `on`, the connection [`Locked`] was taken on, with the
+    /// requests asked through what this gives, one or many: until it ends, a message the server
+    /// sends after one of their replies, while no request waits, waits for the next of them or
+    /// the end, so what the pickup found is told where its last reply came
+    /// ([`Event::Reloaded`]). Take it under the lock, ask through it alone, and end it under the
+    /// same lock.
+    pub fn picking_up(&self, on: &Rpc) -> Pickup {
+        Pickup {
             reloads: self.shared.reloads.clone(),
-            on: Some(on.clone()),
+            on: on.clone(),
+            last: AtomicU64::new(on.progress().borrow().read),
+            ended: AtomicBool::new(false),
         }
     }
 
@@ -528,28 +567,10 @@ impl Driver {
                             None => true,
                         }
                     }
-                    Some(reload) = reloads.recv() => match reload {
-                        Reload::Asked { on: from, before } if from.same(&on) => {
-                            reloading = Some(before);
-                            true
-                        }
-                        Reload::Ended { on: from, facts, last } if from.same(&on) => {
-                            let asked = reloading.take().unwrap_or(before);
-                            match facts {
-                                Some(facts) => {
-                                    let reloaded = Event::Reloaded(facts);
-                                    self.tell_at(&on, &mut inbox, &mut held, reloaded, asked, last)
-                                        .await
-                                }
-                                None => match held.take() {
-                                    Some(heard) => self.tell_heard(&on, heard).await,
-                                    None => true,
-                                },
-                            }
-                        }
-                        // Picked up on a connection that ended: the next picked it up again.
-                        Reload::Asked { .. } | Reload::Ended { .. } => true,
-                    },
+                    Some(reload) = reloads.recv() => {
+                        let at = Place { inbox: &mut inbox, held: &mut held, before };
+                        self.tell_reload(&on, at, &mut reloading, reload).await
+                    }
                     heard = inbox.next(), if held.is_none() => match heard {
                         Some(heard)
                             if (waiting && between(heard.at, before))
@@ -569,8 +590,9 @@ impl Driver {
             }
         };
         let resume = async {
-            let bound = (self.shared.bound)();
             let mut session = self.shared.session.lock().await;
+            // Read under the lock, so a follow that moved an agent before it is picked up whole.
+            let bound = (self.shared.bound)();
             let facts = session.connected(&on, &bound).await;
             // The replies read by the last of the pickup's, as no request of its own waits now
             // and none other is sent before the connection is up.
@@ -596,6 +618,47 @@ impl Driver {
         };
         self.tell(Event::Disconnected(facts)).await;
         picked_up
+    }
+
+    /// Tells what a session's pickup on `on` says of it ([`Channel::picking_up`]): asked again,
+    /// the message `at` holds came before this ask's reply; ended, what it found where its last
+    /// reply came. `reloading` is the requests sent when it last asked, while it is under way.
+    async fn tell_reload(
+        &self,
+        on: &Rpc,
+        at: Place<'_>,
+        reloading: &mut Option<u64>,
+        reload: Reload,
+    ) -> bool {
+        match reload {
+            Reload::Asked { on: from, before } if from.same(on) => {
+                *reloading = Some(before);
+                match at.held.take() {
+                    Some(heard) => self.tell_heard(on, heard).await,
+                    None => true,
+                }
+            }
+            Reload::Ended {
+                on: from,
+                facts,
+                last,
+            } if from.same(on) => {
+                let asked = reloading.take().unwrap_or(at.before);
+                match facts {
+                    Some(facts) => {
+                        let reloaded = Event::Reloaded(facts);
+                        self.tell_at(on, at.inbox, at.held, reloaded, asked, last)
+                            .await
+                    }
+                    None => match at.held.take() {
+                        Some(heard) => self.tell_heard(on, heard).await,
+                        None => true,
+                    },
+                }
+            }
+            // Picked up on a connection that ended: the next picked it up again.
+            Reload::Asked { .. } | Reload::Ended { .. } => true,
+        }
     }
 
     /// Tells one message of the server's own; false when it couldn't be told.
@@ -851,6 +914,16 @@ mod tests {
 
     /// The same, with room in the daemon's queue for `capacity` events.
     fn rig_with(dir: &TempDir, bound: Vec<Bound>, then: Box<Then>, capacity: usize) -> Rig {
+        rig_over(dir, Box::new(move || bound.clone()), then, capacity)
+    }
+
+    /// The same, the agents bound read from `bound` each time.
+    fn rig_over(
+        dir: &TempDir,
+        bound: Box<dyn Fn() -> Vec<Bound> + Send + Sync>,
+        then: Box<Then>,
+        capacity: usize,
+    ) -> Rig {
         let (sender, events) = mpsc::channel(capacity);
         let starts = Arc::new(Starts {
             ran: std::sync::Mutex::default(),
@@ -862,7 +935,7 @@ mod tests {
             session: Box::new(Fake {
                 socket: socket(dir).display().to_string(),
             }),
-            bound: Box::new(move || bound.clone()),
+            bound,
             run: Arc::clone(&starts) as Arc<dyn RunPort>,
             events: sender,
             first_retry: FIRST_RETRY,
@@ -1268,22 +1341,47 @@ mod tests {
     /// Picks the session `s1` up again on the connection up, as a reload clock does: under the
     /// lock, one request, which the server answers with a note before its reply and one after.
     /// The reload, still under way, and the lock.
-    async fn reloaded_with_notes<'a>(rig: &'a Rig, server: &mut Server) -> (Reloading, Locked<'a>) {
-        let mut locked = rig.channel.locked().await;
-        let on = locked.on.clone().unwrap();
-        let reloading = rig.channel.reloading(&on);
-        let (_, port) = locked.parts();
+    async fn reloaded_with_notes<'a>(rig: &'a Rig, server: &mut Server) -> (Pickup, Locked<'a>) {
+        let locked = rig.channel.locked().await;
+        let pickup = rig.channel.picking_up(locked.on.as_ref().unwrap());
+        asked_through(&pickup, server, "reload", Some(1), Some(2)).await;
+        (pickup, locked)
+    }
+
+    /// Asks `method` through `pickup`, which the server answers with the note `before` ahead of
+    /// its reply and the note `after` behind it, then lets the channel's task read them.
+    async fn asked_through(
+        pickup: &Pickup,
+        server: &mut Server,
+        method: &str,
+        before: Option<u64>,
+        after: Option<u64>,
+    ) {
         let serve = async {
-            let reload = heard(server).await;
-            say(server, note(1)).await;
-            say(server, json!({ "id": reload["id"], "result": {} })).await;
-            say(server, note(2)).await;
+            let asked = heard(server).await;
+            assert_eq!(asked["method"], method, "{asked}");
+            if let Some(n) = before {
+                say(server, note(n)).await;
+            }
+            say(server, json!({ "id": asked["id"], "result": {} })).await;
+            if let Some(n) = after {
+                say(server, note(n)).await;
+            }
         };
-        let (asked, ()) = tokio::join!(port.unwrap().request("reload", json!({})), serve);
-        asked.unwrap();
-        // What the server said after the reply reaches the channel's task before the reload ends.
+        let (answer, ()) = tokio::join!(pickup.request(method, json!({})), serve);
+        answer.unwrap();
         tokio::time::sleep(Duration::from_millis(1)).await;
-        (reloading, locked)
+    }
+
+    /// Asks `method` on `on` as a request outside the session's lock does, answered at once.
+    async fn asked_outside(on: &Rpc, server: &mut Server, method: &str) {
+        let answer = async {
+            let asked = heard(server).await;
+            say(server, json!({ "id": asked["id"], "result": {} })).await;
+        };
+        let (asked, ()) = tokio::join!(on.request(method, json!({})), answer);
+        asked.unwrap();
+        tokio::time::sleep(Duration::from_millis(1)).await;
     }
 
     /// A connection up on `listener`, with `s1` picked up on it and told so.
@@ -1323,19 +1421,113 @@ mod tests {
             let (reloading, locked) = reloaded_with_notes(&rig, &mut server).await;
             // Another request on the connection, as a launch makes outside the lock.
             let on = locked.on.clone().unwrap();
-            let answer = async {
-                let asked = heard(&mut server).await;
-                say(&mut server, json!({ "id": asked["id"], "result": {} })).await;
-            };
-            let (asked, ()) = tokio::join!(on.request("thread/start", json!({})), answer);
-            asked.unwrap();
-            tokio::time::sleep(Duration::from_millis(1)).await;
+            asked_outside(&on, &mut server, "thread/start").await;
             reloading.ended(Some(vec![resumed("s1")]));
             drop(locked);
             assert_eq!(
                 told_until_quiet(&mut rig).await,
                 [noted(1), Told::Reloaded(vec![resumed("s1")]), noted(2)]
             );
+        }));
+    }
+
+    #[test]
+    fn keeps_what_waits_on_a_follow_behind_what_it_found_whatever_else_is_asked() {
+        let dir = TempDir::new("channel-follow-asked");
+        paused().block_on(within(LIMIT, async {
+            let listener = listen(&dir);
+            let mut rig = rig(&dir, vec![bound("s1")], never_started());
+            let mut server = picked_up(&mut rig, &listener).await;
+            let locked = rig.channel.locked().await;
+            let on = locked.on.clone().unwrap();
+            let pickup = rig.channel.picking_up(&on);
+            asked_through(&pickup, &mut server, "thread/list", None, None).await;
+            asked_through(&pickup, &mut server, "thread/resume", None, Some(2)).await;
+            // As a launch asks outside the lock, before the follow's binding is written.
+            asked_outside(&on, &mut server, "thread/start").await;
+            pickup.ended(Some(vec![resumed("s2")]));
+            drop(locked);
+            assert_eq!(
+                told_until_quiet(&mut rig).await,
+                [Told::Reloaded(vec![resumed("s2")]), noted(2)]
+            );
+        }));
+    }
+
+    #[test]
+    fn tells_what_waited_after_a_follows_page_once_it_asks_for_the_next() {
+        let dir = TempDir::new("channel-follow-pages");
+        paused().block_on(within(LIMIT, async {
+            let listener = listen(&dir);
+            let mut rig = rig(&dir, vec![bound("s1")], never_started());
+            let mut server = picked_up(&mut rig, &listener).await;
+            let locked = rig.channel.locked().await;
+            let pickup = rig.channel.picking_up(locked.on.as_ref().unwrap());
+            asked_through(&pickup, &mut server, "thread/list", None, Some(1)).await;
+            asked_through(&pickup, &mut server, "thread/resume", None, Some(2)).await;
+            pickup.ended(Some(vec![resumed("s2")]));
+            drop(locked);
+            assert_eq!(
+                told_until_quiet(&mut rig).await,
+                [noted(1), Told::Reloaded(vec![resumed("s2")]), noted(2)]
+            );
+        }));
+    }
+
+    #[test]
+    fn ends_a_pickup_at_the_replies_read_by_its_own_last_not_by_one_read_since() {
+        let dir = TempDir::new("channel-pickup-last");
+        paused().block_on(within(LIMIT, async {
+            let listener = listen(&dir);
+            let mut rig = rig(&dir, vec![bound("s1")], never_started());
+            let mut server = picked_up(&mut rig, &listener).await;
+            let locked = rig.channel.locked().await;
+            let on = locked.on.clone().unwrap();
+            let (reloads, mut told) = mpsc::unbounded_channel();
+            let pickup = Pickup {
+                reloads,
+                on: on.clone(),
+                last: AtomicU64::new(0),
+                ended: AtomicBool::new(false),
+            };
+            asked_through(&pickup, &mut server, "thread/resume", None, None).await;
+            let own = on.progress().borrow().read;
+            asked_outside(&on, &mut server, "thread/start").await;
+            pickup.ended(None);
+            let mut last = None;
+            while let Ok(reload) = told.try_recv() {
+                if let Reload::Ended { last: at, .. } = reload {
+                    last = Some(at);
+                }
+            }
+            assert_eq!(last, Some(own));
+        }));
+    }
+
+    #[test]
+    fn picks_up_on_a_new_connection_the_session_a_follow_moved_an_agent_to_meanwhile() {
+        let dir = TempDir::new("channel-follow-bound");
+        paused().block_on(within(LIMIT, async {
+            let listener = listen(&dir);
+            let binding = Arc::new(std::sync::Mutex::new(vec![bound("s1")]));
+            let read = Arc::clone(&binding);
+            let bound_now = Box::new(move || read.lock().unwrap().clone());
+            let rig = rig_over(&dir, bound_now, never_started(), 64);
+            let mut server = accepted(&listener).await;
+            // The handshake holds the session's lock: a follow waiting on it takes it next.
+            let initialize = heard(&mut server).await;
+            let follow = async {
+                let _locked = rig.channel.locked().await;
+                *binding.lock().unwrap() = vec![bound("s2")];
+            };
+            let shake = async {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+                say(&mut server, json!({ "id": initialize["id"], "result": {} })).await;
+            };
+            // The follow is polled first, so it waits on the lock before the handshake ends.
+            tokio::join!(follow, shake);
+            let resume = heard(&mut server).await;
+            assert_eq!(resume["params"]["session"], "s2", "{resume}");
         }));
     }
 
