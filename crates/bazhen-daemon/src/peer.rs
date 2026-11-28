@@ -27,6 +27,11 @@ pub(crate) const READ: Duration = Duration::from_secs(2);
 /// The most readings at once; more wait their turn.
 pub(crate) const MAX_READING: usize = 8;
 
+/// Why a caller isn't read where the kernel names a socket's last user, and its connection waited
+/// in the backlog while the daemon was at its connection cap.
+pub(crate) const BACKLOGGED: &str = "the connection waited in the backlog while the daemon was at \
+     its connection cap, so the process that connected can't be told from one it handed it to";
+
 /// Why a loopback TCP caller isn't read where `/proc` doesn't say who holds a socket.
 pub(crate) const UNIDENTIFIABLE: &str =
     "the caller of a loopback HTTP request can't be identified on this platform";
@@ -141,6 +146,20 @@ impl PeerSocket {
                 (_, Err(refused)) => End::Unreadable(refused.to_string()),
             },
             accepted,
+        }
+    }
+
+    /// `socket`, accepted now from the listener's backlog after it may have waited there as long
+    /// as the daemon was at its connection cap: a process it was handed to meanwhile may have
+    /// touched it, so where the kernel names the socket's last user its connector can't be
+    /// pinned, and every request on it is refused.
+    pub(crate) fn backlogged_now(socket: BorrowedFd<'_>) -> Self {
+        if !bazhen_peer::PINS_CONNECTOR {
+            return Self::accepted_now(socket);
+        }
+        Self {
+            end: End::Unreadable(BACKLOGGED.to_owned()),
+            accepted: accepted_now(),
         }
     }
 

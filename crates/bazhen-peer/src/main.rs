@@ -1,8 +1,10 @@
-//! `bazhen-peer <accepted> [<pid> <started>]`: the daemon runs it with one connection to its socket
+//! `bazhen-peer of <accepted> [<pid> <started>]`: the daemon runs it with one connection to its socket
 //! as standard input, and the epoch microsecond it accepted that connection, and it prints who is
 //! at the other end on one line (`bazhen_peer::Peer`). Where the kernel's name for the peer can be
 //! a process other than the one that connected (`bazhen_peer::PINS_CONNECTOR`), the daemon also
-//! gives the connector it pinned when it accepted the connection, which is the one read.
+//! gives the connector it pinned when it accepted the connection, which is the one read. The
+//! leading word is one a reader of an older build, which took `<accepted>` first, in seconds,
+//! can't read as a number, so it refuses rather than read microseconds as seconds.
 //!
 //! `bazhen-peer connector <accepted>` pins it: it prints the pid at the other end and its start,
 //! `<pid> <started>`, which the daemon gives back with each reading after.
@@ -32,7 +34,7 @@ fn main() -> ExitCode {
                 .map(|Connector { pid, started }| format!("{} {started}", pid.as_raw_pid())),
             Err(_) => return ExitCode::from(1),
         },
-        [accepted, pinned @ ..] => {
+        ["of", accepted, pinned @ ..] => {
             let Ok(accepted) = accepted.parse() else {
                 return ExitCode::from(1);
             };
@@ -47,7 +49,7 @@ fn main() -> ExitCode {
             };
             bazhen_peer::of(stdin.as_fd(), accepted, connector).map(|peer| peer.to_string())
         }
-        [] => return ExitCode::from(1),
+        _ => return ExitCode::from(1),
     };
     match said {
         Ok(line) => match writeln!(io::stdout().lock(), "{line}") {
@@ -61,6 +63,8 @@ fn main() -> ExitCode {
                 Refused::Foreign { .. } => 2,
                 Refused::Unreadable(_)
                 | Refused::Replaced { .. }
+                | Refused::NotConnector { .. }
+                | Refused::PinnedLate { .. }
                 | Refused::Endless
                 | Refused::NoEnd
                 | Refused::Ambiguous

@@ -99,13 +99,26 @@ pub enum Refused {
     #[error("the caller runs as uid {uid}, another user")]
     Foreign { uid: u32 },
     /// The pid's process started after the connection was accepted, so it took a pid its caller
-    /// gave up; or isn't the one that held it when the connection was accepted (`Connector`). Both
-    /// times are in `started_by`'s unit.
+    /// gave up. Both times are in `started_by`'s unit.
     #[error(
         "the caller's pid is held by a process that started at {started}, \
          after the connection was accepted at {accepted}"
     )]
     Replaced { started: u64, accepted: u64 },
+    /// The pinned connector's pid is held by a process that started at another time than the
+    /// connector did, so it took the pid the connector gave up. Both in `started_by`'s unit.
+    #[error(
+        "the caller's pid is held by a process that started at {started}, not the one that \
+         connected, which started at {pinned}"
+    )]
+    NotConnector { started: u64, pinned: u64 },
+    /// The connector was read too long after the connection was accepted for the kernel's name
+    /// for it to be trusted (`PIN_WITHIN`).
+    #[error(
+        "the process that connected was read {after_ms} ms after the connection was accepted, \
+         past the {} ms it may be read within", PIN_WITHIN.as_millis()
+    )]
+    PinnedLate { after_ms: u64 },
     /// The walk went past `MAX_ANCESTORS` without reaching a process with no parent.
     #[error("the caller's ancestors go past {MAX_ANCESTORS} processes")]
     Endless,
@@ -141,7 +154,10 @@ impl Refused {
     pub fn is_race(&self) -> bool {
         matches!(
             self,
-            Self::Replaced { .. } | Self::HolderChanged | Self::Changed(_)
+            Self::Replaced { .. }
+                | Self::NotConnector { .. }
+                | Self::HolderChanged
+                | Self::Changed(_)
         )
     }
 }
@@ -163,26 +179,55 @@ pub struct Connector {
     pub started: u64,
 }
 
+/// How long after a connection is accepted the kernel's name for its peer may be read as its
+/// connector (`connector`). Past it, a process the connection was handed to since may have
+/// touched it, and the reading is refused. The Rust daemon reads it within microseconds; the
+/// TypeScript daemon runs a reader for it, which must start and read within this.
+pub const PIN_WITHIN: Duration = Duration::from_millis(500);
+
 /// The process at the other end of `socket`, accepted at `accepted` (epoch microseconds), as the
 /// kernel names it now, which the daemon reads as the connection is accepted, before it reads a
-/// request on it.
+/// request on it: refused when now is past `accepted` and `PIN_WITHIN`.
 ///
-/// On macOS that is the peer socket's last user (`PINS_CONNECTOR`), the process that connected
-/// unless another touched the socket first, before the daemon accepted it. A process that started
-/// after `accepted` is refused; one that already ran, and that the connector handed the socket
-/// to before the daemon accepted it, is named. That is the assumption left: a connection is
-/// accepted before any process but its connector touches it.
+/// On macOS that is the peer socket's last user (`PINS_CONNECTOR`): the process that connected,
+/// unless another process touched the socket first. A process that started after `accepted` is
+/// refused. So the assumption left is that no process that started before `accepted`, other than
+/// the connector, touches the caller's socket between its connect and this read: in the
+/// connection's time in the listener's backlog, then between the accept and this read, which is
+/// microseconds in the Rust daemon, and in the TypeScript daemon the time its reader takes to
+/// start and read, at most `PIN_WITHIN`.
 ///
 /// # Errors
 ///
-/// As `of`.
+/// `PinnedLate` when read past `PIN_WITHIN`; else as `of`.
 pub fn connector(socket: BorrowedFd<'_>, accepted: u64) -> Result<Connector, Refused> {
+    connector_by(socket, accepted, now_micros)
+}
+
+/// `connector`, with the time of its reading of the peer as `now` gives it, in epoch microseconds.
+fn connector_by(
+    socket: BorrowedFd<'_>,
+    accepted: u64,
+    now: impl FnOnce() -> u64,
+) -> Result<Connector, Refused> {
     own_user(socket)?;
     let pid = bazhen_pid::peer_pid(socket)?;
-    Ok(Connector {
-        pid,
-        started: started(pid, accepted)?,
-    })
+    let after = Duration::from_micros(now().saturating_sub(accepted));
+    let started = started(pid, accepted)?;
+    if after > PIN_WITHIN {
+        return Err(Refused::PinnedLate {
+            after_ms: u64::try_from(after.as_millis()).unwrap_or(u64::MAX),
+        });
+    }
+    Ok(Connector { pid, started })
+}
+
+/// Now, in epoch microseconds, rounded down: no later than any reading of the peer made after.
+fn now_micros() -> u64 {
+    let micros = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_micros());
+    u64::try_from(micros).unwrap_or(u64::MAX)
 }
 
 /// Who is at the other end of `socket`, accepted at `accepted` (epoch microseconds): `connector`,
@@ -232,13 +277,16 @@ pub fn of_pid(pid: Pid, accepted: u64) -> Result<Peer, Refused> {
 /// `of_pid`, where `pid`'s start must also be `pinned`, when it is given.
 fn of_pinned(pid: Pid, accepted: u64, pinned: Option<u64>) -> Result<Peer, Refused> {
     let started = started(pid, accepted)?;
+    // Where starts are microseconds, as on macOS, a pid taken since the pin started after
+    // `accepted`, which `started` already refuses; this holds where they aren't, and when the
+    // clock was set back.
+    if let Some(pinned) = pinned.filter(|&pinned| pinned != started) {
+        return Err(Refused::NotConnector { started, pinned });
+    }
     let replaced = || Refused::Replaced {
         started,
         accepted: started_by(accepted),
     };
-    if pinned.is_some_and(|pinned| pinned != started) {
-        return Err(replaced());
-    }
     let (ancestors, names, codex) = line_of(pid, step, own_args, own_environ, thread::sleep)?;
     let peer = Peer {
         pid,
@@ -725,9 +773,14 @@ mod tests {
                 started: 2,
                 accepted: 1,
             },
+            Refused::NotConnector {
+                started: 2,
+                pinned: 1,
+            },
             Refused::HolderChanged,
             Refused::Changed("moved"),
             Refused::Unreadable(io::Error::other("denied")),
+            Refused::PinnedLate { after_ms: 501 },
             Refused::Foreign { uid: 0 },
             Refused::Endless,
             Refused::NoEnd,
@@ -738,7 +791,7 @@ mod tests {
         assert_eq!(
             refusals.map(|r| r.is_race()),
             [
-                true, true, true, false, false, false, false, false, false, false
+                true, true, true, true, false, false, false, false, false, false, false, false
             ]
         );
     }
@@ -770,6 +823,11 @@ mod tests {
                 accepted: 1_794_630_100,
             },
             Refused::Endless,
+            Refused::NotConnector {
+                started: 1_794_630_100_000_001,
+                pinned: 1_794_630_100_000_000,
+            },
+            Refused::PinnedLate { after_ms: 501 },
         ]
         .map(|refused| refused.to_string());
         assert_eq!(
@@ -780,6 +838,10 @@ mod tests {
                 "the caller's pid is held by a process that started at 1794630123, \
                  after the connection was accepted at 1794630100",
                 "the caller's ancestors go past 256 processes",
+                "the caller's pid is held by a process that started at 1794630100000001, not the \
+                 one that connected, which started at 1794630100000000",
+                "the process that connected was read 501 ms after the connection was accepted, \
+                 past the 500 ms it may be read within",
             ],
         );
     }
@@ -838,10 +900,26 @@ mod tests {
             started: pinned.started - 1,
             ..pinned
         };
-        assert!(matches!(
-            of(ours.as_fd(), accepted, Some(another)),
-            Err(Refused::Replaced { .. })
-        ));
+        let read = of(ours.as_fd(), accepted, Some(another));
+        assert!(
+            matches!(read, Err(Refused::NotConnector { started, pinned })
+                if started == pinned + 1),
+            "{read:?}"
+        );
+    }
+
+    #[test]
+    fn refuses_a_connector_read_past_the_time_it_may_be_read_within_after_the_accept() {
+        let (ours, _theirs) = UnixStream::pair().unwrap();
+        let accepted = now();
+        let within = u64::try_from(PIN_WITHIN.as_micros()).unwrap();
+        let on_time = connector_by(ours.as_fd(), accepted, || accepted + within);
+        let late = connector_by(ours.as_fd(), accepted, || accepted + within + 1000);
+        assert_eq!(on_time.unwrap().pid, getpid());
+        assert!(
+            matches!(late, Err(Refused::PinnedLate { after_ms: 501 })),
+            "{late:?}"
+        );
     }
 
     /// The child ran before the connection was accepted, so no start time tells it from the

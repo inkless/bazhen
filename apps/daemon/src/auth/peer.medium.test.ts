@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { Agent, createServer, request, type Server } from "node:http";
 import type { Socket } from "node:net";
 import { join } from "node:path";
@@ -266,8 +266,11 @@ describe("bazhen-peer, on the socket", () => {
   });
 });
 
-/** The daemon's ends of `count` connections this process makes to a socket of its own. */
-const connections = (count: number) =>
+/**
+ * The daemon's ends of `count` connections this process makes to a socket of its own, each noted
+ * by `note` as it is accepted.
+ */
+const connections = (count: number, note = (conn: Socket) => noteAccepted(conn, PEER_SOURCE)) =>
   new Promise<Socket[]>((resolve) => {
     dir ||= tempDir();
     const socket = join(dir, `s${listeners.length}.sock`);
@@ -275,7 +278,7 @@ const connections = (count: number) =>
     const held = createServer();
     listeners.push(held);
     held.on("connection", (conn) => {
-      noteAccepted(conn, PEER_SOURCE);
+      note(conn);
       if (accepted.push(conn) === count) resolve(accepted);
     });
     held.listen(socket, () => {
@@ -287,8 +290,8 @@ const connections = (count: number) =>
   });
 
 /** The daemon's end of a connection this process makes to a socket of its own. */
-const connection = async () => {
-  const [conn] = await connections(1);
+const connection = async (note?: (conn: Socket) => void) => {
+  const [conn] = await connections(1, note);
   if (conn === undefined) throw new Error("no connection");
   return conn;
 };
@@ -342,7 +345,7 @@ describe("readPeer", () => {
     const conn = await connection();
     const nonsense = script("nonsense", "echo nonsense");
     const replaced = await connection();
-    noteAccepted(replaced, PEER_SOURCE, 0);
+    noteAccepted(replaced, PEER_SOURCE, { now: 0 });
     const readings = [
       await readPeer(failing(), conn),
       await readPeer(nonsense, conn),
@@ -413,6 +416,79 @@ describe("readPeer", () => {
     },
     (WAVES * TURNS_PER_WAVE + 1) * STALL_MS + STARTUP_MS,
   );
+});
+
+/**
+ * A reader that writes each call's arguments to its log, then answers `connector` with
+ * `connector`'s output and `of` with a peer.
+ */
+function logging(name: string, connector: string): { reader: string; calls: () => string[] } {
+  dir ||= tempDir();
+  const log = join(dir, `${name}.log`);
+  const reader = script(
+    name,
+    `echo "$@" >> "${log}"\ncase "$1" in connector) ${connector} ;; of) echo "50 40 0 0 40 1" ;; esac`,
+  );
+  return {
+    reader,
+    calls: () => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : []),
+  };
+}
+
+/** Noted as accepted in epoch millisecond 1000, pinned by `reader` whatever the platform. */
+const pinnedBy =
+  (reader: string, timeoutMs = 1000) =>
+  (conn: Socket): void =>
+    noteAccepted(conn, reader, { now: 1000, pins: true, timeoutMs });
+
+describe("a connector pinned as its connection is accepted", () => {
+  it("pins the connector at the accept and gives it back with each reading after", async () => {
+    const { reader, calls } = logging("pinning", "echo 4242 777");
+    const conn = await connection(pinnedBy(reader));
+    const reads = [await readPeer(reader, conn), await readPeer(reader, conn)];
+    conn.destroy();
+    expect(reads.map((read) => chainOf(read)?.pid)).toEqual([50, 50]);
+    expect(calls()).toEqual(["connector 1000999", "of 1000999 4242 777", "of 1000999 4242 777"]);
+  });
+
+  it("refuses every reading, reading nothing more, when the connector can't be pinned", async () => {
+    const said = "the process that connected was read 600 ms after the connection was accepted";
+    const refusing = logging("refusing", `echo "${said}" >&2; exit 1`);
+    const garbled = logging("garbled", "echo nonsense");
+    const refused = await connection(pinnedBy(refusing.reader));
+    const unparsed = await connection(pinnedBy(garbled.reader));
+    const reads = [
+      await readPeer(refusing.reader, refused),
+      await readPeer(garbled.reader, unparsed),
+    ];
+    refused.destroy();
+    unparsed.destroy();
+    expect(reads).toEqual([
+      { kind: "unread", why: said },
+      { kind: "unread", why: "the reader printed no connector" },
+    ]);
+    expect([refusing.calls(), garbled.calls()]).toEqual([
+      ["connector 1000999"],
+      ["connector 1000999"],
+    ]);
+  });
+
+  it("reads a pin still running at its deadline as late", async () => {
+    const { reader, calls } = logging("slow", "sleep 1");
+    const conn = await connection(pinnedBy(reader, 100));
+    const read = await readPeer(reader, conn);
+    conn.destroy();
+    expect([read, calls().filter((call) => call.startsWith("of"))]).toEqual([{ kind: "late" }, []]);
+  });
+
+  it("reads this process through the reader it pinned, on any platform", async () => {
+    const conn = await connection((accepted) =>
+      noteAccepted(accepted, PEER_SOURCE, { pins: true }),
+    );
+    const read = await readPeer(PEER_SOURCE, conn);
+    conn.destroy();
+    expect(chainOf(read)?.pid).toBe(process.pid);
+  });
 });
 
 /** Blocks this process's loop for `ms`, as a busy daemon's is. */

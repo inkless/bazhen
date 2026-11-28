@@ -47,19 +47,33 @@ export function parsePeer(line: string): PeerChain | undefined {
 const READ_MS = 2000;
 /** The most readings at once; more wait their turn rather than each starting a process. */
 export const MAX_READING = 8;
-let reading = 0;
-const queued: (() => void)[] = [];
+/**
+ * The most connectors pinned at once (`noteAccepted`), in a lane of their own, so connections
+ * that are only opened never take a reading's turn. More wait theirs, which counts against the
+ * time the reader allows a pin after the accept (`bazhen_peer::PIN_WITHIN`, 500 ms).
+ */
+export const MAX_PINNING = 32;
+/** How long one pin may take, its wait for a turn not counted: past `PIN_WITHIN`, it is refused. */
+const PIN_MS = 1000;
 
-async function turn<T>(read: () => Promise<T>): Promise<T> {
-  if (reading >= MAX_READING) await new Promise<void>((resolve) => queued.push(resolve));
-  reading += 1;
-  try {
-    return await read();
-  } finally {
-    reading -= 1;
-    queued.shift()?.();
-  }
+/** Runs each job given it, at most `max` at once; more wait their turn. */
+function lane(max: number): <T>(job: () => Promise<T>) => Promise<T> {
+  let running = 0;
+  const queued: (() => void)[] = [];
+  return async (job) => {
+    if (running >= max) await new Promise<void>((resolve) => queued.push(resolve));
+    running += 1;
+    try {
+      return await job();
+    } finally {
+      running -= 1;
+      queued.shift()?.();
+    }
+  };
 }
+
+const turn = lane(MAX_READING);
+const pinTurn = lane(MAX_PINNING);
 
 /**
  * Whether the kernel's name for a socket's peer can be a process other than the one that
@@ -90,19 +104,33 @@ const pins = new WeakMap<Socket, Promise<Pin>>();
  */
 export const acceptedBy = (ms: number): number => ms * 1000 + 999;
 
+/** How `noteAccepted` notes a connection, as a test may set it. */
+export interface Accepting {
+  /** When it was accepted, in epoch milliseconds. */
+  readonly now?: number;
+  /** Whether its connector is pinned: `PINS_CONNECTOR`, unless a test says otherwise. */
+  readonly pins?: boolean;
+  /** How long the pin may take. */
+  readonly timeoutMs?: number;
+}
+
 /**
- * Records that `connection` was accepted at `now` (epoch milliseconds), and, where the kernel's
- * name for its peer can be another process than the connector (`PINS_CONNECTOR`), pins the one it
- * names with the reader at `binary`: call it from the server's `connection` event, before any
- * request on it is read. A connection with none pinned there is refused.
+ * Records that `connection` was accepted, and, where the kernel's name for its peer can be
+ * another process than the connector (`PINS_CONNECTOR`), pins the one it names with the reader at
+ * `binary`: call it from the server's `connection` event, before any request on it is read. A
+ * connection with none pinned there is refused.
  */
-export function noteAccepted(connection: Socket, binary?: string, now = Date.now()): void {
+export function noteAccepted(
+  connection: Socket,
+  binary?: string,
+  { now = Date.now(), pins: pinning = PINS_CONNECTOR, timeoutMs = PIN_MS }: Accepting = {},
+): void {
   const since = acceptedBy(now);
   accepted.set(connection, since);
-  if (PINS_CONNECTOR && binary !== undefined)
+  if (pinning && binary !== undefined)
     pins.set(
       connection,
-      run(binary, ["connector", String(since)], connection, READ_MS).then((ran): Pin => {
+      run(pinTurn, binary, ["connector", String(since)], connection, timeoutMs).then((ran): Pin => {
         if (ran.kind !== "ran") return ran;
         const [, pid, started] =
           (ran.code === 0 && /^([0-9]{1,10}) ([0-9]{1,20})\n?$/.exec(ran.out)) || [];
@@ -138,8 +166,8 @@ export async function readPeer(
   const since = accepted.get(connection) ?? acceptedBy(Date.now());
   const pin = await pins.get(connection);
   if (pin !== undefined && pin.kind !== "pinned") return pin;
-  const args = [String(since), ...(pin === undefined ? [] : [pin.pid, pin.started])];
-  const ran = await run(binary, args, connection, timeoutMs);
+  const args = ["of", String(since), ...(pin === undefined ? [] : [pin.pid, pin.started])];
+  const ran = await run(turn, binary, args, connection, timeoutMs);
   if (ran.kind !== "ran") return ran;
   const chain = ran.code === 0 ? parsePeer(ran.out) : undefined;
   return chain === undefined
@@ -170,15 +198,17 @@ function whyNot(ran: Extract<Ran, { kind: "ran" }>, printed: string): string {
 }
 
 /**
- * The reader at `binary`, run with `args` and `connection` as its standard input, in its turn.
+ * The reader at `binary`, run with `args` and `connection` as its standard input, in its turn in
+ * `lane`.
  */
 function run(
+  inLane: <T>(job: () => Promise<T>) => Promise<T>,
   binary: string,
   args: readonly string[],
   connection: Socket,
   timeoutMs: number,
 ): Promise<Ran> {
-  return turn(
+  return inLane(
     () =>
       new Promise((resolve) => {
         // A reading that takes too long is given up on, never stopped: it reads and exits.
