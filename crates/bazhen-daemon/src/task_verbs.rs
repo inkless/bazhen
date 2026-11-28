@@ -371,8 +371,9 @@ fn broadcast_in(
         "To everyone on task {} ({}):\n\n{}",
         named.id, named.title, req.body
     );
-    if length(&told) > MAIL_LIMIT {
-        return Err(Sending::TooLong(length(&told)).into());
+    let told_length = length(&told);
+    if told_length > MAIL_LIMIT {
+        return Err(Sending::TooLong(told_length).into());
     }
     let mut answer = BroadcastMessageResponse {
         sent: Vec::new(),

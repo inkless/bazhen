@@ -113,6 +113,12 @@ fn sends_each_other_assignee_one_message_in_the_order_given_and_a_retry_sends_no
     let (on, again) = (task.clone(), f.to.as_str().to_owned());
     sql(&f, move |db| {
         db.execute(
+            "INSERT INTO events (host_id, ts, type, entity_type, entity_id, actor, payload)
+               SELECT id, '2026-11-20T00:00:00.000Z', 'x', 'x', 'x', 'system', '{}' FROM host",
+            (),
+        )?;
+        // Under an event of its own, after every other assignment's.
+        db.execute(
             "INSERT INTO assignments (id, task_id, agent_session_id, role, state,
                created_event_id, updated_event_id)
              SELECT 'asgn_01900000000070008000000000000099', ?1, ?2, 'reviewer', 'active',
@@ -134,12 +140,14 @@ fn sends_each_other_assignee_one_message_in_the_order_given_and_a_retry_sends_no
             queued.iter().filter(|body| from_peer(body)).count(),
             again == first,
             bodies(&f).len() - before,
+            f.hand_over().len(),
         ),
         (
             200,
             vec![f.to.as_str().to_owned(), other.as_str().to_owned()],
             2,
             true,
+            2,
             2
         )
     );
@@ -149,9 +157,7 @@ fn sends_each_other_assignee_one_message_in_the_order_given_and_a_retry_sends_no
         [
             kept(&f, "b"),
             kept(&f, &to_key),
-            kept(&f, &format!("{to_key}:sent")).map(|kept| kept
-                .ends_with(&format!(r#","from":"{}"}}"#, f.peer))
-                .to_string()),
+            kept(&f, &format!("{to_key}:sent")),
         ],
         [
             Some(format!(
@@ -164,7 +170,12 @@ fn sends_each_other_assignee_one_message_in_the_order_given_and_a_retry_sends_no
                 f.to,
                 quoted(&told)
             )),
-            Some("true".to_owned()),
+            Some(format!(
+                r#"{{"agentId":"{}","body":{},"from":"{}"}}"#,
+                f.to,
+                quoted(&queued[0]),
+                f.peer
+            )),
         ]
     );
 }
@@ -232,6 +243,31 @@ fn skips_an_assignee_that_takes_no_mail_now_and_sends_the_rest_in_the_same_write
             2,
         )
     );
+    // From an agent, whose send keeps two keys: neither is kept for the one skipped.
+    let before = bodies(&f).len();
+    let from_peer = broadcast_as(&f, Some(&f.peer), &task, "a", "hi");
+    assert_eq!(
+        (
+            from_peer.0,
+            sent_to(&from_peer.1),
+            from_peer.1["skipped"][0]["agentId"].as_str() == Some(other.as_str()),
+            bodies(&f).len() - before,
+            kept(&f, &format!("a:{other}")),
+            kept(&f, &format!("a:{other}:sent")),
+            kept(&f, &format!("a:{}:sent", f.to)).is_some(),
+            f.hand_over().len(),
+        ),
+        (
+            200,
+            vec![f.to.as_str().to_owned()],
+            true,
+            1,
+            None,
+            None,
+            true,
+            1,
+        )
+    );
 }
 
 #[test]
@@ -267,8 +303,36 @@ fn refuses_a_broadcast_too_long_once_told_or_once_its_sender_is_named_sending_no
     let told_too_long = broadcast_as(&f, None, &task, "l1", &"x".repeat(room + 1));
     // Told fits, but not with the line naming the agent that sends it.
     let named_too_long = broadcast_as(&f, Some(&f.peer), &task, "l2", &"x".repeat(room));
+    // Fewer code points than the edge takes, but more UTF-16 units than the mailbox does.
+    let wide = "\u{1f600}".repeat(10_000);
+    let wide_too_long = broadcast_as(&f, None, &task, "l4", &wide);
     let fits = broadcast_as(&f, None, &task, "l3", &"x".repeat(room));
-    assert_eq!((told_too_long.0, named_too_long.0, fits.0), (400, 400, 200));
+    let over = |n: usize| {
+        (
+            400,
+            format!(
+                "the message to the agent would be {n} characters, over the {MAIL_LIMIT} a \
+                 message may be: shorten what you wrote"
+            ),
+        )
+    };
+    let named = refused(&named_too_long);
+    assert_eq!(
+        (
+            refused(&told_too_long),
+            refused(&wide_too_long),
+            named.0,
+            named.1.starts_with("the message to the agent would be "),
+            fits.0
+        ),
+        (
+            over(MAIL_LIMIT + 1),
+            over(length(&told(&task, &wide))),
+            400,
+            true,
+            200
+        )
+    );
     assert_eq!(
         bodies(&f).len() - before,
         2,
