@@ -10,7 +10,9 @@
 //! `<pid> <started>`, which the daemon gives back with each reading after.
 //!
 //! Either exits 1 when it can't say for sure, and 2 when the peer is another user, with why on one
-//! line of standard error.
+//! line of standard error. `connector` exits 3 when it was refused only for what changed while it
+//! read, or for reading too late after the accept (`Refused::is_race`): the same caller connecting
+//! again may be read for sure, so the daemon tells it to try again.
 
 use std::env;
 use std::io::{self, Write as _};
@@ -23,6 +25,7 @@ use rustix::process::Pid;
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
     let stdin = io::stdin();
+    let pinning = args.first().is_some_and(|first| first == "connector");
     let said = match args
         .iter()
         .map(String::as_str)
@@ -61,6 +64,7 @@ fn main() -> ExitCode {
             let _ = writeln!(io::stderr().lock(), "{refused}");
             ExitCode::from(match refused {
                 Refused::Foreign { .. } => 2,
+                _ if pinning && refused.is_race() => 3,
                 Refused::Unreadable(_)
                 | Refused::Replaced { .. }
                 | Refused::NotConnector { .. }

@@ -747,10 +747,11 @@ mod tests {
     }
 
     /// A caller that waited in the backlog while the one place was taken could have handed its
-    /// connection on meanwhile: where the kernel names a socket's last user, it isn't read. One
-    /// accepted once the backlog was found empty again is.
+    /// connection on meanwhile: where the kernel names a socket's last user, it isn't read, and is
+    /// told to try again, on a connection of its own. One accepted once the backlog was found
+    /// empty again is read.
     #[test]
-    fn refuses_to_read_a_unix_caller_that_waited_in_the_backlog_while_every_place_was_taken() {
+    fn tells_a_unix_caller_that_waited_in_the_backlog_while_every_place_was_taken_to_try_again() {
         let dir = crate::testing::TempDir::new("backlogged");
         let path = dir.path().join("s.sock");
         runtime().block_on(async {
@@ -791,7 +792,7 @@ mod tests {
             let fresh = tokio::net::UnixStream::connect(&path).await.unwrap();
             let refused = format!(
                 "{:?}",
-                crate::peer::PeerRead::Unread(crate::peer::BACKLOGGED.to_owned())
+                crate::peer::PeerRead::Retry(crate::peer::BACKLOGGED.to_owned())
             );
             let backlogged = if bazhen_peer::PINS_CONNECTOR {
                 refused

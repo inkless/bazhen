@@ -14,8 +14,10 @@ import {
   noteAccepted,
   PEER_SOURCE,
   PINS_CONNECTOR,
+  lane,
   peerReading,
   readPeer,
+  type Lane,
   type PeerChain,
   type PeerRead,
   type PeerReading,
@@ -335,10 +337,17 @@ const TURNS_PER_WAVE = 4;
 const STARTUP_MS = 2000;
 
 /**
- * A connection accepted in epoch millisecond 0 was accepted by microsecond 999, which the reader
- * compares in whole seconds on Linux, rounded up.
+ * What a reading says of a connection accepted in epoch millisecond 0, by a process that started
+ * after it. Where the connector is pinned, the pin is refused as a race, and the caller told to try
+ * again. Elsewhere the reading is refused, accepted by microsecond 999, which the reader compares
+ * in whole seconds on Linux, rounded up.
  */
-const ACCEPTED_IN_MS_0 = PINS_CONNECTOR ? 999 : 1;
+const READ_IN_MS_0 = PINS_CONNECTOR
+  ? { kind: "late" }
+  : {
+      kind: "unread",
+      why: expect.stringMatching(/started at \d+, after the connection was accepted at 1$/),
+    };
 
 describe("readPeer", () => {
   it("says why it read nobody when the reader refuses, exits otherwise than cleanly, or can't start", async () => {
@@ -358,12 +367,7 @@ describe("readPeer", () => {
       { kind: "unread", why: "the reader exited 1" },
       { kind: "unread", why: "the reader printed no peer" },
       { kind: "unread", why: expect.stringMatching(/^the reader can't start: .*ENOENT/) },
-      {
-        kind: "unread",
-        why: expect.stringMatching(
-          new RegExp(`started at \\d+, after the connection was accepted at ${ACCEPTED_IN_MS_0}$`),
-        ),
-      },
+      READ_IN_MS_0,
     ]);
   });
 
@@ -437,9 +441,38 @@ function logging(name: string, connector: string): { reader: string; calls: () =
 
 /** Noted as accepted in epoch millisecond 1000, pinned by `reader` whatever the platform. */
 const pinnedBy =
-  (reader: string, timeoutMs = 1000) =>
+  (reader: string, timeoutMs = 1000, pinLane?: Lane) =>
   (conn: Socket): void =>
-    noteAccepted(conn, reader, { now: 1000, pins: true, timeoutMs });
+    noteAccepted(conn, reader, {
+      now: 1000,
+      pins: true,
+      timeoutMs,
+      ...(pinLane === undefined ? {} : { lane: pinLane }),
+    });
+
+/**
+ * A command that runs until `release`, or until the test's directory is removed, and the release,
+ * which waits a moment for every one running to see it.
+ */
+function holding(): { command: string; release: () => Promise<void> } {
+  dir ||= tempDir();
+  const go = join(dir, "go");
+  return {
+    command: `while [ -d "${dir}" ] && [ ! -e "${go}" ]; do sleep 0.05; done`,
+    release: async () => {
+      writeFileSync(go, "");
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    },
+  };
+}
+
+/** The first three of `sockets`, which has them. */
+function three(sockets: Socket[]): [Socket, Socket, Socket] {
+  const [first, second, third] = sockets;
+  if (first === undefined || second === undefined || third === undefined)
+    throw new Error(`three connections, not ${sockets.length}`);
+  return [first, second, third];
+}
 
 describe("a connector pinned as its connection is accepted", () => {
   it("pins the connector at the accept and gives it back with each reading after", async () => {
@@ -474,11 +507,52 @@ describe("a connector pinned as its connection is accepted", () => {
   });
 
   it("reads a pin still running at its deadline as late", async () => {
-    const { reader, calls } = logging("slow", "sleep 1");
+    const held = holding();
+    const { reader, calls } = logging("slow", held.command);
     const conn = await connection(pinnedBy(reader, 100));
     const read = await readPeer(reader, conn);
     conn.destroy();
+    await held.release();
     expect([read, calls().filter((call) => call.startsWith("of"))]).toEqual([{ kind: "late" }, []]);
+  });
+
+  it("tells the caller to try again when the pin was refused only for what may change", async () => {
+    const said = "the process that connected was read 600 ms after the connection was accepted";
+    const { reader, calls } = logging("racing", `echo "${said}" >&2; exit 3`);
+    const conn = await connection(pinnedBy(reader));
+    const read = await readPeer(reader, conn);
+    conn.destroy();
+    expect([read, calls()]).toEqual([{ kind: "late" }, ["connector 1000999"]]);
+  });
+
+  it("reads a caller in time though more connections than it reads at once wait on slow pins", async () => {
+    const held = holding();
+    const slow = logging("slow", held.command);
+    const idle = await connections(MAX_READING + 1, pinnedBy(slow.reader, 5000));
+    const fast = logging("fast", "echo 4242 777");
+    const conn = await connection(pinnedBy(fast.reader));
+    const read = await readPeer(fast.reader, conn, 1000);
+    for (const open of [...idle, conn]) open.destroy();
+    await held.release();
+    expect(chainOf(read)?.pid).toBe(50);
+  });
+
+  it("is late at once for a pin past the most that may wait, and soon for one that waits too long", async () => {
+    const held = holding();
+    const slow = logging("slow", held.command);
+    const one = lane(1, 1);
+    const opened = await connections(3, pinnedBy(slow.reader, 5000, one));
+    const [, waiting, past] = three(opened);
+    const begun = Date.now();
+    const reads = [await readPeer(slow.reader, past)];
+    const atOnce = Date.now() - begun;
+    reads.push(await readPeer(slow.reader, waiting));
+    const soon = Date.now() - begun;
+    for (const open of opened) open.destroy();
+    await held.release();
+    expect(reads).toEqual([{ kind: "late" }, { kind: "late" }]);
+    // The one past the most that may wait never waits; the one waiting waits its 500 ms at most.
+    expect([atOnce < 400, soon < 1500]).toEqual([true, true]);
   });
 
   it("reads this process through the reader it pinned, on any platform", async () => {
