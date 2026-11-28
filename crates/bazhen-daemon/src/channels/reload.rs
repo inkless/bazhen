@@ -210,17 +210,17 @@ impl Clock {
             let Some(bound) = super::read_bound_of(&self.shared.store, &self.agent).await? else {
                 return Ok(false);
             };
-            let (session, Some(port)) = locked.parts() else {
+            let (session, Some(_)) = locked.parts() else {
                 return Ok(false);
             };
-            let reloading = channel.reloading(&self.on);
-            match session.reload(&bound, port).await {
+            let pickup = channel.picking_up(&self.on);
+            match session.reload(&bound, &pickup).await {
                 Reloaded::NotYet => {
-                    reloading.ended(None);
+                    pickup.ended(None);
                     true
                 }
                 Reloaded::Loaded(facts) => {
-                    reloading.ended(Some(facts));
+                    pickup.ended(Some(facts));
                     false
                 }
             }

@@ -324,12 +324,13 @@ pub enum Reloaded {
 }
 
 /// What one try at following a title did.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Followed {
-    /// The agent is on that session now. The daemon refuses a session another agent is on as
+    /// The agent is on that session now, and what holds of it as its pickup found it: none for
+    /// the session it was already on. The daemon refuses a session another agent is on as
     /// [`Followed::Untracked`], as one session holds one agent; the harness doesn't know who is on
     /// which.
-    Bound(ExternalRef),
+    Bound(ExternalRef, Vec<Keyed>),
     /// The session can't be found yet: try again.
     Pending,
     /// It won't be: the agent stays where it was.

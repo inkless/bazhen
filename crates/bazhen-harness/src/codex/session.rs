@@ -292,7 +292,7 @@ impl Session for CodexSession {
             };
             // Still the same thread, as after `/compact`, or back on it.
             if agent.session.id.starts_with(prefix) {
-                return Followed::Bound(agent.session.clone());
+                return Followed::Bound(agent.session.clone(), Vec::new());
             }
             let waited = waited.filter(|m| m.prefix == prefix);
             let mut found = owned(matching(
@@ -313,13 +313,14 @@ impl Session for CodexSession {
                 _ => return untracked(),
             };
             if let Some(thread) = &thread
-                && self.resume(channel, agent, thread).await.is_ok()
+                && let Ok(result) = self.resume(channel, agent, thread).await
             {
-                return Followed::Bound(ExternalRef {
+                let reference = ExternalRef {
                     environment_id: agent.session.environment_id.clone(),
                     kind: ExternalRefKind::CodexThread,
                     id: thread.clone(),
-                });
+                };
+                return Followed::Bound(reference, self.resumed(thread, &result));
             }
             let prefix = prefix.to_owned();
             lock(&self.threads)
