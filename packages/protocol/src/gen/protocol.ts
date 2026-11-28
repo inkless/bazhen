@@ -342,6 +342,9 @@ export type Signal = z.infer<typeof Signal>;
 export const Skipped = z.object({ agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), reason: z.string() });
 export type Skipped = z.infer<typeof Skipped>;
 
+export const SocketConnections = z.object({ most: z.number().int().min(1).max(9007199254740991), openFiles: z.number().int().min(0).max(9007199254740991).nullable(), serves: z.number().int().min(1).max(9007199254740991) });
+export type SocketConnections = z.infer<typeof SocketConnections>;
+
 export const StopResponse = z.object({});
 export type StopResponse = z.infer<typeof StopResponse>;
 
@@ -717,7 +720,7 @@ export type RecordedEvent = z.infer<typeof RecordedEvent>;
 export const Web = z.object({ allowInsecureOrigins: z.boolean(), app: z.string().nullable().optional(), appRefused: z.string().optional(), externalOrigins: z.array(z.string()), from: OriginsFrom.nullable(), lan: Lan.nullable().optional(), pairing: Pairing.optional() });
 export type Web = z.infer<typeof Web>;
 
-export const DoctorResponse = z.object({ agentCli: AgentCli.optional(), agents: AgentsSettings, appVersion: z.string(), codex: Codex.optional(), config: ConfigFile, containment: Containment.optional(), env: CapturedEnv, holder: Holder.optional(), hookClient: HookClient, httpCallers: HttpCallers.optional(), notifications: Notifications.optional(), peerReader: PeerReader.nullable().optional(), protocolId: z.string(), runtimes: z.array(RuntimeHealthReport), terminals: Terminals.optional(), web: Web.optional() });
+export const DoctorResponse = z.object({ agentCli: AgentCli.optional(), agents: AgentsSettings, appVersion: z.string(), codex: Codex.optional(), config: ConfigFile, containment: Containment.optional(), env: CapturedEnv, holder: Holder.optional(), hookClient: HookClient, httpCallers: HttpCallers.optional(), notifications: Notifications.optional(), peerReader: PeerReader.nullable().optional(), protocolId: z.string(), runtimes: z.array(RuntimeHealthReport), socket: SocketConnections.optional(), terminals: Terminals.optional(), web: Web.optional() });
 export type DoctorResponse = z.infer<typeof DoctorResponse>;
 
 export const EventFrame = z.discriminatedUnion("type", [z.object({ event: Event, type: z.literal("event") }), z.object({ reason: ResetReason, type: z.literal("reset") })]);

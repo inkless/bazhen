@@ -705,6 +705,7 @@ const fullDoctor = {
     swap: { asked: "0", bytes: 0 },
   },
   httpCallers: { state: "identified" },
+  socket: { serves: 64, most: 1024, openFiles: 512 },
   env: { capturedAt: AT, source: "refresh", kept: 40, removed: { secrets: 2, session: 1 } },
 };
 
@@ -721,6 +722,7 @@ const bareDoctor = {
 const nullDoctor = {
   ...bareDoctor,
   peerReader: null,
+  socket: { serves: 1024, most: 1024, openFiles: null },
   agentCli: { expected: null, onPath: null },
   codex: { daemon: null, cli: null, toolCalls: null },
   web: {

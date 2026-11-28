@@ -138,6 +138,11 @@
       "httpCallers": {
         "state": "identified"
       },
+      "socket": {
+        "serves": 64,
+        "most": 1024,
+        "openFiles": 512
+      },
       "env": {
         "capturedAt": "2026-11-16T12:00:00.000Z",
         "source": "refresh",
@@ -285,6 +290,11 @@
       "httpCallers": {
         "state": "identified"
       },
+      "socket": {
+        "serves": 64,
+        "most": 1024,
+        "openFiles": 512
+      },
       "env": {
         "capturedAt": "2026-11-16T12:00:00.000Z",
         "source": "refresh",
@@ -388,6 +398,11 @@
         "removed": {}
       },
       "peerReader": null,
+      "socket": {
+        "serves": 1024,
+        "most": 1024,
+        "openFiles": null
+      },
       "agentCli": {
         "expected": null,
         "onPath": null
@@ -557,6 +572,11 @@
       "httpCallers": {
         "state": "unidentified",
         "why": "/proc/net/tcp can't be read"
+      },
+      "socket": {
+        "serves": 1024,
+        "most": 1024,
+        "openFiles": null
       },
       "env": {
         "capturedAt": "2026-11-16T12:00:00.000Z",
@@ -1299,6 +1319,11 @@
       "httpCallers": {
         "state": "identified"
       },
+      "socket": {
+        "serves": 64,
+        "most": 1024,
+        "openFiles": 512
+      },
       "env": {
         "capturedAt": "2026-11-16T12:00:00.000Z",
         "source": "refresh",
@@ -1445,6 +1470,11 @@
       },
       "httpCallers": {
         "state": "identified"
+      },
+      "socket": {
+        "serves": 64,
+        "most": 1024,
+        "openFiles": 512
       },
       "env": {
         "capturedAt": "2026-11-16T12:00:00.000Z",
@@ -1596,6 +1626,11 @@
       "httpCallers": {
         "state": "identified"
       },
+      "socket": {
+        "serves": 64,
+        "most": 1024,
+        "openFiles": 512
+      },
       "env": {
         "capturedAt": "2026-11-16T12:00:00.000Z",
         "source": "refresh",
@@ -1742,6 +1777,11 @@
       },
       "httpCallers": {
         "state": "identified"
+      },
+      "socket": {
+        "serves": 64,
+        "most": 1024,
+        "openFiles": 512
       },
       "env": {
         "capturedAt": "2026-11-16T12:00:00.000Z",
@@ -1893,6 +1933,11 @@
       "httpCallers": {
         "state": "identified"
       },
+      "socket": {
+        "serves": 64,
+        "most": 1024,
+        "openFiles": 512
+      },
       "env": {
         "capturedAt": "2026-11-16T12:00:00.000Z",
         "source": "refresh",
@@ -2039,6 +2084,11 @@
       },
       "httpCallers": {
         "state": "identified"
+      },
+      "socket": {
+        "serves": 64,
+        "most": 1024,
+        "openFiles": 512
       },
       "env": {
         "capturedAt": "2026-11-16T12:00:00.000Z",
@@ -2368,6 +2418,11 @@
         "removed": {}
       },
       "peerReader": null,
+      "socket": {
+        "serves": 1024,
+        "most": 1024,
+        "openFiles": null
+      },
       "agentCli": {
         "expected": null,
         "onPath": null
@@ -2537,6 +2592,11 @@
       "httpCallers": {
         "state": "unidentified",
         "why": "/proc/net/tcp can't be read"
+      },
+      "socket": {
+        "serves": 1024,
+        "most": 1024,
+        "openFiles": null
       },
       "env": {
         "capturedAt": "2026-11-16T12:00:00.000Z",
@@ -2577,6 +2637,11 @@
         "removed": {}
       },
       "peerReader": null,
+      "socket": {
+        "serves": 1024,
+        "most": 1024,
+        "openFiles": null
+      },
       "agentCli": {
         "expected": null,
         "onPath": null
@@ -2746,6 +2811,11 @@
       "httpCallers": {
         "state": "unidentified",
         "why": "/proc/net/tcp can't be read"
+      },
+      "socket": {
+        "serves": 1024,
+        "most": 1024,
+        "openFiles": null
       },
       "env": {
         "capturedAt": "2026-11-16T12:00:00.000Z",
@@ -3427,6 +3497,16 @@
           ]
         }
       },
+      "socket": {
+        "serves": 64,
+        "most": 1024,
+        "openFiles": 512,
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
       "env": {
         "capturedAt": "2026-11-16T12:00:00.000Z",
         "source": "refresh",
@@ -3583,6 +3663,11 @@
       },
       "httpCallers": {
         "state": "identified"
+      },
+      "socket": {
+        "serves": 64,
+        "most": 1024,
+        "openFiles": 512
       },
       "env": {
         "capturedAt": "2026-11-16T12:00:00.000Z",
@@ -3742,6 +3827,16 @@
         }
       },
       "peerReader": null,
+      "socket": {
+        "serves": 1024,
+        "most": 1024,
+        "openFiles": null,
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
       "agentCli": {
         "expected": null,
         "onPath": null,
@@ -3976,6 +4071,11 @@
       "httpCallers": {
         "state": "unidentified",
         "why": "/proc/net/tcp can't be read"
+      },
+      "socket": {
+        "serves": 1024,
+        "most": 1024,
+        "openFiles": null
       },
       "env": {
         "capturedAt": "2026-11-16T12:00:00.000Z",

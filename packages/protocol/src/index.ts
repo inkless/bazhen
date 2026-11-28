@@ -233,6 +233,18 @@ export const DoctorResponse = z.object({
       z.object({ state: z.literal("unidentified"), why: z.string() }),
     ])
     .optional(),
+  /**
+   * How many connections the daemon's socket serves at once, the most it would, and the soft limit
+   * on open files it serves under, null for none: a low limit leaves it fewer. Absent from a
+   * daemon that doesn't size its socket.
+   */
+  socket: z
+    .object({
+      serves: z.int().positive(),
+      most: z.int().positive(),
+      openFiles: z.int().nonnegative().nullable(),
+    })
+    .optional(),
   env: z.object({
     capturedAt: z.string(),
     /** Captured when the daemon started, or by the latest `bazhen env refresh`. */
