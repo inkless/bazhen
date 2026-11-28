@@ -415,7 +415,7 @@ const MESSAGES: &[(&str, RoundTrip)] = &[
         round_trips_at_edge::<WaitMessagesRequest>,
     ),
     ("WaitMessagesResponse", round_trips::<WaitMessagesResponse>),
-    ("WaitRequest", round_trips::<WaitRequest>),
+    ("WaitRequest", round_trips_at_edge::<WaitRequest>),
     ("WaitResponse", round_trips::<WaitResponse>),
 ];
 

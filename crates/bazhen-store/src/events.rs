@@ -839,6 +839,24 @@ pub(crate) fn unsigned(row: &rusqlite::Row<'_>, idx: usize) -> rusqlite::Result<
     })
 }
 
+/// The same, for a column that may be null.
+pub(crate) fn unsigned_or_null(
+    row: &rusqlite::Row<'_>,
+    idx: usize,
+) -> rusqlite::Result<Option<u64>> {
+    let n: Option<i64> = row.get(idx)?;
+    n.map(|n| {
+        u64::try_from(n).map_err(|err| {
+            rusqlite::Error::FromSqlConversionFailure(
+                idx,
+                rusqlite::types::Type::Integer,
+                Box::new(err),
+            )
+        })
+    })
+    .transpose()
+}
+
 /// `n` as `SQLite` stores an integer.
 pub(crate) fn int(n: u64) -> rusqlite::Result<i64> {
     i64::try_from(n).map_err(|err| rusqlite::Error::ToSqlConversionFailure(Box::new(err)))

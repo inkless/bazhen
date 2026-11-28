@@ -31,6 +31,7 @@ use crate::text::{
     MESSAGE_BODY_MAX_CHARS, TASK_BRIEF_MAX_CHARS, TASK_TITLE_MAX_CHARS, note_safe, showable,
     task_note_text, title_safe, trim,
 };
+use crate::waits::WaitRequest;
 
 /// The most code points an idempotency key has.
 pub const IDEMPOTENCY_KEY_MAX_CHARS: usize = 200;
@@ -330,6 +331,13 @@ impl EdgeCheck for WaitMessagesRequest {
     }
 }
 
+impl EdgeCheck for WaitRequest {
+    fn checked(self) -> Result<Self, Refused> {
+        holds(self.timeout_ms <= MESSAGE_WAIT_MAX_MS, WAIT_TIMEOUT_RULE)?;
+        Ok(self)
+    }
+}
+
 impl EdgeCheck for AnswerAttentionRequest {
     fn checked(self) -> Result<Self, Refused> {
         keyed(&self.idempotency_key)?;
@@ -592,6 +600,30 @@ mod tests {
                 refused::<ResendAttentionRequest>(&keyed("")),
             ],
             [true; 12]
+        );
+    }
+
+    #[test]
+    fn a_wait_on_a_condition_is_taken_for_at_most_ten_minutes_however_its_timeout_is_written() {
+        let wait = |timeout: Value| {
+            json!({ "condition": { "on": "task", "taskId": "task_01900000000070008000000000000001",
+                                   "until": "done" }, "timeoutMs": timeout })
+        };
+        assert_eq!(
+            [
+                verdict::<WaitRequest>(&wait(json!(0))).is_ok(),
+                verdict::<WaitRequest>(&wait(json!(600_000))).is_ok(),
+                verdict::<WaitRequest>(&wait(json!(6e4))).is_ok(),
+                verdict::<WaitRequest>(&wait(json!(60_000.0))).is_ok(),
+                refused::<WaitRequest>(&wait(json!(600_001))),
+                refused::<WaitRequest>(&wait(json!(1.5))),
+                refused::<WaitRequest>(&wait(json!(-1))),
+            ],
+            [true; 7]
+        );
+        assert_eq!(
+            verdict::<WaitRequest>(&wait(json!(600_001))),
+            Err(WAIT_TIMEOUT_RULE.to_owned())
         );
     }
 
