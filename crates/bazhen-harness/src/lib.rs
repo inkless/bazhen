@@ -271,7 +271,8 @@ pub trait Session: Send {
     ///
     /// It asks one request and returns once its reply is read, awaiting nothing after: the daemon
     /// tells what it found where that reply came among what the server sent, holding what came
-    /// after the reply until it returns.
+    /// after the reply until it returns, so any await after it stretches the hold, and a long one
+    /// could fill the daemon's queue of what the server sends.
     fn reload<'a>(
         &'a mut self,
         agent: &'a Bound,
@@ -279,7 +280,11 @@ pub trait Session: Send {
     ) -> BoxFuture<'a, Reloaded>;
     /// The connection went down.
     fn disconnected(&mut self) -> Vec<Keyed>;
-    /// One try at moving an agent to the session its terminal's title names.
+    /// One try at moving an agent to the session its terminal's title names. Between one reply
+    /// and its next request, or its return, it does only synchronous work: the daemon holds what
+    /// the server sends after a reply until the next request or the end, so an await there
+    /// stretches the hold, and a long one could fill the daemon's queue of what the server sends.
+    /// What [`Followed::Bound`] found is told only once the daemon has written the binding.
     fn follow<'a>(
         &'a mut self,
         agent: &'a Bound,
