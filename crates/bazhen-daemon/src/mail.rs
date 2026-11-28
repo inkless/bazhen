@@ -28,6 +28,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::agents::Agents;
 use crate::callers::{Caller, caller_of};
+use crate::channels::follow::Follows;
 use crate::routes::{Shared, fail, internal};
 
 /// A message's limit in the mailbox, once composed, in UTF-16 code units as `body.length` counts
@@ -458,11 +459,13 @@ impl Pusher {
         store: &crate::writer::Writer,
         agents: &Agents,
         port: &dyn PushPort,
+        follows: &Arc<Follows>,
     ) -> Result<(), String> {
         loop {
             self.pushers.reading(&self.agent);
             for message in queued(store, agents, &self.agent).await? {
-                if push(store, agents, port, &message, &self.agent).await? == Push::NotNow {
+                let pushed = push(store, agents, port, follows, &message, &self.agent).await?;
+                if pushed == Push::NotNow {
                     break;
                 }
             }
@@ -513,8 +516,9 @@ pub(crate) fn push_queued(shared: &Shared, agent: &AgentId) {
         done: false,
     };
     let run = Arc::clone(&agents);
+    let follows = Arc::clone(&shared.hooks.follows);
     agents.spawn(async move {
-        if let Err(err) = pusher.run(&store, &run, port.as_ref()).await {
+        if let Err(err) = pusher.run(&store, &run, port.as_ref(), &follows).await {
             tracing::warn!("bazhen: couldn't push mail to {}: {err}", pusher.agent);
         }
     });
@@ -560,8 +564,9 @@ enum Push {
 }
 
 /// What a push reads before each attempt: the message's body while it is still queued for
-/// `agent`, and the agent's harness and session, unless it is still starting, as its TUI may be
-/// held at a dialog and the harness's server would start a turn anyway.
+/// `agent`, and the agent's harness and session, unless its mail is held: it is still starting, as
+/// its TUI may be held at a dialog and the harness's server would start a turn anyway, or its TUI
+/// is moving between sessions.
 struct Pushable {
     body: String,
     harness: String,
@@ -572,26 +577,27 @@ struct Pushable {
 enum Standing {
     /// It is no longer queued for its agent: taken, or settled.
     Gone,
-    /// Its agent is starting, so its harness can't take it now.
-    Starting,
+    /// Its agent's mail is held, as it is starting or its TUI moves: its harness can't take it now.
+    Held,
     Pushable(Pushable),
 }
 
 /// Hands a queued message to its agent's harness, trying again with backoff, and gives it up as
-/// undeliverable after the last attempt. One no longer queued is left alone, as is one for an
-/// agent still starting, which the harness can't take now.
+/// undeliverable after the last attempt. One no longer queued is left alone, as is one whose
+/// agent's mail is held, which the harness can't take now.
 async fn push(
     store: &crate::writer::Writer,
     agents: &Agents,
     port: &dyn PushPort,
+    follows: &Arc<Follows>,
     message: &MessageId,
     agent: &AgentId,
 ) -> Result<Push, String> {
     let mut wait = PUSH_RETRY;
     for attempt in 1..=PUSH_ATTEMPTS {
-        let now = match pushable(store, message, agent).await? {
+        let now = match pushable(store, follows, message, agent).await? {
             Standing::Gone => return Ok(Push::Went),
-            Standing::Starting => return Ok(Push::NotNow),
+            Standing::Held => return Ok(Push::NotNow),
             Standing::Pushable(now) => now,
         };
         let Some(harness) = harness_of(agents.harnesses(), &now.harness) else {
@@ -623,7 +629,7 @@ async fn push(
                 })
             }
         };
-        let (message, agent) = (message.clone(), agent.clone());
+        let (message, agent, follows) = (message.clone(), agent.clone(), Arc::clone(follows));
         // Taken by the harness, it is recorded so even for an agent started again since: pushed
         // again once that agent is up, its session would be handed it twice.
         let taken = matches!(change, MailChange::Accepted(_));
@@ -631,13 +637,13 @@ async fn push(
             .run(move |store| {
                 store.write(|w| {
                     // A turn carrying it may have taken it before the push returned, or the agent
-                    // started again, its TUI maybe held at a dialog: read in the transaction that
-                    // records it, neither can come between the reading and the record. One given
-                    // up as the agent started again is tried again once it is up.
-                    match pushable_in(w.reads(), &message, &agent)? {
+                    // started again, its TUI maybe held at a dialog, or began to move: read in the
+                    // transaction that records it, none can come between the reading and the
+                    // record. One given up as its mail was held is tried again once it is let go.
+                    match pushable_in(w.reads(), &follows, &message, &agent)? {
                         Standing::Gone => Ok(Push::Went),
-                        Standing::Starting if !taken => Ok(Push::NotNow),
-                        Standing::Starting | Standing::Pushable(_) => {
+                        Standing::Held if !taken => Ok(Push::NotNow),
+                        Standing::Held | Standing::Pushable(_) => {
                             w.mail_step(&message, change)?;
                             Ok::<_, AppendError>(Push::Went)
                         }
@@ -652,15 +658,16 @@ async fn push(
 }
 
 /// Where the message stands for `agent`: what it is pushed as while it is still queued for an
-/// agent that isn't starting.
+/// agent whose mail isn't held.
 async fn pushable(
     store: &crate::writer::Writer,
+    follows: &Arc<Follows>,
     message: &MessageId,
     agent: &AgentId,
 ) -> Result<Standing, String> {
-    let (message, agent) = (message.clone(), agent.clone());
+    let (message, agent, follows) = (message.clone(), agent.clone(), Arc::clone(follows));
     store
-        .run(move |store| pushable_in(store.reads(), &message, &agent))
+        .run(move |store| pushable_in(store.reads(), &follows, &message, &agent))
         .await
         .map_err(|err| err.to_string())?
         .map_err(|err: rusqlite::Error| err.to_string())
@@ -669,6 +676,7 @@ async fn pushable(
 /// The same, as `reads` sees it.
 fn pushable_in(
     reads: bazhen_store::Reads<'_>,
+    follows: &Follows,
     message: &MessageId,
     agent: &AgentId,
 ) -> rusqlite::Result<Standing> {
@@ -681,8 +689,8 @@ fn pushable_in(
     let Some(binding) = reads.agent_binding(agent.as_str())? else {
         return Ok(Standing::Gone);
     };
-    if binding.state == "starting" {
-        return Ok(Standing::Starting);
+    if binding.state == "starting" || follows.moving(agent) {
+        return Ok(Standing::Held);
     }
     Ok(Standing::Pushable(Pushable {
         body: queued.body,

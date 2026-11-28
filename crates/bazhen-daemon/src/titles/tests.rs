@@ -324,7 +324,9 @@ fn records_no_codex_agent_up_on_a_title_another_process_in_its_terminal_set() {
     let agents = Arc::clone(f.shared.agents.as_ref().unwrap());
     let watch = Watch {
         agent: f.agent.clone(),
+        harness: HarnessId::Codex,
         generation: 0,
+        running: false,
     };
     runtime()
         .block_on(read_one(&f.shared, &agents, &f.terminal, &watch))
@@ -359,7 +361,9 @@ fn watches_no_terminal_of_a_start_once_its_agent_has_exited() {
     let other = TerminalId::parse("term_0190a1b2c3d47abc8def0123456789ff").unwrap();
     let watch = Watch {
         agent: AgentId::parse("agent_0190a1b2c3d47abc8def0123456789ff").unwrap(),
+        harness: HarnessId::Codex,
         generation: 0,
+        running: false,
     };
     let due = runtime().block_on(async {
         // Times the start alone, so nothing but the test takes what is due.
@@ -403,4 +407,69 @@ fn watches_no_terminal_of_a_start_once_its_agent_has_exited() {
         }
     });
     assert_eq!(due, [(other, watch)]);
+}
+
+#[test]
+fn keeps_the_terminal_of_an_agent_up_watched_for_its_follow_clock() {
+    let f = fixture();
+    let titles = Arc::clone(&f.shared.hooks.titles);
+    let due = runtime().block_on(async {
+        // Times the start alone, so nothing but the test takes what is due.
+        TaskTracker::new().spawn(follow(
+            f.shared.clone(),
+            StoreSource::new(f.shared.store.clone()),
+            LATER,
+            f.stop.clone(),
+        ));
+        within(LIMIT, async {
+            while titles.next().await.iter().all(|(t, _)| t != &f.terminal) {}
+        })
+        .await;
+        let agent = f.agent.clone();
+        f.shared
+            .store
+            .run(move |store| store.write(|w| w.record_ready(&agent, ReadySign::CodexTitle)))
+            .await
+            .unwrap()
+            .unwrap();
+        let deadline = tokio::time::Instant::now() + LIMIT;
+        loop {
+            titles.told(&f.terminal);
+            let due = tokio::time::timeout(Duration::from_millis(100), titles.next()).await;
+            let due = due.unwrap_or_default();
+            let running = due.iter().any(|(t, w)| t == &f.terminal && w.running);
+            if running || tokio::time::Instant::now() >= deadline {
+                return due;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    });
+    let watch = Watch {
+        agent: f.agent.clone(),
+        harness: HarnessId::Codex,
+        generation: 0,
+        running: true,
+    };
+    assert_eq!(due, [(f.terminal.clone(), watch)]);
+}
+
+#[test]
+fn reads_no_title_of_a_running_agents_terminal_and_hands_its_change_to_the_follow_clock() {
+    let f = fixture();
+    let titles = Arc::clone(&f.shared.hooks.titles);
+    let watch = Watch {
+        agent: f.agent.clone(),
+        harness: HarnessId::Codex,
+        generation: 0,
+        running: true,
+    };
+    let reads = runtime().block_on(async {
+        // The title reader alone: no start is timed, so nothing else is watched.
+        TaskTracker::new().spawn(super::follow(f.shared.clone(), f.stop.clone()));
+        titles.watch(f.terminal.clone(), watch);
+        titles.told(&f.terminal);
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        f.reads()
+    });
+    assert_eq!(reads, 0);
 }

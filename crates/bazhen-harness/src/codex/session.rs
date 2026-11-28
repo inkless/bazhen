@@ -22,7 +22,7 @@ const LIST_PAGE: u64 = 50;
 /// retries read only the first, where a thread saved since sorts.
 const LIST_PAGES: usize = 40;
 /// Why an agent stays where it is when its title can't be followed to one thread.
-pub(crate) const UNTRACKED: &str = "thread switches are not being tracked";
+pub(crate) use crate::UNTRACKED;
 
 /// The Codex home the agents run in, as they name it and with its links resolved, which is how a
 /// server names its own.

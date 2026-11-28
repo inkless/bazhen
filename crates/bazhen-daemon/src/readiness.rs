@@ -15,6 +15,7 @@ use std::time::Duration;
 
 use bazhen_peer::Peer;
 use bazhen_protocol::agent_events::ReadySign;
+use bazhen_protocol::agents::HarnessId;
 use bazhen_protocol::ids::AgentId;
 use bazhen_store::{STARTS, StoredEvent, Waiting};
 use tokio::time::Instant;
@@ -280,7 +281,12 @@ impl<S: Source> Follower<S> {
         }
         if SETTLES.contains(&kind) {
             self.armed.remove(&agent);
-            self.shared.hooks.titles.unwatch(&agent);
+            // An agent up keeps its title watched, for its follow clock.
+            if kind == "agent.ready" {
+                self.shared.hooks.titles.ran(&agent);
+            } else {
+                self.shared.hooks.titles.unwatch(&agent);
+            }
         }
         let hooks = &self.shared.hooks;
         if GONE.contains(&kind) {
@@ -432,12 +438,18 @@ async fn watch_title(shared: &Shared, agent: &AgentId) {
     if !crate::titles::reads_titles(&agents, &binding.harness) {
         return;
     }
-    let (Some(terminal), Some(generation)) = (found.terminal_id, found.generation) else {
+    let (Some(terminal), Some(generation), Some(harness)) = (
+        found.terminal_id,
+        found.generation,
+        HarnessId::parse(&binding.harness),
+    ) else {
         return;
     };
     let watch = crate::titles::Watch {
         agent: agent.clone(),
+        harness,
         generation,
+        running: false,
     };
     shared.hooks.titles.watch(terminal, watch);
 }
