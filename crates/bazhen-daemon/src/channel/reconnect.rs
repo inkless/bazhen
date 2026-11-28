@@ -60,6 +60,9 @@ pub enum Event {
     /// A connection picked up every bound session, and is still up: what holds of them. A
     /// connection that ended meanwhile tells nothing, as what it held may come again on the next.
     Connected(Vec<Keyed>),
+    /// A session the server unloaded was picked up again on the connection still up, after
+    /// everything the server sent before its reply: what holds of it now.
+    Reloaded(Vec<Keyed>),
     /// A connection that passed its handshake ended.
     Disconnected(Vec<Keyed>),
 }
@@ -90,6 +93,8 @@ struct Shared {
     link: watch::Sender<Link>,
     /// A request, or an agent newly bound, wants a connection now.
     wanted: Notify,
+    /// Each session picked up again, as it is asked and as it ends.
+    reloads: mpsc::UnboundedSender<Reload>,
     stop: CancellationToken,
 }
 
@@ -100,6 +105,48 @@ pub struct Channel {
     shared: Arc<Shared>,
 }
 
+/// A session picked up again on a connection, as the channel's task is told of it.
+#[derive(Debug)]
+enum Reload {
+    /// Asked, when the requests sent numbered `before`.
+    Asked { on: Rpc, before: u64 },
+    /// Its reply read, the `last`th, with what it holds; none, as when it isn't loaded yet.
+    Ended {
+        on: Rpc,
+        facts: Option<Vec<Keyed>>,
+        last: u64,
+    },
+}
+
+/// A session being picked up again ([`Channel::reloading`]). Dropped without [`Reloading::ended`],
+/// it ends with nothing to tell.
+#[derive(Debug)]
+pub struct Reloading {
+    reloads: mpsc::UnboundedSender<Reload>,
+    on: Option<Rpc>,
+}
+
+impl Reloading {
+    /// The pickup's reply was read, and holds `facts`, or nothing to tell.
+    pub fn ended(mut self, facts: Option<Vec<Keyed>>) {
+        self.end(facts);
+    }
+
+    fn end(&mut self, facts: Option<Vec<Keyed>>) {
+        if let Some(on) = self.on.take() {
+            // The replies read by the pickup's own, as no other request is asked under the lock.
+            let last = on.progress().borrow().read;
+            let _ = self.reloads.send(Reload::Ended { on, facts, last });
+        }
+    }
+}
+
+impl Drop for Reloading {
+    fn drop(&mut self) {
+        self.end(None);
+    }
+}
+
 /// The session, held from the channel's own task, and the connection that was up when it was
 /// taken. Nothing said under it may go through [`Channel`]: a connection made again waits on it.
 pub struct Locked<'a> {
@@ -108,6 +155,11 @@ pub struct Locked<'a> {
 }
 
 impl Locked<'_> {
+    /// Whether the connection up when it was taken is `on`.
+    pub fn is_on(&self, on: &Rpc) -> bool {
+        self.on.as_ref().is_some_and(|up| up.same(on))
+    }
+
     /// The session, and the connection it was up on, if one was.
     pub fn parts(&mut self) -> (&mut dyn Session, Option<&dyn ChannelPort>) {
         (
@@ -152,11 +204,13 @@ impl Channel {
     /// Starts the channel's task under `tasks`. It connects at once if any agent is bound.
     pub fn start(options: Options, tasks: &TaskTracker, stop: CancellationToken) -> Self {
         let endpoint = options.session.endpoint();
+        let (reloads, reloaded) = mpsc::unbounded_channel();
         let shared = Arc::new(Shared {
             session: Mutex::new(options.session),
             bound: options.bound,
             link: watch::Sender::new(Link::default()),
             wanted: Notify::new(),
+            reloads,
             stop,
         });
         let driver = Driver {
@@ -168,7 +222,7 @@ impl Channel {
             first: options.first_retry,
             tasks: tasks.clone(),
         };
-        tasks.spawn(driver.drive());
+        tasks.spawn(driver.drive(reloaded));
         Self { shared }
     }
 
@@ -185,6 +239,23 @@ impl Channel {
     #[cfg(test)]
     pub(crate) fn up(&self) -> bool {
         self.shared.link.borrow().up.as_ref().is_some_and(Rpc::open)
+    }
+
+    /// A session is about to be picked up again on `on`, the one [`Locked`] was taken on, with
+    /// one request: until what this gives ends, a message the server sends after its reply waits,
+    /// so what the pickup holds is told where its reply came ([`Event::Reloaded`]). Take it under
+    /// the lock just before asking, and end it under the same lock.
+    pub fn reloading(&self, on: &Rpc) -> Reloading {
+        let before = on.progress().borrow().sent;
+        // Unread only once the channel's task has ended, when nothing is told any more.
+        let _ = self.shared.reloads.send(Reload::Asked {
+            on: on.clone(),
+            before,
+        });
+        Reloading {
+            reloads: self.shared.reloads.clone(),
+            on: Some(on.clone()),
+        }
     }
 
     /// The session, once the channel's task isn't using it, and the connection up then. While it
@@ -300,7 +371,7 @@ struct Driver {
 }
 
 impl Driver {
-    async fn drive(self) {
+    async fn drive(self, mut reloads: mpsc::UnboundedReceiver<Reload>) {
         let stop = self.shared.stop.clone();
         let mut retry = self.first;
         let mut wait = Duration::ZERO;
@@ -318,7 +389,10 @@ impl Driver {
                 opened = self.open() => opened,
             };
             let lived = match opened {
-                Ok((on, inbox, ending)) => Some(self.serve(on, inbox, ending).await.elapsed()),
+                Ok((on, inbox, ending)) => {
+                    let served = self.serve(on, inbox, ending, &mut reloads).await;
+                    Some(served.elapsed())
+                }
                 Err(error) => {
                     tracing::warn!(
                         "bazhen: can't connect to {}: {}",
@@ -402,7 +476,17 @@ impl Driver {
     /// waits until the pickup asks another, which puts it before that one's reply, or ends,
     /// which puts it after `Connected`. Nothing else waits: the pickup's next step after a reply
     /// is to ask again or end, so it waits on neither the server nor the session.
-    async fn serve(&self, on: Rpc, mut inbox: rpc::Inbox, ending: CancellationToken) -> Instant {
+    ///
+    /// A session picked up again, one at a time under the session's lock, is told the same way:
+    /// `Reloaded` falls where its one reply did, and a message that came after that reply while
+    /// no request waited waits until the reload ends.
+    async fn serve(
+        &self,
+        on: Rpc,
+        mut inbox: rpc::Inbox,
+        ending: CancellationToken,
+        reloads: &mut mpsc::UnboundedReceiver<Reload>,
+    ) -> Instant {
         let mut progress = on.progress();
         // What was sent before the pickup asked anything: the handshake.
         let before = progress.borrow().sent;
@@ -411,6 +495,8 @@ impl Driver {
             let mut waiting = true;
             // The message that waits, and everything queued behind it.
             let mut held: Option<Heard> = None;
+            // The requests sent when a session picked up again was asked, while it is.
+            let mut reloading: Option<u64> = None;
             loop {
                 // The requests sent when the held message came.
                 let then = held.as_ref().map_or(u64::MAX, |heard| heard.at.sent);
@@ -422,7 +508,8 @@ impl Driver {
                         waiting = false;
                         match picked {
                             Ok((facts, last)) => {
-                                self.tell_connected(&on, &mut inbox, &mut held, facts, before, last)
+                                let connected = Event::Connected(facts);
+                                self.tell_at(&on, &mut inbox, &mut held, connected, before, last)
                                     .await
                             }
                             // The connection ended while they were picked up.
@@ -433,14 +520,41 @@ impl Driver {
                         }
                     }
                     // The pickup asked again, so the held message came before that reply.
-                    () = progress.wait_for(|now| now.sent > then).map(drop), if held.is_some() => {
+                    () = progress.wait_for(|now| now.sent > then).map(drop),
+                        if held.is_some() && waiting =>
+                    {
                         match held.take() {
                             Some(heard) => self.tell_heard(&on, heard).await,
                             None => true,
                         }
                     }
+                    Some(reload) = reloads.recv() => match reload {
+                        Reload::Asked { on: from, before } if from.same(&on) => {
+                            reloading = Some(before);
+                            true
+                        }
+                        Reload::Ended { on: from, facts, last } if from.same(&on) => {
+                            let asked = reloading.take().unwrap_or(before);
+                            match facts {
+                                Some(facts) => {
+                                    let reloaded = Event::Reloaded(facts);
+                                    self.tell_at(&on, &mut inbox, &mut held, reloaded, asked, last)
+                                        .await
+                                }
+                                None => match held.take() {
+                                    Some(heard) => self.tell_heard(&on, heard).await,
+                                    None => true,
+                                },
+                            }
+                        }
+                        // Picked up on a connection that ended: the next picked it up again.
+                        Reload::Asked { .. } | Reload::Ended { .. } => true,
+                    },
                     heard = inbox.next(), if held.is_none() => match heard {
-                        Some(heard) if waiting && between(heard.at, before) => {
+                        Some(heard)
+                            if (waiting && between(heard.at, before))
+                                || reloading.is_some_and(|asked| between(heard.at, asked)) =>
+                        {
                             held = Some(heard);
                             true
                         }
@@ -494,17 +608,16 @@ impl Driver {
         .await
     }
 
-    /// Tells what the server sent before the pickup's last reply, the `last`th read, or before
+    /// Tells what the server sent before the last reply to a pickup, the `last`th read, or before
     /// the pickup asked anything, the requests sent then numbering `before`, that is still
-    /// queued, then that the connection is up with `facts`, then the message `held` waiting, or
-    /// the first queued after the reply; false when one of the server's messages couldn't be
-    /// told.
-    async fn tell_connected(
+    /// queued, then `event`, what the pickup found, then the message `held` waiting, or the first
+    /// queued after the reply; false when one of the server's messages couldn't be told.
+    async fn tell_at(
         &self,
         on: &Rpc,
         inbox: &mut rpc::Inbox,
         held: &mut Option<Heard>,
-        facts: Vec<Keyed>,
+        event: Event,
         before: u64,
         last: u64,
     ) -> bool {
@@ -521,7 +634,7 @@ impl Driver {
                 }
             }
         }
-        self.tell(Event::Connected(facts)).await;
+        self.tell(event).await;
         match held.take() {
             Some(heard) => self.tell_heard(on, heard).await,
             None => true,
@@ -694,6 +807,7 @@ mod tests {
         Inbound(Inbound),
         Version(Option<String>),
         Connected(Vec<Keyed>),
+        Reloaded(Vec<Keyed>),
         Disconnected(Vec<Keyed>),
     }
 
@@ -715,6 +829,7 @@ mod tests {
                 Event::Inbound { message, .. } => Told::Inbound(message),
                 Event::Version(version) => Told::Version(version),
                 Event::Connected(facts) => Told::Connected(facts),
+                Event::Reloaded(facts) => Told::Reloaded(facts),
                 Event::Disconnected(facts) => Told::Disconnected(facts),
             }
         }
@@ -1141,6 +1256,81 @@ mod tests {
         }));
     }
 
+    /// What the channel tells until it has told nothing for a while.
+    async fn told_until_quiet(rig: &mut Rig) -> Vec<Told> {
+        let mut told = Vec::new();
+        while let Ok(next) = tokio::time::timeout(Duration::from_millis(100), rig.told()).await {
+            told.push(next);
+        }
+        told
+    }
+
+    /// Picks the session `s1` up again on the connection up, as a reload clock does: under the
+    /// lock, one request, which the server answers with a note before its reply and one after.
+    /// The reload, still under way, and the lock.
+    async fn reloaded_with_notes<'a>(rig: &'a Rig, server: &mut Server) -> (Reloading, Locked<'a>) {
+        let mut locked = rig.channel.locked().await;
+        let on = locked.on.clone().unwrap();
+        let reloading = rig.channel.reloading(&on);
+        let (_, port) = locked.parts();
+        let serve = async {
+            let reload = heard(server).await;
+            say(server, note(1)).await;
+            say(server, json!({ "id": reload["id"], "result": {} })).await;
+            say(server, note(2)).await;
+        };
+        let (asked, ()) = tokio::join!(port.unwrap().request("reload", json!({})), serve);
+        asked.unwrap();
+        // What the server said after the reply reaches the channel's task before the reload ends.
+        tokio::time::sleep(Duration::from_millis(1)).await;
+        (reloading, locked)
+    }
+
+    /// A connection up on `listener`, with `s1` picked up on it and told so.
+    async fn picked_up(rig: &mut Rig, listener: &UnixListener) -> Server {
+        let mut server = accepted(listener).await;
+        handshake(&mut server, None).await;
+        answer(&mut server, "resume", json!({})).await;
+        assert_eq!(rig.told().await, Told::Version(None));
+        assert_eq!(rig.told().await, Told::Connected(vec![resumed("s1")]));
+        server
+    }
+
+    #[test]
+    fn tells_what_a_session_picked_up_again_holds_where_its_reply_came() {
+        let dir = TempDir::new("channel-reload");
+        paused().block_on(within(LIMIT, async {
+            let listener = listen(&dir);
+            let mut rig = rig(&dir, vec![bound("s1")], never_started());
+            let mut server = picked_up(&mut rig, &listener).await;
+            let (reloading, locked) = reloaded_with_notes(&rig, &mut server).await;
+            reloading.ended(Some(vec![resumed("s1")]));
+            drop(locked);
+            assert_eq!(
+                told_until_quiet(&mut rig).await,
+                [noted(1), Told::Reloaded(vec![resumed("s1")]), noted(2)]
+            );
+        }));
+    }
+
+    #[test]
+    fn tells_what_waited_on_a_session_picked_up_again_once_it_ends_with_nothing_to_tell() {
+        let dir = TempDir::new("channel-reload-none");
+        paused().block_on(within(LIMIT, async {
+            let listener = listen(&dir);
+            let mut rig = rig(&dir, vec![bound("s1")], never_started());
+            let mut server = picked_up(&mut rig, &listener).await;
+            let (reloading, locked) = reloaded_with_notes(&rig, &mut server).await;
+            drop(reloading);
+            drop(locked);
+            drop(server);
+            assert_eq!(
+                told_until_quiet(&mut rig).await,
+                [noted(1), noted(2), Told::Disconnected(vec![ended()])]
+            );
+        }));
+    }
+
     #[test]
     fn tells_nothing_of_a_connection_that_ended_while_it_picked_up_the_bound_sessions() {
         let dir = TempDir::new("channel-mid-resume");
@@ -1217,6 +1407,7 @@ mod tests {
                 bound: Box::new(Vec::new),
                 link: watch::Sender::new(Link::default()),
                 wanted: Notify::new(),
+                reloads: mpsc::unbounded_channel().0,
                 stop: CancellationToken::new(),
             });
             let channel = Channel {

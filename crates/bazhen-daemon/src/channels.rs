@@ -7,7 +7,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bazhen_harness::{
-    Bound, Held, IngestContext, LaunchRequest, Reply, Report, RunPort, SessionRef,
+    Bound, Held, IngestContext, Key, LaunchRequest, Observed, Reply, Report, RunPort, SessionKey,
+    SessionRef,
 };
 use bazhen_protocol::agents::HarnessId;
 use bazhen_protocol::ids::{AgentId, AttentionId};
@@ -23,6 +24,7 @@ use crate::hooks::approvals::{Responder, ServerHold};
 use crate::hooks::channel::served_on;
 use crate::routes::Shared;
 use crate::writer::Writer;
+use reload::Clocks;
 
 /// How many events a channel tells ahead of the task that reads them before it waits for it.
 const QUEUE: usize = 256;
@@ -86,7 +88,8 @@ fn start_retrying(
             first_retry,
         };
         channels.push((harness, Channel::start(options, tracker, stop.clone())));
-        tracker.spawn(hear(shared.clone(), harness, told));
+        let clocks = Arc::new(Clocks::new(harness, tracker.clone(), stop.clone()));
+        tracker.spawn(hear(shared.clone(), clocks, told));
     }
     agents.serve(Channels(channels));
 }
@@ -132,10 +135,12 @@ fn read_bound(store: &Writer, harness: HarnessId) -> rusqlite::Result<Vec<Bound>
     Ok(bound)
 }
 
-/// Hands each event `harness`'s channel tells to the hooks, one at a time, until the channel ends.
-async fn hear(shared: Shared, harness: HarnessId, mut told: mpsc::Receiver<Event>) {
+/// Hands each event a harness's channel tells to the hooks, one at a time, until the channel
+/// ends, and picks up each session its server unloads on `clocks`.
+async fn hear(shared: Shared, clocks: Arc<Clocks>, mut told: mpsc::Receiver<Event>) {
+    let harness = clocks.harness();
     while let Some(event) = told.recv().await {
-        if let Err(why) = heard(&shared, harness, event).await {
+        if let Err(why) = heard(&shared, &clocks, event).await {
             tracing::warn!(
                 "bazhen: what {}'s server said wasn't all applied: {why}",
                 harness.as_str()
@@ -144,9 +149,10 @@ async fn hear(shared: Shared, harness: HarnessId, mut told: mpsc::Receiver<Event
     }
 }
 
-async fn heard(shared: &Shared, harness: HarnessId, event: Event) -> Result<(), String> {
+async fn heard(shared: &Shared, clocks: &Arc<Clocks>, event: Event) -> Result<(), String> {
+    let harness = clocks.harness();
     match event {
-        Event::Inbound { message, on } => inbound(shared, harness, message, on).await,
+        Event::Inbound { message, on } => inbound(shared, clocks, message, on).await,
         Event::Version(Some(version)) => recorded(shared, harness, version).await,
         // A server that names none leaves the last one recorded.
         Event::Version(None) => Ok(()),
@@ -157,6 +163,10 @@ async fn heard(shared: &Shared, harness: HarnessId, event: Event) -> Result<(), 
             let swept = shared.hooks.connected(shared, harness).await;
             let applied = shared.hooks.channel(shared, harness, observed, None).await;
             swept.and(applied.map(drop))
+        }
+        Event::Reloaded(observed) => {
+            let applied = shared.hooks.channel(shared, harness, observed, None).await;
+            applied.map(drop)
         }
         Event::Disconnected(observed) => {
             shared.hooks.approvals.disconnected(harness);
@@ -183,12 +193,17 @@ async fn recorded(shared: &Shared, harness: HarnessId, mut version: String) -> R
         .map_err(|err| err.to_string())
 }
 
-/// Reads what the server sent through its harness, for the agent served on the session the
-/// harness routes it to, and applies what it says. A request the inbox can answer is held, to be
-/// answered on the connection `on` it came on; the harness's own TUI, which the server asks it of
-/// too, may answer it first.
-async fn inbound(shared: &Shared, id: HarnessId, message: Inbound, on: Rpc) -> Result<(), String> {
-    if let Some((opened, hold)) = asked(shared, id, message, on).await? {
+/// Reads what the server sent on `on` through its harness, for the agent served on the session
+/// the harness routes it to, and applies what it says; a session it unloaded is picked up again
+/// on `clocks`. A request the inbox can answer is held, to be answered on the connection `on` it
+/// came on; the harness's own TUI, which the server asks it of too, may answer it first.
+async fn inbound(
+    shared: &Shared,
+    clocks: &Arc<Clocks>,
+    message: Inbound,
+    on: Rpc,
+) -> Result<(), String> {
+    if let Some((opened, hold)) = asked(shared, clocks, message, on).await? {
         // A request asked again replaces the one held, which came on a connection gone, or which
         // the server no longer waits on.
         shared
@@ -203,10 +218,11 @@ async fn inbound(shared: &Shared, id: HarnessId, message: Inbound, on: Rpc) -> R
 /// again of, and the request to hold for it.
 async fn asked(
     shared: &Shared,
-    id: HarnessId,
+    clocks: &Arc<Clocks>,
     message: Inbound,
     on: Rpc,
 ) -> Result<Option<(AttentionId, ServerHold)>, String> {
+    let id = clocks.harness();
     let Some(harness) = shared.agents.as_ref().and_then(|a| a.harnesses().get(id)) else {
         return Ok(None);
     };
@@ -242,12 +258,25 @@ async fn asked(
         session: bound_to.as_ref(),
     };
     let ingested = harness.ingest(report, &context);
+    let unloaded: Vec<SessionKey> = ingested
+        .observed
+        .iter()
+        .filter_map(|keyed| match (&keyed.key, &keyed.fact) {
+            (Key::Session(session), Observed::Unloaded) => Some(session.clone()),
+            _ => None,
+        })
+        .collect();
     let routed = session.as_ref().map(|session| (session, agent.as_ref()));
     let holds = matches!(ingested.reply, Reply::Hold(Held::Approval { .. }));
     let opened = shared
         .hooks
         .channel(shared, id, ingested.observed, routed)
         .await?;
+    for session in unloaded {
+        if let Some(agent) = served_on(shared, id, &session).await? {
+            clocks.unloaded(shared, agent, session, on.clone());
+        }
+    }
     let (Some(opened), Some(request), true) = (opened, request, holds) else {
         return Ok(None);
     };
@@ -273,6 +302,8 @@ async fn session_of(shared: &Shared, agent: &AgentId) -> Result<Option<SessionRe
         id: session.id,
     }))
 }
+
+mod reload;
 
 #[cfg(test)]
 mod tests;

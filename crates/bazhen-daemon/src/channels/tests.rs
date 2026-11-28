@@ -21,6 +21,7 @@ use serde_json::{Value, json};
 use tokio::net::UnixListener;
 use tokio::sync::Semaphore;
 use tokio::task::JoinHandle;
+use tokio_util::task::TaskTracker;
 
 use super::*;
 use crate::agents::{AgentError, Agents, AgentsDeps, NO_CHANNEL, prompts};
@@ -167,6 +168,15 @@ fn fixture() -> Fixture {
 }
 
 impl Fixture {
+    /// Reload clocks for Codex's sessions, on the fixture's tracker until its stop.
+    fn clocks(&self) -> Arc<super::Clocks> {
+        Arc::new(super::Clocks::new(
+            HarnessId::Codex,
+            self.tracker.clone(),
+            self.stop.clone(),
+        ))
+    }
+
     fn set_running(&self) {
         self.set("state = 'running'");
     }
@@ -413,7 +423,7 @@ impl Fixture {
     /// Applies `event` as the channel tells it.
     fn heard(&self, event: Event) {
         runtime()
-            .block_on(super::heard(&self.shared, HarnessId::Codex, event))
+            .block_on(super::heard(&self.shared, &self.clocks(), event))
             .unwrap();
     }
 
@@ -683,7 +693,7 @@ fn answers_nothing_between_a_request_asked_again_and_its_hold() {
             method: asked_again["method"].as_str().unwrap().to_owned(),
             params: Some(asked_again["params"].clone()),
         };
-        let (opened, hold) = super::asked(&f.shared, HarnessId::Codex, message, on)
+        let (opened, hold) = super::asked(&f.shared, &f.clocks(), message, on)
             .await
             .unwrap()
             .unwrap();
@@ -917,7 +927,7 @@ fn answers_nothing_for_a_request_asked_again_on_its_connection_where_it_cant_be_
         };
         // Kept open, as the channel keeps it, so that nothing heard is nothing sent.
         let _open = on.clone();
-        super::inbound(&f.shared, HarnessId::Codex, message, on)
+        super::inbound(&f.shared, &f.clocks(), message, on)
             .await
             .unwrap();
         let answered = decide(&f, &item, "answer-1", "allow").await;
@@ -973,7 +983,7 @@ fn keeps_a_question_open_and_sends_nothing_when_its_harness_cant_answer_it() {
             method: "turn/started".to_owned(),
             params: Some(json!({ "threadId": STUB_SESSION, "turn": { "id": "u-1" } })),
         };
-        super::asked(&f.shared, HarnessId::Codex, turn, on)
+        super::asked(&f.shared, &f.clocks(), turn, on)
             .await
             .unwrap();
         f.moved_to(STUB_SESSION).await;
@@ -1189,9 +1199,7 @@ fn records_no_more_than_the_first_128_bytes_of_the_version_its_server_names() {
     let named = "\u{e9}".repeat(100);
     let versions = runtime().block_on(async {
         let told = Event::Version(Some(named.clone()));
-        super::heard(&f.shared, HarnessId::Codex, told)
-            .await
-            .unwrap();
+        super::heard(&f.shared, &f.clocks(), told).await.unwrap();
         f.of("environment.harness_version")
     });
     let recorded: Vec<_> = versions.iter().map(|v| v["version"].clone()).collect();
@@ -1209,9 +1217,7 @@ fn records_the_version_its_server_answers_on_once_for_each_change() {
         .await;
         for told in [None, Some("1.2.3"), Some("1.3.0")] {
             let told = Event::Version(told.map(str::to_owned));
-            super::heard(&f.shared, HarnessId::Codex, told)
-                .await
-                .unwrap();
+            super::heard(&f.shared, &f.clocks(), told).await.unwrap();
         }
         f.of("environment.harness_version")
     });
@@ -1455,4 +1461,178 @@ fn applies_the_facts_after_a_message_taken_again() {
         (again, f.state_of(&own), f.open_items()),
         (Ok(()), MailboxState::Delivered, 1)
     );
+}
+
+/// The activities recorded of the agent, oldest first.
+fn activities(f: &Fixture) -> Vec<Value> {
+    f.of("agent.activity")
+        .into_iter()
+        .map(|activity| activity["value"].clone())
+        .collect()
+}
+
+fn status_of(thread: &str, status: &str) -> Value {
+    json!({ "threadId": thread, "status": { "type": status } })
+}
+
+/// Answers the next request, a resume of the agent's thread, with the thread `status`; when it
+/// came, from `began`.
+async fn resumed(server: &mut Server, status: &str, began: std::time::Instant) -> Duration {
+    let resume = heard(server).await;
+    let at = began.elapsed();
+    assert_eq!(resume["method"], "thread/resume", "{resume}");
+    let thread = json!({ "id": STUB_SESSION, "status": { "type": status } });
+    say(
+        server,
+        json!({ "id": resume["id"], "result": { "thread": thread } }),
+    )
+    .await;
+    at
+}
+
+/// The server unloads the agent's thread, then compacts it, so the unload has been heard once
+/// the compaction is recorded.
+async fn unload(f: &Fixture, server: &mut Server) {
+    let compacted = f.of("agent.compacted").len();
+    let unloaded = status_of(STUB_SESSION, "notLoaded");
+    say(server, notification("thread/status/changed", &unloaded)).await;
+    let item = json!({ "threadId": STUB_SESSION, "item": { "type": "contextCompaction", "id": format!("i-{compacted}") } });
+    say(server, notification("item/completed", &item)).await;
+    until("the unload was never heard", || {
+        f.of("agent.compacted").len() > compacted
+    })
+    .await;
+}
+
+/// Binds the agent to thread `thread`, as a move to it would.
+async fn rebind(f: &Fixture, thread: &str) {
+    let (agent, thread) = (f.agent.clone(), thread.to_owned());
+    f.shared
+        .store
+        .run(move |store| {
+            store.write(|w| {
+                w.connection().execute(
+                    "UPDATE agent_sessions SET external_ref = json_set(external_ref, '$.id', ?) \
+                     WHERE id = ?",
+                    [thread.as_str(), agent.as_str()],
+                )?;
+                Ok::<_, AppendError>(())
+            })
+        })
+        .await
+        .unwrap()
+        .unwrap();
+}
+
+/// Whether `server` hears nothing within `wait`.
+async fn hears_nothing(server: &mut Server, wait: Duration) -> bool {
+    tokio::time::timeout(wait, heard(server)).await.is_err()
+}
+
+#[test]
+fn picks_up_a_thread_its_server_unloaded_after_1_s_then_2_s_more_and_applies_what_it_holds() {
+    let f = fixture();
+    let (at, activity) = runtime().block_on(async {
+        let (mut server, _) = f.picked_up().await;
+        let began = std::time::Instant::now();
+        unload(&f, &mut server).await;
+        let first = resumed(&mut server, "notLoaded", began).await;
+        let second = resumed(&mut server, "active", began).await;
+        until("the pickup was never applied", || {
+            f.activity() == Some(ActivityValue::Working)
+        })
+        .await;
+        ([first.as_secs(), second.as_secs()], f.activity())
+    });
+    assert_eq!((at, activity), ([1, 3], Some(ActivityValue::Working)));
+}
+
+#[test]
+fn applies_what_its_server_sent_before_an_unloaded_threads_pickup_ahead_of_it() {
+    let f = fixture();
+    let activities = runtime().block_on(async {
+        let (mut server, _) = f.picked_up().await;
+        unload(&f, &mut server).await;
+        let before = activities(&f).len();
+        let resume = heard(&mut server).await;
+        assert_eq!(resume["method"], "thread/resume", "{resume}");
+        let turn =
+            json!({ "threadId": STUB_SESSION, "turn": { "id": "u-1", "status": "inProgress" } });
+        say(&mut server, notification("turn/started", &turn)).await;
+        // Failed, the pickup's activity is told apart from the turn's whichever comes first.
+        let thread = json!({ "id": STUB_SESSION, "status": { "type": "systemError" } });
+        say(
+            &mut server,
+            json!({ "id": resume["id"], "result": { "thread": thread } }),
+        )
+        .await;
+        until("the turn and the pickup were never applied", || {
+            activities(&f).len() >= before + 2
+        })
+        .await;
+        activities(&f)
+    });
+    assert!(
+        activities.ends_with(&[json!("working"), json!("failed")]),
+        "{activities:?}"
+    );
+}
+
+#[test]
+fn stops_picking_up_an_unloaded_thread_once_its_agent_is_on_another() {
+    let f = fixture();
+    let heard_nothing = runtime().block_on(async {
+        let (mut server, _) = f.picked_up().await;
+        unload(&f, &mut server).await;
+        rebind(&f, "thread-other").await;
+        hears_nothing(&mut server, Duration::from_millis(2500)).await
+    });
+    assert!(heard_nothing);
+}
+
+#[test]
+fn picks_up_a_thread_unloaded_again_on_the_clock_already_running_for_it() {
+    let f = fixture();
+    let at = runtime().block_on(async {
+        let (mut server, _) = f.picked_up().await;
+        let began = std::time::Instant::now();
+        unload(&f, &mut server).await;
+        resumed(&mut server, "notLoaded", began).await;
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        unload(&f, &mut server).await;
+        resumed(&mut server, "idle", began).await.as_secs()
+    });
+    assert_eq!(at, 3);
+}
+
+#[test]
+fn stops_picking_up_an_unloaded_thread_once_its_connection_ends() {
+    let f = fixture();
+    let heard_nothing = runtime().block_on(async {
+        let listener = f.started_retrying(Duration::from_millis(100));
+        let mut server = f.handshaken(&listener).await;
+        resumed(&mut server, "idle", std::time::Instant::now()).await;
+        unload(&f, &mut server).await;
+        drop(server);
+        let mut again = f.handshaken(&listener).await;
+        resumed(&mut again, "idle", std::time::Instant::now()).await;
+        hears_nothing(&mut again, Duration::from_millis(2500)).await
+    });
+    assert!(heard_nothing);
+}
+
+#[test]
+fn ends_the_clock_picking_up_an_unloaded_thread_as_soon_as_the_daemon_stops() {
+    let f = fixture();
+    let took = runtime().block_on(async {
+        let (mut server, _) = f.picked_up().await;
+        unload(&f, &mut server).await;
+        let stopped = std::time::Instant::now();
+        f.stop.cancel();
+        f.tracker.close();
+        within(LIMIT, f.tracker.wait()).await;
+        drop(server);
+        stopped.elapsed()
+    });
+    assert!(took < Duration::from_millis(500), "{took:?}");
 }
