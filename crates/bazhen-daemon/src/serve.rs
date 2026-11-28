@@ -56,8 +56,9 @@ impl Serving {
         let socket = accept::socket(soft);
         if socket.connections < accept::SOCKET_MAX {
             tracing::warn!(
-                "bazhen serves {} connections at once on its socket, as its open-file limit is {}: \
-                 raise it for more",
+                "bazhen serves {} connections at once on its socket, as its open-file limit is {} \
+                 even raised as far as its hard limit lets it: raise the hard limit (ulimit -Hn, \
+                 LimitNOFILE under systemd, launchd's maxfiles on macOS) for more",
                 socket.connections,
                 soft.unwrap_or_default()
             );
@@ -884,7 +885,8 @@ mod tests {
     const QUICK: Serving = Serving {
         http: accept::HTTP,
         socket: accept::SOCKET,
-        open_files: Some(4096),
+        // As much as leaves the socket the connections it serves here.
+        open_files: Some(640),
         drain: Duration::from_millis(400),
         tick: TICK,
     };
@@ -1509,7 +1511,7 @@ mod tests {
                     ]),
                     &serde_json::json!("auto"),
                     Some(&serde_json::Value::Null),
-                    &serde_json::json!({"serves": 128, "most": 1024, "openFiles": 4096}),
+                    &serde_json::json!({"serves": 128, "most": 1024, "openFiles": 640}),
                 ),
                 "{doctor}"
             );

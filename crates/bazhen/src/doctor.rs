@@ -191,8 +191,9 @@ fn http_callers_lines(callers: &HttpCallers) -> Vec<String> {
 }
 
 /// How many connections the socket serves at once, and a warning when the open-file limit leaves
-/// it fewer than the most: past them, requests wait, agents' hooks and waits included. With no
-/// limit it serves the most, so only a limit is named.
+/// it fewer than the most: past them, requests wait, agents' hooks and waits included. The daemon
+/// raised its soft limit as far as its hard one lets it as it started, so the hard limit is what
+/// to raise. With no limit it serves the most, so only a limit is named.
 fn socket_lines(socket: &SocketConnections) -> Vec<String> {
     let mut out = vec![format!(
         "socket: serves {} connections at once (of {})",
@@ -202,8 +203,10 @@ fn socket_lines(socket: &SocketConnections) -> Vec<String> {
         && socket.serves < socket.most
     {
         out.push(format!(
-            "  warning: the open-file limit ({limit}) leaves the socket {} connections; raise it \
-             (ulimit -n) before starting the daemon for up to {}",
+            "  warning: the daemon's open-file limit is {limit}, as far as its hard limit let it \
+             raise it, which leaves the socket {} connections; raise the hard limit (ulimit -Hn \
+             where it starts, LimitNOFILE under systemd, launchd's maxfiles on macOS) and restart \
+             it for up to {}",
             socket.serves, socket.most
         ));
     }
@@ -654,16 +657,20 @@ mod tests {
                 socket_lines(&socket(1024, None)),
                 socket_lines(&socket(1024, Some(4096))),
                 socket_lines(&socket(64, Some(512))),
+                socket_lines(&socket(64, None)),
             ],
             [
                 vec!["socket: serves 1024 connections at once (of 1024)".to_owned()],
                 vec!["socket: serves 1024 connections at once (of 1024)".to_owned()],
                 vec![
                     "socket: serves 64 connections at once (of 1024)".to_owned(),
-                    "  warning: the open-file limit (512) leaves the socket 64 connections; raise \
-                     it (ulimit -n) before starting the daemon for up to 1024"
+                    "  warning: the daemon's open-file limit is 512, as far as its hard limit let \
+                     it raise it, which leaves the socket 64 connections; raise the hard limit \
+                     (ulimit -Hn where it starts, LimitNOFILE under systemd, launchd's maxfiles on \
+                     macOS) and restart it for up to 1024"
                         .to_owned()
                 ],
+                vec!["socket: serves 64 connections at once (of 1024)".to_owned()],
             ]
         );
     }
