@@ -689,7 +689,7 @@ fn pushable_in(
     let Some(binding) = reads.agent_binding(agent.as_str())? else {
         return Ok(Standing::Gone);
     };
-    if binding.state == "starting" || follows.moving(agent) {
+    if binding.state == "starting" || follows.held(agent) {
         return Ok(Standing::Held);
     }
     Ok(Standing::Pushable(Pushable {
