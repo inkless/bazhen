@@ -985,8 +985,10 @@ fn new_role<'b>(
     Ok(book.get(role))
 }
 
+mod delegate;
 mod escalate;
 
+pub(crate) use delegate::delegate;
 pub(crate) use escalate::escalate;
 
 #[cfg(test)]

@@ -1242,6 +1242,34 @@ mod tests {
         }
 
         #[test]
+        fn lets_an_agents_delegation_past_the_socket_guard_to_the_verb() {
+            let (_dir, store, thread) = daemon();
+            let body = json!({
+                "idempotencyKey": "d",
+                "agentId": "peer",
+                "title": "Pin Node",
+                "brief": "b"
+            });
+            // This daemon runs no agents, so the verb answers 503 to whoever reaches it.
+            assert_eq!(
+                ask(
+                    router(&store, None),
+                    "POST",
+                    "/v1/tasks/delegate",
+                    &[
+                        ("content-type", "application/json"),
+                        ("bazhen-agent-token", TOKEN)
+                    ],
+                    Some(body),
+                    false,
+                )
+                .0,
+                503
+            );
+            thread.finish();
+        }
+
+        #[test]
         fn shows_a_task_in_full_to_an_agent_and_the_human_and_no_task_for_an_unknown_id() {
             let (_dir, store, thread) = daemon();
             let token = [("bazhen-agent-token", TOKEN)];

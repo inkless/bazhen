@@ -68,6 +68,7 @@ const ROUTES: &[(&str, &str, bool)] = &[
         false,
     ),
     ("EscalateRequest", "/v1/escalations", false),
+    ("DelegateTaskRequest", "/v1/tasks/delegate", false),
     (
         "DismissNoticeRequest",
         "/v1/notices/notice_1/dismiss",
