@@ -78,6 +78,8 @@ pub(crate) struct Hooks {
     pub(crate) titles: Arc<crate::titles::Titles>,
     /// The agents whose queued mail is being pushed.
     pub(crate) pushers: Arc<crate::mail::Pushers>,
+    /// The running agents followed as their TUIs move between sessions, and whose mail is held.
+    pub(crate) follows: Arc<crate::channels::follow::Follows>,
     /// One hook of an agent at a time, from its binding's read to its last fact.
     order: StdMutex<HashMap<AgentId, Arc<tokio::sync::Mutex<()>>>>,
     start_wait: Duration,
@@ -423,6 +425,7 @@ impl Hooks {
             signs: Arc::default(),
             titles: Arc::default(),
             pushers: Arc::default(),
+            follows: Arc::default(),
             order: StdMutex::new(HashMap::new()),
             start_wait,
         }
