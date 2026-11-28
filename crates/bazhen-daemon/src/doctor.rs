@@ -2,28 +2,34 @@
 //! settings, its terminals and the holders they run on, and the environment it captured.
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex, PoisonError};
 use std::time::Duration;
 
+use axum::body::Bytes;
 use axum::extract::State;
+use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use bazhen_harness::{BoxFuture, ChannelPort, Output, RunError, RunPort};
 use bazhen_protocol::agents::HarnessId;
 use bazhen_protocol::daemon::{
-    AgentShell, AgentsSettings, CapturedEnv, Codex, ConfigFile, DoctorResponse, EnvSource,
-    HookClient, OriginsFrom, Pairing, PairingMode, RuntimeHealthReport, SocketConnections, Web,
+    AgentShell, AgentsSettings, CapturedEnv, Codex, ConfigFile, DoctorResponse, EnvRefreshRequest,
+    EnvRefreshResponse, EnvSource, ErrorCode, HookClient, OriginsFrom, Pairing, PairingMode,
+    RuntimeHealthReport, SocketConnections, Web,
 };
+use bazhen_protocol::edge::edge;
+use bazhen_protocol::ids::AgentId;
 use bazhen_protocol::nullable::Nullable;
 use bazhen_protocol::record::Record;
 
 use crate::budget::Counts;
 use crate::callers::{Caller, caller_of};
-use crate::env::Capture;
+use crate::env::{Capture, EnvRules};
 use crate::holder::{Install, holder_doctor};
 use crate::hook_link::InstalledHook;
-use crate::routes::{Shared, internal};
+use crate::routes::{Shared, fail, internal};
+use crate::terminals::Terminals;
 
 /// What doctor says that is settled once the daemon starts.
 #[derive(Debug, Clone)]
@@ -35,13 +41,104 @@ pub(crate) struct Settled {
     /// Where the web client's build is, which doctor names once it is served.
     pub(crate) bundle: crate::web::Bundle,
     pub(crate) install: Install,
-    pub(crate) env: CapturedEnv,
-    /// Where doctor finds the `bazhen` the agents run, read as it is asked.
-    pub(crate) agent_cli: crate::agent_cli::Lookup,
+    /// The environment captured, and where doctor finds the `bazhen` the agents run in it.
+    pub(crate) current: Arc<Current>,
     /// Whether the daemon tells who calls it over loopback HTTP, as it found once it started.
     pub(crate) http_callers: Option<bazhen_protocol::daemon::HttpCallers>,
     /// How many connections the socket serves, as the daemon sized it to start.
     pub(crate) socket: Option<SocketConnections>,
+}
+
+/// The environment the daemon captured, as doctor shows it: at start, then as each `bazhen env
+/// refresh` replaces it. Only doctor reads it, and new terminals' holders take each replacement.
+/// The harnesses and their commands keep what was captured at start, since a harness reads its
+/// own state from it once, as Codex its home: given another, it would run against one home while
+/// the daemon spoke to the other's server.
+pub(crate) struct Current {
+    exe: PathBuf,
+    rules: EnvRules,
+    shown: StdMutex<Shown>,
+}
+
+#[derive(Clone)]
+struct Shown {
+    env: CapturedEnv,
+    agent_cli: crate::agent_cli::Lookup,
+}
+
+/// By what it counts alone: the lookup holds values from the environment.
+impl std::fmt::Debug for Current {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let shown = self.shown.lock().unwrap_or_else(PoisonError::into_inner);
+        f.debug_struct("Current")
+            .field("env", &shown.env)
+            .finish_non_exhaustive()
+    }
+}
+
+fn count(n: usize) -> u64 {
+    u64::try_from(n).unwrap_or(u64::MAX)
+}
+
+impl Current {
+    /// What `capture` holds, for the daemon `exe`, refreshed under `rules`.
+    pub(crate) fn of(capture: &Capture, exe: &Path, rules: &EnvRules) -> Self {
+        Self {
+            exe: exe.to_owned(),
+            rules: rules.clone(),
+            shown: StdMutex::new(Shown {
+                env: CapturedEnv {
+                    captured_at: capture.at.clone(),
+                    source: EnvSource::Start,
+                    kept: count(capture.env.len()),
+                    removed: Record::new(capture.removed.clone()),
+                },
+                agent_cli: crate::agent_cli::Lookup::of(&capture.env, exe),
+            }),
+        }
+    }
+
+    /// What doctor shows of the environment now, and where it finds the agents' `bazhen` in it.
+    fn shown(&self) -> (CapturedEnv, crate::agent_cli::Lookup) {
+        let shown = self.shown.lock().unwrap_or_else(PoisonError::into_inner);
+        (shown.env.clone(), shown.agent_cli.clone())
+    }
+
+    /// Replaces the environment with `given`, filtered as a capture is, at `now`: for new
+    /// terminals, which `terminals` starts, and for doctor, both in one step under one lock, so no
+    /// two refreshes leave them apart. What no environment can carry is left out and named.
+    pub(crate) fn refresh(
+        &self,
+        given: &[(String, String)],
+        terminals: &dyn Terminals,
+        now: jiff::Timestamp,
+    ) -> Refresh {
+        let refreshed = crate::env::refreshed(given, &self.rules);
+        let env = &refreshed.filtered.env;
+        let captured = CapturedEnv {
+            captured_at: format!("{now:.3}"),
+            source: EnvSource::Refresh,
+            kept: count(env.len()),
+            removed: Record::new(refreshed.filtered.removed.clone()),
+        };
+        let mut shown = self.shown.lock().unwrap_or_else(PoisonError::into_inner);
+        terminals.replace_env(crate::holder::runtime_env(env));
+        *shown = Shown {
+            env: captured.clone(),
+            agent_cli: crate::agent_cli::Lookup::of(env, &self.exe),
+        };
+        Refresh {
+            captured,
+            refused: refreshed.refused,
+        }
+    }
+}
+
+/// What a refresh replaced the environment with, as doctor shows it, and the names it left out.
+#[derive(Debug)]
+pub(crate) struct Refresh {
+    pub(crate) captured: CapturedEnv,
+    pub(crate) refused: Vec<String>,
 }
 
 /// What the start-up settings say, for [`Settled`].
@@ -115,13 +212,7 @@ impl Settled {
             },
             bundle: crate::web::Bundle::of(settings.exe, rustix::process::getuid().as_raw()),
             install: settings.install,
-            env: CapturedEnv {
-                captured_at: capture.at.clone(),
-                source: EnvSource::Start,
-                kept: u64::try_from(capture.env.len()).unwrap_or(u64::MAX),
-                removed: Record::new(capture.removed.clone()),
-            },
-            agent_cli: crate::agent_cli::Lookup::of(&capture.env, settings.exe),
+            current: Arc::new(Current::of(capture, settings.exe, &config.env_rules)),
             // Found once the daemon calls itself, after its settings are read.
             http_callers: None,
             // Sized as the daemon starts to serve.
@@ -245,6 +336,44 @@ async fn codex(shared: &Shared, agent: bool) -> Option<Codex> {
     })
 }
 
+/// `POST /v1/daemon/env`, on the socket alone: the environment of the shell running `bazhen env
+/// refresh` replaces the one new terminals start from, and the one doctor shows. It holds the
+/// user's every variable, so it is used and dropped: never logged, traced or kept, and a body
+/// that isn't one is refused in words that quote none of it.
+pub(crate) async fn refresh_env(State(shared): State<Shared>, body: Bytes) -> Response {
+    let Ok(req) = edge::<EnvRefreshRequest>(&body) else {
+        return fail(
+            StatusCode::BAD_REQUEST,
+            ErrorCode::InvalidRequest,
+            "expected { env }",
+        );
+    };
+    let (Some(shells), Some(settled)) = (&shared.shells, &shared.doctor) else {
+        return internal(&"the environment refreshed on a daemon that runs no terminals");
+    };
+    let refresh = settled.current.refresh(
+        req.env.entries(),
+        &**shells.terminals(),
+        jiff::Timestamp::now(),
+    );
+    // Read once the environment is replaced: an agent starting after is told it has the new one.
+    let live = shared.store.run(|store| store.reads().live_agents()).await;
+    let live = match live {
+        Ok(Ok(live)) => live,
+        Ok(Err(err)) => return internal(&err),
+        Err(err) => return internal(&err),
+    };
+    let Refresh { captured, refused } = refresh;
+    axum::Json(EnvRefreshResponse {
+        captured_at: captured.captured_at,
+        kept: captured.kept,
+        removed: captured.removed,
+        refused,
+        unchanged: live.iter().filter_map(|id| AgentId::parse(id)).collect(),
+    })
+    .into_response()
+}
+
 /// What doctor shows now: the runtime and its holders read as it is asked.
 pub(crate) async fn doctor(
     State(shared): State<Shared>,
@@ -284,7 +413,7 @@ pub(crate) async fn doctor(
         .collect();
     let mut settled = settled.as_ref().clone();
     let bundle = settled.bundle.clone();
-    let lookup = settled.agent_cli.clone();
+    let (env, lookup) = settled.current.shown();
     let (app, agent_cli) = match tokio::task::spawn_blocking(move || {
         (crate::web::app(&bundle, &bundle.state()), lookup.read())
     })
@@ -314,7 +443,7 @@ pub(crate) async fn doctor(
         containment: Some(terminals.containment()),
         http_callers: settled.http_callers,
         socket: settled.socket,
-        env: settled.env,
+        env,
     };
     axum::Json(answer).into_response()
 }

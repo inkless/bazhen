@@ -113,6 +113,7 @@ const ROUTES: &[(&str, &str, bool)] = &[
         "/v1/tasks/task_01900000000070008000000000000001/messages",
         false,
     ),
+    ("EnvRefreshRequest", "/v1/daemon/env", false),
     ("PairRequest", "/v1/pairing", true),
 ];
 

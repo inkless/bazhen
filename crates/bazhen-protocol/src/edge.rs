@@ -12,6 +12,7 @@ use serde::de::DeserializeOwned;
 use crate::agents::{
     CloseAgentRequest, RelaunchAgentRequest, RespawnAgentRequest, SignalAgentRequest,
 };
+use crate::daemon::EnvRefreshRequest;
 use crate::ids::{AssignmentId, TaskId};
 use crate::mail::{
     AnswerAttentionRequest, DismissAttentionRequest, HookAck, HookRequest,
@@ -345,6 +346,14 @@ impl EdgeCheck for WaitMessagesRequest {
 impl EdgeCheck for WaitRequest {
     fn checked(self) -> Result<Self, Refused> {
         holds(self.timeout_ms <= MESSAGE_WAIT_MAX_MS, WAIT_TIMEOUT_RULE)?;
+        Ok(self)
+    }
+}
+
+/// Any record of strings: what an environment can't carry is the daemon's to leave out, and it
+/// names each so left out.
+impl EdgeCheck for EnvRefreshRequest {
+    fn checked(self) -> Result<Self, Refused> {
         Ok(self)
     }
 }

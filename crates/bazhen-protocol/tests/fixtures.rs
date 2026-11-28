@@ -346,7 +346,10 @@ const MESSAGES: &[(&str, RoundTrip)] = &[
         round_trips::<DismissNoticeResponse>,
     ),
     ("DoctorResponse", round_trips::<DoctorResponse>),
-    ("EnvRefreshRequest", round_trips::<EnvRefreshRequest>),
+    (
+        "EnvRefreshRequest",
+        round_trips_at_edge::<EnvRefreshRequest>,
+    ),
     ("EnvRefreshResponse", round_trips::<EnvRefreshResponse>),
     ("ErrorResponse", round_trips::<ErrorResponse>),
     ("EscalateRequest", round_trips::<EscalateRequest>),

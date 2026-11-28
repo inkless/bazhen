@@ -105,6 +105,20 @@ impl Reads<'_> {
         })
     }
 
+    /// The agents starting or running now, by id, oldest first, as the state lists them: those an
+    /// environment refreshed now reaches only once they start again.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s.
+    pub fn live_agents(self) -> rusqlite::Result<Vec<String>> {
+        let mut rows = self.0.prepare(
+            "SELECT id FROM agent_sessions WHERE state IN ('starting', 'running')
+             ORDER BY created_event_id, id",
+        )?;
+        rows.query_map((), |row| row.get(0))?.collect()
+    }
+
     /// The agents of `harness` its server serves, by id: each starting or running on a session of
     /// its, whose server picks the session up on every new connection.
     ///
@@ -572,6 +586,36 @@ mod tests {
                 ),
             )
             .unwrap();
+    }
+
+    #[test]
+    fn lists_the_agents_starting_or_running_oldest_first_and_none_other() {
+        let dir = TempDir::new("live");
+        let store = store(&dir);
+        for (id, state) in [
+            ("agent_05", "running"),
+            ("agent_01", "exited"),
+            ("agent_02", "starting"),
+            ("agent_03", "unknown"),
+            ("agent_04", "lost"),
+            ("agent_06", "closing"),
+            ("agent_07", "closed"),
+            ("agent_08", "failed"),
+        ] {
+            seed(&store, &Agent { id, state, ..AGENT });
+        }
+        store
+            .db
+            .execute_batch(
+                "INSERT INTO events (host_id, ts, type, entity_type, entity_id, actor, payload)
+                   SELECT id, '2026-11-20T00:00:01.000Z', 'x', 'x', 'x', 'system', '{}' FROM host;
+                 UPDATE agent_sessions SET created_event_id = 2 WHERE id = 'agent_02';",
+            )
+            .unwrap();
+        assert_eq!(
+            store.reads().live_agents().unwrap(),
+            ["agent_05", "agent_02"]
+        );
     }
 
     fn terminal(

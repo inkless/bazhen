@@ -525,6 +525,8 @@ pub(crate) fn socket_router(shared: Shared) -> Router {
         )
         .route("/v1/terminals/{id}/screen", get(terminal_routes::screen))
         .route("/v1/daemon/doctor", get(crate::doctor::doctor))
+        // The user's whole environment: the socket's alone, and never logged.
+        .route("/v1/daemon/env", post(crate::doctor::refresh_env))
         .route("/v1/daemon/stop", post(stop))
         .fallback(unrouted)
         .method_not_allowed_fallback(unrouted)
@@ -1239,7 +1241,7 @@ mod tests {
     }
 
     #[test]
-    fn http_has_no_stop_and_answers_health_to_its_own_host_on_get_only() {
+    fn http_has_no_stop_or_environment_refresh_and_answers_health_to_its_own_host_on_get_only() {
         let stop = Stop::default();
         let gate = Gate {
             allow: guard::allowlists(7900, None, &[]),
@@ -1258,12 +1260,17 @@ mod tests {
                 .0,
                 send(
                     router.clone(),
+                    request("POST", "/v1/daemon/env", &[("host", HOST)])
+                )
+                .0,
+                send(
+                    router.clone(),
                     request("DELETE", "/v1/health", &[("host", HOST)])
                 )
                 .0,
                 send(router, request("GET", "/v1/health", &[("host", HOST)])).0,
             ],
-            [404, 404, 200]
+            [404, 404, 404, 200]
         );
         assert!(!stop.token().is_cancelled());
     }

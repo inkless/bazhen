@@ -568,6 +568,7 @@ pub fn verdict(name: &str, body: &[u8]) -> Option<Result<serde_json::Value, Stri
         "AnswerAttentionRequest" => given(edge::<AnswerAttentionRequest>(body)),
         "AssignTaskRequest" => given(edge::<AssignTaskRequest>(body)),
         "BroadcastMessageRequest" => given(edge::<BroadcastMessageRequest>(body)),
+        "EnvRefreshRequest" => given(edge::<EnvRefreshRequest>(body)),
         "CloseAgentRequest" => given(edge::<CloseAgentRequest>(body)),
         "CloseShellRequest" => given(edge::<CloseShellRequest>(body)),
         "CreateTaskRequest" => given(edge::<CreateTaskRequest>(body)),
