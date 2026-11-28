@@ -19,10 +19,10 @@ use bazhen_protocol::mail::{
 use bazhen_protocol::names::{AgentName, AgentRef, Role};
 use bazhen_protocol::roles::RolesResponse;
 use bazhen_protocol::tasks::{
-    AddTaskNoteRequest, AssignTaskRequest, AssignTaskResponse, BroadcastMessageResponse,
-    CreateTaskRequest, CreateTaskResponse, DelegateTaskRequest, EscalateRequest, EscalateResponse,
-    FinishTaskRequest, Grant, Launch, TaskCommandResponse, TaskDetail, TaskOutcome,
-    UnassignTaskRequest,
+    AddTaskNoteRequest, AssignTaskRequest, AssignTaskResponse, BroadcastMessageRequest,
+    BroadcastMessageResponse, CreateTaskRequest, CreateTaskResponse, DelegateTaskRequest,
+    EscalateRequest, EscalateResponse, FinishTaskRequest, Grant, Launch, TaskCommandResponse,
+    TaskDetail, TaskOutcome, UnassignTaskRequest,
 };
 use bazhen_protocol::text::task_note_text;
 
@@ -498,7 +498,7 @@ impl Verb<'_> {
         let wait = self.wait_ms()?;
         let r: BroadcastMessageResponse = self.daemon.post(
             &format!("/v1/tasks/{}/messages", encode_uri_component(task)),
-            &SendMessageRequest {
+            &BroadcastMessageRequest {
                 idempotency_key: key()?,
                 body,
             },

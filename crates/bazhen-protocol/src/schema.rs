@@ -36,9 +36,10 @@ use crate::shells::{
 };
 use crate::stream::{StreamClientFrame, StreamServerFrame};
 use crate::tasks::{
-    AddTaskNoteRequest, AssignTaskRequest, AssignTaskResponse, BroadcastMessageResponse,
-    CreateTaskRequest, CreateTaskResponse, DelegateTaskRequest, EscalateRequest, EscalateResponse,
-    FinishTaskRequest, TaskCommandResponse, TaskDetail, UnassignTaskRequest,
+    AddTaskNoteRequest, AssignTaskRequest, AssignTaskResponse, BroadcastMessageRequest,
+    BroadcastMessageResponse, CreateTaskRequest, CreateTaskResponse, DelegateTaskRequest,
+    EscalateRequest, EscalateResponse, FinishTaskRequest, TaskCommandResponse, TaskDetail,
+    UnassignTaskRequest,
 };
 use crate::terminals::TerminalScreen;
 use crate::waits::{WaitRequest, WaitResponse};
@@ -93,6 +94,7 @@ pub fn add_messages(generator: &mut SchemaGenerator) {
     generator.subschema_for::<AgentCommandResponse>();
     generator.subschema_for::<AssignTaskRequest>();
     generator.subschema_for::<AssignTaskResponse>();
+    generator.subschema_for::<BroadcastMessageRequest>();
     generator.subschema_for::<BroadcastMessageResponse>();
     generator.subschema_for::<CallerResponse>();
     generator.subschema_for::<CloseAgentRequest>();
@@ -565,6 +567,7 @@ pub fn verdict(name: &str, body: &[u8]) -> Option<Result<serde_json::Value, Stri
         "AddTaskNoteRequest" => given(edge::<AddTaskNoteRequest>(body)),
         "AnswerAttentionRequest" => given(edge::<AnswerAttentionRequest>(body)),
         "AssignTaskRequest" => given(edge::<AssignTaskRequest>(body)),
+        "BroadcastMessageRequest" => given(edge::<BroadcastMessageRequest>(body)),
         "CloseAgentRequest" => given(edge::<CloseAgentRequest>(body)),
         "CloseShellRequest" => given(edge::<CloseShellRequest>(body)),
         "CreateTaskRequest" => given(edge::<CreateTaskRequest>(body)),

@@ -98,6 +98,20 @@ pub(crate) const KNOWN_MISMATCHES: Known<'static> = &[
         LONE,
     ),
     (
+        "BroadcastMessageRequest",
+        "/body",
+        "loneSurrogate",
+        OWNER_STRINGS,
+        LONE,
+    ),
+    (
+        "BroadcastMessageRequest",
+        "/idempotencyKey",
+        "loneSurrogate",
+        OWNER_STRINGS,
+        LONE,
+    ),
+    (
         "DelegateTaskRequest",
         "/brief",
         "loneSurrogate",

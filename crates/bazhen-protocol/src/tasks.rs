@@ -415,6 +415,19 @@ pub struct Skipped {
     pub reason: String,
 }
 
+/// `POST /v1/tasks/:id/messages`: the body each of the task's assignees but the sender is sent,
+/// under one key for them all. Its own type, though it reads as a message to one agent does, so
+/// its schema, edge check and fixtures are its own.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct BroadcastMessageRequest {
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::IdempotencyKey"))]
+    pub idempotency_key: String,
+    #[cfg_attr(feature = "schema", schemars(length(min = 1, max = 20_000)))]
+    pub body: String,
+}
+
 /// `POST /v1/tasks/:id/messages`: one message to each of the task's assignees but the sender.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]

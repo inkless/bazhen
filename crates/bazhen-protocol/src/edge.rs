@@ -24,8 +24,8 @@ use crate::shells::{
     SHELL_NAME_MAX_CHARS, ShellDecline, ShellPrompt, ShellReport, UnlinkShellRequest,
 };
 use crate::tasks::{
-    AddTaskNoteRequest, AssignTaskRequest, CreateTaskRequest, DelegateTaskRequest, EscalateRequest,
-    FinishTaskRequest, UnassignTaskRequest,
+    AddTaskNoteRequest, AssignTaskRequest, BroadcastMessageRequest, CreateTaskRequest,
+    DelegateTaskRequest, EscalateRequest, FinishTaskRequest, UnassignTaskRequest,
 };
 use crate::text::{
     MESSAGE_BODY_MAX_CHARS, TASK_BRIEF_MAX_CHARS, TASK_TITLE_MAX_CHARS, note_safe, showable,
@@ -314,6 +314,17 @@ impl EdgeCheck for SendMessageRequest {
     }
 }
 
+impl EdgeCheck for BroadcastMessageRequest {
+    fn checked(self) -> Result<Self, Refused> {
+        keyed(&self.idempotency_key)?;
+        holds(
+            (1..=MESSAGE_BODY_MAX_CHARS).contains(&chars(&self.body)),
+            MESSAGE_BODY_RULE,
+        )?;
+        Ok(self)
+    }
+}
+
 /// The rule the messages a wait is on hold to, as a refusal names it.
 pub const WAIT_MESSAGES_RULE: &str = "messageIds names 1 to 100 messages";
 
@@ -574,6 +585,26 @@ mod tests {
         );
         assert_eq!(
             verdict::<SendMessageRequest>(&send(KEY, "")),
+            Err(MESSAGE_BODY_RULE.to_owned())
+        );
+    }
+
+    #[test]
+    fn a_broadcast_is_taken_with_a_body_of_1_to_20000_code_points_and_a_key() {
+        let send = |key: &str, body: &str| json!({ "idempotencyKey": key, "body": body });
+        let longest = "\u{1f600}".repeat(20_000);
+        assert_eq!(
+            [
+                verdict::<BroadcastMessageRequest>(&send(KEY, &longest)).is_ok(),
+                refused::<BroadcastMessageRequest>(&send(KEY, "")),
+                refused::<BroadcastMessageRequest>(&send(KEY, &"b".repeat(20_001))),
+                refused::<BroadcastMessageRequest>(&send("", "b")),
+                refused::<BroadcastMessageRequest>(&json!({ "idempotencyKey": KEY })),
+            ],
+            [true; 5]
+        );
+        assert_eq!(
+            verdict::<BroadcastMessageRequest>(&send(KEY, "")),
             Err(MESSAGE_BODY_RULE.to_owned())
         );
     }

@@ -14,8 +14,8 @@ use bazhen_protocol::shells::{
     ShellPrompt, ShellReport, UnlinkShellRequest,
 };
 use bazhen_protocol::tasks::{
-    AddTaskNoteRequest, AssignTaskRequest, CreateTaskRequest, DelegateTaskRequest, EscalateRequest,
-    FinishTaskRequest, UnassignTaskRequest,
+    AddTaskNoteRequest, AssignTaskRequest, BroadcastMessageRequest, CreateTaskRequest,
+    DelegateTaskRequest, EscalateRequest, FinishTaskRequest, UnassignTaskRequest,
 };
 use bazhen_protocol::waits::WaitRequest;
 use libfuzzer_sys::fuzz_target;
@@ -67,6 +67,7 @@ fuzz_target!(|body: &[u8]| {
     settled::<ShellDecline>(body);
     settled::<HookAck>(body);
     settled::<SendMessageRequest>(body);
+    settled::<BroadcastMessageRequest>(body);
     settled::<AnswerAttentionRequest>(body);
     settled::<ReplyAttentionRequest>(body);
     settled::<DismissAttentionRequest>(body);
