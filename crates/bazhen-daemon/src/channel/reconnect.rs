@@ -1314,6 +1314,32 @@ mod tests {
     }
 
     #[test]
+    fn keeps_what_waits_on_a_session_picked_up_again_behind_it_whatever_else_is_asked() {
+        let dir = TempDir::new("channel-reload-asked");
+        paused().block_on(within(LIMIT, async {
+            let listener = listen(&dir);
+            let mut rig = rig(&dir, vec![bound("s1")], never_started());
+            let mut server = picked_up(&mut rig, &listener).await;
+            let (reloading, locked) = reloaded_with_notes(&rig, &mut server).await;
+            // Another request on the connection, as a launch makes outside the lock.
+            let on = locked.on.clone().unwrap();
+            let answer = async {
+                let asked = heard(&mut server).await;
+                say(&mut server, json!({ "id": asked["id"], "result": {} })).await;
+            };
+            let (asked, ()) = tokio::join!(on.request("thread/start", json!({})), answer);
+            asked.unwrap();
+            tokio::time::sleep(Duration::from_millis(1)).await;
+            reloading.ended(Some(vec![resumed("s1")]));
+            drop(locked);
+            assert_eq!(
+                told_until_quiet(&mut rig).await,
+                [noted(1), Told::Reloaded(vec![resumed("s1")]), noted(2)]
+            );
+        }));
+    }
+
+    #[test]
     fn tells_what_waited_on_a_session_picked_up_again_once_it_ends_with_nothing_to_tell() {
         let dir = TempDir::new("channel-reload-none");
         paused().block_on(within(LIMIT, async {

@@ -23,11 +23,21 @@ const FIRST: Duration = Duration::from_secs(1);
 /// The longest wait between tries: it doubles up to this.
 const MOST: Duration = Duration::from_secs(60);
 
-/// The clock running for each agent, by the connection its session was unloaded on.
+/// The clock running for each agent.
 #[derive(Debug, Default)]
 struct Running {
-    clocks: HashMap<AgentId, (Rpc, u64)>,
+    clocks: HashMap<AgentId, Entry>,
     next: u64,
+}
+
+/// An agent's clock: the session it picks up, the connection that session was unloaded on, and
+/// whether it was unloaded again since the clock's try began, which the try may have missed.
+#[derive(Debug)]
+struct Entry {
+    on: Rpc,
+    session: SessionKey,
+    id: u64,
+    again: bool,
 }
 
 /// One harness's reload clocks, each on `tracker` until `stop`.
@@ -58,7 +68,8 @@ impl Clocks {
     }
 
     /// `agent`'s session, `session`, was unloaded on `on`: starts its clock, unless one already
-    /// runs for it on `on`. One running for an older connection is replaced.
+    /// runs for that session on `on`, which then tries again even should its try under way load
+    /// it. One running for another session, or for an older connection, is replaced.
     pub(super) fn unloaded(
         self: &Arc<Self>,
         shared: &Shared,
@@ -67,16 +78,22 @@ impl Clocks {
         on: Rpc,
     ) {
         let mut running = self.running();
-        if running
-            .clocks
-            .get(&agent)
-            .is_some_and(|(running_on, _)| running_on.same(&on))
+        if let Some(entry) = running.clocks.get_mut(&agent)
+            && entry.on.same(&on)
+            && entry.session == session
         {
+            entry.again = true;
             return;
         }
         running.next += 1;
         let id = running.next;
-        running.clocks.insert(agent.clone(), (on.clone(), id));
+        let entry = Entry {
+            on: on.clone(),
+            session: session.clone(),
+            id,
+            again: false,
+        };
+        running.clocks.insert(agent.clone(), entry);
         drop(running);
         let clock = Clock {
             clocks: Arc::clone(self),
@@ -105,12 +122,14 @@ impl Clock {
         let mut wait = FIRST;
         loop {
             let slept = tokio::time::sleep(wait);
-            if self.clocks.stop.run_until_cancelled(slept).await.is_none() || !self.mine() {
+            if self.clocks.stop.run_until_cancelled(slept).await.is_none() || !self.began() {
                 break;
             }
             match self.reload().await {
                 Ok(true) => wait = (wait * 2).min(MOST),
-                Ok(false) => break,
+                // Unloaded again while it tried: the next try is as a new clock's first.
+                Ok(false) if self.again() => wait = FIRST,
+                Ok(false) => return,
                 Err(why) => {
                     tracing::warn!(
                         "bazhen: agent {}'s unloaded session can't be picked up yet: {why}",
@@ -126,16 +145,38 @@ impl Clock {
         }
     }
 
-    /// Whether this is still the agent's clock.
-    fn mine(&self) -> bool {
-        self.mine_in(&self.clocks.running())
+    /// Whether this is still the agent's clock, a try of it beginning: what was unloaded before
+    /// now, the try picks up.
+    fn began(&self) -> bool {
+        let mut running = self.clocks.running();
+        match running.clocks.get_mut(&self.agent) {
+            Some(entry) if entry.id == self.id => {
+                entry.again = false;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether the session was unloaded again while the try that ends now ran. If it wasn't, the
+    /// clock ends here, in the same hold of the lock an unload joins it under, so none is lost.
+    fn again(&self) -> bool {
+        let mut running = self.clocks.running();
+        let again = running
+            .clocks
+            .get(&self.agent)
+            .is_some_and(|entry| entry.id == self.id && entry.again);
+        if !again && self.mine_in(&running) {
+            running.clocks.remove(&self.agent);
+        }
+        again
     }
 
     fn mine_in(&self, running: &Running) -> bool {
         running
             .clocks
             .get(&self.agent)
-            .is_some_and(|(_, id)| *id == self.id)
+            .is_some_and(|entry| entry.id == self.id)
     }
 
     /// One try; whether to try again. It isn't once the session is loaded, the agent has left
@@ -143,18 +184,6 @@ impl Clock {
     /// what the server sent before it.
     async fn reload(&self) -> Result<bool, String> {
         let harness = self.clocks.harness;
-        if served_on(&self.shared, harness, &self.session)
-            .await?
-            .as_ref()
-            != Some(&self.agent)
-        {
-            return Ok(false);
-        }
-        let store = self.shared.store.clone();
-        let bound = super::read_bound(&store, harness).map_err(|err| err.to_string())?;
-        let Some(bound) = bound.into_iter().find(|b| b.agent == self.agent) else {
-            return Ok(false);
-        };
         let Some(channel) = self
             .shared
             .agents
@@ -170,6 +199,17 @@ impl Clock {
             if !locked.is_on(&self.on) {
                 return Ok(false);
             }
+            // Read under the lock, so a move off the session can't come between.
+            if served_on(&self.shared, harness, &self.session)
+                .await?
+                .as_ref()
+                != Some(&self.agent)
+            {
+                return Ok(false);
+            }
+            let Some(bound) = super::read_bound_of(&self.shared.store, &self.agent).await? else {
+                return Ok(false);
+            };
             let (session, Some(port)) = locked.parts() else {
                 return Ok(false);
             };

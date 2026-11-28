@@ -12,6 +12,7 @@ use bazhen_harness::{
 };
 use bazhen_protocol::agents::HarnessId;
 use bazhen_protocol::ids::{AgentId, AttentionId};
+use bazhen_store::Reads;
 use serde_json::Value;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
@@ -112,27 +113,43 @@ fn read_bound(store: &Writer, harness: HarnessId) -> rusqlite::Result<Vec<Bound>
     let reads = reader.reads();
     let mut bound = Vec::new();
     for id in reads.served_agents(harness)? {
-        let (Some(agent), Some(launch)) = (AgentId::parse(&id), reads.agent_launch(&id)?) else {
-            continue;
-        };
-        let Some(session) = launch.external_ref else {
-            continue;
-        };
-        bound.push(Bound {
-            agent,
-            session,
-            launch: LaunchRequest {
-                cwd: launch.cwd,
-                theme: launch.theme,
-                instructions: None,
-                instructions_file: None,
-                instructions_changed: false,
-                name: launch.name.filter(|name| !name.is_empty()),
-                compact_window_tokens: launch.compact_window_tokens.map(u64::from),
-            },
-        });
+        bound.extend(bound_of(reads, &id)?);
     }
     Ok(bound)
+}
+
+/// The agent `id` as its server picks it up: on the session it is bound to, with what its
+/// launch set. None for an agent bound to no session.
+fn bound_of(reads: Reads<'_>, id: &str) -> rusqlite::Result<Option<Bound>> {
+    let (Some(agent), Some(launch)) = (AgentId::parse(id), reads.agent_launch(id)?) else {
+        return Ok(None);
+    };
+    let Some(session) = launch.external_ref else {
+        return Ok(None);
+    };
+    Ok(Some(Bound {
+        agent,
+        session,
+        launch: LaunchRequest {
+            cwd: launch.cwd,
+            theme: launch.theme,
+            instructions: None,
+            instructions_file: None,
+            instructions_changed: false,
+            name: launch.name.filter(|name| !name.is_empty()),
+            compact_window_tokens: launch.compact_window_tokens.map(u64::from),
+        },
+    }))
+}
+
+/// The same for one agent, read on the store's own thread.
+async fn read_bound_of(store: &Writer, agent: &AgentId) -> Result<Option<Bound>, String> {
+    let id = agent.as_str().to_owned();
+    store
+        .run(move |store| bound_of(store.reads(), &id))
+        .await
+        .map_err(|err| err.to_string())?
+        .map_err(|err| err.to_string())
 }
 
 /// Hands each event a harness's channel tells to the hooks, one at a time, until the channel

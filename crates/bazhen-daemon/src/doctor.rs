@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex, PoisonError};
 use std::time::Duration;
 
@@ -133,16 +134,29 @@ impl Settled {
 /// running it again.
 const REUSED_FOR: Duration = Duration::from_secs(60);
 
-/// What a harness's command answered last, and when.
-type Last = Option<(tokio::time::Instant, Output)>;
+/// What a harness's command answered last: when, and its run's number among the command's.
+struct Last {
+    at: tokio::time::Instant,
+    ran: Result<Output, RunError>,
+    run: u64,
+}
+
+/// One command's runs: how many have ended, and what the last one answered, held across a run so
+/// the command runs once at a time.
+#[derive(Default)]
+struct Slot {
+    ended: AtomicU64,
+    last: tokio::sync::Mutex<Option<Last>>,
+}
 
 /// The harnesses' commands doctor runs, such as `codex --version`, over `port`. Each command runs
-/// once at a time, so agents asking at once start one run between them. An agent is given what
-/// the command answered in the last [`REUSED_FOR`] where it answered; the human is always given a
-/// run of their own, and a command that failed is run again.
+/// once at a time, so agents asking at once start one run between them, and an agent that waited
+/// on a run is given what it answered, even a failure. An agent is also given what the command
+/// answered in the last [`REUSED_FOR`] where it answered; the human is always given a run of their
+/// own, and a command that failed is run again for whoever asks after.
 pub(crate) struct Runs {
     port: Arc<dyn RunPort>,
-    last: StdMutex<HashMap<Vec<String>, Arc<tokio::sync::Mutex<Last>>>>,
+    slots: StdMutex<HashMap<Vec<String>, Arc<Slot>>>,
 }
 
 impl std::fmt::Debug for Runs {
@@ -155,7 +169,7 @@ impl Runs {
     pub(crate) fn new(port: Arc<dyn RunPort>) -> Self {
         Self {
             port,
-            last: StdMutex::default(),
+            slots: StdMutex::default(),
         }
     }
 
@@ -164,9 +178,9 @@ impl Runs {
         Asked { runs: self, agent }
     }
 
-    fn last(&self, argv: &[String]) -> Arc<tokio::sync::Mutex<Last>> {
-        let mut last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
-        Arc::clone(last.entry(argv.to_vec()).or_default())
+    fn slot(&self, argv: &[String]) -> Arc<Slot> {
+        let mut slots = self.slots.lock().unwrap_or_else(PoisonError::into_inner);
+        Arc::clone(slots.entry(argv.to_vec()).or_default())
     }
 }
 
@@ -183,25 +197,32 @@ impl RunPort for Asked<'_> {
         timeout: Duration,
     ) -> BoxFuture<'a, Result<Output, RunError>> {
         Box::pin(async move {
-            let last = self.runs.last(argv);
-            // Held across the run, so the command runs once at a time.
-            let mut last = last.lock().await;
-            if let Some((at, output)) = last.as_ref()
+            let slot = self.runs.slot(argv);
+            // Counted before waiting: a run that ends after this ran while this waited.
+            let seen = slot.ended.load(Ordering::Acquire);
+            let mut last = slot.last.lock().await;
+            if let Some(last) = last.as_ref()
                 && self.agent
-                && at.elapsed() < REUSED_FOR
+                && (last.run > seen || answered(&last.ran) && last.at.elapsed() < REUSED_FOR)
             {
-                return Ok(output.clone());
+                return last.ran.clone();
             }
             let ran = self.runs.port.run(argv, timeout).await;
-            *last = match &ran {
-                Ok(output) if output.code == Some(0) => {
-                    Some((tokio::time::Instant::now(), output.clone()))
-                }
-                Ok(_) | Err(_) => None,
-            };
+            // Counted under the lock, so whoever waits on it sees this run ended.
+            let run = slot.ended.fetch_add(1, Ordering::AcqRel) + 1;
+            *last = Some(Last {
+                at: tokio::time::Instant::now(),
+                ran: ran.clone(),
+                run,
+            });
             ran
         })
     }
+}
+
+/// Whether a run answered: it ran, and exited 0.
+fn answered(ran: &Result<Output, RunError>) -> bool {
+    matches!(ran, Ok(output) if output.code == Some(0))
 }
 
 /// Doctor's Codex block: the version of the app-server its channel last shook hands with, and of

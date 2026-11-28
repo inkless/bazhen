@@ -827,6 +827,24 @@ fn stales_nothing_its_server_asked_on_the_connection_still_up() {
     );
 }
 
+/// A session picked up again on the connection up asks again only its own requests, so the
+/// pickup stales nothing, however long ago what is open was asked.
+#[test]
+fn stales_nothing_when_a_session_is_picked_up_again() {
+    let f = fixture();
+    let session = SessionKey(STUB_SESSION.to_owned());
+    f.told(
+        vec![on_thread(STUB_SESSION, asked("call-1"))],
+        Some((&session, Some(&f.agent))),
+    );
+    f.heard(Event::Disconnected(vec![]));
+    f.heard(Event::Reloaded(vec![on_thread(
+        "t-other",
+        Observed::Resumed,
+    )]));
+    assert_eq!((f.open_items(), f.closed()), (1, Vec::<Value>::new()));
+}
+
 fn question(call: &str) -> Observed {
     Observed::QuestionAsked {
         key: ToolKey {
@@ -1493,10 +1511,15 @@ async fn resumed(server: &mut Server, status: &str, began: std::time::Instant) -
 /// The server unloads the agent's thread, then compacts it, so the unload has been heard once
 /// the compaction is recorded.
 async fn unload(f: &Fixture, server: &mut Server) {
+    unload_of(f, server, STUB_SESSION).await;
+}
+
+/// The same, of the thread `thread`.
+async fn unload_of(f: &Fixture, server: &mut Server, thread: &str) {
     let compacted = f.of("agent.compacted").len();
-    let unloaded = status_of(STUB_SESSION, "notLoaded");
+    let unloaded = status_of(thread, "notLoaded");
     say(server, notification("thread/status/changed", &unloaded)).await;
-    let item = json!({ "threadId": STUB_SESSION, "item": { "type": "contextCompaction", "id": format!("i-{compacted}") } });
+    let item = json!({ "threadId": thread, "item": { "type": "contextCompaction", "id": format!("i-{compacted}") } });
     say(server, notification("item/completed", &item)).await;
     until("the unload was never heard", || {
         f.of("agent.compacted").len() > compacted
@@ -1603,6 +1626,42 @@ fn picks_up_a_thread_unloaded_again_on_the_clock_already_running_for_it() {
         resumed(&mut server, "idle", began).await.as_secs()
     });
     assert_eq!(at, 3);
+}
+
+#[test]
+fn picks_up_the_thread_its_agent_moved_to_once_that_one_unloads_too() {
+    let f = fixture();
+    let resumed = runtime().block_on(async {
+        let (mut server, _) = f.picked_up().await;
+        unload(&f, &mut server).await;
+        rebind(&f, "thread-other").await;
+        unload_of(&f, &mut server, "thread-other").await;
+        let next = tokio::time::timeout(Duration::from_millis(2500), heard(&mut server)).await;
+        next.ok().map(|resume| resume["params"]["threadId"].clone())
+    });
+    assert_eq!(resumed, Some(json!("thread-other")));
+}
+
+#[test]
+fn picks_up_a_thread_unloaded_again_while_its_pickup_was_under_way() {
+    let f = fixture();
+    let again = runtime().block_on(async {
+        let (mut server, _) = f.picked_up().await;
+        unload(&f, &mut server).await;
+        let resume = heard(&mut server).await;
+        assert_eq!(resume["method"], "thread/resume", "{resume}");
+        // Unloaded again, and heard, before the server answers the pickup with the thread loaded.
+        unload(&f, &mut server).await;
+        let thread = json!({ "id": STUB_SESSION, "status": { "type": "idle" } });
+        say(
+            &mut server,
+            json!({ "id": resume["id"], "result": { "thread": thread } }),
+        )
+        .await;
+        let next = tokio::time::timeout(Duration::from_millis(2500), heard(&mut server)).await;
+        next.ok().map(|resume| resume["method"].clone())
+    });
+    assert_eq!(again, Some(json!("thread/resume")));
 }
 
 #[test]

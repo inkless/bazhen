@@ -116,6 +116,24 @@ fn runs_a_command_of_its_own_for_each_doctor_the_human_asks() {
 }
 
 #[test]
+fn gives_agents_waiting_on_a_run_that_failed_what_it_answered() {
+    let port = Counted::answering(1, "");
+    let runs = runs_over(&port);
+    let codes = paused().block_on(async {
+        let asked = [runs.asked(true), runs.asked(true), runs.asked(true)];
+        let argv = version();
+        let [first, second, third] = &asked;
+        let answers = tokio::join!(
+            first.run(&argv, LONG),
+            second.run(&argv, LONG),
+            third.run(&argv, LONG)
+        );
+        [answers.0, answers.1, answers.2].map(|answer| answer.unwrap().code)
+    });
+    assert_eq!((port.runs(), codes), (1, [Some(1); 3]));
+}
+
+#[test]
 fn runs_a_command_that_failed_again_for_the_next_agent() {
     let port = Counted::answering(1, "");
     let runs = runs_over(&port);
