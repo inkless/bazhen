@@ -57,6 +57,16 @@ const ROUTES: &[(&str, &str, bool)] = &[
         false,
     ),
     ("CreateTaskRequest", "/v1/tasks", false),
+    (
+        "UnassignTaskRequest",
+        "/v1/tasks/task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d/unassign",
+        false,
+    ),
+    (
+        "FinishTaskRequest",
+        "/v1/tasks/task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d/finish",
+        false,
+    ),
     ("EscalateRequest", "/v1/escalations", false),
     (
         "DismissNoticeRequest",
