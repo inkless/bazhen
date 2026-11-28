@@ -125,13 +125,14 @@ impl Drop for Holding {
 
 /// A connection's own socket, kept for its requests to read who is at the other end: a Unix
 /// socket's, which the kernel names the peer of; a TCP connection's two addresses, by which the
-/// processes holding the caller's socket are found.
+/// processes holding the caller's socket are found. `backlogged` when it may have waited in the
+/// listener's backlog for as long as the daemon was at its connection cap.
 pub(crate) trait Connected {
-    fn peer(&self) -> Option<PeerSocket>;
+    fn peer(&self, backlogged: bool) -> Option<PeerSocket>;
 }
 
 impl Connected for tokio::net::TcpStream {
-    fn peer(&self) -> Option<PeerSocket> {
+    fn peer(&self, _backlogged: bool) -> Option<PeerSocket> {
         Some(PeerSocket::tcp_accepted_now(
             self.peer_addr(),
             self.local_addr(),
@@ -140,8 +141,13 @@ impl Connected for tokio::net::TcpStream {
 }
 
 impl Connected for tokio::net::UnixStream {
-    fn peer(&self) -> Option<PeerSocket> {
-        Some(PeerSocket::accepted_now(std::os::fd::AsFd::as_fd(self)))
+    fn peer(&self, backlogged: bool) -> Option<PeerSocket> {
+        let socket = std::os::fd::AsFd::as_fd(self);
+        Some(if backlogged {
+            PeerSocket::backlogged_now(socket)
+        } else {
+            PeerSocket::accepted_now(socket)
+        })
     }
 }
 
@@ -150,6 +156,10 @@ impl Connected for tokio::net::UnixStream {
 /// listener, and asks each open connection to end once it has answered the request it is on; an
 /// upgraded one is its route's to end. Every connection is a task on `tracker`, so waiting on it
 /// waits on them, and every request carries its connection's `PeerSocket`.
+///
+/// A connection the listener's backlog held while every place was taken may have waited there
+/// for as long as they were: each accepted from the backlog, with no wait, after the cap was
+/// reached and before the backlog was next found empty, is marked as such (`Connected::peer`).
 pub(crate) async fn serve_on<L>(
     mut listener: L,
     router: Router,
@@ -162,21 +172,39 @@ pub(crate) async fn serve_on<L>(
     L::Io: Connected,
 {
     let open = Arc::new(Semaphore::new(limits.connections));
+    // Whether every place was taken since the backlog was last found empty.
+    let mut capped = false;
     loop {
-        let Some(Ok(permit)) = stop
-            .run_until_cancelled(Arc::clone(&open).acquire_owned())
-            .await
-        else {
-            break;
+        let permit = if let Ok(permit) = Arc::clone(&open).try_acquire_owned() {
+            permit
+        } else {
+            capped = true;
+            let Some(Ok(permit)) = stop
+                .run_until_cancelled(Arc::clone(&open).acquire_owned())
+                .await
+            else {
+                break;
+            };
+            permit
         };
-        let Some((io, _)) = stop.run_until_cancelled(listener.accept()).await else {
-            break;
+        let mut accepting = std::pin::pin!(listener.accept());
+        let queued = std::future::poll_fn(|cx| Poll::Ready(accepting.as_mut().poll(cx))).await;
+        let io = if let Poll::Ready((io, _)) = queued {
+            io
+        } else {
+            capped = false;
+            let Some((io, _)) = stop.run_until_cancelled(accepting).await else {
+                break;
+            };
+            io
         };
         let router = router.clone();
         let held = Held {
             _place: Arc::new((permit, tracker.token())),
         };
-        let peer = io.peer();
+        // Read at once, on this loop: a hop to a blocking thread would give a process the
+        // connection was handed to longer to touch it before its connector is pinned.
+        let peer = io.peer(capped);
         let holding = Arc::new(watch::channel(false).0);
         let holdable = Holdable(Arc::clone(&holding));
         let service = service_fn(move |mut request: Request<Incoming>| {
@@ -714,6 +742,63 @@ mod tests {
                 [peer_said(unix).await, peer_said(tcp).await],
                 [std::process::id().to_string(), over_tcp]
             );
+            stop.cancel();
+        });
+    }
+
+    /// A caller that waited in the backlog while the one place was taken could have handed its
+    /// connection on meanwhile: where the kernel names a socket's last user, it isn't read. One
+    /// accepted once the backlog was found empty again is.
+    #[test]
+    fn refuses_to_read_a_unix_caller_that_waited_in_the_backlog_while_every_place_was_taken() {
+        let dir = crate::testing::TempDir::new("backlogged");
+        let path = dir.path().join("s.sock");
+        runtime().block_on(async {
+            let stop = CancellationToken::new();
+            let tracker = TaskTracker::new();
+            let unix = tokio::net::UnixListener::bind(&path).unwrap();
+            tracker.spawn(serve_on(
+                unix,
+                peered(),
+                Limits {
+                    connections: 1,
+                    ..SOCKET
+                },
+                stop.clone(),
+                tracker.clone(),
+                || {},
+            ));
+            let mut holding = tokio::net::UnixStream::connect(&path).await.unwrap();
+            holding
+                .write_all(b"GET /peer HTTP/1.1\r\nhost: x\r\n\r\n")
+                .await
+                .unwrap();
+            let ours = std::process::id().to_string();
+            let mut heard = Vec::new();
+            while !heard.ends_with(ours.as_bytes()) {
+                let mut chunk = [0u8; 512];
+                let n = holding.read(&mut chunk).await.unwrap();
+                assert_ne!(n, 0, "{}", String::from_utf8_lossy(&heard));
+                heard.extend_from_slice(&chunk[..n]);
+            }
+            let waiting = tokio::net::UnixStream::connect(&path).await.unwrap();
+            let waited = tracker.spawn(peer_said(waiting));
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            drop(holding);
+            let waited = waited.await.unwrap();
+            // Long enough for the place to come free, and the loop to find the backlog empty.
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            let fresh = tokio::net::UnixStream::connect(&path).await.unwrap();
+            let refused = format!(
+                "{:?}",
+                crate::peer::PeerRead::Unread(crate::peer::BACKLOGGED.to_owned())
+            );
+            let backlogged = if bazhen_peer::PINS_CONNECTOR {
+                refused
+            } else {
+                ours.clone()
+            };
+            assert_eq!([waited, peer_said(fresh).await], [backlogged, ours]);
             stop.cancel();
         });
     }

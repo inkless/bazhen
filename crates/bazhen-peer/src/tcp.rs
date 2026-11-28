@@ -1011,10 +1011,14 @@ mod tests {
             let caller = TcpStream::connect(server).unwrap();
             let (_accepted, client) = listener.accept().unwrap();
             let uid = rustix::process::geteuid().as_raw();
-            let now = SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap()
-                .as_secs();
+            let now = u64::try_from(
+                SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .unwrap()
+                    .as_nanos()
+                    .div_ceil(1000),
+            )
+            .unwrap();
             let read = end(&Proc, client, server, uid).and_then(|inode| {
                 let scanned = scan(&Proc, &inodes(&[inode]))?;
                 let found = holders(&scanned, inode)?;
