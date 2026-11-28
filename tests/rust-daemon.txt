@@ -3,6 +3,7 @@
 tests/api/attach.test.ts
 tests/api/budget.test.ts
 tests/api/callers.test.ts
+tests/api/cli.test.ts
 tests/api/daemon-process.test.ts
 tests/api/events.test.ts
 tests/api/external-origin.test.ts
