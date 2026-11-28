@@ -104,24 +104,20 @@ impl Current {
         (shown.env.clone(), shown.agent_cli.clone())
     }
 
-    /// Replaces the environment with `given`, filtered as a capture is, at `now`: for new
-    /// terminals, which `terminals` starts, and for doctor, both in one step under one lock, so no
-    /// two refreshes leave them apart. What no environment can carry is left out and named.
-    pub(crate) fn refresh(
-        &self,
-        given: &[(String, String)],
-        terminals: &dyn Terminals,
-        now: jiff::Timestamp,
-    ) -> Refresh {
+    /// Replaces the environment with `given`, filtered as a capture is: for new terminals, which
+    /// `terminals` starts, and for doctor, both in one step under one lock, so no two refreshes
+    /// leave them apart, each with the time it was taken. What no environment can carry is left
+    /// out and named.
+    pub(crate) fn refresh(&self, given: &[(String, String)], terminals: &dyn Terminals) -> Refresh {
         let refreshed = crate::env::refreshed(given, &self.rules);
         let env = &refreshed.filtered.env;
+        let mut shown = self.shown.lock().unwrap_or_else(PoisonError::into_inner);
         let captured = CapturedEnv {
-            captured_at: format!("{now:.3}"),
+            captured_at: format!("{:.3}", jiff::Timestamp::now()),
             source: EnvSource::Refresh,
             kept: count(env.len()),
             removed: Record::new(refreshed.filtered.removed.clone()),
         };
-        let mut shown = self.shown.lock().unwrap_or_else(PoisonError::into_inner);
         terminals.replace_env(crate::holder::runtime_env(env));
         *shown = Shown {
             env: captured.clone(),
@@ -351,11 +347,9 @@ pub(crate) async fn refresh_env(State(shared): State<Shared>, body: Bytes) -> Re
     let (Some(shells), Some(settled)) = (&shared.shells, &shared.doctor) else {
         return internal(&"the environment refreshed on a daemon that runs no terminals");
     };
-    let refresh = settled.current.refresh(
-        req.env.entries(),
-        &**shells.terminals(),
-        jiff::Timestamp::now(),
-    );
+    let refresh = settled
+        .current
+        .refresh(req.env.entries(), &**shells.terminals());
     // Read once the environment is replaced: an agent starting after is told it has the new one.
     let live = shared.store.run(|store| store.reads().live_agents()).await;
     let live = match live {

@@ -1464,31 +1464,15 @@ mod tests {
         )
     }
 
-    #[test]
-    fn refreshes_what_new_terminals_and_doctor_start_from_and_names_the_agents_that_keep_theirs() {
-        let home = TempDir::new("refresh");
-        let startup = startup(home.path());
-        let path = home.path().join("bazhen.db");
-        let (store, thread) =
-            crate::writer::start(bazhen_store::Store::open(&path).unwrap(), &path).unwrap();
-        let fake = crate::terminals::fake::Fake::default();
-        let shared = doctored(&startup, &store, &fake);
-        let agent = |n: u8| format!("agent_0190000000007000800000000000000{n}");
-        let rows = [
-            (1, "running"),
-            (2, "exited"),
-            (3, "starting"),
-            (4, "unknown"),
-            (5, "lost"),
-            (6, "closed"),
-        ]
-        .map(|(n, state)| {
-            format!(
-                "('{}', 'env_local', 'claude-code', 'p', '/', '{state}', 1, 1)",
-                agent(n)
-            )
-        })
-        .join(", ");
+    /// Records each of `agents`, by id, in its state, all in one environment and at one event.
+    fn seed_agents(store: &Writer, agents: &[(String, &str)]) {
+        let rows = agents
+            .iter()
+            .map(|(id, state)| {
+                format!("('{id}', 'env_local', 'claude-code', 'p', '/', '{state}', 1, 1)")
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
         runtime()
             .block_on(store.run(move |store| {
                 store.write(|w| {
@@ -1506,10 +1490,58 @@ mod tests {
             }))
             .unwrap()
             .unwrap();
-        let sent = r#"{"env":{"HOME":"/new","PATH":"/bin","TMUX":"/tmp/t","A=B":"x"}}"#;
-        let ((status, answer), (_, doctor)) = runtime().block_on(async {
+    }
+
+    /// A directory under `home` holding a `bazhen` a shell would run, and that `bazhen`.
+    fn a_bazhen_in(home: &Path) -> (PathBuf, PathBuf) {
+        let bin = home.join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        let cli = bin.join("bazhen");
+        std::fs::write(&cli, "#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(
+            &cli,
+            <std::fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode(0o755),
+        )
+        .unwrap();
+        (bin, cli)
+    }
+
+    #[test]
+    fn refreshes_what_new_terminals_and_doctor_start_from_and_names_the_agents_that_keep_theirs() {
+        let home = TempDir::new("refresh");
+        let startup = startup(home.path());
+        let path = home.path().join("bazhen.db");
+        let (store, thread) =
+            crate::writer::start(bazhen_store::Store::open(&path).unwrap(), &path).unwrap();
+        let fake = crate::terminals::fake::Fake::default();
+        let shared = doctored(&startup, &store, &fake);
+        let agent = |n: u8| format!("agent_0190000000007000800000000000000{n}");
+        seed_agents(
+            &store,
+            &[
+                (1, "running"),
+                (2, "exited"),
+                (3, "starting"),
+                (4, "unknown"),
+                (5, "lost"),
+                (6, "closed"),
+            ]
+            .map(|(n, state)| (agent(n), state)),
+        );
+        // A PATH where agents find a `bazhen`, which doctor finds only once it has the new one.
+        let (bin, cli) = a_bazhen_in(home.path());
+        let path = bin.to_string_lossy().into_owned();
+        let sent = serde_json::json!({
+            "env": { "HOME": "/new", "PATH": path, "TMUX": "/tmp/t", "A=B": "x" }
+        })
+        .to_string();
+        let before = jiff::Timestamp::now();
+        let ((status, answer), after, (_, doctor)) = runtime().block_on(async {
+            let refreshed = answered(refresh(&shared, &sent)).await;
+            let after = jiff::Timestamp::now();
             (
-                answered(refresh(&shared, sent)).await,
+                refreshed,
+                after,
                 answered(crate::doctor::doctor(
                     axum::extract::State(shared.clone()),
                     None,
@@ -1521,7 +1553,7 @@ mod tests {
         let at = answer["capturedAt"].as_str().unwrap_or_default();
         let to = std::collections::BTreeMap::from([
             ("HOME".to_owned(), "/new".to_owned()),
-            ("PATH".to_owned(), "/bin".to_owned()),
+            ("PATH".to_owned(), path.clone()),
         ]);
         assert_eq!(
             (
@@ -1541,14 +1573,21 @@ mod tests {
                 vec![to],
             )
         );
+        // Taken as it refreshed, to the millisecond: not when the daemon started.
+        let taken = at.parse::<jiff::Timestamp>().unwrap();
+        let millis = |t: jiff::Timestamp| t.as_millisecond();
+        let found = std::fs::canonicalize(&cli).unwrap();
         assert_eq!(
             (
-                at.parse::<jiff::Timestamp>().is_ok()
-                    && at.len() == "2026-11-20T00:00:00.000Z".len(),
+                millis(before) <= millis(taken) && millis(taken) <= millis(after),
+                at.len() == "2026-11-20T00:00:00.000Z".len(),
+                doctor["agentCli"]["onPath"].as_str(),
                 &doctor["env"],
             ),
             (
                 true,
+                true,
+                found.to_str(),
                 &serde_json::json!({
                     "capturedAt": at, "source": "refresh", "kept": 2, "removed": { "TMUX": 1 }
                 }),
@@ -1566,7 +1605,7 @@ mod tests {
         let fake = crate::terminals::fake::Fake::default();
         let shared = doctored(&startup, &store, &fake);
         let said = crate::shells::tests::Said::default();
-        let _logging = said.logging();
+        let _logging = said.logging_everything();
         let answers = runtime().block_on(async {
             let mut answers = Vec::new();
             for body in [

@@ -179,9 +179,6 @@ impl std::fmt::Debug for Capture {
     }
 }
 
-/// Names a holder refuses as a program's environment (`RESERVED_ENV_NAMES`), so none is passed on.
-const RESERVED: [&str; 1] = ["__proto__"];
-
 /// An environment `bazhen env refresh` sent, filtered as a capture is: what no agent may inherit
 /// removed, and, left out and named in `refused`, what no process's environment can carry. A name
 /// that is empty or holds `=` or a NUL, a value that holds a NUL, or a name a holder refuses would
@@ -210,7 +207,7 @@ pub(crate) fn refreshed(given: &[(String, String)], rules: &EnvRules) -> Refresh
         let carries = !name.is_empty()
             && !name.contains(['=', '\0'])
             && !value.contains('\0')
-            && !RESERVED.contains(&name.as_str());
+            && !bazhen_holder_proto::body::RESERVED_ENV_NAMES.contains(&name.as_str());
         if carries {
             passed.push((OsString::from(name), OsString::from(value)));
         } else {
