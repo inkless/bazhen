@@ -2,14 +2,14 @@
 //! by `bazhen_peer::of`, a loopback TCP caller as the processes holding its socket
 //! (`bazhen_peer::tcp`); and whose process that is among the terminals the daemon runs.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::io;
 use std::net::SocketAddr;
 use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use bazhen_peer::tcp::{self, Candidate, ProcView, Scan};
+use bazhen_peer::tcp::{self, Candidate, ProcView, Scan, Wanted};
 use bazhen_peer::{Connector, Peer, Refused};
 use bazhen_protocol::daemon::HttpCallers;
 use bazhen_protocol::ids::AgentId;
@@ -233,7 +233,7 @@ pub(crate) struct Tcp {
 /// The callers waiting on the next pass: their sockets, and where to answer each.
 #[derive(Default)]
 struct Pass {
-    inodes: BTreeSet<u64>,
+    wanted: Wanted,
     waiting: Vec<oneshot::Sender<Arc<Result<Scan, String>>>>,
     running: bool,
 }
@@ -269,7 +269,9 @@ impl Tcp {
         turn: Arc<OwnedSemaphorePermit>,
     ) -> Result<Found, Refused> {
         let (view, uid) = (Arc::clone(&self.view), self.uid);
-        let inode = blocking(&turn, move || tcp::end(&*view, client, server, uid)).await?;
+        let inode = blocking(&turn, move || tcp::end(&*view, client, server, uid))
+            .await?
+            .ok_or(Refused::NoEnd)?;
         let scanned = self.scanned(inode).await;
         let (view, read) = (Arc::clone(&self.view), Arc::clone(&self.read));
         let candidate = Arc::clone(&self.candidate);
@@ -345,7 +347,7 @@ impl Tcp {
     ) -> Result<(), Refused> {
         let (view, uid) = (Arc::clone(&self.view), self.uid);
         let again = blocking(turn, move || tcp::end(&*view, client, server, uid)).await?;
-        if again == inode {
+        if again == Some(inode) {
             Ok(())
         } else {
             Err(Refused::Changed(
@@ -359,7 +361,7 @@ impl Tcp {
         let (answer, answered) = oneshot::channel();
         let start = {
             let mut pass = self.pass.lock().unwrap_or_else(PoisonError::into_inner);
-            pass.inodes.insert(inode);
+            pass.wanted.inode(inode);
             pass.waiting.push(answer);
             !std::mem::replace(&mut pass.running, true)
         };
@@ -374,20 +376,20 @@ impl Tcp {
     /// Passes, each for every caller waiting when it starts, until none is.
     async fn run(self: Arc<Self>) {
         loop {
-            let (inodes, waiting) = {
+            let (wanted, waiting) = {
                 let mut pass = self.pass.lock().unwrap_or_else(PoisonError::into_inner);
                 if pass.waiting.is_empty() {
                     pass.running = false;
                     return;
                 }
                 (
-                    std::mem::take(&mut pass.inodes),
+                    std::mem::take(&mut pass.wanted),
                     std::mem::take(&mut pass.waiting),
                 )
             };
             let view = Arc::clone(&self.view);
             let scanned = tokio::task::spawn_blocking(move || {
-                tcp::scan(&*view, &inodes).map_err(|err| err.to_string())
+                tcp::scan(&*view, &wanted).map_err(|err| err.to_string())
             })
             .await
             .unwrap_or_else(|_| Err("the scan panicked".to_owned()));
@@ -842,6 +844,7 @@ mod tests {
 
     use super::*;
     use crate::testing::{Gate, Opens, paused, runtime};
+    use bazhen_peer::tcp::{Open, Stats, Unseen};
 
     const AGENT: &str = "agent_0190a1b2c3d47abc8def0123456789ab";
     const OTHER: &str = "agent_0190a1b2c3d47abc8def0123456789ac";
@@ -1352,7 +1355,7 @@ mod tests {
     }
 
     impl ProcView for View {
-        fn tables(&self) -> io::Result<Vec<String>> {
+        fn tables(&self) -> io::Result<Option<Vec<String>>> {
             let read = self.tables_read.fetch_add(1, Ordering::SeqCst);
             let lines = self.lines.join("\n");
             let lines = if self.renumbered.is_some_and(|from| read >= from) {
@@ -1360,7 +1363,7 @@ mod tests {
             } else {
                 lines
             };
-            Ok(vec![lines, String::new()])
+            Ok(Some(vec![lines, String::new()]))
         }
         fn processes(&self) -> io::Result<Vec<Pid>> {
             let pass = self.passes.fetch_add(1, Ordering::SeqCst);
@@ -1388,18 +1391,33 @@ mod tests {
                 .map(pid)
                 .collect())
         }
-        fn descriptors(&self, at: Pid) -> io::Result<Vec<(u32, Vec<u8>)>> {
+        fn descriptors(&self, at: Pid) -> io::Result<Vec<(u32, Open)>> {
             if self.rings.contains(&at.as_raw_pid()) {
-                return Ok(vec![(3, tcp::IO_URING.to_vec())]);
+                return Ok(vec![(3, Open::IoUring)]);
             }
             if self.late == Some(at.as_raw_pid()) {
-                return Ok(vec![(3, b"socket:[70]".to_vec())]);
+                return Ok(vec![(3, Open::Socket(70))]);
             }
             match self.holders.iter().find(|(p, _)| pid(*p) == at) {
-                Some((_, inode)) => Ok(vec![(3, format!("socket:[{inode}]").into_bytes())]),
+                Some((_, inode)) => Ok(vec![(3, Open::Socket(*inode))]),
                 None => Err(io::ErrorKind::PermissionDenied.into()),
             }
         }
+        fn descriptor(&self, at: Pid, fd: u32) -> io::Result<Open> {
+            if self.moved == Some(at.as_raw_pid()) {
+                return Ok(Open::Socket(1));
+            }
+            Ok(self
+                .descriptors(at)?
+                .remove(usize::try_from(fd).unwrap() - 3)
+                .1)
+        }
+        fn unseen(&self, at: Pid) -> Unseen {
+            tcp::unseen_in(self, at)
+        }
+    }
+
+    impl Stats for View {
         fn stat(&self, at: Pid) -> io::Result<Vec<u8>> {
             let raw = at.as_raw_pid();
             let again = self.restarted == Some(raw) && self.passes.load(Ordering::SeqCst) > 1;
@@ -1411,15 +1429,6 @@ mod tests {
         }
         fn tasks(&self, at: Pid) -> io::Result<Vec<Pid>> {
             Ok(vec![at])
-        }
-        fn descriptor(&self, at: Pid, fd: u32) -> io::Result<Vec<u8>> {
-            if self.moved == Some(at.as_raw_pid()) {
-                return Ok(b"socket:[1]".to_vec());
-            }
-            Ok(self
-                .descriptors(at)?
-                .remove(usize::try_from(fd).unwrap() - 3)
-                .1)
         }
     }
 
