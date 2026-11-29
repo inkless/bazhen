@@ -12,6 +12,7 @@ use tower::ServiceExt as _;
 
 use super::*;
 use crate::mail::tests::{Fixture, fixture, left_before_it_committed, pull, taking};
+use crate::mail::{MAIL_LIMIT, length};
 use crate::testing::stub_harness::StubHarness;
 
 mod delegate;
@@ -1797,6 +1798,30 @@ fn refuses_to_finish_no_task_or_a_path_that_names_none() {
             (404, format!("no task {unknown}")),
             (404, "no task nonsense".to_owned())
         ]
+    );
+}
+
+#[test]
+fn tells_no_agent_mail_past_the_limit_and_refuses_it_even_to_one_gone() {
+    let f = fixture(pull());
+    f.set_state(&f.to.clone(), "closed");
+    let to = f.to.clone();
+    let agents = Arc::clone(f.shared.agents.as_ref().unwrap());
+    let told = f
+        .runtime
+        .block_on(f.shared.store.run(move |store| {
+            store.write(|w| {
+                let one = Tell {
+                    agent: to,
+                    body: "x".repeat(MAIL_LIMIT + 1),
+                };
+                tell(w, agents.harnesses(), vec![one], None, &mut Vec::new())
+            })
+        }))
+        .unwrap();
+    assert_eq!(
+        (told.map_err(|err| err.to_string()), f.mail()),
+        (Err(Sending::TooLong(MAIL_LIMIT + 1).to_string()), vec![])
     );
 }
 

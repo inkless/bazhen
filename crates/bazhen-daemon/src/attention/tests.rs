@@ -140,6 +140,47 @@ fn replies_to_an_item_with_mail_to_its_agent_that_closes_it_once_per_key() {
 }
 
 #[test]
+fn replies_past_the_mail_limit_in_utf16_units_as_the_edge_takes_it_in_characters() {
+    let f = fixture(pull());
+    let id = failed(&f, &f.to);
+    let wide = "\u{1f600}".repeat(crate::mail::MAIL_LIMIT / 2 + 1);
+    let reply = call(
+        &f,
+        reply_by_human,
+        &id,
+        &json!({ "idempotencyKey": "k", "body": wide }),
+    );
+    assert_eq!(
+        (reply.0, f.mail(), open(&f, &f.to).len()),
+        (200, vec![f.queued(&wide)], 0)
+    );
+}
+
+#[test]
+fn resends_mail_given_up_on_past_the_mail_limit_in_utf16_units() {
+    let failure = || Pushed::Failed {
+        detail: "the server is gone".to_owned(),
+    };
+    let f = fixture(push([
+        failure(),
+        failure(),
+        failure(),
+        Pushed::Accepted { offline: false },
+    ]));
+    let wide = "\u{1f600}".repeat(crate::mail::MAIL_LIMIT / 2 + 1);
+    f.send(None, &f.to, "k", &wide);
+    let id = open(&f, &f.to)
+        .first()
+        .map_or_else(String::new, |(id, _)| id.clone());
+    let resent = call(&f, resend, &id, &json!({ "idempotencyKey": "r" }));
+    let last = f.stub.pushes.lock().unwrap().last().map(|p| p.body.clone());
+    assert_eq!(
+        (resent.0, last, closes(&f)),
+        (200, Some(wide), vec![(id, json!({ "reason": "resent" }))])
+    );
+}
+
+#[test]
 fn resends_mail_given_up_on_as_a_new_message_and_closes_its_item() {
     let failure = || Pushed::Failed {
         detail: "the server is gone".to_owned(),

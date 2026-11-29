@@ -33,13 +33,13 @@ use serde::Serialize;
 
 use crate::callers::{Caller, caller_of};
 use crate::mail::{
-    CLOSED_CALLER, GONE, MAIL_LIMIT, Queued, Sending, queue, refusal, send_in, send_under,
+    CLOSED_CALLER, GONE, Queued, Sending, queue, refusal, send_in, send_under, within_limit,
 };
 use crate::routes::{Shared, fail, internal};
 use crate::task_lift::lift_stranded;
 use crate::task_mail::{
     Agent, CANCELLED_WITH_PARENT, Handoff, Who, assigned_mail, cancelled_mail, completed_mail,
-    done_summary, finished_mail, length, line_ended_mail, printable, role_mail, unassigned_mail,
+    done_summary, finished_mail, line_ended_mail, printable, role_mail, unassigned_mail,
 };
 
 /// What a verb answers when the store did nothing: the status the TypeScript daemon gives each.
@@ -371,10 +371,7 @@ fn broadcast_in(
         "To everyone on task {} ({}):\n\n{}",
         named.id, named.title, req.body
     );
-    let told_length = length(&told);
-    if told_length > MAIL_LIMIT {
-        return Err(Sending::TooLong(told_length).into());
-    }
+    within_limit(&told)?;
     let mut answer = BroadcastMessageResponse {
         sent: Vec::new(),
         skipped: Vec::new(),
@@ -901,15 +898,6 @@ fn task_done(
     Ok(())
 }
 
-/// Refuses mail longer than a mailbox takes, before anything is written (`MAIL_LIMIT`).
-fn within_limit(body: &str) -> Result<(), Granting> {
-    let long = length(body);
-    if long > MAIL_LIMIT {
-        return Err(Sending::TooLong(long).into());
-    }
-    Ok(())
-}
-
 /// A task a finish ends: the one asked for, or a subtask cancelled with it.
 struct Ended<'a> {
     task: &'a TaskId,
@@ -931,7 +919,7 @@ pub(crate) struct Tell {
 /// replays its answer and sends nothing again, so the mail needs no key of its own, and a later
 /// write that tells the same agent the same thing tells it again. An agent that can't take mail
 /// now, gone or one whose harness takes none, goes untold: the verb already happened, and the
-/// dashboard shows it.
+/// dashboard shows it. Mail past the limit refuses the verb, whoever it is for.
 pub(crate) fn tell(
     w: &StoreWriter<'_>,
     harnesses: &Harnesses,
@@ -1022,10 +1010,7 @@ impl Grant<'_> {
             role: note.role.as_ref(),
         });
         let body = assigned_mail(&detail, self.role, grants, from, handoff);
-        let long = length(&body);
-        if long > MAIL_LIMIT {
-            return Err(Sending::TooLong(long).into());
-        }
+        within_limit(&body)?;
         // Read before the grant is recorded, which would count as having held the role.
         let new_role = new_role(reads, &agent, self.role, self.book)?;
         let held = reads
