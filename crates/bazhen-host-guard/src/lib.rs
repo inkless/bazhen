@@ -15,6 +15,7 @@
 
 mod group;
 pub mod holder;
+pub mod notify;
 pub mod ptys;
 pub mod scope;
 

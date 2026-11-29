@@ -89,12 +89,17 @@ pub(crate) async fn holders(startup: &Startup) -> Result<Runner, Refused> {
     // With none built, a link an earlier start made is left as it is.
     let hook = hook_link::built_beside(&exe)
         .map(|built| hook_link::install_hook_client(&built, &state.join("hook"), startup.uid));
+    // Found once, at start: a notifier installed or built later is picked up by a restart.
+    let notifier = crate::notifier::found(std::env::consts::OS, &exe, startup.uid, startup.port);
     let doctor = Settled::of(doctor::Settings {
         exe: &exe,
         config: settings,
         install,
         capture: &captured,
         hook: hook.as_ref(),
+        notifier: notifier
+            .as_ref()
+            .map(bazhen_host_guard::notify::Notifier::path),
     });
     let holder = Holder::new(runtime, config.history_lines);
     let hook = hook.map(|hook| hook.path.to_string_lossy().into_owned());

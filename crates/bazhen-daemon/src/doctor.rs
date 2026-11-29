@@ -15,8 +15,8 @@ use bazhen_harness::{BoxFuture, ChannelPort, Output, RunError, RunPort};
 use bazhen_protocol::agents::HarnessId;
 use bazhen_protocol::daemon::{
     AgentShell, AgentsSettings, CapturedEnv, Codex, ConfigFile, DoctorResponse, EnvRefreshRequest,
-    EnvRefreshResponse, EnvSource, ErrorCode, HookClient, OriginsFrom, Pairing, PairingMode,
-    RuntimeHealthReport, SocketConnections, Web,
+    EnvRefreshResponse, EnvSource, ErrorCode, HookClient, Notifications, OriginsFrom, Pairing,
+    PairingMode, RuntimeHealthReport, SocketConnections, Web,
 };
 use bazhen_protocol::edge::edge;
 use bazhen_protocol::ids::AgentId;
@@ -47,6 +47,9 @@ pub(crate) struct Settled {
     pub(crate) http_callers: Option<bazhen_protocol::daemon::HttpCallers>,
     /// How many connections the socket serves, as the daemon sized it to start.
     pub(crate) socket: Option<SocketConnections>,
+    /// Whether desktop notifications are on, and the notifier found for them: both as the daemon
+    /// started, so on stays on though a later show finds the notifier missing, as in TypeScript.
+    pub(crate) notifications: Notifications,
 }
 
 /// The environment the daemon captured, as doctor shows it: at start, then as each `bazhen env
@@ -137,6 +140,15 @@ pub(crate) struct Refresh {
     pub(crate) refused: Vec<String>,
 }
 
+/// What doctor says of desktop notifications: on where the settings ask for them and a notifier was
+/// found, and the notifier found, whether they are on or not (`desktop !== null` in `main.ts`).
+fn notifications(asked: bool, notifier: Option<&Path>) -> Notifications {
+    Notifications {
+        desktop: asked && notifier.is_some(),
+        notifier: notifier.map(|notifier| notifier.to_string_lossy().into_owned()),
+    }
+}
+
 /// What the start-up settings say, for [`Settled`].
 #[derive(Debug)]
 pub(crate) struct Settings<'a> {
@@ -146,6 +158,8 @@ pub(crate) struct Settings<'a> {
     pub(crate) capture: &'a Capture,
     /// The hook client this start installed, or none when none is built.
     pub(crate) hook: Option<&'a InstalledHook>,
+    /// The desktop notifier this start found, or none where there is none.
+    pub(crate) notifier: Option<&'a Path>,
 }
 
 /// The hook client agents run beside this daemon: the copy of `bazhen-hook` this start
@@ -213,6 +227,7 @@ impl Settled {
             http_callers: None,
             // Sized as the daemon starts to serve.
             socket: None,
+            notifications: notifications(config.desktop_notifications, settings.notifier),
         }
     }
 }
@@ -431,7 +446,7 @@ pub(crate) async fn doctor(
         agents: settled.agents,
         codex,
         web: Some(settled.web),
-        notifications: None,
+        notifications: Some(settled.notifications),
         terminals: Some(shells.budget().report(counts)),
         holder: Some(holder_doctor(&settled.install, holders)),
         containment: Some(terminals.containment()),

@@ -29,6 +29,7 @@ mod hooks;
 mod lock;
 mod log;
 mod mail;
+mod notifier;
 mod paired;
 mod pairing;
 mod peer;

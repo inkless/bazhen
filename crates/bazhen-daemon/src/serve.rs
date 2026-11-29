@@ -999,6 +999,7 @@ mod tests {
             install: crate::holder::Install::None("no build".to_owned()),
             capture: &captured,
             hook: None,
+            notifier: Some(Path::new("/usr/bin/notify-send")),
         });
         let budget = crate::budget::Budget::new(
             3,
@@ -1919,6 +1920,7 @@ mod tests {
                     // Null, not absent: this daemon serves a web client, unbuilt here.
                     doctor["web"].get("app"),
                     &doctor["socket"],
+                    &doctor["notifications"],
                 ),
                 (
                     &serde_json::json!(1),
@@ -1931,6 +1933,7 @@ mod tests {
                     &serde_json::json!("auto"),
                     Some(&serde_json::Value::Null),
                     &serde_json::json!({"serves": 128, "most": 1024, "openFiles": 640}),
+                    &serde_json::json!({"desktop": true, "notifier": "/usr/bin/notify-send"}),
                 ),
                 "{doctor}"
             );
