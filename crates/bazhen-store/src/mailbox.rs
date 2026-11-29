@@ -1,7 +1,7 @@
 //! An agent's mail as the mailbox reads and writes it (`mailbox.ts`): a message queued for it, a
 //! step it takes towards delivery, and who sent it.
 
-use bazhen_protocol::agents::Activity;
+use bazhen_protocol::agents::{Activity, ActivitySource};
 use bazhen_protocol::ids::{AgentId, MessageId, ObservedId};
 use bazhen_protocol::mail::MailboxState;
 use bazhen_protocol::mail_events::{MailQueued, MailRequeued, MessageObserved, RequeueReason};
@@ -39,14 +39,16 @@ pub struct Sent {
 }
 
 /// What a wait for an agent's turn after its mail reads of it: what it was last recorded doing,
-/// and at which event; how many messages to it are still on their way; and the last event that
-/// settled one, other than as undeliverable.
+/// and at which event; how many messages to it are still on their way; the last event that
+/// settled one, other than as undeliverable; and, where the last recorded isn't its harness's
+/// own word, the last that was, with its event.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TurnAfterMail {
     pub activity: Option<Activity>,
     pub activity_at: Option<u64>,
     pub in_flight: u64,
     pub last_settled: Option<u64>,
+    pub last_native: Option<(Activity, u64)>,
 }
 
 /// How many ids one statement reads, well under `SQLite`'s limit on a statement's parameters.
@@ -239,14 +241,32 @@ impl Reads<'_> {
             |row| Ok((crate::events::unsigned(row, 0)?, unsigned_or_null(row, 1)?)),
         )?;
         let (activity, activity_at) = match latest {
-            Some((text, at)) => (serde_json::from_str(&text).ok(), at),
+            Some((text, at)) => (serde_json::from_str::<Activity>(&text).ok(), at),
             None => (None, None),
+        };
+        let guessed = activity
+            .as_ref()
+            .is_some_and(|a| a.source != ActivitySource::Native);
+        let last_native = if guessed {
+            self.0
+                .query_row(
+                    "SELECT id, payload FROM events WHERE entity_type = 'agent' AND entity_id = ?
+                       AND type = 'agent.activity' AND json_extract(payload, '$.source') = 'native'
+                     ORDER BY id DESC LIMIT 1",
+                    [agent_id],
+                    |row| Ok((crate::events::unsigned(row, 0)?, row.get::<_, String>(1)?)),
+                )
+                .optional()?
+                .and_then(|(at, text)| Some((serde_json::from_str(&text).ok()?, at)))
+        } else {
+            None
         };
         Ok(TurnAfterMail {
             activity,
             activity_at,
             in_flight,
             last_settled,
+            last_native,
         })
     }
 
@@ -706,15 +726,48 @@ mod tests {
                     activity_at: None,
                     in_flight: 0,
                     last_settled: None,
+                    last_native: None,
                 },
                 TurnAfterMail {
                     activity: Some(idle),
                     activity_at: recorded,
                     in_flight: 2,
                     last_settled: Some(settled),
+                    last_native: None,
                 }
             )
         );
+    }
+
+    #[test]
+    fn reads_the_last_activity_an_agents_harness_said_beneath_a_guess_and_none_without_one() {
+        let dir = TempDir::new("turn-native");
+        let mut store = store(&dir);
+        let at = |value, source, second: u8| Activity {
+            value,
+            source,
+            confidence: 1.0,
+            observed_at: format!("2026-11-20T00:00:0{second}.000Z"),
+            detail: None,
+            resets_at: None,
+        };
+        let record = |store: &mut Store, activity: &Activity| {
+            store
+                .write(|w| w.record_activity(&id(AGENT), activity))
+                .unwrap()
+                .unwrap()
+        };
+        record(
+            &mut store,
+            &at(ActivityValue::Working, ActivitySource::Native, 1),
+        );
+        let idle = at(ActivityValue::Idle, ActivitySource::Native, 2);
+        let said = record(&mut store, &idle);
+        let native_last = store.reads().turn_after_mail(AGENT).unwrap().last_native;
+        let guess = at(ActivityValue::Unknown, ActivitySource::Heuristic, 3);
+        record(&mut store, &guess);
+        let beneath = store.reads().turn_after_mail(AGENT).unwrap().last_native;
+        assert_eq!((native_last, beneath), (None, Some((idle, said))));
     }
 
     #[test]
