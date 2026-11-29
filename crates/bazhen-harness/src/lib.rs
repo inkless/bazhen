@@ -442,9 +442,8 @@ pub fn production(deps: HarnessDeps) -> Harnesses {
     ])
 }
 
-/// Every adapter this build has, served or not, as a test or a fuzz target drives one the daemon
-/// doesn't serve yet. The daemon's own code builds from [`production`].
+/// Every adapter this build has, as a test or a fuzz target drives one. The daemon serves them
+/// all now, so this is [`production`]; the daemon's own code builds from that.
 pub fn compiled(deps: HarnessDeps) -> Harnesses {
-    // Every adapter is served now.
     production(deps)
 }
