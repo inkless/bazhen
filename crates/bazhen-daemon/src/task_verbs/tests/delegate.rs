@@ -7,7 +7,7 @@ use crate::testing::TempDir;
 use super::*;
 
 /// Asks, as `caller`, for the delegation `body` describes.
-fn delegate_as(f: &Fixture, caller: Option<&AgentId>, body: &Value) -> (u16, Value) {
+pub(super) fn delegate_as(f: &Fixture, caller: Option<&AgentId>, body: &Value) -> (u16, Value) {
     let response = f.runtime.block_on(delegate(
         State(f.shared.clone()),
         Some(Extension(Caller(caller.cloned()))),
@@ -25,7 +25,7 @@ fn delegate_as(f: &Fixture, caller: Option<&AgentId>, body: &Value) -> (u16, Val
 }
 
 /// A delegation of "Pin Node" to `agent` as `role`, from `from` when it names one.
-fn delegating(key: &str, agent: &str, role: &str, from: Option<&str>) -> Value {
+pub(super) fn delegating(key: &str, agent: &str, role: &str, from: Option<&str>) -> Value {
     let mut body = json!({
         "idempotencyKey": key,
         "agentId": agent,
@@ -40,13 +40,13 @@ fn delegating(key: &str, agent: &str, role: &str, from: Option<&str>) -> Value {
 }
 
 /// The subtask a delegation made.
-fn subtask(answer: &(u16, Value)) -> String {
+pub(super) fn subtask(answer: &(u16, Value)) -> String {
     assert_eq!(answer.0, 200, "{}", answer.1);
     answer.1["taskId"].as_str().unwrap().to_owned()
 }
 
 /// A task the human made, with `agent` its coordinator: the task and that assignment.
-fn coordinated(f: &Fixture, key: &str, agent: &AgentId) -> (String, String) {
+pub(super) fn coordinated(f: &Fixture, key: &str, agent: &AgentId) -> (String, String) {
     let task = made(f, key, "b");
     let assignment = granted_id(&assign_as(
         f,
@@ -110,10 +110,10 @@ fn delegated_by_lead(
 }
 
 /// A task's id, owner, parent and the assignment it was delegated from.
-type TaskRow = (String, Option<String>, Option<String>, Option<String>);
+pub(super) type TaskRow = (String, Option<String>, Option<String>, Option<String>);
 
 /// Each task, oldest first.
-fn tasks(f: &Fixture) -> Vec<TaskRow> {
+pub(super) fn tasks(f: &Fixture) -> Vec<TaskRow> {
     sql(f, |db| {
         db.prepare(
             "SELECT id, owner_agent_id, parent_task_id, delegated_from FROM tasks
@@ -501,41 +501,6 @@ fn refuses_a_delegation_whose_brief_mail_would_run_past_the_limit_making_no_task
 }
 
 #[test]
-fn refuses_a_launch_until_it_is_served_leaving_no_task_grant_mail_or_key_behind() {
-    let f = fixture(pull());
-    coordinated(&f, "p", &f.to);
-    let before = (events(&f), granted(&f), bodies(&f).len());
-    let launching = json!({
-        "idempotencyKey": "d",
-        "launch": { "harness": "claude-code" },
-        "title": "Pin Node",
-        "brief": "Pin Node 24 in CI.",
-    });
-    let answer = delegate_as(&f, Some(&f.to), &launching);
-    let after = (events(&f), granted(&f), bodies(&f).len());
-    assert_eq!(
-        (answer, after),
-        (
-            (
-                422,
-                json!({
-                    "error": "unsupported",
-                    "message": "launching an agent for a delegation isn't served yet: name a \
-                                running agent"
-                })
-            ),
-            before
-        )
-    );
-    // Its key was kept for nothing, so a delegation under it is taken.
-    subtask(&delegate_as(
-        &f,
-        Some(&f.to),
-        &delegating("d", f.peer.as_str(), "worker", None),
-    ));
-}
-
-#[test]
 fn hands_a_delegations_mail_over_once_it_commits_even_with_its_caller_gone_and_none_when_it_fails()
 {
     let f = fixture(pull());
@@ -572,7 +537,7 @@ fn hands_a_delegations_mail_over_once_it_commits_even_with_its_caller_gone_and_n
 }
 
 /// What a key keeps its request as.
-fn kept(f: &Fixture, key: &str) -> String {
+pub(super) fn kept(f: &Fixture, key: &str) -> String {
     let key = key.to_owned();
     sql(f, move |db| {
         db.query_row(

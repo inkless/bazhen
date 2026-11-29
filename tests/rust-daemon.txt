@@ -35,5 +35,6 @@ tests/api/socket-stream.test.ts
 tests/api/stream.test.ts
 tests/api/streams.test.ts
 tests/api/tasks-codex.test.ts
+tests/api/tasks.test.ts
 tests/api/waits.test.ts
 tests/api/web-page.test.ts

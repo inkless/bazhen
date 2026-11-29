@@ -16,6 +16,7 @@ use crate::mail::{MAIL_LIMIT, length};
 use crate::testing::stub_harness::StubHarness;
 
 mod delegate;
+mod delegate_launch;
 mod escalate;
 
 /// A task the human made, with `brief`.

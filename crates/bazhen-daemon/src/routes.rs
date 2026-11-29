@@ -1890,7 +1890,7 @@ mod tests {
     }
 
     #[test]
-    fn refuses_a_delegation_it_cant_read_then_a_launch_then_without_agents_over_either_listener() {
+    fn refuses_a_delegation_it_cant_read_or_without_agents_a_launch_too_over_either_listener() {
         let (socket, http, _path, _finish) = over_a_store();
         let path = "/v1/tasks/delegate";
         let body = |key: &str, launch: bool| {
@@ -1920,8 +1920,8 @@ mod tests {
             ],
             [
                 (400, json!("invalid_request")),
-                (422, json!("unsupported")),
-                (422, json!("unsupported")),
+                (503, json!("unavailable")),
+                (503, json!("unavailable")),
                 (503, json!("unavailable")),
                 (503, json!("unavailable")),
             ]
