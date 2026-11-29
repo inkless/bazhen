@@ -7,7 +7,7 @@ use axum::extract::State;
 use axum::response::{IntoResponse, Response};
 use bazhen_protocol::daemon::{
     AgentShell, AgentsSettings, CapturedEnv, ConfigFile, DoctorResponse, EnvSource, HookClient,
-    OriginsFrom, Pairing, PairingMode, RuntimeHealthReport, Web,
+    OriginsFrom, Pairing, PairingMode, RuntimeHealthReport, SocketConnections, Web,
 };
 use bazhen_protocol::nullable::Nullable;
 use bazhen_protocol::record::Record;
@@ -33,6 +33,8 @@ pub(crate) struct Settled {
     pub(crate) agent_cli: crate::agent_cli::Lookup,
     /// Whether the daemon tells who calls it over loopback HTTP, as it found once it started.
     pub(crate) http_callers: Option<bazhen_protocol::daemon::HttpCallers>,
+    /// How many connections the socket serves, as the daemon sized it to start.
+    pub(crate) socket: Option<SocketConnections>,
 }
 
 /// What the start-up settings say, for [`Settled`].
@@ -115,6 +117,8 @@ impl Settled {
             agent_cli: crate::agent_cli::Lookup::of(&capture.env, settings.exe),
             // Found once the daemon calls itself, after its settings are read.
             http_callers: None,
+            // Sized as the daemon starts to serve.
+            socket: None,
         }
     }
 }
@@ -183,6 +187,7 @@ pub(crate) async fn doctor(State(shared): State<Shared>) -> Response {
         holder: Some(holder_doctor(&settled.install, holders)),
         containment: Some(terminals.containment()),
         http_callers: settled.http_callers,
+        socket: settled.socket,
         env: settled.env,
     };
     axum::Json(answer).into_response()

@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bazhen_client::paths::{DRAIN, LOCK_WAIT, Paths, lock_of};
-use bazhen_protocol::daemon::HttpCallers;
+use bazhen_protocol::daemon::{HttpCallers, SocketConnections};
 use bazhen_store::{AppendError, OpenError, Store};
 
 use crate::retention;
@@ -37,12 +37,15 @@ use crate::terminals::{Event, Events};
 use crate::tokens::{self, AgentTokens};
 use crate::web::State;
 
-/// How the daemon serves: each listener's limits, how long its connections get to finish once
-/// a stop is asked for, and how often it reads its shells again.
+/// How the daemon serves: each listener's limits, the soft limit on open files that sized the
+/// socket's, how long its connections get to finish once a stop is asked for, and how often it
+/// reads its shells again.
 #[derive(Debug, Clone, Copy)]
 struct Serving {
     http: Limits,
     socket: Limits,
+    /// `None` for none.
+    open_files: Option<u64>,
     drain: Duration,
     tick: Duration,
 }
@@ -53,8 +56,9 @@ impl Serving {
         let socket = accept::socket(soft);
         if socket.connections < accept::SOCKET_MAX {
             tracing::warn!(
-                "bazhen serves {} connections at once on its socket, as its open-file limit is {}: \
-                 raise it for more",
+                "bazhen serves {} connections at once on its socket, as its open-file limit is {} \
+                 even raised as far as its hard limit lets it: raise the hard limit (ulimit -Hn, \
+                 LimitNOFILE under systemd, launchd's maxfiles on macOS) for more",
                 socket.connections,
                 soft.unwrap_or_default()
             );
@@ -62,8 +66,19 @@ impl Serving {
         Self {
             http: accept::HTTP,
             socket,
+            open_files: soft,
             drain: DRAIN,
             tick: TICK,
+        }
+    }
+
+    /// What doctor says of the socket's connections.
+    fn socket_doctor(&self) -> SocketConnections {
+        let count = |n: usize| u64::try_from(n).unwrap_or(u64::MAX);
+        SocketConnections {
+            serves: count(self.socket.connections),
+            most: count(accept::SOCKET_MAX),
+            open_files: self.open_files,
         }
     }
 }
@@ -574,7 +589,8 @@ async fn listen(
     // Made before the shells, whose commands run on it, so the drain waits for them as well.
     let tracker = TaskTracker::new();
     let (mut watching, mut commands) = (None, None);
-    if let Some(runner) = runner {
+    if let Some(mut runner) = runner {
+        runner.doctor.socket = Some(serving.socket_doctor());
         let (served, watched, runs) =
             run_on(startup, &store, runner, &tracker, stop.token(), shared).await?;
         shared = served;
@@ -869,9 +885,39 @@ mod tests {
     const QUICK: Serving = Serving {
         http: accept::HTTP,
         socket: accept::SOCKET,
+        // As much as leaves the socket the connections it serves here.
+        open_files: Some(640),
         drain: Duration::from_millis(400),
         tick: TICK,
     };
+
+    #[test]
+    fn tells_doctor_the_connections_its_open_file_limit_leaves_the_socket_down_to_the_floor() {
+        let told = |soft| {
+            let SocketConnections {
+                serves,
+                most,
+                open_files,
+            } = Serving::with(soft).socket_doctor();
+            (serves, most, open_files)
+        };
+        assert_eq!(
+            [
+                told(None),
+                told(Some(4096)),
+                told(Some(514)),
+                told(Some(512)),
+                told(Some(300)),
+            ],
+            [
+                (1024, 1024, None),
+                (1024, 1024, Some(4096)),
+                (65, 1024, Some(514)),
+                (64, 1024, Some(512)),
+                (64, 1024, Some(300)),
+            ]
+        );
+    }
 
     /// A connection to the daemon on `socket`, once it is listening.
     async fn connect(socket: &Path) -> UnixStream {
@@ -1453,6 +1499,7 @@ mod tests {
                     &doctor["web"]["pairing"]["mode"],
                     // Null, not absent: this daemon serves a web client, unbuilt here.
                     doctor["web"].get("app"),
+                    &doctor["socket"],
                 ),
                 (
                     &serde_json::json!(1),
@@ -1464,6 +1511,7 @@ mod tests {
                     ]),
                     &serde_json::json!("auto"),
                     Some(&serde_json::Value::Null),
+                    &serde_json::json!({"serves": 128, "most": 1024, "openFiles": 640}),
                 ),
                 "{doctor}"
             );

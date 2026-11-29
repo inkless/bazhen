@@ -401,6 +401,21 @@ pub enum HttpCallers {
     Unidentified { why: String },
 }
 
+/// How many connections the daemon's socket serves at once, and the most it would: with the soft
+/// limit on open files low, it serves fewer, and every request past them waits for a place.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct SocketConnections {
+    #[cfg_attr(feature = "schema", schemars(range(min = 1)))]
+    pub serves: u64,
+    #[cfg_attr(feature = "schema", schemars(range(min = 1)))]
+    pub most: u64,
+    /// The soft limit on open files the daemon serves under; null for none.
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<u64>"))]
+    pub open_files: Option<u64>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "lowercase")]
@@ -463,6 +478,9 @@ pub struct DoctorResponse {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "HttpCallers"))]
     pub http_callers: Option<HttpCallers>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "SocketConnections"))]
+    pub socket: Option<SocketConnections>,
     pub env: CapturedEnv,
 }
 

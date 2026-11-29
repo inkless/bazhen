@@ -3,7 +3,7 @@
 use bazhen_protocol::daemon::{
     AgentCli, AgentShell, Containment, DoctorResponse, EnvSource, Holder, HttpCallers, Lan,
     MemoryCap, OriginsFrom, Refusing, RunningHolder, RuntimeHealthReport, RuntimeReportState,
-    Terminals, ToolCalls, Web,
+    SocketConnections, Terminals, ToolCalls, Web,
 };
 use bazhen_protocol::id::PROTOCOL_ID;
 use bazhen_protocol::nullable::Nullable;
@@ -107,6 +107,9 @@ pub(crate) fn lines(d: &DoctorResponse, macos: bool) -> Vec<String> {
     if let Some(callers) = &d.http_callers {
         out.extend(http_callers_lines(callers));
     }
+    if let Some(socket) = &d.socket {
+        out.extend(socket_lines(socket));
+    }
     if let Some(n) = &d.notifications {
         out.push(format!(
             "desktop notifications: {}",
@@ -185,6 +188,29 @@ fn http_callers_lines(callers: &HttpCallers) -> Vec<String> {
             ),
         ],
     }
+}
+
+/// How many connections the socket serves at once, and a warning when the open-file limit leaves
+/// it fewer than the most: past them, requests wait, agents' hooks and waits included. The daemon
+/// raised its soft limit as far as its hard one lets it as it started, so the hard limit is what
+/// to raise. With no limit it serves the most, so only a limit is named.
+fn socket_lines(socket: &SocketConnections) -> Vec<String> {
+    let mut out = vec![format!(
+        "socket: serves {} connections at once (of {})",
+        socket.serves, socket.most
+    )];
+    if let Some(limit) = socket.open_files
+        && socket.serves < socket.most
+    {
+        out.push(format!(
+            "  warning: the daemon's open-file limit is {limit}, as far as its hard limit let it \
+             raise it, which leaves the socket {} connections; raise the hard limit (ulimit -Hn \
+             where it starts, LimitNOFILE under systemd, launchd's maxfiles on macOS) and restart \
+             it for up to {}",
+            socket.serves, socket.most
+        ));
+    }
+    out
 }
 
 /// The `bazhen` agents find on their PATH, and a warning when there is none or it isn't the build
@@ -615,6 +641,36 @@ mod tests {
                      client included"
                         .to_owned()
                 ],
+            ]
+        );
+    }
+
+    #[test]
+    fn warns_of_a_socket_the_open_file_limit_leaves_fewer_connections_than_the_most() {
+        let socket = |serves, open_files| SocketConnections {
+            serves,
+            most: 1024,
+            open_files,
+        };
+        assert_eq!(
+            [
+                socket_lines(&socket(1024, None)),
+                socket_lines(&socket(1024, Some(4096))),
+                socket_lines(&socket(64, Some(512))),
+                socket_lines(&socket(64, None)),
+            ],
+            [
+                vec!["socket: serves 1024 connections at once (of 1024)".to_owned()],
+                vec!["socket: serves 1024 connections at once (of 1024)".to_owned()],
+                vec![
+                    "socket: serves 64 connections at once (of 1024)".to_owned(),
+                    "  warning: the daemon's open-file limit is 512, as far as its hard limit let \
+                     it raise it, which leaves the socket 64 connections; raise the hard limit \
+                     (ulimit -Hn where it starts, LimitNOFILE under systemd, launchd's maxfiles on \
+                     macOS) and restart it for up to 1024"
+                        .to_owned()
+                ],
+                vec!["socket: serves 64 connections at once (of 1024)".to_owned()],
             ]
         );
     }

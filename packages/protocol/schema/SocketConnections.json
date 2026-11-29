@@ -1,0 +1,33 @@
+{
+  "$id": "SocketConnections",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "most": {
+      "format": "uint64",
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "openFiles": {
+      "format": "uint64",
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "serves": {
+      "format": "uint64",
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "serves",
+    "most",
+    "openFiles"
+  ],
+  "type": "object"
+}
