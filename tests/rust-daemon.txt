@@ -26,6 +26,7 @@ tests/api/server-death.test.ts
 tests/api/shells-agents.test.ts
 tests/api/shells.test.ts
 tests/api/snapshot.test.ts
+tests/api/socket-stream-agents.test.ts
 tests/api/socket-stream.test.ts
 tests/api/stream.test.ts
 tests/api/streams.test.ts
