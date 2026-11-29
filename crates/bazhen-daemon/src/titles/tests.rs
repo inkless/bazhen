@@ -473,3 +473,47 @@ fn reads_no_title_of_a_running_agents_terminal_and_hands_its_change_to_the_follo
     });
     assert_eq!(reads, 0);
 }
+
+#[test]
+fn lets_the_mail_held_at_start_go_once_its_agent_has_exited() {
+    let f = fixture();
+    let follows = Arc::clone(&f.shared.hooks.follows);
+    let titles = Arc::clone(&f.shared.hooks.titles);
+    follows.boot(&f.agent);
+    let held = runtime().block_on(async {
+        TaskTracker::new().spawn(follow(
+            f.shared.clone(),
+            StoreSource::new(f.shared.store.clone()),
+            LATER,
+            f.stop.clone(),
+        ));
+        // Readiness is up once it times the agent's start.
+        within(LIMIT, async {
+            while titles.next().await.iter().all(|(t, _)| t != &f.terminal) {}
+        })
+        .await;
+        let agent = f.agent.clone();
+        f.shared
+            .store
+            .run(move |store| {
+                store.write(|w| {
+                    w.append(&NewEvent::Agent {
+                        agent,
+                        actor: "system".to_owned(),
+                        change: AgentChange::Exited(AgentExited {
+                            exit: ExitStatus::Exited { code: 0 },
+                        }),
+                    })
+                })
+            })
+            .await
+            .unwrap()
+            .unwrap();
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+        while follows.held(&f.agent) && tokio::time::Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        follows.held(&f.agent)
+    });
+    assert!(!held);
+}

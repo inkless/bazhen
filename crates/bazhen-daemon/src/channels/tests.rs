@@ -2233,3 +2233,215 @@ fn leaves_an_agent_whose_title_names_no_thread_untracked_letting_its_mail_go() {
         )
     );
 }
+
+/// The fixture's follows on a clock of `first` and `give_up`, the agent's mail pushed through
+/// `Queues`.
+fn quick(first_ms: u64, give_up_ms: u64) -> (Fixture, Arc<Queues>) {
+    queueing_timed(super::follow::Follows::timed(
+        Duration::from_millis(first_ms),
+        Duration::from_millis(give_up_ms),
+    ))
+}
+
+/// The next `n` reads of any title refused, as a holder that can't answer while its terminal
+/// still runs; none from now on where `n` is 0.
+fn refusing(f: &Fixture, n: usize) {
+    let mut state = f.fake.state.lock().unwrap();
+    state.titles_refused.clear();
+    for _ in 0..n {
+        let refused = crate::terminals::TerminalError::ProcessState("not now".to_owned());
+        state.titles_refused.push_back(refused);
+    }
+}
+
+/// The agent's move to [`OTHER`] given up, its title naming it and no thread listed in time.
+async fn given_up_on_other(f: &Fixture, server: &mut Server, terminal: &TerminalId, at: u64) {
+    titled(f, terminal, at, OTHER);
+    tokio::select! {
+        () = following_through(server, &[]) => {}
+        _ = within_wait(Duration::from_secs(3), || {
+            detail(f).as_deref() == Some(bazhen_harness::UNTRACKED)
+        }) => {}
+    }
+}
+
+#[test]
+fn holds_mail_while_its_title_cant_be_read_saying_so_and_lets_it_go_once_it_reads() {
+    let (f, queues) = quick(100, 500);
+    let seen = runtime().block_on(async {
+        let (_server, terminal, generation) = up_on_thread(&f).await;
+        refusing(&f, 1000);
+        titled(&f, &terminal, generation, OTHER);
+        within_wait(Duration::from_secs(1), || {
+            detail(&f).as_deref() == Some(super::follow::MAIL_HELD)
+        })
+        .await;
+        mailed(&f, &f.agent).await;
+        // Past the give-up time, which a title that can't be read never comes to.
+        tokio::time::sleep(Duration::from_millis(800)).await;
+        let unread = (detail(&f), queues.threads());
+        refusing(&f, 0);
+        titled(&f, &terminal, generation, THREAD);
+        within_wait(Duration::from_secs(2), || !queues.threads().is_empty()).await;
+        (unread, (detail(&f), queues.threads()))
+    });
+    assert_eq!(
+        seen,
+        (
+            (Some(super::follow::MAIL_HELD.to_owned()), vec![]),
+            (None, vec![THREAD.to_owned()])
+        )
+    );
+}
+
+#[test]
+fn lets_the_mail_held_for_a_title_it_cant_read_go_once_nothing_runs_in_its_terminal() {
+    let (f, queues) = quick(100, 600_000);
+    let pushed = runtime().block_on(async {
+        let (_server, terminal, generation) = up_on_thread(&f).await;
+        refusing(&f, 1000);
+        titled(&f, &terminal, generation, OTHER);
+        within_wait(Duration::from_secs(1), || {
+            detail(&f).as_deref() == Some(super::follow::MAIL_HELD)
+        })
+        .await;
+        mailed(&f, &f.agent).await;
+        set_now(&f, "state = 'exited'").await;
+        f.shared.hooks.follows.left(&f.agent);
+        within_wait(Duration::from_secs(2), || !queues.threads().is_empty()).await;
+        queues.threads()
+    });
+    assert_eq!(pushed, vec![THREAD.to_owned()]);
+}
+
+#[test]
+fn holds_no_mail_again_for_a_title_it_gave_up_on_told_again_and_moves_once_its_thread_is_listed() {
+    let (f, queues) = quick(100, 500);
+    let after = runtime().block_on(async {
+        let (mut server, terminal, generation) = up_on_thread(&f).await;
+        given_up_on_other(&f, &mut server, &terminal, generation).await;
+        titled(&f, &terminal, generation, OTHER);
+        let list = heard(&mut server).await;
+        assert_eq!(list["method"], "thread/list", "{list}");
+        mailed(&f, &f.agent).await;
+        within_wait(Duration::from_secs(1), || !queues.threads().is_empty()).await;
+        let page = json!({ "data": [{ "id": OTHER }], "nextCursor": null });
+        say(&mut server, json!({ "id": list["id"], "result": page })).await;
+        resumed_as(&mut server, OTHER, "idle").await;
+        within_wait(Duration::from_secs(2), || {
+            f.bound_to(&f.agent).as_deref() == Some(OTHER)
+        })
+        .await;
+        (queues.threads(), f.bound_to(&f.agent))
+    });
+    assert_eq!(after, (vec![THREAD.to_owned()], Some(OTHER.to_owned())));
+}
+
+#[test]
+fn forgets_a_give_up_once_the_title_names_another() {
+    let (f, queues) = quick(100, 500);
+    let pushed = runtime().block_on(async {
+        let (mut server, terminal, generation) = up_on_thread(&f).await;
+        given_up_on_other(&f, &mut server, &terminal, generation).await;
+        titled(&f, &terminal, generation, THREAD);
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        titled(&f, &terminal, generation, OTHER);
+        let list = heard(&mut server).await;
+        assert_eq!(list["method"], "thread/list", "{list}");
+        mailed(&f, &f.agent).await;
+        within_wait(Duration::from_millis(500), || !queues.threads().is_empty()).await;
+        queues.threads()
+    });
+    assert_eq!(pushed, Vec::<String>::new());
+}
+
+#[test]
+fn moves_an_agent_given_up_on_once_the_thread_its_title_names_is_announced() {
+    let (f, _queues) = quick(100, 500);
+    let moved = runtime().block_on(async {
+        let (mut server, terminal, generation) = up_on_thread(&f).await;
+        given_up_on_other(&f, &mut server, &terminal, generation).await;
+        let started = json!({ "thread": { "id": OTHER } });
+        say(&mut server, notification("thread/started", &started)).await;
+        tokio::select! {
+            () = following_through(&mut server, &[]) => false,
+            moved = within_wait(Duration::from_secs(2), || {
+                f.bound_to(&f.agent).as_deref() == Some(OTHER)
+            }) => moved,
+        }
+    });
+    assert!(moved, "{:?}", f.bound_to(&f.agent));
+}
+
+#[test]
+fn applies_what_its_server_says_after_an_announcement_while_the_sessions_lock_is_held() {
+    let f = fixture();
+    let working = runtime().block_on(async {
+        let (mut server, _terminal, _generation) = up_on_thread(&f).await;
+        let agents = f.shared.agents.as_ref().unwrap();
+        let channel = agents.channel(HarnessId::Codex).unwrap().unwrap();
+        let locked = channel.locked().await;
+        let started = json!({ "thread": { "id": OTHER } });
+        say(&mut server, notification("thread/started", &started)).await;
+        let turn = json!({ "threadId": THREAD, "turn": { "id": "u-1", "status": "inProgress" } });
+        say(&mut server, notification("turn/started", &turn)).await;
+        let working = within_wait(Duration::from_secs(1), || {
+            f.activity() == Some(ActivityValue::Working)
+        })
+        .await;
+        drop(locked);
+        working
+    });
+    assert!(working);
+}
+
+#[test]
+fn holds_an_agents_mail_from_the_daemons_start_until_its_title_is_first_read() {
+    let (f, queues) = quick(100, 600_000);
+    let pushed = runtime().block_on(async {
+        let (_server, terminal, generation) = up_on_thread(&f).await;
+        f.shared.hooks.follows.boot(&f.agent);
+        mailed(&f, &f.agent).await;
+        within_wait(Duration::from_millis(300), || !queues.threads().is_empty()).await;
+        let held = queues.threads();
+        titled(&f, &terminal, generation, THREAD);
+        within_wait(Duration::from_secs(2), || !queues.threads().is_empty()).await;
+        (held, queues.threads())
+    });
+    assert_eq!(pushed, (vec![], vec![THREAD.to_owned()]));
+}
+
+#[test]
+fn holds_at_start_the_mail_of_each_running_agent_whose_tui_titles_its_terminal_and_no_other() {
+    let f = fixture();
+    let bob = f.launched("k-2", "bob");
+    f.set_on(&bob, "harness = 'claude-code'");
+    let held = runtime().block_on(async {
+        let agents = f.shared.agents.as_ref().unwrap();
+        super::follow::booted(&f.shared.store, agents, &f.shared.hooks)
+            .await
+            .unwrap();
+        let follows = &f.shared.hooks.follows;
+        (follows.held(&f.agent), follows.held(&bob))
+    });
+    assert_eq!(held, (true, false));
+}
+
+#[test]
+fn reads_at_start_the_title_of_each_running_agent_whose_tui_titles_its_terminal() {
+    let f = fixture();
+    let asked = runtime().block_on(async {
+        let (mut server, terminal, _generation) = up_on_thread(&f).await;
+        f.tracker
+            .spawn(crate::titles::follow(f.shared.clone(), f.stop.clone()));
+        // Moved while the daemon was down: told to no one.
+        f.fake.title_unseen(terminal.as_str(), OTHER);
+        let agents = f.shared.agents.as_ref().unwrap();
+        super::follow::booted(&f.shared.store, agents, &f.shared.hooks)
+            .await
+            .unwrap();
+        let next = tokio::time::timeout(Duration::from_secs(1), heard(&mut server)).await;
+        next.ok().map(|asked| asked["method"].clone())
+    });
+    assert_eq!(asked, Some(json!("thread/list")));
+}

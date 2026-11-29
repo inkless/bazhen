@@ -352,6 +352,11 @@ async fn shells(
         .reconcile()
         .await
         .map_err(|err| Refused::Said(format!("bazhen can't read its agents: {err}")))?;
+    // Before any mail is handed over: an agent running now may have moved while the daemon was
+    // down, so its mail waits until its title is read.
+    if let Err(why) = crate::channels::follow::booted(store, &agents, &shared.hooks).await {
+        tracing::warn!("bazhen: the running agents' titles won't be read at start: {why}");
+    }
     crate::task_lift::at_start(store, &agents).await;
     if let Err(err) = shells.sweep_restarts().await {
         tracing::warn!(

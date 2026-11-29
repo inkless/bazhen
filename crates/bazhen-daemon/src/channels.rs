@@ -286,6 +286,12 @@ async fn asked(
             _ => None,
         })
         .collect();
+    // Followed to on the harness's clock, which asks the harness under the lock: never here.
+    for keyed in &ingested.observed {
+        if let (Key::Account, Observed::SessionAnnounced { session }) = (&keyed.key, &keyed.fact) {
+            shared.hooks.follows.announced(id, session.clone());
+        }
+    }
     let routed = session.as_ref().map(|session| (session, agent.as_ref()));
     let holds = matches!(ingested.reply, Reply::Hold(Held::Approval { .. }));
     let opened = shared
