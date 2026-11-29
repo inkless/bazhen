@@ -188,8 +188,8 @@ importers:
         specifier: 6.0.0
         version: 6.0.0
       fast-check:
-        specifier: 4.10.3
-        version: 4.10.3
+        specifier: 4.11.0
+        version: 4.11.0
       husky:
         specifier: 9.1.7
         version: 9.1.7
@@ -332,8 +332,8 @@ importers:
         version: link:../protocol
     devDependencies:
       fast-check:
-        specifier: 4.10.3
-        version: 4.10.3
+        specifier: 4.11.0
+        version: 4.11.0
 
   packages/env-local:
     dependencies:
@@ -378,8 +378,8 @@ importers:
         version: 4.6.7
     devDependencies:
       fast-check:
-        specifier: 4.10.3
-        version: 4.10.3
+        specifier: 4.11.0
+        version: 4.11.0
 
   packages/runtime-holder:
     dependencies:
@@ -1270,6 +1270,10 @@ packages:
     resolution: {integrity: sha512-SBaU6nhh+sXxb05r2IHAKfxnR/1Pu6MqtHYaewM1BY6V5xzOxOk+4yoWO7WfeeyZG1iArFE6/DO/7iLYMUuOJg==}
     engines: {node: '>=12.17.0'}
 
+  fast-check@4.11.0:
+    resolution: {integrity: sha512-V4Uc238rhQOdQlc+Gz7JG6SGBtrWnWL8d/6RyiBeCMcNKMhF6DZ0KkAVHJSyNV5r4lA0PmIpZ6iRpTVoz4qjoA==}
+    engines: {node: '>=12.17.0'}
+
   fdir@6.5.0:
     resolution: {integrity: sha512-tIbYtZbucOs0BRGqPJkshJUYdL+SDH7dVM8gjy+ERp3WAUjLEFJE+02kanyHtwjWOnwrKYBiwAmM0p4kLJAnXg==}
     engines: {node: '>=12.0.0'}
@@ -2117,6 +2121,10 @@ snapshots:
   expect-type@1.4.0: {}
 
   fast-check@4.10.3:
+    dependencies:
+      pure-rand: 8.4.2
+
+  fast-check@4.11.0:
     dependencies:
       pure-rand: 8.4.2
 
