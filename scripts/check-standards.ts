@@ -2066,6 +2066,16 @@ const NOT_DECODERS: Record<string, string> = {
     "hands a connection and its events to a watch; parses nothing",
   "crates/bazhen-runtime-holder/src/watch.rs::Watches::run":
     "acts on events HolderEvents::recv gives, made of FrameDecoder::next_frame, which the proto crate's frame target fuzzes; parses nothing",
+  "crates/bazhen-stand-in-daemon/src/lines.rs::Event::attached":
+    "encodes an attach's snapshot, which FrameDecoder::next_frame (the proto crate's frame target fuzzes it) decoded, as base64 for a line; parses nothing",
+  "crates/bazhen-stand-in-daemon/src/lines.rs::Event::data":
+    "encodes a stream's output, which FrameDecoder::next_frame (the proto crate's frame target fuzzes it) decoded, as base64 for a line; parses nothing",
+  "crates/bazhen-stand-in-daemon/src/main.rs::stand_in":
+    "hands the runtime and the refs to each, and opens /dev/null until no descriptor is left; reads no bytes",
+  "crates/bazhen-stand-in-daemon/src/main.rs::each":
+    "starts attach_once for each ref, on the runtime it shares; reads no bytes",
+  "crates/bazhen-stand-in-daemon/src/main.rs::attach_once":
+    "hands the snapshot and each output StreamEvents::recv gives, made of HolderEvents FrameDecoder::next_frame (the proto crate's frame target fuzzes it) decoded, to Event's encoders; parses nothing",
 };
 
 // A carrier's bytes are found by the methods of its own crate that use the field holding them, so
@@ -5271,6 +5281,9 @@ const HEAVY_ALLOWED: Record<string, string> = {
   "bazhen-runtime-holder":
     "the daemon's holder runtime: its client talks to each holder's socket under tokio, as only " +
     "the daemon does",
+  "bazhen-stand-in-daemon":
+    "the chaos tests' stand-in for the daemon's side of holder terminals: it attaches through the " +
+    "daemon's holder runtime, under tokio, and only the holder suite builds it",
   "bazhen-store": "the daemon's SQLite seam: it builds SQLite, which only the daemon needs",
 };
 

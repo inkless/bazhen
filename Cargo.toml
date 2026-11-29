@@ -19,6 +19,7 @@ axum = { version = "=0.8.9", default-features = false, features = [
   "tokio",
   "ws",
 ] }
+base64 = { version = "=0.22.1", default-features = false, features = ["std"] }
 bazhen-client = { path = "crates/bazhen-client" }
 bazhen-core = { path = "crates/bazhen-core" }
 bazhen-fs-trust = { path = "crates/bazhen-fs-trust" }

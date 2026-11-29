@@ -2531,7 +2531,11 @@ const RUNS_BINARIES: Record<string, string[]> = {
   "tests/api/dev.ts": ["release/bazhen-daemon"],
   "tests/cli/cli.ts": ["release/bazhen"],
   "tests/e2e/playwright.config.ts": ["release/bazhen-daemon"],
-  "tests/support/holder-spawn.ts": ["debug/bazhen-holder", "debug/bazhen-holder-replay"],
+  "tests/support/holder-spawn.ts": [
+    "debug/bazhen-holder",
+    "debug/bazhen-holder-replay",
+    "debug/bazhen-stand-in-daemon",
+  ],
 };
 // Files whose paths into a target/ are data, not binaries they run: falsify itself, its tests'
 // fixtures, absolute paths in doctor's fixtures, a store test's scratch folder named target, the

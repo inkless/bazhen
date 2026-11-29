@@ -322,8 +322,8 @@ the holder can signal any pid it computes, and refuses a run whose groups don't 
 crate's mutants. CI's `Holder mutants` workflow runs a group by hand, never on a push.
 
 The chaos suite, `tests/holder/chaos.test.ts`, deals holders the faults of a daemon's machine
-through a stand-in daemon, a process of its own running `HolderRuntime`
-(`tests/support/stand-in-daemon.ts`): killed with -9 under floods, stopped with SIGSTOP, a holder
+through a stand-in daemon, a process of its own running the daemon's `HolderRuntime`
+(`crates/bazhen-stand-in-daemon`): killed with -9 under floods, stopped with SIGSTOP, a holder
 killed, sockets deleted, out of descriptors. Its waits are for events, never for time to pass,
 and each also stops once what it waits for can't happen, so a fault fails on the assertion it
 breaks rather than on a timeout. Its floods are `seq` output, so every byte at every offset is
