@@ -268,6 +268,10 @@ pub trait Session: Send {
     /// the rest of the connection stands. The daemon asks again, from 1 s doubling to 60 s apart,
     /// until it is loaded, the agent leaves the session, or the connection drops: on the next,
     /// [`Session::connected`] picks up every bound session again.
+    ///
+    /// It asks one request and returns once its reply is read, awaiting nothing after: the daemon
+    /// tells what it found where that reply came among what the server sent, holding what came
+    /// after the reply until it returns.
     fn reload<'a>(
         &'a mut self,
         agent: &'a Bound,

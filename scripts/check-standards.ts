@@ -5505,8 +5505,8 @@ const HARNESS_NAMED: Record<string, { names: string[]; why: string }> = {
       "header; it must not depend on adapter code that parses untrusted reports. Permanent",
   },
   "crates/bazhen-daemon/src/doctor.rs": {
-    names: ["codex"],
-    why: "the doctor reply's `codex` field, which the protocol names",
+    names: ["codex", "Codex"],
+    why: "the doctor reply's `codex` block, which the protocol names, and the one harness whose doctor fills it",
   },
   "crates/bazhen-daemon/src/env.rs": {
     names: [

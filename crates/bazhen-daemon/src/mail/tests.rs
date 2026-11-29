@@ -535,8 +535,9 @@ fn sends_to_an_agent_its_path_names_by_id_or_live_name_and_refuses_one_it_names_
 }
 
 #[test]
-fn leaves_pushed_mail_queued_for_an_agent_that_starts_again_while_its_push_is_under_way() {
-    let f = fixture(push([Pushed::Accepted { offline: false }]));
+fn records_mail_its_harness_took_for_an_agent_that_started_again_meanwhile_and_pushes_it_once() {
+    let accepted = || Pushed::Accepted { offline: false };
+    let f = fixture(push([accepted(), accepted()]));
     let open = f.stub.holding_push();
     f.send_to(None, f.to.as_str(), "k", "hello");
     // The paused clock stands still while this yields, so the deadline is the wall clock's.
@@ -551,9 +552,64 @@ fn leaves_pushed_mail_queued_for_an_agent_that_starts_again_while_its_push_is_un
     f.set_state(&f.to.clone(), "starting");
     open.send(()).unwrap();
     f.settle();
+    f.set_state(&f.to.clone(), "running");
+    f.runtime.block_on(async { push_queued(&f.shared, &f.to) });
+    f.settle();
     assert_eq!(
         (f.stub.pushes.lock().unwrap().len(), f.mail()),
-        (1, vec![f.queued("hello")])
+        (
+            1,
+            vec![
+                f.queued("hello"),
+                ("mailbox.accepted".to_owned(), json!({ "offline": false })),
+            ]
+        )
+    );
+}
+
+#[test]
+fn leaves_mail_given_up_for_an_agent_that_started_again_meanwhile_queued_and_pushes_it_once_up() {
+    let failed = || Pushed::Failed {
+        detail: "the server is gone".to_owned(),
+    };
+    let f = fixture(push([
+        failed(),
+        failed(),
+        failed(),
+        Pushed::Accepted { offline: false },
+    ]));
+    f.send_to(None, f.to.as_str(), "k", "hello");
+    let pushes = || f.stub.pushes.lock().unwrap().len();
+    // The paused clock moves on only while this sleeps, so the deadline is the wall clock's.
+    let since = std::time::Instant::now();
+    let until_pushed = |count: usize| async move {
+        while pushes() < count && since.elapsed() < DEADLINE {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert_eq!(pushes(), count, "the push was never tried");
+    };
+    // Held is the last attempt, the one after which the push is given up.
+    let open = f.runtime.block_on(async {
+        until_pushed(2).await;
+        let open = f.stub.holding_push();
+        until_pushed(3).await;
+        open
+    });
+    f.set_state(&f.to.clone(), "starting");
+    open.send(()).unwrap();
+    f.settle();
+    f.set_state(&f.to.clone(), "running");
+    f.runtime.block_on(async { push_queued(&f.shared, &f.to) });
+    f.settle();
+    assert_eq!(
+        (pushes(), f.mail()),
+        (
+            4,
+            vec![
+                f.queued("hello"),
+                ("mailbox.accepted".to_owned(), json!({ "offline": false })),
+            ]
+        )
     );
 }
 

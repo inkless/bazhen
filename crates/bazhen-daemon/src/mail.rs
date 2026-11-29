@@ -656,16 +656,20 @@ async fn push(
             }
         };
         let (message, agent) = (message.clone(), agent.clone());
+        // Taken by the harness, it is recorded so even for an agent started again since: pushed
+        // again once that agent is up, its session would be handed it twice.
+        let taken = matches!(change, MailChange::Accepted(_));
         return store
             .run(move |store| {
                 store.write(|w| {
                     // A turn carrying it may have taken it before the push returned, or the agent
                     // started again, its TUI maybe held at a dialog: read in the transaction that
-                    // records it, neither can come between the reading and the record.
+                    // records it, neither can come between the reading and the record. One given
+                    // up as the agent started again is tried again once it is up.
                     match pushable_in(w.reads(), &message, &agent)? {
                         Standing::Gone => Ok(Push::Went),
-                        Standing::Starting => Ok(Push::NotNow),
-                        Standing::Pushable(_) => {
+                        Standing::Starting if !taken => Ok(Push::NotNow),
+                        Standing::Starting | Standing::Pushable(_) => {
                             w.mail_step(&message, change)?;
                             Ok::<_, AppendError>(Push::Went)
                         }

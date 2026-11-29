@@ -560,6 +560,9 @@ async fn run_on(
     let mut shared = shared
         .with_shells(Arc::clone(&watched.shells), doctor)
         .with_agents(Arc::clone(&watched.agents))
+        .with_runs(crate::doctor::Runs::new(
+            Arc::clone(&commands) as Arc<dyn bazhen_harness::RunPort>
+        ))
         .with_web(bundle);
     shared.streams = crate::stream::on_holders(store, streaming, &watched.shells, tracker, stop);
     tracker.spawn(crate::mail::hand_over(shared.clone(), handed, stop.clone()));
@@ -1443,7 +1446,7 @@ mod tests {
         });
         let shared = Shared::new("f".repeat(64).as_str(), Stop::default(), store)
             .with_shells(Arc::new(shells), runner.doctor);
-        let asked = || crate::doctor::doctor(axum::extract::State(shared.clone()));
+        let asked = || crate::doctor::doctor(axum::extract::State(shared.clone()), None);
         let answered = runtime().block_on(async {
             let listed = asked().await.status().as_u16();
             fake.set(|state| state.fail_holders = true);
@@ -1451,6 +1454,87 @@ mod tests {
         });
         thread.finish();
         assert_eq!(answered, [200, 500]);
+    }
+
+    /// Runs nothing, answering each command as `codex --version` does, and counts them.
+    #[derive(Default)]
+    struct CountedRuns(std::sync::Mutex<usize>);
+
+    impl bazhen_harness::RunPort for CountedRuns {
+        fn run<'a>(
+            &'a self,
+            _argv: &'a [String],
+            _timeout: Duration,
+        ) -> futures_util::future::BoxFuture<
+            'a,
+            Result<bazhen_harness::Output, bazhen_harness::RunError>,
+        > {
+            *self.0.lock().unwrap() += 1;
+            Box::pin(std::future::ready(Ok(bazhen_harness::Output {
+                code: Some(0),
+                stdout: "codex-cli 0.166.1\n".to_owned(),
+                stderr: String::new(),
+            })))
+        }
+    }
+
+    #[test]
+    fn gives_an_agents_doctor_the_codex_run_one_gave_and_runs_one_for_each_the_human_asks() {
+        let home = TempDir::new("doctor-callers");
+        let startup = startup(home.path());
+        let f = crate::agents::tests::setup_with(crate::agents::tests::Setup {
+            harnesses: bazhen_harness::compiled(bazhen_harness::HarnessDeps {
+                new_session_id: Box::new(|| "session-1".to_owned()),
+                hook_command: "exec '/state/hook/bazhen-hook'".to_owned(),
+                daemon_env: Box::new(|_| None),
+                user_env: Box::new(|_| None),
+                home: "/home/u".to_owned(),
+                read_file: Box::new(|_| None),
+                scan_transcript: Box::new(|_, _| false),
+                now_ms: Box::new(|| 0),
+                daemon_socket: "/run/b.sock".to_owned(),
+                real_path: Arc::new(|path| Some(path.to_owned())),
+            }),
+            ..crate::agents::tests::Setup::default()
+        });
+        let runner = Runner {
+            terminals: Arc::new(crate::terminals::fake::Fake::default()),
+            ..faked(&startup)
+        };
+        let shells = Shells::new(crate::shells::ShellsDeps {
+            turns: Arc::default(),
+            store: f.store.clone(),
+            terminals: runner.terminals,
+            budget: runner.budget,
+            home: startup.home.clone(),
+            shell: runner.shell,
+            socket: startup.paths.socket.clone(),
+            tracker: TaskTracker::new(),
+            stop: CancellationToken::new(),
+            integration: None,
+        });
+        let runs = Arc::new(CountedRuns::default());
+        let shared = Shared::new("f".repeat(64).as_str(), Stop::default(), f.store.clone())
+            .with_shells(Arc::new(shells), runner.doctor)
+            .with_agents(Arc::clone(&f.agents))
+            .with_runs(crate::doctor::Runs::new(
+                Arc::clone(&runs) as Arc<dyn bazhen_harness::RunPort>
+            ));
+        let agent = bazhen_protocol::ids::AgentId::parse("agent_01a2163cb40d7443b57a1c9332a0ea64");
+        let ask = |caller: Option<bazhen_protocol::ids::AgentId>| {
+            let caller = axum::Extension(crate::callers::Caller(caller));
+            crate::doctor::doctor(axum::extract::State(shared.clone()), Some(caller))
+        };
+        let ran = || *runs.0.lock().unwrap();
+        let counts = runtime().block_on(async {
+            ask(agent.clone()).await;
+            ask(agent.clone()).await;
+            let agents = ran();
+            ask(None).await;
+            ask(None).await;
+            [agents, ran() - agents]
+        });
+        assert_eq!(counts, [1, 2]);
     }
 
     /// The JSON body of an answer read whole.

@@ -516,6 +516,11 @@ impl Rpc {
         lock(&self.waiting).progress.subscribe()
     }
 
+    /// Whether `other` is a handle to this same connection.
+    pub fn same(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.waiting, &other.waiting)
+    }
+
     fn send(&self, text: String) {
         // The owner has ended, so the connection has: whatever waits on it fails as ended.
         let _ = self.outbox.send(text);
