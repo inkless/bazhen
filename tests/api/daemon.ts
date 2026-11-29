@@ -1249,9 +1249,25 @@ export class Daemon {
     throw new Error(`no daemon for ${this.home}`);
   }
 
-  /** The file the hook link runs, every link resolved. */
+  /**
+   * The file the hook link runs, every link resolved: the one copy under the hook directory that
+   * is the link's file, whether the link is a symlink to it or a hard link of it.
+   */
   hookClient(): string {
-    return realpathSync(join(this.home, "state", "hook", "bazhen-hook"));
+    const dir = join(this.home, "state", "hook");
+    const link = statSync(join(dir, "bazhen-hook"));
+    const copies = readdirSync(dir, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => join(dir, entry.name, "bazhen-hook"))
+      .filter((path) => {
+        const copy = statSync(path, { throwIfNoEntry: false });
+        return copy?.dev === link.dev && copy.ino === link.ino;
+      });
+    const [copy] = copies;
+    if (copy === undefined || copies.length > 1) {
+      throw new Error(`the hook link is ${copies.length} copies under ${dir}`);
+    }
+    return realpathSync(copy);
   }
 
   /** The command line of the agent's process (Linux only). */
