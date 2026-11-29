@@ -1,11 +1,17 @@
+use std::io::BufRead as _;
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::os::unix::process::CommandExt as _;
+use std::path::PathBuf;
+use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::Mutex as StdMutex;
 
-use bazhen_harness::{ChannelError, HarnessDeps, compiled};
+use bazhen_harness::{ChannelError, HarnessDeps, Harnesses, compiled};
 use serde_json::{Value, json};
 
 use super::*;
-use crate::agents::tests::{Setup, setup_with};
+use crate::agents::tests::{Fixture, Setup, request, setup_with};
 use crate::routes::Stop;
+use crate::testing::{TempDir, runtime};
 
 const LONG: Duration = Duration::from_secs(30);
 
@@ -172,10 +178,9 @@ impl ChannelPort for Server {
     }
 }
 
-#[test]
-fn says_in_its_codex_block_which_app_server_shook_hands_and_which_cli_the_agents_run() {
-    let home = "/home/u";
-    let served = compiled(HarnessDeps {
+/// The compiled harnesses, for a user whose home is `home`.
+fn served_for(home: &str) -> Harnesses {
+    compiled(HarnessDeps {
         new_session_id: Box::new(|| "session-1".to_owned()),
         hook_command: "exec '/state/hook/bazhen-hook'".to_owned(),
         daemon_env: Box::new(|_| None),
@@ -186,7 +191,13 @@ fn says_in_its_codex_block_which_app_server_shook_hands_and_which_cli_the_agents
         now_ms: Box::new(|| 0),
         daemon_socket: "/run/b.sock".to_owned(),
         real_path: Arc::new(|path| Some(path.to_owned())),
-    });
+    })
+}
+
+#[test]
+fn says_in_its_codex_block_which_app_server_shook_hands_and_which_cli_the_agents_run() {
+    let home = "/home/u";
+    let served = served_for(home);
     let mut session = served
         .get(HarnessId::Codex)
         .and_then(bazhen_harness::Harness::session)
@@ -233,5 +244,300 @@ fn says_notifications_are_on_only_where_asked_for_and_a_notifier_was_found_namin
             (false, Some("/usr/bin/notify-send".to_owned())),
             (false, None),
         ]
+    );
+}
+
+/// Listens at `$ARGV[1]` and says so, takes one connection, at once or, where `$ARGV[2]` is
+/// `told`, once a line comes on stdin, and says so, then waits for its stdin to end.
+const LISTEN: &str = r#"use IO::Socket::UNIX;
+my $s = IO::Socket::UNIX->new(Type => SOCK_STREAM(), Local => $ARGV[1], Listen => 8)
+    or die "listen: $!";
+$| = 1;
+print "up\n";
+<STDIN> if $ARGV[2] eq "told";
+my $c = $s->accept;
+print "accepted\n";
+<STDIN>;"#;
+
+/// When a [`Listener`] takes its connection.
+#[derive(Clone, Copy)]
+enum Accepts {
+    AtOnce,
+    WhenTold,
+}
+
+/// A process of its own listening at `socket`, as Codex's app-server does where `as_codex`: its
+/// `argv[0]` is then `codex`, and `app-server` is one of its arguments either way.
+struct Listener {
+    child: Child,
+    stdin: Option<ChildStdin>,
+    said: std::io::BufReader<std::process::ChildStdout>,
+    socket: PathBuf,
+}
+
+impl Listener {
+    fn at(socket: &Path, as_codex: bool) -> Self {
+        Self::accepting(socket, as_codex, Accepts::AtOnce)
+    }
+
+    fn accepting(socket: &Path, as_codex: bool, accepts: Accepts) -> Self {
+        let mut command = Command::new("perl");
+        if as_codex {
+            command.arg0("codex");
+        }
+        let when = match accepts {
+            Accepts::AtOnce => "now",
+            Accepts::WhenTold => "told",
+        };
+        let mut child = command
+            .args(["-e", LISTEN, "app-server"])
+            .arg(socket)
+            .arg(when)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let said = std::io::BufReader::new(child.stdout.take().unwrap());
+        let stdin = child.stdin.take();
+        let mut listener = Self {
+            child,
+            stdin,
+            said,
+            socket: socket.to_owned(),
+        };
+        assert_eq!(listener.line(), "up\n");
+        listener
+    }
+
+    fn line(&mut self) -> String {
+        let mut line = String::new();
+        self.said.read_line(&mut line).unwrap();
+        line
+    }
+
+    /// Lets a listener that accepts when told take its connection.
+    fn tell(&mut self) {
+        std::io::Write::write_all(self.stdin.as_mut().unwrap(), b"\n").unwrap();
+    }
+
+    fn pid(&self) -> u32 {
+        self.child.id()
+    }
+}
+
+impl Drop for Listener {
+    /// Ends the listener's wait on stdin, after a connection of its own in case none came, so it
+    /// exits by itself.
+    fn drop(&mut self) {
+        let _ = UnixStream::connect(&self.socket);
+        drop(self.stdin.take());
+        let _ = self.child.wait();
+    }
+}
+
+/// A daemon serving the compiled harnesses for a home under `/tmp`, so Codex's control socket's
+/// path fits macOS's limit, with one agent where `bound`, made Codex's and bound to a thread.
+struct Codexed {
+    shared: Shared,
+    socket: PathBuf,
+    _f: Fixture,
+    _dir: TempDir,
+}
+
+fn codexed(bound: bool) -> Codexed {
+    let dir = TempDir::short("doctor");
+    let home = dir.path().to_string_lossy().into_owned();
+    let socket = dir
+        .path()
+        .join(".codex/app-server-control/app-server-control.sock");
+    std::fs::create_dir_all(socket.parent().unwrap()).unwrap();
+    let f = setup_with(Setup {
+        harnesses: served_for(&home),
+        ..Setup::default()
+    });
+    if bound {
+        let launched = runtime().block_on(f.launch(request("bound"))).unwrap();
+        let agent = launched.agent_id.as_str().to_owned();
+        runtime()
+            .block_on(f.store.run(move |store| {
+                store.write(|w| {
+                    w.connection().execute(
+                        "UPDATE agent_sessions SET harness = 'codex', external_ref = \
+                         json_object('kind', 'codex-thread', 'id', 't-1') WHERE id = ?",
+                        [agent.as_str()],
+                    )?;
+                    Ok::<_, bazhen_store::AppendError>(())
+                })
+            }))
+            .unwrap()
+            .unwrap();
+    }
+    let port = Counted::answering(0, "codex-cli 0.166.1\n");
+    let shared = Shared::new(&"f".repeat(64), Stop::default(), f.store.clone())
+        .with_agents(Arc::clone(&f.agents))
+        .with_runs(runs_over(&port));
+    Codexed {
+        shared,
+        socket,
+        _f: f,
+        _dir: dir,
+    }
+}
+
+impl Codexed {
+    /// The Codex block's `toolCalls`, for a doctor the human asked.
+    fn tool_calls(&self) -> Nullable<ToolCalls> {
+        runtime()
+            .block_on(crate::testing::bounded(codex(&self.shared, false)))
+            .unwrap()
+            .tool_calls
+    }
+}
+
+/// The listener is Codex's app-server by `bazhen_peer::is_codex_app_server`'s rules: `argv[0]`'s
+/// file name is `codex`, and `app-server` is one of its arguments.
+#[test]
+fn says_tool_calls_are_marked_where_codex_s_app_server_listens_while_a_codex_agent_is_bound() {
+    let d = codexed(true);
+    let _server = Listener::at(&d.socket, true);
+    assert_eq!(d.tool_calls(), Nullable::Value(ToolCalls::Marked));
+}
+
+#[test]
+fn says_tool_calls_are_unmarked_where_another_program_listens_on_codex_s_socket() {
+    let d = codexed(true);
+    let _other = Listener::at(&d.socket, false);
+    assert_eq!(d.tool_calls(), Nullable::Value(ToolCalls::Unmarked));
+}
+
+#[test]
+fn says_tool_calls_are_unread_where_nothing_listens_on_codex_s_socket() {
+    let d = codexed(true);
+    assert_eq!(d.tool_calls(), Nullable::Value(ToolCalls::Unread));
+}
+
+#[test]
+fn says_nothing_of_tool_calls_while_no_codex_agent_is_bound() {
+    let d = codexed(false);
+    let _server = Listener::at(&d.socket, true);
+    assert_eq!(d.tool_calls(), Nullable::Null);
+}
+
+/// The pid a connection the daemon made to `listener`'s socket is read as: pinned as it is made
+/// and read then, where `before_accept`, before the listener takes it; else once it has.
+fn read_listener(listener: &mut Listener, before_accept: bool) -> u32 {
+    let socket = listener.socket.clone();
+    let rt = runtime();
+    let connection = rt
+        .block_on(tokio::net::UnixStream::connect(&socket))
+        .unwrap();
+    if !before_accept {
+        assert_eq!(listener.line(), "accepted\n");
+    }
+    let read = rt.block_on(Peers::default().read(&PeerSocket::accepted_now(connection.as_fd())));
+    if before_accept {
+        listener.tell();
+        assert_eq!(listener.line(), "accepted\n");
+    }
+    let PeerRead::Read(peer) = read else {
+        panic!("{read:?}");
+    };
+    peer.pid.as_raw_pid().cast_unsigned()
+}
+
+/// Codex's app-server accepts when it gets to it, so doctor's reading can come before the accept:
+/// the kernel's name for the other end is the listener's then, on macOS too, where it names the
+/// peer socket's last user rather than who listened.
+#[test]
+fn reads_the_listener_at_the_other_end_of_a_connection_it_made_before_it_is_accepted() {
+    let dir = TempDir::short("doctor-peer");
+    let mut listener = Listener::accepting(&dir.path().join("s.sock"), false, Accepts::WhenTold);
+    let pid = read_listener(&mut listener, true);
+    assert_eq!(pid, listener.pid());
+}
+
+/// The same once the listener has accepted, as doctor's reading can come after the accept too.
+#[test]
+fn reads_the_listener_at_the_other_end_of_a_connection_it_made_once_it_is_accepted() {
+    let dir = TempDir::short("doctor-peer");
+    let mut listener = Listener::accepting(&dir.path().join("s.sock"), false, Accepts::AtOnce);
+    let pid = read_listener(&mut listener, false);
+    assert_eq!(pid, listener.pid());
+}
+
+#[test]
+fn says_a_server_is_unread_where_its_reading_is_refused_or_late() {
+    let dir = TempDir::short("doctor-unread");
+    let socket = dir.path().join("s.sock");
+    let _listening = UnixListener::bind(&socket).unwrap();
+    let refused = Peers::with(crate::peer::READ, |_, _| Err(bazhen_peer::Refused::Endless));
+    let late = Peers::with(Duration::from_millis(10), |socket, accepted| {
+        std::thread::sleep(Duration::from_millis(200));
+        bazhen_peer::of(socket, accepted.at, accepted.connector)
+    });
+    let said = runtime().block_on(async {
+        (
+            server_marked(&refused, &socket).await,
+            server_marked(&late, &socket).await,
+        )
+    });
+    assert_eq!(said, (ToolCalls::Unread, ToolCalls::Unread));
+}
+
+/// A reading that says `said` after a turn of waiting, counted in `reads`.
+async fn reading(reads: &AtomicU64, said: ToolCalls) -> ToolCalls {
+    reads.fetch_add(1, Ordering::Relaxed);
+    tokio::task::yield_now().await;
+    said
+}
+
+#[test]
+fn gives_agents_the_server_s_reading_of_the_last_minute_and_the_human_one_of_their_own() {
+    let runs = runs_over(&Counted::answering(0, ""));
+    let reads = AtomicU64::new(0);
+    let said = paused().block_on(async {
+        let first = runs
+            .read_server(true, reading(&reads, ToolCalls::Marked))
+            .await;
+        tokio::time::sleep(Duration::from_secs(50)).await;
+        let reused = runs
+            .read_server(true, reading(&reads, ToolCalls::Unmarked))
+            .await;
+        let human = runs
+            .read_server(false, reading(&reads, ToolCalls::Unmarked))
+            .await;
+        tokio::time::sleep(REUSED_FOR).await;
+        let stale = runs
+            .read_server(true, reading(&reads, ToolCalls::Marked))
+            .await;
+        [first, reused, human, stale]
+    });
+    assert_eq!(
+        (said, reads.load(Ordering::Relaxed)),
+        (
+            [
+                ToolCalls::Marked,
+                ToolCalls::Marked,
+                ToolCalls::Unmarked,
+                ToolCalls::Marked
+            ],
+            3
+        )
+    );
+}
+
+#[test]
+fn reads_the_server_again_for_an_agent_after_a_reading_that_couldn_t_tell() {
+    let runs = runs_over(&Counted::answering(0, ""));
+    let reads = AtomicU64::new(0);
+    let said = paused().block_on(async {
+        runs.read_server(true, reading(&reads, ToolCalls::Unread))
+            .await;
+        runs.read_server(true, reading(&reads, ToolCalls::Marked))
+            .await
+    });
+    assert_eq!(
+        (said, reads.load(Ordering::Relaxed)),
+        (ToolCalls::Marked, 2)
     );
 }

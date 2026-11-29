@@ -304,7 +304,6 @@ fn doctor_names_the_version_the_server_last_named_and_the_clis() {
         Some(HarnessDoctor {
             server: server.map(str::to_owned),
             cli: cli.map(str::to_owned),
-            tool_calls: None,
         })
     };
     assert_eq!(doctor(&cli), reads(None, Some("0.167.1")));
