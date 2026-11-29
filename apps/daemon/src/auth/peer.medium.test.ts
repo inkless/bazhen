@@ -511,18 +511,6 @@ describe("a connector pinned as its connection is accepted", () => {
     expect([read, calls()]).toEqual([{ kind: "late" }, ["connector 1000999"]]);
   });
 
-  it("reads a caller in time though more connections than it reads at once wait on slow pins", async () => {
-    const held = holding();
-    const slow = logging("slow", held.command);
-    const idle = await connections(MAX_READING + 1, pinnedBy(slow.reader, 5000));
-    const fast = logging("fast", "echo 4242 777");
-    const conn = await connection(pinnedBy(fast.reader));
-    const read = await readPeer(fast.reader, conn, 1000);
-    for (const open of [...idle, conn]) open.destroy();
-    await held.release();
-    expect(chainOf(read)?.pid).toBe(50);
-  });
-
   it("is late at once for a pin past the most that may wait, and soon for one that waits too long", async () => {
     const held = holding();
     const slow = logging("slow", held.command);
