@@ -2235,6 +2235,18 @@ fn leaves_an_agent_whose_title_names_no_thread_untracked_letting_its_mail_go() {
     );
 }
 
+/// Waits for what the pickup said of the agent's thread to be recorded, so it never lands over
+/// what a follow the test starts shows at once.
+async fn pickup_recorded(f: &Fixture) {
+    let recorded = within_wait(Duration::from_secs(5), || {
+        let reader = f.shared.store.reader().unwrap();
+        let latest = reader.reads().latest_activity(f.agent.as_str()).unwrap();
+        latest.is_some()
+    })
+    .await;
+    assert!(recorded, "the pickup's activity wasn't recorded");
+}
+
 /// The fixture's follows on a clock of `first` and `give_up`, the agent's mail pushed through
 /// `Queues`.
 fn quick(first_ms: u64, give_up_ms: u64) -> (Fixture, Arc<Queues>) {
@@ -2271,6 +2283,7 @@ fn holds_mail_while_its_title_cant_be_read_saying_so_and_lets_it_go_once_it_read
     let (f, queues) = quick(100, 500);
     let seen = runtime().block_on(async {
         let (_server, terminal, generation) = up_on_thread(&f).await;
+        pickup_recorded(&f).await;
         refusing(&f, 1000);
         titled(&f, &terminal, generation, OTHER);
         within_wait(Duration::from_secs(5), || {
@@ -2300,6 +2313,7 @@ fn lets_the_mail_held_for_a_title_it_cant_read_go_once_nothing_runs_in_its_termi
     let (f, queues) = quick(100, 600_000);
     let pushed = runtime().block_on(async {
         let (_server, terminal, generation) = up_on_thread(&f).await;
+        pickup_recorded(&f).await;
         refusing(&f, 1000);
         titled(&f, &terminal, generation, OTHER);
         within_wait(Duration::from_secs(1), || {

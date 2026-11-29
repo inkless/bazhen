@@ -4,7 +4,8 @@
 
 use std::sync::Arc;
 
-use bazhen_harness::Harness;
+use bazhen_harness::{Harness, Listen};
+use bazhen_protocol::agents::ActivityValue;
 use bazhen_protocol::agents::HarnessId;
 use bazhen_protocol::names::Role;
 use bazhen_protocol::shells::TuiTheme;
@@ -13,6 +14,9 @@ use bazhen_store::{AgentView, Evidence, Listener};
 use super::Agents;
 use super::prompts::{FLEET, compose};
 use crate::roles::RolesNow;
+
+/// What an agent waits on the human for, while mail sent to it waits on that too.
+const BLOCKED: [ActivityValue; 2] = [ActivityValue::NeedsApproval, ActivityValue::WaitingInput];
 
 /// The agents' harnesses, and the roles as they read when the state was asked for.
 #[derive(Debug)]
@@ -48,9 +52,29 @@ impl AgentView for AgentsView {
             .map_or_else(Vec::new, |harness| harness.themes().to_vec())
     }
 
-    /// Nothing in this daemon holds a hook's wait, so no mail reaches an agent unprompted.
-    fn listening(&self, _agent: &Listener<'_>) -> bool {
-        false
+    /// Whether mail sent to a running agent reaches it now with nothing else happening
+    /// (`listeningOf` in `mailbox/listening.ts`). An agent waiting on an approval or an answer
+    /// takes none until the human gives it, whatever else holds, its waiter included: a waiter
+    /// stays held through a turn the human started. Otherwise its harness judges, from what of the
+    /// agent's would take mail as its hooks last said, whether it is bound to a session its mail
+    /// can go to, and whether its mail is held, as while its TUI moves between sessions or before
+    /// its first follow since the daemon started.
+    fn listening(&self, agent: &Listener<'_>) -> bool {
+        if agent
+            .activity
+            .is_some_and(|activity| BLOCKED.contains(&activity))
+        {
+            return false;
+        }
+        let hooks = self.agents.hooks();
+        self.harness(agent.harness).is_some_and(|harness| {
+            harness.listening(&Listen {
+                activity: agent.activity,
+                hooks: hooks.mailbox.listening(agent.id),
+                bound: agent.bound,
+                held: hooks.follows.held(agent.id),
+            })
+        })
     }
 
     fn prompt_hash(&self, role: Option<&Role>) -> String {
@@ -60,6 +84,7 @@ impl AgentView for AgentsView {
 
 #[cfg(test)]
 mod tests {
+    use bazhen_harness::Waiting;
     use bazhen_protocol::agents::{ExternalRef, ExternalRefKind};
     use bazhen_protocol::ids::{AgentId, EnvironmentId};
     use bazhen_store::SnapshotView;
@@ -116,14 +141,48 @@ mod tests {
     }
 
     #[test]
-    fn says_no_agent_is_listening() {
-        let f = stubbed(&StubHarness::new(pull()));
+    fn asks_the_harness_with_what_takes_the_agents_mail_and_never_while_it_waits_on_the_human() {
+        let stub = StubHarness::new(pull());
+        let f = stubbed(&stub);
+        let view = f.agents.view();
         let id = AgentId::parse("agent_0190a1b2c3d47abc8def0123456789a1").unwrap();
-        assert!(!f.agents.view().listening(&Listener {
-            id: &id,
-            harness: HarnessId::ClaudeCode,
-            activity: None,
-        }));
+        let ask = |harness, activity, bound| {
+            view.listening(&Listener {
+                id: &id,
+                harness,
+                activity,
+                bound,
+            })
+        };
+        let working = Some(ActivityValue::Working);
+        ask(HarnessId::ClaudeCode, working, false);
+        let hooks = f.agents.hooks();
+        let _waiter = hooks.waiter(&id);
+        hooks.follows.boot(&id);
+        ask(HarnessId::ClaudeCode, None, true);
+        // Waiting on the human: no mail reaches it, held waiter or not, and its harness isn't asked.
+        for blocked in [ActivityValue::NeedsApproval, ActivityValue::WaitingInput] {
+            assert!(!ask(HarnessId::ClaudeCode, Some(blocked), true));
+        }
+        // A harness this daemon doesn't serve is never asked, and says no.
+        assert!(!ask(HarnessId::Codex, working, true));
+        assert_eq!(
+            *stub.listens.lock().unwrap(),
+            [
+                Listen {
+                    activity: working,
+                    hooks: Waiting::Nothing,
+                    bound: false,
+                    held: false,
+                },
+                Listen {
+                    activity: None,
+                    hooks: Waiting::Waiter,
+                    bound: true,
+                    held: true,
+                },
+            ]
+        );
     }
 
     #[test]

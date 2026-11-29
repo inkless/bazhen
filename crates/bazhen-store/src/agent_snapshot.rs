@@ -58,6 +58,9 @@ pub struct Listener<'a> {
     pub id: &'a AgentId,
     pub harness: HarnessId,
     pub activity: Option<ActivityValue>,
+    /// Whether it is bound to a session its harness named, which its mail can go to: what that
+    /// means for an agent is its harness's `listening` to say (`codexBound` in `main.ts`).
+    pub bound: bool,
 }
 
 /// An open item for the human, as what they can do about it is judged.
@@ -217,6 +220,7 @@ fn agent(
             id: &id,
             harness,
             activity: activity.as_ref().map(|a| a.value),
+            bound: external_ref.is_some(),
         });
     // An ended agent starts no more, and one from before hashes has none to differ.
     let prompt_changed = !matches!(state, AgentState::Closed | AgentState::Failed)

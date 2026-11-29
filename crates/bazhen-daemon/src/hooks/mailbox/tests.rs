@@ -25,6 +25,7 @@ use crate::testing::stub_harness::production_for_test;
 use crate::testing::{TempDir, runtime};
 use crate::tokens::AgentTokens;
 use crate::writer::Thread;
+use bazhen_harness::Waiting;
 
 /// How long a test waits for what it waits on before it fails.
 const DEADLINE: Duration = Duration::from_secs(5);
@@ -585,6 +586,70 @@ fn requeues_what_a_new_session_cant_see_and_keeps_what_a_compaction_keeps() {
             3,
         )
     );
+}
+
+#[test]
+fn says_what_of_an_agents_takes_its_mail_through_each_turn_and_nothing_once_it_closes() {
+    let f = fixture(long());
+    let mailbox = &f.shared.hooks.mailbox;
+    let now = || mailbox.listening(&f.agent);
+    let mut said = vec![now()];
+    f.post("UserPromptSubmit", &prompt("go", "p-1"));
+    said.push(now());
+    f.post("Stop", &stop("p-1"));
+    said.push(now());
+    // A tool call ending, mail folded into it, with no prompt heard: a turn is under way.
+    f.send("hello");
+    let fold = f.post("PostToolUse", &tool_done("p-2"));
+    f.ack(&fold.offered);
+    said.push(now());
+    f.post("StopFailure", &stop_failure("p-2"));
+    said.push(now());
+    // A new prompt with no Stop for the last, then that last one's end, heard late.
+    f.post("UserPromptSubmit", &prompt("a", "p-3"));
+    f.post("UserPromptSubmit", &prompt("b", "p-4"));
+    said.push(now());
+    f.post("Stop", &stop("p-3"));
+    said.push(now());
+    f.post("UserPromptSubmit", &prompt("c", "p-5"));
+    f.forget();
+    said.push(now());
+    // Closed, wanted again: no step touches its mail.
+    f.post("UserPromptSubmit", &prompt("d", "p-6"));
+    said.push(now());
+    let (nothing, turn) = (Waiting::Nothing, Waiting::Turn);
+    assert_eq!(
+        said,
+        [
+            nothing, turn, nothing, turn, nothing, turn, turn, nothing, nothing
+        ]
+    );
+}
+
+#[test]
+fn keeps_an_agents_turn_through_a_compaction_and_ends_it_with_a_new_session() {
+    let f = fixture(long());
+    let mailbox = &f.shared.hooks.mailbox;
+    f.post("UserPromptSubmit", &prompt("go", "p-1"));
+    let compacted = f.hold(&session_start("compact"));
+    let after_compaction = mailbox.turn(&f.agent);
+    // The new session's waiter answers the compacted one's first.
+    let _started = f.hold(&session_start("startup"));
+    let answered = f.answered(compacted).is_some();
+    let ended = f.until(|| mailbox.turn(&f.agent).is_none());
+    assert_eq!(
+        (after_compaction, answered, ended),
+        (Some("p-1".to_owned()), true, true)
+    );
+}
+
+#[test]
+fn says_a_held_waiter_takes_an_agents_mail_whatever_its_turn() {
+    let f = fixture(long());
+    let mailbox = &f.shared.hooks.mailbox;
+    f.post("UserPromptSubmit", &prompt("go", "p-1"));
+    let _held = f.hold(&idle());
+    assert!(f.until(|| mailbox.listening(&f.agent) == Waiting::Waiter));
 }
 
 #[test]

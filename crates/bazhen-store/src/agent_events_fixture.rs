@@ -343,6 +343,73 @@ fn snapshots_agents_and_their_items_as_the_typescript_store_did_under_the_same_v
     assert_eq!(got, want.snapshot);
 }
 
+/// The fixture's answers, saying what it was asked of whether each agent listens.
+#[derive(Default)]
+struct Asked(std::sync::Mutex<Vec<(String, bool)>>);
+
+impl AgentView for Asked {
+    fn resumes(&self, evidence: &Evidence<'_>) -> bool {
+        FixtureView.resumes(evidence)
+    }
+
+    fn themes(&self, harness: HarnessId) -> Vec<TuiTheme> {
+        FixtureView.themes(harness)
+    }
+
+    fn listening(&self, agent: &Listener<'_>) -> bool {
+        let asked = (agent.id.as_str().to_owned(), agent.bound);
+        self.0.lock().unwrap().push(asked);
+        FixtureView.listening(agent)
+    }
+
+    fn prompt_hash(&self, role: Option<&Role>) -> String {
+        FixtureView.prompt_hash(role)
+    }
+}
+
+#[test]
+fn says_a_running_agent_is_bound_exactly_when_its_harness_named_a_session_for_it() {
+    let fixture = fixture();
+    let dir = TempDir::new("agent-snapshot-bound");
+    let mut store = store_of_host(&dir, &fixture.host);
+    replay(&fixture, &mut store);
+    // Beside the fixture's agent on a Codex thread, one on a Claude Code session and one on none.
+    store
+        .db
+        .execute_batch(
+            "INSERT INTO agent_sessions (id, environment_id, harness, project, cwd, state,
+               external_ref, created_event_id, updated_event_id)
+             SELECT 'agent_019000000000700080000000000000a1', id, 'claude-code', 'p', '/',
+               'running', json_object('environmentId', id, 'kind', 'claude-session', 'id', 's-1'),
+               1, 1
+             FROM environments LIMIT 1;
+             INSERT INTO agent_sessions (id, environment_id, harness, project, cwd, state,
+               created_event_id, updated_event_id)
+             SELECT 'agent_019000000000700080000000000000a2', id, 'codex', 'p', '/', 'running',
+               1, 1
+             FROM environments LIMIT 1;",
+        )
+        .unwrap();
+    let asked = Asked::default();
+    let got = store
+        .reads()
+        .snapshot_with_agents(&crate::testing::view(), &asked, Some(&FixtureView))
+        .unwrap();
+    let named: Vec<(String, bool)> = got
+        .agents
+        .iter()
+        .filter(|agent| agent.state == bazhen_protocol::agents::AgentState::Running)
+        .map(|agent| (agent.id.as_str().to_owned(), agent.external_ref.is_some()))
+        .collect();
+    let asked = asked.0.into_inner().unwrap();
+    assert_eq!(asked, named);
+    assert_eq!(
+        asked.iter().filter(|(_, bound)| *bound).count(),
+        2,
+        "{asked:?}"
+    );
+}
+
 #[test]
 fn still_refuses_a_snapshot_of_agents_to_a_daemon_that_can_t_describe_them() {
     let fixture = fixture();

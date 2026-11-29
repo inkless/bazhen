@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use bazhen_harness::{Answer, Mail, Pending, Resolution};
+use bazhen_harness::{Answer, Mail, Pending, Resolution, Waiting};
 use bazhen_protocol::ids::{AgentId, MessageId};
 use bazhen_protocol::mail::{HookReply, MailboxState, OfferToken};
 use bazhen_protocol::mail_events::{
@@ -76,6 +76,9 @@ impl Default for Deadlines {
 pub(crate) struct Mailbox {
     waiters: Arc<Waiters>,
     agents: StdMutex<HashMap<AgentId, Arc<AsyncMutex<AgentMail>>>>,
+    /// Each agent's turn under way, by its prompt id, as last heard: kept beside its mail, not in
+    /// it, so `/v1/state` reads it without the mail's lock.
+    turns: StdMutex<HashMap<AgentId, String>>,
     deadlines: Deadlines,
     /// This daemon's own prefix for its offers' ids, then a count, so no two offers share one,
     /// not even across a restart.
@@ -86,8 +89,6 @@ pub(crate) struct Mailbox {
 /// What one agent's mail keeps between its hooks.
 #[derive(Debug, Default)]
 struct AgentMail {
-    /// The prompt id of the turn under way, as last heard.
-    turn: Option<String>,
     /// The prompt id of the turn last heard to end. Two hooks report each end, the Stop and the
     /// waiter beside it, so one lost still ends the turn, and the second changes nothing.
     ended: Option<String>,
@@ -159,10 +160,42 @@ impl Mailbox {
         Self {
             waiters,
             agents: StdMutex::default(),
+            turns: StdMutex::default(),
             deadlines,
             prefix: format!("{:x}", started.as_micros()),
             count: AtomicU64::new(0),
         }
+    }
+
+    /// What of `agent`'s would take mail queued now (`listening` in `mailbox.ts`): its waiter,
+    /// held to wake it; else a turn under way, as last heard, that mail folds into at its next
+    /// tool call; else nothing. Read as `/v1/state` is drawn, which takes no agent's mail lock.
+    pub(crate) fn listening(&self, agent: &AgentId) -> Waiting {
+        if self.waiters.holds(agent) {
+            Waiting::Waiter
+        } else if self.turn(agent).is_some() {
+            Waiting::Turn
+        } else {
+            Waiting::Nothing
+        }
+    }
+
+    fn turns(&self) -> std::sync::MutexGuard<'_, HashMap<AgentId, String>> {
+        self.turns.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The prompt id of `agent`'s turn under way, as last heard. A step reads and changes it only
+    /// while it holds the agent's mail, so it changes as the mail it goes with does.
+    fn turn(&self, agent: &AgentId) -> Option<String> {
+        self.turns().get(agent).cloned()
+    }
+
+    fn set_turn(&self, agent: &AgentId, prompt: &str) {
+        self.turns().insert(agent.clone(), prompt.to_owned());
+    }
+
+    fn clear_turn(&self, agent: &AgentId) {
+        self.turns().remove(agent);
     }
 
     /// `agent`'s mail, which a step holds from its first read to its last change.
@@ -319,7 +352,9 @@ impl Mailbox {
         };
         // A tool call ending means a turn is under way, even one whose prompt came before a
         // restart.
-        mail.turn.get_or_insert_with(|| prompt.to_owned());
+        if self.turn(agent).is_none() {
+            self.set_turn(agent, prompt);
+        }
         Ok(reply)
     }
 
@@ -458,7 +493,7 @@ impl Mailbox {
         let Some(mut mail) = self.held(agent).await else {
             return Ok(());
         };
-        if let Some(current) = mail.turn.clone().filter(|turn| turn != prompt) {
+        if let Some(current) = self.turn(agent).filter(|turn| turn != prompt) {
             let took = took_in(shared, agent, &current).await?;
             for message in took {
                 self.requeue(
@@ -471,7 +506,7 @@ impl Mailbox {
                 .await?;
             }
         }
-        mail.turn = Some(prompt.to_owned());
+        self.set_turn(agent, prompt);
         let (wakes, prompt) = (carries.to_vec(), prompt.to_owned());
         let seen = write(&shared.store, move |w| {
             let mut seen = Vec::new();
@@ -511,13 +546,13 @@ impl Mailbox {
         if let Some(prompt) = prompt {
             // The end of a turn a newer prompt cut short, reported late: that prompt took back
             // what the turn took, and the turn under way is the newer one.
-            let stale = mail.turn.as_deref().is_some_and(|turn| turn != prompt);
+            let stale = self.turn(agent).is_some_and(|turn| turn != prompt);
             if stale || mail.ended.as_deref() == Some(prompt) {
                 return Ok(());
             }
             mail.ended = Some(prompt.to_owned());
         }
-        mail.turn = None;
+        self.clear_turn(agent);
         if let Some(prompt) = prompt {
             let took = took_in(shared, agent, prompt).await?;
             if failed {
@@ -605,7 +640,7 @@ impl Mailbox {
             .await?;
         }
         if !compacted {
-            mail.turn = None;
+            self.clear_turn(agent);
             mail.ended = None;
         }
         Ok(())
@@ -628,10 +663,12 @@ impl Mailbox {
         let (mailbox, agent) = (Arc::clone(self), agent.clone());
         whole_on(Some(agents), async move {
             let mail = mailbox.of(&agent);
-            *mail.lock().await = AgentMail {
+            let mut mail = mail.lock().await;
+            *mail = AgentMail {
                 forgotten: true,
                 ..AgentMail::default()
             };
+            mailbox.clear_turn(&agent);
             Ok(())
         })
         .await
@@ -755,7 +792,7 @@ impl Mailbox {
                 if let Some(deadline) = mail.unseen.remove(message) {
                     deadline.fired();
                 }
-                if mail.turn.is_some() && checks > 0 {
+                if self.turn(agent).is_some() && checks > 0 {
                     self.watch_unseen(shared, agent, &mut mail, message, checks - 1);
                     Ok(())
                 } else {

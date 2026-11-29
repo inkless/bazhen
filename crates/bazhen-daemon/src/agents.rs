@@ -882,8 +882,8 @@ impl Agents {
         }
     }
 
-    /// What the agents' hooks keep between requests: a closed agent's waiter is answered there.
-    #[cfg(test)]
+    /// What the agents' hooks keep between requests: a closed agent's waiter is answered there,
+    /// and whether mail reaches an agent is read there.
     pub(crate) fn hooks(&self) -> &Arc<crate::hooks::Hooks> {
         &self.deps.hooks
     }
