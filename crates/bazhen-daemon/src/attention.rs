@@ -34,7 +34,7 @@ use bazhen_store::{
 use crate::agents::Agents;
 use crate::callers::{Caller, caller_of};
 use crate::hooks::approvals::{Approvals, Entry, Responder, ServerHold};
-use crate::mail::{Queued, Sending, queue, refusal};
+use crate::mail::{Queued, Sending, queue_humans, refusal};
 use crate::routes::{Shared, fail, internal};
 
 /// Agents gone for good: mail can't reach them, so a reply can't either.
@@ -474,7 +474,7 @@ fn mail(
     reason: AttentionClosedReason,
     queued: &mut Vec<Queued>,
 ) -> Result<(bazhen_protocol::ids::MessageId, Vec<u64>), Refusal> {
-    let sent = queue(w, harnesses, &item.agent, body, None, queued)?;
+    let sent = queue_humans(w, harnesses, &item.agent, body, queued)?;
     let closed = w.close_attention(&item.id, reason, "user")?;
     let mut events = sent.event_ids;
     events.push(closed);

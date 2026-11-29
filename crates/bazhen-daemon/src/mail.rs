@@ -35,6 +35,11 @@ use crate::routes::{Shared, fail, internal};
 /// them (`MAIL_LIMIT`).
 pub(crate) const MAIL_LIMIT: usize = 20_000;
 
+/// How long `text` is as the mailbox counts it: in UTF-16 code units, as `body.length` does.
+pub(crate) fn length(text: &str) -> usize {
+    text.encode_utf16().count()
+}
+
 /// The agent states that take no more mail: one closing or closed gives its mail up, and one that
 /// failed never started, with nothing to give it up (`GONE`).
 pub(crate) const GONE: [&str; 3] = ["closing", "closed", "failed"];
@@ -252,7 +257,7 @@ fn sent(
         None => {
             let kept = kept(agent, &req.body, None)?;
             store.once(&req.idempotency_key, &kept, |w| {
-                queue(w, harnesses, agent, &req.body, None, &mut fresh)
+                queue_humans(w, harnesses, agent, &req.body, &mut fresh)
             })?
         }
         Some(caller) => store.write(|w| {
@@ -277,10 +282,10 @@ fn sent(
 /// a line naming the sender, and once per key, the queued message under a key of its own derived
 /// from it (`tasks.send`).
 ///
-/// It writes nothing before it can't fail for `agent`: each refusal, `queue`'s of an agent that
-/// takes no mail now or is gone among them, comes before the message is queued and before either
-/// key is answered. So a broadcast can pass over an agent this refuses and go on in the same
-/// write.
+/// It writes nothing before it can't fail for `agent`: each refusal, `queue`'s of mail too long
+/// or of an agent that takes no mail now or is gone among them, comes before the message is
+/// queued and before either key is answered. So a broadcast can pass over an agent this refuses
+/// and go on in the same write.
 pub(crate) fn send_in(
     w: &StoreWriter<'_>,
     harnesses: &Harnesses,
@@ -313,10 +318,7 @@ pub(crate) fn send_in(
         .sender(caller.as_str())?
         .ok_or_else(|| Sending::NoAgent(format!("no agent {caller}")))?;
     let text = peer_mail(caller, &sender, body);
-    let length = text.encode_utf16().count();
-    if length > MAIL_LIMIT {
-        return Err(Sending::TooLong(length));
-    }
+    within_limit(&text)?;
     let sent_key = format!("{key}:sent");
     let kept = kept(agent, &text, Some(caller))?;
     let response = if let Some(prior) = w.replay(&sent_key, &kept)? {
@@ -357,9 +359,44 @@ fn kept(agent: &AgentId, body: &str, from: Option<&AgentId>) -> Result<String, O
     })?)
 }
 
-/// Queues `body` for `agent`, if its harness takes mail for it now, adding to `fresh` how it is
-/// to be delivered once the write commits.
+/// Refuses mail longer than a mailbox takes (`MAIL_LIMIT`).
+pub(crate) fn within_limit(body: &str) -> Result<(), Sending> {
+    let long = length(body);
+    if long > MAIL_LIMIT {
+        return Err(Sending::TooLong(long));
+    }
+    Ok(())
+}
+
+/// Queues `body` for `agent`, if it is within the limit and its harness takes mail for it now,
+/// adding to `fresh` how it is to be delivered once the write commits. The limit is checked first,
+/// so mail too long is refused even to an agent that takes none, which `tell` would leave untold.
 pub(crate) fn queue(
+    w: &StoreWriter<'_>,
+    harnesses: &Harnesses,
+    agent: &AgentId,
+    body: &str,
+    from: Option<&AgentId>,
+    fresh: &mut Vec<Queued>,
+) -> Result<SendMessageResponse, Sending> {
+    within_limit(body)?;
+    queue_unchecked(w, harnesses, agent, body, from, fresh)
+}
+
+/// Queues the human's own words for `agent`, as `queue` does but past the limit too, as
+/// `Mailbox.send` takes them: the edge bounds them in code points, so they may run past
+/// `MAIL_LIMIT`'s UTF-16 units. Mail any agent or verb composes goes through `queue`.
+pub(crate) fn queue_humans(
+    w: &StoreWriter<'_>,
+    harnesses: &Harnesses,
+    agent: &AgentId,
+    body: &str,
+    fresh: &mut Vec<Queued>,
+) -> Result<SendMessageResponse, Sending> {
+    queue_unchecked(w, harnesses, agent, body, None, fresh)
+}
+
+fn queue_unchecked(
     w: &StoreWriter<'_>,
     harnesses: &Harnesses,
     agent: &AgentId,

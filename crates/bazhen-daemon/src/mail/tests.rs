@@ -412,6 +412,45 @@ fn refuses_an_agents_mail_to_itself_from_a_closed_agent_or_past_the_limit() {
     );
 }
 
+impl Fixture {
+    /// Queues `body` for `agent` in a write of its own, answering what `queue` answered.
+    fn queued_as(&self, agent: &AgentId, body: String) -> Result<SendMessageResponse, Sending> {
+        let agent = agent.clone();
+        let agents = Arc::clone(self.shared.agents.as_ref().unwrap());
+        self.runtime
+            .block_on(self.shared.store.run(move |store| {
+                store.write(|w| queue(w, agents.harnesses(), &agent, &body, None, &mut Vec::new()))
+            }))
+            .unwrap()
+    }
+}
+
+#[test]
+fn queues_mail_up_to_the_limit_in_utf16_units_and_refuses_one_unit_more() {
+    let f = fixture(pull());
+    let at_limit = f.queued_as(&f.to, "x".repeat(MAIL_LIMIT)).is_ok();
+    let past = f.queued_as(
+        &f.to,
+        format!("{}\u{e9}\u{1f600}", "x".repeat(MAIL_LIMIT - 2)),
+    );
+    assert_eq!(
+        (
+            at_limit,
+            past.map(|_| ()).map_err(|err| err.to_string()),
+            f.mail().len()
+        ),
+        (true, Err(Sending::TooLong(MAIL_LIMIT + 1).to_string()), 1)
+    );
+}
+
+#[test]
+fn queues_the_humans_mail_past_the_limit_in_utf16_units_as_the_edge_takes_it_in_characters() {
+    let f = fixture(pull());
+    let wide = "\u{1f600}".repeat(MAIL_LIMIT / 2 + 1);
+    let (status, _) = f.send(None, &f.to, "k", &wide);
+    assert_eq!((status, f.mail()), (200, vec![f.queued(&wide)]));
+}
+
 #[test]
 fn refuses_mail_for_an_agent_gone_or_whose_harness_takes_none_for_it_with_its_reason() {
     let answer = |stub: StubHarness, state: &'static str| {

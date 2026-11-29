@@ -8,7 +8,7 @@ use bazhen_protocol::tasks::{Task, TaskDetail, TaskOutcome};
 use bazhen_protocol::text::{quote_note, trim};
 
 use crate::devices::{control_or_format, whole};
-use crate::mail::MAIL_LIMIT;
+use crate::mail::{MAIL_LIMIT, length};
 
 /// The most UTF-16 units an item a verb raises for the human sums its news in.
 const SUMMARY_MAX: usize = 500;
@@ -45,11 +45,6 @@ fn agent_named(agent: Agent<'_>) -> String {
 
 fn by(who: Who<'_>) -> String {
     who.map_or_else(|| "the human".to_owned(), agent_named)
-}
-
-/// How long `text` is as the mailbox counts it: in UTF-16 code units, as `body.length` does.
-pub(crate) fn length(text: &str) -> usize {
-    text.encode_utf16().count()
 }
 
 /// What an agent is told when it is given a task: the brief, and the commands to answer with. A
