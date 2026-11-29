@@ -15,7 +15,6 @@ page serves that rule, or keeps tests from hurting the machine and each other.
 | Tests can't reach a real tmux server, and leave none running                       | integration setup and teardown              |
 | Test runs refuse to start when the machine is short of PTYs                        | integration, api and holder setup           |
 | Holder tests use only their run's home, reach no tmux, and leave no holder running | holder setup and teardown                   |
-| An api test picks tmux only in a `*.tmux.test.ts` file                             | `make check` (`scripts/check-standards.ts`) |
 | A signal is sent only from a chokepoint that checks its target                     | `make check` (`scripts/check-standards.ts`) |
 | A test that may signal processes it didn't start runs only in a sandbox            | `xtask gate test-all`; `require_sandbox()`  |
 | Suites never synthesise CPU load on a shared machine                               | review; `--cpus` quota on each container    |
@@ -56,14 +55,10 @@ worktree without mounting it) or a CI runner. A disposable host carries a root-o
 `/etc/bazhen-disposable-host`, and for real tmux is Linux; their setup refuses to start anywhere
 else. Never create that file on a machine you work on. Inside a container or CI they are the
 `make test-integration`, `make test-api` and `make test-e2e` targets, one worker each. An api test runs
-on holders, the default, unless it is about tmux: a case that reads its terminals through tmux lives
-in a `*.tmux.test.ts` sibling and starts its daemon with `runtime: "tmux"`, and the helpers that
-read tmux refuse on any other daemon. The e2e suite starts a daemon per runtime, each a Playwright
-project named for it: every spec runs on the tmux daemon, and those `RUNTIME_AGNOSTIC_SPECS`
-(`tests/e2e/daemons.ts`) lists run on the holder daemon too. A spec that reads tmux reaches it
-through `daemonTmux()`, which refuses on the holder project. Every agent is a real Claude Code, so
-the `test` that `tests/e2e/page.ts` exports closes the agents a test opened when it ends, and every
-one left on its daemon when its worker stops, before the next project starts. Each run's containers
+on holders, the default. The e2e suite starts one daemon, on holders, as a Playwright project
+named for its runtime, and every spec runs on it. Every agent is a real Claude Code, so the `test`
+that `tests/e2e/page.ts` exports closes the agents a test opened when it ends, and every one left
+on its daemon when its worker stops. Each run's containers
 have no network and get a CPU quota of half the machine (`BZ_TEST_CPUS` overrides it), because a
 suite that starts a busy process per core would otherwise take every core from the agents working on
 the same machine. They run in `bazhen-tests.slice`, so the slice's cap holds every run's containers
@@ -103,16 +98,9 @@ against the daemon's public surfaces, never its TypeScript internals.
 - `tests/api` is that suite. It starts the daemon under a temporary `BAZHEN_HOME` and runs the
   real harness CLIs pinned in its `package.json`. No agent reaches a real model, and the daemon
   never sees the developer's own credentials: its environment is built from a short allowlist.
-- **Either daemon runs it.** `BAZHEN_TEST_DAEMON_BIN`, an absolute path, names the Rust daemon's
-  binary, and the suite, the e2e config and `bazhen start` then start it in place of `apps/daemon`,
-  `bazhen start` saying which it started; without it they start the TypeScript one.
-  `tests/rust-daemon.txt` lists the api test files the Rust daemon passes, and
-  `make test-api-rust` runs them against its release build. The `api (rust daemon)` job runs
-  that on every pull request and push to `main`, and fails when a listed file runs no test or skips
-  one or leaves one to do, or when the list lost a file against the base's (rust.md § While both
-  daemons are built): a file joins the list in the pull request that makes every test of it pass,
-  and leaves only at the cutover, with the job and the variable. A change to a listed file's
-  behaviour lands in both daemons, as the job holds.
+- **The Rust daemon runs it.** The suite, the e2e config and the soak start the daemon's release
+  build, which their make targets build first with `make build-daemon`, and `bazhen start` starts
+  the `bazhen-daemon` beside the CLI.
 - `tests/cli` is the CLI's own, held to the same rule: it runs the `bazhen` binary `BAZHEN_CLI`
   names (without it, the release build `make build-cli` makes) against a fake daemon on the
   socket the CLI looks for, and asserts what the CLI sent, printed and exited with. It needs no
@@ -233,7 +221,7 @@ Every new test must be shown to fail without the code it covers.
   a scan's time bound needs an input that breaks the bound in seconds, not one that makes the
   backtracking scan run out the clock. A GUARDED test is printed with each break's commit and the
   first line of the assertion that failed, which the reviewer reads with the break (`review.md` §
-  Tests). A test that runs a Rust binary, or sits in a file `tests/rust-daemon.txt` names, can't be
+  Tests). A test that runs a Rust binary, as every api test does, can't be
   guarded, since the worktree's binaries are the base's, and a `Guard:` naming no new TypeScript
   test, or one that didn't survive, fails the check. Rust tests take no `Guard:`: they are judged by
   mutants, and are never SURVIVED.
@@ -247,27 +235,6 @@ Every new test must be shown to fail without the code it covers.
   The names are the limit of the support-code rule: test support that the branch also changed, in no
   folder named testing and in no file named `*fixture*`, can be broken by a guard, and the reviewer
   catches it by reading the break.
-
-- **Listed tests run on both daemons.** A new test in a file `tests/rust-daemon.txt` names at HEAD
-  holds both daemons, and the change it comes with may land in either, so it is judged on each. It
-  runs on the TypeScript daemon as any api test does, and again on the Rust daemon's release build,
-  built from the base with the binaries above and named by `BAZHEN_TEST_DAEMON_BIN`. It is KILLED
-  when either run fails it, printed with `(on the Rust daemon)` when only that one did; SURVIVED
-  when either passes it while related to the change; else INVALID. A base that ports the daemon only
-  in part fails tests for reasons that aren't the change, so the Rust run kills a test only on an
-  assertion in the test file (the first frame of its stack outside node_modules), and only when the
-  base builds every binary the test reaches and every one the branch adds, which the daemon may
-  start; any other failure there is INVALID, with the reason printed. The Rust run happens only when
-  the branch reverted a file that the daemon, or a binary the test names, was built from, as cargo's
-  dep-info lists them, or a Cargo manifest or the lockfile: otherwise the base's daemon is HEAD's,
-  and the test's verdict is its TypeScript run's. Falsify fails without judging anything when the
-  base builds no Rust daemon, and when the Rust run leaves a listed test without a pass or a fail
-  (skipped, not collected, unfinished, or a run that left no report). An INVALID listed test takes a
-  `Control:` that breaks the Rust daemon by hand and watches the test fail on its assertion under
-  `make test-api-rust`. So a test written after the change it covers, as when a surface lands
-  in one pull request and its listed tests in the next, goes in on a branch that changes nothing it
-  is related to, where it is INVALID, with such a control; on a branch that changes the CLI, say, it
-  passes on both bases while related to the change, and is SURVIVED.
 
 - **Renamed and moved tests.** A test given a truer title, or moved to another test file, and
   nothing else isn't new. Read by title in its file, it looks new, and passing on the base it

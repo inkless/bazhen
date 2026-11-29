@@ -1,7 +1,5 @@
-// A slow prompt, a line typed ahead as the shell starts, and a shell with no line editor: these
-// cases rest on the TypeScript daemon's prompt-waiter and its timing, and run against it as
-// before. The Rust daemon is to cover them in its own tests, deterministically; until then this
-// file stays off tests/rust-daemon.txt.
+// A slow prompt, a line typed ahead as the shell starts, and a shell with no line editor: the
+// cases where retyping a restarted shell's last line rests on when its prompt comes.
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ShellCommandResponse, StateSnapshot } from "@bazhen/protocol/web";
@@ -83,7 +81,7 @@ describe.each<IntegratedShell>(["zsh", "bash", "fish"])(
       const next = await retypedAfterReboot(daemon, "echo typed-back");
       // Typed straight into the new terminal as its shell starts, well before its slow prompt is
       // drawn, so it is read before anything pasted could be.
-      const holder = String(daemon.holderAt(next));
+      const holder = daemon.holderAt(next);
       await typeOnHolder(holder, "cat > typed-ahead.out\r");
       const running = async () =>
         StateSnapshot.parse((await daemon.request("/v1/state")).body).shells.find(

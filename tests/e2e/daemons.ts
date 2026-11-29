@@ -4,24 +4,12 @@ import { createConnection } from "node:net";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-/** The runtimes the run starts a daemon on, one Playwright project each, named for it. */
-export const RUNTIMES = ["tmux", "holder"] as const;
+/** The runtime the run's daemon makes its terminals on: one Playwright project, named for it. */
+export const RUNTIMES = ["holder"] as const;
 export type Runtime = (typeof RUNTIMES)[number];
 
 export const isRuntime = (name: string): name is Runtime =>
   (RUNTIMES as readonly string[]).includes(name);
-
-/** The specs that make real terminals but read nothing of tmux, so they run on holders too. */
-export const RUNTIME_AGNOSTIC_SPECS = [
-  "dashboard.spec.ts",
-  "font.spec.ts",
-  "health.spec.ts",
-  "inbox.spec.ts",
-  "layout.spec.ts",
-  "shells.spec.ts",
-  "tasks.spec.ts",
-  "terminal.spec.ts",
-];
 
 export interface E2eDaemon {
   readonly runtime: Runtime;

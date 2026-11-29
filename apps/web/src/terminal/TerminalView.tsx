@@ -16,6 +16,7 @@ import { Heartbeat, PING_EVERY_MS } from "./heartbeat.ts";
 import { barBytes, keyBar, withCtrl, type BarTarget } from "./bar-keys.ts";
 import { guardClose } from "./close-guard.ts";
 import { holdsTerminalFocus } from "./focus.ts";
+import { swallowAnswered } from "./queries.ts";
 import { closeNotice, offersInstall, pageNow, thisPlatform } from "../install.ts";
 import { isApple, matchKey } from "./keymap.ts";
 import { statusText, type Status } from "./status.ts";
@@ -149,7 +150,7 @@ function connect(
     if (!mirrored) term.resize(viewport.cols, viewport.rows);
   };
   fitPaneUntilMirrored();
-  swallowReplies(term);
+  swallowAnswered(term.parser);
 
   let status: Status = { kind: "connecting" };
   let notice = settings.problem;
@@ -471,27 +472,6 @@ function notAFormField(term: Xterm): void {
   field.setAttribute("autocorrect", "off");
   field.spellcheck = false;
 }
-
-/**
- * The daemon answers the terminal queries tmux's client asks (foundation-design §5.4). A browser
- * answering too would send its reply as input, and from a view that isn't driving it would ask
- * for the lease. These are the queries xterm.js 6 answers.
- */
-function swallowReplies(term: Xterm): void {
-  const { parser } = term;
-  parser.registerCsiHandler({ final: "c" }, swallow);
-  parser.registerCsiHandler({ prefix: ">", final: "c" }, swallow);
-  parser.registerCsiHandler({ prefix: ">", final: "q" }, swallow);
-  parser.registerCsiHandler({ final: "n" }, swallow);
-  parser.registerCsiHandler({ prefix: "?", final: "n" }, swallow);
-  parser.registerCsiHandler({ intermediates: "$", final: "p" }, swallow);
-  parser.registerCsiHandler({ prefix: "?", intermediates: "$", final: "p" }, swallow);
-  parser.registerCsiHandler({ final: "t" }, swallow);
-  parser.registerDcsHandler({ intermediates: "$", final: "q" }, swallow);
-  for (const id of [4, 10, 11, 12]) parser.registerOscHandler(id, (data) => data.includes("?"));
-}
-
-const swallow = () => true;
 
 /**
  * For browser tests, per view: the screen as text, the top line in view, whether the view is at

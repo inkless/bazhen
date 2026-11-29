@@ -2128,4 +2128,59 @@ pub(crate) mod tests {
         );
         assert_eq!((early, late), ((false, true), (true, false)));
     }
+
+    /// The login shells `agents.shell = "login"` hands the TUI's argv to as arguments. Every leg
+    /// that runs this test has each on its PATH: the test image and Linux CI from apt, macOS CI
+    /// with fish and a newer bash from brew, and zsh and sh its own.
+    const LOGIN_SHELLS: [&str; 4] = ["fish", "bash", "zsh", "sh"];
+
+    /// `name` as found on this test's PATH; a leg without it fails here rather than skipping it.
+    fn on_path(name: &str) -> String {
+        std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
+            .map(|dir| dir.join(name))
+            .find(|path| path.is_file())
+            .unwrap_or_else(|| panic!("no {name} on PATH, which every leg running this test has"))
+            .to_string_lossy()
+            .into_owned()
+    }
+
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn hands_a_login_shell_every_argument_exactly_quotes_backslashes_and_dollars_included() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        let hostile = [
+            "it's",
+            "say \"hi\"",
+            "a\\b",
+            "$HOME",
+            "x;y",
+            "#{pane_id}",
+            "* ?",
+            "--",
+            "",
+        ];
+        let home = TempDir::new("login-shell");
+        let printed = LOGIN_SHELLS.map(|shell| {
+            let argv = login_argv(
+                &on_path(shell),
+                ["printf", "<%s>\\n"]
+                    .into_iter()
+                    .chain(hostile)
+                    .map(str::to_owned)
+                    .collect(),
+            );
+            let out = std::process::Command::new(&argv[0])
+                .args(&argv[1..])
+                .env_clear()
+                .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+                .env("HOME", home.path())
+                .stdin(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .output()
+                .unwrap();
+            (shell, String::from_utf8_lossy(&out.stdout).into_owned())
+        });
+        let expected = hostile.map(|arg| ["<", arg, ">\n"].concat()).concat();
+        assert_eq!(printed, LOGIN_SHELLS.map(|shell| (shell, expected.clone())));
+    }
 }

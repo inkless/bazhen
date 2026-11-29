@@ -13,7 +13,7 @@ describe("a holder daemon on a machine without tmux", () => {
   let daemon: Daemon;
 
   beforeAll(async () => {
-    daemon = await Daemon.start({ runtime: "holder", withoutTmux: true });
+    daemon = await Daemon.start({ withoutTmux: true });
   }, 60_000);
   afterAll(async () => {
     await daemon?.stop();

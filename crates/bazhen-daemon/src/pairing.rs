@@ -74,14 +74,11 @@ fn digest(code: &str) -> String {
     crate::devices::hash_token(code)
 }
 
-/// Equal in time whatever the text, for two hashes of one length: the comparison says nothing of
-/// where they differ.
+/// Equal in time whatever the text, for two hashes of one length: `subtle` compares every byte
+/// behind an optimization barrier, so the comparison says nothing of where they differ.
 pub(crate) fn same(a: &str, b: &str) -> bool {
-    a.len() == b.len()
-        && a.bytes()
-            .zip(b.bytes())
-            .fold(0u8, |diff, (x, y)| diff | (x ^ y))
-            == 0
+    use subtle::ConstantTimeEq as _;
+    bool::from(a.as_bytes().ct_eq(b.as_bytes()))
 }
 
 /// What a person might type for a code: any case, with spaces or dashes between the groups. The
