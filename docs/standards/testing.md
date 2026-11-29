@@ -618,11 +618,17 @@ A test owns everything it touches and leaves nothing behind.
   for the day it was written, and appended to `MIGRATIONS`. A database runs every migration it
   hasn't recorded, in list order, so one may build only on migrations that were on main when it
   was written; two written in parallel must not depend on each other, and when their appends
-  conflict, keep both. A migration on main is never edited, renamed or removed. Its file imports
-  only types and exports its migration frozen, so a later change elsewhere can't alter what it
-  does. `make check` holds those, against the merge base with main: each name is listed once,
-  for its own file and that file's own frozen export; files on main are unchanged and keep their
-  order; and the list starts with `NUMBERED_MIGRATIONS`, which never changes. A medium test runs
+  conflict, keep both. A migration on main is never edited, renamed or removed. `make check`
+  holds those in the Rust store's list, `MIGRATIONS` in `crates/bazhen-store/src/migrations.rs`,
+  against the merge base with main: each name is listed once, with its SQL from its own file in
+  `crates/bazhen-store/src/migrations/`; files on main are unchanged byte for byte and keep their
+  order, each entry on main keeps its text, and so does the code its `run` calls and `sql`'s,
+  each item of it defined once and calling only items of the file, std's or rusqlite's; and the
+  list starts with `NUMBERED_MIGRATIONS`, which never changes. So the check reads the file as Rust
+  does, it has no `macro_rules!`, `impl`, `trait` or `mod` but its out-of-line tests, no
+  attribute, `use` or macro but the few the check allows, one definition of each list, and no
+  nested comment in one, and no other file of the crate implements a type it defines. A medium
+  test runs
   each named migration after all the others, as a database that missed it would, and requires a
   fresh database's schema, so two that don't commute fail it. Nothing checks that a new migration
   has its own upgrade test. The formatter skips the directory, so a formatter upgrade can't rewrite

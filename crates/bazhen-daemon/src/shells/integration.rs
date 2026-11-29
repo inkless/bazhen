@@ -1,6 +1,6 @@
 //! The snippets shells source from their rc files to report the lines they run
-//! (`shells/integration.ts`), each the TypeScript daemon's own file, written where new shells are
-//! told to find them.
+//! (`shells/integration.ts`), each a file of this crate's, written where new shells are told to
+//! find them.
 
 use std::io::Write as _;
 use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt as _};
@@ -10,18 +10,9 @@ use crate::private_dir::{UnsafePrivateDir, ensure_private_dir};
 
 /// The shells an integration snippet is written for, each in a file named after it.
 pub(crate) const INTEGRATED_SHELLS: [(&str, &str); 3] = [
-    (
-        "zsh",
-        include_str!("../../../../apps/daemon/src/shells/integration/zsh"),
-    ),
-    (
-        "bash",
-        include_str!("../../../../apps/daemon/src/shells/integration/bash"),
-    ),
-    (
-        "fish",
-        include_str!("../../../../apps/daemon/src/shells/integration/fish"),
-    ),
+    ("zsh", include_str!("integration/zsh")),
+    ("bash", include_str!("integration/bash")),
+    ("fish", include_str!("integration/fish")),
 ];
 
 /// What a new shell is told to report its lines with.

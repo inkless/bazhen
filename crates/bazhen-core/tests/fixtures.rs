@@ -358,7 +358,7 @@ fn reads_each_role_file_to_the_definition_or_the_problem_the_typescript_daemon_d
 #[test]
 fn reads_the_built_in_role_files_as_the_typescript_daemon_does() -> Result<()> {
     let want: Vec<RoleDefinition> = decode(&read("roles", "builtins.json")?)?;
-    let roles = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../apps/daemon/roles");
+    let roles = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../bazhen-daemon/roles");
     for role in &want {
         let key = role.key.as_str();
         let bytes = fs::read(roles.join(format!("{key}.md"))).map_err(|e| format!("{key}: {e}"))?;
