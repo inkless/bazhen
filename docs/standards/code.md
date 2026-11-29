@@ -25,6 +25,10 @@ for something no check covers.
 | Rust follows `rust.md`: pedantic clippy, no suppressions, cargo-deny                                      | `make check` (`format-check`, `lint-rust`, `deny`, `test-rust`, standards check)                   |
 | `apps/daemon` takes only deletions, until the Rust cutover removes it and this rule                       | `make check` (`scripts/frozen-paths.ts`)                                                           |
 
+The `apps/daemon` freeze has no escape hatch, deliberately. A change to code both daemons use, such
+as `packages/protocol` or `tests/api`, that would need an edit in `apps/daemon` stays compatible
+with the daemon as it is; if it can't, stop and ask before going further.
+
 ## Boundaries
 
 The domain is in `packages/core`. It knows nothing about tmux, node-pty, Hono, SQLite or the

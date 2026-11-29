@@ -83,6 +83,11 @@ describe("the freeze on apps/daemon", () => {
     ]);
   });
 
+  it("refuses a path that differs from apps/daemon only in case", () => {
+    commit({ "Apps/Daemon/x.ts": "export {};\n" }, "add in another case");
+    expect(failures()).toEqual([`Apps/Daemon/x.ts: added. ${FROZEN}`]);
+  });
+
   it("refuses a file moved into apps/daemon from elsewhere", () => {
     git("mv", "packages/protocol/p.ts", "apps/daemon/p.ts");
     commit({}, "move in");
@@ -123,6 +128,14 @@ describe("the freeze on apps/daemon", () => {
     git("update-ref", "refs/remotes/origin/main", main);
     git("switch", "--quiet", "--detach", main);
     git("merge", "--quiet", "--no-ff", "-m", "merge", feature);
+    const merge = git("rev-parse", "HEAD");
+    git("switch", "--quiet", "main");
+    const later = commit(
+      { "apps/daemon/b.ts": "export const b = 'later';\n" },
+      "main moves on again",
+    );
+    git("update-ref", "refs/remotes/origin/main", later);
+    git("switch", "--quiet", "--detach", merge);
     expect(failures({ GITHUB_BASE_REF: "main" })).toEqual([`apps/daemon/new.ts: added. ${FROZEN}`]);
   });
 
@@ -145,6 +158,18 @@ describe("the freeze on apps/daemon", () => {
   it("fails, rather than checks nothing, when the base doesn't resolve", () => {
     expect(failures({ GITHUB_BASE_REF: "gone" })).toEqual([
       expect.stringContaining("apps/daemon: origin/gone doesn't resolve"),
+    ]);
+  });
+
+  it("fails, naming the base, when the base shares no history with HEAD", () => {
+    git("switch", "--quiet", "--orphan", "unrelated");
+    const unrelated = commit({ "notes.txt": "elsewhere\n" }, "unrelated");
+    git("update-ref", "refs/remotes/origin/unrelated", unrelated);
+    git("switch", "--quiet", "feature");
+    expect(failures({ GITHUB_BASE_REF: "unrelated" })).toEqual([
+      expect.stringMatching(
+        /^apps\/daemon: can't diff HEAD against origin\/unrelated.*no merge base/,
+      ),
     ]);
   });
 

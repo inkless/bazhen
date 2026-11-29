@@ -40,17 +40,25 @@ export function frozenPathFailures(cwd: string, env: NodeJS.ProcessEnv): string[
         "(a shallow clone needs fetch-depth: 0).",
     ];
   }
-  const listed = gitIn(
-    cwd,
-    env,
-    "diff",
-    "-M",
-    "--name-status",
-    "--diff-filter=AMRCT",
-    `${base}...HEAD`,
-    "--",
-    ...FROZEN_PATHS,
-  );
+  let listed: string;
+  try {
+    listed = gitIn(
+      cwd,
+      env,
+      "diff",
+      "-M",
+      "--name-status",
+      "--diff-filter=AMRCT",
+      `${base}...HEAD`,
+      "--",
+      ...FROZEN_PATHS.map((path) => `:(icase)${path}`),
+    );
+  } catch (err) {
+    const said = String(Reflect.get(Object(err), "stderr") ?? err).trim();
+    return [
+      `${FROZEN_PATHS.join(", ")}: can't diff HEAD against ${base}, so the freeze can't be checked: ${said}`,
+    ];
+  }
   return listed
     .split("\n")
     .filter(Boolean)
