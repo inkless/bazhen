@@ -218,3 +218,20 @@ fn says_in_its_codex_block_which_app_server_shook_hands_and_which_cli_the_agents
         )
     );
 }
+
+#[test]
+fn says_notifications_are_on_only_where_asked_for_and_a_notifier_was_found_naming_it_either_way() {
+    let found = Some(Path::new("/usr/bin/notify-send"));
+    let said = |asked, notifier| {
+        let Notifications { desktop, notifier } = notifications(asked, notifier);
+        (desktop, notifier)
+    };
+    assert_eq!(
+        [said(true, found), said(false, found), said(true, None)],
+        [
+            (true, Some("/usr/bin/notify-send".to_owned())),
+            (false, Some("/usr/bin/notify-send".to_owned())),
+            (false, None),
+        ]
+    );
+}
