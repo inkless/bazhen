@@ -2,6 +2,7 @@
 //! settings, its terminals and the holders they run on, and the environment it captured.
 
 use std::collections::HashMap;
+use std::os::fd::AsFd as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex, PoisonError};
@@ -11,12 +12,12 @@ use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use bazhen_harness::{BoxFuture, ChannelPort, Output, RunError, RunPort};
+use bazhen_harness::{BoxFuture, ChannelPort, Harness, Output, RunError, RunPort};
 use bazhen_protocol::agents::HarnessId;
 use bazhen_protocol::daemon::{
     AgentShell, AgentsSettings, CapturedEnv, Codex, ConfigFile, DoctorResponse, EnvRefreshRequest,
     EnvRefreshResponse, EnvSource, ErrorCode, HookClient, Notifications, OriginsFrom, Pairing,
-    PairingMode, RuntimeHealthReport, SocketConnections, Web,
+    PairingMode, RuntimeHealthReport, SocketConnections, ToolCalls, Web,
 };
 use bazhen_protocol::edge::edge;
 use bazhen_protocol::ids::AgentId;
@@ -28,6 +29,7 @@ use crate::callers::{Caller, caller_of};
 use crate::env::{Capture, EnvRules};
 use crate::holder::{Install, holder_doctor};
 use crate::hook_link::InstalledHook;
+use crate::peer::{PeerRead, PeerSocket, Peers};
 use crate::routes::{Shared, fail, internal};
 use crate::terminals::Terminals;
 
@@ -255,10 +257,12 @@ struct Slot {
 /// once at a time, so agents asking at once start one run between them, and an agent that waited
 /// on a run is given what it answered, even a failure. An agent is also given what the command
 /// answered in the last [`REUSED_FOR`] where it answered; the human is always given a run of their
-/// own, and a command that failed is run again for whoever asks after.
+/// own, and a command that failed is run again for whoever asks after. The Codex app-server's
+/// reading is given out as a command's answer is, one reading at a time.
 pub(crate) struct Runs {
     port: Arc<dyn RunPort>,
     slots: StdMutex<HashMap<Vec<String>, Arc<Slot>>>,
+    server: tokio::sync::Mutex<Option<(tokio::time::Instant, ToolCalls)>>,
 }
 
 impl std::fmt::Debug for Runs {
@@ -272,7 +276,26 @@ impl Runs {
         Self {
             port,
             slots: StdMutex::default(),
+            server: tokio::sync::Mutex::default(),
         }
+    }
+
+    /// What `read` says of the Codex app-server, or, for an agent, what it said in the last
+    /// [`REUSED_FOR`] where it could tell. One reading runs at a time, and a reading may take a
+    /// connect's deadline and then a peer reading's turn and deadline, so a doctor can wait about
+    /// 4 s behind another's reading.
+    async fn read_server(&self, agent: bool, read: impl Future<Output = ToolCalls>) -> ToolCalls {
+        let mut last = self.server.lock().await;
+        if let Some((at, said)) = *last
+            && agent
+            && said != ToolCalls::Unread
+            && at.elapsed() < REUSED_FOR
+        {
+            return said;
+        }
+        let said = read.await;
+        *last = Some((tokio::time::Instant::now(), said));
+        said
     }
 
     /// The commands run for a doctor asked by an agent, or by the human where `agent` is false.
@@ -327,6 +350,62 @@ fn answered(ran: &Result<Output, RunError>) -> bool {
     matches!(ran, Ok(output) if output.code == Some(0))
 }
 
+/// Whether the peer reader takes what listens at `socket` for a Codex app-server, as it must to
+/// tell a Codex agent's commands from the human's. On a connection the daemon made, the peer is
+/// the listener. A connect that doesn't finish within a reading's deadline, as at a full backlog,
+/// is unread.
+async fn server_marked(peers: &Peers, socket: &Path) -> ToolCalls {
+    let connecting = tokio::net::UnixStream::connect(socket);
+    let Ok(Ok(connection)) = tokio::time::timeout(crate::peer::READ, connecting).await else {
+        return ToolCalls::Unread;
+    };
+    match peers
+        .read(&PeerSocket::accepted_now(connection.as_fd()))
+        .await
+    {
+        PeerRead::Read(peer) if peer.codex_server == Some(peer.pid) => ToolCalls::Marked,
+        PeerRead::Read(_) => ToolCalls::Unmarked,
+        PeerRead::Held(_)
+        | PeerRead::Unheld(_)
+        | PeerRead::Unread(_)
+        | PeerRead::Late
+        | PeerRead::Retry(_) => ToolCalls::Unread,
+    }
+}
+
+/// Doctor's `toolCalls`: read only while a Codex agent is bound, since with none no app-server need
+/// be up. A session is built only to ask where its server listens, which for Codex is cheap and
+/// does nothing else: it is never handshaked, and never connects, which would start a server.
+async fn tool_calls(
+    shared: &Shared,
+    runs: &Runs,
+    harness: &dyn Harness,
+    agent: bool,
+) -> Nullable<ToolCalls> {
+    let bound = match shared
+        .store
+        .run(|store| store.reads().served_agents(HarnessId::Codex))
+        .await
+    {
+        Ok(read) => read.map_err(|err| err.to_string()),
+        Err(closed) => Err(closed.to_string()),
+    };
+    match bound {
+        Ok(bound) if bound.is_empty() => return Nullable::Null,
+        Ok(_) => {}
+        Err(why) => {
+            tracing::warn!("bazhen: doctor can't read which agents are bound: {why}");
+            return Nullable::Value(ToolCalls::Unread);
+        }
+    }
+    let Some(session) = harness.session() else {
+        return Nullable::Null;
+    };
+    let socket = session.endpoint().address;
+    let read = server_marked(&shared.peers, Path::new(&socket));
+    Nullable::Value(runs.read_server(agent, read).await)
+}
+
 /// Doctor's Codex block: the version of the app-server its channel last shook hands with, and of
 /// the CLI the agents run. None where the daemon doesn't serve Codex, or runs no agents.
 async fn codex(shared: &Shared, agent: bool) -> Option<Codex> {
@@ -343,7 +422,7 @@ async fn codex(shared: &Shared, agent: bool) -> Option<Codex> {
     Some(Codex {
         daemon: found.server,
         cli: found.cli,
-        tool_calls: found.tool_calls.map_or(Nullable::Null, Nullable::Value),
+        tool_calls: tool_calls(shared, runs, harness, agent).await,
     })
 }
 

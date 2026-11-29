@@ -1051,6 +1051,8 @@ const NOT_DECODERS: Record<string, string> = {
     "Harness::ingest's declaration, with no body: each adapter's implementation is listed with its own fuzz target",
   "crates/bazhen-harness/src/lib.rs::route":
     "Harness::route's default, which reads nothing and returns None: each adapter's own is listed with its own fuzz target",
+  "crates/bazhen-daemon/src/doctor.rs::server_marked":
+    "connects to a server and hands the connection to Peers::read, which asks the kernel for the peer; reads no bytes",
   "crates/bazhen-daemon/src/devices.rs::token_of":
     "encodes random bytes the daemon read itself as base64url; parses nothing",
   "crates/bazhen-daemon/src/failure.rs::replace":
@@ -5489,8 +5491,8 @@ const HARNESS_NAMED: Record<string, { names: string[]; why: string }> = {
       "header; it must not depend on adapter code that parses untrusted reports. Permanent",
   },
   "crates/bazhen-daemon/src/doctor.rs": {
-    names: ["codex", "Codex"],
-    why: "the doctor reply's `codex` block, which the protocol names, and the one harness whose doctor fills it",
+    names: ["codex", "Codex", "codex_server"],
+    why: "the doctor reply's `codex` block, which the protocol names, the one harness whose doctor fills it, and whether the peer reader's `codex_server` names its app-server",
   },
   "crates/bazhen-daemon/src/env.rs": {
     names: [

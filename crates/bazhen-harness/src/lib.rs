@@ -26,7 +26,6 @@ pub use report::{
 };
 
 use bazhen_protocol::agents::{ActivityValue, ExternalRef};
-use bazhen_protocol::daemon::ToolCalls;
 use bazhen_protocol::shells::TuiTheme;
 use serde_json::Value;
 use std::fmt;
@@ -397,9 +396,6 @@ pub struct HarnessDoctor {
     pub server: Option<String>,
     /// The version of the harness's CLI, if it ran.
     pub cli: Option<String>,
-    /// Whether the peer reader knows the harness's server, for one whose agents' commands it
-    /// tells apart from the user's; none when that wasn't read.
-    pub tool_calls: Option<ToolCalls>,
 }
 
 /// The harnesses the daemon runs agents in, by id.

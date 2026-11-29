@@ -539,7 +539,8 @@ impl Harness for Codex {
     }
 
     /// The version the last handshake named, and the CLI's on the agents' `PATH`, if it answers
-    /// within a second, as `bazhen doctor` waits on it. The daemon reads its own peer reader.
+    /// within a second, as `bazhen doctor` waits on it. Whether the peer reader knows the server
+    /// is the daemon's to read.
     fn doctor<'a>(
         &'a self,
         _channel: Option<&'a dyn ChannelPort>,
@@ -554,7 +555,6 @@ impl Harness for Codex {
             Some(HarnessDoctor {
                 server: self.threads().version.clone(),
                 cli,
-                tool_calls: None,
             })
         })
     }
