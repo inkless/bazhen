@@ -29,6 +29,8 @@ pub(crate) struct StubHarness {
     caps: Capabilities,
     /// Each launch's request, in order.
     pub(crate) launches: Arc<Mutex<Vec<LaunchRequest>>>,
+    /// What each question of whether an agent listens was asked with, in order.
+    pub(crate) listens: Arc<Mutex<Vec<Listen>>>,
     /// Each resume's request, with the session it resumed, in order.
     pub(crate) resumes_asked: Arc<Mutex<Vec<(LaunchRequest, ExternalRef)>>>,
     /// What each launch is refused with, if it is.
@@ -72,6 +74,7 @@ impl StubHarness {
             pushed: Arc::default(),
             pushes: Arc::default(),
             gate: Arc::default(),
+            listens: Arc::default(),
         }
     }
 
@@ -235,7 +238,8 @@ impl Harness for StubHarness {
         Ingested::nothing()
     }
 
-    fn listening(&self, _agent: &Listen) -> bool {
+    fn listening(&self, agent: &Listen) -> bool {
+        self.listens.lock().unwrap().push(*agent);
         false
     }
 
