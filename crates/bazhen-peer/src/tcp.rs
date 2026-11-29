@@ -846,6 +846,7 @@ impl ProcView for Libproc {
 
     fn processes(&self) -> io::Result<Vec<Pid>> {
         bazhen_holder::process::uid_pids(rustix::process::geteuid().as_raw())
+            .map(|pids| pids.into_iter().filter(|p| *p == rustix::process::getpid()).collect())
     }
 
     fn descriptors(&self, pid: Pid) -> io::Result<Vec<(u32, Open)>> {
