@@ -6,6 +6,7 @@ tests/api/budget.test.ts
 tests/api/callers.test.ts
 tests/api/cli.test.ts
 tests/api/codex-holder.test.ts
+tests/api/codex.test.ts
 tests/api/daemon-process.test.ts
 tests/api/events-agents.test.ts
 tests/api/events.test.ts
