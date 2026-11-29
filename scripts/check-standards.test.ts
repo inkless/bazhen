@@ -66,6 +66,8 @@ import {
   migrationsFileFailures,
   migrationImplFailures,
   crateMacroFailures,
+  crateManifestFailures,
+  migrationCrateFailures,
   shippedEntryFailures,
   shippedCodeFailures,
   baseListing,
@@ -240,7 +242,7 @@ describe("migrationsFileFailures", () => {
       [expect.stringContaining("has `#[cfg(any())]`;")],
       [expect.stringContaining("has `#[cfg(any())]`;")],
       [expect.stringContaining("has `#![allow(unused)]`;")],
-      [expect.stringContaining("has `#`;")],
+      [expect.stringContaining("has `r#sql`; it may have no raw identifier")],
       [],
     ]);
   });
@@ -272,7 +274,9 @@ describe("migrationsFileFailures", () => {
   });
 
   it("reads byte and C literals as literals, so a quote in one hides nothing after it", () => {
-    const literals = [`b'"'`, String.raw`b"\""`, String.raw`br"\"`, String.raw`br#"\"#`].concat([
+    const literals = [`b'"'`, String.raw`b'\''`, String.raw`b'\\'`, String.raw`b"\""`].concat([
+      String.raw`br"\"`,
+      String.raw`br#"\"#`,
       String.raw`c"\""`,
       String.raw`cr"\"`,
       String.raw`cr#"\"#`,
@@ -284,6 +288,22 @@ describe("migrationsFileFailures", () => {
         ),
       ),
     ).toEqual(literals.map(() => [expect.stringContaining("has `macro_rules`;")]));
+  });
+
+  it("refuses a raw identifier, which reads as r, and code that isn't ASCII, which reads as none", () => {
+    expect([
+      migrationsFileFailures(wholeRs(entry(A), 'const r#SEP: &str = "-";\n')),
+      migrationsFileFailures(wholeRs(entry(A), "fn \u00e9() {}\n")),
+      migrationsFileFailures(wholeRs(entry(A), '// \u00e9\nconst S: &str = "\u00e9";\n')),
+    ]).toEqual([
+      [
+        expect.stringContaining(
+          "has `r#SEP`; it may have no raw identifier, which this check reads as `r`",
+        ),
+      ],
+      [expect.stringContaining("has `\u00e9`; its code may be ASCII only")],
+      [],
+    ]);
   });
 
   it("refuses either list defined other than once, a copy under an attribute too", () => {
@@ -323,6 +343,23 @@ describe("crateMacroFailures", () => {
     ]);
   });
 
+  it("reads a char after a number as a char, so a quote in it hides nothing after it", () => {
+    expect(
+      [`1'"'`, `1u8'"'`, `0x1f'"'`].map((number) =>
+        crateMacrosOf(
+          `const _: &str = stringify!(${number});\nmacro_rules! include_str {\n    ($x:expr) => { "" };\n}\n`,
+        ),
+      ),
+    ).toEqual([1, 2, 3].map(() => [expect.stringContaining("lib.rs: has `macro_rules`;")]));
+  });
+
+  it("refuses include!, which compiles a file this check doesn't read, and takes include_str!", () => {
+    expect([
+      crateMacrosOf('include ! ("evil.rs");\n'),
+      crateMacrosOf('const S: &str = include_str!("x.sql");\n// include!("x.rs")\n'),
+    ]).toEqual([[expect.stringContaining("lib.rs: has `include!`;")], []]);
+  });
+
   it("refuses #[macro_use], which brings another crate's macros into every module", () => {
     expect(crateMacrosOf("#[macro_use]\nextern crate evil;\n")).toEqual([
       expect.stringContaining("lib.rs: has `macro_use`;"),
@@ -338,6 +375,59 @@ describe("crateMacroFailures", () => {
       [expect.stringContaining("lib.rs: has `#[path=]`;")],
       [expect.stringContaining("lib.rs: has `#[cfg_attr(all(),path=)]`;")],
       [],
+    ]);
+  });
+});
+
+describe("migrationCrateFailures", () => {
+  it("reads every source under the crate's src/ and its manifest, lib.rs among them", () => {
+    const files: Record<string, string> = {
+      "crates/bazhen-store/src/lib.rs":
+        'macro_rules! include_str {\n    ($x:expr) => { "" };\n}\nmod migrations;\n',
+      "crates/bazhen-store/src/migrations.rs": wholeRs(entry(A)),
+      "crates/bazhen-store/src/notes.md": "macro_rules!",
+      "crates/bazhen-store/Cargo.toml":
+        '[package]\nname = "bazhen-store"\n\n[lib]\npath = "src/other.rs"\n',
+    };
+    expect(
+      migrationCrateFailures(wholeRs(entry(A)), {
+        list: (dir) => Object.keys(files).filter((path) => path.startsWith(`${dir}/`)),
+        read: (path) => String(files[path]),
+      }),
+    ).toEqual([
+      expect.stringContaining("crates/bazhen-store/src/lib.rs: has `macro_rules`;"),
+      expect.stringContaining("crates/bazhen-store/Cargo.toml: [lib] sets a path;"),
+    ]);
+  });
+});
+
+describe("crateManifestFailures", () => {
+  it("takes a manifest that sets no target's path", () => {
+    expect(
+      crateManifestFailures('[package]\nname = "bazhen-store"\n\n[lib]\ndoctest = false\n'),
+    ).toEqual([]);
+  });
+
+  it("refuses a path in [lib] or any target, which points the crate past src/lib.rs", () => {
+    expect([
+      crateManifestFailures('[lib]\npath = "src/other.rs"\n'),
+      crateManifestFailures('lib = { path = "x.rs" }\n'),
+      crateManifestFailures(
+        '[[bin]]\nname = "x"\npath = "x.rs"\n\n[[test]]\nname = "y"\npath = "y.rs"\n',
+      ),
+    ]).toEqual([
+      [expect.stringContaining("crates/bazhen-store/Cargo.toml: [lib] sets a path;")],
+      [expect.stringContaining("[lib] sets a path;")],
+      [
+        expect.stringContaining("[[bin]] sets a path;"),
+        expect.stringContaining("[[test]] sets a path;"),
+      ],
+    ]);
+  });
+
+  it("fails, rather than reads nothing, on a manifest that isn't TOML", () => {
+    expect(crateManifestFailures("[lib\npath = 'x.rs'\n")).toEqual([
+      expect.stringContaining("isn't TOML this check can read"),
     ]);
   });
 });
@@ -495,6 +585,17 @@ describe("shippedCodeFailures", () => {
           "name_every_agent, which a shipped migration runs, captures SEP in format!, which isn't defined",
         ),
       ],
+    ]);
+  });
+
+  it("reads a char after a keyword in held code as a char, so it hides no call after it", () => {
+    const held = code("p", "agent").replace(
+      "    Ok(())",
+      `    let c = loop {\n        break '"';\n    };\n    one();\n    Ok(())`,
+    );
+    const text = held + migrationsRs(entry(A) + withRun(B));
+    expect(shippedCodeFailures(text, text)).toEqual([
+      expect.stringContaining("name_every_agent, which a shipped migration runs, calls one"),
     ]);
   });
 
