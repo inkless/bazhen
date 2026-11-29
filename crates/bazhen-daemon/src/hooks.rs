@@ -328,8 +328,8 @@ struct Asking<'a> {
     served: Option<HarnessId>,
 }
 
-/// Where a report came from: the hook whose process is `pid`, a `waiter`'s or not, or the
-/// harness's own server.
+/// Where a report came from: the hook whose process is `pid`, a `waiter`'s or not, as its
+/// harness reads its reply, or the harness's own server.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Source {
     Hook { pid: i64, waiter: bool },
@@ -513,7 +513,7 @@ impl Hooks {
                         agent,
                         Source::Hook {
                             pid: hook.pid,
-                            waiter: hook.event.as_str() == "wait",
+                            waiter: matches!(ingested.reply, Reply::Hold(Held::Waiter)),
                         },
                         &origin,
                         (passes, peer),
@@ -920,8 +920,17 @@ impl Hooks {
     /// The daemon started with each agent running or starting on a harness its hooks report for
     /// already under way: each reads unknown, and its waiters' word is passed over, until a hook
     /// of its own session says what it is doing (`main.ts`). Read after the start's reconcile,
-    /// so an agent it found gone isn't marked, and before any hook is taken.
-    pub(crate) async fn restarted(&self, store: &Writer, harnesses: &Harnesses) {
+    /// so an agent it found gone isn't marked, and before any hook is taken. Each is marked only
+    /// once the store has recorded it.
+    ///
+    /// # Errors
+    ///
+    /// The store's, reading the agents or recording the marks: none is marked.
+    pub(crate) async fn restarted(
+        &self,
+        store: &Writer,
+        harnesses: &Harnesses,
+    ) -> Result<(), String> {
         let live = store
             .run(|store| -> rusqlite::Result<Vec<(AgentId, String)>> {
                 let reads = store.reads();
@@ -937,15 +946,8 @@ impl Hooks {
                 Ok(live)
             })
             .await
-            .map_err(|err| err.to_string())
-            .and_then(|read| read.map_err(|err| err.to_string()));
-        let live = match live {
-            Ok(live) => live,
-            Err(why) => {
-                tracing::warn!("bazhen: the agents running as it started aren't marked: {why}");
-                return;
-            }
-        };
+            .map_err(|err| err.to_string())?
+            .map_err(|err| err.to_string())?;
         let hooked = |harness: &str| {
             HarnessId::parse(harness)
                 .and_then(|id| harnesses.get(id))
@@ -956,9 +958,6 @@ impl Hooks {
             .filter(|(_, harness)| hooked(harness))
             .map(|(agent, _)| agent)
             .collect();
-        for agent in &marked {
-            self.tracker().restarted(agent);
-        }
         let activity = Activity {
             value: ActivityValue::Unknown,
             source: ActivitySource::Heuristic,
@@ -967,16 +966,18 @@ impl Hooks {
             detail: Some(RESTARTED.to_owned()),
             resets_at: None,
         };
-        let recorded = write(store, move |w| {
+        let marked = write(store, move |w| {
             for agent in &marked {
                 w.record_activity(agent, &activity)?;
             }
-            Ok(())
+            Ok(marked)
         })
-        .await;
-        if let Err(why) = recorded {
-            tracing::warn!("bazhen: the agents running as it started aren't marked: {why}");
+        .await?;
+        let mut tracker = self.tracker();
+        for agent in &marked {
+            tracker.restarted(agent);
         }
+        Ok(())
     }
 
     /// `agent`'s last process is gone for good, as a respawn or relaunch replaces it: nothing it

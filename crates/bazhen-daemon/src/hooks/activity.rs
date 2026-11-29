@@ -248,6 +248,15 @@ mod tests {
     }
 
     #[test]
+    fn passes_over_a_waiters_word_on_a_restarted_agent_whose_session_started_over() {
+        let mut tracker = Tracker::default();
+        tracker.restarted(&agent());
+        tracker.session_started(&agent());
+        let idle = Change::Doing(doing(ActivityValue::Idle, None));
+        assert_eq!(tracker.observe(&agent(), None, true, idle), None);
+    }
+
+    #[test]
     fn reads_a_restarted_agent_working_while_a_subagent_runs_and_unknown_once_it_stops() {
         let mut tracker = Tracker::default();
         tracker.restarted(&agent());

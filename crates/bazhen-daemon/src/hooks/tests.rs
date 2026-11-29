@@ -232,7 +232,9 @@ fn marks_each_agent_running_or_starting_on_a_harness_whose_hooks_report_as_the_d
     let marked = |state: &'static str, harnesses: Harnesses| {
         let f = fixture();
         f.set_state(state);
-        runtime().block_on(f.shared.hooks.restarted(&f.shared.store, &harnesses));
+        runtime()
+            .block_on(f.shared.hooks.restarted(&f.shared.store, &harnesses))
+            .unwrap();
         f.doing()
     };
     let by_channel = StubHarness::new(bazhen_harness::Capabilities {
@@ -257,7 +259,9 @@ fn marks_each_agent_running_or_starting_on_a_harness_whose_hooks_report_as_the_d
 fn takes_a_waiters_word_again_once_the_agent_the_daemon_restarted_under_is_replaced() {
     let f = fixture();
     let harnesses = production_for_test();
-    runtime().block_on(f.shared.hooks.restarted(&f.shared.store, &harnesses));
+    runtime()
+        .block_on(f.shared.hooks.restarted(&f.shared.store, &harnesses))
+        .unwrap();
     f.wait(&stop_in("session-1"), its_tui());
     let passed_over = f.doing();
     let _waiting = f.shared.hooks.waiter(&f.agent);

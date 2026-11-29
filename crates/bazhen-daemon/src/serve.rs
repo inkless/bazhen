@@ -353,13 +353,21 @@ async fn shells(
         .await
         .map_err(|err| Refused::Said(format!("bazhen can't read its agents: {err}")))?;
     crate::task_lift::at_start(store, &agents).await;
-    shared.hooks.restarted(store, agents.harnesses()).await;
     if let Err(err) = shells.sweep_restarts().await {
         tracing::warn!(
             "bazhen: terminals on holders this build can't fully serve weren't read: {err}"
         );
     }
     shells.settle_orphans().await;
+    shared
+        .hooks
+        .restarted(store, agents.harnesses())
+        .await
+        .map_err(|err| {
+            Refused::Said(format!(
+                "bazhen can't mark the agents it started under: {err}"
+            ))
+        })?;
     let open = store
         .run(|store| store.reads().open_terminals())
         .await
@@ -1265,20 +1273,33 @@ mod tests {
         writer.finish();
     }
 
-    #[test]
-    fn marks_no_agent_restarted_that_the_start_found_gone() {
+    /// A running agent whose terminal went with the daemon before, which the start finds lost.
+    const GONE: &str = "agent_0190a1b2c3d47abc8def0123456789a1";
+    /// A running agent on a runtime this daemon doesn't run, which the start leaves running.
+    const KEPT: &str = "agent_0190a1b2c3d47abc8def0123456789a2";
+
+    /// Starts the daemon on a store holding [`GONE`] and [`KEPT`], once `more` has run on it,
+    /// on the harnesses this build serves: whether the start was refused, and for each agent
+    /// its state and how many activities were recorded of it.
+    fn started_beside(more: &str) -> (bool, Vec<(Option<String>, i64)>) {
         let home = TempDir::new("restart-mark");
         let startup = startup(home.path());
         std::fs::create_dir_all(&startup.home).unwrap();
         let (_lock, (store, writer)) = prepare(&startup, QUICK.drain).unwrap();
-        let agent = "agent_0190a1b2c3d47abc8def0123456789a1";
-        // A running agent whose terminal went with the daemon before.
         let seed = format!(
             "INSERT INTO events (host_id, ts, type, entity_type, entity_id, actor, payload)
                SELECT id, '2026-11-20T00:00:00.000Z', 'x', 'x', 'x', 'system', '{{}}' FROM host;
              INSERT INTO agent_sessions (id, environment_id, harness, project, cwd, state,
                created_event_id, updated_event_id)
-               VALUES ('{agent}', 'ENV', 'claude-code', 'p', '/', 'running', 1, 1);"
+               VALUES ('{GONE}', 'ENV', 'claude-code', 'p', '/', 'running', 1, 1),
+                 ('{KEPT}', 'ENV', 'claude-code', 'p', '/', 'running', 1, 1);
+             INSERT INTO terminals (id, host_id, state, generation, kind, agent_session_id,
+               runtime_kind, created_event_id, updated_event_id)
+               SELECT 'term_0190a1b2c3d47abc8def0123456789b2', id, 'running', 0, 'agent',
+                 '{KEPT}', 'tmux', 1, 1 FROM host;
+             UPDATE agent_sessions SET terminal_id = 'term_0190a1b2c3d47abc8def0123456789b2'
+               WHERE id = '{KEPT}';
+             {more}"
         );
         let read = |store: &Writer| {
             let store = store.clone();
@@ -1286,14 +1307,18 @@ mod tests {
                 store
                     .run(move |s| {
                         s.write(|w| {
-                            let state = w.reads().agent_state(agent)?;
-                            let marks: i64 = w.connection().query_row(
-                                "SELECT count(*) FROM events WHERE type = 'agent.activity'
-                                   AND entity_id = ?",
-                                [agent],
-                                |row| row.get(0),
-                            )?;
-                            Ok::<_, AppendError>((state, marks))
+                            let mut agents = Vec::new();
+                            for agent in [GONE, KEPT] {
+                                let state = w.reads().agent_state(agent)?;
+                                let marks: i64 = w.connection().query_row(
+                                    "SELECT count(*) FROM events WHERE type = 'agent.activity'
+                                       AND entity_id = ?",
+                                    [agent],
+                                    |row| row.get(0),
+                                )?;
+                                agents.push((state, marks));
+                            }
+                            Ok::<_, AppendError>(agents)
                         })
                     })
                     .await
@@ -1327,10 +1352,27 @@ mod tests {
                 &served(&store),
             )
             .await;
-            (started.err().map(|e| format!("{e:?}")), read(&store).await)
+            (started.is_err(), read(&store).await)
         });
-        assert_eq!(after, (None, (Some("lost".to_owned()), 0)));
         writer.finish();
+        after
+    }
+
+    #[test]
+    fn marks_the_agents_the_start_left_running_restarted_and_none_it_found_gone() {
+        let running = |state: &str, marks| (Some(state.to_owned()), marks);
+        assert_eq!(
+            started_beside(""),
+            (false, vec![running("lost", 0), running("running", 1)])
+        );
+    }
+
+    #[test]
+    fn refuses_to_start_when_it_cant_mark_the_agents_it_started_under() {
+        let refused = "CREATE TRIGGER refused BEFORE INSERT ON events
+                         WHEN NEW.type = 'agent.activity'
+                       BEGIN SELECT RAISE(ABORT, 'refused'); END;";
+        assert!(started_beside(refused).0);
     }
 
     #[test]
