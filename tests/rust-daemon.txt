@@ -9,6 +9,7 @@ tests/api/external-origin.test.ts
 tests/api/keys.test.ts
 tests/api/pairing.test.ts
 tests/api/prompt.test.ts
+tests/api/restart.test.ts
 tests/api/runtimes.test.ts
 tests/api/shells.test.ts
 tests/api/snapshot.test.ts
