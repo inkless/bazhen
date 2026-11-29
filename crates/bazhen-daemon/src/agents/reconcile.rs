@@ -648,7 +648,6 @@ mod tests {
     use bazhen_harness::BoxFuture;
     use bazhen_protocol::agents::{CloseAgentRequest, RelaunchAgentRequest, RespawnAgentRequest};
     use serde_json::json;
-    use tokio::sync::Semaphore;
     use tokio_util::task::TaskTracker;
 
     use super::*;
@@ -693,7 +692,7 @@ mod tests {
     fn held_creates() -> Fixture {
         let f = setup_with(crate::agents::tests::Setup::default());
         f.fake()
-            .set(|state| state.hold_creates = Some(Arc::new(Semaphore::new(0))));
+            .set(|state| state.hold_creates = Some(crate::terminals::fake::Held::shut()));
         f
     }
 

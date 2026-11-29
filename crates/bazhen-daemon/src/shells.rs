@@ -2883,8 +2883,8 @@ pub(crate) mod tests {
     /// Creates wait until the test lets each through.
     fn held(h: &Harness) -> Arc<tokio::sync::Semaphore> {
         let gate = Arc::new(tokio::sync::Semaphore::new(0));
-        h.fake
-            .set(|state| state.hold_creates = Some(Arc::clone(&gate)));
+        let held = crate::terminals::fake::Held::gated(Arc::clone(&gate));
+        h.fake.set(|state| state.hold_creates = Some(held));
         gate
     }
 

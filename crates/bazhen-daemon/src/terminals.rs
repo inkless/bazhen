@@ -437,8 +437,8 @@ pub(crate) mod fake {
         pub(crate) compatibility: Compatibility,
         /// The holders the host no longer shows, by pid.
         pub(crate) holders_ended: BTreeSet<u64>,
-        /// Each create waits for a permit here before it starts anything.
-        pub(crate) hold_creates: Option<Arc<Semaphore>>,
+        /// Each create is held here before it starts anything.
+        pub(crate) hold_creates: Option<Held>,
         /// Each read of the foregrounds waits for a permit here once it has reached the runtime.
         pub(crate) hold_reads: Option<Arc<Semaphore>>,
         /// Each create's process exits as it starts, told while the create has yet to answer.
@@ -465,7 +465,8 @@ pub(crate) mod fake {
         told: Vec<mpsc::UnboundedSender<Event>>,
     }
 
-    /// A read a test holds: each tells `reached` as it comes, then waits for a permit of `go`.
+    /// What a test holds of the runtime's calls, a create, a read or a close: each tells
+    /// `reached` as it comes, then waits for a permit of `go`.
     #[derive(Debug, Clone)]
     pub(crate) struct Held {
         pub(crate) reached: Arc<Semaphore>,
@@ -473,7 +474,7 @@ pub(crate) mod fake {
     }
 
     impl Held {
-        /// Every read waits until the test lets it go.
+        /// Every call waits until the test lets it go.
         pub(crate) fn shut() -> Self {
             Self {
                 reached: Arc::new(Semaphore::new(0)),
@@ -481,7 +482,7 @@ pub(crate) mod fake {
             }
         }
 
-        /// Every read goes on at once, having told the test it came.
+        /// Every call goes on at once, having told the test it came.
         pub(crate) fn open() -> Self {
             Self {
                 reached: Arc::new(Semaphore::new(0)),
@@ -489,7 +490,15 @@ pub(crate) mod fake {
             }
         }
 
-        /// Waits for the next read to reach it.
+        /// Every call waits for a permit of `go`, which the test keeps and adds to.
+        pub(crate) fn gated(go: Arc<Semaphore>) -> Self {
+            Self {
+                reached: Arc::new(Semaphore::new(0)),
+                go,
+            }
+        }
+
+        /// Waits for the next call to reach it.
         pub(crate) async fn reached(&self) {
             self.reached.acquire().await.unwrap().forget();
         }
@@ -727,9 +736,7 @@ pub(crate) mod fake {
         fn create(&self, spec: NewTerminal) -> Answer<'_, Result<Record<String>, TerminalError>> {
             Box::pin(async move {
                 let held = self.state.lock().unwrap().hold_creates.clone();
-                if let Some(gate) = held {
-                    gate.acquire().await.unwrap().forget();
-                }
+                Held::pass(held).await;
                 let id = spec.terminal_id.as_str().to_owned();
                 let generation = spec.generation;
                 let exits_as_created = {

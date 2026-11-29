@@ -23,7 +23,7 @@ use bazhen_protocol::task_events::AssignmentEndedReason;
 use bazhen_protocol::tasks::{
     AddTaskNoteRequest, AssignTaskRequest, AssignTaskResponse, BroadcastMessageRequest,
     BroadcastMessageResponse, CreateTaskResponse, FinishTaskRequest, Grant as TaskGrant, SentTo,
-    Skipped, Task, TaskCommandResponse, TaskOutcome, UnassignTaskRequest,
+    Skipped, Task, TaskCommandResponse, TaskDetail, TaskOutcome, UnassignTaskRequest,
 };
 use bazhen_store::{
     AppendError, Assigning, CreateTaskError, NewGrant, NewNote, NewTask, OnceError, Reads,
@@ -124,6 +124,27 @@ pub(crate) enum Granting {
     Create(CreateTaskError),
     /// Its mail wasn't sent, nor anything else recorded, as a send's refusal says.
     Send(Sending),
+    /// The agent it would go to wasn't launched, as a launch's refusal says.
+    Launch(crate::agents::AgentError),
+}
+
+impl Granting {
+    /// What its answer says, which an escalation about it quotes as well.
+    pub(crate) fn message(&self) -> String {
+        match self {
+            Self::NoTask(id) => format!("no task {id}"),
+            Self::NoCaller(agent) => format!("no agent {agent} that is open"),
+            Self::NoRole(role) => format!("no role is defined as {role}: bazhen roles lists them"),
+            Self::NoAgent(agent) => format!("no agent {agent} that can take a task"),
+            Self::Refused(refused) => refused.to_string(),
+            Self::Create(CreateTaskError::Once(OnceError::Conflict(key))) => {
+                format!("idempotency key {key} was first used for a different request")
+            }
+            Self::Create(err) => err.to_string(),
+            Self::Send(err) => err.to_string(),
+            Self::Launch(err) => err.to_string(),
+        }
+    }
 }
 
 impl From<CreateTaskError> for Granting {
@@ -179,39 +200,29 @@ impl From<serde_json::Error> for Granting {
 
 /// The protocol's error for a verb that gave no one work, with `Tasks`'s words.
 fn granting(err: Granting) -> Response {
+    let message = err.message();
     match err {
-        Granting::NoTask(id) => no_task(&id),
-        Granting::NoCaller(agent) => fail(
-            StatusCode::NOT_FOUND,
-            ErrorCode::NotFound,
-            &format!("no agent {agent} that is open"),
-        ),
-        Granting::NoRole(role) => fail(
-            StatusCode::BAD_REQUEST,
-            ErrorCode::InvalidRequest,
-            &format!("no role is defined as {role}: bazhen roles lists them"),
-        ),
-        Granting::NoAgent(agent) => fail(
-            StatusCode::NOT_FOUND,
-            ErrorCode::NotFound,
-            &format!("no agent {agent} that can take a task"),
-        ),
+        Granting::NoTask(_)
+        | Granting::NoCaller(_)
+        | Granting::NoAgent(_)
+        | Granting::Create(CreateTaskError::NoParent(_) | CreateTaskError::NoCaller(_)) => {
+            fail(StatusCode::NOT_FOUND, ErrorCode::NotFound, &message)
+        }
+        Granting::NoRole(_) => fail(StatusCode::BAD_REQUEST, ErrorCode::InvalidRequest, &message),
         Granting::Refused(refused) => {
             let (status, code) = match refused.refusal {
                 Refusal::Forbidden => (StatusCode::FORBIDDEN, ErrorCode::Forbidden),
                 Refusal::Conflict => (StatusCode::CONFLICT, ErrorCode::Conflict),
             };
-            fail(status, code, &refused.to_string())
+            fail(status, code, &message)
         }
-        Granting::Create(err @ (CreateTaskError::NoParent(_) | CreateTaskError::NoCaller(_))) => {
-            fail(StatusCode::NOT_FOUND, ErrorCode::NotFound, &err.to_string())
-        }
-        Granting::Create(err @ CreateTaskError::ParentClosed(_)) => {
-            fail(StatusCode::CONFLICT, ErrorCode::Conflict, &err.to_string())
+        Granting::Create(CreateTaskError::ParentClosed(_)) => {
+            fail(StatusCode::CONFLICT, ErrorCode::Conflict, &message)
         }
         Granting::Create(CreateTaskError::Once(err)) => refusal(&Sending::Once(err)),
         Granting::Create(err) => refusal(&Sending::Internal(err.to_string())),
         Granting::Send(err) => refusal(&err),
+        Granting::Launch(err) => crate::agent_routes::refusal(&err),
     }
 }
 
@@ -990,25 +1001,7 @@ impl Grant<'_> {
         let no_task = || Granting::NoTask(self.task.as_str().to_owned());
         let view = reads.task_view(self.task)?.ok_or_else(no_task)?;
         let detail = w.task_detail(self.task)?.ok_or_else(no_task)?;
-        let grants = self.book.rules(self.role).grants;
-        let caller_name = name_of(reads, self.caller)?;
-        let from = self.caller.map(|id| Agent {
-            id,
-            name: &caller_name,
-        });
-        let note = reads.pending_handoff(self.task)?;
-        let writer_name = name_of(reads, note.as_ref().and_then(|n| n.agent_id.as_ref()))?;
-        let handoff = note.as_ref().map(|note| Handoff {
-            text: &note.text,
-            at: &note.at,
-            by: note.agent_id.as_ref().map(|id| Agent {
-                id,
-                name: &writer_name,
-            }),
-            role: note.role.as_ref(),
-        });
-        let body = assigned_mail(&detail, self.role, grants, from, handoff);
-        within_limit(&body)?;
+        let body = brief_of(reads, &detail, self.role, self.book, self.caller)?;
         // Read before the grant is recorded, which would count as having held the role.
         let new_role = new_role(reads, &agent, self.role, self.book)?;
         let held = reads
@@ -1054,6 +1047,37 @@ impl Grant<'_> {
             event_ids,
         })
     }
+}
+
+/// The mail that gives `detail` to an agent in the role, from `caller`, with the task's pending
+/// handoff note; refused past the limit, so nothing is granted that couldn't be told.
+fn brief_of(
+    reads: Reads<'_>,
+    detail: &TaskDetail,
+    role: &Role,
+    book: &RoleBook,
+    caller: Option<&AgentId>,
+) -> Result<String, Granting> {
+    let grants = book.rules(role).grants;
+    let caller_name = name_of(reads, caller)?;
+    let from = caller.map(|id| Agent {
+        id,
+        name: &caller_name,
+    });
+    let note = reads.pending_handoff(&detail.id)?;
+    let writer_name = name_of(reads, note.as_ref().and_then(|n| n.agent_id.as_ref()))?;
+    let handoff = note.as_ref().map(|note| Handoff {
+        text: &note.text,
+        at: &note.at,
+        by: note.agent_id.as_ref().map(|id| Agent {
+            id,
+            name: &writer_name,
+        }),
+        role: note.role.as_ref(),
+    });
+    let body = assigned_mail(detail, role, grants, from, handoff);
+    within_limit(&body)?;
+    Ok(body)
 }
 
 /// Whether the agent can be given a task: one the store knows that isn't gone (`reachable`).

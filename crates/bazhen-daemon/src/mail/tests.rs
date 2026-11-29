@@ -57,6 +57,8 @@ pub(crate) struct Fixture {
     pub(crate) shared: Shared,
     tracker: TaskTracker,
     pub(crate) stub: StubHarness,
+    /// The runtime the agents run on.
+    pub(crate) fake: Fake,
     pub(crate) to: AgentId,
     pub(crate) peer: AgentId,
     pub(crate) runtime: tokio::runtime::Runtime,
@@ -75,6 +77,15 @@ impl Drop for Fixture {
 }
 
 pub(crate) fn fixture(stub: StubHarness) -> Fixture {
+    fixture_with(stub, crate::config::LaunchLimits::default(), 100)
+}
+
+/// The fixture, its agents' launches held to `limits`, with room for `terminals` open at once.
+pub(crate) fn fixture_with(
+    stub: StubHarness,
+    limits: crate::config::LaunchLimits,
+    terminals: u64,
+) -> Fixture {
     let dir = TempDir::new("mail");
     let path = dir.path().join("bazhen.db");
     let (store, thread) =
@@ -84,15 +95,16 @@ pub(crate) fn fixture(stub: StubHarness) -> Fixture {
     let run = dir.path().join("run");
     let uid = rustix::process::getuid().as_raw();
     let budget = Budget::new(
-        100,
+        terminals,
         Arc::new(Machine(StdMutex::new(roomy()))),
         Box::new(|_| {}),
     );
     let tracker = TaskTracker::new();
     let (handing, handed) = tokio::sync::mpsc::unbounded_channel();
+    let fake = Fake::default();
     let agents = Arc::new(Agents::new(AgentsDeps {
         store: store.clone(),
-        terminals: Arc::new(Fake::default()),
+        terminals: Arc::new(fake.clone()),
         budget: Arc::new(budget),
         home: home.to_string_lossy().into_owned(),
         socket: "/run/b.sock".to_owned(),
@@ -106,7 +118,7 @@ pub(crate) fn fixture(stub: StubHarness) -> Fixture {
         login_shell: None,
         hooks: Arc::default(),
         handing,
-        launch_limits: crate::config::LaunchLimits::default(),
+        launch_limits: limits,
     }));
     let runtime = paused();
     let launch = |key: &str| {
@@ -131,6 +143,7 @@ pub(crate) fn fixture(stub: StubHarness) -> Fixture {
         shared,
         tracker,
         stub,
+        fake,
         to,
         peer,
         runtime,

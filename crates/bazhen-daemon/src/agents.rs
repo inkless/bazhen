@@ -217,14 +217,17 @@ fn minted<K: bazhen_protocol::ids::Kind>() -> Result<bazhen_protocol::ids::Id<K>
     Ok(bazhen_protocol::ids::Id::mint(now_ms(), random))
 }
 
+/// A launch its key already answered: the answer so far, and whether the launch has settled,
+/// its start recorded as well as its launch.
+struct Replayed {
+    response: LaunchAgentResponse,
+    settled: bool,
+}
+
 /// The first answer `key` got, if any: the same response, or the same failure. A launch the
 /// daemon died in the middle of is settled after the key was answered, so whether it failed is
 /// read from the agent as well.
-fn replayed(
-    w: &StoreWriter<'_>,
-    key: &str,
-    asked: &Asked,
-) -> Result<Option<LaunchAgentResponse>, AgentError> {
+fn replayed(w: &StoreWriter<'_>, key: &str, asked: &Asked) -> Result<Option<Replayed>, AgentError> {
     let Some(prior) = w.recall(key)? else {
         return Ok(None);
     };
@@ -245,7 +248,12 @@ fn replayed(
             why,
         });
     }
-    Ok(Some(prior.response))
+    // Only its `agent.launched` is recorded until its start settles, running or failed.
+    let settled = prior.response.event_ids.len() > 1;
+    Ok(Some(Replayed {
+        response: prior.response,
+        settled,
+    }))
 }
 
 /// Why a launch didn't start its agent.
@@ -481,6 +489,37 @@ impl Agents {
         }
     }
 
+    /// The agents a daemon started again over the same store and runtime would have, with none
+    /// of this one's turns or tasks, its hook client built or not as `hook_built` says.
+    #[cfg(test)]
+    pub(crate) fn restarted(&self, hook_built: bool) -> Arc<Self> {
+        let deps = &self.deps;
+        Arc::new(Self::new(AgentsDeps {
+            store: deps.store.clone(),
+            terminals: Arc::clone(&deps.terminals),
+            budget: Arc::clone(&deps.budget),
+            home: deps.home.clone(),
+            socket: deps.socket.clone(),
+            tracker: TaskTracker::new(),
+            roles: Arc::clone(&deps.roles),
+            harnesses: Arc::clone(&deps.harnesses),
+            hook_built,
+            tokens: deps.tokens.clone(),
+            prompts: deps.prompts.clone(),
+            login_shell: None,
+            turns: Arc::default(),
+            hooks: Arc::clone(&deps.hooks),
+            handing: deps.handing.clone(),
+            launch_limits: deps.launch_limits,
+        }))
+    }
+
+    /// Whether a command waits for agent `id`'s turn behind the one holding it.
+    #[cfg(test)]
+    pub(crate) fn waits_on(&self, id: &str) -> bool {
+        self.deps.turns.waiting(id)
+    }
+
     /// Whether nothing is left to take what [`Agents::hand`] hands over: the daemon's drain has
     /// stopped, or never started.
     #[cfg(test)]
@@ -508,6 +547,33 @@ impl Agents {
         req: &LaunchAgentRequest,
         by: Option<&AgentId>,
     ) -> Result<LaunchAgentResponse, AgentError> {
+        Ok(self.launch_recorded(req, by).await?.0)
+    }
+
+    /// Launches one agent for `by` to delegate to, as `launch_as` does, answered once the launch
+    /// has settled (`launchSettled`): a repeat of a launch still starting waits for the turn that
+    /// launch holds until it settles, then gets its outcome, its failure included. The launch it
+    /// waits on runs to its end on the daemon's tasks, which bounds the wait.
+    pub(crate) async fn launch_by(
+        &self,
+        req: &LaunchAgentRequest,
+        by: &AgentId,
+    ) -> Result<LaunchAgentResponse, AgentError> {
+        let (answer, settled) = self.launch_recorded(req, Some(by)).await?;
+        if settled {
+            return Ok(answer);
+        }
+        drop(self.deps.turns.take(answer.agent_id.as_str()).await);
+        Ok(self.launch_recorded(req, Some(by)).await?.0)
+    }
+
+    /// Launches one agent, as `launch_as` does, answering whether the launch has settled: one
+    /// this call started has, and one its key replays may still be starting.
+    async fn launch_recorded(
+        &self,
+        req: &LaunchAgentRequest,
+        by: Option<&AgentId>,
+    ) -> Result<(LaunchAgentResponse, bool), AgentError> {
         let asked = Asked {
             harness: req.harness,
             cwd: req.cwd.clone(),
@@ -522,7 +588,7 @@ impl Agents {
         // A retry gets the first answer, whatever has happened to the directory since.
         let (k, a) = (key.clone(), asked.clone());
         if let Some(prior) = self.write(move |w| replayed(w, &k, &a)).await? {
-            return Ok(prior);
+            return Ok((prior.response, prior.settled));
         }
         if !self.deps.hook_built {
             return Err(AgentError::Unavailable(NO_HOOK.to_owned()));
@@ -579,7 +645,7 @@ impl Agents {
             Ok(Ok(recorded)) => recorded,
             Ok(Err(prior)) => {
                 self.deps.prompts.remove(&agent);
-                return Ok(prior);
+                return Ok((prior.response, prior.settled));
             }
             Err(err) => {
                 self.deps.prompts.remove(&agent);
@@ -599,7 +665,10 @@ impl Agents {
             theme: req.theme,
             compact_window_tokens: req.compact_window_tokens,
         };
-        self.settle_start(&key, asked, launched, launching).await
+        Ok((
+            self.settle_start(&key, asked, launched, launching).await?,
+            true,
+        ))
     }
 
     /// Starts what `launched` recorded, and records how it went, answering the key with it.
@@ -647,8 +716,7 @@ impl Agents {
         key: &str,
         asked: Asked,
         launch: Recording,
-    ) -> Result<Result<(LaunchAgentResponse, String, EnvironmentId), LaunchAgentResponse>, AgentError>
-    {
+    ) -> Result<Result<(LaunchAgentResponse, String, EnvironmentId), Replayed>, AgentError> {
         let budget = Arc::clone(&self.deps.budget);
         let limits = self.deps.launch_limits;
         let key = key.to_owned();
@@ -1119,25 +1187,7 @@ pub(crate) mod tests {
         /// Agents over the same store, runtime, token files and hooks, as a daemon started again
         /// builds them: no command's turn held, and nothing a start remembered.
         pub(crate) fn restarted(&self) -> Arc<Agents> {
-            let deps = &self.agents.deps;
-            Arc::new(Agents::new(AgentsDeps {
-                store: deps.store.clone(),
-                terminals: Arc::clone(&deps.terminals),
-                budget: Arc::clone(&deps.budget),
-                home: deps.home.clone(),
-                socket: deps.socket.clone(),
-                tracker: TaskTracker::new(),
-                roles: Arc::clone(&deps.roles),
-                harnesses: Arc::clone(&deps.harnesses),
-                hook_built: deps.hook_built,
-                tokens: deps.tokens.clone(),
-                prompts: deps.prompts.clone(),
-                login_shell: None,
-                turns: Arc::default(),
-                hooks: Arc::clone(&deps.hooks),
-                handing: deps.handing.clone(),
-                launch_limits: deps.launch_limits,
-            }))
+            self.agents.restarted(self.agents.deps.hook_built)
         }
 
         /// The fake runtime the agents run on.
