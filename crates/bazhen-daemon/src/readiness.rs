@@ -34,6 +34,14 @@ const RETRY_MOST: Duration = Duration::from_secs(5);
 const SETTLES: [&str; 4] = ["agent.ready", "agent.exited", "agent.lost", "agent.closing"];
 /// The events after which an agent's process has gone, or is going.
 const GONE: [&str; 3] = ["agent.exited", "agent.lost", "agent.closing"];
+/// The events after which no TUI of the agent's runs in its terminal, nor is starting there: its
+/// follow drops what it waited on.
+const LEFT: [&str; 4] = [
+    "agent.exited",
+    "agent.lost",
+    "agent.closing",
+    "agent.respawn_rejected",
+];
 
 /// A sign of life the agent's own TUI gave while no start of it waited, kept for the start that
 /// comes: a hook can come before its start is recorded.
@@ -289,6 +297,9 @@ impl<S: Source> Follower<S> {
             }
         }
         let hooks = &self.shared.hooks;
+        if LEFT.contains(&kind) {
+            hooks.follows.left(&agent);
+        }
         if GONE.contains(&kind) {
             hooks.limits.forget(&agent);
             hooks.signs.forget_before(&agent, event.id);

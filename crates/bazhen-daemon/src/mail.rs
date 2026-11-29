@@ -13,7 +13,8 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use bazhen_harness::{
-    AgentRef, Delivery, Harness, Harnesses, Outgoing, PushPort, Pushed, SessionRef,
+    AgentRef, BoxFuture, ChannelPort, Delivery, Harness, Harnesses, Outgoing, Output, PushPort,
+    Pushed, RunError, RunPort, SessionRef,
 };
 use bazhen_protocol::agents::HarnessId;
 use bazhen_protocol::daemon::ErrorCode;
@@ -28,6 +29,8 @@ use tokio_util::sync::CancellationToken;
 
 use crate::agents::Agents;
 use crate::callers::{Caller, caller_of};
+use crate::channel::reconnect::Channel;
+use crate::channel::rpc::Rpc;
 use crate::channels::follow::Follows;
 use crate::routes::{Shared, fail, internal};
 
@@ -53,9 +56,36 @@ const PUSH_ATTEMPTS: u32 = 3;
 /// The wait after a push's first failure, doubled after each one after it.
 const PUSH_RETRY: Duration = Duration::from_secs(1);
 
-/// The port a harness that takes mail by push is handed it through.
+/// What this daemon runs a harness's commands on, as a harness that takes mail by push runs one to
+/// hand it over. Each push is handed a port of its own over it ([`Port`]), with its harness's
+/// channel.
 #[derive(Clone)]
-pub(crate) struct PushTo(pub(crate) Arc<dyn PushPort>);
+pub(crate) struct PushTo(pub(crate) Arc<dyn RunPort>);
+
+/// The port one push is handed: the daemon's commands, and the connection to its harness's
+/// server that was up as it was handed it, which fails at once once that connection drops.
+struct Port<'a> {
+    run: &'a dyn RunPort,
+    connection: Option<Rpc>,
+}
+
+impl RunPort for Port<'_> {
+    fn run<'a>(
+        &'a self,
+        argv: &'a [String],
+        timeout: Duration,
+    ) -> BoxFuture<'a, Result<Output, RunError>> {
+        self.run.run(argv, timeout)
+    }
+}
+
+impl PushPort for Port<'_> {
+    fn channel(&self) -> Option<&dyn ChannelPort> {
+        self.connection
+            .as_ref()
+            .map(|connection| connection as &dyn ChannelPort)
+    }
+}
 
 impl std::fmt::Debug for PushTo {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -527,13 +557,13 @@ impl Pusher {
         &mut self,
         store: &crate::writer::Writer,
         agents: &Agents,
-        port: &dyn PushPort,
+        run: &dyn RunPort,
         follows: &Arc<Follows>,
     ) -> Result<(), String> {
         loop {
             self.pushers.reading(&self.agent);
             for message in queued(store, agents, &self.agent).await? {
-                let pushed = push(store, agents, port, follows, &message, &self.agent).await?;
+                let pushed = push(store, agents, run, follows, &message, &self.agent).await?;
                 if pushed == Push::NotNow {
                     break;
                 }
@@ -567,11 +597,11 @@ pub(crate) async fn resume_queued(shared: &Shared) {
     }
 }
 
-/// Pushes `agent`'s queued mail, on the agents' tracker, through the daemon's push port, where
-/// its harness takes mail by push; with no port, it stays queued. A pusher already running for
+/// Pushes `agent`'s queued mail, on the agents' tracker, over the daemon's commands, where its
+/// harness takes mail by push; with none, it stays queued. A pusher already running for
 /// the agent reads its queue again instead.
 pub(crate) fn push_queued(shared: &Shared, agent: &AgentId) {
-    let (Some(PushTo(port)), Some(agents)) = (shared.push.clone(), shared.agents.clone()) else {
+    let (Some(PushTo(run)), Some(agents)) = (shared.push.clone(), shared.agents.clone()) else {
         return;
     };
     let pushers = Arc::clone(&shared.hooks.pushers);
@@ -584,10 +614,13 @@ pub(crate) fn push_queued(shared: &Shared, agent: &AgentId) {
         agent: agent.clone(),
         done: false,
     };
-    let run = Arc::clone(&agents);
+    let agents_run = Arc::clone(&agents);
     let follows = Arc::clone(&shared.hooks.follows);
     agents.spawn(async move {
-        if let Err(err) = pusher.run(&store, &run, port.as_ref(), &follows).await {
+        if let Err(err) = pusher
+            .run(&store, &agents_run, run.as_ref(), &follows)
+            .await
+        {
             tracing::warn!("bazhen: couldn't push mail to {}: {err}", pusher.agent);
         }
     });
@@ -657,7 +690,7 @@ enum Standing {
 async fn push(
     store: &crate::writer::Writer,
     agents: &Agents,
-    port: &dyn PushPort,
+    run: &dyn RunPort,
     follows: &Arc<Follows>,
     message: &MessageId,
     agent: &AgentId,
@@ -672,6 +705,12 @@ async fn push(
         let Some(harness) = harness_of(agents.harnesses(), &now.harness) else {
             return Ok(Push::Went);
         };
+        // A harness that serves none, or whose channels aren't served yet, or with no connection
+        // up, is handed no channel.
+        let connection = HarnessId::parse(&now.harness)
+            .and_then(|id| agents.channel(id).ok().flatten())
+            .and_then(Channel::connection);
+        let port = Port { run, connection };
         let pushed = harness
             .push(
                 &Outgoing {
@@ -679,7 +718,7 @@ async fn push(
                     body: &now.body,
                     session: now.session.as_ref(),
                 },
-                port,
+                &port,
             )
             .await;
         let change = match pushed {

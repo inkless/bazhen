@@ -15,7 +15,9 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex as StdMutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use bazhen_harness::{Followed, IngestContext, Observed, Report, SessionRef, UNTRACKED};
+use bazhen_harness::{
+    Followed, IngestContext, Observed, Report, SessionKey, SessionRef, UNTRACKED,
+};
 use bazhen_protocol::agents::{
     Activity, ActivitySource, ActivityValue, AgentState, ExternalRef, HarnessId,
 };
@@ -26,8 +28,11 @@ use tokio::sync::Notify;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
+use crate::agents::Agents;
+use crate::hooks::Hooks;
 use crate::routes::Shared;
 use crate::terminals::{Recorded, TerminalError};
+use crate::writer::Writer;
 
 /// The wait before a follow that can't find its session yet tries again.
 const FIRST: Duration = Duration::from_millis(500);
@@ -37,6 +42,9 @@ const MOST: Duration = Duration::from_secs(5);
 
 /// How long a move is tried before it is given up, the agent left where it was.
 const GIVE_UP: Duration = Duration::from_secs(600);
+
+/// What an agent whose terminal's title can't be read shows: its mail is held until it is.
+pub(crate) const MAIL_HELD: &str = "its title can't be read, so its mail is held";
 
 /// A running agent's terminal, as its follow reads it: its process at `generation`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -62,6 +70,9 @@ struct Follow {
     /// Its title named another than the move waited on: the move is a new one, with a give-up time
     /// of its own.
     restarted: bool,
+    /// What the title named when its move was given up: told again, it gets one try that holds no
+    /// mail, and any other title forgets it.
+    given_up: Option<String>,
     /// Wakes a follow waiting to try again.
     wake: Arc<Notify>,
 }
@@ -71,6 +82,18 @@ struct State {
     follows: HashMap<AgentId, Follow>,
     /// The agents due a follow.
     due: HashSet<AgentId>,
+    /// The agents running as the daemon started, whose mail is held until a follow first reads
+    /// their title.
+    booting: HashSet<AgentId>,
+    /// The sessions each harness's server announced, for its clock to follow waiting moves to.
+    announced: Vec<(HarnessId, SessionKey)>,
+}
+
+/// What a harness's clock is due: follows, and the sessions its server announced.
+#[derive(Debug, Default)]
+struct Due {
+    agents: Vec<AgentId>,
+    announced: Vec<SessionKey>,
 }
 
 /// Every running agent's follows, kept from the daemon's start, so the hold on an agent's mail is
@@ -132,9 +155,20 @@ impl Follows {
                 moving: false,
                 candidate: None,
                 restarted: false,
+                given_up: None,
                 wake: Arc::default(),
             });
         follow.watched = watched;
+        drop(state);
+        self.follow(agent);
+    }
+
+    /// `agent` is followed, once more if a follow of it runs.
+    fn follow(&self, agent: &AgentId) {
+        let mut state = self.state();
+        let Some(follow) = state.follows.get_mut(agent) else {
+            return;
+        };
         if follow.running {
             follow.again = true;
             follow.wake.notify_one();
@@ -145,13 +179,40 @@ impl Follows {
         self.due.notify_waiters();
     }
 
-    /// Whether `agent`'s mail is held, as its TUI moves between sessions: what a harness is told
+    /// `agent` was running as the daemon started: its mail is held until a follow first reads its
+    /// title.
+    pub(crate) fn boot(&self, agent: &AgentId) {
+        self.state().booting.insert(agent.clone());
+    }
+
+    /// No TUI of `agent`'s runs in its terminal any longer, as its respawn was refused or it exited,
+    /// was lost or is closing: a follow that finds it so drops what it waited on and lets its mail
+    /// go, and the agent is followed no more.
+    pub(crate) fn left(&self, agent: &AgentId) {
+        let mut state = self.state();
+        state.booting.remove(agent);
+        let Some(follow) = state.follows.get_mut(agent) else {
+            return;
+        };
+        follow.given_up = None;
+        drop(state);
+        self.follow(agent);
+    }
+
+    /// `harness`'s server announced `session`: a move waiting, or given up, that may find it there
+    /// is followed again, by the harness's clock.
+    pub(crate) fn announced(&self, harness: HarnessId, session: SessionKey) {
+        self.state().announced.push((harness, session));
+        self.due.notify_waiters();
+    }
+
+    /// Whether `agent`'s mail is held, as its TUI moves between sessions, its title can't be read,
+    /// or it was running as the daemon started and its title isn't read yet: what a harness is told
     /// as its agent's mail being held.
     pub(crate) fn held(&self, agent: &AgentId) -> bool {
-        self.state()
-            .follows
-            .get(agent)
-            .is_some_and(|follow| follow.moving)
+        let state = self.state();
+        state.booting.contains(agent)
+            || state.follows.get(agent).is_some_and(|follow| follow.moving)
     }
 
     /// `harness`'s server is connected again: each follow waiting to try again tries now.
@@ -163,8 +224,8 @@ impl Follows {
         }
     }
 
-    /// The agents of `harness` due a follow, each marked as run, once there are any.
-    async fn next(&self, harness: HarnessId) -> Vec<AgentId> {
+    /// What `harness`'s clock is due, each agent marked as followed, once it is due anything.
+    async fn next(&self, harness: HarnessId) -> Due {
         loop {
             // Enabled before the state is read, so a change told after the read wakes it.
             let mut notified = std::pin::pin!(self.due.notified());
@@ -189,8 +250,16 @@ impl Follows {
                         follow.again = false;
                     }
                 }
-                if !due.is_empty() {
-                    return due;
+                let (announced, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut state.announced)
+                    .into_iter()
+                    .partition(|(of, _)| *of == harness);
+                state.announced = kept;
+                let announced: Vec<SessionKey> = announced.into_iter().map(|(_, s)| s).collect();
+                if !due.is_empty() || !announced.is_empty() {
+                    return Due {
+                        agents: due,
+                        announced,
+                    };
                 }
             }
             notified.await;
@@ -231,6 +300,62 @@ impl Follows {
         }
     }
 
+    /// Holds `agent`'s mail, as its title can't be read.
+    fn hold_unread(&self, agent: &AgentId) {
+        if let Some(follow) = self.state().follows.get_mut(agent) {
+            follow.moving = true;
+        }
+    }
+
+    /// What the title named when its last move was given up, forgotten now.
+    fn take_given_up(&self, agent: &AgentId) -> Option<String> {
+        self.state()
+            .follows
+            .get_mut(agent)
+            .and_then(|follow| follow.given_up.take())
+    }
+
+    /// The move waiting on `candidate`, or on what it waited on, is given up, to be tried once more
+    /// should it be told again.
+    fn give_up_on(&self, agent: &AgentId, candidate: Option<String>) {
+        if let Some(follow) = self.state().follows.get_mut(agent) {
+            follow.given_up = candidate.or_else(|| follow.candidate.clone());
+        }
+    }
+
+    /// The candidates of `harness`'s moves that wait, or were given up, each with its agent.
+    fn candidates(&self, harness: HarnessId) -> Vec<(AgentId, String)> {
+        let state = self.state();
+        state
+            .follows
+            .iter()
+            .filter(|(_, follow)| follow.watched.harness == harness)
+            .filter_map(|(agent, follow)| {
+                let waits = follow.candidate.clone().filter(|_| follow.moving);
+                waits
+                    .or_else(|| follow.given_up.clone())
+                    .map(|candidate| (agent.clone(), candidate))
+            })
+            .collect()
+    }
+
+    /// The agent is followed no more, its TUI gone from its terminal, unless a change was told
+    /// since its last try began, in the same hold of the lock a change is told under: whether it
+    /// is followed no more.
+    fn forget(&self, agent: &AgentId) -> bool {
+        let mut state = self.state();
+        if let Some(follow) = state.follows.get_mut(agent)
+            && follow.again
+        {
+            follow.again = false;
+            return false;
+        }
+        state.follows.remove(agent);
+        state.due.remove(agent);
+        state.booting.remove(agent);
+        true
+    }
+
     /// Whether the move restarted, waiting on another title, since this was last asked.
     fn restarted(&self, agent: &AgentId) -> bool {
         self.state()
@@ -241,10 +366,13 @@ impl Follows {
 
     /// The move settled: the mail is let go; whether it was held.
     fn let_go(&self, agent: &AgentId) -> bool {
-        self.state().follows.get_mut(agent).is_some_and(|follow| {
+        let mut state = self.state();
+        let booted = state.booting.remove(agent);
+        let moved = state.follows.get_mut(agent).is_some_and(|follow| {
             (follow.candidate, follow.restarted) = (None, false);
             std::mem::take(&mut follow.moving)
-        })
+        });
+        booted || moved
     }
 
     /// The follow ends, unless the title changed since its last try began, in the same hold of
@@ -263,6 +391,54 @@ impl Follows {
     }
 }
 
+/// The agents running as the daemon starts, of a harness whose TUI titles its terminal: each one's
+/// mail is held, and its terminal watched, until a follow first reads its title, as one may have
+/// moved while the daemon was down.
+pub(crate) async fn booted(store: &Writer, agents: &Agents, hooks: &Hooks) -> Result<(), String> {
+    let running = store
+        .run(|store| {
+            let reads = store.reads();
+            let mut running = Vec::new();
+            for found in reads.recoverable_agents()? {
+                if found.state != AgentState::Running {
+                    continue;
+                }
+                if let Some(binding) = reads.agent_binding(found.agent_id.as_str())? {
+                    running.push((found, binding.harness));
+                }
+            }
+            Ok::<_, rusqlite::Error>(running)
+        })
+        .await
+        .map_err(|err| err.to_string())?
+        .map_err(|err| err.to_string())?;
+    for (found, harness) in running {
+        // Only a harness whose server the clock follows its agents on: none would let it go.
+        let followed = HarnessId::parse(&harness)
+            .and_then(|id| agents.harnesses().get(id))
+            .is_some_and(|served| served.session().is_some());
+        if !crate::titles::reads_titles(agents, &harness) || !followed {
+            continue;
+        }
+        let (Some(terminal), Some(generation), Some(harness)) = (
+            found.terminal_id,
+            found.generation,
+            HarnessId::parse(&harness),
+        ) else {
+            continue;
+        };
+        hooks.follows.boot(&found.agent_id);
+        let watch = crate::titles::Watch {
+            agent: found.agent_id,
+            harness,
+            generation,
+            running: true,
+        };
+        hooks.titles.watch(terminal, watch);
+    }
+    Ok(())
+}
+
 /// Follows each agent of `harness` as its title comes due, until `stop`, each on the agents'
 /// tracker.
 pub(super) async fn drive(shared: Shared, harness: HarnessId, stop: CancellationToken) {
@@ -271,12 +447,52 @@ pub(super) async fn drive(shared: Shared, harness: HarnessId, stop: Cancellation
     };
     let follows = Arc::clone(&shared.hooks.follows);
     while let Some(due) = stop.run_until_cancelled(follows.next(harness)).await {
-        for agent in due {
+        for agent in due.agents {
             let (shared, stop) = (shared.clone(), stop.clone());
             agents.spawn(async move {
                 follow(&shared, &agent, &stop).await;
             });
         }
+        if !due.announced.is_empty() {
+            // Off the clock's own task, which a lock a follow holds would otherwise stall.
+            let shared = shared.clone();
+            agents.spawn(async move {
+                announced(&shared, harness, &due.announced).await;
+            });
+        }
+    }
+}
+
+/// `harness`'s server announced `sessions`: each move waiting, or given up, that may find one of
+/// them is followed again. The harness is asked under the channel's lock, on the clock's own task,
+/// so the task telling what the server sends never waits on that lock.
+async fn announced(shared: &Shared, harness: HarnessId, sessions: &[SessionKey]) {
+    let follows = &shared.hooks.follows;
+    let candidates = follows.candidates(harness);
+    if candidates.is_empty() {
+        return;
+    }
+    let Some(channel) = shared
+        .agents
+        .as_ref()
+        .and_then(|agents| agents.channel(harness).ok().flatten())
+    else {
+        return;
+    };
+    let mut locked = channel.locked().await;
+    let (session, _) = locked.parts();
+    let found: Vec<AgentId> = candidates
+        .into_iter()
+        .filter(|(_, candidate)| {
+            sessions
+                .iter()
+                .any(|announced| session.may_follow_to(candidate, announced))
+        })
+        .map(|(agent, _)| agent)
+        .collect();
+    drop(locked);
+    for agent in found {
+        follows.follow(&agent);
     }
 }
 
@@ -286,8 +502,26 @@ enum Tried {
     /// Nothing waits: the agent is where its title says, or will stay where it was, with the
     /// detail to show of it, none to clear one.
     Settled(Option<&'static str>),
+    /// Nothing waits, and what shows of the agent stays as it is: a title given up on, tried once
+    /// more and not found.
+    Kept,
+    /// No TUI of the agent's runs in the terminal it was told of: what its follows waited on is
+    /// dropped, and it is followed no more.
+    Gone,
     /// The session its title names can't be found yet, or no connection is up: try again.
     Pending,
+    /// The title can't be read, though the terminal runs: the mail is held, and it is read again
+    /// for as long as it can't be.
+    Unread,
+}
+
+/// What a settled move shows of its agent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Shows {
+    /// This detail, or none to clear one a follow showed.
+    Detail(Option<&'static str>),
+    /// What it shows already.
+    Kept,
 }
 
 /// Follows `agent` until its move settles, trying again from [`FIRST`] doubling to [`MOST`]
@@ -296,6 +530,8 @@ enum Tried {
 async fn follow(shared: &Shared, agent: &AgentId, stop: &CancellationToken) {
     let follows = Arc::clone(&shared.hooks.follows);
     let (mut wait, mut since) = (follows.first, None::<Instant>);
+    // What showed of the agent before it showed its mail held for a title it can't read.
+    let mut unread: Option<Option<String>> = None;
     loop {
         let Some((watched, wake)) = follows.watched(agent) else {
             return;
@@ -311,27 +547,60 @@ async fn follow(shared: &Shared, agent: &AgentId, stop: &CancellationToken) {
                 Tried::Pending
             }
         };
+        if tried == Tried::Unread {
+            follows.hold_unread(agent);
+            if unread.is_none() {
+                tracing::warn!(
+                    "bazhen: agent {} keeps its mail held: {MAIL_HELD}",
+                    agent.as_str()
+                );
+                unread = Some(shown(shared, agent).await);
+                note(shared, agent, Some(MAIL_HELD.to_owned()), None).await;
+            }
+        } else if let Some(before) = unread.take() {
+            // Read again: what showed before is back.
+            note(shared, agent, before, Some(MAIL_HELD)).await;
+        }
+        if tried == Tried::Gone {
+            forget(shared, agent, &watched).await;
+            settle(shared, agent, Shows::Kept).await;
+            // Kept, and followed once more, should a change have been told meanwhile.
+            if follows.forget(agent) {
+                return;
+            }
+            continue;
+        }
         // A title naming another than the move waited on is a move of its own.
         if follows.restarted(agent) {
             (wait, since) = (follows.first, None);
         }
         let settled = match tried {
-            Tried::Settled(detail) => Some(detail),
+            Tried::Settled(detail) => Some(Shows::Detail(detail)),
+            Tried::Kept => Some(Shows::Kept),
             Tried::Pending if since.is_some_and(|since| since.elapsed() >= follows.give_up) => {
-                given_up(shared, agent, &watched, follows.give_up).await;
-                Some(Some(UNTRACKED))
+                tracing::info!(
+                    "bazhen: agent {}'s move wasn't found in {} s: it stays where it was",
+                    agent.as_str(),
+                    follows.give_up.as_secs()
+                );
+                forget(shared, agent, &watched).await;
+                follows.give_up_on(agent, None);
+                Some(Shows::Detail(Some(UNTRACKED)))
             }
-            Tried::Pending => None,
+            Tried::Pending | Tried::Unread | Tried::Gone => None,
         };
-        if let Some(detail) = settled {
-            settle(shared, agent, detail).await;
+        if let Some(shows) = settled {
+            settle(shared, agent, shows).await;
             (wait, since) = (follows.first, None);
             if follows.end(agent) {
                 return;
             }
             continue;
         }
-        since.get_or_insert_with(Instant::now);
+        // A title that can't be read is never given up on: the TUI may show any session.
+        if tried == Tried::Pending {
+            since.get_or_insert_with(Instant::now);
+        }
         // A change told, or a connection made, while it waits cuts the wait short. A permit left by
         // one told while no follow waited wakes the next wait at once, which then reads the title
         // again, as it would anyway.
@@ -365,7 +634,7 @@ fn up(found: &AgentTerminal) -> bool {
 /// One try: the agent's title read, and followed where it names another session.
 async fn tried(shared: &Shared, agent: &AgentId, watched: &Watched) -> Result<Tried, String> {
     let Some(agents) = &shared.agents else {
-        return Ok(Tried::Settled(None));
+        return Ok(Tried::Gone);
     };
     let id = agent.clone();
     let (found, binding) = shared
@@ -381,14 +650,14 @@ async fn tried(shared: &Shared, agent: &AgentId, watched: &Watched) -> Result<Tr
         .map_err(|err| err.to_string())?
         .map_err(|err| err.to_string())?;
     let (Some(found), Some(binding)) = (found, binding) else {
-        return Ok(Tried::Settled(None));
+        return Ok(Tried::Gone);
     };
     // Up in the terminal the change was told of, at that process: anything else ends the move.
     let its = found.terminal_id.as_ref() == Some(&watched.terminal)
         && found.generation == Some(watched.generation);
     let is_up = up(&found);
     let Some(locator) = found.locator.filter(|_| is_up && its) else {
-        return Ok(Tried::Settled(None));
+        return Ok(Tried::Gone);
     };
     let recorded = Recorded {
         terminal_id: watched.terminal.clone(),
@@ -398,9 +667,24 @@ async fn tried(shared: &Shared, agent: &AgentId, watched: &Watched) -> Result<Tr
         Ok((generation, title)) if generation == watched.generation => title,
         // Set by another process in the terminal: its agent's TUI is gone.
         Ok(_) | Err(TerminalError::Gone(_) | TerminalError::Stale(_)) => {
-            return Ok(Tried::Settled(None));
+            return Ok(Tried::Gone);
         }
-        Err(err) => return Err(err.to_string()),
+        // Its holder can't be asked for the title until the terminal is restarted: the TUI's moves
+        // can't be followed, and its mail goes where it is bound, as a push needs no holder.
+        Err(err @ (TerminalError::Unservable { .. } | TerminalError::Predates { .. })) => {
+            tracing::warn!(
+                "bazhen: agent {}'s title can't be read on its holder: {err}",
+                agent.as_str()
+            );
+            return Ok(Tried::Settled(Some(UNTRACKED)));
+        }
+        Err(err) => {
+            tracing::debug!(
+                "bazhen: agent {}'s title can't be read: {err}",
+                agent.as_str()
+            );
+            return Ok(Tried::Unread);
+        }
     };
     let Some(harness) = agents.harnesses().get(watched.harness) else {
         return Ok(Tried::Settled(None));
@@ -418,7 +702,19 @@ async fn tried(shared: &Shared, agent: &AgentId, watched: &Watched) -> Result<Tr
         },
     );
     let fact = ingested.observed.into_iter().map(|keyed| keyed.fact).next();
+    // Read now: any title but the one given up on forgets the give-up.
+    let given_up = shared.hooks.follows.take_given_up(agent);
     match fact {
+        // Given up on, and told again: one try that holds no mail.
+        Some(Observed::TitleNames { candidate }) if given_up.as_ref() == Some(&candidate) => {
+            match moved(shared, agent, watched, &candidate).await? {
+                Tried::Pending => {
+                    shared.hooks.follows.give_up_on(agent, Some(candidate));
+                    Ok(Tried::Kept)
+                }
+                tried => Ok(tried),
+            }
+        }
         Some(Observed::TitleNames { candidate }) => {
             shared.hooks.follows.hold(agent, &candidate);
             moved(shared, agent, watched, &candidate).await
@@ -517,13 +813,9 @@ async fn rebound(
         .map_err(|err| err.to_string())
 }
 
-/// The move was given up after `waited`: the harness forgets what its follows waited on.
-async fn given_up(shared: &Shared, agent: &AgentId, watched: &Watched, waited: Duration) {
-    tracing::info!(
-        "bazhen: agent {}'s move wasn't found in {} s: it stays where it was",
-        agent.as_str(),
-        waited.as_secs()
-    );
+/// The move was given up, or its agent's TUI is gone: the harness forgets what its follows waited
+/// on.
+async fn forget(shared: &Shared, agent: &AgentId, watched: &Watched) {
     let channel = shared
         .agents
         .as_ref()
@@ -534,9 +826,11 @@ async fn given_up(shared: &Shared, agent: &AgentId, watched: &Watched, waited: D
     }
 }
 
-/// The move settled: what shows of it is `detail`, none to clear one, and its held mail goes.
-async fn settle(shared: &Shared, agent: &AgentId, detail: Option<&'static str>) {
-    if let Err(why) = described(shared, agent, detail).await {
+/// The move settled, showing what `shows` says, and its held mail goes.
+async fn settle(shared: &Shared, agent: &AgentId, shows: Shows) {
+    if let Shows::Detail(detail) = shows
+        && let Err(why) = described(shared, agent, detail).await
+    {
         tracing::warn!(
             "bazhen: what agent {}'s follow came to wasn't recorded: {why}",
             agent.as_str()
@@ -545,6 +839,76 @@ async fn settle(shared: &Shared, agent: &AgentId, detail: Option<&'static str>) 
     // Let go before the push, so a pusher that found the agent held reads its queue again.
     if shared.hooks.follows.let_go(agent) {
         crate::mail::push_queued(shared, agent);
+    }
+}
+
+/// What the agent's activity shows besides its value.
+async fn shown(shared: &Shared, agent: &AgentId) -> Option<String> {
+    let id = agent.clone();
+    let latest = shared
+        .store
+        .run(move |store| store.reads().latest_activity(id.as_str()))
+        .await;
+    match latest {
+        Ok(Ok(latest)) => latest.and_then(|activity| activity.detail),
+        Ok(Err(why)) => {
+            tracing::warn!(
+                "bazhen: agent {}'s activity wasn't read: {why}",
+                agent.as_str()
+            );
+            None
+        }
+        Err(why) => {
+            tracing::warn!(
+                "bazhen: agent {}'s activity wasn't read: {why}",
+                agent.as_str()
+            );
+            None
+        }
+    }
+}
+
+/// Shows `detail` on the agent's activity, none for no detail, where `over` is none or is what it
+/// shows now.
+async fn note(
+    shared: &Shared,
+    agent: &AgentId,
+    detail: Option<String>,
+    over: Option<&'static str>,
+) {
+    let id = agent.clone();
+    let noted = shared
+        .store
+        .run(move |store| {
+            store.write(|w| {
+                let latest = w.reads().latest_activity(id.as_str())?;
+                let shown = latest.as_ref().and_then(|a| a.detail.as_deref());
+                if over.is_some_and(|over| shown != Some(over)) || shown == detail.as_deref() {
+                    return Ok::<_, AppendError>(());
+                }
+                w.record_activity(&id, &fresh(latest.as_ref(), detail))?;
+                Ok(())
+            })
+        })
+        .await;
+    if !matches!(noted, Ok(Ok(()))) {
+        tracing::warn!(
+            "bazhen: what agent {}'s follow shows wasn't recorded",
+            agent.as_str()
+        );
+    }
+}
+
+/// A fresh activity, `latest`'s value kept, showing `detail`.
+fn fresh(latest: Option<&Activity>, detail: Option<String>) -> Activity {
+    let now = jiff::Timestamp::now();
+    Activity {
+        value: latest.map_or(ActivityValue::Unknown, |a| a.value),
+        source: latest.map_or(ActivitySource::Native, |a| a.source),
+        confidence: latest.map_or(1.0, |a| a.confidence),
+        observed_at: format!("{now:.3}"),
+        detail,
+        resets_at: None,
     }
 }
 
@@ -563,16 +927,7 @@ async fn described(shared: &Shared, agent: &AgentId, detail: Option<&str>) -> Re
                 if detail.as_deref() == shown || (detail.is_none() && !clears) {
                     return Ok::<_, AppendError>(());
                 }
-                let now = jiff::Timestamp::now();
-                let activity = Activity {
-                    value: latest.as_ref().map_or(ActivityValue::Unknown, |a| a.value),
-                    source: latest.as_ref().map_or(ActivitySource::Native, |a| a.source),
-                    confidence: latest.as_ref().map_or(1.0, |a| a.confidence),
-                    observed_at: format!("{now:.3}"),
-                    detail,
-                    resets_at: None,
-                };
-                w.record_activity(&agent, &activity)?;
+                w.record_activity(&agent, &fresh(latest.as_ref(), detail))?;
                 Ok(())
             })
         })

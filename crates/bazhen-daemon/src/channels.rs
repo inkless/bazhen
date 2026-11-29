@@ -178,10 +178,29 @@ async fn heard(shared: &Shared, clocks: &Arc<Clocks>, event: Event) -> Result<()
         // hasn't is stale. Only a new connection does: a session picked up again on the same one
         // asks again only its own, and stales nothing.
         Event::Connected(observed) => {
+            let resumed: Vec<SessionKey> = observed
+                .iter()
+                .filter_map(|keyed| match (&keyed.key, &keyed.fact) {
+                    (Key::Session(session), Observed::Resumed) => Some(session.clone()),
+                    _ => None,
+                })
+                .collect();
             let swept = shared.hooks.connected(shared, harness).await;
             let applied = shared.hooks.channel(shared, harness, observed, None).await;
             // A follow that waited for a connection tries again on this one.
             shared.hooks.follows.connected(harness);
+            // The turns that take a resumed session's mail will be seen now: what is still queued
+            // for its agent is handed over again, as after a daemon that stopped mid hand-over.
+            for session in resumed {
+                match served_on(shared, harness, &session).await {
+                    Ok(Some(agent)) => crate::mail::push_queued(shared, &agent),
+                    Ok(None) => {}
+                    // The other resumed sessions' mail still goes.
+                    Err(why) => tracing::warn!(
+                        "bazhen: whose mail a resumed session holds wasn't read: {why}"
+                    ),
+                }
+            }
             swept.and(applied.map(drop))
         }
         Event::Reloaded(observed) => {
@@ -286,6 +305,12 @@ async fn asked(
             _ => None,
         })
         .collect();
+    // Followed to on the harness's clock, which asks the harness under the lock: never here.
+    for keyed in &ingested.observed {
+        if let (Key::Account, Observed::SessionAnnounced { session }) = (&keyed.key, &keyed.fact) {
+            shared.hooks.follows.announced(id, session.clone());
+        }
+    }
     let routed = session.as_ref().map(|session| (session, agent.as_ref()));
     let holds = matches!(ingested.reply, Reply::Hold(Held::Approval { .. }));
     let opened = shared
