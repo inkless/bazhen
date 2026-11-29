@@ -32,7 +32,9 @@ pub(crate) fn refusal(err: &AgentError) -> Response {
         AgentError::Idempotency(_) | AgentError::NameTaken(_) => {
             (StatusCode::CONFLICT, ErrorCode::Conflict)
         }
-        AgentError::LaunchFailed { .. } => (StatusCode::BAD_GATEWAY, ErrorCode::LaunchFailed),
+        AgentError::LaunchFailed { .. } | AgentError::HarnessRefused(_) => {
+            (StatusCode::BAD_GATEWAY, ErrorCode::LaunchFailed)
+        }
         AgentError::Unknown(_) => (StatusCode::NOT_FOUND, ErrorCode::NotFound),
         AgentError::Conflict(_) => (StatusCode::CONFLICT, ErrorCode::Conflict),
         AgentError::Stale { .. } => (StatusCode::CONFLICT, ErrorCode::StaleGeneration),
@@ -294,6 +296,7 @@ mod tests {
                 agent: "agent_1".to_owned(),
                 why: "x".to_owned(),
             },
+            AgentError::HarnessRefused("x".to_owned()),
             AgentError::Unavailable("x".to_owned()),
             AgentError::Internal("x".to_owned()),
             AgentError::Unknown("x".to_owned()),
@@ -333,6 +336,7 @@ mod tests {
                 (409, code("terminal_limit")),
                 (409, code("conflict")),
                 (409, code("conflict")),
+                (502, code("launch_failed")),
                 (502, code("launch_failed")),
                 (503, code("unavailable")),
                 (500, None),

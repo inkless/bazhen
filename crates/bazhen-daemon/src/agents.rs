@@ -64,6 +64,10 @@ pub(crate) enum AgentError {
     /// The agent is recorded failed; `why` carries no secret.
     #[error("agent {agent} failed to launch: {why}")]
     LaunchFailed { agent: String, why: String },
+    /// The agent's harness wouldn't start it again, which left it as it was; the harness's own
+    /// reason, carrying no secret.
+    #[error("{0}")]
+    HarnessRefused(String),
     #[error("no agent {0}")]
     Unknown(String),
     /// Its state doesn't allow the command, or its terminal isn't the one recorded.
