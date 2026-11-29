@@ -17,19 +17,10 @@ use rustix::io::Errno;
 
 /// The role files Bazhen ships, by key, as [`bazhen_protocol::roles::BUILTIN_ROLES`] orders them.
 const BUILTINS: [(&str, &str); 4] = [
-    (
-        "coordinator",
-        include_str!("../../../apps/daemon/roles/coordinator.md"),
-    ),
-    ("lead", include_str!("../../../apps/daemon/roles/lead.md")),
-    (
-        "worker",
-        include_str!("../../../apps/daemon/roles/worker.md"),
-    ),
-    (
-        "reviewer",
-        include_str!("../../../apps/daemon/roles/reviewer.md"),
-    ),
+    ("coordinator", include_str!("../roles/coordinator.md")),
+    ("lead", include_str!("../roles/lead.md")),
+    ("worker", include_str!("../roles/worker.md")),
+    ("reviewer", include_str!("../roles/reviewer.md")),
 ];
 
 /// The roles Bazhen ships. One that doesn't parse is a bug in Bazhen, which a test here catches:

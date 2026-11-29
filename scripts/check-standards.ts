@@ -5,8 +5,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, readlinkSync, statSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import { join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { MIGRATIONS, NUMBERED_MIGRATIONS } from "../apps/daemon/src/store/migrations.ts";
+import { fileURLToPath } from "node:url";
 import { cssDeclarations } from "../apps/web/src/ui/token-sheet.ts";
 import { gateEnv } from "./rust-gate.ts";
 import { COUNTED_KILLS_FLAG } from "./capped.ts";
@@ -161,6 +160,10 @@ export function hasRuntimeCode(source: string): boolean {
 
 const SIBLING_TESTS = [".test.ts", ".test.tsx", ".medium.test.ts", ".medium.test.tsx"];
 
+/** apps/daemon's migration modules, which its store's medium test runs, each after the others. */
+const TS_MIGRATIONS_DIR = "apps/daemon/src/store/migrations";
+const TS_MIGRATIONS_TEST = "apps/daemon/src/store/store.medium.test.ts";
+
 function checkSiblingTests(): void {
   const dirs = readdirSync(join(root, "packages"))
     .map((p) => `packages/${p}/src`)
@@ -169,7 +172,7 @@ function checkSiblingTests(): void {
   for (const file of dirs.flatMap(sourceFiles)) {
     const covering =
       COVERED_ELSEWHERE[file] ??
-      (file.startsWith(`${MIGRATIONS_DIR}/`) ? MIGRATIONS_TEST : undefined);
+      (file.startsWith(`${TS_MIGRATIONS_DIR}/`) ? TS_MIGRATIONS_TEST : undefined);
     if (covering !== undefined) {
       if (!existsSync(join(root, covering))) {
         failures.push(`${file}: its covering test ${covering} no longer exists.`);
@@ -192,6 +195,11 @@ function checkSiblingTests(): void {
     if (!existsSync(join(root, file))) {
       failures.push(`scripts/check-standards.ts: COVERED_ELSEWHERE lists missing ${file}.`);
     }
+  }
+  if (!existsSync(join(root, TS_MIGRATIONS_DIR))) {
+    failures.push(
+      `scripts/check-standards.ts: TS_MIGRATIONS_DIR names missing ${TS_MIGRATIONS_DIR}.`,
+    );
   }
 }
 
@@ -6814,10 +6822,8 @@ export function skillFailures(doc: string, dir: string, text: string): string[] 
 
 // A database runs each migration it hasn't recorded by name, so the names are the contract: a
 // migration changed after it shipped forks the schema of every database that ran it from new ones.
-const MIGRATIONS_FILE = "apps/daemon/src/store/migrations.ts";
-const MIGRATIONS_DIR = "apps/daemon/src/store/migrations";
-/** Upgrades a database through every migration, from every version the numbering runner left. */
-const MIGRATIONS_TEST = "apps/daemon/src/store/store.medium.test.ts";
+const MIGRATIONS_FILE = "crates/bazhen-store/src/migrations.rs";
+const MIGRATIONS_DIR = "crates/bazhen-store/src/migrations";
 const MIGRATION_NAME = /^[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9]+(-[a-z0-9]+)*$/;
 
 /** What is wrong with the migrations' names in `MIGRATIONS`, given the files in their directory. */
@@ -6833,60 +6839,25 @@ export function migrationListFailures(
     if (!MIGRATION_NAME.test(name)) {
       out.push(`${MIGRATIONS_FILE}: ${name} isn't named YYYY-MM-DD-slug, the day it was written.`);
     }
-    if (!files.includes(`${name}.ts`)) {
-      out.push(`${MIGRATIONS_FILE}: ${name} is named for no file ${MIGRATIONS_DIR}/${name}.ts.`);
+    if (!files.includes(`${name}.sql`)) {
+      out.push(`${MIGRATIONS_FILE}: ${name} is named for no file ${MIGRATIONS_DIR}/${name}.sql.`);
     }
   }
   for (const file of files) {
-    if (!seen.has(file.replace(/\.ts$/, ""))) {
+    if (!seen.has(file.replace(/\.sql$/, ""))) {
       out.push(`${MIGRATIONS_DIR}/${file}: no migration in MIGRATIONS is named for it.`);
     }
   }
   return out;
 }
 
-// After types are stripped: `import … from`, `export … from`, `import "…"`, and any import at run
-// time. A migration's file imports nothing that runs.
-const RUNTIME_IMPORT =
-  /\b(?:import|export)\s[^;'"]*?\bfrom\s*["']([^"']+)["']|\bimport\s*["']([^"']+)["']|\b(import\s*\(|require\s*\()/g;
-
-/**
- * Why a migration file's imports could change what it does after it shipped: it may import types
- * and nothing else, so all it does is in its file. Types are what Node's own stripping erases, so
- * `import type from "x"`, a value named `type`, still counts.
- */
-export function migrationImportFailures(file: string, source: string): string[] {
-  return [...stripTypeScriptTypes(source).matchAll(RUNTIME_IMPORT)].map(
-    ([, from, bare, dynamic]) => {
-      const what = dynamic === undefined ? `imports ${from ?? bare}` : "imports at run time";
-      return `${file}: ${what}; a migration imports only types.`;
-    },
-  );
-}
-
-/**
- * Why a migration file exports more than its migration: anything else it exports, a mutable value
- * above all, is something code elsewhere could reach into it through.
- */
-export function migrationExportFailures(file: string, source: string): string[] {
-  return [...stripTypeScriptTypes(source).matchAll(/\bexport\s+(?!default\b)(\S+)/g)].map(
-    ([, what]) => `${file}: exports ${what} as well; a migration file exports only its default.`,
-  );
-}
-
-/** Which migrations' exports aren't frozen, so code elsewhere could change one in place. */
-export function migrationFrozenFailures(exported: Readonly<Record<string, unknown>>): string[] {
-  return Object.entries(exported).flatMap(([name, value]) =>
-    Object.isFrozen(value)
-      ? []
-      : [`${MIGRATIONS_DIR}/${name}.ts: export it frozen, with Object.freeze, so it can't change.`],
-  );
-}
+const withoutComments = (text: string) => text.replaceAll(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
 
 /** The names `NUMBERED_MIGRATIONS` lists in `MIGRATIONS_FILE`'s text, or none where it has none. */
 export function listedNumbered(source: string): string[] {
-  const text = source.replaceAll(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
-  const list = /NUMBERED_MIGRATIONS[^=]*= \[([^\]]*)\]/.exec(text)?.[1] ?? "";
+  const list =
+    /\bconst\s+NUMBERED_MIGRATIONS\b[^=]*=\s*&\[([^\]]*)\]/.exec(withoutComments(source))?.[1] ??
+    "";
   return [...list.matchAll(/"([^"]+)"/g)].flatMap(([, name]) => (name === undefined ? [] : [name]));
 }
 
@@ -6899,14 +6870,18 @@ export function numberedHistoryFailures(
   now: readonly string[],
   baseHasFiles: boolean,
 ): string[] {
-  if (before.length === 0 && !baseHasFiles) return [];
+  if (before.length === 0) {
+    return baseHasFiles
+      ? [
+          `${MIGRATIONS_FILE}: read no NUMBERED_MIGRATIONS from main's list, which has migration ` +
+            "files; this check can't hold the numbered names to an unreadable list.",
+        ]
+      : [];
+  }
   if (before.join() === now.join()) return [];
   return [
-    before.length === 0
-      ? `${MIGRATIONS_FILE}: read no NUMBERED_MIGRATIONS from main's list, which has migration ` +
-        "files; this check can't hold the numbered names to an unreadable list."
-      : `${MIGRATIONS_FILE}: NUMBERED_MIGRATIONS changed from main's; databases the numbering ` +
-        "runner left are converted by it, so it never changes.",
+    `${MIGRATIONS_FILE}: NUMBERED_MIGRATIONS changed from main's; databases the numbering ` +
+      "runner left are converted by it, so it never changes.",
   ];
 }
 
@@ -6934,6 +6909,19 @@ export function migrationBase(find: () => string): { base: string } | { failure:
   }
 }
 
+/** The base's `MIGRATIONS_FILE`, as `show` gives it, or why it can't be read there. */
+export function baseListing(show: () => string): { text: string } | { failure: string } {
+  try {
+    return { text: show() };
+  } catch (err) {
+    return {
+      failure:
+        `${MIGRATIONS_FILE}: can't read it at the merge base with main, so this check can't ` +
+        `hold main's migrations to it: ${String(err)}`,
+    };
+  }
+}
+
 /** Whether the base's list was read whole: one name for each migration file the base has. */
 export function baseListFailures(before: readonly string[], files: number): string[] {
   return before.length === files
@@ -6944,20 +6932,52 @@ export function baseListFailures(before: readonly string[], files: number): stri
       ];
 }
 
+/** One entry of `MIGRATIONS` as its text reads: its name, and the file it includes its SQL from. */
+export interface ListedMigration {
+  readonly name: string | undefined;
+  readonly file: string | undefined;
+}
+
 /**
- * Which entries of `MIGRATIONS` aren't their file's own default export, as a spread or a copy with
- * its SQL or `run` changed would be: the file would be unchanged, the migration not.
+ * Which entries of `MIGRATIONS` don't take their SQL from their own file, as one with its SQL
+ * written inline or included from another migration's file would: the file would be unchanged,
+ * the migration not.
  */
-export function migrationIdentityFailures(
-  listed: readonly { readonly name: string }[],
-  exported: Readonly<Record<string, unknown>>,
-): string[] {
-  return listed.flatMap((m) =>
-    exported[m.name] === m
+export function migrationSourceFailures(listed: readonly ListedMigration[]): string[] {
+  return listed.flatMap(({ name, file }) =>
+    name !== undefined && file === `migrations/${name}.sql`
       ? []
-      : [`${MIGRATIONS_FILE}: lists ${m.name} as something other than its file's default export.`],
+      : [
+          `${MIGRATIONS_FILE}: lists ${name ?? "a migration with no name"} with ` +
+            `${file === undefined ? "no SQL from a file" : `the SQL of ${file}`}; each takes ` +
+            'its SQL from its own file, include_str!("migrations/<name>.sql").',
+        ],
   );
 }
+
+/**
+ * The entries `MIGRATIONS_FILE`'s text lists in `MIGRATIONS`, in order: each string is a name,
+ * and an `include_str!` after one is that name's file.
+ */
+export function listedMigrations(text: string): ListedMigration[] {
+  const list =
+    /\bconst\s+MIGRATIONS\b[^=]*=\s*&\[([^\]]*)\]/.exec(withoutComments(text))?.[1] ?? "";
+  const out: ListedMigration[] = [];
+  for (const [, include, value] of list.matchAll(/(include_str!\(\s*)?"([^"]*)"/g)) {
+    const last = out.at(-1);
+    if (include === undefined) {
+      out.push({ name: value, file: undefined });
+    } else if (last !== undefined && last.file === undefined) {
+      out[out.length - 1] = { ...last, file: value };
+    } else {
+      out.push({ name: undefined, file: value });
+    }
+  }
+  return out;
+}
+
+const namesOf = (listed: readonly ListedMigration[]) =>
+  listed.flatMap(({ name }) => (name === undefined ? [] : [name]));
 
 /** Whether `MIGRATIONS` starts with the numbered migrations, in their order. */
 export function numberedFailures(names: readonly string[], numbered: readonly string[]): string[] {
@@ -6967,22 +6987,6 @@ export function numberedFailures(names: readonly string[], numbered: readonly st
         `${MIGRATIONS_FILE}: MIGRATIONS doesn't start with NUMBERED_MIGRATIONS in order, so a ` +
           "database from the runner that numbered them would record the wrong ones as run.",
       ];
-}
-
-/** The migrations `MIGRATIONS_FILE`'s text lists, in order, by the files it imports them from. */
-export function listedMigrations(text: string): string[] {
-  const source = text.replaceAll(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
-  const files = new Map<string, string>();
-  for (const [, id, name] of source.matchAll(
-    /^import (\w+) from "\.\/migrations\/([^"]+)\.ts";$/gm,
-  )) {
-    if (id !== undefined && name !== undefined) files.set(id, name);
-  }
-  const list = /export const MIGRATIONS[^=]*= \[([^\]]*)\]/.exec(source)?.[1] ?? "";
-  return [...list.matchAll(/(\w+),/g)].flatMap(([, id]) => {
-    const name = id === undefined ? undefined : files.get(id);
-    return name === undefined ? [] : [name];
-  });
 }
 
 /**
@@ -7013,36 +7017,18 @@ export function migrationHistoryFailures(
   return out;
 }
 
-/** Each migration file's default export, by its name. */
-const MIGRATION_EXPORTS: Record<string, unknown> = Object.fromEntries(
-  await Promise.all(
-    readdirSync(join(root, MIGRATIONS_DIR))
-      .filter((file) => file.endsWith(".ts"))
-      .map(async (file) => {
-        const module: unknown = await import(pathToFileURL(join(root, MIGRATIONS_DIR, file)).href);
-        return [file.replace(/\.ts$/, ""), Reflect.get(Object(module), "default")] as const;
-      }),
-  ),
-);
-
 const git = (...args: string[]) =>
   execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 
 export function checkMigrations(): void {
-  const files = readdirSync(join(root, MIGRATIONS_DIR)).filter((f) => f.endsWith(".ts"));
-  const names = MIGRATIONS.map((m) => m.name);
+  const files = readdirSync(join(root, MIGRATIONS_DIR)).filter((f) => f.endsWith(".sql"));
+  const text = readFileSync(join(root, MIGRATIONS_FILE), "utf8");
+  const listed = listedMigrations(text);
+  const names = namesOf(listed);
+  const numbered = listedNumbered(text);
   failures.push(...migrationListFailures(names, files));
-  failures.push(...numberedFailures(names, NUMBERED_MIGRATIONS));
-  failures.push(...migrationIdentityFailures(MIGRATIONS, MIGRATION_EXPORTS));
-  for (const file of files) {
-    const path = `${MIGRATIONS_DIR}/${file}`;
-    const source = readFileSync(join(root, path), "utf8");
-    failures.push(
-      ...migrationImportFailures(path, source),
-      ...migrationExportFailures(path, source),
-    );
-  }
-  failures.push(...migrationFrozenFailures(MIGRATION_EXPORTS));
+  failures.push(...migrationSourceFailures(listed));
+  failures.push(...numberedFailures(names, numbered));
   const found = migrationBase(mergeBase);
   if ("failure" in found) {
     failures.push(found.failure);
@@ -7050,14 +7036,18 @@ export function checkMigrations(): void {
   }
   const { base } = found;
   const changed = parseNameStatus(git("diff", "--name-status", base, "--", MIGRATIONS_DIR));
-  const listing = git("show", `${base}:${MIGRATIONS_FILE}`);
-  const before = listedMigrations(listing);
+  const listing = baseListing(() => git("show", `${base}:${MIGRATIONS_FILE}`));
+  if ("failure" in listing) {
+    failures.push(listing.failure);
+    return;
+  }
+  const before = namesOf(listedMigrations(listing.text));
   const shipped = git("ls-tree", "--name-only", base, `${MIGRATIONS_DIR}/`)
     .split("\n")
-    .filter((path) => path.endsWith(".ts"));
+    .filter((path) => path.endsWith(".sql"));
   failures.push(...baseListFailures(before, shipped.length));
   failures.push(
-    ...numberedHistoryFailures(listedNumbered(listing), NUMBERED_MIGRATIONS, shipped.length > 0),
+    ...numberedHistoryFailures(listedNumbered(listing.text), numbered, shipped.length > 0),
   );
   failures.push(...migrationHistoryFailures(changed, before, names));
 }

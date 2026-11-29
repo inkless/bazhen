@@ -61,10 +61,8 @@ import {
   suppressionFailures,
   unsafeModuleFailures,
   migrationListFailures,
-  migrationImportFailures,
-  migrationIdentityFailures,
-  migrationFrozenFailures,
-  migrationExportFailures,
+  migrationSourceFailures,
+  baseListing,
   listedNumbered,
   numberedHistoryFailures,
   parseNameStatus,
@@ -84,112 +82,103 @@ const C = "2026-11-02-third";
 
 describe("migrationListFailures", () => {
   it("takes migrations each named once, for a file of that name", () => {
-    expect(migrationListFailures([A, B], [`${B}.ts`, `${A}.ts`])).toEqual([]);
+    expect(migrationListFailures([A, B], [`${B}.sql`, `${A}.sql`])).toEqual([]);
   });
 
   it("refuses a name listed twice, a name not dated, a name with no file and a file not listed", () => {
     expect([
-      migrationListFailures([A, A], [`${A}.ts`]),
-      migrationListFailures(["second"], ["second.ts"]),
-      migrationListFailures([A, B], [`${A}.ts`]),
-      migrationListFailures([A], [`${A}.ts`, `${B}.ts`]),
+      migrationListFailures([A, A], [`${A}.sql`]),
+      migrationListFailures(["second"], ["second.sql"]),
+      migrationListFailures([A, B], [`${A}.sql`]),
+      migrationListFailures([A], [`${A}.sql`, `${B}.sql`]),
     ]).toEqual([
       [expect.stringContaining(`lists ${A} twice`)],
       [expect.stringContaining("second isn't named YYYY-MM-DD-slug")],
       [expect.stringContaining(`${B} is named for no file`)],
-      [expect.stringContaining(`${B}.ts: no migration in MIGRATIONS is named for it`)],
+      [expect.stringContaining(`${B}.sql: no migration in MIGRATIONS is named for it`)],
     ]);
   });
 });
 
-describe("migrationImportFailures", () => {
-  it("takes type imports", () => {
-    const source =
-      'import type { DatabaseSync } from "node:sqlite";\n' +
-      'import type { Migration } from "../migrations.ts";\n';
-    expect(migrationImportFailures("m.ts", source)).toEqual([]);
-  });
+/** One entry of `MIGRATIONS` in migrations.rs, taking its SQL from its own file. */
+const entry = (name: string) =>
+  `    sql(\n        "${name}",\n        include_str!("migrations/${name}.sql"),\n    ),\n`;
 
-  it("refuses a value from Node's own modules too, as readFileSync would bring another file in", () => {
-    expect(migrationImportFailures("m.ts", 'import { readFileSync } from "node:fs";\n')).toEqual([
-      expect.stringContaining("imports node:fs"),
+/** A migrations.rs whose `NUMBERED_MIGRATIONS` lists `numbered` and `MIGRATIONS` has `entries`. */
+const migrationsRs = (entries: string, numbered: readonly string[] = []) =>
+  `pub const NUMBERED_MIGRATIONS: &[&str] = &[\n${numbered.map((n) => `    "${n}",\n`).join("")}];\n\n` +
+  `/// A database runs each migration it hasn't recorded, in this order.\n` +
+  `pub const MIGRATIONS: &[Migration] = &[\n${entries}];\n`;
+
+describe("listedMigrations", () => {
+  it("reads each entry's name and file in the list's order, one with code too, past the numbered list", () => {
+    const withRun =
+      "    Migration {\n        run: Some(name_every_agent),\n" +
+      `        ..sql(\n            "${A}",\n            include_str!("migrations/${A}.sql"),\n        )\n    },\n`;
+    expect(listedMigrations(migrationsRs(entry(B) + withRun + entry(C), [A]))).toEqual([
+      { name: B, file: `migrations/${B}.sql` },
+      { name: A, file: `migrations/${A}.sql` },
+      { name: C, file: `migrations/${C}.sql` },
     ]);
   });
 
-  it("refuses a value imported from the code base, and an import at run time", () => {
+  it("reads past comments in the list, whatever they hold", () => {
+    const commented =
+      `    // see [docs]: sql("${C}", include_str!("migrations/${C}.sql")),\n` +
+      `    /* ], sql("${C}", include_str!("migrations/${C}.sql")), */\n`;
+    expect(listedMigrations(migrationsRs(entry(A) + commented + entry(B)))).toEqual([
+      { name: A, file: `migrations/${A}.sql` },
+      { name: B, file: `migrations/${B}.sql` },
+    ]);
+  });
+
+  it("reads SQL written inline as a name with no file, and a file with no name before it", () => {
     expect([
-      migrationImportFailures("m.ts", 'import { nameBase } from "../names.ts";\n'),
-      migrationImportFailures("m.ts", 'const m = await import("../names.ts");\n'),
+      listedMigrations(migrationsRs(`    sql("${A}", "CREATE TABLE a (x)"),\n`)),
+      listedMigrations(migrationsRs(`    sql(NAME, include_str!("migrations/${B}.sql")),\n`)),
     ]).toEqual([
-      [expect.stringContaining("imports ../names.ts")],
-      [expect.stringContaining("imports at run time")],
+      [
+        { name: A, file: undefined },
+        { name: "CREATE TABLE a (x)", file: undefined },
+      ],
+      [{ name: undefined, file: `migrations/${B}.sql` }],
     ]);
   });
 
-  it("refuses a re-export, a value import after a type import on one line, and a value named type", () => {
-    expect([
-      migrationImportFailures("m.ts", 'export { default } from "../impl.ts";\n'),
-      migrationImportFailures("m.ts", 'export * from "../impl.ts";\n'),
-      migrationImportFailures(
-        "m.ts",
-        'import type { A } from "node:sqlite"; import { nameBase } from "../names.ts";\n',
-      ),
-      migrationImportFailures("m.ts", 'import type from "../names.ts";\n'),
-    ]).toEqual([
-      [expect.stringContaining("imports ../impl.ts")],
-      [expect.stringContaining("imports ../impl.ts")],
-      [expect.stringContaining("imports ../names.ts")],
-      [expect.stringContaining("imports ../names.ts")],
-    ]);
+  it("reads nothing from a file with no MIGRATIONS", () => {
+    expect(listedMigrations(`pub const NUMBERED_MIGRATIONS: &[&str] = &["${A}"];\n`)).toEqual([]);
   });
 });
 
-describe("migrationIdentityFailures", () => {
-  const shipped = { name: A, sql: "CREATE TABLE a (x)" };
-
-  it("takes a list of each file's own default export", () => {
-    expect(migrationIdentityFailures([shipped], { [A]: shipped })).toEqual([]);
-  });
-
-  it("refuses a copy of a shipped migration with its SQL changed", () => {
-    const changed = { ...shipped, sql: "CREATE TABLE a (x, y)" };
-    expect(migrationIdentityFailures([changed], { [A]: shipped })).toEqual([
-      expect.stringContaining(`lists ${A} as something other than its file's default export`),
-    ]);
-  });
-});
-
-describe("migrationExportFailures", () => {
-  it("takes the default export alone, and refuses any other", () => {
-    expect([
-      migrationExportFailures("m.ts", "export default Object.freeze({ name: 'a' });\n"),
-      migrationExportFailures("m.ts", "export const extra = { sql: '' };\nexport default x;\n"),
-      migrationExportFailures("m.ts", "const y = 1;\nexport { y };\n"),
-    ]).toEqual([
+describe("migrationSourceFailures", () => {
+  it("takes entries that each include their own file", () => {
+    expect(migrationSourceFailures(listedMigrations(migrationsRs(entry(A) + entry(B))))).toEqual(
       [],
-      [expect.stringContaining("exports const as well")],
-      [expect.stringContaining("exports { as well")],
+    );
+  });
+
+  it("refuses SQL from another migration's file, SQL inline, and a file with no name", () => {
+    expect([
+      migrationSourceFailures([{ name: A, file: `migrations/${B}.sql` }]),
+      migrationSourceFailures([{ name: A, file: undefined }]),
+      migrationSourceFailures([{ name: undefined, file: `migrations/${B}.sql` }]),
+    ]).toEqual([
+      [expect.stringContaining(`lists ${A} with the SQL of migrations/${B}.sql`)],
+      [expect.stringContaining(`lists ${A} with no SQL from a file`)],
+      [
+        expect.stringContaining(
+          `lists a migration with no name with the SQL of migrations/${B}.sql`,
+        ),
+      ],
     ]);
   });
 });
-
-describe("migrationFrozenFailures", () => {
-  it("takes frozen exports, and names one that could change in place", () => {
-    expect(migrationFrozenFailures({ [A]: Object.freeze({ name: A }), [B]: { name: B } })).toEqual([
-      expect.stringContaining(`${B}.ts: export it frozen`),
-    ]);
-  });
-});
-
-/** `MIGRATIONS_FILE`'s text with `NUMBERED_MIGRATIONS` listing `names`. */
-const listing = (names: string[]) =>
-  `export const NUMBERED_MIGRATIONS: readonly string[] = [\n${names.map((n) => `  "${n}",\n`).join("")}];\n`;
 
 describe("numberedHistoryFailures", () => {
   it("reads the base's numbered names, and none from a base without them", () => {
     expect([
-      listedNumbered(listing([A, B])),
-      listedNumbered("export const MIGRATIONS = [];"),
+      listedNumbered(migrationsRs(entry(A) + entry(B), [A, B])),
+      listedNumbered(`pub const MIGRATIONS: &[Migration] = &[\n${entry(A)}];\n`),
     ]).toEqual([[A, B], []]);
   });
 
@@ -201,14 +190,18 @@ describe("numberedHistoryFailures", () => {
     ]).toEqual([[], [], [expect.stringContaining("NUMBERED_MIGRATIONS changed from main's")]]);
   });
 
-  it("refuses a base list read empty when the base has migration files", () => {
-    expect(numberedHistoryFailures([], [A, B], true)).toEqual([
-      expect.stringContaining("read no NUMBERED_MIGRATIONS from main's list"),
+  it("refuses a base list read empty when the base has migration files, even if this one is too", () => {
+    expect([
+      numberedHistoryFailures([], [A, B], true),
+      numberedHistoryFailures([], [], true),
+    ]).toEqual([
+      [expect.stringContaining("read no NUMBERED_MIGRATIONS from main's list")],
+      [expect.stringContaining("read no NUMBERED_MIGRATIONS from main's list")],
     ]);
   });
 
   it("reads past comments in the base's list, whatever they hold", () => {
-    const text = `export const NUMBERED_MIGRATIONS: readonly string[] = [\n  "${A}",\n  // ["${C}"] once\n  "${B}",\n];\n`;
+    const text = `pub const NUMBERED_MIGRATIONS: &[&str] = &[\n    "${A}",\n    // ["${C}"] once\n    "${B}",\n];\n`;
     expect(listedNumbered(text)).toEqual([A, B]);
   });
 });
@@ -216,11 +209,11 @@ describe("numberedHistoryFailures", () => {
 describe("the git half of checkMigrations", () => {
   it("reads each change's status and the path it ends at, a rename's new one", () => {
     expect(
-      parseNameStatus(`A\tdir/${C}.ts\nM\tdir/${A}.ts\nR087\tdir/${B}.ts\tdir/x.ts\n`),
+      parseNameStatus(`A\tdir/${C}.sql\nM\tdir/${A}.sql\nR087\tdir/${B}.sql\tdir/x.sql\n`),
     ).toEqual([
-      { status: "A", path: `dir/${C}.ts` },
-      { status: "M", path: `dir/${A}.ts` },
-      { status: "R087", path: "dir/x.ts" },
+      { status: "A", path: `dir/${C}.sql` },
+      { status: "M", path: `dir/${A}.sql` },
+      { status: "R087", path: "dir/x.sql" },
     ]);
   });
 
@@ -231,6 +224,16 @@ describe("the git half of checkMigrations", () => {
     expect([migrationBase(() => "abc"), missing]).toEqual([
       { base: "abc" },
       { failure: expect.stringContaining("no merge base with main") },
+    ]);
+  });
+
+  it("fails, rather than checks nothing, when the base has no list to read", () => {
+    const missing = baseListing(() => {
+      throw new Error("fatal: path 'crates/bazhen-store/src/migrations.rs' does not exist");
+    });
+    expect([baseListing(() => "text"), missing]).toEqual([
+      { text: "text" },
+      { failure: expect.stringContaining("can't read it at the merge base with main") },
     ]);
   });
 
@@ -255,33 +258,8 @@ describe("numberedFailures", () => {
   });
 });
 
-describe("listedMigrations", () => {
-  it("reads the list's order, not the imports'", () => {
-    const source =
-      `import second from "./migrations/${B}.ts";\n` +
-      `import first from "./migrations/${A}.ts";\n\n` +
-      "export const MIGRATIONS: readonly Migration[] = [\n  first,\n  second,\n];\n";
-    expect(listedMigrations(source)).toEqual([A, B]);
-  });
-
-  it("reads past comments in the list, whatever they hold", () => {
-    const source =
-      `import first from "./migrations/${A}.ts";\n` +
-      `import second from "./migrations/${B}.ts";\n\n` +
-      "export const MIGRATIONS: readonly Migration[] = [\n" +
-      "  // see [docs]: second, then first,\n  first,\n  /* second, */ second,\n];\n";
-    expect(listedMigrations(source)).toEqual([A, B]);
-  });
-
-  it("reads nothing from a list of numbered migrations", () => {
-    const source =
-      "export const MIGRATIONS: readonly Migration[] = [\n  {\n    version: 1,\n  },\n];\n";
-    expect(listedMigrations(source)).toEqual([]);
-  });
-});
-
 describe("migrationHistoryFailures", () => {
-  const added = { status: "A", path: `dir/${C}.ts` };
+  const added = { status: "A", path: `dir/${C}.sql` };
 
   it("takes migrations added after the ones on main", () => {
     expect(migrationHistoryFailures([added], [A, B], [A, B, C])).toEqual([]);
@@ -291,17 +269,17 @@ describe("migrationHistoryFailures", () => {
     expect(
       migrationHistoryFailures(
         [
-          { status: "M", path: `dir/${A}.ts` },
-          { status: "D", path: `dir/${B}.ts` },
-          { status: "R100", path: `dir/${C}.ts` },
+          { status: "M", path: `dir/${A}.sql` },
+          { status: "D", path: `dir/${B}.sql` },
+          { status: "R100", path: `dir/${C}.sql` },
         ],
         [],
         [],
       ),
     ).toEqual([
-      expect.stringContaining(`${A}.ts: edited after it was on main`),
-      expect.stringContaining(`${B}.ts: removed after it was on main`),
-      expect.stringContaining(`${C}.ts: renamed after it was on main`),
+      expect.stringContaining(`${A}.sql: edited after it was on main`),
+      expect.stringContaining(`${B}.sql: removed after it was on main`),
+      expect.stringContaining(`${C}.sql: renamed after it was on main`),
     ]);
   });
 
