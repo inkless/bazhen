@@ -339,12 +339,21 @@ impl Follows {
             .collect()
     }
 
-    /// The agent is followed no more, its TUI gone from its terminal.
-    fn forget(&self, agent: &AgentId) {
+    /// The agent is followed no more, its TUI gone from its terminal, unless a change was told
+    /// since its last try began, in the same hold of the lock a change is told under: whether it
+    /// is followed no more.
+    fn forget(&self, agent: &AgentId) -> bool {
         let mut state = self.state();
+        if let Some(follow) = state.follows.get_mut(agent)
+            && follow.again
+        {
+            follow.again = false;
+            return false;
+        }
         state.follows.remove(agent);
         state.due.remove(agent);
         state.booting.remove(agent);
+        true
     }
 
     /// Whether the move restarted, waiting on another title, since this was last asked.
@@ -404,7 +413,11 @@ pub(crate) async fn booted(store: &Writer, agents: &Agents, hooks: &Hooks) -> Re
         .map_err(|err| err.to_string())?
         .map_err(|err| err.to_string())?;
     for (found, harness) in running {
-        if !crate::titles::reads_titles(agents, &harness) {
+        // Only a harness whose server the clock follows its agents on: none would let it go.
+        let followed = HarnessId::parse(&harness)
+            .and_then(|id| agents.harnesses().get(id))
+            .is_some_and(|served| served.session().is_some());
+        if !crate::titles::reads_titles(agents, &harness) || !followed {
             continue;
         }
         let (Some(terminal), Some(generation), Some(harness)) = (
@@ -441,7 +454,11 @@ pub(super) async fn drive(shared: Shared, harness: HarnessId, stop: Cancellation
             });
         }
         if !due.announced.is_empty() {
-            announced(&shared, harness, &due.announced).await;
+            // Off the clock's own task, which a lock a follow holds would otherwise stall.
+            let shared = shared.clone();
+            agents.spawn(async move {
+                announced(&shared, harness, &due.announced).await;
+            });
         }
     }
 }
@@ -547,8 +564,11 @@ async fn follow(shared: &Shared, agent: &AgentId, stop: &CancellationToken) {
         if tried == Tried::Gone {
             forget(shared, agent, &watched).await;
             settle(shared, agent, Shows::Kept).await;
-            follows.forget(agent);
-            return;
+            // Kept, and followed once more, should a change have been told meanwhile.
+            if follows.forget(agent) {
+                return;
+            }
+            continue;
         }
         // A title naming another than the move waited on is a move of its own.
         if follows.restarted(agent) {
@@ -648,6 +668,15 @@ async fn tried(shared: &Shared, agent: &AgentId, watched: &Watched) -> Result<Tr
         // Set by another process in the terminal: its agent's TUI is gone.
         Ok(_) | Err(TerminalError::Gone(_) | TerminalError::Stale(_)) => {
             return Ok(Tried::Gone);
+        }
+        // Its holder can't be asked for the title until the terminal is restarted: the TUI's moves
+        // can't be followed, and its mail goes where it is bound, as a push needs no holder.
+        Err(err @ (TerminalError::Unservable { .. } | TerminalError::Predates { .. })) => {
+            tracing::warn!(
+                "bazhen: agent {}'s title can't be read on its holder: {err}",
+                agent.as_str()
+            );
+            return Ok(Tried::Settled(Some(UNTRACKED)));
         }
         Err(err) => {
             tracing::debug!(

@@ -2445,3 +2445,38 @@ fn reads_at_start_the_title_of_each_running_agent_whose_tui_titles_its_terminal(
     });
     assert_eq!(asked, Some(json!("thread/list")));
 }
+
+#[test]
+fn leaves_an_agent_whose_holder_cant_be_asked_for_its_title_untracked_letting_its_mail_go() {
+    let (f, queues) = quick(100, 600_000);
+    let after = runtime().block_on(async {
+        let (mut server, terminal, generation) = up_on_thread(&f).await;
+        titled(&f, &terminal, generation, OTHER);
+        listed(&mut server, &[]).await;
+        mailed(&f, &f.agent).await;
+        {
+            let mut state = f.fake.state.lock().unwrap();
+            for _ in 0..1000 {
+                state
+                    .titles_refused
+                    .push_back(crate::terminals::TerminalError::Unservable {
+                        protocol: vec!["bazhen-holder/0".to_owned()],
+                        holder_pid: None,
+                    });
+            }
+        }
+        titled(&f, &terminal, generation, OTHER);
+        tokio::select! {
+            () = following_through(&mut server, &[]) => {}
+            _ = within_wait(Duration::from_secs(2), || !queues.threads().is_empty()) => {}
+        }
+        (detail(&f), queues.threads())
+    });
+    assert_eq!(
+        after,
+        (
+            Some(bazhen_harness::UNTRACKED.to_owned()),
+            vec![THREAD.to_owned()]
+        )
+    );
+}
