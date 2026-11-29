@@ -459,6 +459,7 @@ pub(crate) fn socket_router(shared: Shared) -> Router {
         .route("/v1/tasks/{id}/assign", post(crate::task_verbs::assign))
         .route("/v1/tasks/{id}/unassign", post(crate::task_verbs::unassign))
         .route("/v1/escalations", post(crate::task_verbs::escalate))
+        .route("/v1/tasks/delegate", post(crate::task_verbs::delegate))
         .route("/v1/tasks/{id}/finish", post(crate::task_verbs::finish))
         .route("/v1/pairing/codes", post(paired::issue))
         .route("/v1/devices", get(paired::list))
@@ -545,6 +546,7 @@ pub(crate) fn http_router(shared: Shared, gate: Gate) -> Router {
         .route("/tasks/{id}/unassign", post(crate::task_verbs::unassign))
         .route("/tasks/{id}/finish", post(crate::task_verbs::finish))
         .route("/escalations", post(crate::task_verbs::escalate))
+        .route("/tasks/delegate", post(crate::task_verbs::delegate))
         .route("/pairing", post(paired::pair))
         .route("/notices/{id}/dismiss", post(paired::dismiss))
         .route("/agents", post(agent_routes::launch))
@@ -1862,6 +1864,45 @@ mod tests {
                 (400, json!("invalid_request")),
                 (503, json!("this daemon runs no terminals")),
                 (503, json!("this daemon runs no terminals")),
+            ]
+        );
+    }
+
+    #[test]
+    fn refuses_a_delegation_it_cant_read_then_a_launch_then_without_agents_over_either_listener() {
+        let (socket, http, _path, _finish) = over_a_store();
+        let path = "/v1/tasks/delegate";
+        let body = |key: &str, launch: bool| {
+            let mut body = json!({ "idempotencyKey": key, "title": "Pin Node", "brief": "b" });
+            if launch {
+                body["launch"] = json!({ "harness": "claude-code" });
+            } else {
+                body["agentId"] = json!("peer");
+            }
+            body
+        };
+        let asked = |router: Router, headers: &[(&str, &str)], body: &Value| {
+            let (status, answer) = send(router, post(path, headers, body));
+            (status, answer["error"].clone())
+        };
+        let shown = send(socket.clone(), request("GET", path, &[]));
+        // No task is shown at the path: it answers the bare 404 of a path nothing routes, not a
+        // task read's "no task delegate".
+        assert_eq!(shown, (404, json!("404 Not Found")));
+        assert_eq!(
+            [
+                asked(socket.clone(), &[], &json!({ "idempotencyKey": "a" })),
+                asked(socket.clone(), &[], &body("b", true)),
+                asked(http.clone(), &LOCAL, &body("c", true)),
+                asked(socket, &[], &body("d", false)),
+                asked(http, &LOCAL, &body("e", false)),
+            ],
+            [
+                (400, json!("invalid_request")),
+                (422, json!("unsupported")),
+                (422, json!("unsupported")),
+                (503, json!("unavailable")),
+                (503, json!("unavailable")),
             ]
         );
     }

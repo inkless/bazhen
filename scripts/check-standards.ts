@@ -1095,6 +1095,8 @@ const NOT_DECODERS: Record<string, string> = {
     "hands its body to edge::edge for FinishTaskRequest, which the protocol's edge target fuzzes; reads the path only as the task's id, through TaskId::parse, for the store to look up",
   "crates/bazhen-daemon/src/task_verbs/escalate.rs::escalate":
     "hands its body to edge::edge for EscalateRequest, which the protocol's edge target fuzzes; reads no path",
+  "crates/bazhen-daemon/src/task_verbs/delegate.rs::delegate":
+    "hands its body to edge::edge for DelegateTaskRequest, which the protocol's edge target fuzzes; reads no path",
   "crates/bazhen-daemon/src/hooks.rs::hook":
     "hands its body to edge::edge for HookRequest, which the protocol's edge target fuzzes; decodes nothing itself",
   "crates/bazhen-daemon/src/hooks.rs::ack":
