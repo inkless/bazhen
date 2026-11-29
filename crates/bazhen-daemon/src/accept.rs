@@ -751,7 +751,7 @@ mod tests {
     /// told to try again, on a connection of its own. One accepted once the backlog was found
     /// empty again is read.
     #[test]
-    fn tells_a_unix_caller_that_waited_in_the_backlog_while_every_place_was_taken_to_try_again() {
+    fn refuses_to_read_a_unix_caller_that_waited_in_the_backlog_while_every_place_was_taken() {
         let dir = crate::testing::TempDir::new("backlogged");
         let path = dir.path().join("s.sock");
         runtime().block_on(async {
