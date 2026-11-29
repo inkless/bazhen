@@ -6,7 +6,7 @@
 use std::ffi::OsString;
 use std::io;
 use std::num::NonZeroU16;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
 use tokio::process::Command;
@@ -92,9 +92,12 @@ impl Notifier {
     ///
     /// # Errors
     ///
-    /// A path that isn't absolute, or names a bundle other than `Bazhen.app`.
+    /// A path that isn't absolute, holds a `.` or `..`, or names a bundle other than `Bazhen.app`.
     pub fn mac(app: PathBuf, port: NonZeroU16) -> Result<Self, Refused> {
-        if app.is_absolute() && app.file_name().is_some_and(|name| name == "Bazhen.app") {
+        let plain = app
+            .components()
+            .all(|part| matches!(part, Component::RootDir | Component::Normal(_)));
+        if app.is_absolute() && plain && app.file_name().is_some_and(|name| name == "Bazhen.app") {
             Ok(Self(Kind::Mac { app, port }))
         } else {
             Err(Refused(app.display().to_string()))

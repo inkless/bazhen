@@ -104,8 +104,9 @@ fn opens_a_fresh_bazhen_app_and_waits_for_it_and_no_other_bundle() {
             Notifier::mac(PathBuf::from("Bazhen.app"), port).is_err(),
             Notifier::mac(PathBuf::from("/Applications/Other.app"), port).is_err(),
             Notifier::mac(PathBuf::from("/x/Bazhen.app/../Evil.app"), port).is_err(),
+            Notifier::mac(PathBuf::from("/x/../y/Bazhen.app"), port).is_err(),
         ],
-        [true; 3]
+        [true; 4]
     );
 }
 
