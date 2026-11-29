@@ -12,6 +12,7 @@ tests/api/external-origin.test.ts
 tests/api/holder-socket.test.ts
 tests/api/keys.test.ts
 tests/api/launch.test.ts
+tests/api/lifecycle.test.ts
 tests/api/mail.test.ts
 tests/api/pairing.test.ts
 tests/api/prompt.test.ts

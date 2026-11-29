@@ -1045,6 +1045,43 @@ pub(crate) mod tests {
         );
     }
 
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn refuses_to_start_an_exited_agent_whose_holder_is_gone_again_until_the_watch_loses_it() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        let stub = StubHarness::new(pull()).resuming();
+        let (f, agent, generation) = exited(&stub);
+        let terminal = f.terminal_of(agent.as_str());
+        f.fake().gone(&terminal);
+        let at = crate::terminals::fake::recorded_at(&terminal, generation);
+        runtime()
+            .block_on(f.agents.observed(crate::terminals::Event::Lost(at)))
+            .unwrap();
+        let id = agent.as_str();
+        let status = |answer: Result<AgentCommandResponse, AgentError>| {
+            answer.map_or_else(
+                |err| crate::agent_routes::refusal(&err).status().as_u16(),
+                |_| 200,
+            )
+        };
+        let respawned = status(runtime().block_on(f.agents.respawn(
+            id,
+            &respawning("r-1", generation),
+            recording(&f, &Calls::default()),
+        )));
+        let relaunched = status(runtime().block_on(f.agents.relaunch(
+            id,
+            &relaunching("l-1", generation, None),
+            recording(&f, &Calls::default()),
+        )));
+        let then = found(&f, &agent).state;
+        runtime().block_on(f.agents.tick());
+        assert_eq!(
+            (respawned, relaunched, then, found(&f, &agent).state),
+            (409, 409, AgentState::Exited, AgentState::Lost)
+        );
+    }
+
     fn relaunching(key: &str, generation: u64, fresh: Option<bool>) -> RelaunchAgentRequest {
         RelaunchAgentRequest {
             idempotency_key: key.to_owned(),
