@@ -1641,6 +1641,56 @@ mod tests {
             thread.finish();
         }
 
+        /// Where no table lists the connection, as on macOS, a caller is read by the processes
+        /// holding the socket from its address to the daemon's, beside the daemon's own end of
+        /// it, which reads the other way: an agent's is refused what the socket refuses it, and
+        /// the human's is let through, a socket of another pair making no difference.
+        #[test]
+        fn reads_an_http_caller_by_its_pair_where_no_table_lists_it_and_refuses_an_agent() {
+            use bazhen_peer::tcp::{Open, TcpSocket};
+            let (_dir, store, thread) = daemon();
+            let at = |port| std::net::SocketAddr::from(([127, 0, 0, 1], port));
+            let tcp = |id, local, remote| {
+                Open::Tcp(TcpSocket {
+                    id,
+                    local: at(local),
+                    remote: at(remote),
+                    state: 4,
+                })
+            };
+            let ask_held_by = |caller: i32, other: i32, method, path: &str| {
+                let peers = crate::peer::by_pair(vec![
+                    (1, Some(vec![tcp(60, 7900, 40000), tcp(61, 7900, 40001)])),
+                    (caller, Some(vec![tcp(40, 40000, 7900)])),
+                    (other, Some(vec![tcp(41, 40001, 7900)])),
+                ]);
+                let socket = PeerSocket::tcp(Ok(at(40000)), Ok(at(7900)), Ok(Some(60)));
+                let (status, body) = ask_on(
+                    http(&store, peers, false),
+                    method,
+                    path,
+                    &[HOST],
+                    None,
+                    Some(socket),
+                );
+                (status, body["agentId"].clone(), body["error"].clone())
+            };
+            let one = agent('1');
+            assert_eq!(
+                [
+                    ask_held_by(900, 5000, "GET", "/v1/caller"),
+                    ask_held_by(900, 5000, "POST", "/v1/shells"),
+                    ask_held_by(5000, 900, "GET", "/v1/caller"),
+                ],
+                [
+                    (200, json!(one.as_str()), Value::Null),
+                    (403, Value::Null, json!("forbidden")),
+                    (200, Value::Null, Value::Null),
+                ]
+            );
+            thread.finish();
+        }
+
         #[test]
         fn refuses_an_http_caller_it_cant_identify_and_tells_one_that_raced_to_try_again() {
             let (_dir, store, thread) = daemon();
@@ -1649,7 +1699,7 @@ mod tests {
             let late_reason = "the caller's process wasn't read in time; try again";
             let raced = || Peers::with(READ, |_, _| Err(Refused::HolderChanged));
             let at = |port| Ok(std::net::SocketAddr::from(([127, 0, 0, 1], port)));
-            let over_tcp = PeerSocket::tcp_accepted_now(at(40000), at(7900));
+            let unpinned = PeerSocket::tcp(at(40000), at(7900), Ok(None));
             let ask_on = |peers, path, headers: &[(&str, &str)], socket| {
                 let headers = [&[HOST], headers].concat();
                 ask_on(
@@ -1671,10 +1721,10 @@ mod tests {
                     ask_on(Peers::default(), "/v1/health", &[], None),
                     ask_on(Peers::default(), "/v1/events", &[UPGRADE], None),
                     ask_on(
-                        Peers::default().with_tcp(None),
+                        crate::peer::by_pair(vec![]),
                         "/v1/caller",
                         &[],
-                        Some(over_tcp)
+                        Some(unpinned)
                     ),
                     ask_on(raced(), "/v1/caller", &[], unix()),
                     ask(
@@ -1692,10 +1742,9 @@ mod tests {
                     refused("forbidden", "the caller's connection can't be read"),
                     refused(
                         "forbidden",
-                        &format!(
-                            "the caller's process can't be read for sure: {}",
-                            crate::peer::UNIDENTIFIABLE
-                        )
+                        "the caller's process can't be read for sure: a process on the caller's \
+                         line can't be read: the daemon's end of the connection wasn't read as \
+                         it was accepted"
                     ),
                     refused("unavailable", late_reason),
                     refused("unavailable", late_reason),

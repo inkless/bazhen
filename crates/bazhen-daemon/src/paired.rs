@@ -720,6 +720,47 @@ mod tests {
         );
     }
 
+    /// Where no process that may hold a caller's socket unseen is read, as on macOS, a caller
+    /// whose socket no readable process holds is refused, the one whose descriptors are hidden
+    /// unread: even from a device paired through a forwarder, which is let through where it is.
+    #[test]
+    fn refuses_a_forwarded_devices_caller_no_readable_process_holds_where_none_unseen_is_read() {
+        let daemon = over_a_store(false);
+        let paired = send(
+            &daemon.forwarder,
+            "POST",
+            "/v1/pairing",
+            &[("host", HOST), ("origin", OWN)],
+            Some(json!({"code": daemon.code(), "name": "Phone"})),
+        );
+        let cookie = paired.cookie.unwrap();
+        let cookie = cookie.split(';').next().unwrap();
+        let unread = crate::testing::from_port_1000(http_router(
+            Shared {
+                peers: crate::peer::through_a_forwarder_reading_no_candidate(vec![960]),
+                ..daemon.shared.clone()
+            },
+            Gate {
+                allow: guard::allowlists(7900, None, &[]),
+                pairing_required: false,
+            },
+        ));
+        let state = |router: &Router| {
+            let answer = send(
+                router,
+                "GET",
+                "/v1/state",
+                &[("host", HOST), ("cookie", cookie)],
+                None,
+            );
+            (answer.status, answer.body["error"].clone())
+        };
+        assert_eq!(
+            [state(&daemon.forwarder), state(&unread)],
+            [(200, Value::Null), (403, json!("forbidden"))]
+        );
+    }
+
     /// A caller that changed while it was read is told to try again in a second, as one read
     /// again soon may be read for sure.
     #[test]

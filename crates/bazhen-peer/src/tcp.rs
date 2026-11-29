@@ -803,6 +803,36 @@ pub fn descriptors_by(
     Ok(descriptors)
 }
 
+/// The id of the daemon's own end of a TCP connection it accepted as `socket`, read as it
+/// accepts it, which the pass then finds again (`end_in`); `None` on Linux, where the tables find
+/// the caller's end.
+///
+/// # Errors
+///
+/// None on Linux.
+#[cfg(target_os = "linux")]
+pub fn accepted_end(_socket: std::os::fd::BorrowedFd<'_>) -> Result<Option<u64>, Refused> {
+    Ok(None)
+}
+
+/// The id of the daemon's own end of a TCP connection it accepted as `socket`, read as it
+/// accepts it, which the pass then finds again (`end_in`).
+///
+/// # Errors
+///
+/// `Unreadable` when libproc can't describe it, or it isn't a TCP socket now.
+#[cfg(target_os = "macos")]
+pub fn accepted_end(socket: std::os::fd::BorrowedFd<'_>) -> Result<Option<u64>, Refused> {
+    use std::os::fd::AsRawFd as _;
+    let info = bazhen_holder::process::socket_info(rustix::process::getpid(), socket.as_raw_fd())?;
+    match socket_ends(&info) {
+        Ok(Some(end)) => Ok(Some(end.id)),
+        Ok(None) | Err(Malformed) => Err(Refused::Unreadable(io::Error::other(
+            "the daemon's end of the connection isn't a TCP socket libproc can describe",
+        ))),
+    }
+}
+
 /// macOS's libproc.
 #[cfg(target_os = "macos")]
 #[derive(Debug, Clone, Copy, Default)]
