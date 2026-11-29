@@ -106,13 +106,13 @@ impl Failed {
         }
     }
 
-    /// The failure as the command's answer, for a start that was `resuming` a session or not.
-    fn answer(self, id: &str, resuming: bool) -> AgentError {
+    /// The failure as the command's answer. A harness's refusal answers with its own reason
+    /// alone, as the TypeScript daemon's `launch_failed` does.
+    fn answer(self, id: &str) -> AgentError {
         match self {
             Self::Terminal(err) => from_runtime(id, Doing::Start, err),
             Self::Harness(LaunchError::Refused(why)) => {
-                let verb = if resuming { "resume" } else { "start" };
-                AgentError::Conflict(format!("agent {id}'s harness won't {verb} it: {why}"))
+                AgentError::HarnessRefused(failure_detail(&why))
             }
             Self::Exists(terminal) => AgentError::Conflict(format!(
                 "agent {id} already has a terminal: {terminal} isn't proved gone"
@@ -259,13 +259,13 @@ impl Agents {
         let prompt_hash = again.prompt.hash.clone();
         match self.start_again(&agent, terminal, again).await {
             // Left requested, for the daemon to settle once it can tell.
-            Err(failed) if failed.unknown() => Err(failed.answer(id, true)),
+            Err(failed) if failed.unknown() => Err(failed.answer(id)),
             Err(failed) => {
                 let rejecting = agent.clone();
                 let rejected = AgentChange::RespawnRejected(failed.respawn_rejected());
                 self.write(move |w| append(w, &rejecting, Actor::User, rejected))
                     .await?;
-                Err(failed.answer(id, true))
+                Err(failed.answer(id))
             }
             Ok(resumed) => {
                 let done = Done {
@@ -367,13 +367,13 @@ impl Agents {
             .await
         {
             // Left requested, for the daemon to settle once it can tell.
-            Err(failed) if failed.unknown() => Err(failed.answer(id, session.is_some())),
+            Err(failed) if failed.unknown() => Err(failed.answer(id)),
             Err(failed) => {
                 let rejecting = agent.clone();
                 let rejected = AgentChange::RelaunchRejected(failed.relaunch_rejected());
                 self.write(move |w| append(w, &rejecting, Actor::User, rejected))
                     .await?;
-                Err(failed.answer(id, session.is_some()))
+                Err(failed.answer(id))
             }
             Ok(resumed) => {
                 let done = Done {
@@ -954,7 +954,7 @@ pub(crate) mod tests {
 
     #[test]
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-    fn rejects_a_respawn_its_harness_refuses_as_a_conflict_starting_nothing() {
+    fn rejects_a_respawn_its_harness_refuses_as_a_failed_launch_with_its_reason_starting_nothing() {
         bazhen_test_signal::require_sandbox().unwrap();
         let stub = StubHarness::new(pull())
             .resuming()
@@ -976,9 +976,7 @@ pub(crate) mod tests {
                 respawned(&f).len(),
             ),
             (
-                Err(AgentError::Conflict(format!(
-                    "agent {id}'s harness won't resume it: session archived"
-                ))),
+                Err(AgentError::HarnessRefused("session archived".to_owned())),
                 Some(serde_json::json!("harness_refused")),
                 1,
                 0,
