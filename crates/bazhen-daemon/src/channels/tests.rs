@@ -1182,8 +1182,8 @@ fn connects_again_for_an_agent_bound_after_the_connection_its_launch_made_ended(
     let f = fixture();
     f.set("state = 'closed'");
     let gate = Arc::new(Semaphore::new(0));
-    f.fake
-        .set(|state| state.hold_creates = Some(Arc::clone(&gate)));
+    let held = crate::terminals::fake::Held::gated(Arc::clone(&gate));
+    f.fake.set(|state| state.hold_creates = Some(held));
     let resumed = runtime().block_on(async {
         // Never connecting again of its own accord, so only the launch can connect it.
         let listener = f.started_retrying(NEVER);
