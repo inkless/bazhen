@@ -134,6 +134,7 @@ pub(crate) trait Connected {
 impl Connected for tokio::net::TcpStream {
     fn peer(&self, _backlogged: bool) -> Option<PeerSocket> {
         Some(PeerSocket::tcp_accepted_now(
+            std::os::fd::AsFd::as_fd(self),
             self.peer_addr(),
             self.local_addr(),
         ))
@@ -729,18 +730,12 @@ mod tests {
             ));
             let unix = tokio::net::UnixStream::connect(&path).await.unwrap();
             let tcp = TcpStream::connect(address).await.unwrap();
-            // Where `/proc` says who holds a socket; elsewhere a TCP caller is refused, and why.
-            let over_tcp = if cfg!(target_os = "linux") {
-                std::process::id().to_string()
-            } else {
-                format!(
-                    "{:?}",
-                    crate::peer::PeerRead::Unread(crate::peer::UNIDENTIFIABLE.to_owned())
-                )
-            };
             assert_eq!(
                 [peer_said(unix).await, peer_said(tcp).await],
-                [std::process::id().to_string(), over_tcp]
+                [
+                    std::process::id().to_string(),
+                    std::process::id().to_string()
+                ]
             );
             stop.cancel();
         });

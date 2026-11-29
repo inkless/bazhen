@@ -63,9 +63,10 @@ pub(crate) fn from_port_1000(router: axum::Router) -> axum::Router {
         |mut request: axum::extract::Request, next: axum::middleware::Next| {
             request
                 .extensions_mut()
-                .insert(crate::peer::PeerSocket::tcp_accepted_now(
+                .insert(crate::peer::PeerSocket::tcp(
                     Ok(std::net::SocketAddr::from(([127, 0, 0, 1], 1000))),
                     Ok(std::net::SocketAddr::from(([127, 0, 0, 1], 7900))),
+                    Ok(None),
                 ));
             next.run(request)
         },
