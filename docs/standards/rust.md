@@ -472,13 +472,16 @@ async runtime (§ Crates). A crate the CLI or the hook shares stays blocking.
 
 `crates/bazhen-daemon` is taking over from `apps/daemon` a surface at a time, and until the cutover
 both are built and either can serve a home. What both serve stays one behaviour: a change to a
-route, a message, a config key or an error that both have lands in both, in the same pull request,
-and a migration always does (testing.md § Black-box behaviour tests says how that is held).
+route, a message, a config key or an error that both have lands in both, in the same pull request
+(testing.md § Black-box behaviour tests says how that is held). A migration is the Rust store's
+alone: the TypeScript daemon's froze with the store golden.
 
-- **The store is one schema.** `crates/bazhen-store` runs the TypeScript daemon's migrations, in
-  its order, from the fixture `make schema` writes, so a database either daemon wrote opens in
-  the other. A new migration is written in TypeScript first and reaches the fixture; the Rust store
-  refuses a database whose recorded migrations it doesn't know.
+- **The store is one schema.** `crates/bazhen-store` runs the migrations the TypeScript daemon
+  shipped, in its order, held to the store golden recorded from it and frozen when the Rust daemon
+  took over, so a database the TypeScript daemon wrote opens in the Rust one. A migration after
+  the golden's is the Rust store's, with an upgrade test of its own in Rust (testing.md § Writing
+  the test, Migrations); the Rust store refuses a database whose recorded migrations it doesn't
+  know.
 - **The wire types are the protocol's.** `bazhen-protocol` holds the serde twin of each zod
   schema a route answers with, and `crates/bazhen-protocol/tests/fixtures.rs` decodes each from
   the examples `make schema` writes and encodes it back to what zod made of it.

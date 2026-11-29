@@ -6,14 +6,15 @@
 // pass here and fail in CI. An older version's fixtures are never written: they are what its peers
 // really sent, so each is pinned by its hash in FROZEN_HOLDER_FIXTURES, and both modes fail when
 // one changes. The protocol's JSON Schema, packages/protocol/schema/, and the id it hashes to are
-// `cargo xtask schema`'s, from the Rust protocol.
+// `cargo xtask schema`'s, from the Rust protocol. Nothing here writes or checks
+// packages/protocol/fixtures/store/: it is the TypeScript daemon's store as it was when the Rust
+// daemon took over, a golden the Rust store's tests read, and a migration after it is tested in Rust.
 
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { apiFixtures } from "../packages/protocol/src/api-fixtures.ts";
-import { storeFixture } from "../apps/daemon/src/store/fixture.ts";
 import { configFixture } from "../apps/daemon/src/config/fixture.ts";
 import { HOLDER_PROTOCOL_VERSION } from "../packages/protocol/src/holder.ts";
 import { holderFixtures } from "../packages/protocol/src/holder-fixtures.ts";
@@ -84,7 +85,6 @@ const holderRoot = join(root, "fixtures/holder");
 const outputs = async (): Promise<Record<string, Record<string, string>>> => ({
   [`fixtures/holder/${HOLDER_PROTOCOL_VERSION}/`]: holderFixtures(),
   "fixtures/api/": apiFixtures(),
-  "fixtures/store/": storeFixture(),
   "fixtures/config/": configFixture(),
   "fixtures/core/": coreFixture(),
   "fixtures/roles/": roleFixture(),

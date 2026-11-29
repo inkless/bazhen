@@ -634,11 +634,18 @@ A test owns everything it touches and leaves nothing behind.
   the file doesn't use yet (`vec!`, `params!`, `#[allow]`, a helper `impl`) needs an edit to the
   check's allowlists in `scripts/check-standards.ts`, which goes to the reviewer. A medium test runs
   each named migration after all the others, as a database that missed it would, and requires a
-  fresh database's schema, so two that don't commute fail it. Nothing checks that a new migration
-  has its own upgrade test. The formatter skips the directory, so a formatter upgrade can't rewrite
-  a shipped migration. A new migration gets a medium test that opens a database at the migration
-  before it and upgrades it. While both daemons are built, the Rust store runs the same list from
-  the fixture `make schema` writes (`make schema ARGS=--check` holds it), so a new migration
-  lands in both in one pull request, and its fixture comes with it.
+  fresh database's schema, so two that don't commute fail it. The formatter skips the directory,
+  so a formatter upgrade can't rewrite a shipped migration. The store golden,
+  `packages/protocol/fixtures/store/`, is the TypeScript daemon's recorded history: the migrations
+  it ran, the schema and pragmas they left, what its migration with code made of a database's rows,
+  and the event log it wrote, frozen when the Rust daemon took over. Nothing writes it any more,
+  `make schema` included, and it is never edited. `crates/bazhen-store/src/fixture.rs` holds the
+  Rust store to it through the golden's last migration only, and names those migrations in
+  `IN_THE_GOLDEN`, which must equal what the golden records. A migration after them is tested
+  natively in Rust: a test in `crates/bazhen-store/src/migrations/tests.rs` opens a database at
+  the migration before it, upgrades it and names the migration, and its entry in
+  `PAST_THE_GOLDEN` names that test. `each_migration_past_the_golden_names_an_upgrade_test_of_its_own`
+  fails for a migration in `MIGRATIONS` past the golden that the table doesn't list in order, or
+  whose test isn't a `#[test]` there or doesn't name it.
 - **No snapshots of terminal output.** Assert the specific bytes or screen content that matter.
 - **Flaky tests are bugs.** There are no retries. Fix the race, or delete the test and record why.
