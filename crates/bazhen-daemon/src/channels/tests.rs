@@ -1623,9 +1623,14 @@ fn picks_up_a_thread_unloaded_again_on_the_clock_already_running_for_it() {
         resumed(&mut server, "notLoaded", began).await;
         tokio::time::sleep(Duration::from_millis(500)).await;
         unload(&f, &mut server).await;
-        resumed(&mut server, "idle", began).await.as_secs()
+        let at = resumed(&mut server, "idle", began).await.as_secs();
+        // The second unload came before the try that loaded it: nothing is asked after.
+        (
+            at,
+            hears_nothing(&mut server, Duration::from_millis(1500)).await,
+        )
     });
-    assert_eq!(at, 3);
+    assert_eq!(at, (3, true));
 }
 
 #[test]
@@ -1636,7 +1641,8 @@ fn picks_up_the_thread_its_agent_moved_to_once_that_one_unloads_too() {
         unload(&f, &mut server).await;
         rebind(&f, "thread-other").await;
         unload_of(&f, &mut server, "thread-other").await;
-        let next = tokio::time::timeout(Duration::from_millis(2500), heard(&mut server)).await;
+        // Within a new clock's first wait, not a doubled one.
+        let next = tokio::time::timeout(Duration::from_millis(1500), heard(&mut server)).await;
         next.ok().map(|resume| resume["params"]["threadId"].clone())
     });
     assert_eq!(resumed, Some(json!("thread-other")));
@@ -1658,7 +1664,8 @@ fn picks_up_a_thread_unloaded_again_while_its_pickup_was_under_way() {
             json!({ "id": resume["id"], "result": { "thread": thread } }),
         )
         .await;
-        let next = tokio::time::timeout(Duration::from_millis(2500), heard(&mut server)).await;
+        // Within a new clock's first wait, not a doubled one.
+        let next = tokio::time::timeout(Duration::from_millis(1500), heard(&mut server)).await;
         next.ok().map(|resume| resume["method"].clone())
     });
     assert_eq!(again, Some(json!("thread/resume")));
