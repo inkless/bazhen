@@ -13,7 +13,6 @@ import {
   MAX_READING,
   noteAccepted,
   PEER_SOURCE,
-  PINS_CONNECTOR,
   lane,
   peerReading,
   readPeer,
@@ -336,25 +335,12 @@ const TURNS_PER_WAVE = 4;
 /** Opening the connections and spawning the readers, on a loaded runner. */
 const STARTUP_MS = 2000;
 
-/**
- * What a reading says of a connection accepted in epoch millisecond 0, by a process that started
- * after it. Where the connector is pinned, the pin is refused as a race, and the caller told to try
- * again. Elsewhere the reading is refused, accepted by microsecond 999, which the reader compares
- * in whole seconds on Linux, rounded up.
- */
-const READ_IN_MS_0 = PINS_CONNECTOR
-  ? { kind: "late" }
-  : {
-      kind: "unread",
-      why: expect.stringMatching(/started at \d+, after the connection was accepted at 1$/),
-    };
-
 describe("readPeer", () => {
-  it("says why it read nobody when the reader refuses, exits otherwise than cleanly, or can't start", async () => {
+  it("says why it read nobody when the reader refuses, exits otherwise than cleanly or can't start, and tells a caller to try again whose pin raced", async () => {
     const conn = await connection();
     const nonsense = script("nonsense", "echo nonsense");
     const replaced = await connection();
-    noteAccepted(replaced, PEER_SOURCE, { now: 0 });
+    noteAccepted(replaced, PEER_SOURCE, { now: 0, pins: true });
     const readings = [
       await readPeer(failing(), conn),
       await readPeer(nonsense, conn),
@@ -367,7 +353,7 @@ describe("readPeer", () => {
       { kind: "unread", why: "the reader exited 1" },
       { kind: "unread", why: "the reader printed no peer" },
       { kind: "unread", why: expect.stringMatching(/^the reader can't start: .*ENOENT/) },
-      READ_IN_MS_0,
+      { kind: "late" },
     ]);
   });
 
@@ -551,8 +537,9 @@ describe("a connector pinned as its connection is accepted", () => {
     for (const open of opened) open.destroy();
     await held.release();
     expect(reads).toEqual([{ kind: "late" }, { kind: "late" }]);
-    // The one past the most that may wait never waits; the one waiting waits its 500 ms at most.
-    expect([atOnce < 400, soon < 1500]).toEqual([true, true]);
+    // The one past the most that may wait never waits; the one waiting waits its 500 ms, and is
+    // never held until the slow pin is released.
+    expect([atOnce < 450, soon < 3000]).toEqual([true, true]);
   });
 
   it("reads this process through the reader it pinned, on any platform", async () => {

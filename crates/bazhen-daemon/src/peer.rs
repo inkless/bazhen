@@ -136,7 +136,11 @@ impl PeerSocket {
     /// peer can be another process than the one that connected, the one it names now is pinned,
     /// and each request read as that one, or refused when it can't be read now.
     pub(crate) fn accepted_now(socket: BorrowedFd<'_>) -> Self {
-        let accepted = accepted_now();
+        Self::accepted_at(socket, accepted_now())
+    }
+
+    /// `socket`, accepted at `accepted` (epoch microseconds), as `accepted_now`.
+    fn accepted_at(socket: BorrowedFd<'_>, accepted: u64) -> Self {
         let connector = if bazhen_peer::PINS_CONNECTOR {
             bazhen_peer::connector(socket, accepted).map(Some)
         } else {
@@ -1881,5 +1885,17 @@ mod tests {
             panic!("{read:?}");
         };
         assert_eq!(read.pid, rustix::process::getpid());
+    }
+
+    /// A connection whose peer started after it was accepted may be read for sure if made again,
+    /// as a pin read late on a busy host may: told to try again, wherever the connector is pinned
+    /// and wherever it isn't.
+    #[test]
+    fn tells_a_caller_whose_reading_raced_at_the_accept_to_try_again() {
+        let (ours, _theirs) = UnixStream::pair().unwrap();
+        let before_this_process = 0;
+        let peer = PeerSocket::accepted_at(ours.as_fd(), before_this_process);
+        let read = runtime().block_on(Peers::default().read(&peer));
+        assert!(matches!(read, PeerRead::Retry(_)), "{read:?}");
     }
 }

@@ -80,6 +80,8 @@ export function lane(max: number, maxWaiting = Infinity): Lane {
   const queued: (() => void)[] = [];
   return {
     run: async (job, late, waitMs = Infinity) => {
+      // A waiter woken below joins `running` a turn after the job before it leaves, so a lane
+      // may run `max + 1` for that moment, as it always has.
       if (running >= max) {
         const turn = await new Promise<boolean>((resolve) => {
           const next = () => {
@@ -91,7 +93,8 @@ export function lane(max: number, maxWaiting = Infinity): Lane {
             waitMs === Infinity
               ? undefined
               : setTimeout(() => {
-                  queued.splice(queued.indexOf(next), 1);
+                  const at = queued.indexOf(next);
+                  if (at !== -1) queued.splice(at, 1);
                   resolve(false);
                 }, waitMs);
         });
