@@ -65,6 +65,7 @@ import {
   rustListShapeFailures,
   migrationsFileFailures,
   migrationImplFailures,
+  crateMacroFailures,
   shippedEntryFailures,
   shippedCodeFailures,
   baseListing,
@@ -270,6 +271,21 @@ describe("migrationsFileFailures", () => {
     ]);
   });
 
+  it("reads byte and C literals as literals, so a quote in one hides nothing after it", () => {
+    const literals = [`b'"'`, String.raw`b"\""`, String.raw`br"\"`, String.raw`br#"\"#`].concat([
+      String.raw`c"\""`,
+      String.raw`cr"\"`,
+      String.raw`cr#"\"#`,
+    ]);
+    expect(
+      literals.map((literal) =>
+        migrationsFileFailures(
+          wholeRs(entry(A), `const Q: &[u8] = &${literal};\nmacro_rules! m {}\n`),
+        ),
+      ),
+    ).toEqual(literals.map(() => [expect.stringContaining("has `macro_rules`;")]));
+  });
+
   it("refuses either list defined other than once, a copy under an attribute too", () => {
     expect([
       migrationsFileFailures(wholeRs(entry(A), "", "pub const MIGRATIONS: &[Migration] = &[];\n")),
@@ -285,6 +301,43 @@ describe("migrationsFileFailures", () => {
       ],
       [],
       [expect.stringContaining("defines NUMBERED_MIGRATIONS 0 times")],
+    ]);
+  });
+});
+
+/** What `crateMacroFailures` makes of a crate whose one file, lib.rs, is `text`. */
+const crateMacrosOf = (text: string) => crateMacroFailures([{ path: "lib.rs", text }]);
+
+describe("crateMacroFailures", () => {
+  it("refuses a macro_rules! anywhere in the crate, as one ahead of mod migrations shadows std's", () => {
+    expect([
+      crateMacrosOf('macro_rules! include_str {\n    ($x:expr) => { "" };\n}\nmod migrations;\n'),
+      crateMacrosOf('// macro_rules! x {}\nconst S: &str = "macro_rules!";\nmod migrations;\n'),
+    ]).toEqual([
+      [
+        expect.stringContaining(
+          "lib.rs: has `macro_rules`; nothing in crates/bazhen-store/src/migrations.rs's crate may",
+        ),
+      ],
+      [],
+    ]);
+  });
+
+  it("refuses #[macro_use], which brings another crate's macros into every module", () => {
+    expect(crateMacrosOf("#[macro_use]\nextern crate evil;\n")).toEqual([
+      expect.stringContaining("lib.rs: has `macro_use`;"),
+    ]);
+  });
+
+  it("refuses a path attribute, spaced or in cfg_attr, and takes a path that isn't one", () => {
+    expect([
+      crateMacrosOf('# [ path = "evil.rs" ]\nmod migrations;\n'),
+      crateMacrosOf('#[cfg_attr(all(), path = "evil.rs")]\nmod migrations;\n'),
+      crateMacrosOf('#[error("{}", path.display())]\nstruct E {\n    path: PathBuf,\n}\n'),
+    ]).toEqual([
+      [expect.stringContaining("lib.rs: has `#[path=]`;")],
+      [expect.stringContaining("lib.rs: has `#[cfg_attr(all(),path=)]`;")],
+      [],
     ]);
   });
 });
@@ -421,6 +474,27 @@ describe("shippedCodeFailures", () => {
     ]).toEqual([
       [expect.stringContaining("defines String 1 times, and main's 0")],
       [expect.stringContaining("defines sql 2 times, and main's 1")],
+    ]);
+  });
+
+  const captured = (name: string, value: string) =>
+    `const ${name}: &str = "${value}";\n` +
+    base.replace(
+      "    Ok(())",
+      `    let s = format!("{b:?}{{x}}{SEP}{:>w$}", 1, w = 2);\n    Ok(())`,
+    );
+
+  it("holds a const a format! string captures, and refuses a capture the file doesn't define", () => {
+    expect([
+      shippedCodeFailures(captured("SEP", "-"), captured("SEP", "_")),
+      shippedCodeFailures(captured("SEPS", "-"), captured("SEPS", "-")),
+    ]).toEqual([
+      [expect.stringContaining("changes SEP from main's")],
+      [
+        expect.stringContaining(
+          "name_every_agent, which a shipped migration runs, captures SEP in format!, which isn't defined",
+        ),
+      ],
     ]);
   });
 
