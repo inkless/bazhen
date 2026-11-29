@@ -338,3 +338,236 @@ fn tells_the_desktop_what_opens_after_it_starts_never_an_items_own_words_and_non
         "{all}"
     );
 }
+
+#[test]
+fn keeps_one_next_and_a_count_however_many_arrive_while_one_shows() {
+    let fake = Arc::new(Fake {
+        held: Some(Semaphore::new(0)),
+        ..Fake::default()
+    });
+    let tracker = TaskTracker::new();
+    let stop = CancellationToken::new();
+    let kept = runtime().block_on(async {
+        let desktop = Desktop::start(Arc::clone(&fake) as Arc<dyn Show>, &tracker, stop.clone());
+        tell(&desktop, "p", "first");
+        fake.showing(1).await;
+        for n in 0..1000 {
+            desktop.notify("p".to_owned(), format!("burst {n}"));
+        }
+        let kept = {
+            let queue = desktop.0.lock();
+            (queue.next.clone(), queue.waiting)
+        };
+        fake.held.as_ref().unwrap().add_permits(2);
+        fake.showing(2).await;
+        settle().await;
+        stop.cancel();
+        kept
+    });
+    assert_eq!(
+        (kept, fake.shown()),
+        (
+            (None, 1000),
+            vec![said("p", "first"), said("Bazhen", "1000 items need you")]
+        )
+    );
+}
+
+/// A connection of the test's own on `dir`'s store, beside the daemon's.
+fn beside(dir: &TempDir) -> rusqlite::Connection {
+    let connection = rusqlite::Connection::open(dir.path().join("bazhen.db")).unwrap();
+    connection.busy_timeout(DEADLINE).unwrap();
+    connection
+}
+
+/// Moves the log out of reads' way, so each read of it fails, or back.
+fn hide_log(dir: &TempDir, hidden: bool) {
+    let (from, to) = if hidden {
+        ("events", "events_hidden")
+    } else {
+        ("events_hidden", "events")
+    };
+    beside(dir)
+        .execute_batch(&format!("ALTER TABLE {from} RENAME TO {to}"))
+        .unwrap();
+}
+
+#[test]
+fn tells_the_desktop_from_its_start_on_through_what_shows_it() {
+    let dir = TempDir::new("notify-start");
+    let (store, thread) = store(&dir);
+    opens(&store, "notice.opened", notice("before", "d"));
+    let fake = Arc::new(Fake::default());
+    let tracker = TaskTracker::new();
+    let stop = CancellationToken::new();
+    let rt = runtime();
+    let on = rt.block_on(start(
+        Arc::clone(&fake) as Arc<dyn Show>,
+        &store,
+        Arc::new(Presence::default()),
+        &tracker,
+        stop.clone(),
+    ));
+    opens(&store, "notice.opened", notice("after", "d"));
+    rt.block_on(async {
+        fake.showing(1).await;
+        settle().await;
+        stop.cancel();
+    });
+    thread.finish();
+    assert_eq!((on, fake.shown()), (true, vec![said("Bazhen", "after")]));
+}
+
+#[test]
+fn tells_the_desktop_nothing_and_says_so_where_the_log_cant_be_read_at_start() {
+    let dir = TempDir::new("notify-start-unread");
+    let (store, thread) = store(&dir);
+    hide_log(&dir, true);
+    let said_log = Said::default();
+    let _logging = said_log.logging_everything();
+    let on = runtime().block_on(start(
+        Arc::new(Fake::default()) as Arc<dyn Show>,
+        &store,
+        Arc::new(Presence::default()),
+        &TaskTracker::new(),
+        CancellationToken::new(),
+    ));
+    hide_log(&dir, false);
+    thread.finish();
+    assert_eq!(
+        (on, said_log.times("desktop notifications are off")),
+        (false, 1)
+    );
+}
+
+/// The watch from `cursor`, woken as the test says rather than by the store's commits.
+fn watching(
+    store: &Writer,
+    cursor: u64,
+    fake: &Arc<Fake>,
+    tracker: &TaskTracker,
+    stop: &CancellationToken,
+) -> watch::Sender<u64> {
+    let (commit, committed) = watch::channel(0);
+    let desktop = Desktop::start(Arc::clone(fake) as Arc<dyn Show>, tracker, stop.clone());
+    tracker.spawn(watch(
+        store.clone(),
+        committed,
+        cursor,
+        Arc::new(Presence::default()),
+        desktop,
+        stop.clone(),
+    ));
+    commit
+}
+
+#[test]
+fn reads_again_from_where_it_was_on_the_next_commit_after_a_read_fails() {
+    let dir = TempDir::new("notify-unread");
+    let (store, thread) = store(&dir);
+    let cursor = store.reader().unwrap().reads().latest_event_id().unwrap();
+    let fake = Arc::new(Fake::default());
+    let said_log = Said::default();
+    let _logging = said_log.logging_everything();
+    let tracker = TaskTracker::new();
+    let stop = CancellationToken::new();
+    let rt = runtime();
+    let commit = rt.block_on(async {
+        let commit = watching(&store, cursor, &fake, &tracker, &stop);
+        settle().await;
+        commit
+    });
+    opens(&store, "notice.opened", notice("kept", "d"));
+    hide_log(&dir, true);
+    rt.block_on(async {
+        commit.send_replace(1);
+        settle().await;
+        commit.send_replace(2);
+        settle().await;
+    });
+    let while_hidden = fake.shown();
+    hide_log(&dir, false);
+    rt.block_on(async {
+        commit.send_replace(3);
+        fake.showing(1).await;
+        settle().await;
+        stop.cancel();
+    });
+    thread.finish();
+    assert_eq!(
+        (
+            while_hidden,
+            fake.shown(),
+            said_log.times("what opened can't be read")
+        ),
+        (vec![], vec![said("Bazhen", "kept")], 1)
+    );
+}
+
+/// How many arrivals what was shown stands for: one each, but a gathered line its count.
+fn stands_for(shown: &[(String, String)]) -> usize {
+    shown
+        .iter()
+        .map(|(title, body)| {
+            body.split_once(" item")
+                .filter(|_| title == "Bazhen")
+                .and_then(|(count, _)| count.parse().ok())
+                .unwrap_or(1)
+        })
+        .sum()
+}
+
+#[test]
+fn tells_the_desktop_of_each_of_more_than_a_page_opened_in_one_commit() {
+    let dir = TempDir::new("notify-pages");
+    let (store, thread) = store(&dir);
+    let cursor = store.reader().unwrap().reads().latest_event_id().unwrap();
+    let fake = Arc::new(Fake::default());
+    let tracker = TaskTracker::new();
+    let stop = CancellationToken::new();
+    let rt = runtime();
+    let commit = rt.block_on(async {
+        let commit = watching(&store, cursor, &fake, &tracker, &stop);
+        settle().await;
+        commit
+    });
+    let opened = usize::try_from(PAGE).unwrap() + 2;
+    let notices = (0..opened)
+        .map(|n| notice(&format!("notice {n}"), "d"))
+        .collect::<Vec<_>>();
+    commit_all(&store, notices);
+    let told = rt.block_on(async {
+        commit.send_replace(1);
+        let told = tokio::time::timeout(DEADLINE, async {
+            while stands_for(&fake.shown()) < opened {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        })
+        .await;
+        settle().await;
+        stop.cancel();
+        told
+    });
+    thread.finish();
+    assert!(
+        told.is_ok() && stands_for(&fake.shown()) == opened,
+        "{opened} opened, {} told: {:?}",
+        stands_for(&fake.shown()),
+        fake.shown()
+    );
+}
+
+/// Records each notice in `payloads`, all in one commit.
+fn commit_all(store: &Writer, payloads: Vec<String>) {
+    commit(store, move |w| {
+        for payload in &payloads {
+            w.connection().execute(
+                "INSERT INTO events (host_id, ts, type, entity_type, entity_id, actor, payload)
+                   SELECT id, '2026-11-20T00:00:00.000Z', 'notice.opened', 'x', 'x', 'system', ?1
+                   FROM host",
+                [payload],
+            )?;
+        }
+        Ok(())
+    });
+}

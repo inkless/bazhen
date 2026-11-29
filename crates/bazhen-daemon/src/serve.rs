@@ -565,14 +565,16 @@ async fn run_on(
         .take()
         .filter(|_| startup.settings.config.desktop_notifications)
     {
-        crate::notifier::start(
-            notifier,
+        let on = crate::notify::start(
+            Arc::new(notifier),
             store,
             Arc::clone(&shared.presence),
             tracker,
             stop.clone(),
         )
         .await;
+        // Off when the log can't be read for it, whatever was asked and found.
+        runner.doctor.notifications.desktop &= on;
     }
     let streaming = runner.streams.clone();
     let Running {

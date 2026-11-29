@@ -7,12 +7,12 @@
 
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex as StdMutex, PoisonError};
 
 use bazhen_protocol::events::NoticeOpened;
 use bazhen_protocol::mail::AttentionKind;
 use bazhen_protocol::mail_events::AttentionOpened;
-use tokio::sync::{mpsc, watch};
+use tokio::sync::{Notify, watch};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
@@ -56,9 +56,36 @@ fn says(kind: Option<&AttentionKind>) -> &'static str {
     }
 }
 
+/// What waits to show, kept bounded however much arrives: the next to show, and how many arrived
+/// since, as TS's `waiting` counts them.
+#[derive(Debug, Default)]
+struct Queue {
+    /// What shows once nothing does.
+    next: Option<(String, String)>,
+    /// How many arrived while one showed or waited to, gathered into one line once it is shown.
+    waiting: usize,
+    /// Whether one shows now.
+    showing: bool,
+    /// Whether the notifier was found missing, which turns notifications off.
+    off: bool,
+}
+
+/// The queue, and what wakes the task showing it.
+#[derive(Debug, Default)]
+struct Queued {
+    queue: StdMutex<Queue>,
+    wake: Notify,
+}
+
+impl Queued {
+    fn lock(&self) -> std::sync::MutexGuard<'_, Queue> {
+        self.queue.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
 /// The desktop's queue: what to show, shown one at a time by a task of its own.
 #[derive(Debug, Clone)]
-pub(crate) struct Desktop(mpsc::UnboundedSender<(String, String)>);
+pub(crate) struct Desktop(Arc<Queued>);
 
 impl Desktop {
     /// Shows what it is given through `show`, on `tracker`, until `stop`: a stop drops a show
@@ -68,15 +95,25 @@ impl Desktop {
         tracker: &TaskTracker,
         stop: CancellationToken,
     ) -> Self {
-        let (queue, queued) = mpsc::unbounded_channel();
-        tracker.spawn(showing(show, queued, stop));
-        Self(queue)
+        let queued = Arc::new(Queued::default());
+        tracker.spawn(showing(show, Arc::clone(&queued), stop));
+        Self(queued)
     }
 
-    /// Shows `title` and `body`, once what shows now is shown. Once the notifier is found
-    /// missing, nothing more is shown.
+    /// Shows `title` and `body`, unless one shows or waits to, which it is then counted with. Once
+    /// the notifier is found missing, nothing more is shown.
     pub(crate) fn notify(&self, title: String, body: String) {
-        let _ = self.0.send((title, body));
+        let mut queue = self.0.lock();
+        if queue.off {
+            return;
+        }
+        if queue.showing || queue.next.is_some() {
+            queue.waiting = queue.waiting.saturating_add(1);
+            return;
+        }
+        queue.next = Some((title, body));
+        drop(queue);
+        self.0.wake.notify_one();
     }
 }
 
@@ -84,11 +121,7 @@ impl Desktop {
 /// gathered into a single "N items need you" once it is shown, so a burst starts two notifiers,
 /// not fifty. A notifier found missing ends it, which turns notifications off; that, and any other
 /// failure, is said once.
-async fn showing(
-    show: Arc<dyn Show>,
-    mut queued: mpsc::UnboundedReceiver<(String, String)>,
-    stop: CancellationToken,
-) {
+async fn showing(show: Arc<dyn Show>, queued: Arc<Queued>, stop: CancellationToken) {
     let mut warned = false;
     let mut warn = |message: String| {
         if !std::mem::replace(&mut warned, true) {
@@ -96,12 +129,17 @@ async fn showing(
         }
     };
     loop {
-        let (mut title, mut body) = tokio::select! {
-            () = stop.cancelled() => return,
-            next = queued.recv() => match next {
-                Some(next) => next,
-                None => return,
-            },
+        let next = {
+            let mut queue = queued.lock();
+            let next = queue.next.take();
+            queue.showing = next.is_some();
+            next
+        };
+        let Some((mut title, mut body)) = next else {
+            tokio::select! {
+                () = stop.cancelled() => return,
+                () = queued.wake.notified() => continue,
+            }
         };
         loop {
             let shown = tokio::select! {
@@ -111,15 +149,18 @@ async fn showing(
             match shown {
                 Shown::Ok => {}
                 Shown::Missing => {
+                    queued.lock().off = true;
                     warn("desktop notifications are off: the notifier would not start".to_owned());
                     return;
                 }
                 Shown::Failed(why) => warn(format!("desktop notifications failed ({why})")),
             }
-            let mut gathered = 0_usize;
-            while queued.try_recv().is_ok() {
-                gathered += 1;
-            }
+            let gathered = {
+                let mut queue = queued.lock();
+                let gathered = std::mem::take(&mut queue.waiting);
+                queue.showing = gathered > 0;
+                gathered
+            };
             if gathered == 0 {
                 break;
             }
@@ -191,6 +232,49 @@ async fn page(
     .map_err(|err| err.to_string())
 }
 
+/// The desktop, shown through `show`, told of what opens after the store's newest event now, on
+/// `tracker` until `stop`; whether it is told anything. The watch on commits is taken, then the
+/// cursor read, so nothing committed between is missed; and both before anything the start
+/// writes, so what it opens is told. A cursor that can't be read is said, and the desktop told
+/// nothing.
+pub(crate) async fn start(
+    show: Arc<dyn Show>,
+    store: &Writer,
+    presence: Arc<Presence>,
+    tracker: &TaskTracker,
+    stop: CancellationToken,
+) -> bool {
+    let mut committed = store.committed();
+    committed.mark_unchanged();
+    let reader = store.clone();
+    let cursor = tokio::task::spawn_blocking(move || {
+        reader
+            .reader()
+            .and_then(|reader| reader.reads().latest_event_id())
+            .map_err(|err| err.to_string())
+    })
+    .await
+    .map_err(|err| err.to_string())
+    .and_then(|read| read);
+    let cursor = match cursor {
+        Ok(cursor) => cursor,
+        Err(err) => {
+            tracing::warn!("bazhen: desktop notifications are off: the log can't be read: {err}");
+            return false;
+        }
+    };
+    let desktop = Desktop::start(show, tracker, stop.clone());
+    tracker.spawn(watch(
+        store.clone(),
+        committed,
+        cursor,
+        presence,
+        desktop,
+        stop,
+    ));
+    true
+}
+
 /// Tells `desktop` of each notice, and of each item for the human while no page is in sight, that
 /// opens after `cursor`, read again on each commit `committed` says of, until `stop`. Nothing is
 /// kept across a restart, so nothing is told twice, and what opened while the daemon was down
@@ -203,8 +287,10 @@ pub(crate) async fn watch(
     desktop: Desktop,
     stop: CancellationToken,
 ) {
+    let ended = |why: String| tracing::warn!("bazhen: desktop notifications are off: {why}");
+    // A read that fails is tried again on the next commit, so said only the first time.
     let mut warned = false;
-    let mut warn = |err: String| {
+    let mut unread = |err: String| {
         if !std::mem::replace(&mut warned, true) {
             tracing::warn!("bazhen: what opened can't be read to notify of: {err}");
         }
@@ -212,21 +298,24 @@ pub(crate) async fn watch(
     // One read-only connection for the watch, as a stream keeps one.
     let mut reader = match store.reader() {
         Ok(reader) => reader,
-        Err(err) => return warn(err.to_string()),
+        Err(err) => return ended(format!("the log can't be read: {err}")),
     };
     loop {
         loop {
+            if stop.is_cancelled() {
+                return;
+            }
             let read = match page(reader, cursor).await {
                 Ok((kept, read)) => {
                     reader = kept;
                     read
                 }
-                Err(lost) => return warn(lost),
+                Err(lost) => return ended(format!("the log's read was lost: {lost}")),
             };
             let read = match read {
                 Ok(read) => read,
                 Err(err) => {
-                    warn(err);
+                    unread(err);
                     break;
                 }
             };
