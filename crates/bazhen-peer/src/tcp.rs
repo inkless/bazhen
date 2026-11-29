@@ -260,33 +260,76 @@ fn int_at(info: &[u8], at: usize) -> Option<i32> {
     bytes_at(info, at).map(i32::from_ne_bytes)
 }
 
-/// What the lookup reads of `/proc`, so a test can stand in for it.
+/// What one descriptor is, as far as finding a socket's holders goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Open {
+    /// A socket, by its inode, as Linux's `/proc/<pid>/fd` links name one.
+    Socket(u64),
+    /// A TCP socket with its ends, as macOS's `socket_fdinfo` describes one.
+    Tcp(TcpSocket),
+    /// An `io_uring`, which may hold a socket in its ring with no descriptor left.
+    IoUring,
+    Other,
+}
+
+impl Open {
+    /// The socket it is, by an id no other socket shares while it lives: its inode, or its control
+    /// block's generation count.
+    #[must_use]
+    pub fn id(&self) -> Option<u64> {
+        match self {
+            Self::Socket(inode) => Some(*inode),
+            Self::Tcp(socket) => Some(socket.id),
+            Self::IoUring | Self::Other => None,
+        }
+    }
+}
+
+/// What a `/proc/<pid>/fd/<n>` link says a descriptor is.
+#[must_use]
+pub fn open_of_link(link: &[u8]) -> Open {
+    if link == IO_URING {
+        Open::IoUring
+    } else {
+        socket_inode(link).map_or(Open::Other, Open::Socket)
+    }
+}
+
+/// What the lookup reads of the OS's processes, so a test can stand in for it.
 pub trait ProcView {
-    /// The text of `/proc/net/tcp`, then `tcp6`.
+    /// The text of `/proc/net/tcp`, then `tcp6`; `None` where the OS lists no such table, and the
+    /// pass over the processes finds the caller's end itself, by its addresses.
     ///
     /// # Errors
     ///
     /// When a table can't be read.
-    fn tables(&self) -> io::Result<Vec<String>>;
+    fn tables(&self) -> io::Result<Option<Vec<String>>>;
     /// This user's processes.
     ///
     /// # Errors
     ///
-    /// When `/proc` can't be listed.
+    /// When they can't be listed.
     fn processes(&self) -> io::Result<Vec<Pid>>;
-    /// Each of `pid`'s descriptors with what its link reads; `NotFound` for a process that has
+    /// Each of `pid`'s descriptors with what it is; `NotFound` or `ESRCH` for a process that has
     /// gone.
     ///
     /// # Errors
     ///
-    /// When `pid`'s descriptors can't be listed.
-    fn descriptors(&self, pid: Pid) -> io::Result<Vec<(u32, Vec<u8>)>>;
-    /// What `pid`'s descriptor `fd` reads now.
+    /// When `pid`'s descriptors can't be read for sure.
+    fn descriptors(&self, pid: Pid) -> io::Result<Vec<(u32, Open)>>;
+    /// What `pid`'s descriptor `fd` is now.
     ///
     /// # Errors
     ///
     /// When it can't be read, or is closed.
-    fn descriptor(&self, pid: Pid, fd: u32) -> io::Result<Vec<u8>>;
+    fn descriptor(&self, pid: Pid, fd: u32) -> io::Result<Open>;
+    /// What the scan makes of `pid`, whose descriptors it couldn't read, or that holds an
+    /// `io_uring`.
+    fn unseen(&self, pid: Pid) -> Unseen;
+}
+
+/// What Linux's `/proc` says of a process the scan couldn't read, for `unseen_in`.
+pub trait Stats {
     /// `pid`'s `/proc/<pid>/stat` line, which the kernel shows even for a process whose
     /// descriptors it hides.
     ///
@@ -303,7 +346,8 @@ pub trait ProcView {
 }
 
 /// The inode of the caller's end of a connection the daemon accepted from `client` on `server`, as
-/// `view`'s tables list it, owned by `uid`.
+/// `view`'s tables list it, owned by `uid`; `None` where `view` lists no tables, and the pass finds
+/// the end (`end_in`).
 ///
 /// # Errors
 ///
@@ -313,15 +357,17 @@ pub fn end(
     client: SocketAddr,
     server: SocketAddr,
     uid: u32,
-) -> Result<u64, Refused> {
-    let tables = view.tables()?;
+) -> Result<Option<u64>, Refused> {
+    let Some(tables) = view.tables()? else {
+        return Ok(None);
+    };
     let rows = tables
         .iter()
         .flat_map(|table| table.lines())
         .filter_map(row);
     match end_of(rows, client, server) {
         End::Live { uid: theirs, .. } if theirs != uid => Err(Refused::Foreign { uid: theirs }),
-        End::Live { inode, .. } => Ok(inode),
+        End::Live { inode, .. } => Ok(Some(inode)),
         End::Gone => Err(Refused::NoEnd),
         End::Ambiguous => Err(Refused::Ambiguous),
     }
@@ -351,13 +397,37 @@ pub const IO_URING: &[u8] = b"anon_inode:[io_uring]";
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Scan {
     held: BTreeMap<u64, Vec<Holder>>,
+    /// Each TCP socket from a caller's address to the daemon's, by its pair: its id and state.
+    callers: BTreeMap<(SocketAddr, SocketAddr), BTreeMap<u64, u8>>,
+    /// Each TCP socket from the daemon's address to a caller's, by the caller's pair.
+    daemons: BTreeMap<(SocketAddr, SocketAddr), BTreeMap<u64, u8>>,
     candidates: Vec<Candidate>,
     raced: bool,
 }
 
+/// What a pass looks for: each socket by its inode, where the tables named it, and each caller's
+/// connection by its `(client, server)` pair, where the pass finds its end itself.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Wanted {
+    inodes: BTreeSet<u64>,
+    pairs: BTreeSet<(SocketAddr, SocketAddr)>,
+}
+
+impl Wanted {
+    /// The socket of inode `inode`.
+    pub fn inode(&mut self, inode: u64) {
+        self.inodes.insert(inode);
+    }
+
+    /// The caller's end of the connection from `client` to the daemon's `server`.
+    pub fn pair(&mut self, client: SocketAddr, server: SocketAddr) {
+        self.pairs.insert((unmapped(client), unmapped(server)));
+    }
+}
+
 /// What the scan makes of a process whose descriptors it couldn't read, or that holds an `io_uring`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Unseen {
+pub enum Unseen {
     /// A candidate, pinned by its start.
     Candidate(Candidate),
     /// A zombie whose every thread has exited, which holds no descriptor at all.
@@ -370,7 +440,7 @@ enum Unseen {
 /// so with one thread, its `task` lists itself alone, and its `stat` says so again with the same
 /// start: a zombie leader whose other threads run shares their descriptors. Any other reading of a
 /// zombie, or of a process that goes, is a race.
-fn unseen(view: &(impl ProcView + ?Sized), pid: Pid) -> Unseen {
+pub fn unseen_in(view: &(impl Stats + ?Sized), pid: Pid) -> Unseen {
     let Ok(first) = view.stat(pid) else {
         return Unseen::Raced;
     };
@@ -402,27 +472,21 @@ fn lone_zombie(stat: &[u8]) -> bool {
     zombie(stat) && start_time::stat_field(stat, 20) == Some(b"1".as_slice())
 }
 
-/// One pass over `view`'s processes for each socket in `inodes`, as many requests as arrived
-/// together ask: the cost is the pass, not the requests. A process that has gone holds nothing.
+/// One pass over `view`'s processes for what `wanted` names, as many requests as arrived together
+/// ask: the cost is the pass, not the requests. A process that has gone holds nothing.
 ///
 /// # Errors
 ///
 /// When the processes can't be listed.
-pub fn scan(view: &(impl ProcView + ?Sized), inodes: &BTreeSet<u64>) -> io::Result<Scan> {
+pub fn scan(view: &(impl ProcView + ?Sized), wanted: &Wanted) -> io::Result<Scan> {
     let mut found = Scan::default();
     for pid in view.processes()? {
         let ring = match view.descriptors(pid) {
             Ok(descriptors) => {
                 let mut ring = false;
-                for (fd, link) in descriptors {
-                    ring |= link == IO_URING;
-                    if let Some(inode) = socket_inode(&link).filter(|i| inodes.contains(i)) {
-                        found
-                            .held
-                            .entry(inode)
-                            .or_default()
-                            .push(Holder { pid, fd });
-                    }
+                for (fd, open) in descriptors {
+                    ring |= open == Open::IoUring;
+                    found.record(wanted, Holder { pid, fd }, open);
                 }
                 ring
             }
@@ -430,7 +494,7 @@ pub fn scan(view: &(impl ProcView + ?Sized), inodes: &BTreeSet<u64>) -> io::Resu
             Err(_) => true,
         };
         if ring {
-            match unseen(view, pid) {
+            match view.unseen(pid) {
                 Unseen::Candidate(candidate) => found.candidates.push(candidate),
                 Unseen::Exited => {}
                 Unseen::Raced => found.raced = true,
@@ -438,6 +502,86 @@ pub fn scan(view: &(impl ProcView + ?Sized), inodes: &BTreeSet<u64>) -> io::Resu
         }
     }
     Ok(found)
+}
+
+impl Scan {
+    /// `holder`'s descriptor `open`, where `wanted` names it: a socket asked for by its inode, the
+    /// caller's end of a pair, held by `holder`, or the daemon's end of one.
+    fn record(&mut self, wanted: &Wanted, holder: Holder, open: Open) {
+        match open {
+            Open::Socket(inode) if wanted.inodes.contains(&inode) => {
+                self.held.entry(inode).or_default().push(holder);
+            }
+            Open::Tcp(socket) => {
+                let (local, remote) = (unmapped(socket.local), unmapped(socket.remote));
+                if wanted.pairs.contains(&(local, remote)) {
+                    self.held.entry(socket.id).or_default().push(holder);
+                    self.callers
+                        .entry((local, remote))
+                        .or_default()
+                        .insert(socket.id, socket.state);
+                } else if wanted.pairs.contains(&(remote, local)) {
+                    self.daemons
+                        .entry((remote, local))
+                        .or_default()
+                        .insert(socket.id, socket.state);
+                }
+            }
+            Open::Socket(_) | Open::IoUring | Open::Other => {}
+        }
+    }
+}
+
+/// XNU's `TSI_S_ESTABLISHED` and `TSI_S_CLOSE_WAIT`: a connection the caller hasn't closed, as
+/// the daemon's end of it shows.
+const MAC_ESTABLISHED: u8 = 4;
+const MAC_CLOSE_WAIT: u8 = 5;
+
+/// The id of the caller's end of the connection from `client` to the daemon's `server`, as `scan`
+/// found it, where the daemon's end of it is the socket of id `daemon` it accepted. A socket in
+/// `TIME_WAIT` is a leftover and doesn't count. The daemon's end must still be live, and the
+/// caller's older than it, as a socket connecting is allocated before the one accepting it: a
+/// later socket on a tuple reused after a reset is refused.
+///
+/// # Errors
+///
+/// `NoEnd`, `Ambiguous`, or `Changed` when the daemon's end isn't the one it accepted, or the
+/// caller's end is newer than it.
+pub fn end_in(
+    scan: &Scan,
+    client: SocketAddr,
+    server: SocketAddr,
+    daemon: u64,
+) -> Result<u64, Refused> {
+    let pair = (unmapped(client), unmapped(server));
+    let mut live = scan
+        .callers
+        .get(&pair)
+        .into_iter()
+        .flatten()
+        .filter(|&(_, &state)| state != MAC_TIME_WAIT)
+        .map(|(&id, _)| id);
+    let id = match (live.next(), live.next()) {
+        (None, _) => return Err(Refused::NoEnd),
+        (Some(id), None) => id,
+        (Some(_), Some(_)) => return Err(Refused::Ambiguous),
+    };
+    let accepted = scan
+        .daemons
+        .get(&pair)
+        .and_then(|ends| ends.get(&daemon))
+        .is_some_and(|&state| matches!(state, MAC_ESTABLISHED | MAC_CLOSE_WAIT));
+    if !accepted {
+        return Err(Refused::Changed(
+            "the daemon's end of the caller's connection isn't the one it accepted",
+        ));
+    }
+    if id >= daemon {
+        return Err(Refused::Changed(
+            "the caller's end is newer than the daemon's end of its connection",
+        ));
+    }
+    Ok(id)
 }
 
 /// The processes `scan` found that may hold a socket unseen, in the order it found them, each
@@ -494,7 +638,7 @@ pub fn peers(
         .map(|holder| {
             let peer = read(holder.pid)?;
             match view.descriptor(holder.pid, holder.fd) {
-                Ok(link) if socket_inode(&link) == Some(inode) => Ok(peer),
+                Ok(open) if open.id() == Some(inode) => Ok(peer),
                 _ => Err(Refused::HolderChanged),
             }
         })
@@ -508,7 +652,7 @@ pub struct Proc;
 
 #[cfg(target_os = "linux")]
 impl ProcView for Proc {
-    fn tables(&self) -> io::Result<Vec<String>> {
+    fn tables(&self) -> io::Result<Option<Vec<String>>> {
         ["/proc/net/tcp", "/proc/net/tcp6"]
             .into_iter()
             .map(|table| match std::fs::read_to_string(table) {
@@ -517,7 +661,8 @@ impl ProcView for Proc {
                 }
                 read => read,
             })
-            .collect()
+            .collect::<io::Result<_>>()
+            .map(Some)
     }
 
     fn processes(&self) -> io::Result<Vec<Pid>> {
@@ -544,7 +689,7 @@ impl ProcView for Proc {
         Ok(pids)
     }
 
-    fn descriptors(&self, pid: Pid) -> io::Result<Vec<(u32, Vec<u8>)>> {
+    fn descriptors(&self, pid: Pid) -> io::Result<Vec<(u32, Open)>> {
         use std::os::unix::ffi::OsStrExt as _;
         let dir = format!("/proc/{}/fd", pid.as_raw_pid());
         let mut descriptors = Vec::new();
@@ -554,7 +699,7 @@ impl ProcView for Proc {
                 continue;
             };
             match std::fs::read_link(entry.path()) {
-                Ok(link) => descriptors.push((fd, link.as_os_str().as_bytes().to_vec())),
+                Ok(link) => descriptors.push((fd, open_of_link(link.as_os_str().as_bytes()))),
                 Err(e) if e.kind() == io::ErrorKind::NotFound => {}
                 Err(e) => return Err(e),
             }
@@ -562,12 +707,19 @@ impl ProcView for Proc {
         Ok(descriptors)
     }
 
-    fn descriptor(&self, pid: Pid, fd: u32) -> io::Result<Vec<u8>> {
+    fn descriptor(&self, pid: Pid, fd: u32) -> io::Result<Open> {
         use std::os::unix::ffi::OsStrExt as _;
         let link = std::fs::read_link(format!("/proc/{}/fd/{fd}", pid.as_raw_pid()))?;
-        Ok(link.as_os_str().as_bytes().to_vec())
+        Ok(open_of_link(link.as_os_str().as_bytes()))
     }
 
+    fn unseen(&self, pid: Pid) -> Unseen {
+        unseen_in(self, pid)
+    }
+}
+
+#[cfg(target_os = "linux")]
+impl Stats for Proc {
     fn stat(&self, pid: Pid) -> io::Result<Vec<u8>> {
         std::fs::read(format!("/proc/{}/stat", pid.as_raw_pid()))
     }
@@ -732,7 +884,7 @@ mod tests {
 
     mod holders {
         use std::cell::{Cell, RefCell};
-        use std::collections::{BTreeSet, HashMap};
+        use std::collections::HashMap;
 
         use super::super::*;
         use super::{V4_CLIENT, V4_SERVER, at};
@@ -741,6 +893,8 @@ mod tests {
         #[derive(Clone)]
         enum Fds {
             Read(Vec<(u32, Vec<u8>)>),
+            /// Read as a view with no links describes each descriptor, as macOS's does.
+            Opens(Vec<(u32, Open)>),
             Gone,
             Denied,
         }
@@ -751,7 +905,7 @@ mod tests {
             processes: Vec<(i32, Fds)>,
             /// What a descriptor reads once its process's line has been read, if not what the
             /// scan saw.
-            after: RefCell<HashMap<(i32, u32), Vec<u8>>>,
+            after: RefCell<HashMap<(i32, u32), Open>>,
             passes: Cell<usize>,
             /// Each process's `stat` lines, one a read and the last again after, `None` for one
             /// gone; a live one started at tick 100 where none are given.
@@ -769,35 +923,45 @@ mod tests {
         }
 
         impl ProcView for Fake {
-            fn tables(&self) -> io::Result<Vec<String>> {
-                Ok(self.tables.clone())
+            fn tables(&self) -> io::Result<Option<Vec<String>>> {
+                Ok((!self.tables.is_empty()).then(|| self.tables.clone()))
             }
             fn processes(&self) -> io::Result<Vec<Pid>> {
                 self.passes.set(self.passes.get() + 1);
                 Ok(self.processes.iter().map(|(p, _)| pid(*p)).collect())
             }
-            fn descriptors(&self, pid: Pid) -> io::Result<Vec<(u32, Vec<u8>)>> {
+            fn descriptors(&self, pid: Pid) -> io::Result<Vec<(u32, Open)>> {
                 let (_, fds) = self
                     .processes
                     .iter()
                     .find(|(p, _)| *p == pid.as_raw_pid())
                     .unwrap();
                 match fds {
-                    Fds::Read(fds) => Ok(fds.clone()),
+                    Fds::Read(fds) => Ok(fds
+                        .iter()
+                        .map(|(fd, link)| (*fd, open_of_link(link)))
+                        .collect()),
+                    Fds::Opens(fds) => Ok(fds.clone()),
                     Fds::Gone => Err(io::Error::from(io::ErrorKind::NotFound)),
                     Fds::Denied => Err(io::Error::from(io::ErrorKind::PermissionDenied)),
                 }
             }
-            fn descriptor(&self, pid: Pid, fd: u32) -> io::Result<Vec<u8>> {
+            fn descriptor(&self, pid: Pid, fd: u32) -> io::Result<Open> {
                 let raw = pid.as_raw_pid();
-                if let Some(link) = self.after.borrow().get(&(raw, fd)) {
-                    return Ok(link.clone());
+                if let Some(open) = self.after.borrow().get(&(raw, fd)) {
+                    return Ok(*open);
                 }
                 match self.descriptors(pid)?.into_iter().find(|(f, _)| *f == fd) {
-                    Some((_, link)) => Ok(link),
+                    Some((_, open)) => Ok(open),
                     None => Err(io::Error::from(io::ErrorKind::NotFound)),
                 }
             }
+            fn unseen(&self, pid: Pid) -> Unseen {
+                unseen_in(self, pid)
+            }
+        }
+
+        impl Stats for Fake {
             fn stat(&self, pid: Pid) -> io::Result<Vec<u8>> {
                 let raw = pid.as_raw_pid();
                 let Some(lines) = self.stats.get(&raw) else {
@@ -830,8 +994,12 @@ mod tests {
             Fds::Read(fds.to_vec())
         }
 
-        fn inodes(of: &[u64]) -> BTreeSet<u64> {
-            of.iter().copied().collect()
+        fn inodes(of: &[u64]) -> Wanted {
+            let mut wanted = Wanted::default();
+            for &inode in of {
+                wanted.inode(inode);
+            }
+            wanted
         }
 
         fn peer(raw: i32) -> Peer {
@@ -869,7 +1037,7 @@ mod tests {
             assert_eq!(
                 ends.map(|e| e.map_err(|r| r.to_string())),
                 [
-                    Ok(418_491_568),
+                    Ok(Some(418_491_568)),
                     Err(Refused::NoEnd.to_string()),
                     Err(Refused::Ambiguous.to_string()),
                     Err(Refused::Foreign { uid: 1001 }.to_string()),
@@ -1095,7 +1263,7 @@ mod tests {
             };
             let found = holders(&scan(&view, &inodes(&[7])).unwrap(), 7).unwrap();
             let held = peers(&view, 7, &found, |p| Ok(peer(p.as_raw_pid())));
-            view.after.borrow_mut().insert((11, 4), socket(8));
+            view.after.borrow_mut().insert((11, 4), Open::Socket(8));
             let changed = peers(&view, 7, &found, |p| Ok(peer(p.as_raw_pid())));
             let refused = peers(&view, 7, &found, |_| Err(Refused::Endless));
             assert_eq!(
@@ -1104,6 +1272,164 @@ mod tests {
                     Ok(vec![peer(10), peer(11)]),
                     Err(Refused::HolderChanged.to_string()),
                     Err(Refused::Endless.to_string()),
+                ]
+            );
+        }
+
+        const MAC_CLIENT: &str = "127.0.0.1:52858";
+        const MAC_SERVER: &str = "127.0.0.1:7900";
+        /// The daemon's own end of the caller's connection, as it pinned it when it accepted it.
+        const DAEMON_END: u64 = 60;
+
+        fn tcp(id: u64, local: &str, remote: &str, state: u8) -> Open {
+            Open::Tcp(TcpSocket {
+                id,
+                local: at(local),
+                remote: at(remote),
+                state,
+            })
+        }
+
+        /// A caller's end, connected from `MAC_CLIENT` to `MAC_SERVER`.
+        fn caller(id: u64, state: u8) -> Open {
+            tcp(id, MAC_CLIENT, MAC_SERVER, state)
+        }
+
+        /// The daemon, pid 1, holding its end of the connection as `end`, beside its listener.
+        fn daemon(end: Open) -> (i32, Fds) {
+            let listener = tcp(2, "127.0.0.1:7900", "0.0.0.0:0", 1);
+            (1, Fds::Opens(vec![(5, listener), (6, end)]))
+        }
+
+        fn accepted(state: u8) -> (i32, Fds) {
+            daemon(tcp(DAEMON_END, MAC_SERVER, MAC_CLIENT, state))
+        }
+
+        fn opens(fds: &[(u32, Open)]) -> Fds {
+            Fds::Opens(fds.to_vec())
+        }
+
+        /// One pass over `processes` for the connection from `MAC_CLIENT` to `MAC_SERVER`, and
+        /// the pids `end_in` and `holders` find holding the caller's end.
+        fn by_pair(processes: Vec<(i32, Fds)>) -> Result<Vec<i32>, String> {
+            let view = Fake {
+                processes,
+                ..Fake::default()
+            };
+            let mut wanted = Wanted::default();
+            wanted.pair(at(MAC_CLIENT), at(MAC_SERVER));
+            let scan = scan(&view, &wanted).unwrap();
+            end_in(&scan, at(MAC_CLIENT), at(MAC_SERVER), DAEMON_END)
+                .and_then(|id| holders(&scan, id))
+                .map(|found| found.iter().map(|h| h.pid.as_raw_pid()).collect())
+                .map_err(|r| r.to_string())
+        }
+
+        #[test]
+        fn finds_the_callers_end_by_its_pair_and_never_the_daemons_own() {
+            let mapped = tcp(40, "[::ffff:127.0.0.1]:52858", "[::ffff:127.0.0.1]:7900", 4);
+            let other = tcp(41, "127.0.0.1:52859", MAC_SERVER, 4);
+            assert_eq!(
+                [
+                    by_pair(vec![accepted(4), (10, opens(&[(3, caller(40, 4))]))]),
+                    by_pair(vec![
+                        accepted(5),
+                        (10, opens(&[(3, caller(40, 9)), (4, other)])),
+                        (11, opens(&[(7, mapped)])),
+                        (12, opens(&[(3, other)])),
+                    ]),
+                    by_pair(vec![accepted(4), (10, Fds::Denied), (11, Fds::Gone)]),
+                ],
+                [
+                    Ok(vec![10]),
+                    Ok(vec![10, 11]),
+                    Err(Refused::NoEnd.to_string()),
+                ]
+            );
+        }
+
+        #[test]
+        fn refuses_two_live_ends_on_the_pair_and_passes_over_one_in_time_wait() {
+            assert_eq!(
+                [
+                    by_pair(vec![
+                        accepted(4),
+                        (10, opens(&[(3, caller(40, 4))])),
+                        (11, opens(&[(3, caller(41, 4))])),
+                    ]),
+                    by_pair(vec![
+                        accepted(4),
+                        (
+                            10,
+                            opens(&[(3, caller(39, MAC_TIME_WAIT)), (4, caller(40, 4))])
+                        ),
+                    ]),
+                    by_pair(vec![
+                        accepted(4),
+                        (10, opens(&[(3, caller(40, MAC_TIME_WAIT))]))
+                    ]),
+                ],
+                [
+                    Err(Refused::Ambiguous.to_string()),
+                    Ok(vec![10]),
+                    Err(Refused::NoEnd.to_string()),
+                ]
+            );
+        }
+
+        #[test]
+        fn refuses_a_caller_once_the_daemons_end_isnt_the_one_it_accepted_or_is_older() {
+            let held = |id| (10, opens(&[(3, caller(id, 4))]));
+            let not_accepted = Refused::Changed(
+                "the daemon's end of the caller's connection isn't the one it accepted",
+            );
+            let newer = Refused::Changed(
+                "the caller's end is newer than the daemon's end of its connection",
+            );
+            assert_eq!(
+                [
+                    by_pair(vec![(1, opens(&[])), held(40)]),
+                    by_pair(vec![accepted(8), held(40)]),
+                    by_pair(vec![accepted(0), held(40)]),
+                    by_pair(vec![daemon(tcp(61, MAC_SERVER, MAC_CLIENT, 4)), held(40)]),
+                    by_pair(vec![accepted(4), held(DAEMON_END + 1)]),
+                    by_pair(vec![accepted(4), held(DAEMON_END)]),
+                    by_pair(vec![accepted(5), held(40)]),
+                ],
+                [
+                    Err(not_accepted.to_string()),
+                    Err(not_accepted.to_string()),
+                    Err(not_accepted.to_string()),
+                    Err(not_accepted.to_string()),
+                    Err(newer.to_string()),
+                    Err(newer.to_string()),
+                    Ok(vec![10]),
+                ]
+            );
+        }
+
+        #[test]
+        fn refuses_a_holder_whose_tcp_socket_changed_after_its_walk() {
+            let view = Fake {
+                processes: vec![accepted(4), (10, opens(&[(3, caller(40, 4))]))],
+                ..Fake::default()
+            };
+            let mut wanted = Wanted::default();
+            wanted.pair(at(MAC_CLIENT), at(MAC_SERVER));
+            let scan = scan(&view, &wanted).unwrap();
+            let id = end_in(&scan, at(MAC_CLIENT), at(MAC_SERVER), DAEMON_END).unwrap();
+            let found = holders(&scan, id).unwrap();
+            let held = peers(&view, id, &found, |p| Ok(peer(p.as_raw_pid())));
+            view.after.borrow_mut().insert((10, 3), caller(42, 4));
+            let changed = peers(&view, id, &found, |p| Ok(peer(p.as_raw_pid())));
+            view.after.borrow_mut().insert((10, 3), Open::Other);
+            let closed = peers(&view, id, &found, |p| Ok(peer(p.as_raw_pid())));
+            assert_eq!(
+                [held, changed, closed].map(|p| p.map_err(|r| r.to_string())),
+                [
+                    Ok(vec![peer(10)]),
+                    Err(Refused::HolderChanged.to_string()),
+                    Err(Refused::HolderChanged.to_string()),
                 ]
             );
         }
@@ -1128,6 +1454,7 @@ mod tests {
             )
             .unwrap();
             let read = end(&Proc, client, server, uid).and_then(|inode| {
+                let inode = inode.ok_or(Refused::NoEnd)?;
                 let scanned = scan(&Proc, &inodes(&[inode]))?;
                 let found = holders(&scanned, inode)?;
                 peers(&Proc, inode, &found, |p| crate::of_pid(p, now))
@@ -1197,11 +1524,11 @@ mod tests {
         const NOISE: [u8; SOCKET_FDINFO_SIZE] = [0xA5; SOCKET_FDINFO_SIZE];
 
         fn with(
-            info: [u8; SOCKET_FDINFO_SIZE],
+            info: &[u8; SOCKET_FDINFO_SIZE],
             at: usize,
             bytes: &[u8],
         ) -> [u8; SOCKET_FDINFO_SIZE] {
-            let mut info = info;
+            let mut info = *info;
             info[at..at + bytes.len()].copy_from_slice(bytes);
             info
         }
@@ -1226,7 +1553,7 @@ mod tests {
             assert_eq!(socket_ends(&image), Ok(Some(mapped)));
             let v4 = socket("127.0.0.1:52000", "127.0.0.1:7900");
             for vflag in [INI_IPV4, INI_IPV4 | INI_IPV6] {
-                assert_eq!(socket_ends(&with(image, VFLAG_AT, &[vflag])), Ok(Some(v4)));
+                assert_eq!(socket_ends(&with(&image, VFLAG_AT, &[vflag])), Ok(Some(v4)));
             }
         }
 
@@ -1255,12 +1582,12 @@ mod tests {
             );
             for kind in [0i32, 1, 3] {
                 assert_eq!(
-                    socket_ends(&with(good, KIND_AT, &kind.to_ne_bytes())),
+                    socket_ends(&with(&good, KIND_AT, &kind.to_ne_bytes())),
                     Ok(None)
                 );
             }
             assert_eq!(
-                socket_ends(&with(NOISE, KIND_AT, &1i32.to_ne_bytes())),
+                socket_ends(&with(&NOISE, KIND_AT, &1i32.to_ne_bytes())),
                 Ok(None)
             );
         }
@@ -1278,23 +1605,23 @@ mod tests {
             for malformed in [
                 &good[..SOCKET_FDINFO_SIZE - 1],
                 &[good.as_slice(), &[0]].concat(),
-                &with(good, FAMILY_AT, &int(1)),
-                &with(good, FAMILY_AT, &int(10)),
-                &with(good, PROTOCOL_AT, &int(0)),
-                &with(good, PROTOCOL_AT, &int(17)),
-                &with(good, VFLAG_AT, &[0]),
-                &with(good, VFLAG_AT, &[INI_IPV6]),
-                &with(v6, VFLAG_AT, &[0]),
-                &with(good, STATE_AT, &int(11)),
-                &with(good, STATE_AT, &int(-1)),
-                &with(good, LOCAL_PORT_AT, &int(0x1_0000)),
-                &with(good, FOREIGN_PORT_AT, &int(-1)),
-                &with(good, GENERATION_AT, &0u64.to_ne_bytes()),
+                &with(&good, FAMILY_AT, &int(1)),
+                &with(&good, FAMILY_AT, &int(10)),
+                &with(&good, PROTOCOL_AT, &int(0)),
+                &with(&good, PROTOCOL_AT, &int(17)),
+                &with(&good, VFLAG_AT, &[0]),
+                &with(&good, VFLAG_AT, &[INI_IPV6]),
+                &with(&v6, VFLAG_AT, &[0]),
+                &with(&good, STATE_AT, &int(11)),
+                &with(&good, STATE_AT, &int(-1)),
+                &with(&good, LOCAL_PORT_AT, &int(0x1_0000)),
+                &with(&good, FOREIGN_PORT_AT, &int(-1)),
+                &with(&good, GENERATION_AT, &0u64.to_ne_bytes()),
             ] {
                 assert_eq!(socket_ends(malformed), Err(Malformed));
             }
             assert_eq!(
-                socket_ends(&with(good, STATE_AT, &int(MAC_TIME_WAIT.into())))
+                socket_ends(&with(&good, STATE_AT, &int(MAC_TIME_WAIT.into())))
                     .map(|s| s.map(|s| s.state)),
                 Ok(Some(MAC_TIME_WAIT))
             );

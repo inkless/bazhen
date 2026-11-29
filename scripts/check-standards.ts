@@ -1806,6 +1806,8 @@ const NOT_DECODERS: Record<string, string> = {
     "runs a reader closure on a blocking thread while it holds the caller's turn; reads no bytes",
   "crates/bazhen-peer/src/tcp.rs::Proc::tables":
     "reads /proc/net/tcp and tcp6 whole and returns their text unparsed; end hands each line to row, which the proc_net_tcp target fuzzes",
+  "crates/bazhen-peer/src/tcp.rs::open_of_link":
+    "compares a link with IO_URING and hands any other to socket_inode, which proc_net_tcp fuzzes",
   "crates/bazhen-peer/src/tcp.rs::tcp_socket":
     "reached only through socket_ends, which the socket_fdinfo target fuzzes",
   "crates/bazhen-peer/src/tcp.rs::bytes_at":
