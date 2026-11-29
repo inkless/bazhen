@@ -167,3 +167,55 @@ export function itemEnd(code: string, start: number): number {
   }
   return code.length;
 }
+
+/**
+ * Whether an outer attribute (`#[…]`, not a file's `#![…]`) ends just before `at` in `code`, read
+ * by `rustCode`.
+ */
+function outerAttributeBefore(code: string, at: number): boolean {
+  let i = at - 1;
+  while (i >= 0 && RUST_WHITESPACE.has(code[i] ?? "")) i--;
+  if (code[i] !== "]") return false;
+  for (let depth = 0; i >= 0; i--) {
+    if (code[i] === "]") depth++;
+    else if (code[i] === "[" && --depth === 0) break;
+  }
+  i--;
+  while (i >= 0 && RUST_WHITESPACE.has(code[i] ?? "")) i--;
+  return code[i] === "#";
+}
+
+/**
+ * The files among `paths` that hold a module compiled only under test: one declared out of line
+ * by a bare `#[cfg(test)] mod name;`, directly on the declaration, and every module inside it. A
+ * declaration inside an inline `mod outer { … }` names `outer/name.rs`. A declaration with any
+ * other attribute, before the cfg or after it, such as a `#[path]` that moves its file, is left
+ * alone, so its file is still read as product code.
+ */
+export function testModuleFiles(paths: string[], read: (path: string) => string): Set<string> {
+  const out = new Set<string>();
+  const declared = /#\s*\[\s*cfg\s*\(\s*test\s*\)\s*\]\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;/g;
+  for (const file of paths) {
+    // A bin, example or fuzz target's root, such as `src/bin/x.rs`, holds its modules beside it,
+    // not in `x/`, so a test module declared there is missed: read as product code, never the
+    // reverse.
+    const dir = /(?:^|\/)(?:lib|main|mod)\.rs$/.test(file)
+      ? file.replace(/[^/]+$/, "")
+      : file.replace(/\.rs$/, "/");
+    const code = rustCode(read(file));
+    const inline = [...code.matchAll(/\bmod\s+(\w+)\s*\{/g)].map((m) => ({
+      name: m[1] ?? "",
+      start: m.index,
+      end: itemEnd(code, m.index),
+    }));
+    for (const m of code.matchAll(declared)) {
+      if (outerAttributeBefore(code, m.index)) continue;
+      const outer = inline
+        .filter((o) => o.start < m.index && m.index < o.end)
+        .map((o) => `${o.name}/`);
+      const at = `${dir}${outer.join("")}${m[1] ?? ""}`;
+      for (const p of paths) if (p === `${at}.rs` || p.startsWith(`${at}/`)) out.add(p);
+    }
+  }
+  return out;
+}
