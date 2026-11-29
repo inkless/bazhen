@@ -226,7 +226,7 @@ fn answered(ran: &Result<Output, RunError>) -> bool {
 }
 
 /// Doctor's Codex block: the version of the app-server its channel last shook hands with, and of
-/// the CLI the agents run. None where the daemon runs no Codex agents.
+/// the CLI the agents run. None where the daemon doesn't serve Codex, or runs no agents.
 async fn codex(shared: &Shared, agent: bool) -> Option<Codex> {
     let (Some(agents), Some(runs)) = (&shared.agents, &shared.runs) else {
         return None;

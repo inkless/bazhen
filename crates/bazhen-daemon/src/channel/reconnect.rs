@@ -296,8 +296,15 @@ impl Channel {
     }
 
     /// Whether a connection is up.
+    #[cfg(test)]
     pub(crate) fn up(&self) -> bool {
         self.shared.link.borrow().up.as_ref().is_some_and(Rpc::open)
+    }
+
+    /// The connection up now, if one is: a request on it fails at once once it drops, rather
+    /// than waiting for the next, as one through [`Channel`] does.
+    pub(crate) fn connection(&self) -> Option<Rpc> {
+        self.shared.link.borrow().up.clone().filter(Rpc::open)
     }
 
     /// The session, once the channel's task isn't using it, and the connection up then. While it

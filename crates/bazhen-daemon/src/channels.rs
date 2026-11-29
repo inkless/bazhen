@@ -192,8 +192,13 @@ async fn heard(shared: &Shared, clocks: &Arc<Clocks>, event: Event) -> Result<()
             // The turns that take a resumed session's mail will be seen now: what is still queued
             // for its agent is handed over again, as after a daemon that stopped mid hand-over.
             for session in resumed {
-                if let Some(agent) = served_on(shared, harness, &session).await? {
-                    crate::mail::push_queued(shared, &agent);
+                match served_on(shared, harness, &session).await {
+                    Ok(Some(agent)) => crate::mail::push_queued(shared, &agent),
+                    Ok(None) => {}
+                    // The other resumed sessions' mail still goes.
+                    Err(why) => tracing::warn!(
+                        "bazhen: whose mail a resumed session holds wasn't read: {why}"
+                    ),
                 }
             }
             swept.and(applied.map(drop))

@@ -30,6 +30,7 @@ use tokio_util::sync::CancellationToken;
 use crate::agents::Agents;
 use crate::callers::{Caller, caller_of};
 use crate::channel::reconnect::Channel;
+use crate::channel::rpc::Rpc;
 use crate::channels::follow::Follows;
 use crate::routes::{Shared, fail, internal};
 
@@ -56,11 +57,11 @@ const PUSH_RETRY: Duration = Duration::from_secs(1);
 #[derive(Clone)]
 pub(crate) struct PushTo(pub(crate) Arc<dyn RunPort>);
 
-/// The port one push is handed: the daemon's commands, and the channel to its harness's server
-/// while a connection to it is up.
+/// The port one push is handed: the daemon's commands, and the connection to its harness's
+/// server that was up as it was handed it, which fails at once once that connection drops.
 struct Port<'a> {
     run: &'a dyn RunPort,
-    channel: Option<&'a Channel>,
+    connection: Option<Rpc>,
 }
 
 impl RunPort for Port<'_> {
@@ -75,9 +76,9 @@ impl RunPort for Port<'_> {
 
 impl PushPort for Port<'_> {
     fn channel(&self) -> Option<&dyn ChannelPort> {
-        self.channel
-            .filter(|channel| channel.up())
-            .map(|channel| channel as &dyn ChannelPort)
+        self.connection
+            .as_ref()
+            .map(|connection| connection as &dyn ChannelPort)
     }
 }
 
@@ -635,10 +636,12 @@ async fn push(
         let Some(harness) = harness_of(agents.harnesses(), &now.harness) else {
             return Ok(Push::Went);
         };
-        // A harness that serves none, or whose channels aren't served yet, is handed no channel.
-        let channel =
-            HarnessId::parse(&now.harness).and_then(|id| agents.channel(id).ok().flatten());
-        let port = Port { run, channel };
+        // A harness that serves none, or whose channels aren't served yet, or with no connection
+        // up, is handed no channel.
+        let connection = HarnessId::parse(&now.harness)
+            .and_then(|id| agents.channel(id).ok().flatten())
+            .and_then(Channel::connection);
+        let port = Port { run, connection };
         let pushed = harness
             .push(
                 &Outgoing {
