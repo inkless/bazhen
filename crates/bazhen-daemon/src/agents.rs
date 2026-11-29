@@ -1535,8 +1535,9 @@ pub(crate) mod tests {
 
     #[test]
     fn refuses_a_harness_the_environment_cant_run_before_recording_anything() {
+        // A daemon serving Claude Code alone, as production serves every harness there is.
         let f = setup_with(Setup {
-            harnesses: production_for_test(),
+            harnesses: StubHarness::new(pull()).served_as(HarnessId::ClaudeCode),
             ..Setup::default()
         });
         let refused = runtime().block_on(f.launch(LaunchAgentRequest {
