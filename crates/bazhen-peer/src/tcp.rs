@@ -826,7 +826,7 @@ pub fn accepted_end(socket: std::os::fd::BorrowedFd<'_>) -> Result<Option<u64>, 
     use std::os::fd::AsRawFd as _;
     let info = bazhen_holder::process::socket_info(rustix::process::getpid(), socket.as_raw_fd())?;
     match socket_ends(&info) {
-        Ok(Some(end)) => Ok(Some(end.id)),
+        Ok(Some(_)) => Ok(None),
         Ok(None) | Err(Malformed) => Err(Refused::Unreadable(io::Error::other(
             "the daemon's end of the connection isn't a TCP socket libproc can describe",
         ))),
