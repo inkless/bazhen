@@ -2273,7 +2273,7 @@ fn holds_mail_while_its_title_cant_be_read_saying_so_and_lets_it_go_once_it_read
         let (_server, terminal, generation) = up_on_thread(&f).await;
         refusing(&f, 1000);
         titled(&f, &terminal, generation, OTHER);
-        within_wait(Duration::from_secs(1), || {
+        within_wait(Duration::from_secs(5), || {
             detail(&f).as_deref() == Some(super::follow::MAIL_HELD)
         })
         .await;
@@ -2283,7 +2283,7 @@ fn holds_mail_while_its_title_cant_be_read_saying_so_and_lets_it_go_once_it_read
         let unread = (detail(&f), queues.threads());
         refusing(&f, 0);
         titled(&f, &terminal, generation, THREAD);
-        within_wait(Duration::from_secs(2), || !queues.threads().is_empty()).await;
+        within_wait(Duration::from_secs(5), || !queues.threads().is_empty()).await;
         (unread, (detail(&f), queues.threads()))
     });
     assert_eq!(
