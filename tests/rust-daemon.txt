@@ -5,6 +5,7 @@ tests/api/attach.test.ts
 tests/api/budget.test.ts
 tests/api/callers.test.ts
 tests/api/cli.test.ts
+tests/api/codex-holder.test.ts
 tests/api/daemon-process.test.ts
 tests/api/events-agents.test.ts
 tests/api/events.test.ts
@@ -14,9 +15,12 @@ tests/api/keys.test.ts
 tests/api/mail.test.ts
 tests/api/pairing.test.ts
 tests/api/prompt.test.ts
+tests/api/readiness-codex.test.ts
 tests/api/readiness.test.ts
+tests/api/restart-codex.test.ts
 tests/api/restart.test.ts
 tests/api/resume.test.ts
+tests/api/roles-codex.test.ts
 tests/api/roles.test.ts
 tests/api/runtimes-agents.test.ts
 tests/api/runtimes.test.ts
@@ -28,5 +32,6 @@ tests/api/snapshot.test.ts
 tests/api/socket-stream.test.ts
 tests/api/stream.test.ts
 tests/api/streams.test.ts
+tests/api/tasks-codex.test.ts
 tests/api/waits.test.ts
 tests/api/web-page.test.ts

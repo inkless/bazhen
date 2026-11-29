@@ -178,10 +178,24 @@ async fn heard(shared: &Shared, clocks: &Arc<Clocks>, event: Event) -> Result<()
         // hasn't is stale. Only a new connection does: a session picked up again on the same one
         // asks again only its own, and stales nothing.
         Event::Connected(observed) => {
+            let resumed: Vec<SessionKey> = observed
+                .iter()
+                .filter_map(|keyed| match (&keyed.key, &keyed.fact) {
+                    (Key::Session(session), Observed::Resumed) => Some(session.clone()),
+                    _ => None,
+                })
+                .collect();
             let swept = shared.hooks.connected(shared, harness).await;
             let applied = shared.hooks.channel(shared, harness, observed, None).await;
             // A follow that waited for a connection tries again on this one.
             shared.hooks.follows.connected(harness);
+            // The turns that take a resumed session's mail will be seen now: what is still queued
+            // for its agent is handed over again, as after a daemon that stopped mid hand-over.
+            for session in resumed {
+                if let Some(agent) = served_on(shared, harness, &session).await? {
+                    crate::mail::push_queued(shared, &agent);
+                }
+            }
             swept.and(applied.map(drop))
         }
         Event::Reloaded(observed) => {

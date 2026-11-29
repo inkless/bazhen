@@ -296,7 +296,6 @@ impl Channel {
     }
 
     /// Whether a connection is up.
-    #[cfg(test)]
     pub(crate) fn up(&self) -> bool {
         self.shared.link.borrow().up.as_ref().is_some_and(Rpc::open)
     }

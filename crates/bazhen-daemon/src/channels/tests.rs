@@ -2481,3 +2481,38 @@ fn leaves_an_agent_whose_holder_cant_be_asked_for_its_title_untracked_letting_it
         )
     );
 }
+
+#[test]
+fn hands_over_again_once_its_thread_is_resumed_a_message_left_queued_but_not_one_in_codex() {
+    let (f, queues) = queueing();
+    let pushed = runtime().block_on(async {
+        let listener = f.started_retrying(Duration::from_millis(100));
+        let bound = format!(
+            "external_ref = json_set(external_ref, '$.kind', 'codex-thread', '$.id', '{THREAD}')"
+        );
+        set_now(&f, &bound).await;
+        let (server, _) = f.pickup(&listener, &[]).await;
+        // Left queued as the last connection ended, and one Codex holds already.
+        let to = f.agent.clone();
+        f.shared
+            .store
+            .run(move |store| {
+                store.write(|w| {
+                    w.queue_mail(&to, "left", None)?;
+                    let (held, _) = w.queue_mail(&to, "held", None)?;
+                    let accepted = MailAccepted { offline: false };
+                    w.mail_step(&held, MailChange::Accepted(accepted))?;
+                    Ok::<_, AppendError>(())
+                })
+            })
+            .await
+            .unwrap()
+            .unwrap();
+        drop(server);
+        let (_again, _) = f.pickup(&listener, &[]).await;
+        within_wait(Duration::from_secs(2), || !queues.threads().is_empty()).await;
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        queues.threads()
+    });
+    assert_eq!(pushed, vec![THREAD.to_owned()]);
+}

@@ -129,6 +129,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn serves_claude_code_and_codex() {
+        let served = served(World {
+            hook: "/opt/bazhen/bazhen-hook".to_owned(),
+            user_env: Env::new(),
+            home: "/home/u".to_owned(),
+            socket: "/run/b.sock".to_owned(),
+        });
+        let ids = bazhen_protocol::agents::HarnessId::ALL.map(|id| served.get(id).is_some());
+        assert_eq!(ids, [true, true]);
+    }
+
+    #[test]
     fn quotes_the_hook_client_as_one_shell_word_whatever_it_holds() {
         assert_eq!(
             [
