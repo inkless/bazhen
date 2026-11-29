@@ -2454,6 +2454,17 @@ pub(crate) mod tests {
             tracing::subscriber::set_default(subscriber)
         }
 
+        /// As `logging`, at every level, the most verbose included.
+        pub(crate) fn logging_everything(&self) -> tracing::subscriber::DefaultGuard {
+            let said = self.clone();
+            let subscriber = tracing_subscriber::fmt()
+                .with_ansi(false)
+                .with_max_level(tracing::Level::TRACE)
+                .with_writer(move || said.clone())
+                .finish();
+            tracing::subscriber::set_default(subscriber)
+        }
+
         /// Everything logged so far.
         pub(crate) fn text(&self) -> String {
             String::from_utf8_lossy(&self.0.lock().unwrap()).into_owned()

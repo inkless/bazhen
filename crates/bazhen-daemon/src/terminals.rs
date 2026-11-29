@@ -321,6 +321,10 @@ pub(crate) trait Terminals: Send + Sync + std::fmt::Debug {
     /// Whether the host shows `pid` as the holder that started at `start`, from reading alone.
     fn vouches(&self, pid: u64, start: u64) -> bool;
 
+    /// The environment every terminal started from now on starts from, under each one's own
+    /// variables. A terminal running now keeps the one it started with.
+    fn replace_env(&self, env: BTreeMap<String, String>);
+
     /// The holders that answer, for `bazhen doctor`, or why they can't be listed.
     fn holders(&self) -> Answer<'_, Result<Vec<RunningHolder>, String>>;
 
@@ -388,6 +392,8 @@ pub(crate) mod fake {
     #[derive(Debug, Default)]
     pub(crate) struct State {
         pub(crate) running: BTreeMap<String, Running>,
+        /// Each environment new terminals were to start from, in the order it was given.
+        pub(crate) envs: Vec<BTreeMap<String, String>>,
         /// The terminals closed, in order, each with what the store said of it as its close came.
         pub(crate) closed: Vec<String>,
         /// What each create fails with, creating nothing, where one does.
@@ -1083,6 +1089,10 @@ pub(crate) mod fake {
         fn vouches(&self, pid: u64, start: u64) -> bool {
             (pid, start) == (HOLDER_PID, HOLDER_START)
                 && !self.state.lock().unwrap().holders_ended.contains(&pid)
+        }
+
+        fn replace_env(&self, env: BTreeMap<String, String>) {
+            self.state.lock().unwrap().envs.push(env);
         }
 
         fn holders(&self) -> Answer<'_, Result<Vec<RunningHolder>, String>> {

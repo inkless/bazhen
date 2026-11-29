@@ -2046,6 +2046,41 @@ mod tests {
     }
 
     #[test]
+    fn starts_a_terminal_after_a_replace_from_the_new_env_under_its_own_with_term_and_colorterm_set()
+     {
+        let (fixture, _) = Fixture::new(FakeHost::default(), |o| {
+            o.env = BTreeMap::from([
+                ("OLD".to_owned(), "1".to_owned()),
+                ("COLORTERM".to_owned(), "no".to_owned()),
+            ]);
+        });
+        fixture.runtime.replace_env(BTreeMap::from([
+            ("NEW".to_owned(), "2".to_owned()),
+            ("OWN".to_owned(), "the runtime's".to_owned()),
+            ("TERM".to_owned(), "dumb".to_owned()),
+        ]));
+        let process = fixture
+            .runtime
+            .process_spec(&id(1), &spec(&id(1)).process)
+            .unwrap();
+        let env: Vec<_> = process
+            .env
+            .as_map()
+            .iter()
+            .map(|(k, v)| format!("{k}={v}"))
+            .collect();
+        assert_eq!(
+            env,
+            [
+                "COLORTERM=truecolor",
+                "NEW=2",
+                "OWN=1",
+                "TERM=xterm-256color"
+            ]
+        );
+    }
+
+    #[test]
     fn takes_no_terminal_for_unstarted_while_a_holder_its_create_started_unanswered_runs() {
         let proved = [Some(true), Some(false), None].map(|running| {
             let host = FakeHost {

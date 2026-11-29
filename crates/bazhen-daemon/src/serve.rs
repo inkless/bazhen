@@ -1531,6 +1531,229 @@ mod tests {
         writer.finish();
     }
 
+    /// What the routes serve over shells on `fake`, with doctor's settled view, on `store`.
+    fn doctored(startup: &Startup, store: &Writer, fake: &crate::terminals::fake::Fake) -> Shared {
+        let runner = Runner {
+            terminals: Arc::new(fake.clone()),
+            ..faked(startup)
+        };
+        let shells = Shells::new(crate::shells::ShellsDeps {
+            turns: Arc::default(),
+            store: store.clone(),
+            terminals: runner.terminals,
+            budget: runner.budget,
+            home: startup.home.clone(),
+            shell: runner.shell,
+            socket: startup.paths.socket.clone(),
+            tracker: TaskTracker::new(),
+            stop: CancellationToken::new(),
+            integration: None,
+        });
+        Shared::new("f".repeat(64).as_str(), Stop::default(), store.clone())
+            .with_shells(Arc::new(shells), runner.doctor)
+    }
+
+    /// The status and JSON body `route` answers.
+    async fn answered(
+        route: impl std::future::Future<Output = axum::response::Response>,
+    ) -> (u16, serde_json::Value) {
+        let response = route.await;
+        let status = response.status().as_u16();
+        let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
+            .await
+            .unwrap();
+        (status, serde_json::from_slice(&bytes).unwrap_or_default())
+    }
+
+    fn refresh(
+        shared: &Shared,
+        body: &str,
+    ) -> impl std::future::Future<Output = axum::response::Response> {
+        crate::doctor::refresh_env(
+            axum::extract::State(shared.clone()),
+            axum::body::Bytes::from(body.to_owned()),
+        )
+    }
+
+    /// Records each of `agents`, by id, in its state, all in one environment and at one event.
+    fn seed_agents(store: &Writer, agents: &[(String, &str)]) {
+        let rows = agents
+            .iter()
+            .map(|(id, state)| {
+                format!("('{id}', 'env_local', 'claude-code', 'p', '/', '{state}', 1, 1)")
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        runtime()
+            .block_on(store.run(move |store| {
+                store.write(|w| {
+                    w.connection().execute_batch(&format!(
+                        "INSERT INTO events (host_id, ts, type, entity_type, entity_id, actor, payload)
+                           SELECT id, '2026-11-20T00:00:00.000Z', 'x', 'x', 'x', 'system', '{{}}'
+                           FROM host;
+                         INSERT INTO environments (id, kind, created_event_id)
+                           VALUES ('env_local', 'local', 1);
+                         INSERT INTO agent_sessions (id, environment_id, harness, project, cwd,
+                           state, created_event_id, updated_event_id) VALUES {rows};"
+                    ))?;
+                    Ok::<_, AppendError>(())
+                })
+            }))
+            .unwrap()
+            .unwrap();
+    }
+
+    /// A directory under `home` holding a `bazhen` a shell would run, and that `bazhen`.
+    fn a_bazhen_in(home: &Path) -> (PathBuf, PathBuf) {
+        let bin = home.join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        let cli = bin.join("bazhen");
+        std::fs::write(&cli, "#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(
+            &cli,
+            <std::fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode(0o755),
+        )
+        .unwrap();
+        (bin, cli)
+    }
+
+    #[test]
+    fn refreshes_what_new_terminals_and_doctor_start_from_and_names_the_agents_that_keep_theirs() {
+        let home = TempDir::new("refresh");
+        let startup = startup(home.path());
+        let path = home.path().join("bazhen.db");
+        let (store, thread) =
+            crate::writer::start(bazhen_store::Store::open(&path).unwrap(), &path).unwrap();
+        let fake = crate::terminals::fake::Fake::default();
+        let shared = doctored(&startup, &store, &fake);
+        let agent = |n: u8| format!("agent_0190000000007000800000000000000{n}");
+        seed_agents(
+            &store,
+            &[
+                (1, "running"),
+                (2, "exited"),
+                (3, "starting"),
+                (4, "unknown"),
+                (5, "lost"),
+                (6, "closed"),
+            ]
+            .map(|(n, state)| (agent(n), state)),
+        );
+        // A PATH where agents find a `bazhen`, which doctor finds only once it has the new one.
+        let (bin, cli) = a_bazhen_in(home.path());
+        let path = bin.to_string_lossy().into_owned();
+        let sent = serde_json::json!({
+            "env": { "HOME": "/new", "PATH": path, "TMUX": "/tmp/t", "A=B": "x" }
+        })
+        .to_string();
+        let before = jiff::Timestamp::now();
+        let ((status, answer), after, (_, doctor)) = runtime().block_on(async {
+            let refreshed = answered(refresh(&shared, &sent)).await;
+            let after = jiff::Timestamp::now();
+            (
+                refreshed,
+                after,
+                answered(crate::doctor::doctor(
+                    axum::extract::State(shared.clone()),
+                    None,
+                ))
+                .await,
+            )
+        });
+        thread.finish();
+        let at = answer["capturedAt"].as_str().unwrap_or_default();
+        let to = std::collections::BTreeMap::from([
+            ("HOME".to_owned(), "/new".to_owned()),
+            ("PATH".to_owned(), path.clone()),
+        ]);
+        assert_eq!(
+            (
+                status,
+                &answer["kept"],
+                &answer["removed"],
+                &answer["refused"],
+                &answer["unchanged"],
+                fake.state.lock().unwrap().envs.clone(),
+            ),
+            (
+                200,
+                &serde_json::json!(2),
+                &serde_json::json!({ "TMUX": 1 }),
+                &serde_json::json!(["A=B"]),
+                &serde_json::json!([agent(1), agent(3)]),
+                vec![to],
+            )
+        );
+        // Taken as it refreshed, to the millisecond: not when the daemon started.
+        let taken = at.parse::<jiff::Timestamp>().unwrap();
+        let millis = |t: jiff::Timestamp| t.as_millisecond();
+        let found = std::fs::canonicalize(&cli).unwrap();
+        assert_eq!(
+            (
+                millis(before) <= millis(taken) && millis(taken) <= millis(after),
+                at.len() == "2026-11-20T00:00:00.000Z".len(),
+                doctor["agentCli"]["onPath"].as_str(),
+                &doctor["env"],
+            ),
+            (
+                true,
+                true,
+                found.to_str(),
+                &serde_json::json!({
+                    "capturedAt": at, "source": "refresh", "kept": 2, "removed": { "TMUX": 1 }
+                }),
+            )
+        );
+    }
+
+    #[test]
+    fn refuses_a_body_that_is_no_environment_in_words_that_quote_none_of_it_and_logs_no_value() {
+        let home = TempDir::new("unrefreshed");
+        let startup = startup(home.path());
+        let path = home.path().join("bazhen.db");
+        let (store, thread) =
+            crate::writer::start(bazhen_store::Store::open(&path).unwrap(), &path).unwrap();
+        let fake = crate::terminals::fake::Fake::default();
+        let shared = doctored(&startup, &store, &fake);
+        let said = crate::shells::tests::Said::default();
+        let _logging = said.logging_everything();
+        let answers = runtime().block_on(async {
+            let mut answers = Vec::new();
+            for body in [
+                r#"{"env":"SECRET-ONE"}"#,
+                r#"{"env":{"K":12345}}"#,
+                "SECRET-TWO, no JSON",
+                r#"{"env":{"K":"SECRET-THREE"}}"#,
+            ] {
+                answers.push(answered(refresh(&shared, body)).await);
+            }
+            answers
+        });
+        thread.finish();
+        let refused = (
+            400,
+            serde_json::json!({ "error": "invalid_request", "message": "expected { env }" }),
+        );
+        assert_eq!(
+            answers
+                .iter()
+                .map(|(status, body)| (*status, body.clone()))
+                .take(3)
+                .collect::<Vec<_>>(),
+            [refused.clone(), refused.clone(), refused]
+        );
+        let logged = said.text();
+        assert_eq!(
+            (
+                answers[3].0,
+                fake.state.lock().unwrap().envs.len(),
+                logged.contains("SECRET") || logged.contains("12345"),
+            ),
+            (200, 1, false),
+            "{logged}"
+        );
+    }
+
     #[test]
     fn fails_doctor_rather_than_list_no_holders_where_it_cant_list_them() {
         let home = TempDir::new("doctor");

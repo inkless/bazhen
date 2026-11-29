@@ -485,10 +485,19 @@ pub struct DoctorResponse {
 }
 
 /// `POST /v1/daemon/env`: the environment of the shell running `bazhen env refresh`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct EnvRefreshRequest {
     pub env: Record<String>,
+}
+
+/// By name alone: a value may be a secret.
+impl std::fmt::Debug for EnvRefreshRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("EnvRefreshRequest")
+            .field("env", &self.env)
+            .finish()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -498,7 +507,8 @@ pub struct EnvRefreshResponse {
     pub captured_at: String,
     pub kept: u64,
     pub removed: Record<u64>,
-    /// Names left as they were, because tmux can't take their name or value as data.
+    /// Names left out, by name alone: each one no process's environment can carry, or that the
+    /// runtime refuses.
     pub refused: Vec<String>,
     /// Agents running now, which keep the environment they started with until respawned.
     pub unchanged: Vec<AgentId>,

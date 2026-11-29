@@ -3,6 +3,7 @@
 use bazhen_protocol::agents::{
     CloseAgentRequest, RelaunchAgentRequest, RespawnAgentRequest, SignalAgentRequest,
 };
+use bazhen_protocol::daemon::EnvRefreshRequest;
 use bazhen_protocol::edge::{EdgeCheck, MAX_SAFE_INTEGER, edge, is_object, object};
 use bazhen_protocol::mail::{
     AnswerAttentionRequest, DismissAttentionRequest, HookAck, HookRequest, ReplyAttentionRequest,
@@ -68,6 +69,7 @@ fuzz_target!(|body: &[u8]| {
     settled::<HookAck>(body);
     settled::<SendMessageRequest>(body);
     settled::<BroadcastMessageRequest>(body);
+    settled::<EnvRefreshRequest>(body);
     settled::<AnswerAttentionRequest>(body);
     settled::<ReplyAttentionRequest>(body);
     settled::<DismissAttentionRequest>(body);

@@ -75,10 +75,20 @@ fn tally(removed: &mut Removed, rule: &str, count: u64) {
 }
 
 /// What filtering kept, and how many variables each denying rule removed.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub(crate) struct Filtered {
     pub(crate) env: Env,
     pub(crate) removed: Removed,
+}
+
+/// By name alone: a value may be a secret.
+impl std::fmt::Debug for Filtered {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Filtered")
+            .field("env", &self.env.keys().collect::<Vec<_>>())
+            .field("removed", &self.removed)
+            .finish()
+    }
 }
 
 fn matches(name: &[u8], pattern: &str) -> bool {
@@ -151,11 +161,63 @@ pub(crate) fn hand_off(source: &Env, rules: &EnvRules, at: jiff::Timestamp) -> E
 
 /// What every terminal starts with, how many variables each denying rule removed, for `bazhen
 /// doctor`, and when it was captured.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) struct Capture {
     pub(crate) env: Env,
     pub(crate) removed: Removed,
     pub(crate) at: String,
+}
+
+/// By name alone: a value may be a secret.
+impl std::fmt::Debug for Capture {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Capture")
+            .field("env", &self.env.keys().collect::<Vec<_>>())
+            .field("removed", &self.removed)
+            .field("at", &self.at)
+            .finish()
+    }
+}
+
+/// An environment `bazhen env refresh` sent, filtered as a capture is: what no agent may inherit
+/// removed, and, left out and named in `refused`, what no process's environment can carry. A name
+/// that is empty or holds `=` or a NUL, a value that holds a NUL, or a name a holder refuses would
+/// fail every terminal and agent started after.
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct Refreshed {
+    pub(crate) filtered: Filtered,
+    pub(crate) refused: Vec<String>,
+}
+
+/// By name alone: a value may be a secret.
+impl std::fmt::Debug for Refreshed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Refreshed")
+            .field("filtered", &self.filtered)
+            .field("refused", &self.refused)
+            .finish()
+    }
+}
+
+/// `given`, as [`Refreshed`] says, in the order it lists its variables.
+pub(crate) fn refreshed(given: &[(String, String)], rules: &EnvRules) -> Refreshed {
+    let mut refused = Vec::new();
+    let mut passed = Vec::with_capacity(given.len());
+    for (name, value) in given {
+        let carries = !name.is_empty()
+            && !name.contains(['=', '\0'])
+            && !value.contains('\0')
+            && !bazhen_holder_proto::body::RESERVED_ENV_NAMES.contains(&name.as_str());
+        if carries {
+            passed.push((OsString::from(name), OsString::from(value)));
+        } else {
+            refused.push(name.clone());
+        }
+    }
+    Refreshed {
+        filtered: filter_env(passed.iter().map(|(n, v)| (n, v)), rules),
+        refused,
+    }
 }
 
 /// A rule as the config takes one: a variable's name, or a prefix of one ending in `*`.
@@ -300,6 +362,44 @@ mod tests {
 
     fn kept(source: &[(&str, &str)], r: &EnvRules) -> Env {
         filter_env(&env(source), r).env
+    }
+
+    #[test]
+    fn refreshes_with_what_a_process_can_carry_naming_what_it_leaves_out_and_never_a_value() {
+        let given: Vec<(String, String)> = [
+            ("HOME", "/h"),
+            ("TMUX", "/tmp/t"),
+            ("", "empty name"),
+            ("A=B", "x"),
+            ("NUL\0NAME", "x"),
+            ("NUL_VALUE", "secret\0tail"),
+            ("__proto__", "x"),
+            ("PATH", "/bin"),
+        ]
+        .map(|(n, v)| (n.to_owned(), v.to_owned()))
+        .into();
+        let got = refreshed(&given, &rules(&[], &[]));
+        assert_eq!(
+            (got.filtered.env, got.filtered.removed, got.refused),
+            (
+                env(&[("HOME", "/h"), ("PATH", "/bin")]),
+                vec![("TMUX".to_owned(), 1)],
+                ["", "A=B", "NUL\0NAME", "NUL_VALUE", "__proto__"]
+                    .map(str::to_owned)
+                    .into()
+            )
+        );
+        let secret = [("HOME".to_owned(), "secret-value".to_owned())];
+        let capture = capture(
+            &ordered(&[("HOME", "secret-value")]),
+            &rules(&[], &[]),
+            at(),
+        );
+        let shown = format!("{:?} {capture:?}", refreshed(&secret, &rules(&[], &[])));
+        assert!(
+            shown.contains("HOME") && !shown.contains("secret"),
+            "{shown}"
+        );
     }
 
     #[test]

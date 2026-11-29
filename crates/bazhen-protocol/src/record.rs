@@ -9,8 +9,17 @@ use serde::de::{MapAccess, Visitor};
 use serde::ser::SerializeMap;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Record<V>(Vec<(String, V)>);
+
+/// By key alone: a record can be an environment, whose values may be secrets.
+impl<V> fmt::Debug for Record<V> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("Record")
+            .field(&self.0.iter().map(|(key, _)| key).collect::<Vec<_>>())
+            .finish()
+    }
+}
 
 impl<V> Record<V> {
     pub fn new(entries: Vec<(String, V)>) -> Self {

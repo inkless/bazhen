@@ -140,6 +140,13 @@ pub(crate) const KNOWN_MISMATCHES: Known<'static> = &[
         LONE,
     ),
     (
+        "EnvRefreshRequest",
+        "/env/HOME",
+        "loneSurrogate",
+        OWNER_STRINGS,
+        LONE,
+    ),
+    (
         "EscalateRequest",
         "/idempotencyKey",
         "loneSurrogate",

@@ -821,6 +821,10 @@ impl Terminals for Holder {
         is_vouchable(HolderProcess { pid, start })
     }
 
+    fn replace_env(&self, env: BTreeMap<String, String>) {
+        self.runtime.replace_env(env);
+    }
+
     fn holders(&self) -> Answer<'_, Result<Vec<RunningHolder>, String>> {
         Box::pin(async move {
             let builds = self.runtime.builds().await.map_err(|e| detail(&e))?;
