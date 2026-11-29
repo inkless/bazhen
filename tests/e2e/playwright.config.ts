@@ -96,9 +96,10 @@ function daemonEnv({ runtime, home, daemonPort, webPort }: E2eDaemon): Record<st
  * runs under `env -i` with exactly `env`: no real model credential or provider switch reaches the
  * daemon or the agents it launches.
  */
+const quoted = (word: string) => `'${word.replaceAll("'", "'\\''")}'`;
 const clean = (env: Record<string, string>, command: string) =>
   `env -i ${Object.entries(env)
-    .map(([k, v]) => `${k}='${v.replaceAll("'", "'\\''")}'`)
+    .map(([k, v]) => `${k}=${quoted(v)}`)
     .join(" ")} ${command}`;
 
 /** The daemon's release build, which `make test-e2e` builds first. */
@@ -133,7 +134,7 @@ export default defineConfig<object, DaemonOptions>({
     const env = daemonEnv(daemon);
     return [
       {
-        command: clean(env, daemonCommand),
+        command: clean(env, quoted(daemonCommand)),
         port: daemon.daemonPort,
         reuseExistingServer: false,
       },

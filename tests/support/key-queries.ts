@@ -1,7 +1,7 @@
 /**
- * The queries `key-probe --queries` asks at start, as a TUI does: one of each kind xterm.js would
- * answer, which the web keeps it from answering. `probe-queries.test.ts` holds this to the web's
- * own list, `ANSWERED_QUERIES`, which tests/e2e can't import.
+ * The queries `key-probe --queries` asks while a view shows it, as a TUI does: one of each kind
+ * xterm.js would answer, which the web keeps it from answering. `probe-queries.test.ts` holds this
+ * to the web's own list, `ANSWERED_QUERIES`, which tests/e2e can't import.
  */
 export const PROBE_QUERIES: readonly string[] = [
   "\x1b[c",

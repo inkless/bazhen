@@ -509,8 +509,13 @@ test("answers none of the program's terminal queries itself, which its holder an
   page,
 }) => {
   const program = await launchProbe(page, "--queries");
-  // The queries come first on the stream, so by the time the probe's text shows, they are parsed.
-  expect(program.sent).toEqual([]);
+  await drive(page);
+  const before = program.sent.length;
+  // The probe asks while the view shows it, so each query reaches the view's xterm.js live.
+  await page.keyboard.press("?");
+  // The queries come before the probe's line on the stream, so once it shows they are parsed.
+  await expect.poll(() => screen(page), { timeout: 10_000 }).toContain("queries asked");
+  expect(Buffer.concat(program.sent.slice(before)).toString("latin1")).toBe("?");
 });
 
 /** A Mac's browser, as an iPad's Safari names itself too. */

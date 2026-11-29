@@ -1,6 +1,5 @@
 import type { Page, WebSocketRoute } from "@playwright/test";
 import { answerPatched } from "../support/state-route.ts";
-import { RUNTIMES } from "./daemons.ts";
 import { expect, launch, runtime, screen, status, test } from "./page.ts";
 
 /** What the header says of the runtime named `kind`. */
@@ -15,10 +14,10 @@ test("the web client shows the daemon's live health through the dev proxy", asyn
   await expect(page.getByRole("heading", { name: "Bazhen" })).toBeVisible();
   await expect(page.getByRole("term").filter({ hasText: "Protocol" })).toBeVisible();
   await expect(page.getByRole("definition").filter({ hasText: /^[0-9a-f]{12}$/ })).toBeVisible();
-  // The daemon's own runtime is read, with its version; the other, with no terminal on it, isn't.
+  // The daemon's own runtime is read, with its version; tmux, which it still reports but never
+  // runs a terminal on, isn't.
   await expect(stateOf(page, runtime())).toHaveText(/^(healthy|not-running) \(.+\)$/);
-  for (const other of RUNTIMES.filter((r) => r !== runtime()))
-    await expect(stateOf(page, other)).toHaveText("unused");
+  await expect(stateOf(page, "tmux")).toHaveText("unused");
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 

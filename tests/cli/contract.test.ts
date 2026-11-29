@@ -540,7 +540,7 @@ describe("the daemon any verb reaches", () => {
     ]);
   });
 
-  it("starts the bazhen-daemon beside it with its exit code, and names the target that builds a missing one", async () => {
+  it("starts the bazhen-daemon beside it, through a link too, with its exit code, and names the target that builds a missing one", async () => {
     const run = (binary: string) =>
       execFileAsync(binary, ["start", "--home", s.home, "--port", "7999"], {
         env: { PATH, HOME: s.root },
@@ -555,9 +555,15 @@ describe("the daemon any verb reaches", () => {
       );
     const daemon =
       '#!/bin/sh\nprintf "%s home=%s port=%s" "$*" "$BAZHEN_HOME" "$BAZHEN_PORT"\nexit 3\n';
-    const beside = await run(cliBeside(join(s.root, "with"), daemon));
+    const built = cliBeside(join(s.root, "with"), daemon);
+    const beside = await run(built);
+    // Linked from a directory of its own, as from ~/.local/bin: the daemon is the build's.
+    mkdirSync(join(s.root, "bin"));
+    symlinkSync(built, join(s.root, "bin", "bazhen"));
+    const linked = await run(join(s.root, "bin", "bazhen"));
     const none = await run(cliBeside(join(s.root, "without"), undefined));
-    expect([beside, none]).toEqual([
+    expect([beside, linked, none]).toEqual([
+      { code: 3, stdout: `start home=${s.home} port=7999`, stderr: "" },
       { code: 3, stdout: `start home=${s.home} port=7999`, stderr: "" },
       {
         code: 1,

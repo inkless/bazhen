@@ -2129,9 +2129,20 @@ pub(crate) mod tests {
         assert_eq!((early, late), ((false, true), (true, false)));
     }
 
-    /// The login shells the test image installs, which `agents.shell = "login"` hands the TUI's
-    /// argv to as arguments.
-    const LOGIN_SHELLS: [&str; 4] = ["/usr/bin/fish", "/bin/bash", "/usr/bin/zsh", "/bin/sh"];
+    /// The login shells `agents.shell = "login"` hands the TUI's argv to as arguments. Every leg
+    /// that runs this test has each on its PATH: the test image and Linux CI from apt, macOS CI
+    /// with fish and a newer bash from brew, and zsh and sh its own.
+    const LOGIN_SHELLS: [&str; 4] = ["fish", "bash", "zsh", "sh"];
+
+    /// `name` as found on this test's PATH; a leg without it fails here rather than skipping it.
+    fn on_path(name: &str) -> String {
+        std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
+            .map(|dir| dir.join(name))
+            .find(|path| path.is_file())
+            .unwrap_or_else(|| panic!("no {name} on PATH, which every leg running this test has"))
+            .to_string_lossy()
+            .into_owned()
+    }
 
     #[test]
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
@@ -2151,7 +2162,7 @@ pub(crate) mod tests {
         let home = TempDir::new("login-shell");
         let printed = LOGIN_SHELLS.map(|shell| {
             let argv = login_argv(
-                shell,
+                &on_path(shell),
                 ["printf", "<%s>\\n"]
                     .into_iter()
                     .chain(hostile)

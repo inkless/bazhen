@@ -132,12 +132,13 @@ export class DevRun {
    */
   apps(): { daemon: number[]; web: number[] } {
     const below = this.record();
-    const of = (program: string, marker: string) =>
+    const of = (program: string, marker?: string) =>
       below.filter((pid) => {
         const line = commandLine(pid);
-        return line?.split(" ")[0]?.endsWith(program) === true && line.includes(marker);
+        const ran = line?.split(" ")[0]?.endsWith(program) === true;
+        return ran && (marker === undefined || line.includes(marker));
       });
-    return { daemon: of("target/release/bazhen-daemon", ""), web: of("node", "vite/bin/vite.js") };
+    return { daemon: of("target/release/bazhen-daemon"), web: of("node", "vite/bin/vite.js") };
   }
 
   /** What each app's processes read as their input, by app. */

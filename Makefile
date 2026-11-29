@@ -300,10 +300,6 @@ daemon-dev: ## The daemon, in the foreground until Ctrl-C
 	$(MAKE) build-holder-release
 	exec env BAZHEN_WEB_PORT=$${BAZHEN_WEB_PORT:-7901} target/release/bazhen-daemon $(value ARGS) < /dev/null
 
-.PHONY: daemon-start
-daemon-start: ## The daemon, as it is
-	cd apps/daemon && exec node src/main.ts $(value ARGS)
-
 # The web client's own, run in its folder. On no terminal's input: vite would read keys from it, as
 # shortcuts that stop or restart the server.
 .PHONY: web-dev
