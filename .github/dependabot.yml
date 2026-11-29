@@ -26,6 +26,11 @@ updates:
       # A native pre-release pin: a person adopts the next beta or the stable release, as
       # code.md § Dependencies asks of a pre-release.
       - dependency-name: node-pty
+    # apps/daemon takes only deletions until the Rust cutover removes it (scripts/frozen-paths.ts),
+    # so its manifest is left out. This holds for version updates alone: a security update that
+    # edits it fails the check, and a person closes it.
+    exclude-paths:
+      - "apps/daemon/**"
     groups:
       security:
         applies-to: security-updates
