@@ -17,10 +17,10 @@ const COPIES: readonly (readonly [string, string])[] = [
   ),
 ];
 
-const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url));
 
 describe("the files both daemons ship", () => {
   it.each(COPIES)("has %s the same as %s", (typescript, rust) => {
-    expect(read(rust)).toBe(read(typescript));
+    expect(read(rust)).toEqual(read(typescript));
   });
 });

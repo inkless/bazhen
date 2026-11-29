@@ -62,6 +62,9 @@ import {
   unsafeModuleFailures,
   migrationListFailures,
   migrationSourceFailures,
+  rustListShapeFailures,
+  shippedEntryFailures,
+  shippedCodeFailures,
   baseListing,
   listedNumbered,
   numberedHistoryFailures,
@@ -110,38 +113,39 @@ const migrationsRs = (entries: string, numbered: readonly string[] = []) =>
   `/// A database runs each migration it hasn't recorded, in this order.\n` +
   `pub const MIGRATIONS: &[Migration] = &[\n${entries}];\n`;
 
+/** `entry(name)` compacted, as `listedMigrations` gives its text. */
+const own = (name: string) => `sql("${name}",include_str!("migrations/${name}.sql"))`;
+
+/** An entry of `MIGRATIONS` that runs `fn` after its SQL. */
+const withRun = (name: string, fn = "name_every_agent") =>
+  `    Migration {\n        run: Some(${fn}),\n` +
+  `        ..sql(\n            "${name}",\n            include_str!("migrations/${name}.sql"),\n        )\n    },\n`;
+
 describe("listedMigrations", () => {
-  it("reads each entry's name and file in the list's order, one with code too, past the numbered list", () => {
-    const withRun =
-      "    Migration {\n        run: Some(name_every_agent),\n" +
-      `        ..sql(\n            "${A}",\n            include_str!("migrations/${A}.sql"),\n        )\n    },\n`;
-    expect(listedMigrations(migrationsRs(entry(B) + withRun + entry(C), [A]))).toEqual([
-      { name: B, file: `migrations/${B}.sql` },
-      { name: A, file: `migrations/${A}.sql` },
-      { name: C, file: `migrations/${C}.sql` },
+  it("reads each entry's name and text in the list's order, one with code too, past the numbered list", () => {
+    expect(listedMigrations(migrationsRs(entry(B) + withRun(A) + entry(C), [A]))).toEqual([
+      { name: B, text: own(B) },
+      { name: A, text: `Migration{run:Some(name_every_agent),..${own(A)}}` },
+      { name: C, text: own(C) },
     ]);
   });
 
-  it("reads past comments in the list, whatever they hold", () => {
+  it("reads past comments in the list, whatever they hold, nested ones as Rust does", () => {
     const commented =
       `    // see [docs]: sql("${C}", include_str!("migrations/${C}.sql")),\n` +
-      `    /* ], sql("${C}", include_str!("migrations/${C}.sql")), */\n`;
+      `    /* ], sql("${C}", include_str!("migrations/${C}.sql")), */\n` +
+      `    /* /* */ sql("${C}", include_str!("migrations/${C}.sql")), */\n`;
     expect(listedMigrations(migrationsRs(entry(A) + commented + entry(B)))).toEqual([
-      { name: A, file: `migrations/${A}.sql` },
-      { name: B, file: `migrations/${B}.sql` },
+      { name: A, text: own(A) },
+      { name: B, text: own(B) },
     ]);
   });
 
-  it("reads SQL written inline as a name with no file, and a file with no name before it", () => {
-    expect([
-      listedMigrations(migrationsRs(`    sql("${A}", "CREATE TABLE a (x)"),\n`)),
-      listedMigrations(migrationsRs(`    sql(NAME, include_str!("migrations/${B}.sql")),\n`)),
-    ]).toEqual([
-      [
-        { name: A, file: undefined },
-        { name: "CREATE TABLE a (x)", file: undefined },
-      ],
-      [{ name: undefined, file: `migrations/${B}.sql` }],
+  it("reads strings and chars holding brackets, commas and comment marks as strings", () => {
+    const odd = `    sql("${A}", "x ], // /* '"),\n    other(']', '{', r#"}"#),\n`;
+    expect(listedMigrations(migrationsRs(odd))).toEqual([
+      { name: A, text: `sql("${A}","x ], // /* '")` },
+      { name: undefined, text: `other(']','{',r#"}"#)` },
     ]);
   });
 
@@ -150,26 +154,143 @@ describe("listedMigrations", () => {
   });
 });
 
+describe("rustListShapeFailures", () => {
+  it("takes plain lists, with comments", () => {
+    expect(rustListShapeFailures(migrationsRs(`    // #[cfg]\n${entry(A)}`, [A]))).toEqual([]);
+  });
+
+  it("refuses an attribute in either list, which could compile an entry out", () => {
+    expect([
+      rustListShapeFailures(migrationsRs(`    #[cfg(any())]\n${entry(A)}`)),
+      rustListShapeFailures(
+        `pub const NUMBERED_MIGRATIONS: &[&str] = &[\n    #[cfg(any())]\n    "${A}",\n];\n`,
+      ),
+    ]).toEqual([
+      [expect.stringContaining("MIGRATIONS has an attribute, #[")],
+      [expect.stringContaining("NUMBERED_MIGRATIONS has an attribute, #[")],
+    ]);
+  });
+
+  it("refuses a comment nested in another in either list", () => {
+    expect([
+      rustListShapeFailures(migrationsRs(`    /* /* */ ${entry(B).trim()} */\n${entry(A)}`)),
+      rustListShapeFailures(
+        `pub const NUMBERED_MIGRATIONS: &[&str] = &[\n    /* /* */ "${B}", */\n    "${A}",\n];\n`,
+      ),
+    ]).toEqual([
+      [expect.stringContaining("MIGRATIONS has a comment nested in another")],
+      [expect.stringContaining("NUMBERED_MIGRATIONS has a comment nested in another")],
+    ]);
+  });
+});
+
+/** What `migrationSourceFailures` makes of a migrations.rs listing `entries`. */
+const sourceFailuresOf = (entries: string) =>
+  migrationSourceFailures(listedMigrations(migrationsRs(entries)));
+
 describe("migrationSourceFailures", () => {
-  it("takes entries that each include their own file", () => {
-    expect(migrationSourceFailures(listedMigrations(migrationsRs(entry(A) + entry(B))))).toEqual(
+  it("takes entries that each include their own file, with code or without", () => {
+    expect(migrationSourceFailures(listedMigrations(migrationsRs(entry(A) + withRun(B))))).toEqual(
       [],
     );
   });
 
-  it("refuses SQL from another migration's file, SQL inline, and a file with no name", () => {
+  it("refuses SQL from another migration's file, SQL inline, a file with no name, and SQL overridden", () => {
     expect([
-      migrationSourceFailures([{ name: A, file: `migrations/${B}.sql` }]),
-      migrationSourceFailures([{ name: A, file: undefined }]),
-      migrationSourceFailures([{ name: undefined, file: `migrations/${B}.sql` }]),
+      sourceFailuresOf(`    sql("${A}", include_str!("migrations/${B}.sql")),\n`),
+      sourceFailuresOf(`    sql("${A}", "CREATE TABLE a (x)"),\n`),
+      sourceFailuresOf(`    sql(NAME, include_str!("migrations/${B}.sql")),\n`),
+      sourceFailuresOf(
+        `    Migration { sql: PATCHED, ..sql("${A}", include_str!("migrations/${A}.sql")) },\n`,
+      ),
     ]).toEqual([
-      [expect.stringContaining(`lists ${A} with the SQL of migrations/${B}.sql`)],
-      [expect.stringContaining(`lists ${A} with no SQL from a file`)],
-      [
-        expect.stringContaining(
-          `lists a migration with no name with the SQL of migrations/${B}.sql`,
-        ),
-      ],
+      [expect.stringContaining(`lists ${A} as sql("${A}",include_str!("migrations/${B}.sql"))`)],
+      [expect.stringContaining(`lists ${A} as sql("${A}","CREATE TABLE a (x)")`)],
+      [expect.stringContaining("lists a migration with no name as sql(NAME,")],
+      [expect.stringContaining(`lists ${A} as Migration{sql:PATCHED,`)],
+    ]);
+  });
+});
+
+describe("shippedEntryFailures", () => {
+  const base = listedMigrations(migrationsRs(entry(A) + withRun(B)));
+
+  it("takes shipped entries unchanged, reflowed or commented, and new ones after them", () => {
+    const reflowed =
+      `    sql("${A}", include_str!("migrations/${A}.sql")), // the first\n` +
+      `    Migration { run: Some(name_every_agent), ..sql("${B}", include_str!("migrations/${B}.sql")) },\n`;
+    expect(shippedEntryFailures(base, listedMigrations(migrationsRs(reflowed + entry(C))))).toEqual(
+      [],
+    );
+  });
+
+  it("refuses a shipped entry whose SQL is overridden, by name or inline, or that gains a run", () => {
+    const patched = (sql: string) =>
+      `    Migration { sql: ${sql}, ..sql("${A}", include_str!("migrations/${A}.sql")) },\n`;
+    expect([
+      shippedEntryFailures(base, listedMigrations(migrationsRs(patched("PATCHED") + withRun(B)))),
+      shippedEntryFailures(
+        base,
+        listedMigrations(migrationsRs(patched('"DROP TABLE a"') + withRun(B))),
+      ),
+      shippedEntryFailures(
+        listedMigrations(migrationsRs(entry(A))),
+        listedMigrations(migrationsRs(withRun(A, "fill"))),
+      ),
+    ]).toEqual([
+      [expect.stringContaining(`changes ${A}'s entry in MIGRATIONS from main's`)],
+      [expect.stringContaining(`changes ${A}'s entry in MIGRATIONS from main's`)],
+      [expect.stringContaining(`changes ${A}'s entry in MIGRATIONS from main's`)],
+    ]);
+  });
+});
+
+describe("shippedCodeFailures", () => {
+  const sqlFn =
+    "const fn sql(name: &'static str, sql: &'static str) -> Migration {\n" +
+    "    Migration { name, sql, run: None }\n}\n";
+  const code = (step: string, helper: string) =>
+    `${sqlFn}\nfn name_every_agent(db: &Connection) -> Result<()> {\n    let b = base_at_24("${step}");\n    Ok(())\n}\n\n` +
+    `fn base_at_24(project: &str) -> String {\n    if project.is_empty() { "${helper}".to_owned() } else { project.into() }\n}\n`;
+  const shipped = listedMigrations(migrationsRs(entry(A) + withRun(B)));
+  const base = code("p", "agent") + migrationsRs(entry(A) + withRun(B));
+  const head = (text: string) => shippedCodeFailures(base, text, shipped);
+
+  it("takes the code shipped migrations run unchanged, and other code changed", () => {
+    expect(head(`${base}\nfn unrelated() {}\n`)).toEqual([]);
+  });
+
+  it("refuses a shipped migration's run, or a fn it calls, changed", () => {
+    expect([
+      head(base.replace('base_at_24("p")', 'base_at_24("q")')),
+      head(base.replace('"agent".to_owned()', '"agents".to_owned()')),
+    ]).toEqual([
+      [expect.stringContaining("changes fn name_every_agent from main's")],
+      [expect.stringContaining("changes fn base_at_24 from main's")],
+    ]);
+  });
+
+  it("refuses sql changed, in its body or ahead of its fn", () => {
+    expect([
+      head(base.replace("run: None", "run: Some(fill)")),
+      head(base.replace("const fn sql", "fn sql")),
+    ]).toEqual([
+      [expect.stringContaining("changes fn sql from main's")],
+      [expect.stringContaining("changes fn sql from main's")],
+    ]);
+  });
+
+  it("fails, rather than holds nothing, for a fn it finds at neither, only one, or twice", () => {
+    expect([
+      shippedCodeFailures(migrationsRs(entry(A)), migrationsRs(entry(A)), [
+        { name: A, text: own(A) },
+      ]),
+      head(base.replace("fn base_at_24(", "fn base_at_25(")),
+      head(`${base}\nmod tests {\n    fn base_at_24() {}\n}\n`),
+    ]).toEqual([
+      [expect.stringContaining("has 0 fn sql, and main's 0")],
+      [expect.stringContaining("has 0 fn base_at_24, and main's 1")],
+      [expect.stringContaining("has 2 fn base_at_24, and main's 1")],
     ]);
   });
 });

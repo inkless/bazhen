@@ -6851,14 +6851,184 @@ export function migrationListFailures(
   return out;
 }
 
-const withoutComments = (text: string) => text.replaceAll(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
+const RUST_CHAR = /'(?:\\(?:u\{[0-9a-fA-F]+\}|x[0-9a-fA-F]{2}|.)|[^\\'\n])'/uy;
+const RUST_RAW = /b?r(#*)"/y;
+
+/** Where the Rust string or char literal starting at `i` ends, or undefined if none starts there. */
+function rustLiteralEnd(text: string, i: number): number | undefined {
+  const c = text[i];
+  if (/\w/.test(text[i - 1] ?? "") || (c !== '"' && c !== "'" && c !== "r" && c !== "b")) {
+    return undefined;
+  }
+  if (c === "'") {
+    RUST_CHAR.lastIndex = i;
+    return RUST_CHAR.test(text) ? RUST_CHAR.lastIndex : undefined;
+  }
+  RUST_RAW.lastIndex = i;
+  const raw = RUST_RAW.exec(text);
+  if (raw !== null) {
+    const end = text.indexOf(`"${raw[1] ?? ""}`, RUST_RAW.lastIndex);
+    return end < 0 ? text.length : end + 1 + (raw[1] ?? "").length;
+  }
+  const quote = c === "b" && text[i + 1] === '"' ? i + 1 : c === '"' ? i : -1;
+  if (quote < 0) return undefined;
+  for (let j = quote + 1; j < text.length; j++) {
+    if (text[j] === "\\") j++;
+    else if (text[j] === '"') return j + 1;
+  }
+  return text.length;
+}
+
+/**
+ * `text` with each Rust comment blanked to spaces, as Rust reads them, nested block comments too,
+ * and where each nested one opens. Offsets into the result are offsets into `text`.
+ */
+function blankRustComments(text: string): { code: string; nested: number[] } {
+  let code = "";
+  const nested: number[] = [];
+  let i = 0;
+  while (i < text.length) {
+    const end = rustLiteralEnd(text, i);
+    let next = i + 1;
+    if (end !== undefined) {
+      next = end;
+    } else if (text.startsWith("//", i)) {
+      next = text.indexOf("\n", i) < 0 ? text.length : text.indexOf("\n", i);
+    } else if (text.startsWith("/*", i)) {
+      let depth = 0;
+      next = i;
+      while (next < text.length) {
+        if (text.startsWith("/*", next)) {
+          if (depth > 0) nested.push(next);
+          depth++;
+          next += 2;
+        } else if (text.startsWith("*/", next)) {
+          depth--;
+          next += 2;
+          if (depth === 0) break;
+        } else {
+          next++;
+        }
+      }
+    }
+    const piece = text.slice(i, next);
+    code += end === undefined && piece.length > 1 ? piece.replaceAll(/[^\n]/g, " ") : piece;
+    i = next;
+  }
+  return { code, nested };
+}
+
+/** Just past the bracket that closes the one at `open` in comment-blanked `code`, or -1. */
+function rustClosing(code: string, open: number): number {
+  let depth = 0;
+  for (let i = open; i < code.length; i++) {
+    const end = rustLiteralEnd(code, i);
+    if (end !== undefined) {
+      i = end - 1;
+    } else if ("([{".includes(code[i] ?? "")) {
+      depth++;
+    } else if (")]}".includes(code[i] ?? "")) {
+      depth--;
+      if (depth === 0) return i + 1;
+    }
+  }
+  return -1;
+}
+
+/** Where the `&[...]` that `const <name>` is set to opens and closes in `code`, if it has one. */
+function rustListAt(code: string, name: string): { open: number; close: number } | undefined {
+  const found = new RegExp(`\\bconst\\s+${name}\\b[^=]*=\\s*&\\[`).exec(code);
+  if (found === null) return undefined;
+  const open = found.index + found[0].length - 1;
+  const close = rustClosing(code, open);
+  return close < 0 ? undefined : { open, close };
+}
+
+/** The items of the `&[...]` that `const <name>` is set to in `text`, comments blanked. */
+function rustListItems(text: string, name: string): string[] {
+  const { code } = blankRustComments(text);
+  const at = rustListAt(code, name);
+  if (at === undefined) return [];
+  const items: string[] = [];
+  let depth = 0;
+  let start = at.open + 1;
+  for (let i = start; i < at.close - 1; i++) {
+    const end = rustLiteralEnd(code, i);
+    if (end !== undefined) {
+      i = end - 1;
+    } else if ("([{".includes(code[i] ?? "")) {
+      depth++;
+    } else if (")]}".includes(code[i] ?? "")) {
+      depth--;
+    } else if (code[i] === "," && depth === 0) {
+      items.push(code.slice(start, i));
+      start = i + 1;
+    }
+  }
+  items.push(code.slice(start, at.close - 1));
+  return items.filter((item) => item.trim() !== "");
+}
+
+/**
+ * Rust `code`, comments blanked, without whitespace or trailing commas, so two spellings rustfmt
+ * could turn one into the other read alike. A space stays only between two word characters.
+ */
+function compactRust(code: string): string {
+  let out = "";
+  for (let i = 0; i < code.length; i++) {
+    const end = rustLiteralEnd(code, i);
+    const c = code[i] ?? "";
+    if (end !== undefined) {
+      out += code.slice(i, end);
+      i = end - 1;
+    } else if (/\s/.test(c)) {
+      let j = i;
+      while (/\s/.test(code[j] ?? "")) j++;
+      if (/\w/.test(out.at(-1) ?? "") && /\w/.test(code[j] ?? "")) out += " ";
+      i = j - 1;
+    } else if (c === "," && /^\s*[)\]}]/.test(code.slice(i + 1))) {
+      continue;
+    } else {
+      out += c;
+    }
+  }
+  return out;
+}
+
+const RUST_LISTS = ["MIGRATIONS", "NUMBERED_MIGRATIONS"] as const;
+
+/**
+ * Why this check could read `MIGRATIONS` or `NUMBERED_MIGRATIONS` otherwise than Rust does: an
+ * attribute such as `#[cfg(any())]` compiles an entry out, and a comment nested in another is all
+ * comment to Rust, where a reader that doesn't nest them would read its end as code.
+ */
+export function rustListShapeFailures(text: string): string[] {
+  const { code, nested } = blankRustComments(text);
+  return RUST_LISTS.flatMap((name) => {
+    const at = rustListAt(code, name);
+    if (at === undefined) return [];
+    const out: string[] = [];
+    if (code.slice(at.open, at.close).includes("#[")) {
+      out.push(
+        `${MIGRATIONS_FILE}: ${name} has an attribute, #[, which could compile an entry out ` +
+          "that this check reads in; list each entry plainly.",
+      );
+    }
+    if (nested.some((nest) => nest >= at.open && nest < at.close)) {
+      out.push(
+        `${MIGRATIONS_FILE}: ${name} has a comment nested in another; don't nest them, so ` +
+          "this check reads the list as Rust does.",
+      );
+    }
+    return out;
+  });
+}
 
 /** The names `NUMBERED_MIGRATIONS` lists in `MIGRATIONS_FILE`'s text, or none where it has none. */
 export function listedNumbered(source: string): string[] {
-  const list =
-    /\bconst\s+NUMBERED_MIGRATIONS\b[^=]*=\s*&\[([^\]]*)\]/.exec(withoutComments(source))?.[1] ??
-    "";
-  return [...list.matchAll(/"([^"]+)"/g)].flatMap(([, name]) => (name === undefined ? [] : [name]));
+  return rustListItems(source, "NUMBERED_MIGRATIONS").flatMap((item) =>
+    [...item.matchAll(/"([^"]+)"/g)].flatMap(([, name]) => (name === undefined ? [] : [name])),
+  );
 }
 
 /**
@@ -6932,52 +7102,167 @@ export function baseListFailures(before: readonly string[], files: number): stri
       ];
 }
 
-/** One entry of `MIGRATIONS` as its text reads: its name, and the file it includes its SQL from. */
+/** One entry of `MIGRATIONS`: its name, the first string it has, and its text, compacted. */
 export interface ListedMigration {
   readonly name: string | undefined;
-  readonly file: string | undefined;
+  readonly text: string;
 }
+
+/** The two shapes an entry may take, its SQL from its file, with or without code. */
+const OWN_SQL = [
+  /^sql\("([^"\\]*)",include_str!\("([^"\\]*)"\)\)$/,
+  /^Migration\{run:Some\([A-Za-z_]\w*\),\.\.sql\("([^"\\]*)",include_str!\("([^"\\]*)"\)\)\}$/,
+];
 
 /**
  * Which entries of `MIGRATIONS` don't take their SQL from their own file, as one with its SQL
- * written inline or included from another migration's file would: the file would be unchanged,
- * the migration not.
+ * written inline, included from another migration's file or overridden would: the file would be
+ * unchanged, the migration not.
  */
 export function migrationSourceFailures(listed: readonly ListedMigration[]): string[] {
-  return listed.flatMap(({ name, file }) =>
-    name !== undefined && file === `migrations/${name}.sql`
+  return listed.flatMap(({ name, text }) => {
+    const own = OWN_SQL.map((shape) => shape.exec(text)).find((m) => m !== null);
+    return name !== undefined && own?.[1] === name && own[2] === `migrations/${name}.sql`
       ? []
       : [
-          `${MIGRATIONS_FILE}: lists ${name ?? "a migration with no name"} with ` +
-            `${file === undefined ? "no SQL from a file" : `the SQL of ${file}`}; each takes ` +
-            'its SQL from its own file, include_str!("migrations/<name>.sql").',
-        ],
-  );
+          `${MIGRATIONS_FILE}: lists ${name ?? "a migration with no name"} as ${text}; each is ` +
+            'sql("<name>", include_str!("migrations/<name>.sql")), alone or in a Migration ' +
+            "with run: Some(<fn>) and nothing else.",
+        ];
+  });
+}
+
+/** The entries `MIGRATIONS_FILE`'s text lists in `MIGRATIONS`, in order. */
+export function listedMigrations(text: string): ListedMigration[] {
+  return rustListItems(text, "MIGRATIONS").map((item) => {
+    const compact = compactRust(item);
+    return { name: migrationEntryName(compact), text: compact };
+  });
 }
 
 /**
- * The entries `MIGRATIONS_FILE`'s text lists in `MIGRATIONS`, in order: each string is a name,
- * and an `include_str!` after one is that name's file.
+ * An entry's name: the first string `sql(` takes in Rust `code`, or failing that the first plain
+ * string it has, not counting `include_str!`'s.
  */
-export function listedMigrations(text: string): ListedMigration[] {
-  const list =
-    /\bconst\s+MIGRATIONS\b[^=]*=\s*&\[([^\]]*)\]/.exec(withoutComments(text))?.[1] ?? "";
-  const out: ListedMigration[] = [];
-  for (const [, include, value] of list.matchAll(/(include_str!\(\s*)?"([^"]*)"/g)) {
-    const last = out.at(-1);
-    if (include === undefined) {
-      out.push({ name: value, file: undefined });
-    } else if (last !== undefined && last.file === undefined) {
-      out[out.length - 1] = { ...last, file: value };
+function migrationEntryName(code: string): string | undefined {
+  const strings: { value: string; before: string }[] = [];
+  for (let i = 0; i < code.length; i++) {
+    const end = rustLiteralEnd(code, i);
+    if (end === undefined) continue;
+    if (code[i] === '"') {
+      strings.push({ value: code.slice(i + 1, end - 1), before: code.slice(0, i) });
+    }
+    i = end - 1;
+  }
+  const plain = strings.filter(({ before }) => !before.endsWith("include_str!("));
+  return (plain.find(({ before }) => /(?<!\w)sql\($/.test(before)) ?? plain[0])?.value;
+}
+
+const namesOf = (listed: readonly ListedMigration[]) =>
+  listed.flatMap(({ name }) => (name === undefined ? [] : [name]));
+
+/**
+ * Which entries the base has whose text the branch changed, as an `sql:` override or a `run`
+ * added to a shipped one would. Compared compacted, so rustfmt reflowing one doesn't count.
+ */
+export function shippedEntryFailures(
+  before: readonly ListedMigration[],
+  now: readonly ListedMigration[],
+): string[] {
+  return before.flatMap(({ name, text }) => {
+    const here = now.find((m) => m.name === name);
+    return name === undefined || here === undefined || here.text === text
+      ? []
+      : [
+          `${MIGRATIONS_FILE}: changes ${name}'s entry in MIGRATIONS from main's. A shipped ` +
+            "migration has run on users' databases: add a new one.",
+        ];
+  });
+}
+
+/** Rust `code`, comments blanked, with each literal emptied. */
+function withoutRustLiterals(code: string): string {
+  let out = "";
+  for (let i = 0; i < code.length; i++) {
+    const end = rustLiteralEnd(code, i);
+    if (end === undefined) {
+      out += code[i];
     } else {
-      out.push({ name: undefined, file: value });
+      out += '""';
+      i = end - 1;
     }
   }
   return out;
 }
 
-const namesOf = (listed: readonly ListedMigration[]) =>
-  listed.flatMap(({ name }) => (name === undefined ? [] : [name]));
+/** The identifiers Rust `code` names on their own, not as a field, method or path's tail. */
+const rustIdentifiers = (code: string) =>
+  [...withoutRustLiterals(code).matchAll(/(?<![.:\w])[A-Za-z_]\w*/g)].map(([id]) => id);
+
+/**
+ * The source of each `fn <name>` in Rust `text`, from the start of its line to the brace that
+ * closes its body, compacted.
+ */
+function rustFnSources(text: string, name: string): string[] {
+  const { code } = blankRustComments(text);
+  return [...code.matchAll(new RegExp(`\\bfn\\s+${name}\\b`, "g"))].map(({ index }) => {
+    const open = code.indexOf("{", index);
+    const close = open < 0 ? -1 : rustClosing(code, open);
+    return compactRust(
+      code.slice(code.lastIndexOf("\n", index) + 1, close < 0 ? undefined : close),
+    );
+  });
+}
+
+/** The fns an entry calls or names as its `run`. */
+const entryFns = (text: string) => [
+  ...[
+    ...withoutRustLiterals(text)
+      .replaceAll("..", " ")
+      .matchAll(/(?<![.:\w])([A-Za-z_]\w*)\(/g),
+  ]
+    .map(([, id]) => id ?? "")
+    .filter((id) => id !== "Some"),
+  ...[...text.matchAll(/\bSome\(([A-Za-z_]\w*)\)/g)].map(([, id]) => id ?? ""),
+];
+
+/**
+ * Which fns a migration the base has runs that the branch changed: `sql`, each fn its entry
+ * names, and each fn of the file those name in turn, compared compacted. One that can't be found,
+ * or is found more than once, at the base or here, fails: this check can't hold it.
+ */
+export function shippedCodeFailures(
+  baseText: string,
+  text: string,
+  shipped: readonly ListedMigration[],
+): string[] {
+  const defined = new Set(
+    [...blankRustComments(baseText).code.matchAll(/\bfn\s+([A-Za-z_]\w*)/g)].map(([, id]) => id),
+  );
+  const held = [...new Set(["sql", ...shipped.flatMap(({ text: entry }) => entryFns(entry))])];
+  for (let i = 0; i < held.length; i++) {
+    const [source = ""] = rustFnSources(baseText, held[i] ?? "");
+    for (const id of rustIdentifiers(source)) {
+      if (defined.has(id) && !held.includes(id)) held.push(id);
+    }
+  }
+  return held.flatMap((fn) => {
+    const before = rustFnSources(baseText, fn);
+    const now = rustFnSources(text, fn);
+    if (before.length !== 1 || now.length !== 1) {
+      return [
+        `${MIGRATIONS_FILE}: has ${now.length} fn ${fn}, and main's ${before.length}, which a ` +
+          "shipped migration runs; this check holds it only where each has exactly one.",
+      ];
+    }
+    return before[0] === now[0]
+      ? []
+      : [
+          `${MIGRATIONS_FILE}: changes fn ${fn} from main's, which a shipped migration runs. A ` +
+            "shipped migration has run on users' databases: add a new one.",
+        ];
+  });
+}
 
 /** Whether `MIGRATIONS` starts with the numbered migrations, in their order. */
 export function numberedFailures(names: readonly string[], numbered: readonly string[]): string[] {
@@ -7026,6 +7311,7 @@ export function checkMigrations(): void {
   const listed = listedMigrations(text);
   const names = namesOf(listed);
   const numbered = listedNumbered(text);
+  failures.push(...rustListShapeFailures(text));
   failures.push(...migrationListFailures(names, files));
   failures.push(...migrationSourceFailures(listed));
   failures.push(...numberedFailures(names, numbered));
@@ -7041,7 +7327,8 @@ export function checkMigrations(): void {
     failures.push(listing.failure);
     return;
   }
-  const before = namesOf(listedMigrations(listing.text));
+  const baseListed = listedMigrations(listing.text);
+  const before = namesOf(baseListed);
   const shipped = git("ls-tree", "--name-only", base, `${MIGRATIONS_DIR}/`)
     .split("\n")
     .filter((path) => path.endsWith(".sql"));
@@ -7050,6 +7337,8 @@ export function checkMigrations(): void {
     ...numberedHistoryFailures(listedNumbered(listing.text), numbered, shipped.length > 0),
   );
   failures.push(...migrationHistoryFailures(changed, before, names));
+  failures.push(...shippedEntryFailures(baseListed, listed));
+  failures.push(...shippedCodeFailures(listing.text, text, baseListed));
 }
 
 const SUPPRESSION_FILES = /\.(?:[cm]?[jt]sx?|html)$/;
