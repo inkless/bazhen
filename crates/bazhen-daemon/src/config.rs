@@ -83,6 +83,16 @@ pub struct LaunchLimits {
     pub max_depth: u64,
 }
 
+impl Default for LaunchLimits {
+    /// The limits a config that sets none gets.
+    fn default() -> Self {
+        Self {
+            max_launched: DEFAULT_MAX_LAUNCHED,
+            max_depth: DEFAULT_MAX_LAUNCH_DEPTH,
+        }
+    }
+}
+
 /// The memory caps terminals get, as systemd's `MemoryMax=` and `MemorySwapMax=` take them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TerminalCaps {

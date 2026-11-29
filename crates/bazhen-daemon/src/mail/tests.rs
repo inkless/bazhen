@@ -106,6 +106,7 @@ pub(crate) fn fixture(stub: StubHarness) -> Fixture {
         login_shell: None,
         hooks: Arc::default(),
         handing,
+        launch_limits: crate::config::LaunchLimits::default(),
     }));
     let runtime = paused();
     let launch = |key: &str| {

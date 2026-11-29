@@ -35,6 +35,7 @@ use self::prompts::{Composed, FLEET, Prompts, compose};
 use crate::budget::{Budget, Counts, TerminalLimit};
 use crate::channel::reconnect::Channel;
 use crate::channels::Channels;
+use crate::config::LaunchLimits;
 use crate::failure::failure_detail;
 use crate::pairing::random_bytes;
 use crate::roles::Roles;
@@ -139,6 +140,8 @@ pub(crate) const NO_CHANNEL: &str =
 pub(crate) const NO_HOOK: &str = "this daemon can't launch agents: bazhen-hook, which they report through, isn't built. Build it with make build-hook, then start the daemon again";
 
 /// The request as a launch key keeps it: as it was asked, before its directory was resolved.
+/// It holds no launcher, as the TypeScript daemon's holds none: a launch an agent makes is under
+/// a key that names it, so keeping it too would only make the two daemons' records differ.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct Asked {
     harness: HarnessId,
@@ -278,6 +281,34 @@ pub(crate) struct AgentsDeps {
     pub(crate) hooks: Arc<crate::hooks::Hooks>,
     /// Where a write that queued mail hands it for delivery once it commits.
     pub(crate) handing: crate::mail::Handing,
+    /// How many agents an agent may have launched open at once, and how far down a chain of
+    /// launches one may still launch.
+    pub(crate) launch_limits: LaunchLimits,
+}
+
+/// Refuses a launch by `by` past its limits: as many agents it launched still open as it may
+/// have, or itself launched as far down as launches may go (`checkLaunchLimits`).
+fn check_launch_limits(
+    reads: bazhen_store::Reads<'_>,
+    by: &AgentId,
+    limits: LaunchLimits,
+) -> Result<(), AgentError> {
+    let open = reads.live_launched_by(by)?;
+    if open >= limits.max_launched {
+        return Err(AgentError::Conflict(format!(
+            "{open} agents you launched are still open, the most at once ({}): close one you no \
+             longer need to launch another",
+            limits.max_launched
+        )));
+    }
+    if reads.launch_depth(by)? >= limits.max_depth {
+        return Err(AgentError::Conflict(format!(
+            "you were launched {} launches down, the deepest that may launch: delegate to an \
+             agent that is already running",
+            limits.max_depth
+        )));
+    }
+    Ok(())
 }
 
 /// What a launch records of itself before anything starts.
@@ -291,6 +322,8 @@ struct Recording {
     role: Option<Role>,
     prompt_hash: String,
     compact_window_tokens: Option<u32>,
+    /// The agent launching it, to delegate to it; none for the human's launch.
+    launched_by: Option<AgentId>,
 }
 
 /// What a recorded launch goes on to start with.
@@ -461,6 +494,16 @@ impl Agents {
         &self,
         req: &LaunchAgentRequest,
     ) -> Result<LaunchAgentResponse, AgentError> {
+        self.launch_as(req, None).await
+    }
+
+    /// Launches one agent, as `launch` does, for `by` when an agent launches it: the launch
+    /// records its launcher, and is refused past `by`'s limits.
+    async fn launch_as(
+        &self,
+        req: &LaunchAgentRequest,
+        by: Option<&AgentId>,
+    ) -> Result<LaunchAgentResponse, AgentError> {
         let asked = Asked {
             harness: req.harness,
             cwd: req.cwd.clone(),
@@ -525,6 +568,7 @@ impl Agents {
             role: req.role.clone(),
             prompt_hash: prompt.hash.clone(),
             compact_window_tokens: req.compact_window_tokens,
+            launched_by: by.cloned(),
         };
         let recorded = self.record_launch(&key, asked.clone(), recording).await;
         let (launched, name, environment) = match recorded {
@@ -602,6 +646,7 @@ impl Agents {
     ) -> Result<Result<(LaunchAgentResponse, String, EnvironmentId), LaunchAgentResponse>, AgentError>
     {
         let budget = Arc::clone(&self.deps.budget);
+        let limits = self.deps.launch_limits;
         let key = key.to_owned();
         self.write(move |w| {
             // Under the same transaction as the record, so two launches with one key make one.
@@ -609,6 +654,11 @@ impl Agents {
                 return Ok(Err(prior));
             }
             let reads = w.reads();
+            // In the write that records the launch, so two launches at once can't both pass;
+            // a launch its key already answered is replayed above, not counted again.
+            if let Some(by) = &launch.launched_by {
+                check_launch_limits(reads, by, limits)?;
+            }
             let (name, name_ordinal) = match &asked.name {
                 None => {
                     let (name, ordinal) = reads.next_default_name(&launch.project)?;
@@ -633,7 +683,7 @@ impl Agents {
                     project: launch.project,
                     cwd: launch.cwd,
                     terminal_id: Some(launch.terminal.clone()),
-                    launched_by: None,
+                    launched_by: launch.launched_by.clone(),
                     name: Some(name.clone()),
                     name_ordinal,
                     runtime: Some(RUNTIME.to_owned()),
@@ -929,6 +979,7 @@ pub(crate) mod tests {
         pub(crate) hook_built: bool,
         pub(crate) max: u64,
         pub(crate) login_shell: Option<String>,
+        pub(crate) launch_limits: LaunchLimits,
     }
 
     impl Default for Setup {
@@ -938,6 +989,7 @@ pub(crate) mod tests {
                 hook_built: true,
                 max: 100,
                 login_shell: None,
+                launch_limits: LaunchLimits::default(),
             }
         }
     }
@@ -976,6 +1028,7 @@ pub(crate) mod tests {
             turns: Arc::default(),
             hooks: Arc::clone(&hooks),
             handing,
+            launch_limits: setup.launch_limits,
         });
         Fixture {
             agents: Arc::new(agents),
@@ -1079,6 +1132,7 @@ pub(crate) mod tests {
                 turns: Arc::default(),
                 hooks: Arc::clone(&deps.hooks),
                 handing: deps.handing.clone(),
+                launch_limits: deps.launch_limits,
             }))
         }
 
@@ -1332,6 +1386,116 @@ pub(crate) mod tests {
             (&serde_json::json!("lead"), None)
         );
         assert_eq!(f.prompts().len(), 1);
+    }
+
+    /// Agents whose launches are limited as `max_launched` and `max_depth` say.
+    fn limited(max_launched: u64, max_depth: u64) -> Fixture {
+        setup_with(Setup {
+            launch_limits: LaunchLimits {
+                max_launched,
+                max_depth,
+            },
+            ..Setup::default()
+        })
+    }
+
+    #[test]
+    fn records_the_agent_that_launched_one_and_none_for_the_humans_launch() {
+        let f = setup();
+        let by = runtime().block_on(async {
+            let by = f.launch(request("k-1")).await.unwrap().agent_id;
+            f.agents
+                .launch_as(&request("k-2"), Some(&by))
+                .await
+                .unwrap();
+            by
+        });
+        let launchers: Vec<Option<serde_json::Value>> = f
+            .events()
+            .into_iter()
+            .filter(|(kind, _)| kind == "agent.launched")
+            .map(|(_, p)| p.get("launchedBy").cloned())
+            .collect();
+        assert_eq!(launchers, [None, Some(serde_json::json!(by.as_str()))]);
+    }
+
+    #[test]
+    fn refuses_a_launch_past_its_launchers_cap_and_replays_one_its_key_answered() {
+        let f = limited(1, 3);
+        runtime().block_on(async {
+            let by = f.launch(request("k-1")).await.unwrap().agent_id;
+            let first = f
+                .agents
+                .launch_as(&request("k-2"), Some(&by))
+                .await
+                .unwrap();
+            let before = f.events().len();
+            let past = f.agents.launch_as(&request("k-3"), Some(&by)).await;
+            let again = f
+                .agents
+                .launch_as(&request("k-2"), Some(&by))
+                .await
+                .unwrap();
+            assert_eq!(
+                (past.map_err(|e| e.to_string()), f.events().len(), again),
+                (
+                    Err(
+                        "1 agents you launched are still open, the most at once (1): close one \
+                         you no longer need to launch another"
+                            .to_owned()
+                    ),
+                    before,
+                    first
+                )
+            );
+        });
+    }
+
+    #[test]
+    fn launches_once_for_one_key_asked_twice_at_once_at_the_cap() {
+        let f = limited(1, 3);
+        runtime().block_on(async {
+            let by = f.launch(request("k-1")).await.unwrap().agent_id;
+            let (first, second) = (request("k-2"), request("k-2"));
+            // Both pass the first replay before either records, as the writer runs its jobs
+            // in the order they were first polled: only the write's own replay answers the second.
+            let (a, b) = tokio::join!(
+                f.agents.launch_as(&first, Some(&by)),
+                f.agents.launch_as(&second, Some(&by)),
+            );
+            let launched = f
+                .types()
+                .iter()
+                .filter(|kind| *kind == "agent.launched")
+                .count();
+            assert_eq!(
+                (a.map(|r| r.agent_id).map_err(|e| e.to_string()), launched),
+                (b.map(|r| r.agent_id).map_err(|e| e.to_string()), 2)
+            );
+        });
+    }
+
+    #[test]
+    fn refuses_a_launch_by_an_agent_launched_as_deep_as_launches_may_go() {
+        let f = limited(5, 1);
+        runtime().block_on(async {
+            let root = f.launch(request("k-1")).await.unwrap().agent_id;
+            let child = f
+                .agents
+                .launch_as(&request("k-2"), Some(&root))
+                .await
+                .unwrap()
+                .agent_id;
+            let deeper = f.agents.launch_as(&request("k-3"), Some(&child)).await;
+            assert_eq!(
+                deeper.map_err(|e| e.to_string()),
+                Err(
+                    "you were launched 1 launches down, the deepest that may launch: delegate \
+                     to an agent that is already running"
+                        .to_owned()
+                )
+            );
+        });
     }
 
     #[test]

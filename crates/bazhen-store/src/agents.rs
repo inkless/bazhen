@@ -262,6 +262,42 @@ impl Reads<'_> {
         self.first("SELECT cwd FROM agent_sessions WHERE id = ?", agent_id)
     }
 
+    /// How many agents `agent` launched are still open, those starting, exited or unknown
+    /// included: what caps how many more it may launch (`liveLaunchedBy`).
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s.
+    pub fn live_launched_by(self, agent: &AgentId) -> rusqlite::Result<u64> {
+        let open: i64 = self.0.query_row(
+            "SELECT count(*) FROM agent_sessions
+             WHERE launched_by = ? AND state NOT IN ('closing', 'closed', 'failed', 'lost')",
+            [agent.as_str()],
+            |row| row.get(0),
+        )?;
+        Ok(u64::try_from(open).unwrap_or(0))
+    }
+
+    /// How many agents launched `agent`, each the one before: 0 for one the human launched, and
+    /// for one the store doesn't know (`launchDepth`).
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s.
+    pub fn launch_depth(self, agent: &AgentId) -> rusqlite::Result<u64> {
+        let depth: i64 = self.0.query_row(
+            "WITH RECURSIVE up (id, by, depth) AS (
+               SELECT id, launched_by, 0 FROM agent_sessions WHERE id = ?
+               UNION ALL
+               SELECT a.id, a.launched_by, up.depth + 1 FROM agent_sessions a JOIN up ON a.id = up.by
+             )
+             SELECT coalesce(max(depth), 0) FROM up",
+            [agent.as_str()],
+            |row| row.get(0),
+        )?;
+        Ok(u64::try_from(depth).unwrap_or(0))
+    }
+
     /// The agent `reference` names: by its id, any agent the store knows; by its name, the one
     /// not ended that holds it. `None` for one it names no agent by.
     ///
@@ -957,6 +993,72 @@ mod tests {
                 Vec::new()
             ]
         );
+    }
+
+    /// Seeds agent `id` in `state`, launched by `by` when it names one.
+    fn launched(store: &Store, id: &str, state: &str, by: Option<&str>) {
+        store
+            .db
+            .execute(
+                "INSERT INTO agent_sessions (id, environment_id, harness, project, cwd, state,
+                   launched_by, created_event_id, updated_event_id)
+                 VALUES (?, 'env_local', 'claude-code', 'p', '/', ?, ?, 1, 1)",
+                (id, state, by),
+            )
+            .unwrap();
+    }
+
+    #[test]
+    fn counts_the_agents_one_launched_that_are_still_open_and_none_it_didnt() {
+        let dir = TempDir::new("launched-by");
+        let store = store(&dir);
+        let by = "agent_01900000000070008000000000000001";
+        launched(&store, by, "running", None);
+        let states = [
+            "starting", "running", "exited", "unknown", "closing", "closed", "failed", "lost",
+        ];
+        for (n, state) in states.iter().enumerate() {
+            launched(
+                &store,
+                &format!("agent_0190000000007000800000000000010{n}"),
+                state,
+                Some(by),
+            );
+        }
+        launched(
+            &store,
+            "agent_01900000000070008000000000000201",
+            "running",
+            None,
+        );
+        let reads = store.reads();
+        let other = AgentId::parse("agent_01900000000070008000000000000201").unwrap();
+        assert_eq!(
+            (
+                reads
+                    .live_launched_by(&AgentId::parse(by).unwrap())
+                    .unwrap(),
+                reads.live_launched_by(&other).unwrap()
+            ),
+            (4, 0)
+        );
+    }
+
+    #[test]
+    fn reads_how_far_down_a_chain_of_launches_an_agent_is_and_zero_for_one_unknown() {
+        let dir = TempDir::new("launch-depth");
+        let store = store(&dir);
+        let id = |n: u32| format!("agent_0190000000007000800000000000000{n}");
+        launched(&store, &id(1), "running", None);
+        launched(&store, &id(2), "running", Some(&id(1)));
+        launched(&store, &id(3), "closed", Some(&id(2)));
+        let reads = store.reads();
+        let depth = |n: u32| {
+            reads
+                .launch_depth(&AgentId::parse(&id(n)).unwrap())
+                .unwrap()
+        };
+        assert_eq!([depth(1), depth(2), depth(3), depth(9)], [0, 1, 2, 0]);
     }
 
     #[test]

@@ -94,6 +94,7 @@ fn fixture(deadlines: Deadlines) -> Fixture {
         login_shell: None,
         hooks: Arc::clone(&hooks),
         handing,
+        launch_limits: crate::config::LaunchLimits::default(),
     }));
     let runtime = runtime();
     let launched = runtime

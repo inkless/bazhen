@@ -98,6 +98,7 @@ fn agents_over(
         login_shell: None,
         hooks: Arc::clone(hooks),
         handing: tokio::sync::mpsc::unbounded_channel().0,
+        launch_limits: crate::config::LaunchLimits::default(),
     })
 }
 

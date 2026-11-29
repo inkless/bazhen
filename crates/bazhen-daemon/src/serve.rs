@@ -332,6 +332,7 @@ async fn shells(
         turns: Arc::clone(&turns),
         hooks: Arc::clone(&shared.hooks),
         handing,
+        launch_limits: startup.settings.config.launch_limits,
     }));
     let shells = Shells::new(ShellsDeps {
         turns,
