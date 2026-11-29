@@ -3,11 +3,78 @@
 //! `make build-notify` builds it in the checkout this build came from. One installed or built
 //! later is picked up by a restart.
 
+use std::future::Future;
 use std::num::NonZeroU16;
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
+use std::sync::Arc;
 
 use bazhen_fs_trust::{Writers, ancestry_refusal};
-use bazhen_host_guard::notify::{Notifier, find_notify_send};
+use bazhen_host_guard::notify::{Notification, Notifier, find_notify_send};
+use tokio_util::sync::CancellationToken;
+use tokio_util::task::TaskTracker;
+
+use crate::notify::{Desktop, Show, Shown, watch};
+use crate::presence::Presence;
+use crate::writer::Writer;
+
+/// The desktop, shown through `notifier`, told of what opens after the store's newest event now,
+/// on `tracker` until `stop`. The watch on commits is taken, then the cursor read, so nothing
+/// committed between is missed; and both before anything the start writes, so what it opens is
+/// told. A cursor that can't be read is said, and the desktop told nothing.
+pub(crate) async fn start(
+    notifier: Notifier,
+    store: &Writer,
+    presence: Arc<Presence>,
+    tracker: &TaskTracker,
+    stop: CancellationToken,
+) {
+    let mut committed = store.committed();
+    committed.mark_unchanged();
+    let reader = store.clone();
+    let cursor = tokio::task::spawn_blocking(move || {
+        reader
+            .reader()
+            .and_then(|reader| reader.reads().latest_event_id())
+            .map_err(|err| err.to_string())
+    })
+    .await
+    .map_err(|err| err.to_string())
+    .and_then(|read| read);
+    let cursor = match cursor {
+        Ok(cursor) => cursor,
+        Err(err) => {
+            tracing::warn!("bazhen: desktop notifications are off: the log can't be read: {err}");
+            return;
+        }
+    };
+    let desktop = Desktop::start(Arc::new(notifier), tracker, stop.clone());
+    tracker.spawn(watch(
+        store.clone(),
+        committed,
+        cursor,
+        presence,
+        desktop,
+        stop,
+    ));
+}
+
+/// host-guard's outcome, as the desktop reads it.
+impl Show for Notifier {
+    fn show<'a>(
+        &'a self,
+        title: &'a str,
+        body: &'a str,
+    ) -> Pin<Box<dyn Future<Output = Shown> + Send + 'a>> {
+        Box::pin(async move {
+            match Notifier::show(self, Notification { title, body }).await {
+                bazhen_host_guard::notify::Shown::Ok => Shown::Ok,
+                bazhen_host_guard::notify::Shown::Missing => Shown::Missing,
+                bazhen_host_guard::notify::Shown::Failed(why) => Shown::Failed(why),
+            }
+        })
+    }
+}
 
 /// Where `make build-notify` builds Bazhen.app, in the checkout.
 const MAC_APP: &str = "apps/notify-mac/dist/Bazhen.app";

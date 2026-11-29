@@ -115,6 +115,8 @@ pub(crate) struct Shared {
     pub(crate) push: Option<crate::mail::PushTo>,
     /// The waits held open, under each listener's cap and each caller's.
     pub(crate) waits: crate::waits::Waits,
+    /// Which dashboards are in sight, as their event streams say.
+    pub(crate) presence: Arc<crate::presence::Presence>,
 }
 
 impl Shared {
@@ -146,6 +148,7 @@ impl Shared {
                 crate::accept::SOCKET_MAX,
                 crate::accept::HTTP.connections,
             ),
+            presence: Arc::default(),
         }
     }
 
@@ -372,6 +375,7 @@ async fn stream(
         device: device.as_ref().map(|hold| hold.token().clone()),
         store: shared.store,
         heartbeat: shared.heartbeat,
+        presence: shared.presence,
     };
     upgrade
         .max_message_size(EVENT_FRAME_MAX_BYTES)

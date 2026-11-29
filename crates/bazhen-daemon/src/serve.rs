@@ -554,11 +554,26 @@ fn say_whom_it_serves(startup: &Startup, web: Option<(&Path, &State)>) {
 async fn run_on(
     startup: &Startup,
     store: &Writer,
-    runner: Runner,
+    mut runner: Runner,
     tracker: &TaskTracker,
     stop: &CancellationToken,
     shared: Shared,
 ) -> Result<(Shared, Watched, Arc<Commands>), Refused> {
+    // Before anything the start writes, so what it opens is told.
+    if let Some(notifier) = runner
+        .notifier
+        .take()
+        .filter(|_| startup.settings.config.desktop_notifications)
+    {
+        crate::notifier::start(
+            notifier,
+            store,
+            Arc::clone(&shared.presence),
+            tracker,
+            stop.clone(),
+        )
+        .await;
+    }
     let streaming = runner.streams.clone();
     let Running {
         watched,
@@ -1015,6 +1030,7 @@ mod tests {
             hook: None,
             harnesses: bazhen_harness::Harnesses::new(Vec::new()),
             commands: Arc::new(Commands::new(crate::env::Env::new())),
+            notifier: None,
         }
     }
 

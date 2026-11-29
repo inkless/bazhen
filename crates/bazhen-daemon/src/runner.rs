@@ -46,6 +46,8 @@ pub(crate) struct Runner {
     pub(crate) harnesses: bazhen_harness::Harnesses,
     /// What runs the harnesses' own commands, in the environment captured for agents.
     pub(crate) commands: Arc<Commands>,
+    /// The desktop notifier found at start, or none where there is none.
+    pub(crate) notifier: Option<bazhen_host_guard::notify::Notifier>,
 }
 
 /// The holder runtime, with the build installed for its new terminals, or why the daemon can't
@@ -124,6 +126,7 @@ pub(crate) async fn holders(startup: &Startup) -> Result<Runner, Refused> {
         shell: login_shell(&captured.env),
         hook,
         harnesses,
+        notifier,
     })
 }
 
