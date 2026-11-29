@@ -1448,6 +1448,53 @@ fn refuses_a_finish_whose_mail_would_run_past_the_limit_for_a_task_or_a_workers_
 }
 
 #[test]
+fn refuses_a_workers_finish_by_the_finish_mails_length_before_the_givers() {
+    let f = fixture(pull());
+    let (_, task) = create_as(
+        &f,
+        Some(&f.peer),
+        &json!({ "idempotencyKey": "o", "title": "T", "brief": "b" }),
+    );
+    let task = task["taskId"].as_str().unwrap().to_owned();
+    granted_id(&assign_as(
+        &f,
+        Some(&f.peer),
+        &task,
+        "w",
+        f.to.as_str(),
+        "worker",
+    ));
+    let name = agent_named(&f, &f.to);
+    let worker = Agent {
+        id: &f.to,
+        name: &name,
+    };
+    let named = named(&f, &task);
+    let finished_of = |note: &str| {
+        length(&finished_mail(
+            &named,
+            TaskOutcome::Done,
+            Some(worker),
+            Some(note),
+        ))
+    };
+    let note = "n".repeat(MAIL_LIMIT + 2 - finished_of("n"));
+    let finish = finish_as(
+        &f,
+        Some(&f.to),
+        &task,
+        &finishing("f", "done", Some(&note), false),
+    );
+    assert_eq!(
+        (
+            length(&completed_mail(&named, worker, Some(&note))) > MAIL_LIMIT + 1,
+            refused(&finish).1
+        ),
+        (true, Sending::TooLong(MAIL_LIMIT + 1).to_string())
+    );
+}
+
+#[test]
 fn raises_task_done_for_the_human_on_whoever_finished_its_task_or_part_and_on_no_other_finish() {
     let f = fixture(pull());
     // The human gave the worker its part: no agent to tell, so the human hears.

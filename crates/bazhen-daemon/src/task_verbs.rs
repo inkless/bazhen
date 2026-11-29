@@ -710,16 +710,14 @@ impl Finishing<'_> {
             id,
             name: &caller_name,
         });
+        within_limit(&finished_mail(&task, self.outcome, from, self.note))?;
         let mut event_ids = match finish {
             Finish::Assignment(own) => {
                 let giver = reads.granters(&own.id)?.into_iter().next();
                 let giver = giver.or_else(|| view.owner_agent_id.clone());
                 self.complete(w, harnesses, &task, own, giver, queued)?
             }
-            Finish::Task => {
-                within_limit(&finished_mail(&task, self.outcome, from, self.note))?;
-                self.end_with_subtasks(w, harnesses, from, queued)?
-            }
+            Finish::Task => self.end_with_subtasks(w, harnesses, from, queued)?,
         };
         let lifted = lift_stranded(w, harnesses, queued)?;
         if lifted.outran {
