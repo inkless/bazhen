@@ -353,6 +353,7 @@ async fn shells(
         .await
         .map_err(|err| Refused::Said(format!("bazhen can't read its agents: {err}")))?;
     crate::task_lift::at_start(store, &agents).await;
+    shared.hooks.restarted(store, agents.harnesses()).await;
     if let Err(err) = shells.sweep_restarts().await {
         tracing::warn!(
             "bazhen: terminals on holders this build can't fully serve weren't read: {err}"
@@ -1261,6 +1262,74 @@ mod tests {
             )
         });
         assert_eq!(owners, (Some(agent.to_owned()), None, None));
+        writer.finish();
+    }
+
+    #[test]
+    fn marks_no_agent_restarted_that_the_start_found_gone() {
+        let home = TempDir::new("restart-mark");
+        let startup = startup(home.path());
+        std::fs::create_dir_all(&startup.home).unwrap();
+        let (_lock, (store, writer)) = prepare(&startup, QUICK.drain).unwrap();
+        let agent = "agent_0190a1b2c3d47abc8def0123456789a1";
+        // A running agent whose terminal went with the daemon before.
+        let seed = format!(
+            "INSERT INTO events (host_id, ts, type, entity_type, entity_id, actor, payload)
+               SELECT id, '2026-11-20T00:00:00.000Z', 'x', 'x', 'x', 'system', '{{}}' FROM host;
+             INSERT INTO agent_sessions (id, environment_id, harness, project, cwd, state,
+               created_event_id, updated_event_id)
+               VALUES ('{agent}', 'ENV', 'claude-code', 'p', '/', 'running', 1, 1);"
+        );
+        let read = |store: &Writer| {
+            let store = store.clone();
+            async move {
+                store
+                    .run(move |s| {
+                        s.write(|w| {
+                            let state = w.reads().agent_state(agent)?;
+                            let marks: i64 = w.connection().query_row(
+                                "SELECT count(*) FROM events WHERE type = 'agent.activity'
+                                   AND entity_id = ?",
+                                [agent],
+                                |row| row.get(0),
+                            )?;
+                            Ok::<_, AppendError>((state, marks))
+                        })
+                    })
+                    .await
+                    .unwrap()
+                    .unwrap()
+            }
+        };
+        let after = runtime().block_on(async {
+            store
+                .run(move |s| {
+                    s.write(|w| {
+                        let local = w.local_environment()?;
+                        w.connection()
+                            .execute_batch(&seed.replace("ENV", local.as_str()))?;
+                        Ok::<_, AppendError>(())
+                    })
+                })
+                .await
+                .unwrap()
+                .unwrap();
+            let runner = Runner {
+                harnesses: crate::testing::stub_harness::production_for_test(),
+                ..faked(&startup)
+            };
+            let started = shells(
+                &startup,
+                &store,
+                runner,
+                &TaskTracker::new(),
+                &CancellationToken::new(),
+                &served(&store),
+            )
+            .await;
+            (started.err().map(|e| format!("{e:?}")), read(&store).await)
+        });
+        assert_eq!(after, (None, (Some("lost".to_owned()), 0)));
         writer.finish();
     }
 

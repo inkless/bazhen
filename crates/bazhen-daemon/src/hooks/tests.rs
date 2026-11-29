@@ -211,6 +211,66 @@ fn records_what_the_agents_own_session_says_it_is_doing_and_not_another_sessions
     assert_eq!(values, [json!(["working", "native", 1])]);
 }
 
+impl Fixture {
+    /// What the agent was recorded doing since its launch: value, source, confidence, detail.
+    fn doing(&self) -> Vec<Value> {
+        self.of("agent.activity")
+            .into_iter()
+            .map(|a| json!([a["value"], a["source"], a["confidence"], a["detail"]]))
+            .collect()
+    }
+}
+
+/// What the daemon records of an agent it started under.
+fn restart_mark() -> Value {
+    json!(["unknown", "heuristic", 1, RESTARTED])
+}
+
+#[test]
+fn marks_each_agent_running_or_starting_on_a_harness_whose_hooks_report_as_the_daemon_restarted() {
+    use crate::testing::stub_harness::{StubHarness, pull};
+    let marked = |state: &'static str, harnesses: Harnesses| {
+        let f = fixture();
+        f.set_state(state);
+        runtime().block_on(f.shared.hooks.restarted(&f.shared.store, &harnesses));
+        f.doing()
+    };
+    let by_channel = StubHarness::new(bazhen_harness::Capabilities {
+        activity: bazhen_harness::ActivitySource::Channel,
+        ..pull()
+    })
+    .served_as(HarnessId::ClaudeCode);
+    let mark = vec![restart_mark()];
+    assert_eq!(
+        [
+            marked("running", production_for_test()),
+            marked("starting", production_for_test()),
+            marked("unknown", production_for_test()),
+            marked("running", by_channel),
+            marked("running", Harnesses::new(Vec::new())),
+        ],
+        [mark.clone(), mark, vec![], vec![], vec![]]
+    );
+}
+
+#[test]
+fn takes_a_waiters_word_again_once_the_agent_the_daemon_restarted_under_is_replaced() {
+    let f = fixture();
+    let harnesses = production_for_test();
+    runtime().block_on(f.shared.hooks.restarted(&f.shared.store, &harnesses));
+    f.wait(&stop_in("session-1"), its_tui());
+    let passed_over = f.doing();
+    let _waiting = f.shared.hooks.waiter(&f.agent);
+    runtime().block_on(replaced(&f.shared, &f.agent));
+    let answered = !f.shared.hooks.waiters.holds(&f.agent);
+    f.wait(&stop_in("session-1"), its_tui());
+    let idle = json!(["idle", "native", 1, null]);
+    assert_eq!(
+        (passed_over, answered, f.doing()),
+        (vec![restart_mark()], true, vec![restart_mark(), idle])
+    );
+}
+
 #[test]
 fn moves_the_agent_to_a_session_its_own_tui_started_and_records_its_transcript() {
     let f = fixture();

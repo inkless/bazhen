@@ -25,12 +25,12 @@ use axum::extract::State;
 use axum::http::{HeaderMap, header};
 use axum::response::{IntoResponse, Response};
 use bazhen_harness::{
-    Gate, HarnessActivity, HarnessId, Held, IngestContext, Key, Observed, Origin, Reply, Report,
-    SessionRef, Settled, ToolKey,
+    Gate, HarnessActivity, HarnessId, Harnesses, Held, IngestContext, Key, Observed, Origin, Reply,
+    Report, SessionRef, Settled, ToolKey,
 };
 use bazhen_peer::Peer;
 use bazhen_protocol::agent_events::{CompactedHook, ReadySign};
-use bazhen_protocol::agents::{Activity, ActivitySource};
+use bazhen_protocol::agents::{Activity, ActivitySource, ActivityValue, AgentState};
 use bazhen_protocol::edge::edge;
 use bazhen_protocol::ids::{AgentId, AttentionId};
 use bazhen_protocol::mail::{
@@ -40,6 +40,7 @@ use bazhen_protocol::mail::{
 use bazhen_protocol::mail_events::AttentionClosedReason;
 use bazhen_store::{AgentBinding, Store};
 
+pub(crate) use self::activity::RESTARTED;
 use self::activity::{Change, Tracker};
 use self::approvals::{Approvals, Entry, Holding};
 use self::limits::Limits;
@@ -327,19 +328,24 @@ struct Asking<'a> {
     served: Option<HarnessId>,
 }
 
-/// Where a report came from: the hook whose process is `pid`, or the harness's own server.
+/// Where a report came from: the hook whose process is `pid`, a `waiter`'s or not, or the
+/// harness's own server.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Source {
-    Hook { pid: i64 },
+    Hook { pid: i64, waiter: bool },
     Server(HarnessId),
 }
 
 impl Source {
     fn hook_pid(self) -> Option<i64> {
         match self {
-            Self::Hook { pid } => Some(pid),
+            Self::Hook { pid, .. } => Some(pid),
             Self::Server(_) => None,
         }
+    }
+
+    fn waiter(self) -> bool {
+        matches!(self, Self::Hook { waiter: true, .. })
     }
 
     fn server(self) -> Option<HarnessId> {
@@ -505,7 +511,10 @@ impl Hooks {
                     .apply(
                         shared,
                         agent,
-                        Source::Hook { pid: hook.pid },
+                        Source::Hook {
+                            pid: hook.pid,
+                            waiter: hook.event.as_str() == "wait",
+                        },
                         &origin,
                         (passes, peer),
                         &ingested.observed,
@@ -649,7 +658,8 @@ impl Hooks {
                 }
                 _ => continue,
             };
-            let Some(doing) = self.tracker().observe(agent, subagent, change) else {
+            let waiter = source.waiter();
+            let Some(doing) = self.tracker().observe(agent, subagent, waiter, change) else {
                 continue;
             };
             self.doing(shared, agent, doing).await?;
@@ -907,6 +917,88 @@ impl Hooks {
         self.release(agent, turn);
     }
 
+    /// The daemon started with each agent running or starting on a harness its hooks report for
+    /// already under way: each reads unknown, and its waiters' word is passed over, until a hook
+    /// of its own session says what it is doing (`main.ts`). Read after the start's reconcile,
+    /// so an agent it found gone isn't marked, and before any hook is taken.
+    pub(crate) async fn restarted(&self, store: &Writer, harnesses: &Harnesses) {
+        let live = store
+            .run(|store| -> rusqlite::Result<Vec<(AgentId, String)>> {
+                let reads = store.reads();
+                let mut live = Vec::new();
+                for agent in reads.recoverable_agents()? {
+                    if !matches!(agent.state, AgentState::Running | AgentState::Starting) {
+                        continue;
+                    }
+                    if let Some(binding) = reads.agent_binding(agent.agent_id.as_str())? {
+                        live.push((agent.agent_id, binding.harness));
+                    }
+                }
+                Ok(live)
+            })
+            .await
+            .map_err(|err| err.to_string())
+            .and_then(|read| read.map_err(|err| err.to_string()));
+        let live = match live {
+            Ok(live) => live,
+            Err(why) => {
+                tracing::warn!("bazhen: the agents running as it started aren't marked: {why}");
+                return;
+            }
+        };
+        let hooked = |harness: &str| {
+            HarnessId::parse(harness)
+                .and_then(|id| harnesses.get(id))
+                .is_some_and(|h| h.capabilities().activity == bazhen_harness::ActivitySource::Hooks)
+        };
+        let marked: Vec<AgentId> = live
+            .into_iter()
+            .filter(|(_, harness)| hooked(harness))
+            .map(|(agent, _)| agent)
+            .collect();
+        for agent in &marked {
+            self.tracker().restarted(agent);
+        }
+        let activity = Activity {
+            value: ActivityValue::Unknown,
+            source: ActivitySource::Heuristic,
+            confidence: 1.0,
+            observed_at: format!("{:.3}", jiff::Timestamp::now()),
+            detail: Some(RESTARTED.to_owned()),
+            resets_at: None,
+        };
+        let recorded = write(store, move |w| {
+            for agent in &marked {
+                w.record_activity(agent, &activity)?;
+            }
+            Ok(())
+        })
+        .await;
+        if let Err(why) = recorded {
+            tracing::warn!("bazhen: the agents running as it started aren't marked: {why}");
+        }
+    }
+
+    /// `agent`'s last process is gone for good, as a respawn or relaunch replaces it: nothing it
+    /// was doing says anything of the new one, its waiter is answered and its mail in flight
+    /// queued again, as a new session's start does, and the requests it asked can't be answered
+    /// there now (`replaced` in `main.ts`). Taken in its turn, as `closed` is.
+    async fn replaced(&self, shared: &Shared, agent: &AgentId) {
+        let turn = self.turn_of(agent);
+        {
+            let _held = turn.lock().await;
+            self.tracker().replaced(agent);
+            if let Err(why) = self.mailbox.session_started(shared, agent, false).await {
+                tracing::warn!("bazhen: agent {agent}'s mail in flight stays as it was: {why}");
+            }
+            let superseded = AttentionClosedReason::Superseded;
+            if let Err(why) = self.settle(shared, agent, |_| true, superseded).await {
+                tracing::warn!("bazhen: agent {agent}'s approvals stay open: {why}");
+            }
+        }
+        self.release(agent, turn);
+    }
+
     /// Answers, as `closed` does, the waiter of each agent that holds one and reads closed or
     /// has no binding: what a close missed, as one a dead daemon recorded, is caught up on here.
     pub(crate) async fn release_closed(&self, store: &Writer) {
@@ -1038,12 +1130,14 @@ async fn rebind(
     Ok(true)
 }
 
-/// `agent`'s last process is gone for good, as a respawn or relaunch replaces it.
+/// `agent`'s last process is gone for good, as a respawn or relaunch replaces it: see
+/// [`Hooks::replaced`].
 pub(crate) fn replaced(
-    _shared: &Shared,
-    _agent: &AgentId,
+    shared: &Shared,
+    agent: &AgentId,
 ) -> impl std::future::Future<Output = ()> + Send + 'static {
-    std::future::ready(())
+    let (shared, agent) = (shared.clone(), agent.clone());
+    async move { shared.hooks.replaced(&shared, &agent).await }
 }
 
 #[cfg(test)]

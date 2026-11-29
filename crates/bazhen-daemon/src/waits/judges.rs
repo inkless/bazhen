@@ -11,6 +11,7 @@ use bazhen_protocol::waits::{AgentCondition, ShellCondition, WaitResponse, WaitV
 use bazhen_store::{Sent, TurnAfterMail};
 
 use super::Judged;
+use crate::hooks::RESTARTED;
 
 /// A target the caller can't read, refused at a wait's first judgement as a 404.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -91,12 +92,42 @@ fn gone(id: &str, want: &str) -> Judged<WaitResponse> {
 }
 
 /// Idle: its harness said itself that a turn ended, nothing sent to it is still on the way, and
-/// that turn ended after the last message reached it. Otherwise, why not, for a person.
-fn idleness(turn: &TurnAfterMail) -> Result<(), String> {
+/// that turn ended after the last message reached it, with how where it says more. A daemon
+/// restart puts an unknown over what the harness last said, until its next hook; a parked agent
+/// sends none, so an idle it reported before the restart, after its last message, still counts,
+/// and the answer says so. Otherwise, why not, for a person.
+fn idleness(turn: &TurnAfterMail) -> Result<&'static str, String> {
     match turn.in_flight {
         0 => {}
         1 => return Err("1 message to it on the way".to_owned()),
         n => return Err(format!("{n} messages on the way")),
+    }
+    let after_mail = |at: Option<u64>| {
+        turn.last_settled
+            .is_none_or(|settled| at.unwrap_or(0) > settled)
+    };
+    let restarted = turn.activity.as_ref().is_some_and(|a| {
+        a.source == ActivitySource::Heuristic && a.detail.as_deref() == Some(RESTARTED)
+    });
+    if restarted {
+        return match &turn.last_native {
+            Some((before, at)) if before.value == ActivityValue::Idle => {
+                if after_mail(Some(*at)) {
+                    Ok(", as it was when the daemon restarted")
+                } else {
+                    Err(
+                        "the daemon restarted before it reported a turn after its last message"
+                            .to_owned(),
+                    )
+                }
+            }
+            before => Err(format!(
+                "the daemon restarted while it was {}; idle once it reports a turn ended",
+                before
+                    .as_ref()
+                    .map_or("not reporting", |(before, _)| before.value.as_str())
+            )),
+        };
     }
     let Some(activity) = turn
         .activity
@@ -108,11 +139,8 @@ fn idleness(turn: &TurnAfterMail) -> Result<(), String> {
     if activity.value != ActivityValue::Idle {
         return Err(activity.value.as_str().to_owned());
     }
-    let after_mail = turn
-        .last_settled
-        .is_none_or(|settled| turn.activity_at.unwrap_or(0) > settled);
-    if after_mail {
-        Ok(())
+    if after_mail(turn.activity_at) {
+        Ok("")
     } else {
         Err("no turn since its last message".to_owned())
     }
@@ -149,7 +177,7 @@ pub(crate) fn agent(
         }
         AgentCondition::Idle if now == AgentState::Running => {
             match turn.map_or_else(|| Err("no turn reported".to_owned()), idleness) {
-                Ok(()) => met(format!("{label} is idle"), on()),
+                Ok(how) => met(format!("{label} is idle{how}"), on()),
                 Err(why) => pending(format!("{label} is running: {why}"), on()),
             }
         }

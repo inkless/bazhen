@@ -127,6 +127,7 @@ fn judges_an_agent_idle_only_on_its_harness_saying_so_after_its_last_message() {
         activity_at: at,
         in_flight,
         last_settled: settled,
+        last_native: None,
     };
     let idle = || Some(activity(ActivityValue::Idle, ActivitySource::Native));
     let judged = |state: AgentState, turn: Option<TurnAfterMail>| {
@@ -175,6 +176,68 @@ fn judges_an_agent_idle_only_on_its_harness_saying_so_after_its_last_message() {
             running("working"),
             running("no turn reported"),
             Ok(ok(false, Pending, &format!("{ADA} is starting"))),
+        ]
+    );
+}
+
+#[test]
+fn judges_an_agent_the_daemon_restarted_under_idle_on_what_its_harness_said_before_the_restart() {
+    use WaitVerdict::{Met, Pending};
+    let id = AgentId::parse(AGENT).unwrap();
+    let activity = |value, source, detail: Option<&str>| Activity {
+        value,
+        source,
+        confidence: 1.0,
+        observed_at: "2026-11-16T12:00:00.000Z".to_owned(),
+        detail: detail.map(str::to_owned),
+        resets_at: None,
+    };
+    let guess = || {
+        activity(
+            ActivityValue::Unknown,
+            ActivitySource::Heuristic,
+            Some(crate::hooks::RESTARTED),
+        )
+    };
+    let native = |value, at| Some((activity(value, ActivitySource::Native, None), at));
+    let judged = |in_flight, before, settled| {
+        let turn = TurnAfterMail {
+            activity: Some(guess()),
+            activity_at: Some(20),
+            in_flight,
+            last_settled: settled,
+            last_native: before,
+        };
+        said(agent(&view(), &id, AgentCondition::Idle, true, Some(&turn)))
+    };
+    let running = |why: &str| Ok(ok(false, Pending, &format!("{ADA} is running: {why}")));
+    let idle = ActivityValue::Idle;
+    assert_eq!(
+        [
+            judged(0, native(idle, 9), Some(7)),
+            judged(0, native(idle, 9), None),
+            judged(0, native(idle, 7), Some(7)),
+            judged(0, native(ActivityValue::Working, 9), Some(7)),
+            judged(0, None, None),
+            judged(1, native(idle, 9), Some(7)),
+        ],
+        [
+            Ok(ok(
+                true,
+                Met,
+                &format!("{ADA} is idle, as it was when the daemon restarted")
+            )),
+            Ok(ok(
+                true,
+                Met,
+                &format!("{ADA} is idle, as it was when the daemon restarted")
+            )),
+            running("the daemon restarted before it reported a turn after its last message"),
+            running("the daemon restarted while it was working; idle once it reports a turn ended"),
+            running(
+                "the daemon restarted while it was not reporting; idle once it reports a turn ended"
+            ),
+            running("1 message to it on the way"),
         ]
     );
 }

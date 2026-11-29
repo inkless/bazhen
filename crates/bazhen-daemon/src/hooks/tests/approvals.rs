@@ -334,6 +334,14 @@ fn dropped(f: &Fixture, before: impl AsyncFnOnce(&Fixture, &AttentionId)) -> Vec
 }
 
 #[test]
+fn closes_the_requests_of_a_process_a_respawn_or_relaunch_replaced_as_superseded() {
+    let replaced = dropped(&fixture(), async |f, _| {
+        crate::hooks::replaced(&f.shared, &f.agent).await;
+    });
+    assert_eq!(replaced, vec!["superseded".to_owned()]);
+}
+
+#[test]
 fn closes_an_approval_whose_hook_went_as_answered_in_the_tui_or_by_its_agent_closing() {
     let in_tui = dropped(&fixture(), async |_, _| {});
     let after_answer = dropped(&fixture(), async |f, id| {
