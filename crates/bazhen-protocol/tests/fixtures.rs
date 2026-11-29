@@ -44,9 +44,10 @@ use bazhen_protocol::shells::{
 };
 use bazhen_protocol::stream::{STREAM_FRAME_MAX_BYTES, StreamClientFrame, StreamServerFrame};
 use bazhen_protocol::tasks::{
-    AddTaskNoteRequest, AssignTaskRequest, AssignTaskResponse, BroadcastMessageResponse,
-    CreateTaskRequest, CreateTaskResponse, DelegateTaskRequest, EscalateRequest, EscalateResponse,
-    FinishTaskRequest, TaskCommandResponse, TaskDetail, UnassignTaskRequest,
+    AddTaskNoteRequest, AssignTaskRequest, AssignTaskResponse, BroadcastMessageRequest,
+    BroadcastMessageResponse, CreateTaskRequest, CreateTaskResponse, DelegateTaskRequest,
+    EscalateRequest, EscalateResponse, FinishTaskRequest, TaskCommandResponse, TaskDetail,
+    UnassignTaskRequest,
 };
 use bazhen_protocol::terminals::TerminalScreen;
 use bazhen_protocol::text::{
@@ -298,6 +299,10 @@ const MESSAGES: &[(&str, RoundTrip)] = &[
     ("AgentCommandResponse", round_trips::<AgentCommandResponse>),
     ("AssignTaskRequest", round_trips::<AssignTaskRequest>),
     ("AssignTaskResponse", round_trips::<AssignTaskResponse>),
+    (
+        "BroadcastMessageRequest",
+        round_trips_at_edge::<BroadcastMessageRequest>,
+    ),
     (
         "BroadcastMessageResponse",
         round_trips::<BroadcastMessageResponse>,

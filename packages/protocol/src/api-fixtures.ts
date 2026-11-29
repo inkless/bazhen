@@ -83,6 +83,7 @@ import {
   AddTaskNoteRequest,
   AssignTaskRequest,
   AssignTaskResponse,
+  BroadcastMessageRequest,
   BroadcastMessageResponse,
   CreateTaskRequest,
   CreateTaskResponse,
@@ -861,6 +862,10 @@ const MESSAGES: Readonly<Record<string, Example>> = {
         confirmedBusy: [{ terminalId: TERM, program: "vim" }],
       },
     ],
+  },
+  BroadcastMessageRequest: {
+    schema: BroadcastMessageRequest,
+    wire: [{ idempotencyKey: KEY, body: "all of you, look at this" }],
   },
   BroadcastMessageResponse: {
     schema: BroadcastMessageResponse,

@@ -21,9 +21,9 @@ use bazhen_protocol::names::Role;
 use bazhen_protocol::roles::RoleDefinition;
 use bazhen_protocol::task_events::AssignmentEndedReason;
 use bazhen_protocol::tasks::{
-    AddTaskNoteRequest, AssignTaskRequest, AssignTaskResponse, CreateTaskResponse,
-    FinishTaskRequest, Grant as TaskGrant, Task, TaskCommandResponse, TaskOutcome,
-    UnassignTaskRequest,
+    AddTaskNoteRequest, AssignTaskRequest, AssignTaskResponse, BroadcastMessageRequest,
+    BroadcastMessageResponse, CreateTaskResponse, FinishTaskRequest, Grant as TaskGrant, SentTo,
+    Skipped, Task, TaskCommandResponse, TaskOutcome, UnassignTaskRequest,
 };
 use bazhen_store::{
     AppendError, Assigning, CreateTaskError, NewGrant, NewNote, NewTask, OnceError, Reads,
@@ -32,7 +32,9 @@ use bazhen_store::{
 use serde::Serialize;
 
 use crate::callers::{Caller, caller_of};
-use crate::mail::{CLOSED_CALLER, GONE, MAIL_LIMIT, Queued, Sending, queue, refusal, send_under};
+use crate::mail::{
+    CLOSED_CALLER, GONE, MAIL_LIMIT, Queued, Sending, queue, refusal, send_in, send_under,
+};
 use crate::routes::{Shared, fail, internal};
 use crate::task_lift::lift_stranded;
 use crate::task_mail::{
@@ -282,6 +284,129 @@ pub(crate) async fn assign(
         Ok(response) => axum::Json(response).into_response(),
         Err(err) => granting(err),
     }
+}
+
+/// What a broadcast is kept under its key as, in the order `tasks.ts` keeps it, so a key a
+/// broadcast used is the same request there and here.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct KeptBroadcast<'a> {
+    caller: Option<&'a str>,
+    task_id: &'a str,
+    body: &'a str,
+}
+
+/// `POST /v1/tasks/:id/messages`: one message to each of the task's active assignees but the
+/// sender, as the sender's own send to each would be, under the request's key and the assignee's
+/// (`broadcast` in `tasks.ts`). Whoever may send to each may send to them all: an agent need not
+/// be on the task. An assignee that takes no mail now is skipped and named; any other refusal
+/// sends no one anything.
+pub(crate) async fn broadcast(
+    State(shared): State<Shared>,
+    caller: Option<Extension<Caller>>,
+    Path(id): Path<String>,
+    body: Bytes,
+) -> Response {
+    let sent = async {
+        let req = edge::<BroadcastMessageRequest>(&body)
+            .map_err(|refused| Sending::Invalid(refused.0))?;
+        let run = shared.agents.clone().ok_or(Sending::Unavailable)?;
+        let task = TaskId::parse(&id).ok_or_else(|| Granting::NoTask(id.clone()))?;
+        let caller = caller_of(caller);
+        shared
+            .store
+            .run(move |store| {
+                let kept = serde_json::to_string(&KeptBroadcast {
+                    caller: caller.as_ref().map(AgentId::as_str),
+                    task_id: task.as_str(),
+                    body: &req.body,
+                })?;
+                let mut fresh = Vec::new();
+                let response = store.once(&req.idempotency_key, &kept, |w| {
+                    broadcast_in(w, run.harnesses(), caller.as_ref(), &task, &req, &mut fresh)
+                })?;
+                // Committed: handed over here, so a caller gone before the answer leaves none
+                // of its mail behind.
+                run.hand(fresh);
+                Ok::<_, Granting>(response)
+            })
+            .await
+            .map_err(|err| Sending::Internal(err.to_string()))?
+    };
+    match sent.await {
+        Ok(response) => axum::Json(response).into_response(),
+        Err(err) => granting(err),
+    }
+}
+
+/// The broadcast `req` on `task` from `caller`, in its write.
+fn broadcast_in(
+    w: &StoreWriter<'_>,
+    harnesses: &Harnesses,
+    caller: Option<&AgentId>,
+    task: &TaskId,
+    req: &BroadcastMessageRequest,
+    fresh: &mut Vec<Queued>,
+) -> Result<BroadcastMessageResponse, Granting> {
+    let reads = w.reads();
+    check_caller(reads, caller)?;
+    let no_task = || Granting::NoTask(task.as_str().to_owned());
+    let view = reads.task_view(task)?.ok_or_else(no_task)?;
+    // Each once, in the order they were given the task.
+    let mut to: Vec<AgentId> = Vec::new();
+    for active in view.active {
+        if Some(&active.agent_id) != caller && !to.contains(&active.agent_id) {
+            to.push(active.agent_id);
+        }
+    }
+    if to.is_empty() {
+        return Err(Granting::Refused(TaskRefused {
+            refusal: Refusal::Conflict,
+            message: format!("task {task} has no one else on it to send to"),
+        }));
+    }
+    let named = reads.task(task)?.ok_or_else(no_task)?;
+    // Said, so each reader knows the others on the task have it too, and answers once.
+    let told = format!(
+        "To everyone on task {} ({}):\n\n{}",
+        named.id, named.title, req.body
+    );
+    let told_length = length(&told);
+    if told_length > MAIL_LIMIT {
+        return Err(Sending::TooLong(told_length).into());
+    }
+    let mut answer = BroadcastMessageResponse {
+        sent: Vec::new(),
+        skipped: Vec::new(),
+        event_ids: Vec::new(),
+    };
+    for agent in to {
+        let key = format!("{}:{agent}", req.idempotency_key);
+        let sent = match caller {
+            None => send_under(w, harnesses, &agent, &key, &told, fresh),
+            Some(caller) => send_in(w, harnesses, caller, &agent, &key, &told, fresh),
+        };
+        match sent {
+            Ok(sent) => {
+                answer.sent.push(SentTo {
+                    agent_id: agent,
+                    message_id: sent.message_id,
+                });
+                answer.event_ids.extend(sent.event_ids);
+            }
+            // Refused before anything was written for it (`send_in`), so the write goes on. A
+            // caller the store has no record of to name its mail by is refused here for each
+            // assignee, as `tasks.ts` refuses it, so every one is skipped.
+            Err(err @ (Sending::NoAgent(_) | Sending::Gone { .. })) => {
+                answer.skipped.push(Skipped {
+                    agent_id: agent,
+                    reason: err.to_string(),
+                });
+            }
+            Err(err) => return Err(err.into()),
+        }
+    }
+    Ok(answer)
 }
 
 /// Makes a task for its caller, and grants the role `assign` asks for on it in the same write, as

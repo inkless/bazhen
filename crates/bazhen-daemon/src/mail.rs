@@ -254,46 +254,78 @@ fn sent(
                 queue(w, harnesses, agent, &req.body, None, &mut fresh)
             })?
         }
-        Some(caller) => {
-            let peer_kept = serde_json::to_string(&KeptPeerSend {
-                caller: caller.as_str(),
-                agent_id: agent.as_str(),
-                body: &req.body,
-            })
-            .map_err(OnceError::from)?;
-            store.once(&req.idempotency_key, &peer_kept, |w| {
-                let reads = w.reads();
-                let open = reads
-                    .agent_state(caller.as_str())?
-                    .is_some_and(|state| !CLOSED_CALLER.contains(&state.as_str()));
-                if !open {
-                    return Err(Sending::NoAgent(format!("no agent {caller} that is open")));
-                }
-                if caller == agent {
-                    return Err(Sending::ToSelf);
-                }
-                let sender = reads
-                    .sender(caller.as_str())?
-                    .ok_or_else(|| Sending::NoAgent(format!("no agent {caller}")))?;
-                let text = peer_mail(caller, &sender, &req.body);
-                let length = text.encode_utf16().count();
-                if length > MAIL_LIMIT {
-                    return Err(Sending::TooLong(length));
-                }
-                let key = format!("{}:sent", req.idempotency_key);
-                let kept = kept(agent, &text, Some(caller))?;
-                if let Some(prior) = w.replay(&key, &kept)? {
-                    return Ok(prior);
-                }
-                let response = queue(w, harnesses, agent, &text, Some(caller), &mut fresh)?;
-                w.answered(&key, &kept, &response)?;
-                Ok(response)
-            })?
-        }
+        Some(caller) => store.write(|w| {
+            send_in(
+                w,
+                harnesses,
+                caller,
+                agent,
+                &req.idempotency_key,
+                &req.body,
+                &mut fresh,
+            )
+        })?,
     };
     // Committed: handed over here, so a caller gone before the answer leaves none of its mail
     // behind.
     agents.hand(fresh);
+    Ok(response)
+}
+
+/// `caller`'s own message `body` to `agent`, in a write under `key`, as an agent's send is: after
+/// a line naming the sender, and once per key, the queued message under a key of its own derived
+/// from it (`tasks.send`).
+///
+/// It writes nothing before it can't fail for `agent`: each refusal, `queue`'s of an agent that
+/// takes no mail now or is gone among them, comes before the message is queued and before either
+/// key is answered. So a broadcast can pass over an agent this refuses and go on in the same
+/// write.
+pub(crate) fn send_in(
+    w: &StoreWriter<'_>,
+    harnesses: &Harnesses,
+    caller: &AgentId,
+    agent: &AgentId,
+    key: &str,
+    body: &str,
+    fresh: &mut Vec<Queued>,
+) -> Result<SendMessageResponse, Sending> {
+    let peer_kept = serde_json::to_string(&KeptPeerSend {
+        caller: caller.as_str(),
+        agent_id: agent.as_str(),
+        body,
+    })
+    .map_err(OnceError::from)?;
+    if let Some(prior) = w.replay(key, &peer_kept)? {
+        return Ok(prior);
+    }
+    let reads = w.reads();
+    let open = reads
+        .agent_state(caller.as_str())?
+        .is_some_and(|state| !CLOSED_CALLER.contains(&state.as_str()));
+    if !open {
+        return Err(Sending::NoAgent(format!("no agent {caller} that is open")));
+    }
+    if caller == agent {
+        return Err(Sending::ToSelf);
+    }
+    let sender = reads
+        .sender(caller.as_str())?
+        .ok_or_else(|| Sending::NoAgent(format!("no agent {caller}")))?;
+    let text = peer_mail(caller, &sender, body);
+    let length = text.encode_utf16().count();
+    if length > MAIL_LIMIT {
+        return Err(Sending::TooLong(length));
+    }
+    let sent_key = format!("{key}:sent");
+    let kept = kept(agent, &text, Some(caller))?;
+    let response = if let Some(prior) = w.replay(&sent_key, &kept)? {
+        prior
+    } else {
+        let response = queue(w, harnesses, agent, &text, Some(caller), fresh)?;
+        w.answered(&sent_key, &kept, &response)?;
+        response
+    };
+    w.answered(key, &peer_kept, &response)?;
     Ok(response)
 }
 

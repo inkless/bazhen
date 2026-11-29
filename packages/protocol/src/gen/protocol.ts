@@ -429,6 +429,9 @@ export type Assignment = z.infer<typeof Assignment>;
 export const Attention = z.object({ actions: z.array(AttentionAction), agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), closeReason: AttentionCloseReason.nullable(), id: z.string().regex(new RegExp("^attn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), kind: AttentionKind, messageId: z.string().regex(new RegExp("^msg_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), openedAt: Timestamp, state: AttentionState, summary: z.string(), taskId: z.string().nullable() });
 export type Attention = z.infer<typeof Attention>;
 
+export const BroadcastMessageRequest = z.object({ body: z.string().min(1).max(20000), idempotencyKey: IdempotencyKey });
+export type BroadcastMessageRequest = z.infer<typeof BroadcastMessageRequest>;
+
 export const BroadcastMessageResponse = z.object({ eventIds: z.array(EventId), sent: z.array(SentTo), skipped: z.array(Skipped) });
 export type BroadcastMessageResponse = z.infer<typeof BroadcastMessageResponse>;
 
