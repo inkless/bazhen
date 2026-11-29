@@ -591,7 +591,9 @@ const UNSAFE_MODULES: Record<string, string> = {
     "libc's sysctl(KERN_PROC_PID), the one call that says when a macOS process started, a zombie " +
     "included, which ps reads too, sysctl(KERN_PROC_ALL), which lists every process, and " +
     "sysctl(KERN_PROCARGS2), which names a process's arguments; proc_pidinfo, which names " +
-    "another process's parent and user; rustix covers neither. rustix's kevent, which watches a " +
+    "another process's parent and user and lists its descriptors; proc_listpids, which lists a " +
+    "user's processes; proc_pidfdinfo, which describes a socket a process holds; rustix covers " +
+    "none of them. rustix's kevent, which watches a " +
     "process for its exit before a close signals it, is unsafe",
   "crates/bazhen-pid/src/sys.rs":
     "libc's getsid and getpgid, since rustix's getsid, getpgid and getpgrp build a non-zero Pid " +
@@ -1806,6 +1808,8 @@ const NOT_DECODERS: Record<string, string> = {
     "runs a reader closure on a blocking thread while it holds the caller's turn; reads no bytes",
   "crates/bazhen-peer/src/tcp.rs::Proc::tables":
     "reads /proc/net/tcp and tcp6 whole and returns their text unparsed; end hands each line to row, which the proc_net_tcp target fuzzes",
+  "crates/bazhen-peer/src/tcp.rs::descriptors_by":
+    "hands each socket's description to socket_ends, which the socket_fdinfo target fuzzes",
   "crates/bazhen-peer/src/tcp.rs::open_of_link":
     "compares a link with IO_URING and hands any other to socket_inode, which proc_net_tcp fuzzes",
   "crates/bazhen-peer/src/tcp.rs::tcp_socket":

@@ -12,6 +12,7 @@ rustix = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+bazhen-test-signal = { workspace = true }
 proptest = { workspace = true }
 
 [lints]

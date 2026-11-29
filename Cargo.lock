@@ -296,6 +296,7 @@ version = "0.1.0"
 dependencies = [
  "bazhen-holder",
  "bazhen-pid",
+ "bazhen-test-signal",
  "proptest",
  "rustix",
  "thiserror",

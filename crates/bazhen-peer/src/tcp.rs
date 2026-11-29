@@ -740,6 +740,106 @@ impl Stats for Proc {
     }
 }
 
+/// The most sockets one process may hold for a pass to read it: an order of magnitude past a
+/// browser's whole pool (Chromium's is 256 sockets), so only a process holding sockets on purpose
+/// passes it. That process is then unreadable, as one whose descriptors can't be read is, so it
+/// can't make every pass, the human's own among them, run past its deadline.
+pub const MAX_SOCKETS: usize = 4096;
+
+/// libproc's `PROX_FDTYPE_SOCKET`.
+const PROX_FDTYPE_SOCKET: u32 = 2;
+
+/// A process's descriptors, `listed` with their libproc types, each socket among them as `info`
+/// describes it. A descriptor closed since the list, or no longer a socket, holds nothing; `ESRCH`,
+/// for a process gone since, is the pass's to read as gone.
+///
+/// # Errors
+///
+/// More than `MAX_SOCKETS` sockets, counted before any is read; a description `socket_ends`
+/// refuses; or any other error of `info`'s.
+pub fn descriptors_by(
+    listed: &[(i32, u32)],
+    info: impl Fn(i32) -> io::Result<Vec<u8>>,
+) -> io::Result<Vec<(u32, Open)>> {
+    let sockets: Vec<i32> = listed
+        .iter()
+        .filter(|&&(_, kind)| kind == PROX_FDTYPE_SOCKET)
+        .map(|&(fd, _)| fd)
+        .collect();
+    if sockets.len() > MAX_SOCKETS {
+        return Err(io::Error::other(format!(
+            "it holds {} sockets, past the {MAX_SOCKETS} a pass reads",
+            sockets.len()
+        )));
+    }
+    let mut descriptors = Vec::with_capacity(sockets.len());
+    for fd in sockets {
+        let number = u32::try_from(fd)
+            .map_err(|_| io::Error::other(format!("a descriptor numbered {fd}")))?;
+        let bytes = match info(fd) {
+            Ok(bytes) => bytes,
+            Err(e)
+                if matches!(
+                    rustix::io::Errno::from_io_error(&e),
+                    Some(rustix::io::Errno::BADF | rustix::io::Errno::NOTSOCK)
+                ) =>
+            {
+                continue;
+            }
+            Err(e) => return Err(e),
+        };
+        let open = match socket_ends(&bytes) {
+            Ok(Some(socket)) => Open::Tcp(socket),
+            Ok(None) => Open::Other,
+            Err(Malformed) => {
+                return Err(io::Error::other(format!(
+                    "descriptor {fd}'s socket_fdinfo of {} bytes can't be read",
+                    bytes.len()
+                )));
+            }
+        };
+        descriptors.push((number, open));
+    }
+    Ok(descriptors)
+}
+
+/// macOS's libproc.
+#[cfg(target_os = "macos")]
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Libproc;
+
+#[cfg(target_os = "macos")]
+impl ProcView for Libproc {
+    fn tables(&self) -> io::Result<Option<Vec<String>>> {
+        Ok(None)
+    }
+
+    fn processes(&self) -> io::Result<Vec<Pid>> {
+        bazhen_holder::process::uid_pids(rustix::process::geteuid().as_raw())
+    }
+
+    fn descriptors(&self, pid: Pid) -> io::Result<Vec<(u32, Open)>> {
+        descriptors_by(&bazhen_holder::process::fds(pid)?, |fd| {
+            bazhen_holder::process::socket_info(pid, fd)
+        })
+    }
+
+    fn descriptor(&self, pid: Pid, fd: u32) -> io::Result<Open> {
+        let fd = i32::try_from(fd).map_err(io::Error::other)?;
+        let bytes = bazhen_holder::process::socket_info(pid, fd)?;
+        match socket_ends(&bytes) {
+            Ok(Some(socket)) => Ok(Open::Tcp(socket)),
+            Ok(None) => Ok(Open::Other),
+            Err(Malformed) => Err(io::Error::other("its socket_fdinfo can't be read")),
+        }
+    }
+
+    /// No candidate is read on macOS, so none is pinned by its start.
+    fn unseen(&self, pid: Pid) -> Unseen {
+        Unseen::Candidate(Candidate { pid, started: 0 })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1624,6 +1724,215 @@ mod tests {
                 socket_ends(&with(&good, STATE_AT, &int(MAC_TIME_WAIT.into())))
                     .map(|s| s.map(|s| s.state)),
                 Ok(Some(MAC_TIME_WAIT))
+            );
+        }
+    }
+
+    mod libproc_descriptors {
+        use std::cell::Cell;
+
+        use super::super::*;
+        use super::at;
+
+        const SOCKET: u32 = 2;
+        const VNODE: u32 = 1;
+
+        fn described(id: u64) -> TcpSocket {
+            TcpSocket {
+                id,
+                local: at("127.0.0.1:52858"),
+                remote: at("127.0.0.1:7900"),
+                state: 4,
+            }
+        }
+
+        fn errno(errno: rustix::io::Errno) -> io::Error {
+            io::Error::from_raw_os_error(errno.raw_os_error())
+        }
+
+        fn raw(error: &io::Error) -> Option<i32> {
+            error.raw_os_error()
+        }
+
+        #[test]
+        fn reads_each_socket_and_passes_over_one_closed_or_no_longer_a_socket() {
+            let asked = Cell::new(Vec::new());
+            let listed = [
+                (0, VNODE),
+                (3, SOCKET),
+                (4, SOCKET),
+                (5, SOCKET),
+                (6, SOCKET),
+            ];
+            let found = descriptors_by(&listed, |fd| {
+                asked.set([asked.take(), vec![fd]].concat());
+                match fd {
+                    3 => Ok(super::mac_socket::image(described(40), 1, &[0; 792]).to_vec()),
+                    4 => Err(errno(rustix::io::Errno::BADF)),
+                    5 => Err(errno(rustix::io::Errno::NOTSOCK)),
+                    _ => Ok(vec![0; SOCKET_FDINFO_SIZE]),
+                }
+            });
+            assert_eq!(
+                (found.map_err(|e| raw(&e)), asked.take()),
+                (
+                    Ok(vec![(3, Open::Tcp(described(40))), (6, Open::Other)]),
+                    vec![3, 4, 5, 6]
+                )
+            );
+        }
+
+        #[test]
+        fn refuses_a_process_that_cant_be_read_for_sure() {
+            let one = [(3, SOCKET)];
+            let failing = |errno_of: rustix::io::Errno| {
+                descriptors_by(&one, |_| Err(errno(errno_of))).map_err(|e| raw(&e))
+            };
+            let grown = descriptors_by(&one, |_| Ok(vec![0; SOCKET_FDINFO_SIZE + 8]));
+            assert_eq!(
+                [
+                    failing(rustix::io::Errno::PERM),
+                    failing(rustix::io::Errno::NOMEM),
+                    failing(rustix::io::Errno::SRCH),
+                ],
+                [
+                    Err(Some(rustix::io::Errno::PERM.raw_os_error())),
+                    Err(Some(rustix::io::Errno::NOMEM.raw_os_error())),
+                    Err(Some(rustix::io::Errno::SRCH.raw_os_error())),
+                ]
+            );
+            assert_eq!(
+                grown.map_err(|e| e.to_string()),
+                Err("descriptor 3's socket_fdinfo of 800 bytes can't be read".to_owned())
+            );
+        }
+
+        #[test]
+        fn refuses_a_process_holding_more_sockets_than_a_pass_reads_before_reading_one() {
+            let read = Cell::new(0);
+            let holding = |sockets: i32| {
+                let listed: Vec<_> = (0..sockets)
+                    .map(|fd| (fd, SOCKET))
+                    .chain([(9999, VNODE)])
+                    .collect();
+                descriptors_by(&listed, |_| {
+                    read.set(read.get() + 1);
+                    Ok(vec![0; SOCKET_FDINFO_SIZE])
+                })
+                .map(|found| found.len())
+                .map_err(|e| e.to_string())
+            };
+            let most = i32::try_from(MAX_SOCKETS).unwrap();
+            assert_eq!(
+                [
+                    (holding(most), read.replace(0)),
+                    (holding(most + 1), read.replace(0))
+                ],
+                [
+                    (Ok(MAX_SOCKETS), MAX_SOCKETS),
+                    (
+                        Err("it holds 4097 sockets, past the 4096 a pass reads".to_owned()),
+                        0
+                    ),
+                ]
+            );
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    mod libproc {
+        use std::net::{TcpListener, TcpStream};
+        use std::os::fd::AsRawFd;
+        use std::process::{Command, Stdio};
+        use std::time::{Duration, Instant};
+
+        use super::super::*;
+
+        /// The TCP socket this process's descriptor `fd` is, as libproc describes it.
+        fn own(fd: &impl AsRawFd) -> TcpSocket {
+            let info =
+                bazhen_holder::process::socket_info(rustix::process::getpid(), fd.as_raw_fd())
+                    .unwrap();
+            socket_ends(&info).unwrap().unwrap()
+        }
+
+        /// A loopback connection, its listener, the caller's end and the end it accepted.
+        fn connection() -> (TcpListener, TcpStream, TcpStream) {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let caller = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+            let (accepted, _) = listener.accept().unwrap();
+            (listener, caller, accepted)
+        }
+
+        /// What one pass over this user's processes finds of `caller`'s end, with the daemon's
+        /// pinned as `accepted`: its id and its holders, and how long the pass took.
+        fn pass(
+            caller: &TcpStream,
+            accepted: &TcpStream,
+        ) -> (Result<(u64, Vec<Pid>), String>, Duration) {
+            let (client, server) = (caller.local_addr().unwrap(), caller.peer_addr().unwrap());
+            let mut wanted = Wanted::default();
+            wanted.pair(client, server);
+            let started = Instant::now();
+            let scan = scan(&Libproc, &wanted).unwrap();
+            let took = started.elapsed();
+            let found = end_in(&scan, client, server, own(accepted).id).and_then(|id| {
+                let mut pids: Vec<Pid> = holders(&scan, id)?.iter().map(|h| h.pid).collect();
+                pids.sort_by_key(|pid| pid.as_raw_pid());
+                Ok((id, pids))
+            });
+            (found.map_err(|r| r.to_string()), took)
+        }
+
+        #[test]
+        fn finds_this_process_holding_the_callers_end_of_its_own_connection() {
+            let (_listener, caller, accepted) = connection();
+            let (mine, theirs) = (own(&caller), own(&accepted));
+            let (found, took) = pass(&caller, &accepted);
+            assert_eq!(
+                (
+                    found,
+                    (mine.local, mine.remote),
+                    (theirs.local, theirs.remote),
+                    mine.id < theirs.id,
+                ),
+                (
+                    Ok((mine.id, vec![rustix::process::getpid()])),
+                    (caller.local_addr().unwrap(), caller.peer_addr().unwrap()),
+                    (
+                        accepted.local_addr().unwrap(),
+                        accepted.peer_addr().unwrap()
+                    ),
+                    true,
+                ),
+                "a pass over this user's processes took {took:?}"
+            );
+            assert!(
+                took < Duration::from_secs(1),
+                "a pass over this user's processes took {took:?}, past half its deadline"
+            );
+        }
+
+        #[test]
+        #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+        fn finds_a_child_that_inherited_the_callers_end_as_a_holder_beside_this_process() {
+            bazhen_test_signal::require_sandbox().unwrap();
+            let (_listener, caller, accepted) = connection();
+            rustix::io::fcntl_setfd(&caller, rustix::io::FdFlags::empty()).unwrap();
+            let mut child = Command::new("cat")
+                .stdin(Stdio::piped())
+                .stdout(Stdio::null())
+                .spawn()
+                .unwrap();
+            rustix::io::fcntl_setfd(&caller, rustix::io::FdFlags::CLOEXEC).unwrap();
+            let (found, _) = pass(&caller, &accepted);
+            drop(child.stdin.take());
+            let exited = child.wait().unwrap();
+            let mut pids = vec![rustix::process::getpid(), Pid::from_child(&child)];
+            pids.sort_by_key(|pid| pid.as_raw_pid());
+            assert_eq!(
+                (found, exited.success()),
+                (Ok((own(&caller).id, pids)), true)
             );
         }
     }

@@ -113,6 +113,37 @@ pub fn environ(pid: Pid) -> io::Result<Vec<OsString>> {
     }
 }
 
+/// The processes running as effective user `uid`, from libproc's `proc_listpids`.
+///
+/// # Errors
+///
+/// When the list can't be read.
+#[cfg(target_os = "macos")]
+pub fn uid_pids(uid: u32) -> io::Result<Vec<Pid>> {
+    crate::macos::uid_pids(uid)
+}
+
+/// Each descriptor `pid` holds and its libproc type, a `PROX_FDTYPE_*`.
+///
+/// # Errors
+///
+/// The call's own: `ESRCH` for a process gone or a zombie, `EPERM` for another user's.
+#[cfg(target_os = "macos")]
+pub fn fds(pid: Pid) -> io::Result<Vec<(i32, u32)>> {
+    crate::macos::fds(pid)
+}
+
+/// The bytes of the `struct socket_fdinfo` libproc gives for `pid`'s descriptor `fd`, undecoded.
+///
+/// # Errors
+///
+/// The call's own: `ESRCH` for a process gone, `EBADF` for a descriptor closed, `ENOTSOCK` for
+/// one that isn't a socket.
+#[cfg(target_os = "macos")]
+pub fn socket_info(pid: Pid, fd: i32) -> io::Result<Vec<u8>> {
+    crate::macos::socket_info(pid, fd)
+}
+
 /// Every pid the kernel lists now, this process's among them: `/proc`'s numbered entries on
 /// Linux, `KERN_PROC_ALL` on macOS.
 ///
