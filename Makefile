@@ -91,12 +91,14 @@ dev: ## The daemon and the web client's dev server, until Ctrl-C
 .PHONY: bazhen
 bazhen: ## The CLI, built first: ARGS='<noun> <verb>'
 	$(MAKE) build-cli
+	$(MAKE) build-daemon
 	$(MAKE) build-holder-release
 	exec target/release/bazhen $(value ARGS)
 
 .PHONY: build
-build: ## The hook, CLI, holder, types and web client
+build: ## The hook, daemon, CLI, holder, types and web client
 	$(MAKE) build-hook
+	$(MAKE) build-daemon
 	$(MAKE) build-cli
 	$(MAKE) build-holder-release
 	$(MAKE) typecheck
@@ -196,21 +198,15 @@ test-containment: ## Holders in real systemd scopes: CI's containment job
 .PHONY: test-api
 test-api: ## The black-box suite: a sandbox only
 	$(MAKE) build-hook
+	$(MAKE) build-daemon
 	$(MAKE) build-cli
 	$(MAKE) build-holder-release
 	exec node scripts/capped.ts --memory 4G --time 30m -- node_modules/.bin/vitest run --project api $(value ARGS)
 
-.PHONY: test-api-rust
-test-api-rust: ## The api files tests/rust-daemon.txt lists, on the Rust daemon: a sandbox only
-	$(MAKE) build-hook
-	$(MAKE) build-cli
-	$(MAKE) build-holder-release
-	$(MAKE) build-daemon
-	exec node scripts/capped.ts --memory 4G --time 30m -- node scripts/rust-daemon.ts $(value ARGS)
-
 .PHONY: test-soak
 test-soak: ## The soak's own suite: a sandbox only
 	$(MAKE) build-hook
+	$(MAKE) build-daemon
 	$(MAKE) build-cli
 	$(MAKE) build-holder-release
 	exec node scripts/capped.ts --memory 8G --time 60m -- node_modules/.bin/vitest run --project soak $(value ARGS)
@@ -236,6 +232,7 @@ test-mutants-holder: ## Sweep the holder's mutants: ARGS='--group <g> [--shard k
 .PHONY: soak
 soak: ## The holder soak: ARGS='[--profile p] [--hours n] [--out dir]', a disposable host only
 	$(MAKE) build-hook
+	$(MAKE) build-daemon
 	$(MAKE) build-cli
 	$(MAKE) build-holder-release
 	exec node scripts/soak.ts $(value ARGS)
@@ -294,13 +291,14 @@ build-notify: ## Bazhen.app, the macOS notifier: ARGS='[<dir>]'
 font-terminal: ## Regenerate the web terminal's bundled font
 	exec node scripts/terminal-font.ts $(value ARGS)
 
-# The daemon's own, run in its folder.
+# The daemon's release build, in the foreground, finding its holder, hook and web build from where
+# it is. A change is picked up by running it again.
 .PHONY: daemon-dev
-daemon-dev: ## The daemon, restarted on each change
-	$(MAKE) build-hook
+daemon-dev: ## The daemon, in the foreground until Ctrl-C
+	$(MAKE) build-daemon
 	$(MAKE) build-cli
 	$(MAKE) build-holder-release
-	cd apps/daemon && exec env BAZHEN_WEB_PORT=$${BAZHEN_WEB_PORT:-7901} node --watch --watch-preserve-output src/main.ts $(value ARGS) < /dev/null
+	exec env BAZHEN_WEB_PORT=$${BAZHEN_WEB_PORT:-7901} target/release/bazhen-daemon $(value ARGS) < /dev/null
 
 .PHONY: daemon-start
 daemon-start: ## The daemon, as it is
@@ -326,5 +324,6 @@ web-preview: ## Serve the web client's build
 .PHONY: test-e2e
 test-e2e: ## The browser suite: a sandbox only
 	$(MAKE) build-hook
+	$(MAKE) build-daemon
 	$(MAKE) build-holder-release
 	cd tests/e2e && exec node ../../scripts/capped.ts --memory 10G --time 30m -- node_modules/.bin/playwright test $(value ARGS)

@@ -15,7 +15,7 @@ let model: FakeModel;
 let daemon: Daemon;
 beforeAll(async () => {
   model = await startFakeModel();
-  daemon = await Daemon.start({ modelUrl: model.url, runtime: "holder" });
+  daemon = await Daemon.start({ modelUrl: model.url });
 }, 60_000);
 afterAll(async () => {
   await daemon?.stop();

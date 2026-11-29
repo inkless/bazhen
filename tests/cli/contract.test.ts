@@ -27,7 +27,7 @@ import {
   WaitMessagesResponse,
   WaitResponse,
 } from "@bazhen/protocol";
-import { FakeDaemon, type Scene, checkoutWith, holdLock, scene } from "./cli.ts";
+import { FakeDaemon, type Scene, cliBeside, holdLock, scene } from "./cli.ts";
 import {
   AGENT,
   ANOTHER_BUILD,
@@ -522,10 +522,7 @@ describe("the daemon any verb reaches", () => {
   });
 
   it("is ignored by start alone, which runs the daemon of the home --home names", async () => {
-    const binary = checkoutWith(
-      join(s.root, "checkout"),
-      "process.stdout.write(`home=${process.env.BAZHEN_HOME}`);\n",
-    );
+    const binary = cliBeside(join(s.root, "bin"), '#!/bin/sh\nprintf "home=%s" "$BAZHEN_HOME"\n');
     const start = (socket: string) =>
       execFileAsync(binary, ["start", "--home", s.home], {
         env: { PATH, HOME: s.root, BAZHEN_SOCKET: socket },
@@ -543,24 +540,30 @@ describe("the daemon any verb reaches", () => {
     ]);
   });
 
-  it("starts the Rust daemon BAZHEN_TEST_DAEMON_BIN names, saying so, by an absolute path only", async () => {
-    const stub = join(s.dir, "rust-daemon");
-    writeFileSync(stub, '#!/bin/sh\nprintf "rust %s home=%s" "$*" "$BAZHEN_HOME"\n');
-    chmodSync(stub, 0o755);
-    const named = await s.bazhen(["start", "--home", s.home], { BAZHEN_TEST_DAEMON_BIN: stub });
-    const bare = await s.bazhen(["start", "--home", s.home], {
-      BAZHEN_TEST_DAEMON_BIN: "rust-daemon",
-    });
-    expect([named, bare]).toEqual([
-      {
-        code: 0,
-        stdout: `rust start home=${s.home}`,
-        stderr: `bazhen start: starting the daemon at ${stub}, as BAZHEN_TEST_DAEMON_BIN names\n`,
-      },
+  it("starts the bazhen-daemon beside it with its exit code, and names the target that builds a missing one", async () => {
+    const run = (binary: string) =>
+      execFileAsync(binary, ["start", "--home", s.home, "--port", "7999"], {
+        env: { PATH, HOME: s.root },
+        cwd: s.dir,
+      }).then(
+        ({ stdout, stderr }) => ({ code: 0, stdout, stderr }),
+        (e: { code: number; stdout: string; stderr: string }) => ({
+          code: e.code,
+          stdout: e.stdout,
+          stderr: e.stderr,
+        }),
+      );
+    const daemon =
+      '#!/bin/sh\nprintf "%s home=%s port=%s" "$*" "$BAZHEN_HOME" "$BAZHEN_PORT"\nexit 3\n';
+    const beside = await run(cliBeside(join(s.root, "with"), daemon));
+    const none = await run(cliBeside(join(s.root, "without"), undefined));
+    expect([beside, none]).toEqual([
+      { code: 3, stdout: `start home=${s.home} port=7999`, stderr: "" },
       {
         code: 1,
         stdout: "",
-        stderr: "BAZHEN_TEST_DAEMON_BIN names rust-daemon, which isn't an absolute path\n",
+        stderr:
+          "bazhen start runs the bazhen-daemon built beside it, and finds none: `make build-daemon` builds it\n",
       },
     ]);
   });

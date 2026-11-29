@@ -5,7 +5,9 @@
 //   --alternate-on-key   switch to the alternate screen when a "!" arrives
 //   --app-cursor  ask for application cursor keys (DECCKM), as vim and less do
 //   --echo-after=MS   write each chunk back MS ms after it arrives, as a TUI that draws late does
+//   --queries     ask each terminal query xterm.js would answer, as a TUI does at start
 import { appendFileSync } from "node:fs";
+import { PROBE_QUERIES } from "./key-queries.ts";
 
 const [log, ...options] = process.argv.slice(2);
 if (log === undefined) throw new Error("usage: key-probe <log file> [options]");
@@ -19,7 +21,8 @@ process.stdin.setRawMode(true);
 for (let i = 1; i <= lines; i++) process.stdout.write(`line ${i}\r\n`);
 if (options.includes("--mouse")) process.stdout.write("\x1b[?1000h\x1b[?1006h");
 if (options.includes("--app-cursor")) process.stdout.write("\x1b[?1h");
-// Focus reports too, as a program that wants them asks; tmux forwards none otherwise.
+if (options.includes("--queries")) process.stdout.write(PROBE_QUERIES.join(""));
+// Focus reports too, as a program that wants them asks.
 process.stdout.write("\x1b[?1004hkey-probe ready\r\n");
 process.stdin.on("data", (chunk: Buffer) => {
   appendFileSync(log, `${Date.now()} ${chunk.toString("hex")}\n`);

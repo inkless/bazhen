@@ -1,4 +1,3 @@
-import { join } from "node:path";
 import {
   test as playwrightTest,
   expect,
@@ -7,7 +6,6 @@ import {
   type Locator,
   type Page,
 } from "@playwright/test";
-import { TmuxServer } from "@bazhen/host-guard";
 import { answerPatched } from "../support/state-route.ts";
 import { giveTranscript } from "../support/transcript.ts";
 import { closableAgents, closeAgents, homeOf, isRuntime, type Runtime } from "./daemons.ts";
@@ -68,16 +66,6 @@ export function runtime(): Runtime {
 
 /** The home of the running test's daemon. */
 export const daemonHome = () => homeOf(runtime());
-
-/**
- * The running test's daemon's private tmux server, by its socket in the daemon's home, as teardown
- * finds it. Refused on any other runtime, whose terminals tmux doesn't hold.
- */
-export function daemonTmux(): TmuxServer {
-  if (runtime() !== "tmux") throw new Error(`the ${runtime()} daemon has no tmux server`);
-  const home = daemonHome();
-  return TmuxServer.at(join(home, "run", "tmux.sock"), { root: home });
-}
 
 type Hook =
   | "screen"
@@ -226,12 +214,8 @@ export function generationOf(page: Page, agentId: string): Promise<unknown> {
   }, agentId);
 }
 
-/**
- * The attach command the page should show for the agent: tmux's, attaching its session, or a
- * holder's, `bazhen terminals attach` with the id of the agent's terminal.
- */
+/** The attach command the page should show for the agent: `bazhen terminals attach` its terminal. */
 export async function attachCommandFor(page: Page, agentId: string): Promise<RegExp | string> {
-  if (runtime() === "tmux") return / attach-session -t /;
   const terminalId = await page.evaluate(async (id) => {
     const state: unknown = await (await fetch("/v1/state")).json();
     const agents: unknown = Reflect.get(Object(state), "agents");

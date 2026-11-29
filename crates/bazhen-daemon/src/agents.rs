@@ -2128,4 +2128,48 @@ pub(crate) mod tests {
         );
         assert_eq!((early, late), ((false, true), (true, false)));
     }
+
+    /// The login shells the test image installs, which `agents.shell = "login"` hands the TUI's
+    /// argv to as arguments.
+    const LOGIN_SHELLS: [&str; 4] = ["/usr/bin/fish", "/bin/bash", "/usr/bin/zsh", "/bin/sh"];
+
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn hands_a_login_shell_every_argument_exactly_quotes_backslashes_and_dollars_included() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        let hostile = [
+            "it's",
+            "say \"hi\"",
+            "a\\b",
+            "$HOME",
+            "x;y",
+            "#{pane_id}",
+            "* ?",
+            "--",
+            "",
+        ];
+        let home = TempDir::new("login-shell");
+        let printed = LOGIN_SHELLS.map(|shell| {
+            let argv = login_argv(
+                shell,
+                ["printf", "<%s>\\n"]
+                    .into_iter()
+                    .chain(hostile)
+                    .map(str::to_owned)
+                    .collect(),
+            );
+            let out = std::process::Command::new(&argv[0])
+                .args(&argv[1..])
+                .env_clear()
+                .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+                .env("HOME", home.path())
+                .stdin(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .output()
+                .unwrap();
+            (shell, String::from_utf8_lossy(&out.stdout).into_owned())
+        });
+        let expected = hostile.map(|arg| ["<", arg, ">\n"].concat()).concat();
+        assert_eq!(printed, LOGIN_SHELLS.map(|shell| (shell, expected.clone())));
+    }
 }

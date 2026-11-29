@@ -2,8 +2,9 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Browser, BrowserContextOptions, CDPSession, Page } from "@playwright/test";
 import { readKeyLog } from "../support/key-log.ts";
+import { runAsNextAgent } from "../support/programs.ts";
 import {
-  daemonTmux,
+  daemonHome,
   expect,
   gliding,
   onAlternateScreen,
@@ -14,14 +15,12 @@ import {
   viewportTop,
 } from "./page.ts";
 
-// The page's terminal against the real daemon and tmux. Each test launches an agent from the page,
-// then runs a key probe in its terminal in place of the agent: the probe logs exactly the bytes
-// the program receives, and the page's outgoing WebSocket frames show what the browser sent.
+// The page's terminal against the real daemon and a holder. Each test launches an agent from the
+// page whose program is a key probe: the probe logs exactly the bytes the program receives, and
+// the page's outgoing WebSocket frames show what the browser sent.
 
 const probe = fileURLToPath(new URL("../support/key-probe.ts", import.meta.url));
 const work = String(process.env["BZ_E2E_WORK"]);
-
-const tmux = (...args: string[]) => daemonTmux().run(args);
 
 /** The id of the agent launched last, from the daemon's state. */
 function newestAgentId(state: unknown): string {
@@ -29,44 +28,6 @@ function newestAgentId(state: unknown): string {
   const id: unknown = Array.isArray(agents) ? Reflect.get(Object(agents.at(-1)), "id") : undefined;
   if (typeof id !== "string") throw new Error("the daemon's state lists no agent");
   return id;
-}
-
-/** The agent's lifecycle state, as the daemon's state says. */
-async function agentState(page: Page, agentId: string): Promise<unknown> {
-  const agents: unknown = Reflect.get(
-    Object(await (await page.request.get("/v1/state")).json()),
-    "agents",
-  );
-  const agent: unknown = Array.isArray(agents)
-    ? agents.find((a: unknown) => Reflect.get(Object(a), "id") === agentId)
-    : undefined;
-  return Reflect.get(Object(agent), "state");
-}
-
-/**
- * The tmux session an agent's terminal runs in, once tmux lists it. It polls, and shows why
- * it hasn't found one: `expect.poll` stops at the first error its function throws, so a tmux
- * command that fails is reported as a value, and tried again.
- */
-async function sessionOf(agentId: string): Promise<string> {
-  let session = "";
-  await expect
-    .poll(
-      async () => {
-        const listed = await tmux("list-panes", "-a", "-F", "#{@bazhen_agent_id} #{session_name}")
-          .then((out) => ({ out, problem: "" }))
-          .catch((err: unknown) => ({
-            out: "",
-            problem: `tmux list-panes failed: ${String(err)}`,
-          }));
-        const line = listed.out.split("\n").find((l) => l.startsWith(`${agentId} `));
-        session = line?.split(" ")[1] ?? "";
-        return { problem: listed.problem || (session === "" ? `no session for ${agentId}` : "") };
-      },
-      { timeout: 10_000 },
-    )
-    .toEqual({ problem: "" });
-  return session;
 }
 
 async function terminalBox(page: Page) {
@@ -80,7 +41,6 @@ async function terminalBox(page: Page) {
 
 interface Probe {
   readonly agentId: string;
-  readonly session: string;
   /** What the program received since `since`, as hex. */
   received(since: number): string;
   /** Binary frames the page sent: what the browser typed, or answered. */
@@ -89,7 +49,7 @@ interface Probe {
   readonly sockets: readonly { opened: number; closed?: number }[];
 }
 
-/** Launches an agent from the page and runs the key probe in its terminal instead. */
+/** Launches an agent from the page whose program is the key probe, run with `options`. */
 async function launchProbe(page: Page, ...options: string[]): Promise<Probe> {
   const sent: Buffer[] = [];
   const sockets: { opened: number; closed?: number }[] = [];
@@ -103,31 +63,29 @@ async function launchProbe(page: Page, ...options: string[]): Promise<Probe> {
       if (typeof payload !== "string") sent.push(payload);
     });
   });
-  await page.goto("/");
-  await page.getByPlaceholder("/path/to/project").fill(work);
-  await page.getByRole("button", { name: "Launch Claude Code" }).click();
-  await expect(page.getByRole("region", { name: "terminal" })).toBeVisible();
-  const agentId = newestAgentId(await (await page.request.get("/v1/state")).json());
-  const session = await sessionOf(agentId);
-  // Claude Code comes up first: replaced before it does, the agent would stay starting, and past
-  // the daemon's deadline its item would wait in every later spec's inbox.
-  await expect.poll(() => agentState(page, agentId), { timeout: 20_000 }).toBe("running");
-  const log = join(work, `keys-${agentId}.log`);
-  await tmux("respawn-pane", "-k", "-t", `${session}:0`, process.execPath, probe, log, ...options);
+  const log = join(work, `keys-${Date.now().toString(36)}.log`);
+  const agentId = await runAsNextAgent(
+    daemonHome(),
+    [process.execPath, probe, log, ...options],
+    async () => {
+      await page.goto("/");
+      await page.getByPlaceholder("/path/to/project").fill(work);
+      await page.getByRole("button", { name: "Launch Claude Code" }).click();
+      await expect(page.getByRole("region", { name: "terminal" })).toBeVisible();
+      return newestAgentId(await (await page.request.get("/v1/state")).json());
+    },
+    (done, what) => expect.poll(done, { message: what, timeout: 20_000 }).toBe(true),
+  );
   await expect.poll(() => screen(page), { timeout: 10_000 }).toContain("key-probe ready");
   const received = (since: number) =>
     readKeyLog(log)
       .filter((a) => a.at >= since)
       .map((a) => a.hex)
       .join("");
-  return { agentId, session, received, sent, sockets };
+  return { agentId, received, sent, sockets };
 }
 
-/**
- * Opens the page afresh on the same terminal. Output printed while a view is open can reach it as
- * a redraw of the final screen rather than as lines: tmux does that for fast output. A view that
- * opens afterwards gets the lines from tmux's history.
- */
+/** Opens the page afresh on the same terminal, which gets the lines from its holder's history. */
 async function reopen(page: Page): Promise<void> {
   await page.reload();
   // Back to the fleet first: a phone shows the list only there, not beside an agent.
@@ -156,14 +114,22 @@ const hex = (text: string) => Buffer.from(text, "latin1").toString("hex");
 /**
  * Passes every terminal stream the page opens through the test. `silenceNewest` cuts the latest
  * both ways, as a laptop's socket is after it sleeps: open as far as the page can tell, reaching
- * nothing.
+ * nothing. `endNewest` ends the latest as the daemon does when it loses the terminal's stream
+ * while the terminal lives on: an `ended` frame, `disconnected`, then the close.
  */
 async function routeStreams(page: Page) {
-  const streams: { silent: boolean }[] = [];
+  const streams: { silent: boolean; end: () => Promise<void> }[] = [];
   await page.routeWebSocket(/\/v1\/terminals\//, (ws) => {
-    const stream = { silent: false };
-    streams.push(stream);
     const server = ws.connectToServer();
+    const stream = {
+      silent: false,
+      end: async () => {
+        stream.silent = true;
+        ws.send(JSON.stringify({ type: "ended", reason: "disconnected" }));
+        await Promise.all([ws.close(), server.close()]);
+      },
+    };
+    streams.push(stream);
     ws.onMessage((message) => stream.silent || server.send(message));
     server.onMessage((message) => stream.silent || ws.send(message));
     // A dead socket's close never reaches the daemon either: it keeps the attachment, whose
@@ -177,6 +143,11 @@ async function routeStreams(page: Page) {
       const newest = streams.at(-1);
       if (newest === undefined) throw new Error("the page opened no terminal stream");
       newest.silent = true;
+    },
+    endNewest: async () => {
+      const newest = streams.at(-1);
+      if (newest === undefined) throw new Error("the page opened no terminal stream");
+      await newest.end();
     },
   };
 }
@@ -356,7 +327,7 @@ async function flickToTop(page: Page, cdp: CDPSession): Promise<void> {
 
 test("stops a glide at once for a key", async ({ browser }) => {
   const { context, page, cdp } = await touchPage(browser);
-  // Driving sizes the terminal to this view, and tmux redraws it: a flick waits for that.
+  // Driving sizes the terminal to this view, and its screen is drawn again: a flick waits for that.
   await drive(page);
   await settled(page);
   await swipe(page, cdp, "flick");
@@ -417,7 +388,7 @@ test("leaves the lease where it is when a view that isn't driving loses focus", 
   const phone = await openSecondView(browser, "key-probe ready");
   await drive(phone);
   await expect(status(page)).toContainText(TAKEN_OVER);
-  // xterm.js reports losing focus, as tmux asked it to, and the report must not take the lease.
+  // xterm.js reports losing focus, as the probe asked it to, and the report must not take the lease.
   await page.getByRole("textbox", { name: "Terminal input" }).blur();
   const since = Date.now();
   await phone.keyboard.type("k");
@@ -469,12 +440,13 @@ test("scrolls a watching phone on a swipe without taking the lease, and takes it
   await phone.context().close();
 });
 
-test("reattaches after the daemon's tmux client is lost, at once, and drives again", async ({
+test("reattaches at once after the daemon loses the terminal's stream, and drives again", async ({
   page,
 }) => {
+  const streams = await routeStreams(page);
   const program = await launchProbe(page);
   await drive(page);
-  await tmux("detach-client", "-s", program.session);
+  await streams.endNewest();
   await expect(status(page)).toHaveText("Reconnecting…");
   // The page still has focus, which no event will announce again: it claims the lease itself.
   await expect(status(page)).toHaveText("Driving", { timeout: 10_000 });
@@ -533,8 +505,10 @@ test("comes back from a silent socket without taking the lease from a view that 
   await phone.context().close();
 });
 
-test("answers none of tmux's terminal queries itself", async ({ page }) => {
-  const program = await launchProbe(page);
+test("answers none of the program's terminal queries itself, which its holder answers", async ({
+  page,
+}) => {
+  const program = await launchProbe(page, "--queries");
   // The queries come first on the stream, so by the time the probe's text shows, they are parsed.
   expect(program.sent).toEqual([]);
 });

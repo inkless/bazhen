@@ -29,7 +29,7 @@ describe("an agent whose holder ran a new process while the daemon was down", ()
     });
 
   beforeAll(async () => {
-    daemon = await Daemon.start({ modelUrl: model.url, runtime: "holder" });
+    daemon = await Daemon.start({ modelUrl: model.url });
     const launched = await daemon.launch("replaced");
     agentId = launched.agentId;
     await daemon.running(agentId);
@@ -76,7 +76,7 @@ describe("an agent whose holder ran a new process while the daemon runs", () => 
   };
 
   beforeAll(async () => {
-    daemon = await Daemon.start({ modelUrl: model.url, runtime: "holder" });
+    daemon = await Daemon.start({ modelUrl: model.url });
     const launched = await daemon.launch("replaced-live");
     agentId = launched.agentId;
     await daemon.running(agentId);

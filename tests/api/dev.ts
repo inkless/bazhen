@@ -127,21 +127,20 @@ export class DevRun {
   }
 
   /**
-   * Each app's node processes, by app: the daemon's (`node --watch` and the daemon it starts) and
-   * vite's. The make that runs both is left out: it reads nothing, and holds the terminal it was
-   * given.
+   * Each app's processes, by app: the daemon's binary and vite's node. The make that runs both is
+   * left out: it reads nothing, and holds the terminal it was given.
    */
   apps(): { daemon: number[]; web: number[] } {
     const below = this.record();
-    const of = (marker: string) =>
+    const of = (program: string, marker: string) =>
       below.filter((pid) => {
         const line = commandLine(pid);
-        return line?.split(" ")[0]?.endsWith("node") === true && line.includes(marker);
+        return line?.split(" ")[0]?.endsWith(program) === true && line.includes(marker);
       });
-    return { daemon: of("src/main.ts"), web: of("vite/bin/vite.js") };
+    return { daemon: of("target/release/bazhen-daemon", ""), web: of("node", "vite/bin/vite.js") };
   }
 
-  /** What each app's node processes read as their input, by app. */
+  /** What each app's processes read as their input, by app. */
   appInputs(): { daemon: string[]; web: string[] } {
     const { daemon, web } = this.apps();
     return { daemon: inputsOf(daemon), web: inputsOf(web) };

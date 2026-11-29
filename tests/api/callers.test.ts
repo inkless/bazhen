@@ -4,7 +4,6 @@
 // one takes it for the human, as every api test that calls it over HTTP has it.
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { testDaemonBin } from "../support/test-daemon.ts";
 import { Daemon, overHttpUnderCodex, overSocket, overSocketUnderCodex } from "./daemon.ts";
 
 describe("a socket caller no agent vouches for", () => {
@@ -42,13 +41,10 @@ describe("a loopback HTTP caller no agent vouches for", () => {
     await daemon?.stop();
   });
 
-  it.runIf(testDaemonBin() !== undefined)(
-    "is refused under a Codex app-server when it names no thread, as on the socket",
-    () => {
-      expect(overHttpUnderCodex(daemon.url, "/v1/health")).toEqual({
-        status: 403,
-        body: { error: "forbidden", message: "a Codex tool call names no thread" },
-      });
-    },
-  );
+  it("is refused under a Codex app-server when it names no thread, as on the socket", () => {
+    expect(overHttpUnderCodex(daemon.url, "/v1/health")).toEqual({
+      status: 403,
+      body: { error: "forbidden", message: "a Codex tool call names no thread" },
+    });
+  });
 });

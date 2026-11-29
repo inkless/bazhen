@@ -1,17 +1,8 @@
 import type { Page } from "@playwright/test";
 import { HISTORY_LINES } from "@bazhen/protocol";
-import {
-  atBottom,
-  daemonTmux,
-  expect,
-  onAlternateScreen,
-  screen,
-  status,
-  test,
-  viewportTop,
-} from "./page.ts";
+import { atBottom, expect, onAlternateScreen, screen, status, test, viewportTop } from "./page.ts";
 
-// What a person runs in a shell terminal, end to end: the page, the daemon and real tmux, with
+// What a person runs in a shell terminal, end to end: the page, the daemon and a holder, with
 // each program as the distribution ships it. Full-screen programs draw on the alternate screen,
 // where the wheel goes to a program that asked for mouse reports, and otherwise becomes arrow
 // keys, as ordinary terminals do.
@@ -47,7 +38,7 @@ async function run(page: Page, line: string): Promise<void> {
 
 /**
  * The first line the terminal shows, trimmed: what a scroll moves. Read at the top of the view,
- * not the buffer's start: tmux's redraws can push earlier lines into the page's scrollback.
+ * not the buffer's start: a program's redraws can push earlier lines into the page's scrollback.
  */
 const topLine = async (page: Page, shellId: string) => {
   const lines = (await screen(page, shellId)).split("\n");
@@ -96,7 +87,7 @@ const topNumber = async (page: Page, shellId: string) => Number(await topLine(pa
 /**
  * Turns the wheel down and checks the program scrolled, not the page: its top line is a later
  * line of its text, and the view is still the terminal's live screen, not the page's scrollback.
- * The view's own position moves either way: tmux draws a program's scroll as lines pushed off
+ * The view's own position moves either way: a program's scroll can arrive as lines pushed off
  * the top, which the page keeps as scrollback, so only being at the bottom tells the two apart.
  */
 async function programScrolls(page: Page, shellId: string): Promise<void> {
@@ -105,22 +96,35 @@ async function programScrolls(page: Page, shellId: string): Promise<void> {
   expect(await atBottom(page, shellId)).toBe(true);
 }
 
-/** How many rows tall tmux has the shell's pane: the size its program draws for. */
-function paneHeight(shellId: string): number {
-  const out = daemonTmux().runSync([
-    "list-panes",
-    "-a",
-    "-F",
-    "#{@bazhen_terminal_id} #{pane_height}",
-  ]);
-  const line = out.split("\n").find((l) => l.startsWith(`${shellId} `));
-  return Number(line?.split(" ")[1]);
+/**
+ * The terminal's screen as its holder has it, after up to `history` rows of its history, as the
+ * daemon reads it: each row ends in a newline, and `history` says how many rows are history.
+ */
+async function holderScreen(page: Page, terminalId: string, history: number) {
+  return page.evaluate(
+    async ([terminal, rows]) => {
+      const response = await fetch(`/v1/terminals/${terminal}/screen?history=${rows}`);
+      if (!response.ok) throw new Error(`screen of ${terminal}: ${response.status}`);
+      const body: unknown = await response.json();
+      return {
+        text: String(Reflect.get(Object(body), "text")),
+        history: Number(Reflect.get(Object(body), "history")),
+      };
+    },
+    [terminalId, history] as const,
+  );
+}
+
+/** How many rows tall the holder has the shell's terminal: the size its program draws for. */
+async function terminalRows(page: Page, shellId: string): Promise<number> {
+  const { text, history } = await holderScreen(page, shellId, 0);
+  return text.split("\n").length - 1 - history;
 }
 
 /**
- * Waits for the page to show other than `rows` rows, for tmux to have the pane that many rows
- * tall, and for the program to have drawn its last line on the new last row. A screen left as it
- * was can keep its old last line at the bottom; it can't make the pane the page's new size.
+ * Waits for the page to show other than `rows` rows, for the holder to have the terminal that many
+ * rows tall, and for the program to have drawn its last line on the new last row. A screen left as
+ * it was can keep its old last line at the bottom; it can't make the terminal the page's new size.
  */
 async function redrawsAtNewSize(page: Page, shellId: string, rows: number, last: RegExp) {
   await expect
@@ -128,7 +132,7 @@ async function redrawsAtNewSize(page: Page, shellId: string, rows: number, last:
       const shown = await visible(page, shellId);
       return [
         shown.length !== rows,
-        paneHeight(shellId) === shown.length,
+        (await terminalRows(page, shellId)) === shown.length,
         last.test(shown.at(-1) ?? ""),
       ];
     })
@@ -139,16 +143,9 @@ async function redrawsAtNewSize(page: Page, shellId: string, rows: number, last:
 const numbersIn = (text: string) =>
   text.split("\n").flatMap((line) => (/^\d+$/.test(line.trim()) ? [Number(line.trim())] : []));
 
-/** What tmux holds of the shell's pane, its history and its screen, as text. */
-function held(shellId: string): string {
-  const server = daemonTmux();
-  const pane = server
-    .runSync(["list-panes", "-a", "-F", "#{@bazhen_terminal_id} #{pane_id}"])
-    .split("\n")
-    .find((l) => l.startsWith(`${shellId} `))
-    ?.split(" ")[1];
-  if (pane === undefined) throw new Error(`tmux has no pane for ${shellId}`);
-  return server.runSync(["capture-pane", "-p", "-J", "-t", pane, "-S", "-", "-E", "-"]);
+/** What the holder holds of the shell's terminal, its whole history and its screen, as text. */
+async function held(page: Page, shellId: string): Promise<string> {
+  return (await holderScreen(page, shellId, HISTORY_LINES)).text;
 }
 
 /** The wheel, turned down over the terminal, as a person scrolls. */
@@ -182,21 +179,21 @@ test.afterEach(async ({ page }) => {
   }, opened.splice(0));
 });
 
-test("shows a reopened shell every line of history tmux holds, after a burst of output", async ({
+test("shows a reopened shell every line of history its holder holds, after a burst of output", async ({
   page,
 }) => {
   const id = await shell(page);
   await run(page, `seq 1 ${HISTORY_LINES + 2000}`);
   await idle(page, id);
-  const tmuxHolds = numbersIn(held(id));
+  const holderHolds = numbersIn(await held(page, id));
   await page.reload();
   await expect.poll(() => screen(page, id), { timeout: 15_000 }).toMatch(PROMPT);
-  // Every line of tmux's full history, not only some: the page keeps all it is sent.
-  expect([tmuxHolds.length > HISTORY_LINES, tmuxHolds.at(-1)]).toEqual([
+  // Every line of the holder's full history, not only some: the page keeps all it is sent.
+  expect([holderHolds.length > HISTORY_LINES, holderHolds.at(-1)]).toEqual([
     true,
     HISTORY_LINES + 2000,
   ]);
-  expect(numbersIn(await screen(page, id))).toEqual(tmuxHolds);
+  expect(numbersIn(await screen(page, id))).toEqual(holderHolds);
 });
 
 test("nvim with the mouse on gets the wheel, and takes Esc at once", async ({ page }) => {

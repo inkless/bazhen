@@ -14,7 +14,7 @@ import {
   type ServerResponse,
 } from "node:http";
 import { createServer as createSocketServer, type Socket } from "node:net";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import type { Duplex } from "node:stream";
 import { fileURLToPath } from "node:url";
 import {
@@ -57,16 +57,15 @@ export const cliBinary = () => {
   return binary === "" ? RUST_CLI : binary;
 };
 /**
- * A copy of the CLI under test in a checkout of its own under `root`, whose daemon start-up is
- * `startTs`, so `bazhen start` runs that instead of starting a daemon. Returns the copy's path.
+ * A copy of the CLI under test in `dir`, with `daemon`, a shell script, as the `bazhen-daemon`
+ * beside it, or none when `daemon` is undefined, so `bazhen start` runs that instead of a daemon.
+ * Returns the copy's path.
  */
-export function checkoutWith(root: string, startTs: string): string {
-  const binary = join(root, "target", "release", "bazhen");
-  const entry = join(root, "apps", "daemon", "src", "start.ts");
-  mkdirSync(dirname(binary), { recursive: true });
-  mkdirSync(dirname(entry), { recursive: true });
+export function cliBeside(dir: string, daemon: string | undefined): string {
+  const binary = join(dir, "bazhen");
+  mkdirSync(dir, { recursive: true });
   copyFileSync(cliBinary(), binary);
-  writeFileSync(entry, startTs);
+  if (daemon !== undefined) writeFileSync(join(dir, "bazhen-daemon"), daemon, { mode: 0o755 });
   return binary;
 }
 

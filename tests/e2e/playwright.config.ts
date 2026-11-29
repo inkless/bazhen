@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,11 +7,9 @@ import { defineConfig, devices } from "@playwright/test";
 import { agentHomes, loginEnv } from "../support/agent-env.ts";
 import { programsOnPath } from "../support/programs.ts";
 import { requireDisposableHost } from "../support/disposable-host.ts";
-import { testDaemonBin } from "../support/test-daemon.ts";
 import {
   e2eDaemons,
   portVariable,
-  RUNTIME_AGNOSTIC_SPECS,
   RUNTIMES,
   runRoot,
   webOrigin,
@@ -103,23 +101,8 @@ const clean = (env: Record<string, string>, command: string) =>
     .map(([k, v]) => `${k}='${v.replaceAll("'", "'\\''")}'`)
     .join(" ")} ${command}`;
 
-/**
- * The daemon each web server runs: `BAZHEN_TEST_DAEMON_BIN`, the Rust daemon's binary, while both
- * daemons are built, else the TypeScript one. The selector goes at the cutover.
- */
-const daemonBin = testDaemonBin();
-const daemonCommand =
-  daemonBin === undefined
-    ? "node ../../apps/daemon/src/main.ts"
-    : `'${daemonBin.replaceAll("'", "'\\''")}'`;
-
-// Playwright matches each name anywhere under the test directory, so a misspelt one would match
-// nothing and drop its spec from the holder project without a word.
-const missing = RUNTIME_AGNOSTIC_SPECS.filter(
-  (spec) => !existsSync(new URL(spec, import.meta.url)),
-);
-if (missing.length > 0)
-  throw new Error(`RUNTIME_AGNOSTIC_SPECS names no such spec: ${missing.join(", ")}`);
+/** The daemon's release build, which `make test-e2e` builds first. */
+const daemonCommand = fileURLToPath(new URL("../../target/release/bazhen-daemon", import.meta.url));
 
 const daemons = e2eDaemons();
 
@@ -137,10 +120,6 @@ export default defineConfig<object, DaemonOptions>({
   // Each project is named for its runtime, which is how a spec finds its daemon.
   projects: daemons.map((daemon) => ({
     name: daemon.runtime,
-    // A *.holder.spec.ts reads what only a holder's view shows: its bytes, as the program wrote them.
-    ...(daemon.runtime === "tmux"
-      ? { testIgnore: "*.holder.spec.ts" }
-      : { testMatch: [...RUNTIME_AGNOSTIC_SPECS, "*.holder.spec.ts"] }),
     use: {
       ...devices["Desktop Chrome"],
       trace: "retain-on-failure",

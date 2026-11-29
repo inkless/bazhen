@@ -1,5 +1,5 @@
-// Runs the daemon as a separate process and reaches it only as a client would: over HTTP,
-// WebSocket and tmux. Nothing here imports the daemon's code, so the same tests can certify a
+// Runs the daemon as a separate process and reaches it only as a client would: over HTTP and
+// WebSocket. Nothing here imports the daemon's code, so the same tests can certify a
 // daemon written in another language.
 
 import { execFile, spawn, spawnSync, type ChildProcess } from "node:child_process";
@@ -29,7 +29,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { WebSocket } from "ws";
-import { GENERATION_OPTION, signalOwnChild, signalPane, TmuxServer } from "@bazhen/host-guard";
+import { signalOwnChild } from "@bazhen/host-guard";
 import {
   encodeHolderRequest,
   HOLDER_PROTOCOL_VERSION,
@@ -60,7 +60,6 @@ import {
   runAsNextShell,
 } from "../support/programs.ts";
 import { replay } from "./fixtures/browser.ts";
-import { testDaemonBin } from "../support/test-daemon.ts";
 
 const run = promisify(execFile);
 
@@ -232,28 +231,27 @@ function absentTmux(home: string): string {
 }
 
 /**
- * The Rust daemon's binary, when the run names one: `BAZHEN_TEST_DAEMON_BIN` swaps it in for the
- * TypeScript daemon everywhere a test starts one, while both are built. It goes at the cutover.
+ * The daemon's release build, and what it starts from beside it: each terminal's holder, and the
+ * hook its agents and shells report through. `make test-api` builds them all.
  */
-const daemonBin = testDaemonBin();
+const DAEMON = "target/release/bazhen-daemon";
+const BESIDE_DAEMON = ["target/release-holder/bazhen-holder", "target/release/bazhen-hook"];
 
-/** The command that runs the daemon under test in the foreground: its program, then its args. */
+/** The command that runs the daemon under test in the foreground, once all it starts is built. */
 function daemonCommand(): [string, ...string[]] {
-  return daemonBin === undefined
-    ? [process.execPath, join(repo, "apps/daemon/src/main.ts")]
-    : [daemonBin];
+  const missing = [DAEMON, ...BESIDE_DAEMON].filter((path) => !existsSync(join(repo, path)));
+  if (missing.length > 0) {
+    throw new Error(`${missing.join(", ")} isn't built: \`make test-api\` builds it first`);
+  }
+  return [join(repo, DAEMON)];
 }
 
-/**
- * A daemon's environment on `home`: the login session's, and nothing of the test run's but the
- * daemon to run, which `bazhen start` reads too.
- */
+/** A daemon's environment on `home`: the login session's, and nothing of the test run's. */
 export function homeEnv(home: string): Record<string, string> {
   return {
     ...loginEnv(),
     PATH: process.env["PATH"] ?? "/usr/bin:/bin",
     BAZHEN_HOME: home,
-    ...(daemonBin !== undefined && { BAZHEN_TEST_DAEMON_BIN: daemonBin }),
   };
 }
 
@@ -266,7 +264,6 @@ export async function cliHome() {
   const env = { ...homeEnv(home), BAZHEN_PORT: String(await freePort()) };
   const cleanup = async () => {
     await bazhen(["stop"], env);
-    TmuxServer.at(join(home, "run", "tmux.sock"), { root: home }).killServer();
     rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   };
   return { env, cleanup };
@@ -340,11 +337,6 @@ export interface DaemonOptions {
   /** The daemon's config.toml. */
   readonly config?: string;
   /**
-   * The runtime it makes new terminals on, written into its config.toml as `runtime.default`:
-   * unset, the daemon's own default. The helpers that read tmux refuse unless this is tmux.
-   */
-  readonly runtime?: RuntimeKind;
-  /**
    * Whether each Claude Code agent writes its debug log, for `explained` to show. Off unless asked
    * for, since a TUI in debug mode says so on its screen.
    */
@@ -355,8 +347,6 @@ export interface DaemonOptions {
    */
   readonly withoutTmux?: boolean;
 }
-
-export type RuntimeKind = "tmux" | "holder";
 
 /**
  * Whether a socket is still bound at `path`, from /proc (Linux only): a holder that unlinked its
@@ -382,9 +372,6 @@ function processEnv(pid: number): Record<string, string> {
 export class Daemon {
   readonly home: string;
   readonly work: string;
-  readonly #tmuxServer: TmuxServer;
-  #runtime: RuntimeKind | undefined;
-  #config = "";
   /** What the daemon runs with; the CLI reaches this daemon with it too. */
   readonly env: Record<string, string>;
   /** The `$SHELL` that runs what `shellProgram` queues. */
@@ -397,11 +384,8 @@ export class Daemon {
   private constructor(home: string, opts: DaemonOptions) {
     this.home = home;
     this.work = join(home, "work");
-    this.#tmuxServer = TmuxServer.at(join(home, "run", "tmux.sock"), { root: home });
-    this.#runtime = opts.runtime;
     mkdirSync(this.work, { recursive: true });
-    if (opts.config !== undefined || opts.runtime !== undefined)
-      this.writeConfig(opts.config ?? "");
+    if (opts.config !== undefined) this.writeConfig(opts.config);
 
     const first = [
       cliOnPath(home),
@@ -473,15 +457,8 @@ export class Daemon {
    * A daemon started as a user starts it: `bazhen start`, from a shell whose environment adds
    * `env`, with `config` as its config.toml. `stop` ends it with `bazhen stop`.
    */
-  static async startWithCli(
-    config: string,
-    env: Record<string, string>,
-    runtime?: RuntimeKind,
-  ): Promise<Daemon> {
-    const daemon = new Daemon(realpathSync(mkdtempSync("/tmp/bz-api-")), {
-      config,
-      ...(runtime !== undefined && { runtime }),
-    });
+  static async startWithCli(config: string, env: Record<string, string>): Promise<Daemon> {
+    const daemon = new Daemon(realpathSync(mkdtempSync("/tmp/bz-api-")), { config });
     daemon.port = await freePort();
     Object.assign(daemon.env, { BAZHEN_PORT: String(daemon.port) });
     const started = await bazhen(["start"], { ...daemon.env, ...env });
@@ -505,33 +482,10 @@ export class Daemon {
     writeFileSync(join(this.home, "config", "roles", `${key}.md`), text);
   }
 
-  /**
-   * Replaces its config.toml, which the daemon reads when it next starts. The runtime it was
-   * given stays in it, as a table after `toml`, so `toml`'s top-level keys stay top-level.
-   */
+  /** Replaces its config.toml, which the daemon reads when it next starts. */
   writeConfig(toml: string): void {
-    this.#config = toml;
-    const runtime =
-      this.#runtime === undefined ? "" : `\n[runtime]\ndefault = "${this.#runtime}"\n`;
     mkdirSync(join(this.home, "config"), { recursive: true });
-    writeFileSync(join(this.home, "config", "config.toml"), toml + runtime);
-  }
-
-  /** Makes new terminals on `runtime` from its next start, keeping the rest of its config. */
-  useRuntime(runtime: RuntimeKind): void {
-    this.#runtime = runtime;
-    this.writeConfig(this.#config);
-  }
-
-  /** The daemon's private tmux server, `<home>/run/tmux.sock`, for a test of tmux terminals. */
-  get tmuxServer(): TmuxServer {
-    if (this.#runtime !== "tmux") {
-      throw new Error(
-        `this daemon makes its terminals on ${this.#runtime ?? "its default runtime"}, and a ` +
-          `helper that reads tmux would find none there: start it with runtime: "tmux"`,
-      );
-    }
-    return this.#tmuxServer;
+    writeFileSync(join(this.home, "config", "config.toml"), toml);
   }
 
   /**
@@ -695,7 +649,7 @@ export class Daemon {
     return this.#exited;
   }
 
-  /** The daemon's Unix socket, beside its tmux server. */
+  /** The daemon's Unix socket. */
   get socket(): string {
     return join(this.home, "run", "bazhen.sock");
   }
@@ -745,8 +699,8 @@ export class Daemon {
           () => false,
         )
       ) {
-        // The daemon keeps its tmux server beside its own socket. Were its runtime directory
-        // ever moved (a home too long for a socket path), every tmux command here would miss it.
+        // The daemon keeps its holders' sockets beside its own. Were its runtime directory ever
+        // moved (a home too long for a socket path), every holder helper here would miss them.
         if (existsSync(this.socket)) return;
         await this.stop();
         throw new Error(`the daemon's runtime directory is not ${join(this.home, "run")}`);
@@ -908,31 +862,6 @@ export class Daemon {
     return existsSync(join(this.work, name));
   }
 
-  tmux(...args: string[]): string {
-    return this.tmuxServer.runSync(args);
-  }
-
-  /** The terminal's tmux session, found by the tag Bazhen wrote on it. */
-  private session(terminalId: string): string | undefined {
-    return this.paneFact(terminalId, "session_name");
-  }
-
-  /** The terminal's tmux session; an empty target would let tmux pick one of its own. */
-  private requireSession(terminalId: string): string {
-    const session = this.session(terminalId);
-    if (session === undefined) throw new Error(`no tmux session for ${terminalId}`);
-    return session;
-  }
-
-  /** A tmux format value of the terminal's pane, found by the tag Bazhen wrote on it. */
-  paneFact(terminalId: string, format: string): string | undefined {
-    const panes = this.tmux("list-panes", "-a", "-F", `#{@bazhen_terminal_id} #{${format}}`);
-    return panes
-      .split("\n")
-      .find((l) => l.startsWith(`${terminalId} `))
-      ?.split(" ")[1];
-  }
-
   /** Reads the daemon's database, which no client is shown, for what only it records. */
   #read<T>(query: (db: DatabaseSync) => T): T {
     const db = new DatabaseSync(join(this.home, "data", "bazhen.db"), {
@@ -960,32 +889,20 @@ export class Daemon {
     return terminalId;
   }
 
-  /**
-   * The socket of the holder the terminal runs on; none for one on tmux. A terminal the daemon no
-   * longer records, as a closed one, is taken to be on the runtime it makes new terminals on.
-   */
-  holderAt(terminalId: string): string | undefined {
-    const row = this.#read((db) =>
-      db.prepare(`SELECT runtime FROM terminals WHERE id = ?`).get(terminalId),
-    );
-    const runtime = row?.runtime ?? this.#runtime ?? "holder";
-    return runtime === "holder" ? this.holderSocket(terminalId) : undefined;
-  }
-
-  private holderSocket(terminalId: string): string {
+  /** The socket of the holder the terminal runs on, or ran on once it is closed. */
+  holderAt(terminalId: string): string {
     return join(this.home, "run", "holders", `${terminalId}.sock`);
   }
 
-  /** The socket of the holder the agent's terminal runs on; none for one on tmux, or none yet. */
+  /** The socket of the holder the agent's terminal runs on; none before it has one. */
   holderOf(agentId: string): string | undefined {
     const terminalId = this.terminalOf(agentId);
     return terminalId === undefined ? undefined : this.holderAt(terminalId);
   }
 
-  /** Whether the terminal is still open: its holder answers, or its tmux session is there. */
+  /** Whether the terminal is still open: its holder answers. */
   async terminalOpen(terminalId: string): Promise<boolean> {
     const holder = this.holderAt(terminalId);
-    if (holder === undefined) return this.session(terminalId) !== undefined;
     try {
       await askHolder(holder);
       return true;
@@ -1008,25 +925,17 @@ export class Daemon {
 
   /** The agent a shell terminal is linked to, by the tag Bazhen wrote on it; none if unlinked. */
   async linkedAgentOf(terminalId: string): Promise<string | undefined> {
-    if (this.holderAt(terminalId) === undefined)
-      return this.paneFact(terminalId, "@bazhen_linked_agent_id") || undefined;
     return (await this.holderTags(terminalId))["linkedAgentId"];
   }
 
   /** The tags the terminal's holder carries, as the daemon set them. */
   async holderTags(terminalId: string): Promise<Readonly<Record<string, string>>> {
-    const holder = this.holderAt(terminalId);
-    if (holder === undefined) throw new Error(`terminal ${terminalId} is on no holder`);
-    return (await askHolder(holder)).hello.tags;
+    return (await askHolder(this.holderAt(terminalId))).hello.tags;
   }
 
-  /** The terminal's process: its holder's child, or its tmux pane's (Linux only for what reads it). */
+  /** The terminal's process: its holder's child (Linux only for what reads it). */
   async terminalPid(terminalId: string): Promise<number> {
-    const holder = this.holderAt(terminalId);
-    const pid =
-      holder === undefined
-        ? Number(this.paneFact(terminalId, "pane_pid"))
-        : (await askHolder(holder)).hello.childPid;
+    const pid = (await askHolder(this.holderAt(terminalId))).hello.childPid;
     if (!Number.isInteger(pid) || pid <= 1) throw new Error(`no process for ${terminalId}`);
     return pid;
   }
@@ -1044,7 +953,7 @@ export class Daemon {
   /**
    * The environment the terminal's process runs with (Linux only). A process in the middle of an
    * exec, as the agent's `claude` shim is, briefly shows an empty one, which no terminal's process
-   * has once it runs: every runtime sets its TERM.
+   * has once it runs, since each is given a TERM.
    */
   async terminalEnv(terminalId: string): Promise<Record<string, string>> {
     const pid = await this.terminalPid(terminalId);
@@ -1061,12 +970,6 @@ export class Daemon {
    * client; nothing once the daemon no longer has it.
    */
   async terminalScreen(terminalId: string, history = 0): Promise<string> {
-    if (this.holderAt(terminalId) === undefined) {
-      const session = this.session(terminalId);
-      return session === undefined
-        ? ""
-        : this.tmux("capture-pane", "-p", "-t", session, "-S", `-${history}`);
-    }
     const res = await this.request(`/v1/terminals/${terminalId}/screen?history=${history}`);
     if (res.status === 404) return "";
     if (res.status !== 200) {
@@ -1112,39 +1015,20 @@ export class Daemon {
     );
   }
 
-  /** The title the agent's TUI set, from its holder or its tmux pane. */
+  /** The title the agent's TUI set, from its holder. */
   async title(agentId: string): Promise<string> {
-    const terminalId = this.requireTerminal(agentId);
-    const holder = this.holderAt(terminalId);
-    return holder === undefined
-      ? (this.paneFact(terminalId, "pane_title") ?? "")
-      : (await holderLook(holder)).title;
+    return (await holderLook(this.holderAt(this.requireTerminal(agentId)))).title;
   }
 
   /** Where the terminal's program has its cursor: column and row on the screen, from zero. */
   async cursor(of: ScreenOf): Promise<[number, number]> {
     const terminalId = typeof of === "string" ? this.requireTerminal(of) : of.terminalId;
-    const holder = this.holderAt(terminalId);
-    if (holder !== undefined) return (await holderLook(holder)).cursor;
-    const out = this.tmux(
-      "display-message",
-      "-p",
-      "-t",
-      this.requireSession(terminalId),
-      "#{cursor_x} #{cursor_y}",
-    );
-    const [x = 0, y = 0] = out.trim().split(" ").map(Number);
-    return [x, y];
+    return (await holderLook(this.holderAt(terminalId))).cursor;
   }
 
   /** The screen row the agent's program has its cursor on. */
   async cursorRow(agentId: string): Promise<string> {
-    const terminalId = this.requireTerminal(agentId);
-    const holder = this.holderAt(terminalId);
-    if (holder !== undefined) return (await holderLook(holder)).cursorRow;
-    const [, row] = await this.cursor(agentId);
-    const session = this.requireSession(terminalId);
-    return this.tmux("capture-pane", "-p", "-t", session, "-S", `${row}`, "-E", `${row}`);
+    return (await holderLook(this.holderAt(this.requireTerminal(agentId)))).cursorRow;
   }
 
   /** The environment the agent's process runs with, as its own tools see it (Linux only). */
@@ -1153,7 +1037,7 @@ export class Daemon {
   }
 
   /**
-   * The file holding the agent's token, on either runtime, for an agent this daemon started once:
+   * The file holding the agent's token, for an agent this daemon started once:
    * each start mints a file of its own.
    */
   tokenFile(agentId: string): string {
@@ -1165,7 +1049,7 @@ export class Daemon {
     return join(dir, String(files[0]));
   }
 
-  /** The agent's token, from `tokenFile`, on either runtime. */
+  /** The agent's token, from `tokenFile`. */
   tokenOf(agentId: string): string {
     return readFileSync(this.tokenFile(agentId), "utf8").trim();
   }
@@ -1234,7 +1118,7 @@ export class Daemon {
    * as a child, since `bazhen start` detaches it (Linux only).
    */
   daemonCwd(): string {
-    // The TypeScript daemon's entry point, or the Rust daemon's binary, is the last word.
+    // The daemon's binary, as `bazhen start` runs it from beside the CLI.
     const entry = daemonCommand().at(-1) ?? "";
     for (const pid of readdirSync("/proc").filter((name) => /^\d+$/.test(name))) {
       try {
@@ -1278,23 +1162,12 @@ export class Daemon {
   }
 
   /**
-   * Signals the agent's process group from outside the daemon, as a user's `kill` would. A holder
-   * sends it through its own guard, to the child it started; tmux's is reached by host-guard only
-   * once the private server confirms the pane still runs that process.
+   * Signals the agent's process group from outside the daemon, as a user's `kill` would: its
+   * holder sends it through its own guard, to the child it started.
    */
   async signalAgent(agentId: string, signal: HolderSignal): Promise<void> {
-    const terminalId = this.requireTerminal(agentId);
-    const holder = this.holderAt(terminalId);
-    if (holder !== undefined) {
-      await askHolder(holder, (_, id) => ({ type: "signal", id, body: { signal } }));
-      return;
-    }
-    const pane = this.paneFact(terminalId, "pane_id") ?? "";
-    const expected = {
-      pid: this.paneFact(terminalId, "pane_pid") ?? "",
-      generation: this.paneFact(terminalId, GENERATION_OPTION) ?? "",
-    };
-    signalPane(await this.tmuxServer.paneGroup(pane, expected), signal);
+    const holder = this.holderAt(this.requireTerminal(agentId));
+    await askHolder(holder, (_, id) => ({ type: "signal", id, body: { signal } }));
   }
 
   /**
@@ -1322,9 +1195,9 @@ export class Daemon {
   }
 
   /**
-   * A terminal running `argv` as an agent's process, on either runtime: the agent's launch runs
-   * the `claude` on the daemon's PATH, which runs `argv` instead of Claude Code. The terminal is
-   * one the daemon knows and streams, and `argv` is the process it records.
+   * A terminal running `argv` as an agent's process: the agent's launch runs the `claude` on the
+   * daemon's PATH, which runs `argv` instead of Claude Code. The terminal is one the daemon knows
+   * and streams, and `argv` is the process it records.
    */
   async program(argv: readonly string[]): Promise<{ agentId: string; terminalId: string }> {
     let terminalId = "";
@@ -1342,9 +1215,9 @@ export class Daemon {
   }
 
   /**
-   * A shell terminal running `argv` in place of the shell, on either runtime: the shell the daemon
-   * opens is its `$SHELL`, which runs `argv` instead of the login shell. The terminal is one the
-   * daemon knows and streams, with no agent, so it works on a daemon that launches none.
+   * A shell terminal running `argv` in place of the shell: the shell the daemon opens is its
+   * `$SHELL`, which runs `argv` instead of the login shell. The terminal is one the daemon knows and
+   * streams, with no agent, so it works on a daemon that launches none.
    */
   async shellProgram(argv: readonly string[]): Promise<{ terminalId: string }> {
     if (this.env["SHELL"] !== this.#programShell) {
@@ -1366,57 +1239,23 @@ export class Daemon {
   }
 
   /**
-   * Runs another program in a tmux agent's pane, killing its own: the terminal Bazhen knows stays
-   * the same, but the process in it isn't the one the daemon recorded.
-   */
-  runInTerminal(agentId: string, argv: readonly string[]): void {
-    const session = this.session(this.requireTerminal(agentId));
-    if (session === undefined) throw new Error(`no tmux session for ${agentId}`);
-    this.tmux("respawn-pane", "-k", "-t", `${session}:0`, ...argv);
-  }
-
-  /**
-   * Makes the daemon's tmux server unreachable, as a socket it may not connect to would, until the
-   * returned function puts it back. The server and its agents keep running.
-   */
-  blockTmux(): () => void {
-    const socket = this.tmux("display-message", "-p", "#{socket_path}").trim();
-    const mode = statSync(socket).mode;
-    chmodSync(socket, 0);
-    return () => chmodSync(socket, mode);
-  }
-
-  /**
    * Makes the holder running `terminalId` unreachable, as a socket it may not connect to would,
    * until the returned function puts it back. The holder and its terminal keep running.
    */
   blockHolder(terminalId: string): () => void {
-    const socket = this.holderSocket(terminalId);
+    const socket = this.holderAt(terminalId);
     const mode = statSync(socket).mode;
     chmodSync(socket, 0);
     return () => chmodSync(socket, mode);
   }
 
-  /** Deletes the private server's socket under it, as a temp cleaner would; the server runs on. */
-  tmuxSocketExists(): boolean {
-    return existsSync(this.tmuxServer.socket);
-  }
-
-  deleteTmuxSocket(): void {
-    rmSync(this.tmuxServer.socket);
-  }
-
   /**
    * Ends the terminal from outside the daemon, as a user would by hand: its holder closed by its
-   * own protocol, or its tmux session killed.
+   * own protocol.
    */
   async endTerminal(of: ScreenOf): Promise<void> {
     const terminalId = typeof of === "string" ? this.requireTerminal(of) : of.terminalId;
-    const holder = this.holderAt(terminalId);
-    if (holder !== undefined) return closeHolderAt(holder);
-    const session = this.session(terminalId);
-    if (session === undefined) throw new Error(`no tmux session for ${terminalId}`);
-    this.tmux("kill-session", "-t", session);
+    await closeHolderAt(this.holderAt(terminalId));
   }
 
   /** Rewrites the Codex home's config.toml as its user would edit it; returns what it held. */
@@ -1476,7 +1315,7 @@ export class Daemon {
     return reply;
   }
 
-  /** Kills the daemon outright, as a crash would; its agents keep running in tmux. */
+  /** Kills the daemon outright, as a crash would; its agents keep running on their holders. */
   async crash(): Promise<void> {
     await this.exit("SIGKILL");
   }
@@ -1518,9 +1357,7 @@ export class Daemon {
    * connection to it. Asks the holder for its pid once, so a count makes no connection of its own.
    */
   async holderSocketCounter(terminalId: string): Promise<() => number> {
-    const holder = this.holderAt(terminalId);
-    if (holder === undefined) throw new Error(`terminal ${terminalId} is on no holder`);
-    const fds = `/proc/${(await askHolder(holder)).hello.holderPid}/fd`;
+    const fds = `/proc/${(await askHolder(this.holderAt(terminalId))).hello.holderPid}/fd`;
     return () =>
       readdirSync(fds).filter((fd) => {
         try {
@@ -1532,12 +1369,7 @@ export class Daemon {
       }).length;
   }
 
-  /** Detaches every tmux client from the agent's terminal, as if the client's tmux link broke. */
-  detachClients(agentId: string): void {
-    this.tmux("detach-client", "-s", this.requireSession(this.requireTerminal(agentId)));
-  }
-
-  /** Stops the daemon, its tmux server, its holders and every file under its home. */
+  /** Stops the daemon, its holders and every file under its home. */
   async stop(): Promise<void> {
     await this.exit("SIGTERM");
     // A daemon `bazhen start` detached is not this process's child.
@@ -1546,7 +1378,6 @@ export class Daemon {
     const codexStopped = codexDaemonStarted(this.home)
       ? run("codex", ["app-server", "daemon", "stop"], { env: this.env, timeout: 90_000 })
       : undefined;
-    this.#tmuxServer.killServer();
     try {
       await closeHoldersUnder(this.home);
     } finally {
