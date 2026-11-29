@@ -44,6 +44,14 @@ pub(super) fn losable(found: &AgentTerminal) -> bool {
     }
 }
 
+/// Whether a holder the runtime tells is lost leaves `found` lost at once, as [`losable`] says,
+/// but for an agent whose process exited before its holder went: that one is left exited, and
+/// the watch's next tick loses it once its holder is proved gone, as TypeScript's server watch
+/// does. Until then a respawn is refused as one of an exited agent is, and a close closes it.
+fn lost_at_once(found: &AgentTerminal) -> bool {
+    losable(found) && found.state != AgentState::Exited
+}
+
 /// `at` as an adoption records it.
 fn adopted(at: &Recorded) -> Result<AgentChange, AgentError> {
     Ok(AgentChange::ProcessAdopted(AgentProcessAdopted {
@@ -155,12 +163,14 @@ impl Agents {
 
     /// The holder of an agent's terminal is lost, as the runtime tells: its holder has gone, or
     /// only its socket has. Once what the store records runs no more the agent is lost, or, one
-    /// closing, closed; one whose holder may still run is left as it is.
+    /// closing, closed; one whose holder may still run is left as it is, and one exited is left
+    /// to the watch's tick ([`lost_at_once`]).
     async fn lost(&self, terminal: &TerminalId) -> Result<(), AgentError> {
         let Some(found) = self.in_terminal(terminal).await? else {
             return Ok(());
         };
-        let ends = |found: &AgentTerminal| losable(found) || found.state == AgentState::Closing;
+        let ends =
+            |found: &AgentTerminal| lost_at_once(found) || found.state == AgentState::Closing;
         let Some(at) = recorded(&found).filter(|_| ends(&found)) else {
             return Ok(());
         };
@@ -180,7 +190,7 @@ impl Agents {
                 if recorded(&now).as_ref() != Some(&at) {
                     return Ok(None);
                 }
-                if losable(&now) {
+                if lost_at_once(&now) {
                     append(w, &now.agent_id, Actor::System, AgentChange::Lost)?;
                     return Ok(None);
                 }
@@ -330,6 +340,54 @@ mod tests {
         assert_eq!(
             (while_it_may_run, f.types().split_off(before)),
             (Vec::<String>::new(), vec!["agent.lost".to_owned()])
+        );
+    }
+
+    /// The agent in `terminal`: its state, and the commands it is offered.
+    fn now_in(
+        f: &Fixture,
+        terminal: &str,
+    ) -> (AgentState, Vec<bazhen_protocol::agents::AgentCommand>) {
+        let now = f
+            .store
+            .reader()
+            .unwrap()
+            .reads()
+            .agent_of_terminal(terminal)
+            .unwrap()
+            .unwrap();
+        (
+            now.state,
+            bazhen_core::agent::agent_commands(now.state, now.terminal_state),
+        )
+    }
+
+    #[test]
+    fn leaves_an_exited_agent_whose_holder_is_lost_exited_until_the_watchs_tick_loses_it() {
+        use bazhen_protocol::agents::AgentCommand;
+        let (f, terminal, generation) = launched();
+        hear(&f, exit(&terminal, generation, None));
+        f.fake().gone(&terminal);
+        let before = f.types().len();
+        hear(&f, Event::Lost(recorded_at(&terminal, generation)));
+        let heard = (f.types().split_off(before), now_in(&f, &terminal));
+        runtime().block_on(f.agents.tick());
+        assert_eq!(
+            (heard, f.types().split_off(before), now_in(&f, &terminal)),
+            (
+                (
+                    Vec::<String>::new(),
+                    (
+                        AgentState::Exited,
+                        vec![AgentCommand::Close, AgentCommand::Respawn]
+                    )
+                ),
+                vec!["agent.lost".to_owned()],
+                (
+                    AgentState::Lost,
+                    vec![AgentCommand::Close, AgentCommand::Relaunch]
+                )
+            )
         );
     }
 }

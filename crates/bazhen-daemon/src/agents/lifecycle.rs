@@ -752,6 +752,38 @@ mod tests {
         assert_eq!(f.left(&sub, &worker), f.left_by_close(&sub, &lead));
     }
 
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn closes_an_exited_agent_whose_holder_is_gone_before_the_watch_loses_it() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        let (f, agent, generation) = launched();
+        let terminal = f.terminal_of(agent.as_str());
+        mark(
+            &f,
+            &agent,
+            AgentChange::Exited(bazhen_protocol::agent_events::AgentExited {
+                exit: bazhen_protocol::agents::ExitStatus::Unknown,
+            }),
+        );
+        f.fake().gone(&terminal);
+        let at = crate::terminals::fake::recorded_at(&terminal, generation);
+        runtime()
+            .block_on(f.agents.observed(crate::terminals::Event::Lost(at)))
+            .unwrap();
+        let before = f.types().len();
+        let closed = runtime()
+            .block_on(f.agents.close(agent.as_str(), &closing("c-1", generation)))
+            .map(|answer| answer.event_ids.len());
+        runtime().block_on(f.agents.tick());
+        assert_eq!(
+            (closed, f.types().split_off(before)),
+            (
+                Ok(2),
+                vec!["agent.closing".to_owned(), "agent.closed".to_owned()]
+            )
+        );
+    }
+
     fn closed_terminals(f: &Fixture) -> Vec<String> {
         let mut closed = Vec::new();
         f.fake().set(|state| closed.clone_from(&state.closed));
