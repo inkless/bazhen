@@ -37,7 +37,8 @@ pub(crate) fn found(os: &str, exe: &Path, uid: u32, port: u16) -> Option<Notifie
 /// there, and it, each directory from the checkout down to it, and the files that run and name
 /// what runs in it, `uid`'s alone; and each directory above the checkout, up to `/`, its own or
 /// root's, writable by no one else unless sticky, so no one else can put another tree in the
-/// checkout's place after this check. A daemon run as root (uid 0) trusts only root's.
+/// checkout's place after this check. A daemon run as root (uid 0) trusts only root's. Only mode
+/// bits are read, not ACLs, as `bazhen-fs-trust` reads them.
 ///
 /// The checkout is three up from the daemon, as `target/<profile>/bazhen-daemon` puts it; a
 /// daemon built elsewhere, as under `CARGO_TARGET_DIR` or a target triple, finds none, and doctor
@@ -128,6 +129,11 @@ mod tests {
     fn root(home: &TempDir) -> PathBuf {
         let dir = std::fs::canonicalize(home.path()).unwrap();
         std::fs::set_permissions(&dir, Permissions::from_mode(0o755)).unwrap();
+        assert!(
+            above_trusted(&dir, uid()),
+            "{dir:?}: a directory above the temp dir may be written by others; set TMPDIR to one \
+             that isn't"
+        );
         dir
     }
 

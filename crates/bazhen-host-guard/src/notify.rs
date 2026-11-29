@@ -92,7 +92,7 @@ impl Notifier {
     ///
     /// # Errors
     ///
-    /// A path that isn't absolute, holds a `.` or `..`, or names a bundle other than `Bazhen.app`.
+    /// A path that isn't absolute, holds a `..`, or names a bundle other than `Bazhen.app`.
     pub fn mac(app: PathBuf, port: NonZeroU16) -> Result<Self, Refused> {
         let plain = app
             .components()
