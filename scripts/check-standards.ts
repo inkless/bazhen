@@ -11,6 +11,7 @@ import { cssDeclarations } from "../apps/web/src/ui/token-sheet.ts";
 import { gateEnv } from "./rust-gate.ts";
 import { COUNTED_KILLS_FLAG } from "./capped.ts";
 import { mergeBase } from "./falsify.ts";
+import { frozenPathFailures } from "./frozen-paths.ts";
 import { isMain } from "./is-main.ts";
 import {
   type Item,
@@ -7192,6 +7193,8 @@ function checkSuppressions(): void {
   }
 }
 
+export const checkFrozenPaths = () => failures.push(...frozenPathFailures(root, process.env));
+
 /** Every check `make check` runs, in order. */
 export const STANDARDS_CHECKS: readonly (() => void)[] = [
   checkSiblingTests,
@@ -7205,6 +7208,7 @@ export const STANDARDS_CHECKS: readonly (() => void)[] = [
   checkSignalChokepoints,
   checkMigrations,
   checkSuppressions,
+  checkFrozenPaths,
 ];
 
 if (isMain(import.meta)) {

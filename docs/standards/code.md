@@ -23,6 +23,7 @@ for something no check covers.
 | The committed JSON Schema matches the protocol's zod schemas                                              | `make check` (`scripts/protocol-schema.ts --check`)                                                |
 | `apps/web` screens use only semantic design tokens (`ui.md`)                                              | `make check` (`scripts/check-standards.ts`)                                                        |
 | Rust follows `rust.md`: pedantic clippy, no suppressions, cargo-deny                                      | `make check` (`format-check`, `lint-rust`, `deny`, `test-rust`, standards check)                   |
+| `apps/daemon` takes only deletions, until the Rust cutover removes it and this rule                       | `make check` (`scripts/frozen-paths.ts`)                                                           |
 
 ## Boundaries
 
