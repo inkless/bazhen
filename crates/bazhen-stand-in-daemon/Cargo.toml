@@ -1,0 +1,22 @@
+[package]
+name = "bazhen-stand-in-daemon"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+base64 = { workspace = true }
+bazhen-protocol = { workspace = true }
+bazhen-runtime-holder = { workspace = true }
+clap = { workspace = true }
+rustix = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+
+[lints]
+workspace = true

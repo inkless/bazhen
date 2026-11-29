@@ -1,8 +1,8 @@
 // Holders under the faults a daemon's machine deals them, with real holders and a real process on
 // the daemon's side of their sockets.
 //
-// That process is tests/support/stand-in-daemon.ts, not the daemon. It runs the daemon's own
-// holder code, HolderRuntime, attaching and attaching again as the daemon's hub does, so what
+// That process is crates/bazhen-stand-in-daemon, not the daemon. It runs the daemon's own
+// holder code, its HolderRuntime, attaching and attaching again as the daemon's hub does, so what
 // crosses the sockets is what the daemon sends and reads. A daemon that starts again attaches
 // to a snapshot, so each attach is checked whole: its output starts where its snapshot ends, and
 // its snapshot draws what all the output before it does. The daemon's own bookkeeping across a

@@ -36,6 +36,13 @@ impl HolderRoot {
         )
     }
 
+    /// `root` itself, unchanged, however long a socket under it would be: for a caller whose
+    /// holders were started under that root as given, as the chaos tests' stand-in daemon's were.
+    /// The daemon's own root comes from `of`.
+    pub fn at(root: PathBuf) -> Self {
+        Self(root)
+    }
+
     pub fn path(&self) -> &Path {
         &self.0
     }
@@ -128,6 +135,20 @@ mod tests {
             "{root:?}"
         );
         assert_eq!(root.holders_dir(), short);
+    }
+
+    #[test]
+    fn names_a_socket_under_a_root_taken_as_given_however_long_it_is() {
+        let run = format!("/home/someone/{}/run", "deep/".repeat(12));
+        let root = HolderRoot::at(PathBuf::from(&run));
+        let terminal = TerminalId::new("term_0123").unwrap();
+        assert_eq!(
+            (root.path(), root.socket(&terminal)),
+            (
+                Path::new(&run),
+                PathBuf::from(format!("{run}/holders/term_0123.sock"))
+            )
+        );
     }
 
     #[test]

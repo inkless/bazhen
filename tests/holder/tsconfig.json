@@ -17,8 +17,7 @@
     "../support/holder-spawn.ts",
     "../support/osc-probe.ts",
     "../support/ptys.ts",
-    "../support/setup-error.ts",
-    "../support/stand-in-daemon.ts"
+    "../support/setup-error.ts"
   ],
   "references": [
     { "path": "../../packages/core" },

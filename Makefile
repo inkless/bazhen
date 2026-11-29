@@ -272,8 +272,8 @@ build-hook: ## The hook client and the peer reader's release builds
 	exec cargo build --release --quiet --locked -p bazhen-hook -p bazhen-peer $(value ARGS)
 
 .PHONY: build-holder
-build-holder: ## The holder's and its engine's debug builds
-	exec cargo build --quiet --locked -p bazhen-holder -p bazhen-holder-engine $(value ARGS)
+build-holder: ## The holder's, its engine's and the chaos tests' stand-in daemon's debug builds
+	exec cargo build --quiet --locked -p bazhen-holder -p bazhen-holder-engine -p bazhen-stand-in-daemon $(value ARGS)
 
 .PHONY: build-holder-release
 build-holder-release: ## The holder's release build, which unwinds on a panic

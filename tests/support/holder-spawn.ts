@@ -300,7 +300,10 @@ export async function processStart(pid: number): Promise<number | null> {
   return reading.start;
 }
 
-const STAND_IN = fileURLToPath(new URL("stand-in-daemon.ts", import.meta.url));
+/** The chaos tests' stand-in daemon, crates/bazhen-stand-in-daemon, which `build-holder` builds. */
+const STAND_IN = fileURLToPath(
+  new URL("../../target/debug/bazhen-stand-in-daemon", import.meta.url),
+);
 
 /** A stand-in daemon a chaos test started, which only this module may signal. */
 export interface StandInProcess {
@@ -319,7 +322,7 @@ export type StandInOptions =
   | { readonly exhaust: true; readonly nofile: number };
 
 /**
- * Starts ./stand-in-daemon.ts on `refs`, whose holders bind in `root`, in a group of its own, with
+ * Starts the stand-in daemon on `refs`, whose holders bind in `root`, in a group of its own, with
  * the run's environment, and hands each line it prints to `onLine`.
  */
 export function startStandIn(
@@ -329,7 +332,7 @@ export function startStandIn(
   options: StandInOptions = {},
 ): StandInProcess {
   requireSignalSandbox(inSignalSandbox());
-  const node = [process.execPath, STAND_IN, root, JSON.stringify(refs)];
+  const standIn = [STAND_IN, root, JSON.stringify(refs)];
   const argv =
     options.exhaust === true
       ? [
@@ -337,11 +340,11 @@ export function startStandIn(
           "-c",
           `ulimit -n ${options.nofile} && exec "$@"`,
           "stand-in",
-          ...node,
+          ...standIn,
           "--exhaust",
         ]
-      : node;
-  const [command = process.execPath, ...args] = argv;
+      : standIn;
+  const [command = STAND_IN, ...args] = argv;
   const child = spawnGroup(command, args, {
     stdio: ["ignore", "pipe", "inherit"],
     cwd: userDir(testHome()),
