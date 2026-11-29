@@ -639,9 +639,11 @@ A test owns everything it touches and leaves nothing behind.
   `packages/protocol/fixtures/store/`, is the TypeScript daemon's recorded history: the migrations
   it ran, the schema and pragmas they left, what its migration with code made of a database's rows,
   and the event log it wrote, frozen when the Rust daemon took over. Nothing writes it any more,
-  `make schema` included, and it is never edited. `crates/bazhen-store/src/fixture.rs` holds the
-  Rust store to it through the golden's last migration only, and names those migrations in
-  `IN_THE_GOLDEN`, which must equal what the golden records. A migration after them is tested
+  `make schema` included, and it is never edited: `make check` holds both its files to the
+  merge base with main byte for byte, so an edit, removal or rename fails it, as does a base
+  without them. `crates/bazhen-store/src/fixture.rs` holds the Rust store to it through the
+  golden's last migration only, and names those migrations in `IN_THE_GOLDEN`, which must equal
+  what the golden records. A migration after them is tested
   natively in Rust: a test in `crates/bazhen-store/src/migrations/tests.rs` opens a database at
   the migration before it, upgrades it and names the migration, and its entry in
   `PAST_THE_GOLDEN` names that test. `each_migration_past_the_golden_names_an_upgrade_test_of_its_own`
