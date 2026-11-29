@@ -86,9 +86,12 @@ describe("a process an agent runs, asking for a terminal's stream on the socket"
       body: { idempotencyKey: "allow", decision: "allow" },
     });
     await waitUntil(() => answered(daemon).includes("\r\n\r\n"), "the probe's answer");
+    // The Rust daemon goes on to say how the caller is the agent; TS says no more than this.
     expect(answered(daemon).split("\r\n\r\n")).toEqual([
       expect.stringMatching(/^HTTP\/1\.1 403 Forbidden\r\n/),
-      JSON.stringify({ error: "forbidden", message: "an agent can't open a stream" }),
+      expect.stringMatching(
+        /^\{"error":"forbidden","message":"an agent can't open a stream(: [^"]+)?"\}$/,
+      ),
     ]);
   });
 });
