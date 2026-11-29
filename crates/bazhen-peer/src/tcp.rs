@@ -514,7 +514,8 @@ impl Scan {
             }
             Open::Tcp(socket) => {
                 let (local, remote) = (unmapped(socket.local), unmapped(socket.remote));
-                if wanted.pairs.contains(&(local, remote)) {
+                if wanted.pairs.contains(&(remote, local)) {
+                    let (local, remote) = (remote, local);
                     self.held.entry(socket.id).or_default().push(holder);
                     self.callers
                         .entry((local, remote))
