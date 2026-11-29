@@ -18,6 +18,7 @@
 //! Started by `startStandIn` in `tests/support/holder-spawn.ts` as
 //! `bazhen-stand-in-daemon <root> <refs JSON> [--exhaust]`, the refs as `RuntimeRef`s. Exits 0
 //! once every terminal's attach is refused, 1 on a failure of its own, 2 on a bad command line.
+//! What the runtime logs goes to stderr, so a case that fails shows the runtime's warnings.
 
 mod lines;
 
@@ -72,6 +73,7 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    log();
     match run(&args) {
         Ok(()) => ExitCode::SUCCESS,
         Err(failure) => {
@@ -84,6 +86,13 @@ fn main() -> ExitCode {
 fn complain(failure: &dyn Display) {
     // Nothing is left to tell a failure to write the failure to.
     let _ = writeln!(io::stderr().lock(), "{failure}");
+}
+
+/// Sends the runtime's `tracing` events to stderr, which a chaos test passes on as its own.
+fn log() {
+    let subscriber = tracing_subscriber::fmt().with_writer(io::stderr).finish();
+    // Fails only when a subscriber is already set, which then keeps logging.
+    let _ = tracing::subscriber::set_global_default(subscriber);
 }
 
 fn command() -> Command {
@@ -156,8 +165,8 @@ fn run(args: &Args) -> Result<(), Failure> {
         .enable_all()
         .build()
         .map_err(Failure::Runtime)?;
-    let uid = rustix::process::getuid().as_raw();
-    let options = RuntimeOptions::new(HolderRoot::of(&args.root, uid));
+    // As given, as the holders were started under it: `of` would move a long one to /tmp.
+    let options = RuntimeOptions::new(HolderRoot::at(args.root.clone()));
     let runtime = Arc::new(HolderRuntime::new(options));
     let followed = tokio.block_on(stand_in(&runtime, &args.refs, args.exhaust, &out));
     tokio.block_on(runtime.shutdown());

@@ -5283,7 +5283,7 @@ const HEAVY_ALLOWED: Record<string, string> = {
     "the daemon does",
   "bazhen-stand-in-daemon":
     "the chaos tests' stand-in for the daemon's side of holder terminals: it attaches through the " +
-    "daemon's holder runtime, under tokio, and only the holder suite builds it",
+    "daemon's holder runtime, under tokio, and only the holder suite runs it",
   "bazhen-store": "the daemon's SQLite seam: it builds SQLite, which only the daemon needs",
 };
 
