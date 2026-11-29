@@ -128,6 +128,8 @@ pub(crate) struct Streaming {
     /// For a paired device's stream, cancelled once the device is revoked or lapses.
     pub(crate) device: Option<CancellationToken>,
     pub(crate) heartbeat: Heartbeat,
+    /// Which pages are in sight, as each stream's says.
+    pub(crate) presence: Arc<crate::presence::Presence>,
 }
 
 /// Whether the stream is a device's that has been revoked or has lapsed.
@@ -186,6 +188,8 @@ async fn over<E>(
     how: Streaming,
     held: Option<Held>,
 ) {
+    // First, so however the stream ends, its page stops counting as in sight.
+    let view = how.presence.view();
     let _held = held;
     let (out, queued) = mpsc::unbounded_channel();
     let unsent = Arc::new(AtomicUsize::new(0));
@@ -198,7 +202,7 @@ async fn over<E>(
     ));
     let mut heard = pin!(heard);
     let ending = tokio::select! {
-        ending = follow(heard.as_mut(), &out, cursor, &how, &unsent, &written) => ending,
+        ending = follow(heard.as_mut(), &out, cursor, &how, &unsent, &written, &view) => ending,
         () = &mut writing => return,
     };
     drop(out);
@@ -276,6 +280,17 @@ fn closing(code: u16, reason: &'static str) -> Message {
     }))
 }
 
+/// What the client said in `message`: whether its page is in sight. A frame this build doesn't
+/// know is skipped, as clients skip unknown events.
+fn said(message: &Message, view: &crate::presence::View) {
+    if let Message::Text(text) = message
+        && let Ok(ClientEventFrame::Visibility { visible }) =
+            serde_json::from_str::<ClientEventFrame>(text)
+    {
+        view.report(visible, Instant::now());
+    }
+}
+
 /// Feeds the log to the writer and listens to the client, until the stream ends.
 async fn follow<E>(
     mut heard: Pin<&mut impl Stream<Item = Result<Message, E>>>,
@@ -284,6 +299,7 @@ async fn follow<E>(
     how: &Streaming,
     unsent: &AtomicUsize,
     written: &Notify,
+    view: &crate::presence::View,
 ) -> Ending {
     let send = |message: Message, ends_page: bool| {
         if matches!(message, Message::Text(_)) {
@@ -366,11 +382,7 @@ async fn follow<E>(
                 Some(Ok(Message::Close(_))) => return Ending::Answering,
                 Some(Ok(message)) => {
                     pulse.heard();
-                    // Presence is read here once the daemon keeps it; a frame this build doesn't
-                    // know is skipped, as clients skip unknown events.
-                    if let Message::Text(text) = message {
-                        let _ = serde_json::from_str::<ClientEventFrame>(&text);
-                    }
+                    said(&message, view);
                 }
             },
             _ = beat.tick() => match pulse.beat(unsent.load(Ordering::Relaxed)) {
@@ -842,6 +854,7 @@ mod tests {
         ended: tokio::task::JoinHandle<()>,
         tasks: TaskTracker,
         stop: CancellationToken,
+        presence: Arc<crate::presence::Presence>,
     }
 
     /// Room for more frames than any test here sends a peer that doesn't read them.
@@ -865,11 +878,13 @@ mod tests {
             Some((Ok::<_, std::convert::Infallible>(message), from))
         });
         let stop = CancellationToken::new();
+        let presence = Arc::new(crate::presence::Presence::default());
         let how = Streaming {
             store: store.clone(),
             stop: stop.clone(),
             device,
             heartbeat: BEAT,
+            presence: Arc::clone(&presence),
         };
         let tasks = TaskTracker::new();
         let ended = tasks.spawn(over(sink, heard, Cursor { epoch, after: 0 }, how, None));
@@ -879,6 +894,7 @@ mod tests {
             ended,
             tasks,
             stop,
+            presence,
         }
     }
 
@@ -954,6 +970,45 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn counts_a_page_in_sight_as_its_stream_says_and_none_once_the_stream_ends() {
+        let dir = TempDir::new("stream-presence");
+        let (store, thread) = writer(&dir);
+        paused().block_on(async {
+            let peer = peer(&store);
+            let presence = Arc::clone(&peer.presence);
+            let says = |visible: bool| {
+                let report = format!(r#"{{"type":"visibility","visible":{visible}}}"#);
+                peer.says.send(Message::text(report)).unwrap();
+            };
+            let heard = || async {
+                tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+                presence.seen(Instant::now())
+            };
+            let unsaid = heard().await;
+            says(true);
+            let seen = heard().await;
+            says(false);
+            let out_of_sight = heard().await;
+            says(true);
+            let again = heard().await;
+            peer.stop.cancel();
+            drop(peer.says);
+            peer.ended.await.unwrap();
+            assert_eq!(
+                [
+                    unsaid,
+                    seen,
+                    out_of_sight,
+                    again,
+                    presence.seen(Instant::now())
+                ],
+                [false, true, false, true, false]
+            );
+        });
+        thread.finish();
     }
 
     #[test]

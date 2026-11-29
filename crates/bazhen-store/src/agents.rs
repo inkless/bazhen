@@ -188,6 +188,15 @@ impl Reads<'_> {
         self.first("SELECT state FROM agent_sessions WHERE id = ?", agent_id)
     }
 
+    /// The project the agent was launched in, or `None` for an agent the store doesn't know.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s.
+    pub fn agent_project(self, agent_id: &str) -> rusqlite::Result<Option<String>> {
+        self.first("SELECT project FROM agent_sessions WHERE id = ?", agent_id)
+    }
+
     /// What the agent was launched with and the session it is on, or `None` for an agent the
     /// store doesn't know.
     ///
@@ -622,6 +631,21 @@ mod tests {
                 ),
             )
             .unwrap();
+    }
+
+    #[test]
+    fn reads_the_project_an_agent_was_launched_in_and_none_for_one_it_doesnt_know() {
+        let dir = TempDir::new("project");
+        let store = store(&dir);
+        seed(&store, &AGENT);
+        let reads = store.reads();
+        assert_eq!(
+            [
+                reads.agent_project("agent_01").unwrap(),
+                reads.agent_project("agent_09").unwrap()
+            ],
+            [Some("p".to_owned()), None]
+        );
     }
 
     #[test]

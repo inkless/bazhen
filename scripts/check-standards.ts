@@ -1083,6 +1083,8 @@ const NOT_DECODERS: Record<string, string> = {
     "hands its body to edge::edge for SendMessageRequest, which the protocol's edge target fuzzes; reads the path only as the agent's id or live name, for the store to resolve",
   "crates/bazhen-daemon/src/doctor.rs::refresh_env":
     "hands its body to edge::edge for EnvRefreshRequest, which the protocol's edge target fuzzes; reads no path",
+  "crates/bazhen-daemon/src/notify.rs::page":
+    "reads the log's events on the store's SQLite reader, which holds no bytes from outside, and decodes each stored payload, which the store checked as it recorded it, into the protocol's own types; parses nothing a client sent",
   "crates/bazhen-daemon/src/waits.rs::messages":
     "hands its body to edge::edge for WaitMessagesRequest, which the protocol's edge target fuzzes; reads no path",
   "crates/bazhen-daemon/src/waits/condition.rs::wait":

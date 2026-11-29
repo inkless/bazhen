@@ -306,6 +306,10 @@ pub struct EventStreamQuery {
 /// The largest frame a client sends on `/v1/events`, which carries only whether its page is seen.
 pub const EVENT_FRAME_MAX_BYTES: usize = 1024;
 
+/// A page in sight says so this often on its event stream; one silent for twice as long counts as
+/// out of sight.
+pub const VISIBILITY_HEARTBEAT_MS: u64 = 30_000;
+
 /// The payload of `task.created`, in the order the TypeScript daemon writes it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]

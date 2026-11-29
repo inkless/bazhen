@@ -3,11 +3,32 @@
 //! `make build-notify` builds it in the checkout this build came from. One installed or built
 //! later is picked up by a restart.
 
+use std::future::Future;
 use std::num::NonZeroU16;
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 
 use bazhen_fs_trust::{Writers, ancestry_refusal};
-use bazhen_host_guard::notify::{Notifier, find_notify_send};
+use bazhen_host_guard::notify::{Notification, Notifier, find_notify_send};
+
+use crate::notify::{Show, Shown};
+
+/// host-guard's outcome, as the desktop reads it.
+impl Show for Notifier {
+    fn show<'a>(
+        &'a self,
+        title: &'a str,
+        body: &'a str,
+    ) -> Pin<Box<dyn Future<Output = Shown> + Send + 'a>> {
+        Box::pin(async move {
+            match Notifier::show(self, Notification { title, body }).await {
+                bazhen_host_guard::notify::Shown::Ok => Shown::Ok,
+                bazhen_host_guard::notify::Shown::Missing => Shown::Missing,
+                bazhen_host_guard::notify::Shown::Failed(why) => Shown::Failed(why),
+            }
+        })
+    }
+}
 
 /// Where `make build-notify` builds Bazhen.app, in the checkout.
 const MAC_APP: &str = "apps/notify-mac/dist/Bazhen.app";
@@ -23,48 +44,101 @@ const STICKY: u32 = 0o1000;
 /// The notifier for `os` (as `std::env::consts::OS` names it), for the daemon at `exe`, run as
 /// `uid`, whose inbox a click on macOS opens on `port`; none where Bazhen has none.
 pub(crate) fn found(os: &str, exe: &Path, uid: u32, port: u16) -> Option<Notifier> {
+    found_where(os, exe, uid, port, Path::is_file)
+}
+
+/// [`found`], with notify-send looked for where `is_file` says a file is.
+fn found_where(
+    os: &str,
+    exe: &Path,
+    uid: u32,
+    port: u16,
+    is_file: impl Fn(&Path) -> bool,
+) -> Option<Notifier> {
     match os {
-        "linux" => {
-            find_notify_send(Path::is_file).and_then(|binary| Notifier::notify_send(binary).ok())
-        }
+        "linux" => find_notify_send(is_file).and_then(|binary| Notifier::notify_send(binary).ok()),
         "macos" => Notifier::mac(mac_app(exe, uid)?, NonZeroU16::new(port)?).ok(),
         _ => None,
     }
 }
 
 /// Bazhen.app in the checkout `exe` was built in, when no one but `uid` could change what it
-/// runs: whoever else could would choose what the daemon runs. So the bundle must be a directory
-/// there, and it, each directory from the checkout down to it, and the files that run and name
-/// what runs in it, `uid`'s alone; and each directory above the checkout, up to `/`, its own or
-/// root's, writable by no one else unless sticky, so no one else can put another tree in the
-/// checkout's place after this check. A daemon run as root (uid 0) trusts only root's. Only mode
-/// bits are read, not ACLs, as `bazhen-fs-trust` reads them.
+/// runs (see [`bundle`]). A bundle there that can't be trusted is said, as a warning naming the
+/// path and why, and none is taken.
 ///
 /// The checkout is three up from the daemon, as `target/<profile>/bazhen-daemon` puts it; a
 /// daemon built elsewhere, as under `CARGO_TARGET_DIR` or a target triple, finds none, and doctor
 /// names no notifier.
+///
+/// The bundle is checked once, here at start, and run on every show after. What only `uid` can
+/// change it may change after the check: the daemon trusts the bundle as it trusts its own
+/// `target/` and the hook client it installs, which `uid` could change as well.
 fn mac_app(exe: &Path, uid: u32) -> Option<PathBuf> {
     let exe = std::fs::canonicalize(exe).ok()?;
     let checkout = exe.ancestors().nth(3)?;
     let app = checkout.join(MAC_APP);
-    let is_dir = std::fs::symlink_metadata(&app).is_ok_and(|meta| meta.is_dir());
-    let files_trusted = BUNDLE_FILES.iter().all(|file| {
-        let file = app.join(file);
-        std::fs::symlink_metadata(&file).is_ok_and(|meta| meta.is_file())
-            && ancestry_refusal(&file, checkout, uid, Writers::Owner).is_none()
-    });
-    let trusted = is_dir
-        && ancestry_refusal(&app, checkout, uid, Writers::Owner).is_none()
-        && files_trusted
-        && above_trusted(checkout, uid);
-    trusted.then_some(app)
+    match bundle(&app, checkout, uid) {
+        Bundle::Trusted => Some(app),
+        Bundle::Absent => None,
+        Bundle::Refused(why) => {
+            tracing::warn!("bazhen: desktop notifications won't use Bazhen.app: {why}");
+            None
+        }
+    }
 }
 
-/// Whether each directory above `checkout`, up to `/`, is root's or `uid`'s, and writable by no
-/// one else unless sticky. `checkout` is read from a canonical path, so none of them is a link.
-fn above_trusted(checkout: &Path, uid: u32) -> bool {
-    checkout.ancestors().skip(1).all(|dir| {
-        std::fs::symlink_metadata(dir).is_ok_and(|meta| {
+/// What [`bundle`] found.
+#[derive(Debug, PartialEq, Eq)]
+enum Bundle {
+    /// Nothing is at the bundle's path.
+    Absent,
+    Trusted,
+    /// Something is there that can't be trusted: the path refused, and why.
+    Refused(String),
+}
+
+/// Whether Bazhen.app at `app`, in `checkout`, is something no one but `uid` could change what it
+/// runs: whoever else could would choose what the daemon runs. So the bundle must be a directory,
+/// and it, each directory from the checkout down to it, and the files that run and name what runs
+/// in it, `uid`'s alone; and each directory above the checkout, up to `/`, its own or root's,
+/// writable by no one else unless sticky, so no one else can put another tree in the checkout's
+/// place after this check. A daemon run as root (uid 0) trusts only root's. Only mode bits are
+/// read, not ACLs, as `bazhen-fs-trust` reads them.
+fn bundle(app: &Path, checkout: &Path, uid: u32) -> Bundle {
+    match std::fs::symlink_metadata(app) {
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Bundle::Absent,
+        Err(err) => return Bundle::Refused(format!("{} can't be read: {err}", app.display())),
+        Ok(meta) if !meta.is_dir() => {
+            return Bundle::Refused(format!("{}: it isn't a directory", app.display()));
+        }
+        Ok(_) => {}
+    }
+    if let Some(refused) = ancestry_refusal(app, checkout, uid, Writers::Owner) {
+        return Bundle::Refused(refused.to_string());
+    }
+    for file in BUNDLE_FILES.map(|file| app.join(file)) {
+        if !std::fs::symlink_metadata(&file).is_ok_and(|meta| meta.is_file()) {
+            return Bundle::Refused(format!("{}: it isn't a plain file", file.display()));
+        }
+        if let Some(refused) = ancestry_refusal(&file, checkout, uid, Writers::Owner) {
+            return Bundle::Refused(refused.to_string());
+        }
+    }
+    match above_refusal(checkout, uid) {
+        Some(dir) => Bundle::Refused(format!(
+            "{}: a directory above the checkout another user owns or may write",
+            dir.display()
+        )),
+        None => Bundle::Trusted,
+    }
+}
+
+/// The first directory above `checkout`, up to `/`, that isn't root's or `uid`'s, or that another
+/// may write and isn't sticky; `None` where there is none. `checkout` is read from a canonical
+/// path, so none of them is a link.
+fn above_refusal(checkout: &Path, uid: u32) -> Option<&Path> {
+    checkout.ancestors().skip(1).find(|dir| {
+        !std::fs::symlink_metadata(dir).is_ok_and(|meta| {
             use std::os::unix::fs::MetadataExt as _;
             (meta.uid() == 0 || meta.uid() == uid)
                 && (meta.mode() & 0o022 == 0 || meta.mode() & STICKY != 0)
@@ -130,7 +204,7 @@ mod tests {
         let dir = std::fs::canonicalize(home.path()).unwrap();
         std::fs::set_permissions(&dir, Permissions::from_mode(0o755)).unwrap();
         assert!(
-            above_trusted(&dir, uid()),
+            above_refusal(&dir, uid()).is_none(),
             "{dir:?}: a directory above the temp dir may be written by others; set TMPDIR to one \
              that isn't"
         );
@@ -168,6 +242,44 @@ mod tests {
             ]
         );
         assert_eq!(mac_app(&built, uid() + 1), None);
+    }
+
+    #[test]
+    fn refuses_bazhen_app_another_user_owns_though_nothing_above_the_checkout_is_refused() {
+        let home = TempDir::new("notifier-owner");
+        let dir = root(&home);
+        let tree = dir.join("checkout");
+        checkout(&tree, true);
+        let app = tree.join(MAC_APP);
+        assert_eq!(
+            [bundle(&app, &tree, uid()), bundle(&app, &tree, uid() + 1)],
+            [
+                Bundle::Trusted,
+                Bundle::Refused(format!("{}: it belongs to uid {}", tree.display(), uid())),
+            ]
+        );
+        assert_eq!(above_refusal(&tree, uid()), None);
+    }
+
+    #[test]
+    fn finds_notify_send_on_linux_only_where_distributions_install_it() {
+        let home = TempDir::new("notifier-linux");
+        let exe = checkout(&root(&home), true);
+        let at = |is_file: fn(&Path) -> bool| {
+            found_where("linux", &exe, uid(), 7900, is_file).map(|n| n.path().to_path_buf())
+        };
+        assert_eq!(
+            [
+                at(|path| path == Path::new("/usr/local/bin/notify-send")),
+                at(|path| path.ends_with("notify-send") && path.starts_with("/opt")),
+                at(|_| false),
+            ],
+            [
+                Some(PathBuf::from("/usr/local/bin/notify-send")),
+                None,
+                None
+            ]
+        );
     }
 
     #[test]

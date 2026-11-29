@@ -26,6 +26,7 @@ describe("the web's protocol", () => {
         generated.MESSAGE_WAIT_MAX_MESSAGES,
         hand.MESSAGE_WAIT_MAX_MESSAGES,
       ],
+      VISIBILITY_HEARTBEAT_MS: [generated.VISIBILITY_HEARTBEAT_MS, hand.VISIBILITY_HEARTBEAT_MS],
     };
     for (const [name, [emitted, written]] of Object.entries(pairs)) {
       expect({ [name]: emitted }).toEqual({ [name]: written });
