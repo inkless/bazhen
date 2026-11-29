@@ -167,3 +167,33 @@ export function itemEnd(code: string, start: number): number {
   }
   return code.length;
 }
+
+/**
+ * The files among `paths` that hold a module compiled only under test: one declared out of line
+ * as `#[cfg(test)] mod name;`, and every module inside it. A declaration inside an inline `mod
+ * outer { … }` names `outer/name.rs`. A declaration with another attribute, such as `#[path]`, is
+ * left alone, so its file is still read as product code.
+ */
+export function testModuleFiles(paths: string[], read: (path: string) => string): Set<string> {
+  const out = new Set<string>();
+  const declared = /#\s*\[\s*cfg\s*\(\s*test\s*\)\s*\]\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;/g;
+  for (const file of paths) {
+    const dir = /(?:^|\/)(?:lib|main|mod)\.rs$/.test(file)
+      ? file.replace(/[^/]+$/, "")
+      : file.replace(/\.rs$/, "/");
+    const code = rustCode(read(file));
+    const inline = [...code.matchAll(/\bmod\s+(\w+)\s*\{/g)].map((m) => ({
+      name: m[1] ?? "",
+      start: m.index,
+      end: itemEnd(code, m.index),
+    }));
+    for (const m of code.matchAll(declared)) {
+      const outer = inline
+        .filter((o) => o.start < m.index && m.index < o.end)
+        .map((o) => `${o.name}/`);
+      const at = `${dir}${outer.join("")}${m[1] ?? ""}`;
+      for (const p of paths) if (p === `${at}.rs` || p.startsWith(`${at}/`)) out.add(p);
+    }
+  }
+  return out;
+}

@@ -322,6 +322,32 @@ describe("failedOnAssertion", () => {
     });
   });
 
+  it("counts a panic in a file of a module declared #[cfg(test)] mod name;, and of each module in it", () => {
+    const sources = new Map([
+      ["crates/x/src/lib.rs", "pub mod a;\nmod b;\n"],
+      ["crates/x/src/a.rs", "pub fn f() {}\n\n#[cfg(test)]\nmod tests;\n"],
+      ["crates/x/src/a/tests.rs", "mod deep;\n\n#[test]\nfn t() {\n    assert!(false);\n}\n"],
+      ["crates/x/src/a/tests/deep.rs", "#[test]\nfn d() {\n    assert!(false);\n}\n"],
+      ["crates/x/src/b.rs", "mod c;\n\npub fn g() {\n    assert!(false);\n}\n"],
+      ["crates/x/src/b/c.rs", "pub fn h() {\n    assert!(false);\n}\n"],
+    ]);
+    const inModules = inTestCode(sources)(unchanged);
+    const at = (place: string) => failedOnAssertion(result("failed", panic(place)), inModules);
+    expect({
+      testModule: at("crates/x/src/a/tests.rs:5:5"),
+      nestedWithoutItsOwnCfg: at("crates/x/src/a/tests/deep.rs:3:5"),
+      declaringFile: at("crates/x/src/a.rs:1:1"),
+      productModule: at("crates/x/src/b.rs:4:5"),
+      nestedInProduct: at("crates/x/src/b/c.rs:2:5"),
+    }).toEqual({
+      testModule: true,
+      nestedWithoutItsOwnCfg: true,
+      declaringFile: false,
+      productModule: false,
+      nestedInProduct: false,
+    });
+  });
+
   it("reads a place in the mutated file as the line it was before the mutant", () => {
     // The mutant made `double`'s three lines one, so every later line moved up two.
     const shrunk = inTestCode(new Map([[LIB, SOURCE]]))(unmutate("@@ -1,3 +1,1 @@\n", LIB));

@@ -2,6 +2,8 @@
 // code the branch changed (scripts/falsify.ts). Every parser throws on output it doesn't
 // recognise, so a run that went wrong never reads as "no mutants" or "nothing failed".
 
+import { testModuleFiles } from "./rust-source.ts";
+
 export type Mutant = { name: string; file: string; patch: string };
 export type LineSpan = { file: string; start: number; end: number };
 export type RustTest = { file: string; title: string };
@@ -156,7 +158,8 @@ const startsAnItem = (line: string) => /^[^\s)]/.test(line) && !/^(?:where\b|\{)
  * item under a bare `#[cfg(test)]`. rustfmt, which the gates enforce, indents everything inside a
  * top-level item, so the item ends at the next line that starts at column 0: its own closing
  * brace, or the next item when it fits on one line. A test module nested in another item isn't
- * found, which only ever costs a kill.
+ * found, which only ever costs a kill. A file of a module declared out of line under test is test
+ * code too, which only `inTestCode`, seeing every file, can tell.
  */
 export function testCode(file: string, source: string): LineSpan[] {
   const lines = source.split("\n");
@@ -203,14 +206,20 @@ export type InTestCode = (file: string, line: number) => boolean;
 /**
  * Whether a place in the source `sources` holds (the workspace's Rust files, unmutated), read
  * back through `original` from the mutated tree, is a line of test code that calls no product
- * `#[track_caller]` function.
+ * `#[track_caller]` function. Test code is what `testCode` finds in a file, and the whole of a
+ * file of a module declared `#[cfg(test)] mod name;`, or of a module inside one, whose cfg it
+ * inherits: its tests, and the test-support code beside them.
  */
 export function inTestCode(sources: Map<string, string>): (original: Unmutate) => InTestCode {
+  const testOnly = testModuleFiles([...sources.keys()], (file) => sources.get(file) ?? "");
   const files = new Map(
-    [...sources].map(([file, source]) => [
-      file,
-      { lines: source.split("\n"), tests: testCode(file, source) },
-    ]),
+    [...sources].map(([file, source]) => {
+      const lines = source.split("\n");
+      const tests = testOnly.has(file)
+        ? [{ file, start: 1, end: lines.length }]
+        : testCode(file, source);
+      return [file, { lines, tests }];
+    }),
   );
   const callers = [...sources].flatMap(([file, source]) =>
     trackCallers(source, files.get(file)?.tests ?? []),

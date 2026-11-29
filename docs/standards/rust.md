@@ -684,16 +684,19 @@ What differs:
   them, one mutant at a time, in a throwaway worktree. A test that passes unmutated, fails
   twice under one mutant by panicking in test code, and passes again once the mutant is undone,
   is KILLED, and the mutant is printed beside it as its control. In test code means every place
-  the failure names is an item under a bare `#[cfg(test)]`, or a file in the crate's `tests/`,
-  and isn't a line that calls a product `#[track_caller]` function: the test's assertion, or an
-  `unwrap` in it, but not a crash, a timeout, a panic in product code, the standard library or a
-  dependency, or a failure on state an earlier run left. Keep test modules at the top level of
-  the file, as rustfmt lays them out: falsify ends a test item at the next line that starts at
-  column 0. The run stops once every new test is killed, and after at most 100 mutants. Any
-  other new test is INVALID: one that fails unmutated, one no mutant killed, or one a branch with
-  no Rust source change can't be mutated for. It needs a `Control:` trailer of its own naming it
-  by the full path nextest lists, after you break the code by hand and watch it fail on its
-  assertion:
+  the failure names is an item under a bare `#[cfg(test)]`, a file of a module compiled only
+  under test (`#[cfg(test)] mod name;`, and the modules inside it, which inherit its cfg), or a
+  file in the crate's `tests/`, and isn't a line that calls a product `#[track_caller]` function:
+  the test's assertion, or an `unwrap` in it, but not a crash, a timeout, a panic in product code,
+  the standard library or a dependency, or a failure on state an earlier run left. A panic in a
+  test-support module compiled only under test is the test's own, as one in a helper inside a
+  test module is; a failure that also names a line of product code still isn't. Keep test
+  modules at the top level of the file, as rustfmt lays them out: falsify ends a test item at the
+  next line that starts at column 0. The run stops once every new test is killed, and after at
+  most 100 mutants. Any other new test is INVALID: one that fails unmutated, one no mutant killed,
+  or one a branch with no Rust source change can't be mutated for. It needs a `Control:` trailer
+  of its own naming it by the full path nextest lists, after you break the code by hand and
+  watch it fail on its assertion:
   `Control: pane_title::tests::refuses_a_window_id: accept @ ids -> left: Some, right: None`.
   One trailer may name several tests it covers. Each test process runs under the cargo runner's
   memory cap (`testing.md` § Memory and time caps), and a mutant whose run had one killed there is
