@@ -1,7 +1,8 @@
 //! Desktop notifications (`notify.ts`): with holders and the commands they bound, the only
 //! processes this crate starts. Each argv is built here, with an absolute binary and a fixed shape,
-//! so no caller can point it at another program, file or URL, and each runs on [`run_bounded`],
-//! whose group it kills if the run outlives its time.
+//! so no caller can choose the program run or the options it takes: a caller gives only a
+//! [`Notification`]'s title and body, each passed where the program reads it as text. Each runs on
+//! [`run_bounded`], whose group it kills if the run outlives its time.
 
 use std::ffi::OsString;
 use std::io;
@@ -17,6 +18,8 @@ use crate::{Ended, run_bounded};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Notification<'a> {
     pub title: &'a str,
+    /// Text the daemon chose, never text a client or an agent gave: a notification server may
+    /// render the body as markup, links included.
     pub body: &'a str,
 }
 
@@ -160,6 +163,8 @@ pub fn shown(ran: Result<Ended, crate::Error>) -> Shown {
     match ran {
         Ok(Ended::Exited(status)) if status.success() => Shown::Ok,
         Ok(Ended::Exited(status)) => Shown::Failed(format!("it {status}")),
+        // PermissionDenied is also the EPERM of a setpgid that fails as the child starts in its
+        // own group (`process_group(0)`), which no later run would get past either.
         Ok(Ended::Unstarted(err))
             if matches!(
                 err.kind(),
