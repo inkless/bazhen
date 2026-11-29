@@ -27,8 +27,8 @@ pub(crate) const READ: Duration = Duration::from_secs(2);
 /// The most readings at once; more wait their turn.
 pub(crate) const MAX_READING: usize = 8;
 
-/// Why a caller isn't read where the kernel names a socket's last user, and its connection waited
-/// in the backlog while the daemon was at its connection cap.
+/// Why a caller is told to try again where the kernel names a socket's last user, and its
+/// connection waited in the backlog while the daemon was at its connection cap.
 pub(crate) const BACKLOGGED: &str = "the connection waited in the backlog while the daemon was at \
      its connection cap, so the process that connected can't be told from one it handed it to";
 
@@ -118,6 +118,9 @@ enum End {
         server: SocketAddr,
     },
     Unreadable(String),
+    /// Not read for what may not hold if the caller connects again, as a connector pinned too
+    /// late on a busy host, or a connection that waited at the cap: told to try again.
+    Retry(String),
 }
 
 /// Now, as the epoch microsecond a connection accepted now was accepted by.
@@ -133,7 +136,11 @@ impl PeerSocket {
     /// peer can be another process than the one that connected, the one it names now is pinned,
     /// and each request read as that one, or refused when it can't be read now.
     pub(crate) fn accepted_now(socket: BorrowedFd<'_>) -> Self {
-        let accepted = accepted_now();
+        Self::accepted_at(socket, accepted_now())
+    }
+
+    /// `socket`, accepted at `accepted` (epoch microseconds), as `accepted_now`.
+    fn accepted_at(socket: BorrowedFd<'_>, accepted: u64) -> Self {
         let connector = if bazhen_peer::PINS_CONNECTOR {
             bazhen_peer::connector(socket, accepted).map(Some)
         } else {
@@ -143,6 +150,7 @@ impl PeerSocket {
             end: match (socket.try_clone_to_owned(), connector) {
                 (Ok(fd), Ok(connector)) => End::Unix(Arc::new(fd), connector),
                 (Err(err), _) => End::Unreadable(Refused::Unreadable(err).to_string()),
+                (_, Err(refused)) if refused.is_race() => End::Retry(refused.to_string()),
                 (_, Err(refused)) => End::Unreadable(refused.to_string()),
             },
             accepted,
@@ -152,13 +160,13 @@ impl PeerSocket {
     /// `socket`, accepted now from the listener's backlog after it may have waited there as long
     /// as the daemon was at its connection cap: a process it was handed to meanwhile may have
     /// touched it, so where the kernel names the socket's last user its connector can't be
-    /// pinned, and every request on it is refused.
+    /// pinned, and every request on it is told to try again, on a connection of its own.
     pub(crate) fn backlogged_now(socket: BorrowedFd<'_>) -> Self {
         if !bazhen_peer::PINS_CONNECTOR {
             return Self::accepted_now(socket);
         }
         Self {
-            end: End::Unreadable(BACKLOGGED.to_owned()),
+            end: End::Retry(BACKLOGGED.to_owned()),
             accepted: accepted_now(),
         }
     }
@@ -495,6 +503,7 @@ impl Peers {
         let accepted = socket.accepted;
         let job = match (&socket.end, &self.tcp) {
             (End::Unreadable(why), _) => return PeerRead::Unread(why.clone()),
+            (End::Retry(why), _) => return PeerRead::Retry(why.clone()),
             (End::Tcp { .. }, None) => return PeerRead::Unread(UNIDENTIFIABLE.to_owned()),
             (End::Unix(fd, connector), _) => Job::Unix(Arc::clone(fd), *connector),
             (End::Tcp { client, server }, Some(tcp)) => Job::Tcp(Arc::clone(tcp), *client, *server),
@@ -1876,5 +1885,17 @@ mod tests {
             panic!("{read:?}");
         };
         assert_eq!(read.pid, rustix::process::getpid());
+    }
+
+    /// A connection whose peer started after it was accepted may be read for sure if made again,
+    /// as a pin read late on a busy host may: told to try again, wherever the connector is pinned
+    /// and wherever it isn't.
+    #[test]
+    fn tells_a_caller_whose_reading_raced_at_the_accept_to_try_again() {
+        let (ours, _theirs) = UnixStream::pair().unwrap();
+        let before_this_process = 0;
+        let peer = PeerSocket::accepted_at(ours.as_fd(), before_this_process);
+        let read = runtime().block_on(Peers::default().read(&peer));
+        assert!(matches!(read, PeerRead::Retry(_)), "{read:?}");
     }
 }

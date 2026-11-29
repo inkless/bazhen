@@ -113,7 +113,8 @@ pub enum Refused {
     )]
     NotConnector { started: u64, pinned: u64 },
     /// The connector was read too long after the connection was accepted for the kernel's name
-    /// for it to be trusted (`PIN_WITHIN`).
+    /// for it to be trusted (`PIN_WITHIN`), as on a busy host: a connection made again may be
+    /// read in time.
     #[error(
         "the process that connected was read {after_ms} ms after the connection was accepted, \
          past the {} ms it may be read within", PIN_WITHIN.as_millis()
@@ -156,6 +157,7 @@ impl Refused {
             self,
             Self::Replaced { .. }
                 | Self::NotConnector { .. }
+                | Self::PinnedLate { .. }
                 | Self::HolderChanged
                 | Self::Changed(_)
         )
@@ -192,14 +194,22 @@ pub const PIN_WITHIN: Duration = Duration::from_millis(500);
 /// On macOS that is the peer socket's last user (`PINS_CONNECTOR`): the process that connected,
 /// unless another process touched the socket first. A process that started after `accepted` is
 /// refused. So the assumption left is that no process that started before `accepted`, other than
-/// the connector, touches the caller's socket between its connect and this read: in the
-/// connection's time in the listener's backlog, then between the accept and this read, which is
-/// microseconds in the Rust daemon, and in the TypeScript daemon the time its reader takes to
-/// start and read, at most `PIN_WITHIN`.
+/// the connector, touches the caller's socket between its connect and this read:
+///
+/// - in the connection's time in the listener's backlog, which nothing bounds but how fast the
+///   daemon accepts (the Rust daemon tells a connection that waited at its cap to try again);
+/// - then between the accept and this read: microseconds in the Rust daemon; in the TypeScript
+///   daemon, the time its reader waits for a turn, starts and reads, at most `PIN_WITHIN`.
+///
+/// Starts and `accepted` are wall-clock times. A clock set back between them makes either
+/// direction wrong, which takes root, as setting the clock does: a process that started before
+/// it can read as having started after `accepted`, and is refused; one that started after
+/// `accepted`, before the clock was set back, can read as having started before it, and pass;
+/// and a reading of the clock behind `accepted` reads as no time after it.
 ///
 /// # Errors
 ///
-/// `PinnedLate` when read past `PIN_WITHIN`; else as `of`.
+/// `PinnedLate`, a race, when read past `PIN_WITHIN`; else as `of`.
 pub fn connector(socket: BorrowedFd<'_>, accepted: u64) -> Result<Connector, Refused> {
     connector_by(socket, accepted, now_micros)
 }
@@ -791,7 +801,7 @@ mod tests {
         assert_eq!(
             refusals.map(|r| r.is_race()),
             [
-                true, true, true, true, false, false, false, false, false, false, false, false
+                true, true, true, true, false, true, false, false, false, false, false, false
             ]
         );
     }
