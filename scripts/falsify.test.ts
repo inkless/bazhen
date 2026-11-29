@@ -675,17 +675,38 @@ describe("revertsOf", () => {
     ]);
   });
 
-  it("reverts the protocol's fixtures with the TypeScript source, and not what Rust publishes", () => {
+  it("reverts the protocol's fixtures with the TypeScript source, and not what Rust writes", () => {
     const changes = modified(
       "packages/protocol/src/holder.ts",
       "packages/protocol/schema/HolderOk.json",
-      "packages/protocol/fixtures/holder/1.0/frames.json",
+      "packages/protocol/fixtures/api/HolderOk.json",
+      "packages/protocol/fixtures/holder/1.4/frames.json",
+      "packages/protocol/fixtures/roles/cases.json",
       "crates/bazhen-protocol/src/id.rs",
     );
     expect(revertsOf(changes).map((c) => c.path)).toEqual([
       "packages/protocol/src/holder.ts",
-      "packages/protocol/fixtures/holder/1.0/frames.json",
+      "packages/protocol/fixtures/api/HolderOk.json",
     ]);
+  });
+
+  it("reverts the holder's and the role files' fixtures with the Rust they are written from", () => {
+    const written = modified(
+      "packages/protocol/fixtures/holder/1.4/frames.json",
+      "packages/protocol/fixtures/roles/cases.json",
+    );
+    for (const source of [
+      "crates/bazhen-xtask/src/schema/fixtures.rs",
+      "crates/bazhen-holder-proto/examples/emit_fixtures.rs",
+      "crates/bazhen-core/src/role_file.rs",
+      "crates/bazhen-daemon/roles/worker.md",
+    ]) {
+      const changes = [...modified(source), ...written, ...modified("README.md")];
+      expect({ rust: revertsOf(changes, { rust: true }), other: revertsOf(changes) }).toEqual({
+        rust: [...modified(source), ...written],
+        other: [],
+      });
+    }
   });
 
   it("keeps a generator's output when the branch changes the output alone", () => {

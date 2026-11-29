@@ -2,16 +2,20 @@
 //! a message into `packages/protocol/schema/` (`files`), with the protocol id those files hash to;
 //! the zod and the constants written from it into `packages/protocol/src/gen/`, where the web
 //! reads them; and the schema itself, with the planted corpus (`corpus`) and the daemon edge's
-//! verdict on each case, into `target/protocol-shadow/`. With `--check` it writes nothing into the
-//! tree: it fails where a committed file isn't what it would write, and where the edge's verdict
-//! isn't the protocol's, and it holds schemars to the crates' own tests (`leaks`).
+//! verdict on each case, into `target/protocol-shadow/`; and the fixtures the Rust crates write
+//! for other speakers of the holder protocol and readers of role files (`fixtures`). With
+//! `--check` it writes nothing into the tree: it fails where a committed file isn't what it would
+//! write, and where the edge's verdict isn't the protocol's, and it holds schemars to the crates'
+//! own tests (`leaks`).
 
 mod corpus;
 mod files;
+mod fixtures;
 mod leaks;
 mod zod;
 
 pub(crate) use corpus::KNOWN_MISMATCHES;
+pub(crate) use fixtures::FROZEN_HOLDER_FIXTURES;
 
 use std::collections::BTreeSet;
 use std::io::Write;
@@ -72,12 +76,14 @@ const CONSTANTS: &str = "packages/protocol/src/gen/constants.ts";
 const CHECKS_FROM_GENERATED: &str = "../checks.ts";
 
 /// Publishes the schema into `PROTOCOL_SCHEMAS` with its id, writes the zod into `GENERATED`, the
-/// constants into `CONSTANTS`, and the schema and the corpus into `SHADOW`. With `check` it holds
-/// the committed files to what it would write instead, the corpus to the edge's verdicts but for
+/// constants into `CONSTANTS`, and the schema and the corpus into `SHADOW`; with `pinned`, the
+/// fixtures too, each older holder version's held to its pin there. With `check` it holds the
+/// committed files to what it would write instead, the corpus to the edge's verdicts but for
 /// `known`, and schemars to the crates' tests.
 pub(crate) fn run(
     check: bool,
     known: corpus::Known<'_>,
+    pinned: Option<&[(&str, &str)]>,
     env: Env,
     places: &Places,
     host: &mut impl Host,
@@ -108,6 +114,9 @@ pub(crate) fn run(
         Ok(None) => problems
             .push("the schema's example failed: `cargo run --example emit_schema`".to_owned()),
         Err(error) => problems.push(format!("cargo: {error}")),
+    }
+    if let Some(pinned) = pinned {
+        problems.extend(fixtures::write(check, pinned, &env, places, host));
     }
     if check {
         problems.extend(leaked(&env, host));
@@ -467,13 +476,54 @@ mod tests {
     }
 
     fn ran(host: &mut Fake, check: bool) -> (Exit, String) {
+        ran_pinned(host, check, None)
+    }
+
+    fn ran_pinned(host: &mut Fake, check: bool, pinned: Option<&[(&str, &str)]>) -> (Exit, String) {
         let places = Places {
             root: "/a/repo".into(),
             cargo_home: "/home/u/.cargo".into(),
         };
         let mut err = Vec::new();
-        let exit = run(check, &[], Env::new(), &places, host, &mut err);
+        let exit = run(check, &[], pinned, Env::new(), &places, host, &mut err);
         (exit, String::from_utf8(err).unwrap())
+    }
+
+    #[test]
+    fn writes_the_fixtures_only_when_given_their_pins() {
+        let defs = json!({ "Role": { "type": "string" } });
+        let fixtures = [
+            fixtures::TRACKED.join(" "),
+            fixtures::EMIT_HOLDER.join(" "),
+            fixtures::EMIT_ROLES.join(" "),
+        ];
+        let mut host = fake(&defs);
+        assert_eq!(ran(&mut host, false), (Exit::Done, String::new()));
+        assert!(!host.ran.iter().any(|line| fixtures.contains(line)));
+        let mut host = fake(&defs);
+        host.printed
+            .insert(fixtures::TRACKED.join(" "), Some(String::new()));
+        let holder = json!({ "1.4/frames.json": "[]\n" }).to_string();
+        host.printed
+            .insert(fixtures::EMIT_HOLDER.join(" "), Some(holder));
+        let roles = json!({ "cases.json": "[]\n" }).to_string();
+        host.printed
+            .insert(fixtures::EMIT_ROLES.join(" "), Some(roles));
+        let (exit, err) = ran_pinned(&mut host, false, Some(&[]));
+        assert_eq!((exit, err.as_str()), (Exit::Done, ""));
+        assert!(fixtures.iter().all(|line| host.ran.contains(line)));
+        for path in [
+            "packages/protocol/fixtures/holder/1.4/frames.json",
+            "packages/protocol/fixtures/roles/cases.json",
+        ] {
+            assert_eq!(
+                host.written
+                    .get(&Path::new("/a/repo").join(path))
+                    .map(String::as_str),
+                Some("[]\n"),
+                "{path}"
+            );
+        }
     }
 
     #[test]

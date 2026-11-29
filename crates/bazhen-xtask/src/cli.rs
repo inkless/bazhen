@@ -56,8 +56,9 @@ fn command() -> Command {
             Command::new("schema")
                 .about(
                     "Write the protocol's JSON Schema and corpus into target/protocol-shadow, \
-                     and its zod into packages/protocol/src/gen; with --check, write no zod: \
-                     hold the committed zod to it, and schemars to the protocol crates' tests",
+                     its zod into packages/protocol/src/gen, and the holder's and role files' \
+                     fixtures into packages/protocol/fixtures; with --check, write none: hold \
+                     the committed files to them, and schemars to the protocol crates' tests",
                 )
                 .disable_help_flag(true)
                 .arg(Arg::new("check").long("check").action(ArgAction::SetTrue)),
@@ -99,6 +100,7 @@ pub(crate) fn run<H: Host>(
             return schema::run(
                 check,
                 schema::KNOWN_MISMATCHES,
+                Some(schema::FROZEN_HOLDER_FIXTURES),
                 world.env,
                 &world.places,
                 world.host,
@@ -130,6 +132,7 @@ pub(crate) fn run<H: Host>(
                 let written = schema::run(
                     false,
                     known,
+                    None,
                     world.env.clone(),
                     &world.places,
                     world.host,

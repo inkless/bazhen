@@ -291,7 +291,16 @@ const GENERATED: readonly { sources: readonly string[]; outputs: readonly string
   { sources: ["scripts/lint-config.ts"], outputs: [".oxlintrc.json"] },
   {
     sources: ["scripts/protocol-schema.ts", "packages/protocol/src/"],
-    outputs: ["packages/protocol/fixtures/"],
+    outputs: [
+      "packages/protocol/fixtures/api/",
+      "packages/protocol/fixtures/store/",
+      "packages/protocol/fixtures/config/",
+      "packages/protocol/fixtures/core/",
+      "packages/protocol/fixtures/agents/",
+      "packages/protocol/fixtures/numbers/",
+      "packages/protocol/fixtures/details/",
+      "packages/protocol/fixtures/codex/",
+    ],
   },
   // `cargo xtask schema` publishes the schema, and writes the protocol id and the web's zod, from
   // the types of the Rust protocol and the holder's bodies. A crate is reverted only for a test
@@ -310,6 +319,18 @@ const GENERATED: readonly { sources: readonly string[]; outputs: readonly string
       "packages/protocol/src/gen/",
       "crates/bazhen-protocol/src/id.rs",
     ],
+  },
+  // It writes the holder protocol's fixtures from bazhen-holder-proto, and the role files' from
+  // bazhen-core's parser and the daemon's built-in roles, with the same caveat.
+  {
+    sources: [
+      "crates/bazhen-xtask/src/schema/",
+      "crates/bazhen-holder-proto/",
+      "crates/bazhen-core/",
+      "crates/bazhen-protocol/",
+      "crates/bazhen-daemon/roles/",
+    ],
+    outputs: ["packages/protocol/fixtures/holder/", "packages/protocol/fixtures/roles/"],
   },
 ];
 

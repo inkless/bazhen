@@ -1,6 +1,8 @@
 //! `holder/1`: what the daemon and a `bazhen-holder` say over the holder's Unix socket, as
-//! `packages/protocol/src/holder.ts` and `holder-frame.ts` define it. Those are the one source:
-//! the fixtures they write to `packages/protocol/fixtures/holder/` hold this crate to them.
+//! `packages/protocol/src/holder.ts` and `holder-frame.ts` speak it too. This crate's
+//! `emit_fixtures` example writes the current version's fixtures to
+//! `packages/protocol/fixtures/holder/`, which hold every other speaker to it; an older version's
+//! are what its peers really sent, frozen, and hold this crate to them.
 //!
 //! Bytes ↔ values only, with no I/O. Three things a peer could send are refused here and accepted
 //! there, and no conforming encoder sends any: an integer spelled as a float (`80.0`, `8e1`,

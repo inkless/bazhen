@@ -1141,11 +1141,11 @@ describe("falsify on a branch that changes a script", () => {
     }).toEqual({ status: 0, killed: true, sawBaseOutput: true });
   });
 
-  it("reverts the holder fixtures with the protocol source they are generated from", () => {
+  it("reverts the API fixtures with the protocol source they are generated from", () => {
     const test = "packages/protocol/src/holder.test.ts";
     const result = changeGenerated(
       "packages/protocol/src/holder.ts",
-      "packages/protocol/fixtures/holder/1.0/frames.json",
+      "packages/protocol/fixtures/api/HolderOk.json",
       { path: test, text: branchTest('import { g } from "./holder.ts";\n') },
     );
     expect({

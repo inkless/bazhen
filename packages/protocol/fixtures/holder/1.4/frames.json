@@ -291,8 +291,8 @@
         "json": {
           "tags": {
             "7": "x",
-            "éééééééééééééééééééééééééééééééé": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
-            "b": ""
+            "b": "",
+            "éééééééééééééééééééééééééééééééé": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
           }
         }
       }
@@ -541,7 +541,7 @@
     "direction": "request",
     "hex": "00000007000000001e7b7d",
     "outcome": {
-      "malformed": "0x0 is no request's type"
+      "malformed": "0x0 is no request\\'s type"
     }
   },
   {
@@ -549,7 +549,7 @@
     "direction": "request",
     "hex": "00000007800000001f7b7d",
     "outcome": {
-      "malformed": "0x80 is no request's type"
+      "malformed": "0x80 is no request\\'s type"
     }
   },
   {
@@ -557,7 +557,7 @@
     "direction": "request",
     "hex": "00000007c0000000207b7d",
     "outcome": {
-      "malformed": "0xc0 is no request's type"
+      "malformed": "0xc0 is no request\\'s type"
     }
   },
   {
@@ -573,7 +573,7 @@
     "direction": "request",
     "hex": "000000060100000021ff",
     "outcome": {
-      "malformed": "hello is not UTF-8"
+      "malformed": "hello: expected value at line 1 column 1"
     }
   },
   {
@@ -581,7 +581,7 @@
     "direction": "request",
     "hex": "0000000e01000000227b70726f746f636f6c",
     "outcome": {
-      "malformed": "hello: Invalid input: expected object, received undefined"
+      "malformed": "hello: key must be a string at line 1 column 2"
     }
   },
   {
@@ -589,7 +589,7 @@
     "direction": "request",
     "hex": "0000000701000000237b7d",
     "outcome": {
-      "malformed": "hello: protocol: Invalid input: expected array, received undefined"
+      "malformed": "hello: missing field `protocol`"
     }
   },
   {
@@ -597,7 +597,7 @@
     "direction": "request",
     "hex": "0000001401000000247b2270726f746f636f6c223a5b5d7d",
     "outcome": {
-      "malformed": "hello: protocol: Too small: expected array to have >=1 items"
+      "malformed": "hello: 0 versions is outside 1..=16"
     }
   },
   {
@@ -605,7 +605,7 @@
     "direction": "request",
     "hex": "0000007901000000257b2270726f746f636f6c223a5b22312e30222c22312e30222c22312e30222c22312e30222c22312e30222c22312e30222c22312e30222c22312e30222c22312e30222c22312e30222c22312e30222c22312e30222c22312e30222c22312e30222c22312e30222c22312e30222c22312e30225d7d",
     "outcome": {
-      "malformed": "hello: protocol: Too big: expected array to have <=16 items"
+      "malformed": "hello: 17 versions is outside 1..=16"
     }
   },
   {
@@ -613,7 +613,7 @@
     "direction": "request",
     "hex": "0000003701000000267b2270726f746f636f6c223a5b22312e30303030303030303030303030303030303030303030303030303030303030225d7d",
     "outcome": {
-      "malformed": "hello: protocol.0: at most 32 UTF-8 bytes"
+      "malformed": "hello: 33 bytes is outside 0..=32"
     }
   },
   {
@@ -621,7 +621,7 @@
     "direction": "request",
     "hex": "0000002701000000277b2270726f746f636f6c223a5b22312e30225d2c22777269746572223a6e756c6c7d",
     "outcome": {
-      "malformed": "hello: writer: Invalid input: expected boolean, received null"
+      "malformed": "hello: invalid type: null, expected a boolean"
     }
   },
   {
@@ -629,7 +629,7 @@
     "direction": "request",
     "hex": "0000002401000000287b2270726f746f636f6c223a5b22312e30225d2c22777269746572223a317d",
     "outcome": {
-      "malformed": "hello: writer: Invalid input: expected boolean, received number"
+      "malformed": "hello: invalid type: integer `1`, expected a boolean"
     }
   },
   {
@@ -637,7 +637,7 @@
     "direction": "request",
     "hex": "0000003840000000297b2266726f6d223a7b2267656e65726174696f6e223a302c226f6666736574223a393030373139393235343734303939327d7d",
     "outcome": {
-      "malformed": "subscribe: from.offset: Too big: expected int to be <=9007199254740991"
+      "malformed": "subscribe: 9007199254740992 is outside 0..=9007199254740991"
     }
   },
   {
@@ -645,7 +645,7 @@
     "direction": "request",
     "hex": "0000002a400000002a7b2266726f6d223a7b2267656e65726174696f6e223a302c226f6666736574223a2d317d7d",
     "outcome": {
-      "malformed": "subscribe: from.offset: Too small: expected number to be >=0"
+      "malformed": "subscribe: invalid value: integer `-1`, expected u64"
     }
   },
   {
@@ -653,7 +653,7 @@
     "direction": "request",
     "hex": "0000002b400000002b7b2266726f6d223a7b2267656e65726174696f6e223a302c226f6666736574223a312e357d7d",
     "outcome": {
-      "malformed": "subscribe: from.offset: Invalid input: expected int, received number"
+      "malformed": "subscribe: invalid type: floating point `1.5`, expected u64"
     }
   },
   {
@@ -661,7 +661,7 @@
     "direction": "request",
     "hex": "00000012400000002c7b2266726f6d223a6e756c6c7d",
     "outcome": {
-      "malformed": "subscribe: from: Invalid input: expected object, received null"
+      "malformed": "subscribe: expected an object, not null"
     }
   },
   {
@@ -669,7 +669,7 @@
     "direction": "request",
     "hex": "0000001a400000002d7b2266726f6d223a7b226f6666736574223a307d7d",
     "outcome": {
-      "malformed": "subscribe: from.generation: Invalid input: expected number, received undefined"
+      "malformed": "subscribe: missing field `generation`"
     }
   },
   {
@@ -677,7 +677,7 @@
     "direction": "request",
     "hex": "0000001b420000002e7b22636f6c73223a313030312c22726f7773223a317d",
     "outcome": {
-      "malformed": "resize: cols: Too big: expected number to be <=1000"
+      "malformed": "resize: 1001 is outside 0..=1000"
     }
   },
   {
@@ -685,7 +685,7 @@
     "direction": "request",
     "hex": "00000019420000002f7b22636f6c73223a312c22726f7773223a2d317d",
     "outcome": {
-      "malformed": "resize: rows: Too small: expected number to be >=0"
+      "malformed": "resize: invalid value: integer `-1`, expected u64"
     }
   },
   {
@@ -693,7 +693,7 @@
     "direction": "request",
     "hex": "0000000f42000000307b22726f7773223a317d",
     "outcome": {
-      "malformed": "resize: cols: Invalid input: expected number, received undefined"
+      "malformed": "resize: missing field `cols`"
     }
   },
   {
@@ -701,7 +701,7 @@
     "direction": "request",
     "hex": "0000000c42000000315b38302c32345d",
     "outcome": {
-      "malformed": "resize: Invalid input: expected object, received array"
+      "malformed": "resize: expected an object, not an array"
     }
   },
   {
@@ -709,7 +709,7 @@
     "direction": "request",
     "hex": "0000001944000000327b227369676e616c223a2253494755535231227d",
     "outcome": {
-      "malformed": "signal: signal: Invalid option: expected one of \"SIGINT\"|\"SIGTERM\"|\"SIGHUP\"|\"SIGKILL\""
+      "malformed": "signal: \\\"SIGUSR1\\\" is not a holder/1 signal"
     }
   },
   {
@@ -717,7 +717,7 @@
     "direction": "request",
     "hex": "0000008445000000337b2261726776223a5b5d2c22637764223a222f686f6d652f752f737263222c22656e76223a7b2231223a22696e74656765722d6c696b65206b65797320736f727420666972737420696e204a617661536372697074222c225445524d223a22787465726d2d323536636f6c6f72227d2c2267656e65726174696f6e223a347d",
     "outcome": {
-      "malformed": "respawn: argv: Too small: expected array to have >=1 items"
+      "malformed": "respawn: argv is empty"
     }
   },
   {
@@ -725,7 +725,7 @@
     "direction": "request",
     "hex": "0000009845000000347b2261726776223a5b22636c61756465222c222d2d726573756d65222c22e697a5e69cace8aa9e225d2c22637764223a22222c22656e76223a7b2231223a22696e74656765722d6c696b65206b65797320736f727420666972737420696e204a617661536372697074222c225445524d223a22787465726d2d323536636f6c6f72227d2c2267656e65726174696f6e223a347d",
     "outcome": {
-      "malformed": "respawn: cwd: Too small: expected string to have >=1 characters"
+      "malformed": "respawn: 0 bytes is outside 1..=18446744073709551615"
     }
   },
   {
@@ -733,7 +733,7 @@
     "direction": "request",
     "hex": "0000006045000000357b2261726776223a5b22636c61756465222c222d2d726573756d65222c22e697a5e69cace8aa9e225d2c22637764223a222f686f6d652f752f737263222c22656e76223a7b2241223a317d2c2267656e65726174696f6e223a347d",
     "outcome": {
-      "malformed": "respawn: env.A: Invalid input: expected string, received number"
+      "malformed": "respawn: invalid type: integer `1`, expected a string"
     }
   },
   {
@@ -741,7 +741,7 @@
     "direction": "request",
     "hex": "0000004545000000457b2261726776223a5b227368225d2c22637764223a222f222c22656e76223a7b225f5f70726f746f5f5f223a2278227d2c2267656e65726174696f6e223a307d",
     "outcome": {
-      "malformed": "respawn: env: environment name __proto__ is reserved"
+      "malformed": "respawn: environment name __proto__ is reserved"
     }
   },
   {
@@ -769,7 +769,7 @@
     "direction": "request",
     "hex": "000000a445000000367b2261726776223a5b22636c61756465222c222d2d726573756d65222c22e697a5e69cace8aa9e225d2c22637764223a222f686f6d652f752f737263222c22656e76223a7b2231223a22696e74656765722d6c696b65206b65797320736f727420666972737420696e204a617661536372697074222c225445524d223a22787465726d2d323536636f6c6f72227d2c2267656e65726174696f6e223a2d317d",
     "outcome": {
-      "malformed": "respawn: generation: Too small: expected number to be >=0"
+      "malformed": "respawn: invalid value: integer `-1`, expected u64"
     }
   },
   {
@@ -777,7 +777,7 @@
     "direction": "request",
     "hex": "000000b045000000377b2261726776223a5b22636c61756465222c222d2d726573756d65222c22e697a5e69cace8aa9e225d2c22637764223a222f686f6d652f752f737263222c22656e76223a7b2231223a22696e74656765722d6c696b65206b65797320736f727420666972737420696e204a617661536372697074222c225445524d223a22787465726d2d323536636f6c6f72227d2c2267656e65726174696f6e223a342c227468656d65223a6e756c6c7d",
     "outcome": {
-      "malformed": "respawn: theme: Invalid option: expected one of \"light\"|\"dark\""
+      "malformed": "respawn: invalid type: null, expected a string"
     }
   },
   {
@@ -785,7 +785,7 @@
     "direction": "request",
     "hex": "0000008d45000000387b2261726776223a5b22615c7564383030225d2c22637764223a222f686f6d652f752f737263222c22656e76223a7b2231223a22696e74656765722d6c696b65206b65797320736f727420666972737420696e204a617661536372697074222c225445524d223a22787465726d2d323536636f6c6f72227d2c2267656e65726174696f6e223a347d",
     "outcome": {
-      "malformed": "respawn has a lone surrogate"
+      "malformed": "respawn: unexpected end of hex escape at line 1 column 18"
     }
   },
   {
@@ -793,7 +793,7 @@
     "direction": "request",
     "hex": "0000001646000000397b2274616773223a7b22223a2278227d7d",
     "outcome": {
-      "malformed": "set-tags: tags.: Invalid key in record"
+      "malformed": "set-tags: 0 bytes is outside 1..=64"
     }
   },
   {
@@ -801,7 +801,7 @@
     "direction": "request",
     "hex": "00000056460000003a7b2274616773223a7b22c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a961223a22227d7d",
     "outcome": {
-      "malformed": "set-tags: tags.ééééééééééééééééééééééééééééééééa: Invalid key in record"
+      "malformed": "set-tags: 65 bytes is outside 1..=64"
     }
   },
   {
@@ -809,7 +809,7 @@
     "direction": "request",
     "hex": "00000417460000003b7b2274616773223a7b2261223a22c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a961227d7d",
     "outcome": {
-      "malformed": "set-tags: tags.a: at most 1024 UTF-8 bytes"
+      "malformed": "set-tags: 1025 bytes is outside 0..=1024"
     }
   },
   {
@@ -817,7 +817,7 @@
     "direction": "request",
     "hex": "0000001f460000003c7b2274616773223a7b225f5f70726f746f5f5f223a2278227d7d",
     "outcome": {
-      "malformed": "set-tags: tags: tag name __proto__ is reserved"
+      "malformed": "set-tags: tag name __proto__ is reserved"
     }
   },
   {
@@ -825,7 +825,7 @@
     "direction": "request",
     "hex": "00000021460000003d7b2274616773223a7b22636f6e7374727563746f72223a2278227d7d",
     "outcome": {
-      "malformed": "set-tags: tags: tag name constructor is reserved"
+      "malformed": "set-tags: tag name constructor is reserved"
     }
   },
   {
@@ -833,7 +833,7 @@
     "direction": "request",
     "hex": "0000001f460000003e7b2274616773223a7b2270726f746f74797065223a2278227d7d",
     "outcome": {
-      "malformed": "set-tags: tags: tag name prototype is reserved"
+      "malformed": "set-tags: tag name prototype is reserved"
     }
   },
   {
@@ -841,7 +841,7 @@
     "direction": "request",
     "hex": "00000015460000003f7b2274616773223a7b2261223a317d7d",
     "outcome": {
-      "malformed": "set-tags: tags.a: Invalid input: expected string, received number"
+      "malformed": "set-tags: invalid type: integer `1`, expected a string"
     }
   },
   {
@@ -849,7 +849,7 @@
     "direction": "request",
     "hex": "0000001c46000000407b2274616773223a7b2261223a225c7564633030227d7d",
     "outcome": {
-      "malformed": "set-tags has a lone surrogate"
+      "malformed": "set-tags: lone leading surrogate in hex escape at line 1 column 20"
     }
   },
   {
@@ -857,7 +857,7 @@
     "direction": "request",
     "hex": "0000002a01000000427b2270726f746f636f6c223a5b22312e30225d2c226c61746572223a225c7564383030227d",
     "outcome": {
-      "malformed": "hello has a lone surrogate"
+      "malformed": "hello: unexpected end of hex escape at line 1 column 36"
     }
   },
   {
@@ -865,7 +865,7 @@
     "direction": "request",
     "hex": "0000002e01000000437b2270726f746f636f6c223a5b22312e30225d2c226c61746572223a7b225c7564626666223a317d7d",
     "outcome": {
-      "malformed": "hello has a lone surrogate"
+      "malformed": "hello: unexpected end of hex escape at line 1 column 37"
     }
   },
   {
@@ -873,7 +873,7 @@
     "direction": "request",
     "hex": "0000002d01000000447b2270726f746f636f6c223a5b22322e30225d2c22777269746572223a5b225c7564383030225d7d",
     "outcome": {
-      "malformed": "hello has a lone surrogate"
+      "malformed": "hello: unexpected end of hex escape at line 1 column 38"
     }
   },
   {
@@ -881,7 +881,7 @@
     "direction": "request",
     "hex": "0000001f44000000477b227369676e616c223a7b22534947494e54223a6e756c6c7d7d",
     "outcome": {
-      "malformed": "signal: signal: Invalid option: expected one of \"SIGINT\"|\"SIGTERM\"|\"SIGHUP\"|\"SIGKILL\""
+      "malformed": "signal: invalid type: map, expected a string"
     }
   },
   {
@@ -889,7 +889,7 @@
     "direction": "request",
     "hex": "0000001c47000000487b227468656d65223a7b226461726b223a6e756c6c7d7d",
     "outcome": {
-      "malformed": "set-theme: theme: Invalid option: expected one of \"light\"|\"dark\""
+      "malformed": "set-theme: invalid type: map, expected a string"
     }
   },
   {
@@ -897,7 +897,7 @@
     "direction": "request",
     "hex": "000000ba45000000497b2261726776223a5b22636c61756465222c222d2d726573756d65222c22e697a5e69cace8aa9e225d2c22637764223a222f686f6d652f752f737263222c22656e76223a7b2231223a22696e74656765722d6c696b65206b65797320736f727420666972737420696e204a617661536372697074222c225445524d223a22787465726d2d323536636f6c6f72227d2c2267656e65726174696f6e223a342c227468656d65223a7b226c69676874223a6e756c6c7d7d",
     "outcome": {
-      "malformed": "respawn: theme: Invalid option: expected one of \"light\"|\"dark\""
+      "malformed": "respawn: invalid type: map, expected a string"
     }
   },
   {
@@ -905,7 +905,7 @@
     "direction": "request",
     "hex": "0000000747000000417b7d",
     "outcome": {
-      "malformed": "set-theme: theme: Invalid option: expected one of \"light\"|\"dark\""
+      "malformed": "set-theme: missing field `theme`"
     }
   },
   {
@@ -913,7 +913,7 @@
     "direction": "request",
     "hex": "00000035480000004d7b2267656e65726174696f6e223a302c2274657874223a226d616b655c72222c22627261636b657473223a747275657d",
     "outcome": {
-      "malformed": "paste: text: a control character"
+      "malformed": "paste: the text holds a control character"
     }
   },
   {
@@ -921,7 +921,7 @@
     "direction": "request",
     "hex": "0000003c480000004e7b2267656e65726174696f6e223a302c2274657874223a22615c75303031625b3230317e62222c22627261636b657473223a747275657d",
     "outcome": {
-      "malformed": "paste: text: a control character"
+      "malformed": "paste: the text holds a control character"
     }
   },
   {
@@ -929,7 +929,7 @@
     "direction": "request",
     "hex": "00000031480000004f7b2267656e65726174696f6e223a302c2274657874223a22617f222c22627261636b657473223a747275657d",
     "outcome": {
-      "malformed": "paste: text: a control character"
+      "malformed": "paste: the text holds a control character"
     }
   },
   {
@@ -937,7 +937,7 @@
     "direction": "request",
     "hex": "0000003348000000507b2267656e65726174696f6e223a302c2274657874223a22c29b324a222c22627261636b657473223a747275657d",
     "outcome": {
-      "malformed": "paste: text: a control character"
+      "malformed": "paste: the text holds a control character"
     }
   },
   {
@@ -945,7 +945,7 @@
     "direction": "request",
     "hex": "0000003748000000517b2267656e65726174696f6e223a302c2274657874223a226563686f20c385222c22627261636b657473223a66616c73657d",
     "outcome": {
-      "malformed": "paste: unmarked text beyond printable ASCII"
+      "malformed": "paste: unmarked text holds more than printable ASCII"
     }
   },
   {
@@ -953,7 +953,7 @@
     "direction": "request",
     "hex": "0000002348000000527b2267656e65726174696f6e223a302c2274657874223a226d616b65227d",
     "outcome": {
-      "malformed": "paste: brackets: Invalid input: expected boolean, received undefined"
+      "malformed": "paste: missing field `brackets`"
     }
   },
   {
@@ -961,7 +961,7 @@
     "direction": "request",
     "hex": "0000003348000000537b2267656e65726174696f6e223a302c2274657874223a226d616b65222c22627261636b657473223a6e756c6c7d",
     "outcome": {
-      "malformed": "paste: brackets: Invalid input: expected boolean, received null"
+      "malformed": "paste: invalid type: null, expected a boolean"
     }
   },
   {
@@ -984,7 +984,7 @@
     "direction": "request",
     "hex": "0000000706000000577b7d",
     "outcome": {
-      "malformed": "screen: history: Invalid input: expected number, received undefined"
+      "malformed": "screen: missing field `history`"
     }
   },
   {
@@ -992,7 +992,7 @@
     "direction": "request",
     "hex": "0000001306000000587b22686973746f7279223a2d317d",
     "outcome": {
-      "malformed": "screen: history: Too small: expected number to be >=0"
+      "malformed": "screen: invalid value: integer `-1`, expected u64"
     }
   },
   {
@@ -1695,7 +1695,7 @@
     "direction": "reply",
     "hex": "00000003007b7d",
     "outcome": {
-      "malformed": "0x0 is no reply's type"
+      "malformed": "0x0 is no reply\\'s type"
     }
   },
   {
@@ -1703,7 +1703,7 @@
     "direction": "reply",
     "hex": "0000000780000000187b7d",
     "outcome": {
-      "malformed": "0x80 is no reply's type"
+      "malformed": "0x80 is no reply\\'s type"
     }
   },
   {
@@ -1743,7 +1743,7 @@
     "direction": "reply",
     "hex": "00000009c00020000000000000",
     "outcome": {
-      "malformed": "data offset 9007199254740992 is past 2^53 - 1"
+      "malformed": "data offset 9007199254740992 is past 9007199254740991"
     }
   },
   {
@@ -1751,7 +1751,7 @@
     "direction": "reply",
     "hex": "0000001082000000190000000000000000000000",
     "outcome": {
-      "malformed": "snapshot is too short for its dropped lines"
+      "malformed": "snapshot has no dropped lines"
     }
   },
   {
@@ -1759,7 +1759,7 @@
     "direction": "reply",
     "hex": "0000015f810000001a7b2276657273696f6e223a22322e30222c2270726f746f636f6c223a5b22312e30225d2c227465726d696e616c4964223a227465726d5f3031393061316232633364343761626338646566303132333435363738396162222c2274616773223a7b2230223a227a65726f222c226b696e64223a226167656e74227d2c2267656e65726174696f6e223a322c22686f6c646572506964223a34312c22686f6c6465725374617274223a313736333030303030302c226368696c64506964223a34322c226368696c645374617274223a313736333030303030312c2265786974223a6e756c6c2c2273697a65223a7b22636f6c73223a38302c22726f7773223a32347d2c226f6666736574223a313233342c227469746c65223a22e29cb320636c61756465222c22616c7465726e617465223a747275652c22686973746f72794c696e6573223a31303030302c22777269746572223a66616c73657d",
     "outcome": {
-      "malformed": "hello agrees on 2.0, a major this build doesn't speak"
+      "malformed": "hello agrees on 2.0, a major this build doesn\\'t speak"
     }
   },
   {
@@ -1767,7 +1767,7 @@
     "direction": "reply",
     "hex": "0000015d810000001b7b2276657273696f6e223a2231222c2270726f746f636f6c223a5b22312e30225d2c227465726d696e616c4964223a227465726d5f3031393061316232633364343761626338646566303132333435363738396162222c2274616773223a7b2230223a227a65726f222c226b696e64223a226167656e74227d2c2267656e65726174696f6e223a322c22686f6c646572506964223a34312c22686f6c6465725374617274223a313736333030303030302c226368696c64506964223a34322c226368696c645374617274223a313736333030303030312c2265786974223a6e756c6c2c2273697a65223a7b22636f6c73223a38302c22726f7773223a32347d2c226f6666736574223a313233342c227469746c65223a22e29cb320636c61756465222c22616c7465726e617465223a747275652c22686973746f72794c696e6573223a31303030302c22777269746572223a66616c73657d",
     "outcome": {
-      "malformed": "hello: version: Invalid string: must match pattern /^[0-9]+\\.[0-9]+$/"
+      "malformed": "hello: \\\"1\\\" is not major.minor"
     }
   },
   {
@@ -1775,7 +1775,7 @@
     "direction": "reply",
     "hex": "00000151810000001c7b2276657273696f6e223a22312e30222c2270726f746f636f6c223a5b22312e30225d2c227465726d696e616c4964223a227465726d5f3031393061316232633364343761626338646566303132333435363738396162222c2274616773223a7b2230223a227a65726f222c226b696e64223a226167656e74227d2c2267656e65726174696f6e223a322c22686f6c646572506964223a34312c22686f6c6465725374617274223a313736333030303030302c226368696c645374617274223a313736333030303030312c2265786974223a6e756c6c2c2273697a65223a7b22636f6c73223a38302c22726f7773223a32347d2c226f6666736574223a313233342c227469746c65223a22e29cb320636c61756465222c22616c7465726e617465223a747275652c22686973746f72794c696e6573223a31303030302c22777269746572223a66616c73657d",
     "outcome": {
-      "malformed": "hello: childPid: Invalid input: expected number, received undefined"
+      "malformed": "hello: missing field `childPid`"
     }
   },
   {
@@ -1783,7 +1783,7 @@
     "direction": "reply",
     "hex": "0000015e810000001d7b2276657273696f6e223a22312e30222c2270726f746f636f6c223a5b22312e30225d2c227465726d696e616c4964223a227465726d5f3031393061316232633364343761626338646566303132333435363738396162222c2274616773223a7b2230223a227a65726f222c226b696e64223a226167656e74227d2c2267656e65726174696f6e223a322c22686f6c646572506964223a302c22686f6c6465725374617274223a313736333030303030302c226368696c64506964223a34322c226368696c645374617274223a313736333030303030312c2265786974223a6e756c6c2c2273697a65223a7b22636f6c73223a38302c22726f7773223a32347d2c226f6666736574223a313233342c227469746c65223a22e29cb320636c61756465222c22616c7465726e617465223a747275652c22686973746f72794c696e6573223a31303030302c22777269746572223a66616c73657d",
     "outcome": {
-      "malformed": "hello: holderPid: Too small: expected number to be >0"
+      "malformed": "hello: 0 is outside 1..=9007199254740991"
     }
   },
   {
@@ -1791,7 +1791,7 @@
     "direction": "reply",
     "hex": "00000153810000001e7b2276657273696f6e223a22312e30222c2270726f746f636f6c223a5b22312e30225d2c227465726d696e616c4964223a227465726d5f3031393061316232633364343761626338646566303132333435363738396162222c2274616773223a7b2230223a227a65726f222c226b696e64223a226167656e74227d2c2267656e65726174696f6e223a322c22686f6c646572506964223a34312c22686f6c6465725374617274223a313736333030303030302c226368696c64506964223a34322c226368696c645374617274223a313736333030303030312c2273697a65223a7b22636f6c73223a38302c22726f7773223a32347d2c226f6666736574223a313233342c227469746c65223a22e29cb320636c61756465222c22616c7465726e617465223a747275652c22686973746f72794c696e6573223a31303030302c22777269746572223a66616c73657d",
     "outcome": {
-      "malformed": "hello: exit: Invalid input: expected object, received undefined"
+      "malformed": "hello: missing field `exit`"
     }
   },
   {
@@ -1799,7 +1799,7 @@
     "direction": "reply",
     "hex": "0000016d810000001e7b2276657273696f6e223a22312e30222c2270726f746f636f6c223a5b22312e30225d2c227465726d696e616c4964223a227465726d5f3031393061316232633364343761626338646566303132333435363738396162222c2274616773223a7b2230223a227a65726f222c226b696e64223a226167656e74227d2c2267656e65726174696f6e223a322c22686f6c646572506964223a34312c22686f6c6465725374617274223a313736333030303030302c226368696c64506964223a34322c226368696c645374617274223a313736333030303030312c2265786974223a6e756c6c2c2273697a65223a7b22636f6c73223a38302c22726f7773223a32347d2c226f6666736574223a313233342c227469746c65223a22e29cb320636c61756465222c22616c7465726e617465223a747275652c22686973746f72794c696e6573223a31303030302c22777269746572223a66616c73652c22656e67696e65223a6e756c6c7d",
     "outcome": {
-      "malformed": "hello: engine: Invalid input: expected boolean, received null"
+      "malformed": "hello: invalid type: null, expected a boolean"
     }
   },
   {
@@ -1807,7 +1807,7 @@
     "direction": "reply",
     "hex": "0000013e810000001f7b2276657273696f6e223a22312e30222c2270726f746f636f6c223a5b22312e30225d2c227465726d696e616c4964223a222e2e2f78222c2274616773223a7b2230223a227a65726f222c226b696e64223a226167656e74227d2c2267656e65726174696f6e223a322c22686f6c646572506964223a34312c22686f6c6465725374617274223a313736333030303030302c226368696c64506964223a34322c226368696c645374617274223a313736333030303030312c2265786974223a6e756c6c2c2273697a65223a7b22636f6c73223a38302c22726f7773223a32347d2c226f6666736574223a313233342c227469746c65223a22e29cb320636c61756465222c22616c7465726e617465223a747275652c22686973746f72794c696e6573223a31303030302c22777269746572223a66616c73657d",
     "outcome": {
-      "malformed": "hello: terminalId: Invalid string: must match pattern /^[A-Za-z0-9_-]{1,64}$/"
+      "malformed": "hello: \\\"../x\\\" is not a terminal id"
     }
   },
   {
@@ -1815,7 +1815,7 @@
     "direction": "reply",
     "hex": "0000003583000000207b22656e67696e654279746573223a302c2272696e674279746573223a302c22686973746f72794c696e6573223a307d",
     "outcome": {
-      "malformed": "stats: rss: Invalid input: expected number, received undefined"
+      "malformed": "stats: missing field `rss`"
     }
   },
   {
@@ -1823,7 +1823,7 @@
     "direction": "reply",
     "hex": "0000002dc57b2267656e65726174696f6e223a302c22737461747573223a7b2274797065223a2263726173686564227d7d",
     "outcome": {
-      "malformed": "exited: status.type: Invalid discriminator value. Expected 'exited' | 'signalled' | 'unknown'"
+      "malformed": "exited: unknown variant `crashed`, expected one of `exited`, `signalled`, `unknown`"
     }
   },
   {
@@ -1831,7 +1831,7 @@
     "direction": "reply",
     "hex": "00000013c17b2266726f6d223a2d312c22746f223a307d",
     "outcome": {
-      "malformed": "gap: from: Too small: expected number to be >=0"
+      "malformed": "gap: invalid value: integer `-1`, expected u64"
     }
   },
   {
@@ -1839,7 +1839,7 @@
     "direction": "reply",
     "hex": "0000002ff1000000217b2272657175657374223a22696e707574222c22636f6465223a312c226d657373616765223a226d227d",
     "outcome": {
-      "malformed": "error: code: Invalid input: expected string, received number"
+      "malformed": "error: invalid type: integer `1`, expected a string"
     }
   },
   {
@@ -1857,7 +1857,7 @@
     "direction": "reply",
     "hex": "0000003ec57b2267656e65726174696f6e223a302c22737461747573223a7b2274797065223a22756e6b6e6f776e222c226c61746572223a225c7564383030227d7d",
     "outcome": {
-      "malformed": "exited has a lone surrogate"
+      "malformed": "exited: unexpected end of hex escape at line 1 column 59"
     }
   },
   {
@@ -1865,7 +1865,7 @@
     "direction": "reply",
     "hex": "0000001dc37b226f6666736574223a302c2274657874223a225c7564383030227d",
     "outcome": {
-      "malformed": "title has a lone surrogate"
+      "malformed": "title: unexpected end of hex escape at line 1 column 27"
     }
   },
   {
@@ -1873,7 +1873,7 @@
     "direction": "reply",
     "hex": "0000002986000000247b2274657874223a22615c75303031625b324a625c6e222c22686973746f7279223a307d",
     "outcome": {
-      "malformed": "screen: text: a control character"
+      "malformed": "screen: the text holds a control character"
     }
   },
   {
@@ -1881,7 +1881,7 @@
     "direction": "reply",
     "hex": "0000002286000000257b2274657874223a22c29b324a5c6e222c22686973746f7279223a307d",
     "outcome": {
-      "malformed": "screen: text: a control character"
+      "malformed": "screen: the text holds a control character"
     }
   },
   {
@@ -1889,7 +1889,7 @@
     "direction": "reply",
     "hex": "0000002186000000267b2274657874223a22615c725c6e222c22686973746f7279223a307d",
     "outcome": {
-      "malformed": "screen: text: a control character"
+      "malformed": "screen: the text holds a control character"
     }
   },
   {
@@ -1897,7 +1897,7 @@
     "direction": "reply",
     "hex": "0000002286000000277b2274657874223a22615c74625c6e222c22686973746f7279223a307d",
     "outcome": {
-      "malformed": "screen: text: a control character"
+      "malformed": "screen: the text holds a control character"
     }
   },
   {
@@ -1905,7 +1905,7 @@
     "direction": "reply",
     "hex": "0000001086000000287b2274657874223a22227d",
     "outcome": {
-      "malformed": "screen: history: Invalid input: expected number, received undefined"
+      "malformed": "screen: missing field `history`"
     }
   }
 ]

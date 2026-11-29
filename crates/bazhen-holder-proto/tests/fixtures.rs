@@ -1,4 +1,4 @@
-//! Holds this crate to the fixtures the TypeScript codec writes, for every version kept in
+//! Holds this crate to the fixtures `cargo xtask schema` writes from it, for every version kept in
 //! `packages/protocol/fixtures/holder/`. The current version's outcomes must match exactly. For
 //! an older one, what was valid must still decode to the same type and binary fields, and keep
 //! every field it had: a newer build may add fields to what it re-encodes, and accept what an
