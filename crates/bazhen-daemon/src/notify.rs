@@ -148,8 +148,8 @@ enum Opened {
     },
 }
 
-/// What opened in `batch`, as each event's payload reads; one that doesn't read is passed over
-/// rather than allowed to stop the notifications after it.
+/// What `event` opened, as its payload reads; one that doesn't read is passed over rather than
+/// allowed to stop the notifications after it.
 fn opened(reads: bazhen_store::Reads<'_>, event: &bazhen_store::StoredEvent) -> Option<Opened> {
     match event.kind.as_str() {
         "notice.opened" => serde_json::from_str::<NoticeOpened>(&event.payload)
@@ -166,22 +166,29 @@ fn opened(reads: bazhen_store::Reads<'_>, event: &bazhen_store::StoredEvent) -> 
     }
 }
 
-/// The events after `cursor`, a page of them, each with what it opened, read on a read-only
-/// connection of its own, never on the writer.
-async fn page(store: &Writer, cursor: u64) -> Result<Vec<(u64, Option<Opened>)>, String> {
-    let store = store.clone();
+/// What a page read gives: each event after the cursor, with what it opened.
+type Page = Vec<(u64, Option<Opened>)>;
+
+/// The events after `cursor`, a page of them, each with what it opened, read on `reader`, a
+/// read-only connection, never the writer; the reader is handed back with them.
+async fn page(
+    reader: bazhen_store::Reader,
+    cursor: u64,
+) -> Result<(bazhen_store::Reader, Result<Page, String>), String> {
     tokio::task::spawn_blocking(move || {
-        let reader = store.reader()?;
-        let reads = reader.reads();
-        let events = reads.events(cursor, PAGE)?;
-        Ok(events
-            .iter()
-            .map(|event| (event.id, opened(reads, event)))
-            .collect())
+        let read = (|| {
+            let reads = reader.reads();
+            let events = reads.events(cursor, PAGE)?;
+            Ok(events
+                .iter()
+                .map(|event| (event.id, opened(reads, event)))
+                .collect())
+        })()
+        .map_err(|err: rusqlite::Error| err.to_string());
+        (reader, read)
     })
     .await
-    .map_err(|err| err.to_string())?
-    .map_err(|err: rusqlite::Error| err.to_string())
+    .map_err(|err| err.to_string())
 }
 
 /// Tells `desktop` of each notice, and of each item for the human while no page is in sight, that
@@ -197,14 +204,29 @@ pub(crate) async fn watch(
     stop: CancellationToken,
 ) {
     let mut warned = false;
+    let mut warn = |err: String| {
+        if !std::mem::replace(&mut warned, true) {
+            tracing::warn!("bazhen: what opened can't be read to notify of: {err}");
+        }
+    };
+    // One read-only connection for the watch, as a stream keeps one.
+    let mut reader = match store.reader() {
+        Ok(reader) => reader,
+        Err(err) => return warn(err.to_string()),
+    };
     loop {
         loop {
-            let read = match page(&store, cursor).await {
+            let read = match page(reader, cursor).await {
+                Ok((kept, read)) => {
+                    reader = kept;
+                    read
+                }
+                Err(lost) => return warn(lost),
+            };
+            let read = match read {
                 Ok(read) => read,
                 Err(err) => {
-                    if !std::mem::replace(&mut warned, true) {
-                        tracing::warn!("bazhen: what opened can't be read to notify of: {err}");
-                    }
+                    warn(err);
                     break;
                 }
             };

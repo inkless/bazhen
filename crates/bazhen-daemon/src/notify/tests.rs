@@ -10,8 +10,9 @@ use super::*;
 use crate::shells::tests::Said;
 use crate::testing::{TempDir, runtime};
 
-/// How long a test waits for what it waits on before it fails.
-const DEADLINE: Duration = Duration::from_secs(10);
+/// How long a test waits for what it waits on before it fails: well inside the time a test is
+/// given, so a notification never shown fails the test here, with what was shown.
+const DEADLINE: Duration = Duration::from_secs(2);
 
 /// A desktop that records what it is shown, each show waiting for a permit when `held`, and ending
 /// as `outcomes` says, then `Ok`.
