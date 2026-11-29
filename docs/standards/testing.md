@@ -622,7 +622,9 @@ A test owns everything it touches and leaves nothing behind.
   holds those in the Rust store's list, `MIGRATIONS` in `crates/bazhen-store/src/migrations.rs`,
   against the merge base with main: each name is listed once, with its SQL from its own file in
   `crates/bazhen-store/src/migrations/`; files on main are unchanged byte for byte and keep their
-  order; and the list starts with `NUMBERED_MIGRATIONS`, which never changes. A medium test runs
+  order, each entry on main keeps its text, and so does the code its `run` calls and `sql`'s; the
+  list holds no attribute or nested comment, so the check reads it as Rust does; and the list
+  starts with `NUMBERED_MIGRATIONS`, which never changes. A medium test runs
   each named migration after all the others, as a database that missed it would, and requires a
   fresh database's schema, so two that don't commute fail it. Nothing checks that a new migration
   has its own upgrade test. The formatter skips the directory, so a formatter upgrade can't rewrite
