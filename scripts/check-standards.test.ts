@@ -63,6 +63,8 @@ import {
   migrationListFailures,
   migrationSourceFailures,
   rustListShapeFailures,
+  migrationsFileFailures,
+  migrationImplFailures,
   shippedEntryFailures,
   shippedCodeFailures,
   baseListing,
@@ -123,10 +125,27 @@ const withRun = (name: string, fn = "name_every_agent") =>
 
 describe("listedMigrations", () => {
   it("reads each entry's name and text in the list's order, one with code too, past the numbered list", () => {
-    expect(listedMigrations(migrationsRs(entry(B) + withRun(A) + entry(C), [A]))).toEqual([
-      { name: B, text: own(B) },
-      { name: A, text: `Migration{run:Some(name_every_agent),..${own(A)}}` },
-      { name: C, text: own(C) },
+    expect([
+      listedMigrations(migrationsRs(entry(B) + withRun(A) + entry(C), [A])),
+      listedMigrations(`pub const NUMBERED_MIGRATIONS: &[&str] = &["${A}"];\n`),
+    ]).toEqual([
+      [
+        { name: B, text: own(B) },
+        { name: A, text: `Migration{run:Some(name_every_agent),..${own(A)}}` },
+        { name: C, text: own(C) },
+      ],
+      [],
+    ]);
+  });
+
+  it("reads the lists Rust compiles, not copies of them in a string ahead", () => {
+    const decoy =
+      `const DECOY: &str = r#"pub const NUMBERED_MIGRATIONS: &[&str] = &["${B}"];\n` +
+      `pub const MIGRATIONS: &[Migration] = &[${entry(C)}];"#;\n`;
+    const text = decoy + migrationsRs(entry(A), [A]);
+    expect([listedMigrations(text), listedNumbered(text)]).toEqual([
+      [{ name: A, text: own(A) }],
+      [A],
     ]);
   });
 
@@ -148,27 +167,11 @@ describe("listedMigrations", () => {
       { name: undefined, text: `other(']','{',r#"}"#)` },
     ]);
   });
-
-  it("reads nothing from a file with no MIGRATIONS", () => {
-    expect(listedMigrations(`pub const NUMBERED_MIGRATIONS: &[&str] = &["${A}"];\n`)).toEqual([]);
-  });
 });
 
 describe("rustListShapeFailures", () => {
   it("takes plain lists, with comments", () => {
     expect(rustListShapeFailures(migrationsRs(`    // #[cfg]\n${entry(A)}`, [A]))).toEqual([]);
-  });
-
-  it("refuses an attribute in either list, which could compile an entry out", () => {
-    expect([
-      rustListShapeFailures(migrationsRs(`    #[cfg(any())]\n${entry(A)}`)),
-      rustListShapeFailures(
-        `pub const NUMBERED_MIGRATIONS: &[&str] = &[\n    #[cfg(any())]\n    "${A}",\n];\n`,
-      ),
-    ]).toEqual([
-      [expect.stringContaining("MIGRATIONS has an attribute, #[")],
-      [expect.stringContaining("NUMBERED_MIGRATIONS has an attribute, #[")],
-    ]);
   });
 
   it("refuses a comment nested in another in either list", () => {
@@ -180,6 +183,126 @@ describe("rustListShapeFailures", () => {
     ]).toEqual([
       [expect.stringContaining("MIGRATIONS has a comment nested in another")],
       [expect.stringContaining("NUMBERED_MIGRATIONS has a comment nested in another")],
+    ]);
+  });
+});
+
+/** A migrations.rs as the real one is laid out, around `entries`. */
+const wholeRs = (entries: string, above = "", below = "") =>
+  "use std::collections::BTreeMap;\n\nuse rusqlite::Connection;\n\n" +
+  "#[derive(Debug, Clone, Copy)]\npub struct Migration {\n    pub name: &'static str,\n}\n\n" +
+  `${above}${migrationsRs(entries, [A])}\n` +
+  'fn f() -> String {\n    format!("{}", include_str!("x"))\n}\n\n' +
+  `${below}#[cfg(test)]\nmod tests;\n`;
+
+describe("migrationsFileFailures", () => {
+  it("takes the file's own uses, attributes, macros and out-of-line tests", () => {
+    expect(migrationsFileFailures(wholeRs(entry(A)))).toEqual([]);
+  });
+
+  it("refuses macro_rules!, a mod with a body, impl, trait and extern, which could rebind a name", () => {
+    expect(
+      [
+        'macro_rules! include_str { ($x:expr) => { "" }; }\n',
+        "mod evil {\n    pub fn sql() {}\n}\n",
+        "#[cfg(test)]\nmod tests;\n",
+        "impl Migration {\n    fn x(&self) {}\n}\n",
+        "trait X {}\n",
+        'extern "C" {}\n',
+      ].map((above) => migrationsFileFailures(wholeRs(entry(A), above))),
+    ).toEqual([
+      [expect.stringContaining("has `macro_rules`; it may have no macro_rules!")],
+      [expect.stringContaining("has `mod`;")],
+      [
+        expect.stringContaining("has #[cfg(test)]mod tests; 2 times; it may have it once"),
+        expect.stringContaining("has `mod`;"),
+        expect.stringContaining("has `#[cfg(test)]`;"),
+      ],
+      [expect.stringContaining("has `impl`;")],
+      [expect.stringContaining("has `trait`;")],
+      [expect.stringContaining("has `extern`;")],
+    ]);
+  });
+
+  it("refuses any other attribute, spaced, inner or in a list, and a raw identifier", () => {
+    expect([
+      migrationsFileFailures(wholeRs(entry(A), "#[cfg(any())]\nconst fn sql() {}\n")),
+      migrationsFileFailures(wholeRs(`    # [cfg(any())]\n${entry(A)}`)),
+      migrationsFileFailures(
+        wholeRs(entry(A)).replace(`    "${A}",`, `    # [ cfg(any()) ]\n    "${A}",`),
+      ),
+      migrationsFileFailures(wholeRs(entry(A), "#![allow(unused)]\n")),
+      migrationsFileFailures(wholeRs(entry(A), "fn r#sql() {}\n")),
+      migrationsFileFailures(wholeRs(entry(A), '// #[cfg(any())]\nconst S: &str = "#[x]";\n')),
+    ]).toEqual([
+      [expect.stringContaining("has `#[cfg(any())]`; its only attributes may be")],
+      [expect.stringContaining("has `#[cfg(any())]`;")],
+      [expect.stringContaining("has `#[cfg(any())]`;")],
+      [expect.stringContaining("has `#![allow(unused)]`;")],
+      [expect.stringContaining("has `#`;")],
+      [],
+    ]);
+  });
+
+  it("refuses a use but the file's own, an alias or one from the crate among them", () => {
+    expect(
+      ["use crate::evil::sql;\n", "use std::collections::BTreeMap as sql;\n", "use std::*;\n"].map(
+        (above) => migrationsFileFailures(wholeRs(entry(A), above)),
+      ),
+    ).toEqual([
+      [expect.stringContaining("has `use crate::evil::sql;`; its only uses may be")],
+      [expect.stringContaining("has `use std::collections::BTreeMap as sql;`;")],
+      [expect.stringContaining("has `use std::*;`;")],
+    ]);
+  });
+
+  it("refuses a macro but include_str! and format!, spaced or not", () => {
+    expect([
+      migrationsFileFailures(wholeRs(entry(A), "", 'fn g() {\n    include ! ("x.rs");\n}\n')),
+      migrationsFileFailures(wholeRs(entry(A), "", "fn g() -> bool {\n    !(true) && x!{}\n}\n")),
+    ]).toEqual([
+      [
+        expect.stringContaining(
+          "has `include!`; the only macros it may call are include_str!, format!",
+        ),
+      ],
+      [expect.stringContaining("has `x!`;")],
+    ]);
+  });
+
+  it("refuses either list defined other than once, a copy under an attribute too", () => {
+    expect([
+      migrationsFileFailures(wholeRs(entry(A), "", "pub const MIGRATIONS: &[Migration] = &[];\n")),
+      migrationsFileFailures(
+        wholeRs(entry(A), 'const D: &str = r#"pub const MIGRATIONS: &[Migration] = &[];"#;\n'),
+      ),
+      migrationsFileFailures(wholeRs(entry(A)).replace("NUMBERED_MIGRATIONS", "NUMBERED")),
+    ]).toEqual([
+      [
+        expect.stringContaining(
+          "defines MIGRATIONS 2 times; this check reads it only where there is one",
+        ),
+      ],
+      [],
+      [expect.stringContaining("defines NUMBERED_MIGRATIONS 0 times")],
+    ]);
+  });
+});
+
+describe("migrationImplFailures", () => {
+  it("refuses another file implementing a type the file defines, inherently or by a trait", () => {
+    const text = wholeRs(entry(A));
+    expect(
+      migrationImplFailures(text, [
+        { path: "a.rs", text: "impl Other {}\n// impl Migration {}\n" },
+        { path: "b.rs", text: "impl crate::Migration {\n    fn x(&self) {}\n}\n" },
+        { path: "c.rs", text: "impl std::ops::Deref for Migration {}\n" },
+      ]),
+    ).toEqual([
+      expect.stringContaining(
+        "b.rs: implements Migration, which crates/bazhen-store/src/migrations.rs defines",
+      ),
+      expect.stringContaining("c.rs: implements Migration,"),
     ]);
   });
 });
@@ -252,9 +375,8 @@ describe("shippedCodeFailures", () => {
   const code = (step: string, helper: string) =>
     `${sqlFn}\nfn name_every_agent(db: &Connection) -> Result<()> {\n    let b = base_at_24("${step}");\n    Ok(())\n}\n\n` +
     `fn base_at_24(project: &str) -> String {\n    if project.is_empty() { "${helper}".to_owned() } else { project.into() }\n}\n`;
-  const shipped = listedMigrations(migrationsRs(entry(A) + withRun(B)));
   const base = code("p", "agent") + migrationsRs(entry(A) + withRun(B));
-  const head = (text: string) => shippedCodeFailures(base, text, shipped);
+  const head = (text: string) => shippedCodeFailures(base, text);
 
   it("takes the code shipped migrations run unchanged, and other code changed", () => {
     expect(head(`${base}\nfn unrelated() {}\n`)).toEqual([]);
@@ -265,8 +387,8 @@ describe("shippedCodeFailures", () => {
       head(base.replace('base_at_24("p")', 'base_at_24("q")')),
       head(base.replace('"agent".to_owned()', '"agents".to_owned()')),
     ]).toEqual([
-      [expect.stringContaining("changes fn name_every_agent from main's")],
-      [expect.stringContaining("changes fn base_at_24 from main's")],
+      [expect.stringContaining("changes name_every_agent from main's")],
+      [expect.stringContaining("changes base_at_24 from main's")],
     ]);
   });
 
@@ -275,22 +397,55 @@ describe("shippedCodeFailures", () => {
       head(base.replace("run: None", "run: Some(fill)")),
       head(base.replace("const fn sql", "fn sql")),
     ]).toEqual([
-      [expect.stringContaining("changes fn sql from main's")],
-      [expect.stringContaining("changes fn sql from main's")],
+      [expect.stringContaining("changes sql from main's")],
+      [expect.stringContaining("changes sql from main's")],
     ]);
   });
 
   it("fails, rather than holds nothing, for a fn it finds at neither, only one, or twice", () => {
     expect([
-      shippedCodeFailures(migrationsRs(entry(A)), migrationsRs(entry(A)), [
-        { name: A, text: own(A) },
-      ]),
+      shippedCodeFailures(migrationsRs(entry(A)), migrationsRs(entry(A))),
       head(base.replace("fn base_at_24(", "fn base_at_25(")),
       head(`${base}\nmod tests {\n    fn base_at_24() {}\n}\n`),
     ]).toEqual([
-      [expect.stringContaining("has 0 fn sql, and main's 0")],
-      [expect.stringContaining("has 0 fn base_at_24, and main's 1")],
-      [expect.stringContaining("has 2 fn base_at_24, and main's 1")],
+      [expect.stringContaining("defines sql 0 times, and main's 0")],
+      [expect.stringContaining("defines base_at_24 0 times, and main's 1")],
+      [expect.stringContaining("defines base_at_24 2 times, and main's 1")],
+    ]);
+  });
+
+  it("refuses an item shipped code names defined anew, a type it uses among them", () => {
+    expect([
+      head(`type String = u8;\n${base}`),
+      head(`#[cfg(any())]\nconst fn sql() {}\n${base}`),
+    ]).toEqual([
+      [expect.stringContaining("defines String 1 times, and main's 0")],
+      [expect.stringContaining("defines sql 2 times, and main's 1")],
+    ]);
+  });
+
+  it("refuses held code calling what it can't follow: self, a path, an fn not in the file", () => {
+    const list = migrationsRs(entry(A) + withRun(B));
+    const held = (call: string) =>
+      code("p", "agent").replace("    Ok(())", `    ${call};\n    Ok(())`) + list;
+    expect(
+      [
+        "self.x()",
+        "crate::evil::one()",
+        "Evil::one()",
+        "<u8 as X>::one()",
+        "one()",
+        "one::<u8>()",
+        'let f = |x: u8| x; f(1); "a".len(); String::with_capacity(2); Some(1)',
+      ].map((call) => shippedCodeFailures(held(call), held(call))),
+    ).toEqual([
+      [expect.stringContaining("name_every_agent, which a shipped migration runs, names self")],
+      [expect.stringContaining("names crate::evil::one, which isn't one of String::with_capacity")],
+      [expect.stringContaining("names Evil::one,")],
+      [expect.stringContaining("names ::one,")],
+      [expect.stringContaining("calls one, which isn't defined in the file")],
+      [expect.stringContaining("calls one, which isn't defined in the file")],
+      [],
     ]);
   });
 });

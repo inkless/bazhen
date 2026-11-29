@@ -6935,9 +6935,30 @@ function rustClosing(code: string, open: number): number {
   return -1;
 }
 
-/** Where the `&[...]` that `const <name>` is set to opens and closes in `code`, if it has one. */
+/** Rust `code` with each literal blanked to spaces, so offsets into it are offsets into `code`. */
+function blankRustLiterals(code: string): string {
+  let out = "";
+  for (let i = 0; i < code.length; i++) {
+    const end = rustLiteralEnd(code, i);
+    if (end === undefined) {
+      out += code[i];
+    } else {
+      out += code.slice(i, end).replaceAll(/[^\n]/g, " ");
+      i = end - 1;
+    }
+  }
+  return out;
+}
+
+/** Rust `text` with its comments and literals blanked: the code Rust compiles, and only that. */
+const bareRust = (text: string) => blankRustLiterals(blankRustComments(text).code);
+
+/**
+ * Where the `&[...]` that `const <name>` is set to opens and closes in comment-blanked `code`, if
+ * it has one. Found where it is code, not in a literal.
+ */
 function rustListAt(code: string, name: string): { open: number; close: number } | undefined {
-  const found = new RegExp(`\\bconst\\s+${name}\\b[^=]*=\\s*&\\[`).exec(code);
+  const found = new RegExp(`\\bconst\\s+${name}\\b[^=]*=\\s*&\\[`).exec(blankRustLiterals(code));
   if (found === null) return undefined;
   const open = found.index + found[0].length - 1;
   const close = rustClosing(code, open);
@@ -6998,29 +7019,159 @@ function compactRust(code: string): string {
 const RUST_LISTS = ["MIGRATIONS", "NUMBERED_MIGRATIONS"] as const;
 
 /**
- * Why this check could read `MIGRATIONS` or `NUMBERED_MIGRATIONS` otherwise than Rust does: an
- * attribute such as `#[cfg(any())]` compiles an entry out, and a comment nested in another is all
- * comment to Rust, where a reader that doesn't nest them would read its end as code.
+ * Why this check could read `MIGRATIONS` or `NUMBERED_MIGRATIONS` otherwise than Rust does: a
+ * comment nested in another is all comment to Rust, where a reader that doesn't nest them would
+ * read its end as code.
  */
 export function rustListShapeFailures(text: string): string[] {
   const { code, nested } = blankRustComments(text);
   return RUST_LISTS.flatMap((name) => {
     const at = rustListAt(code, name);
-    if (at === undefined) return [];
-    const out: string[] = [];
-    if (code.slice(at.open, at.close).includes("#[")) {
-      out.push(
-        `${MIGRATIONS_FILE}: ${name} has an attribute, #[, which could compile an entry out ` +
-          "that this check reads in; list each entry plainly.",
+    return at !== undefined && nested.some((nest) => nest >= at.open && nest < at.close)
+      ? [
+          `${MIGRATIONS_FILE}: ${name} has a comment nested in another; don't nest them, so ` +
+            "this check reads the list as Rust does.",
+        ]
+      : [];
+  });
+}
+
+/** The one `mod` the file may have: its tests, in a file of their own. */
+const MIGRATIONS_TEST_MODULE = "#[cfg(test)]mod tests;";
+
+/**
+ * The attributes the file may have, compacted. `derive(Debug, Clone, Copy)` on `Migration`
+ * derives only std's traits, so it can't compile code out or bring a name in. `cfg(test)` is
+ * allowed only on the test module's line, `MIGRATIONS_TEST_MODULE`.
+ */
+const MIGRATIONS_ATTRIBUTES: readonly string[] = ["#[derive(Debug,Clone,Copy)]"];
+
+/**
+ * The `use`s the file may have, compacted: a std collection and rusqlite's connection, both
+ * types from outside the crate, so nothing in it can rebind them.
+ */
+const MIGRATIONS_USES: readonly string[] = [
+  "use std::collections::BTreeMap;",
+  "use rusqlite::Connection;",
+];
+
+/** The macros the file may call: std's, which nothing can shadow without `macro_rules!`. */
+const MIGRATIONS_MACROS: readonly string[] = ["include_str", "format"];
+
+const RUST_KEYWORDS = new Set(
+  (
+    "as async await break const continue crate dyn else enum extern false fn for if impl in let " +
+    "loop match mod move mut pub ref return self Self static struct super trait true type union " +
+    "unsafe use where while"
+  ).split(" "),
+);
+
+/** The items `bare` Rust code defines by `name`, as `fn`, `const`, a type and so on, by offset. */
+const rustItemsNamed = (bare: string, name: string) => [
+  ...bare.matchAll(
+    new RegExp(`(?<!')\\b(fn|const|static|struct|enum|union|type|trait)\\s+${name}\\b`, "g"),
+  ),
+];
+
+/** The names of the items `bare` Rust code defines. */
+const rustItemNames = (bare: string) =>
+  new Set(
+    [
+      ...bare.matchAll(
+        /(?<!')\b(?:fn|const|static|struct|enum|union|type|trait)\s+(?!fn\b)([A-Za-z_]\w*)/g,
+      ),
+    ].map(([, name]) => name ?? ""),
+  );
+
+/**
+ * Why Rust could read `MIGRATIONS_FILE` other than as this check holds it, failing closed: a
+ * `macro_rules!` could rebind `include_str!` or `format!`, a `mod` with a body or a `use` could
+ * bring in another `sql` or rename one, an attribute such as `#[cfg(any())]` (spaced too) could
+ * compile out the definition this check reads, an `impl` or `trait` could give a value a method,
+ * and a second `MIGRATIONS` could be the one that compiles. So: no `macro_rules!`, `impl`,
+ * `trait` or `extern`; no `mod` but `MIGRATIONS_TEST_MODULE`; only the attributes, `use`s and
+ * macros allowed above; and one definition each of the lists.
+ */
+export function migrationsFileFailures(text: string): string[] {
+  const bare = bareRust(text);
+  const compact = compactRust(bare);
+  const out: string[] = [];
+  const refuse = (what: string, why: string) =>
+    out.push(`${MIGRATIONS_FILE}: has \`${what}\`; ${why}.`);
+  const tests = compact.split(MIGRATIONS_TEST_MODULE).length - 1;
+  if (tests > 1) {
+    out.push(
+      `${MIGRATIONS_FILE}: has ${MIGRATIONS_TEST_MODULE} ${tests} times; it may have it once.`,
+    );
+  }
+  const rest = compact.replace(MIGRATIONS_TEST_MODULE, "");
+  for (const [word] of rest.matchAll(/\b(?:macro_rules|macro|mod|impl|trait|extern)\b/g)) {
+    refuse(
+      word,
+      "it may have no macro_rules!, impl, trait or extern, and no mod but " +
+        `${MIGRATIONS_TEST_MODULE}, as each could rebind a name a shipped migration uses`,
+    );
+  }
+  for (const { index } of rest.matchAll(/#/g)) {
+    const open = rest.indexOf("[", index);
+    const close = open < 0 || open > index + 2 ? -1 : rustClosing(rest, open);
+    const attribute = rest.slice(index, close < 0 ? index + 1 : close);
+    if (!MIGRATIONS_ATTRIBUTES.includes(attribute)) {
+      refuse(
+        attribute,
+        `its only attributes may be ${MIGRATIONS_ATTRIBUTES.join(", ")} and the one on ` +
+          `${MIGRATIONS_TEST_MODULE}, as another could compile out what this check reads`,
       );
     }
-    if (nested.some((nest) => nest >= at.open && nest < at.close)) {
-      out.push(
-        `${MIGRATIONS_FILE}: ${name} has a comment nested in another; don't nest them, so ` +
-          "this check reads the list as Rust does.",
+  }
+  for (const [statement] of rest.matchAll(/\buse\b[^;]*;/g)) {
+    if (!MIGRATIONS_USES.includes(statement)) {
+      refuse(
+        statement,
+        `its only uses may be ${MIGRATIONS_USES.join(" ")} as another could bring in a name ` +
+          "a shipped migration uses",
       );
     }
-    return out;
+  }
+  for (const [call, macro = ""] of rest.matchAll(/\b([A-Za-z_]\w*)!(?=[([{])/g)) {
+    if (!RUST_KEYWORDS.has(macro) && !MIGRATIONS_MACROS.includes(macro)) {
+      refuse(call, `the only macros it may call are ${MIGRATIONS_MACROS.join("!, ")}!`);
+    }
+  }
+  for (const list of RUST_LISTS) {
+    const count = rustItemsNamed(bare, list).length;
+    if (count !== 1) {
+      out.push(
+        `${MIGRATIONS_FILE}: defines ${list} ${count} times; this check reads it only where ` +
+          "there is one.",
+      );
+    }
+  }
+  return out;
+}
+
+/**
+ * Why a method held code calls could be the crate's: another file of it may `impl` a type
+ * `MIGRATIONS_FILE` defines, inherently or with a trait such as `Deref`, which this check
+ * doesn't read. Every other type a held value can have is std's or rusqlite's, since the file
+ * may name no other (`MIGRATIONS_USES`, `HELD_PATHS`), and the crate can't add methods to those.
+ */
+export function migrationImplFailures(
+  text: string,
+  others: readonly { path: string; text: string }[],
+): string[] {
+  const types = [
+    ...bareRust(text).matchAll(/(?<!')\b(?:struct|enum|union|type)\s+([A-Za-z_]\w*)/g),
+  ].map(([, name]) => name ?? "");
+  return others.flatMap(({ path, text: other }) => {
+    const bare = bareRust(other);
+    return types
+      .filter((type) => new RegExp(`\\bimpl\\b[^{;]*\\b${type}\\b`).test(bare))
+      .map(
+        (type) =>
+          `${path}: implements ${type}, which ${MIGRATIONS_FILE} defines; a method held ` +
+          "migration code calls could be one this check doesn't hold, so nothing may.",
+      );
   });
 }
 
@@ -7200,67 +7351,122 @@ const rustIdentifiers = (code: string) =>
   [...withoutRustLiterals(code).matchAll(/(?<![.:\w])[A-Za-z_]\w*/g)].map(([id]) => id);
 
 /**
- * The source of each `fn <name>` in Rust `text`, from the start of its line to the brace that
- * closes its body, compacted.
+ * The source of each item Rust `text` defines by `name`, from the start of its line to the `;`
+ * or brace that ends it, compacted. Found where it is code, not in a comment or literal.
  */
-function rustFnSources(text: string, name: string): string[] {
+function rustItemSources(text: string, name: string): string[] {
   const { code } = blankRustComments(text);
-  return [...code.matchAll(new RegExp(`\\bfn\\s+${name}\\b`, "g"))].map(({ index }) => {
-    const open = code.indexOf("{", index);
-    const close = open < 0 ? -1 : rustClosing(code, open);
-    return compactRust(
-      code.slice(code.lastIndexOf("\n", index) + 1, close < 0 ? undefined : close),
-    );
+  const bare = blankRustLiterals(code);
+  return rustItemsNamed(bare, name).map(({ index, 1: kind }) => {
+    let end = bare.length;
+    let depth = 0;
+    for (let i = index; i < bare.length; i++) {
+      const c = bare[i] ?? "";
+      if (depth === 0 && c === ";") {
+        end = i + 1;
+        break;
+      }
+      if (depth === 0 && c === "{" && kind !== "const" && kind !== "static" && kind !== "type") {
+        const close = rustClosing(bare, i);
+        end = close < 0 ? bare.length : close;
+        break;
+      }
+      if ("([{".includes(c)) depth++;
+      else if (")]}".includes(c)) depth--;
+    }
+    return compactRust(code.slice(code.lastIndexOf("\n", index) + 1, end));
   });
 }
 
-/** The fns an entry calls or names as its `run`. */
-const entryFns = (text: string) => [
-  ...[
-    ...withoutRustLiterals(text)
-      .replaceAll("..", " ")
-      .matchAll(/(?<![.:\w])([A-Za-z_]\w*)\(/g),
-  ]
-    .map(([, id]) => id ?? "")
-    .filter((id) => id !== "Some"),
-  ...[...text.matchAll(/\bSome\(([A-Za-z_]\w*)\)/g)].map(([, id]) => id ?? ""),
+/** The calls Rust may make with no item of the file's: the prelude's variants. */
+const HELD_FREE_CALLS: readonly string[] = ["Ok", "Err", "Some"];
+
+/**
+ * The paths held code may name, compacted: std's and rusqlite's, which nothing in the crate can
+ * rebind. A path to anything else, `crate::`, `Self::`, `super::` or `<T as X>::` among them,
+ * fails, since this check can't follow it.
+ */
+const HELD_PATHS: readonly string[] = [
+  "String::with_capacity",
+  "BTreeMap::new",
+  "rusqlite::Result",
 ];
 
 /**
- * Which fns a migration the base has runs that the branch changed: `sql`, each fn its entry
- * names, and each fn of the file those name in turn, compared compacted. One that can't be found,
- * or is found more than once, at the base or here, fails: this check can't hold it.
+ * Why held Rust `source` could run code this check doesn't hold, failing closed. A free call
+ * must be to an item `defined` in the file (and so held in turn), to a closure the source binds
+ * with `let`, or to `HELD_FREE_CALLS`; a path must be one of `HELD_PATHS`; and `self` can't
+ * appear, as the file has no `impl`. A method call on a value is std's or rusqlite's: the file
+ * can't define a method (no `impl` or `trait`) or bring a trait in (only `MIGRATIONS_USES`).
  */
-export function shippedCodeFailures(
-  baseText: string,
-  text: string,
-  shipped: readonly ListedMigration[],
-): string[] {
-  const defined = new Set(
-    [...blankRustComments(baseText).code.matchAll(/\bfn\s+([A-Za-z_]\w*)/g)].map(([, id]) => id),
-  );
-  const held = [...new Set(["sql", ...shipped.flatMap(({ text: entry }) => entryFns(entry))])];
-  for (let i = 0; i < held.length; i++) {
-    const [source = ""] = rustFnSources(baseText, held[i] ?? "");
-    for (const id of rustIdentifiers(source)) {
-      if (defined.has(id) && !held.includes(id)) held.push(id);
+function heldCallFailures(name: string, source: string, defined: ReadonlySet<string>): string[] {
+  const code = withoutRustLiterals(source);
+  const out = new Set<string>();
+  const call = (callee: string, at: number) => {
+    const before = code[at - 1] ?? "";
+    if (before === "." || before === ":" || RUST_KEYWORDS.has(callee)) return;
+    const bound = new RegExp(`\\blet (?:mut )?${callee}\\b`).test(code);
+    if (!defined.has(callee) && !bound && !HELD_FREE_CALLS.includes(callee)) {
+      out.add(`calls ${callee}, which isn't defined in the file`);
+    }
+  };
+  for (const { index, 1: callee = "" } of code.matchAll(/(?<!\w)([A-Za-z_]\w*)(?:\(|::<)/g)) {
+    call(callee, index);
+  }
+  for (const { index } of code.matchAll(/::/g)) {
+    if (code[index + 2] === "<") continue;
+    let start = index;
+    while (/[\w:]/.test(code[start - 1] ?? "")) start--;
+    let end = index + 2;
+    while (/[\w:]/.test(code[end] ?? "")) end++;
+    const path = code.slice(start, end);
+    if (!HELD_PATHS.includes(path)) {
+      out.add(`names ${path}, which isn't one of ${HELD_PATHS.join(", ")}`);
     }
   }
-  return held.flatMap((fn) => {
-    const before = rustFnSources(baseText, fn);
-    const now = rustFnSources(text, fn);
+  if (/\b(?:self|Self)\b/.test(code)) out.add("names self");
+  return [...out].map(
+    (why) =>
+      `${MIGRATIONS_FILE}: ${name}, which a shipped migration runs, ${why}; this check can't ` +
+      "hold what it would run.",
+  );
+}
+
+/**
+ * Which items a migration the base has uses that the branch changed: the items both lists name,
+ * `sql` and each `run` among them, and each item of the file those name in turn, compared
+ * compacted. An item defined other than exactly once, at the base or here, fails, as does held
+ * code that calls out of what this check holds (`heldCallFailures`).
+ */
+export function shippedCodeFailures(baseText: string, text: string): string[] {
+  const defined = new Set([...rustItemNames(bareRust(baseText)), ...rustItemNames(bareRust(text))]);
+  for (const list of RUST_LISTS) defined.delete(list);
+  const held = ["sql"];
+  const hold = (source = "") => {
+    for (const id of rustIdentifiers(source)) {
+      if (id !== undefined && defined.has(id) && !held.includes(id)) held.push(id);
+    }
+  };
+  for (const list of RUST_LISTS) rustItemSources(baseText, list).forEach((source) => hold(source));
+  for (let i = 0; i < held.length; i++) hold(rustItemSources(baseText, held[i] ?? "")[0]);
+  return held.flatMap((item) => {
+    const before = rustItemSources(baseText, item);
+    const now = rustItemSources(text, item);
     if (before.length !== 1 || now.length !== 1) {
       return [
-        `${MIGRATIONS_FILE}: has ${now.length} fn ${fn}, and main's ${before.length}, which a ` +
-          "shipped migration runs; this check holds it only where each has exactly one.",
+        `${MIGRATIONS_FILE}: defines ${item} ${now.length} times, and main's ${before.length}, ` +
+          "which a shipped migration uses; this check holds it only where each has exactly one.",
       ];
     }
-    return before[0] === now[0]
-      ? []
-      : [
-          `${MIGRATIONS_FILE}: changes fn ${fn} from main's, which a shipped migration runs. A ` +
-            "shipped migration has run on users' databases: add a new one.",
-        ];
+    return [
+      ...(before[0] === now[0]
+        ? []
+        : [
+            `${MIGRATIONS_FILE}: changes ${item} from main's, which a shipped migration uses. A ` +
+              "shipped migration has run on users' databases: add a new one.",
+          ]),
+      ...heldCallFailures(item, now[0] ?? "", defined),
+    ];
   });
 }
 
@@ -7311,7 +7517,16 @@ export function checkMigrations(): void {
   const listed = listedMigrations(text);
   const names = namesOf(listed);
   const numbered = listedNumbered(text);
+  failures.push(...migrationsFileFailures(text));
   failures.push(...rustListShapeFailures(text));
+  failures.push(
+    ...migrationImplFailures(
+      text,
+      filesUnder("crates/bazhen-store/src")
+        .filter((path) => path.endsWith(".rs") && path !== MIGRATIONS_FILE)
+        .map((path) => ({ path, text: readFileSync(join(root, path), "utf8") })),
+    ),
+  );
   failures.push(...migrationListFailures(names, files));
   failures.push(...migrationSourceFailures(listed));
   failures.push(...numberedFailures(names, numbered));
@@ -7338,7 +7553,7 @@ export function checkMigrations(): void {
   );
   failures.push(...migrationHistoryFailures(changed, before, names));
   failures.push(...shippedEntryFailures(baseListed, listed));
-  failures.push(...shippedCodeFailures(listing.text, text, baseListed));
+  failures.push(...shippedCodeFailures(listing.text, text));
 }
 
 const SUPPRESSION_FILES = /\.(?:[cm]?[jt]sx?|html)$/;
