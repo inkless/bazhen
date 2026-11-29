@@ -152,6 +152,114 @@ pub fn socket_inode(link: &[u8]) -> Option<u64> {
     decimal(std::str::from_utf8(inode).ok()?)
 }
 
+/// One TCP socket as macOS's `proc_pidfdinfo(PROC_PIDFDSOCKETINFO)` describes it in a `struct
+/// socket_fdinfo` (XNU `bsd/sys/proc_info.h`). `id` is its control block's generation count, which
+/// XNU draws from a counter as each one is allocated and again as it is torn down, so no other
+/// socket of the boot shows it, and the same socket shows it in every process holding it.
+/// `state` is XNU's `TSI_S_*`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TcpSocket {
+    pub id: u64,
+    pub local: SocketAddr,
+    pub remote: SocketAddr,
+    pub state: u8,
+}
+
+/// `sizeof(struct socket_fdinfo)`, and where `socket_ends` reads each field of it: the same on
+/// arm64 and `x86_64` macOS. A size other than this one is refused rather than read as the wrong
+/// layout.
+pub const SOCKET_FDINFO_SIZE: usize = 792;
+const PROTOCOL_AT: usize = 180;
+const FAMILY_AT: usize = 184;
+const KIND_AT: usize = 256;
+const FOREIGN_PORT_AT: usize = 264;
+const LOCAL_PORT_AT: usize = 268;
+const GENERATION_AT: usize = 272;
+const VFLAG_AT: usize = 288;
+const FOREIGN_ADDRESS_AT: usize = 296;
+const LOCAL_ADDRESS_AT: usize = 312;
+const STATE_AT: usize = 344;
+/// Where an IPv4 address sits in the 16 bytes of `insi_faddr` and `insi_laddr`: after 12 of pad.
+const V4_IN_ADDRESS: usize = 12;
+
+const SOCKINFO_TCP: i32 = 2;
+const IPPROTO_TCP: i32 = 6;
+const AF_INET: i32 = 2;
+/// macOS's, not Linux's 10.
+const AF_INET6: i32 = 30;
+const INI_IPV4: u8 = 0x1;
+const INI_IPV6: u8 = 0x2;
+/// XNU's `TSI_S_TIME_WAIT`, the last state before `TSI_S_RESERVED`.
+pub const MAC_TIME_WAIT: u8 = 10;
+
+/// A `socket_fdinfo` that can't be the layout `socket_ends` reads, or says what no TCP socket's
+/// does: the process it came from can't be read for sure.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("a socket's description isn't one this build can read")]
+pub struct Malformed;
+
+/// The TCP socket a `socket_fdinfo` describes, `None` for a socket that isn't TCP, as one whose
+/// control block has gone no longer is. Ports are in network order, each in an `int`; the rest in
+/// the host's. A socket flagged both IPv4 and IPv6, as XNU flags a dual-stack one connected to an
+/// IPv4 address, is read as IPv4.
+///
+/// # Errors
+///
+/// `Malformed` for another size; for a TCP socket of a family other than IPv4 or IPv6, a protocol
+/// other than TCP, a flag naming neither family or IPv6 alone for an IPv4 socket, a state past
+/// `MAC_TIME_WAIT`, a port past 16 bits, or a generation count of 0, which no control block is
+/// given.
+pub fn socket_ends(info: &[u8]) -> Result<Option<TcpSocket>, Malformed> {
+    if info.len() != SOCKET_FDINFO_SIZE {
+        return Err(Malformed);
+    }
+    if int_at(info, KIND_AT) != Some(SOCKINFO_TCP) {
+        return Ok(None);
+    }
+    tcp_socket(info).map(Some).ok_or(Malformed)
+}
+
+/// The TCP socket `info` describes, of the right size and kind, or `None` where it says what none
+/// does.
+fn tcp_socket(info: &[u8]) -> Option<TcpSocket> {
+    let family = int_at(info, FAMILY_AT)?;
+    (int_at(info, PROTOCOL_AT)? == IPPROTO_TCP).then_some(())?;
+    let vflag = *info.get(VFLAG_AT)?;
+    let v4 = match (family, vflag & INI_IPV4 != 0, vflag & INI_IPV6 != 0) {
+        (AF_INET | AF_INET6, true, _) => true,
+        (AF_INET6, false, true) => false,
+        _ => return None,
+    };
+    let address = |at: usize| -> Option<IpAddr> {
+        if v4 {
+            let v4 = bytes_at::<4>(info, at + V4_IN_ADDRESS)?;
+            Some(IpAddr::V4(Ipv4Addr::from(v4)))
+        } else {
+            Some(IpAddr::V6(Ipv6Addr::from(bytes_at::<16>(info, at)?)))
+        }
+    };
+    let port = |at: usize| u16::try_from(int_at(info, at)?).ok().map(u16::from_be);
+    let state = u8::try_from(int_at(info, STATE_AT)?)
+        .ok()
+        .filter(|&state| state <= MAC_TIME_WAIT)?;
+    let id = u64::from_ne_bytes(bytes_at(info, GENERATION_AT)?);
+    (id != 0).then_some(())?;
+    Some(TcpSocket {
+        id,
+        local: SocketAddr::new(address(LOCAL_ADDRESS_AT)?, port(LOCAL_PORT_AT)?),
+        remote: SocketAddr::new(address(FOREIGN_ADDRESS_AT)?, port(FOREIGN_PORT_AT)?),
+        state,
+    })
+}
+
+fn bytes_at<const N: usize>(info: &[u8], at: usize) -> Option<[u8; N]> {
+    info.get(at..at.checked_add(N)?)?.try_into().ok()
+}
+
+fn int_at(info: &[u8], at: usize) -> Option<i32> {
+    bytes_at(info, at).map(i32::from_ne_bytes)
+}
+
 /// What the lookup reads of `/proc`, so a test can stand in for it.
 pub trait ProcView {
     /// The text of `/proc/net/tcp`, then `tcp6`.
@@ -1035,6 +1143,164 @@ mod tests {
         }
     }
 
+    mod mac_socket {
+        use super::super::*;
+        use super::at;
+
+        /// `socket` as `proc_pidfdinfo` writes it over `background`, with `vflag` saying its
+        /// family as `insi_vflag` does, and `soi_family` the one its local address is of: an IPv4
+        /// address after 12 bytes of whatever `background` has there.
+        pub(super) fn image(
+            socket: TcpSocket,
+            vflag: u8,
+            background: &[u8; SOCKET_FDINFO_SIZE],
+        ) -> [u8; SOCKET_FDINFO_SIZE] {
+            let mut info = *background;
+            let mut put = |at: usize, bytes: &[u8]| {
+                info[at..at + bytes.len()].copy_from_slice(bytes);
+            };
+            let family = if socket.local.is_ipv4() {
+                AF_INET
+            } else {
+                AF_INET6
+            };
+            put(KIND_AT, &SOCKINFO_TCP.to_ne_bytes());
+            put(FAMILY_AT, &family.to_ne_bytes());
+            put(PROTOCOL_AT, &IPPROTO_TCP.to_ne_bytes());
+            put(VFLAG_AT, &[vflag]);
+            put(STATE_AT, &i32::from(socket.state).to_ne_bytes());
+            put(GENERATION_AT, &socket.id.to_ne_bytes());
+            for (end, address_at, port_at) in [
+                (socket.local, LOCAL_ADDRESS_AT, LOCAL_PORT_AT),
+                (socket.remote, FOREIGN_ADDRESS_AT, FOREIGN_PORT_AT),
+            ] {
+                let port = i32::from(end.port().to_be());
+                put(port_at, &port.to_ne_bytes());
+                match end.ip() {
+                    IpAddr::V4(v4) => put(address_at + V4_IN_ADDRESS, &v4.octets()),
+                    IpAddr::V6(v6) => put(address_at, &v6.octets()),
+                }
+            }
+            info
+        }
+
+        fn socket(local: &str, remote: &str) -> TcpSocket {
+            TcpSocket {
+                id: 0x1_0000_0042,
+                local: at(local),
+                remote: at(remote),
+                state: 4,
+            }
+        }
+
+        const NOTHING: [u8; SOCKET_FDINFO_SIZE] = [0; SOCKET_FDINFO_SIZE];
+        const NOISE: [u8; SOCKET_FDINFO_SIZE] = [0xA5; SOCKET_FDINFO_SIZE];
+
+        fn with(
+            info: [u8; SOCKET_FDINFO_SIZE],
+            at: usize,
+            bytes: &[u8],
+        ) -> [u8; SOCKET_FDINFO_SIZE] {
+            let mut info = info;
+            info[at..at + bytes.len()].copy_from_slice(bytes);
+            info
+        }
+
+        #[test]
+        fn reads_a_tcp_sockets_generation_ends_and_state_whatever_the_bytes_around_them() {
+            let v4 = socket("127.0.0.1:52000", "127.0.0.1:7900");
+            let v6 = socket("[::1]:52000", "[::1]:7900");
+            for background in [NOTHING, NOISE] {
+                assert_eq!(socket_ends(&image(v4, INI_IPV4, &background)), Ok(Some(v4)));
+                assert_eq!(socket_ends(&image(v6, INI_IPV6, &background)), Ok(Some(v6)));
+            }
+        }
+
+        /// A dual-stack socket's addresses are read as IPv4 where its flag says IPv4, as XNU flags
+        /// one connected to an IPv4 address, whatever else it says, and as the IPv4-mapped IPv6
+        /// address otherwise, which `end_of` reads as the IPv4 address it maps.
+        #[test]
+        fn reads_a_dual_stack_socket_as_its_flag_says() {
+            let mapped = socket("[::ffff:127.0.0.1]:52000", "[::ffff:127.0.0.1]:7900");
+            let image = image(mapped, INI_IPV6, &NOISE);
+            assert_eq!(socket_ends(&image), Ok(Some(mapped)));
+            let v4 = socket("127.0.0.1:52000", "127.0.0.1:7900");
+            for vflag in [INI_IPV4, INI_IPV4 | INI_IPV6] {
+                assert_eq!(socket_ends(&with(image, VFLAG_AT, &[vflag])), Ok(Some(v4)));
+            }
+        }
+
+        #[test]
+        fn reads_a_port_in_network_order() {
+            let info = image(socket("127.0.0.1:1", "127.0.0.1:7900"), INI_IPV4, &NOTHING);
+            assert_eq!(
+                info[LOCAL_PORT_AT..LOCAL_PORT_AT + 4],
+                i32::from(u16::from_ne_bytes([0, 1])).to_ne_bytes()
+            );
+            assert_eq!(
+                socket_ends(&info).map(|s| s.map(|s| s.local.port())),
+                Ok(Some(1))
+            );
+        }
+
+        /// A socket of another kind holds no TCP connection, as a TCP socket whose control block
+        /// has gone no longer does, and is read as no TCP socket at all, whatever its other
+        /// fields say.
+        #[test]
+        fn reads_a_socket_of_another_kind_as_none() {
+            let good = image(
+                socket("127.0.0.1:52000", "127.0.0.1:7900"),
+                INI_IPV4,
+                &NOISE,
+            );
+            for kind in [0i32, 1, 3] {
+                assert_eq!(
+                    socket_ends(&with(good, KIND_AT, &kind.to_ne_bytes())),
+                    Ok(None)
+                );
+            }
+            assert_eq!(
+                socket_ends(&with(NOISE, KIND_AT, &1i32.to_ne_bytes())),
+                Ok(None)
+            );
+        }
+
+        #[test]
+        fn refuses_what_isnt_one_tcp_socket_of_this_layout() {
+            let good = image(
+                socket("127.0.0.1:52000", "127.0.0.1:7900"),
+                INI_IPV4,
+                &NOISE,
+            );
+            let v6 = image(socket("[::1]:52000", "[::1]:7900"), INI_IPV6, &NOISE);
+            let int = i32::to_ne_bytes;
+            assert!(matches!(socket_ends(&good), Ok(Some(_))));
+            for malformed in [
+                &good[..SOCKET_FDINFO_SIZE - 1],
+                &[good.as_slice(), &[0]].concat(),
+                &with(good, FAMILY_AT, &int(1)),
+                &with(good, FAMILY_AT, &int(10)),
+                &with(good, PROTOCOL_AT, &int(0)),
+                &with(good, PROTOCOL_AT, &int(17)),
+                &with(good, VFLAG_AT, &[0]),
+                &with(good, VFLAG_AT, &[INI_IPV6]),
+                &with(v6, VFLAG_AT, &[0]),
+                &with(good, STATE_AT, &int(11)),
+                &with(good, STATE_AT, &int(-1)),
+                &with(good, LOCAL_PORT_AT, &int(0x1_0000)),
+                &with(good, FOREIGN_PORT_AT, &int(-1)),
+                &with(good, GENERATION_AT, &0u64.to_ne_bytes()),
+            ] {
+                assert_eq!(socket_ends(malformed), Err(Malformed));
+            }
+            assert_eq!(
+                socket_ends(&with(good, STATE_AT, &int(MAC_TIME_WAIT.into())))
+                    .map(|s| s.map(|s| s.state)),
+                Ok(Some(MAC_TIME_WAIT))
+            );
+        }
+    }
+
     mod properties {
         use std::fmt::Write as _;
 
@@ -1136,7 +1402,40 @@ mod tests {
                 })
         }
 
+        /// A TCP socket whose ends are of one family, as one socket's are, with the flag that
+        /// says which.
+        fn mac_sockets() -> impl Strategy<Value = (TcpSocket, u8)> {
+            let v4 = || {
+                (any::<[u8; 4]>(), any::<u16>())
+                    .prop_map(|(ip, port)| SocketAddr::new(IpAddr::V4(ip.into()), port))
+            };
+            let v6 = || {
+                (any::<[u8; 16]>(), any::<u16>())
+                    .prop_map(|(ip, port)| SocketAddr::new(IpAddr::V6(ip.into()), port))
+            };
+            let ends = prop_oneof![(v4(), v4(), Just(INI_IPV4)), (v6(), v6(), Just(INI_IPV6)),];
+            (ends, 1u64.., 0..=MAC_TIME_WAIT).prop_map(|((local, remote, vflag), id, state)| {
+                let socket = TcpSocket {
+                    id,
+                    local,
+                    remote,
+                    state,
+                };
+                (socket, vflag)
+            })
+        }
+
         proptest! {
+            #[test]
+            fn reads_back_every_tcp_socket_macos_describes_whatever_the_bytes_around_it(
+                (socket, vflag) in mac_sockets(),
+                background in proptest::collection::vec(any::<u8>(), SOCKET_FDINFO_SIZE),
+            ) {
+                let background: [u8; SOCKET_FDINFO_SIZE] = background.try_into().unwrap();
+                let info = super::mac_socket::image(socket, vflag, &background);
+                prop_assert_eq!(socket_ends(&info), Ok(Some(socket)));
+            }
+
             #[test]
             fn reads_back_every_line_the_kernel_writes(slot in any::<u32>(), written in rows()) {
                 prop_assert_eq!(row(&line(slot, written)), Some(written));
