@@ -328,6 +328,10 @@ pub enum Reloaded {
     NotYet,
 }
 
+/// What an agent whose moves between sessions aren't followed shows, as a follow gave it up or its
+/// title names no session.
+pub const UNTRACKED: &str = "thread switches are not being tracked";
+
 /// What one try at following a title did.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Followed {

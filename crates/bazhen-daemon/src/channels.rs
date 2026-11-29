@@ -91,6 +91,7 @@ fn start_retrying(
         channels.push((harness, Channel::start(options, tracker, stop.clone())));
         let clocks = Arc::new(Clocks::new(harness, tracker.clone(), stop.clone()));
         tracker.spawn(hear(shared.clone(), clocks, told));
+        tracker.spawn(follow::drive(shared.clone(), harness, stop.clone()));
     }
     agents.serve(Channels(channels));
 }
@@ -179,6 +180,8 @@ async fn heard(shared: &Shared, clocks: &Arc<Clocks>, event: Event) -> Result<()
         Event::Connected(observed) => {
             let swept = shared.hooks.connected(shared, harness).await;
             let applied = shared.hooks.channel(shared, harness, observed, None).await;
+            // A follow that waited for a connection tries again on this one.
+            shared.hooks.follows.connected(harness);
             swept.and(applied.map(drop))
         }
         Event::Reloaded(observed) => {
@@ -320,6 +323,7 @@ async fn session_of(shared: &Shared, agent: &AgentId) -> Result<Option<SessionRe
     }))
 }
 
+pub(crate) mod follow;
 mod reload;
 
 #[cfg(test)]

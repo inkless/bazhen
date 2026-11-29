@@ -1,10 +1,12 @@
-//! The titles of starting agents' terminals, for a harness whose TUI says in its title what it
-//! shows ([`ReadySource::Title`]). While such a start waits on its harness its terminal is
-//! watched: its title is read as the start is timed, and again each time the runtime tells it
-//! may have changed, or that events were missed. Each read goes to the agent's harness, and a
-//! sign of life records the agent up, only while the process that set the title is still the
-//! agent's. Nothing is kept of a title: one set before its start, or by another process, records
-//! nothing.
+//! The titles of agents' terminals, for a harness whose TUI says in its title what it shows
+//! ([`ReadySource::Title`]). While such a start waits on its harness its terminal is watched: its
+//! title is read as the start is timed, and again each time the runtime tells it may have changed,
+//! or that events were missed. Each read goes to the agent's harness, and a sign of life records
+//! the agent up, only while the process that set the title is still the agent's. Nothing is kept
+//! of a title: one set before its start, or by another process, records nothing.
+//!
+//! Once the agent is up its terminal stays watched, and each change is told to the follow clock
+//! ([`crate::channels::follow`]), which reads the title itself.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex as StdMutex, MutexGuard, PoisonError};
@@ -27,11 +29,14 @@ const RETRIES: u32 = 3;
 /// The wait before a title is read again, doubled each time after.
 const RETRY_AFTER: Duration = Duration::from_millis(250);
 
-/// The start a watched terminal's title is read for: its agent's process at `generation`.
+/// The start a watched terminal's title is read for: its agent's process at `generation`, of
+/// `harness`; `running` once the agent is up, when a change is told to its follow clock.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Watch {
     pub(crate) agent: AgentId,
+    pub(crate) harness: HarnessId,
     pub(crate) generation: u64,
+    pub(crate) running: bool,
 }
 
 #[derive(Debug, Default)]
@@ -67,7 +72,16 @@ impl Titles {
         self.due.notify_one();
     }
 
-    /// The agent's start no longer waits on its harness: its terminal isn't watched.
+    /// The agent is up: its terminal stays watched, each change told to its follow clock.
+    pub(crate) fn ran(&self, agent: &AgentId) {
+        for watch in self.state().watched.values_mut() {
+            if &watch.agent == agent {
+                watch.running = true;
+            }
+        }
+    }
+
+    /// No TUI of the agent's runs in its terminal any longer: it isn't watched.
     pub(crate) fn unwatch(&self, agent: &AgentId) {
         self.state().watched.retain(|_, w| &w.agent != agent);
     }
@@ -137,6 +151,11 @@ pub(crate) async fn follow(shared: Shared, stop: CancellationToken) {
     let titles = Arc::clone(&shared.hooks.titles);
     while let Some(due) = stop.run_until_cancelled(titles.next()).await {
         for (terminal, watch) in due {
+            if watch.running {
+                let follows = &shared.hooks.follows;
+                follows.changed(watch.harness, &watch.agent, terminal, watch.generation);
+                continue;
+            }
             let shared = shared.clone();
             let run = Arc::clone(&agents);
             let stop = stop.clone();
@@ -256,7 +275,7 @@ async fn read_one(
         .await
         .map_err(|err| Unread::again(&err))?
     {
-        shared.hooks.titles.unwatch(&watch.agent);
+        shared.hooks.titles.ran(&watch.agent);
         crate::mail::push_queued(shared, &watch.agent);
     }
     Ok(())
