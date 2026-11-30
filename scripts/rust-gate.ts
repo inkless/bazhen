@@ -54,7 +54,7 @@ export const installCommand = (...tools: RustTool[]): string =>
 // Variables that change what cargo, rustc, clippy, nextest or proptest run, or with which flags,
 // and the root scripts/xtask.sh names, which is xtask's alone.
 const REMOVED = new Set([
-  "BAZHEN_XTASK_ROOT",
+  "BAZHEN_RAIL_ROOT",
   "PROPTEST_CASES",
   "RUSTFLAGS",
   "RUSTDOCFLAGS",

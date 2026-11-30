@@ -55,6 +55,6 @@ bins=$(printf '%s\n' "$built" | sed -n 's/.*"executable":"\([^"\\]*\)".*/\1/p')
 bin=$bins
 [ -x "$bin" ] || refuse "cargo named $bin for bazhen-xtask, which isn't an executable."
 unset CARGO_MANIFEST_DIR
-BAZHEN_XTASK_ROOT=$root
-export BAZHEN_XTASK_ROOT
+BAZHEN_RAIL_ROOT=$root
+export BAZHEN_RAIL_ROOT
 exec "$bin" "$@"

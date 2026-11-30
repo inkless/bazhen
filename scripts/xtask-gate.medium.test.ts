@@ -141,7 +141,7 @@ function parseLog(text: string): Logged[] {
  */
 function startEnv(env: Record<string, string>) {
   const manifest =
-    "BAZHEN_XTASK_ROOT" in env ? {} : { CARGO_MANIFEST_DIR: join(root, "crates", "bazhen-xtask") };
+    "BAZHEN_RAIL_ROOT" in env ? {} : { CARGO_MANIFEST_DIR: join(root, "crates", "bazhen-xtask") };
   return { PATH: bin, CARGO_HOME: home, ...manifest, STUB_LOG: log, ...env };
 }
 
@@ -165,7 +165,7 @@ function testGate(args: string[], env: Record<string, string> = {}) {
   const repo = join(dir, "repo");
   mkdirSync(join(repo, "packages", "protocol", "src"), { recursive: true });
   writeFileSync(join(repo, "packages", "protocol", "src", "checks.ts"), "");
-  const run = rust(args, { ...env, BAZHEN_XTASK_ROOT: repo });
+  const run = rust(args, { ...env, BAZHEN_RAIL_ROOT: repo });
   const corpus = join(repo, "target", "protocol-shadow", "corpus.json");
   return { ...run, corpus: existsSync(corpus) ? readFileSync(corpus, "utf8") : undefined, repo };
 }
@@ -214,7 +214,7 @@ describe("cargo xtask gate", () => {
       ],
       corpus: "[]\n",
     });
-    const caller = { ...CALLER, BAZHEN_XTASK_ROOT: repo };
+    const caller = { ...CALLER, BAZHEN_RAIL_ROOT: repo };
     expect(gateVars(logged.at(-1)?.env)).toEqual(gateEnv(startEnv(caller)));
   });
 
@@ -232,7 +232,7 @@ describe("cargo xtask gate", () => {
   });
 
   it("runs nothing unless it is named a root at a full path, or cargo names the crate's directory", () => {
-    const runs = [{ CARGO_MANIFEST_DIR: "" }, { BAZHEN_XTASK_ROOT: "repo" }].map((env) => {
+    const runs = [{ CARGO_MANIFEST_DIR: "" }, { BAZHEN_RAIL_ROOT: "repo" }].map((env) => {
       const { status, stderr, logged } = rust(["fmt"], env);
       return { status, runs: logged.length, said: stderr.includes("or as scripts/xtask.sh") };
     });
@@ -245,7 +245,7 @@ describe("cargo xtask gate", () => {
     mkdirSync(join(repo, ".cargo"), { recursive: true });
     writeFileSync(join(repo, ".cargo", "config"), "[build]\njobs = 2\n");
     const refused = ["fmt", "lint", "deny", "test"].map((g) => {
-      const { status, stderr, logged } = rust([g], { BAZHEN_XTASK_ROOT: repo });
+      const { status, stderr, logged } = rust([g], { BAZHEN_RAIL_ROOT: repo });
       return { status, refused: stderr.includes(".cargo/config is there"), runs: logged.length };
     });
     expect(refused).toEqual([0, 1, 2, 3].map(() => ({ status: 1, refused: true, runs: 0 })));

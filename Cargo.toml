@@ -31,6 +31,7 @@ bazhen-host-guard = { path = "crates/bazhen-host-guard" }
 bazhen-peer = { path = "crates/bazhen-peer" }
 bazhen-pid = { path = "crates/bazhen-pid" }
 bazhen-protocol = { path = "crates/bazhen-protocol" }
+bazhen-rails = { path = "crates/bazhen-rails" }
 bazhen-runtime-holder = { path = "crates/bazhen-runtime-holder" }
 bazhen-store = { path = "crates/bazhen-store" }
 bazhen-test-signal = { path = "crates/bazhen-test-signal" }

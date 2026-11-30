@@ -3,10 +3,11 @@
 //! off (`--cap-lints allow`), whether it comes from the environment, a cargo config in any parent
 //! directory, or an argument, and a cargo alias can stand in for a whole gate.
 
-use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+
+use bazhen_rails::ROOT_VAR;
 
 use crate::cargo_config::{self, Read};
 use crate::cli::Exit;
@@ -255,7 +256,7 @@ fn is_test_name(name: &str) -> bool {
 /// Variables that change what cargo, rustc, clippy, nextest or proptest run, or with which flags,
 /// and the root scripts/xtask.sh names, which is xtask's alone.
 const REMOVED: [&str; 13] = [
-    "BAZHEN_XTASK_ROOT",
+    ROOT_VAR,
     "PROPTEST_CASES",
     "RUSTFLAGS",
     "RUSTDOCFLAGS",
@@ -317,7 +318,7 @@ fn proptest_seed(seed: Option<&OsStr>) -> OsString {
 }
 
 /// The environment a gate runs in, by name.
-pub(crate) type Env = BTreeMap<OsString, OsString>;
+pub(crate) use bazhen_rails::Env;
 
 /// The environment a gate runs in: the caller's, less everything that changes the build's flags,
 /// tools or test cases, with proptest's seed fixed unless the caller gave one.
@@ -525,7 +526,7 @@ mod tests {
             ("CLIPPY_ARGS", "--cap-lints=allow"),
             ("NEXTEST_PROFILE", "lax"),
             ("PROPTEST_CASES", "1"),
-            ("BAZHEN_XTASK_ROOT", "/w/repo"),
+            (ROOT_VAR, "/w/repo"),
         ]));
         assert_eq!(
             got,
