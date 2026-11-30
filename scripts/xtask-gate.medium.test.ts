@@ -77,7 +77,7 @@ function buildXtask(): string {
 }
 
 // A copy of its own: cargo replaces target/debug/bazhen-xtask whenever another build of xtask, such
-// as cargo-config.medium.test.ts's `cargo xtask`, uplifts a different artifact there, and a spawn
+// as crates/bazhen-xtask/tests/wrapper.rs's `cargo xtask`, uplifts a different artifact there, and a spawn
 // between its removing the old one and linking the new one finds nothing to run.
 beforeAll(() => {
   xtaskDir = mkdtempSync(join(tmpdir(), "bz-xtask-bin-"));

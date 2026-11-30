@@ -4428,7 +4428,7 @@ export const DENY_CONFIG = [
 // run each of them. The commands themselves are fixed in crates/bazhen-xtask/src/gate.rs; the
 // tests run under a cap like any. `check` also runs `rust-schema-check`, the Rust schema's
 // generator and its leak checks, which nothing else after a merge runs.
-const GATE = "scripts/xtask.sh gate";
+const GATE = "scripts/xtask.sh xtask gate";
 export const RUST_GATE_TARGETS: Record<string, string> = {
   "gate-fmt": `${GATE} fmt`,
   "lint-rust": `${GATE} lint`,
@@ -4463,11 +4463,21 @@ export const CARGO_CONFIG = [
 export const XTASK_WRAPPER = [
   "#!/bin/sh",
   "set -u",
-  'root=$(cd -- "$(dirname -- "$0")/.." && pwd -P) || exit 1',
   "refuse() {",
   '  echo "scripts/xtask.sh: $*" >&2',
   "  exit 1",
   "}",
+  '[ "$#" -gt 0 ] || refuse "name a rail. The rails: xtask."',
+  "case $1 in",
+  "  xtask)",
+  "    package=bazhen-xtask",
+  "    bin=bazhen-xtask",
+  '    members="bazhen-xtask bazhen-rails"',
+  "    ;;",
+  '  *) refuse "$1 is no rail. The rails: xtask." ;;',
+  "esac",
+  "shift",
+  'root=$(cd -- "$(dirname -- "$0")/.." && pwd -P) || exit 1',
   'toolchain=$(sed -n \'s/^channel = "\\([0-9.]*\\)"$/\\1/p\' "$root/rust-toolchain.toml")',
   '[ -n "$toolchain" ] || refuse "rust-toolchain.toml names no channel this can read."',
   "home=${HOME:-}",
@@ -4479,7 +4489,7 @@ export const XTASK_WRAPPER = [
   "own_home=$build/cargo-home",
   "for name in config config.toml; do",
   '  if [ -e "/.cargo/$name" ] || [ -L "/.cargo/$name" ]; then',
-  '    refuse "cargo would read /.cargo/$name while it builds xtask. Remove it."',
+  '    refuse "cargo would read /.cargo/$name while it builds $bin. Remove it."',
   "  fi",
   "done",
   'mkdir -p -- "$cargo_home/registry" "$cargo_home/git" "$own_home" || exit 1',
@@ -4494,20 +4504,27 @@ export const XTASK_WRAPPER = [
   "isolated() {",
   '  (cd / && env -i PATH="${PATH:-}" HOME="$home" RUSTUP_HOME="$rustup_home" \\',
   '    RUSTUP_TOOLCHAIN="$toolchain" CARGO_HOME="$own_home" CARGO_TARGET_DIR="$build" \\',
-  '    cargo "$@" --quiet --locked --manifest-path "$root/Cargo.toml" --package bazhen-xtask)',
+  '    cargo "$@" --quiet --locked --manifest-path "$root/Cargo.toml")',
   "}",
-  'isolated clean || refuse "cargo couldn\'t remove the xtask it built before."',
-  "built=$(isolated build --bin bazhen-xtask --message-format=json-render-diagnostics) ||",
-  '  refuse "cargo couldn\'t build xtask."',
-  'bins=$(printf \'%s\\n\' "$built" | sed -n \'s/.*"executable":"\\([^"\\\\]*\\)".*/\\1/p\')',
-  '[ "$(printf \'%s\\n\' "$bins" | grep -c .)" = 1 ] ||',
-  '  refuse "cargo named no single executable for bazhen-xtask this can run."',
-  "bin=$bins",
-  '[ -x "$bin" ] || refuse "cargo named $bin for bazhen-xtask, which isn\'t an executable."',
+  "clean() {",
+  "  set --",
+  "  for member in $members; do",
+  '    set -- "$@" --package "$member"',
+  "  done",
+  '  isolated clean "$@"',
+  "}",
+  'clean || refuse "cargo couldn\'t remove the $bin it built before."',
+  'built=$(isolated build --package "$package" --bin "$bin" --message-format=json-render-diagnostics) ||',
+  '  refuse "cargo couldn\'t build $bin."',
+  'exes=$(printf \'%s\\n\' "$built" | sed -n \'s/.*"executable":"\\([^"\\\\]*\\)".*/\\1/p\')',
+  '[ "$(printf \'%s\\n\' "$exes" | grep -c .)" = 1 ] ||',
+  '  refuse "cargo named no single executable for $bin this can run."',
+  "exe=$exes",
+  '[ -x "$exe" ] || refuse "cargo named $exe for $bin, which isn\'t an executable."',
   "unset CARGO_MANIFEST_DIR",
   "BAZHEN_RAIL_ROOT=$root",
   "export BAZHEN_RAIL_ROOT",
-  'exec "$bin" "$@"',
+  'exec "$exe" "$@"',
 ];
 
 /** A shell script's lines, less its comments and blank lines. */
@@ -4520,7 +4537,7 @@ export const MUTANTS_CONFIG = ['test_tool = "nextest"'];
 // and the scripts that run one of those. A script step that does runs under scripts/capped.ts, at
 // most at these caps.
 const TEST_RUNNER =
-  /\b(?:vitest|playwright|cargo-(?:nextest|mutants|fuzz)|cargo\s+(?:\+\S+\s+)?(?:test|bench|nextest|mutants|fuzz)|(?:cargo xtask|xtask\.sh) gate test|falsify\.ts|hook-bench\.ts|engine-replay\.ts|test-real\.ts)\b/;
+  /\b(?:vitest|playwright|cargo-(?:nextest|mutants|fuzz)|cargo\s+(?:\+\S+\s+)?(?:test|bench|nextest|mutants|fuzz)|(?:cargo|xtask\.sh) xtask gate test|falsify\.ts|hook-bench\.ts|engine-replay\.ts|test-real\.ts)\b/;
 const CAPPED_STEP = new RegExp(
   "^node (?:\\.\\./)*scripts/capped\\.ts --memory (\\d+)G --time (\\d+)m" +
     `(?: ${COUNTED_KILLS_FLAG})? -- \\S`,
@@ -4596,8 +4613,6 @@ const RUST_FLAG_EXEMPT: Record<string, string> = {
   "crates/bazhen-xtask/src/cargo_config.rs": "plants them in configs to check they are refused",
   "crates/bazhen-xtask/tests/wrapper.rs":
     "sets a host runner, RUSTFLAGS and CARGO_ALIAS_XTASK to show scripts/xtask.sh fails a run xtask never saw",
-  "scripts/cargo-config.medium.test.ts":
-    "sets a host runner and CARGO_ALIAS_XTASK to show scripts/xtask.sh fails a run xtask never saw",
   "scripts/rust-gate.ts":
     "removes them from the environment falsify and holder-mutants run cargo in",
   "scripts/rust-gate.test.ts": "sets them to check gateEnv removes them",

@@ -163,7 +163,7 @@ async fn refused(path: &str, http: bool, body: &str) -> (bool, u16, Value) {
 fn corpus() -> Vec<Value> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let text = std::fs::read_to_string(root.join(CORPUS)).unwrap_or_else(|err| {
-        panic!("{CORPUS}: {err}; run `scripts/xtask.sh schema`, which writes it")
+        panic!("{CORPUS}: {err}; run `scripts/xtask.sh xtask schema`, which writes it")
     });
     serde_json::from_str(&text).unwrap()
 }

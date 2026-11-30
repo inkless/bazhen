@@ -94,7 +94,7 @@ async function corpus(): Promise<Case[]> {
     const loaded: unknown = await import(CORPUS.href, { with: { type: "json" } });
     return z.object({ default: z.array(Case).min(1) }).parse(loaded).default;
   } catch (error) {
-    throw new Error(`${CORPUS.pathname} won't load: run \`scripts/xtask.sh schema\``, {
+    throw new Error(`${CORPUS.pathname} won't load: run \`scripts/xtask.sh xtask schema\``, {
       cause: error,
     });
   }

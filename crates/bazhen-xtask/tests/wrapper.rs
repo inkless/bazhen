@@ -5,9 +5,10 @@
 //!
 //! `BZ_XTASK_WRAPPER` names the script under test, a file in the repository's `scripts/` (it
 //! finds the repository from where it is), and the words it takes before xtask's own: by default
-//! `scripts/xtask.sh`. Every child runs with the environment the caller of the test gave it, less
+//! `scripts/xtask.sh xtask`. Every child runs with the environment the caller of the test gave it, less
 //! what cargo and nextest add for a test binary.
 
+use std::collections::BTreeSet;
 use std::env;
 use std::error::Error;
 use std::ffi::{OsStr, OsString};
@@ -15,6 +16,8 @@ use std::fs;
 use std::os::unix::fs::{PermissionsExt as _, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{self, Command, Output, Stdio};
+
+use serde_json::Value;
 
 type Result<T, E = Box<dyn Error>> = std::result::Result<T, E>;
 
@@ -30,11 +33,13 @@ fn root() -> Result<PathBuf> {
 fn wrapper() -> Result<(PathBuf, Vec<String>)> {
     let named = env::var("BZ_XTASK_WRAPPER").unwrap_or_default();
     let mut words = named.split_whitespace().map(str::to_owned);
-    let script = match words.next() {
-        Some(path) => PathBuf::from(path),
-        None => root()?.join("scripts").join("xtask.sh"),
-    };
-    Ok((script, words.collect()))
+    match words.next() {
+        Some(path) => Ok((PathBuf::from(path), words.collect())),
+        None => Ok((
+            root()?.join("scripts").join("xtask.sh"),
+            vec!["xtask".to_owned()],
+        )),
+    }
 }
 
 /// The repository's wrapper, and the words before xtask's arguments.
@@ -288,23 +293,30 @@ fn forger(dir: &Path, name: &str) -> Result<PathBuf> {
     )
 }
 
-/// The target directory cargo uses for `copy` when nothing names one.
-fn target_of(copy: &Path) -> Result<PathBuf> {
+/// What `cargo metadata <args>` says of the workspace at `dir`, as the test's caller would run it,
+/// with no target directory named.
+fn metadata(dir: &Path, args: &[&str]) -> Result<Value> {
     let mut command = Command::new("cargo");
     command
-        .args(["metadata", "--no-deps", "--format-version", "1"])
-        .current_dir(copy)
+        .args(["metadata", "--format-version", "1", "--locked"])
+        .args(args)
+        .current_dir(dir)
         .env_remove("CARGO_TARGET_DIR");
     for (name, _) in env::vars_os() {
         if added_for_a_test(&name) {
             command.env_remove(name);
         }
     }
-    let metadata: serde_json::Value = serde_json::from_slice(&command.output()?.stdout)?;
-    let named = metadata
+    Ok(serde_json::from_slice(&command.output()?.stdout)?)
+}
+
+/// The target directory cargo uses for `copy` when nothing names one.
+fn target_of(copy: &Path) -> Result<PathBuf> {
+    let named = metadata(copy, &["--no-deps"])?
         .get("target_directory")
-        .and_then(serde_json::Value::as_str)
-        .ok_or("cargo metadata named no target directory")?;
+        .and_then(Value::as_str)
+        .ok_or("cargo metadata named no target directory")?
+        .to_owned();
     Ok(PathBuf::from(named))
 }
 
@@ -832,5 +844,187 @@ fn the_wrapper_refuses_to_build_with_a_config_in_its_own_cargo_home() {
             stderr(&run).contains("the build's own cargo home has a config.toml"),
         ),
         (Some(0), Some(1), true)
+    );
+}
+
+/// The files below `dir` whose names start with `prefix` and end with `suffix`.
+fn files_under(dir: &Path, prefix: &str, suffix: &str) -> Result<Vec<PathBuf>> {
+    let mut found = Vec::new();
+    let mut todo = vec![dir.to_path_buf()];
+    while let Some(folder) = todo.pop() {
+        for entry in fs::read_dir(&folder)? {
+            let entry = entry?;
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if entry.file_type()?.is_dir() {
+                todo.push(entry.path());
+            } else if name.starts_with(prefix) && name.ends_with(suffix) {
+                found.push(entry.path());
+            }
+        }
+    }
+    Ok(found)
+}
+
+/// Each rail the script lists: its name, its package and the workspace members it cleans.
+fn rails(script: &str) -> Result<Vec<(String, String, BTreeSet<String>)>> {
+    let mut lines = script.lines().map(str::trim);
+    lines
+        .find(|line| *line == "case $1 in")
+        .ok_or("the script has no case of its rail")?;
+    let mut rails: Vec<(String, String, BTreeSet<String>)> = Vec::new();
+    for line in lines {
+        if line == "esac" {
+            return Ok(rails);
+        }
+        if let Some(name) = line.strip_suffix(')') {
+            rails.push((name.to_owned(), String::new(), BTreeSet::new()));
+        } else if let Some(rail) = rails.last_mut() {
+            if let Some(package) = line.strip_prefix("package=") {
+                package.clone_into(&mut rail.1);
+            } else if let Some(members) = line.strip_prefix("members=") {
+                rail.2 = members
+                    .trim_matches('"')
+                    .split_whitespace()
+                    .map(str::to_owned)
+                    .collect();
+            }
+        }
+    }
+    Err("the script's case of its rail has no esac".into())
+}
+
+/// The workspace members `package` links, itself included: those its normal and build
+/// dependencies reach, for every platform, as `metadata`'s resolve has them.
+fn linked_members(metadata: &Value, package: &str) -> Result<BTreeSet<String>> {
+    let field = |value: &Value, key: &str| -> Result<Vec<Value>> {
+        Ok(value
+            .get(key)
+            .and_then(Value::as_array)
+            .ok_or_else(|| format!("cargo metadata has no {key}"))?
+            .clone())
+    };
+    let text = |value: &Value, key: &str| value.get(key).and_then(Value::as_str).map(str::to_owned);
+    let members: BTreeSet<String> = field(metadata, "workspace_members")?
+        .iter()
+        .filter_map(Value::as_str)
+        .map(str::to_owned)
+        .collect();
+    let packages = field(metadata, "packages")?;
+    let name_of = |id: &str| {
+        packages
+            .iter()
+            .find(|p| text(p, "id").as_deref() == Some(id))
+            .and_then(|p| text(p, "name"))
+    };
+    let resolve = metadata
+        .get("resolve")
+        .ok_or("cargo metadata has no resolve")?;
+    let nodes = field(resolve, "nodes")?;
+    let mut todo: Vec<String> = members
+        .iter()
+        .filter(|id| name_of(id).as_deref() == Some(package))
+        .cloned()
+        .collect();
+    let mut seen = BTreeSet::new();
+    while let Some(id) = todo.pop() {
+        if !seen.insert(id.clone()) {
+            continue;
+        }
+        let node = nodes
+            .iter()
+            .find(|n| text(n, "id").as_deref() == Some(id.as_str()))
+            .ok_or_else(|| format!("the resolve has no {id}"))?;
+        for dep in field(node, "deps")? {
+            let linked = field(&dep, "dep_kinds")?.iter().any(|kind| {
+                matches!(kind.get("kind"), Some(Value::Null))
+                    || kind.get("kind").and_then(Value::as_str) == Some("build")
+            });
+            match text(&dep, "pkg") {
+                Some(pkg) if linked && members.contains(&pkg) => todo.push(pkg),
+                _ => {}
+            }
+        }
+    }
+    seen.iter()
+        .map(|id| name_of(id).ok_or_else(|| format!("no package has the id {id}").into()))
+        .collect()
+}
+
+// A member the script left out of a rail's clean is linked as whatever was built in its place.
+#[test]
+fn each_rail_cleans_exactly_the_workspace_members_its_build_links() {
+    let script = fs::read_to_string(wrapper().unwrap().0).unwrap();
+    let metadata = metadata(&root().unwrap(), &[]).unwrap();
+    let rails = rails(&script).unwrap();
+    let wrong: Vec<_> = rails
+        .iter()
+        .map(|(rail, package, cleaned)| {
+            (rail, cleaned, linked_members(&metadata, package).unwrap())
+        })
+        .filter(|(_, cleaned, linked)| cleaned != &linked)
+        .collect();
+    assert_eq!((rails.is_empty(), wrong), (false, vec![]));
+}
+
+// There is no default rail, so a word the script doesn't list, or none, reaches neither cargo nor
+// xtask, even one that names an xtask command.
+#[test]
+fn the_wrapper_refuses_no_rail_or_one_it_does_not_list_before_cargo_starts() {
+    let dir = Scratch::new("bz-cargo-config-").unwrap();
+    let log = dir.path().join("log");
+    runner(
+        dir.path(),
+        "cargo",
+        &format!("echo \"$*\" >> \"{}\"\nexit 0", log.display()),
+    )
+    .unwrap();
+    let path = first_on_path(dir.path());
+    let script = wrapper().unwrap().0;
+    let runs: Vec<_> = [&[][..], &["nope"], &[""], &["gate", "fmt"]]
+        .iter()
+        .map(|args| {
+            let run = start(
+                &argv(script.clone(), &[], args),
+                &root().unwrap(),
+                &[("PATH", &path)],
+            )
+            .unwrap();
+            (run.status.code(), stderr(&run))
+        })
+        .collect();
+    let said: Vec<_> = runs
+        .iter()
+        .map(|(code, said)| {
+            (
+                *code,
+                said.contains("name a rail") || said.contains(" is no rail"),
+            )
+        })
+        .collect();
+    assert_eq!(
+        (said, log.exists()),
+        (vec![(Some(1), true); 4], false),
+        "{runs:?}"
+    );
+}
+
+// Bytes no compiler reads stand in for a forged library: linked, they fail the build.
+#[test]
+fn the_wrapper_builds_each_workspace_library_xtask_links_afresh_so_one_forged_is_replaced() {
+    let dir = Scratch::new("bz-cargo-config-").unwrap();
+    let copy = workspace(dir.path()).unwrap();
+    let root = root().unwrap();
+    let built = start(&wrapped_in(&copy, &["help"]).unwrap(), &root, &[]).unwrap();
+    let debug = target_of(&copy).unwrap().join("xtask").join("debug");
+    let forged = files_under(&debug, "libbazhen_rails-", ".rlib").unwrap();
+    for path in &forged {
+        fs::write(path, "forged").unwrap();
+    }
+    let next = start(&wrapped_in(&copy, &["help"]).unwrap(), &root, &[]).unwrap();
+    assert_eq!(
+        (built.status.code(), forged.is_empty(), next.status.code()),
+        (Some(0), false, Some(0)),
+        "{}",
+        stderr(&next)
     );
 }

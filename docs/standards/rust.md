@@ -5,34 +5,34 @@ TypeScript wherever this page doesn't say otherwise. Where a check enforces a ru
 says enough to fix the problem without this page. Read this page when a rule seems wrong, or when
 a review asks for something no check covers.
 
-| Rule                                                                                                                                    | Enforced by                                         |
-| --------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
-| Crates live only in `crates/<name>`, each taking the workspace lints                                                                    | `make check` (`scripts/check-standards.ts`)         |
-| Every target is built and tested from where Cargo looks by default; no build script or proc macro of ours                               | `make check` (`scripts/check-standards.ts`)         |
-| The lint levels, test allowances, `deny.toml` and the gate tasks are the ones below, with nothing beside them to loosen them            | `make check` (`scripts/check-standards.ts`)         |
-| Clippy's pedantic group and the restriction lints below fail the build                                                                  | `make lint-rust` (`-D warnings`)                    |
-| Every crate builds on its own with the features it declares: its tests and all, and its lib and bins without its dev-dependencies'      | `make lint-rust` (two passes per crate)             |
-| No named lint can be lowered by any attribute, however it is written                                                                    | the compiler (`forbid`)                             |
-| No lint is suppressed in source, except `unsafe_code` in an unsafe module; no code comes from a file the scan doesn't read              | `make check` (`scripts/check-standards.ts`)         |
-| The gates run with no flag, alias, wrapper or runner from the caller                                                                    | `scripts/xtask.sh gate`, which every gate task runs |
-| Code is formatted by rustfmt's defaults                                                                                                 | `make format-check`                                 |
-| No `unwrap`, `expect`, `panic!` or indexing that can panic outside tests; no `todo!`, `unimplemented!`, `unreachable!` or `dbg!` at all | `make lint-rust`                                    |
-| No `print!` or `eprint!`: stdout and stderr may be the protocol                                                                         | `make lint-rust`                                    |
-| Every `unsafe` block has a `SAFETY:` comment, one unsafe operation each                                                                 | `make lint-rust`                                    |
-| Dependencies are pinned exactly in `[workspace.dependencies]`, and members take them from there                                         | `make check` (`scripts/check-standards.ts`)         |
-| Dependencies have permitted licences, no advisory, one version each                                                                     | `make deny`                                         |
-| Tests run under nextest                                                                                                                 | `make test-rust`                                    |
-| Every new Rust test fails on a mutant of the change, or has a `Control:` trailer naming it                                              | CI on pull requests (`make test-falsify`)           |
-| Library errors are typed with thiserror; long-running processes log with tracing                                                        | review                                              |
-| Every function that takes bytes from outside is fuzzed, or listed with why it is no decoder                                             | `make check` (`scripts/check-standards.ts`)         |
-| Rust components are certified black-box, by the TypeScript suites                                                                       | review                                              |
-| Crates split by dependency weight and I/O boundary, not one per module                                                                  | review                                              |
-| No crate builds an async runtime, HTTP stack or SQLite unless `HEAVY_ALLOWED` lists it                                                  | `make check` (`scripts/check-standards.ts`)         |
-| Rust signals only from the chokepoint for its role; an import that hides a `kill` counts as a raw call                                  | `make check` (`scripts/signal-paths.ts`)            |
-| No dependency that signals any pid through a method: the crates `deny.toml` bans (§ Signals)                                            | `make deny`                                         |
-| A command line is parsed by clap's builder API: long flags only, nothing inferred                                                       | review; the api suites                              |
-| API message types are hand-written serde, with examples that cover every field, enum value and tagged branch of their schema            | `make check` (`cargo xtask schema --check`)         |
-| Async code owns every task, cancels through one token tree and never blocks the runtime                                                 | review                                              |
+| Rule                                                                                                                                    | Enforced by                                               |
+| --------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| Crates live only in `crates/<name>`, each taking the workspace lints                                                                    | `make check` (`scripts/check-standards.ts`)               |
+| Every target is built and tested from where Cargo looks by default; no build script or proc macro of ours                               | `make check` (`scripts/check-standards.ts`)               |
+| The lint levels, test allowances, `deny.toml` and the gate tasks are the ones below, with nothing beside them to loosen them            | `make check` (`scripts/check-standards.ts`)               |
+| Clippy's pedantic group and the restriction lints below fail the build                                                                  | `make lint-rust` (`-D warnings`)                          |
+| Every crate builds on its own with the features it declares: its tests and all, and its lib and bins without its dev-dependencies'      | `make lint-rust` (two passes per crate)                   |
+| No named lint can be lowered by any attribute, however it is written                                                                    | the compiler (`forbid`)                                   |
+| No lint is suppressed in source, except `unsafe_code` in an unsafe module; no code comes from a file the scan doesn't read              | `make check` (`scripts/check-standards.ts`)               |
+| The gates run with no flag, alias, wrapper or runner from the caller                                                                    | `scripts/xtask.sh xtask gate`, which every gate task runs |
+| Code is formatted by rustfmt's defaults                                                                                                 | `make format-check`                                       |
+| No `unwrap`, `expect`, `panic!` or indexing that can panic outside tests; no `todo!`, `unimplemented!`, `unreachable!` or `dbg!` at all | `make lint-rust`                                          |
+| No `print!` or `eprint!`: stdout and stderr may be the protocol                                                                         | `make lint-rust`                                          |
+| Every `unsafe` block has a `SAFETY:` comment, one unsafe operation each                                                                 | `make lint-rust`                                          |
+| Dependencies are pinned exactly in `[workspace.dependencies]`, and members take them from there                                         | `make check` (`scripts/check-standards.ts`)               |
+| Dependencies have permitted licences, no advisory, one version each                                                                     | `make deny`                                               |
+| Tests run under nextest                                                                                                                 | `make test-rust`                                          |
+| Every new Rust test fails on a mutant of the change, or has a `Control:` trailer naming it                                              | CI on pull requests (`make test-falsify`)                 |
+| Library errors are typed with thiserror; long-running processes log with tracing                                                        | review                                                    |
+| Every function that takes bytes from outside is fuzzed, or listed with why it is no decoder                                             | `make check` (`scripts/check-standards.ts`)               |
+| Rust components are certified black-box, by the TypeScript suites                                                                       | review                                                    |
+| Crates split by dependency weight and I/O boundary, not one per module                                                                  | review                                                    |
+| No crate builds an async runtime, HTTP stack or SQLite unless `HEAVY_ALLOWED` lists it                                                  | `make check` (`scripts/check-standards.ts`)               |
+| Rust signals only from the chokepoint for its role; an import that hides a `kill` counts as a raw call                                  | `make check` (`scripts/signal-paths.ts`)                  |
+| No dependency that signals any pid through a method: the crates `deny.toml` bans (§ Signals)                                            | `make deny`                                               |
+| A command line is parsed by clap's builder API: long flags only, nothing inferred                                                       | review; the api suites                                    |
+| API message types are hand-written serde, with examples that cover every field, enum value and tagged branch of their schema            | `make check` (`cargo xtask schema --check`)               |
+| Async code owns every task, cancels through one token tree and never blocks the runtime                                                 | review                                                    |
 
 ## Layout
 
@@ -223,8 +223,8 @@ in `RUST_FLAG_EXEMPT` that names a flag or variable able to switch lints off (`R
 **The gates run in a clean environment.** `--cap-lints allow` switches every lint off, forbidden
 ones included, whether it arrives through `RUSTFLAGS`, a cargo config in any parent directory, or an
 argument, and a cargo alias can replace `cargo clippy` with a command that passes. So each gate
-task runs `scripts/xtask.sh gate`, which builds xtask (`crates/bazhen-xtask/src/gate.rs`) and runs
-the binary itself, naming the repository it is in as the root. `cargo xtask` would start xtask
+task runs `scripts/xtask.sh xtask gate`, which builds xtask (`crates/bazhen-xtask/src/gate.rs`) and
+runs the binary itself, naming the repository it is in as the root. `cargo xtask` would start xtask
 through a target runner, and a runner set for the host's triple outranks the one the alias names:
 it could stand in for xtask, or start it with another root and `PATH`, and pass with no gate run.
 cargo uses no runner to build. And xtask can only check the configs once it runs, after cargo has
@@ -239,13 +239,16 @@ another xtask that passes. So the script builds xtask where no cargo config reac
 - with no variable from the caller but `PATH`, `HOME` and `RUSTUP_HOME`, so no `CARGO_*`, `RUSTC*`
   or `RUSTFLAGS` reaches it, and with the toolchain `rust-toolchain.toml` pins.
 
-It builds into a folder of its own, xtask in the target directory, apart from the gates' builds,
-and runs the one executable cargo names. It removes xtask's own crate's build first, so cargo
-builds it afresh each run and a binary put in its place is never taken for a built one; that costs
-about a third of a second. It takes no
-shared compiler cache, so its first build in a checkout costs a few seconds. The dependencies it
-built stay built: a library forged in that folder by something else that builds there would
-outlive the run, and `cargo clean` removes it.
+The script's first argument names a rail, one of the programs it lists, and it builds and runs
+nothing else; the rest go to that program alone. It builds into a folder of its own, xtask in the
+target directory, apart from the gates' builds, and runs the one executable cargo names. It removes
+the build of each workspace crate the rail links first (for xtask, `bazhen-xtask` and
+`bazhen-rails`), so cargo builds them afresh each run and no binary or library put in their place
+is taken for a built one; that costs about a second. A test holds each rail's list to the
+workspace members cargo says it depends on. It takes no shared compiler cache, so its first build
+in a checkout costs a few seconds. The registry dependencies it built stay built: a library forged
+in that folder by something else that builds there would outlive the run, and `cargo clean`
+removes it.
 
 `scripts/check-standards.ts` pins the script's text. xtask holds the
 gate's command, calls the subcommand's own binary (`cargo-clippy`, not `cargo clippy`), refuses
