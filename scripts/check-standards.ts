@@ -498,6 +498,12 @@ function checkAgentContext(): void {
 // The modules that may hold `unsafe` code, each with why it must (docs/standards/rust.md § Unsafe).
 // Each may set `#![expect(unsafe_code, reason = "...")]`, and nothing else in crates/ may.
 const UNSAFE_MODULES: Record<string, string> = {
+  "crates/bazhen-capped/src/sys.rs":
+    "libc's close, since closing a descriptor by number, the one scripts/capped-runner.sh runs " +
+    "capped through, is unsafe in std and rustix alike; prctl's PR_SET_NAME on Linux, which " +
+    "rustix covers only behind a feature no other crate needs; and Command::pre_exec, to start a " +
+    "group's command with every signal's action at its default, as the TS version's detached " +
+    "spawn did, which std's Command can't",
   "crates/bazhen-daemon/src/session.rs":
     "Command::pre_exec, to make the detached daemon a session leader between fork and exec, as " +
     "Node's detached does, so no signal to the starting terminal reaches it; std's process_group " +
@@ -1588,6 +1594,29 @@ const NOT_DECODERS: Record<string, string> = {
     "discards signal wake-ups, whose bytes the handler wrote and which carry no content",
   "crates/bazhen-holder/src/signals.rs::Wakeups::clear":
     "discards signal wake-ups, whose bytes the handler wrote and which carry no content",
+  "crates/bazhen-capped/src/wakeups.rs::Wakeup::clear":
+    "discards signal wake-ups, whose bytes the handler wrote and which carry no content",
+  "crates/bazhen-capped/src/caps.rs::read_file":
+    "reads a file whole as text for a caller to parse; parses nothing itself",
+  "crates/bazhen-capped/src/caps.rs::own_cgroup":
+    "hands /proc/self/cgroup to cgroup_of, which host-guard's containment target fuzzes",
+  "crates/bazhen-capped/src/caps.rs::cgroup_limit":
+    "hands /proc/self/cgroup to cgroup_of, which host-guard's containment target fuzzes, and takes each memory.max only as a whole number",
+  "crates/bazhen-capped/src/caps.rs::capped_scope":
+    "hands /proc/self/cgroup to cgroup_of, which host-guard's containment target fuzzes, and takes memory.max only as a whole number",
+  "crates/bazhen-capped/src/cli.rs::total_memory":
+    "hands /proc/meminfo to mem_total, which host-guard's containment target fuzzes, or takes sysctl's answer only as a whole number",
+  "crates/bazhen-capped/src/helper.rs::output":
+    "keeps at most STDOUT_MAX bytes of a helper's stdout for its caller to parse; parses nothing itself",
+  "crates/bazhen-capped/src/mark.rs::own_mark":
+    "hands /proc/self/stat to start_ticks, which bazhen-pid's proc_stat target fuzzes, and ps's start line to start_token, which only splits it on spaces and colons; parses nothing itself",
+  "crates/bazhen-capped/src/probe.rs::random": "writes six random bytes as hex; parses nothing",
+  "crates/bazhen-capped/src/run.rs::names_of":
+    "takes a process's comm file whole as its name, less one newline; parses nothing",
+  "crates/bazhen-capped/src/run.rs::scope_kills":
+    "hands /proc/self/cgroup to cgroup_of, which host-guard's containment target fuzzes, and memory.events to oom_kills, which the readers target fuzzes",
+  "crates/bazhen-capped/src/run.rs::run_in_scope":
+    "hands a scope's memory.stat and memory.events to stat_anon and oom_kills, which the readers target fuzzes, and its cgroup.procs lines to names_of",
   "crates/bazhen-holder/src/start_time.rs::decimal":
     "reached only through boot_time, which proc_stat fuzzes",
   "crates/bazhen-pid/src/stat.rs::decimal":
@@ -4457,7 +4486,7 @@ export const XTASK_WRAPPER = [
   '  echo "scripts/xtask.sh: $*" >&2',
   "  exit 1",
   "}",
-  '[ "$#" -gt 0 ] || refuse "name a rail. The rails: bench-engine, bench-hook, build-notify, font-terminal, xtask."',
+  '[ "$#" -gt 0 ] || refuse "name a rail. The rails: bench-engine, bench-hook, build-notify, capped, font-terminal, xtask."',
   "case $1 in",
   "  bench-engine)",
   "    package=bazhen-tools",
@@ -4474,6 +4503,11 @@ export const XTASK_WRAPPER = [
   '    bin="build-notify"',
   '    members="bazhen-tools bazhen-rails"',
   "    ;;",
+  "  capped)",
+  "    package=bazhen-capped",
+  "    bin=bazhen-capped",
+  '    members="bazhen-capped bazhen-holder bazhen-holder-engine bazhen-holder-proto bazhen-host-guard bazhen-pid bazhen-rails"',
+  "    ;;",
   "  font-terminal)",
   "    package=bazhen-tools",
   '    bin="font-terminal"',
@@ -4484,7 +4518,7 @@ export const XTASK_WRAPPER = [
   "    bin=bazhen-xtask",
   '    members="bazhen-xtask bazhen-rails"',
   "    ;;",
-  '  *) refuse "$1 is no rail. The rails: bench-engine, bench-hook, build-notify, font-terminal, xtask." ;;',
+  '  *) refuse "$1 is no rail. The rails: bench-engine, bench-hook, build-notify, capped, font-terminal, xtask." ;;',
   "esac",
   "shift",
   'root=$(cd -- "$(dirname -- "$0")/.." && pwd -P) || exit 1',
@@ -5321,6 +5355,9 @@ export const HEAVY_CRATES = [
 // The members that may reach a crate in HEAVY_CRATES, each with why. A member that depends on
 // one of them reaches the heavy crate too, so it needs its own entry.
 const HEAVY_ALLOWED: Record<string, string> = {
+  "bazhen-capped":
+    "builds no runtime: it takes bazhen-host-guard without the holders feature, which alone " +
+    "brings tokio, but Cargo.lock, which this reads, lists an optional dependency all the same",
   "bazhen-daemon":
     "the Rust daemon: its async runtime and HTTP stack serve the API, and it opens the store",
   "bazhen-host-guard":

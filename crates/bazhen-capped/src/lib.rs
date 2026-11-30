@@ -1,0 +1,38 @@
+//! Runs a test command under a memory cap and a time cap, so a test that runs away dies alone.
+
+mod args;
+mod caps;
+mod cli;
+mod helper;
+mod mark;
+mod owned;
+mod probe;
+mod read;
+mod report;
+mod run;
+mod sys;
+mod wakeups;
+
+pub use args::{
+    COUNTED_KILLS_FLAG, Cap, Invocation, Kind, OWN_SCOPE_FLAG, TEST_BINARY_CAP, Usage, parse_args,
+    parse_duration, parse_size,
+};
+pub use caps::{
+    CAPPED_ENV, Read, SLICE, capped_scope, cgroup_limit, clamp_memory, fallback_watchdog,
+    is_ancestor, read_file, scope_argv, slice_memory,
+};
+pub use cli::{KILLS_ENV, run};
+pub use helper::output;
+pub use mark::{EXE_ENV, EXE_FD_FLAG, RUN_ENV, split_exe_fd, start_token, take_exe_fd};
+pub use owned::{cpu_limit, owned_argv};
+pub use probe::{RunKind, Verdict, choose_mode, judge_probe, probe_systemd, random, unit_name};
+pub use read::{
+    ProcessRow, UNNAMED, journal_args, journal_kills, oom_kills, parse_ps, ps_group_names,
+    smaps_shmem, stat_anon, stat_comm, stat_in_group, status_anon, status_shmem, tree_rows,
+};
+pub use report::{
+    Ended, Mode, Status, exit_status, format_bytes, format_duration, name_counts, report,
+};
+pub use run::{
+    LEFTOVER_SETTLE, RunError, Watch, enclosing_cap, names_of, run_group, run_in, run_in_scope,
+};

@@ -1,0 +1,132 @@
+//! A whole run, as the binary makes it: its caps clamped to the machine, its mode chosen, its
+//! command run, and what it did said.
+
+use std::io::Write as _;
+use std::path::Path;
+use std::time::Duration;
+
+use crate::args::{Cap, Invocation, Kind};
+use crate::caps::{capped_scope, cgroup_limit, clamp_memory, read_file, slice_memory};
+use crate::helper::output;
+use crate::mark::own_mark;
+use crate::owned::owned_argv;
+use crate::probe::{RunKind, choose_mode, probe_systemd};
+use crate::report::{Mode, Status, exit_status, report};
+use crate::run::{RunError, enclosing_cap, run_in};
+
+/// Names the file a run with a memory kill appends its command to, for falsify to read.
+pub const KILLS_ENV: &str = "BZ_CAPPED_KILLS";
+
+/// The machine's memory, in bytes: `/proc/meminfo`, or `sysctl` on macOS.
+fn total_memory() -> Result<u64, RunError> {
+    if cfg!(target_os = "macos") {
+        let args = ["-n".to_owned(), "hw.memsize".to_owned()];
+        let text = output("sysctl", &args, Duration::from_secs(10))?.unwrap_or_default();
+        return Ok(text.trim().parse().unwrap_or(u64::MAX));
+    }
+    let meminfo = std::fs::read("/proc/meminfo").unwrap_or_default();
+    Ok(bazhen_host_guard::scope::mem_total(&meminfo).unwrap_or(u64::MAX))
+}
+
+/// The setpriv that can set a parent-death signal: util-linux before 2.33 has no `--pdeathsig`,
+/// and would refuse every test with "unknown option", so a dry run decides.
+fn setpriv_with_pdeathsig() -> Result<Option<String>, RunError> {
+    let Some(path) = ["/usr/bin/setpriv", "/bin/setpriv"]
+        .into_iter()
+        .find(|p| Path::new(p).exists())
+    else {
+        return Ok(None);
+    };
+    let dry = ["--pdeathsig", "KILL", "--", "true"].map(str::to_owned);
+    Ok(output(path, &dry, Duration::from_secs(2))?.map(|_| path.to_owned()))
+}
+
+fn cores() -> u64 {
+    std::thread::available_parallelism().map_or(1, |n| u64::try_from(n.get()).unwrap_or(1))
+}
+
+/// Runs `invocation`, saying what it did through `say`, and returns how the run ends.
+///
+/// # Errors
+///
+/// When the run's signals can't be heard, or the chokepoint refuses a send.
+pub fn run(invocation: &Invocation, say: impl Fn(&str)) -> Result<Status, RunError> {
+    let test_binary = invocation.kind == Kind::TestBinary;
+    let total = total_memory()?;
+    let cap = Cap {
+        memory: clamp_memory(invocation.cap.memory, total, cgroup_limit(&read_file)),
+        ..invocation.cap
+    };
+    let kind = match (invocation.own_scope, test_binary) {
+        (true, _) => RunKind::OwnScope,
+        (false, true) => RunKind::TestBinary,
+        (false, false) => RunKind::Run,
+    };
+    let (mode, note) = choose_mode(
+        kind,
+        || capped_scope(&read_file).is_some(),
+        || probe_systemd(cap, slice_memory(total)),
+    )?;
+    // Once a run, not once a test process.
+    if let Some(note) = note.filter(|_| !test_binary) {
+        say(&format!(
+            "capped: {note}, so a watchdog checks memory instead"
+        ));
+    }
+    let setpriv = if mode == Mode::Owned && cfg!(target_os = "linux") {
+        setpriv_with_pdeathsig()?
+    } else {
+        None
+    };
+    let (command, args) = (&invocation.command, &invocation.args);
+    let owned = || {
+        owned_argv(
+            command,
+            args,
+            cap,
+            cfg!(target_os = "linux"),
+            setpriv.as_deref(),
+            cores(),
+        )
+    };
+    let ended = run_in(mode, command, args, cap, !test_binary, owned, &own_mark())?;
+    let enclosing = if mode == Mode::Through {
+        enclosing_cap()
+    } else {
+        None
+    };
+    let reported = Cap {
+        memory: enclosing.unwrap_or(cap.memory),
+        ..cap
+    };
+    for line in report(&ended, reported, mode, test_binary) {
+        say(&line);
+    }
+    if let Some(path) = std::env::var_os(KILLS_ENV).filter(|_| ended.memory_kills > 0) {
+        let line = std::iter::once(command)
+            .chain(args)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join(" ");
+        let appended = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)
+            .and_then(|mut file| writeln!(file, "{line}"));
+        // A kill falsify can't read would pass it unseen, so the run fails instead.
+        if let Err(error) = appended {
+            say(&format!(
+                "capped: couldn't note the memory kill in {}: {error}",
+                path.to_string_lossy()
+            ));
+            return Ok(Status::Code(1));
+        }
+    }
+    let (status, why) = exit_status(&ended, invocation);
+    if let Some(why) = why {
+        say(&format!(
+            "capped: the run fails, though its command passed: {why}"
+        ));
+    }
+    Ok(status)
+}

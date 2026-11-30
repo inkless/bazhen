@@ -1,0 +1,6 @@
+anon 1234
+oom_kill 2
+RssAnon:	 300 kB
+RssShmem:	 20 kB
+VmSwap:	 5 kB
+Pss_Shmem:	 75 kB
