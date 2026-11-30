@@ -6,6 +6,7 @@ import { existsSync, readdirSync, readFileSync, readlinkSync, statSync } from "n
 import { stripTypeScriptTypes } from "node:module";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parse as parseToml } from "smol-toml";
 import { cssDeclarations } from "../apps/web/src/ui/token-sheet.ts";
 import { gateEnv } from "./rust-gate.ts";
 import { COUNTED_KILLS_FLAG } from "./capped.ts";
@@ -6865,27 +6866,42 @@ export function migrationListFailures(
 }
 
 const RUST_CHAR = /'(?:\\(?:u\{[0-9a-fA-F]+\}|x[0-9a-fA-F]{2}|.)|[^\\'\n])'/uy;
-const RUST_RAW = /b?r(#*)"/y;
+/** A literal's opening: a byte or C prefix, `r` and its hashes for a raw one, and the quote. */
+const RUST_OPENING = /([bc]?)(r(#*))?(["'])/y;
 
-/** Where the Rust string or char literal starting at `i` ends, or undefined if none starts there. */
+/**
+ * Whether `text` has an identifier just before `i`. A literal can't open there: since the 2021
+ * edition `name'…'` and `name"…"` are reserved prefixes, which don't compile. A number can: `1'"'`
+ * and `1u8'"'` are a number, then a char.
+ */
+function afterIdentifier(text: string, i: number): boolean {
+  let start = i;
+  while (/\w/.test(text[start - 1] ?? "")) start--;
+  return start < i && !/\d/.test(text[start] ?? "");
+}
+
+/**
+ * Where the Rust string or char literal starting at `i` ends, or undefined if none starts there:
+ * `'…'`, `"…"` and `r#"…"#`, and each with its byte or C prefix (`b'…'`, `b"…"`, `br#"…"#`,
+ * `c"…"`, `cr#"…"#`), so a quote in `b'"'` is read as the char it is. A quote after an
+ * identifier opens none, as Rust allows none there, but one after a number does.
+ */
 function rustLiteralEnd(text: string, i: number): number | undefined {
-  const c = text[i];
-  if (/\w/.test(text[i - 1] ?? "") || (c !== '"' && c !== "'" && c !== "r" && c !== "b")) {
-    return undefined;
-  }
-  if (c === "'") {
-    RUST_CHAR.lastIndex = i;
+  RUST_OPENING.lastIndex = i;
+  const opening = RUST_OPENING.exec(text);
+  if (opening === null || afterIdentifier(text, i)) return undefined;
+  const [, prefix, raw, hashes = "", quote] = opening;
+  const open = RUST_OPENING.lastIndex - 1;
+  if (quote === "'") {
+    if (raw !== undefined || prefix === "c") return undefined;
+    RUST_CHAR.lastIndex = open;
     return RUST_CHAR.test(text) ? RUST_CHAR.lastIndex : undefined;
   }
-  RUST_RAW.lastIndex = i;
-  const raw = RUST_RAW.exec(text);
-  if (raw !== null) {
-    const end = text.indexOf(`"${raw[1] ?? ""}`, RUST_RAW.lastIndex);
-    return end < 0 ? text.length : end + 1 + (raw[1] ?? "").length;
+  if (raw !== undefined) {
+    const end = text.indexOf(`"${hashes}`, open + 1);
+    return end < 0 ? text.length : end + 1 + hashes.length;
   }
-  const quote = c === "b" && text[i + 1] === '"' ? i + 1 : c === '"' ? i : -1;
-  if (quote < 0) return undefined;
-  for (let j = quote + 1; j < text.length; j++) {
+  for (let j = open + 1; j < text.length; j++) {
     if (text[j] === "\\") j++;
     else if (text[j] === '"') return j + 1;
   }
@@ -7005,7 +7021,8 @@ function rustListItems(text: string, name: string): string[] {
 
 /**
  * Rust `code`, comments blanked, without whitespace or trailing commas, so two spellings rustfmt
- * could turn one into the other read alike. A space stays only between two word characters.
+ * could turn one into the other read alike. A space stays only between two word characters, or
+ * a word and a quote, so `return 'x'` stays a char and not a quote after an identifier.
  */
 function compactRust(code: string): string {
   let out = "";
@@ -7018,7 +7035,7 @@ function compactRust(code: string): string {
     } else if (/\s/.test(c)) {
       let j = i;
       while (/\s/.test(code[j] ?? "")) j++;
-      if (/\w/.test(out.at(-1) ?? "") && /\w/.test(code[j] ?? "")) out += " ";
+      if (/\w/.test(out.at(-1) ?? "") && /[\w'"]/.test(code[j] ?? "")) out += " ";
       i = j - 1;
     } else if (c === "," && /^\s*[)\]}]/.test(code.slice(i + 1))) {
       continue;
@@ -7125,7 +7142,17 @@ export function migrationsFileFailures(text: string): string[] {
         `${MIGRATIONS_TEST_MODULE}, as each could rebind a name a shipped migration uses`,
     );
   }
-  for (const { index } of rest.matchAll(/#/g)) {
+  for (const [raw] of rest.matchAll(/(?<!\w)r#\w*/g)) {
+    refuse(raw, "it may have no raw identifier, which this check reads as `r`");
+  }
+  const unread = [...new Set(bare.match(/[^\0-\x7f]/gu))];
+  if (unread.length > 0) {
+    refuse(
+      unread.join(""),
+      "its code may be ASCII only, as this check reads no other character in a name",
+    );
+  }
+  for (const { index } of rest.matchAll(/(?<!(?<!\w)r)#/g)) {
     const open = rest.indexOf("[", index);
     const close = open < 0 || open > index + 2 ? -1 : rustClosing(rest, open);
     const attribute = rest.slice(index, close < 0 ? index + 1 : close);
@@ -7186,6 +7213,101 @@ export function migrationImplFailures(
           "migration code calls could be one this check doesn't hold, so nothing may.",
       );
   });
+}
+
+/**
+ * Why Rust could compile `MIGRATIONS_FILE` other than as this check reads it, from elsewhere in
+ * its crate: a `macro_rules!` declared ahead of `mod migrations;` (or brought in by
+ * `#[macro_use]`) shadows std's `include_str!` or `format!` inside it, `include!` compiles a file
+ * this check doesn't read, and a `path` attribute, `cfg_attr` or spaced, points the module at
+ * one. The crate has none.
+ */
+export function crateMacroFailures(files: readonly { path: string; text: string }[]): string[] {
+  return files.flatMap(({ path, text }) => {
+    const compact = compactRust(bareRust(text));
+    const found = [...compact.matchAll(/\b(?:macro_rules|macro_use)\b|\binclude!/g)].map(
+      ([word]) => word,
+    );
+    for (const { index } of compact.matchAll(/#!?\[/g)) {
+      const open = compact.indexOf("[", index);
+      const attribute = compact.slice(index, rustClosing(compact, open));
+      if (/(?<![.\w])path=(?!=)/.test(attribute)) found.push(attribute);
+    }
+    return found.map(
+      (what) =>
+        `${path}: has \`${what}\`; nothing in ${MIGRATIONS_FILE}'s crate may declare or bring ` +
+        "in a macro, include a file or point a module at another, as each would have Rust " +
+        "compile the migrations other than as this check reads them.",
+    );
+  });
+}
+
+const MIGRATIONS_CRATE = "crates/bazhen-store";
+
+/** A key a manifest's table may hold, whatever the table. */
+const tomlField = (table: unknown, key: string): unknown =>
+  typeof table === "object" && table !== null && !Array.isArray(table)
+    ? new Map<string, unknown>(Object.entries(table)).get(key)
+    : undefined;
+
+/**
+ * Why `MIGRATIONS_CRATE`'s manifest could compile a library other than `src/lib.rs`, which this
+ * check reads the crate from: a `path` in `[lib]`, or in a `[[bin]]`, `[[test]]`, `[[bench]]`
+ * or `[[example]]`. Read with smol-toml, as cargo reads it; a manifest it can't read fails.
+ */
+export function crateManifestFailures(manifest: string): string[] {
+  const at = `${MIGRATIONS_CRATE}/Cargo.toml`;
+  let table: unknown;
+  try {
+    table = parseToml(manifest);
+  } catch {
+    return [`${at}: isn't TOML this check can read, so it can't say where the library is.`];
+  }
+  const targets = [
+    { name: "[lib]", target: tomlField(table, "lib") },
+    ...["bin", "test", "bench", "example"].flatMap((kind) => {
+      const list = tomlField(table, kind);
+      return (Array.isArray(list) ? list : []).map((target) => ({ name: `[[${kind}]]`, target }));
+    }),
+  ];
+  return targets
+    .filter(({ target }) => tomlField(target, "path") !== undefined)
+    .map(
+      ({ name }) =>
+        `${at}: ${name} sets a path; the migration check reads the crate as cargo finds it ` +
+        "by default, under src/, so a target may set none.",
+    );
+}
+
+/** What `migrationCrateFailures` reads the crate through: its files under a directory, and each. */
+interface CrateReader {
+  list: (dir: string) => string[];
+  read: (path: string) => string;
+}
+
+const diskCrate: CrateReader = {
+  list: filesUnder,
+  read: (path) => readFileSync(join(root, path), "utf8"),
+};
+
+/**
+ * What `MIGRATIONS_CRATE` holds that could have Rust compile `MIGRATIONS_FILE` (`text`) other
+ * than as this check reads it: each of its sources under src/ (`crateMacroFailures`,
+ * `migrationImplFailures`) and its manifest (`crateManifestFailures`).
+ */
+export function migrationCrateFailures(text: string, crate: CrateReader = diskCrate): string[] {
+  const sources = crate
+    .list(`${MIGRATIONS_CRATE}/src`)
+    .filter((path) => path.endsWith(".rs"))
+    .map((path) => ({ path, text: crate.read(path) }));
+  return [
+    ...crateMacroFailures(sources),
+    ...migrationImplFailures(
+      text,
+      sources.filter(({ path }) => path !== MIGRATIONS_FILE),
+    ),
+    ...crateManifestFailures(crate.read(`${MIGRATIONS_CRATE}/Cargo.toml`)),
+  ];
 }
 
 /** The names `NUMBERED_MIGRATIONS` lists in `MIGRATIONS_FILE`'s text, or none where it has none. */
@@ -7364,6 +7486,24 @@ const rustIdentifiers = (code: string) =>
   [...withoutRustLiterals(code).matchAll(/(?<![.:\w])[A-Za-z_]\w*/g)].map(([id]) => id);
 
 /**
+ * The names the `format!` strings in Rust `code` capture, as `{name}`, `{name:?}` or a `name$`
+ * width or precision: names the code uses, though they're in a literal.
+ */
+function formatCaptures(code: string): string[] {
+  const bare = blankRustLiterals(code);
+  return [...bare.matchAll(/\bformat!\s*[([{]/g)].flatMap(({ index, 0: call }) => {
+    let at = index + call.length;
+    while (/\s/.test(code[at] ?? "")) at++;
+    const end = rustLiteralEnd(code, at);
+    if (end === undefined) return [];
+    const inner = code.slice(at, end).replaceAll(/\{\{|\}\}/g, "");
+    return [...inner.matchAll(/\{\s*([A-Za-z_]\w*)\s*[:}]|\b([A-Za-z_]\w*)\$/g)].map(
+      ([, name, width]) => name ?? width ?? "",
+    );
+  });
+}
+
+/**
  * The source of each item Rust `text` defines by `name`, from the start of its line to the `;`
  * or brace that ends it, compacted. Found where it is code, not in a comment or literal.
  */
@@ -7438,6 +7578,12 @@ function heldCallFailures(name: string, source: string, defined: ReadonlySet<str
     }
   }
   if (/\b(?:self|Self)\b/.test(code)) out.add("names self");
+  const named = new Set(rustIdentifiers(source));
+  for (const capture of formatCaptures(source)) {
+    if (!defined.has(capture) && !named.has(capture)) {
+      out.add(`captures ${capture} in format!, which isn't defined in the file or bound in it`);
+    }
+  }
   return [...out].map(
     (why) =>
       `${MIGRATIONS_FILE}: ${name}, which a shipped migration runs, ${why}; this check can't ` +
@@ -7456,7 +7602,7 @@ export function shippedCodeFailures(baseText: string, text: string): string[] {
   for (const list of RUST_LISTS) defined.delete(list);
   const held = ["sql"];
   const hold = (source = "") => {
-    for (const id of rustIdentifiers(source)) {
+    for (const id of [...rustIdentifiers(source), ...formatCaptures(source)]) {
       if (id !== undefined && defined.has(id) && !held.includes(id)) held.push(id);
     }
   };
@@ -7532,14 +7678,7 @@ export function checkMigrations(): void {
   const numbered = listedNumbered(text);
   failures.push(...migrationsFileFailures(text));
   failures.push(...rustListShapeFailures(text));
-  failures.push(
-    ...migrationImplFailures(
-      text,
-      filesUnder("crates/bazhen-store/src")
-        .filter((path) => path.endsWith(".rs") && path !== MIGRATIONS_FILE)
-        .map((path) => ({ path, text: readFileSync(join(root, path), "utf8") })),
-    ),
-  );
+  failures.push(...migrationCrateFailures(text));
   failures.push(...migrationListFailures(names, files));
   failures.push(...migrationSourceFailures(listed));
   failures.push(...numberedFailures(names, numbered));

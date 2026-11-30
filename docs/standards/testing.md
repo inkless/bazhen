@@ -623,12 +623,16 @@ A test owns everything it touches and leaves nothing behind.
   against the merge base with main: each name is listed once, with its SQL from its own file in
   `crates/bazhen-store/src/migrations/`; files on main are unchanged byte for byte and keep their
   order, each entry on main keeps its text, and so does the code its `run` calls and `sql`'s,
-  each item of it defined once and calling only items of the file, std's or rusqlite's; and the
+  each item of it (a `format!` capture among them) defined once and calling only items of the
+  file, std's or rusqlite's; and the
   list starts with `NUMBERED_MIGRATIONS`, which never changes. So the check reads the file as Rust
   does, it has no `macro_rules!`, `impl`, `trait` or `mod` but its out-of-line tests, no
   attribute, `use` or macro but the few the check allows, one definition of each list, and no
-  nested comment in one, and no other file of the crate implements a type it defines. A medium
-  test runs
+  nested comment in one, no raw identifier and no code that isn't ASCII; and no other file of the
+  crate implements a type it defines, declares or brings in a macro, uses `include!`, or points a
+  module at another file with `path`, nor does its manifest give a target a `path`. A construct
+  the file doesn't use yet (`vec!`, `params!`, `#[allow]`, a helper `impl`) needs an edit to the
+  check's allowlists in `scripts/check-standards.ts`, which goes to the reviewer. A medium test runs
   each named migration after all the others, as a database that missed it would, and requires a
   fresh database's schema, so two that don't commute fail it. Nothing checks that a new migration
   has its own upgrade test. The formatter skips the directory, so a formatter upgrade can't rewrite
