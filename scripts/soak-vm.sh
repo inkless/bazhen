@@ -534,8 +534,9 @@ fi
 say "pnpm install --frozen-lockfile"
 pnpm install --frozen-lockfile
 # make soak builds these too; building now fails provisioning, not the run, on a broken build.
-say "building the hook, the CLI and the release holder"
+say "building the hook, the daemon, the CLI and the release holder"
 make build-hook
+make build-daemon
 make build-cli
 make build-holder-release
 
