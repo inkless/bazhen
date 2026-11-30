@@ -20,6 +20,7 @@ import {
   outliving,
   screenOf,
   sleepUntil,
+  SS_MAX_BUFFER,
   socketTable,
   splitAtCursor,
   ssFailure,
@@ -422,7 +423,7 @@ const NAMES = {
   userHome: "/home/alice/",
   user: "alice",
   uid: "1000",
-  host: "gz-box",
+  host: "gz-box.example.com",
 };
 // The daemon's end of a connection it accepted is listed under its listener's path; the hook's,
 // which connected, under none.
@@ -504,6 +505,12 @@ describe("socketTable", () => {
   });
 });
 
+describe("SS_MAX_BUFFER", () => {
+  it("holds 32 times the 1.9 MB listing a busy host's ss gave", () => {
+    expect(SS_MAX_BUFFER).toBeGreaterThanOrEqual(32 * 1_875_744);
+  });
+});
+
 describe("ssFailure", () => {
   it("names the status ss exited with", () => {
     expect(ssFailure({ status: 1 })).toBe("ss failed: exit 1");
@@ -515,6 +522,11 @@ describe("hostless", () => {
     expect(hostless("/tmp/bz-soak-abc/clean/run/bazhen.sock", NAMES)).toBe(
       "<home>/run/bazhen.sock",
     );
+  });
+
+  it("writes the run's home as <home>, though it ends in a slash", () => {
+    const names = { ...NAMES, home: "/tmp/bz-soak-abc/clean/" };
+    expect(hostless("/tmp/bz-soak-abc/clean/run/x", names)).toBe("<home>/run/x");
   });
 
   it("writes the user's home as ~, though it ends in a slash", () => {
@@ -547,8 +559,27 @@ describe("hostless", () => {
     expect(hostless("/tmp/tmux-1000/default", NAMES)).toBe("/tmp/tmux-<uid>/default");
   });
 
+  it("writes the user's home's own name as <user>, where it isn't the user's name", () => {
+    const names = { ...NAMES, userHome: "/home/bob" };
+    expect(hostless("/tmp/claude-1000/-home-bob-p", names)).toBe(
+      "/tmp/claude-<uid>/-home-<user>-p",
+    );
+  });
+
+  it("keeps a 0 under root, whose uid it is", () => {
+    expect(hostless("/dev/fd/0", { ...NAMES, uid: "0" })).toBe("/dev/fd/0");
+  });
+
   it("writes the hostname as <host>", () => {
-    expect(hostless("/var/log/gz-box.log", NAMES)).toBe("/var/log/<host>.log");
+    expect(hostless("/etc/gz-box.example.com/x", NAMES)).toBe("/etc/<host>/x");
+  });
+
+  it("writes the hostname's first label as <host>, in any case", () => {
+    expect(hostless("/var/log/GZ-Box.log", NAMES)).toBe("/var/log/<host>.log");
+  });
+
+  it("writes a one-letter first label as <host> where it stands alone", () => {
+    expect(hostless("/tmp/x/y", { ...NAMES, host: "x.local" })).toBe("/tmp/<host>/y");
   });
 
   it("keeps a name that is only part of a word", () => {
@@ -576,13 +607,18 @@ describe("kindsOf", () => {
   });
 
   it("names a socket by its family, path and the process at its other end", () => {
-    const targets = [101, 102, 104, 201, 202, 301].map((inode) => `socket:[${inode}]`);
+    const targets = [101, 102, 201, 202, 301].map((inode) => `socket:[${inode}]`);
     expect(kindsOf(targets, TABLE, NAMES)).toEqual({
       "unix <home>/run/bazhen.sock listening": 1,
       "unix <home>/run/bazhen.sock → bazhen-hook": 1,
-      "unix @bazhen-abstract → bazhen-holder": 1,
       "tcp listening": 2,
       "tcp connected": 1,
+    });
+  });
+
+  it("names an abstract unix socket by its @ name", () => {
+    expect(kindsOf(["socket:[104]"], TABLE, NAMES)).toEqual({
+      "unix @bazhen-abstract → bazhen-holder": 1,
     });
   });
 

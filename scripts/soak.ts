@@ -718,7 +718,11 @@ export interface HostNames {
   readonly home: string;
   /** The user's home, written `~`. */
   readonly userHome: string;
-  /** Each written as itself in brackets, wherever it stands between other than letters or digits. */
+  /**
+   * Each written as itself in brackets, wherever it stands between other than letters or digits:
+   * the user's name, and the user's home's own name with it; the uid, but for root's 0, which
+   * would take every other 0; and the hostname, and its first label, in any case.
+   */
   readonly user: string;
   readonly uid: string;
   readonly host: string;
@@ -790,7 +794,7 @@ function procNet(name: string): string {
 }
 
 /** What `ss` lists may run past Node's 1 MiB default: it pads every line to its widest. */
-const SS_MAX_BUFFER = 64 * 1024 * 1024;
+export const SS_MAX_BUFFER = 64 * 1024 * 1024;
 
 function runSs(): string {
   return execFileSync("ss", ["-xapn"], {
@@ -827,13 +831,16 @@ export function hostless(path: string, names: HostNames): string {
   let [root, rest] = ["", path];
   if (under(path, home)) [root, rest] = ["<home>", path.slice(home.length)];
   else if (under(path, userHome)) [root, rest] = ["~", path.slice(userHome.length)];
-  for (const [name, written] of [
-    [names.user, "<user>"],
-    [names.uid, "<uid>"],
-    [names.host, "<host>"],
+  const [label = ""] = names.host.split(".");
+  for (const [name, written, flags] of [
+    [names.user, "<user>", "g"],
+    [basename(userHome), "<user>", "g"],
+    [names.uid === "0" ? "" : names.uid, "<uid>", "g"],
+    [names.host, "<host>", "gi"],
+    [label, "<host>", "gi"],
   ] as const) {
     if (name === "") continue;
-    const alone = new RegExp(`(?<![A-Za-z0-9])${escaped(name)}(?![A-Za-z0-9])`, "g");
+    const alone = new RegExp(`(?<![A-Za-z0-9])${escaped(name)}(?![A-Za-z0-9])`, flags);
     rest = rest.replace(alone, written);
   }
   return root + rest;
