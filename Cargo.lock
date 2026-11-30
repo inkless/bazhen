@@ -308,6 +308,7 @@ dependencies = [
  "libc",
  "proptest",
  "rustix",
+ "thiserror",
 ]
 
 [[package]]

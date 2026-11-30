@@ -1,7 +1,6 @@
 //! Which process another descends from, read so that a walk up the tree is whole or refused: a walk
 //! that stops at a process it can't read might have passed the one it was looking for.
 
-use std::fmt;
 use std::io;
 
 use rustix::process::Pid;
@@ -10,30 +9,14 @@ use rustix::process::Pid;
 pub const MAX_ANCESTORS: usize = 256;
 
 /// Why a walk up the tree has no answer.
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum Unwalked {
     /// A process on the way can't be read.
-    Unreadable(io::Error),
+    #[error("a process on the way can't be read: {0}")]
+    Unreadable(#[source] io::Error),
     /// The walk went past `MAX_ANCESTORS` without reaching a process with no parent.
+    #[error("the ancestors go past {MAX_ANCESTORS} processes")]
     Endless,
-}
-
-impl fmt::Display for Unwalked {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Unreadable(why) => write!(f, "a process on the way can't be read: {why}"),
-            Self::Endless => write!(f, "the ancestors go past {MAX_ANCESTORS} processes"),
-        }
-    }
-}
-
-impl std::error::Error for Unwalked {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        match self {
-            Self::Unreadable(why) => Some(why),
-            Self::Endless => None,
-        }
-    }
 }
 
 /// `pid`'s parent: `None` for a process that has none, init or a PID namespace's first process.

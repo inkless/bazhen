@@ -200,7 +200,7 @@ fn parent(pid: Pid) -> Option<Pid> {
 
 #[cfg(target_os = "macos")]
 fn parent(pid: Pid) -> Option<Pid> {
-    crate::macos::parent(pid)
+    bazhen_pid::parent(pid).ok().flatten()
 }
 
 #[cfg(test)]
