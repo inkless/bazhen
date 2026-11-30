@@ -44,7 +44,7 @@ describe("terminalTheme", () => {
   });
 });
 
-describe("the colours tmux and the daemon tell programs", () => {
+describe("the colours the daemon tells programs", () => {
   // Every variant terminalTheme() draws, so a more-contrast override can't drift from them.
   const variants = (["light", "dark"] as const).flatMap((scheme) =>
     [false, true].map((more) => [scheme, more] as const),

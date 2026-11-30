@@ -4,8 +4,7 @@
   "enum": [
     "healthy",
     "unreachable",
-    "not-running",
-    "unused"
+    "not-running"
   ],
   "type": "string"
 }

@@ -659,10 +659,7 @@ fn pids_of(locator: &str) -> (Option<i32>, Option<i32>) {
         _ => serde_json::Map::new(),
     };
     let pid = |key: &str| at.get(key).and_then(pid_of);
-    (
-        pid("childPid"),
-        pid("holderPid"),
-    )
+    (pid("childPid"), pid("holderPid"))
 }
 
 /// The root process a terminal's locator records, as `terminal_pids` reads it.

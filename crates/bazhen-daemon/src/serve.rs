@@ -1303,8 +1303,9 @@ mod tests {
 
     /// A running agent whose terminal went with the daemon before, which the start finds lost.
     const GONE: &str = "agent_0190a1b2c3d47abc8def0123456789a1";
-    /// A running agent on a runtime this daemon doesn't run, which the start leaves running.
+    /// A running agent whose holder the start finds running, which it leaves running.
     const KEPT: &str = "agent_0190a1b2c3d47abc8def0123456789a2";
+    const KEPT_TERMINAL: &str = "term_0190a1b2c3d47abc8def0123456789b2";
 
     /// Starts the daemon on a store holding [`GONE`] and [`KEPT`], once `more` has run on it,
     /// on the harnesses this build serves: whether the start was refused, and for each agent
@@ -1322,12 +1323,12 @@ mod tests {
                VALUES ('{GONE}', 'ENV', 'claude-code', 'p', '/', 'running', 1, 1),
                  ('{KEPT}', 'ENV', 'claude-code', 'p', '/', 'running', 1, 1);
              INSERT INTO terminals (id, host_id, state, generation, kind, agent_session_id,
-               runtime_kind, created_event_id, updated_event_id)
-               SELECT 'term_0190a1b2c3d47abc8def0123456789b2', id, 'running', 0, 'agent',
-                 '{KEPT}', 'tmux', 1, 1 FROM host;
-             UPDATE agent_sessions SET terminal_id = 'term_0190a1b2c3d47abc8def0123456789b2'
-               WHERE id = '{KEPT}';
-             {more}"
+               runtime, locator, runtime_kind, created_event_id, updated_event_id)
+               SELECT '{KEPT_TERMINAL}', id, 'running', 0, 'agent', '{KEPT}', 'holder',
+                 '{locator}', 'holder', 1, 1 FROM host;
+             UPDATE agent_sessions SET terminal_id = '{KEPT_TERMINAL}' WHERE id = '{KEPT}';
+             {more}",
+            locator = crate::terminals::fake::recorded_at(KEPT_TERMINAL, 0).locator,
         );
         let read = |store: &Writer| {
             let store = store.clone();
@@ -1367,8 +1368,15 @@ mod tests {
                 .await
                 .unwrap()
                 .unwrap();
+            let fake = crate::terminals::fake::Fake::default();
+            fake.start_unseen(
+                KEPT_TERMINAL,
+                &bazhen_protocol::ids::AgentId::parse(KEPT).unwrap(),
+                0,
+            );
             let runner = Runner {
                 harnesses: crate::testing::stub_harness::production_for_test(),
+                terminals: Arc::new(fake),
                 ..faked(&startup)
             };
             let started = shells(
@@ -1953,8 +1961,7 @@ mod tests {
                     &serde_json::json!(3),
                     &serde_json::json!("no build"),
                     &serde_json::json!([
-                        {"kind": "tmux", "state": "unused", "version": null, "workarounds": []},
-                        {"kind": "holder", "state": "not-running", "version": "holder/1.4", "workarounds": []},
+                        {"kind": "holder", "state": "not-running", "version": "holder/1.4"},
                     ]),
                     &serde_json::json!("auto"),
                     Some(&serde_json::Value::Null),
@@ -1973,7 +1980,6 @@ mod tests {
             assert_eq!(
                 health["runtimes"],
                 serde_json::json!([
-                    {"kind": "tmux", "state": "unused", "version": null},
                     {"kind": "holder", "state": "not-running", "version": "holder/1.4"},
                 ]),
                 "{health}"

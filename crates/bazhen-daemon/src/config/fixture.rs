@@ -122,10 +122,7 @@ fn reads_every_case_as_the_typescript_daemon_does() {
         wrong.len(),
         wrong.join("\n")
     );
-    assert_eq!(
-        (lan_key_cases, tmux_cases),
-        (LAN_KEY_CASES, TMUX_CASES)
-    );
+    assert_eq!((lan_key_cases, tmux_cases), (LAN_KEY_CASES, TMUX_CASES));
 }
 
 #[test]

@@ -130,9 +130,6 @@ pub enum StreamServerFrame {
     },
     /// Input from a view that wasn't driving was dropped.
     InputDropped,
-    Screen {
-        alternate: bool,
-    },
     /// The terminal's process of `generation` exited, after the last of its output. The
     /// terminal goes on.
     Exited {

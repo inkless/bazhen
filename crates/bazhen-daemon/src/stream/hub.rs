@@ -3453,24 +3453,6 @@ pub(crate) mod tests {
         use super::*;
 
         #[test]
-        fn tells_a_view_nothing_of_its_screen_whose_switches_its_bytes_carry() {
-            runtime().block_on(async {
-                let h = H::new();
-                h.rt.print("\x1b[?1049h");
-                let a = h.interactive().await;
-                h.print("\x1b[?1049l").await;
-                h.print("\x1b[?1049h").await;
-                let screens = a
-                    .seen
-                    .frames()
-                    .into_iter()
-                    .filter(|f| matches!(f, StreamServerFrame::Screen { .. }))
-                    .count();
-                assert_eq!((screens, replayed(&a.seen.output()).alternate()), (0, true));
-            });
-        }
-
-        #[test]
         fn tells_every_view_what_failed_in_the_runtime_with_its_secrets_taken_out() {
             runtime().block_on(async {
                 let h = H::new();

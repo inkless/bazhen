@@ -659,8 +659,8 @@ fn terminal_of(tx: &Transaction<'_>, id: &str) -> rusqlite::Result<Option<String
         .flatten())
 }
 
-/// Records the runtime a new terminal is created on; an event without one was made on tmux, the
-/// column's default.
+/// Records the runtime a new terminal is created on; an event from an older daemon names none, and
+/// leaves the column's default.
 fn created_on(
     tx: &Transaction<'_>,
     terminal: &str,

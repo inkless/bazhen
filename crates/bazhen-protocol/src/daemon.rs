@@ -8,8 +8,7 @@ use crate::nullable::Nullable;
 use crate::record::Record;
 use crate::shells::BusyShell;
 
-/// A runtime's state as the daemon reports it: its health when it was read, or `Unused` when it
-/// wasn't, since it is not the default and no terminal is open on it.
+/// A runtime's health when it was read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "kebab-case")]
@@ -17,7 +16,6 @@ pub enum RuntimeReportState {
     Healthy,
     Unreachable,
     NotRunning,
-    Unused,
 }
 
 /// One runtime's health, as `bazhen status` and `bazhen doctor` show it.
@@ -28,10 +26,6 @@ pub struct RuntimeHealthReport {
     pub state: RuntimeReportState,
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
     pub version: Option<String>,
-    /// Each defect of this runtime's that Bazhen works around.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "schema", schemars(with = "Vec<String>"))]
-    pub workarounds: Option<Vec<String>>,
 }
 
 /// A health answer's status, which is only ever "ok".

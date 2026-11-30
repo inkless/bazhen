@@ -892,7 +892,6 @@ pub(crate) mod fake {
                     kind: "holder".to_owned(),
                     state: RuntimeReportState::NotRunning,
                     version: Some("holder/1.4".to_owned()),
-                    workarounds: None,
                 }
             })
         }

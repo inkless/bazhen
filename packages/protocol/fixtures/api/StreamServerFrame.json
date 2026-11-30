@@ -114,17 +114,6 @@
     }
   },
   {
-    "name": "example 11",
-    "wire": {
-      "type": "screen",
-      "alternate": true
-    },
-    "parsed": {
-      "type": "screen",
-      "alternate": true
-    }
-  },
-  {
     "name": "example 12",
     "wire": {
       "type": "exited",
@@ -405,22 +394,6 @@
     },
     "parsed": {
       "type": "input_dropped"
-    }
-  },
-  {
-    "name": "example 11, with a field no version defines in each of its objects",
-    "wire": {
-      "type": "screen",
-      "alternate": true,
-      "fieldFromANewerDaemon": {
-        "any": [
-          1
-        ]
-      }
-    },
-    "parsed": {
-      "type": "screen",
-      "alternate": true
     }
   },
   {

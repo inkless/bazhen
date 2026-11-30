@@ -626,7 +626,6 @@ impl Terminals for Holder {
                     HealthState::Unreachable => RuntimeReportState::Unreachable,
                 },
                 version: Some(health.version),
-                workarounds: None,
             }
         })
     }
@@ -829,19 +828,6 @@ impl Terminals for Holder {
     fn shutdown(&self) -> Answer<'_, ()> {
         Box::pin(self.runtime.shutdown())
     }
-}
-
-/// Each runtime's health as the TypeScript daemon listed its routed runtimes: tmux, then the
-/// holder. Tmux is never read here: this daemon starts nothing on it and follows nothing the
-/// TypeScript daemon left on it, so it is unused.
-pub(crate) fn routed(holder: RuntimeHealthReport) -> Vec<RuntimeHealthReport> {
-    let tmux = RuntimeHealthReport {
-        kind: "tmux".to_owned(),
-        state: RuntimeReportState::Unused,
-        version: None,
-        workarounds: None,
-    };
-    vec![tmux, holder]
 }
 
 /// The environment every new terminal starts from, as a holder takes it: text only.

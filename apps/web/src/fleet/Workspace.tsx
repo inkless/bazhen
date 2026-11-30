@@ -194,8 +194,8 @@ export function Workspace({
               trigger="Force close…"
               title="Force close agent"
               message={
-                `Force close ${label}? Bazhen can't show its old tmux server has ended; ` +
-                "it is recorded closed, and that server may still be running it."
+                `Force close ${label}? Bazhen can't show its holder has ended; ` +
+                "it is recorded closed, and the holder may still be running it."
               }
               confirm="Force close"
               onConfirm={() => run(forceCloseAgent)}

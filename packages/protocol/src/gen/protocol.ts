@@ -303,13 +303,10 @@ export type RoleProblem = z.infer<typeof RoleProblem>;
 export const RoleSource = z.enum(["builtin", "user"]);
 export type RoleSource = z.infer<typeof RoleSource>;
 
-export const RuntimeHealthState = z.enum(["healthy", "unreachable", "not-running"]);
-export type RuntimeHealthState = z.infer<typeof RuntimeHealthState>;
-
 export const RuntimeRefPayload = z.object({ locator: z.record(z.string(), z.string()), runtime: z.string() });
 export type RuntimeRefPayload = z.infer<typeof RuntimeRefPayload>;
 
-export const RuntimeReportState = z.enum(["healthy", "unreachable", "not-running", "unused"]);
+export const RuntimeReportState = z.enum(["healthy", "unreachable", "not-running"]);
 export type RuntimeReportState = z.infer<typeof RuntimeReportState>;
 
 export const SentTo = z.object({ agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), messageId: z.string().regex(new RegExp("^msg_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")) });
@@ -600,7 +597,7 @@ export type RoleDefinition = z.infer<typeof RoleDefinition>;
 export const RunningHolder = z.object({ build: z.string().nullable(), contained: z.boolean().nullable().optional(), holderPid: z.number().int().min(1).max(9007199254740991).nullable().optional(), protocol: z.array(z.string()), socket: z.string().optional(), stats: DaemonHolderStats.nullable().optional(), terminalId: z.string() });
 export type RunningHolder = z.infer<typeof RunningHolder>;
 
-export const RuntimeHealthReport = z.object({ kind: z.string(), state: RuntimeReportState, version: z.string().nullable(), workarounds: z.array(z.string()).optional() });
+export const RuntimeHealthReport = z.object({ kind: z.string(), state: RuntimeReportState, version: z.string().nullable() });
 export type RuntimeHealthReport = z.infer<typeof RuntimeHealthReport>;
 
 export const SendMessageRequest = z.object({ body: z.string().min(1).max(20000), idempotencyKey: IdempotencyKey });
@@ -618,7 +615,7 @@ export type SignalAgentRequest = z.infer<typeof SignalAgentRequest>;
 export const StreamClientFrame = z.discriminatedUnion("type", [z.object({ cols: z.number().int().min(2).max(1000), mode: AttachmentMode, protocolId: z.string().optional(), resumes: Resumes.optional(), rows: z.number().int().min(2).max(1000), type: z.literal("hello") }), z.object({ cols: z.number().int().min(2).max(1000), rows: z.number().int().min(2).max(1000), type: z.literal("resize") }), z.object({ type: z.literal("engage") }), z.object({ epoch: z.number().int().min(0).max(9007199254740991), type: z.literal("epoch") }), z.object({ type: z.literal("ping") })]);
 export type StreamClientFrame = z.infer<typeof StreamClientFrame>;
 
-export const StreamServerFrame = z.discriminatedUnion("type", [z.object({ attachmentId: z.string().regex(new RegExp("^att_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), resumeToken: z.string().optional(), type: z.literal("attached") }), z.object({ driven: z.boolean().optional(), driver: z.boolean(), driverDevice: z.string().optional(), epoch: z.number().int().min(0).max(9007199254740991), type: z.literal("lease") }), z.object({ type: z.literal("pong") }), z.object({ historyLines: z.number().int().min(0).max(9007199254740991).optional(), type: z.literal("snapshot_start") }), z.object({ type: z.literal("snapshot_end") }), z.object({ cols: z.number().int().min(1).max(1000), rows: z.number().int().min(1).max(1000), type: z.literal("geometry") }), z.object({ type: z.literal("input_dropped") }), z.object({ alternate: z.boolean(), type: z.literal("screen") }), z.object({ exit: ExitStatus, generation: z.number().int().min(0).max(9007199254740991), type: z.literal("exited") }), z.object({ type: z.literal("closed") }), z.object({ reason: EndedReason, type: z.literal("ended") }), z.object({ message: z.string(), type: z.literal("error") }), z.object({ message: z.string(), type: z.literal("notice") })]);
+export const StreamServerFrame = z.discriminatedUnion("type", [z.object({ attachmentId: z.string().regex(new RegExp("^att_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), resumeToken: z.string().optional(), type: z.literal("attached") }), z.object({ driven: z.boolean().optional(), driver: z.boolean(), driverDevice: z.string().optional(), epoch: z.number().int().min(0).max(9007199254740991), type: z.literal("lease") }), z.object({ type: z.literal("pong") }), z.object({ historyLines: z.number().int().min(0).max(9007199254740991).optional(), type: z.literal("snapshot_start") }), z.object({ type: z.literal("snapshot_end") }), z.object({ cols: z.number().int().min(1).max(1000), rows: z.number().int().min(1).max(1000), type: z.literal("geometry") }), z.object({ type: z.literal("input_dropped") }), z.object({ exit: ExitStatus, generation: z.number().int().min(0).max(9007199254740991), type: z.literal("exited") }), z.object({ type: z.literal("closed") }), z.object({ reason: EndedReason, type: z.literal("ended") }), z.object({ message: z.string(), type: z.literal("error") }), z.object({ message: z.string(), type: z.literal("notice") })]);
 export type StreamServerFrame = z.infer<typeof StreamServerFrame>;
 
 export const Task = z.object({ id: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), ownerAgentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), parentTaskId: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), state: TaskState, title: z.string() });

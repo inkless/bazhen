@@ -272,8 +272,7 @@ impl Attachment {
             | StreamServerFrame::Geometry { .. }
             | StreamServerFrame::SnapshotStart { .. }
             | StreamServerFrame::SnapshotEnd
-            | StreamServerFrame::InputDropped
-            | StreamServerFrame::Screen { .. } => vec![],
+            | StreamServerFrame::InputDropped => vec![],
         }
     }
 

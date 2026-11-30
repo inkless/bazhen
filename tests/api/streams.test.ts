@@ -82,7 +82,7 @@ async function steady(count: () => number): Promise<number> {
 }
 
 describe("a view's stream over time", () => {
-  it("carries the program's switches of screen in a view's bytes, with no screen frame", async () => {
+  it("carries the program's switches of screen in a view's bytes", async () => {
     const { terminalId } = await daemon.shellProgram([
       "sh",
       "-c",
@@ -93,11 +93,7 @@ describe("a view's stream over time", () => {
     const output = view.output();
     const entered = output.indexOf("\x1b[?1049hfull screen");
     const left = output.indexOf("\x1b[?1049lback");
-    expect([entered >= 0, left > entered, view.frames.filter((f) => f.type === "screen")]).toEqual([
-      true,
-      true,
-      [],
-    ]);
+    expect([entered >= 0, left > entered]).toEqual([true, true]);
     view.close();
   });
 

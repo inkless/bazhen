@@ -353,7 +353,8 @@ mod tests {
     }
 
     #[test]
-    fn answers_a_terminal_recorded_on_a_runtime_it_doesnt_run_as_unsupported_asking_nothing_of_it() {
+    fn answers_a_terminal_recorded_on_a_runtime_it_doesnt_run_as_unsupported_asking_nothing_of_it()
+    {
         let (h, id, runtime) = opened();
         rusqlite::Connection::open(h.dir.path().join("bazhen.db"))
             .unwrap()

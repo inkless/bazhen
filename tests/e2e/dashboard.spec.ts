@@ -56,8 +56,8 @@ const json = (status: number, body: object) => ({
 });
 
 /**
- * Answers every close of `agentId` from the page as a daemon whose agent's old tmux server may
- * still run it: refused unconfirmed, and a forced one accepted. Returns the forced bodies.
+ * Answers every close of `agentId` from the page as a daemon whose agent's holder may still run
+ * it: refused unconfirmed, and a forced one accepted. Returns the forced bodies.
  */
 async function unconfirmedCloses(page: Page, agentId: string): Promise<unknown[]> {
   const forced: unknown[] = [];

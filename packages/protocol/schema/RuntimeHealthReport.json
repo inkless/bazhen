@@ -9,8 +9,7 @@
       "enum": [
         "healthy",
         "unreachable",
-        "not-running",
-        "unused"
+        "not-running"
       ],
       "type": "string"
     },
@@ -19,12 +18,6 @@
         "string",
         "null"
       ]
-    },
-    "workarounds": {
-      "items": {
-        "type": "string"
-      },
-      "type": "array"
     }
   },
   "required": [

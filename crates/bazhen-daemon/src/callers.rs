@@ -1439,7 +1439,14 @@ mod tests {
             let reason = "the caller runs under Bazhen's runtime, in no terminal";
             assert_eq!(
                 [
-                    ask(router(&store, unseated()), "GET", "/v1/state", &[], None, true),
+                    ask(
+                        router(&store, unseated()),
+                        "GET",
+                        "/v1/state",
+                        &[],
+                        None,
+                        true
+                    ),
                     ask(
                         router(&store, unseated()),
                         "POST",

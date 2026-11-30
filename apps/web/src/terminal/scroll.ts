@@ -37,13 +37,11 @@ export interface BufferTarget {
 }
 
 /**
- * Whether the program is on its alternate screen. A holder's bytes carry the switch, so the view's
- * own active buffer says, as of the bytes it has parsed. tmux strips it from its client's bytes,
- * so the daemon says instead (`daemonSaid`), and never for a holder: two sources would disagree
- * for as long as the view takes to parse what came before the daemon's word.
+ * Whether the program is on its alternate screen, as of the bytes the view has parsed: they carry
+ * the switch.
  */
-export const onAlternateScreen = (term: BufferTarget, daemonSaid: boolean): boolean =>
-  daemonSaid || term.buffer.active.type === "alternate";
+export const onAlternateScreen = (term: BufferTarget): boolean =>
+  term.buffer.active.type === "alternate";
 
 /**
  * The scrollback a view keeps for a terminal that keeps `historyLines`, with room for a screen

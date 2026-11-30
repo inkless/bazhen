@@ -14,7 +14,7 @@ const shell = (over: Partial<Shell> = {}): Shell => ({
   name: null,
   foreground: null,
   theme: "dark",
-  attachCommand: "tmux attach",
+  attachCommand: "bazhen terminals attach term_1",
   commands: ["close", "rename"],
   retypeable: false,
   needsRestart: null,
