@@ -214,7 +214,7 @@ describe("cargo xtask gate", () => {
       ],
       corpus: "[]\n",
     });
-    const caller = { ...CALLER, BAZHEN_RAIL_ROOT: repo };
+    const caller = { ...CALLER, BAZHEN_RAIL_ROOT: repo, BAZHEN_RAIL_LINK: join(repo, "link") };
     expect(gateVars(logged.at(-1)?.env)).toEqual(gateEnv(startEnv(caller)));
   });
 

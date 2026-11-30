@@ -1045,39 +1045,92 @@ fn the_wrapper_builds_each_workspace_library_xtask_links_afresh_so_one_forged_is
     );
 }
 
-/// Waits until `mark` exists or `run` ends, for at most two minutes.
+/// How long a held run is waited for, and waits to go on: a cold build of xtask, which a run can be
+/// on either side of a hold, under four test threads on a slow runner, as on macOS CI.
+const HOLD: Duration = Duration::from_mins(10);
+
+/// Waits until `mark` exists or `run` ends, for at most `HOLD`.
 fn await_mark(mark: &Path, run: &mut Child) -> Result<()> {
-    let deadline = Instant::now() + Duration::from_secs(120);
+    let deadline = Instant::now() + HOLD;
     while !mark.exists() {
         if let Some(status) = run.try_wait()? {
             return Err(format!("the run ended, {status}, before {}", mark.display()).into());
         }
         if Instant::now() > deadline {
-            return Err(format!("no {} in two minutes", mark.display()).into());
+            return Err(format!("no {} in {HOLD:?}", mark.display()).into());
         }
         thread::sleep(Duration::from_millis(50));
     }
     Ok(())
 }
 
-/// `program` first on PATH, running the real one; after a run of it whose first argument is
-/// `first` and which succeeds, it marks `<marks>/<name>-held` and holds until `<marks>/<name>-go`
-/// exists.
-fn holding(dir: &Path, program: &str, name: &str, first: &str, marks: &Path) -> Result<OsString> {
+/// Where a run's stand-in for a program holds: after its first run whose first argument is the
+/// one given and which succeeds, or before its run of the number given, counting from 1.
+#[derive(Clone, Copy, Debug)]
+enum Hold<'a> {
+    After(&'a str),
+    Before(usize),
+}
+
+/// `program` first on PATH, running the real one, logging each run's first argument to
+/// `<marks>/<name>-calls`. At the `i`th of `holds` it marks `<marks>/<name>-held-<i>` and holds
+/// until `<marks>/<name>-go-<i>` exists.
+fn holding(
+    dir: &Path,
+    program: &str,
+    name: &str,
+    holds: &[Hold<'_>],
+    marks: &Path,
+) -> Result<OsString> {
     let folder = dir.join(format!("{name}-{program}"));
     fs::create_dir(&folder)?;
-    let mark = marks.join(format!("{name}-held"));
-    let go = marks.join(format!("{name}-go"));
+    let calls = quoted(marks.join(format!("{name}-calls")))?;
+    let mut before = Vec::new();
+    let mut after = Vec::new();
+    for (i, hold) in holds.iter().enumerate() {
+        let mark = quoted(marks.join(format!("{name}-held-{i}")))?;
+        let go = quoted(marks.join(format!("{name}-go-{i}")))?;
+        let wait = format!(
+            ": > {mark}\n  n=0\n  \
+             while [ ! -e {go} ] && [ $n -lt {ticks} ]; do sleep 0.05; n=$((n + 1)); done\n",
+            ticks = HOLD.as_millis() / 50
+        );
+        match hold {
+            Hold::After(first) => after.push(format!(
+                "if [ \"$1\" = {first} ] && [ $status = 0 ] && [ ! -e {mark} ]; then\n  {wait}fi\n"
+            )),
+            Hold::Before(call) => {
+                before.push(format!("if [ $call = {call} ]; then\n  {wait}fi\n"));
+            }
+        }
+    }
+    let (before, after) = (before.concat(), after.concat());
     let body = format!(
-        "PATH=${{PATH#*:}} {program} \"$@\"\nstatus=$?\n\
-         if [ \"$1\" = {first} ] && [ $status = 0 ]; then\n  : > {mark}\n  \
-         n=0\n  while [ ! -e {go} ] && [ $n -lt 2400 ]; do sleep 0.05; n=$((n + 1)); done\nfi\n\
-         exit $status",
-        mark = quoted(&mark)?,
-        go = quoted(&go)?,
+        "call=$(($(cat {calls} 2>/dev/null | wc -l) + 1))\nprintf '%s\\n' \"$1\" >> {calls}\n\
+         {before}PATH=${{PATH#*:}} {program} \"$@\"\nstatus=$?\n{after}exit $status"
     );
     runner(&folder, program, &body)?;
     Ok(first_on_path(&folder))
+}
+
+/// The first arguments `name`'s stand-in was run with, in order.
+fn calls(marks: &Path, name: &str) -> Vec<String> {
+    fs::read_to_string(marks.join(format!("{name}-calls")))
+        .unwrap_or_default()
+        .lines()
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The checkout's wrapper copied into `copy`, run on `help` with `path` as its PATH, its stderr
+/// piped.
+fn spawn_in(copy: &Path, path: &OsString) -> Result<Child> {
+    Ok(
+        command(&wrapped_in(copy, &["help"])?, &root()?, &[("PATH", path)])?
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()?,
+    )
 }
 
 // Run A's build is done and B's clean removes what it made before A starts it: unaided the gap is
@@ -1088,28 +1141,15 @@ fn a_run_whose_build_another_run_cleans_before_it_starts_still_runs_xtask() {
     let copy = workspace(dir.path()).unwrap();
     let marks = dir.path().join("marks");
     fs::create_dir(&marks).unwrap();
-    let root = root().unwrap();
-    let a_path = holding(dir.path(), "cargo", "a", "build", &marks).unwrap();
-    let b_path = holding(dir.path(), "cargo", "b", "clean", &marks).unwrap();
-    let spawn = |path: &OsString| {
-        command(
-            &wrapped_in(&copy, &["help"]).unwrap(),
-            &root,
-            &[("PATH", path)],
-        )
-        .unwrap()
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap()
-    };
-    let mut a = spawn(&a_path);
-    await_mark(&marks.join("a-held"), &mut a).unwrap();
-    let mut b = spawn(&b_path);
-    await_mark(&marks.join("b-held"), &mut b).unwrap();
-    fs::write(marks.join("a-go"), "").unwrap();
+    let a_path = holding(dir.path(), "cargo", "a", &[Hold::After("build")], &marks).unwrap();
+    let b_path = holding(dir.path(), "cargo", "b", &[Hold::After("clean")], &marks).unwrap();
+    let mut a = spawn_in(&copy, &a_path).unwrap();
+    await_mark(&marks.join("a-held-0"), &mut a).unwrap();
+    let mut b = spawn_in(&copy, &b_path).unwrap();
+    await_mark(&marks.join("b-held-0"), &mut b).unwrap();
+    fs::write(marks.join("a-go-0"), "").unwrap();
     let a = a.wait_with_output().unwrap();
-    fs::write(marks.join("b-go"), "").unwrap();
+    fs::write(marks.join("b-go-0"), "").unwrap();
     let b = b.wait_with_output().unwrap();
     assert_eq!(
         (a.status.code(), b.status.code()),
@@ -1120,11 +1160,73 @@ fn a_run_whose_build_another_run_cleans_before_it_starts_still_runs_xtask() {
     );
 }
 
+// A loses its handoff to B's clean, as above, and B builds while A waits to build again. A's retry
+// takes no clean, so B links what it built. A retry that cleaned would remove B's build before B
+// linked it, and two runs could take each other's builds in turn until one refused.
+#[test]
+fn a_run_that_loses_its_handoff_builds_again_without_a_clean_so_the_other_keeps_its_build() {
+    let dir = Scratch::new("bz-cargo-config-").unwrap();
+    let copy = workspace(dir.path()).unwrap();
+    let marks = dir.path().join("marks");
+    fs::create_dir(&marks).unwrap();
+    let a_holds = [Hold::After("build"), Hold::Before(3)];
+    let a_path = holding(dir.path(), "cargo", "a", &a_holds, &marks).unwrap();
+    let b_holds = [Hold::After("clean"), Hold::After("build")];
+    let b_path = holding(dir.path(), "cargo", "b", &b_holds, &marks).unwrap();
+    let mut a = spawn_in(&copy, &a_path).unwrap();
+    await_mark(&marks.join("a-held-0"), &mut a).unwrap();
+    let mut b = spawn_in(&copy, &b_path).unwrap();
+    await_mark(&marks.join("b-held-0"), &mut b).unwrap();
+    fs::write(marks.join("a-go-0"), "").unwrap();
+    // A's link failed, and A is about to run cargo once more.
+    await_mark(&marks.join("a-held-1"), &mut a).unwrap();
+    fs::write(marks.join("b-go-0"), "").unwrap();
+    await_mark(&marks.join("b-held-1"), &mut b).unwrap();
+    fs::write(marks.join("a-go-1"), "").unwrap();
+    let a = a.wait_with_output().unwrap();
+    fs::write(marks.join("b-go-1"), "").unwrap();
+    let b = b.wait_with_output().unwrap();
+    assert_eq!(
+        (
+            a.status.code(),
+            b.status.code(),
+            calls(&marks, "a"),
+            calls(&marks, "b")
+        ),
+        (
+            Some(0),
+            Some(0),
+            vec!["clean".to_owned(), "build".to_owned(), "build".to_owned()],
+            vec!["clean".to_owned(), "build".to_owned()]
+        ),
+        "{}{}",
+        stderr(&a),
+        stderr(&b)
+    );
+}
+
 /// The checkout's wrapper under a `cargo` that names `executables`, from `dir`: its exit, its
 /// stderr, and how many builds it asked for.
 fn under_fake_cargo(dir: &Path, executables: &[&str]) -> Result<(Option<i32>, String, usize)> {
+    fake_cargo_runs(dir, &wrapped(&["help"])?, executables)
+}
+
+/// `under_fake_cargo`, with the wrapper copied into `copy`.
+fn under_fake_cargo_in(
+    dir: &Path,
+    copy: &Path,
+    executables: &[&str],
+) -> Result<(Option<i32>, String, usize)> {
+    fake_cargo_runs(dir, &wrapped_in(copy, &["help"])?, executables)
+}
+
+fn fake_cargo_runs(
+    dir: &Path,
+    wrapper: &[OsString],
+    executables: &[&str],
+) -> Result<(Option<i32>, String, usize)> {
     let path = fake_cargo(dir, executables)?;
-    let run = start(&wrapped(&["help"])?, &root()?, &[("PATH", &path)])?;
+    let run = start(wrapper, &root()?, &[("PATH", &path)])?;
     let builds = fs::read_to_string(dir.join("fake-cargo").join("builds")).unwrap_or_default();
     Ok((run.status.code(), stderr(&run), builds.lines().count()))
 }
@@ -1136,7 +1238,11 @@ fn the_wrapper_builds_again_at_most_twice_when_what_cargo_named_is_gone() {
     let gone = dir.path().join("gone");
     let (code, said, builds) = under_fake_cargo(dir.path(), &[gone.to_str().unwrap()]).unwrap();
     assert_eq!(
-        (code, said.contains("couldn't link"), builds),
+        (
+            code,
+            said.contains("other runs' cleans removed it, three times"),
+            builds
+        ),
         (Some(1), true, 3),
         "{said}"
     );
@@ -1151,71 +1257,109 @@ fn the_wrapper_refuses_what_it_cannot_link_rather_than_run_cargo_s_path() {
     fs::create_dir(&folder).unwrap();
     let (code, said, builds) = under_fake_cargo(dir.path(), &[folder.to_str().unwrap()]).unwrap();
     assert_eq!(
-        (code, said.contains("couldn't link"), builds),
+        (
+            code,
+            said.contains("a filesystem that allows hard links"),
+            builds
+        ),
         (Some(1), true, 1),
         "{said}"
     );
 }
 
+/// A workspace copy in `dir` with `runs` made in its build folder, a script that passes and
+/// removes its own link and folder, and a run folder for each name, holding a link to that script
+/// and the files listed beside it.
+fn planted_runs(
+    dir: &Path,
+    folders: &[(&str, &[&str])],
+) -> Result<(PathBuf, PathBuf, Vec<PathBuf>)> {
+    let copy = workspace(dir)?;
+    let runs = copy.join("target").join("xtask").join("runs");
+    fs::create_dir_all(&runs)?;
+    let passes = runner(dir, "passes", PASSES)?;
+    let mut planted = Vec::new();
+    for (name, extra) in folders {
+        let folder = runs.join(name);
+        fs::create_dir(&folder)?;
+        fs::hard_link(&passes, folder.join("bazhen-xtask"))?;
+        for file in *extra {
+            fs::write(folder.join(file), "mine")?;
+        }
+        planted.push(folder);
+    }
+    Ok((copy, passes, planted))
+}
+
+/// Dates each of `folders` a day and more back.
+fn age(folders: &[&PathBuf]) -> bool {
+    Command::new("touch")
+        .args(["-t", "202001010000"])
+        .args(folders)
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
+// Planted in a copy of its own: a run of another test in the checkout would sweep them first.
 #[test]
 fn the_wrapper_sweeps_run_folders_a_day_old_and_leaves_newer_ones() {
-    let target = root().unwrap().join("target");
-    let scripts = Scratch::new_in(&target, "bz-cargo-config-").unwrap();
-    let passes = runner(scripts.path(), "passes", PASSES).unwrap();
-    let runs = target.join("xtask").join("runs");
-    fs::create_dir_all(&runs).unwrap();
-    let old = Scratch::new_in(&runs, "old-").unwrap();
-    let new = Scratch::new_in(&runs, "new-").unwrap();
-    for run in [&old, &new] {
-        fs::hard_link(&passes, run.path().join("bazhen-xtask")).unwrap();
-    }
-    let touched = Command::new("touch")
-        .args(["-t", "202001010000"])
-        .arg(old.path())
-        .status()
-        .unwrap();
     let dir = Scratch::new("bz-cargo-config-").unwrap();
-    let (code, said, _) = under_fake_cargo(dir.path(), &[passes.to_str().unwrap()]).unwrap();
+    let (copy, passes, planted) = planted_runs(
+        dir.path(),
+        &[("bazhen-xtask.old", &[]), ("bazhen-xtask.new", &[])],
+    )
+    .unwrap();
+    let [old, new] = planted.as_slice() else {
+        panic!("{planted:?}")
+    };
+    let empty = copy
+        .join("target")
+        .join("xtask")
+        .join("runs")
+        .join("bazhen-xtask.empty");
+    fs::create_dir(&empty).unwrap();
+    let aged = age(&[old, &empty]);
+    let (code, said, _) =
+        under_fake_cargo_in(dir.path(), &copy, &[passes.to_str().unwrap()]).unwrap();
     assert_eq!(
-        (
-            touched.success(),
-            code,
-            old.path().exists(),
-            new.path().exists()
-        ),
-        (true, Some(0), false, true),
+        (aged, code, old.exists(), empty.exists(), new.exists()),
+        (true, Some(0), false, false, true),
         "{said}"
     );
 }
 
-// A run's folder holds only its link; one holding more than that, here a dotfile, which `*`
-// doesn't match, isn't the sweep's to remove, and no run should refuse until someone does.
+// A run's folder holds only the link it is named for. One holding more than that, or another
+// file, isn't the sweep's to remove: it is left whole, and no run should refuse until someone does.
 #[test]
-fn the_wrapper_leaves_a_day_old_folder_holding_more_than_a_link_with_a_warning_and_runs() {
-    let target = root().unwrap().join("target");
-    let scripts = Scratch::new_in(&target, "bz-cargo-config-").unwrap();
-    let passes = runner(scripts.path(), "passes", PASSES).unwrap();
-    let runs = target.join("xtask").join("runs");
-    fs::create_dir_all(&runs).unwrap();
-    let kept = Scratch::new_in(&runs, "kept-").unwrap();
-    fs::hard_link(&passes, kept.path().join("bazhen-xtask")).unwrap();
-    fs::write(kept.path().join(".notes"), "mine").unwrap();
-    let touched = Command::new("touch")
-        .args(["-t", "202001010000"])
-        .arg(kept.path())
-        .status()
-        .unwrap();
+fn the_wrapper_leaves_a_day_old_folder_holding_more_than_its_link_whole_with_a_warning_and_runs() {
     let dir = Scratch::new("bz-cargo-config-").unwrap();
-    let (code, said, _) = under_fake_cargo(dir.path(), &[passes.to_str().unwrap()]).unwrap();
-    let warned = said.contains(&format!("left {}, a day old", kept.path().display()));
+    let (copy, passes, planted) = planted_runs(
+        dir.path(),
+        &[
+            ("bazhen-xtask.notes", &["notes.txt"]),
+            ("bazhen-xtask.dotfile", &[".notes"]),
+            ("other.named", &[]),
+        ],
+    )
+    .unwrap();
+    let aged = age(&planted.iter().collect::<Vec<_>>());
+    let (code, said, _) =
+        under_fake_cargo_in(dir.path(), &copy, &[passes.to_str().unwrap()]).unwrap();
+    let warned: Vec<bool> = planted
+        .iter()
+        .map(|folder| said.contains(&format!("left {}, a day old", folder.display())))
+        .collect();
+    let whole = [
+        planted[0].join("notes.txt"),
+        planted[0].join("bazhen-xtask"),
+        planted[1].join(".notes"),
+        planted[1].join("bazhen-xtask"),
+        planted[2].join("bazhen-xtask"),
+    ]
+    .map(|file| file.exists());
     assert_eq!(
-        (
-            touched.success(),
-            code,
-            warned,
-            kept.path().join(".notes").exists()
-        ),
-        (true, Some(0), true, true),
+        (aged, code, warned, whole),
+        (true, Some(0), vec![true; 3], [true; 5]),
         "{said}"
     );
 }
@@ -1284,28 +1428,15 @@ fn a_run_whose_build_another_run_cleans_after_it_links_it_still_runs_xtask() {
     let copy = workspace(dir.path()).unwrap();
     let marks = dir.path().join("marks");
     fs::create_dir(&marks).unwrap();
-    let root = root().unwrap();
-    let a_path = holding(dir.path(), "ln", "a", "-P", &marks).unwrap();
-    let b_path = holding(dir.path(), "cargo", "b", "clean", &marks).unwrap();
-    let spawn = |path: &OsString| {
-        command(
-            &wrapped_in(&copy, &["help"]).unwrap(),
-            &root,
-            &[("PATH", path)],
-        )
-        .unwrap()
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap()
-    };
-    let mut a = spawn(&a_path);
-    let linked = await_mark(&marks.join("a-held"), &mut a).map_err(|e| e.to_string());
-    let mut b = spawn(&b_path);
-    await_mark(&marks.join("b-held"), &mut b).unwrap();
-    fs::write(marks.join("a-go"), "").unwrap();
+    let a_path = holding(dir.path(), "ln", "a", &[Hold::After("-P")], &marks).unwrap();
+    let b_path = holding(dir.path(), "cargo", "b", &[Hold::After("clean")], &marks).unwrap();
+    let mut a = spawn_in(&copy, &a_path).unwrap();
+    let linked = await_mark(&marks.join("a-held-0"), &mut a).map_err(|e| e.to_string());
+    let mut b = spawn_in(&copy, &b_path).unwrap();
+    await_mark(&marks.join("b-held-0"), &mut b).unwrap();
+    fs::write(marks.join("a-go-0"), "").unwrap();
     let a = a.wait_with_output().unwrap();
-    fs::write(marks.join("b-go"), "").unwrap();
+    fs::write(marks.join("b-go-0"), "").unwrap();
     let b = b.wait_with_output().unwrap();
     assert_eq!(
         (linked, a.status.code(), b.status.code()),

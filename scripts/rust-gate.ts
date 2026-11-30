@@ -52,9 +52,10 @@ export const installCommand = (...tools: RustTool[]): string =>
   `cargo install --locked ${tools.map((tool) => `${tool}@${RUST_TOOLS[tool]}`).join(" ")}`;
 
 // Variables that change what cargo, rustc, clippy, nextest or proptest run, or with which flags,
-// and the root scripts/xtask.sh names, which is xtask's alone.
+// and the root and the link scripts/xtask.sh names, which are xtask's alone.
 const REMOVED = new Set([
   "BAZHEN_RAIL_ROOT",
+  "BAZHEN_RAIL_LINK",
   "PROPTEST_CASES",
   "RUSTFLAGS",
   "RUSTDOCFLAGS",

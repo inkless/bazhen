@@ -59,7 +59,7 @@ fn own_link(env: &Env, root: &Path) -> Option<(PathBuf, PathBuf)> {
     let held = fs::symlink_metadata(&link).ok()?;
     let running = fs::metadata(env::current_exe().ok()?).ok()?;
     let same = (held.dev(), held.ino()) == (running.dev(), running.ino());
-    (is_dir(&runs) && is_dir(&folder) && held.is_file() && same).then_some((folder, link))
+    (is_dir(&runs) && is_dir(&folder) && same).then_some((folder, link))
 }
 
 #[cfg(test)]
@@ -119,7 +119,11 @@ mod tests {
         let outside = place(&root.join("target").join("xtask").join("c"), "x", true);
         let deeper = place(&runs.join("d").join("e"), "x", true);
         let climbing = runs.join("..").join("c").join("x");
+        let elsewhere = place(&root.join("target").join("xtask").join("f"), "x", true);
+        std::os::unix::fs::symlink("../f", runs.join("f")).unwrap();
+        let through = runs.join("f").join("x");
         let removed = [
+            remove_own_link(&named(&through), &root),
             remove_own_link(&named(&copied), &root),
             remove_own_link(&named(&outside), &root),
             remove_own_link(&named(&deeper), &root),
@@ -127,13 +131,13 @@ mod tests {
             remove_own_link(&env(&[]), &root),
             remove_own_link(&named(&own), &root),
         ];
-        let left = [&copied, &outside, &deeper, &own].map(|path| path.exists());
+        let left = [&elsewhere, &copied, &outside, &deeper, &own].map(|path| path.exists());
         fs::remove_dir_all(&root).unwrap();
         assert_eq!(
             (removed, left, runs.join("a").exists()),
             (
-                [false, false, false, false, false, true],
-                [true, true, true, false],
+                [false, false, false, false, false, false, true],
+                [true, true, true, true, false],
                 false
             )
         );

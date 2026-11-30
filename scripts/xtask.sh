@@ -71,21 +71,30 @@ clean() {
 runs=$build/runs
 mkdir -p -- "$runs" || exit 1
 [ -d "$runs" ] && [ ! -L "$runs" ] || refuse "$runs is no folder of its own."
-# A run's folder holds its one link, so a folder holding anything else isn't only a run's: it is
-# left, with a warning, and the run goes on.
+# A run's folder is named for its link, `<bin>.XXXXXX`, and holds that link and nothing else. One
+# holding anything else isn't only a run's: it is left whole, with a warning, and the run goes on.
 find -P "$runs" -mindepth 1 -maxdepth 1 -type d -mmin +1440 -exec sh -c '
   for old do
-    rm -f -- "$old"/* 2>/dev/null
-    rmdir -- "$old" 2>/dev/null ||
-      echo "scripts/xtask.sh: left $old, a day old, which holds more than a run'\''s link." >&2
+    held=$(ls -A -- "$old" 2>/dev/null)
+    name=${old##*/}
+    if [ -z "$held" ] || [ "$held" = "${name%.*}" ]; then
+      [ -z "$held" ] || rm -f -- "$old/$held" 2>/dev/null
+      rmdir -- "$old" 2>/dev/null && continue
+    fi
+    # Gone already, under another sweep.
+    [ -e "$old" ] || [ -L "$old" ] || continue
+    echo "scripts/xtask.sh: left $old, a day old, which holds more than a run'\''s link." >&2
   done' sh {} + || echo "scripts/xtask.sh: couldn't sweep $runs." >&2
-run=$(mktemp -d "$runs/XXXXXX") || refuse "couldn't make a folder in $runs."
+run=$(mktemp -d "$runs/$bin.XXXXXX") || refuse "couldn't make a folder in $runs."
 link=$run/$bin
 # A run refused here leaves nothing; exec runs no trap.
 trap 'rm -f -- "$link"; rmdir -- "$run"' EXIT
-# Another run's clean can also land before the link is made; then this builds again, twice at most.
+# Each run cleans once, before it first builds, so what it links was built after that clean. A
+# clean waits for cargo's lock, so it removes no build mid-way, but another run's can land before
+# this run's link is made. Then this builds again, twice at most, and without a clean, which would
+# take that run's build in turn.
+clean || refuse "cargo couldn't remove the $bin it built before."
 for attempt in 1 2 3; do
-  clean || refuse "cargo couldn't remove the $bin it built before."
   built=$(isolated build --package "$package" --bin "$bin" --message-format=json-render-diagnostics) ||
     refuse "cargo couldn't build $bin."
   # The one executable the build made; a path JSON would escape isn't taken.
@@ -94,9 +103,12 @@ for attempt in 1 2 3; do
     refuse "cargo named no single executable for $bin this can run."
   exe=$exes
   ln -P -- "$exe" "$link" 2>/dev/null && break
-  [ -e "$exe" ] || [ -L "$exe" ] || [ "$attempt" = 3 ] ||
-    continue
-  refuse "couldn't link $exe, which cargo named for $bin, into $run."
+  if [ ! -e "$exe" ] && [ ! -L "$exe" ]; then
+    [ "$attempt" = 3 ] || continue
+    refuse "couldn't link $exe, which cargo named for $bin: other runs' cleans removed it, three times."
+  fi
+  refuse "couldn't hard-link $exe, which cargo named for $bin, into $run." \
+    "Runs need target/ on a filesystem that allows hard links."
 done
 [ -x "$link" ] || refuse "cargo named $exe for $bin, which isn't an executable."
 unset CARGO_MANIFEST_DIR
