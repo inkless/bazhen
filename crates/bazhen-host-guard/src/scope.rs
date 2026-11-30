@@ -44,7 +44,10 @@ cg=${cg%/}
 at() { [ -r "$1" ] && { IFS= read -r v && printf '%s=%s\n' "$2" "$v"; } < "$1"; } 2>/dev/null
 at "$mount$cg/memory.max" memory
 at "$mount$cg/memory.swap.max" swap
-case $cg in /*) at "$mount${cg%/*}/memory.max" slice ;; esac
+case $cg in /*)
+  at "$mount${cg%/*}/memory.max" slice
+  at "$mount${cg%/*}/memory.swap.max" sliceSwap ;;
+esac
 exit 0
 "#;
 
@@ -114,6 +117,7 @@ pub struct ProbeReading {
     pub memory: Option<String>,
     pub swap: Option<String>,
     pub slice: Option<String>,
+    pub slice_swap: Option<String>,
 }
 
 /// The `systemd-run` arguments that start the command after them in a scope of the user manager.
@@ -153,6 +157,7 @@ pub fn parse_probe(stdout: &[u8]) -> Option<ProbeReading> {
             "memory" => &mut reading.memory,
             "swap" => &mut reading.swap,
             "slice" => &mut reading.slice,
+            "sliceSwap" => &mut reading.slice_swap,
             _ => continue,
         };
         *field = Some(value.to_owned());
@@ -975,11 +980,12 @@ mod tests {
     #[test]
     fn keeps_the_probe_fields_it_knows_and_passes_over_others() {
         assert_eq!(
-            parse_probe(b"memory=1\nother=x\nslice=max\n"),
+            parse_probe(b"memory=1\nother=x\nslice=max\nsliceSwap=0\n"),
             Some(ProbeReading {
                 memory: Some("1".into()),
                 swap: None,
                 slice: Some("max".into()),
+                slice_swap: Some("0".into()),
             })
         );
         assert_eq!(parse_probe(b""), Some(ProbeReading::default()));
@@ -1024,6 +1030,7 @@ mod tests {
         for (file, text) in [
             ("mnt/memory.max", "1\n"),
             ("mnt/a.slice/memory.max", "2\n"),
+            ("mnt/a.slice/memory.swap.max", "8\n"),
             ("mnt/a.slice/s.scope/memory.max", "3\n"),
             ("mnt/a.slice/s.scope/memory.swap.max", "4\n"),
             ("mnt/r.scope/memory.max", "5\n"),
@@ -1039,8 +1046,8 @@ mod tests {
         }
         let mount = dir.0.join("mnt");
         for (proc_file, expected) in [
-            ("nested", "memory=3\nswap=4\nslice=2\n"),
-            ("below_root", "memory=5\nslice=1\n"),
+            ("nested", "memory=3\nswap=4\nslice=2\nsliceSwap=8\n"),
+            ("below_root", "memory=5\nslice=1\nsliceSwap=6\n"),
             ("root", "memory=1\nswap=6\n"),
             ("no_slice_cap", "memory=7\n"),
             ("none", ""),
