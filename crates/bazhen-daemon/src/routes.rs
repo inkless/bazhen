@@ -598,7 +598,7 @@ pub(crate) fn http_router(shared: Shared, gate: Gate) -> Router {
             callers::http_guard,
         ))
         .layer(middleware::from_fn_with_state(gated.clone(), paired::gate));
-    // The nest takes `/v1` and `/v1/<rest>` but not `/v1/` itself, which Hono's `/v1/*` gates.
+    // The nest takes `/v1` and `/v1/<rest>` but not `/v1/` itself, which gets the same gates here.
     let bare = any(unrouted)
         .layer(middleware::from_fn_with_state(shared, callers::http_guard))
         .layer(middleware::from_fn_with_state(gated, paired::gate));

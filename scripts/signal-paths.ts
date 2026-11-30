@@ -1372,10 +1372,11 @@ function fixtureStarts(code: string, starts: StartBindings, allowed: ReturnType<
 
 /**
  * The chokepoints' own ways in: a file calling one ends processes, though it sends no signal
- * itself.
+ * itself. And the holder client's requests that a holder signal its session, close it or start
+ * its next process: the methods that make them, each taking the client's `RequestOptions`.
  */
 const TS_SENDERS = new RegExp(
-  `\\b(?:${[
+  `\\basync\\s+(?:signal|respawn|close)\\s*\\([^)]*\\bRequestOptions\\b|\\b(?:${[
     "signalGroup",
     "signalOwnChild",
     "killHolder",

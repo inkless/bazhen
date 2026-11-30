@@ -167,19 +167,19 @@ forward a port to it over SSH, through Tailscale or another VPN when the machine
 network: [docs/remote.md](docs/remote.md) needs no proxy or external origin.
 
 To open it from a phone, bring your own route to that port that runs on this machine, such as a
-local reverse proxy: a proxy on another host can't reach a loopback port. [docs/caddy.md](docs/caddy.md) sets up Caddy, with
-your own domain or without one. Build the web app (`make build`), point the route at the
-daemon, `http://127.0.0.1:7900`, which serves the built app as well as the API, and list the address
-it presents, exactly as the browser shows it (scheme, host and any port), in
-`BAZHEN_EXTERNAL_ORIGINS` or `web.external_origins`:
-`BAZHEN_EXTERNAL_ORIGINS=https://bazhen.example.com make bazhen ARGS=start`. The daemon then
-accepts that address, and refuses every other non-loopback one; it logs it at start, and
-`bazhen doctor` lists it. Build again after you pull: the daemon serves whatever was built last,
-from the next page load on. Never point a route at the web dev server (`make dev`, port 7901):
-it serves the repository's source. It refuses a request with another Host, another page's Origin, or
-a proxy's forwarding header, but a forwarder that presents a loopback Host and adds no header
-(`socat`, `ssh -R`, a proxy set to rewrite Host) gets through, and with it the source. Plain
-`http://` to another host is refused unless `web.allow_insecure_origins = true` (or
+local reverse proxy: a proxy on another host can't reach a loopback port.
+[docs/caddy.md](docs/caddy.md) sets up Caddy, with your own domain or without one. Build the web app
+(`make build`), point the route at the daemon, `http://127.0.0.1:7900`, which serves the built app
+as well as the API, and list the address it presents, exactly as the browser shows it (scheme, host
+and any port), in `BAZHEN_EXTERNAL_ORIGINS` or `web.external_origins`:
+`BAZHEN_EXTERNAL_ORIGINS=https://bazhen.example.com make bazhen ARGS=start`. The daemon then accepts
+that address, and refuses every other non-loopback one; it logs it at start, and `bazhen doctor`
+lists it. Build again after you pull: the daemon serves whatever was built last, from the next page
+load on. Never point a route at the web dev server (`make dev`, port 7901): it serves the
+repository's source. It refuses a request with another Host, another page's Origin, or a proxy's
+forwarding header, but a forwarder that presents a loopback Host and adds no header (`socat`,
+`ssh -R`, a proxy set to rewrite Host) gets through, and with it the source. Plain `http://` to
+another host is refused unless `web.allow_insecure_origins = true` (or
 `BAZHEN_ALLOW_INSECURE_ORIGINS=true`), since anyone on the network could read the traffic.
 
 Once any external origin is set, every browser must pair before it can reach anything, on

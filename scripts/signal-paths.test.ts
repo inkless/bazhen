@@ -1293,6 +1293,23 @@ describe("signalling sources", () => {
     );
   });
 
+  it("counts the holder client's requests to signal, close or respawn, and not a hang-up", () => {
+    const requests = [
+      "async signal(signal: HolderSignal, options?: RequestOptions): Promise<void> {",
+      "async respawn(spec: HolderProcessSpec, options?: RequestOptions): Promise<void> {",
+      "async close(options?: RequestOptions): Promise<void> {",
+    ];
+    const others = [
+      "async close(): Promise<void> {",
+      "void reset().finally(() => connection.hangUp());",
+      "await client.paste(paste, options);",
+    ];
+    expect([
+      requests.filter((code) => !isSignallingSource("a.ts", code)),
+      others.filter((code) => isSignallingSource("a.ts", code)),
+    ]).toEqual([[], []]);
+  });
+
   it("counts what starts or drives a session's end in the holder, and not the engine's Ending", () => {
     const sources = [
       "let session = Session::led_by(pid)?;",

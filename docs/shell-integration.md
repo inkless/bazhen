@@ -1,8 +1,9 @@
 # Shell integration: the last command line
 
-After a reboot, every shell shows as lost, and a restart opens a new one in the same directory. Whatever ran there (`make dev`, `cargo watch -x test`) is
-gone. With the shell integration on, Bazhen keeps the last line you ran in each shell, exactly as
-you typed it, so it can be typed back at the new shell's prompt.
+After a reboot, every shell shows as lost, and a restart opens a new one in the same directory.
+Whatever ran there (`make dev`, `cargo watch -x test`) is gone. With the shell integration on,
+Bazhen keeps the last line you ran in each shell, exactly as you typed it, so it can be typed back
+at the new shell's prompt.
 
 It is off by default, because a command line can hold a secret: `export TOKEN=…`,
 `mysql -p…`, a URL with a password in it.

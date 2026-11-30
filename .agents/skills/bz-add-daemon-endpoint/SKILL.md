@@ -73,10 +73,11 @@ Never rename, remove or tighten anything that has shipped: every client on `/v1`
    `make test-rust ARGS='<name>'`.
 9. **Black-box tests** in `tests/api`, through the built daemon: success, a malformed body, and
    each expected failure, with `overSocket` from `tests/api/daemon.ts` (exemplar:
-   `tests/api/shells.test.ts`). They start real holders, so they run only through
-   `make test-real ARGS=api`, never on the host. If the web client calls the route, it imports the
-   type from `@bazhen/protocol/web`, and an e2e test in `tests/e2e` covers it
-   (`make test-real ARGS=e2e`).
+   `tests/api/callers.test.ts`, which reads a route's status and body over the socket; a refusal
+   reads the same way). They start real holders, so they run only through
+   `make test-real ARGS=api`, never on the host. The example's rename route has none yet: its cover
+   is the Rust tests of step 8. If the web client calls the route, it imports the type from
+   `@bazhen/protocol/web`, and an e2e test in `tests/e2e` covers it (`make test-real ARGS=e2e`).
 10. Run `make check`. Before pushing, run `make test-falsify` and handle what it reports as in
     `bz-write-rust-test` step 6.
 
