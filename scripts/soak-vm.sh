@@ -477,7 +477,8 @@ curl -fsSI --max-time 15 https://nodejs.org/ >/dev/null || {
 
 say "apt packages"
 sudo apt-get update -q
-sudo apt-get install -y -q git build-essential curl ca-certificates xz-utils >/dev/null
+# iproute2 for ss, which the soak names the process at the other end of the daemon's sockets with.
+sudo apt-get install -y -q git build-essential curl ca-certificates xz-utils iproute2 >/dev/null
 
 # The run lives in the soak user's sessions; keep its user manager up after the ssh logs out.
 sudo loginctl enable-linger "$USER"
