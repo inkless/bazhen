@@ -3,10 +3,40 @@
 
 import { readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
-import { newId, type TerminalSpec } from "@bazhen/core";
 import type { HolderClient } from "@bazhen/runtime-holder";
 
 type HolderProcessSpec = Parameters<HolderClient["respawn"]>[0];
+
+/** A new terminal for a holder test, as a daemon's runtime is given one. */
+export interface TerminalSpec {
+  readonly terminalId: string;
+  readonly tags: { readonly kind: "shell" };
+  readonly argv: readonly [string, ...string[]];
+  readonly cwd: string;
+  /** The terminal's own variables, over the run's. */
+  readonly env: Readonly<Record<string, string>>;
+  readonly size: { readonly cols: number; readonly rows: number };
+  readonly historyLines: number;
+  readonly generation: number;
+}
+
+/** A terminal id as the daemon makes one: `term_` and a UUIDv7, version nibble 7, variant 10. */
+const NEW_TERMINAL_ID = /^term_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$/;
+
+/**
+ * A new terminal id, as the daemon makes one: `term_` and a UUIDv7, time-ordered, which the Rust
+ * runtime's `TerminalId::parse` takes.
+ */
+function newTerminalId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  const ms = BigInt(Date.now());
+  for (let i = 0; i < 6; i++) bytes[i] = Number((ms >> BigInt(8 * (5 - i))) & 0xffn);
+  bytes[6] = ((bytes[6] ?? 0) & 0x0f) | 0x70;
+  bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80;
+  const id = `term_${Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")}`;
+  if (!NEW_TERMINAL_ID.test(id)) throw new RangeError(`not a valid terminal id: ${id}`);
+  return id;
+}
 
 /** The file in a run's home naming the run, and the variable that names it to the tests. */
 export const RUN_MARKER = ".bz-holder-test-run";
@@ -136,10 +166,10 @@ export function holderProcessSpec(
   };
 }
 
-/** A terminal for a `HolderRuntime` under test, at 80×24, running `argv` in the run's HOME. */
+/** A terminal for `startTerminal` to start, at 80×24, running `argv` in the run's HOME. */
 export function holderTerminalSpec(argv: readonly [string, ...string[]]): TerminalSpec {
   return {
-    terminalId: newId("term"),
+    terminalId: newTerminalId(),
     tags: { kind: "shell" },
     argv,
     cwd: realpathSync(userDir(testHome())),

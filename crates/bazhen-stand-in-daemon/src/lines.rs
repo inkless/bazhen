@@ -6,7 +6,7 @@ use std::error::Error;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use bazhen_protocol::ids::TerminalId;
-use bazhen_runtime_holder::{HolderLocator, HolderRef, LocatorError, StreamEnd};
+use bazhen_runtime_holder::{HealthState, HolderLocator, HolderRef, LocatorError, StreamEnd};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -49,6 +49,14 @@ pub(crate) enum Event {
         fds: usize,
     },
     Freed,
+    /// What the runtime's health says of the refs, as the daemon's API names its `state`.
+    Health {
+        state: &'static str,
+    },
+    /// Whether the terminal is gone, as the runtime proves it.
+    Gone {
+        gone: bool,
+    },
 }
 
 impl Event {
@@ -62,6 +70,16 @@ impl Event {
     pub(crate) fn data(bytes: &[u8]) -> Self {
         Self::Data {
             bytes: STANDARD.encode(bytes),
+        }
+    }
+
+    pub(crate) fn health(state: HealthState) -> Self {
+        Self::Health {
+            state: match state {
+                HealthState::Healthy => "healthy",
+                HealthState::NotRunning => "not-running",
+                HealthState::Unreachable => "unreachable",
+            },
         }
     }
 
@@ -103,8 +121,8 @@ pub(crate) fn told(error: &dyn Error) -> String {
     text
 }
 
-/// A ref as `RuntimeRef` in `packages/core/src/runtime.ts` writes one: its other fields, as
-/// `runtime`, aren't read.
+/// A ref as `startTerminal` in `tests/support/holder-spawn.ts` writes one: its other fields, if
+/// any, aren't read.
 #[derive(Debug, Deserialize)]
 struct Given {
     #[serde(rename = "terminalId")]
@@ -127,7 +145,7 @@ pub(crate) enum RefsError {
     },
 }
 
-/// The refs `text` holds, a JSON array of `RuntimeRef`s, in its order.
+/// The refs `text` holds, a JSON array of refs, in its order.
 pub(crate) fn parse_refs(text: &str) -> Result<Vec<HolderRef>, RefsError> {
     let given: Vec<Given> = serde_json::from_str(text)?;
     given
@@ -188,6 +206,11 @@ mod tests {
             Line::new("", Event::Exhausting),
             Line::new("", Event::Exhausted { fds: 250 }),
             Line::new("", Event::Freed),
+            Line::new("", Event::health(HealthState::Healthy)),
+            Line::new("", Event::health(HealthState::NotRunning)),
+            Line::new("", Event::health(HealthState::Unreachable)),
+            Line::new(TERMINAL, Event::Gone { gone: true }),
+            Line::new(TERMINAL, Event::Gone { gone: false }),
         ];
         let t = TERMINAL;
         assert_eq!(
@@ -202,6 +225,11 @@ mod tests {
                 r#"{"t":"","type":"exhausting"}"#.to_owned(),
                 r#"{"t":"","type":"exhausted","fds":250}"#.to_owned(),
                 r#"{"t":"","type":"freed"}"#.to_owned(),
+                r#"{"t":"","type":"health","state":"healthy"}"#.to_owned(),
+                r#"{"t":"","type":"health","state":"not-running"}"#.to_owned(),
+                r#"{"t":"","type":"health","state":"unreachable"}"#.to_owned(),
+                format!(r#"{{"t":"{t}","type":"gone","gone":true}}"#),
+                format!(r#"{{"t":"{t}","type":"gone","gone":false}}"#),
             ]
         );
     }
