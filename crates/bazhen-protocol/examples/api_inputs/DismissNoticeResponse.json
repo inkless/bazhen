@@ -1,0 +1,17 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "eventIds": [4]
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "eventIds": [4],
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  }
+]

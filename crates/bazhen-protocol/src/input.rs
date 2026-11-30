@@ -1,7 +1,7 @@
 //! What a view's input holds, as `packages/protocol/src/input.ts` reads it: the terminal's replies
 //! to queries and its focus and mouse reports are not keystrokes, and only keystrokes ask for the
-//! lease. The patterns are the TypeScript's, matched here by hand; `checks.json` holds the two to
-//! the same verdicts.
+//! lease. The patterns are the TypeScript's, matched here by hand; `checks.json` holds this one's
+//! verdicts.
 
 const ESC: u8 = 0x1b;
 const PASTE_START: &[u8] = b"\x1b[200~";

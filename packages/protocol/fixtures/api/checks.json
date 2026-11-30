@@ -237,33 +237,27 @@
     },
     {
       "input": "task_0190c3b2a1d46a3b8c1d2e3f4a5b6c7d",
-      "ok": false,
-      "message": "Invalid string: must match pattern /^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$/"
+      "ok": false
     },
     {
       "input": "task_0190c3b2a1d47a3b7c1d2e3f4a5b6c7d",
-      "ok": false,
-      "message": "Invalid string: must match pattern /^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$/"
+      "ok": false
     },
     {
       "input": "task_190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-      "ok": false,
-      "message": "Invalid string: must match pattern /^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$/"
+      "ok": false
     },
     {
       "input": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-      "ok": false,
-      "message": "Invalid string: must match pattern /^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$/"
+      "ok": false
     },
     {
       "input": "task_x",
-      "ok": false,
-      "message": "Invalid string: must match pattern /^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$/"
+      "ok": false
     },
     {
       "input": "",
-      "ok": false,
-      "message": "Invalid string: must match pattern /^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$/"
+      "ok": false
     }
   ],
   "role": [
@@ -289,28 +283,23 @@
     },
     {
       "input": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
-      "ok": false,
-      "message": "a role is 1 to 32 lowercase letters, digits or -, starting with a letter"
+      "ok": false
     },
     {
       "input": "Lead",
-      "ok": false,
-      "message": "a role is 1 to 32 lowercase letters, digits or -, starting with a letter"
+      "ok": false
     },
     {
       "input": "1x",
-      "ok": false,
-      "message": "a role is 1 to 32 lowercase letters, digits or -, starting with a letter"
+      "ok": false
     },
     {
       "input": "-x",
-      "ok": false,
-      "message": "a role is 1 to 32 lowercase letters, digits or -, starting with a letter"
+      "ok": false
     },
     {
       "input": "",
-      "ok": false,
-      "message": "a role is 1 to 32 lowercase letters, digits or -, starting with a letter"
+      "ok": false
     }
   ],
   "offerToken": [
@@ -326,58 +315,47 @@
     },
     {
       "input": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
-      "ok": false,
-      "message": "Invalid string: must match pattern /^msg_[0-9a-f]{32}-[0-9a-z]{1,32}$/"
+      "ok": false
     },
     {
       "input": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d-",
-      "ok": false,
-      "message": "Invalid string: must match pattern /^msg_[0-9a-f]{32}-[0-9a-z]{1,32}$/"
+      "ok": false
     },
     {
       "input": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d-K",
-      "ok": false,
-      "message": "Invalid string: must match pattern /^msg_[0-9a-f]{32}-[0-9a-z]{1,32}$/"
+      "ok": false
     },
     {
       "input": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d-a-b",
-      "ok": false,
-      "message": "Invalid string: must match pattern /^msg_[0-9a-f]{32}-[0-9a-z]{1,32}$/"
+      "ok": false
     },
     {
       "input": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-      "ok": false,
-      "message": "Invalid string: must match pattern /^msg_[0-9a-f]{32}-[0-9a-z]{1,32}$/"
+      "ok": false
     },
     {
       "input": "msg_0190C3B2A1D47A3B8C1D2E3F4A5B6C7D-1",
-      "ok": false,
-      "message": "Invalid string: must match pattern /^msg_[0-9a-f]{32}-[0-9a-z]{1,32}$/"
+      "ok": false
     },
     {
       "input": "msg_190c3b2a1d47a3b8c1d2e3f4a5b6c7d-1",
-      "ok": false,
-      "message": "Invalid string: must match pattern /^msg_[0-9a-f]{32}-[0-9a-z]{1,32}$/"
+      "ok": false
     },
     {
       "input": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d0-1",
-      "ok": false,
-      "message": "Invalid string: must match pattern /^msg_[0-9a-f]{32}-[0-9a-z]{1,32}$/"
+      "ok": false
     },
     {
       "input": "msg_gggggggggggggggggggggggggggggggg-1",
-      "ok": false,
-      "message": "Invalid string: must match pattern /^msg_[0-9a-f]{32}-[0-9a-z]{1,32}$/"
+      "ok": false
     },
     {
       "input": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d-1",
-      "ok": false,
-      "message": "Invalid string: must match pattern /^msg_[0-9a-f]{32}-[0-9a-z]{1,32}$/"
+      "ok": false
     },
     {
       "input": "",
-      "ok": false,
-      "message": "Invalid string: must match pattern /^msg_[0-9a-f]{32}-[0-9a-z]{1,32}$/"
+      "ok": false
     }
   ],
   "protocolVersion": [
@@ -393,43 +371,35 @@
     },
     {
       "input": "1",
-      "ok": false,
-      "message": "Invalid string: must match pattern /^[0-9]+\\.[0-9]+$/"
+      "ok": false
     },
     {
       "input": "1.",
-      "ok": false,
-      "message": "Invalid string: must match pattern /^[0-9]+\\.[0-9]+$/"
+      "ok": false
     },
     {
       "input": ".1",
-      "ok": false,
-      "message": "Invalid string: must match pattern /^[0-9]+\\.[0-9]+$/"
+      "ok": false
     },
     {
       "input": "1.0.0",
-      "ok": false,
-      "message": "Invalid string: must match pattern /^[0-9]+\\.[0-9]+$/"
+      "ok": false
     },
     {
       "input": "v1.0",
-      "ok": false,
-      "message": "Invalid string: must match pattern /^[0-9]+\\.[0-9]+$/"
+      "ok": false
     },
     {
       "input": "1.x",
-      "ok": false,
-      "message": "Invalid string: must match pattern /^[0-9]+\\.[0-9]+$/"
+      "ok": false
     },
     {
       "input": "١.٠",
-      "ok": false,
-      "message": "Invalid string: must match pattern /^[0-9]+\\.[0-9]+$/"
+      "ok": false
     },
     {
       "input": "",
-      "ok": false,
-      "message": "Invalid string: must match pattern /^[0-9]+\\.[0-9]+$/"
+      "ok": false
     }
   ],
   "taskNoteText": [

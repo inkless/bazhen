@@ -9,8 +9,8 @@
     },
     "parsed": {
       "env": {
-        "PATH": "/bin",
-        "HOME": "/h"
+        "HOME": "/h",
+        "PATH": "/bin"
       }
     }
   },
@@ -29,8 +29,8 @@
     },
     "parsed": {
       "env": {
-        "PATH": "/bin",
-        "HOME": "/h"
+        "HOME": "/h",
+        "PATH": "/bin"
       }
     }
   }

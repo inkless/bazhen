@@ -46,7 +46,7 @@ const STUB_PNPM = `#!/bin/sh
   echo "PWD: $(pwd)"
   echo "SOURCE: $(cat "\${STUB_SOURCE:-${SOURCE}}")"
   echo "TEST: $(cat "\${STUB_TEST:-${TEST}}")"
-  [ -z "$STUB_ALSO" ] || echo "ALSO: $(cat "$STUB_ALSO")"
+  for also in \${STUB_ALSO:-}; do echo "ALSO $also: $(cat "$also")"; done
 } >> "$STUB_LOG"
 case "$1" in
   install)
@@ -1069,37 +1069,33 @@ const scriptTest = () => ({
 });
 
 /**
- * Commits a generator's `source` and its committed `output` on the branch, then a change to both
- * with `test`, and runs falsify against the first commit with the stub showing the output.
- */
-/**
  * Commits `source` and its generated `output` on the base, then changes both, and adds `test`, on
- * the branch. `also`, when given, is another committed file the branch changes with them, which
- * the stub prints as `ALSO:`.
+ * the branch, and runs falsify against the base with the stub showing the output. Each of `also`
+ * is another committed file the branch changes with them, which the stub prints as
+ * `ALSO <path>:`.
  */
 function changeGenerated(
   source: string,
   output: string,
   test: { path: string; text: string },
-  also?: string,
+  also: readonly string[] = [],
 ) {
-  const others = also === undefined ? [] : [also];
   write(fx.linked, source, "export const g = 1;\n");
   write(fx.linked, output, '{"generated":1}\n');
-  for (const path of others) write(fx.linked, path, '{"also":1}\n');
-  git(fx.linked, "add", source, output, ...others);
+  for (const path of also) write(fx.linked, path, '{"also":1}\n');
+  git(fx.linked, "add", source, output, ...also);
   git(fx.linked, "commit", "--quiet", "-m", "feat: g1");
   const base = git(fx.linked, "rev-parse", "HEAD").trim();
   write(fx.linked, source, "export const g = 2;\n");
   write(fx.linked, output, '{"generated":2}\n');
-  for (const path of others) write(fx.linked, path, '{"also":2}\n');
+  for (const path of also) write(fx.linked, path, '{"also":2}\n');
   write(fx.linked, test.path, test.text);
-  git(fx.linked, "add", source, output, ...others, test.path);
+  git(fx.linked, "add", source, output, ...also, test.path);
   git(fx.linked, "commit", "--quiet", "-m", "feat: g2");
   return falsify(["--base", base], {
     STUB_SOURCE: output,
     STUB_TEST: test.path,
-    ...(also === undefined ? {} : { STUB_ALSO: also }),
+    ...(also.length === 0 ? {} : { STUB_ALSO: also.join(" ") }),
   });
 }
 
@@ -1159,24 +1155,31 @@ describe("falsify on a branch that changes a script", () => {
     }).toEqual({ status: 0, killed: true, sawBaseOutput: true });
   });
 
-  it("reverts the API fixtures with the protocol source, and not the holder's, which Rust writes", () => {
+  it("reverts the fixtures TypeScript writes with the protocol source, and not the API's or the holder's, which Rust writes", () => {
     const test = "packages/protocol/src/holder.test.ts";
+    const api = "packages/protocol/fixtures/api/HolderOk.json";
+    const holder = "packages/protocol/fixtures/holder/1.4/frames.json";
     const result = changeGenerated(
       "packages/protocol/src/holder.ts",
-      "packages/protocol/fixtures/api/HolderOk.json",
+      "packages/protocol/fixtures/config/defaults.json",
       { path: test, text: branchTest('import { g } from "./holder.ts";\n') },
-      "packages/protocol/fixtures/holder/1.4/frames.json",
+      [api, holder],
     );
+    const log = stubLog();
     expect({
       status: result.status,
       killed: result.output.includes(`KILLED   ${test} › caps`),
       sawBaseOutput: sawBaseOutput(),
-      holderAsBranched: stubLog().includes('ALSO: {"also":2}'),
-      holderReverted: stubLog().includes('ALSO: {"also":1}'),
+      apiAsBranched: log.includes(`ALSO ${api}: {"also":2}`),
+      apiReverted: log.includes(`ALSO ${api}: {"also":1}`),
+      holderAsBranched: log.includes(`ALSO ${holder}: {"also":2}`),
+      holderReverted: log.includes(`ALSO ${holder}: {"also":1}`),
     }).toEqual({
       status: 0,
       killed: true,
       sawBaseOutput: true,
+      apiAsBranched: true,
+      apiReverted: false,
       holderAsBranched: true,
       holderReverted: false,
     });
@@ -2565,14 +2568,12 @@ const RUNS_BINARIES: Record<string, string[]> = {
   ],
 };
 // Files whose paths into a target/ are data, not binaries they run: falsify itself, its tests'
-// fixtures, absolute paths in doctor's fixtures, a store test's scratch folder named target, the
-// scratch build tree of the test of where agents find the CLI, the corpus the gate writes into
+// fixtures, a store test's scratch folder named target, the scratch build tree of the test of where agents find the CLI, the corpus the gate writes into
 // its test's scratch repository, the corpus the generated zod is judged on, and the text of
 // scripts/xtask.sh that the standards check pins.
 const MENTIONS_TARGET = [
   "apps/daemon/src/env/agent-cli.medium.test.ts",
   "apps/daemon/src/store/store.medium.test.ts",
-  "packages/protocol/src/api-fixtures.ts",
   "packages/protocol/src/gen-protocol.medium.test.ts",
   "scripts/check-standards.ts",
   "scripts/falsify.medium.test.ts",

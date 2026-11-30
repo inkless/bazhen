@@ -680,14 +680,30 @@ describe("revertsOf", () => {
       "packages/protocol/src/holder.ts",
       "packages/protocol/schema/HolderOk.json",
       "packages/protocol/fixtures/api/HolderOk.json",
+      "packages/protocol/fixtures/config/defaults.json",
       "packages/protocol/fixtures/holder/1.4/frames.json",
       "packages/protocol/fixtures/roles/cases.json",
       "crates/bazhen-protocol/src/id.rs",
     );
     expect(revertsOf(changes).map((c) => c.path)).toEqual([
       "packages/protocol/src/holder.ts",
-      "packages/protocol/fixtures/api/HolderOk.json",
+      "packages/protocol/fixtures/config/defaults.json",
     ]);
+  });
+
+  it("reverts the API's fixtures with the Rust protocol and the examples they are written from", () => {
+    const written = modified("packages/protocol/fixtures/api/HolderOk.json");
+    for (const source of [
+      "crates/bazhen-xtask/src/schema/coverage.rs",
+      "crates/bazhen-protocol/src/stream.rs",
+      "crates/bazhen-protocol/examples/api_inputs/HolderOk.json",
+    ]) {
+      const changes = [...modified(source), ...written, ...modified("README.md")];
+      expect({ rust: revertsOf(changes, { rust: true }), other: revertsOf(changes) }).toEqual({
+        rust: [...modified(source), ...written],
+        other: [],
+      });
+    }
   });
 
   it("reverts the holder's and the role files' fixtures with the Rust they are written from", () => {

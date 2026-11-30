@@ -1,0 +1,355 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "type": "attached",
+      "attachmentId": "att_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "resumeToken": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+    }
+  },
+  {
+    "name": "example 2",
+    "wire": {
+      "type": "attached",
+      "attachmentId": "att_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+    }
+  },
+  {
+    "name": "example 3",
+    "wire": {
+      "type": "lease",
+      "driver": true,
+      "epoch": 3
+    }
+  },
+  {
+    "name": "example 4",
+    "wire": {
+      "type": "lease",
+      "driver": false,
+      "epoch": 4,
+      "driven": true,
+      "driverDevice": "Phone"
+    }
+  },
+  {
+    "name": "example 5",
+    "wire": {
+      "type": "pong"
+    }
+  },
+  {
+    "name": "example 6",
+    "wire": {
+      "type": "snapshot_start",
+      "historyLines": 10000
+    }
+  },
+  {
+    "name": "example 7",
+    "wire": {
+      "type": "snapshot_start"
+    }
+  },
+  {
+    "name": "example 8",
+    "wire": {
+      "type": "snapshot_end"
+    }
+  },
+  {
+    "name": "example 9",
+    "wire": {
+      "type": "geometry",
+      "cols": 1,
+      "rows": 1
+    }
+  },
+  {
+    "name": "example 10",
+    "wire": {
+      "type": "input_dropped"
+    }
+  },
+  {
+    "name": "example 11",
+    "wire": {
+      "type": "screen",
+      "alternate": true
+    }
+  },
+  {
+    "name": "example 12",
+    "wire": {
+      "type": "exited",
+      "generation": 2,
+      "exit": {
+        "type": "exited",
+        "code": 0
+      }
+    }
+  },
+  {
+    "name": "example 13",
+    "wire": {
+      "type": "exited",
+      "generation": 0,
+      "exit": {
+        "type": "signalled",
+        "signal": "SIGHUP"
+      }
+    }
+  },
+  {
+    "name": "example 14",
+    "wire": {
+      "type": "exited",
+      "generation": 1,
+      "exit": {
+        "type": "unknown"
+      }
+    }
+  },
+  {
+    "name": "example 15",
+    "wire": {
+      "type": "closed"
+    }
+  },
+  {
+    "name": "example 16",
+    "wire": {
+      "type": "ended",
+      "reason": "evicted_slow"
+    }
+  },
+  {
+    "name": "example 17",
+    "wire": {
+      "type": "error",
+      "message": "no such terminal"
+    }
+  },
+  {
+    "name": "example 18",
+    "wire": {
+      "type": "notice",
+      "message": "the runtime refused the resize"
+    }
+  },
+  {
+    "name": ".(type=ended).reason = \"evicted_slow\"",
+    "wire": {
+      "type": "ended",
+      "reason": "evicted_slow"
+    }
+  },
+  {
+    "name": ".(type=ended).reason = \"disconnected\"",
+    "wire": {
+      "type": "ended",
+      "reason": "disconnected"
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "attached",
+      "attachmentId": "att_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "resumeToken": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "example 2, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "attached",
+      "attachmentId": "att_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "example 3, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "lease",
+      "driver": true,
+      "epoch": 3,
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "example 4, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "lease",
+      "driver": false,
+      "epoch": 4,
+      "driven": true,
+      "driverDevice": "Phone",
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "example 5, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "pong",
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "example 6, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "snapshot_start",
+      "historyLines": 10000,
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "example 7, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "snapshot_start",
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "example 8, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "snapshot_end",
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "example 9, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "geometry",
+      "cols": 1,
+      "rows": 1,
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "example 10, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "input_dropped",
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "example 11, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "screen",
+      "alternate": true,
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "example 12, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "exited",
+      "generation": 2,
+      "exit": {
+        "type": "exited",
+        "code": 0,
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "example 13, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "exited",
+      "generation": 0,
+      "exit": {
+        "type": "signalled",
+        "signal": "SIGHUP",
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "example 14, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "exited",
+      "generation": 1,
+      "exit": {
+        "type": "unknown",
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "example 15, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "closed",
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "example 16, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "ended",
+      "reason": "evicted_slow",
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "example 17, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "error",
+      "message": "no such terminal",
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "example 18, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "notice",
+      "message": "the runtime refused the resize",
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  }
+]

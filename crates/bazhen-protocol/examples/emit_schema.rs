@@ -1,6 +1,7 @@
 //! Prints the protocol's JSON Schema: every API message and holder body, with each type they
-//! name, under `$defs`, each event type's entity and payloads under `x-bazhen-events`, and what no
-//! schema says under `x-bazhen-semantics`. `cargo xtask schema` publishes the protocol from it.
+//! name, under `$defs`, each event type's entity and payloads under `x-bazhen-events`, the API's
+//! messages' names under `x-bazhen-messages`, and what no schema says under `x-bazhen-semantics`.
+//! `cargo xtask schema` publishes the protocol from it.
 //!
 //! `emit_schema verdicts <cases>` instead prints the edge's verdict on each case the file lists,
 //! as `{ "schema", "body" }`, in order: `{ "taken": <value> }`, `{ "refused": <rule> }`, or null
@@ -14,13 +15,14 @@ use serde_json::{Map, Value, json};
 
 fn schema() -> Value {
     let mut generator = bazhen_protocol::schema::generator();
-    bazhen_protocol::schema::add_messages(&mut generator);
+    let messages = bazhen_protocol::schema::add_messages(&mut generator);
     bazhen_holder_proto::schema::add_bodies(&mut generator);
     let events = bazhen_protocol::events::typed::registry(&mut generator);
     json!({
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "$defs": generator.take_definitions(true),
         "x-bazhen-events": events,
+        "x-bazhen-messages": messages,
         "x-bazhen-semantics": {
             "revision": bazhen_protocol::semantics::REVISION,
             "reason": bazhen_protocol::semantics::REASON,

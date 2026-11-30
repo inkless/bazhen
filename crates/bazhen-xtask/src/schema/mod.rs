@@ -9,6 +9,7 @@
 //! own tests (`leaks`).
 
 mod corpus;
+mod coverage;
 mod files;
 mod fixtures;
 mod leaks;
@@ -98,8 +99,13 @@ pub(crate) fn run(
         let _ = writeln!(err, "{}", problems.join("\n"));
         return Exit::Failed;
     }
+    let mut schemas = None;
+    let mut messages = None;
     match host.output(EMIT, &env) {
         Ok(Some(printed)) => {
+            let document: Option<serde_json::Value> = serde_json::from_str(&printed).ok();
+            schemas = document.as_ref().and_then(|d| files::published(d).ok());
+            messages = document.as_ref().map(coverage::messages);
             problems.extend(write_schema(&printed, check, &env, places, host));
             if problems.is_empty() {
                 problems.extend(write_corpus(
@@ -116,7 +122,25 @@ pub(crate) fn run(
         Err(error) => problems.push(format!("cargo: {error}")),
     }
     if let Some(pinned) = pinned {
-        problems.extend(fixtures::write(check, pinned, &env, places, host));
+        let messages = match messages {
+            Some(Ok(messages)) => Some(messages),
+            Some(Err(problem)) => {
+                problems.push(problem);
+                None
+            }
+            None => None,
+        };
+        let published = schemas.as_ref().zip(messages.as_deref());
+        let published =
+            published.map(|(schemas, messages)| coverage::Published { schemas, messages });
+        problems.extend(fixtures::write(
+            check,
+            pinned,
+            published.as_ref(),
+            &env,
+            places,
+            host,
+        ));
     }
     if check {
         problems.extend(leaked(&env, host));
@@ -413,8 +437,20 @@ mod tests {
         }
     }
 
+    /// A schema of `defs`, each of them a message.
     fn document(defs: &serde_json::Value) -> serde_json::Value {
-        json!({ "$defs": defs, "x-bazhen-events": {}, "x-bazhen-semantics": { "revision": 1 } })
+        let messages: Vec<&String> = defs
+            .as_object()
+            .into_iter()
+            .flatten()
+            .map(|(k, _)| k)
+            .collect();
+        json!({
+            "$defs": defs,
+            "x-bazhen-events": {},
+            "x-bazhen-messages": messages,
+            "x-bazhen-semantics": { "revision": 1 },
+        })
     }
 
     fn schema(defs: &serde_json::Value) -> String {
@@ -494,6 +530,7 @@ mod tests {
         let defs = json!({ "Role": { "type": "string" } });
         let fixtures = [
             fixtures::TRACKED.join(" "),
+            fixtures::EMIT_API.join(" "),
             fixtures::EMIT_HOLDER.join(" "),
             fixtures::EMIT_ROLES.join(" "),
         ];
@@ -509,21 +546,62 @@ mod tests {
         let roles = json!({ "cases.json": "[]\n" }).to_string();
         host.printed
             .insert(fixtures::EMIT_ROLES.join(" "), Some(roles));
+        let role = r#"[{ "name": "one", "wire": "worker", "parsed": "worker" }]"#;
+        let api = json!({ "Role.json": role, "checks.json": "{}" }).to_string();
+        host.printed.insert(fixtures::EMIT_API.join(" "), Some(api));
         let (exit, err) = ran_pinned(&mut host, false, Some(&[]));
         assert_eq!((exit, err.as_str()), (Exit::Done, ""));
         assert!(fixtures.iter().all(|line| host.ran.contains(line)));
-        for path in [
-            "packages/protocol/fixtures/holder/1.4/frames.json",
-            "packages/protocol/fixtures/roles/cases.json",
+        for (path, text) in [
+            ("packages/protocol/fixtures/api/Role.json", role),
+            ("packages/protocol/fixtures/holder/1.4/frames.json", "[]\n"),
+            ("packages/protocol/fixtures/roles/cases.json", "[]\n"),
         ] {
             assert_eq!(
                 host.written
                     .get(&Path::new("/a/repo").join(path))
                     .map(String::as_str),
-                Some("[]\n"),
+                Some(text),
                 "{path}"
             );
         }
+    }
+
+    #[test]
+    fn holds_the_api_examples_to_each_value_of_the_schema_it_publishes() {
+        let defs = json!({ "Role": { "type": "string", "enum": ["worker", "lead"] } });
+        let mut problems = Vec::new();
+        for wires in [["worker", "lead"], ["worker", "worker"]] {
+            let mut host = fake(&defs);
+            host.printed
+                .insert(fixtures::TRACKED.join(" "), Some(String::new()));
+            let holder = json!({ "1.4/frames.json": "[]\n" }).to_string();
+            host.printed
+                .insert(fixtures::EMIT_HOLDER.join(" "), Some(holder));
+            let roles = json!({ "cases.json": "[]\n" }).to_string();
+            host.printed
+                .insert(fixtures::EMIT_ROLES.join(" "), Some(roles));
+            let examples: Vec<serde_json::Value> = wires
+                .iter()
+                .map(|wire| json!({ "name": wire, "wire": wire, "parsed": wire }))
+                .collect();
+            let api = json!({ "Role.json": json!(examples).to_string(), "checks.json": "{}" });
+            host.printed
+                .insert(fixtures::EMIT_API.join(" "), Some(api.to_string()));
+            problems.push(ran_pinned(&mut host, false, Some(&[])));
+        }
+        assert_eq!(
+            problems,
+            [
+                (Exit::Done, String::new()),
+                (
+                    Exit::Failed,
+                    "cargo xtask schema:\n  Role.json: no example holds the message = \"lead\": \
+                     add one to crates/bazhen-protocol/examples/api_inputs/Role.json\n"
+                        .to_owned()
+                ),
+            ]
+        );
     }
 
     #[test]

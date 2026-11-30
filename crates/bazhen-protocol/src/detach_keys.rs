@@ -1,7 +1,7 @@
 //! The keys that detach `bazhen terminals attach`, as `--detach-keys` and `attach.detach_keys` in
 //! `config.toml` write them: keys separated by commas, each `ctrl-` and a letter or one of
 //! `@ [ \ ] ^ _`, or one printable character. `packages/protocol/src/detach-keys.ts` reads the
-//! same text for the daemon, and `checks.json` holds the two to the same verdicts.
+//! same text for the TypeScript daemon. `checks.json` holds this one's verdicts.
 
 use std::fmt;
 

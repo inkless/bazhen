@@ -1,0 +1,650 @@
+//! Prints what the Rust protocol makes of each API message's examples, as `{ "<file>": "<text>" }`,
+//! for `cargo xtask schema` to write into `packages/protocol/fixtures/api/`: each example as it
+//! arrives on the wire, and what this crate reads it as and writes back (defaults filled in,
+//! unknown fields dropped), with `checks.json`, this crate's verdict on each input a client checks
+//! before it asks the daemon.
+//!
+//! The inputs are `api_inputs/`, beside this file, written by hand and never generated: one file a
+//! message, a list of `{ "name", "wire" }`, and `checks.json`, each check's inputs. A wire value is
+//! copied as it is written there, so a lone surrogate's escape, which no Rust string holds, stays
+//! one; it is read as U+FFFD, as the CLI reads one. A message's examples must hold every place of
+//! its schema: each property present, each optional one absent, each nullable one null, each enum
+//! value and each tagged branch, which `cargo xtask schema` checks.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::sync::LazyLock;
+
+use bazhen_protocol::agents::{
+    AgentCommandResponse, CallerResponse, CloseAgentRequest, FleetAgent, HarnessId,
+    LaunchAgentRequest, LaunchAgentResponse, RelaunchAgentRequest, RenameAgentRequest,
+    RespawnAgentRequest, SignalAgentRequest, StateSnapshot,
+};
+use bazhen_protocol::daemon::{
+    DoctorResponse, EnvRefreshRequest, EnvRefreshResponse, ErrorResponse, HealthResponse,
+    StopResponse,
+};
+use bazhen_protocol::detach_keys::DetachKeys;
+use bazhen_protocol::edge::{EdgeCheck, edge};
+use bazhen_protocol::events::{
+    ClientEventFrame, EVENT_KINDS, Event, EventFrame, EventStreamQuery, event_kind, typed,
+};
+use bazhen_protocol::ids::TaskId;
+use bazhen_protocol::input::{has_keystrokes, without_replies};
+use bazhen_protocol::mail::{
+    AnswerAttentionRequest, AnswerAttentionResponse, DismissAttentionRequest,
+    DismissAttentionResponse, HOOK_PROTOCOL_VERSION, HOOK_REPLY_MAX_BYTES, HOOK_REPLY_TYPE,
+    HookAck, HookReply, HookRequest, MESSAGE_WAIT_MAX_MS, MailboxState, OfferToken,
+    ProtocolVersion, ReplyAttentionRequest, ReplyAttentionResponse, ResendAttentionRequest,
+    ResendAttentionResponse, SendMessageRequest, SendMessageResponse, WaitMessagesRequest,
+    WaitMessagesResponse,
+};
+use bazhen_protocol::names::{AGENT_NAME_MAX, AgentName, AgentRef, Role};
+use bazhen_protocol::notices::{
+    DEVICE_NAME_MAX, DEVICE_PAIRED, DevicesResponse, DismissNoticeRequest, DismissNoticeResponse,
+    PAIRING_ALPHABET, PAIRING_CODE_LENGTH, PairRequest, PairResponse, PairingCodeResponse,
+    RevokeDeviceResponse,
+};
+use bazhen_protocol::roles::RolesResponse;
+use bazhen_protocol::shells::{
+    CloseShellRequest, OpenShellRequest, RenameShellRequest, RestartShellRequest,
+    ShellCommandResponse, ShellDecline, ShellPrompt, ShellReport, UnlinkShellRequest,
+};
+use bazhen_protocol::stream::{STREAM_FRAME_MAX_BYTES, StreamClientFrame, StreamServerFrame};
+use bazhen_protocol::tasks::{
+    AddTaskNoteRequest, AssignTaskRequest, AssignTaskResponse, BroadcastMessageRequest,
+    BroadcastMessageResponse, CreateTaskRequest, CreateTaskResponse, DelegateTaskRequest,
+    EscalateRequest, EscalateResponse, FinishTaskRequest, TaskCommandResponse, TaskDetail,
+    UnassignTaskRequest,
+};
+use bazhen_protocol::terminals::TerminalScreen;
+use bazhen_protocol::text::{
+    TASK_NOTE_MAX_BYTES, is_origin, is_plain_remote, quote_note, task_note_text,
+};
+use bazhen_protocol::time::timestamp_ms;
+use bazhen_protocol::waits::{AgentCondition, ShellCondition, WaitRequest, WaitResponse};
+use bazhen_protocol::wire;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use serde_json::value::RawValue;
+
+/// What the protocol makes of an example: as a fixture records it, its numbers as JavaScript
+/// writes them, and as this crate prints it, for a message whose keys' order is held too.
+struct Parsed {
+    recorded: String,
+    printed: String,
+}
+
+type Read = fn(&Value) -> Result<Parsed, String>;
+
+/// One message: its name, how this crate reads it, and whether a client prints it for a program
+/// to read, which holds the order of its keys too.
+struct Message {
+    name: &'static str,
+    read: Read,
+    printed: bool,
+}
+
+const fn message(name: &'static str, read: Read) -> Message {
+    Message {
+        name,
+        read,
+        printed: false,
+    }
+}
+
+/// Every message the fixtures hold, read as `crates/bazhen-protocol/tests/fixtures.rs` reads it:
+/// a request the daemon's edge reads, as the edge takes it.
+const MESSAGES: &[Message] = &[
+    message("AddTaskNoteRequest", read::<AddTaskNoteRequest>),
+    message("AgentCommandResponse", read::<AgentCommandResponse>),
+    message("AnswerAttentionRequest", at_edge::<AnswerAttentionRequest>),
+    message("AnswerAttentionResponse", read::<AnswerAttentionResponse>),
+    message("AssignTaskRequest", read::<AssignTaskRequest>),
+    message("AssignTaskResponse", read::<AssignTaskResponse>),
+    message(
+        "BroadcastMessageRequest",
+        at_edge::<BroadcastMessageRequest>,
+    ),
+    message("BroadcastMessageResponse", read::<BroadcastMessageResponse>),
+    message("CallerResponse", read::<CallerResponse>),
+    message("ClientEventFrame", read::<ClientEventFrame>),
+    message("CloseAgentRequest", read::<CloseAgentRequest>),
+    message("CloseShellRequest", at_edge::<CloseShellRequest>),
+    message("CreateTaskRequest", at_edge::<CreateTaskRequest>),
+    message("CreateTaskResponse", read::<CreateTaskResponse>),
+    message("DelegateTaskRequest", read::<DelegateTaskRequest>),
+    message("DevicesResponse", read::<DevicesResponse>),
+    message(
+        "DismissAttentionRequest",
+        at_edge::<DismissAttentionRequest>,
+    ),
+    message("DismissAttentionResponse", read::<DismissAttentionResponse>),
+    message("DismissNoticeRequest", at_edge::<DismissNoticeRequest>),
+    message("DismissNoticeResponse", read::<DismissNoticeResponse>),
+    message("DoctorResponse", read::<DoctorResponse>),
+    message("EnvRefreshRequest", at_edge::<EnvRefreshRequest>),
+    message("EnvRefreshResponse", read::<EnvRefreshResponse>),
+    message("ErrorResponse", read::<ErrorResponse>),
+    message("EscalateRequest", read::<EscalateRequest>),
+    message("EscalateResponse", read::<EscalateResponse>),
+    message("Event", read_event),
+    message("EventEnvelopeFrame", read::<EventFrame>),
+    message("EventFrame", read_frame),
+    message("EventStreamQuery", read::<EventStreamQuery>),
+    message("FinishTaskRequest", read::<FinishTaskRequest>),
+    Message {
+        printed: true,
+        ..message("FleetAgent", read::<FleetAgent>)
+    },
+    message("HealthResponse", read::<HealthResponse>),
+    message("HookAck", read::<HookAck>),
+    message("HookReply", read::<HookReply>),
+    message("HookRequest", read::<HookRequest>),
+    message("LaunchAgentRequest", read::<LaunchAgentRequest>),
+    message("LaunchAgentResponse", read::<LaunchAgentResponse>),
+    message("OpenShellRequest", at_edge::<OpenShellRequest>),
+    message("PairRequest", at_edge::<PairRequest>),
+    message("PairResponse", read::<PairResponse>),
+    message("PairingCodeResponse", read::<PairingCodeResponse>),
+    message("RecordedEvent", read_recorded),
+    message("RelaunchAgentRequest", read::<RelaunchAgentRequest>),
+    message("RenameAgentRequest", read::<RenameAgentRequest>),
+    message("RenameShellRequest", at_edge::<RenameShellRequest>),
+    message("ReplyAttentionRequest", at_edge::<ReplyAttentionRequest>),
+    message("ReplyAttentionResponse", read::<ReplyAttentionResponse>),
+    message("ResendAttentionRequest", at_edge::<ResendAttentionRequest>),
+    message("ResendAttentionResponse", read::<ResendAttentionResponse>),
+    message("RespawnAgentRequest", read::<RespawnAgentRequest>),
+    message("RestartShellRequest", at_edge::<RestartShellRequest>),
+    message("RevokeDeviceResponse", read::<RevokeDeviceResponse>),
+    message("RolesResponse", read::<RolesResponse>),
+    message("SendMessageRequest", read::<SendMessageRequest>),
+    message("SendMessageResponse", read::<SendMessageResponse>),
+    message("ShellCommandResponse", read::<ShellCommandResponse>),
+    message("ShellDecline", at_edge::<ShellDecline>),
+    message("ShellPrompt", at_edge::<ShellPrompt>),
+    message("ShellReport", at_edge::<ShellReport>),
+    message("SignalAgentRequest", read::<SignalAgentRequest>),
+    message("StateSnapshot", read::<StateSnapshot>),
+    message("StopResponse", read::<StopResponse>),
+    message("StreamClientFrame", read::<StreamClientFrame>),
+    message("StreamServerFrame", read::<StreamServerFrame>),
+    message("TaskCommandResponse", read::<TaskCommandResponse>),
+    message("TaskDetail", read::<TaskDetail>),
+    message("TerminalScreen", read::<TerminalScreen>),
+    message("UnassignTaskRequest", read::<UnassignTaskRequest>),
+    message("UnlinkShellRequest", at_edge::<UnlinkShellRequest>),
+    message("WaitMessagesRequest", at_edge::<WaitMessagesRequest>),
+    message("WaitMessagesResponse", read::<WaitMessagesResponse>),
+    message("WaitRequest", at_edge::<WaitRequest>),
+    message("WaitResponse", read::<WaitResponse>),
+];
+
+/// Writes numbers as JavaScript does, so a whole `f64` is `12`, not `12.0`; the rest as serde's
+/// compact form.
+struct JsNumbers;
+
+impl serde_json::ser::Formatter for JsNumbers {
+    fn write_f64<W: ?Sized + Write>(&mut self, writer: &mut W, value: f64) -> io::Result<()> {
+        writer.write_all(ryu_js::Buffer::new().format_finite(value).as_bytes())
+    }
+}
+
+fn parsed<T: Serialize>(decoded: &T) -> Result<Parsed, String> {
+    let mut recorded = Vec::new();
+    decoded
+        .serialize(&mut serde_json::Serializer::with_formatter(
+            &mut recorded,
+            JsNumbers,
+        ))
+        .map_err(|e| e.to_string())?;
+    Ok(Parsed {
+        recorded: String::from_utf8(recorded).map_err(|e| e.to_string())?,
+        printed: serde_json::to_string(decoded).map_err(|e| e.to_string())?,
+    })
+}
+
+fn read<T: DeserializeOwned + Serialize>(wire: &Value) -> Result<Parsed, String> {
+    parsed(&serde_json::from_value::<T>(wire.clone()).map_err(|e| e.to_string())?)
+}
+
+/// A request as the daemon's edge takes it, which gives it back as the protocol parses it.
+fn at_edge<T: DeserializeOwned + Serialize + EdgeCheck>(wire: &Value) -> Result<Parsed, String> {
+    parsed(&edge::<T>(wire.to_string().as_bytes()).map_err(|refused| refused.to_string())?)
+}
+
+/// The event types whose payload the stream cuts to the keys a client is sent.
+static CUT: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
+    let mut generator = bazhen_protocol::schema::generator();
+    EVENT_KINDS
+        .iter()
+        .filter(|kind| {
+            typed::payload(kind, &mut generator)
+                .is_some_and(|payload| typed::streamed(kind, &payload).is_some())
+        })
+        .map(|kind| kind.name)
+        .collect()
+});
+
+/// An event as a client reads it off the stream: a payload its type sends whole read through its
+/// Rust type, and one it cuts left with only the keys it sends.
+fn read_event(wire: &Value) -> Result<Parsed, String> {
+    let event: Event = serde_json::from_value(wire.clone()).map_err(|e| e.to_string())?;
+    parsed(&typed_event(event)?)
+}
+
+/// A frame as a client of this build reads it off the stream: its event, if it holds one, read as
+/// [`read_event`] reads one.
+fn read_frame(wire: &Value) -> Result<Parsed, String> {
+    match serde_json::from_value(wire.clone()).map_err(|e| e.to_string())? {
+        EventFrame::Event { event } => parsed(&EventFrame::Event {
+            event: typed_event(event)?,
+        }),
+        reset @ EventFrame::Reset { .. } => parsed(&reset),
+    }
+}
+
+/// `event` with its payload read through its type's Rust payload, or cut to the keys the stream
+/// sends.
+fn typed_event(mut event: Event) -> Result<Event, String> {
+    if let Some(kind) = event_kind(&event.kind).filter(|kind| CUT.contains(&kind.name)) {
+        if let Some(payload) = event.payload.as_object_mut() {
+            payload.retain(|key, _| kind.streamed.contains(&key.as_str()));
+        }
+    } else if let Some(read) = typed::read(&event.kind, event.payload.clone()) {
+        event.payload = read.map_err(|e| format!("{}: {e}", event.kind))?;
+    }
+    Ok(event)
+}
+
+/// An event's type and its payload as the store records it, the payload read whole through its
+/// type's Rust payload.
+fn read_recorded(wire: &Value) -> Result<Parsed, String> {
+    #[derive(Serialize)]
+    struct Recorded<'a> {
+        #[serde(rename = "type")]
+        kind: &'a str,
+        payload: Value,
+    }
+    let kind = wire.get("type").and_then(Value::as_str).ok_or("no type")?;
+    let payload = wire.get("payload").cloned().ok_or("no payload")?;
+    let read = typed::read(kind, payload).ok_or(format!("{kind}: no payload type"))?;
+    parsed(&Recorded {
+        kind,
+        payload: read?,
+    })
+}
+
+/// One example of a message, as `api_inputs/` holds it.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Input {
+    name: String,
+    wire: Box<RawValue>,
+}
+
+fn inputs() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/api_inputs")
+}
+
+fn read_input(file: &str) -> Result<String, String> {
+    fs::read_to_string(inputs().join(file)).map_err(|e| format!("api_inputs/{file}: {e}"))
+}
+
+/// `json`, which is JSON, laid out as `JSON.stringify(value, null, 2)` lays it out, each string
+/// and number as it is written, so a lone surrogate's escape stays as it is.
+fn pretty(json: &str) -> String {
+    fn newline(out: &mut String, depth: usize) {
+        out.push('\n');
+        for _ in 0..depth {
+            out.push_str("  ");
+        }
+    }
+    let mut out = String::with_capacity(json.len() * 2);
+    let mut depth = 0usize;
+    let mut chars = json.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '"' => {
+                out.push(c);
+                while let Some(c) = chars.next() {
+                    out.push(c);
+                    match c {
+                        '\\' => out.extend(chars.next()),
+                        '"' => break,
+                        _ => {}
+                    }
+                }
+            }
+            '{' | '[' => {
+                while chars.next_if(char::is_ascii_whitespace).is_some() {}
+                out.push(c);
+                let close = if c == '{' { '}' } else { ']' };
+                if chars.next_if_eq(&close).is_some() {
+                    out.push(close);
+                } else {
+                    depth += 1;
+                    newline(&mut out, depth);
+                }
+            }
+            '}' | ']' => {
+                depth = depth.saturating_sub(1);
+                newline(&mut out, depth);
+                out.push(c);
+            }
+            ',' => {
+                out.push(c);
+                newline(&mut out, depth);
+            }
+            ':' => out.push_str(": "),
+            c if c.is_ascii_whitespace() => {}
+            c => out.push(c),
+        }
+    }
+    out.push('\n');
+    out
+}
+
+fn quoted(text: &str) -> Result<String, String> {
+    serde_json::to_string(text).map_err(|e| e.to_string())
+}
+
+/// The fixture file of `message`: each example, with what the protocol makes of it.
+fn fixture(message: &Message) -> Result<String, String> {
+    let file = format!("{}.json", message.name);
+    let examples: Vec<Input> =
+        serde_json::from_str(&read_input(&file)?).map_err(|e| format!("api_inputs/{file}: {e}"))?;
+    if examples.is_empty() {
+        return Err(format!("api_inputs/{file} holds no example"));
+    }
+    let mut names = BTreeSet::new();
+    let mut written = Vec::new();
+    for Input { name, wire } in examples {
+        if !names.insert(name.clone()) {
+            return Err(format!("{}: two examples are named {name}", message.name));
+        }
+        let value: Value = wire::from_slice(wire.get().as_bytes())
+            .map_err(|e| format!("{}, {name}: {e}", message.name))?;
+        let parsed =
+            (message.read)(&value).map_err(|e| format!("{}, {name}: {e}", message.name))?;
+        let text = if message.printed {
+            format!(r#","text":{}"#, quoted(&parsed.printed)?)
+        } else {
+            String::new()
+        };
+        written.push(format!(
+            r#"{{"name":{},"wire":{},"parsed":{}{text}}}"#,
+            quoted(&name)?,
+            wire.get(),
+            parsed.recorded,
+        ));
+    }
+    Ok(pretty(&format!("[{}]", written.join(","))))
+}
+
+/// A check's verdict on one input: the value the protocol takes it as, or why it refuses it,
+/// where this crate says why.
+#[derive(Serialize)]
+struct Verdict {
+    input: String,
+    ok: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    value: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    message: Option<String>,
+}
+
+fn verdict<T, E: ToString>(
+    input: &str,
+    read: Result<T, E>,
+    shown: impl Fn(T) -> String,
+) -> Verdict {
+    let (value, message) = match read {
+        Ok(taken) => (Some(shown(taken)), None),
+        Err(refused) => (None, Some(refused.to_string())),
+    };
+    Verdict {
+        input: input.to_owned(),
+        ok: value.is_some(),
+        value,
+        message,
+    }
+}
+
+/// A verdict on a check this crate answers only yes or no to.
+fn taken<T>(input: &str, read: Option<T>, shown: impl Fn(T) -> String) -> Verdict {
+    let value = read.map(shown);
+    Verdict {
+        input: input.to_owned(),
+        ok: value.is_some(),
+        value,
+        message: None,
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Constants {
+    message_wait_max_ms: u64,
+    task_note_max_bytes: usize,
+    agent_name_max: usize,
+    stream_frame_max_bytes: usize,
+    pairing_alphabet: &'static str,
+    pairing_code_length: usize,
+    device_name_max: usize,
+    device_paired: &'static str,
+    hook_protocol_version: &'static str,
+    hook_reply_type: &'static str,
+    hook_reply_max_bytes: usize,
+    settled: Vec<&'static str>,
+    harnesses: Vec<&'static str>,
+    agent_conditions: Vec<&'static str>,
+    shell_conditions: Vec<&'static str>,
+}
+
+fn constants() -> Constants {
+    let mailbox = [
+        MailboxState::Queued,
+        MailboxState::Offered,
+        MailboxState::Emitted,
+        MailboxState::Seen,
+        MailboxState::QueuedInCodex,
+        MailboxState::Delivered,
+        MailboxState::Undeliverable,
+    ];
+    let mut settled: Vec<&str> = mailbox
+        .iter()
+        .filter(|s| s.settled())
+        .map(|s| s.as_str())
+        .collect();
+    settled.sort_unstable();
+    Constants {
+        message_wait_max_ms: MESSAGE_WAIT_MAX_MS,
+        task_note_max_bytes: TASK_NOTE_MAX_BYTES,
+        agent_name_max: AGENT_NAME_MAX,
+        stream_frame_max_bytes: STREAM_FRAME_MAX_BYTES,
+        pairing_alphabet: PAIRING_ALPHABET,
+        pairing_code_length: PAIRING_CODE_LENGTH,
+        device_name_max: DEVICE_NAME_MAX,
+        device_paired: DEVICE_PAIRED,
+        hook_protocol_version: HOOK_PROTOCOL_VERSION,
+        hook_reply_type: HOOK_REPLY_TYPE,
+        hook_reply_max_bytes: HOOK_REPLY_MAX_BYTES,
+        settled,
+        harnesses: HarnessId::ALL.iter().map(|h| h.as_str()).collect(),
+        agent_conditions: AgentCondition::ALL.iter().map(|c| c.as_str()).collect(),
+        shell_conditions: ShellCondition::ALL.iter().map(|c| c.as_str()).collect(),
+    }
+}
+
+/// A view's input as the TypeScript reads it: one byte per character.
+fn latin1(text: &str) -> Result<Vec<u8>, String> {
+    text.chars()
+        .map(|c| u8::try_from(u32::from(c)).map_err(|_| format!("{c:?} isn't one byte")))
+        .collect()
+}
+
+fn json(value: &impl Serialize) -> Result<String, String> {
+    serde_json::to_string(value).map_err(|e| e.to_string())
+}
+
+/// A time's verdict: whether the protocol takes it, and the milliseconds JavaScript reads it as.
+#[derive(Serialize)]
+struct Time<'a> {
+    input: &'a str,
+    ok: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ms: Option<i64>,
+}
+
+/// What a view's input holds, and what is kept of it once the terminal's replies are taken out.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct View<'a> {
+    input: &'a str,
+    keystrokes: bool,
+    without_replies: String,
+}
+
+/// This crate's verdict on one input of a check, as JSON.
+type Check = fn(&str) -> Result<String, String>;
+
+/// Each check `checks.json` holds, in its order, with its verdict.
+const CHECKS: &[(&str, Check)] = &[
+    ("agentName", |input| {
+        json(&verdict(input, AgentName::parse(input), |n| {
+            n.as_str().to_owned()
+        }))
+    }),
+    ("agentRef", |input| {
+        json(&verdict(input, AgentRef::parse(input), |r| {
+            r.as_str().to_owned()
+        }))
+    }),
+    ("taskId", |input| {
+        json(&taken(input, TaskId::parse(input), |id| {
+            id.as_str().to_owned()
+        }))
+    }),
+    ("role", |input| {
+        json(&taken(input, Role::parse(input), |r| r.as_str().to_owned()))
+    }),
+    ("offerToken", |input| {
+        json(&taken(input, OfferToken::parse(input), |t| {
+            t.as_str().to_owned()
+        }))
+    }),
+    ("protocolVersion", |input| {
+        json(&taken(input, ProtocolVersion::parse(input), |v| {
+            v.as_str().to_owned()
+        }))
+    }),
+    ("taskNoteText", |input| {
+        json(&verdict(input, task_note_text(input), |text| text))
+    }),
+    ("plainRemote", |input| {
+        json(&serde_json::json!({ "input": input, "plain": is_plain_remote(input) }))
+    }),
+    ("origin", |input| {
+        json(&serde_json::json!({ "input": input, "origin": is_origin(input) }))
+    }),
+    ("datetime", |input| {
+        let ms = timestamp_ms(input);
+        json(&Time {
+            input,
+            ok: ms.is_some(),
+            ms,
+        })
+    }),
+    ("quoteNote", |input| {
+        json(&serde_json::json!({ "input": input, "quoted": quote_note(input) }))
+    }),
+    ("keystrokes", |input| {
+        let bytes = latin1(input)?;
+        json(&View {
+            input,
+            keystrokes: has_keystrokes(&bytes),
+            without_replies: without_replies(&bytes)
+                .into_iter()
+                .map(char::from)
+                .collect(),
+        })
+    }),
+    ("detachKeys", |input| {
+        json(&verdict(input, DetachKeys::parse(input), |k| k.to_string()))
+    }),
+];
+
+/// `checks.json`: the protocol's constants, and each check's verdict on each of its inputs.
+fn checks() -> Result<String, String> {
+    let mut inputs: BTreeMap<String, Vec<String>> =
+        serde_json::from_str(&read_input("checks.json")?)
+            .map_err(|e| format!("api_inputs/checks.json: {e}"))?;
+    let mut sections = vec![format!(r#""constants":{}"#, json(&constants())?)];
+    for (check, judge) in CHECKS {
+        let cases = inputs
+            .remove(*check)
+            .filter(|cases| !cases.is_empty())
+            .ok_or(format!("api_inputs/checks.json has no inputs for {check}"))?;
+        let judged = cases
+            .iter()
+            .map(|input| judge(input))
+            .collect::<Result<Vec<_>, _>>()?;
+        sections.push(format!("{}:[{}]", quoted(check)?, judged.join(",")));
+    }
+    if let Some(check) = inputs.keys().next() {
+        return Err(format!(
+            "api_inputs/checks.json names a check this crate doesn't make: {check}"
+        ));
+    }
+    Ok(pretty(&format!("{{{}}}", sections.join(","))))
+}
+
+/// The files of `fixtures/api/`, by name: one a message, and the checks. Every file of inputs is
+/// a message's here, or the checks'.
+fn files() -> Result<BTreeMap<String, String>, String> {
+    let given: BTreeSet<String> = fs::read_dir(inputs())
+        .map_err(|e| format!("api_inputs/: {e}"))?
+        .map(|entry| {
+            entry
+                .map_err(|e| e.to_string())?
+                .file_name()
+                .into_string()
+                .map_err(|name| format!("{} isn't UTF-8", name.display()))
+        })
+        .collect::<Result<_, _>>()?;
+    let mut files = BTreeMap::from([("checks.json".to_owned(), checks()?)]);
+    for message in MESSAGES {
+        files.insert(format!("{}.json", message.name), fixture(message)?);
+    }
+    let named: BTreeSet<String> = files.keys().cloned().collect();
+    if let Some(stray) = given.difference(&named).next() {
+        return Err(format!(
+            "api_inputs/{stray} is no message this crate reads: add it to MESSAGES"
+        ));
+    }
+    Ok(files)
+}
+
+fn main() -> ExitCode {
+    let written = files()
+        .and_then(|files| serde_json::to_string(&files).map_err(|e| e.to_string()))
+        .and_then(|text| {
+            io::stdout()
+                .lock()
+                .write_all((text + "\n").as_bytes())
+                .map_err(|e| e.to_string())
+        });
+    match written {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            let _ = writeln!(io::stderr(), "emit_api_fixtures: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}

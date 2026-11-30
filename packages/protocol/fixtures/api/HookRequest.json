@@ -24,13 +24,13 @@
       "pid": 42,
       "ppid": 41,
       "payload": {
-        "session_id": "s",
-        "prompt_id": "p",
         "nested": [
           1,
           null,
           "�"
-        ]
+        ],
+        "prompt_id": "p",
+        "session_id": "s"
       }
     }
   },
@@ -107,18 +107,18 @@
       "pid": 42,
       "ppid": 41,
       "payload": {
-        "session_id": "s",
-        "prompt_id": "p",
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        },
         "nested": [
           1,
           null,
           "�"
         ],
-        "fieldFromANewerDaemon": {
-          "any": [
-            1
-          ]
-        }
+        "prompt_id": "p",
+        "session_id": "s"
       }
     }
   },
