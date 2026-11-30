@@ -9,7 +9,7 @@ import {
   type HolderReply,
   type HolderRequest,
   type UnknownHolderRequest,
-} from "@bazhen/protocol";
+} from "@bazhen/protocol/holder";
 
 export type FakeRequest = HolderRequest | UnknownHolderRequest;
 
