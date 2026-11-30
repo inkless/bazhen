@@ -20,15 +20,20 @@ const deep = (glob: string) =>
   patterns(glob).find((p) => p.group[0] === "**/host-guard/src/**")?.group ?? [];
 
 describe("generated oxlint config", () => {
-  it("bans every form of a runtime-holder import from apps/web", () => {
-    expect(banned("apps/web/**/*.ts")).toEqual(
-      expect.arrayContaining([
+  it("bans every form of a runtime-holder import from apps/web, and no package the workspace lacks", () => {
+    const web = banned("apps/web/**/*.ts");
+    expect([
+      web.filter((group) => /^@bazhen\/[^/*]+$/.test(group)),
+      web.filter((group) => group.includes("runtime-holder")),
+    ]).toEqual([
+      ["@bazhen/runtime-holder", "@bazhen/protocol"],
+      [
         "@bazhen/runtime-holder",
         "@bazhen/runtime-holder/**",
         "**/packages/runtime-holder/**",
         "**/runtime-holder/src/**",
-      ]),
-    );
+      ],
+    ]);
   });
 
   it("lets apps/web take React Aria only through its wrappers in src/ui", () => {
