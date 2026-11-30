@@ -983,21 +983,15 @@ mod tests {
         );
     }
 
-    /// Names the test `signals_an_orphan_it_adopted` runs in a process of its own.
+    /// Set when `signals_an_orphan_it_adopted` runs itself again, in a process of its own.
     #[cfg(target_os = "linux")]
     const ADOPT: &str = "BAZHEN_HOST_GUARD_TEST_ADOPT";
 
-    /// Run by `signals_an_orphan_it_adopted` in a process of its own, which becomes a subreaper:
-    /// a shell starts a `sleep` and exits, the `sleep` is adopted, and `signal_child` kills it.
-    /// Prints whether it was sent and the signal the orphan died by; run alone, it does nothing.
+    /// What `signals_an_orphan_it_adopted` does in the process of its own, which becomes a
+    /// subreaper: a shell starts a `sleep` and exits, the `sleep` is adopted, and `signal_child`
+    /// kills it. Prints whether it was sent and the signal the orphan died by.
     #[cfg(target_os = "linux")]
-    #[test]
-    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
     fn adopt_an_orphan_and_signal_it() {
-        bazhen_test_signal::require_sandbox().unwrap();
-        if std::env::var_os(ADOPT).is_none() {
-            return;
-        }
         rustix::process::set_child_subreaper(Some(getpid())).unwrap();
         let shell = Command::new("sh")
             .args(["-c", "sleep 30 >/dev/null 2>&1 & echo $!"])
@@ -1025,10 +1019,14 @@ mod tests {
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
     fn signals_an_orphan_it_adopted() {
         bazhen_test_signal::require_sandbox().unwrap();
+        if std::env::var_os(ADOPT).is_some() {
+            adopt_an_orphan_and_signal_it();
+            return;
+        }
         let ran = Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",
-                "tests::adopt_an_orphan_and_signal_it",
+                "tests::signals_an_orphan_it_adopted",
                 "--ignored",
                 "--nocapture",
             ])
@@ -1076,20 +1074,15 @@ mod tests {
         );
     }
 
-    /// Names the signal `dies_by_the_signal_it_is_given` has this test binary die by.
+    /// Names the signal a `die_by` test, run again in a process of its own, has it die by.
     const DIE_BY: &str = "BAZHEN_HOST_GUARD_TEST_DIE_BY";
 
-    /// Run by `dies_by_the_signal_it_is_given`, in a process of its own, which it ends; run alone,
-    /// it does nothing.
-    #[test]
-    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-    fn die_by_the_signal_named() {
-        bazhen_test_signal::require_sandbox().unwrap();
-        let Some(raw) = std::env::var(DIE_BY).ok().and_then(|n| n.parse().ok()) else {
-            return;
-        };
-        let signal = Signal::from_named_raw(raw).unwrap();
-        super::die_by(signal);
+    /// Ends this process by the signal `DIE_BY` names, when a `die_by` test runs itself again
+    /// with it set; otherwise returns.
+    fn die_if_named() {
+        if let Some(raw) = std::env::var(DIE_BY).ok().and_then(|n| n.parse().ok()) {
+            super::die_by(Signal::from_named_raw(raw).unwrap());
+        }
     }
 
     /// A signal that ends a process ends it by that signal, with no core even for one whose
@@ -1098,6 +1091,7 @@ mod tests {
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
     fn dies_by_the_signal_it_is_given() {
         bazhen_test_signal::require_sandbox().unwrap();
+        die_if_named();
         let exe = std::env::current_exe().unwrap();
         let died = [
             libc::SIGTERM,
@@ -1108,7 +1102,11 @@ mod tests {
         ]
         .map(|raw| {
             let status = Command::new(&exe)
-                .args(["--exact", "tests::die_by_the_signal_named", "--ignored"])
+                .args([
+                    "--exact",
+                    "tests::dies_by_the_signal_it_is_given",
+                    "--ignored",
+                ])
                 .env(DIE_BY, raw.to_string())
                 .stdout(std::process::Stdio::null())
                 .stderr(std::process::Stdio::null())
@@ -1134,6 +1132,7 @@ mod tests {
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
     fn dies_by_a_signal_it_was_started_ignoring_or_under_a_core_ceiling_of_0() {
         bazhen_test_signal::require_sandbox().unwrap();
+        die_if_named();
         let exe = std::env::current_exe().unwrap();
         let died = [
             ("trap '' TERM", libc::SIGTERM),
@@ -1143,7 +1142,11 @@ mod tests {
             let status = Command::new("sh")
                 .args(["-c", &format!("{setup}; exec \"$0\" \"$@\"")])
                 .arg(&exe)
-                .args(["--exact", "tests::die_by_the_signal_named", "--ignored"])
+                .args([
+                    "--exact",
+                    "tests::dies_by_a_signal_it_was_started_ignoring_or_under_a_core_ceiling_of_0",
+                    "--ignored",
+                ])
                 .env(DIE_BY, raw.to_string())
                 .stdout(std::process::Stdio::null())
                 .stderr(std::process::Stdio::null())
@@ -1163,13 +1166,18 @@ mod tests {
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
     fn dies_by_a_core_dumping_signal_from_a_thread_other_than_main() {
         bazhen_test_signal::require_sandbox().unwrap();
+        die_if_named();
         let exe = std::env::current_exe().unwrap();
         let died: Vec<_> = [libc::SIGSEGV, libc::SIGABRT]
             .iter()
             .flat_map(|&raw| std::iter::repeat_n(raw, 50))
             .map(|raw| {
                 let status = Command::new(&exe)
-                    .args(["--exact", "tests::die_by_the_signal_named", "--ignored"])
+                    .args([
+                        "--exact",
+                        "tests::dies_by_a_core_dumping_signal_from_a_thread_other_than_main",
+                        "--ignored",
+                    ])
                     .env(DIE_BY, raw.to_string())
                     .stdout(std::process::Stdio::null())
                     .stderr(std::process::Stdio::null())
