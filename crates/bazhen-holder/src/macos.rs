@@ -242,12 +242,6 @@ impl ExitWatch {
     }
 }
 
-/// `pid`'s parent, from `proc_pidinfo`'s `proc_bsdshortinfo`, which, unlike `proc_bsdinfo`, it
-/// gives for another user's process too.
-pub(crate) fn parent(pid: Pid) -> Option<Pid> {
-    Pid::from_raw(i32::try_from(short_info(pid).ok()?.pbsi_ppid).ok()?)
-}
-
 /// The name `pid` runs as, from its `proc_bsdshortinfo`: the file name of the program it last
 /// executed, cut to 16 bytes.
 pub(crate) fn comm(pid: Pid) -> io::Result<OsString> {

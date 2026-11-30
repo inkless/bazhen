@@ -5,17 +5,46 @@
 //! unchecked, which is undefined behaviour, so these read the kernel through libc instead.
 //!
 //! And whether a child's pid stays its own until it is waited for: SIGCHLD's disposition
-//! (`children_kept`, `keep_exited_children`).
+//! (`children_kept`, `keep_exited_children`); which processes another descends from (`parent`,
+//! `ancestors`), from the fields of its `/proc/<pid>/stat` (`stat`); and a signal's action and
+//! mask, set back for a process about to die by it (`default_action`, `unblock`).
 
 use std::io;
 use std::os::fd::BorrowedFd;
 
 use rustix::process::{Pid, RawPid};
 
+mod ancestry;
 mod sigchld;
+pub mod stat;
 mod sys;
 
+pub use ancestry::{MAX_ANCESTORS, Unwalked, ancestors, parent, walk};
 pub use sigchld::{children_kept, keep_exited_children};
+
+/// Sets `signal`'s action back to its default, as a process about to die by it needs.
+///
+/// # Errors
+///
+/// When the kernel refuses, as it does for SIGKILL and SIGSTOP, whose action can't be set.
+pub fn default_action(signal: i32) -> io::Result<()> {
+    sys::default_action(signal)
+}
+
+/// Has `command`'s child lead a session, and with it a group, of its own: setsid between fork and
+/// exec, so no terminal's job control reaches it as it would a background group of this session.
+pub fn leads_a_session(command: &mut std::process::Command) {
+    sys::leads_a_session(command);
+}
+
+/// Unblocks `signal` for the calling thread.
+///
+/// # Errors
+///
+/// When the kernel refuses, as for a number that is no signal.
+pub fn unblock(signal: i32) -> io::Result<()> {
+    sys::unblock(signal)
+}
 
 /// `raw`, as the kernel answered it for `what`, when it is a pid this process can name.
 ///
@@ -107,6 +136,34 @@ mod tests {
     use rustix::process::{getpgid, getpgrp, getpid, getsid, getuid};
 
     use super::*;
+
+    /// Whether the calling thread blocks `signal`, from its `SigBlk` in `/proc`.
+    fn blocks(signal: i32) -> bool {
+        let status = std::fs::read_to_string("/proc/thread-self/status").unwrap();
+        let mask = status
+            .lines()
+            .find_map(|line| line.strip_prefix("SigBlk:"))
+            .unwrap();
+        let bits = u64::from_str_radix(mask.trim(), 16).unwrap();
+        bits & (1 << (signal - 1)) != 0
+    }
+
+    /// On a thread of its own, so the test's mask is the only one it changes.
+    #[test]
+    fn unblocks_a_signal_the_calling_thread_blocked() {
+        if !cfg!(target_os = "linux") {
+            return;
+        }
+        let seen = std::thread::spawn(|| {
+            sys::block_for_test(libc::SIGUSR2).unwrap();
+            let blocked = blocks(libc::SIGUSR2);
+            unblock(libc::SIGUSR2).unwrap();
+            (blocked, blocks(libc::SIGUSR2))
+        })
+        .join()
+        .unwrap();
+        assert_eq!(seen, (true, false));
+    }
 
     #[test]
     fn names_a_pid_above_0_and_refuses_the_0_a_kernel_gives_for_one_outside_this_namespace() {

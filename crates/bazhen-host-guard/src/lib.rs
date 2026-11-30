@@ -5,13 +5,18 @@
 //! goes to init, whose group is every process, to this process, to any process it descends from,
 //! or to its own group, and nothing goes to any group while this process can't read which group is
 //! its own or which processes it descends from. A process group is reached only while this process
-//! holds its leader unreaped (`group`), so the group's number can't since have become another's. A
-//! single process is reached only as a `bazhen-holder` checked by its name and start time
-//! (`holder`), checked again on Linux once a pidfd holds it and signalled through that pidfd, or
-//! by signal 0, which sends nothing (`is_alive`). Holding a leader unreaped holds only while
-//! SIGCHLD is neither ignored nor set with `SA_NOCLDWAIT`: either way the kernel reaps children
-//! itself, and a group is then refused once its leader has exited. A daemon undoes both before it
-//! starts a child (`keep_exited_children`), and keeps any handler already set.
+//! holds its leader unreaped (`group`, `signal_group`), so the group's number can't since have
+//! become another's. A single process is reached only as a `bazhen-holder` checked by its name and
+//! start time (`holder`), checked again on Linux once a pidfd holds it and signalled through that
+//! pidfd; as a child this process holds unreaped, spawned or adopted, which on Linux the kernel's
+//! wait on a pidfd shows to be its child before the signal goes through that pidfd
+//! (`signal_child`); or by signal 0, which sends nothing (`is_alive`). The one signal to this
+//! process is the one it dies by (`die_by`).
+//!
+//! Holding a leader unreaped holds only while SIGCHLD is neither ignored nor set with
+//! `SA_NOCLDWAIT`: either way the kernel reaps children itself, and a group is then refused once
+//! its leader has exited. A daemon undoes both before it starts a child (`keep_exited_children`),
+//! and keeps any handler already set.
 
 mod group;
 pub mod holder;
@@ -22,7 +27,7 @@ pub mod scope;
 use std::fmt;
 
 use rustix::io::Errno;
-use rustix::process::{Pid, RawPid, Signal};
+use rustix::process::{Pid, RawPid, Signal, WaitId, WaitIdOptions};
 
 pub use bazhen_pid::{children_kept, keep_exited_children};
 pub use group::{Ended, OUTPUT_MAX, Ran, run_bounded, run_kept};
@@ -95,7 +100,7 @@ impl Own {
         let pid = rustix::process::getpid();
         Self {
             pid,
-            ancestors: bazhen_peer::ancestors(pid, bazhen_holder::process::parent).ok(),
+            ancestors: bazhen_pid::ancestors(pid, bazhen_pid::parent).ok(),
             group: bazhen_pid::own_group(),
         }
     }
@@ -132,8 +137,9 @@ fn send(leader: Pid, signal: Signal) -> Result<bool, Error> {
     sent(target, rustix::process::kill_process_group(leader, signal))
 }
 
-/// Sends `signal` to `pid` alone, once the floor passes it. Only `signal_child` calls it, with a
-/// child held unreaped. Whether the process was still there.
+/// Sends `signal` to `pid` alone, once the floor passes it. Only `signal_child` calls it, on macOS,
+/// with a child held unreaped. Whether the process was still there.
+#[cfg(target_os = "macos")]
 fn send_process(pid: Pid, signal: Signal) -> Result<bool, Error> {
     let target = Target::Process(pid);
     floor(pid.as_raw_pid(), &Own::read()).map_err(|why| Error::Unsafe { target, why })?;
@@ -209,16 +215,275 @@ fn sent(target: Target, answer: Result<(), Errno>) -> Result<bool, Error> {
     }
 }
 
-/// Sends `signal` to `pid` alone, a child this process spawned, while the kernel holds it
-/// unreaped, so its pid is still its own. Whether it was sent.
-fn signal_child(pid: Pid, signal: Signal) -> Result<bool, Error> {
-    if !group::unreaped(pid) {
+/// Whether the kernel holds `leader` as this process's child, running or exited, and not yet
+/// reaped. Anything else, a leader reaped by something but its `Child` included, is no.
+pub(crate) fn unreaped(leader: Pid) -> bool {
+    let unreaped = WaitIdOptions::EXITED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT;
+    rustix::process::waitid(WaitId::Pid(leader), unreaped).is_ok()
+}
+
+/// Sends `signal` to the group `leader` leads, a child this process spawned into a group of its
+/// own, while the kernel holds the leader unreaped, so the group's number is still the leader's.
+/// Whether the group was still there.
+///
+/// # Errors
+///
+/// `Reaped` for a leader the kernel holds as no unreaped child of this process's, and otherwise
+/// when the floor refuses it or the kernel refuses the send.
+pub(crate) fn signal_group(leader: Pid, signal: Signal) -> Result<bool, Error> {
+    if !unreaped(leader) {
         return Err(Error::Unsafe {
-            target: Target::Process(pid),
+            target: Target::Group(leader),
             why: Unsafe::Reaped,
         });
     }
-    send_process(pid, signal)
+    send(leader, signal)
+}
+
+/// What a group leader this process spawned is to group in: a group of its own, or a session, and
+/// with it a group, of its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Leads {
+    /// A group of its own, in this process's session.
+    Group,
+    /// A session of its own, so no terminal's job control reaches it.
+    Session,
+}
+
+/// A command this process spawned as the leader of a group of its own, held unreaped so the group
+/// can be signalled: the one way another crate reaches a group. It is built only by `spawn`, so its
+/// leader is always a child this process started, never one it adopted, and it alone reaps that
+/// leader, by `reap`, which gives it up.
+///
+/// The kernel's check before each send, that the leader is still this process's unreaped child,
+/// holds only if nothing else in the process reaps the leader between that check and the send: a
+/// process that holds a `SpawnedGroup` must reap other children by pid, or after a `WNOWAIT` look
+/// that skips the leader, never by a wait for any child.
+#[derive(Debug)]
+pub struct SpawnedGroup {
+    child: std::process::Child,
+    leader: Pid,
+}
+
+impl SpawnedGroup {
+    /// Spawns `command` as the leader of a group, or a session, of its own.
+    ///
+    /// # Errors
+    ///
+    /// When the command can't be spawned.
+    pub fn spawn(command: &mut std::process::Command, leads: Leads) -> std::io::Result<Self> {
+        match leads {
+            Leads::Group => {
+                std::os::unix::process::CommandExt::process_group(command, 0);
+            }
+            Leads::Session => bazhen_pid::leads_a_session(command),
+        }
+        let child = command.spawn()?;
+        let leader = Pid::from_child(&child);
+        Ok(Self { child, leader })
+    }
+
+    /// The leader's pid, which is the group's number.
+    #[must_use]
+    pub fn leader(&self) -> Pid {
+        self.leader
+    }
+
+    /// Sends `signal` to the group while the kernel holds its leader unreaped. Whether the group
+    /// was still there.
+    ///
+    /// # Errors
+    ///
+    /// `Reaped` once something has reaped the leader, and otherwise when the floor refuses the
+    /// group or the kernel refuses the send.
+    pub fn signal(&self, signal: Signal) -> Result<bool, Error> {
+        signal_group(self.leader, signal)
+    }
+
+    /// How the leader ended, once it has, read without reaping it, so the group stays this one's
+    /// to signal. `None` while it runs.
+    ///
+    /// # Errors
+    ///
+    /// When the kernel can't say, as once something else has reaped it.
+    pub fn ended(&self) -> std::io::Result<Option<rustix::process::WaitIdStatus>> {
+        let look = WaitIdOptions::EXITED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT;
+        Ok(rustix::process::waitid(WaitId::Pid(self.leader), look)?)
+    }
+
+    /// Reaps the leader, waiting for it to end, and gives the group up.
+    ///
+    /// # Errors
+    ///
+    /// When the kernel can't say how it ended.
+    pub fn reap(mut self) -> std::io::Result<std::process::ExitStatus> {
+        self.child.wait()
+    }
+}
+
+/// Sends `signal` to `pid` alone, a child of this process's, spawned or adopted as a subreaper's
+/// orphan, while the kernel holds it unreaped, so its pid is still its own. On Linux a pidfd holds
+/// it first, the kernel's own wait on that pidfd shows it is this process's child, and the signal
+/// goes through it, so `/proc` is never asked whose child it is. Whether it was sent: `false` for
+/// a child that has exited, whose pid it still holds.
+///
+/// # Errors
+///
+/// `Reaped` for a pid the kernel holds as no unreaped child of this process's, and otherwise when
+/// the floor refuses it or the kernel refuses the send.
+pub fn signal_child(pid: Pid, signal: Signal) -> Result<bool, Error> {
+    let target = Target::Process(pid);
+    floor(pid.as_raw_pid(), &Own::read()).map_err(|why| Error::Unsafe { target, why })?;
+    child_then_send(target, pid, signal)
+}
+
+#[cfg(target_os = "linux")]
+fn child_then_send(target: Target, pid: Pid, signal: Signal) -> Result<bool, Error> {
+    use std::os::fd::AsFd as _;
+
+    let reaped = Error::Unsafe {
+        target,
+        why: Unsafe::Reaped,
+    };
+    let pinned = match rustix::process::pidfd_open(pid, rustix::process::PidfdFlags::empty()) {
+        Ok(pinned) => pinned,
+        Err(Errno::SRCH | Errno::INVAL) => return Err(reaped),
+        Err(source) => return Err(Error::Os { target, source }),
+    };
+    let unreaped = WaitIdOptions::EXITED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT;
+    match rustix::process::waitid(WaitId::PidFd(pinned.as_fd()), unreaped) {
+        Ok(None) => sent(target, rustix::process::pidfd_send_signal(&pinned, signal)),
+        Ok(Some(_)) => Ok(false),
+        Err(Errno::CHILD) => Err(reaped),
+        Err(source) => Err(Error::Os { target, source }),
+    }
+}
+
+// macOS's kill, like Linux's, succeeds on a child that has exited, so whether it has is asked
+// first, as Linux asks its pidfd.
+#[cfg(target_os = "macos")]
+fn child_then_send(target: Target, pid: Pid, signal: Signal) -> Result<bool, Error> {
+    let unreaped = WaitIdOptions::EXITED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT;
+    match rustix::process::waitid(WaitId::Pid(pid), unreaped) {
+        Ok(None) => send_process(pid, signal),
+        Ok(Some(_)) => Ok(false),
+        Err(Errno::CHILD) => Err(Error::Unsafe {
+            target,
+            why: Unsafe::Reaped,
+        }),
+        Err(source) => Err(Error::Os { target, source }),
+    }
+}
+
+/// How long `die_by` waits for a signal it sent itself to end the process, past which it exits.
+const DELIVERY_GRACE: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Ends this process as `signal` ends one by its default action, so whatever waits for it sees it
+/// die by that signal, as a wrapper that passes its command's death on must. The signal's action is
+/// set back to its default and it is unblocked first, and before one whose default dumps core the
+/// process is set up to leave none (`leaves_no_core`). A signal whose default doesn't end a process,
+/// one ignored or one that stops it, isn't sent; nor is any signal once a step before it fails:
+/// the process then exits 128 plus the signal's number, as a shell reports a death by it. Nor is
+/// it sent as the first process of a PID namespace, whose kernel drops a signal it sends itself
+/// with its default action.
+///
+/// It sleeps and runs `exit`'s handlers, so it is not async-signal-safe: it must not run in a
+/// child between fork and exec.
+pub fn die_by(signal: Signal) -> ! {
+    let raw = signal.as_raw();
+    let own = rustix::process::getpid();
+    if ends_by_default(raw)
+        && !own.is_init()
+        && ready_to_die_by(raw)
+        && rustix::process::kill_process(own, signal).is_ok()
+    {
+        // With other threads, the kernel may hand the signal to one of them, and one that dumps
+        // core ends the process only once that thread takes it: the exit waits for it, or this
+        // thread would win the race and exit instead.
+        std::thread::sleep(DELIVERY_GRACE);
+    }
+    std::process::exit(128_i32.saturating_add(raw))
+}
+
+/// Whether a signal's default action ends a process: all but those ignored, and those that stop
+/// or continue one.
+fn ends_by_default(raw: i32) -> bool {
+    ![
+        libc::SIGCHLD,
+        libc::SIGCONT,
+        libc::SIGSTOP,
+        libc::SIGTSTP,
+        libc::SIGTTIN,
+        libc::SIGTTOU,
+        libc::SIGURG,
+        libc::SIGWINCH,
+        #[cfg(target_os = "macos")]
+        libc::SIGINFO,
+        #[cfg(target_os = "macos")]
+        libc::SIGIO,
+    ]
+    .contains(&raw)
+}
+
+/// Whether a signal's default action dumps core.
+fn dumps_core(raw: i32) -> bool {
+    [
+        libc::SIGQUIT,
+        libc::SIGILL,
+        libc::SIGTRAP,
+        libc::SIGABRT,
+        libc::SIGBUS,
+        libc::SIGFPE,
+        libc::SIGSEGV,
+        libc::SIGXCPU,
+        libc::SIGXFSZ,
+        libc::SIGSYS,
+        #[cfg(target_os = "macos")]
+        libc::SIGEMT,
+    ]
+    .contains(&raw)
+}
+
+/// Sets this process up to die by `raw`: no core, its default action, and unblocked. SIGKILL's
+/// action can't be set and it can't be blocked, so it is ready as it is.
+fn ready_to_die_by(raw: i32) -> bool {
+    if raw == libc::SIGKILL {
+        return true;
+    }
+    if dumps_core(raw) && !leaves_no_core() {
+        return false;
+    }
+    bazhen_pid::default_action(raw).is_ok() && bazhen_pid::unblock(raw).is_ok()
+}
+
+/// Sets this process up so that a signal that dumps core leaves none. It is made non-dumpable
+/// (`SUID_DUMP_DISABLE`), which the kernel checks before any dump, one piped to a handler
+/// included. The core limit goes to one byte as well, or to the ceiling below it: a core pattern
+/// that pipes to a handler, as apport's and systemd-coredump's do, ignores a limit of 0 and reads
+/// one of 1 as no dump, and a dump to a file needs at least a page. Whether both took.
+#[cfg(target_os = "linux")]
+fn leaves_no_core() -> bool {
+    use rustix::process::{DumpableBehavior, set_dumpable_behavior};
+    core_limit(1) && set_dumpable_behavior(DumpableBehavior::NotDumpable).is_ok()
+}
+
+/// Sets this process up so that a signal that dumps core leaves none: macOS writes a core only up
+/// to the core limit, so the limit goes to 0. Whether it took.
+#[cfg(target_os = "macos")]
+fn leaves_no_core() -> bool {
+    core_limit(0)
+}
+
+/// Sets the core limit this process runs under to `bytes`, or to its ceiling when that is lower,
+/// keeping the ceiling. Whether it took.
+fn core_limit(bytes: u64) -> bool {
+    use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
+    let limit = getrlimit(Resource::Core);
+    let lowered = Rlimit {
+        current: Some(limit.maximum.map_or(bytes, |ceiling| ceiling.min(bytes))),
+        maximum: limit.maximum,
+    };
+    setrlimit(Resource::Core, lowered).is_ok()
 }
 
 /// Whether a process has `pid`, by signal 0, which sends nothing, once the floor passes it. One
@@ -246,10 +511,11 @@ fn alive(target: Target, probed: Result<(), Errno>) -> Result<bool, Error> {
 
 #[cfg(test)]
 mod tests {
-    use std::os::unix::process::ExitStatusExt as _;
+    use std::io::BufRead as _;
+    use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
     use std::process::Command;
 
-    use rustix::process::{Pid, Signal, getpgrp, getpid, getppid};
+    use rustix::process::{Pid, Signal, WaitId, WaitIdOptions, getpgrp, getpid, getppid};
 
     use rustix::io::Errno;
 
@@ -537,5 +803,394 @@ mod tests {
         }
         assert_eq!(is_alive(pid(raw)), Ok(true));
         child.wait().unwrap();
+    }
+
+    /// A child that runs `sleep 30` in a process group of its own.
+    fn sleeping_group() -> (std::process::Child, Pid) {
+        let child = Command::new("sleep")
+            .arg("30")
+            .stdin(std::process::Stdio::null())
+            .process_group(0)
+            .spawn()
+            .unwrap();
+        let raw = i32::try_from(child.id()).unwrap();
+        (child, pid(raw))
+    }
+
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn signals_a_child_it_holds_unreaped_and_its_group() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        let (mut child, at) = sleeping();
+        let sent = super::signal_child(at, Signal::KILL);
+        let ended = bazhen_test_signal::end_within(&mut child, ENDS).unwrap();
+        let (mut led, leader) = sleeping_group();
+        let group_sent = super::signal_group(leader, Signal::KILL);
+        let group_ended = bazhen_test_signal::end_within(&mut led, ENDS).unwrap();
+        assert_eq!(
+            (
+                sent,
+                ended.map(|e| e.signal()),
+                group_sent,
+                group_ended.map(|e| e.signal())
+            ),
+            (
+                Ok(true),
+                Some(Some(Signal::KILL.as_raw())),
+                Ok(true),
+                Some(Some(Signal::KILL.as_raw()))
+            )
+        );
+    }
+
+    /// A child that has exited holds its pid until it is reaped, so a send to it reaches nothing
+    /// and says so; once reaped, it is no child of this process's at all.
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn sends_nothing_to_a_child_that_has_exited_and_refuses_one_reaped() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        let mut child = Command::new("true").spawn().unwrap();
+        let at = pid(i32::try_from(child.id()).unwrap());
+        let unreaped = WaitIdOptions::EXITED | WaitIdOptions::NOWAIT;
+        rustix::process::waitid(WaitId::Pid(at), unreaped).unwrap();
+        let exited = super::signal_child(at, Signal::KILL);
+        child.wait().unwrap();
+        let reaped = super::signal_child(at, Signal::KILL);
+        let group_reaped = super::signal_group(at, Signal::KILL);
+        assert_eq!(
+            (exited, reaped, group_reaped),
+            (
+                Ok(false),
+                Err(Error::Unsafe {
+                    target: Target::Process(at),
+                    why: Unsafe::Reaped
+                }),
+                Err(Error::Unsafe {
+                    target: Target::Group(at),
+                    why: Unsafe::Reaped
+                })
+            )
+        );
+    }
+
+    /// A grandchild runs, and its pid is held, but by its own parent: the kernel's wait shows it
+    /// is no child of this process's, whatever its pid, so nothing is sent.
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn sends_nothing_to_a_process_that_is_no_child_of_its_own() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        let mut parent = Command::new("sh")
+            .args(["-c", "sleep 30 & echo $!; wait"])
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::piped())
+            .process_group(0)
+            .spawn()
+            .unwrap();
+        let mut line = String::new();
+        std::io::BufReader::new(parent.stdout.take().unwrap())
+            .read_line(&mut line)
+            .unwrap();
+        let grandchild = pid(line.trim().parse().unwrap());
+        let refused = super::signal_child(grandchild, Signal::KILL);
+        let group_refused = super::signal_group(grandchild, Signal::KILL);
+        let alive = is_alive(grandchild);
+        bazhen_test_signal::signal_group(parent.id(), Signal::KILL).unwrap();
+        parent.wait().unwrap();
+        assert_eq!(
+            (refused, group_refused, alive),
+            (
+                Err(Error::Unsafe {
+                    target: Target::Process(grandchild),
+                    why: Unsafe::Reaped
+                }),
+                Err(Error::Unsafe {
+                    target: Target::Group(grandchild),
+                    why: Unsafe::Reaped
+                }),
+                Ok(true)
+            )
+        );
+    }
+
+    /// Its leader leads a group of its own, and with `Session` a session of its own too.
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn a_spawned_group_leads_its_own_group_and_with_a_session_its_own_session() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        let own_session = bazhen_pid::session(None).unwrap();
+        let led = [super::Leads::Group, super::Leads::Session].map(|leads| {
+            let mut sleep = Command::new("sleep");
+            sleep.arg("30").stdin(std::process::Stdio::null());
+            let spawned = super::SpawnedGroup::spawn(&mut sleep, leads).unwrap();
+            let leader = spawned.leader();
+            let group = bazhen_pid::group(leader).unwrap();
+            let session = bazhen_pid::session(Some(leader)).unwrap();
+            spawned.signal(Signal::KILL).unwrap();
+            spawned.reap().unwrap();
+            (
+                group == Some(leader),
+                session == Some(leader),
+                session == own_session,
+            )
+        });
+        assert_eq!(led, [(true, false, true), (true, true, false)]);
+    }
+
+    /// `ended` reads the leader's end without reaping it: the group, whose other member runs on, is
+    /// still its to signal, and `reap` still gives the leader's status.
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn a_spawned_groups_end_is_read_without_reaping_its_leader() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        let mut sh = Command::new("sh");
+        sh.args(["-c", "sleep 30 >/dev/null 2>&1 & exit 3"])
+            .stdin(std::process::Stdio::null());
+        let spawned = super::SpawnedGroup::spawn(&mut sh, super::Leads::Group).unwrap();
+        let deadline = std::time::Instant::now() + ENDS;
+        let mut ended = None;
+        while ended.is_none() && std::time::Instant::now() < deadline {
+            ended = spawned.ended().unwrap().map(|status| status.exit_status());
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        let sent = spawned.signal(Signal::KILL);
+        let reaped = spawned
+            .reap()
+            .map(|status| status.code())
+            .map_err(|error| error.raw_os_error());
+        assert_eq!(
+            (ended, sent, reaped),
+            (Some(Some(3)), Ok(true), Ok(Some(3)))
+        );
+    }
+
+    /// A leader something else reaped, against the type's rule, is refused: its group's number may
+    /// be another's by now.
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn refuses_a_spawned_group_whose_leader_something_else_reaped() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        let spawned =
+            super::SpawnedGroup::spawn(&mut Command::new("true"), super::Leads::Group).unwrap();
+        let leader = spawned.leader();
+        rustix::process::waitid(WaitId::Pid(leader), WaitIdOptions::EXITED).unwrap();
+        let refused = spawned.signal(Signal::KILL);
+        assert_eq!(
+            refused,
+            Err(Error::Unsafe {
+                target: Target::Group(leader),
+                why: Unsafe::Reaped
+            })
+        );
+    }
+
+    /// Set when `signals_an_orphan_it_adopted` runs itself again, in a process of its own.
+    #[cfg(target_os = "linux")]
+    const ADOPT: &str = "BAZHEN_HOST_GUARD_TEST_ADOPT";
+
+    /// What `signals_an_orphan_it_adopted` does in the process of its own, which becomes a
+    /// subreaper: a shell starts a `sleep` and exits, the `sleep` is adopted, and `signal_child`
+    /// kills it. Prints whether it was sent and the signal the orphan died by.
+    #[cfg(target_os = "linux")]
+    fn adopt_an_orphan_and_signal_it() {
+        rustix::process::set_child_subreaper(Some(getpid())).unwrap();
+        let shell = Command::new("sh")
+            .args(["-c", "sleep 30 >/dev/null 2>&1 & echo $!"])
+            .stdin(std::process::Stdio::null())
+            .output()
+            .unwrap();
+        let orphan = pid(String::from_utf8(shell.stdout)
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap());
+        let sent = super::signal_child(orphan, Signal::KILL);
+        let died = rustix::process::waitpid(Some(orphan), rustix::process::WaitOptions::empty())
+            .unwrap()
+            .and_then(|(_, status)| status.terminating_signal());
+        std::io::Write::write_all(
+            &mut std::io::stdout(),
+            format!("adopted {sent:?} {died:?}\n").as_bytes(),
+        )
+        .unwrap();
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn signals_an_orphan_it_adopted() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        if std::env::var_os(ADOPT).is_some() {
+            adopt_an_orphan_and_signal_it();
+            return;
+        }
+        let ran = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "tests::signals_an_orphan_it_adopted",
+                "--ignored",
+                "--nocapture",
+            ])
+            .env(ADOPT, "1")
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&ran.stdout);
+        let line = format!("adopted Ok(true) Some({})", Signal::KILL.as_raw());
+        assert!(ran.status.success() && stdout.contains(&line), "{stdout}");
+    }
+
+    /// The floor refuses first, so the kernel is never asked whose child it is.
+    #[test]
+    fn refuses_a_child_send_to_init_or_this_process() {
+        for (target, why) in [(pid(1), Unsafe::NotAboveInit), (getpid(), Unsafe::This)] {
+            assert_eq!(
+                super::signal_child(target, Signal::CONT),
+                Err(Error::Unsafe {
+                    target: Target::Process(target),
+                    why
+                })
+            );
+        }
+    }
+
+    #[test]
+    fn knows_which_signals_end_a_process_and_which_dump_core_by_default() {
+        let ends = [
+            libc::SIGTERM,
+            libc::SIGKILL,
+            libc::SIGSEGV,
+            libc::SIGWINCH,
+            libc::SIGTSTP,
+            libc::SIGCHLD,
+        ]
+        .map(super::ends_by_default);
+        let dumps =
+            [libc::SIGSEGV, libc::SIGABRT, libc::SIGTERM, libc::SIGKILL].map(super::dumps_core);
+        assert_eq!(
+            (ends, dumps),
+            (
+                [true, true, true, false, false, false],
+                [true, true, false, false]
+            )
+        );
+    }
+
+    /// Names the signal a `die_by` test, run again in a process of its own, has it die by.
+    const DIE_BY: &str = "BAZHEN_HOST_GUARD_TEST_DIE_BY";
+
+    /// Ends this process by the signal `DIE_BY` names, when a `die_by` test runs itself again
+    /// with it set; otherwise returns.
+    fn die_if_named() {
+        if let Some(raw) = std::env::var(DIE_BY).ok().and_then(|n| n.parse().ok()) {
+            super::die_by(Signal::from_named_raw(raw).unwrap());
+        }
+    }
+
+    /// A signal that ends a process ends it by that signal, with no core even for one whose
+    /// default dumps one; any other, which would leave it running or stopped, exits it 128 + n.
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn dies_by_the_signal_it_is_given() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        die_if_named();
+        let exe = std::env::current_exe().unwrap();
+        let died = [
+            libc::SIGTERM,
+            libc::SIGSEGV,
+            libc::SIGKILL,
+            libc::SIGWINCH,
+            libc::SIGTSTP,
+        ]
+        .map(|raw| {
+            let status = Command::new(&exe)
+                .args([
+                    "--exact",
+                    "tests::dies_by_the_signal_it_is_given",
+                    "--ignored",
+                ])
+                .env(DIE_BY, raw.to_string())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status()
+                .unwrap();
+            (status.signal(), status.core_dumped(), status.code())
+        });
+        assert_eq!(
+            died,
+            [
+                (Some(libc::SIGTERM), false, None),
+                (Some(libc::SIGSEGV), false, None),
+                (Some(libc::SIGKILL), false, None),
+                (None, false, Some(128 + libc::SIGWINCH)),
+                (None, false, Some(128 + libc::SIGTSTP)),
+            ]
+        );
+    }
+
+    /// A signal the process was started ignoring still ends it, its action set back to its
+    /// default; and one that dumps core still ends it under a core limit whose ceiling is 0.
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn dies_by_a_signal_it_was_started_ignoring_or_under_a_core_ceiling_of_0() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        die_if_named();
+        let exe = std::env::current_exe().unwrap();
+        let died = [
+            ("trap '' TERM", libc::SIGTERM),
+            ("ulimit -c 0", libc::SIGABRT),
+        ]
+        .map(|(setup, raw)| {
+            let status = Command::new("sh")
+                .args(["-c", &format!("{setup}; exec \"$0\" \"$@\"")])
+                .arg(&exe)
+                .args([
+                    "--exact",
+                    "tests::dies_by_a_signal_it_was_started_ignoring_or_under_a_core_ceiling_of_0",
+                    "--ignored",
+                ])
+                .env(DIE_BY, raw.to_string())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status()
+                .unwrap();
+            (status.signal(), status.code())
+        });
+        assert_eq!(
+            died,
+            [(Some(libc::SIGTERM), None), (Some(libc::SIGABRT), None)]
+        );
+    }
+
+    /// A test runs on a thread of its own, so the kernel may hand the signal to the main thread:
+    /// one that dumps core still ends the process by it, every time.
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn dies_by_a_core_dumping_signal_from_a_thread_other_than_main() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        die_if_named();
+        let exe = std::env::current_exe().unwrap();
+        let died: Vec<_> = [libc::SIGSEGV, libc::SIGABRT]
+            .iter()
+            .flat_map(|&raw| std::iter::repeat_n(raw, 50))
+            .map(|raw| {
+                let status = Command::new(&exe)
+                    .args([
+                        "--exact",
+                        "tests::dies_by_a_core_dumping_signal_from_a_thread_other_than_main",
+                        "--ignored",
+                    ])
+                    .env(DIE_BY, raw.to_string())
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null())
+                    .status()
+                    .unwrap();
+                (raw, status.signal(), status.code())
+            })
+            .filter(|&(raw, signal, _)| signal != Some(raw))
+            .collect();
+        assert_eq!(
+            died,
+            [],
+            "(signal sent, signal died by, exit code) of each that didn't die by it"
+        );
     }
 }
