@@ -63,8 +63,6 @@ pub struct Config {
     pub max_open_terminals: u64,
     /// `terminals.history_lines`: the history each new terminal keeps.
     pub history_lines: u32,
-    /// `runtime.default`: the runtime new terminals are created on.
-    pub default_runtime: RuntimeKind,
     pub terminal_caps: TerminalCaps,
 }
 
@@ -126,13 +124,6 @@ pub enum Shell {
     Login,
 }
 
-/// `runtime.default`: what new terminals run on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RuntimeKind {
-    Tmux,
-    Holder,
-}
-
 /// `web.listen`: loopback only, or the LAN too.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Listen {
@@ -173,8 +164,6 @@ pub struct FileConfig {
     pub swap_max: Option<String>,
     /// `terminals.history_lines`.
     pub history_lines: Option<u32>,
-    /// `runtime.default`.
-    pub default_runtime: Option<RuntimeKind>,
     /// `web.external_origins`, each an origin.
     pub external_origins: Option<Vec<String>>,
     /// `web.allow_insecure_origins`.
@@ -213,6 +202,9 @@ const CONFIG_FILE: &str = "config.toml";
 /// SSH. The forward keeps the daemon's port, since the Host allowlist takes only its own loopback
 /// address and port.
 pub const LOOPBACK_ONLY: &str = "this daemon serves loopback only; to reach it from another machine, forward a port over SSH to its loopback address, on the same port: ssh -L <port>:127.0.0.1:<port> <host> (docs/remote.md)";
+
+/// Why `runtime.default = "tmux"` is refused, after the key.
+pub const NOT_A_RUNTIME: &str = "tmux is not a runtime of this daemon; its terminals run on bazhen-holder: set runtime.default = \"holder\", or remove it";
 
 /// The settings a config file's bytes hold, read as the TypeScript daemon read them: as UTF-8,
 /// with any byte that isn't replaced, then as TOML, then key by key.
@@ -307,7 +299,6 @@ pub fn resolve_config(
             .saturating_mul(1000),
         max_open_terminals: file.max_open.unwrap_or(DEFAULT_MAX_OPEN_TERMINALS),
         history_lines: file.history_lines.unwrap_or(HISTORY_LINES),
-        default_runtime: file.default_runtime.unwrap_or(RuntimeKind::Holder),
         terminal_caps: TerminalCaps {
             terminal: file
                 .memory_max
@@ -447,15 +438,6 @@ impl Shell {
     }
 }
 
-impl RuntimeKind {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Tmux => "tmux",
-            Self::Holder => "holder",
-        }
-    }
-}
-
 impl PairingMode {
     pub fn as_str(self) -> &'static str {
         match self {
@@ -581,6 +563,31 @@ mod tests {
                 why("lan_port")
             ]
         );
+    }
+
+    #[test]
+    fn refuses_tmux_as_the_default_runtime_by_name_when_the_file_is_read() {
+        let files: [&[u8]; 3] = [
+            b"[runtime]\ndefault = \"tmux\"\n",
+            b"runtime = { default = \"tmux\" }\n",
+            b"[runtime]\ndefault = \"screen\"\n",
+        ];
+        assert_eq!(
+            files.map(|file| parse_config("/c/config.toml", file).map(|_| ())),
+            [
+                Err(InvalidConfig(
+                    "/c/config.toml: runtime.default: tmux is not a runtime of this daemon; its terminals run on bazhen-holder: set runtime.default = \"holder\", or remove it".to_owned()
+                )),
+                Err(InvalidConfig(
+                    "/c/config.toml: runtime.default: tmux is not a runtime of this daemon; its terminals run on bazhen-holder: set runtime.default = \"holder\", or remove it".to_owned()
+                )),
+                Err(InvalidConfig(
+                    "/c/config.toml: runtime.default: Invalid option: expected one of \"holder\""
+                        .to_owned()
+                )),
+            ]
+        );
+        assert!(parse_config("/c/config.toml", b"[runtime]\ndefault = \"holder\"\n").is_ok());
     }
 
     #[test]

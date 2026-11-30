@@ -14,7 +14,7 @@ use crate::commands::Commands;
 use crate::doctor::{self, Settled};
 use crate::env::{self, Env};
 use crate::harnesses::{self, World};
-use crate::holder::{self, Holder, default_runtime_refusal, holder_source, runtime_env};
+use crate::holder::{self, Holder, holder_source, no_holder_refusal, runtime_env};
 use crate::hook_link;
 use crate::serve::{Refused, Startup};
 use crate::terminals::Terminals;
@@ -62,9 +62,7 @@ pub(crate) async fn holders(startup: &Startup) -> Result<Runner, Refused> {
     let captured = env::capture(&source, &config.env_rules, jiff::Timestamp::now());
     let state = Path::new(&settings.paths.state);
     let install = holder::install(holder_source(&exe), state, startup.uid);
-    if let Some(refused) =
-        default_runtime_refusal(config.default_runtime, &install, &settings.config_file.path)
-    {
+    if let Some(refused) = no_holder_refusal(&install) {
         return Err(Refused::Said(format!("bazhen: {refused}")));
     }
     let root = HolderRoot::of(Path::new(&settings.paths.run), startup.uid);

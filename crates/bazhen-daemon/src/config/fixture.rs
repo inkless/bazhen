@@ -2,7 +2,8 @@
 //! packages/protocol/fixtures/config/ when the Rust daemon took over: every case's file and
 //! environment, read to the same settings or refused with the same words. A case that sets a LAN
 //! listener's key, or reaches the LAN listener, is refused here instead: this daemon serves
-//! loopback only. The fixture is never edited: test a change of behaviour in Rust.
+//! loopback only. So is a case the TypeScript daemon read to tmux as the default runtime: this
+//! daemon runs holders only. The fixture is never edited: test a change of behaviour in Rust.
 
 use std::collections::BTreeMap;
 
@@ -10,7 +11,7 @@ use serde_json::{Value, json};
 
 use toml::de::{DeTable, DeValue};
 
-use super::{Config, LOOPBACK_ONLY, OriginsFrom, parse_config, resolve_config};
+use super::{Config, LOOPBACK_ONLY, NOT_A_RUNTIME, OriginsFrom, parse_config, resolve_config};
 
 fn fixture() -> Value {
     let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -34,7 +35,7 @@ fn as_json(config: &Config) -> Value {
         "startDeadlineMs": config.start_deadline_ms,
         "maxOpenTerminals": config.max_open_terminals,
         "historyLines": config.history_lines,
-        "defaultRuntime": config.default_runtime.as_str(),
+        "defaultRuntime": "holder",
         "terminalCaps": {
             "terminal": config.terminal_caps.terminal,
             "total": config.terminal_caps.total,
@@ -71,9 +72,14 @@ fn lan_key(case: &Value) -> Option<&'static str> {
         .find(|key| web.contains_key(*key))
 }
 
+/// The cases the TypeScript daemon read to tmux as the default runtime, counted so that a change
+/// to which cases this takes for one shows. `runtime` is read before `web`, so a case that sets a
+/// LAN listener's key too is refused for tmux.
+const TMUX_CASES: usize = 3;
+
 /// The cases that set a LAN listener's key in `[web]`, counted so that a change to which cases
 /// this takes for one shows.
-const LAN_KEY_CASES: usize = 109;
+const LAN_KEY_CASES: usize = 107;
 
 #[test]
 fn reads_every_case_as_the_typescript_daemon_does() {
@@ -83,6 +89,7 @@ fn reads_every_case_as_the_typescript_daemon_does() {
     assert!(cases.len() > 500, "{} cases", cases.len());
     let mut wrong = Vec::new();
     let mut lan_key_cases = 0;
+    let mut tmux_cases = 0;
     for case in cases {
         let got = outcome(file, case);
         let ts = &case["outcome"];
@@ -91,13 +98,17 @@ fn reads_every_case_as_the_typescript_daemon_does() {
             got.as_ref().is_err_and(|message| {
                 message.starts_with(&format!("{file}: Invalid TOML document: "))
             })
+        } else if ts["config"]["defaultRuntime"] == "tmux" {
+            tmux_cases += 1;
+            got == Err(format!("{file}: runtime.default: {NOT_A_RUNTIME}"))
         } else if let Some(key) = lan_key(case) {
             lan_key_cases += 1;
             got == Err(format!("{file}: web.{key}: {LOOPBACK_ONLY}"))
         } else if case["lan"] == true {
             got == Err(format!("web.listen: {LOOPBACK_ONLY}"))
         } else if let Some(message) = ts["error"].as_str() {
-            got == Err(message.to_owned())
+            // tmux was one of the TypeScript daemon's runtimes, and isn't one here.
+            got == Err(message.replace(r#""tmux"|"holder""#, r#""holder""#))
         } else {
             got.as_ref() == Ok(&ts["config"])
         };
@@ -111,7 +122,10 @@ fn reads_every_case_as_the_typescript_daemon_does() {
         wrong.len(),
         wrong.join("\n")
     );
-    assert_eq!(lan_key_cases, LAN_KEY_CASES);
+    assert_eq!(
+        (lan_key_cases, tmux_cases),
+        (LAN_KEY_CASES, TMUX_CASES)
+    );
 }
 
 #[test]
