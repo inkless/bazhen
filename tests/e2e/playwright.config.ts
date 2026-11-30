@@ -55,8 +55,8 @@ if (unchosen.length > 0) {
   unchosen.forEach((name, i) => (process.env[name] = String(ports[i])));
 }
 process.env["BZ_E2E_ROOT"] ??= mkdtempSync(join(tmpdir(), "bz-e2e-"));
-// The daemons and teardown name their servers by path. Any other tmux command of the run, an
-// agent's say, lands in a socket directory of its own, outside any tmux client. Short, under /tmp,
+// Any tmux command of the run, an agent's say, lands in a socket directory of its own, outside
+// any tmux client. Short, under /tmp,
 // for sun_path's limit; the config is loaded more than once per run, and keeps the first one.
 process.env["BZ_E2E_TMUX_TMPDIR"] ||= mkdtempSync("/tmp/bz-tmux-");
 process.env["TMUX_TMPDIR"] = process.env["BZ_E2E_TMUX_TMPDIR"];
@@ -74,7 +74,7 @@ const claudeBin = fileURLToPath(new URL("node_modules/.bin", import.meta.url));
  * depends on which one is the default.
  */
 function daemonEnv({ runtime, home, daemonPort, webPort }: E2eDaemon): Record<string, string> {
-  // Private: tmux's guard refuses a socket under a home other users can open.
+  // Private, as a daemon's home is.
   mkdirSync(home, { recursive: true, mode: 0o700 });
   mkdirSync(join(home, "config"), { recursive: true });
   writeFileSync(join(home, "config", "config.toml"), `[runtime]\ndefault = "${runtime}"\n`);

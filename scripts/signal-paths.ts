@@ -48,11 +48,7 @@ export const SIGNAL_CHOKEPOINTS: Readonly<Record<string, string>> = {
  * Files that end processes through no call the scan reads, each with how. Each counts as a
  * signalling source, so a revert or mutant of it runs only in a sandbox.
  */
-export const ENDS_WITHOUT_A_CALL: Readonly<Record<string, string>> = {
-  "apps/daemon/src/pty/node-pty.ts":
-    "the PTY seam's hang-up, which closes the master for the kernel to hang up the session, " +
-    "and replaces node-pty's kill, which signals by pid, with one that sends nothing",
-};
+export const ENDS_WITHOUT_A_CALL: Readonly<Record<string, string>> = {};
 
 /** Where a file that wants to send a signal should send it from. */
 export function chokepointFor(file: string, inTest = false): string {
@@ -1102,44 +1098,6 @@ export const ALLOWED_SIGNALS: Readonly<Record<string, readonly AllowedSignal[]>>
   "packages/host-guard/src/ps.ts": [
     timedOut(/run\("ps", args, \{ env: PS_ENV, timeout: TIMEOUT_MS \}\)/, "ps, reading a holder"),
   ],
-  "packages/host-guard/src/tmux.ts": [
-    timedOut(
-      /execFileSync\("tmux", \["-V"\], \{ encoding: "utf8", timeout: TIMEOUT_MS \}\)/,
-      "tmux -V",
-    ),
-    timedOut(
-      /run\("ps", args, \{\s*env: PS_ENV,\s*timeout: TIMEOUT_MS,/,
-      "ps, reading many processes' foreground groups or commands at once",
-    ),
-    timedOut(
-      /execFile\(\s*bin,\s*argv,\s*\{\s*env: opts\.env,\s*timeout: opts\.timeout \?\? TIMEOUT_MS,\s*maxBuffer:/,
-      "tmux, run by TmuxServer.run",
-    ),
-    timedOut(
-      /execFileSync\(bin, argv, \{\s*env: opts\.env,\s*timeout: opts\.timeout \?\? TIMEOUT_MS,\s*stdio:/,
-      "tmux, run by TmuxServer.runSync",
-    ),
-    timedOut(
-      /execFile\(\s*bin,\s*argv,\s*\{ env: opts\.env, timeout: opts\.timeout \?\? TIMEOUT_MS, encoding: "utf8" \}/,
-      "tmux, reading a script on stdin in TmuxServer.source",
-    ),
-  ],
-  "packages/runtime-holder/src/install.ts": [
-    timedOut(
-      /run\("ps", ps, \{ env: PS_ENV, timeout: PS_TIMEOUT_MS, maxBuffer: PS_MAX_BYTES \}\)/,
-      "ps, listing the processes that run a holder build",
-    ),
-  ],
-  "apps/daemon/src/codex/channel.ts": [
-    timedOut(/run\("codex", args, \{ env, timeout: 60_000 \}\)/, "the codex CLI"),
-    timedOut(/run\("codex", \["--version"\], \{ env, timeout: 1_000 \}\)/, "codex --version"),
-  ],
-  "apps/daemon/src/mailbox/binding.ts": [
-    timedOut(
-      /execFile\("ps", \["-o", "ppid=,comm=", "-p", String\(pid\)\], \{ timeout: 2000 \}/,
-      "ps, reading a caller's parent",
-    ),
-  ],
   "scripts/soak.ts": [
     timedOut(
       /execFileSync\("(?:ps|lsof)", \[[^\]]*\], \{\s*encoding: "utf8",\s*timeout: 5_000,\s*\}\)/,
@@ -1426,8 +1384,6 @@ const TS_SENDERS = new RegExp(
   `\\b(?:${[
     "signalGroup",
     "signalOwnChild",
-    "signalPane",
-    "signalServer",
     "killHolder",
     "rebindHolder",
     "rebindHolderSocket",
@@ -1435,8 +1391,6 @@ const TS_SENDERS = new RegExp(
     "runBounded",
     "killHolderAt",
     "rebindHolderAt",
-    "signalPaneAt",
-    "signalServerAt",
     "rebindHolderWith",
     "startHolderWith",
   ].join("|")})\\b|\\.\\s*hangUp\\b`,

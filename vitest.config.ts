@@ -69,17 +69,6 @@ export default defineConfig({
         },
       },
       {
-        test: {
-          name: "integration",
-          include: ["tests/integration/**/*.test.ts"],
-          globalSetup: [CAPPED, "tests/support/global-setup.ts"],
-          setupFiles: [SEEDED],
-          fileParallelism: false,
-          maxWorkers: 1,
-          testTimeout: 30_000,
-        },
-      },
-      {
         // Real PTYs and holders, on a disposable host only (its setup checks), and no tmux reachable.
         test: {
           name: "holder",

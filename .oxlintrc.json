@@ -38,8 +38,8 @@
     "vitest/no-standalone-expect": "error",
     "no-console": "off",
     "react/react-in-jsx-scope": "off",
-    "bazhen/host-guard": "error",
     "bazhen/signal-guard": "error",
+    "bazhen/start-guard": "error",
     "bazhen/stdio-guard": "off",
     "bazhen/ws-loads-statically": "off"
   },
@@ -78,39 +78,12 @@
             "patterns": [
               {
                 "group": [
-                  "@bazhen/core",
-                  "@bazhen/core/**",
-                  "**/packages/core/**",
-                  "**/core/src/**"
-                ],
-                "message": "packages/protocol (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/core."
-              },
-              {
-                "group": [
-                  "@bazhen/runtime-tmux",
-                  "@bazhen/runtime-tmux/**",
-                  "**/packages/runtime-tmux/**",
-                  "**/runtime-tmux/src/**"
-                ],
-                "message": "packages/protocol (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-tmux."
-              },
-              {
-                "group": [
                   "@bazhen/runtime-holder",
                   "@bazhen/runtime-holder/**",
                   "**/packages/runtime-holder/**",
                   "**/runtime-holder/src/**"
                 ],
                 "message": "packages/protocol (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
-              {
-                "group": [
-                  "@bazhen/daemon",
-                  "@bazhen/daemon/**",
-                  "**/apps/daemon/**",
-                  "**/daemon/src/**"
-                ],
-                "message": "packages/protocol (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/daemon."
               },
               {
                 "group": [
@@ -155,39 +128,12 @@
             "patterns": [
               {
                 "group": [
-                  "@bazhen/core",
-                  "@bazhen/core/**",
-                  "**/packages/core/**",
-                  "**/core/src/**"
-                ],
-                "message": "packages/protocol (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/core."
-              },
-              {
-                "group": [
-                  "@bazhen/runtime-tmux",
-                  "@bazhen/runtime-tmux/**",
-                  "**/packages/runtime-tmux/**",
-                  "**/runtime-tmux/src/**"
-                ],
-                "message": "packages/protocol (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-tmux."
-              },
-              {
-                "group": [
                   "@bazhen/runtime-holder",
                   "@bazhen/runtime-holder/**",
                   "**/packages/runtime-holder/**",
                   "**/runtime-holder/src/**"
                 ],
                 "message": "packages/protocol (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
-              {
-                "group": [
-                  "@bazhen/daemon",
-                  "@bazhen/daemon/**",
-                  "**/apps/daemon/**",
-                  "**/daemon/src/**"
-                ],
-                "message": "packages/protocol (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/daemon."
               },
               {
                 "group": [
@@ -261,39 +207,12 @@
             "patterns": [
               {
                 "group": [
-                  "@bazhen/core",
-                  "@bazhen/core/**",
-                  "**/packages/core/**",
-                  "**/core/src/**"
-                ],
-                "message": "packages/protocol (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/core."
-              },
-              {
-                "group": [
-                  "@bazhen/runtime-tmux",
-                  "@bazhen/runtime-tmux/**",
-                  "**/packages/runtime-tmux/**",
-                  "**/runtime-tmux/src/**"
-                ],
-                "message": "packages/protocol (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-tmux."
-              },
-              {
-                "group": [
                   "@bazhen/runtime-holder",
                   "@bazhen/runtime-holder/**",
                   "**/packages/runtime-holder/**",
                   "**/runtime-holder/src/**"
                 ],
                 "message": "packages/protocol (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
-              {
-                "group": [
-                  "@bazhen/daemon",
-                  "@bazhen/daemon/**",
-                  "**/apps/daemon/**",
-                  "**/daemon/src/**"
-                ],
-                "message": "packages/protocol (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/daemon."
               },
               {
                 "group": [
@@ -327,269 +246,6 @@
     },
     {
       "files": [
-        "packages/core/**/*.ts",
-        "packages/core/**/*.tsx"
-      ],
-      "rules": {
-        "import/no-nodejs-modules": "error",
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "group": [
-                  "@bazhen/runtime-tmux",
-                  "@bazhen/runtime-tmux/**",
-                  "**/packages/runtime-tmux/**",
-                  "**/runtime-tmux/src/**"
-                ],
-                "message": "packages/core (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-tmux."
-              },
-              {
-                "group": [
-                  "@bazhen/runtime-holder",
-                  "@bazhen/runtime-holder/**",
-                  "**/packages/runtime-holder/**",
-                  "**/runtime-holder/src/**"
-                ],
-                "message": "packages/core (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
-              {
-                "group": [
-                  "@bazhen/daemon",
-                  "@bazhen/daemon/**",
-                  "**/apps/daemon/**",
-                  "**/daemon/src/**"
-                ],
-                "message": "packages/core (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/daemon."
-              },
-              {
-                "group": [
-                  "@bazhen/web",
-                  "@bazhen/web/**",
-                  "**/apps/web/**",
-                  "**/web/src/**"
-                ],
-                "message": "packages/core (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
-              },
-              {
-                "group": [
-                  "@bazhen/protocol",
-                  "@bazhen/protocol/**",
-                  "**/packages/protocol/**",
-                  "**/protocol/src/**"
-                ],
-                "message": "packages/core (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import only types from @bazhen/protocol.",
-                "allowTypeImports": true
-              },
-              {
-                "group": [
-                  "**/host-guard/src/**"
-                ],
-                "message": "packages/core (tech-stack-and-scaffold.md §3, docs/standards/code.md) imports host-guard only as @bazhen/host-guard: its modules export forms with seams that can vouch for any pid."
-              },
-              {
-                "group": [
-                  "node-pty",
-                  "hono",
-                  "@hono/*",
-                  "ws",
-                  "@xterm/*"
-                ],
-                "message": "packages/core (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": [
-        "packages/core/**/*.test.ts",
-        "packages/core/**/*.test.tsx"
-      ],
-      "rules": {
-        "import/no-nodejs-modules": "error",
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "group": [
-                  "@bazhen/runtime-tmux",
-                  "@bazhen/runtime-tmux/**",
-                  "**/packages/runtime-tmux/**",
-                  "**/runtime-tmux/src/**"
-                ],
-                "message": "packages/core (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-tmux."
-              },
-              {
-                "group": [
-                  "@bazhen/runtime-holder",
-                  "@bazhen/runtime-holder/**",
-                  "**/packages/runtime-holder/**",
-                  "**/runtime-holder/src/**"
-                ],
-                "message": "packages/core (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
-              {
-                "group": [
-                  "@bazhen/daemon",
-                  "@bazhen/daemon/**",
-                  "**/apps/daemon/**",
-                  "**/daemon/src/**"
-                ],
-                "message": "packages/core (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/daemon."
-              },
-              {
-                "group": [
-                  "@bazhen/web",
-                  "@bazhen/web/**",
-                  "**/apps/web/**",
-                  "**/web/src/**"
-                ],
-                "message": "packages/core (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
-              },
-              {
-                "group": [
-                  "@bazhen/protocol",
-                  "@bazhen/protocol/**",
-                  "**/packages/protocol/**",
-                  "**/protocol/src/**"
-                ],
-                "message": "packages/core (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import only types from @bazhen/protocol.",
-                "allowTypeImports": true
-              },
-              {
-                "group": [
-                  "**/host-guard/src/**"
-                ],
-                "message": "packages/core (tech-stack-and-scaffold.md §3, docs/standards/code.md) imports host-guard only as @bazhen/host-guard: its modules export forms with seams that can vouch for any pid."
-              },
-              {
-                "group": [
-                  "node-pty",
-                  "hono",
-                  "@hono/*",
-                  "ws",
-                  "@xterm/*"
-                ],
-                "message": "packages/core (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
-              },
-              {
-                "group": [
-                  "node-pty",
-                  "fs",
-                  "node:fs",
-                  "fs/promises",
-                  "node:fs/promises",
-                  "os",
-                  "node:os",
-                  "net",
-                  "node:net",
-                  "http",
-                  "node:http",
-                  "https",
-                  "node:https",
-                  "http2",
-                  "node:http2",
-                  "dgram",
-                  "node:dgram",
-                  "tls",
-                  "node:tls",
-                  "child_process",
-                  "node:child_process",
-                  "worker_threads",
-                  "node:worker_threads",
-                  "sqlite",
-                  "node:sqlite"
-                ],
-                "message": "A *.test.ts is a small test: no files, sockets, processes or databases. Rename it *.medium.test.ts (docs/standards/testing.md)."
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": [
-        "packages/core/**/*.medium.test.ts"
-      ],
-      "rules": {
-        "import/no-nodejs-modules": "error",
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "group": [
-                  "@bazhen/runtime-tmux",
-                  "@bazhen/runtime-tmux/**",
-                  "**/packages/runtime-tmux/**",
-                  "**/runtime-tmux/src/**"
-                ],
-                "message": "packages/core (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-tmux."
-              },
-              {
-                "group": [
-                  "@bazhen/runtime-holder",
-                  "@bazhen/runtime-holder/**",
-                  "**/packages/runtime-holder/**",
-                  "**/runtime-holder/src/**"
-                ],
-                "message": "packages/core (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
-              {
-                "group": [
-                  "@bazhen/daemon",
-                  "@bazhen/daemon/**",
-                  "**/apps/daemon/**",
-                  "**/daemon/src/**"
-                ],
-                "message": "packages/core (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/daemon."
-              },
-              {
-                "group": [
-                  "@bazhen/web",
-                  "@bazhen/web/**",
-                  "**/apps/web/**",
-                  "**/web/src/**"
-                ],
-                "message": "packages/core (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
-              },
-              {
-                "group": [
-                  "@bazhen/protocol",
-                  "@bazhen/protocol/**",
-                  "**/packages/protocol/**",
-                  "**/protocol/src/**"
-                ],
-                "message": "packages/core (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import only types from @bazhen/protocol.",
-                "allowTypeImports": true
-              },
-              {
-                "group": [
-                  "**/host-guard/src/**"
-                ],
-                "message": "packages/core (tech-stack-and-scaffold.md §3, docs/standards/code.md) imports host-guard only as @bazhen/host-guard: its modules export forms with seams that can vouch for any pid."
-              },
-              {
-                "group": [
-                  "node-pty",
-                  "hono",
-                  "@hono/*",
-                  "ws",
-                  "@xterm/*"
-                ],
-                "message": "packages/core (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": [
         "packages/host-guard/**/*.ts",
         "packages/host-guard/**/*.tsx"
       ],
@@ -609,66 +265,12 @@
               },
               {
                 "group": [
-                  "@bazhen/core",
-                  "@bazhen/core/**",
-                  "**/packages/core/**",
-                  "**/core/src/**"
-                ],
-                "message": "packages/host-guard (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/core."
-              },
-              {
-                "group": [
-                  "@bazhen/runtime-tmux",
-                  "@bazhen/runtime-tmux/**",
-                  "**/packages/runtime-tmux/**",
-                  "**/runtime-tmux/src/**"
-                ],
-                "message": "packages/host-guard (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-tmux."
-              },
-              {
-                "group": [
                   "@bazhen/runtime-holder",
                   "@bazhen/runtime-holder/**",
                   "**/packages/runtime-holder/**",
                   "**/runtime-holder/src/**"
                 ],
                 "message": "packages/host-guard (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
-              {
-                "group": [
-                  "@bazhen/env-local",
-                  "@bazhen/env-local/**",
-                  "**/packages/env-local/**",
-                  "**/env-local/src/**"
-                ],
-                "message": "packages/host-guard (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/env-local."
-              },
-              {
-                "group": [
-                  "@bazhen/harness-claude-code",
-                  "@bazhen/harness-claude-code/**",
-                  "**/packages/harness-claude-code/**",
-                  "**/harness-claude-code/src/**"
-                ],
-                "message": "packages/host-guard (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/harness-claude-code."
-              },
-              {
-                "group": [
-                  "@bazhen/harness-codex",
-                  "@bazhen/harness-codex/**",
-                  "**/packages/harness-codex/**",
-                  "**/harness-codex/src/**"
-                ],
-                "message": "packages/host-guard (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/harness-codex."
-              },
-              {
-                "group": [
-                  "@bazhen/daemon",
-                  "@bazhen/daemon/**",
-                  "**/apps/daemon/**",
-                  "**/daemon/src/**"
-                ],
-                "message": "packages/host-guard (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/daemon."
               },
               {
                 "group": [
@@ -724,66 +326,12 @@
               },
               {
                 "group": [
-                  "@bazhen/core",
-                  "@bazhen/core/**",
-                  "**/packages/core/**",
-                  "**/core/src/**"
-                ],
-                "message": "packages/host-guard (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/core."
-              },
-              {
-                "group": [
-                  "@bazhen/runtime-tmux",
-                  "@bazhen/runtime-tmux/**",
-                  "**/packages/runtime-tmux/**",
-                  "**/runtime-tmux/src/**"
-                ],
-                "message": "packages/host-guard (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-tmux."
-              },
-              {
-                "group": [
                   "@bazhen/runtime-holder",
                   "@bazhen/runtime-holder/**",
                   "**/packages/runtime-holder/**",
                   "**/runtime-holder/src/**"
                 ],
                 "message": "packages/host-guard (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
-              {
-                "group": [
-                  "@bazhen/env-local",
-                  "@bazhen/env-local/**",
-                  "**/packages/env-local/**",
-                  "**/env-local/src/**"
-                ],
-                "message": "packages/host-guard (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/env-local."
-              },
-              {
-                "group": [
-                  "@bazhen/harness-claude-code",
-                  "@bazhen/harness-claude-code/**",
-                  "**/packages/harness-claude-code/**",
-                  "**/harness-claude-code/src/**"
-                ],
-                "message": "packages/host-guard (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/harness-claude-code."
-              },
-              {
-                "group": [
-                  "@bazhen/harness-codex",
-                  "@bazhen/harness-codex/**",
-                  "**/packages/harness-codex/**",
-                  "**/harness-codex/src/**"
-                ],
-                "message": "packages/host-guard (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/harness-codex."
-              },
-              {
-                "group": [
-                  "@bazhen/daemon",
-                  "@bazhen/daemon/**",
-                  "**/apps/daemon/**",
-                  "**/daemon/src/**"
-                ],
-                "message": "packages/host-guard (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/daemon."
               },
               {
                 "group": [
@@ -859,66 +407,12 @@
               },
               {
                 "group": [
-                  "@bazhen/core",
-                  "@bazhen/core/**",
-                  "**/packages/core/**",
-                  "**/core/src/**"
-                ],
-                "message": "packages/host-guard (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/core."
-              },
-              {
-                "group": [
-                  "@bazhen/runtime-tmux",
-                  "@bazhen/runtime-tmux/**",
-                  "**/packages/runtime-tmux/**",
-                  "**/runtime-tmux/src/**"
-                ],
-                "message": "packages/host-guard (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-tmux."
-              },
-              {
-                "group": [
                   "@bazhen/runtime-holder",
                   "@bazhen/runtime-holder/**",
                   "**/packages/runtime-holder/**",
                   "**/runtime-holder/src/**"
                 ],
                 "message": "packages/host-guard (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
-              {
-                "group": [
-                  "@bazhen/env-local",
-                  "@bazhen/env-local/**",
-                  "**/packages/env-local/**",
-                  "**/env-local/src/**"
-                ],
-                "message": "packages/host-guard (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/env-local."
-              },
-              {
-                "group": [
-                  "@bazhen/harness-claude-code",
-                  "@bazhen/harness-claude-code/**",
-                  "**/packages/harness-claude-code/**",
-                  "**/harness-claude-code/src/**"
-                ],
-                "message": "packages/host-guard (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/harness-claude-code."
-              },
-              {
-                "group": [
-                  "@bazhen/harness-codex",
-                  "@bazhen/harness-codex/**",
-                  "**/packages/harness-codex/**",
-                  "**/harness-codex/src/**"
-                ],
-                "message": "packages/host-guard (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/harness-codex."
-              },
-              {
-                "group": [
-                  "@bazhen/daemon",
-                  "@bazhen/daemon/**",
-                  "**/apps/daemon/**",
-                  "**/daemon/src/**"
-                ],
-                "message": "packages/host-guard (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/daemon."
               },
               {
                 "group": [
@@ -946,209 +440,6 @@
     },
     {
       "files": [
-        "packages/runtime-tmux/**/*.ts",
-        "packages/runtime-tmux/**/*.tsx"
-      ],
-      "rules": {
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "group": [
-                  "@bazhen/runtime-holder",
-                  "@bazhen/runtime-holder/**",
-                  "**/packages/runtime-holder/**",
-                  "**/runtime-holder/src/**"
-                ],
-                "message": "packages/runtime-tmux (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
-              {
-                "group": [
-                  "@bazhen/daemon",
-                  "@bazhen/daemon/**",
-                  "**/apps/daemon/**",
-                  "**/daemon/src/**"
-                ],
-                "message": "packages/runtime-tmux (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/daemon."
-              },
-              {
-                "group": [
-                  "@bazhen/web",
-                  "@bazhen/web/**",
-                  "**/apps/web/**",
-                  "**/web/src/**"
-                ],
-                "message": "packages/runtime-tmux (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
-              },
-              {
-                "group": [
-                  "**/host-guard/src/**"
-                ],
-                "message": "packages/runtime-tmux (tech-stack-and-scaffold.md §3, docs/standards/code.md) imports host-guard only as @bazhen/host-guard: its modules export forms with seams that can vouch for any pid."
-              },
-              {
-                "group": [
-                  "node-pty",
-                  "hono",
-                  "@hono/*",
-                  "ws",
-                  "@xterm/*"
-                ],
-                "message": "packages/runtime-tmux (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": [
-        "packages/runtime-tmux/**/*.test.ts",
-        "packages/runtime-tmux/**/*.test.tsx"
-      ],
-      "rules": {
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "group": [
-                  "@bazhen/runtime-holder",
-                  "@bazhen/runtime-holder/**",
-                  "**/packages/runtime-holder/**",
-                  "**/runtime-holder/src/**"
-                ],
-                "message": "packages/runtime-tmux (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
-              {
-                "group": [
-                  "@bazhen/daemon",
-                  "@bazhen/daemon/**",
-                  "**/apps/daemon/**",
-                  "**/daemon/src/**"
-                ],
-                "message": "packages/runtime-tmux (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/daemon."
-              },
-              {
-                "group": [
-                  "@bazhen/web",
-                  "@bazhen/web/**",
-                  "**/apps/web/**",
-                  "**/web/src/**"
-                ],
-                "message": "packages/runtime-tmux (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
-              },
-              {
-                "group": [
-                  "**/host-guard/src/**"
-                ],
-                "message": "packages/runtime-tmux (tech-stack-and-scaffold.md §3, docs/standards/code.md) imports host-guard only as @bazhen/host-guard: its modules export forms with seams that can vouch for any pid."
-              },
-              {
-                "group": [
-                  "node-pty",
-                  "hono",
-                  "@hono/*",
-                  "ws",
-                  "@xterm/*"
-                ],
-                "message": "packages/runtime-tmux (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
-              },
-              {
-                "group": [
-                  "node-pty",
-                  "fs",
-                  "node:fs",
-                  "fs/promises",
-                  "node:fs/promises",
-                  "os",
-                  "node:os",
-                  "net",
-                  "node:net",
-                  "http",
-                  "node:http",
-                  "https",
-                  "node:https",
-                  "http2",
-                  "node:http2",
-                  "dgram",
-                  "node:dgram",
-                  "tls",
-                  "node:tls",
-                  "child_process",
-                  "node:child_process",
-                  "worker_threads",
-                  "node:worker_threads",
-                  "sqlite",
-                  "node:sqlite"
-                ],
-                "message": "A *.test.ts is a small test: no files, sockets, processes or databases. Rename it *.medium.test.ts (docs/standards/testing.md)."
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": [
-        "packages/runtime-tmux/**/*.medium.test.ts"
-      ],
-      "rules": {
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "group": [
-                  "@bazhen/runtime-holder",
-                  "@bazhen/runtime-holder/**",
-                  "**/packages/runtime-holder/**",
-                  "**/runtime-holder/src/**"
-                ],
-                "message": "packages/runtime-tmux (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
-              {
-                "group": [
-                  "@bazhen/daemon",
-                  "@bazhen/daemon/**",
-                  "**/apps/daemon/**",
-                  "**/daemon/src/**"
-                ],
-                "message": "packages/runtime-tmux (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/daemon."
-              },
-              {
-                "group": [
-                  "@bazhen/web",
-                  "@bazhen/web/**",
-                  "**/apps/web/**",
-                  "**/web/src/**"
-                ],
-                "message": "packages/runtime-tmux (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
-              },
-              {
-                "group": [
-                  "**/host-guard/src/**"
-                ],
-                "message": "packages/runtime-tmux (tech-stack-and-scaffold.md §3, docs/standards/code.md) imports host-guard only as @bazhen/host-guard: its modules export forms with seams that can vouch for any pid."
-              },
-              {
-                "group": [
-                  "node-pty",
-                  "hono",
-                  "@hono/*",
-                  "ws",
-                  "@xterm/*"
-                ],
-                "message": "packages/runtime-tmux (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": [
         "packages/runtime-holder/**/*.ts",
         "packages/runtime-holder/**/*.tsx"
       ],
@@ -1157,24 +448,6 @@
           "error",
           {
             "patterns": [
-              {
-                "group": [
-                  "@bazhen/runtime-tmux",
-                  "@bazhen/runtime-tmux/**",
-                  "**/packages/runtime-tmux/**",
-                  "**/runtime-tmux/src/**"
-                ],
-                "message": "packages/runtime-holder (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-tmux."
-              },
-              {
-                "group": [
-                  "@bazhen/daemon",
-                  "@bazhen/daemon/**",
-                  "**/apps/daemon/**",
-                  "**/daemon/src/**"
-                ],
-                "message": "packages/runtime-holder (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/daemon."
-              },
               {
                 "group": [
                   "@bazhen/web",
@@ -1215,24 +488,6 @@
           "error",
           {
             "patterns": [
-              {
-                "group": [
-                  "@bazhen/runtime-tmux",
-                  "@bazhen/runtime-tmux/**",
-                  "**/packages/runtime-tmux/**",
-                  "**/runtime-tmux/src/**"
-                ],
-                "message": "packages/runtime-holder (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-tmux."
-              },
-              {
-                "group": [
-                  "@bazhen/daemon",
-                  "@bazhen/daemon/**",
-                  "**/apps/daemon/**",
-                  "**/daemon/src/**"
-                ],
-                "message": "packages/runtime-holder (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/daemon."
-              },
               {
                 "group": [
                   "@bazhen/web",
@@ -1304,24 +559,6 @@
             "patterns": [
               {
                 "group": [
-                  "@bazhen/runtime-tmux",
-                  "@bazhen/runtime-tmux/**",
-                  "**/packages/runtime-tmux/**",
-                  "**/runtime-tmux/src/**"
-                ],
-                "message": "packages/runtime-holder (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-tmux."
-              },
-              {
-                "group": [
-                  "@bazhen/daemon",
-                  "@bazhen/daemon/**",
-                  "**/apps/daemon/**",
-                  "**/daemon/src/**"
-                ],
-                "message": "packages/runtime-holder (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/daemon."
-              },
-              {
-                "group": [
                   "@bazhen/web",
                   "@bazhen/web/**",
                   "**/apps/web/**",
@@ -1352,1117 +589,6 @@
     },
     {
       "files": [
-        "packages/env-local/**/*.ts",
-        "packages/env-local/**/*.tsx"
-      ],
-      "rules": {
-        "import/no-nodejs-modules": "error",
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "group": [
-                  "@bazhen/runtime-tmux",
-                  "@bazhen/runtime-tmux/**",
-                  "**/packages/runtime-tmux/**",
-                  "**/runtime-tmux/src/**"
-                ],
-                "message": "packages/env-local (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-tmux."
-              },
-              {
-                "group": [
-                  "@bazhen/runtime-holder",
-                  "@bazhen/runtime-holder/**",
-                  "**/packages/runtime-holder/**",
-                  "**/runtime-holder/src/**"
-                ],
-                "message": "packages/env-local (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
-              {
-                "group": [
-                  "@bazhen/harness-claude-code",
-                  "@bazhen/harness-claude-code/**",
-                  "**/packages/harness-claude-code/**",
-                  "**/harness-claude-code/src/**"
-                ],
-                "message": "packages/env-local (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/harness-claude-code."
-              },
-              {
-                "group": [
-                  "@bazhen/harness-codex",
-                  "@bazhen/harness-codex/**",
-                  "**/packages/harness-codex/**",
-                  "**/harness-codex/src/**"
-                ],
-                "message": "packages/env-local (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/harness-codex."
-              },
-              {
-                "group": [
-                  "@bazhen/daemon",
-                  "@bazhen/daemon/**",
-                  "**/apps/daemon/**",
-                  "**/daemon/src/**"
-                ],
-                "message": "packages/env-local (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/daemon."
-              },
-              {
-                "group": [
-                  "@bazhen/web",
-                  "@bazhen/web/**",
-                  "**/apps/web/**",
-                  "**/web/src/**"
-                ],
-                "message": "packages/env-local (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
-              },
-              {
-                "group": [
-                  "@bazhen/protocol",
-                  "@bazhen/protocol/**",
-                  "**/packages/protocol/**",
-                  "**/protocol/src/**"
-                ],
-                "message": "packages/env-local (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import only types from @bazhen/protocol.",
-                "allowTypeImports": true
-              },
-              {
-                "group": [
-                  "**/host-guard/src/**"
-                ],
-                "message": "packages/env-local (tech-stack-and-scaffold.md §3, docs/standards/code.md) imports host-guard only as @bazhen/host-guard: its modules export forms with seams that can vouch for any pid."
-              },
-              {
-                "group": [
-                  "node-pty",
-                  "hono",
-                  "@hono/*",
-                  "ws",
-                  "@xterm/*"
-                ],
-                "message": "packages/env-local (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": [
-        "packages/env-local/**/*.test.ts",
-        "packages/env-local/**/*.test.tsx"
-      ],
-      "rules": {
-        "import/no-nodejs-modules": "error",
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "group": [
-                  "@bazhen/runtime-tmux",
-                  "@bazhen/runtime-tmux/**",
-                  "**/packages/runtime-tmux/**",
-                  "**/runtime-tmux/src/**"
-                ],
-                "message": "packages/env-local (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-tmux."
-              },
-              {
-                "group": [
-                  "@bazhen/runtime-holder",
-                  "@bazhen/runtime-holder/**",
-                  "**/packages/runtime-holder/**",
-                  "**/runtime-holder/src/**"
-                ],
-                "message": "packages/env-local (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
-              {
-                "group": [
-                  "@bazhen/harness-claude-code",
-                  "@bazhen/harness-claude-code/**",
-                  "**/packages/harness-claude-code/**",
-                  "**/harness-claude-code/src/**"
-                ],
-                "message": "packages/env-local (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/harness-claude-code."
-              },
-              {
-                "group": [
-                  "@bazhen/harness-codex",
-                  "@bazhen/harness-codex/**",
-                  "**/packages/harness-codex/**",
-                  "**/harness-codex/src/**"
-                ],
-                "message": "packages/env-local (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/harness-codex."
-              },
-              {
-                "group": [
-                  "@bazhen/daemon",
-                  "@bazhen/daemon/**",
-                  "**/apps/daemon/**",
-                  "**/daemon/src/**"
-                ],
-                "message": "packages/env-local (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/daemon."
-              },
-              {
-                "group": [
-                  "@bazhen/web",
-                  "@bazhen/web/**",
-                  "**/apps/web/**",
-                  "**/web/src/**"
-                ],
-                "message": "packages/env-local (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
-              },
-              {
-                "group": [
-                  "@bazhen/protocol",
-                  "@bazhen/protocol/**",
-                  "**/packages/protocol/**",
-                  "**/protocol/src/**"
-                ],
-                "message": "packages/env-local (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import only types from @bazhen/protocol.",
-                "allowTypeImports": true
-              },
-              {
-                "group": [
-                  "**/host-guard/src/**"
-                ],
-                "message": "packages/env-local (tech-stack-and-scaffold.md §3, docs/standards/code.md) imports host-guard only as @bazhen/host-guard: its modules export forms with seams that can vouch for any pid."
-              },
-              {
-                "group": [
-                  "node-pty",
-                  "hono",
-                  "@hono/*",
-                  "ws",
-                  "@xterm/*"
-                ],
-                "message": "packages/env-local (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
-              },
-              {
-                "group": [
-                  "node-pty",
-                  "fs",
-                  "node:fs",
-                  "fs/promises",
-                  "node:fs/promises",
-                  "os",
-                  "node:os",
-                  "net",
-                  "node:net",
-                  "http",
-                  "node:http",
-                  "https",
-                  "node:https",
-                  "http2",
-                  "node:http2",
-                  "dgram",
-                  "node:dgram",
-                  "tls",
-                  "node:tls",
-                  "child_process",
-                  "node:child_process",
-                  "worker_threads",
-                  "node:worker_threads",
-                  "sqlite",
-                  "node:sqlite"
-                ],
-                "message": "A *.test.ts is a small test: no files, sockets, processes or databases. Rename it *.medium.test.ts (docs/standards/testing.md)."
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": [
-        "packages/env-local/**/*.medium.test.ts"
-      ],
-      "rules": {
-        "import/no-nodejs-modules": "error",
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "group": [
-                  "@bazhen/runtime-tmux",
-                  "@bazhen/runtime-tmux/**",
-                  "**/packages/runtime-tmux/**",
-                  "**/runtime-tmux/src/**"
-                ],
-                "message": "packages/env-local (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-tmux."
-              },
-              {
-                "group": [
-                  "@bazhen/runtime-holder",
-                  "@bazhen/runtime-holder/**",
-                  "**/packages/runtime-holder/**",
-                  "**/runtime-holder/src/**"
-                ],
-                "message": "packages/env-local (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
-              {
-                "group": [
-                  "@bazhen/harness-claude-code",
-                  "@bazhen/harness-claude-code/**",
-                  "**/packages/harness-claude-code/**",
-                  "**/harness-claude-code/src/**"
-                ],
-                "message": "packages/env-local (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/harness-claude-code."
-              },
-              {
-                "group": [
-                  "@bazhen/harness-codex",
-                  "@bazhen/harness-codex/**",
-                  "**/packages/harness-codex/**",
-                  "**/harness-codex/src/**"
-                ],
-                "message": "packages/env-local (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/harness-codex."
-              },
-              {
-                "group": [
-                  "@bazhen/daemon",
-                  "@bazhen/daemon/**",
-                  "**/apps/daemon/**",
-                  "**/daemon/src/**"
-                ],
-                "message": "packages/env-local (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/daemon."
-              },
-              {
-                "group": [
-                  "@bazhen/web",
-                  "@bazhen/web/**",
-                  "**/apps/web/**",
-                  "**/web/src/**"
-                ],
-                "message": "packages/env-local (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
-              },
-              {
-                "group": [
-                  "@bazhen/protocol",
-                  "@bazhen/protocol/**",
-                  "**/packages/protocol/**",
-                  "**/protocol/src/**"
-                ],
-                "message": "packages/env-local (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import only types from @bazhen/protocol.",
-                "allowTypeImports": true
-              },
-              {
-                "group": [
-                  "**/host-guard/src/**"
-                ],
-                "message": "packages/env-local (tech-stack-and-scaffold.md §3, docs/standards/code.md) imports host-guard only as @bazhen/host-guard: its modules export forms with seams that can vouch for any pid."
-              },
-              {
-                "group": [
-                  "node-pty",
-                  "hono",
-                  "@hono/*",
-                  "ws",
-                  "@xterm/*"
-                ],
-                "message": "packages/env-local (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": [
-        "packages/harness-claude-code/**/*.ts",
-        "packages/harness-claude-code/**/*.tsx"
-      ],
-      "rules": {
-        "import/no-nodejs-modules": "error",
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "group": [
-                  "@bazhen/runtime-tmux",
-                  "@bazhen/runtime-tmux/**",
-                  "**/packages/runtime-tmux/**",
-                  "**/runtime-tmux/src/**"
-                ],
-                "message": "packages/harness-claude-code (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-tmux."
-              },
-              {
-                "group": [
-                  "@bazhen/runtime-holder",
-                  "@bazhen/runtime-holder/**",
-                  "**/packages/runtime-holder/**",
-                  "**/runtime-holder/src/**"
-                ],
-                "message": "packages/harness-claude-code (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
-              {
-                "group": [
-                  "@bazhen/env-local",
-                  "@bazhen/env-local/**",
-                  "**/packages/env-local/**",
-                  "**/env-local/src/**"
-                ],
-                "message": "packages/harness-claude-code (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/env-local."
-              },
-              {
-                "group": [
-                  "@bazhen/harness-codex",
-                  "@bazhen/harness-codex/**",
-                  "**/packages/harness-codex/**",
-                  "**/harness-codex/src/**"
-                ],
-                "message": "packages/harness-claude-code (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/harness-codex."
-              },
-              {
-                "group": [
-                  "@bazhen/daemon",
-                  "@bazhen/daemon/**",
-                  "**/apps/daemon/**",
-                  "**/daemon/src/**"
-                ],
-                "message": "packages/harness-claude-code (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/daemon."
-              },
-              {
-                "group": [
-                  "@bazhen/web",
-                  "@bazhen/web/**",
-                  "**/apps/web/**",
-                  "**/web/src/**"
-                ],
-                "message": "packages/harness-claude-code (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
-              },
-              {
-                "group": [
-                  "@bazhen/protocol",
-                  "@bazhen/protocol/**",
-                  "**/packages/protocol/**",
-                  "**/protocol/src/**"
-                ],
-                "message": "packages/harness-claude-code (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import only types from @bazhen/protocol.",
-                "allowTypeImports": true
-              },
-              {
-                "group": [
-                  "**/host-guard/src/**"
-                ],
-                "message": "packages/harness-claude-code (tech-stack-and-scaffold.md §3, docs/standards/code.md) imports host-guard only as @bazhen/host-guard: its modules export forms with seams that can vouch for any pid."
-              },
-              {
-                "group": [
-                  "node-pty",
-                  "hono",
-                  "@hono/*",
-                  "ws",
-                  "@xterm/*"
-                ],
-                "message": "packages/harness-claude-code (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": [
-        "packages/harness-claude-code/**/*.test.ts",
-        "packages/harness-claude-code/**/*.test.tsx"
-      ],
-      "rules": {
-        "import/no-nodejs-modules": "error",
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "group": [
-                  "@bazhen/runtime-tmux",
-                  "@bazhen/runtime-tmux/**",
-                  "**/packages/runtime-tmux/**",
-                  "**/runtime-tmux/src/**"
-                ],
-                "message": "packages/harness-claude-code (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-tmux."
-              },
-              {
-                "group": [
-                  "@bazhen/runtime-holder",
-                  "@bazhen/runtime-holder/**",
-                  "**/packages/runtime-holder/**",
-                  "**/runtime-holder/src/**"
-                ],
-                "message": "packages/harness-claude-code (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
-              {
-                "group": [
-                  "@bazhen/env-local",
-                  "@bazhen/env-local/**",
-                  "**/packages/env-local/**",
-                  "**/env-local/src/**"
-                ],
-                "message": "packages/harness-claude-code (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/env-local."
-              },
-              {
-                "group": [
-                  "@bazhen/harness-codex",
-                  "@bazhen/harness-codex/**",
-                  "**/packages/harness-codex/**",
-                  "**/harness-codex/src/**"
-                ],
-                "message": "packages/harness-claude-code (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/harness-codex."
-              },
-              {
-                "group": [
-                  "@bazhen/daemon",
-                  "@bazhen/daemon/**",
-                  "**/apps/daemon/**",
-                  "**/daemon/src/**"
-                ],
-                "message": "packages/harness-claude-code (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/daemon."
-              },
-              {
-                "group": [
-                  "@bazhen/web",
-                  "@bazhen/web/**",
-                  "**/apps/web/**",
-                  "**/web/src/**"
-                ],
-                "message": "packages/harness-claude-code (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
-              },
-              {
-                "group": [
-                  "@bazhen/protocol",
-                  "@bazhen/protocol/**",
-                  "**/packages/protocol/**",
-                  "**/protocol/src/**"
-                ],
-                "message": "packages/harness-claude-code (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import only types from @bazhen/protocol.",
-                "allowTypeImports": true
-              },
-              {
-                "group": [
-                  "**/host-guard/src/**"
-                ],
-                "message": "packages/harness-claude-code (tech-stack-and-scaffold.md §3, docs/standards/code.md) imports host-guard only as @bazhen/host-guard: its modules export forms with seams that can vouch for any pid."
-              },
-              {
-                "group": [
-                  "node-pty",
-                  "hono",
-                  "@hono/*",
-                  "ws",
-                  "@xterm/*"
-                ],
-                "message": "packages/harness-claude-code (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
-              },
-              {
-                "group": [
-                  "node-pty",
-                  "fs",
-                  "node:fs",
-                  "fs/promises",
-                  "node:fs/promises",
-                  "os",
-                  "node:os",
-                  "net",
-                  "node:net",
-                  "http",
-                  "node:http",
-                  "https",
-                  "node:https",
-                  "http2",
-                  "node:http2",
-                  "dgram",
-                  "node:dgram",
-                  "tls",
-                  "node:tls",
-                  "child_process",
-                  "node:child_process",
-                  "worker_threads",
-                  "node:worker_threads",
-                  "sqlite",
-                  "node:sqlite"
-                ],
-                "message": "A *.test.ts is a small test: no files, sockets, processes or databases. Rename it *.medium.test.ts (docs/standards/testing.md)."
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": [
-        "packages/harness-claude-code/**/*.medium.test.ts"
-      ],
-      "rules": {
-        "import/no-nodejs-modules": "error",
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "group": [
-                  "@bazhen/runtime-tmux",
-                  "@bazhen/runtime-tmux/**",
-                  "**/packages/runtime-tmux/**",
-                  "**/runtime-tmux/src/**"
-                ],
-                "message": "packages/harness-claude-code (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-tmux."
-              },
-              {
-                "group": [
-                  "@bazhen/runtime-holder",
-                  "@bazhen/runtime-holder/**",
-                  "**/packages/runtime-holder/**",
-                  "**/runtime-holder/src/**"
-                ],
-                "message": "packages/harness-claude-code (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
-              {
-                "group": [
-                  "@bazhen/env-local",
-                  "@bazhen/env-local/**",
-                  "**/packages/env-local/**",
-                  "**/env-local/src/**"
-                ],
-                "message": "packages/harness-claude-code (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/env-local."
-              },
-              {
-                "group": [
-                  "@bazhen/harness-codex",
-                  "@bazhen/harness-codex/**",
-                  "**/packages/harness-codex/**",
-                  "**/harness-codex/src/**"
-                ],
-                "message": "packages/harness-claude-code (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/harness-codex."
-              },
-              {
-                "group": [
-                  "@bazhen/daemon",
-                  "@bazhen/daemon/**",
-                  "**/apps/daemon/**",
-                  "**/daemon/src/**"
-                ],
-                "message": "packages/harness-claude-code (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/daemon."
-              },
-              {
-                "group": [
-                  "@bazhen/web",
-                  "@bazhen/web/**",
-                  "**/apps/web/**",
-                  "**/web/src/**"
-                ],
-                "message": "packages/harness-claude-code (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
-              },
-              {
-                "group": [
-                  "@bazhen/protocol",
-                  "@bazhen/protocol/**",
-                  "**/packages/protocol/**",
-                  "**/protocol/src/**"
-                ],
-                "message": "packages/harness-claude-code (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import only types from @bazhen/protocol.",
-                "allowTypeImports": true
-              },
-              {
-                "group": [
-                  "**/host-guard/src/**"
-                ],
-                "message": "packages/harness-claude-code (tech-stack-and-scaffold.md §3, docs/standards/code.md) imports host-guard only as @bazhen/host-guard: its modules export forms with seams that can vouch for any pid."
-              },
-              {
-                "group": [
-                  "node-pty",
-                  "hono",
-                  "@hono/*",
-                  "ws",
-                  "@xterm/*"
-                ],
-                "message": "packages/harness-claude-code (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": [
-        "packages/harness-codex/**/*.ts",
-        "packages/harness-codex/**/*.tsx"
-      ],
-      "rules": {
-        "import/no-nodejs-modules": "error",
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "group": [
-                  "@bazhen/runtime-tmux",
-                  "@bazhen/runtime-tmux/**",
-                  "**/packages/runtime-tmux/**",
-                  "**/runtime-tmux/src/**"
-                ],
-                "message": "packages/harness-codex (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-tmux."
-              },
-              {
-                "group": [
-                  "@bazhen/runtime-holder",
-                  "@bazhen/runtime-holder/**",
-                  "**/packages/runtime-holder/**",
-                  "**/runtime-holder/src/**"
-                ],
-                "message": "packages/harness-codex (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
-              {
-                "group": [
-                  "@bazhen/env-local",
-                  "@bazhen/env-local/**",
-                  "**/packages/env-local/**",
-                  "**/env-local/src/**"
-                ],
-                "message": "packages/harness-codex (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/env-local."
-              },
-              {
-                "group": [
-                  "@bazhen/harness-claude-code",
-                  "@bazhen/harness-claude-code/**",
-                  "**/packages/harness-claude-code/**",
-                  "**/harness-claude-code/src/**"
-                ],
-                "message": "packages/harness-codex (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/harness-claude-code."
-              },
-              {
-                "group": [
-                  "@bazhen/daemon",
-                  "@bazhen/daemon/**",
-                  "**/apps/daemon/**",
-                  "**/daemon/src/**"
-                ],
-                "message": "packages/harness-codex (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/daemon."
-              },
-              {
-                "group": [
-                  "@bazhen/web",
-                  "@bazhen/web/**",
-                  "**/apps/web/**",
-                  "**/web/src/**"
-                ],
-                "message": "packages/harness-codex (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
-              },
-              {
-                "group": [
-                  "@bazhen/protocol",
-                  "@bazhen/protocol/**",
-                  "**/packages/protocol/**",
-                  "**/protocol/src/**"
-                ],
-                "message": "packages/harness-codex (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import only types from @bazhen/protocol.",
-                "allowTypeImports": true
-              },
-              {
-                "group": [
-                  "**/host-guard/src/**"
-                ],
-                "message": "packages/harness-codex (tech-stack-and-scaffold.md §3, docs/standards/code.md) imports host-guard only as @bazhen/host-guard: its modules export forms with seams that can vouch for any pid."
-              },
-              {
-                "group": [
-                  "node-pty",
-                  "hono",
-                  "@hono/*",
-                  "ws",
-                  "@xterm/*"
-                ],
-                "message": "packages/harness-codex (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": [
-        "packages/harness-codex/**/*.test.ts",
-        "packages/harness-codex/**/*.test.tsx"
-      ],
-      "rules": {
-        "import/no-nodejs-modules": "error",
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "group": [
-                  "@bazhen/runtime-tmux",
-                  "@bazhen/runtime-tmux/**",
-                  "**/packages/runtime-tmux/**",
-                  "**/runtime-tmux/src/**"
-                ],
-                "message": "packages/harness-codex (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-tmux."
-              },
-              {
-                "group": [
-                  "@bazhen/runtime-holder",
-                  "@bazhen/runtime-holder/**",
-                  "**/packages/runtime-holder/**",
-                  "**/runtime-holder/src/**"
-                ],
-                "message": "packages/harness-codex (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
-              {
-                "group": [
-                  "@bazhen/env-local",
-                  "@bazhen/env-local/**",
-                  "**/packages/env-local/**",
-                  "**/env-local/src/**"
-                ],
-                "message": "packages/harness-codex (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/env-local."
-              },
-              {
-                "group": [
-                  "@bazhen/harness-claude-code",
-                  "@bazhen/harness-claude-code/**",
-                  "**/packages/harness-claude-code/**",
-                  "**/harness-claude-code/src/**"
-                ],
-                "message": "packages/harness-codex (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/harness-claude-code."
-              },
-              {
-                "group": [
-                  "@bazhen/daemon",
-                  "@bazhen/daemon/**",
-                  "**/apps/daemon/**",
-                  "**/daemon/src/**"
-                ],
-                "message": "packages/harness-codex (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/daemon."
-              },
-              {
-                "group": [
-                  "@bazhen/web",
-                  "@bazhen/web/**",
-                  "**/apps/web/**",
-                  "**/web/src/**"
-                ],
-                "message": "packages/harness-codex (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
-              },
-              {
-                "group": [
-                  "@bazhen/protocol",
-                  "@bazhen/protocol/**",
-                  "**/packages/protocol/**",
-                  "**/protocol/src/**"
-                ],
-                "message": "packages/harness-codex (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import only types from @bazhen/protocol.",
-                "allowTypeImports": true
-              },
-              {
-                "group": [
-                  "**/host-guard/src/**"
-                ],
-                "message": "packages/harness-codex (tech-stack-and-scaffold.md §3, docs/standards/code.md) imports host-guard only as @bazhen/host-guard: its modules export forms with seams that can vouch for any pid."
-              },
-              {
-                "group": [
-                  "node-pty",
-                  "hono",
-                  "@hono/*",
-                  "ws",
-                  "@xterm/*"
-                ],
-                "message": "packages/harness-codex (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
-              },
-              {
-                "group": [
-                  "node-pty",
-                  "fs",
-                  "node:fs",
-                  "fs/promises",
-                  "node:fs/promises",
-                  "os",
-                  "node:os",
-                  "net",
-                  "node:net",
-                  "http",
-                  "node:http",
-                  "https",
-                  "node:https",
-                  "http2",
-                  "node:http2",
-                  "dgram",
-                  "node:dgram",
-                  "tls",
-                  "node:tls",
-                  "child_process",
-                  "node:child_process",
-                  "worker_threads",
-                  "node:worker_threads",
-                  "sqlite",
-                  "node:sqlite"
-                ],
-                "message": "A *.test.ts is a small test: no files, sockets, processes or databases. Rename it *.medium.test.ts (docs/standards/testing.md)."
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": [
-        "packages/harness-codex/**/*.medium.test.ts"
-      ],
-      "rules": {
-        "import/no-nodejs-modules": "error",
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "group": [
-                  "@bazhen/runtime-tmux",
-                  "@bazhen/runtime-tmux/**",
-                  "**/packages/runtime-tmux/**",
-                  "**/runtime-tmux/src/**"
-                ],
-                "message": "packages/harness-codex (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-tmux."
-              },
-              {
-                "group": [
-                  "@bazhen/runtime-holder",
-                  "@bazhen/runtime-holder/**",
-                  "**/packages/runtime-holder/**",
-                  "**/runtime-holder/src/**"
-                ],
-                "message": "packages/harness-codex (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
-              {
-                "group": [
-                  "@bazhen/env-local",
-                  "@bazhen/env-local/**",
-                  "**/packages/env-local/**",
-                  "**/env-local/src/**"
-                ],
-                "message": "packages/harness-codex (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/env-local."
-              },
-              {
-                "group": [
-                  "@bazhen/harness-claude-code",
-                  "@bazhen/harness-claude-code/**",
-                  "**/packages/harness-claude-code/**",
-                  "**/harness-claude-code/src/**"
-                ],
-                "message": "packages/harness-codex (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/harness-claude-code."
-              },
-              {
-                "group": [
-                  "@bazhen/daemon",
-                  "@bazhen/daemon/**",
-                  "**/apps/daemon/**",
-                  "**/daemon/src/**"
-                ],
-                "message": "packages/harness-codex (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/daemon."
-              },
-              {
-                "group": [
-                  "@bazhen/web",
-                  "@bazhen/web/**",
-                  "**/apps/web/**",
-                  "**/web/src/**"
-                ],
-                "message": "packages/harness-codex (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
-              },
-              {
-                "group": [
-                  "@bazhen/protocol",
-                  "@bazhen/protocol/**",
-                  "**/packages/protocol/**",
-                  "**/protocol/src/**"
-                ],
-                "message": "packages/harness-codex (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import only types from @bazhen/protocol.",
-                "allowTypeImports": true
-              },
-              {
-                "group": [
-                  "**/host-guard/src/**"
-                ],
-                "message": "packages/harness-codex (tech-stack-and-scaffold.md §3, docs/standards/code.md) imports host-guard only as @bazhen/host-guard: its modules export forms with seams that can vouch for any pid."
-              },
-              {
-                "group": [
-                  "node-pty",
-                  "hono",
-                  "@hono/*",
-                  "ws",
-                  "@xterm/*"
-                ],
-                "message": "packages/harness-codex (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": [
-        "apps/daemon/**/*.ts",
-        "apps/daemon/**/*.tsx"
-      ],
-      "rules": {
-        "bazhen/ws-loads-statically": "error",
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "group": [
-                  "@bazhen/web",
-                  "@bazhen/web/**",
-                  "**/apps/web/**",
-                  "**/web/src/**"
-                ],
-                "message": "apps/daemon (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
-              },
-              {
-                "group": [
-                  "**/host-guard/src/**"
-                ],
-                "message": "apps/daemon (tech-stack-and-scaffold.md §3, docs/standards/code.md) imports host-guard only as @bazhen/host-guard: its modules export forms with seams that can vouch for any pid."
-              },
-              {
-                "group": [
-                  "ws"
-                ],
-                "importNamePattern": "^(?:WebSocketServer|default)$",
-                "message": "apps/daemon (tech-stack-and-scaffold.md §3, docs/standards/code.md) makes WebSocket servers only through heardWebSockets in src/http/connections.ts, which hears each socket (docs/standards/code.md)."
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": [
-        "apps/daemon/src/http/connections.ts",
-        "apps/daemon/src/testing/**"
-      ],
-      "rules": {
-        "bazhen/ws-loads-statically": "off",
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "group": [
-                  "@bazhen/web",
-                  "@bazhen/web/**",
-                  "**/apps/web/**",
-                  "**/web/src/**"
-                ],
-                "message": "apps/daemon (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
-              },
-              {
-                "group": [
-                  "**/host-guard/src/**"
-                ],
-                "message": "apps/daemon (tech-stack-and-scaffold.md §3, docs/standards/code.md) imports host-guard only as @bazhen/host-guard: its modules export forms with seams that can vouch for any pid."
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": [
-        "apps/daemon/**/*.test.ts",
-        "apps/daemon/**/*.test.tsx"
-      ],
-      "rules": {
-        "bazhen/ws-loads-statically": "off",
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "group": [
-                  "@bazhen/web",
-                  "@bazhen/web/**",
-                  "**/apps/web/**",
-                  "**/web/src/**"
-                ],
-                "message": "apps/daemon (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
-              },
-              {
-                "group": [
-                  "**/host-guard/src/**"
-                ],
-                "message": "apps/daemon (tech-stack-and-scaffold.md §3, docs/standards/code.md) imports host-guard only as @bazhen/host-guard: its modules export forms with seams that can vouch for any pid."
-              },
-              {
-                "group": [
-                  "node-pty",
-                  "fs",
-                  "node:fs",
-                  "fs/promises",
-                  "node:fs/promises",
-                  "os",
-                  "node:os",
-                  "net",
-                  "node:net",
-                  "http",
-                  "node:http",
-                  "https",
-                  "node:https",
-                  "http2",
-                  "node:http2",
-                  "dgram",
-                  "node:dgram",
-                  "tls",
-                  "node:tls",
-                  "child_process",
-                  "node:child_process",
-                  "worker_threads",
-                  "node:worker_threads",
-                  "sqlite",
-                  "node:sqlite"
-                ],
-                "message": "A *.test.ts is a small test: no files, sockets, processes or databases. Rename it *.medium.test.ts (docs/standards/testing.md)."
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": [
-        "apps/daemon/**/*.medium.test.ts"
-      ],
-      "rules": {
-        "bazhen/ws-loads-statically": "off",
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "group": [
-                  "@bazhen/web",
-                  "@bazhen/web/**",
-                  "**/apps/web/**",
-                  "**/web/src/**"
-                ],
-                "message": "apps/daemon (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
-              },
-              {
-                "group": [
-                  "**/host-guard/src/**"
-                ],
-                "message": "apps/daemon (tech-stack-and-scaffold.md §3, docs/standards/code.md) imports host-guard only as @bazhen/host-guard: its modules export forms with seams that can vouch for any pid."
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": [
         "tests/api/**/*.ts",
         "tests/api/**/*.tsx"
       ],
@@ -2473,66 +599,12 @@
             "patterns": [
               {
                 "group": [
-                  "@bazhen/core",
-                  "@bazhen/core/**",
-                  "**/packages/core/**",
-                  "**/core/src/**"
-                ],
-                "message": "tests/api (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/core."
-              },
-              {
-                "group": [
-                  "@bazhen/runtime-tmux",
-                  "@bazhen/runtime-tmux/**",
-                  "**/packages/runtime-tmux/**",
-                  "**/runtime-tmux/src/**"
-                ],
-                "message": "tests/api (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-tmux."
-              },
-              {
-                "group": [
                   "@bazhen/runtime-holder",
                   "@bazhen/runtime-holder/**",
                   "**/packages/runtime-holder/**",
                   "**/runtime-holder/src/**"
                 ],
                 "message": "tests/api (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
-              {
-                "group": [
-                  "@bazhen/env-local",
-                  "@bazhen/env-local/**",
-                  "**/packages/env-local/**",
-                  "**/env-local/src/**"
-                ],
-                "message": "tests/api (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/env-local."
-              },
-              {
-                "group": [
-                  "@bazhen/harness-claude-code",
-                  "@bazhen/harness-claude-code/**",
-                  "**/packages/harness-claude-code/**",
-                  "**/harness-claude-code/src/**"
-                ],
-                "message": "tests/api (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/harness-claude-code."
-              },
-              {
-                "group": [
-                  "@bazhen/harness-codex",
-                  "@bazhen/harness-codex/**",
-                  "**/packages/harness-codex/**",
-                  "**/harness-codex/src/**"
-                ],
-                "message": "tests/api (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/harness-codex."
-              },
-              {
-                "group": [
-                  "@bazhen/daemon",
-                  "@bazhen/daemon/**",
-                  "**/apps/daemon/**",
-                  "**/daemon/src/**"
-                ],
-                "message": "tests/api (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/daemon."
               },
               {
                 "group": [
@@ -2566,66 +638,12 @@
             "patterns": [
               {
                 "group": [
-                  "@bazhen/core",
-                  "@bazhen/core/**",
-                  "**/packages/core/**",
-                  "**/core/src/**"
-                ],
-                "message": "tests/api (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/core."
-              },
-              {
-                "group": [
-                  "@bazhen/runtime-tmux",
-                  "@bazhen/runtime-tmux/**",
-                  "**/packages/runtime-tmux/**",
-                  "**/runtime-tmux/src/**"
-                ],
-                "message": "tests/api (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-tmux."
-              },
-              {
-                "group": [
                   "@bazhen/runtime-holder",
                   "@bazhen/runtime-holder/**",
                   "**/packages/runtime-holder/**",
                   "**/runtime-holder/src/**"
                 ],
                 "message": "tests/api (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
-              {
-                "group": [
-                  "@bazhen/env-local",
-                  "@bazhen/env-local/**",
-                  "**/packages/env-local/**",
-                  "**/env-local/src/**"
-                ],
-                "message": "tests/api (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/env-local."
-              },
-              {
-                "group": [
-                  "@bazhen/harness-claude-code",
-                  "@bazhen/harness-claude-code/**",
-                  "**/packages/harness-claude-code/**",
-                  "**/harness-claude-code/src/**"
-                ],
-                "message": "tests/api (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/harness-claude-code."
-              },
-              {
-                "group": [
-                  "@bazhen/harness-codex",
-                  "@bazhen/harness-codex/**",
-                  "**/packages/harness-codex/**",
-                  "**/harness-codex/src/**"
-                ],
-                "message": "tests/api (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/harness-codex."
-              },
-              {
-                "group": [
-                  "@bazhen/daemon",
-                  "@bazhen/daemon/**",
-                  "**/apps/daemon/**",
-                  "**/daemon/src/**"
-                ],
-                "message": "tests/api (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/daemon."
               },
               {
                 "group": [
@@ -2688,66 +706,12 @@
             "patterns": [
               {
                 "group": [
-                  "@bazhen/core",
-                  "@bazhen/core/**",
-                  "**/packages/core/**",
-                  "**/core/src/**"
-                ],
-                "message": "tests/api (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/core."
-              },
-              {
-                "group": [
-                  "@bazhen/runtime-tmux",
-                  "@bazhen/runtime-tmux/**",
-                  "**/packages/runtime-tmux/**",
-                  "**/runtime-tmux/src/**"
-                ],
-                "message": "tests/api (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-tmux."
-              },
-              {
-                "group": [
                   "@bazhen/runtime-holder",
                   "@bazhen/runtime-holder/**",
                   "**/packages/runtime-holder/**",
                   "**/runtime-holder/src/**"
                 ],
                 "message": "tests/api (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
-              {
-                "group": [
-                  "@bazhen/env-local",
-                  "@bazhen/env-local/**",
-                  "**/packages/env-local/**",
-                  "**/env-local/src/**"
-                ],
-                "message": "tests/api (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/env-local."
-              },
-              {
-                "group": [
-                  "@bazhen/harness-claude-code",
-                  "@bazhen/harness-claude-code/**",
-                  "**/packages/harness-claude-code/**",
-                  "**/harness-claude-code/src/**"
-                ],
-                "message": "tests/api (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/harness-claude-code."
-              },
-              {
-                "group": [
-                  "@bazhen/harness-codex",
-                  "@bazhen/harness-codex/**",
-                  "**/packages/harness-codex/**",
-                  "**/harness-codex/src/**"
-                ],
-                "message": "tests/api (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/harness-codex."
-              },
-              {
-                "group": [
-                  "@bazhen/daemon",
-                  "@bazhen/daemon/**",
-                  "**/apps/daemon/**",
-                  "**/daemon/src/**"
-                ],
-                "message": "tests/api (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/daemon."
               },
               {
                 "group": [
@@ -2781,66 +745,12 @@
             "patterns": [
               {
                 "group": [
-                  "@bazhen/core",
-                  "@bazhen/core/**",
-                  "**/packages/core/**",
-                  "**/core/src/**"
-                ],
-                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/core."
-              },
-              {
-                "group": [
-                  "@bazhen/runtime-tmux",
-                  "@bazhen/runtime-tmux/**",
-                  "**/packages/runtime-tmux/**",
-                  "**/runtime-tmux/src/**"
-                ],
-                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-tmux."
-              },
-              {
-                "group": [
                   "@bazhen/runtime-holder",
                   "@bazhen/runtime-holder/**",
                   "**/packages/runtime-holder/**",
                   "**/runtime-holder/src/**"
                 ],
                 "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
-              {
-                "group": [
-                  "@bazhen/env-local",
-                  "@bazhen/env-local/**",
-                  "**/packages/env-local/**",
-                  "**/env-local/src/**"
-                ],
-                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/env-local."
-              },
-              {
-                "group": [
-                  "@bazhen/harness-claude-code",
-                  "@bazhen/harness-claude-code/**",
-                  "**/packages/harness-claude-code/**",
-                  "**/harness-claude-code/src/**"
-                ],
-                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/harness-claude-code."
-              },
-              {
-                "group": [
-                  "@bazhen/harness-codex",
-                  "@bazhen/harness-codex/**",
-                  "**/packages/harness-codex/**",
-                  "**/harness-codex/src/**"
-                ],
-                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/harness-codex."
-              },
-              {
-                "group": [
-                  "@bazhen/daemon",
-                  "@bazhen/daemon/**",
-                  "**/apps/daemon/**",
-                  "**/daemon/src/**"
-                ],
-                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/daemon."
               },
               {
                 "group": [
@@ -2880,66 +790,12 @@
             "patterns": [
               {
                 "group": [
-                  "@bazhen/core",
-                  "@bazhen/core/**",
-                  "**/packages/core/**",
-                  "**/core/src/**"
-                ],
-                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/core."
-              },
-              {
-                "group": [
-                  "@bazhen/runtime-tmux",
-                  "@bazhen/runtime-tmux/**",
-                  "**/packages/runtime-tmux/**",
-                  "**/runtime-tmux/src/**"
-                ],
-                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-tmux."
-              },
-              {
-                "group": [
                   "@bazhen/runtime-holder",
                   "@bazhen/runtime-holder/**",
                   "**/packages/runtime-holder/**",
                   "**/runtime-holder/src/**"
                 ],
                 "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
-              {
-                "group": [
-                  "@bazhen/env-local",
-                  "@bazhen/env-local/**",
-                  "**/packages/env-local/**",
-                  "**/env-local/src/**"
-                ],
-                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/env-local."
-              },
-              {
-                "group": [
-                  "@bazhen/harness-claude-code",
-                  "@bazhen/harness-claude-code/**",
-                  "**/packages/harness-claude-code/**",
-                  "**/harness-claude-code/src/**"
-                ],
-                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/harness-claude-code."
-              },
-              {
-                "group": [
-                  "@bazhen/harness-codex",
-                  "@bazhen/harness-codex/**",
-                  "**/packages/harness-codex/**",
-                  "**/harness-codex/src/**"
-                ],
-                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/harness-codex."
-              },
-              {
-                "group": [
-                  "@bazhen/daemon",
-                  "@bazhen/daemon/**",
-                  "**/apps/daemon/**",
-                  "**/daemon/src/**"
-                ],
-                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/daemon."
               },
               {
                 "group": [
@@ -2973,66 +829,12 @@
             "patterns": [
               {
                 "group": [
-                  "@bazhen/core",
-                  "@bazhen/core/**",
-                  "**/packages/core/**",
-                  "**/core/src/**"
-                ],
-                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/core."
-              },
-              {
-                "group": [
-                  "@bazhen/runtime-tmux",
-                  "@bazhen/runtime-tmux/**",
-                  "**/packages/runtime-tmux/**",
-                  "**/runtime-tmux/src/**"
-                ],
-                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-tmux."
-              },
-              {
-                "group": [
                   "@bazhen/runtime-holder",
                   "@bazhen/runtime-holder/**",
                   "**/packages/runtime-holder/**",
                   "**/runtime-holder/src/**"
                 ],
                 "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
-              {
-                "group": [
-                  "@bazhen/env-local",
-                  "@bazhen/env-local/**",
-                  "**/packages/env-local/**",
-                  "**/env-local/src/**"
-                ],
-                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/env-local."
-              },
-              {
-                "group": [
-                  "@bazhen/harness-claude-code",
-                  "@bazhen/harness-claude-code/**",
-                  "**/packages/harness-claude-code/**",
-                  "**/harness-claude-code/src/**"
-                ],
-                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/harness-claude-code."
-              },
-              {
-                "group": [
-                  "@bazhen/harness-codex",
-                  "@bazhen/harness-codex/**",
-                  "**/packages/harness-codex/**",
-                  "**/harness-codex/src/**"
-                ],
-                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/harness-codex."
-              },
-              {
-                "group": [
-                  "@bazhen/daemon",
-                  "@bazhen/daemon/**",
-                  "**/apps/daemon/**",
-                  "**/daemon/src/**"
-                ],
-                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/daemon."
               },
               {
                 "group": [
@@ -3102,66 +904,12 @@
             "patterns": [
               {
                 "group": [
-                  "@bazhen/core",
-                  "@bazhen/core/**",
-                  "**/packages/core/**",
-                  "**/core/src/**"
-                ],
-                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/core."
-              },
-              {
-                "group": [
-                  "@bazhen/runtime-tmux",
-                  "@bazhen/runtime-tmux/**",
-                  "**/packages/runtime-tmux/**",
-                  "**/runtime-tmux/src/**"
-                ],
-                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-tmux."
-              },
-              {
-                "group": [
                   "@bazhen/runtime-holder",
                   "@bazhen/runtime-holder/**",
                   "**/packages/runtime-holder/**",
                   "**/runtime-holder/src/**"
                 ],
                 "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
-              {
-                "group": [
-                  "@bazhen/env-local",
-                  "@bazhen/env-local/**",
-                  "**/packages/env-local/**",
-                  "**/env-local/src/**"
-                ],
-                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/env-local."
-              },
-              {
-                "group": [
-                  "@bazhen/harness-claude-code",
-                  "@bazhen/harness-claude-code/**",
-                  "**/packages/harness-claude-code/**",
-                  "**/harness-claude-code/src/**"
-                ],
-                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/harness-claude-code."
-              },
-              {
-                "group": [
-                  "@bazhen/harness-codex",
-                  "@bazhen/harness-codex/**",
-                  "**/packages/harness-codex/**",
-                  "**/harness-codex/src/**"
-                ],
-                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/harness-codex."
-              },
-              {
-                "group": [
-                  "@bazhen/daemon",
-                  "@bazhen/daemon/**",
-                  "**/apps/daemon/**",
-                  "**/daemon/src/**"
-                ],
-                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/daemon."
               },
               {
                 "group": [
@@ -3211,68 +959,12 @@
               },
               {
                 "group": [
-                  "@bazhen/runtime-tmux",
-                  "@bazhen/runtime-tmux/**",
-                  "**/packages/runtime-tmux/**",
-                  "**/runtime-tmux/src/**"
-                ],
-                "message": "tests/holder (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-tmux."
-              },
-              {
-                "group": [
-                  "@bazhen/env-local",
-                  "@bazhen/env-local/**",
-                  "**/packages/env-local/**",
-                  "**/env-local/src/**"
-                ],
-                "message": "tests/holder (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/env-local."
-              },
-              {
-                "group": [
-                  "@bazhen/harness-claude-code",
-                  "@bazhen/harness-claude-code/**",
-                  "**/packages/harness-claude-code/**",
-                  "**/harness-claude-code/src/**"
-                ],
-                "message": "tests/holder (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/harness-claude-code."
-              },
-              {
-                "group": [
-                  "@bazhen/harness-codex",
-                  "@bazhen/harness-codex/**",
-                  "**/packages/harness-codex/**",
-                  "**/harness-codex/src/**"
-                ],
-                "message": "tests/holder (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/harness-codex."
-              },
-              {
-                "group": [
                   "@bazhen/web",
                   "@bazhen/web/**",
                   "**/apps/web/**",
                   "**/web/src/**"
                 ],
                 "message": "tests/holder (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
-              },
-              {
-                "group": [
-                  "@bazhen/core",
-                  "@bazhen/core/**",
-                  "**/packages/core/**",
-                  "**/core/src/**",
-                  "!@bazhen/core/testing"
-                ],
-                "message": "tests/holder (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/core only @bazhen/core/testing."
-              },
-              {
-                "group": [
-                  "@bazhen/daemon",
-                  "@bazhen/daemon/**",
-                  "**/apps/daemon/**",
-                  "**/daemon/src/**",
-                  "!@bazhen/daemon/testing"
-                ],
-                "message": "tests/holder (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/daemon only @bazhen/daemon/testing."
               },
               {
                 "group": [
@@ -3320,68 +1012,12 @@
               },
               {
                 "group": [
-                  "@bazhen/runtime-tmux",
-                  "@bazhen/runtime-tmux/**",
-                  "**/packages/runtime-tmux/**",
-                  "**/runtime-tmux/src/**"
-                ],
-                "message": "tests/holder (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-tmux."
-              },
-              {
-                "group": [
-                  "@bazhen/env-local",
-                  "@bazhen/env-local/**",
-                  "**/packages/env-local/**",
-                  "**/env-local/src/**"
-                ],
-                "message": "tests/holder (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/env-local."
-              },
-              {
-                "group": [
-                  "@bazhen/harness-claude-code",
-                  "@bazhen/harness-claude-code/**",
-                  "**/packages/harness-claude-code/**",
-                  "**/harness-claude-code/src/**"
-                ],
-                "message": "tests/holder (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/harness-claude-code."
-              },
-              {
-                "group": [
-                  "@bazhen/harness-codex",
-                  "@bazhen/harness-codex/**",
-                  "**/packages/harness-codex/**",
-                  "**/harness-codex/src/**"
-                ],
-                "message": "tests/holder (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/harness-codex."
-              },
-              {
-                "group": [
                   "@bazhen/web",
                   "@bazhen/web/**",
                   "**/apps/web/**",
                   "**/web/src/**"
                 ],
                 "message": "tests/holder (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
-              },
-              {
-                "group": [
-                  "@bazhen/core",
-                  "@bazhen/core/**",
-                  "**/packages/core/**",
-                  "**/core/src/**",
-                  "!@bazhen/core/testing"
-                ],
-                "message": "tests/holder (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/core only @bazhen/core/testing."
-              },
-              {
-                "group": [
-                  "@bazhen/daemon",
-                  "@bazhen/daemon/**",
-                  "**/apps/daemon/**",
-                  "**/daemon/src/**",
-                  "!@bazhen/daemon/testing"
-                ],
-                "message": "tests/holder (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/daemon only @bazhen/daemon/testing."
               },
               {
                 "group": [
@@ -3428,68 +1064,12 @@
               },
               {
                 "group": [
-                  "@bazhen/runtime-tmux",
-                  "@bazhen/runtime-tmux/**",
-                  "**/packages/runtime-tmux/**",
-                  "**/runtime-tmux/src/**"
-                ],
-                "message": "tests/holder (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-tmux."
-              },
-              {
-                "group": [
-                  "@bazhen/env-local",
-                  "@bazhen/env-local/**",
-                  "**/packages/env-local/**",
-                  "**/env-local/src/**"
-                ],
-                "message": "tests/holder (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/env-local."
-              },
-              {
-                "group": [
-                  "@bazhen/harness-claude-code",
-                  "@bazhen/harness-claude-code/**",
-                  "**/packages/harness-claude-code/**",
-                  "**/harness-claude-code/src/**"
-                ],
-                "message": "tests/holder (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/harness-claude-code."
-              },
-              {
-                "group": [
-                  "@bazhen/harness-codex",
-                  "@bazhen/harness-codex/**",
-                  "**/packages/harness-codex/**",
-                  "**/harness-codex/src/**"
-                ],
-                "message": "tests/holder (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/harness-codex."
-              },
-              {
-                "group": [
                   "@bazhen/web",
                   "@bazhen/web/**",
                   "**/apps/web/**",
                   "**/web/src/**"
                 ],
                 "message": "tests/holder (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
-              },
-              {
-                "group": [
-                  "@bazhen/core",
-                  "@bazhen/core/**",
-                  "**/packages/core/**",
-                  "**/core/src/**",
-                  "!@bazhen/core/testing"
-                ],
-                "message": "tests/holder (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/core only @bazhen/core/testing."
-              },
-              {
-                "group": [
-                  "@bazhen/daemon",
-                  "@bazhen/daemon/**",
-                  "**/apps/daemon/**",
-                  "**/daemon/src/**",
-                  "!@bazhen/daemon/testing"
-                ],
-                "message": "tests/holder (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/daemon only @bazhen/daemon/testing."
               },
               {
                 "group": [
@@ -3528,15 +1108,6 @@
             "patterns": [
               {
                 "group": [
-                  "@bazhen/core",
-                  "@bazhen/core/**",
-                  "**/packages/core/**",
-                  "**/core/src/**"
-                ],
-                "message": "tests/cli (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/core."
-              },
-              {
-                "group": [
                   "@bazhen/host-guard",
                   "@bazhen/host-guard/**",
                   "**/packages/host-guard/**",
@@ -3546,57 +1117,12 @@
               },
               {
                 "group": [
-                  "@bazhen/runtime-tmux",
-                  "@bazhen/runtime-tmux/**",
-                  "**/packages/runtime-tmux/**",
-                  "**/runtime-tmux/src/**"
-                ],
-                "message": "tests/cli (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-tmux."
-              },
-              {
-                "group": [
                   "@bazhen/runtime-holder",
                   "@bazhen/runtime-holder/**",
                   "**/packages/runtime-holder/**",
                   "**/runtime-holder/src/**"
                 ],
                 "message": "tests/cli (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
-              {
-                "group": [
-                  "@bazhen/env-local",
-                  "@bazhen/env-local/**",
-                  "**/packages/env-local/**",
-                  "**/env-local/src/**"
-                ],
-                "message": "tests/cli (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/env-local."
-              },
-              {
-                "group": [
-                  "@bazhen/harness-claude-code",
-                  "@bazhen/harness-claude-code/**",
-                  "**/packages/harness-claude-code/**",
-                  "**/harness-claude-code/src/**"
-                ],
-                "message": "tests/cli (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/harness-claude-code."
-              },
-              {
-                "group": [
-                  "@bazhen/harness-codex",
-                  "@bazhen/harness-codex/**",
-                  "**/packages/harness-codex/**",
-                  "**/harness-codex/src/**"
-                ],
-                "message": "tests/cli (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/harness-codex."
-              },
-              {
-                "group": [
-                  "@bazhen/daemon",
-                  "@bazhen/daemon/**",
-                  "**/apps/daemon/**",
-                  "**/daemon/src/**"
-                ],
-                "message": "tests/cli (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/daemon."
               },
               {
                 "group": [
@@ -3630,15 +1156,6 @@
             "patterns": [
               {
                 "group": [
-                  "@bazhen/core",
-                  "@bazhen/core/**",
-                  "**/packages/core/**",
-                  "**/core/src/**"
-                ],
-                "message": "tests/cli (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/core."
-              },
-              {
-                "group": [
                   "@bazhen/host-guard",
                   "@bazhen/host-guard/**",
                   "**/packages/host-guard/**",
@@ -3648,57 +1165,12 @@
               },
               {
                 "group": [
-                  "@bazhen/runtime-tmux",
-                  "@bazhen/runtime-tmux/**",
-                  "**/packages/runtime-tmux/**",
-                  "**/runtime-tmux/src/**"
-                ],
-                "message": "tests/cli (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-tmux."
-              },
-              {
-                "group": [
                   "@bazhen/runtime-holder",
                   "@bazhen/runtime-holder/**",
                   "**/packages/runtime-holder/**",
                   "**/runtime-holder/src/**"
                 ],
                 "message": "tests/cli (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
-              {
-                "group": [
-                  "@bazhen/env-local",
-                  "@bazhen/env-local/**",
-                  "**/packages/env-local/**",
-                  "**/env-local/src/**"
-                ],
-                "message": "tests/cli (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/env-local."
-              },
-              {
-                "group": [
-                  "@bazhen/harness-claude-code",
-                  "@bazhen/harness-claude-code/**",
-                  "**/packages/harness-claude-code/**",
-                  "**/harness-claude-code/src/**"
-                ],
-                "message": "tests/cli (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/harness-claude-code."
-              },
-              {
-                "group": [
-                  "@bazhen/harness-codex",
-                  "@bazhen/harness-codex/**",
-                  "**/packages/harness-codex/**",
-                  "**/harness-codex/src/**"
-                ],
-                "message": "tests/cli (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/harness-codex."
-              },
-              {
-                "group": [
-                  "@bazhen/daemon",
-                  "@bazhen/daemon/**",
-                  "**/apps/daemon/**",
-                  "**/daemon/src/**"
-                ],
-                "message": "tests/cli (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/daemon."
               },
               {
                 "group": [
@@ -3731,15 +1203,6 @@
             "patterns": [
               {
                 "group": [
-                  "@bazhen/core",
-                  "@bazhen/core/**",
-                  "**/packages/core/**",
-                  "**/core/src/**"
-                ],
-                "message": "tests/cli (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/core."
-              },
-              {
-                "group": [
                   "@bazhen/host-guard",
                   "@bazhen/host-guard/**",
                   "**/packages/host-guard/**",
@@ -3749,57 +1212,12 @@
               },
               {
                 "group": [
-                  "@bazhen/runtime-tmux",
-                  "@bazhen/runtime-tmux/**",
-                  "**/packages/runtime-tmux/**",
-                  "**/runtime-tmux/src/**"
-                ],
-                "message": "tests/cli (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-tmux."
-              },
-              {
-                "group": [
                   "@bazhen/runtime-holder",
                   "@bazhen/runtime-holder/**",
                   "**/packages/runtime-holder/**",
                   "**/runtime-holder/src/**"
                 ],
                 "message": "tests/cli (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
-              {
-                "group": [
-                  "@bazhen/env-local",
-                  "@bazhen/env-local/**",
-                  "**/packages/env-local/**",
-                  "**/env-local/src/**"
-                ],
-                "message": "tests/cli (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/env-local."
-              },
-              {
-                "group": [
-                  "@bazhen/harness-claude-code",
-                  "@bazhen/harness-claude-code/**",
-                  "**/packages/harness-claude-code/**",
-                  "**/harness-claude-code/src/**"
-                ],
-                "message": "tests/cli (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/harness-claude-code."
-              },
-              {
-                "group": [
-                  "@bazhen/harness-codex",
-                  "@bazhen/harness-codex/**",
-                  "**/packages/harness-codex/**",
-                  "**/harness-codex/src/**"
-                ],
-                "message": "tests/cli (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/harness-codex."
-              },
-              {
-                "group": [
-                  "@bazhen/daemon",
-                  "@bazhen/daemon/**",
-                  "**/apps/daemon/**",
-                  "**/daemon/src/**"
-                ],
-                "message": "tests/cli (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/daemon."
               },
               {
                 "group": [
@@ -3834,39 +1252,12 @@
             "patterns": [
               {
                 "group": [
-                  "@bazhen/core",
-                  "@bazhen/core/**",
-                  "**/packages/core/**",
-                  "**/core/src/**"
-                ],
-                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/core."
-              },
-              {
-                "group": [
-                  "@bazhen/runtime-tmux",
-                  "@bazhen/runtime-tmux/**",
-                  "**/packages/runtime-tmux/**",
-                  "**/runtime-tmux/src/**"
-                ],
-                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-tmux."
-              },
-              {
-                "group": [
                   "@bazhen/runtime-holder",
                   "@bazhen/runtime-holder/**",
                   "**/packages/runtime-holder/**",
                   "**/runtime-holder/src/**"
                 ],
                 "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
-              {
-                "group": [
-                  "@bazhen/daemon",
-                  "@bazhen/daemon/**",
-                  "**/apps/daemon/**",
-                  "**/daemon/src/**"
-                ],
-                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/daemon."
               },
               {
                 "group": [
@@ -3919,39 +1310,12 @@
             "patterns": [
               {
                 "group": [
-                  "@bazhen/core",
-                  "@bazhen/core/**",
-                  "**/packages/core/**",
-                  "**/core/src/**"
-                ],
-                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/core."
-              },
-              {
-                "group": [
-                  "@bazhen/runtime-tmux",
-                  "@bazhen/runtime-tmux/**",
-                  "**/packages/runtime-tmux/**",
-                  "**/runtime-tmux/src/**"
-                ],
-                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-tmux."
-              },
-              {
-                "group": [
                   "@bazhen/runtime-holder",
                   "@bazhen/runtime-holder/**",
                   "**/packages/runtime-holder/**",
                   "**/runtime-holder/src/**"
                 ],
                 "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
-              {
-                "group": [
-                  "@bazhen/daemon",
-                  "@bazhen/daemon/**",
-                  "**/apps/daemon/**",
-                  "**/daemon/src/**"
-                ],
-                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/daemon."
               },
               {
                 "group": [
@@ -4033,39 +1397,12 @@
             "patterns": [
               {
                 "group": [
-                  "@bazhen/core",
-                  "@bazhen/core/**",
-                  "**/packages/core/**",
-                  "**/core/src/**"
-                ],
-                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/core."
-              },
-              {
-                "group": [
-                  "@bazhen/runtime-tmux",
-                  "@bazhen/runtime-tmux/**",
-                  "**/packages/runtime-tmux/**",
-                  "**/runtime-tmux/src/**"
-                ],
-                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-tmux."
-              },
-              {
-                "group": [
                   "@bazhen/runtime-holder",
                   "@bazhen/runtime-holder/**",
                   "**/packages/runtime-holder/**",
                   "**/runtime-holder/src/**"
                 ],
                 "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
-              {
-                "group": [
-                  "@bazhen/daemon",
-                  "@bazhen/daemon/**",
-                  "**/apps/daemon/**",
-                  "**/daemon/src/**"
-                ],
-                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/daemon."
               },
               {
                 "group": [
@@ -4118,39 +1455,12 @@
             "patterns": [
               {
                 "group": [
-                  "@bazhen/core",
-                  "@bazhen/core/**",
-                  "**/packages/core/**",
-                  "**/core/src/**"
-                ],
-                "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/core."
-              },
-              {
-                "group": [
-                  "@bazhen/runtime-tmux",
-                  "@bazhen/runtime-tmux/**",
-                  "**/packages/runtime-tmux/**",
-                  "**/runtime-tmux/src/**"
-                ],
-                "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-tmux."
-              },
-              {
-                "group": [
                   "@bazhen/runtime-holder",
                   "@bazhen/runtime-holder/**",
                   "**/packages/runtime-holder/**",
                   "**/runtime-holder/src/**"
                 ],
                 "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
-              {
-                "group": [
-                  "@bazhen/daemon",
-                  "@bazhen/daemon/**",
-                  "**/apps/daemon/**",
-                  "**/daemon/src/**"
-                ],
-                "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/daemon."
               },
               {
                 "group": [
@@ -4196,39 +1506,12 @@
             "patterns": [
               {
                 "group": [
-                  "@bazhen/core",
-                  "@bazhen/core/**",
-                  "**/packages/core/**",
-                  "**/core/src/**"
-                ],
-                "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/core."
-              },
-              {
-                "group": [
-                  "@bazhen/runtime-tmux",
-                  "@bazhen/runtime-tmux/**",
-                  "**/packages/runtime-tmux/**",
-                  "**/runtime-tmux/src/**"
-                ],
-                "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-tmux."
-              },
-              {
-                "group": [
                   "@bazhen/runtime-holder",
                   "@bazhen/runtime-holder/**",
                   "**/packages/runtime-holder/**",
                   "**/runtime-holder/src/**"
                 ],
                 "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
-              {
-                "group": [
-                  "@bazhen/daemon",
-                  "@bazhen/daemon/**",
-                  "**/apps/daemon/**",
-                  "**/daemon/src/**"
-                ],
-                "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/daemon."
               },
               {
                 "group": [
@@ -4303,39 +1586,12 @@
             "patterns": [
               {
                 "group": [
-                  "@bazhen/core",
-                  "@bazhen/core/**",
-                  "**/packages/core/**",
-                  "**/core/src/**"
-                ],
-                "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/core."
-              },
-              {
-                "group": [
-                  "@bazhen/runtime-tmux",
-                  "@bazhen/runtime-tmux/**",
-                  "**/packages/runtime-tmux/**",
-                  "**/runtime-tmux/src/**"
-                ],
-                "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-tmux."
-              },
-              {
-                "group": [
                   "@bazhen/runtime-holder",
                   "@bazhen/runtime-holder/**",
                   "**/packages/runtime-holder/**",
                   "**/runtime-holder/src/**"
                 ],
                 "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
-              {
-                "group": [
-                  "@bazhen/daemon",
-                  "@bazhen/daemon/**",
-                  "**/apps/daemon/**",
-                  "**/daemon/src/**"
-                ],
-                "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/daemon."
               },
               {
                 "group": [
@@ -4468,7 +1724,7 @@
         "packages/host-guard/src/**"
       ],
       "rules": {
-        "bazhen/host-guard": "off"
+        "bazhen/start-guard": "off"
       }
     },
     {

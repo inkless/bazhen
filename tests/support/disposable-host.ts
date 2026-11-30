@@ -1,9 +1,8 @@
-// Real-tmux suites start tmux servers, real PTYs and real agent CLIs. On a machine someone works
-// on, one wrong socket ends every tmux session they have, so those suites run only on a host that
-// exists to be thrown away: the test container, or a CI runner. A host qualifies by a root-owned
-// marker file, never by an environment variable, which any agent sets out of habit
-// (packages/host-guard/src/sandbox.ts). The holder suite runs only there too: a holder that
-// closes signals every process in its session.
+// The api, e2e and soak suites start the daemon, real PTYs and real agent CLIs, which signal
+// processes of their own, so those suites run only on a host that exists to be thrown away: the
+// test container, or a CI runner. A host qualifies by a root-owned marker file, never by an
+// environment variable, which any agent sets out of habit (packages/host-guard/src/sandbox.ts).
+// The holder suite runs only there too: a holder that closes signals every process in its session.
 
 import {
   DISPOSABLE_HOST_MARKER,
@@ -23,11 +22,11 @@ export function onDisposableHost(
   return platform === "linux" && inSignalSandbox(host);
 }
 
-/** Throws unless this is a disposable host; first in every real-tmux suite's setup. */
+/** Throws unless this is a disposable host; first in the api, e2e and soak suites' setup. */
 export function requireDisposableHost(host = onDisposableHost()): void {
   if (host) return;
   const message =
-    "Refusing to run: these tests start real tmux servers and agent processes, and run only " +
+    "Refusing to run: these tests start the daemon and agent processes, and run only " +
     `in the test container (make test-real) or CI, on a Linux host carrying a root-owned ` +
     `${DISPOSABLE_HOST_MARKER}. Never create that file on a machine you work on.`;
   failSetup(message);

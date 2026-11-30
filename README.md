@@ -9,7 +9,7 @@ client. Agents, tasks, and orchestration come later.
 
 ## Requirements
 
-- Node.js 24 or newer (development uses the version `.nvmrc` pins)
+- Node.js 26 or newer (development uses the version `.nvmrc` pins)
 - pnpm 12 (pinned through `packageManager`)
 - GNU Make 3.81 or newer, the repository's task runner: macOS ships 3.81
 - tmux 3.x, only for terminals on tmux (`runtime.default = "tmux"`); 3.5 or later avoids a crash
@@ -18,7 +18,7 @@ client. Agents, tasks, and orchestration come later.
   once per machine the cargo tools `make check` and `make test-falsify` run:
   `cargo install --locked cargo-nextest@0.9.152 cargo-deny@0.20.2 cargo-mutants@27.1.0`
 - macOS or Linux
-- For the tests that run real tmux, Docker, or Podman with its `docker` shim (`make test-real`)
+- For the tests that need a sandbox, Docker, or Podman with its `docker` shim (`make test-real`)
 
 ## Setup
 
@@ -41,7 +41,7 @@ arguments on to the target's command, which reads them as its shell would.
 | `make bazhen ARGS='<noun> <verb>'` | The CLI: `start`, `stop`, `status`, `doctor`, `env refresh`, `devices [list \| pair \| revoke <id> \| dismiss <id>]`, and the rest below |
 | `make check`                       | Standards check, lint, format check, type-check, small and medium tests, clippy, cargo-deny, nextest                                     |
 | `make test`                        | Small tests                                                                                                                              |
-| `make test-real ARGS='[suite…]'`   | The tests that run real tmux, in a throwaway Linux container: integration, api, e2e                                                      |
+| `make test-real ARGS='[suite…]'`   | The tests that need a sandbox, in a throwaway Linux container: api, e2e, holder, rust                                                    |
 | `make test-falsify`                | Run the branch's new tests against the base's source, Rust ones against mutants of the change; CI runs it on PRs                         |
 | `make build`                       | Compile packages to `dist/`, build the web bundle, which the daemon serves at `http://127.0.0.1:7900`, and the holder                    |
 | `make format`                      | Rewrite files with oxfmt and rustfmt                                                                                                     |
@@ -50,7 +50,8 @@ Contributing, for people and agents: [AGENTS.md](AGENTS.md) and [docs/standards/
 
 ## Layout
 
-- `apps/daemon` — the service: configuration and paths, HTTP API, SQLite store, PTY seam
+- `crates/bazhen-daemon` — `bazhen-daemon`, the service: configuration and paths, HTTP API,
+  SQLite store (Rust)
 - `crates/bazhen` — `bazhen`, the command agents and people run, a client of the daemon's Unix
   socket (Rust); `make build` builds it at `target/release/bazhen`. `bazhen start` finds the
   checkout from the binary's resolved path, three levels up, so link to the binary rather than
@@ -66,9 +67,6 @@ Contributing, for people and agents: [AGENTS.md](AGENTS.md) and [docs/standards/
   never taking the 0 it gives for one outside this PID namespace for a pid (Rust)
 - `apps/web` — React + Vite client, with React Aria Components for its widgets (`docs/standards/ui.md`)
 - `packages/protocol` — shared types, schemas, and the protocol id clients compare with the daemon's
-- `packages/core` — domain model and state machines; no platform imports
-- `packages/runtime-tmux` — the tmux runtime adapter
-- `tests/integration` — tests against a private tmux server (container or CI only)
 - `tests/e2e` — Playwright browser tests
 - `tests/cli` — the `bazhen` CLI as a process, against a fake daemon
 

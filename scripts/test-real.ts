@@ -1,6 +1,6 @@
 // `make test-real ARGS='[suite…] [--base <ref>] [--group <g> [--shard k/n] [--only <regex>]]'`:
-// the real-tmux suites, the holder's mutants by group (scripts/holder-mutants.ts), and the soak's
-// short runs (scripts/soak.ts), in a container built from this worktree
+// the suites that need a sandbox, the holder's mutants by group (scripts/holder-mutants.ts), and
+// the soak's short runs (scripts/soak.ts), in a container built from this worktree
 // (docs/standards/testing.md). The build context is a fresh repository holding HEAD and falsify's
 // base, overlaid with the worktree's uncommitted files, so falsify judges commits and the other
 // suites test what is on disk. Each suite gets a container of its own, with nothing of the host's:
@@ -32,7 +32,6 @@ import { RUST_TOOLS } from "./rust-gate.ts";
 import { isMain } from "./is-main.ts";
 
 const SUITES = {
-  integration: "test-integration",
   api: "test-api",
   e2e: "test-e2e",
   falsify: "test-falsify",
@@ -42,7 +41,7 @@ const SUITES = {
   soak: "test-soak",
 } as const;
 type Suite = keyof typeof SUITES;
-const DEFAULT_SUITES: Suite[] = ["integration", "api", "e2e", "holder", "rust"];
+const DEFAULT_SUITES: Suite[] = ["api", "e2e", "holder", "rust"];
 const DEFAULT_BASE = "origin/main";
 /** What falsify's base is called inside the image, whatever it was called here. */
 const BASE_REF = "refs/remotes/origin/main";

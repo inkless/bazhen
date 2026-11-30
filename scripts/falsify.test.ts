@@ -677,7 +677,7 @@ describe("revertsOf", () => {
 
   it("reverts the fixtures TypeScript still writes with the TypeScript source, and not what Rust writes or what is frozen", () => {
     const changes = modified(
-      "packages/protocol/src/holder.ts",
+      "scripts/number-fixtures.ts",
       "packages/protocol/schema/HolderOk.json",
       "packages/protocol/fixtures/api/HolderOk.json",
       "packages/protocol/fixtures/numbers/cases.json",
@@ -687,7 +687,7 @@ describe("revertsOf", () => {
       "crates/bazhen-protocol/src/id.rs",
     );
     expect(revertsOf(changes).map((c) => c.path)).toEqual([
-      "packages/protocol/src/holder.ts",
+      "scripts/number-fixtures.ts",
       "packages/protocol/fixtures/numbers/cases.json",
     ]);
   });

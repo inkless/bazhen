@@ -5528,10 +5528,7 @@ describe("the signal chokepoints", () => {
 
   it("fails an allowed signal listed for a file that no longer exists", () => {
     expect(allowedSignalFileFailures(["packages/host-guard/src/scope.ts"])).toContainEqual(
-      "scripts/signal-paths.ts: ALLOWED_SIGNALS lists missing packages/host-guard/src/tmux.ts.",
-    );
-    expect(allowedSignalFileFailures(["packages/host-guard/src/scope.ts"])).toContainEqual(
-      "scripts/signal-paths.ts: ENDS_WITHOUT_A_CALL lists missing apps/daemon/src/pty/node-pty.ts.",
+      "scripts/signal-paths.ts: ALLOWED_SIGNALS lists missing packages/host-guard/src/ps.ts.",
     );
     expect(
       allowedSignalFileFailures([

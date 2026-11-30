@@ -290,7 +290,7 @@ export const isRevertible = (path: string): boolean =>
 const GENERATED: readonly { sources: readonly string[]; outputs: readonly string[] }[] = [
   { sources: ["scripts/lint-config.ts"], outputs: [".oxlintrc.json"] },
   {
-    sources: ["scripts/protocol-schema.ts", "packages/protocol/src/"],
+    sources: ["scripts/protocol-schema.ts", "scripts/number-fixtures.ts"],
     outputs: ["packages/protocol/fixtures/numbers/"],
   },
   // `cargo xtask schema` publishes the schema, and writes the protocol id and the web's zod, from

@@ -11,10 +11,9 @@ import {
   realpathSync,
   rmSync,
 } from "node:fs";
-import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
-import { signalGroup, spawnGroup, TmuxServer } from "@bazhen/host-guard";
+import { signalGroup, spawnGroup } from "@bazhen/host-guard";
 import { freePort, homeEnv, waitUntil } from "./daemon.ts";
 
 const repo = fileURLToPath(new URL("../..", import.meta.url));
@@ -203,7 +202,6 @@ export class DevRun {
       "every process of make dev to exit",
       20_000,
     );
-    TmuxServer.at(join(this.home, "run", "tmux.sock"), { root: this.home }).killServer();
     rmSync(this.home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 }

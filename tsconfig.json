@@ -5,34 +5,13 @@
       "path": "packages/protocol"
     },
     {
-      "path": "packages/core"
-    },
-    {
       "path": "packages/host-guard"
-    },
-    {
-      "path": "packages/runtime-tmux"
     },
     {
       "path": "packages/runtime-holder"
     },
     {
-      "path": "packages/env-local"
-    },
-    {
-      "path": "packages/harness-claude-code"
-    },
-    {
-      "path": "packages/harness-codex"
-    },
-    {
-      "path": "apps/daemon"
-    },
-    {
       "path": "apps/web"
-    },
-    {
-      "path": "tests/integration"
     },
     {
       "path": "tests/holder"

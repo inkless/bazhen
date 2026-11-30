@@ -4,12 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts",
+    ".": "./src/client.ts",
     "./testing": "./src/testing/fake-holder.ts"
   },
   "dependencies": {
-    "@bazhen/core": "workspace:*",
-    "@bazhen/host-guard": "workspace:*",
     "@bazhen/protocol": "workspace:*"
   }
 }

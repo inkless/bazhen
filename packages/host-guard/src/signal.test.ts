@@ -10,58 +10,34 @@ import {
   rebindHolderAt,
   signalGroup,
   signalOwnChild,
-  signalPane,
-  signalPaneAt,
-  signalServer,
-  signalServerAt,
   unsafeTarget,
-  vouch,
-  vouchAt,
   vouchHolderProcess,
   vouchHolderProcessAt,
-  vouchServer,
-  vouchServerAt,
   type HolderProcess,
   type HolderUse,
-  type PaneGroup,
-  type ServerProcess,
 } from "./signal.ts";
 
 // Above every system's pid limit, so even a broken guard reaches no process.
-const pane = { pid: 2 ** 22 + 1, server: "/tmp/bz-x/s", pane: "%1", generation: "0" };
+const holder = { pid: 2 ** 22 + 1, start: 0 };
 
 describe("the signal guard", () => {
   afterEach(() => vi.restoreAllMocks());
 
   it("refuses a group it did not start", () => {
-    expect(() => signalGroup({ pid: pane.pid }, "SIGTERM")).toThrow("not started here");
-  });
-
-  it("refuses a pane no tmux server vouched for", () => {
-    expect(() => signalPane(pane, "SIGTERM")).toThrow("unvouched");
-  });
-
-  it("refuses a proof older than a second, before anything is sent", () => {
-    const proof = vouchAt(pane, 0);
-    expect(() => signalPaneAt(proof, "SIGTERM", PROOF_MS + 1)).toThrow("stale proof");
-  });
-
-  it("refuses a proof spent before it was made, as a clock set back would have it", () => {
-    const proof = vouchAt(pane, 5_000);
-    expect(() => signalPaneAt(proof, "SIGTERM", 4_999)).toThrow("stale proof");
+    expect(() => signalGroup({ pid: holder.pid }, "SIGTERM")).toThrow("not started here");
   });
 
   // Stubbed, so the send each proof reaches sends nothing.
   it("sends on a proof spent the moment it was made", () => {
     const kill = vi.spyOn(process, "kill").mockImplementation(() => true);
-    signalPaneAt(vouchAt(pane, 5_000), "SIGTERM", 5_000);
-    expect(kill.mock.calls).toEqual([[-pane.pid, "SIGTERM"]]);
+    killHolderAt(vouchHolderProcessAt(holder, "kill", 5_000), 5_000);
+    expect(kill.mock.calls).toEqual([[holder.pid, "SIGKILL"]]);
   });
 
   it("sends on a proof spent exactly a second after it was made", () => {
     const kill = vi.spyOn(process, "kill").mockImplementation(() => true);
-    signalPaneAt(vouchAt(pane, 0), "SIGTERM", PROOF_MS);
-    expect(kill.mock.calls).toEqual([[-pane.pid, "SIGTERM"]]);
+    killHolderAt(vouchHolderProcessAt(holder, "kill", 0), PROOF_MS);
+    expect(kill.mock.calls).toEqual([[holder.pid, "SIGKILL"]]);
   });
 
   it("refuses to probe init, every process, or a group", () => {
@@ -90,41 +66,6 @@ describe("the guard on a child this process spawned", () => {
   ] as const)("sends nothing to one that %s, whose pid may be another's now", (_, code, signal) => {
     const { child, sent } = ownChild(code, signal);
     expect([signalOwnChild(child, "SIGKILL"), sent]).toEqual([false, []]);
-  });
-});
-
-describe("the tmux server signal guard", () => {
-  // Above every system's pid limit, so even a broken guard reaches no process.
-  const server = { pid: 2 ** 22 + 1, socket: "/tmp/bz-x/s" };
-
-  it("refuses a server no check vouched for", () => {
-    expect(() => signalServer(server)).toThrow("unvouched");
-  });
-
-  it("refuses to signal a server on a proof older than a second", () => {
-    const proof = vouchServerAt(server, 0);
-    expect(() => signalServerAt(proof, PROOF_MS + 1)).toThrow("stale proof");
-  });
-
-  it("refuses to signal a server on a proof spent before it was made", () => {
-    const proof = vouchServerAt(server, 5_000);
-    expect(() => signalServerAt(proof, 4_999)).toThrow("stale proof");
-  });
-
-  it("refuses a proof presented once already, even a refused one, without sending", () => {
-    const proof = vouchServerAt(server, 0);
-    expect(() => signalServerAt(proof, PROOF_MS + 1)).toThrow("stale proof");
-    expect(() => signalServerAt(proof, 0)).toThrow("unvouched");
-  });
-
-  it("refuses a hand-made copy of a proof", () => {
-    const proof = vouchServerAt(server, 0);
-    expect(() => signalServerAt({ ...proof }, 0)).toThrow("unvouched");
-  });
-
-  it("refuses to vouch for init, every process, or a group", () => {
-    for (const pid of [1, 0, -1, -4242, 1.5])
-      expect(() => vouchServer({ ...server, pid })).toThrow(RangeError);
   });
 });
 
@@ -189,9 +130,6 @@ describe("a proof for this process or its parent", () => {
     expect(() => killHolder(vouchHolderProcess({ pid: process.ppid, start: 0 }, "kill"))).toThrow(
       "this process's parent",
     );
-    expect(() => signalServer(vouchServer({ pid: process.pid, socket: "/tmp/bz-x/s" }))).toThrow(
-      "this process",
-    );
     expect(() =>
       rebindHolder(vouchHolderProcess({ pid: process.ppid, start: 0 }, "rebind")),
     ).toThrow("this process's parent");
@@ -218,9 +156,6 @@ describe("reading this process's group", () => {
 });
 
 describe("a holder proof's age", () => {
-  // Above every system's pid limit, so even a broken guard reaches no process.
-  const holder = { pid: 2 ** 22 + 1, start: 0 };
-
   it("refuses a kill proof spent before it was made or after its second", () => {
     expect(() => killHolderAt(vouchHolderProcessAt(holder, "kill", 5_000), 4_999)).toThrow(
       "stale proof",
@@ -247,20 +182,16 @@ describe("the forms product code calls", () => {
   // Stubbed, so the send each proof reaches sends nothing.
   it("judge a proof by their own clock, whatever time their caller hands them", () => {
     const kill = vi.spyOn(process, "kill").mockImplementation(() => true);
-    const vouchWithTime: (group: PaneGroup, now: number) => PaneGroup = vouch;
-    const signalWithTime: (pane: PaneGroup, signal: NodeJS.Signals, now: number) => void =
-      signalPane;
-    signalPane(vouchWithTime(pane, Number.MIN_SAFE_INTEGER), "SIGTERM");
-    signalWithTime(vouch(pane), "SIGTERM", Number.MAX_SAFE_INTEGER);
+    const vouchWithTime: (holder: HolderProcess, use: HolderUse, now: number) => HolderProcess =
+      vouchHolderProcess;
+    const killWithTime: (holder: HolderProcess, now: number) => boolean = killHolder;
+    killHolder(vouchWithTime(holder, "kill", Number.MIN_SAFE_INTEGER));
+    killWithTime(vouchHolderProcess(holder, "kill"), Number.MAX_SAFE_INTEGER);
     expect(kill.mock.calls).toEqual([
-      [-pane.pid, "SIGTERM"],
-      [-pane.pid, "SIGTERM"],
+      [holder.pid, "SIGKILL"],
+      [holder.pid, "SIGKILL"],
     ]);
 
-    expectTypeOf(vouch).parameters.toEqualTypeOf<[PaneGroup]>();
-    expectTypeOf(signalPane).parameters.toEqualTypeOf<[PaneGroup, NodeJS.Signals]>();
-    expectTypeOf(vouchServer).parameters.toEqualTypeOf<[ServerProcess]>();
-    expectTypeOf(signalServer).parameters.toEqualTypeOf<[ServerProcess]>();
     expectTypeOf(vouchHolderProcess).parameters.toEqualTypeOf<[HolderProcess, HolderUse]>();
     expectTypeOf(killHolder).parameters.toEqualTypeOf<[HolderProcess]>();
     expectTypeOf(rebindHolder).parameters.toEqualTypeOf<[HolderProcess]>();

@@ -1,6 +1,6 @@
 ---
 name: bz-write-unit-test
-description: Writes a small or medium test for Bazhen's own source in this repository (packages/*/src, apps/*/src) and proves it can fail. Use when changing Bazhen's source in this repository in a way that needs no real tmux or PTYs, to add behaviour or fix a bug, before writing the implementation. Not for tests against real tmux (bz-write-integration-test), and not for operating a running Bazhen.
+description: Writes a small or medium test for Bazhen's own source in this repository (packages/*/src, apps/*/src) and proves it can fail. Use when changing Bazhen's source in this repository in a way that needs no holder, daemon or real PTYs, to add behaviour or fix a bug, before writing the implementation. Not for the suites that run only through make test-real, and not for operating a running Bazhen.
 ---
 
 # Write a unit test for Bazhen's source
@@ -11,15 +11,14 @@ check rejects a pull request whose new test passes without your change.
 ## Steps
 
 1. **Pick the size from what the test touches** (`docs/standards/testing.md` § Sizes):
-   - memory only, including `app.request`: `src/<dir>/<module>.test.ts`;
-   - temporary files or SQLite: `src/<dir>/<module>.medium.test.ts`.
+   - memory only: `src/<dir>/<module>.test.ts`;
+   - temporary files: `src/<dir>/<module>.medium.test.ts`.
 2. **Name the behaviour, not the function.** For example, "refuses a request whose Host header is
    not on the allowlist".
 3. **Copy the nearest exemplar:**
-   - plain behaviour: `packages/core/src/terminal.test.ts`;
-   - a state table: `packages/core/src/machine.property.test.ts`, which uses fast-check;
-   - HTTP: `apps/daemon/src/http/app.test.ts` (`app.request` with `host: "127.0.0.1:7900"`);
-   - SQLite: `apps/daemon/src/store/store.medium.test.ts`.
+   - plain behaviour: `apps/web/src/terminal/reconnect.test.ts`;
+   - a property: `packages/protocol/src/holder-frame.property.test.ts`, which uses fast-check;
+   - temporary files: `packages/host-guard/src/cap.medium.test.ts`.
 4. **Run it and watch it fail:** `make test-file ARGS='<path> -t "<name>"'`. It must fail on an
    assertion. A failure to import or compile proves nothing.
 5. Implement until it passes, then run `make check`.
@@ -46,19 +45,20 @@ check rejects a pull request whose new test passes without your change.
 
 ## Gotchas
 
-- **`node:fs`, `node:os`, `node:sqlite` or `node:child_process` in a `*.test.ts` fails lint.**
+- **`node:fs`, `node:os` or `node:child_process` in a `*.test.ts` fails lint.**
   Rename the file `*.medium.test.ts`; don't work around the rule.
 - **Lint rejects `if`, `&&` and `??` inside a test body.** Split the cases into separate
   tests, or move the logic into a helper at module scope, as the property test does.
 - **No mocks of code we own.** Use a fake object built from the real interface, like the
-  `runtime` fake in `app.test.ts`. No fake timers: pass time and IDs in.
+  holder fake in `packages/runtime-holder/src/testing/fake-holder.ts`. No fake timers: pass time
+  and IDs in.
 - **A source file with runtime code needs a sibling test.** `make check` names any that lack
   one.
 - **A guard's break may change only the reverted source the test imports directly, and must change
   its code.** Falsify refuses a break of the test, of anything in a folder named testing
-  (`packages/core/src/testing/`) or a `*fixture*` file, of a file the test never loads, or of
-  comments and layout alone. A break that slows code down must fail the test's bound in seconds: a
-  timeout is no verdict.
+  (`packages/runtime-holder/src/testing/`) or a `*fixture*` file, of a file the test never loads,
+  or of comments and layout alone. A break that slows code down must fail the test's bound in
+  seconds: a timeout is no verdict.
 
 ## Rationalizations
 

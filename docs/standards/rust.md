@@ -82,7 +82,7 @@ The split this gives, with the TypeScript each takes over:
 - a client crate, std only: HTTP/1.1 over the daemon's Unix socket, finding the socket, deadlines.
   It has no serde, so the hook, which forwards bytes it never parses, can share it;
 - the CLI, a thin binary over those two;
-- for the daemon: a pure core (`packages/core`), a store (SQLite), a host guard (signals, process
+- for the daemon: a pure core (`bazhen-core`), a store (SQLite), a host guard (signals, process
   identity and sandbox detection, as `packages/host-guard`), a crate per runtime, the harness
   adapters (one crate until their dependencies differ), and the daemon binary, which wires them
   together under tokio.
@@ -495,9 +495,9 @@ async runtime (§ Crates). A crate the CLI or the hook shares stays blocking.
 
 ### While both daemons are built
 
-`crates/bazhen-daemon` is taking over from `apps/daemon` a surface at a time, and until the cutover
-both are built and either can serve a home. What both serve stays one behaviour: a change to a
-route, a message, a config key or an error that both have lands in both, in the same pull request
+`crates/bazhen-daemon` is taking over from the TypeScript daemon a surface at a time, and until the
+cutover both are built and either can serve a home. What both serve stays one behaviour: a change to
+a route, a message, a config key or an error that both have lands in both, in the same pull request
 (testing.md § Black-box behaviour tests says how that is held). A migration is the Rust store's
 alone: the TypeScript daemon's froze with the store golden.
 

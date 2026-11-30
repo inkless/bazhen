@@ -43,14 +43,8 @@ export type Area = {
 
 const PACKAGE_DIR: Record<string, string> = {
   "@bazhen/protocol": "packages/protocol",
-  "@bazhen/core": "packages/core",
   "@bazhen/host-guard": "packages/host-guard",
-  "@bazhen/runtime-tmux": "packages/runtime-tmux",
   "@bazhen/runtime-holder": "packages/runtime-holder",
-  "@bazhen/env-local": "packages/env-local",
-  "@bazhen/harness-claude-code": "packages/harness-claude-code",
-  "@bazhen/harness-codex": "packages/harness-codex",
-  "@bazhen/daemon": "apps/daemon",
   "@bazhen/web": "apps/web",
 };
 
@@ -65,164 +59,52 @@ const WEB_PROTOCOL = ["web", "id"];
 export const MATRIX: Area[] = [
   {
     dir: "packages/protocol",
-    banned: [
-      "@bazhen/core",
-      "@bazhen/runtime-tmux",
-      "@bazhen/runtime-holder",
-      "@bazhen/daemon",
-      "@bazhen/web",
-    ],
+    banned: ["@bazhen/runtime-holder", "@bazhen/web"],
     platformFree: true,
     thirdParty: RUNTIME_LIBS,
   },
-  {
-    dir: "packages/core",
-    banned: ["@bazhen/runtime-tmux", "@bazhen/runtime-holder", "@bazhen/daemon", "@bazhen/web"],
-    typeOnly: ["@bazhen/protocol"],
-    platformFree: true,
-    thirdParty: RUNTIME_LIBS,
-  },
-  // The one place that runs tmux or sends a signal; it depends on nothing of Bazhen's.
+  // The one place that sends a signal; it depends on nothing of Bazhen's.
   {
     dir: "packages/host-guard",
     seamsForTestsOnly: true,
-    banned: [
-      "@bazhen/protocol",
-      "@bazhen/core",
-      "@bazhen/runtime-tmux",
-      "@bazhen/runtime-holder",
-      "@bazhen/env-local",
-      "@bazhen/harness-claude-code",
-      "@bazhen/harness-codex",
-      "@bazhen/daemon",
-      "@bazhen/web",
-    ],
+    banned: ["@bazhen/protocol", "@bazhen/runtime-holder", "@bazhen/web"],
     thirdParty: RUNTIME_LIBS,
-  },
-  {
-    dir: "packages/runtime-tmux",
-    banned: ["@bazhen/runtime-holder", "@bazhen/daemon", "@bazhen/web"],
-    thirdParty: ["node-pty", "hono", "@hono/*", "ws", "@xterm/*"],
   },
   {
     dir: "packages/runtime-holder",
-    banned: ["@bazhen/runtime-tmux", "@bazhen/daemon", "@bazhen/web"],
-    thirdParty: RUNTIME_LIBS,
-  },
-  {
-    dir: "packages/env-local",
-    banned: [
-      "@bazhen/runtime-tmux",
-      "@bazhen/runtime-holder",
-      "@bazhen/harness-claude-code",
-      "@bazhen/harness-codex",
-      "@bazhen/daemon",
-      "@bazhen/web",
-    ],
-    typeOnly: ["@bazhen/protocol"],
-    platformFree: true,
-    thirdParty: RUNTIME_LIBS,
-  },
-  {
-    dir: "packages/harness-claude-code",
-    banned: [
-      "@bazhen/runtime-tmux",
-      "@bazhen/runtime-holder",
-      "@bazhen/env-local",
-      "@bazhen/harness-codex",
-      "@bazhen/daemon",
-      "@bazhen/web",
-    ],
-    typeOnly: ["@bazhen/protocol"],
-    platformFree: true,
-    thirdParty: RUNTIME_LIBS,
-  },
-  {
-    dir: "packages/harness-codex",
-    banned: [
-      "@bazhen/runtime-tmux",
-      "@bazhen/runtime-holder",
-      "@bazhen/env-local",
-      "@bazhen/harness-claude-code",
-      "@bazhen/daemon",
-      "@bazhen/web",
-    ],
-    typeOnly: ["@bazhen/protocol"],
-    platformFree: true,
-    thirdParty: RUNTIME_LIBS,
-  },
-  {
-    dir: "apps/daemon",
     banned: ["@bazhen/web"],
-    webSocketServersIn: ["src/http/connections.ts", "src/testing/**"],
+    thirdParty: RUNTIME_LIBS,
   },
   // The black-box suite: it reaches the daemon only over its public surfaces. It may use
-  // @bazhen/host-guard, a dependency-free safety guard rather than a daemon internal, to run tmux.
+  // @bazhen/host-guard, a dependency-free safety guard rather than a daemon internal.
   {
     dir: "tests/api",
-    banned: [
-      "@bazhen/core",
-      "@bazhen/runtime-tmux",
-      "@bazhen/runtime-holder",
-      "@bazhen/env-local",
-      "@bazhen/harness-claude-code",
-      "@bazhen/harness-codex",
-      "@bazhen/daemon",
-      "@bazhen/web",
-    ],
+    banned: ["@bazhen/runtime-holder", "@bazhen/web"],
   },
   // The page against the real daemon: it reaches the daemon over its public surfaces too.
   {
     dir: "tests/e2e",
     playwrightTestIn: "page.ts",
-    banned: [
-      "@bazhen/core",
-      "@bazhen/runtime-tmux",
-      "@bazhen/runtime-holder",
-      "@bazhen/env-local",
-      "@bazhen/harness-claude-code",
-      "@bazhen/harness-codex",
-      "@bazhen/daemon",
-      "@bazhen/web",
-    ],
+    banned: ["@bazhen/runtime-holder", "@bazhen/web"],
   },
-  // Holder tests reach no tmux and no daemon: the holder client and runtime, the shared runtime
-  // contract and a browser terminal's replay, and tests/support's home and teardown, are all they
-  // use. Teardown uses host-guard for them.
+  // Holder tests reach no tmux and no daemon: the holder client, and tests/support's home and
+  // teardown, are all they use. Teardown uses host-guard for them.
   {
     dir: "tests/holder",
     medium: true,
     startsProcessesVia: "tests/support/holder-spawn.ts",
-    onlySubpaths: { "@bazhen/core": ["testing"], "@bazhen/daemon": ["testing"] },
-    banned: [
-      "@bazhen/host-guard",
-      "@bazhen/runtime-tmux",
-      "@bazhen/env-local",
-      "@bazhen/harness-claude-code",
-      "@bazhen/harness-codex",
-      "@bazhen/web",
-    ],
+    banned: ["@bazhen/host-guard", "@bazhen/web"],
   },
   // The CLI's black-box suite: the CLI (crates/bazhen) as a process, against a fake daemon on its
   // socket. It reaches the CLI only through its command line.
   {
     dir: "tests/cli",
     medium: true,
-    banned: [
-      "@bazhen/core",
-      "@bazhen/host-guard",
-      "@bazhen/runtime-tmux",
-      "@bazhen/runtime-holder",
-      "@bazhen/env-local",
-      "@bazhen/harness-claude-code",
-      "@bazhen/harness-codex",
-      "@bazhen/daemon",
-      "@bazhen/web",
-    ],
+    banned: ["@bazhen/host-guard", "@bazhen/runtime-holder", "@bazhen/web"],
   },
   {
     dir: "apps/web",
-    banned: ["@bazhen/core", "@bazhen/runtime-tmux", "@bazhen/runtime-holder", "@bazhen/daemon"],
+    banned: ["@bazhen/runtime-holder"],
     onlySubpaths: { "@bazhen/protocol": WEB_PROTOCOL },
     platformFree: true,
     thirdParty: ["node-pty", "hono", "@hono/*", "ws"],
@@ -231,7 +113,7 @@ export const MATRIX: Area[] = [
   // After apps/web, whose rule it replaces for these files: the one place widgets are wrapped.
   {
     dir: "apps/web/src/ui",
-    banned: ["@bazhen/core", "@bazhen/runtime-tmux", "@bazhen/runtime-holder", "@bazhen/daemon"],
+    banned: ["@bazhen/runtime-holder"],
     onlySubpaths: { "@bazhen/protocol": WEB_PROTOCOL },
     platformFree: true,
     thirdParty: ["node-pty", "hono", "@hono/*", "ws"],
@@ -269,8 +151,8 @@ export type Override = {
   rules: {
     "import/no-nodejs-modules"?: "error";
     "no-restricted-imports"?: Restriction;
-    "bazhen/host-guard"?: "off";
     "bazhen/signal-guard"?: "off";
+    "bazhen/start-guard"?: "off";
     "bazhen/stdio-guard"?: "error" | "off";
     "bazhen/ws-loads-statically"?: "error" | "off";
     "no-restricted-globals"?: ["error", ...{ name: string; message: string }[]] | "off";
@@ -487,11 +369,12 @@ function overrides(): Override[] {
       "no-restricted-imports": ["error", { patterns: [hostGuardByPath("this file")] }],
     },
   };
-  // The one package allowed to run tmux, and within it the one module allowed to send signals.
+  // The package that makes the starts and hands them to its seams, and within it the one module
+  // allowed to send signals.
   return [
     rest,
     ...areas,
-    { files: ["packages/host-guard/src/**"], rules: { "bazhen/host-guard": "off" } },
+    { files: ["packages/host-guard/src/**"], rules: { "bazhen/start-guard": "off" } },
     { files: ["packages/host-guard/src/signal.ts"], rules: { "bazhen/signal-guard": "off" } },
     // Product source only: a test's or a script's child ends with the run it belongs to.
     { files: ["apps/*/src/**", "packages/*/src/**"], rules: { "bazhen/stdio-guard": "error" } },
@@ -542,8 +425,8 @@ export const config = {
     "vitest/no-standalone-expect": "error",
     "no-console": "off",
     "react/react-in-jsx-scope": "off",
-    "bazhen/host-guard": "error",
     "bazhen/signal-guard": "error",
+    "bazhen/start-guard": "error",
     "bazhen/stdio-guard": "off",
     "bazhen/ws-loads-statically": "off",
   },

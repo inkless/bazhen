@@ -29,7 +29,7 @@ const read = (files: Record<string, string>) => (path: string) => files[path] ??
 
 describe("make test-real", () => {
   it("runs the suites it is given, once each and in order, or all but falsify", () => {
-    expect(parseArgs([]).suites).toEqual(["integration", "api", "e2e", "holder", "rust"]);
+    expect(parseArgs([]).suites).toEqual(["api", "e2e", "holder", "rust"]);
     expect(parseArgs(["falsify", "api", "falsify"]).suites).toEqual(["falsify", "api"]);
     expect(parseArgs(["soak"]).suites).toEqual(["soak"]);
     expect(suiteCommand("soak")).toEqual(["make", "test-soak"]);
@@ -268,18 +268,17 @@ async function memoryOf(cgroup: string): Promise<number> {
 
 const probeHasPid = (args: readonly string[]): Answer =>
   verb(args) === "inspect --format" ? result(0, `4343 ${PROBE_ID}\n`) : passing();
-const isIntegration = (args: readonly string[]) =>
-  args[0] === "run" && args.includes("test-integration");
+const isHolder = (args: readonly string[]) => args[0] === "run" && args.includes("test-holder");
 const buildFails = (args: readonly string[]) => (args[0] === "build" ? result(1) : passing());
 const buildHangs = (args: readonly string[]) => (args[0] === "build" ? "pending" : passing());
-const integrationFails = (args: readonly string[]) => (isIntegration(args) ? result(1) : passing());
-const integrationHangs = (args: readonly string[]) => (isIntegration(args) ? "pending" : passing());
+const holderFails = (args: readonly string[]) => (isHolder(args) ? result(1) : passing());
+const holderHangs = (args: readonly string[]) => (isHolder(args) ? "pending" : passing());
 const imageRmHangs = (args: readonly string[]): Answer =>
   verb(args) === "image rm" ? "pending" : passing();
 const imageRmWedged = (args: readonly string[]): Answer =>
   verb(args) === "image rm" ? "wedged" : passing();
-const integrationHangsThenRmWedged = (args: readonly string[]): Answer =>
-  args[0] === "rm" ? "wedged" : integrationHangs(args);
+const holderHangsThenRmWedged = (args: readonly string[]): Answer =>
+  args[0] === "rm" ? "wedged" : holderHangs(args);
 const rmConflicts = (args: readonly string[]): Answer =>
   args[0] === "rm" ? result(1, "", "Error response from daemon: conflict") : passing();
 const rmFindsNothing = (args: readonly string[]): Answer =>
@@ -361,8 +360,8 @@ describe("make test-real cleans up after itself", () => {
   it("passes any signal on to the running suite as SIGINT, which make leaves to its group", async () => {
     const stopped = await Promise.all(
       (["SIGINT", "SIGHUP", "SIGTERM"] as const).map(async (signal) => {
-        const fake = fakeHost(integrationHangs);
-        const exit = run(["integration"], fake.host);
+        const fake = fakeHost(holderHangs);
+        const exit = run(["holder"], fake.host);
         await expect.poll(fake.waitingOn).toBe("run --rm");
         fake.signal(signal);
         await exit;
@@ -523,26 +522,26 @@ describe("make test-real cleans up after itself", () => {
   });
 
   it("removes its containers, image and context when a suite fails, after running the rest", async () => {
-    const fake = fakeHost(integrationFails);
-    expect(await run(["integration", "api"], fake.host)).toBe(1);
+    const fake = fakeHost(holderFails);
+    expect(await run(["holder", "api"], fake.host)).toBe(1);
     expect(fake.calls.filter(isSuiteRun)).toHaveLength(2);
     expect(cleanup(fake.calls)).toEqual([
-      ["rm", "--force", ...PROBES, `${RUN}-integration`, `${RUN}-api`],
+      ["rm", "--force", ...PROBES, `${RUN}-holder`, `${RUN}-api`],
       ["image", "rm", IMAGE],
     ]);
     expect(fake.removed).toEqual([`/tmp/${RUN}`]);
   });
 
   it("stops the running suite on SIGTERM, runs no other, cleans up and exits 143", async () => {
-    const fake = fakeHost(integrationHangs);
-    const exit = run(["integration", "api"], fake.host);
+    const fake = fakeHost(holderHangs);
+    const exit = run(["holder", "api"], fake.host);
     await expect.poll(fake.waitingOn).toBe("run --rm");
     fake.signal("SIGTERM");
     expect(await exit).toBe(143);
     expect(fake.stopped).toEqual(["SIGINT"]);
     expect(fake.calls.filter(isSuiteRun)).toHaveLength(1);
     expect(cleanup(fake.calls)).toEqual([
-      ["rm", "--force", ...PROBES, `${RUN}-integration`],
+      ["rm", "--force", ...PROBES, `${RUN}-holder`],
       ["image", "rm", IMAGE],
     ]);
     expect(fake.removed).toEqual([`/tmp/${RUN}`]);
@@ -572,8 +571,8 @@ describe("make test-real cleans up after itself", () => {
 
   it("abandons the rest of its cleanup on a second signal, and says what it left", async () => {
     const warn = quietly();
-    const fake = fakeHost(integrationHangsThenRmWedged);
-    const exit = run(["integration"], fake.host);
+    const fake = fakeHost(holderHangsThenRmWedged);
+    const exit = run(["holder"], fake.host);
     await expect.poll(fake.waitingOn).toBe("run --rm");
     fake.signal("SIGTERM");
     await expect.poll(fake.waitingOn).toBe("rm --force");
@@ -583,7 +582,7 @@ describe("make test-real cleans up after itself", () => {
     expect(fake.calls.some((c) => verb(c) === "image rm")).toBe(false);
     expect(fake.removed).toEqual([`/tmp/${RUN}`]);
     expect(fake.handlers.size).toBe(0);
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining(`${RUN}-integration, ${IMAGE}`));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining(`${RUN}-holder, ${IMAGE}`));
   });
 
   it("gives up a cleanup command that hangs, stops it, and says what it left", async () => {
