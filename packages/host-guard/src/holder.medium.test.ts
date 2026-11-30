@@ -27,7 +27,7 @@ import {
   UNKNOWN_START,
 } from "./holder.ts";
 import type { HolderProcess } from "./signal.ts";
-import type { PsReading } from "./tmux.ts";
+import type { PsReading } from "./ps.ts";
 
 // Above every system's pid limit, so even a broken guard reaches no process.
 const PID = 2 ** 22 + 1;

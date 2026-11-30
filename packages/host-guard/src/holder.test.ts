@@ -14,7 +14,7 @@ import {
   rebindHolder,
   rebindHolderAt,
 } from "./signal.ts";
-import type { PsReading } from "./tmux.ts";
+import type { PsReading } from "./ps.ts";
 
 // Above every system's pid limit, so even a broken guard reaches no process.
 const holder = { pid: 2 ** 22 + 1, start: 1_794_630_000 };

@@ -1099,12 +1099,14 @@ export const ALLOWED_SIGNALS: Readonly<Record<string, readonly AllowedSignal[]>>
       "sysctl",
     ),
   ],
+  "packages/host-guard/src/ps.ts": [
+    timedOut(/run\("ps", args, \{ env: PS_ENV, timeout: TIMEOUT_MS \}\)/, "ps, reading a holder"),
+  ],
   "packages/host-guard/src/tmux.ts": [
     timedOut(
       /execFileSync\("tmux", \["-V"\], \{ encoding: "utf8", timeout: TIMEOUT_MS \}\)/,
       "tmux -V",
     ),
-    timedOut(/run\("ps", args, \{ env: PS_ENV, timeout: TIMEOUT_MS \}\)/, "ps, reading a holder"),
     timedOut(
       /run\("ps", args, \{\s*env: PS_ENV,\s*timeout: TIMEOUT_MS,/,
       "ps, reading many processes' foreground groups or commands at once",
