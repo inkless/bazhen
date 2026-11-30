@@ -493,7 +493,7 @@ impl Agents {
     }
 
     /// Closes the agent's terminal. Force records closed only what a close could not end: a
-    /// terminal its old server may still run, or one a runtime that can't be reached holds. It
+    /// terminal its old holder may still run, or one a runtime that can't be reached holds. It
     /// never skips a close that would work.
     async fn end(&self, found: &AgentTerminal, force: bool) -> Result<(), AgentError> {
         let Some(terminal) = recorded(found) else {

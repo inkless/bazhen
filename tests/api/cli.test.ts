@@ -183,13 +183,9 @@ describe("bazhen doctor", () => {
     expect(out).not.toContain("sentinel-value-never-shown");
   });
 
-  it("says tmux is unused while no terminal is on it, and nothing of its dead-pane crash", async () => {
+  it("names no runtime but the holder, and no line names tmux", async () => {
     const { code, out } = await bazhen(["doctor"], daemon.env);
-    expect([
-      code,
-      out.split("\n").filter((l) => l.startsWith("tmux")),
-      out.includes("  warning: tmux before 3.5 crashes"),
-    ]).toEqual([0, ["tmux: unused"], false]);
+    expect([code, out.split("\n").filter((l) => /tmux/i.test(l))]).toEqual([0, []]);
   });
 });
 

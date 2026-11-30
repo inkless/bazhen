@@ -432,16 +432,31 @@ impl Agents {
             AgentError::Internal(format!("no token can be made that no one holds: {err}"))
         })?;
         let closing = self.closing();
-        let after = self
-            .write(
-                move |w| match w.reads().agent_terminal(was.agent_id.as_str())? {
-                    Some(now) if recoverable(now.state) => {
-                        settle(w, &closing, &now, None, &unheld, Cause::Restart)
-                    }
-                    _ => Ok(After::Nothing),
-                },
-            )
+        let settled = self
+            .write(move |w| {
+                let Some(now) = w.reads().agent_terminal(was.agent_id.as_str())? else {
+                    return Ok(None);
+                };
+                if !recoverable(now.state) {
+                    return Ok(None);
+                }
+                let after = settle(w, &closing, &now, None, &unheld, Cause::Restart)?;
+                // A start settle leaves as it was, since no terminal of it shows, is lost too:
+                // nothing will ever show one.
+                if w.reads()
+                    .agent_terminal(now.agent_id.as_str())?
+                    .is_some_and(|then| {
+                        recoverable(then.state) && then.state != AgentState::Closing
+                    })
+                {
+                    append(w, &now.agent_id, Actor::System, AgentChange::Lost)?;
+                }
+                Ok(Some(after))
+            })
             .await?;
+        let Some(after) = settled else {
+            return Ok(());
+        };
         match after {
             After::Nothing => {}
             After::Unstarted => self.deps.tokens.forget(&id),
@@ -1509,6 +1524,79 @@ mod tests {
                 "reconcile: agent {on_tmux}'s terminal was on tmux, which this daemon doesn't run: marked lost, leaving whatever ran it there alone"
             )),
             1
+        );
+    }
+
+    #[test]
+    fn settles_each_state_an_agent_on_another_runtime_was_left_in_once_asking_the_runtime_nothing()
+    {
+        let f = setup_with(crate::agents::tests::Setup::default());
+        let mut cases = Vec::new();
+        for (key, agent_state, terminal_state, settled) in [
+            ("k-1", "starting", "creating", AgentState::Failed),
+            ("k-2", "closing", "closing", AgentState::Closed),
+            ("k-3", "exited", "exited", AgentState::Lost),
+            ("k-4", "unknown", "running", AgentState::Lost),
+            ("k-5", "starting", "unknown", AgentState::Lost),
+        ] {
+            let (agent, terminal) = launched(&f, key);
+            let at = terminal.clone();
+            let id = agent.as_str().to_owned();
+            runtime()
+                .block_on(f.store.run(move |s| {
+                    s.write(|w| {
+                        w.connection().execute(
+                            "UPDATE terminals SET runtime_kind = 'tmux', state = ? WHERE id = ?",
+                            [terminal_state, at.as_str()],
+                        )?;
+                        w.connection().execute(
+                            "UPDATE agent_sessions SET state = ? WHERE id = ?",
+                            [agent_state, id.as_str()],
+                        )
+                    })
+                }))
+                .unwrap()
+                .unwrap();
+            cases.push((agent, terminal, settled));
+        }
+        // No holder runs a terminal recorded on tmux.
+        f.fake().set(|state| {
+            for (_, terminal, _) in &cases {
+                state.running.remove(terminal);
+            }
+            state.closed.clear();
+        });
+        let mut first = recorded(&f, || reconciled(&f.restarted()));
+        let next = recorded(&f, || reconciled(&f.restarted()));
+        first.sort();
+        let mut asked = Vec::new();
+        f.fake().set(|state| {
+            asked.extend(state.closed.iter().cloned());
+            asked.extend(state.respawned.iter().map(|(id, _)| id.clone()));
+            asked.extend(state.signalled.iter().map(|(id, _)| id.clone()));
+        });
+        let settled: Vec<_> = cases
+            .iter()
+            .map(|(agent, terminal, _)| (state(&f, agent), asked.contains(terminal)))
+            .collect();
+        assert_eq!(
+            (first, next, settled),
+            (
+                [
+                    "agent.closed",
+                    "agent.failed",
+                    "agent.lost",
+                    "agent.lost",
+                    "agent.lost"
+                ]
+                .map(str::to_owned)
+                .to_vec(),
+                Vec::<String>::new(),
+                cases
+                    .iter()
+                    .map(|(_, _, settled)| (*settled, false))
+                    .collect::<Vec<_>>(),
+            )
         );
     }
 

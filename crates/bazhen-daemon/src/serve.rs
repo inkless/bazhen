@@ -351,7 +351,7 @@ async fn shells(
     agents
         .reconcile()
         .await
-        .map_err(|err| Refused::Said(format!("bazhen can't read its agents: {err}")))?;
+        .map_err(|err| Refused::Said(format!("bazhen can't read or write its agents: {err}")))?;
     // Before any mail is handed over: an agent running now may have moved while the daemon was
     // down, so its mail waits until its title is read.
     if let Err(why) = crate::channels::follow::booted(store, &agents, &shared.hooks).await {
@@ -426,7 +426,7 @@ async fn unread_shells(startup: &Startup, store: &Writer, err: &ShellError) -> R
             "bazhen can't read shell {id} kept from before: {err}; start the bazhen build that wrote it, or move {} aside to start without anything it keeps",
             db.display()
         ),
-        None => format!("bazhen can't read its shells: {err}"),
+        None => format!("bazhen can't read or write its shells: {err}"),
     })
 }
 

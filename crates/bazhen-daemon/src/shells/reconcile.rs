@@ -118,8 +118,6 @@ impl Shells {
         unreconciled.kept.iter().cloned().collect()
     }
 
-    /// Settles the kept shells it can, keeping the rest, and says what the last try didn't.
-    /// Whether none is left.
     /// Records a shell on a runtime this daemon doesn't run as gone: nothing here can reach it.
     /// What ran it is left alone, since this daemon never started it.
     async fn lose_unrouted(&self, shell: &ShellRow) -> Result<(), ShellError> {
@@ -140,6 +138,8 @@ impl Shells {
         Ok(())
     }
 
+    /// Settles the kept shells it can, keeping the rest, and says what the last try didn't.
+    /// Whether none is left.
     async fn settle_kept(&self) -> bool {
         let tried = self.try_kept(self.unreconciled_ids()).await;
         let mut unreconciled = self
@@ -233,7 +233,7 @@ impl Shells {
                 Err(Unsettled::Unproven) => {
                     tried.kept.insert(id.to_owned());
                     tried.said.push(format!(
-                        "shell {id}'s terminal may still run on its old server; trying again each tick"
+                        "shell {id}'s terminal may still run on its old holder; trying again each tick"
                     ));
                 }
                 Err(Unsettled::Never(err)) => {
@@ -683,7 +683,7 @@ mod tests {
             assert_eq!(h.state_of(&id), Some(TerminalState::Running));
             assert_eq!(
                 said.times(&format!(
-                    "reconcile: shell {id}'s terminal may still run on its old server; trying again each tick"
+                    "reconcile: shell {id}'s terminal may still run on its old holder; trying again each tick"
                 )),
                 1
             );
@@ -734,6 +734,56 @@ mod tests {
                 )),
                 1
             );
+        });
+    }
+
+    #[test]
+    fn settles_each_state_a_shell_on_another_runtime_was_left_in_once_asking_the_runtime_nothing() {
+        let h = setup(100);
+        runtime().block_on(async {
+            let mut cases = Vec::new();
+            for (key, state, settled, event) in [
+                ("creating", "creating", TerminalState::Failed, "terminal.failed"),
+                ("closing", "closing", TerminalState::Closed, "terminal.closed"),
+                ("exited", "exited", TerminalState::Lost, "terminal.lost"),
+            ] {
+                let id = h.open(key).await.unwrap();
+                let at = id.clone();
+                h.store
+                    .run(move |store| {
+                        store.write(|w| {
+                            w.connection().execute(
+                                "UPDATE terminals SET runtime_kind = 'tmux', state = ? WHERE id = ?",
+                                [state, at.as_str()],
+                            )
+                        })
+                    })
+                    .await
+                    .unwrap()
+                    .unwrap();
+                cases.push((id, settled, event));
+            }
+            h.fake.set(|state| state.closed.clear());
+            h.shells.reconcile().await.unwrap();
+            h.shells.reconcile().await.unwrap();
+            let mut asked = Vec::new();
+            h.fake.set(|state| {
+                asked.extend(state.closed.iter().cloned());
+                asked.extend(state.respawned.iter().map(|(id, _)| id.clone()));
+                asked.extend(state.unlinked.iter().cloned());
+            });
+            for (id, settled, event) in cases {
+                let recorded = h
+                    .events_of(&id)
+                    .iter()
+                    .filter(|(kind, _)| kind == event)
+                    .count();
+                assert_eq!(
+                    (h.state_of(&id), recorded, asked.contains(&id)),
+                    (Some(settled), 1, false),
+                    "{id}"
+                );
+            }
         });
     }
 

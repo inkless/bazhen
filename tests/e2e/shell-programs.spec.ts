@@ -68,8 +68,8 @@ async function idle(page: Page, shellId: string): Promise<void> {
 }
 
 /**
- * Waits until the page knows the program is on its alternate screen, which only the daemon can
- * tell it: the wheel becomes arrow keys there, and before that it scrolls the page's scrollback.
+ * Waits until the page knows the program is on its alternate screen, from the bytes it has
+ * parsed: the wheel becomes arrow keys there, and before that it scrolls the page's scrollback.
  */
 async function alternate(page: Page, shellId: string): Promise<void> {
   await expect.poll(() => onAlternateScreen(page, shellId), { timeout: 15_000 }).toBe(true);

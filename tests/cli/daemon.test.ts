@@ -87,16 +87,23 @@ describe("bazhen status", () => {
     ]);
   });
 
-  it("says no agents when none run", async () => {
+  it("says a daemon that still reports tmux is another build, to restart", async () => {
+    const older = {
+      ...health({ protocolId: "f".repeat(64) }),
+      runtimes: [
+        { kind: "tmux", state: "unused", version: null },
+        { kind: "holder", state: "healthy", version: "holder/1.2" },
+      ],
+    };
     s.daemon
-      .answer(
-        "GET /v1/health",
-        HealthResponse,
-        health({ runtimes: [{ kind: "holder", state: "healthy", version: "holder/1.2" }] }),
-      )
+      .raw("GET /v1/health", 200, JSON.stringify(older))
       .answer("GET /v1/state", StateSnapshot, snapshot());
     const ran = await s.bazhen(["status"]);
-    expect(lines(ran.stdout).slice(1)).toEqual(["holder: healthy holder/1.2", "agents: none", ""]);
+    expect([ran.code, ran.stdout, ran.stderr.trimEnd().split("\n").at(-1)]).toEqual([
+      1,
+      "",
+      ANOTHER_BUILD,
+    ]);
   });
 
   it("says a daemon speaking another protocol is another build, to restart", async () => {
@@ -282,18 +289,19 @@ describe("bazhen doctor", () => {
     expect(await agentCliLines(undefined)).toEqual([]);
   });
 
-  it("fails when the holder can't be read", async () => {
+  it("fails when the holder can't be read, and lists no workaround a daemon still sends", async () => {
+    const holder = { kind: "holder", state: "unreachable" as const, version: "holder/1.2" };
+    const body = {
+      ...doctor({ runtimes: [holder] }),
+      runtimes: [{ ...holder, workarounds: ["w"] }],
+    };
     s.daemon
       .answer("GET /v1/health", HealthResponse, health())
-      .answer(
-        "GET /v1/daemon/doctor",
-        DoctorResponse,
-        doctor({ runtimes: [{ kind: "holder", state: "unreachable", version: "holder/1.2" }] }),
-      );
+      .raw("GET /v1/daemon/doctor", 200, JSON.stringify(body));
     const ran = await s.bazhen(["doctor"]);
-    expect([ran.code, lines(ran.stdout).slice(1, 2)]).toEqual([
+    expect([ran.code, lines(ran.stdout).slice(1, 3)]).toEqual([
       1,
-      ["holder: unreachable holder/1.2"],
+      ["holder: unreachable holder/1.2", "hook client: /repo/target/release/bazhen-hook"],
     ]);
   });
 

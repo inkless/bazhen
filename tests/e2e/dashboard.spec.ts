@@ -68,7 +68,7 @@ async function unconfirmedCloses(page: Page, agentId: string): Promise<unknown[]
     await route.fulfill(
       force
         ? json(200, { agentId, eventIds: [] })
-        : json(409, { error: "server_unconfirmed", message: "its old server may still run it" }),
+        : json(409, { error: "server_unconfirmed", message: "its old holder may still run it" }),
     );
   });
   return forced;
