@@ -1,9 +1,10 @@
 name: Containment
 
 # Holders in real systemd scopes (tests/holder/containment.test.ts): each terminal's scope, its
-# caps, and an OOM kill that ends only the process past its cap. A hosted runner has no user
-# manager until lingering starts one, so this is a job of its own, run when the code that starts
-# holders or makes their scopes changes, and nightly beside the fuzz run.
+# caps, and an OOM kill that ends only the process past its cap; and capped's scope mode
+# (tests/capped/scope.test.ts). A hosted runner has no user manager until lingering starts one,
+# so this is a job of its own, run when the code that starts holders, makes their scopes or caps
+# a run changes, and nightly beside the fuzz run.
 on:
   schedule:
     - cron: "17 3 * * *"
@@ -19,12 +20,16 @@ on:
       - "crates/bazhen-daemon/src/main.rs"
       - "crates/bazhen-daemon/src/config.rs"
       - "tests/holder/containment.test.ts"
+      - "tests/capped/**"
+      - "crates/bazhen-capped/**"
+      - "scripts/capped-contract.ts"
+      - "scripts/xtask.sh"
+      - "rust-toolchain.toml"
       - "tests/support/holder-containment.ts"
       - "tests/support/holder-spawn.ts"
       - "tests/support/holder-setup.ts"
       - "vitest.config.ts"
       - "package.json"
-      - "scripts/capped.ts"
       - ".github/workflows/containment.yml"
 
 concurrency:
