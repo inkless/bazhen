@@ -12,7 +12,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 
-use bazhen_rails::{ROOT_VAR, root_of};
+use bazhen_rails::{ROOT_VAR, remove_own_link, root_of};
 
 use crate::gate::{Env, Host, Places, Status};
 
@@ -112,6 +112,7 @@ fn start(env: Env, args: &[OsString], stderr: &mut impl Write) -> cli::Exit {
         .ok();
         return cli::Exit::Usage;
     };
+    remove_own_link(&env, &root);
     let Some(cargo_home) = cargo_home(&env, std::env::home_dir()) else {
         let why = "xtask: CARGO_HOME names no full path and there is no home directory, so the Rust \
                    gates can't find the cargo configs cargo reads from its home.";

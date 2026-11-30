@@ -15,7 +15,9 @@ use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::os::unix::fs::{PermissionsExt as _, symlink};
 use std::path::{Path, PathBuf};
-use std::process::{self, Command, Output, Stdio};
+use std::process::{self, Child, Command, Output, Stdio};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
@@ -88,7 +90,7 @@ fn added_for_a_test(name: &OsStr) -> bool {
 }
 
 /// `argv` as the test's caller would start it, from `cwd`, with `vars` set on top.
-fn start(argv: &[OsString], cwd: &Path, vars: &[(&str, &OsStr)]) -> Result<Output> {
+fn command(argv: &[OsString], cwd: &Path, vars: &[(&str, &OsStr)]) -> Result<Command> {
     let (program, rest) = argv.split_first().ok_or("no program to start")?;
     let mut command = Command::new(program);
     command.args(rest).current_dir(cwd).stdin(Stdio::null());
@@ -98,7 +100,11 @@ fn start(argv: &[OsString], cwd: &Path, vars: &[(&str, &OsStr)]) -> Result<Outpu
         }
     }
     command.envs(vars.iter().copied());
-    Ok(command.output()?)
+    Ok(command)
+}
+
+fn start(argv: &[OsString], cwd: &Path, vars: &[(&str, &OsStr)]) -> Result<Output> {
+    Ok(command(argv, cwd, vars)?.output()?)
 }
 
 fn stderr(output: &Output) -> String {
@@ -111,7 +117,10 @@ struct Scratch(PathBuf);
 
 impl Scratch {
     fn new(prefix: &str) -> Result<Self> {
-        let base = env::temp_dir();
+        Self::new_in(&env::temp_dir(), prefix)
+    }
+
+    fn new_in(base: &Path, prefix: &str) -> Result<Self> {
         for n in 0.. {
             let path = base.join(format!("{prefix}{}-{n}", process::id()));
             match fs::create_dir(&path) {
@@ -320,6 +329,10 @@ fn target_of(copy: &Path) -> Result<PathBuf> {
     Ok(PathBuf::from(named))
 }
 
+/// A program that passes, and removes the link the wrapper ran it through and that link's folder,
+/// as the programs it builds do.
+const PASSES: &str = "rm -f -- \"$BAZHEN_RAIL_LINK\"\nrmdir -- \"${BAZHEN_RAIL_LINK%/*}\"\nexit 0";
+
 /// A `cargo` first on PATH that removes nothing and builds nothing, but prints `executables`.
 fn fake_cargo(dir: &Path, executables: &[&str]) -> Result<OsString> {
     let folder = dir.join("fake-cargo");
@@ -331,7 +344,8 @@ fn fake_cargo(dir: &Path, executables: &[&str]) -> Result<OsString> {
     }
     fs::write(folder.join("printed"), printed)?;
     let body = format!(
-        "[ \"$1\" = clean ] && exit 0\ncat \"{}\"",
+        "[ \"$1\" = clean ] && exit 0\necho build >> \"{}\"\ncat \"{}\"",
+        folder.join("builds").display(),
         folder.join("printed").display()
     );
     runner(&folder, "cargo", &body)?;
@@ -796,9 +810,11 @@ fn the_wrapper_refuses_a_cargo_lock_that_doesn_t_match_the_workspace_and_leaves_
 
 #[test]
 fn the_wrapper_runs_only_the_one_executable_cargo_names_and_refuses_none_or_two() {
-    let scripts = Scratch::new("bz-cargo-config-").unwrap();
-    // Scripts of its own, since macOS keeps true and false in /usr/bin, not /bin.
-    let passes = runner(scripts.path(), "passes", "exit 0").unwrap();
+    // Scripts of its own, since macOS keeps true and false in /usr/bin, not /bin, on the
+    // filesystem of the build folder, where the wrapper links what it runs.
+    let target = root().unwrap().join("target");
+    let scripts = Scratch::new_in(&target, "bz-cargo-config-").unwrap();
+    let passes = runner(scripts.path(), "passes", PASSES).unwrap();
     let fails = runner(scripts.path(), "fails", "exit 1").unwrap();
     let (passes, fails) = (passes.to_str().unwrap(), fails.to_str().unwrap());
     let runs: Vec<_> = [&[][..], &[passes, fails], &[passes]]
@@ -1026,5 +1042,276 @@ fn the_wrapper_builds_each_workspace_library_xtask_links_afresh_so_one_forged_is
         (Some(0), false, Some(0)),
         "{}",
         stderr(&next)
+    );
+}
+
+/// Waits until `mark` exists or `run` ends, for at most two minutes.
+fn await_mark(mark: &Path, run: &mut Child) -> Result<()> {
+    let deadline = Instant::now() + Duration::from_secs(120);
+    while !mark.exists() {
+        if let Some(status) = run.try_wait()? {
+            return Err(format!("the run ended, {status}, before {}", mark.display()).into());
+        }
+        if Instant::now() > deadline {
+            return Err(format!("no {} in two minutes", mark.display()).into());
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
+    Ok(())
+}
+
+/// `program` first on PATH, running the real one; after a run of it whose first argument is
+/// `first` and which succeeds, it marks `<marks>/<name>-held` and holds until `<marks>/<name>-go`
+/// exists.
+fn holding(dir: &Path, program: &str, name: &str, first: &str, marks: &Path) -> Result<OsString> {
+    let folder = dir.join(format!("{name}-{program}"));
+    fs::create_dir(&folder)?;
+    let mark = marks.join(format!("{name}-held"));
+    let go = marks.join(format!("{name}-go"));
+    let body = format!(
+        "PATH=${{PATH#*:}} {program} \"$@\"\nstatus=$?\n\
+         if [ \"$1\" = {first} ] && [ $status = 0 ]; then\n  : > {mark}\n  \
+         n=0\n  while [ ! -e {go} ] && [ $n -lt 2400 ]; do sleep 0.05; n=$((n + 1)); done\nfi\n\
+         exit $status",
+        mark = quoted(&mark)?,
+        go = quoted(&go)?,
+    );
+    runner(&folder, program, &body)?;
+    Ok(first_on_path(&folder))
+}
+
+// Run A's build is done and B's clean removes what it made before A starts it: unaided the gap is
+// too short to hit, so each run's cargo holds at its side of it.
+#[test]
+fn a_run_whose_build_another_run_cleans_before_it_starts_still_runs_xtask() {
+    let dir = Scratch::new("bz-cargo-config-").unwrap();
+    let copy = workspace(dir.path()).unwrap();
+    let marks = dir.path().join("marks");
+    fs::create_dir(&marks).unwrap();
+    let root = root().unwrap();
+    let a_path = holding(dir.path(), "cargo", "a", "build", &marks).unwrap();
+    let b_path = holding(dir.path(), "cargo", "b", "clean", &marks).unwrap();
+    let spawn = |path: &OsString| {
+        command(
+            &wrapped_in(&copy, &["help"]).unwrap(),
+            &root,
+            &[("PATH", path)],
+        )
+        .unwrap()
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap()
+    };
+    let mut a = spawn(&a_path);
+    await_mark(&marks.join("a-held"), &mut a).unwrap();
+    let mut b = spawn(&b_path);
+    await_mark(&marks.join("b-held"), &mut b).unwrap();
+    fs::write(marks.join("a-go"), "").unwrap();
+    let a = a.wait_with_output().unwrap();
+    fs::write(marks.join("b-go"), "").unwrap();
+    let b = b.wait_with_output().unwrap();
+    assert_eq!(
+        (a.status.code(), b.status.code()),
+        (Some(0), Some(0)),
+        "{}{}",
+        stderr(&a),
+        stderr(&b)
+    );
+}
+
+/// The checkout's wrapper under a `cargo` that names `executables`, from `dir`: its exit, its
+/// stderr, and how many builds it asked for.
+fn under_fake_cargo(dir: &Path, executables: &[&str]) -> Result<(Option<i32>, String, usize)> {
+    let path = fake_cargo(dir, executables)?;
+    let run = start(&wrapped(&["help"])?, &root()?, &[("PATH", &path)])?;
+    let builds = fs::read_to_string(dir.join("fake-cargo").join("builds")).unwrap_or_default();
+    Ok((run.status.code(), stderr(&run), builds.lines().count()))
+}
+
+// What a clean removed before the link was made is built again, but not forever.
+#[test]
+fn the_wrapper_builds_again_at_most_twice_when_what_cargo_named_is_gone() {
+    let dir = Scratch::new("bz-cargo-config-").unwrap();
+    let gone = dir.path().join("gone");
+    let (code, said, builds) = under_fake_cargo(dir.path(), &[gone.to_str().unwrap()]).unwrap();
+    assert_eq!(
+        (code, said.contains("couldn't link"), builds),
+        (Some(1), true, 3),
+        "{said}"
+    );
+}
+
+// A folder stands in for a file on another filesystem: it is there, and no hard link to it can be
+// made. Running cargo's path instead would bring the race back.
+#[test]
+fn the_wrapper_refuses_what_it_cannot_link_rather_than_run_cargo_s_path() {
+    let dir = Scratch::new("bz-cargo-config-").unwrap();
+    let folder = dir.path().join("folder");
+    fs::create_dir(&folder).unwrap();
+    let (code, said, builds) = under_fake_cargo(dir.path(), &[folder.to_str().unwrap()]).unwrap();
+    assert_eq!(
+        (code, said.contains("couldn't link"), builds),
+        (Some(1), true, 1),
+        "{said}"
+    );
+}
+
+#[test]
+fn the_wrapper_sweeps_run_folders_a_day_old_and_leaves_newer_ones() {
+    let target = root().unwrap().join("target");
+    let scripts = Scratch::new_in(&target, "bz-cargo-config-").unwrap();
+    let passes = runner(scripts.path(), "passes", PASSES).unwrap();
+    let runs = target.join("xtask").join("runs");
+    fs::create_dir_all(&runs).unwrap();
+    let old = Scratch::new_in(&runs, "old-").unwrap();
+    let new = Scratch::new_in(&runs, "new-").unwrap();
+    for run in [&old, &new] {
+        fs::hard_link(&passes, run.path().join("bazhen-xtask")).unwrap();
+    }
+    let touched = Command::new("touch")
+        .args(["-t", "202001010000"])
+        .arg(old.path())
+        .status()
+        .unwrap();
+    let dir = Scratch::new("bz-cargo-config-").unwrap();
+    let (code, said, _) = under_fake_cargo(dir.path(), &[passes.to_str().unwrap()]).unwrap();
+    assert_eq!(
+        (
+            touched.success(),
+            code,
+            old.path().exists(),
+            new.path().exists()
+        ),
+        (true, Some(0), false, true),
+        "{said}"
+    );
+}
+
+// A run's folder holds only its link; one holding more than that, here a dotfile, which `*`
+// doesn't match, isn't the sweep's to remove, and no run should refuse until someone does.
+#[test]
+fn the_wrapper_leaves_a_day_old_folder_holding_more_than_a_link_with_a_warning_and_runs() {
+    let target = root().unwrap().join("target");
+    let scripts = Scratch::new_in(&target, "bz-cargo-config-").unwrap();
+    let passes = runner(scripts.path(), "passes", PASSES).unwrap();
+    let runs = target.join("xtask").join("runs");
+    fs::create_dir_all(&runs).unwrap();
+    let kept = Scratch::new_in(&runs, "kept-").unwrap();
+    fs::hard_link(&passes, kept.path().join("bazhen-xtask")).unwrap();
+    fs::write(kept.path().join(".notes"), "mine").unwrap();
+    let touched = Command::new("touch")
+        .args(["-t", "202001010000"])
+        .arg(kept.path())
+        .status()
+        .unwrap();
+    let dir = Scratch::new("bz-cargo-config-").unwrap();
+    let (code, said, _) = under_fake_cargo(dir.path(), &[passes.to_str().unwrap()]).unwrap();
+    let warned = said.contains(&format!("left {}, a day old", kept.path().display()));
+    assert_eq!(
+        (
+            touched.success(),
+            code,
+            warned,
+            kept.path().join(".notes").exists()
+        ),
+        (true, Some(0), true, true),
+        "{said}"
+    );
+}
+
+#[test]
+fn the_wrapper_refuses_a_runs_folder_that_is_a_symlink_before_cargo_starts() {
+    let dir = Scratch::new("bz-cargo-config-").unwrap();
+    let copy = workspace(dir.path()).unwrap();
+    let xtask = copy.join("target").join("xtask");
+    fs::create_dir_all(xtask.join("elsewhere")).unwrap();
+    symlink("elsewhere", xtask.join("runs")).unwrap();
+    let path = fake_cargo(dir.path(), &[]).unwrap();
+    let run = start(
+        &wrapped_in(&copy, &["help"]).unwrap(),
+        &root().unwrap(),
+        &[("PATH", &path)],
+    )
+    .unwrap();
+    let said = stderr(&run);
+    assert_eq!(
+        (
+            run.status.code(),
+            said.contains("is no folder of its own"),
+            dir.path().join("fake-cargo").join("builds").exists()
+        ),
+        (Some(1), true, false),
+        "{said}"
+    );
+}
+
+// The program removes the link it was started through, and its folder, so runs pin no old builds;
+// a run refused after it made its folder removes that.
+#[test]
+fn the_wrapper_leaves_no_run_folder_once_xtask_starts_or_it_refuses() {
+    let dir = Scratch::new("bz-cargo-config-").unwrap();
+    let copy = workspace(dir.path()).unwrap();
+    let root = root().unwrap();
+    let started = start(&wrapped_in(&copy, &["help"]).unwrap(), &root, &[]).unwrap();
+    let gone = dir.path().join("gone");
+    let path = fake_cargo(dir.path(), &[gone.to_str().unwrap()]).unwrap();
+    let refused = start(
+        &wrapped_in(&copy, &["help"]).unwrap(),
+        &root,
+        &[("PATH", &path)],
+    )
+    .unwrap();
+    let runs = copy.join("target").join("xtask").join("runs");
+    let left: Vec<_> = fs::read_dir(&runs)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    assert_eq!(
+        (started.status.code(), refused.status.code(), left),
+        (Some(0), Some(1), vec![]),
+        "{}",
+        stderr(&started)
+    );
+}
+
+// Run A has linked what it built when B's clean removes cargo's path: A starts the file its link
+// holds. A `ln` that holds after the run's own link (`ln -P`, not the cargo home's `ln -sfn`)
+// widens the gap.
+#[test]
+fn a_run_whose_build_another_run_cleans_after_it_links_it_still_runs_xtask() {
+    let dir = Scratch::new("bz-cargo-config-").unwrap();
+    let copy = workspace(dir.path()).unwrap();
+    let marks = dir.path().join("marks");
+    fs::create_dir(&marks).unwrap();
+    let root = root().unwrap();
+    let a_path = holding(dir.path(), "ln", "a", "-P", &marks).unwrap();
+    let b_path = holding(dir.path(), "cargo", "b", "clean", &marks).unwrap();
+    let spawn = |path: &OsString| {
+        command(
+            &wrapped_in(&copy, &["help"]).unwrap(),
+            &root,
+            &[("PATH", path)],
+        )
+        .unwrap()
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap()
+    };
+    let mut a = spawn(&a_path);
+    let linked = await_mark(&marks.join("a-held"), &mut a).map_err(|e| e.to_string());
+    let mut b = spawn(&b_path);
+    await_mark(&marks.join("b-held"), &mut b).unwrap();
+    fs::write(marks.join("a-go"), "").unwrap();
+    let a = a.wait_with_output().unwrap();
+    fs::write(marks.join("b-go"), "").unwrap();
+    let b = b.wait_with_output().unwrap();
+    assert_eq!(
+        (linked, a.status.code(), b.status.code()),
+        (Ok(()), Some(0), Some(0)),
+        "{}{}",
+        stderr(&a),
+        stderr(&b)
     );
 }

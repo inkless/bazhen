@@ -7,7 +7,7 @@ use std::ffi::{OsStr, OsString};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use bazhen_rails::ROOT_VAR;
+use bazhen_rails::{LINK_VAR, ROOT_VAR};
 
 use crate::cargo_config::{self, Read};
 use crate::cli::Exit;
@@ -254,9 +254,10 @@ fn is_test_name(name: &str) -> bool {
 }
 
 /// Variables that change what cargo, rustc, clippy, nextest or proptest run, or with which flags,
-/// and the root scripts/xtask.sh names, which is xtask's alone.
-const REMOVED: [&str; 13] = [
+/// and the root and the link scripts/xtask.sh names, which are xtask's alone.
+const REMOVED: [&str; 14] = [
     ROOT_VAR,
+    LINK_VAR,
     "PROPTEST_CASES",
     "RUSTFLAGS",
     "RUSTDOCFLAGS",
@@ -527,6 +528,7 @@ mod tests {
             ("NEXTEST_PROFILE", "lax"),
             ("PROPTEST_CASES", "1"),
             (ROOT_VAR, "/w/repo"),
+            (LINK_VAR, "/w/repo/target/xtask/runs/a/bazhen-xtask"),
         ]));
         assert_eq!(
             got,

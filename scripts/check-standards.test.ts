@@ -1861,7 +1861,7 @@ describe("rustFailures on the gates' own configuration", () => {
   });
 
   it("refuses a gate wrapper that differs from the pinned one but in comments, or none", () => {
-    const edited = XTASK_WRAPPER.join("\n").replace('exec "$exe" "$@"', 'exec cargo xtask "$@"');
+    const edited = XTASK_WRAPPER.join("\n").replace('exec "$link" "$@"', 'exec cargo xtask "$@"');
     expect([failures({ "scripts/xtask.sh": edited }), failures({}, ["scripts/xtask.sh"])]).toEqual([
       ["scripts/xtask.sh: differs from XTASK_WRAPPER in scripts/check-standards.ts."],
       [

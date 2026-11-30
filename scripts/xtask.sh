@@ -65,16 +65,42 @@ clean() {
   done
   isolated clean "$@"
 }
-clean || refuse "cargo couldn't remove the $bin it built before."
-built=$(isolated build --package "$package" --bin "$bin" --message-format=json-render-diagnostics) ||
-  refuse "cargo couldn't build $bin."
-# The one executable the build made; a path JSON would escape isn't taken.
-exes=$(printf '%s\n' "$built" | sed -n 's/.*"executable":"\([^"\\]*\)".*/\1/p')
-[ "$(printf '%s\n' "$exes" | grep -c .)" = 1 ] ||
-  refuse "cargo named no single executable for $bin this can run."
-exe=$exes
-[ -x "$exe" ] || refuse "cargo named $exe for $bin, which isn't an executable."
+# Each run starts its own hard link to what cargo built, in a folder of its own: another run's
+# clean can remove cargo's path between this build and the exec, but not the file a link holds.
+# The program removes its link when it starts; a run's folder left behind goes a day later.
+runs=$build/runs
+mkdir -p -- "$runs" || exit 1
+[ -d "$runs" ] && [ ! -L "$runs" ] || refuse "$runs is no folder of its own."
+# A run's folder holds its one link, so a folder holding anything else isn't only a run's: it is
+# left, with a warning, and the run goes on.
+find -P "$runs" -mindepth 1 -maxdepth 1 -type d -mmin +1440 -exec sh -c '
+  for old do
+    rm -f -- "$old"/* 2>/dev/null
+    rmdir -- "$old" 2>/dev/null ||
+      echo "scripts/xtask.sh: left $old, a day old, which holds more than a run'\''s link." >&2
+  done' sh {} + || echo "scripts/xtask.sh: couldn't sweep $runs." >&2
+run=$(mktemp -d "$runs/XXXXXX") || refuse "couldn't make a folder in $runs."
+link=$run/$bin
+# A run refused here leaves nothing; exec runs no trap.
+trap 'rm -f -- "$link"; rmdir -- "$run"' EXIT
+# Another run's clean can also land before the link is made; then this builds again, twice at most.
+for attempt in 1 2 3; do
+  clean || refuse "cargo couldn't remove the $bin it built before."
+  built=$(isolated build --package "$package" --bin "$bin" --message-format=json-render-diagnostics) ||
+    refuse "cargo couldn't build $bin."
+  # The one executable the build made; a path JSON would escape isn't taken.
+  exes=$(printf '%s\n' "$built" | sed -n 's/.*"executable":"\([^"\\]*\)".*/\1/p')
+  [ "$(printf '%s\n' "$exes" | grep -c .)" = 1 ] ||
+    refuse "cargo named no single executable for $bin this can run."
+  exe=$exes
+  ln -P -- "$exe" "$link" 2>/dev/null && break
+  [ -e "$exe" ] || [ -L "$exe" ] || [ "$attempt" = 3 ] ||
+    continue
+  refuse "couldn't link $exe, which cargo named for $bin, into $run."
+done
+[ -x "$link" ] || refuse "cargo named $exe for $bin, which isn't an executable."
 unset CARGO_MANIFEST_DIR
 BAZHEN_RAIL_ROOT=$root
-export BAZHEN_RAIL_ROOT
-exec "$exe" "$@"
+BAZHEN_RAIL_LINK=$link
+export BAZHEN_RAIL_ROOT BAZHEN_RAIL_LINK
+exec "$link" "$@"
