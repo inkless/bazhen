@@ -5,6 +5,8 @@ import { GATE } from "./soak-judge.ts";
 import {
   attachMarkers,
   closedUnder,
+  hostless,
+  kindsOf,
   leastFds,
   main,
   parentIn,
@@ -18,6 +20,9 @@ import {
   screenOf,
   sleepUntil,
   splitAtCursor,
+  ssPeers,
+  tcpSockets,
+  unixSockets,
   type Viewing,
   watch,
 } from "./soak.ts";
@@ -327,6 +332,7 @@ interface Read {
   /** Its children as listed before its fds are read, and after. */
   readonly before: readonly number[];
   readonly after: readonly number[];
+  readonly targets?: readonly string[];
 }
 /** A parent read as `script` says, one entry a read. */
 function parent(script: readonly Read[]) {
@@ -336,7 +342,8 @@ function parent(script: readonly Read[]) {
   return {
     use: () => {
       const read = at();
-      return { fds: read?.fds ?? 0, ptys: 0, pidfds: read?.pidfds ?? 0 };
+      const targets = read?.targets === undefined ? {} : { targets: read.targets };
+      return { fds: read?.fds ?? 0, ptys: 0, pidfds: read?.pidfds ?? 0, ...targets };
     },
     children: () => {
       listing++;
@@ -387,9 +394,126 @@ describe("leastFds, of a parent", () => {
     expect(least.get(PID)).toMatchObject({ fds: 42, pidfds: 2, children: null });
   });
 
+  it("keeps the fd targets of the read its fds came from", async () => {
+    const script = [
+      { ...steady(2, 0, []), targets: ["pipe:[1]", "pipe:[2]"] },
+      { ...steady(1, 0, []), targets: ["socket:[3]"] },
+    ];
+    const least = await leastFds([PID], 2, { ...parent(script), parents: [PID] });
+    expect(least.get(PID)?.targets).toEqual(["socket:[3]"]);
+  });
+
   it("records no pidfds or children of a process it wasn't asked to", async () => {
     const least = await leastFds([PID], 1, parent([steady(42, 2, [1, 2])]));
     expect(least.get(PID)).toMatchObject({ pidfds: null, children: null });
+  });
+});
+
+const NAMES = { home: "/tmp/bz-soak-abc/clean", userHome: "/home/alice", user: "alice" };
+const UNIX = `Num       RefCount Protocol Flags    Type St Inode Path
+0000000000000000: 00000002 00000000 00010000 0001 01 101 /tmp/bz-soak-abc/clean/run/bazhen.sock
+0000000000000000: 00000003 00000000 00000000 0001 03 102
+0000000000000000: 00000003 00000000 00000000 0001 03 103 /tmp/bz-soak-abc/clean/run/bazhen.sock
+`;
+const TCP = `  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode
+   0: 0100007F:1F90 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 201 1 0
+   1: 0100007F:1F90 0100007F:C350 01 00000000:00000000 00:00000000 00000000  1000        0 202 1 0
+`;
+const SS = `Netid State  Recv-Q Send-Q Local Address:Port Peer Address:Port Process
+u_str ESTAB  0      0      * 102 * 103 users:(("bazhen-daemon",pid=10,fd=7))
+u_str ESTAB  0      0      /tmp/bz-soak-abc/clean/run/bazhen.sock 103 * 102 users:(("bazhen-hook",pid=11,fd=3))
+`;
+
+describe("unixSockets", () => {
+  it("reads each unix socket's path, none for an unbound one, and whether it listens", () => {
+    expect([...unixSockets(UNIX)]).toEqual([
+      ["101", { path: "/tmp/bz-soak-abc/clean/run/bazhen.sock", listening: true }],
+      ["102", { path: "", listening: false }],
+      ["103", { path: "/tmp/bz-soak-abc/clean/run/bazhen.sock", listening: false }],
+    ]);
+  });
+});
+
+describe("tcpSockets", () => {
+  it("reads whether each tcp socket listens", () => {
+    expect([...tcpSockets(TCP)]).toEqual([
+      ["201", { listening: true }],
+      ["202", { listening: false }],
+    ]);
+  });
+});
+
+describe("ssPeers", () => {
+  it("names the process at the other end of each unix socket", () => {
+    expect([...ssPeers(SS)]).toEqual([
+      ["102", "bazhen-hook"],
+      ["103", "bazhen-daemon"],
+    ]);
+  });
+});
+
+describe("hostless", () => {
+  it("writes the run's home as <home>", () => {
+    expect(hostless("/tmp/bz-soak-abc/clean/run/bazhen.sock", NAMES)).toBe(
+      "<home>/run/bazhen.sock",
+    );
+  });
+
+  it("writes the user's home as ~", () => {
+    expect(hostless("/home/alice/.cache/x", NAMES)).toBe("~/.cache/x");
+  });
+
+  it("writes the user's name as <user> wherever it is a part of a path", () => {
+    expect(hostless("/tmp/alice/x.log", NAMES)).toBe("/tmp/<user>/x.log");
+  });
+});
+
+describe("kindsOf", () => {
+  const table = { unix: unixSockets(UNIX), tcp: tcpSockets(TCP), peers: ssPeers(SS) };
+
+  it("tallies fds by kind, whatever their numbers", () => {
+    const targets = [
+      "anon_inode:[pidfd]",
+      "anon_inode:[pidfd]",
+      "anon_inode:[eventpoll]",
+      "pipe:[9]",
+      "/dev/pts/4",
+      "/home/alice/.local/state/x.log",
+    ];
+    expect(kindsOf(targets, table, NAMES)).toEqual({
+      pidfd: 2,
+      eventpoll: 1,
+      pipe: 1,
+      "/dev/pts": 1,
+      "~/.local/state/x.log": 1,
+    });
+  });
+
+  it("names a socket by its family, path and the process at its other end", () => {
+    const targets = [
+      "socket:[101]",
+      "socket:[102]",
+      "socket:[103]",
+      "socket:[201]",
+      "socket:[202]",
+    ];
+    expect(kindsOf(targets, table, NAMES)).toEqual({
+      "unix <home>/run/bazhen.sock listening": 1,
+      "unix (no path) → bazhen-hook": 1,
+      "unix <home>/run/bazhen.sock → bazhen-daemon": 1,
+      "tcp listening": 1,
+      "tcp connected": 1,
+    });
+  });
+
+  it("names a unix socket without its peer where no peers were read", () => {
+    expect(kindsOf(["socket:[102]"], { ...table, peers: null }, NAMES)).toEqual({
+      "unix (no path)": 1,
+    });
+  });
+
+  it("counts a socket it can't find as a socket", () => {
+    expect(kindsOf(["socket:[999]"], table, NAMES)).toEqual({ socket: 1 });
   });
 });
 

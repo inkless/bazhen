@@ -1094,9 +1094,9 @@ export const ALLOWED_SIGNALS: Readonly<Record<string, readonly AllowedSignal[]>>
   ],
   "scripts/soak.ts": [
     timedOut(
-      /execFileSync\("(?:ps|lsof)", \[[^\]]*\], \{\s*encoding: "utf8",\s*timeout: 5_000,\s*\}\)/,
-      "ps and lsof, reading a soak's processes",
-      2,
+      /execFileSync\("(?:ps|lsof|ss)", \[[^\]]*\], \{\s*encoding: "utf8",\s*timeout: 5_000,\s*\}\)/,
+      "ps and lsof, reading a soak's processes, and ss, naming the peers of its daemon's sockets",
+      3,
     ),
   ],
   "scripts/falsify-base.ts": [

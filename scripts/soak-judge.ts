@@ -37,6 +37,13 @@ export interface DaemonSample {
    * a child came or went during every read.
    */
   readonly children?: readonly number[];
+  /**
+   * Its fds by kind at the read `fds` is from, as evidence: paths have the host's names taken out,
+   * and a unix socket names the process at its other end. No verdict reads them.
+   */
+  readonly fdKinds?: Readonly<Record<string, number>>;
+  /** Set where no process could be named at the other end of its unix sockets. */
+  readonly peersUnknown?: true;
   /** How long this daemon process has run. */
   readonly ageMs: number;
 }
@@ -684,6 +691,31 @@ interface Counted {
   readonly pidfds?: number;
   /** A daemon sample whose children came or went during every read. */
   readonly unsteady?: boolean;
+  readonly kinds?: Readonly<Record<string, number>>;
+  readonly peersUnknown?: boolean;
+}
+
+/** The kind `fdKinds` counts the daemon's pidfds under, which counts already names apart. */
+export const PIDFD_KIND = "pidfd";
+const PEERS_UNKNOWN = "peers unknown: ss unavailable";
+
+/** A daemon sample's fd kinds, where it has them. */
+const kindsIn = ({ fdKinds, peersUnknown }: DaemonSample) =>
+  fdKinds === undefined ? {} : { kinds: fdKinds, peersUnknown: peersUnknown === true };
+
+/** How `later`'s fds differ by kind from `baseline`'s, pidfds aside, where both have kinds. */
+function kindsDelta(baseline: Counted, later: Counted): string {
+  const [was, now] = [baseline.kinds, later.kinds];
+  if (was === undefined || now === undefined) return "";
+  const names = [...new Set([...Object.keys(was), ...Object.keys(now)])].toSorted();
+  const changes = names
+    .filter((name) => name !== PIDFD_KIND)
+    .flatMap((name) => {
+      const by = (now[name] ?? 0) - (was[name] ?? 0);
+      return by === 0 ? [] : [`${by > 0 ? "+" : ""}${by} ${name}`];
+    });
+  if (baseline.peersUnknown === true || later.peersUnknown === true) changes.push(PEERS_UNKNOWN);
+  return changes.length === 0 ? "" : ` (${changes.join(", ")})`;
 }
 
 /** The most of the daemon's samples that may have no steady read of its children. */
@@ -709,6 +741,8 @@ const NOT_STEADY = "no steady read of its children";
  * samples whose children moved. A leak doesn't come and go with the churn, though: it stays
  * until something ends it, so it is there at the next sample whose children hold still, and at
  * least half of them do.
+ * A fault of the daemon's names the kinds of fd that differ from its baseline's, where both
+ * samples have them, so a leak names itself without a rerun. Only the message reads them.
  * Across lives the baselines must not climb: a robust slope over them, one point a life, above
  * zero is a leak each restart adds to, while one lazy step stays at zero.
  */
@@ -736,7 +770,7 @@ function counts(run: Run) {
     if (daemon === null) continue;
     const { pidfds, children: kids } = daemon;
     if (pidfds === undefined) {
-      count("the daemon", daemon.pid, { t: sample.t, fds: daemon.fds });
+      count("the daemon", daemon.pid, { t: sample.t, fds: daemon.fds, ...kindsIn(daemon) });
     } else if (kids === undefined) {
       withPidfds++;
       unsteady++;
@@ -745,6 +779,7 @@ function counts(run: Run) {
         fds: daemon.fds - pidfds,
         pidfds,
         unsteady: true,
+        ...kindsIn(daemon),
       });
     } else {
       withPidfds++;
@@ -758,7 +793,12 @@ function counts(run: Run) {
           `the daemon's child ${kid} at ${sample.t} is no holder the sample answered for`,
         );
       }
-      count("the daemon", daemon.pid, { t: sample.t, fds: daemon.fds - pidfds, pidfds });
+      count("the daemon", daemon.pid, {
+        t: sample.t,
+        fds: daemon.fds - pidfds,
+        pidfds,
+        ...kindsIn(daemon),
+      });
     }
     for (const h of sample.holders) {
       if (h.fds !== null) count(`${h.name}'s holder`, daemon.pid, { t: sample.t, fds: h.fds });
@@ -780,7 +820,7 @@ function counts(run: Run) {
           const which = later.unsteady === true ? ` (${NOT_STEADY})` : "";
           const was = baseline.unsteady === true ? ` (its baseline: ${NOT_STEADY})` : "";
           const held = `${process} held ${later.fds} fds${besides} at ${later.t}${which}`;
-          faults.push(`${held}, not ${baseline.fds}${was}`);
+          faults.push(`${held}, not ${baseline.fds}${was}${kindsDelta(baseline, later)}`);
         }
       }
     }
