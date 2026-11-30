@@ -90,7 +90,11 @@ impl Transform for IntegerRanges {
 
 /// Adds every message of the API to `generator`'s definitions, with each type it names, and gives
 /// each message's name there, in order.
-pub fn add_messages(generator: &mut SchemaGenerator) -> Vec<String> {
+///
+/// # Errors
+///
+/// A message whose schema is written in place rather than named, so it has no name to give.
+pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, String> {
     let messages = [
         generator.subschema_for::<AddTaskNoteRequest>(),
         generator.subschema_for::<AgentCommandResponse>(),
@@ -167,13 +171,23 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Vec<String> {
         generator.subschema_for::<WaitResponse>(),
     ];
     add_definitions(generator);
-    messages.iter().filter_map(defined).collect()
+    names(&messages)
 }
 
-/// The name of the definition `schema` refers to, as `subschema_for` gives a named type.
-fn defined(schema: &Schema) -> Option<String> {
-    let reference = schema.get("$ref")?.as_str()?;
-    reference.strip_prefix("#/$defs/").map(str::to_owned)
+/// The name of the definition each of `schemas` refers to, as `subschema_for` gives a named type,
+/// or the first that refers to none.
+fn names(schemas: &[Schema]) -> Result<Vec<String>, String> {
+    schemas
+        .iter()
+        .map(|schema| {
+            schema
+                .get("$ref")
+                .and_then(serde_json::Value::as_str)
+                .and_then(|reference| reference.strip_prefix("#/$defs/"))
+                .map(str::to_owned)
+                .ok_or_else(|| format!("a message whose schema isn't named: {}", schema.as_value()))
+        })
+        .collect()
 }
 
 /// Adds the definitions the protocol names that no message holds: what a client checks with, and
@@ -606,4 +620,36 @@ pub fn verdict(name: &str, body: &[u8]) -> Option<Result<serde_json::Value, Stri
         "WaitRequest" => given(edge::<WaitRequest>(body)),
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use schemars::json_schema;
+
+    use super::*;
+
+    #[test]
+    fn names_each_message_and_fails_on_one_written_in_place() {
+        let named = [
+            json_schema!({ "$ref": "#/$defs/One" }),
+            json_schema!({ "$ref": "#/$defs/Two" }),
+        ];
+        assert_eq!(names(&named), Ok(vec!["One".to_owned(), "Two".to_owned()]));
+        let in_place = [
+            json_schema!({ "$ref": "#/$defs/One" }),
+            json_schema!({ "type": "string" }),
+        ];
+        assert_eq!(
+            names(&in_place),
+            Err(r#"a message whose schema isn't named: {"type":"string"}"#.to_owned())
+        );
+        let mut generator = generator();
+        let messages = add_messages(&mut generator);
+        assert!(
+            messages
+                .as_ref()
+                .is_ok_and(|m| m.contains(&"EventFrame".to_owned())),
+            "{messages:?}"
+        );
+    }
 }

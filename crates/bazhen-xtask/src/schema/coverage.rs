@@ -1,8 +1,9 @@
 //! What the API fixtures' examples leave out of the protocol's schema: each message it lists must
 //! have examples, and of each message's published schema each property must be present in one of
-//! them, each optional one absent from one, each nullable one null in one, and every value of each
-//! enum and every branch of each tagged union held by one, so a reader of the fixtures is tried on
-//! all of them.
+//! them, each optional one absent from one, each nullable one null in one, each object of named
+//! fields sent one no version defines by one, and every value of each enum and every branch of
+//! each tagged union held by one, so a reader of the fixtures is tried on all of them. A keyword
+//! of the schema this can't read fails it, so no place is passed over unseen.
 //!
 //! A place in a message is named as its path: `agents[].exit.(type=signalled)` is an agent's
 //! `exit` when it is the branch whose `type` is `signalled`, and `env{}` is any value of the
@@ -43,7 +44,10 @@ pub(super) fn missed(fixtures: &BTreeMap<&str, &str>, published: &Published<'_>)
         .iter()
         .filter(|message| !fixtures.contains_key(format!("{message}.json").as_str()))
         .map(|message| {
-            format!("{message} is a message of the protocol with no examples: add {INPUTS}/{message}.json")
+            format!(
+                "{message} is a message of the protocol with no examples: add \
+                 {INPUTS}/{message}.json"
+            )
         })
         .collect();
     for (&file, &text) in fixtures.iter().filter(|(file, _)| **file != "checks.json") {
@@ -68,6 +72,13 @@ pub(super) fn missed(fixtures: &BTreeMap<&str, &str>, published: &Published<'_>)
                 continue;
             }
         };
+        let mut unread = Vec::new();
+        unread_keywords(&schema, "", &mut unread);
+        problems.extend(
+            unread
+                .into_iter()
+                .map(|problem| format!("{file}: {problem}")),
+        );
         problems.extend(
             uncovered(&schema, &wires).into_iter().map(|place| {
                 format!("{file}: no example holds {place}: add one to {INPUTS}/{file}")
@@ -200,8 +211,120 @@ fn properties(schema: &Value) -> impl Iterator<Item = (&String, &Value)> {
         .flatten()
 }
 
+/// The keywords whose places `required` and `exercised` read.
+const READ: &[&str] = &[
+    "type",
+    "properties",
+    "required",
+    "items",
+    "additionalProperties",
+    "anyOf",
+    "oneOf",
+    "enum",
+    "const",
+];
+
+/// The keywords that only narrow the values a place takes, so add no place of their own, and the
+/// annotations, which say nothing of the values.
+const IGNORED: &[&str] = &[
+    "minLength",
+    "maxLength",
+    "pattern",
+    "format",
+    "minimum",
+    "maximum",
+    "exclusiveMinimum",
+    "exclusiveMaximum",
+    "multipleOf",
+    "minItems",
+    "maxItems",
+    "uniqueItems",
+    "minProperties",
+    "maxProperties",
+    "x-bazhen-check",
+    "x-bazhen-message",
+    "x-bazhen-transform",
+    "$schema",
+    "$id",
+    "$comment",
+    "title",
+    "description",
+    "default",
+    "examples",
+    "deprecated",
+    "readOnly",
+    "writeOnly",
+];
+
+/// Each keyword of `schema`, at `path`, that this walk can't read, into `out`, so a schema it
+/// would pass over fails instead: one neither `READ` nor `IGNORED` lists, `items` that isn't one
+/// schema, a schema that is neither an object nor `true`, and `additionalProperties: false`, a
+/// strict object no field no version defines may be sent to.
+fn unread_keywords(schema: &Value, path: &str, out: &mut Vec<String>) {
+    let at = if path.is_empty() { "the message" } else { path };
+    let keywords = match schema {
+        Value::Object(keywords) => keywords,
+        // Any value, which holds no place.
+        Value::Bool(true) => return,
+        _ => {
+            out.push(format!("{at}: coverage can't read the schema {schema}"));
+            return;
+        }
+    };
+    for keyword in keywords.keys() {
+        if !READ.contains(&keyword.as_str()) && !IGNORED.contains(&keyword.as_str()) {
+            out.push(format!("{at}: coverage can't read `{keyword}`"));
+        }
+    }
+    for branch in branches(schema) {
+        let tags = tags(branch);
+        let branch_at = if tags.is_empty() {
+            path.to_owned()
+        } else {
+            branch_path(path, &tags)
+        };
+        unread_keywords(branch, &branch_at, out);
+    }
+    for (key, property) in properties(schema) {
+        unread_keywords(property, &joined(path, key), out);
+    }
+    match schema.get("items") {
+        Some(items) if items.is_object() => unread_keywords(items, &joined(path, "[]"), out),
+        Some(_) => out.push(format!(
+            "{at}: coverage can't read `items` that isn't one schema"
+        )),
+        None => {}
+    }
+    match schema.get("additionalProperties") {
+        Some(values) if values.is_object() => {
+            unread_keywords(values, &joined(path, "{}"), out);
+        }
+        Some(Value::Bool(false)) => out.push(format!(
+            "{at}: coverage can't read `additionalProperties: false`, which no example may \
+             send a field no version defines to"
+        )),
+        _ => {}
+    }
+}
+
+/// Whether `schema` is an object whose fields it names, so one a newer version adds is sent to
+/// it: not a record, whose keys are its data.
+fn has_fields(schema: &Value) -> bool {
+    schema.get("properties").is_some_and(Value::is_object)
+        && !schema
+            .get("additionalProperties")
+            .is_some_and(Value::is_object)
+}
+
+/// The place of an object at `path` sent a field no version defines.
+fn unknown_field(path: &str) -> String {
+    let at = if path.is_empty() { "the message" } else { path };
+    format!("{at} with a field no version defines")
+}
+
 /// Every place of `schema`, at `path`, into `out`: each property present, each optional one
-/// absent, each nullable one null, each enum value and each tagged branch.
+/// absent, each nullable one null, each object of named fields with one no version defines, each
+/// enum value and each tagged branch.
 fn required(schema: &Value, path: &str, out: &mut BTreeSet<String>) {
     for branch in branches(schema) {
         let tags = tags(branch);
@@ -222,6 +345,9 @@ fn required(schema: &Value, path: &str, out: &mut BTreeSet<String>) {
         .flatten()
     {
         out.insert(holding(path, value));
+    }
+    if has_fields(schema) {
+        out.insert(unknown_field(path));
     }
     for (key, property) in properties(schema) {
         let at = joined(path, key);
@@ -274,6 +400,9 @@ fn exercised(schema: &Value, value: &Value, path: &str, out: &mut BTreeSet<Strin
     }
     let known: BTreeSet<&String> = properties(schema).map(|(key, _)| key).collect();
     if let Value::Object(fields) = value {
+        if has_fields(schema) && fields.keys().any(|key| !known.contains(key)) {
+            out.insert(unknown_field(path));
+        }
         for (key, property) in properties(schema) {
             let at = joined(path, key);
             match fields.get(key) {
@@ -336,9 +465,17 @@ mod tests {
                         },
                     ],
                 },
-                "kind": { "oneOf": [{ "type": "string", "const": "x" }, { "type": "string", "const": "y" }] },
+                "kind": {
+                    "oneOf": [
+                        { "type": "string", "const": "x" },
+                        { "type": "string", "const": "y" },
+                    ],
+                },
                 "tags": { "type": "array", "items": { "type": "string", "enum": ["t"] } },
-                "env": { "type": "object", "additionalProperties": { "type": "string", "enum": ["v"] } },
+                "env": {
+                    "type": "object",
+                    "additionalProperties": { "type": "string", "enum": ["v"] },
+                },
             },
         })
     }
@@ -347,12 +484,12 @@ mod tests {
     fn every_place() -> [Value; 2] {
         [
             json!({
-                "state": "on", "mode": "a", "exit": { "type": "exited" }, "kind": "x",
-                "tags": ["t"], "env": { "PATH": "v" },
+                "state": "on", "mode": "a", "exit": { "type": "exited", "new": 1 }, "kind": "x",
+                "tags": ["t"], "env": { "PATH": "v" }, "new": 1,
             }),
             json!({
-                "state": "off", "mode": null, "exit": { "type": "signalled", "how": "soft" },
-                "kind": "y", "tags": [],
+                "state": "off", "mode": null, "kind": "y", "tags": [],
+                "exit": { "type": "signalled", "how": "soft", "new": 1 },
             }),
         ]
     }
@@ -366,8 +503,10 @@ mod tests {
             "env{} present",
             "exit present",
             "exit.(type=exited)",
+            "exit.(type=exited) with a field no version defines",
             "exit.(type=exited).type present",
             "exit.(type=signalled)",
+            "exit.(type=signalled) with a field no version defines",
             "exit.(type=signalled).how = \"hard\"",
             "exit.(type=signalled).how = \"soft\"",
             "exit.(type=signalled).how present",
@@ -384,6 +523,7 @@ mod tests {
             "state present",
             "tags present",
             "tags[] = \"t\"",
+            "the message with a field no version defines",
         ];
         assert_eq!(uncovered(&schema(), &[]), everything);
         assert_eq!(
@@ -406,6 +546,71 @@ mod tests {
         assert_eq!(
             uncovered(&schema(), &[first, not_null]),
             ["exit.(type=signalled).how = \"hard\"", "mode = null"]
+        );
+    }
+
+    #[test]
+    fn asks_each_object_of_named_fields_for_a_field_no_version_defines() {
+        let [first, second] = every_place();
+        let mut known_only = first.clone();
+        if let Some(fields) = known_only.as_object_mut() {
+            fields.remove("new");
+        }
+        assert_eq!(
+            uncovered(&schema(), &[known_only, second.clone()]),
+            [
+                "exit.(type=signalled).how = \"hard\"",
+                "mode = \"b\"",
+                "the message with a field no version defines",
+            ]
+        );
+        let mut record_only = first;
+        record_only["env"] = json!({ "PATH": "v", "HOME": "v" });
+        if let Some(exit) = record_only["exit"].as_object_mut() {
+            exit.remove("new");
+        }
+        let gaps = uncovered(&schema(), &[record_only, second]);
+        assert!(
+            gaps.contains(&"exit.(type=exited) with a field no version defines".to_owned()),
+            "{gaps:?}"
+        );
+        assert!(!gaps.iter().any(|gap| gap.starts_with("env")), "{gaps:?}");
+    }
+
+    #[test]
+    fn fails_on_each_keyword_it_cannot_read_and_passes_what_it_can() {
+        let mut problems = Vec::new();
+        unread_keywords(&schema(), "", &mut problems);
+        assert_eq!(problems, Vec::<String>::new());
+        let schema = json!({
+            "type": "object",
+            "title": "a thing",
+            "properties": {
+                "both": { "allOf": [{ "type": "string" }] },
+                "pair": { "type": "array", "prefixItems": [{ "type": "string" }] },
+                "named": { "type": "object", "patternProperties": { "^a": true } },
+                "tuple": { "type": "array", "items": [{ "type": "string" }] },
+                "strict": { "type": "object", "additionalProperties": false },
+                "never": false,
+                "any": true,
+                "exit": {
+                    "oneOf": [{ "properties": { "type": { "const": "x" } }, "not": {} }],
+                },
+            },
+        });
+        unread_keywords(&schema, "", &mut problems);
+        assert_eq!(
+            problems,
+            [
+                "both: coverage can't read `allOf`",
+                "exit.(type=x): coverage can't read `not`",
+                "named: coverage can't read `patternProperties`",
+                "never: coverage can't read the schema false",
+                "pair: coverage can't read `prefixItems`",
+                "strict: coverage can't read `additionalProperties: false`, which no example may \
+                 send a field no version defines to",
+                "tuple: coverage can't read `items` that isn't one schema",
+            ]
         );
     }
 

@@ -13,12 +13,12 @@ use std::process::ExitCode;
 use bazhen_holder_proto::body::Theme;
 use serde_json::{Map, Value, json};
 
-fn schema() -> Value {
+fn schema() -> Result<Value, String> {
     let mut generator = bazhen_protocol::schema::generator();
-    let messages = bazhen_protocol::schema::add_messages(&mut generator);
+    let messages = bazhen_protocol::schema::add_messages(&mut generator)?;
     bazhen_holder_proto::schema::add_bodies(&mut generator);
     let events = bazhen_protocol::events::typed::registry(&mut generator);
-    json!({
+    Ok(json!({
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "$defs": generator.take_definitions(true),
         "x-bazhen-events": events,
@@ -39,7 +39,7 @@ fn schema() -> Value {
                 "TERMINAL_COLOURS": terminal_colours(),
             },
         },
-    })
+    }))
 }
 
 /// Each theme's text and background, as `#rrggbb`: what a program in a terminal of that theme is
@@ -72,7 +72,7 @@ fn verdicts(cases: &str) -> Result<Value, String> {
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let printed = match args.as_slice() {
-        [] => Ok(schema()),
+        [] => schema(),
         [mode, cases] if mode == "verdicts" => verdicts(cases),
         _ => Err("usage: emit_schema [verdicts <cases>]".to_owned()),
     }

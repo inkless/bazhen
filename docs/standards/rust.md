@@ -437,17 +437,19 @@ and `packages/protocol/src/gen-protocol.medium.test.ts` holds the generated zod 
 schema's `--check` fails on a message `schema::add_messages` lists with no file of inputs, and
 when a message's examples leave out a place its published schema holds
 (`crates/bazhen-xtask/src/schema/coverage.rs`): each property present, each optional one absent,
-each nullable one null, each value of an enum and each branch of a tagged union. So every reader
-is tried on each.
+each nullable one null, each object of named fields sent one no version defines, each value of an
+enum and each branch of a tagged union. So every reader is tried on each. A schema keyword the
+check can't read (`allOf`, `prefixItems`, `additionalProperties: false` and the like) fails it
+rather than passing over its places: teach the check the keyword first.
 
 - **To add a message**, add its type to `schema::add_messages`, and to `MESSAGES` in both
   `emit_api_fixtures.rs` and `crates/bazhen-protocol/tests/fixtures.rs`. Give it a file of inputs:
   an example, and one that adds a field no version defines (`"fieldFromANewerDaemon": { "any":
   [1] }`) to each object that takes one, named for the example it extends with `, with a field no
-  version defines in each of its objects`. Run `make schema`, and add an example for each value
+  version defines in each of its objects`. Run `make schema`, and add an example for each place
   the schema's `--check` names.
 - **To change a message**, change its type and run `make schema`. A new field, enum value or
-  branch fails `make check` until an example holds it. Review the diff of
+  branch, or a new object, fails `make check` until an example holds it. Review the diff of
   `packages/protocol/fixtures/api/`: a changed `parsed` is a change to what the wire reads as.
 - **To add an example**, append it to the message's file of inputs, under a name no other of its
   examples has, and run `make schema`. An input to a check goes in its list in
