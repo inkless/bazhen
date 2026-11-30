@@ -34,5 +34,5 @@ Out of scope:
   That user is the trust boundary.
 - A setup the docs refuse or warn against, such as a forwarder pointed at the web dev server, or
   plain HTTP to another host allowed with `web.allow_insecure_origins`.
-- A bug in Node.js or a dependency that Bazhen's use of it doesn't expose. Report it
-  upstream. If Bazhen does expose it, report it here too.
+- A bug in a dependency, or in the Rust toolchain, that Bazhen's use of it doesn't expose.
+  Report it upstream. If Bazhen does expose it, report it here too.
