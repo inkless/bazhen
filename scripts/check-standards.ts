@@ -7671,37 +7671,84 @@ export function migrationHistoryFailures(
   return out;
 }
 
-/**
- * The store's golden: what the TypeScript daemon did to real databases, recorded from it and
- * frozen when the Rust daemon took over. Nothing writes it, and the Rust store's tests read it.
- */
-export const STORE_GOLDEN = [
-  "packages/protocol/fixtures/store/typescript.json",
-  "packages/protocol/fixtures/store/events.json",
-] as const;
+const STORE_GOLDEN_WHY =
+  "It is the TypeScript daemon's recorded history, frozen when the Rust daemon took over, and is " +
+  "never edited: test a new migration in Rust.";
+
+const FROZEN_HOLDER_WHY =
+  "It is what that holder protocol version's peers really sent, frozen when the next version " +
+  "shipped, and is never edited: change the current version's fixtures instead.";
 
 /**
- * Whether the branch changed the store's golden: `changed` is `git diff --name-status` from the
- * merge base, and `shipped` the golden's files the base has. A base without one fails, rather than
- * holds nothing.
+ * The holder protocol versions whose fixtures are frozen, as `FROZEN_HOLDER_FIXTURES` in
+ * `HOLDER_FIXTURES_FILE` pins them by hash. The two lists must agree.
  */
-export function storeGoldenFailures(
+export const FROZEN_HOLDER_VERSIONS = ["1.0", "1.1", "1.2", "1.3"] as const;
+
+const HOLDER_FIXTURES_FILE = "crates/bazhen-xtask/src/schema/fixtures.rs";
+
+/**
+ * Fixtures nothing writes and nothing may change, each a file or a folder ending in `/`: the
+ * store's golden, what the TypeScript daemon did to real databases, and each frozen holder
+ * version's fixtures. The Rust store's tests and the holder's fixture readers read them.
+ */
+export const FROZEN_FIXTURES: readonly { path: string; why: string }[] = [
+  { path: "packages/protocol/fixtures/store/typescript.json", why: STORE_GOLDEN_WHY },
+  { path: "packages/protocol/fixtures/store/events.json", why: STORE_GOLDEN_WHY },
+  ...FROZEN_HOLDER_VERSIONS.map((version) => ({
+    path: `packages/protocol/fixtures/holder/${version}/`,
+    why: FROZEN_HOLDER_WHY,
+  })),
+];
+
+const holds = (frozen: string, path: string) =>
+  frozen.endsWith("/") ? path.startsWith(frozen) : path === frozen;
+
+/**
+ * Whether the branch changed a frozen fixture: `changed` is `git diff --name-status` from the
+ * merge base, and `shipped` the files under the frozen paths the base has. Any change under a
+ * frozen folder fails, a file added there included, and so does any change to a frozen file. A
+ * base without a frozen path fails, rather than holds nothing.
+ */
+export function frozenFixtureFailures(
   changed: readonly { status: string; path: string }[],
   shipped: readonly string[],
 ): string[] {
-  const golden: readonly string[] = STORE_GOLDEN;
-  const missing = golden
-    .filter((path) => !shipped.includes(path))
-    .map((path) => `${path}: not at the merge base with main, so this check can't hold it there.`);
-  const touched = changed
-    .filter(({ status, path }) => status !== "A" && golden.includes(path))
-    .map(
-      ({ status, path }) =>
-        `${path}: ${status.startsWith("R") ? "renamed" : status === "D" ? "removed" : "edited"} ` +
-        "after it was on main. It is the TypeScript daemon's recorded history, frozen when the " +
-        "Rust daemon took over, and is never edited: test a new migration in Rust.",
-    );
+  const lacking = FROZEN_FIXTURES.filter(({ path }) => !shipped.some((s) => holds(path, s)));
+  const missing = lacking.map(
+    ({ path }) => `${path}: not at the merge base with main, so this check can't hold it there.`,
+  );
+  const touched = changed.flatMap(({ status, path }) => {
+    const frozen = FROZEN_FIXTURES.find((entry) => holds(entry.path, path));
+    if (!frozen || lacking.includes(frozen)) return [];
+    const what =
+      status === "A"
+        ? `added under ${frozen.path}`
+        : status.startsWith("R")
+          ? "renamed"
+          : status === "D"
+            ? "removed"
+            : "edited";
+    return [`${path}: ${what} after it was on main. ${frozen.why}`];
+  });
   return [...missing, ...touched];
+}
+
+/** Whether `FROZEN_HOLDER_FIXTURES` in `rust`, the text of `HOLDER_FIXTURES_FILE`, pins the
+ * versions `FROZEN_HOLDER_VERSIONS` holds, so freezing a version in one can't skip the other. */
+export function frozenHolderVersionFailures(rust: string): string[] {
+  const list = /FROZEN_HOLDER_FIXTURES: &\[\(&str, &str\)\] = &\[([^;]*)\];/.exec(rust)?.[1];
+  if (list === undefined) {
+    return [`${HOLDER_FIXTURES_FILE}: no FROZEN_HOLDER_FIXTURES list to hold FROZEN_FIXTURES to.`];
+  }
+  const pinned = [...list.matchAll(/\(\s*"([^"]*)",/g)].map((m) => m[1]);
+  const held: readonly string[] = FROZEN_HOLDER_VERSIONS;
+  if (pinned.join() === held.join()) return [];
+  return [
+    `${HOLDER_FIXTURES_FILE}: FROZEN_HOLDER_FIXTURES pins ${pinned.join(", ") || "nothing"}, ` +
+      `while FROZEN_HOLDER_VERSIONS in scripts/check-standards.ts holds ${held.join(", ")}. ` +
+      "Freeze a version in both.",
+  ];
 }
 
 const git = (...args: string[]) =>
@@ -7725,14 +7772,6 @@ export function checkMigrations(): void {
     return;
   }
   const { base } = found;
-  failures.push(
-    ...storeGoldenFailures(
-      parseNameStatus(git("diff", "--no-renames", "--name-status", base, "--", ...STORE_GOLDEN)),
-      git("ls-tree", "--name-only", base, "--", ...STORE_GOLDEN)
-        .split("\n")
-        .filter(Boolean),
-    ),
-  );
   const changed = parseNameStatus(git("diff", "--name-status", base, "--", MIGRATIONS_DIR));
   const listing = baseListing(() => git("show", `${base}:${MIGRATIONS_FILE}`));
   if ("failure" in listing) {
@@ -7818,6 +7857,31 @@ function checkSuppressions(): void {
   }
 }
 
+export function checkFrozenFixtures(): void {
+  failures.push(
+    ...frozenHolderVersionFailures(readFileSync(join(root, HOLDER_FIXTURES_FILE), "utf8")),
+  );
+  let base: string;
+  try {
+    base = mergeBase();
+  } catch (err) {
+    failures.push(
+      "packages/protocol/fixtures/: no merge base with main to hold the frozen fixtures to " +
+        `(a shallow clone needs fetch-depth: 0): ${String(err)}`,
+    );
+    return;
+  }
+  const paths = FROZEN_FIXTURES.map(({ path }) => path);
+  failures.push(
+    ...frozenFixtureFailures(
+      parseNameStatus(git("diff", "--no-renames", "--name-status", base, "--", ...paths)),
+      git("ls-tree", "-r", "--name-only", base, "--", ...paths)
+        .split("\n")
+        .filter(Boolean),
+    ),
+  );
+}
+
 export const checkFrozenPaths = () => failures.push(...frozenPathFailures(root, process.env));
 
 /** Every check `make check` runs, in order. */
@@ -7831,6 +7895,7 @@ export const STANDARDS_CHECKS: readonly (() => void)[] = [
   checkWorkflowPartitions,
   checkSignalChokepoints,
   checkMigrations,
+  checkFrozenFixtures,
   checkSuppressions,
   checkFrozenPaths,
 ];

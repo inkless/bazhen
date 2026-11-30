@@ -544,8 +544,10 @@ What differs:
   `[workspace.dependencies]` with the first crate that needs it. The holder protocol, which
   TypeScript speaks too, is pinned instead by fixtures, frame by frame: bazhen-holder-proto's
   `emit_fixtures` example writes its current version's, which the TypeScript codec must match,
-  and each older version's stay as its peers sent them, pinned by hash, which the crate must still
-  read: `crates/bazhen-holder-proto/tests/fixtures.rs` reads `packages/protocol/fixtures/holder/`.
+  and each older version's stay as its peers sent them, which the crate must still read. Those
+  are pinned by hash in `FROZEN_HOLDER_FIXTURES`, and `make check` holds every file under them to
+  the merge base with main, so an edit, removal or a file added there fails it, even one that
+  changes its pin in the same commit: `crates/bazhen-holder-proto/tests/fixtures.rs` reads `packages/protocol/fixtures/holder/`.
   This is the one exception
   to `testing.md`'s "no snapshots of terminal output": screen contents are still asserted byte by
   byte.

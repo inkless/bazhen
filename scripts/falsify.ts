@@ -293,7 +293,6 @@ const GENERATED: readonly { sources: readonly string[]; outputs: readonly string
     sources: ["scripts/protocol-schema.ts", "packages/protocol/src/"],
     outputs: [
       "packages/protocol/fixtures/api/",
-      "packages/protocol/fixtures/store/",
       "packages/protocol/fixtures/config/",
       "packages/protocol/fixtures/core/",
       "packages/protocol/fixtures/agents/",
