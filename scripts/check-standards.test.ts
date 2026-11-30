@@ -5,7 +5,6 @@ import {
   CLIPPY_CONFIG,
   MAX_CAP,
   MUTANTS_CONFIG,
-  NEXTEST_CONFIG,
   cappedScriptFailures,
   harnessNameFailures,
   compiledFailures,
@@ -1808,6 +1807,17 @@ describe("skillFailures", () => {
   });
 });
 
+// The one nextest config the gates allow, as NEXTEST_CONFIG pins it.
+const NEXTEST_TOML = [
+  "[test-groups]",
+  "xtask-builds = { max-threads = 4 }",
+  "",
+  "[[profile.default.overrides]]",
+  'filter = "binary_id(bazhen-xtask::wrapper)"',
+  'test-group = "xtask-builds"',
+  "",
+].join("\n");
+
 describe("rustFailures on the gates' own configuration", () => {
   const standard: Record<string, string> = {
     "deny.toml": DENY_CONFIG.join("\n"),
@@ -1815,7 +1825,7 @@ describe("rustFailures on the gates' own configuration", () => {
     "rust-toolchain.toml": TOOLCHAIN_CONFIG.join("\n"),
     ".cargo/config.toml": CARGO_CONFIG.join("\n"),
     ".cargo/mutants.toml": MUTANTS_CONFIG.join("\n"),
-    ".config/nextest.toml": NEXTEST_CONFIG.join("\n"),
+    ".config/nextest.toml": NEXTEST_TOML,
     "scripts/xtask.sh": `#!/bin/sh\n# Why.\n\n${XTASK_WRAPPER.slice(1).join("\n  # and\n")}\n`,
     "scripts/rust-gate.ts": "RUSTFLAGS",
     "scripts/rust-gate.test.ts": "RUSTFLAGS",
@@ -1897,7 +1907,7 @@ describe("rustFailures on the gates' own configuration", () => {
   });
 
   it("refuses a nextest config but NEXTEST_CONFIG, whose profiles could filter tests out", () => {
-    const pin = NEXTEST_CONFIG.join("\n");
+    const pin = NEXTEST_TOML;
     expect(
       [
         failures({ ".config/nextest.toml": `# Why.\n${pin}\n` }),
