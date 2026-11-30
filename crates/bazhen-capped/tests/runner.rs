@@ -54,10 +54,16 @@ fn identity(path: &Path) -> Result<String> {
 
 /// A mark that names this process, from `start`, running the binary `exe` is.
 fn mark(start: &str, exe: &Path) -> Result<Vec<(&'static str, OsString)>> {
+    marked(start, exe, exe)
+}
+
+/// A mark that names this process, from `start`, running the binary `exe` is, and the path to
+/// that binary as `path`.
+fn marked(start: &str, exe: &Path, path: &Path) -> Result<Vec<(&'static str, OsString)>> {
     let pid = std::process::id();
     Ok(vec![
         (RUN_ENV, format!("{pid}:{start}:{}", identity(exe)?).into()),
-        (EXE_ENV, exe.as_os_str().to_owned()),
+        (EXE_ENV, path.as_os_str().to_owned()),
     ])
 }
 
@@ -113,13 +119,17 @@ fn refuses_an_ancestor_that_started_at_another_time() {
 
 #[test]
 fn refuses_an_ancestor_that_runs_another_binary() {
-    let other = PathBuf::from("/bin/sh");
-    let why = if cfg!(target_os = "macos") {
-        "isn't the binary"
+    let start = own_start().unwrap();
+    let (own, other) = (std::env::current_exe().unwrap(), PathBuf::from("/bin/sh"));
+    if cfg!(target_os = "macos") {
+        // macOS has no /proc/<pid>/exe, so the runner can't ask what the ancestor runs: it holds
+        // the path the run named to the binary its mark names.
+        let mark = marked(&start, &own, &other).unwrap();
+        assert_refuses(&mark, "isn't the binary").unwrap();
     } else {
-        "doesn't run the binary"
-    };
-    assert_refuses(&mark(&own_start().unwrap(), &other).unwrap(), why).unwrap();
+        let mark = mark(&start, &other).unwrap();
+        assert_refuses(&mark, "doesn't run the binary").unwrap();
+    }
 }
 
 #[test]
@@ -154,8 +164,13 @@ fn under_capped(through_runner: bool, probe: &str) -> Result<(Option<i32>, Vec<S
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn runs_a_test_binary_under_the_capped_the_mark_names_by_its_name_with_no_descriptor_left() {
     bazhen_test_signal::require_sandbox().unwrap();
-    // What the test binary sees: its parent's name, and the descriptors it holds.
-    let probe = "cat /proc/$PPID/comm; ls /proc/self/fd | sort -n | tr '\\n' ' '";
+    // What the test binary sees: its parent's name, and the descriptors it holds. macOS has no
+    // /proc: ps names the parent by the path it was started as.
+    let probe = if cfg!(target_os = "macos") {
+        "basename \"$(ps -o comm= -p $PPID)\"; ls /dev/fd | sort -n | tr '\\n' ' '"
+    } else {
+        "cat /proc/$PPID/comm; ls /proc/self/fd | sort -n | tr '\\n' ' '"
+    };
     let (code, seen) = under_capped(true, probe).unwrap();
     let (_, direct) = under_capped(false, probe).unwrap();
     assert_eq!(

@@ -119,6 +119,15 @@ fn in_scope() -> bool {
     capped_scope(&read_file).is_some()
 }
 
+/// The node on `PATH`, as a path.
+fn node() -> Result<PathBuf> {
+    let found = Command::new("/bin/sh")
+        .args(["-c", "command -v node"])
+        .output()?;
+    let path = String::from_utf8(found.stdout)?;
+    Ok(PathBuf::from(path.trim()))
+}
+
 fn cores() -> u64 {
     std::thread::available_parallelism().map_or(1, |n| u64::try_from(n.get()).unwrap_or(1))
 }
@@ -181,7 +190,8 @@ fn names_a_test_killed_by_the_cap_of_the_run_around_it() {
     let named = said
         .lines()
         .any(|l| l.starts_with("capped: killed ") && l.ends_with(" 128 MiB memory cap"));
-    assert!(kills.exists() && named, "{ran:?}\n{said}");
+    // Inside a capped scope both run their commands through, and only the scope's cap holds.
+    assert_eq!(kills.exists() && named, !in_scope(), "{ran:?}\n{said}");
 }
 
 #[test]
@@ -212,7 +222,11 @@ fn dies_with_a_runner_that_is_killed_outright_where_setpriv_can_arrange_it() {
     bazhen_test_signal::require_sandbox().unwrap();
     let scratch = Scratch::new("orphan").unwrap();
     let pid_file = scratch.path("pid");
-    let script = format!("echo $$ > '{}'; exec sleep 5", pid_file.display());
+    // Its output elsewhere, so a sleep left behind holds no pipe of the test's open.
+    let script = format!(
+        "echo $$ > '{}'; exec sleep 5 </dev/null >/dev/null 2>&1",
+        pid_file.display()
+    );
     let mut runner = capped(&[
         "--test-binary",
         "--memory",
@@ -229,10 +243,12 @@ fn dies_with_a_runner_that_is_killed_outright_where_setpriv_can_arrange_it() {
     let runner_pid = Pid::from_raw(i32::try_from(runner.id()).unwrap()).unwrap();
     bazhen_host_guard::signal_child(runner_pid, Signal::KILL).unwrap();
     runner.wait().unwrap();
-    let dies_with_runner = Command::new("setpriv")
-        .args(["--pdeathsig", "KILL", "--", "true"])
-        .status()
-        .is_ok_and(|s| s.success());
+    // Inside a capped scope the runner runs its test through, with no parent-death signal.
+    let dies_with_runner = !in_scope()
+        && Command::new("setpriv")
+            .args(["--pdeathsig", "KILL", "--", "true"])
+            .status()
+            .is_ok_and(|s| s.success());
     assert_eq!(
         within(Duration::from_secs(2), || gone(pid)),
         dies_with_runner
@@ -268,10 +284,14 @@ fn fails_a_run_whose_command_passed_but_left_a_process_running_and_names_it() {
 fn counts_a_process_left_running_whose_name_the_kernel_cut_mid_character() {
     bazhen_test_signal::require_sandbox().unwrap();
     let scratch = Scratch::new("cut-name").unwrap();
-    // 20 bytes of name, which the kernel cuts at 15: inside the fifth character.
+    // 20 bytes of name, which the kernel cuts at 15: inside the fifth character. node, as a
+    // multicall coreutils' sleep refuses to run under a name it doesn't know.
     let named = scratch.path("ab测试测试测试");
-    std::os::unix::fs::symlink("/bin/sleep", &named).unwrap();
-    let script = format!("(exec '{}' 30) &", named.display());
+    std::os::unix::fs::symlink(node().unwrap(), &named).unwrap();
+    let script = format!(
+        "(exec '{}' -e 'setTimeout(() => {{}}, 30000)') &",
+        named.display()
+    );
     let (code, stderr) = as_run("1m", &script).unwrap();
     assert!(
         code == Some(1)
@@ -284,8 +304,20 @@ fn counts_a_process_left_running_whose_name_the_kernel_cut_mid_character() {
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn starts_its_command_in_a_session_of_its_own_with_no_signal_ignored() {
     bazhen_test_signal::require_sandbox().unwrap();
-    let report =
-        "echo session $(awk '{print $6}' /proc/$$/stat) of $$ >&2; grep SigIgn /proc/$$/status >&2";
+    // Its session and the signals it ignores: from /proc, or on macOS, which has none, from
+    // python's getsid and perl's %SIG, which holds what perl was started ignoring.
+    let (report, none_ignored) = if cfg!(target_os = "macos") {
+        (
+            r#"echo session $(python3 -c 'import os; print(os.getsid(0))') of $$ >&2
+            perl -e 'print STDERR "ignored:", (map { " $_" } grep { ($SIG{$_} // "") eq "IGNORE" } sort keys %SIG), "\n"'"#,
+            "ignored:",
+        )
+    } else {
+        (
+            "echo session $(awk '{print $6}' /proc/$$/stat) of $$ >&2; grep SigIgn /proc/$$/status >&2",
+            "SigIgn:\t0000000000000000",
+        )
+    };
     // capped itself started with SIGQUIT ignored, as a shell's background job is.
     let ran = Command::new("/bin/sh")
         .args(["-c", "trap '' QUIT; exec \"$0\" \"$@\""])
@@ -301,7 +333,7 @@ fn starts_its_command_in_a_session_of_its_own_with_no_signal_ignored() {
         matches!(words[..], ["session", sid, "of", pid] if sid == pid)
     });
     assert!(
-        ran.status.success() && leads && stderr.contains("SigIgn:\t0000000000000000"),
+        ran.status.success() && leads && stderr.lines().any(|line| line == none_ignored),
         "{stderr}"
     );
 }
@@ -459,7 +491,9 @@ fn a_watched_run_counts_what_its_command_left_but_not_what_was_ending() {
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn a_watched_run_under_its_cap_is_left_alone() {
     bazhen_test_signal::require_sandbox().unwrap();
-    let ended = watched("node", &["-e", "Buffer.alloc(16 << 20, 1)"], CAP).unwrap();
+    // 16 MiB held past a few samples, on macOS too, so a watchdog that misjudged it would kill it.
+    let hold = "const a = Buffer.alloc(16 << 20, 1); setTimeout(() => a.length, 1200)";
+    let ended = watched("node", &["-e", hold], CAP).unwrap();
     assert_eq!(
         (ended.status, ended.memory_kills, ended.timed_out),
         (Status::Code(0), 0, false)
@@ -504,12 +538,15 @@ fn an_owned_test_is_killed_with_a_runaway_it_started_which_the_kill_leaves_not_b
     );
     let ended = owned("sh", &["-c", &format!("node -e '{named}'; true")]).unwrap();
     let pid = pid_in(&pid_file).unwrap();
+    // macOS samples an owned test's root alone, as a `ps -A` each sample of every test costs too
+    // much there: its child runs on to the 1 GiB it stops at, and leaves.
+    let kills = u32::from(cfg!(target_os = "linux"));
     assert_eq!(
         (
             ended.memory_kills,
             within(Duration::from_secs(2), || gone(pid))
         ),
-        (1, true)
+        (kills, true)
     );
 }
 

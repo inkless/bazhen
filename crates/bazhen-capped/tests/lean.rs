@@ -33,7 +33,10 @@ fn heavy_crates() -> Result<Vec<String>> {
     Ok(names)
 }
 
-/// The names of the packages cargo resolves for capped's normal dependencies, on every target.
+/// The names of the packages cargo resolves for capped's normal dependencies on this host. CI runs
+/// this on Linux and on macOS, the platforms capped ships for, so a heavy crate either brings fails
+/// there; resolving every target at once would need crates for platforms whose runner hasn't
+/// fetched them, which `--offline` can't.
 fn resolved() -> Result<Vec<String>> {
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Cargo.toml");
     let tree = Command::new(env!("CARGO"))
@@ -44,7 +47,7 @@ fn resolved() -> Result<Vec<String>> {
             "--package",
             "bazhen-capped",
         ])
-        .args(["--edges", "normal", "--target", "all", "--prefix", "none"])
+        .args(["--edges", "normal", "--prefix", "none"])
         .args(["--format", "{p}", "--manifest-path"])
         .arg(manifest)
         .output()?;
