@@ -92,7 +92,8 @@ The crates this gives, by what builds them:
   a path is the user's alone to change.
 - **The holder.** `bazhen-holder`, the process that holds one terminal's PTY and child.
   `bazhen-holder-engine`, its terminal emulator and the history scrolled off it.
-  `bazhen-holder-proto`, the wire protocol it and the daemon speak.
+  `bazhen-holder-proto`, the wire protocol it speaks to the daemon and to the CLI's
+  `attach --direct`.
 - **Tests and tooling.** `bazhen-test-signal`, the one way the Rust tests send a signal.
   `bazhen-stand-in-daemon`, the daemon's holder side as a process a chaos test can kill.
   `bazhen-xtask`, the repository's own commands: the gates and the schema. `bazhen-rails`, what
@@ -196,9 +197,11 @@ source with comments and strings set aside, and fails on:
   the holder's `sandbox-tripwire` and the protocol crates' `schema`; and `target_os`), or
   `not` around one: code compiled only in a release build, on another OS, under a feature or
   outside tests is code the gates never build, so no lint or test reads it. A predicate joins
-  the list with why the gates build it: a `target_os` joins only with a CI job in the same pull
-  request that runs `make lint-rust` and `make test-rust` on that OS, as the holder's `linux.rs`
-  and `macos.rs` have (on macOS, the gates and tests legs of CI's `rust-macos` run them);
+  the list with why the gates build it. A key that takes a value is held to the values in
+  `CFG_VALUES` (`target_os` to `linux` and `macos`, `feature` to `sandbox-tripwire` and `schema`),
+  and a new `target_os` value joins only with a CI job in the same pull request that runs
+  `make lint-rust` and `make test-rust` on that OS, as the holder's `linux.rs` and `macos.rs` have
+  (on macOS, the gates and tests legs of CI's `rust-macos` run them);
 - a test harness of a member's own (`harness = false`), which could run nothing.
 
 The targets themselves are read from Cargo, not from the manifests' text, so no spelling of a
@@ -440,7 +443,8 @@ rules match its command line. So:
   plain lines a model reads, with no colour and nothing that changes when stdout isn't a terminal.
   A closed stdout (a pipe into `head`) ends the program quietly, not with an error.
 - **No async runtime and no daemon dependency** (§ Crates). A call is one blocking exchange over
-  the socket; `attach` holds one blocking WebSocket instead.
+  the socket; `attach` holds one blocking WebSocket to the daemon instead, or with `--direct`
+  speaks the holder's wire to the terminal's holder.
 
 The TypeScript suites are the CLI's gate (§ Tests, Black-box first): `tests/cli` holds its verbs,
 output and exit codes against a fake daemon, and `tests/api` runs it against the real one, so they

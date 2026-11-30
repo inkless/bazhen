@@ -52,10 +52,11 @@ A guard's break and its `Guard:` line go in a commit of their own.
 - **pre-commit** runs oxfmt and oxlint (with the `make lint` flags) on the staged files,
   through lint-staged.
 - **CI** runs the full gate, `make check`, as its two halves: `make check-ts` (the standards
-  check: sibling tests, agent context, skills, signal chokepoints; the protocol schema drift check;
+  check: sibling tests, agent context, skills, signal chokepoints; the protocol's number fixtures;
   lint, including the import matrix, the test rules and `any`; the format check; types for sources,
   tests and scripts; and the small and medium tests) and `make check-rust` (clippy, cargo-deny and
-  the Rust schema). In place of check's `make test-rust` it runs `make test-rust-all`, the same
+  the protocol schema's drift check, from the Rust types). In place of check's `make test-rust` it
+  runs `make test-rust-all`, the same
   nextest run with the tests ignored as signalling processes too. That, and the other suites no
   workstation runs (the holder suite, `make test-holder`, and the api and e2e suites;
   `make test-real` runs each in a container), run on its disposable runners. CI reports every

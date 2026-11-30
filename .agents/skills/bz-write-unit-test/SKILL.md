@@ -13,8 +13,8 @@ check rejects a pull request whose new test passes without your change.
 1. **Pick the size from what the test touches** (`docs/standards/testing.md` § Sizes):
    - memory only: `src/<dir>/<module>.test.ts`;
    - temporary files: `src/<dir>/<module>.medium.test.ts`.
-2. **Name the behaviour, not the function.** For example, "refuses a request whose Host header is
-   not on the allowlist".
+2. **Name the behaviour, not the function.** For example, "starts over once a view is attached
+   again".
 3. **Copy the nearest exemplar:**
    - plain behaviour: `apps/web/src/terminal/reconnect.test.ts`;
    - a property: `packages/protocol/src/holder-frame.property.test.ts`, which uses fast-check;
@@ -30,7 +30,7 @@ check rejects a pull request whose new test passes without your change.
      --cleanup=verbatim`, a message holding the break as a ` ```diff ` block against HEAD
      and the line `Guard: <file> › <title>: <what the break does>`. Falsify applies the break
      and prints the test GUARDED only if it fails on its own assertion inside its project's
-     `testTimeout` (vitest's 5 s default for small and medium tests), not on a timeout or a
+     `testTimeout` (vitest's 5 s default for the unit and medium projects), not on a timeout or a
      thrown error.
    - **INVALID** (a brand-new function) — break your code by hand, confirm the test fails on its
      assertion, restore the code, and record a trailer in a commit on the branch naming the

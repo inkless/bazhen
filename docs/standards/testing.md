@@ -7,7 +7,7 @@ page serves that rule, or keeps tests from hurting the machine and each other.
 | ---------------------------------------------------------------------------------- | ------------------------------------------- |
 | A test that passes without the change it accompanies is rejected                   | CI on pull requests (`make test-falsify`)   |
 | Each test falsify can't judge needs a `Control:` trailer naming it                 | CI on pull requests (`make test-falsify`)   |
-| Small tests (`*.test.ts`) touch no files, sockets, processes or databases          | `make lint`                                 |
+| Small tests (`*.test.ts`) touch no files, sockets, processes or databases          | `make lint`, but not in `tests/support`     |
 | No `.only`, `.skip`, assertion-free tests, or conditionals inside tests            | `make lint` (vitest rules)                  |
 | Every source file with runtime code has a sibling test, or a named covering test   | `make check` (`scripts/check-standards.ts`) |
 | Test files type-check                                                              | `make typecheck` (`tsconfig.dev.json`)      |
@@ -36,7 +36,7 @@ Engineering at Google_.
 | ------ | ---------------------------------- | -------------------------------------- | -------------------------------------- |
 | small  | `src/**/x.test.ts`                 | memory only                            | `make test`, in parallel, milliseconds |
 | small  | `scripts/*.test.ts`                | memory only                            | `make test`                            |
-| small  | `tests/support/*.test.ts`          | memory only                            | `make test`                            |
+| small  | `tests/support/*.test.ts`          | memory, some temporary files           | `make test`                            |
 | medium | `src/**/x.medium.test.ts`          | temporary files, subprocesses, sockets | `make test-medium`                     |
 | medium | `scripts/*.medium.test.ts`         | temporary files, git, subprocesses     | `make test-medium`                     |
 | medium | `scripts/*-bench.medium.test.ts`   | the hook and CLI binaries, timed       | `make test-bench`                      |
@@ -53,11 +53,12 @@ children runs in `make test-rust`; one that signals a process it didn't start is
 and runs in `make test-real ARGS=rust` (§ Hermeticity).
 
 `make check` runs the small and medium tests, the benchmarks' tests and the Rust tests that
-signal nothing (`make test-rust`) on the host; none of them runs the daemon or an agent, or
-signals a process it didn't start. The holder tests and the Rust tests that start a
-holder, close a child or sweep the ledger do signal such processes, as a closing holder signals its
-child's session, so they run only on a disposable host: `make test-real ARGS=holder` and
-`make test-real ARGS=rust`, or CI. The api and e2e tests run the daemon and real agents, so they
+signal nothing (`make test-rust`) on the host. None of them runs an agent or signals a process it
+didn't start, and only one runs the daemon: `crates/bazhen-daemon/tests/refusals.rs`, which
+starts it on a home it must refuse, so it exits before it serves. The holder tests and the Rust
+tests that start a holder, close a child or sweep the ledger do signal such processes, as a closing
+holder signals its child's session, so they run only on a disposable host:
+`make test-real ARGS=holder` and `make test-real ARGS=rust`, or CI. The api and e2e tests run the daemon and real agents, so they
 run only on a disposable host too: the test container (`make test-real`, which builds it from the
 worktree without mounting it) or a CI runner. A disposable host carries a root-owned
 `/etc/bazhen-disposable-host`, and for the api and e2e tests is Linux; their setup refuses to
@@ -226,8 +227,8 @@ Every new test must be shown to fail without the code it covers.
   outside node_modules is in the test file. A pass, a timeout, a missing result, a throw as the file
   loads, a `TypeError`, or an assertion a helper throws leaves it SURVIVED, printed with the reason.
   So a break must fail the test well inside the project's `testTimeout` (vitest's 5 s default for
-  small and medium tests): a guard on a scan's time bound needs an input that breaks the bound in
-  seconds, not one that makes the backtracking scan run out the clock. A GUARDED test is printed
+  the unit and medium projects): a guard on a scan's time bound needs an input that breaks the bound
+  in seconds, not one that makes the backtracking scan run out the clock. A GUARDED test is printed
   with each break's commit and the first line of the assertion that failed, which the reviewer reads
   with the break (`review.md` § Tests). A test that runs a Rust binary, as every api test does,
   can't be guarded, since the worktree's binaries are the base's, and a `Guard:` naming no new
@@ -520,8 +521,9 @@ A test owns everything it touches and leaves nothing behind.
   send one (`kill`, `pkill`, `killall`, `killall5` or `skill` run directly, through a launcher
   such as `env`, `sudo` or `timeout`, or by a shell, `xargs kill`, `systemctl kill`, `loginctl
   terminate-user` and the like, and `fuser -k`), appear only in the chokepoints
-  `scripts/signal-paths.ts` lists, and `make check` names any other. The daemon and the CLI
-  send through `crates/bazhen-host-guard/src/lib.rs` (`rust.md` § Signals). For TypeScript that
+  `scripts/signal-paths.ts` lists, and `make check` names any other. Every Rust signal outside
+  the holder and the tests goes through `crates/bazhen-host-guard/src/lib.rs`: the daemon's, the
+  holder runtime's and the stand-in daemon's (`rust.md` § Signals). For TypeScript that
   is `packages/host-guard/src/signal.ts`, which refuses 0, ±1, this process, its parent and its
   group before it sends, and signals itself only in `dieBy`, on purpose. A child this process
   spawned and still holds is signalled through its `signalOwnChild`, and an API whose `kill`
@@ -586,7 +588,8 @@ A test owns everything it touches and leaves nothing behind.
   on what the guard returns, sends `SIGCONT`, or signals only a child it started, so a guard a
   mutant breaks still harms nothing.
 - **PTYs are a machine-wide resource.** macOS has 511, and a leak starves every terminal on the
-  machine. The setup refuses to run above 420 in use (`ptysInUse()` in `tests/support/ptys.ts`).
+  machine. The setup refuses to run above 420 in use (`requirePtyHeadroom()` in
+  `tests/support/ptys.ts`).
   A holder change that opens PTYs needs a lifecycle test that repeats the operation and asserts
   the holder's PTY count returns to its baseline (`ptys_held()` in
   `crates/bazhen-holder/tests/binary/socket/respawn.rs`). Linux uses the same fraction of

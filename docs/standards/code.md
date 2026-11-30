@@ -52,8 +52,9 @@ Each layer has one job:
   one that fails with no `error` listener ends it: a child that exits before reading its stdin
   breaks the pipe whenever it likes. So each async start in product source is wrapped in `heard()`
   where it is made, and its exit and callback say how it ended. Rust sends through
-  `bazhen-test-signal` in tests and `crates/bazhen-holder/src/guard.rs` in the holder, which sends
-  only to the holder's own unreaped child's group or a process in the session that child leads
+  `bazhen-test-signal` in tests, `crates/bazhen-host-guard/src/lib.rs` in the daemon and
+  everything else outside the holder, and `crates/bazhen-holder/src/guard.rs` in the holder, which
+  sends only to the holder's own unreaped child's group or a process in the session that child leads
   (`testing.md` § Hermeticity).
 - `apps/web` is the client: it talks to the daemon only through the protocol.
 - `tests/holder` runs only on a disposable host, and imports the holder client and nothing that
@@ -88,7 +89,7 @@ Imports use the `.ts` extension. `import type` is for types only, because
 - **Expected failures at a seam are typed,** with the fields a caller needs to decide what to
   do. Examples are a schema newer than this build (`OpenError::SchemaTooNew` in
   `crates/bazhen-store`) or an event the state machine rejects (`InvalidTransition` in
-  `crates/bazhen-core`). Rust uses a `thiserror` enum (`rust.md` § Errors). TypeScript throws a
+  `crates/bazhen-core`). Rust uses a `thiserror` type (`rust.md` § Errors). TypeScript throws a
   named class, or returns a discriminated union when every caller must handle the case; never a
   bare `Error` with a message to parse.
 - **Wrap third-party errors at the seam.** A raw SQLite or `execFile` error that escapes an
