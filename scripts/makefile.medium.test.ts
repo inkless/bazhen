@@ -31,6 +31,13 @@ function makeWith(extra: Record<string, string>, cwd: string, ...args: string[])
   return run.stdout;
 }
 
+/** The release builds `make -n <target>` would run. */
+const builds = (target: string) =>
+  make(repo, "-n", target)
+    .split("\n")
+    .filter((line) => line.startsWith("exec cargo build --release "))
+    .map((line) => line.trimEnd());
+
 describe("the root Makefile under make", () => {
   it("lists on `make help` the targets with a `##`, and no others", () => {
     const listed = [...make(repo, "help").matchAll(/^ {2}([a-z][a-z0-9-]*) /gm)].map(
@@ -52,6 +59,15 @@ describe("the root Makefile under make", () => {
       "exec node scripts/capped.ts --memory 4G --time 10m -- scripts/xtask.sh bench-hook --check " +
         '-t "a $b"',
     );
+  });
+
+  // A client that isn't built makes the timed sh exit at once, quicker than any real run.
+  it("builds the release hook client and CLI before either bench-hook target times them", () => {
+    const both = [
+      "exec cargo build --release --quiet --locked -p bazhen-hook -p bazhen-peer",
+      "exec cargo build --release --quiet --locked -p bazhen",
+    ];
+    expect([builds("test-bench"), builds("bench-hook")]).toEqual([both, both]);
   });
 });
 

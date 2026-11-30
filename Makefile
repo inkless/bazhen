@@ -244,6 +244,8 @@ bench-engine: ## Replay recorded output through the holder's engine
 
 .PHONY: bench-hook
 bench-hook: ## Time the hook client: ARGS='[client]'
+	$(MAKE) build-hook
+	$(MAKE) build-cli
 	exec node scripts/capped.ts --memory 4G --time 10m -- scripts/xtask.sh bench-hook $(value ARGS)
 
 .PHONY: capped
