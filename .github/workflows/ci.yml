@@ -171,7 +171,10 @@ jobs:
         run: make test-holder
       # The notifier is built only on a Mac, so only here does its build run its self-test.
       - if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.leg == 'gates' }}
-        run: make build-notify ARGS="$RUNNER_TEMP/notify"
+        # A rail that skipped would exit 0 too, so the app it built must be there.
+        run: |
+          make build-notify ARGS="$RUNNER_TEMP/notify"
+          test -x "$RUNNER_TEMP/notify/Bazhen.app/Contents/MacOS/bazhen-notify"
       - if: matrix.partition
         env:
           PARTITION: ${{ matrix.partition }}

@@ -54,7 +54,10 @@ fn whole(request: &[u8]) -> bool {
         .find_map(|line| line.strip_prefix("content-length:"))
         .and_then(|n| n.trim().parse::<usize>().ok())
         .unwrap_or(0);
-    request.len() >= end + 4 + length
+    // A declared length the address space can't hold is a body that never arrives whole.
+    end.checked_add(4)
+        .and_then(|head| head.checked_add(length))
+        .is_some_and(|needed| request.len() >= needed)
 }
 
 /// Answers once the whole request has arrived, as the daemon does.
@@ -82,12 +85,14 @@ async fn serve(listener: UnixListener) {
 }
 
 /// Runs `argv` with `env` and the payload on its stdin, and returns its wall time in ms, or None
-/// when the measurement's own deadline (`left`) cut it short.
+/// when the measurement's own deadline (`left`) cut it short. A run that exits other than 0 fails
+/// the measurement when `exits_zero`: a client that couldn't start exits quickest of all.
 async fn time(
     argv: &[&str],
     env: &[(&str, OsString)],
     left: Duration,
     hang: Duration,
+    exits_zero: bool,
 ) -> Result<Option<f64>, String> {
     let (program, rest) = argv.split_first().ok_or("nothing to run")?;
     let start = Instant::now();
@@ -116,7 +121,13 @@ async fn time(
     let limit = hang.min(left);
     let shown = argv.join(" ");
     match tokio::time::timeout(limit, ran).await {
-        Ok(Ok(status)) if status.code().is_some() => Ok(Some(start.elapsed().as_secs_f64() * 1e3)),
+        Ok(Ok(status)) if status.code().is_some() => {
+            let ms = start.elapsed().as_secs_f64() * 1e3;
+            if exits_zero && !status.success() {
+                return Err(format!("{shown} failed, with {status}"));
+            }
+            Ok(Some(ms))
+        }
         Ok(Err(e)) => Err(format!("{shown}: {e}")),
         // Timed out, or a signal from elsewhere ended it.
         ended => {
@@ -139,10 +150,23 @@ fn scratch(name: &str) -> io::Result<PathBuf> {
     Ok(dir)
 }
 
+/// How a timed client must end: the hook client answers the stub with exit 0, while the CLI
+/// refuses the stub's answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Ends {
+    Zero,
+    Any,
+}
+
 /// Times `client`, given `argument`, and the floor alternately, so a change in the machine's
 /// load hits both sides alike, until the samples settle the verdict or the measurement's time
-/// runs out.
-async fn measure(client: &Path, argument: &str, pairs: Pairs) -> Result<Verdict, String> {
+/// runs out. A client that must exit 0 and doesn't fails the measurement.
+async fn measure(
+    client: &Path,
+    argument: &str,
+    ends: Ends,
+    pairs: Pairs,
+) -> Result<Verdict, String> {
     let deadline = Instant::now() + Duration::from_secs(MEASURE_SECS);
     let left = || deadline.saturating_duration_since(Instant::now());
     let dir = scratch("stub").map_err(|e| format!("/tmp: {e}"))?;
@@ -162,12 +186,17 @@ async fn measure(client: &Path, argument: &str, pairs: Pairs) -> Result<Verdict,
         let run = ["sh", "-c", r#""$BZ_HOOK_CLIENT" "$BZ_HOOK_EVENT""#];
         let floor = ["sh", "-c", "true"];
         let mut samples = Samples::default();
-        let mut in_time = time(&run, &env, left(), PRIME).await?.is_some();
+        let zero = ends == Ends::Zero;
+        let named = |e: String| format!("timing {}: {e}", client.display());
+        let mut in_time = time(&run, &env, left(), PRIME, zero)
+            .await
+            .map_err(named)?
+            .is_some();
         let mut i = 0;
         while in_time && (i < WARM_UP || !judge(&samples, pairs).conclusive) {
-            let floor_ms = time(&floor, &env, left(), HANG).await?;
+            let floor_ms = time(&floor, &env, left(), HANG, true).await?;
             let client_ms = match floor_ms {
-                Some(_) => time(&run, &env, left(), HANG).await?,
+                Some(_) => time(&run, &env, left(), HANG, zero).await.map_err(named)?,
                 None => None,
             };
             match (floor_ms, client_ms) {
@@ -223,30 +252,40 @@ enum Outcome {
 }
 
 /// Judges `client` within budget, unless this machine is excused from timing it.
-async fn within_budget(client: &Path, argument: &str, on_ci: bool) -> Result<Outcome, String> {
+async fn within_budget(
+    client: &Path,
+    argument: &str,
+    ends: Ends,
+    on_ci: bool,
+) -> Result<Outcome, String> {
     if let Some(why) = host_overloaded(on_ci) {
         return Ok(Outcome::Skipped(why));
     }
-    let v = measure(client, argument, PAIRS).await?;
+    let v = measure(client, argument, ends, PAIRS).await?;
     if let Some(why) = inconclusive(&v, on_ci) {
         return Ok(Outcome::Skipped(why));
     }
     Ok(failure(&v).map_or(Outcome::Passed, Outcome::Failed))
 }
 
+/// `text` as one word of sh, whatever quotes it holds.
+fn sh_quoted(text: &str) -> String {
+    format!("'{}'", text.replace('\'', r"'\''"))
+}
+
 /// Judges a client 20 ms slower than `client` over budget.
 async fn catches_a_slow_client(client: &Path) -> Result<Outcome, String> {
     let dir = scratch("slow").map_err(|e| format!("/tmp: {e}"))?;
     let slow = dir.join("slow");
-    let script = format!(
-        "#!/bin/sh\nsleep 0.02\nexec '{}' \"$@\"\n",
-        client.display()
-    );
+    let path = client
+        .to_str()
+        .ok_or_else(|| format!("{} isn't UTF-8", client.display()))?;
+    let script = format!("#!/bin/sh\nsleep 0.02\nexec {} \"$@\"\n", sh_quoted(path));
     let judged = async {
         fs::write(&slow, script).map_err(|e| format!("{}: {e}", slow.display()))?;
         fs::set_permissions(&slow, fs::Permissions::from_mode(0o755))
             .map_err(|e| format!("{}: {e}", slow.display()))?;
-        measure(&slow, "PreToolUse", Pairs { min: 5, max: 20 }).await
+        measure(&slow, "PreToolUse", Ends::Zero, Pairs { min: 5, max: 20 }).await
     }
     .await;
     fs::remove_dir_all(&dir).ok();
@@ -265,11 +304,18 @@ async fn check(root: &Path, on_ci: bool) -> Result<Vec<(String, Outcome)>, Strin
     // The CLI agents run on nearly every turn, against the hook's stub daemon: one call over the
     // socket, and an answer it refuses, so what is timed is its start, the exchange and its exit.
     let cli = release.join("bazhen");
+    // A client that isn't there makes sh exit 127 at once, quicker than any real run.
+    if let Some(missing) = [&hook, &cli].into_iter().find(|binary| !binary.is_file()) {
+        return Err(format!(
+            "{} is missing: make test-bench builds it first.",
+            missing.display()
+        ));
+    }
     let under = format!("adds under {BUDGET_MS} ms over a bare sh -c true");
     Ok(vec![
         (
             format!("hook client {under}"),
-            within_budget(&hook, "PreToolUse", on_ci).await?,
+            within_budget(&hook, "PreToolUse", Ends::Zero, on_ci).await?,
         ),
         (
             "catches a client over budget".to_owned(),
@@ -277,7 +323,7 @@ async fn check(root: &Path, on_ci: bool) -> Result<Vec<(String, Outcome)>, Strin
         ),
         (
             format!("CLI {under}"),
-            within_budget(&cli, "agents", on_ci).await?,
+            within_budget(&cli, "agents", Ends::Any, on_ci).await?,
         ),
     ])
 }
@@ -299,6 +345,9 @@ fn shown(outcomes: &[(String, Outcome)]) -> (String, bool) {
 }
 
 fn run(root: &Path, args: &[OsString], on_ci: bool) -> Result<(String, bool), String> {
+    // One thread, unlike the daemon's runtime (rust.md § Async): the stub answers a client between
+    // that client's spawn and its exit, as Node's one event loop did, and a second thread would
+    // only add its scheduling to millisecond timings.
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -310,7 +359,7 @@ fn run(root: &Path, args: &[OsString], on_ci: bool) -> Result<(String, bool), St
                 || root.join("target").join("release").join("bazhen-hook"),
                 PathBuf::from,
             );
-            let v = runtime.block_on(measure(&client, "PreToolUse", PAIRS))?;
+            let v = runtime.block_on(measure(&client, "PreToolUse", Ends::Zero, PAIRS))?;
             Ok((format!("{}\n", report(&v)), failure(&v).is_some()))
         }
         _ => Err("takes a client's path, --check, or nothing.".to_owned()),
@@ -364,8 +413,14 @@ mod tests {
             ("OUT", out.clone().into_os_string()),
         ];
         let long = Duration::from_secs(60);
-        let read = on_tokio(time(&["sh", "-c", r#"cat > "$OUT""#], &env, long, long));
-        let unread = on_tokio(time(&["sh", "-c", "true"], &env, long, long));
+        let read = on_tokio(time(
+            &["sh", "-c", r#"cat > "$OUT""#],
+            &env,
+            long,
+            long,
+            true,
+        ));
+        let unread = on_tokio(time(&["sh", "-c", "true"], &env, long, long, true));
         let got = fs::read_to_string(&out);
         fs::remove_dir_all(&dir).unwrap();
         assert_eq!(
@@ -387,6 +442,7 @@ mod tests {
             &env,
             Duration::from_secs(60),
             Duration::from_millis(200),
+            true,
         ));
         assert_eq!(
             (ran, start.elapsed() < Duration::from_secs(10)),
@@ -406,6 +462,7 @@ mod tests {
             &env,
             Duration::from_millis(200),
             Duration::from_secs(30),
+            true,
         ));
         assert_eq!(
             (ran, start.elapsed() < Duration::from_secs(10)),
@@ -413,17 +470,71 @@ mod tests {
         );
     }
 
+    // Only the slow side: whether `true` is within budget is a wall-clock judgment, which load on
+    // the host running the tests could fail. Load only slows a slow client further.
     #[test]
-    fn judges_a_client_twenty_ms_slower_than_a_quick_one_over_budget() {
-        let quick = Path::new("true");
-        let v = on_tokio(measure(quick, "PreToolUse", Pairs { min: 5, max: 20 })).unwrap();
-        let caught = on_tokio(catches_a_slow_client(quick)).unwrap();
+    fn judges_a_client_twenty_ms_slower_than_true_over_budget() {
+        let caught = on_tokio(catches_a_slow_client(Path::new("true")));
+        assert_eq!(caught, Ok(Outcome::Passed));
+    }
+
+    #[test]
+    fn a_run_that_must_exit_zero_and_does_not_fails_the_measurement() {
+        let env = [("PATH", std::env::var_os("PATH").unwrap())];
+        let long = Duration::from_secs(60);
+        let exit = ["sh", "-c", "exit 127"];
+        let missing = Path::new("/nonexistent/bazhen-hook");
+        let pairs = Pairs { min: 5, max: 20 };
         assert_eq!(
-            (v.within_budget, caught),
-            (true, Outcome::Passed),
-            "{}",
-            report(&v)
+            (
+                on_tokio(time(&exit, &env, long, long, true)),
+                on_tokio(time(&exit, &env, long, long, false)).map(|ms| ms.is_some()),
+                on_tokio(measure(missing, "PreToolUse", Ends::Zero, pairs)).err(),
+            ),
+            (
+                Err("sh -c exit 127 failed, with exit status: 127".to_owned()),
+                Ok(true),
+                Some(
+                    "timing /nonexistent/bazhen-hook: sh -c \"$BZ_HOOK_CLIENT\" \"$BZ_HOOK_EVENT\" \
+                     failed, with exit status: 127"
+                        .to_owned()
+                ),
+            )
         );
+    }
+
+    #[test]
+    fn a_check_refuses_before_timing_when_a_release_client_is_missing() {
+        let root = scratch("root").unwrap();
+        let release = root.join("target").join("release");
+        fs::create_dir_all(&release).unwrap();
+        let hook_missing = on_tokio(check(&root, false)).err();
+        fs::write(release.join("bazhen-hook"), "").unwrap();
+        let cli_missing = on_tokio(check(&root, false)).err();
+        fs::remove_dir_all(&root).unwrap();
+        assert_eq!(
+            [hook_missing, cli_missing],
+            [
+                Some(format!(
+                    "{} is missing: make test-bench builds it first.",
+                    release.join("bazhen-hook").display()
+                )),
+                Some(format!(
+                    "{} is missing: make test-bench builds it first.",
+                    release.join("bazhen").display()
+                )),
+            ]
+        );
+    }
+
+    #[test]
+    fn quotes_a_path_as_one_word_of_sh_whatever_it_holds() {
+        let path = r#"/tmp/it's a "client" $HOME `x` \n"#;
+        let said = std::process::Command::new("sh")
+            .args(["-c", &format!("printf %s {}", sh_quoted(path))])
+            .output()
+            .unwrap();
+        assert_eq!(String::from_utf8_lossy(&said.stdout), path);
     }
 
     #[test]
@@ -444,8 +555,9 @@ mod tests {
                 whole(&with(b"ab")),
                 whole(&with(b"abc")),
                 whole(b"GET / HTTP/1.1\r\n\r\n"),
+                whole(b"POST / HTTP/1.1\r\nContent-Length: 18446744073709551615\r\n\r\nx"),
             ],
-            [false, false, true, true]
+            [false, false, true, true, false]
         );
     }
 
@@ -488,16 +600,32 @@ mod tests {
         use super::super::whole;
 
         proptest! {
-            // Whatever a client sends, the stub reads it without a panic, and waits for exactly
-            // the body a well-formed head declares.
+            // Whatever a client sends, a head's end among it or not, the stub reads it without a
+            // panic.
+            #[test]
+            fn reads_any_bytes_without_a_panic(
+                before in proptest::collection::vec(any::<u8>(), 0..256),
+                after in proptest::collection::vec(any::<u8>(), 0..64),
+            ) {
+                whole(&before);
+                whole(&[before.as_slice(), b"\r\n\r\n", &after].concat());
+            }
+
+            // It waits for exactly the body a head declares, in any case and spacing, however
+            // long, up to the largest a usize holds, until it has all of it.
             #[test]
             fn a_request_is_whole_exactly_once_its_declared_body_has_arrived(
-                junk in proptest::collection::vec(any::<u8>(), 0..256),
-                declared in 0_usize..64,
+                declared in prop_oneof![0_usize..64, any::<usize>(), usize::MAX - 64..=usize::MAX],
                 sent in 0_usize..64,
+                name in prop_oneof![
+                    Just("Content-Length"),
+                    Just("content-length"),
+                    Just("CONTENT-LENGTH"),
+                    Just("Content-length"),
+                ],
+                space in " {0,3}",
             ) {
-                whole(&junk);
-                let head = format!("POST /hook HTTP/1.1\r\nContent-Length: {declared}\r\n\r\n");
+                let head = format!("POST /hook HTTP/1.1\r\n{name}:{space}{declared}\r\n\r\n");
                 let request = [head.as_bytes(), &vec![b'x'; sent]].concat();
                 prop_assert_eq!(whole(&request), sent >= declared);
             }

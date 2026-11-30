@@ -34,7 +34,7 @@ const TABLE = { head: 1, hhea: 2, hmtx: 3, maxp: 4, glyf: 10, loca: 11 } as cons
 const ARBITRARY_TAG = 63;
 
 /** A WOFF2 font's em and each glyph's advance, read from its head, hhea, maxp and hmtx tables. */
-export function metrics(woff2: Uint8Array): { unitsPerEm: number; advances: number[] } {
+function metrics(woff2: Uint8Array): { unitsPerEm: number; advances: number[] } {
   const file = new DataView(woff2.buffer, woff2.byteOffset, woff2.byteLength);
   if (file.getUint32(0) !== 0x774f4632) throw new Error("not a WOFF2 file");
   const numTables = file.getUint16(12);

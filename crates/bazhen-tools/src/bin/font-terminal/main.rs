@@ -219,7 +219,7 @@ cell. The icons are the same glyphs in every face, so they ship once:
   (U+E000–F8FF and plane 15) removed.
 - `{SYMBOLS_FILE}`: the {SYMBOLS_SOURCE} face's private-use code points only.
 
-Together they hold every code point of the upstream faces; the script checks that before it
+Together they hold every code point of the upstream faces; the rail checks that before it
 writes them. `symbols-ranges.json` lists the symbols face's code points, as inclusive runs.
 
 ## Licence
