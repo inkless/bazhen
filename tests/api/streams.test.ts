@@ -82,7 +82,7 @@ async function steady(count: () => number): Promise<number> {
 }
 
 describe("a view's stream over time", () => {
-  it("carries the program's switches of screen in a view's bytes", async () => {
+  it("carries the program's switches of screen in a view's bytes, with no screen frame", async () => {
     const { terminalId } = await daemon.shellProgram([
       "sh",
       "-c",
