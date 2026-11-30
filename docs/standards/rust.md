@@ -97,11 +97,13 @@ The crates this gives, by what builds them:
 - **Tests and tooling.** `bazhen-test-signal`, the one way the Rust tests send a signal.
   `bazhen-stand-in-daemon`, the daemon's holder side as a process a chaos test can kill.
   `bazhen-xtask`, the repository's own commands: the gates and the schema. `bazhen-rails`, what
-  every program `scripts/xtask.sh` builds shares. The checks and scripts in `scripts/` are moving
-  into these rails one by one; until each moves, the TypeScript one is the check.
+  every program `scripts/xtask.sh` builds shares. `bazhen-tools`, the bench, notify and font
+  rails: one package with four bins (`bench-engine`, `bench-hook`, `build-notify`,
+  `font-terminal`) that `scripts/xtask.sh` builds and runs. The checks and scripts in `scripts/`
+  are moving into these rails one by one; until each moves, the TypeScript one is the check.
 
-`HEAVY_ALLOWED` lists the daemon, the store, the host guard, the holder runtime and the stand-in
-daemon.
+`HEAVY_ALLOWED` lists the daemon, the store, the host guard, the holder runtime, the stand-in
+daemon and `bazhen-tools`.
 
 wezterm's `wezterm cli` and zellij's client are thin clients of a server over a Unix socket, and
 atuin splits its client, server, shared types and daemon the same way.
