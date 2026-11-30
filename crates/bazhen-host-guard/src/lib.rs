@@ -359,15 +359,20 @@ fn child_then_send(target: Target, pid: Pid, signal: Signal) -> Result<bool, Err
     }
 }
 
+// macOS's kill, like Linux's, succeeds on a child that has exited, so whether it has is asked
+// first, as Linux asks its pidfd.
 #[cfg(target_os = "macos")]
 fn child_then_send(target: Target, pid: Pid, signal: Signal) -> Result<bool, Error> {
-    if !unreaped(pid) {
-        return Err(Error::Unsafe {
+    let unreaped = WaitIdOptions::EXITED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT;
+    match rustix::process::waitid(WaitId::Pid(pid), unreaped) {
+        Ok(None) => send_process(pid, signal),
+        Ok(Some(_)) => Ok(false),
+        Err(Errno::CHILD) => Err(Error::Unsafe {
             target,
             why: Unsafe::Reaped,
-        });
+        }),
+        Err(source) => Err(Error::Os { target, source }),
     }
-    send_process(pid, signal)
 }
 
 /// How long `die_by` waits for a signal it sent itself to end the process, past which it exits.
@@ -979,6 +984,7 @@ mod tests {
     }
 
     /// Names the test `signals_an_orphan_it_adopted` runs in a process of its own.
+    #[cfg(target_os = "linux")]
     const ADOPT: &str = "BAZHEN_HOST_GUARD_TEST_ADOPT";
 
     /// Run by `signals_an_orphan_it_adopted` in a process of its own, which becomes a subreaper:
