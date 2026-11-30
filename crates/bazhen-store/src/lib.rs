@@ -9,6 +9,8 @@ mod agent_snapshot;
 mod agents;
 mod attachments;
 mod attention;
+#[cfg(test)]
+mod commute;
 mod devices;
 mod events;
 #[cfg(test)]

@@ -614,45 +614,45 @@ A test owns everything it touches and leaves nothing behind.
   replay it. A failure it finds comes back as a test of fast-check's counterexample.
 - **Test HTTP routes through `app.request`,** with a `Host` header from the allowlist
   (`apps/daemon/src/http/app.test.ts`).
-- **Migrations.** Each is a file in `apps/daemon/src/store/migrations/`, named `YYYY-MM-DD-slug`
-  for the day it was written, and appended to `MIGRATIONS`. A database runs every migration it
-  hasn't recorded, in list order, so one may build only on migrations that were on main when it
-  was written; two written in parallel must not depend on each other, and when their appends
-  conflict, keep both. A migration on main is never edited, renamed or removed. `make check`
-  holds those in the Rust store's list, `MIGRATIONS` in `crates/bazhen-store/src/migrations.rs`,
-  against the merge base with main: each name is listed once, with its SQL from its own file in
+- **Migrations.** Each is a file in `apps/daemon/src/store/migrations/`, named `YYYY-MM-DD-slug` for
+  the day it was written, and appended to `MIGRATIONS`. A database runs every migration it hasn't
+  recorded, in list order, so one may build only on migrations that were on main when it was
+  written; two written in parallel must not depend on each other, and when their appends conflict,
+  keep both. A migration on main is never edited, renamed or removed. `make check` holds those in
+  the Rust store's list, `MIGRATIONS` in `crates/bazhen-store/src/migrations.rs`, against the merge
+  base with main: each name is listed once, with its SQL from its own file in
   `crates/bazhen-store/src/migrations/`; files on main are unchanged byte for byte and keep their
-  order, each entry on main keeps its text, and so does the code its `run` calls and `sql`'s,
-  each item of it (a `format!` capture among them) defined once and calling only items of the
-  file, std's or rusqlite's; and the
-  list starts with `NUMBERED_MIGRATIONS`, which never changes. So the check reads the file as Rust
-  does, it has no `macro_rules!`, `impl`, `trait` or `mod` but its out-of-line tests, no
-  attribute, `use` or macro but the few the check allows, one definition of each list, and no
-  nested comment in one, no raw identifier and no code that isn't ASCII; and no other file of the
-  crate implements a type it defines, declares or brings in a macro, uses `include!`, or points a
-  module at another file with `path`, nor does its manifest give a target a `path`. A construct
-  the file doesn't use yet (`vec!`, `params!`, `#[allow]`, a helper `impl`) needs an edit to the
-  check's allowlists in `scripts/check-standards.ts`, which goes to the reviewer. A medium test runs
-  each named migration after all the others, as a database that missed it would, and requires a
-  fresh database's schema, so two that don't commute fail it. The formatter skips the directory,
-  so a formatter upgrade can't rewrite a shipped migration. The store golden,
-  `packages/protocol/fixtures/store/`, is the TypeScript daemon's recorded history: the migrations
-  it ran, the schema and pragmas they left, what its migration with code made of a database's rows,
-  and the event log it wrote, frozen when the Rust daemon took over. Nothing writes it any more,
-  `make schema` included, and it is never edited: `make check` holds both its files to the
-  merge base with main byte for byte, so an edit, removal or rename fails it, as does a base
-  without them. `crates/bazhen-store/src/fixture.rs` holds the Rust store to it through the
-  golden's last migration only, and names those migrations in `IN_THE_GOLDEN`, which must equal
-  what the golden records. A migration after them is tested natively in Rust, by a test in
-  `crates/bazhen-store/src/migrations/tests.rs` that calls
+  order, each entry on main keeps its text, and so does the code its `run` calls and `sql`'s, each
+  item of it (a `format!` capture among them) defined once and calling only items of the file, std's
+  or rusqlite's; and the list starts with `NUMBERED_MIGRATIONS`, which never changes. So the check
+  reads the file as Rust does, it has no `macro_rules!`, `impl`, `trait` or `mod` but its
+  out-of-line tests, no attribute, `use` or macro but the few the check allows, one definition of
+  each list, and no nested comment in one, no raw identifier and no code that isn't ASCII; and no
+  other file of the crate implements a type it defines, declares or brings in a macro, uses
+  `include!`, or points a module at another file with `path`, nor does its manifest give a target a
+  `path`. A construct the file doesn't use yet (`vec!`, `params!`, `#[allow]`, a helper `impl`)
+  needs an edit to the check's allowlists in `scripts/check-standards.ts`, which goes to the
+  reviewer. `crates/bazhen-store/src/commute.rs` runs each named migration after all the others, as
+  a database that missed it would, and requires a fresh database's schema, compared by each table's
+  columns, keys and checks and each index, trigger and view, not by column order, so two that don't
+  commute fail it. The formatter skips the directory, so a formatter upgrade can't rewrite a shipped
+  migration. The store golden, `packages/protocol/fixtures/store/`, is the TypeScript daemon's
+  recorded history: the migrations it ran, the schema and pragmas they left, what its migration with
+  code made of a database's rows, and the event log it wrote, frozen when the Rust daemon took over.
+  Nothing writes it any more, `make schema` included, and it is never edited: `make check` holds
+  both its files to the merge base with main byte for byte, so an edit, removal or rename fails it,
+  as does a base without them. `crates/bazhen-store/src/fixture.rs` holds the Rust store to it
+  through the golden's last migration only, and names those migrations in `IN_THE_GOLDEN`, which
+  must equal what the golden records. A migration after them is tested natively in Rust, by a test
+  in `crates/bazhen-store/src/migrations/tests.rs` that calls
   `crate::fixture::upgrades_through("<its name>")`: that opens a database at the migration before
-  it, upgrades it through it, and asserts it records each migration through it, missed none and
-  has a fresh database's schema there; the test asserts what else the migration should do, on the
-  store it returns. The migration's entry in `PAST_THE_GOLDEN` names the test, and
+  it, upgrades it through it, and asserts it records each migration through it, missed none and has
+  a fresh database's schema there; the test asserts what else the migration should do, on the store
+  it returns. The migration's entry in `PAST_THE_GOLDEN` names the test, and
   `each_migration_past_the_golden_names_an_upgrade_test_of_its_own` fails for a migration past the
-  golden that the table doesn't list in order, or whose test isn't `#[test]` alone, takes
-  arguments, returns other than a `Result`, or doesn't call `upgrades_through` with that name as a
-  statement of its own body, outside any block, closure, comment or string. It reads the file as
-  text, so it holds the test's shape; review holds the rest.
+  golden that the table doesn't list in order, or whose test isn't `#[test]` alone, takes arguments,
+  returns other than a `Result`, or doesn't call `upgrades_through` with that name as a statement of
+  its own body, outside any block, closure, comment or string. It reads the file as text, so it
+  holds the test's shape; review holds the rest.
 - **No snapshots of terminal output.** Assert the specific bytes or screen content that matter.
 - **Flaky tests are bugs.** There are no retries. Fix the race, or delete the test and record why.
