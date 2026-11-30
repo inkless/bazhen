@@ -1,11 +1,12 @@
 # Reaching Bazhen through Caddy
 
-> The Rust daemon serves loopback only and doesn't serve the LAN, which [docs/lan.md](lan.md)
-> describes. To reach it from another machine without a proxy, see [docs/remote.md](remote.md).
+> The daemon serves loopback only, over plain HTTP. To reach it from another machine without a
+> proxy, see [docs/remote.md](remote.md).
 
-To open Bazhen from a phone on your home network without Caddy, see [docs/lan.md](lan.md): the
-daemon serves HTTPS itself with a certificate you trust once. Caddy is for your own domain, or
-for a certificate authority the phone trusts for good.
+To open Bazhen from a phone on your home network, put Caddy in front of it: the daemon doesn't
+serve HTTPS or listen on the LAN itself ([docs/lan.md](lan.md)). Caddy gives the phone a
+certificate it trusts, for your own domain or from a certificate authority the phone trusts for
+good.
 
 Caddy runs on the same machine as Bazhen, terminates TLS, and forwards to Bazhen over loopback,
 so the only unencrypted hop never leaves the machine and Bazhen keeps listening on `127.0.0.1`

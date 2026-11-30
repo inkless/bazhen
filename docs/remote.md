@@ -7,11 +7,9 @@ Tailscale. The forward carries the page and its API, and the daemon needs no ext
 for it. Build the web app first (`make build`): the daemon serves whatever was built last, and
 answers that it isn't built until then.
 
-`web.listen = "lan"`, `web.lan_port` and `web.lan_allow` are not supported by the Rust daemon: it
-refuses to start with any of them.
-[docs/lan.md](lan.md) describes the TypeScript daemon's LAN listener, which the Rust daemon doesn't
-have. A proxy such as Caddy ([docs/caddy.md](caddy.md)) with external origins is another route; this
-page needs neither.
+The daemon has no LAN listener ([docs/lan.md](lan.md)): it refuses to start with
+`web.listen = "lan"`, `web.lan_port` or `web.lan_allow`. A proxy such as Caddy
+([docs/caddy.md](caddy.md)) with external origins is another route; this page needs neither.
 
 `<daemon-host>` below is the machine the daemon runs on, `<user>` your account there, and `7900`
 the daemon's port (`daemon.port`, or `BAZHEN_PORT`). Replace them with yours.

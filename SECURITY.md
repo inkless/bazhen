@@ -18,8 +18,10 @@ Bazhen has no releases yet. Only the latest commit on `main` is supported, and f
 
 In scope:
 
-- The daemon's HTTP and WebSocket API, on loopback and in LAN mode: pairing, `lan_allow`, TLS
-  and paired devices ([docs/lan.md](docs/lan.md)).
+- The daemon's HTTP and WebSocket API, on its Unix socket and on `127.0.0.1`, the only address it
+  listens on, over plain HTTP: the Host and Origin checks, pairing and paired devices, including
+  requests a reverse proxy on the same machine forwards ([docs/caddy.md](docs/caddy.md)). The
+  daemon has no LAN listener and terminates no TLS itself ([docs/lan.md](docs/lan.md)).
 - The web client, including escape sequences from a terminal reaching the page.
 - The Rust binaries: the `bazhen` CLI, the hook, the holder and the peer.
 - Anything that makes Bazhen signal, write to or end a process it didn't start.
@@ -30,7 +32,7 @@ Out of scope:
   sets out to evade the checks
   ([What Bazhen knows about who is calling](README.md#what-bazhen-knows-about-who-is-calling)).
   That user is the trust boundary.
-- A setup the docs refuse or warn against, such as a `lan_allow` range covering every address,
-  or a router port-forward to the LAN listener.
+- A setup the docs refuse or warn against, such as a forwarder pointed at the web dev server, or
+  plain HTTP to another host allowed with `web.allow_insecure_origins`.
 - A bug in Node.js or a dependency that Bazhen's use of it doesn't expose. Report it
   upstream. If Bazhen does expose it, report it here too.

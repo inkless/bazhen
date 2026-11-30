@@ -92,7 +92,7 @@ external_origins = [
   "https://bazhen.example.com",
 ] # or BAZHEN_EXTERNAL_ORIGINS, comma-separated; see below
 pairing = "auto" # or "always" (BAZHEN_PAIRING); see below
-listen = "loopback" # or "lan" (BAZHEN_WEB_LISTEN), with lan_allow; see docs/lan.md
+listen = "loopback" # the only value it takes: the daemon refuses "lan" (docs/lan.md)
 
 [notifications]
 desktop = true # show what needs you on this machine's desktop while no dashboard is in sight
@@ -161,19 +161,13 @@ the page can't use is shown above the terminal, which goes on without it.
 
 ### Reaching Bazhen from another device
 
-The Rust daemon listens on `127.0.0.1` only and refuses `web.listen = "lan"`. To open it from
-another machine, forward a port to it over SSH, through Tailscale or another VPN when the machines
-aren't on one network: [docs/remote.md](docs/remote.md) is the supported route, and needs no proxy
-or external origin. Only the LAN listener below, with [docs/lan.md](docs/lan.md), is the TypeScript
-daemon's alone; a proxy route with external origins and pairing applies to both.
+The daemon listens on `127.0.0.1` only and never terminates TLS. It doesn't serve the LAN itself,
+and refuses `web.listen = "lan"` ([docs/lan.md](docs/lan.md)). To open it from another machine,
+forward a port to it over SSH, through Tailscale or another VPN when the machines aren't on one
+network: [docs/remote.md](docs/remote.md) needs no proxy or external origin.
 
-On your home network, the TypeScript daemon can serve HTTPS itself: set `web.listen = "lan"` and the
-address ranges that may connect, and trust its certificate on the phone after checking its
-fingerprint ([docs/lan.md](docs/lan.md)).
-
-Otherwise Bazhen listens on `127.0.0.1` only and never terminates TLS. To open it from a phone, bring your
-own route to that port that runs on this machine, such as a local reverse proxy: a proxy on
-another host can't reach a loopback port. [docs/caddy.md](docs/caddy.md) sets up Caddy, with
+To open it from a phone, bring your own route to that port that runs on this machine, such as a
+local reverse proxy: a proxy on another host can't reach a loopback port. [docs/caddy.md](docs/caddy.md) sets up Caddy, with
 your own domain or without one. Build the web app (`make build`), point the route at the
 daemon, `http://127.0.0.1:7900`, which serves the built app as well as the API, and list the address
 it presents, exactly as the browser shows it (scheme, host and any port), in
