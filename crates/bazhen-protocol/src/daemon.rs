@@ -163,39 +163,6 @@ pub struct Pairing {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
-pub struct Certificate {
-    pub fingerprint: String,
-    pub path: String,
-    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Timestamp"))]
-    pub expires_at: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub struct Subnet {
-    pub interface: String,
-    pub cidr: String,
-}
-
-/// The LAN listener, where one is configured.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub struct Lan {
-    pub url: String,
-    pub allow: Vec<String>,
-    #[cfg_attr(
-        feature = "schema",
-        schemars(with = "crate::schema::Required<Certificate>")
-    )]
-    pub certificate: Option<Certificate>,
-    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
-    pub error: Option<String>,
-    pub subnets: Vec<Subnet>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
 pub struct Web {
     pub external_origins: Vec<String>,
     #[cfg_attr(
@@ -218,13 +185,6 @@ pub struct Web {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "String"))]
     pub app_refused: Option<String>,
-    /// The LAN listener, null without one; absent from an older daemon.
-    #[serde(
-        default,
-        skip_serializing_if = "Nullable::is_absent",
-        deserialize_with = "Nullable::present"
-    )]
-    pub lan: Nullable<Lan>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

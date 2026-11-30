@@ -298,16 +298,6 @@ pub(crate) fn pair(daemon: &Daemon, out: &mut Out) -> Result<Exit, Failed> {
     for origin in &r.origins {
         out.line(&format!("  open {origin}"));
     }
-    if let Some(lan) = &r.lan {
-        out.line(&format!("  on the LAN, open {}", lan.url));
-        out.line("  before trusting its certificate, check that its SHA-256 is");
-        out.line(&format!("    {}", lan.fingerprint));
-        out.line(&format!(
-            "  (the certificate lasts until {})",
-            local(&lan.expires_at, "%Y-%m-%d")
-        ));
-        out.line("  and if it isn't, don't trust it or pair");
-    }
     Ok(Exit::Done)
 }
 

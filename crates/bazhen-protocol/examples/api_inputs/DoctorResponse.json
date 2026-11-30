@@ -49,23 +49,7 @@
           "mode": "always",
           "required": true
         },
-        "app": "/r/apps/web/dist",
-        "lan": {
-          "url": "https://my-mac.local:7942",
-          "allow": ["192.168.1.0/24"],
-          "certificate": {
-            "fingerprint": "AB:CD",
-            "path": "/s/lan.crt",
-            "expiresAt": "2026-11-16T12:00:00.000Z"
-          },
-          "error": "stopped",
-          "subnets": [
-            {
-              "interface": "eno1",
-              "cidr": "192.168.1.0/24"
-            }
-          ]
-        }
+        "app": "/r/apps/web/dist"
       },
       "notifications": {
         "desktop": true,
@@ -230,8 +214,7 @@
           "required": false
         },
         "app": null,
-        "appRefused": "/tmp: other users may write it",
-        "lan": null
+        "appRefused": "/tmp: other users may write it"
       },
       "notifications": {
         "desktop": false,
@@ -316,14 +299,7 @@
       "web": {
         "externalOrigins": [],
         "from": "BAZHEN_EXTERNAL_ORIGINS",
-        "allowInsecureOrigins": false,
-        "lan": {
-          "url": "https://my-mac.local:7942",
-          "allow": ["192.168.1.0/24"],
-          "certificate": null,
-          "error": null,
-          "subnets": []
-        }
+        "allowInsecureOrigins": false
       },
       "terminals": {
         "open": 1,
@@ -640,23 +616,7 @@
           "mode": "always",
           "required": true
         },
-        "app": "/r/apps/web/dist",
-        "lan": {
-          "url": "https://my-mac.local:7942",
-          "allow": ["192.168.1.0/24"],
-          "certificate": {
-            "fingerprint": "AB:CD",
-            "path": "/s/lan.crt",
-            "expiresAt": "2026-11-16T12:00:00.000Z"
-          },
-          "error": "stopped",
-          "subnets": [
-            {
-              "interface": "eno1",
-              "cidr": "192.168.1.0/24"
-            }
-          ]
-        }
+        "app": "/r/apps/web/dist"
       },
       "notifications": {
         "desktop": true,
@@ -785,23 +745,7 @@
           "mode": "always",
           "required": true
         },
-        "app": "/r/apps/web/dist",
-        "lan": {
-          "url": "https://my-mac.local:7942",
-          "allow": ["192.168.1.0/24"],
-          "certificate": {
-            "fingerprint": "AB:CD",
-            "path": "/s/lan.crt",
-            "expiresAt": "2026-11-16T12:00:00.000Z"
-          },
-          "error": "stopped",
-          "subnets": [
-            {
-              "interface": "eno1",
-              "cidr": "192.168.1.0/24"
-            }
-          ]
-        }
+        "app": "/r/apps/web/dist"
       },
       "notifications": {
         "desktop": true,
@@ -930,23 +874,7 @@
           "mode": "always",
           "required": true
         },
-        "app": "/r/apps/web/dist",
-        "lan": {
-          "url": "https://my-mac.local:7942",
-          "allow": ["192.168.1.0/24"],
-          "certificate": {
-            "fingerprint": "AB:CD",
-            "path": "/s/lan.crt",
-            "expiresAt": "2026-11-16T12:00:00.000Z"
-          },
-          "error": "stopped",
-          "subnets": [
-            {
-              "interface": "eno1",
-              "cidr": "192.168.1.0/24"
-            }
-          ]
-        }
+        "app": "/r/apps/web/dist"
       },
       "notifications": {
         "desktop": true,
@@ -1058,14 +986,7 @@
       "web": {
         "externalOrigins": [],
         "from": "BAZHEN_EXTERNAL_ORIGINS",
-        "allowInsecureOrigins": false,
-        "lan": {
-          "url": "https://my-mac.local:7942",
-          "allow": ["192.168.1.0/24"],
-          "certificate": null,
-          "error": null,
-          "subnets": []
-        }
+        "allowInsecureOrigins": false
       },
       "terminals": {
         "open": 1,
@@ -1129,14 +1050,7 @@
       "web": {
         "externalOrigins": [],
         "from": "config",
-        "allowInsecureOrigins": false,
-        "lan": {
-          "url": "https://my-mac.local:7942",
-          "allow": ["192.168.1.0/24"],
-          "certificate": null,
-          "error": null,
-          "subnets": []
-        }
+        "allowInsecureOrigins": false
       },
       "terminals": {
         "open": 1,
@@ -1221,8 +1135,7 @@
           "required": false
         },
         "app": null,
-        "appRefused": "/tmp: other users may write it",
-        "lan": null
+        "appRefused": "/tmp: other users may write it"
       },
       "notifications": {
         "desktop": false,
@@ -1328,8 +1241,7 @@
           "required": false
         },
         "app": null,
-        "appRefused": "/tmp: other users may write it",
-        "lan": null
+        "appRefused": "/tmp: other users may write it"
       },
       "notifications": {
         "desktop": false,
@@ -1414,14 +1326,7 @@
       "web": {
         "externalOrigins": [],
         "from": "BAZHEN_EXTERNAL_ORIGINS",
-        "allowInsecureOrigins": false,
-        "lan": {
-          "url": "https://my-mac.local:7942",
-          "allow": ["192.168.1.0/24"],
-          "certificate": null,
-          "error": null,
-          "subnets": []
-        }
+        "allowInsecureOrigins": false
       },
       "terminals": {
         "open": 1,
@@ -1485,14 +1390,7 @@
       "web": {
         "externalOrigins": [],
         "from": "BAZHEN_EXTERNAL_ORIGINS",
-        "allowInsecureOrigins": false,
-        "lan": {
-          "url": "https://my-mac.local:7942",
-          "allow": ["192.168.1.0/24"],
-          "certificate": null,
-          "error": null,
-          "subnets": []
-        }
+        "allowInsecureOrigins": false
       },
       "terminals": {
         "open": 1,
@@ -1665,31 +1563,6 @@
           }
         },
         "app": "/r/apps/web/dist",
-        "lan": {
-          "url": "https://my-mac.local:7942",
-          "allow": ["192.168.1.0/24"],
-          "certificate": {
-            "fingerprint": "AB:CD",
-            "path": "/s/lan.crt",
-            "expiresAt": "2026-11-16T12:00:00.000Z",
-            "fieldFromANewerDaemon": {
-              "any": [1]
-            }
-          },
-          "error": "stopped",
-          "subnets": [
-            {
-              "interface": "eno1",
-              "cidr": "192.168.1.0/24",
-              "fieldFromANewerDaemon": {
-                "any": [1]
-              }
-            }
-          ],
-          "fieldFromANewerDaemon": {
-            "any": [1]
-          }
-        },
         "fieldFromANewerDaemon": {
           "any": [1]
         }
@@ -1948,7 +1821,6 @@
         },
         "app": null,
         "appRefused": "/tmp: other users may write it",
-        "lan": null,
         "fieldFromANewerDaemon": {
           "any": [1]
         }
@@ -2079,16 +1951,6 @@
         "externalOrigins": [],
         "from": "BAZHEN_EXTERNAL_ORIGINS",
         "allowInsecureOrigins": false,
-        "lan": {
-          "url": "https://my-mac.local:7942",
-          "allow": ["192.168.1.0/24"],
-          "certificate": null,
-          "error": null,
-          "subnets": [],
-          "fieldFromANewerDaemon": {
-            "any": [1]
-          }
-        },
         "fieldFromANewerDaemon": {
           "any": [1]
         }

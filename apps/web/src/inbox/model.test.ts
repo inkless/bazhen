@@ -174,7 +174,7 @@ describe("inbox notices", () => {
   });
 
   it("calls a pairing a new device, and a kind it doesn't know a plain notice", () => {
-    expect([noticeLabel("device_paired"), noticeLabel("certificate_expiring")]).toEqual([
+    expect([noticeLabel("device_paired"), noticeLabel("kind_from_a_newer_daemon")]).toEqual([
       "New device",
       "Notice",
     ]);
