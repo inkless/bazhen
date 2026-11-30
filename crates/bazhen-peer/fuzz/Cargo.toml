@@ -20,4 +20,11 @@ test = false
 doc = false
 bench = false
 
+[[bin]]
+name = "socket_fdinfo"
+path = "fuzz_targets/socket_fdinfo.rs"
+test = false
+doc = false
+bench = false
+
 [workspace]

@@ -5,7 +5,11 @@
               (KERN_PROCARGS2), and its environment, sized by KERN_ARGMAX; rustix doesn't cover \
               it, and only unsafe can call it; and rustix's kevent, which watches a process for \
               its exit, is unsafe; and proc_pidinfo, the one call that names another process's \
-              parent and user"
+              parent and user and lists its descriptors, with proc_listpids, which lists a \
+              user's processes, and proc_pidfdinfo, which describes a socket a process holds; \
+              rustix covers none of them; and libproc answers 0 for an error, so this thread's \
+              errno, which only __error reaches, is written 0 before each call, and a list it \
+              wrote is given its length by Vec::set_len"
 )]
 
 //! What only macOS's own calls can tell the holder.
@@ -350,4 +354,110 @@ fn procargs2(pid: Pid) -> io::Result<Vec<u8>> {
     }
     buffer.truncate(len);
     Ok(buffer)
+}
+
+/// `proc_listpids`'s `PROC_UID_ONLY`, and `proc_pidfdinfo`'s `PROC_PIDFDSOCKETINFO` (XNU
+/// `bsd/sys/proc_info.h`), which libc doesn't define.
+const PROC_UID_ONLY: u32 = 4;
+const PROC_PIDFDSOCKETINFO: libc::c_int = 3;
+/// Room for a `socket_fdinfo` larger than today's 792 bytes, so one that grows on a later macOS
+/// reads as a size its decoder refuses, not as an error of the call's.
+const SOCKET_INFO_ROOM: usize = 1024;
+
+/// The processes running as effective user `uid`, from `proc_listpids(PROC_UID_ONLY)`.
+pub(crate) fn uid_pids(uid: u32) -> io::Result<Vec<Pid>> {
+    let listed = list::<libc::pid_t>(|buffer, size| {
+        // SAFETY: `buffer` is null, for the size the answer needs, or writable for `size` bytes,
+        // which the call writes no more than, and it returns how many it wrote.
+        unsafe { libc::proc_listpids(PROC_UID_ONLY, uid, buffer, size) }
+    })?;
+    Ok(listed.into_iter().filter_map(Pid::from_raw).collect())
+}
+
+/// Each descriptor `pid` holds and its type, a `PROX_FDTYPE_*`, from
+/// `proc_pidinfo(PROC_PIDLISTFDS)`. The error is the call's own: `ESRCH` for a pid with no process
+/// or a zombie's, `EPERM` for another user's.
+pub(crate) fn fds(pid: Pid) -> io::Result<Vec<(i32, u32)>> {
+    let listed = list::<libc::proc_fdinfo>(|buffer, size| {
+        // SAFETY: `buffer` is null, for the size the answer needs, or writable for `size` bytes,
+        // which the call writes no more than, and it returns how many it wrote.
+        unsafe { libc::proc_pidinfo(pid.as_raw_pid(), libc::PROC_PIDLISTFDS, 0, buffer, size) }
+    })?;
+    Ok(listed
+        .into_iter()
+        .map(|fd| (fd.proc_fd, fd.proc_fdtype))
+        .collect())
+}
+
+/// `pid`'s descriptor `fd` as `proc_pidfdinfo(PROC_PIDFDSOCKETINFO)` describes a socket: the
+/// bytes of a `struct socket_fdinfo`, which libc doesn't define, unread. The error is the call's
+/// own: `ESRCH` for a process gone, `EBADF` for a descriptor closed, `ENOTSOCK` for one that
+/// isn't a socket.
+pub(crate) fn socket_info(pid: Pid, fd: i32) -> io::Result<Vec<u8>> {
+    let mut info = vec![0u8; SOCKET_INFO_ROOM];
+    let size = libc::c_int::try_from(info.len()).map_err(io::Error::other)?;
+    let written = answered(|| {
+        // SAFETY: `info` is writable for `size` bytes, which the call writes no more than, and it
+        // returns how many it wrote.
+        unsafe {
+            libc::proc_pidfdinfo(
+                pid.as_raw_pid(),
+                fd,
+                PROC_PIDFDSOCKETINFO,
+                info.as_mut_ptr().cast(),
+                size,
+            )
+        }
+    })?;
+    info.truncate(written);
+    Ok(info)
+}
+
+/// The `T`s a libproc list `call` gives, asked first for the size it needs, then again with more
+/// room while the answer fills what it was given, which may have cut it short.
+fn list<T: Copy>(
+    mut call: impl FnMut(*mut libc::c_void, libc::c_int) -> libc::c_int,
+) -> io::Result<Vec<T>> {
+    let item = std::mem::size_of::<T>();
+    let mut room = answered(|| call(ptr::null_mut(), 0))? / item + 16;
+    for _ in 0..LIST_TRIES {
+        let mut listed = Vec::<T>::with_capacity(room);
+        let size = room
+            .checked_mul(item)
+            .and_then(|size| libc::c_int::try_from(size).ok())
+            .ok_or_else(|| io::Error::other(format!("a list of {room} entries")))?;
+        let written = answered(|| call(listed.as_mut_ptr().cast(), size))?;
+        if !written.is_multiple_of(item) {
+            return Err(io::Error::other(format!(
+                "a list of {written} bytes, not a whole number of {item}"
+            )));
+        }
+        let count = written / item;
+        if count < room {
+            // SAFETY: the call wrote `written` bytes from the start of `listed`'s room, `count`
+            // whole `T`s, each plain integers.
+            unsafe { listed.set_len(count) };
+            return Ok(listed);
+        }
+        room = room.saturating_mul(2);
+    }
+    Err(io::Error::other(
+        "the list filled the room it was given each time it was asked",
+    ))
+}
+
+/// The bytes a libproc `call` wrote, or its error. libproc answers 0 for an error, with `errno`
+/// set, so `errno` is cleared first and 0 with none is an empty answer.
+fn answered(call: impl FnOnce() -> libc::c_int) -> io::Result<usize> {
+    // SAFETY: `__error` takes nothing and gives this thread's `errno`.
+    let errno = unsafe { libc::__error() };
+    // SAFETY: it points at this thread's `errno`, an int it may write for as long as it runs.
+    unsafe { *errno = 0 };
+    let written = call();
+    let error = io::Error::last_os_error();
+    match usize::try_from(written) {
+        Ok(0) if error.raw_os_error().is_some_and(|errno| errno != 0) => Err(error),
+        Ok(written) => Ok(written),
+        Err(_) => Err(error),
+    }
 }

@@ -2,14 +2,14 @@
 //! by `bazhen_peer::of`, a loopback TCP caller as the processes holding its socket
 //! (`bazhen_peer::tcp`); and whose process that is among the terminals the daemon runs.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::io;
 use std::net::SocketAddr;
 use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use bazhen_peer::tcp::{self, Candidate, ProcView, Scan};
+use bazhen_peer::tcp::{self, Candidate, ProcView, Scan, Wanted};
 use bazhen_peer::{Connector, Peer, Refused};
 use bazhen_protocol::daemon::HttpCallers;
 use bazhen_protocol::ids::AgentId;
@@ -32,14 +32,15 @@ pub(crate) const MAX_READING: usize = 8;
 pub(crate) const BACKLOGGED: &str = "the connection waited in the backlog while the daemon was at \
      its connection cap, so the process that connected can't be told from one it handed it to";
 
-/// Why a loopback TCP caller isn't read where `/proc` doesn't say who holds a socket.
-pub(crate) const UNIDENTIFIABLE: &str =
-    "the caller of a loopback HTTP request can't be identified on this platform";
+const _: () = assert!(
+    cfg!(any(target_os = "linux", target_os = "macos")),
+    "a loopback HTTP caller is found only through Linux's /proc or macOS's libproc"
+);
 
 /// Whether `peers` tell which process calls over loopback HTTP, as the daemon checks once it starts:
 /// a call of its own, to a listener of its own, must read as its process alone. Where `/proc` is
-/// hidden, or the daemon runs outside its callers' PID namespace, it doesn't, and every HTTP caller
-/// will be refused.
+/// hidden, the daemon runs outside its callers' PID namespace, or libproc describes a socket in a
+/// layout it doesn't read, it doesn't, and every HTTP caller will be refused.
 pub(crate) async fn calling_itself(peers: &Peers) -> HttpCallers {
     let called = async {
         let listener = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).await?;
@@ -49,7 +50,11 @@ pub(crate) async fn calling_itself(peers: &Peers) -> HttpCallers {
     };
     match called.await {
         Ok((_caller, accepted)) => {
-            let socket = PeerSocket::tcp_accepted_now(accepted.peer_addr(), accepted.local_addr());
+            let socket = PeerSocket::tcp_accepted_now(
+                accepted.as_fd(),
+                accepted.peer_addr(),
+                accepted.local_addr(),
+            );
             found_itself(peers.read(&socket).await, std::process::id())
         }
         Err(err) => HttpCallers::Unidentified {
@@ -113,9 +118,12 @@ pub(crate) struct Accepted {
 #[derive(Debug, Clone)]
 enum End {
     Unix(Arc<OwnedFd>, Option<Connector>),
+    /// `daemon`, the id of the daemon's own end as it was read at accept, where the pass finds
+    /// the caller's end (`tcp::accepted_end`).
     Tcp {
         client: SocketAddr,
         server: SocketAddr,
+        daemon: Option<u64>,
     },
     Unreadable(String),
     /// Not read for what may not hold if the caller connects again, as a connector pinned too
@@ -171,18 +179,33 @@ impl PeerSocket {
         }
     }
 
-    /// A TCP connection, from `client` to the daemon's `server` as each end's address was read,
-    /// accepted now.
+    /// A TCP connection the daemon accepted now as `socket`, from `client` to its `server` as
+    /// each end's address was read.
     pub(crate) fn tcp_accepted_now(
+        socket: BorrowedFd<'_>,
         client: io::Result<SocketAddr>,
         server: io::Result<SocketAddr>,
     ) -> Self {
+        Self::tcp(client, server, tcp::accepted_end(socket))
+    }
+
+    /// A TCP connection, accepted now, from `client` to `server`, the daemon's end of it `daemon`.
+    pub(crate) fn tcp(
+        client: io::Result<SocketAddr>,
+        server: io::Result<SocketAddr>,
+        daemon: Result<Option<u64>, Refused>,
+    ) -> Self {
         Self {
-            end: match (client, server) {
-                (Ok(client), Ok(server)) => End::Tcp { client, server },
-                (Err(err), _) | (_, Err(err)) => {
+            end: match (client, server, daemon) {
+                (Ok(client), Ok(server), Ok(daemon)) => End::Tcp {
+                    client,
+                    server,
+                    daemon,
+                },
+                (Err(err), _, _) | (_, Err(err), _) => {
                     End::Unreadable(Refused::Unreadable(err).to_string())
                 }
+                (_, _, Err(refused)) => End::Unreadable(refused.to_string()),
             },
             accepted: accepted_now(),
         }
@@ -219,12 +242,13 @@ type View = dyn ProcView + Send + Sync;
 /// Reads loopback TCP callers: each one's socket from the connection tables, then the processes
 /// holding it, found by one pass over `/proc` for every caller waiting when the pass starts, so
 /// callers that arrive together cost one pass rather than one each; then each holder, as a Unix
-/// socket's peer is read. Where no holder can be read, each process that may hold the socket
+/// socket's peer is read. Where there are no tables, as on macOS, the pass finds each caller's
+/// socket itself, by its pair, beside the daemon's own end of it. Where no holder can be read, each process that may hold the socket
 /// unseen is read instead, pinned to its start, and the socket is looked for again after.
 pub(crate) struct Tcp {
     view: Arc<View>,
     read: Arc<HolderFn>,
-    candidate: Arc<CandidateFn>,
+    candidate: Option<Arc<CandidateFn>>,
     uid: u32,
     pass: Mutex<Pass>,
     passes: TaskTracker,
@@ -233,24 +257,25 @@ pub(crate) struct Tcp {
 /// The callers waiting on the next pass: their sockets, and where to answer each.
 #[derive(Default)]
 struct Pass {
-    inodes: BTreeSet<u64>,
+    wanted: Wanted,
     waiting: Vec<oneshot::Sender<Arc<Result<Scan, String>>>>,
     running: bool,
 }
 
 impl Tcp {
-    /// Where `/proc` says who holds a socket, and in tests of how it is read.
-    #[cfg(any(target_os = "linux", test))]
+    /// Callers read through `view`, each holder as `read` reads it; and where none can be read,
+    /// each process that may hold the socket unseen as `candidate` reads it, or, with none, the
+    /// caller is refused.
     pub(crate) fn new(
         view: Arc<View>,
         uid: u32,
         read: impl Fn(Pid, u64) -> Result<Peer, Refused> + Send + Sync + 'static,
-        candidate: impl Fn(Candidate) -> Result<Peer, Refused> + Send + Sync + 'static,
+        candidate: Option<Arc<CandidateFn>>,
     ) -> Self {
         Self {
             view,
             read: Arc::new(read),
-            candidate: Arc::new(candidate),
+            candidate,
             uid,
             pass: Mutex::new(Pass::default()),
             passes: TaskTracker::new(),
@@ -259,40 +284,58 @@ impl Tcp {
 
     /// The processes holding the socket of the caller connected from `client` to `server`, each
     /// read as one that started by `accepted`; or, where none can be read, each that may hold it
-    /// unseen, once the socket and those processes are found the same after they were read. Each
-    /// read of `/proc` holds `turn` until it ends, even once this is given up on.
+    /// unseen, once the socket and those processes are found the same after they were read. Where
+    /// the view lists no tables, the pass finds the caller's end by its pair, beside `daemon`, the
+    /// daemon's own end of it. Each read of the processes holds `turn` until it ends, even once
+    /// this is given up on.
     async fn read(
         self: Arc<Self>,
         client: SocketAddr,
         server: SocketAddr,
+        daemon: Option<u64>,
         accepted: u64,
         turn: Arc<OwnedSemaphorePermit>,
     ) -> Result<Found, Refused> {
         let (view, uid) = (Arc::clone(&self.view), self.uid);
-        let inode = blocking(&turn, move || tcp::end(&*view, client, server, uid)).await?;
-        let scanned = self.scanned(inode).await;
+        let tabled = blocking(&turn, move || tcp::end(&*view, client, server, uid)).await?;
+        let scanned = self.scanned(Want::of(tabled, client, server)).await;
         let (view, read) = (Arc::clone(&self.view), Arc::clone(&self.read));
-        let candidate = Arc::clone(&self.candidate);
+        let candidate = self.candidate.clone();
         let found = blocking(&turn, move || {
             let scan = scan_of(&scanned)?;
+            let inode = match (tabled, daemon) {
+                (Some(inode), _) => inode,
+                (None, Some(daemon)) => tcp::end_in(scan, client, server, daemon)?,
+                (None, None) => {
+                    return Err(Refused::Unreadable(io::Error::other(
+                        "the daemon's end of the connection wasn't read as it was accepted",
+                    )));
+                }
+            };
             match tcp::holders(scan, inode) {
                 Err(Refused::NoReadableHolder { unreadable }) if unreadable > 0 => {
+                    let Some(candidate) = candidate else {
+                        return Err(Refused::NoReadableHolder { unreadable });
+                    };
                     let candidates = tcp::candidates(scan)?.to_vec();
                     let peers = candidates
                         .iter()
                         .map(|c| candidate(*c))
                         .collect::<Result<_, _>>()?;
-                    Ok(Err((candidates, peers)))
+                    Ok((inode, Err((candidates, peers))))
                 }
-                holders => Ok(Ok(tcp::peers(&*view, inode, &holders?, |pid| {
-                    read(pid, accepted)
-                })?)),
+                holders => Ok((
+                    inode,
+                    Ok(tcp::peers(&*view, inode, &holders?, |pid| {
+                        read(pid, accepted)
+                    })?),
+                )),
             }
         })
         .await?;
-        let (candidates, peers) = match found {
-            Ok(held) => return Ok(Found::Held(held)),
-            Err(unheld) => unheld,
+        let (inode, (candidates, peers)) = match found {
+            (_, Ok(held)) => return Ok(Found::Held(held)),
+            (inode, Err(unheld)) => (inode, unheld),
         };
         self.unchanged(client, server, inode, candidates, &turn)
             .await?;
@@ -312,7 +355,7 @@ impl Tcp {
         turn: &Arc<OwnedSemaphorePermit>,
     ) -> Result<(), Refused> {
         self.still(client, server, inode, turn).await?;
-        let rescanned = self.scanned(inode).await;
+        let rescanned = self.scanned(Want::Inode(inode)).await;
         blocking(turn, move || {
             let scan = scan_of(&rescanned)?;
             let unheld = matches!(
@@ -345,7 +388,7 @@ impl Tcp {
     ) -> Result<(), Refused> {
         let (view, uid) = (Arc::clone(&self.view), self.uid);
         let again = blocking(turn, move || tcp::end(&*view, client, server, uid)).await?;
-        if again == inode {
+        if again == Some(inode) {
             Ok(())
         } else {
             Err(Refused::Changed(
@@ -354,12 +397,15 @@ impl Tcp {
         }
     }
 
-    /// The pass that finds who holds `inode`: the next to start.
-    async fn scanned(self: &Arc<Self>, inode: u64) -> Arc<Result<Scan, String>> {
+    /// The pass that finds what `want` names: the next to start.
+    async fn scanned(self: &Arc<Self>, want: Want) -> Arc<Result<Scan, String>> {
         let (answer, answered) = oneshot::channel();
         let start = {
             let mut pass = self.pass.lock().unwrap_or_else(PoisonError::into_inner);
-            pass.inodes.insert(inode);
+            match want {
+                Want::Inode(inode) => pass.wanted.inode(inode),
+                Want::Pair(client, server) => pass.wanted.pair(client, server),
+            }
             pass.waiting.push(answer);
             !std::mem::replace(&mut pass.running, true)
         };
@@ -374,20 +420,20 @@ impl Tcp {
     /// Passes, each for every caller waiting when it starts, until none is.
     async fn run(self: Arc<Self>) {
         loop {
-            let (inodes, waiting) = {
+            let (wanted, waiting) = {
                 let mut pass = self.pass.lock().unwrap_or_else(PoisonError::into_inner);
                 if pass.waiting.is_empty() {
                     pass.running = false;
                     return;
                 }
                 (
-                    std::mem::take(&mut pass.inodes),
+                    std::mem::take(&mut pass.wanted),
                     std::mem::take(&mut pass.waiting),
                 )
             };
             let view = Arc::clone(&self.view);
             let scanned = tokio::task::spawn_blocking(move || {
-                tcp::scan(&*view, &inodes).map_err(|err| err.to_string())
+                tcp::scan(&*view, &wanted).map_err(|err| err.to_string())
             })
             .await
             .unwrap_or_else(|_| Err("the scan panicked".to_owned()));
@@ -406,6 +452,20 @@ impl Tcp {
             .unwrap_or_else(PoisonError::into_inner)
             .waiting
             .len()
+    }
+}
+
+/// What one caller asks of a pass: who holds the socket of an inode the tables named, or the
+/// caller's end of a connection, by its pair, where they list none.
+#[derive(Debug, Clone, Copy)]
+enum Want {
+    Inode(u64),
+    Pair(SocketAddr, SocketAddr),
+}
+
+impl Want {
+    fn of(tabled: Option<u64>, client: SocketAddr, server: SocketAddr) -> Self {
+        tabled.map_or(Self::Pair(client, server), Self::Inode)
     }
 }
 
@@ -433,7 +493,7 @@ async fn blocking<T: Send + 'static>(
 /// What one reading reads.
 enum Job {
     Unix(Arc<OwnedFd>, Option<Connector>),
-    Tcp(Arc<Tcp>, SocketAddr, SocketAddr),
+    Tcp(Arc<Tcp>, SocketAddr, SocketAddr, Option<u64>),
 }
 
 /// Reads peers, at most `MAX_READING` at once, each on a blocking thread that holds its turn until
@@ -449,7 +509,7 @@ pub(crate) struct Peers {
     tcp_turns: Arc<Semaphore>,
     deadline: Duration,
     read: Arc<ReadFn>,
-    tcp: Option<Arc<Tcp>>,
+    tcp: Arc<Tcp>,
 }
 
 impl std::fmt::Debug for Peers {
@@ -478,22 +538,26 @@ impl Peers {
             tcp_turns: Arc::new(Semaphore::new(MAX_READING)),
             deadline,
             read: Arc::new(read),
-            // Where `/proc` says who holds a socket; elsewhere every TCP caller is refused.
             #[cfg(target_os = "linux")]
-            tcp: Some(Arc::new(Tcp::new(
+            tcp: Arc::new(Tcp::new(
                 Arc::new(tcp::Proc),
                 rustix::process::geteuid().as_raw(),
                 bazhen_peer::of_pid,
-                bazhen_peer::candidate_of,
-            ))),
+                Some(Arc::new(bazhen_peer::candidate_of)),
+            )),
             #[cfg(target_os = "macos")]
-            tcp: None,
+            tcp: Arc::new(Tcp::new(
+                Arc::new(tcp::Libproc),
+                rustix::process::geteuid().as_raw(),
+                bazhen_peer::of_pid,
+                None,
+            )),
         }
     }
 
-    /// These, reading TCP callers with `tcp`, or refusing every one with none.
+    /// These, reading TCP callers with `tcp`.
     #[cfg(test)]
-    pub(crate) fn with_tcp(self, tcp: Option<Arc<Tcp>>) -> Self {
+    pub(crate) fn with_tcp(self, tcp: Arc<Tcp>) -> Self {
         Self { tcp, ..self }
     }
 
@@ -504,9 +568,15 @@ impl Peers {
         let job = match (&socket.end, &self.tcp) {
             (End::Unreadable(why), _) => return PeerRead::Unread(why.clone()),
             (End::Retry(why), _) => return PeerRead::Retry(why.clone()),
-            (End::Tcp { .. }, None) => return PeerRead::Unread(UNIDENTIFIABLE.to_owned()),
             (End::Unix(fd, connector), _) => Job::Unix(Arc::clone(fd), *connector),
-            (End::Tcp { client, server }, Some(tcp)) => Job::Tcp(Arc::clone(tcp), *client, *server),
+            (
+                End::Tcp {
+                    client,
+                    server,
+                    daemon,
+                },
+                tcp,
+            ) => Job::Tcp(Arc::clone(tcp), *client, *server, *daemon),
         };
         let turns = Arc::clone(match job {
             Job::Unix(..) => &self.turns,
@@ -516,8 +586,8 @@ impl Peers {
             return PeerRead::Late;
         };
         let read = match job {
-            Job::Tcp(tcp, client, server) => {
-                let reading = tcp.read(client, server, accepted, Arc::new(turn));
+            Job::Tcp(tcp, client, server, daemon) => {
+                let reading = tcp.read(client, server, daemon, accepted, Arc::new(turn));
                 tokio::time::timeout(self.deadline, reading)
                     .await
                     .map(|read| {
@@ -832,6 +902,24 @@ pub(crate) fn through_a_forwarder(unseen: Vec<i32>) -> Peers {
     tests::tcp_readers(tests::View::of(1).unheld(vec![unseen], Vec::new())).0
 }
 
+/// The same, where no process that may hold the socket unseen is read, as on macOS.
+#[cfg(test)]
+pub(crate) fn through_a_forwarder_reading_no_candidate(unseen: Vec<i32>) -> Peers {
+    tests::readers(
+        Arc::new(tests::View::of(1).unheld(vec![unseen], Vec::new())),
+        None,
+    )
+    .0
+}
+
+/// Readers that find a TCP caller as macOS does, by its pair, over processes `holding` what each
+/// gives, `None` for one whose descriptors can't be read: pid 900 under an agent's terminal, each
+/// other under none.
+#[cfg(test)]
+pub(crate) fn by_pair(holding: Vec<(i32, Option<Vec<tcp::Open>>)>) -> Peers {
+    tests::readers(Arc::new(tests::Pairs { holding }), None).0
+}
+
 #[cfg(test)]
 mod tests {
     use std::os::unix::net::UnixStream;
@@ -842,6 +930,7 @@ mod tests {
 
     use super::*;
     use crate::testing::{Gate, Opens, paused, runtime};
+    use bazhen_peer::tcp::{Open, Stats, Unseen};
 
     const AGENT: &str = "agent_0190a1b2c3d47abc8def0123456789ab";
     const OTHER: &str = "agent_0190a1b2c3d47abc8def0123456789ac";
@@ -1352,7 +1441,10 @@ mod tests {
     }
 
     impl ProcView for View {
-        fn tables(&self) -> io::Result<Vec<String>> {
+        fn gone(&self, error: &io::Error) -> bool {
+            tcp::gone_from_proc(error)
+        }
+        fn tables(&self) -> io::Result<Option<Vec<String>>> {
             let read = self.tables_read.fetch_add(1, Ordering::SeqCst);
             let lines = self.lines.join("\n");
             let lines = if self.renumbered.is_some_and(|from| read >= from) {
@@ -1360,7 +1452,7 @@ mod tests {
             } else {
                 lines
             };
-            Ok(vec![lines, String::new()])
+            Ok(Some(vec![lines, String::new()]))
         }
         fn processes(&self) -> io::Result<Vec<Pid>> {
             let pass = self.passes.fetch_add(1, Ordering::SeqCst);
@@ -1388,18 +1480,33 @@ mod tests {
                 .map(pid)
                 .collect())
         }
-        fn descriptors(&self, at: Pid) -> io::Result<Vec<(u32, Vec<u8>)>> {
+        fn descriptors(&self, at: Pid) -> io::Result<Vec<(u32, Open)>> {
             if self.rings.contains(&at.as_raw_pid()) {
-                return Ok(vec![(3, tcp::IO_URING.to_vec())]);
+                return Ok(vec![(3, Open::IoUring)]);
             }
             if self.late == Some(at.as_raw_pid()) {
-                return Ok(vec![(3, b"socket:[70]".to_vec())]);
+                return Ok(vec![(3, Open::Socket(70))]);
             }
             match self.holders.iter().find(|(p, _)| pid(*p) == at) {
-                Some((_, inode)) => Ok(vec![(3, format!("socket:[{inode}]").into_bytes())]),
+                Some((_, inode)) => Ok(vec![(3, Open::Socket(*inode))]),
                 None => Err(io::ErrorKind::PermissionDenied.into()),
             }
         }
+        fn descriptor(&self, at: Pid, fd: u32) -> io::Result<Open> {
+            if self.moved == Some(at.as_raw_pid()) {
+                return Ok(Open::Socket(1));
+            }
+            Ok(self
+                .descriptors(at)?
+                .remove(usize::try_from(fd).unwrap() - 3)
+                .1)
+        }
+        fn unseen(&self, at: Pid) -> Unseen {
+            tcp::unseen_in(self, at)
+        }
+    }
+
+    impl Stats for View {
         fn stat(&self, at: Pid) -> io::Result<Vec<u8>> {
             let raw = at.as_raw_pid();
             let again = self.restarted == Some(raw) && self.passes.load(Ordering::SeqCst) > 1;
@@ -1412,15 +1519,6 @@ mod tests {
         fn tasks(&self, at: Pid) -> io::Result<Vec<Pid>> {
             Ok(vec![at])
         }
-        fn descriptor(&self, at: Pid, fd: u32) -> io::Result<Vec<u8>> {
-            if self.moved == Some(at.as_raw_pid()) {
-                return Ok(b"socket:[1]".to_vec());
-            }
-            Ok(self
-                .descriptors(at)?
-                .remove(usize::try_from(fd).unwrap() - 3)
-                .1)
-        }
     }
 
     /// Readers of TCP callers through `view`, each holder read as a line under `AGENT`'s pane
@@ -1428,8 +1526,27 @@ mod tests {
     /// unseen so too when it is pid 950, as changed while read when it is 951, and as one with a
     /// process on its line that can't be read when it is 952.
     pub(super) fn tcp_readers(view: View) -> (Peers, Arc<Tcp>) {
-        let tcp = Arc::new(Tcp::new(
+        readers(
             Arc::new(view),
+            Some(Arc::new(|candidate: Candidate| {
+                match candidate.pid.as_raw_pid() {
+                    950 => Ok(chain(950, 950, &[100, 10, 1])),
+                    951 => Err(Refused::Changed("it went")),
+                    952 => Err(Refused::Unreadable(io::ErrorKind::PermissionDenied.into())),
+                    at => Ok(chain(at, at, &[1])),
+                }
+            })),
+        )
+    }
+
+    /// Readers of TCP callers through `view`, pid 900 under an agent's terminal and every other
+    /// holder under none, each process that may hold a socket unseen read by `candidate`.
+    pub(super) fn readers(
+        view: Arc<dyn ProcView + Send + Sync>,
+        candidate: Option<Arc<CandidateFn>>,
+    ) -> (Peers, Arc<Tcp>) {
+        let tcp = Arc::new(Tcp::new(
+            view,
             1000,
             |at, _| {
                 Ok(if at.as_raw_pid() == 900 {
@@ -1438,16 +1555,48 @@ mod tests {
                     chain(at.as_raw_pid(), at.as_raw_pid(), &[1])
                 })
             },
-            |candidate: Candidate| match candidate.pid.as_raw_pid() {
-                950 => Ok(chain(950, 950, &[100, 10, 1])),
-                951 => Err(Refused::Changed("it went")),
-                952 => Err(Refused::Unreadable(io::ErrorKind::PermissionDenied.into())),
-                at => Ok(chain(at, at, &[1])),
-            },
+            candidate,
         ));
-        let peers =
-            Peers::with(READ, |_, _| Err(Refused::Endless)).with_tcp(Some(Arc::clone(&tcp)));
+        let peers = Peers::with(READ, |_, _| Err(Refused::Endless)).with_tcp(Arc::clone(&tcp));
         (peers, tcp)
+    }
+
+    /// A view as macOS's reads: no tables, and each process's descriptors as `holding` gives
+    /// them, `None` for one whose descriptors can't be read.
+    pub(super) struct Pairs {
+        pub(super) holding: Vec<(i32, Option<Vec<Open>>)>,
+    }
+
+    impl ProcView for Pairs {
+        fn gone(&self, error: &io::Error) -> bool {
+            tcp::gone_from_libproc(error)
+        }
+        fn tables(&self) -> io::Result<Option<Vec<String>>> {
+            Ok(None)
+        }
+        fn processes(&self) -> io::Result<Vec<Pid>> {
+            Ok(self.holding.iter().map(|(at, _)| pid(*at)).collect())
+        }
+        fn descriptors(&self, at: Pid) -> io::Result<Vec<(u32, Open)>> {
+            match self.holding.iter().find(|(p, _)| pid(*p) == at) {
+                Some((_, Some(opens))) => Ok((3..).zip(opens.iter().copied()).collect()),
+                Some((_, None)) => Err(io::ErrorKind::PermissionDenied.into()),
+                None => Err(io::ErrorKind::NotFound.into()),
+            }
+        }
+        fn descriptor(&self, at: Pid, fd: u32) -> io::Result<Open> {
+            self.descriptors(at)?
+                .into_iter()
+                .find(|(f, _)| *f == fd)
+                .map(|(_, open)| open)
+                .ok_or_else(|| io::ErrorKind::NotFound.into())
+        }
+        fn unseen(&self, at: Pid) -> Unseen {
+            Unseen::Candidate(Candidate {
+                pid: at,
+                started: 0,
+            })
+        }
     }
 
     /// Once `done`, or 5 s on, letting every other task run meanwhile.
@@ -1459,9 +1608,10 @@ mod tests {
     }
 
     fn from_port(port: u16) -> PeerSocket {
-        PeerSocket::tcp_accepted_now(
+        PeerSocket::tcp(
             Ok(SocketAddr::from(([127, 0, 0, 1], port))),
             Ok(SocketAddr::from(([127, 0, 0, 1], 7900))),
+            Ok(None),
         )
     }
 
@@ -1496,33 +1646,24 @@ mod tests {
         );
     }
 
-    /// The daemon's own call is read through `/proc` as any HTTP caller's: on this host, as its own
-    /// process; where the tables don't show it or nothing reads TCP callers, not at all.
+    /// The daemon's own call is read as any HTTP caller's: on this host, as its own process,
+    /// through `/proc` or libproc; where the view doesn't show it, not at all.
     #[test]
     fn calls_itself_to_find_whether_it_can_tell_who_calls_it_over_http() {
         let (hidden, _) = tcp_readers(View::of(0));
-        let unreadable = Peers::default().with_tcp(None);
-        let found = runtime().block_on(async {
-            [
-                calling_itself(&hidden).await,
-                calling_itself(&unreadable).await,
-            ]
-        });
         assert_eq!(
-            found,
+            runtime().block_on(async {
+                [
+                    calling_itself(&hidden).await,
+                    calling_itself(&Peers::default()).await,
+                ]
+            }),
             [
                 HttpCallers::Unidentified {
                     why: "no socket on this host is the caller's end of the connection".to_owned()
                 },
-                HttpCallers::Unidentified {
-                    why: UNIDENTIFIABLE.to_owned()
-                },
+                HttpCallers::Identified,
             ]
-        );
-        #[cfg(target_os = "linux")]
-        assert_eq!(
-            runtime().block_on(calling_itself(&Peers::default())),
-            HttpCallers::Identified
         );
     }
 
@@ -1552,9 +1693,9 @@ mod tests {
             Arc::clone(&view) as Arc<View>,
             1000,
             |at, _| Ok(chain(at.as_raw_pid(), 0, &[1])),
-            |_| Err(Refused::Endless),
+            Some(Arc::new(|_| Err(Refused::Endless))),
         ));
-        let peers = Peers::with(READ, |_, _| Ok(chain(5, 5, &[1]))).with_tcp(Some(tcp));
+        let peers = Peers::with(READ, |_, _| Ok(chain(5, 5, &[1]))).with_tcp(tcp);
         let (unix, _theirs) = socket();
         let (held, read, tcp_reads) = runtime().block_on(async {
             let mut tcp_reads = tokio::task::JoinSet::new();
@@ -1582,10 +1723,9 @@ mod tests {
             Arc::clone(&view) as Arc<View>,
             1000,
             |at, _| Ok(chain(at.as_raw_pid(), 0, &[1])),
-            |_| Err(Refused::Endless),
+            Some(Arc::new(|_| Err(Refused::Endless))),
         ));
-        let peers =
-            Peers::with(READ, |_, _| Err(Refused::Endless)).with_tcp(Some(Arc::clone(&tcp)));
+        let peers = Peers::with(READ, |_, _| Err(Refused::Endless)).with_tcp(Arc::clone(&tcp));
         let reads = runtime().block_on(async {
             let sockets = [1000, 1001, 1002].map(from_port);
             let later = async {
@@ -1613,12 +1753,25 @@ mod tests {
         );
     }
 
+    /// Where no candidate is read, as on macOS, a caller whose socket no readable process holds
+    /// is refused, however many may hold it unseen: never read as unheld, which a forwarded
+    /// device's request is let through as.
     #[test]
-    fn refuses_every_tcp_caller_where_proc_cant_say_who_holds_a_socket() {
-        let peers = Peers::with(READ, |_, _| Err(Refused::Endless)).with_tcp(None);
+    fn refuses_a_tcp_caller_no_readable_process_holds_where_no_candidate_is_read() {
+        let (unread, _) = readers(Arc::new(View::of(1).unheld(vec![vec![960]], vec![])), None);
+        let (read, _) = tcp_readers(View::of(1).unheld(vec![vec![960]], vec![]));
+        let [unread, read] = runtime().block_on(async {
+            [
+                unread.read(&from_port(1000)).await,
+                read.read(&from_port(1000)).await,
+            ]
+        });
         assert_eq!(
-            runtime().block_on(peers.read(&from_port(1000))),
-            PeerRead::Unread(UNIDENTIFIABLE.to_owned())
+            [unread, read],
+            [
+                PeerRead::Unread(Refused::NoReadableHolder { unreadable: 1 }.to_string()),
+                PeerRead::Unheld(vec![chain(960, 960, &[1])]),
+            ]
         );
     }
 
