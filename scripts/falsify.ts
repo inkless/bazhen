@@ -291,14 +291,7 @@ const GENERATED: readonly { sources: readonly string[]; outputs: readonly string
   { sources: ["scripts/lint-config.ts"], outputs: [".oxlintrc.json"] },
   {
     sources: ["scripts/protocol-schema.ts", "packages/protocol/src/"],
-    outputs: [
-      "packages/protocol/fixtures/config/",
-      "packages/protocol/fixtures/core/",
-      "packages/protocol/fixtures/agents/",
-      "packages/protocol/fixtures/numbers/",
-      "packages/protocol/fixtures/details/",
-      "packages/protocol/fixtures/codex/",
-    ],
+    outputs: ["packages/protocol/fixtures/numbers/"],
   },
   // `cargo xtask schema` publishes the schema, and writes the protocol id and the web's zod, from
   // the types of the Rust protocol and the holder's bodies. A crate is reverted only for a test

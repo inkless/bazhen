@@ -1,8 +1,9 @@
-//! The crate against what `make schema` records of packages/core, and of role files as this
-//! crate's own example reads them (packages/protocol/fixtures/core/ and fixtures/roles/): every
-//! machine's every state and event, every command offered, every mail label, every resolution of
-//! role files and every role file's text, each with the same answer in the same words. A fixture
-//! file no test here reads fails.
+//! The crate against what the TypeScript daemon's packages/core decided, frozen in
+//! packages/protocol/fixtures/core/ when the Rust daemon took over, and against role files as this
+//! crate's own example reads them (fixtures/roles/, which `make schema` writes): every machine's
+//! every state and event, every command offered, every mail label, every resolution of role files
+//! and every role file's text, each with the same answer in the same words. A fixture file no test
+//! here reads fails. The frozen fixtures are never edited: test a change of behaviour in Rust.
 
 use std::collections::BTreeSet;
 use std::fs;

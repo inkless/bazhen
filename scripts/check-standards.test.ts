@@ -764,12 +764,19 @@ const pinnedVersions = (versions: string[]) =>
   versions.map((v) => `    (\n        "${v}",\n        "00ff",\n    ),\n`).join("") +
   "];\n";
 
+const recordedFile = (dir: string) => `packages/protocol/fixtures/${dir}/cases.json`;
+
 describe("frozenFixtureFailures", () => {
   const typescript = "packages/protocol/fixtures/store/typescript.json";
   const events = "packages/protocol/fixtures/store/events.json";
+  const recorded = ["core", "agents", "codex", "details", "config"].map(
+    (dir) => `packages/protocol/fixtures/${dir}/`,
+  );
+  const recordedFiles = recorded.map((dir) => `${dir}cases.json`);
   const shipped = [
     typescript,
     events,
+    ...recordedFiles,
     ...FROZEN_HOLDER_VERSIONS.map((version) => frozenHolderFile(version, "frames.json")),
   ];
 
@@ -833,6 +840,7 @@ describe("frozenFixtureFailures", () => {
         ],
         [
           typescript,
+          ...recordedFiles,
           ...["1.0", "1.1", "1.3"].map((version) => frozenHolderFile(version, "frames.json")),
         ],
       ),
@@ -842,10 +850,45 @@ describe("frozenFixtureFailures", () => {
     ]);
   });
 
-  it("holds the store's golden and every frozen holder version", () => {
+  it("refuses any file changed, added or removed under what the TypeScript daemon's code recorded, naming what wrote it and what reads it", () => {
+    expect(
+      frozenFixtureFailures(
+        [
+          { status: "M", path: recordedFile("core") },
+          { status: "A", path: "packages/protocol/fixtures/agents/new.json" },
+          { status: "D", path: recordedFile("codex") },
+          { status: "R100", path: recordedFile("details") },
+          { status: "T", path: recordedFile("config") },
+          { status: "M", path: recordedFile("agents") },
+          { status: "M", path: "packages/protocol/fixtures/numbers/cases.json" },
+        ],
+        shipped,
+      ),
+    ).toEqual([
+      expect.stringMatching(
+        /^packages\/protocol\/fixtures\/core\/cases\.json: edited after it was on main\. It is what scripts\/core-fixtures\.ts recorded of the TypeScript daemon's .*crates\/bazhen-core\/tests\/fixtures\.rs's tests/,
+      ),
+      expect.stringMatching(
+        /^packages\/protocol\/fixtures\/agents\/new\.json: added under packages\/protocol\/fixtures\/agents\/ after it was on main\. It is what scripts\/agent-event-fixtures\.ts recorded .*crates\/bazhen-store\/src\/agent_events_fixture\.rs's tests/,
+      ),
+      expect.stringMatching(
+        /^packages\/protocol\/fixtures\/codex\/cases\.json: removed after it was on main\. It is what scripts\/codex-fixtures\.ts recorded .*crates\/bazhen-harness\/src\/codex\/tests\.rs's and codex\/session\/tests\.rs's tests/,
+      ),
+      expect.stringMatching(
+        /^packages\/protocol\/fixtures\/details\/cases\.json: renamed after it was on main\. It is what scripts\/detail-fixtures\.ts recorded .*crates\/bazhen-daemon\/src\/failure\.rs's tests/,
+      ),
+      expect.stringMatching(
+        /^packages\/protocol\/fixtures\/config\/cases\.json: edited after it was on main\. It is what apps\/daemon\/src\/config\/fixture\.ts recorded .*crates\/bazhen-daemon\/src\/config\/fixture\.rs's tests/,
+      ),
+      expect.stringContaining(`${recordedFile("agents")}: edited after it was on main`),
+    ]);
+  });
+
+  it("holds the store's golden, what the TypeScript daemon's code recorded and every frozen holder version", () => {
     expect(FROZEN_FIXTURES.map(({ path }) => path)).toEqual([
       typescript,
       events,
+      ...recorded,
       "packages/protocol/fixtures/holder/1.0/",
       "packages/protocol/fixtures/holder/1.1/",
       "packages/protocol/fixtures/holder/1.2/",

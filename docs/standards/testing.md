@@ -654,5 +654,17 @@ A test owns everything it touches and leaves nothing behind.
   returns other than a `Result`, or doesn't call `upgrades_through` with that name as a statement of
   its own body, outside any block, closure, comment or string. It reads the file as text, so it
   holds the test's shape; review holds the rest.
+- **Frozen fixtures.** `FROZEN_FIXTURES` in `scripts/check-standards.ts` lists the fixtures nothing
+  writes, each a file or a folder: the store golden above; what the TypeScript daemon's code
+  recorded, case by case, in `packages/protocol/fixtures/core/`,
+  `packages/protocol/fixtures/agents/`, `packages/protocol/fixtures/codex/`,
+  `packages/protocol/fixtures/details/` and `packages/protocol/fixtures/config/`, frozen when the
+  Rust daemon took over, for the Rust tests that hold the Rust code to them; and each older holder version's fixtures (`docs/standards/rust.md`). `make schema`
+  leaves them as they are, and `make check` holds them to the merge base with main: an edit,
+  removal or rename of a file there fails, as does a file added under a frozen folder or a merge
+  base that lacks a frozen path, and each failure says why the fixture is frozen. A change of behaviour is tested
+  in Rust, beside the frozen record, never by editing it. The check has no override: changing a
+  frozen fixture means changing `FROZEN_FIXTURES` in the same change, which goes to the reviewer
+  and says why in the commit, as any change to a check does.
 - **No snapshots of terminal output.** Assert the specific bytes or screen content that matter.
 - **Flaky tests are bugs.** There are no retries. Fix the race, or delete the test and record why.
