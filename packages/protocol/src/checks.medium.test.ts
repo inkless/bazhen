@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import * as generated from "./gen/protocol.ts";
-import * as protocol from "./index.ts";
+import * as holder from "./holder.ts";
+import * as shells from "./shells.ts";
+import * as tasks from "./tasks.ts";
+
+/** The protocol's own schemas, written by hand, of each message the Rust schema's zod writes. */
+const protocol = { ...holder, ...shells, ...tasks };
 
 /** Text each rule should judge: plain, each kind of control and invisible, and at the budgets. */
 const TEXTS = [

@@ -7,7 +7,7 @@ import {
   offerToken,
   offeredMessage,
 } from "./mail.ts";
-import { EVENTS } from "./events.ts";
+import { EVENTS } from "./gen/protocol.ts";
 
 const MSG = "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
 

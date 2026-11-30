@@ -1161,7 +1161,7 @@ describe("falsify on a branch that changes a script", () => {
     const holder = "packages/protocol/fixtures/holder/1.4/frames.json";
     const result = changeGenerated(
       "packages/protocol/src/holder.ts",
-      "packages/protocol/fixtures/config/defaults.json",
+      "packages/protocol/fixtures/numbers/cases.json",
       { path: test, text: branchTest('import { g } from "./holder.ts";\n') },
       [api, holder],
     );

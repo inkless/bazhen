@@ -7703,13 +7703,69 @@ export const FROZEN_HOLDER_VERSIONS = ["1.0", "1.1", "1.2", "1.3"] as const;
 const HOLDER_FIXTURES_FILE = "crates/bazhen-xtask/src/schema/fixtures.rs";
 
 /**
+ * Why a fixture the TypeScript daemon's code recorded is frozen: `script` wrote it from `of`, and
+ * `reads` names the Rust tests that hold the Rust code to it.
+ */
+const recordedWhy = (script: string, of: string, reads: string) =>
+  `It is what ${script} recorded of the TypeScript daemon's ${of}, frozen when the Rust daemon ` +
+  `took over, and is never edited: ${reads} hold the Rust code to it, so test a change of ` +
+  "behaviour in Rust.";
+
+/** The folders of what the TypeScript daemon's code made of each case, and why each is frozen. */
+const RECORDED_FIXTURES: readonly { path: string; why: string }[] = [
+  {
+    path: "packages/protocol/fixtures/core/",
+    why: recordedWhy(
+      "scripts/core-fixtures.ts",
+      "machines, commands, mail labels and roles, in packages/core,",
+      "crates/bazhen-core/tests/fixtures.rs's tests",
+    ),
+  },
+  {
+    path: "packages/protocol/fixtures/agents/",
+    why: recordedWhy(
+      "scripts/agent-event-fixtures.ts",
+      "store",
+      "crates/bazhen-store/src/agent_events_fixture.rs's tests",
+    ),
+  },
+  {
+    path: "packages/protocol/fixtures/codex/",
+    why: recordedWhy(
+      "scripts/codex-fixtures.ts",
+      "Codex adapter",
+      "crates/bazhen-harness/src/codex/tests.rs's and codex/session/tests.rs's tests",
+    ),
+  },
+  {
+    path: "packages/protocol/fixtures/details/",
+    why: recordedWhy(
+      "scripts/detail-fixtures.ts",
+      "failure details",
+      "crates/bazhen-daemon/src/failure.rs's tests",
+    ),
+  },
+  {
+    path: "packages/protocol/fixtures/config/",
+    why: recordedWhy(
+      "apps/daemon/src/config/fixture.ts",
+      "config",
+      "crates/bazhen-daemon/src/config/fixture.rs's tests",
+    ),
+  },
+];
+
+/**
  * Fixtures nothing writes and nothing may change, each a file or a folder ending in `/`: the
- * store's golden, what the TypeScript daemon did to real databases, and each frozen holder
- * version's fixtures. The Rust store's tests and the holder's fixture readers read them.
+ * store's golden, what the TypeScript daemon did to real databases; what the TypeScript daemon's
+ * code made of each case, as `make schema` wrote it until the Rust daemon took over; and each
+ * frozen holder version's fixtures. The Rust store's, core's, harness's and daemon's tests and the
+ * holder's fixture readers read them.
  */
 export const FROZEN_FIXTURES: readonly { path: string; why: string }[] = [
   { path: "packages/protocol/fixtures/store/typescript.json", why: STORE_GOLDEN_WHY },
   { path: "packages/protocol/fixtures/store/events.json", why: STORE_GOLDEN_WHY },
+  ...RECORDED_FIXTURES,
   ...FROZEN_HOLDER_VERSIONS.map((version) => ({
     path: `packages/protocol/fixtures/holder/${version}/`,
     why: FROZEN_HOLDER_WHY,

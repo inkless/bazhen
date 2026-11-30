@@ -1,7 +1,8 @@
-//! The config against what `make schema` records of the TypeScript daemon's
-//! (packages/protocol/fixtures/config/): every case's file and environment, read to the same
-//! settings or refused with the same words. A case that sets a LAN listener's key, or reaches the
-//! LAN listener, is refused here instead: this daemon serves loopback only.
+//! The config against what the TypeScript daemon made of each case, frozen in
+//! packages/protocol/fixtures/config/ when the Rust daemon took over: every case's file and
+//! environment, read to the same settings or refused with the same words. A case that sets a LAN
+//! listener's key, or reaches the LAN listener, is refused here instead: this daemon serves
+//! loopback only. The fixture is never edited: test a change of behaviour in Rust.
 
 use std::collections::BTreeMap;
 

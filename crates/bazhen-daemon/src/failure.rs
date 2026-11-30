@@ -351,7 +351,8 @@ mod tests {
         detail: String,
     }
 
-    /// What TypeScript's `failureDetail` answered for each text, as `make schema` records it.
+    /// What TypeScript's `failureDetail` answered for each text, frozen in fixtures/details/ when
+    /// the Rust daemon took over: never edited, so a change of behaviour is tested here.
     fn cases() -> Vec<Case> {
         let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../packages/protocol/fixtures/details/cases.json");

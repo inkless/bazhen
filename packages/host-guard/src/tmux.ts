@@ -3,11 +3,12 @@
 // user's own servers share, and one wrong socket ends every tmux session on the machine.
 
 import { execFile, execFileSync, type StdioOptions } from "node:child_process";
-import { existsSync, realpathSync, statSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
 import { heard } from "./child.ts";
 import { isPid } from "./cwd.ts";
+import { parsePsLine, type PsReading, readProcess, rootRefusal, START_SKEW_S } from "./ps.ts";
 import { signalServer, vouch, vouchServer, type PaneGroup } from "./signal.ts";
 
 const run = promisify(execFile);
@@ -72,16 +73,6 @@ export function socketRefusal(
   if (shared.some((dir) => within(root, dir) || within(dir, socket))) {
     return "its root holds the directory where the user's own servers live";
   }
-  return undefined;
-}
-
-/** Why `root` can't hold a server: it must be a directory only this user can enter. */
-export function rootRefusal(root: string, uid: number): string | undefined {
-  if (!existsSync(root)) return `its root ${root} does not exist`;
-  const stat = statSync(root);
-  if (!stat.isDirectory()) return `its root ${root} is not a directory`;
-  if (stat.uid !== uid) return `its root ${root} belongs to another user`;
-  if ((stat.mode & 0o077) !== 0) return `its root ${root} is open to other users`;
   return undefined;
 }
 
@@ -272,19 +263,6 @@ export interface ServerIdentity {
   readonly start: string;
 }
 
-/** One process as `ps` describes it: its command, start (epoch seconds) and argument line. */
-export interface ProcessFacts {
-  readonly comm: string;
-  readonly start: number;
-  readonly args: string;
-}
-
-/**
- * What `ps` showed of a pid: the process, provably none (`absent`), or nothing that can be relied
- * on (`unreadable`: an unexpected exit or a line that won't parse).
- */
-export type PsReading = ProcessFacts | "absent" | "unreadable";
-
 /**
  * Whether the server a ref recorded still runs: `serves` only when every check holds, `gone` only
  * when the pid provably has no process or a different one, and `unsure` for anything else, which
@@ -295,30 +273,8 @@ export type ServerVerdict =
   | { readonly is: "gone" }
   | { readonly is: "unsure"; readonly why: string };
 
-/** How far a process's start, as `ps` prints it, may lie from a recorded one, as tmux's `#{start_time}`. */
-export const START_SKEW_S = 2;
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-/** `ps -o lstart=` in the C locale and UTC, `Thu Nov 12 17:10:38 2026`, as epoch seconds. */
-export function parseLstart(text: string): number | undefined {
-  const match = /^\w{3} +(\w{3}) +(\d{1,2}) (\d{2}):(\d{2}):(\d{2}) (\d{4})$/.exec(text.trim());
-  if (match === null) return undefined;
-  const [, mon = "", day, h, m, sec, year] = match;
-  const month = MONTHS.indexOf(mon);
-  if (month === -1) return undefined;
-  return Date.UTC(Number(year), month, Number(day), Number(h), Number(m), Number(sec)) / 1000;
-}
-
 /** A tmux server's command: its binary, by name or path, or the name Linux's tmux gives it. */
 const TMUX_COMM = /^(?:\S*\/)?tmux(?:: server)?$/;
-
-/** One line of `ps -o lstart=,<column>=`: the start, then the column, which may hold spaces. */
-export function parsePsLine(line: string): { start: number; rest: string } | undefined {
-  const match = /^(\w{3} +\w{3} +\d{1,2} \d{2}:\d{2}:\d{2} \d{4}) +(.+)$/.exec(line.trim());
-  const start = parseLstart(match?.[1] ?? "");
-  const rest = match?.[2];
-  return start === undefined || rest === undefined ? undefined : { start, rest };
-}
 
 /**
  * Whether the process `ps` showed is the tmux server `identity` recorded for `socket`. It
@@ -356,28 +312,6 @@ export function serverVerdict(
 }
 
 const PS_ENV = { LC_ALL: "C", TZ: "UTC", PATH: process.env["PATH"] ?? "/usr/bin:/bin" };
-
-/**
- * What `ps` shows of `pid`. Two calls, since macOS cuts the command to 16 characters unless it is
- * the last column; each also prints the start, and the two must agree, so both describe one
- * process. It exits 1 and prints nothing for a pid with no process; any other failure, a line that
- * won't parse, or two that disagree, is unreadable rather than absent.
- */
-export async function readProcess(pid: number): Promise<PsReading> {
-  const ps = async (column: "comm" | "args") => {
-    const args = ["-ww", "-p", String(pid), "-o", `lstart=,${column}=`];
-    const { stdout } = await heard(run("ps", args, { env: PS_ENV, timeout: TIMEOUT_MS }));
-    return parsePsLine(stdout);
-  };
-  try {
-    const comm = await ps("comm");
-    const args = await ps("args");
-    if (comm === undefined || args === undefined || comm.start !== args.start) return "unreadable";
-    return { start: comm.start, comm: comm.rest, args: args.rest };
-  } catch (err) {
-    return psFailure(err);
-  }
-}
 
 /**
  * The foreground process group of the terminal `pid` is attached to, as `ps` reports it (`tpgid`):
@@ -499,13 +433,6 @@ export function parseGroups(out: string): Map<number, number> {
     return match === null ? [] : [[Number(match[1]), Number(match[2])] as const];
   });
   return new Map(rows);
-}
-
-/** A failed `ps -p`: absent only for exit 1 with nothing printed, as for a pid with no process. */
-export function psFailure(err: unknown): "absent" | "unreadable" {
-  const quiet = (key: string) => String(Reflect.get(Object(err), key) ?? "").trim() === "";
-  const code = Reflect.get(Object(err), "code");
-  return code === 1 && quiet("stdout") && quiet("stderr") ? "absent" : "unreadable";
 }
 
 /** The pid a ref recorded, if it can name a process at all. */

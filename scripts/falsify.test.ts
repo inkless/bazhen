@@ -675,19 +675,20 @@ describe("revertsOf", () => {
     ]);
   });
 
-  it("reverts the protocol's fixtures with the TypeScript source, and not what Rust writes", () => {
+  it("reverts the fixtures TypeScript still writes with the TypeScript source, and not what Rust writes or what is frozen", () => {
     const changes = modified(
       "packages/protocol/src/holder.ts",
       "packages/protocol/schema/HolderOk.json",
       "packages/protocol/fixtures/api/HolderOk.json",
-      "packages/protocol/fixtures/config/defaults.json",
+      "packages/protocol/fixtures/numbers/cases.json",
+      "packages/protocol/fixtures/config/typescript.json",
       "packages/protocol/fixtures/holder/1.4/frames.json",
       "packages/protocol/fixtures/roles/cases.json",
       "crates/bazhen-protocol/src/id.rs",
     );
     expect(revertsOf(changes).map((c) => c.path)).toEqual([
       "packages/protocol/src/holder.ts",
-      "packages/protocol/fixtures/config/defaults.json",
+      "packages/protocol/fixtures/numbers/cases.json",
     ]);
   });
 

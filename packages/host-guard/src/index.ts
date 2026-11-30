@@ -8,18 +8,16 @@ export {
   PasteRefused,
   pasteTextRefusal,
   processCommands,
-  readProcess,
-  START_SKEW_S,
   terminalGroups,
   terminalForeground,
   tmuxVersion,
   type ConfiguredTmuxServer,
   type PaneProcess,
   type ProcessCommand,
-  type PsReading,
   type ServerIdentity,
   type ServerVerdict,
 } from "./tmux.ts";
+export { readProcess, START_SKEW_S, type PsReading } from "./ps.ts";
 export {
   HOLDER_BUILD,
   HOLDER_COMMAND,

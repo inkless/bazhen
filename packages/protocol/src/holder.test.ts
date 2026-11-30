@@ -21,7 +21,6 @@ import {
   isOlderHolderMajor,
   negotiateHolder,
 } from "./holder.ts";
-import { HISTORY_LINES } from "./stream.ts";
 
 const TERMINAL = "term_0190a1b2c3d47abc8def0123456789ab";
 
@@ -360,7 +359,7 @@ describe("holder/1 schemas", () => {
 
   it("give a spawn spec without a history depth the default one", () => {
     const { historyLines: _, ...spec } = HolderSpawnSpec.parse(spawnSpec);
-    expect(HolderSpawnSpec.parse(spec).historyLines).toBe(HISTORY_LINES);
+    expect(HolderSpawnSpec.parse(spec).historyLines).toBe(generated.HISTORY_LINES);
   });
 });
 

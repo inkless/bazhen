@@ -1,6 +1,5 @@
 // Writes the fixtures the TypeScript code records for other languages into
-// packages/protocol/fixtures/: what the TypeScript code makes of config, core machines, agent
-// events, numbers, details and Codex.
+// packages/protocol/fixtures/: how Node writes numbers.
 // With `--check`, writes nothing and fails when the committed files differ from a fresh export, so
 // a protocol change can't ship without them. Only files git tracks count as committed: a generated
 // file left unstaged would pass here and fail in CI. The protocol's JSON Schema,
@@ -8,17 +7,15 @@
 // and role files' fixtures, are `cargo xtask schema`'s, from the Rust crates. Nothing here writes
 // or checks packages/protocol/fixtures/store/: it is the TypeScript daemon's store as it was when
 // the Rust daemon took over, a golden the Rust store's tests read, and a migration after it is
-// tested in Rust.
+// tested in Rust. Nor fixtures/config/, core/, agents/, details/ or codex/: what the TypeScript
+// daemon's code made of each case, frozen when the Rust daemon took over, for the Rust tests that
+// read them. check-standards' FROZEN_FIXTURES holds them, the store's golden and the frozen holder
+// versions' fixtures as main has them.
 
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { configFixture } from "../apps/daemon/src/config/fixture.ts";
-import { agentEventFixture } from "./agent-event-fixtures.ts";
-import { codexFixture } from "./codex-fixtures.ts";
-import { coreFixture } from "./core-fixtures.ts";
-import { detailFixture } from "./detail-fixtures.ts";
 import { numberFixture } from "./number-fixtures.ts";
 import { isMain } from "./is-main.ts";
 
@@ -34,13 +31,8 @@ export function drift(
 const root = fileURLToPath(new URL("../packages/protocol/", import.meta.url));
 
 /** Each generated directory, relative to the package, with the files it should hold. */
-const outputs = async (): Promise<Record<string, Record<string, string>>> => ({
-  "fixtures/config/": configFixture(),
-  "fixtures/core/": coreFixture(),
-  "fixtures/agents/": agentEventFixture(),
+const outputs = (): Record<string, Record<string, string>> => ({
   "fixtures/numbers/": numberFixture(),
-  "fixtures/details/": detailFixture(),
-  "fixtures/codex/": await codexFixture(),
 });
 
 function committed(dir: string): Record<string, string> {
@@ -57,7 +49,7 @@ function committed(dir: string): Record<string, string> {
 if (isMain(import.meta)) {
   const check = process.argv.includes("--check");
   let failed = false;
-  for (const [relative, expected] of Object.entries(await outputs())) {
+  for (const [relative, expected] of Object.entries(outputs())) {
     const dir = join(root, relative);
     const stale = drift(expected, committed(dir));
     if (check) {

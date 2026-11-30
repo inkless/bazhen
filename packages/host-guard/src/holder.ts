@@ -20,7 +20,7 @@ import {
 import { heard } from "./child.ts";
 import type { ScopeLaunch } from "./scope.ts";
 import { whole } from "./text.ts";
-import { type PsReading, readProcess, rootRefusal, START_SKEW_S } from "./tmux.ts";
+import { type PsReading, readProcess, rootRefusal, START_SKEW_S } from "./ps.ts";
 
 export const HOLDER_COMMAND = "bazhen-holder";
 
