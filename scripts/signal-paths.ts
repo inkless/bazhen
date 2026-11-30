@@ -1092,23 +1092,7 @@ export const ALLOWED_SIGNALS: Readonly<Record<string, readonly AllowedSignal[]>>
     },
   ],
   "packages/host-guard/src/cap.ts": [
-    {
-      code: /output\(\s*"systemctl",\s*\["--user",\s*"kill",\s*`--signal=\$\{signal\}`,\s*unit\]\)/,
-      why:
-        "`systemctl --user kill` of the scope unit this process named and started, which reaches " +
-        "only that scope's processes",
-    },
-    {
-      code: /output\("systemctl", \["--user", "stop", unit\], STOP_GRACE_MS \+ STEP_TIMEOUT_MS\)/,
-      why:
-        "`systemctl --user stop` of the scope unit this process named and started, which reaches " +
-        "only that scope's processes",
-    },
     timedOut(/execFile\(command, args, \{ timeout \}/, "each systemd and cgroup step it runs"),
-    timedOut(
-      /execFileSync\(path, \["--pdeathsig", "KILL", "--", "true"\], \{ stdio: "ignore", timeout: 2_000 \}\)/,
-      "setpriv's probe for --pdeathsig",
-    ),
   ],
   "packages/host-guard/src/scope.ts": [
     timedOut(
@@ -1148,12 +1132,6 @@ export const ALLOWED_SIGNALS: Readonly<Record<string, readonly AllowedSignal[]>>
     timedOut(
       /spawnSync\("pnpm", installArgs\(mode\), \{[^;]*?timeout: INSTALL_TIMEOUT_MS,/,
       "pnpm install",
-    ),
-  ],
-  "scripts/capped.medium.test.ts": [
-    timedOut(
-      /spawnSync\(capped, \["--test-binary", "--memory", "128M", "--", \.\.\.argv\], \{[^;]*?timeout: 60_000,/,
-      "the capped runner under test",
     ),
   ],
   "scripts/falsify-base.medium.test.ts": [
