@@ -61,6 +61,7 @@ impl Drop for Wakeup {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(target_os = "linux")]
     use super::Wakeup;
 
     /// Whether this process catches `signal`, by its `/proc/self/status` `SigCgt` mask.

@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use crate::args::Usage;
 use crate::helper::output;
-use crate::sys::{close_inherited, name_self};
+use crate::sys::close_inherited;
 
 /// Names the mark.
 pub const RUN_ENV: &str = "BZ_CAPPED_RUN";
@@ -43,13 +43,14 @@ pub fn split_exe_fd(argv: &[String]) -> Result<(Option<i32>, &[String]), Usage> 
 }
 
 /// What a capped the runner started through descriptor `fd` does first: takes its own name back,
-/// then closes `fd`.
+/// then closes `fd`. macOS runs capped through its path, so it has its own name there.
 ///
 /// # Errors
 ///
 /// When either call fails.
 pub fn take_exe_fd(fd: i32) -> std::io::Result<()> {
-    name_self()?;
+    #[cfg(target_os = "linux")]
+    crate::sys::name_self()?;
     close_inherited(fd)
 }
 

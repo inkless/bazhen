@@ -60,9 +60,3 @@ pub(crate) fn name_self() -> io::Result<()> {
     }
     Ok(())
 }
-
-/// macOS runs capped through its path, so it has its own name.
-#[cfg(target_os = "macos")]
-pub(crate) fn name_self() -> io::Result<()> {
-    Ok(())
-}
