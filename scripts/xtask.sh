@@ -71,20 +71,22 @@ clean() {
 runs=$build/runs
 mkdir -p -- "$runs" || exit 1
 [ -d "$runs" ] && [ ! -L "$runs" ] || refuse "$runs is no folder of its own."
-# A run's folder is named for its link, `<bin>.XXXXXX`, and holds that link and nothing else. One
-# holding anything else isn't only a run's: it is left whole, with a warning, and the run goes on.
-find -P "$runs" -mindepth 1 -maxdepth 1 -type d -mmin +1440 -exec sh -c '
+# A run's folder is named for its link, `<bin>.XXXXXX`, and holds that link and nothing else. This
+# rail's sweep takes only its own; one holding anything else isn't only a run's: it is left whole,
+# with a warning, and the run goes on.
+find -P "$runs" -mindepth 1 -maxdepth 1 -type d -name "$bin.*" -mmin +1440 -exec sh -c '
+  bin=$1
+  shift
   for old do
     held=$(ls -A -- "$old" 2>/dev/null)
-    name=${old##*/}
-    if [ -z "$held" ] || [ "$held" = "${name%.*}" ]; then
+    if [ -z "$held" ] || [ "$held" = "$bin" ]; then
       [ -z "$held" ] || rm -f -- "$old/$held" 2>/dev/null
       rmdir -- "$old" 2>/dev/null && continue
     fi
     # Gone already, under another sweep.
     [ -e "$old" ] || [ -L "$old" ] || continue
     echo "scripts/xtask.sh: left $old, a day old, which holds more than a run'\''s link." >&2
-  done' sh {} + || echo "scripts/xtask.sh: couldn't sweep $runs." >&2
+  done' sh "$bin" {} + || echo "scripts/xtask.sh: couldn't sweep $runs." >&2
 run=$(mktemp -d "$runs/$bin.XXXXXX") || refuse "couldn't make a folder in $runs."
 link=$run/$bin
 # A run refused here leaves nothing; exec runs no trap.

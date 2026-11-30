@@ -1267,26 +1267,27 @@ fn the_wrapper_refuses_what_it_cannot_link_rather_than_run_cargo_s_path() {
     );
 }
 
+/// A run folder to plant: its name, the name of its link, and the other files it holds.
+type Planted<'a> = (&'a str, &'a str, &'a [&'a str]);
+
 /// A workspace copy in `dir` with `runs` made in its build folder, a script that passes and
-/// removes its own link and folder, and a run folder for each name, holding a link to that script
-/// and the files listed beside it.
-fn planted_runs(
-    dir: &Path,
-    folders: &[(&str, &[&str])],
-) -> Result<(PathBuf, PathBuf, Vec<PathBuf>)> {
+/// removes its own link and folder, and a run folder for each of `folders`, holding a link to that
+/// script and the other files listed. Each folder's path is as the wrapper names it, symlinks
+/// resolved, as macOS's `/var` is.
+fn planted_runs(dir: &Path, folders: &[Planted<'_>]) -> Result<(PathBuf, PathBuf, Vec<PathBuf>)> {
     let copy = workspace(dir)?;
     let runs = copy.join("target").join("xtask").join("runs");
     fs::create_dir_all(&runs)?;
     let passes = runner(dir, "passes", PASSES)?;
     let mut planted = Vec::new();
-    for (name, extra) in folders {
+    for (name, link, extra) in folders {
         let folder = runs.join(name);
         fs::create_dir(&folder)?;
-        fs::hard_link(&passes, folder.join("bazhen-xtask"))?;
+        fs::hard_link(&passes, folder.join(link))?;
         for file in *extra {
             fs::write(folder.join(file), "mine")?;
         }
-        planted.push(folder);
+        planted.push(fs::canonicalize(folder)?);
     }
     Ok((copy, passes, planted))
 }
@@ -1306,7 +1307,10 @@ fn the_wrapper_sweeps_run_folders_a_day_old_and_leaves_newer_ones() {
     let dir = Scratch::new("bz-cargo-config-").unwrap();
     let (copy, passes, planted) = planted_runs(
         dir.path(),
-        &[("bazhen-xtask.old", &[]), ("bazhen-xtask.new", &[])],
+        &[
+            ("bazhen-xtask.old", "bazhen-xtask", &[]),
+            ("bazhen-xtask.new", "bazhen-xtask", &[]),
+        ],
     )
     .unwrap();
     let [old, new] = planted.as_slice() else {
@@ -1328,17 +1332,21 @@ fn the_wrapper_sweeps_run_folders_a_day_old_and_leaves_newer_ones() {
     );
 }
 
-// A run's folder holds only the link it is named for. One holding more than that, or another
-// file, isn't the sweep's to remove: it is left whole, and no run should refuse until someone does.
+// A run's folder holds only the link it is named for. One of this rail's holding more than that,
+// or another file, isn't the sweep's to remove: it is left whole, and no run should refuse until
+// someone does. Another rail's folder, or one named for no rail, isn't this rail's to sweep.
 #[test]
 fn the_wrapper_leaves_a_day_old_folder_holding_more_than_its_link_whole_with_a_warning_and_runs() {
     let dir = Scratch::new("bz-cargo-config-").unwrap();
     let (copy, passes, planted) = planted_runs(
         dir.path(),
         &[
-            ("bazhen-xtask.notes", &["notes.txt"]),
-            ("bazhen-xtask.dotfile", &[".notes"]),
-            ("other.named", &[]),
+            ("bazhen-xtask.notes", "bazhen-xtask", &["notes.txt"]),
+            ("bazhen-xtask.dotfile", "bazhen-xtask", &[".notes"]),
+            ("bazhen-xtask.other", "other", &[]),
+            ("bench-engine.abc", "bench-engine", &[]),
+            ("other.named", "bazhen-xtask", &[]),
+            ("bazhen-xtask", "bazhen-xtask", &[]),
         ],
     )
     .unwrap();
@@ -1354,12 +1362,20 @@ fn the_wrapper_leaves_a_day_old_folder_holding_more_than_its_link_whole_with_a_w
         planted[0].join("bazhen-xtask"),
         planted[1].join(".notes"),
         planted[1].join("bazhen-xtask"),
-        planted[2].join("bazhen-xtask"),
+        planted[2].join("other"),
+        planted[3].join("bench-engine"),
+        planted[4].join("bazhen-xtask"),
+        planted[5].join("bazhen-xtask"),
     ]
     .map(|file| file.exists());
     assert_eq!(
         (aged, code, warned, whole),
-        (true, Some(0), vec![true; 3], [true; 5]),
+        (
+            true,
+            Some(0),
+            vec![true, true, true, false, false, false],
+            [true; 8]
+        ),
         "{said}"
     );
 }

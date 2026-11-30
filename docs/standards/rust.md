@@ -255,9 +255,10 @@ built. The script therefore runs a hard link to it, made in a folder of the run'
 the build, and the program removes that link and folder when it starts (`bazhen-rails`, only when
 the link is the very file it runs). A run cleans only once, before its first build: if the binary
 is gone before the link is made, it builds again without a clean, twice at most, so two runs can't
-take each other's builds in turn. If the link can't be made, it refuses rather than run cargo's
-path, so `target/` must be on a filesystem that allows hard links. A run's folder left behind,
-holding its link and nothing else, is removed a day later. Tests hold each side of the gap open,
+take each other's builds in turn, and refuses once other runs' cleans have removed it three times.
+If the link can't be made, it refuses rather than run cargo's path, so the build directory must be
+on a filesystem that allows hard links. A run's folder left behind, named for its rail's binary and
+holding its link and nothing else, is removed a day later by that rail's next run. Tests hold each side of the gap open,
 with a `cargo` or `ln` on `PATH` that waits.
 
 `scripts/check-standards.ts` pins the script's text. xtask holds the
