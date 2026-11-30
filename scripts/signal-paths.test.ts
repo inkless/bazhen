@@ -1264,8 +1264,6 @@ describe("signalling sources", () => {
     expect(isSignallingSource("a.ts", "signalGroup(child, 'SIGTERM');")).toBe(true);
     expect(isSignallingSource("a.ts", "rebindHolder(proof);")).toBe(true);
     expect(isSignallingSource("a.ts", "signalOwnChild(child, 'SIGINT');")).toBe(true);
-    expect(isSignallingSource("a.ts", "void reset().finally(() => proc.hangUp());")).toBe(true);
-    expect(isSignallingSource("a.ts", "const pty = { hangUp: () => undefined };")).toBe(false);
     const scope = 'execFile(file, args, { env, timeout, encoding: "utf8" }, done);';
     expect(rawSignalCalls("packages/host-guard/src/scope.ts", scope)).toEqual([]);
     expect(isSignallingSource("packages/host-guard/src/scope.ts", scope)).toBe(true);

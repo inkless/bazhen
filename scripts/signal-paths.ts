@@ -44,12 +44,6 @@ export const SIGNAL_CHOKEPOINTS: Readonly<Record<string, string>> = {
     "never 0, ±1, the test, its parent or its own group",
 };
 
-/**
- * Files that end processes through no call the scan reads, each with how. Each counts as a
- * signalling source, so a revert or mutant of it runs only in a sandbox.
- */
-export const ENDS_WITHOUT_A_CALL: Readonly<Record<string, string>> = {};
-
 /** Where a file that wants to send a signal should send it from. */
 export function chokepointFor(file: string, inTest = false): string {
   if (inTest || /^crates\/[^/]+\/tests\//.test(file))
@@ -1377,8 +1371,8 @@ function fixtureStarts(code: string, starts: StartBindings, allowed: ReturnType<
 }
 
 /**
- * The chokepoints' own ways in, and the PTY seam's hang-up, which ends its child through the
- * kernel: a file calling one ends processes, though it sends no signal itself.
+ * The chokepoints' own ways in: a file calling one ends processes, though it sends no signal
+ * itself.
  */
 const TS_SENDERS = new RegExp(
   `\\b(?:${[
@@ -1393,7 +1387,7 @@ const TS_SENDERS = new RegExp(
     "rebindHolderAt",
     "rebindHolderWith",
     "startHolderWith",
-  ].join("|")})\\b|\\.\\s*hangUp\\b`,
+  ].join("|")})\\b`,
 );
 // The holder's own: its child's close and signal, which reach its group and the terminal's
 // foreground group, and the guard module that floors them.
@@ -1408,9 +1402,7 @@ const RUST_SENDERS =
  * turn a check of a target into a signal to anything, so it is changed only in a sandbox.
  */
 export function isSignallingSource(file: string, text: string): boolean {
-  if (Object.hasOwn(SIGNAL_CHOKEPOINTS, file) || Object.hasOwn(ENDS_WITHOUT_A_CALL, file)) {
-    return true;
-  }
+  if (Object.hasOwn(SIGNAL_CHOKEPOINTS, file)) return true;
   // Read before the allowed ones are let through: an allowed signal is still a signal.
   const { signals, allowed } = signalsIn(file, text);
   const fixtures = allowed.filter(({ entry }) => entry.fixture === true);

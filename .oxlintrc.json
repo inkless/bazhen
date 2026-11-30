@@ -40,8 +40,7 @@
     "react/react-in-jsx-scope": "off",
     "bazhen/signal-guard": "error",
     "bazhen/start-guard": "error",
-    "bazhen/stdio-guard": "off",
-    "bazhen/ws-loads-statically": "off"
+    "bazhen/stdio-guard": "off"
   },
   "overrides": [
     {

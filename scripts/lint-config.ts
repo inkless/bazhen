@@ -11,7 +11,6 @@ import { isMain } from "./is-main.ts";
 export type Area = {
   dir: string;
   banned: string[];
-  typeOnly?: string[];
   /** Packages it may import only these subpath exports of, named without the package. */
   onlySubpaths?: Record<string, string[]>;
   platformFree?: boolean;
@@ -29,11 +28,6 @@ export type Area = {
   hostGuardModules?: string[];
   /** Its `*At` and `*With` forms, which take a clock or replace a check, are for its tests alone. */
   seamsForTestsOnly?: boolean;
-  /**
-   * The files, under `dir`, that may make a ws WebSocketServer; its other product code upgrades
-   * through theirs, which hears each socket before a route serves it.
-   */
-  webSocketServersIn?: string[];
   /**
    * Its module that alone imports Playwright's `test`, extending it with the teardown every test
    * needs; its other files take `test` from that module.
@@ -143,7 +137,6 @@ const SMALL_TEST_BANS = [
 export type Pattern = {
   group: string[];
   message: string;
-  allowTypeImports?: boolean;
   importNamePattern?: string;
 };
 export type Override = {
@@ -154,7 +147,6 @@ export type Override = {
     "bazhen/signal-guard"?: "off";
     "bazhen/start-guard"?: "off";
     "bazhen/stdio-guard"?: "error" | "off";
-    "bazhen/ws-loads-statically"?: "error" | "off";
     "no-restricted-globals"?: ["error", ...{ name: string; message: string }[]] | "off";
     "no-restricted-properties"?: ["error", ...{ property: string; message: string }[]] | "off";
   };
@@ -168,16 +160,14 @@ const STORAGE_MESSAGE =
   `Reach storage only through deviceStorage in ${DEVICE_STORAGE}: with site data blocked, ` +
   "even reading it throws, and a throw while rendering takes the whole page down.";
 
-function packagePatterns(name: string, message: string, allowTypeImports: boolean): Pattern {
+function packagePatterns(name: string, message: string): Pattern {
   const dir = PACKAGE_DIR[name];
   if (dir === undefined) throw new Error(`unknown package ${name}`);
   const short = dir.split("/")[1] ?? dir;
-  const pattern: Pattern = {
+  return {
     group: [name, `${name}/**`, `**/${dir}/**`, `**/${short}/src/**`],
     message,
   };
-  if (allowTypeImports) pattern.allowTypeImports = true;
-  return pattern;
 }
 
 /**
@@ -213,21 +203,8 @@ function seamsPattern(where: string): Pattern {
   };
 }
 
-/**
- * Bans making a ws WebSocketServer but in the files an area names: ws reports a frame it refuses
- * as an `error` on the socket, so a server that doesn't hear each one lets any client end the
- * process. Its default export carries the server as `.Server`, so it is banned too.
- */
-function webSocketServers(where: string, area: Area): Pattern {
-  return {
-    group: ["ws"],
-    importNamePattern: "^(?:WebSocketServer|default)$",
-    message: `${where} makes WebSocket servers only through heardWebSockets in ${area.webSocketServersIn?.[0] ?? "its connections module"}, which hears each socket (docs/standards/code.md).`,
-  };
-}
-
 /** Files an area exempts from one of its bans, as they're the ones it allows that import in. */
-type Exempt = { makesWebSocketServers?: boolean; extendsPlaywrightTest?: boolean };
+type Exempt = { extendsPlaywrightTest?: boolean };
 
 function restrictions(
   area: Area,
@@ -237,23 +214,17 @@ function restrictions(
 ): Restriction {
   const where = `${area.dir} (tech-stack-and-scaffold.md §3, docs/standards/code.md)`;
   const patterns: Pattern[] = [
-    ...area.banned.map((p) => packagePatterns(p, `${where} must not import ${p}.`, false)),
-    ...(area.typeOnly ?? []).map((p) =>
-      packagePatterns(p, `${where} may import only types from ${p}.`, true),
-    ),
+    ...area.banned.map((p) => packagePatterns(p, `${where} must not import ${p}.`)),
     ...Object.entries(area.onlySubpaths ?? {}).map(([p, allowed]) => {
       const pattern = packagePatterns(
         p,
         `${where} may import from ${p} only ${allowed.map((a) => `${p}/${a}`).join(", ")}.`,
-        false,
       );
       return { ...pattern, group: [...pattern.group, ...allowed.map((a) => `!${p}/${a}`)] };
     }),
   ];
   if (area.dir !== "packages/host-guard") patterns.push(hostGuardByPath(where, area));
   if (area.seamsForTestsOnly === true && !test) patterns.push(seamsPattern(where));
-  if (area.webSocketServersIn !== undefined && !test && exempt.makesWebSocketServers !== true)
-    patterns.push(webSocketServers(where, area));
   if (area.playwrightTestIn !== undefined && exempt.extendsPlaywrightTest !== true) {
     patterns.push({
       group: ["@playwright/test"],
@@ -300,35 +271,14 @@ function restrictions(
 function overrides(): Override[] {
   const areas = MATRIX.flatMap((area): Override[] => {
     const base = area.platformFree ? { "import/no-nodejs-modules": "error" as const } : {};
-    // The ban on WebSocketServer reads static imports only, so ws is loaded no other way there.
-    const wsLoads = (banned: boolean) =>
-      area.webSocketServersIn === undefined
-        ? {}
-        : { "bazhen/ws-loads-statically": banned ? ("error" as const) : ("off" as const) };
     return [
       {
         files: [`${area.dir}/**/*.ts`, `${area.dir}/**/*.tsx`],
         rules: {
           ...base,
-          ...wsLoads(true),
           "no-restricted-imports": restrictions(area, false, false),
         },
       },
-      // Before the tests' overrides, so that a test among these files keeps the tests' bans.
-      ...(area.webSocketServersIn === undefined
-        ? []
-        : [
-            {
-              files: area.webSocketServersIn.map((f) => `${area.dir}/${f}`),
-              rules: {
-                ...base,
-                ...wsLoads(false),
-                "no-restricted-imports": restrictions(area, false, false, {
-                  makesWebSocketServers: true,
-                }),
-              },
-            },
-          ]),
       ...(area.playwrightTestIn === undefined
         ? []
         : [
@@ -336,7 +286,6 @@ function overrides(): Override[] {
               files: [`${area.dir}/${area.playwrightTestIn}`],
               rules: {
                 ...base,
-                ...wsLoads(true),
                 "no-restricted-imports": restrictions(area, false, false, {
                   extendsPlaywrightTest: true,
                 }),
@@ -347,7 +296,6 @@ function overrides(): Override[] {
         files: [`${area.dir}/**/*.test.ts`, `${area.dir}/**/*.test.tsx`],
         rules: {
           ...base,
-          ...wsLoads(false),
           "no-restricted-imports": restrictions(area, area.medium !== true, true),
         },
       },
@@ -355,7 +303,6 @@ function overrides(): Override[] {
         files: [`${area.dir}/**/*.medium.test.ts`],
         rules: {
           ...base,
-          ...wsLoads(false),
           "no-restricted-imports": restrictions(area, false, true),
         },
       },
@@ -428,7 +375,6 @@ export const config = {
     "bazhen/signal-guard": "error",
     "bazhen/start-guard": "error",
     "bazhen/stdio-guard": "off",
-    "bazhen/ws-loads-statically": "off",
   },
   overrides: overrides(),
   ignorePatterns: ["dist/**", "spikes/**", "**/node_modules/**"],

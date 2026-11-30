@@ -65,8 +65,8 @@ Each layer has one job:
   fake daemon gives.
 
 The allowlist is each package's `package.json` dependencies: pnpm lets a package import only
-what it declares. Lint adds what `package.json` can't express: Node built-ins, type-only
-imports, and imports by relative path into another package. The matrix data is `MATRIX` in
+what it declares. Lint adds what `package.json` can't express: Node built-ins and
+imports by relative path into another package. The matrix data is `MATRIX` in
 `scripts/lint-config.ts`, and a medium test fails if a `package.json` declares a workspace
 package its area bans. Change the matrix there, run `make lint-config`, and commit both files.
 Moving a package boundary is a design change, so say why in the commit.

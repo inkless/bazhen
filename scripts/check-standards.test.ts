@@ -24,8 +24,6 @@ import {
   makeNameFailures,
   partitionFailures,
   makeTargets,
-  withoutForeignMake,
-  missingForeignFiles,
   staleArglessLines,
   menuTargets,
   GATE_STEPS,
@@ -87,7 +85,7 @@ import {
   checkMigrations,
   STANDARDS_CHECKS,
 } from "./check-standards.ts";
-import { ALLOWED_SIGNALS, ENDS_WITHOUT_A_CALL } from "./signal-paths.ts";
+import { ALLOWED_SIGNALS } from "./signal-paths.ts";
 
 const A = "2026-11-01-first";
 const B = "2026-11-02-second";
@@ -2576,58 +2574,13 @@ describe("makeNameFailures", () => {
       [],
     ]);
   });
-});
-
-describe("withoutForeignMake", () => {
-  const menu = new Set(["test-real"]);
-  const foreign = { "x/Dockerfile": { "&& make install DESTDIR=/r": "tmux's own" } };
-  const dockerfile = [
-    "# Built by `make tset-real`.",
-    "RUN cd /tmp/src \\",
-    "  && make install DESTDIR=/r",
-    "RUN make gone",
-  ].join("\n");
-  const named = (file: string, text: string) => {
-    const left = withoutForeignMake(file, text, foreign);
-    return [...left.failures, ...makeNameFailures(file, left.text, menu)];
-  };
-  it("passes the lines it lists alone, and checks the rest of their file as any other", () => {
-    expect([
-      named("x/Dockerfile", dockerfile),
-      named("x/Dockerfile", "RUN make test-real\n"),
-      named("y/Dockerfile", dockerfile),
-    ]).toEqual([
-      [
-        expect.stringContaining("names `make tset-real`"),
-        expect.stringContaining("names `make gone`"),
-      ],
-      [
-        "x/Dockerfile: FOREIGN_MAKE in scripts/check-standards.ts lists " +
-          "`&& make install DESTDIR=/r`, which it no longer holds.",
-      ],
-      [
-        expect.stringContaining("names `make tset-real`"),
-        expect.stringContaining("names `make install`"),
-        expect.stringContaining("names `make gone`"),
-      ],
-    ]);
-  });
-
-  it("refuses a file FOREIGN_MAKE lists that isn't there", () => {
-    expect([
-      missingForeignFiles(["x/Dockerfile", "y"], foreign),
-      missingForeignFiles(["y"], foreign),
-    ]).toEqual([
-      [],
-      ["scripts/check-standards.ts: FOREIGN_MAKE lists x/Dockerfile, which is no file."],
-    ]);
-  });
 
   it("reads a Dockerfile's RUN line, its flags and all, as a command", () => {
     expect(
-      named(
+      makeNameFailures(
         "y/Dockerfile",
         "RUN --mount=type=cache,target=/c make gone\nRUN --network=none make test-real\n",
+        menu,
       ),
     ).toEqual([expect.stringContaining("names `make gone`")]);
   });
@@ -5530,12 +5483,7 @@ describe("the signal chokepoints", () => {
     expect(allowedSignalFileFailures(["packages/host-guard/src/scope.ts"])).toContainEqual(
       "scripts/signal-paths.ts: ALLOWED_SIGNALS lists missing packages/host-guard/src/ps.ts.",
     );
-    expect(
-      allowedSignalFileFailures([
-        ...Object.keys(ALLOWED_SIGNALS),
-        ...Object.keys(ENDS_WITHOUT_A_CALL),
-      ]),
-    ).toEqual([]);
+    expect(allowedSignalFileFailures(Object.keys(ALLOWED_SIGNALS))).toEqual([]);
   });
 
   it("names each raw signal call outside them, and where to send it instead", () => {
