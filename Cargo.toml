@@ -24,6 +24,7 @@ bazhen-client = { path = "crates/bazhen-client" }
 bazhen-core = { path = "crates/bazhen-core" }
 bazhen-fs-trust = { path = "crates/bazhen-fs-trust" }
 bazhen-harness = { path = "crates/bazhen-harness" }
+bazhen-hook = { path = "crates/bazhen-hook" }
 bazhen-holder = { path = "crates/bazhen-holder" }
 bazhen-holder-engine = { path = "crates/bazhen-holder-engine" }
 bazhen-holder-proto = { path = "crates/bazhen-holder-proto" }

@@ -169,6 +169,11 @@ jobs:
       # not after a setup step has, which would only add red steps that aren't test failures.
       - if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.leg == 'gates' }}
         run: make test-holder
+      # The notifier is built only on a Mac, so only here does each build of it run its self-test.
+      - if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.leg == 'gates' }}
+        run: |
+          make build-notify ARGS="$RUNNER_TEMP/notify-ts"
+          scripts/xtask.sh build-notify "$RUNNER_TEMP/notify-rust"
       - if: matrix.partition
         env:
           PARTITION: ${{ matrix.partition }}

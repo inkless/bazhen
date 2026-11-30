@@ -175,7 +175,12 @@ test-medium: ## The medium tests and the CLI's, their binaries built first
 test-bench: ## The benchmarks' tests
 	$(MAKE) build-hook
 	$(MAKE) build-cli
+	$(MAKE) test-bench-rust
 	exec node scripts/capped.ts --memory 4G --time 10m -- node_modules/.bin/vitest run --project bench $(value ARGS)
+
+.PHONY: test-bench-rust
+test-bench-rust: ## The hook client's and CLI's timing, judged by the bench-hook rail
+	exec node scripts/capped.ts --memory 4G --time 10m -- scripts/xtask.sh bench-hook --check $(value ARGS)
 
 .PHONY: test-file
 test-file: ## vitest on the files and filters in ARGS
