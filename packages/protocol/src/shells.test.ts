@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { StateSnapshot } from "./agents.ts";
+import { StateSnapshot } from "./gen/protocol.ts";
 import {
   COMMAND_LINE_MAX_BYTES,
   OpenShellRequest,

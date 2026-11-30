@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Event } from "./events.ts";
+import { Event } from "./gen/protocol.ts";
 import { AddTaskNoteRequest, CreateTaskRequest, FinishTaskRequest, quoteNote } from "./tasks.ts";
 
 const created = {
