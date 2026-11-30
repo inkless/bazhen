@@ -1,7 +1,7 @@
-//! The items for the human (`attention/inbox.ts`): what the human can do about each open one, and
-//! the routes that do it. A reply reaches the agent as mail; a resend sends an undelivered message
-//! again; a dismissal closes the item. Each closes its item in the transaction that queues the mail,
-//! so no crash leaves a reply sent and its item open, or the item closed with nothing sent.
+//! The items for the human: what the human can do about each open one, and the routes that do it.
+//! A reply reaches the agent as mail; a resend sends an undelivered message again; a dismissal
+//! closes the item. Each closes its item in the transaction that queues the mail, so no crash
+//! leaves a reply sent and its item open, or the item closed with nothing sent.
 //!
 //! An answer to an approval goes to the hook its harness holds, or to the request of its harness's
 //! server, once the item is claimed and the answer committed, in the one job on the store's writer
@@ -50,10 +50,10 @@ impl AttentionView for Inbox {
     }
 }
 
-/// What the human can do about an open item of `kind`, whose agent is in `state` (`Inbox.actions`).
-/// An approval or a question is settled only through the harness request it stands behind, or in
-/// the agent's terminal: an approval whose request is `held` takes allow or deny, a question whose
-/// request is held takes the human's text, and one not held only the TUI.
+/// What the human can do about an open item of `kind`, whose agent is in `state`. An approval or a
+/// question is settled only through the harness request it stands behind, or in the agent's
+/// terminal: an approval whose request is `held` takes allow or deny, a question whose request is
+/// held takes the human's text, and one not held only the TUI.
 fn actions(kind: &AttentionKind, state: Option<&str>, held: bool) -> Vec<AttentionAction> {
     use AttentionAction::{Allow, Deny, Dismiss, Reply, Resend};
     match kind {

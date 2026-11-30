@@ -34,7 +34,7 @@ pub(crate) struct Limits {
     pub(crate) head: Duration,
     /// Node's `requestTimeout`: how long a request's body may take to arrive, timed from when its
     /// head has, before it is answered 408; its answer may take longer. `None` for none, as the
-    /// TypeScript daemon's socket sets it to 0.
+    /// TypeScript daemon's socket set it to 0.
     pub(crate) request: Option<Duration>,
     /// Node's `maxHeaderSize`: a request whose head, its start line included, is longer is
     /// answered 431.
@@ -62,8 +62,8 @@ pub(crate) const SOCKET_MAX: usize = 1024;
 /// channels' sockets, and the daemon's own files.
 const RESERVED: usize = 256;
 
-/// The socket's limits: HTTP's, with no request timeout, as `main.ts` sets for its socket, and as
-/// many connections as [`socket_connections`] says the soft limit `soft` leaves room for.
+/// The socket's limits: HTTP's, with no request timeout, and as many connections as
+/// [`socket_connections`] says the soft limit `soft` leaves room for.
 pub(crate) fn socket(soft: Option<u64>) -> Limits {
     Limits {
         request: None,

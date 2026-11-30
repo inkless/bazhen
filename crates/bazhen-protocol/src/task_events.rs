@@ -1,5 +1,5 @@
 //! The payloads of the `task.*` events after `task.created`, and of the `assignment.*` ones, in
-//! the order the TypeScript daemon writes them: a key zod's schema marks nullable is written null.
+//! the order the TypeScript daemon wrote them: a key zod's schema marks nullable is written null.
 
 use serde::{Deserialize, Serialize};
 

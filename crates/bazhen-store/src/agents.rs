@@ -272,7 +272,7 @@ impl Reads<'_> {
     }
 
     /// How many agents `agent` launched are still open, those starting, exited or unknown
-    /// included: what caps how many more it may launch (`liveLaunchedBy`).
+    /// included: what caps how many more it may launch.
     ///
     /// # Errors
     ///
@@ -288,7 +288,7 @@ impl Reads<'_> {
     }
 
     /// How many agents launched `agent`, each the one before: 0 for one the human launched, and
-    /// for one the store doesn't know (`launchDepth`).
+    /// for one the store doesn't know.
     ///
     /// # Errors
     ///
@@ -481,7 +481,7 @@ struct KeptRename<'a> {
 }
 
 impl Rename {
-    /// The text a repeat of this request must match, as the TypeScript daemon writes it.
+    /// The text a repeat of this request must match, as the TypeScript daemon wrote it.
     ///
     /// # Errors
     ///
@@ -518,9 +518,9 @@ pub enum RenameError {
 }
 
 impl Store {
-    /// Renames an agent, or answers what its key was first answered (`names.ts` `renameAgent`).
-    /// The human renames any agent, an agent only itself; a name another agent not ended holds,
-    /// in any case, is refused, and the name it already has is no change.
+    /// Renames an agent, or answers what its key was first answered. The human renames any agent,
+    /// an agent only itself; a name another agent not ended holds, in any case, is refused, and
+    /// the name it already has is no change.
     ///
     /// # Errors
     ///
@@ -563,8 +563,8 @@ impl Store {
                 actor: rename.caller.clone().unwrap_or_else(|| "user".to_owned()),
                 change: AgentChange::Renamed(AgentRenamed {
                     name: rename.name.clone(),
-                    // An agent from before agents had names has none, which store.ts reads
-                    // with String(), as "null".
+                    // An agent from before agents had names has none, which the TypeScript store
+                    // read with String(), as "null".
                     previous: previous.unwrap_or_else(|| "null".to_owned()),
                 }),
             })?;

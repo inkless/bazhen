@@ -1,5 +1,4 @@
-//! The roles in force, from the built-ins and the user's role files, as packages/core's roles.ts
-//! resolves them.
+//! The roles in force, from the built-ins and the user's role files.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 

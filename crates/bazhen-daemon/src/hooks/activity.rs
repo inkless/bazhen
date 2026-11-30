@@ -1,4 +1,4 @@
-//! What an agent is doing, from its own session and its subagents together (`activity.ts`).
+//! What an agent is doing, from its own session and its subagents together.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -10,7 +10,7 @@ use bazhen_protocol::ids::AgentId;
 const SUBAGENT_RUNNING: &str = "subagent running";
 
 /// What an agent the daemon started under is doing until one of its hooks says, which the
-/// daemon records as its guess and the waits read as such (`RESTARTED` in `activity.ts`).
+/// daemon records as its guess and the waits read as such.
 pub(crate) const RESTARTED: &str = "daemon restarted";
 
 /// One thing a hook from the agent's session says of what it is doing.

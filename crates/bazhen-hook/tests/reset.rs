@@ -6,8 +6,7 @@
 //! Linux ends such a connection with a reset after the reply, which is what these tests guard.
 //! macOS ends it cleanly, so there they check the clean close alone;
 //! `a_close_with_bytes_unread_resets_on_linux_alone` pins which close each OS gives. Node can't
-//! reset a Unix socket on demand, so this lives here rather than beside the other cases of both
-//! clients in `hook-command.medium.test.ts`.
+//! reset a Unix socket on demand, so this lives in Rust.
 
 use std::error::Error;
 use std::fs;

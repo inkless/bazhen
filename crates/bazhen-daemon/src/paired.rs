@@ -1,6 +1,6 @@
-//! Pairing, devices and their notices over the API (`http/app.ts`, `socket/routes.ts`,
-//! `attention/notices.ts`): the cookie gate in front of the HTTP API, the exchange of a code for a
-//! device, the owner's device routes on the socket, and dismissing a notice.
+//! Pairing, devices and their notices over the API: the cookie gate in front of the HTTP API, the
+//! exchange of a code for a device, the owner's device routes on the socket, and dismissing a
+//! notice.
 
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -1034,7 +1034,7 @@ mod tests {
     }
 
     /// A paired device's upgrade that names no origin is told 403 alone, as the TypeScript daemon
-    /// refuses it; the same request that doesn't upgrade reads as it did, and a write that names
+    /// refused it; the same request that doesn't upgrade reads as it did, and a write that names
     /// no origin is still told why.
     #[test]
     fn refuses_a_paired_upgrade_that_names_no_origin_with_403_alone() {

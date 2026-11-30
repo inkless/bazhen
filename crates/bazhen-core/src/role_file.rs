@@ -1,5 +1,5 @@
 //! One role file's text, as the definition of the role its file name keys, or why it isn't one,
-//! in the words the TypeScript daemon uses: its front matter is held to the same strict schema,
+//! in the words the TypeScript daemon used: its front matter is held to the same strict schema,
 //! each problem named as zod names the first it finds.
 
 use bazhen_protocol::names::Role;
@@ -28,7 +28,7 @@ pub const SYNTAX: &str = "its front matter isn't YAML: ";
 ///
 /// # Errors
 ///
-/// The problem, as the TypeScript daemon words it, with the key, the front matter or the prompt.
+/// The problem, as the TypeScript daemon worded it, with the key, the front matter or the prompt.
 pub fn parse_role(key: &str, bytes: &[u8], source: RoleSource) -> Result<RoleDefinition, String> {
     let Some(role) = Role::parse(key) else {
         return Err(

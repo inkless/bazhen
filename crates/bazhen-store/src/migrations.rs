@@ -1,6 +1,6 @@
-//! Every migration, in the order a database runs them: each name and SQL copied byte for byte from
-//! `apps/daemon/src/store/migrations/`, and its code ported, so both daemons give one database one
-//! schema. `tests/fixture.rs` holds them to what the TypeScript daemon runs.
+//! Every migration, in the order a database runs them. Each the TypeScript daemon shipped has its
+//! name and SQL copied byte for byte, and its code ported, so a database that daemon migrated has
+//! this store's schema. `fixture.rs` holds them to what the TypeScript daemon ran.
 
 use std::collections::BTreeMap;
 

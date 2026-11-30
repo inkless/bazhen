@@ -1,6 +1,6 @@
-//! The waiter each agent holds (`Mailbox.wait`): the hook that wakes an idle session when mail
-//! comes. Only the newest of an agent's waiters may hand out mail, since Claude Code never reaps
-//! old ones, so a newer one answers the one before it quiet.
+//! The waiter each agent holds: the hook that wakes an idle session when mail comes. Only the
+//! newest of an agent's waiters may hand out mail, since Claude Code never reaps old ones, so a
+//! newer one answers the one before it quiet.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};

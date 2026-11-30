@@ -44,12 +44,6 @@ export const SIGNAL_CHOKEPOINTS: Readonly<Record<string, string>> = {
     "never 0, ±1, the test, its parent or its own group",
 };
 
-/**
- * Files that end processes through no call the scan reads, each with how. Each counts as a
- * signalling source, so a revert or mutant of it runs only in a sandbox.
- */
-export const ENDS_WITHOUT_A_CALL: Readonly<Record<string, string>> = {};
-
 /** Where a file that wants to send a signal should send it from. */
 export function chokepointFor(file: string, inTest = false): string {
   if (inTest || /^crates\/[^/]+\/tests\//.test(file))
@@ -193,7 +187,7 @@ function processExports(code: string, names: readonly string[]) {
   return [...declared, ...listed];
 }
 
-// A member named kill on anything: a ChildProcess's, a node-pty IPty's, process's. Text can't tell
+// A member named kill on anything: a ChildProcess's, process's, another object's. Text can't tell
 // them apart, so each is a signal, and an API whose kill sends none is named for what it does.
 const TS_MEMBER_KILL = /(?:[\w$]+\s*)?\??\.\s*kill\b/g;
 const TS_MEMBER_KILL_COMPUTED = /(?:([\w$]+)|[)\]])\s*(?:\?\.)?\s*\[\s*["'`]kill["'`]\s*\]/g;
@@ -1053,7 +1047,7 @@ export const ALLOWED_SIGNALS: Readonly<Record<string, readonly AllowedSignal[]>>
       fixture: true,
     },
     {
-      code: /\.\.\.\["child_process", "module", "cluster", "worker_threads"\]/,
+      code: /\["child_process", "module", "cluster", "worker_threads"\]\.flatMap/,
       at: /"child_process"/,
       why: "a module that starts processes, named where a wrapper must start them, which loads nothing",
       fixture: true,
@@ -1377,11 +1371,12 @@ function fixtureStarts(code: string, starts: StartBindings, allowed: ReturnType<
 }
 
 /**
- * The chokepoints' own ways in, and the PTY seam's hang-up, which ends its child through the
- * kernel: a file calling one ends processes, though it sends no signal itself.
+ * The chokepoints' own ways in: a file calling one ends processes, though it sends no signal
+ * itself. And the holder client's requests that a holder signal its session, close it or start
+ * its next process: the methods that make them, each taking the client's `RequestOptions`.
  */
 const TS_SENDERS = new RegExp(
-  `\\b(?:${[
+  `\\basync\\s+(?:signal|respawn|close)\\s*\\([^)]*\\bRequestOptions\\b|\\b(?:${[
     "signalGroup",
     "signalOwnChild",
     "killHolder",
@@ -1393,7 +1388,7 @@ const TS_SENDERS = new RegExp(
     "rebindHolderAt",
     "rebindHolderWith",
     "startHolderWith",
-  ].join("|")})\\b|\\.\\s*hangUp\\b`,
+  ].join("|")})\\b`,
 );
 // The holder's own: its child's close and signal, which reach its group and the terminal's
 // foreground group, and the guard module that floors them.
@@ -1408,9 +1403,7 @@ const RUST_SENDERS =
  * turn a check of a target into a signal to anything, so it is changed only in a sandbox.
  */
 export function isSignallingSource(file: string, text: string): boolean {
-  if (Object.hasOwn(SIGNAL_CHOKEPOINTS, file) || Object.hasOwn(ENDS_WITHOUT_A_CALL, file)) {
-    return true;
-  }
+  if (Object.hasOwn(SIGNAL_CHOKEPOINTS, file)) return true;
   // Read before the allowed ones are let through: an allowed signal is still a signal.
   const { signals, allowed } = signalsIn(file, text);
   const fixtures = allowed.filter(({ entry }) => entry.fixture === true);

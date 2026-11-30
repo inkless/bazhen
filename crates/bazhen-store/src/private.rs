@@ -1,5 +1,5 @@
-//! `keepPrivate` from store.ts: the database and its journals readable and writable by this user
-//! only, as they hold what no other user may read.
+//! The database and its journals readable and writable by this user only, as they hold what no
+//! other user may read.
 
 use std::path::{Path, PathBuf};
 

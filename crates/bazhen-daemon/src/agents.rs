@@ -1,7 +1,6 @@
-//! Agents: each a harness's TUI in a terminal of its own, which the daemon launches
-//! (`agents/launch.ts`). The daemon mints every id and records the launch before anything starts
-//! (foundation-design §8.1), and the request's key makes a retry answer as the first did instead
-//! of launching twice (§5.1).
+//! Agents: each a harness's TUI in a terminal of its own, which the daemon launches. The daemon
+//! mints every id and records the launch before anything starts (foundation-design §8.1), and the
+//! request's key makes a retry answer as the first did instead of launching twice (§5.1).
 
 pub(crate) mod lifecycle;
 pub(crate) mod prompts;
@@ -144,8 +143,9 @@ pub(crate) const NO_CHANNEL: &str =
 pub(crate) const NO_HOOK: &str = "this daemon can't launch agents: bazhen-hook, which they report through, isn't built. Build it with make build-hook, then start the daemon again";
 
 /// The request as a launch key keeps it: as it was asked, before its directory was resolved.
-/// It holds no launcher, as the TypeScript daemon's holds none: a launch an agent makes is under
-/// a key that names it, so keeping it too would only make the two daemons' records differ.
+/// It holds no launcher, as the TypeScript daemon's held none: a launch an agent makes is under a
+/// key that names it, so keeping it too would only make this daemon's records differ from that
+/// one's.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct Asked {
     harness: HarnessId,
@@ -171,9 +171,8 @@ fn basename(path: &str) -> &str {
     trimmed.rsplit('/').next().unwrap_or(trimmed)
 }
 
-/// `argv` started through `shell` as a login shell, re-reading the user's rc as a new terminal
-/// tab does (`loginArgv` in `env-local`): fish takes its arguments as `$argv`, any other shell
-/// as `"$@"`.
+/// `argv` started through `shell` as a login shell, re-reading the user's rc as a new terminal tab
+/// does: fish takes its arguments as `$argv`, any other shell as `"$@"`.
 fn login_argv(shell: &str, argv: Vec<String>) -> Vec<String> {
     let fish = Path::new(shell)
         .file_name()
@@ -299,7 +298,7 @@ pub(crate) struct AgentsDeps {
 }
 
 /// Refuses a launch by `by` past its limits: as many agents it launched still open as it may
-/// have, or itself launched as far down as launches may go (`checkLaunchLimits`).
+/// have, or itself launched as far down as launches may go.
 fn check_launch_limits(
     reads: bazhen_store::Reads<'_>,
     by: &AgentId,
@@ -431,7 +430,7 @@ impl Agents {
     }
 
     /// Runs `command` to its end on the daemon's tasks, whether or not its caller waits for the
-    /// answer, as the TypeScript daemon's promise runs on: a client gone mid-launch would
+    /// answer, as the TypeScript daemon's promise ran on: a client gone mid-launch would
     /// otherwise leave an agent recorded launched and never started.
     pub(crate) async fn completing<T, F>(
         self: &Arc<Self>,
@@ -551,9 +550,9 @@ impl Agents {
     }
 
     /// Launches one agent for `by` to delegate to, as `launch_as` does, answered once the launch
-    /// has settled (`launchSettled`): a repeat of a launch still starting waits for the turn that
-    /// launch holds until it settles, then gets its outcome, its failure included. The launch it
-    /// waits on runs to its end on the daemon's tasks, which bounds the wait.
+    /// has settled: a repeat of a launch still starting waits for the turn that launch holds until
+    /// it settles, then gets its outcome, its failure included. The launch it waits on runs to its
+    /// end on the daemon's tasks, which bounds the wait.
     pub(crate) async fn launch_by(
         &self,
         req: &LaunchAgentRequest,

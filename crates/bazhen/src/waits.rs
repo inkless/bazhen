@@ -1,6 +1,6 @@
 //! Waiting for an agent, a shell or a task to reach a condition, or for a reply: the daemon judges
-//! it (`POST /v1/waits`), holding each call up to `WAIT_MAX_MS`. The CLI calls again while the
-//! answer is pending and time is left, and when the daemon goes away it tries again, waiting
+//! it (`POST /v1/waits`), holding each call up to `MESSAGE_WAIT_MAX_MS`. The CLI calls again while
+//! the answer is pending and time is left, and when the daemon goes away it tries again, waiting
 //! longer each time it still isn't there. However long that takes, it exits once.
 
 use std::thread;

@@ -1,5 +1,4 @@
-//! What holds over any sequence of events, any role files and any role file's bytes, as
-//! packages/core's machine.property.test.ts holds it of the machines.
+//! What holds over any sequence of events, any role files and any role file's bytes.
 
 use std::collections::BTreeSet;
 

@@ -1,5 +1,5 @@
-//! What the task verbs tell agents, as `tasks/mail.ts` words it. An agent may know nothing of
-//! Bazhen, so the mail that gives it a task carries everything it needs to answer.
+//! What the task verbs tell agents, as the TypeScript daemon worded it. An agent may know nothing
+//! of Bazhen, so the mail that gives it a task carries everything it needs to answer.
 
 use bazhen_protocol::ids::AgentId;
 use bazhen_protocol::names::Role;
@@ -277,7 +277,7 @@ pub(crate) fn done_summary(task: &Task, note: Option<&str>) -> String {
 
 /// `text` as one line the inbox can show: each run of control and format characters, and of the
 /// line and paragraph separators, a space, trimmed, and cut short with an ellipsis past
-/// [`SUMMARY_MAX`]. TypeScript's `printable` keeps the separators.
+/// [`SUMMARY_MAX`]. TypeScript's `printable` kept the separators.
 pub(crate) fn printable(text: &str) -> String {
     let mut clean = String::with_capacity(text.len());
     let mut run = false;

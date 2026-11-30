@@ -1,8 +1,7 @@
-//! Launch readiness (`readiness.ts`, foundation-design §4.5): an agent whose terminal runs is
-//! still starting until its harness shows a sign of life, since a TUI held at a trust, login or
-//! update dialog isn't running. Once a start has waited its deadline, the human is told, once per
-//! start, to look at its terminal. Nothing here writes to a terminal: only the human answers
-//! what a TUI asks.
+//! Launch readiness (foundation-design §4.5): an agent whose terminal runs is still starting until
+//! its harness shows a sign of life, since a TUI held at a trust, login or update dialog isn't
+//! running. Once a start has waited its deadline, the human is told, once per start, to look at
+//! its terminal. Nothing here writes to a terminal: only the human answers what a TUI asks.
 //!
 //! One task follows the committed events, so every start is timed however it was recorded, by
 //! whichever lane: a start arms its deadline, and its end disarms it. It ends only at the daemon's

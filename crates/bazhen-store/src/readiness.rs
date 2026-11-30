@@ -1,6 +1,6 @@
-//! A start waiting on its harness's first sign of life (`readiness.ts`), and the item that tells
-//! the human once it has waited too long: an agent whose terminal runs is still starting until
-//! its harness shows it is up, since a TUI held at a trust, login or update dialog isn't running.
+//! A start waiting on its harness's first sign of life, and the item that tells the human once it
+//! has waited too long: an agent whose terminal runs is still starting until its harness shows it
+//! is up, since a TUI held at a trust, login or update dialog isn't running.
 
 use bazhen_protocol::ids::{AgentId, AttentionId};
 use bazhen_protocol::mail::AttentionKind;

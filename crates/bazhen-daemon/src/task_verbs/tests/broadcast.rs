@@ -151,7 +151,7 @@ fn sends_each_other_assignee_one_message_in_the_order_given_and_a_retry_sends_no
             2
         )
     );
-    // Kept as `tasks.ts` keeps each, byte for byte, so a key either daemon used replays here.
+    // Kept as the TypeScript daemon kept each, byte for byte, so a key it used replays here.
     let to_key = format!("b:{}", f.to);
     assert_eq!(
         [

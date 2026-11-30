@@ -175,6 +175,41 @@ describe("a holder proof's age", () => {
   });
 });
 
+describe("a holder proof", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("is made for no pid of 1 or below, and for nothing that isn't a whole number", () => {
+    for (const pid of [1, 0, -1, -4242, 1.5, Number.NaN]) {
+      expect(() => vouchHolderProcessAt({ pid, start: 0 }, "kill", 0)).toThrow(
+        `refusing to vouch for pid ${pid}`,
+      );
+    }
+  });
+
+  // Stubbed, so the send the proof itself reaches sends nothing.
+  it("is honoured as itself only, never as a copy made of it", () => {
+    const kill = vi.spyOn(process, "kill").mockImplementation(() => true);
+    const proof = vouchHolderProcessAt(holder, "kill", 0);
+    expect(() => killHolderAt({ ...proof }, 0)).toThrow("unvouched");
+    expect(() => killHolderAt({ pid: proof.pid, start: proof.start }, 0)).toThrow("unvouched");
+    expect(kill).not.toHaveBeenCalled();
+    killHolderAt(proof, 0);
+    expect(kill.mock.calls).toEqual([[holder.pid, "SIGKILL"]]);
+  });
+
+  // Stubbed, so a proof wrongly honoured the second time sends nothing.
+  it("is refused once presented, even where that presentation was refused", () => {
+    const kill = vi.spyOn(process, "kill").mockImplementation(() => true);
+    const late = vouchHolderProcessAt(holder, "kill", 0);
+    expect(() => killHolderAt(late, PROOF_MS + 1)).toThrow("stale proof");
+    expect(() => killHolderAt(late, 0)).toThrow("unvouched");
+    const early = vouchHolderProcessAt(holder, "rebind", 5_000);
+    expect(() => rebindHolderAt(early, 4_999)).toThrow("stale proof");
+    expect(() => rebindHolderAt(early, 5_000)).toThrow("unvouched");
+    expect(kill).not.toHaveBeenCalled();
+  });
+});
+
 describe("the forms product code calls", () => {
   afterEach(() => vi.restoreAllMocks());
 

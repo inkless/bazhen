@@ -1,8 +1,8 @@
-//! The lines restarts are to type into their new shells (`shells/retype.ts`), held in memory
-//! only, never written anywhere, until the new shell reports its first prompt. Each is typed once
-//! at most; dropped at once if the shell's integration says at that prompt that it won't take one;
-//! and dropped if no prompt comes in time: the shell's integration didn't load. A log names the
-//! shell, never the line.
+//! The lines restarts are to type into their new shells, held in memory only, never written
+//! anywhere, until the new shell reports its first prompt. Each is typed once at most; dropped at
+//! once if the shell's integration says at that prompt that it won't take one; and dropped if no
+//! prompt comes in time: the shell's integration didn't load. A log names the shell, never the
+//! line.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};

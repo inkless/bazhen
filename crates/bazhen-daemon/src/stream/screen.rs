@@ -1,6 +1,5 @@
 //! The screen a view opens on: a snapshot of its terminal, and the one its stream was opened
-//! with, kept for the first view that can use it, as `runtimeScreen` in
-//! `apps/daemon/src/stream/screen-source.ts` keeps it.
+//! with, kept for the first view that can use it.
 
 use bazhen_holder_proto::body::Size;
 

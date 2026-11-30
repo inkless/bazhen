@@ -1,5 +1,5 @@
-//! What each `agent.*` event writes, as projections.ts writes it: an agent and the terminal it is
-//! on move through their lifecycles together, since a local agent's terminal is its process.
+//! What each `agent.*` event writes: an agent and the terminal it is on move through their
+//! lifecycles together, since a local agent's terminal is its process.
 
 use bazhen_core::agent::{self, AgentEvent};
 use bazhen_protocol::agent_events::{
@@ -573,7 +573,7 @@ fn stored_ref(tx: &Transaction<'_>, id: &str) -> rusqlite::Result<Option<StoredR
 }
 
 /// The `id` of a stored external ref, null for none, or `None` where the stored JSON names no
-/// id, which matches nothing, as TypeScript's `undefined` matches nothing. Stored JSON that doesn't
+/// id, which matches nothing, as TypeScript's `undefined` matched nothing. Stored JSON that doesn't
 /// parse is refused, as `JSON.parse` throws on it.
 fn session_id_of(stored: Option<&str>) -> Result<Option<serde_json::Value>, String> {
     match stored {

@@ -1,5 +1,5 @@
-//! Who is at the other end of a connection (`auth/peer.ts`), read in-process: a Unix socket's peer
-//! by `bazhen_peer::of`, a loopback TCP caller as the processes holding its socket
+//! Who is at the other end of a connection, read in-process: a Unix socket's peer by
+//! `bazhen_peer::of`, a loopback TCP caller as the processes holding its socket
 //! (`bazhen_peer::tcp`); and whose process that is among the terminals the daemon runs.
 
 use std::collections::{HashMap, HashSet};
@@ -498,7 +498,7 @@ enum Job {
 
 /// Reads peers, at most `MAX_READING` at once, each on a blocking thread that holds its turn until
 /// it ends: one given up on still counts, so a slow `/proc` can't take every thread. A read is late
-/// when it waits its deadline for a turn, which TypeScript doesn't bound, or then reads past its
+/// when it waits its deadline for a turn, which TypeScript didn't bound, or then reads past its
 /// deadline. One given up on keeps its own copy of the connection's fd until it ends, so the peer
 /// sees the close no sooner. TCP callers take turns of their own, `MAX_READING` more, and hold
 /// them through their passes, so a flood of HTTP requests can't make the socket's callers, the
@@ -633,7 +633,7 @@ pub(crate) struct TerminalPids {
     pub(crate) runtimes: HashSet<i32>,
 }
 
-/// The pids `terminals` record, as the TypeScript store reads them.
+/// The pids `terminals` record, as the TypeScript store read them.
 pub(crate) fn terminal_pids(terminals: &[LiveTerminal]) -> TerminalPids {
     let mut pids = TerminalPids::default();
     for terminal in terminals {

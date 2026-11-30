@@ -84,9 +84,9 @@ crosses processes; a behaviour that a medium test can reach belongs in a medium 
 
 ## Black-box behaviour tests
 
-The daemon may be rewritten in another language later (a Rust daemon is revisited at M2). What
-makes that cheap is a suite that certifies the rewrite unchanged, so behaviour tests are written
-against the daemon's public surfaces, never its TypeScript internals.
+Behaviour tests are written against the daemon's public surfaces, never its internals, so a
+suite certifies the daemon's behaviour whatever language it is written in: it held the Rust daemon
+to what the TypeScript one did.
 
 - **The black-box suite is its own package.** It depends only on `@bazhen/protocol`, and on
   `@bazhen/host-guard` to start and signal processes: a dependency-free safety guard, not a daemon
@@ -102,8 +102,9 @@ against the daemon's public surfaces, never its TypeScript internals.
   the `bazhen-daemon` beside the CLI.
 - `tests/cli` is the CLI's own, held to the same rule: it runs the `bazhen` binary `BAZHEN_CLI`
   names (without it, the release build `make build-cli` makes) against a fake daemon on the
-  socket the CLI looks for, and asserts what the CLI sent, printed and exited with. It needs no
-  tmux, so it runs on the host, and it holds a CLI in any language to the same verbs.
+  socket the CLI looks for, and asserts what the CLI sent, printed and exited with. It starts no
+  holder and signals nothing, so it runs on the host, and it holds a CLI in any language to the
+  same verbs.
 
 ## Falsification
 
@@ -331,8 +332,7 @@ known and each attach is checked whole.
 ## The holder soak
 
 The chaos suite proves each fault once, for seconds. The soak proves that hours of ordinary load
-and repeated faults leave no slow leak, no lost line and no dead terminal. It is what removing tmux,
-the opt-in runtime, waits on.
+and repeated faults leave no slow leak, no lost line and no dead terminal.
 
 `scripts/soak.ts` runs a real daemon on holders under design §12.4's load: 25 terminals, as
 15 agent-stream replays, 5 floods, 3 idle shells, a shell that echoes, and a Claude Code agent on
@@ -373,7 +373,7 @@ It runs three ways:
   runners, marked disposable. That is at most 4 measured hours after the warm-up hour, since a
   hosted job is cut off at 6. It runs only when the owner starts it, never on a push, and an
   agent never dispatches it. The run's directory is uploaded as an artifact.
-- **The long run**, 72 h before tmux is removed, uses `make soak ARGS='--hours 72'` on a Linux host
+- **The long run**, 72 h, uses `make soak ARGS='--hours 72'` on a Linux host
   of its own. **That host is a VM, or a machine used for nothing else, never the owner's daily
   machine:** the run's holders signal every process in their sessions, and a wrong pid there ends
   work that matters.
@@ -392,13 +392,12 @@ Everything that marks the VM or starts the soak runs over ssh only after the far
 the VM `create` made: its hostname, a machine-id that isn't the host's, and an instance token
 `create` gave it. It refuses a VM it didn't create or one a soak has already run on. Every VM it
 makes is named `bazhen-soak`, so while another VM of that name exists it can neither use it nor
-create its own: remove that one with whatever made it. The VM runs
-Ubuntu's tmux 3.4, as CI's Linux soak does, not the 3.6b the test container builds. Without
-libvirt, follow the steps by hand:
+create its own: remove that one with whatever made it. Without libvirt, follow the steps by
+hand:
 
 1. Create a Linux VM used for nothing else: 4 vCPUs, 8 GiB of memory and 30 GB of disk are
    enough. Keep its host from sleeping for the run's length.
-2. In the VM, install git, a C toolchain, tmux, Node at the version `.nvmrc` pins, pnpm at the
+2. In the VM, install git, a C toolchain, Node at the version `.nvmrc` pins, pnpm at the
    version `packageManager` in `package.json` pins (`npm install -g pnpm@<version>`: Node 25 and
    later ship no corepack), and rustup. Clone the repository at the commit under test, and run
    `pnpm install --frozen-lockfile`. The C toolchain brings GNU Make, which runs the soak.
@@ -413,8 +412,8 @@ libvirt, follow the steps by hand:
    close. Before chasing one, check that it isn't a zombie waiting to be reaped, `Z` in the third
    field of `/proc/<pid>/stat`, which is alive to a signal-0 probe but holds nothing.
 6. Throw the VM away, or roll it back to a snapshot taken before step 3. Do so after a run that
-   was stopped or crashed too: a driver killed mid-run leaves its daemon, holders and tmux
-   server behind.
+   was stopped or crashed too: a driver killed mid-run leaves its daemon and holders
+   behind.
 
 A failed criterion is a bug to fix, not a run to repeat until it passes. The fix is proven by a
 test where one can show it, and by the next long run.
@@ -488,17 +487,17 @@ A test owns everything it touches and leaves nothing behind.
   `requireHolderEnv()` refuses any other, and any variable but those, terminal and locale settings
   and a test's own `BZ_TEST_*`. A holder test starts processes only through
   `tests/support/holder-spawn.ts`, which passes their env through it; lint bans `tests/holder`
-  everything else that starts one: `child_process`, `node-pty`, `module`'s `createRequire`,
-  `cluster` and `worker_threads`.
+  everything else that starts one: `child_process`, `module`'s `createRequire`, `cluster` and
+  `worker_threads`.
 - **Signals.** A signal to a wrong pid ends someone else's work, and one to -1 every process the
   user owns. Raw signal calls (`process.kill`, `process._kill` or `process.abort` however it is
   reached: directly, by a default or namespace import or a re-export, through a variable declared or
   assigned as `process`, or computed, in code or in a template's `${…}`; `process` itself passed on, by
   `export *` of its module, a re-export of its default, or an export of it or of a name bound to
   it; a member
-  named `kill` on anything, as text can't tell a `ChildProcess` or a node-pty terminal from
-  another object; a `timeout`, `killSignal` or `signal` option to a `child_process` start, which
-  Node enforces with a kill, and any options to one that aren't written out in the call, as a
+  named `kill` on anything, as text can't tell a `ChildProcess` from another object; a
+  `timeout`, `killSignal` or `signal` option to a `child_process` start, which Node enforces with
+  a kill, and any options to one that aren't written out in the call, as a
   variable, a spread of the options or the arguments, or a computed or quoted key could hold
   one; a start, or `child_process` itself, reached any way but a call by the name it's imported
   as or as a member of a static `import … from` of it, as `.call`, `Reflect.apply`, an alias, a

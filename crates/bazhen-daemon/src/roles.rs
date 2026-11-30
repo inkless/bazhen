@@ -1,9 +1,9 @@
-//! The roles in force, as `roles/roles.ts`'s `Roles` keeps them: the built-ins, shipped in the
-//! binary, and the user's files in the config directory's `roles/`, read again whenever the
-//! directory's listing or a file's modification time or size changes, so an edit takes effect at
-//! the next use without a restart. A bad file is reported, once for each change, and skipped. A
-//! problem names its file from the config directory (`roles/lead.md`), since it is shown to
-//! agents, which have no need of the user's home; only the daemon's log names the whole path.
+//! The roles in force: the built-ins, shipped in the binary, and the user's files in the config
+//! directory's `roles/`, read again whenever the directory's listing or a file's modification time
+//! or size changes, so an edit takes effect at the next use without a restart. A bad file is
+//! reported, once for each change, and skipped. A problem names its file from the config directory
+//! (`roles/lead.md`), since it is shown to agents, which have no need of the user's home; only the
+//! daemon's log names the whole path.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -24,7 +24,7 @@ const BUILTINS: [(&str, &str); 4] = [
 ];
 
 /// The roles Bazhen ships. One that doesn't parse is a bug in Bazhen, which a test here catches:
-/// at run time it is logged and left out, where TypeScript would refuse to start.
+/// at run time it is logged and left out, where the TypeScript daemon refused to start.
 fn builtin_roles() -> Vec<RoleDefinition> {
     BUILTINS
         .iter()

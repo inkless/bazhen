@@ -31,7 +31,7 @@ use crate::roles::RolesNow;
 use crate::routes::Shared;
 use crate::task_mail::printable;
 
-/// The delegation as the TypeScript daemon keeps it under its key: the agent as resolved, and
+/// The delegation as the TypeScript daemon kept it under its key: the agent as resolved, and
 /// no agent when it launches one.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -125,10 +125,10 @@ async fn delegate_to_named(
         .map_err(|err| Sending::Internal(err.to_string()))?
 }
 
-/// The delegation to an agent launched for it (`launchAndDelegate`). A key already answered is
-/// answered so before any check. Every refusal the delegation can be read for is answered before
-/// anything starts. The launch, the delegation and any escalation then run to their end on the
-/// daemon's tasks, whether or not the caller waits.
+/// The delegation to an agent launched for it. A key already answered is answered so before any
+/// check. Every refusal the delegation can be read for is answered before anything starts. The
+/// launch, the delegation and any escalation then run to their end on the daemon's tasks, whether
+/// or not the caller waits.
 async fn launch_and_delegate(
     shared: Shared,
     run: Arc<Agents>,
@@ -334,9 +334,9 @@ pub(super) struct Unworked {
 }
 
 impl Unworked {
-    /// `agent`, which `by` launched under `launch_key` to delegate `title` to, the delegation
-    /// then refused as `err` says. The reason is told as a failure's detail is, as TypeScript's
-    /// `failureDetail` tells it: a store's or a runtime's error can carry a secret.
+    /// `agent`, which `by` launched under `launch_key` to delegate `title` to, the delegation then
+    /// refused as `err` says. The reason is told as a failure's detail is: a store's or a
+    /// runtime's error can carry a secret.
     pub(super) fn of(
         launch_key: &str,
         agent: AgentId,
@@ -400,7 +400,7 @@ struct Delegating<'a> {
 }
 
 impl Delegating<'_> {
-    /// Checks it as the TypeScript daemon does, in its order, makes the subtask its caller owns
+    /// Checks it as the TypeScript daemon did, in its order, makes the subtask its caller owns
     /// and grants the role on it, under the assignment the caller delegates from.
     fn record(
         &self,
@@ -475,8 +475,8 @@ struct Delegation<'a> {
 }
 
 /// Checks that `caller` may delegate the role from `from_task`, or from the one task it
-/// coordinates or leads (`checkDelegation`). It reads only, so a launch can be refused by it
-/// before an agent is started.
+/// coordinates or leads. It reads only, so a launch can be refused by it before an agent is
+/// started.
 fn check_delegation<'a>(
     reads: Reads<'_>,
     caller: Option<&'a AgentId>,
@@ -500,7 +500,7 @@ fn check_delegation<'a>(
 }
 
 /// The one task `agent` holds a role on that grants anything, which a delegation that names no
-/// task is part of (`delegatingTask`).
+/// task is part of.
 fn delegating_task(reads: Reads<'_>, agent: &AgentId, book: &RoleBook) -> Result<TaskId, Granting> {
     let mut held: Vec<TaskId> = Vec::new();
     for assignment in reads.active_assignments_of(agent)? {

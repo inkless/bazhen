@@ -1,5 +1,5 @@
-//! Closing an agent with its linked shells (`closeAgent` in `shells/lifecycle.ts`): the shells
-//! it keeps are made standalone first, and every other one closes once the agent has.
+//! Closing an agent with its linked shells: the shells it keeps are made standalone first, and
+//! every other one closes once the agent has.
 
 use std::collections::{BTreeSet, HashMap};
 use std::future::Future;
@@ -128,10 +128,10 @@ impl Shells {
         Ok(())
     }
 
-    /// Closes the shells still linked to agents that closed or failed (`settleOrphans`): those
-    /// a close left, as one a daemon died in, one whose shells couldn't all be closed, or one the
-    /// daemon recorded closed itself. An agent a command holds is left for the next try. The
-    /// start runs it, and each tick.
+    /// Closes the shells still linked to agents that closed or failed: those a close left, as one
+    /// a daemon died in, one whose shells couldn't all be closed, or one the daemon recorded
+    /// closed itself. An agent a command holds is left for the next try. The start runs it, and
+    /// each tick.
     pub(crate) async fn settle_orphans(&self) {
         let read = self
             .deps

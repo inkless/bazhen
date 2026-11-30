@@ -63,15 +63,15 @@ process.env["TMUX_TMPDIR"] = process.env["BZ_E2E_TMUX_TMPDIR"];
 delete process.env["TMUX"];
 delete process.env["TMUX_PANE"];
 // Where the page launches agents: the real Claude Code, pinned in this package, started with no
-// prompt and no way to reach a model. Both daemons launch them here, one project after the other.
+// prompt and no way to reach a model.
 const work = join(runRoot(), "work");
 mkdirSync(work, { recursive: true });
 process.env["BZ_E2E_WORK"] = realpathSync(work);
 const claudeBin = fileURLToPath(new URL("node_modules/.bin", import.meta.url));
 
 /**
- * What one daemon and its dev proxy run with. Its config names its runtime, so neither daemon
- * depends on which one is the default.
+ * What one daemon and its dev proxy run with. Its config names its runtime, so it doesn't depend
+ * on the default.
  */
 function daemonEnv({ runtime, home, daemonPort, webPort }: E2eDaemon): Record<string, string> {
   // Private, as a daemon's home is.

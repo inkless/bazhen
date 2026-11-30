@@ -1,10 +1,10 @@
-//! The built web client (`http/web.ts`), for every GET or HEAD that reached no API route. A path
-//! that names no file loads the app, so a reload on any of its views works; a missing asset is a
-//! 404, never the app served as a script. The bundle is read on each request, so a rebuild needs
-//! no restart, and a daemon started before the first build serves it once it exists.
+//! The built web client, for every GET or HEAD that reached no API route. A path that names no
+//! file loads the app, so a reload on any of its views works; a missing asset is a 404, never the
+//! app served as a script. The bundle is read on each request, so a rebuild needs no restart, and
+//! a daemon started before the first build serves it once it exists.
 //!
-//! The path is read as it was sent. The TypeScript daemon's router decodes escapes, and the URL
-//! parser in front of it drops `.` and `..` segments; a browser sends neither for the bundle's
+//! The path is read as it was sent. The TypeScript daemon's router decoded escapes, and the URL
+//! parser in front of it dropped `.` and `..` segments; a browser sends neither for the bundle's
 //! files, and here a segment that still carries one names no file.
 
 use std::path::{Path, PathBuf};
@@ -245,7 +245,7 @@ fn bundled(root: &Path, path: &str) -> Option<(PathBuf, Vec<u8>)> {
     Some((file, body))
 }
 
-/// A file's type by its extension, from Hono's table, as the TypeScript daemon types it.
+/// A file's type by its extension, from Hono's table, as the TypeScript daemon typed it.
 fn content_type(file: &Path) -> &'static str {
     let name = file.to_string_lossy();
     name.rsplit_once('.')

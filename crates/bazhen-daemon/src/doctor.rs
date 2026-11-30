@@ -1,5 +1,5 @@
-//! `GET /v1/daemon/doctor` (`socket/routes.ts`): what `bazhen doctor` shows of the daemon, its
-//! settings, its terminals and the holders they run on, and the environment it captured.
+//! `GET /v1/daemon/doctor`: what `bazhen doctor` shows of the daemon, its settings, its terminals
+//! and the holders they run on, and the environment it captured.
 
 use std::collections::HashMap;
 use std::os::fd::AsFd as _;
@@ -143,7 +143,7 @@ pub(crate) struct Refresh {
 }
 
 /// What doctor says of desktop notifications: on where the settings ask for them and a notifier was
-/// found, and the notifier found, whether they are on or not (`desktop !== null` in `main.ts`).
+/// found, and the notifier found, whether they are on or not.
 fn notifications(asked: bool, notifier: Option<&Path>) -> Notifications {
     Notifications {
         desktop: asked && notifier.is_some(),
@@ -486,7 +486,7 @@ pub(crate) async fn doctor(
         Err(err) => return internal(&err),
     };
     let terminals = shells.terminals();
-    // A doctor that can't list the holders fails, as `holderDoctor` throws.
+    // A doctor that can't list the holders fails, as the TypeScript daemon's did.
     let holders = match terminals.holders().await {
         Ok(holders) => holders,
         Err(why) => return internal(&format!("the holders can't be listed: {why}")),

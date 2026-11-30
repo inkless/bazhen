@@ -1,5 +1,4 @@
-//! Who may do what to a task, as packages/core's task.test.ts has it, with its invariants over
-//! any sequence of commands.
+//! Who may do what to a task, and the invariants that hold over any sequence of commands.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -64,7 +63,7 @@ fn open(active: Vec<ActiveAssignment>, owner: Option<&AgentId>) -> TaskView {
     }
 }
 
-/// What a check answered, as the TS tests' `refusal` names it.
+/// What a check answered.
 fn refusal<T>(checked: Result<T, TaskRefused>) -> &'static str {
     match checked.map_err(|refused| refused.refusal) {
         Ok(_) => "allowed",

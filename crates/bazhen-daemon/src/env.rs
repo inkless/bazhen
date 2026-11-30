@@ -1,6 +1,5 @@
-//! What the daemon is given of the environment `bazhen start` ran in (`@bazhen/core`'s
-//! `filterEnv`, and `handOff` in `env/capture.ts`): the user's, minus what no agent may inherit,
-//! plus Bazhen's own settings.
+//! What the daemon is given of the environment `bazhen start` ran in: the user's, minus what no
+//! agent may inherit, plus Bazhen's own settings.
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -242,9 +241,9 @@ fn handoff(raw: Option<&OsString>) -> Option<(String, Removed)> {
     Some((record.at, removed.to_vec()))
 }
 
-/// The daemon's capture, once at start, counting what `bazhen start` removed before it existed
-/// (`capture` in `env/capture.ts`). `source` is the environment in the order the process was
-/// given it, which is the order its removals are counted in.
+/// The daemon's capture, once at start, counting what `bazhen start` removed before it existed.
+/// `source` is the environment in the order the process was given it, which is the order its
+/// removals are counted in.
 pub(crate) fn capture(
     source: &[(OsString, OsString)],
     rules: &EnvRules,

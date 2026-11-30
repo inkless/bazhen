@@ -109,12 +109,9 @@ launch and a respawn send the theme the page shows, and the daemon passes it to 
   `tui.theme`), over the user's own.
 
 A program that asks for the terminal's text or background (OSC 10/11) is told the colours of the
-theme its process started for, from its first query, before any view has attached: tmux answers
-from the window's style, which the runtime sets in the same command that starts the process. The
-daemon, whose client a view's stream comes through, answers the same, and both read
-`TERMINAL_COLOURS` in `@bazhen/protocol`, which a test holds to `terminalTheme()`. tmux also
-paints the terminal's blank cells in those colours, which is what the terminal is drawn in
-anyway; attaching to it from your own terminal shows the theme's background too. Each agent says
+theme its process started for, from its first query, before any view has attached: its holder
+answers, in the colours `TERMINAL_COLOURS` in `@bazhen/protocol` gives that theme, which a test
+holds to `terminalTheme()`. Each agent says
 which themes its harness can start in. The page itself, and a terminal's contrast preference,
 still follow the device live.
 

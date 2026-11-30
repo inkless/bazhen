@@ -1,6 +1,6 @@
-//! The hooks' routes, `POST /v1/hooks` and `POST /v1/hooks/ack` (`mailbox/ingress.ts`): each
-//! identifies its agent itself, hands the hook to the agent's harness, and applies the facts it
-//! reads, each under its gate, one hook of an agent at a time.
+//! The hooks' routes, `POST /v1/hooks` and `POST /v1/hooks/ack`: each identifies its agent itself,
+//! hands the hook to the agent's harness, and applies the facts it reads, each under its gate, one
+//! hook of an agent at a time.
 //!
 //! A hook fails open: whatever goes wrong, its harness goes on as it would, so every hook is
 //! answered quiet but one whose caller wasn't read in time, which is told to try again, and the
@@ -399,7 +399,7 @@ struct Passes {
     in_session: bool,
     owner: bool,
     /// That the agent is starting, and the hook ran from the TUI its terminal started, so a sign
-    /// of life in it is the agent's harness up (`startedHere`).
+    /// of life in it is the agent's harness up.
     started_here: bool,
 }
 
@@ -922,9 +922,9 @@ impl Hooks {
 
     /// The daemon started with each agent running or starting on a harness its hooks report for
     /// already under way: each reads unknown, and its waiters' word is passed over, until a hook
-    /// of its own session says what it is doing (`main.ts`). Read after the start's reconcile,
-    /// so an agent it found gone isn't marked, and before any hook is taken. Each is marked only
-    /// once the store has recorded it.
+    /// of its own session says what it is doing. Read after the start's reconcile, so an agent it
+    /// found gone isn't marked, and before any hook is taken. Each is marked only once the store
+    /// has recorded it.
     ///
     /// # Errors
     ///
@@ -986,7 +986,7 @@ impl Hooks {
     /// `agent`'s last process is gone for good, as a respawn or relaunch replaces it: nothing it
     /// was doing says anything of the new one, its waiter is answered and its mail in flight
     /// queued again, as a new session's start does, and the requests it asked can't be answered
-    /// there now (`replaced` in `main.ts`). Taken in its turn, as `closed` is.
+    /// there now. Taken in its turn, as `closed` is.
     async fn replaced(&self, shared: &Shared, agent: &AgentId) {
         let turn = self.turn_of(agent);
         {

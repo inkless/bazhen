@@ -22,7 +22,7 @@ use crate::task_mail::printable;
 /// How many of an agent's escalations may wait for the human at once.
 const OPEN_ESCALATIONS: usize = 5;
 
-/// The escalation as the TypeScript daemon keeps it under its key.
+/// The escalation as the TypeScript daemon kept it under its key.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct KeptEscalate<'a> {
@@ -75,7 +75,7 @@ struct Escalating<'a> {
 }
 
 impl Escalating<'_> {
-    /// Checks it as the TypeScript daemon does, in its order, and raises it.
+    /// Checks it as the TypeScript daemon did, in its order, and raises it.
     fn record(&self, w: &StoreWriter<'_>) -> Result<EscalateResponse, Granting> {
         let Some(caller) = self.caller else {
             return Err(refused(Refusal::Forbidden, "only an agent escalates"));

@@ -1,5 +1,5 @@
-//! The Claude Code adapter against what the TypeScript one gives for the same input: each
-//! expected argv and reply was printed by packages/harness-claude-code.
+//! The Claude Code adapter against what the TypeScript one gave for the same input, which
+//! printed each expected argv and reply.
 
 use super::*;
 use crate::{

@@ -1,5 +1,5 @@
-//! An agent's mail as the mailbox reads and writes it (`mailbox.ts`): a message queued for it, a
-//! step it takes towards delivery, and who sent it.
+//! An agent's mail as the mailbox reads and writes it: a message queued for it, a step it takes
+//! towards delivery, and who sent it.
 
 use bazhen_protocol::agents::{Activity, ActivitySource};
 use bazhen_protocol::ids::{AgentId, MessageId, ObservedId};

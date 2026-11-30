@@ -7,8 +7,7 @@
 // is named, and either module is loaded only by a static import, so the import matrix and the
 // signal scan read each start.
 // `stdio-guard`: in product source, each async child_process start is wrapped in host-guard's
-// `heard()` where it is made. `ws-loads-statically`: where WebSocket servers are banned, ws is
-// loaded only by a static import.
+// `heard()` where it is made.
 
 import { CHILD_PROCESS_MODULES, CHILD_PROCESS_STARTS } from "./child-process.ts";
 
@@ -384,57 +383,6 @@ const loadsOneOf = (modules: ReadonlySet<string>) => (arg: unknown) => {
   return modules.has(template ?? nameOf(arg) ?? "");
 };
 const loadsChildProcess = loadsOneOf(CHILD_PROCESS);
-/** A module named by a string or a template: a variable that happens to be called `ws` isn't one. */
-const loadsWs = (arg: unknown) =>
-  isNode(arg) && arg.type !== "Identifier" && loadsOneOf(new Set(["ws"]))(arg);
-
-const WS_LOADED =
-  "Import ws only statically, which the import matrix reads: a WebSocket server is made only " +
-  "through heardWebSockets, which hears each socket (docs/standards/code.md).";
-
-/**
- * `ws-loads-statically`: the import matrix keeps `WebSocketServer` to the module that hears each
- * socket, and it reads static imports only, so ws loaded any other way (`import()`, `require`,
- * `import = require`) is an error where the matrix bans the server.
- */
-const wsLoadsStatically = {
-  create(context: Context) {
-    const report = (node: Node) => context.report({ node, message: WS_LOADED });
-    /** The names a `createRequire(…)` is bound to here, and the calls given "ws" to judge. */
-    const requires = new Set(["require"]);
-    const calls: Node[] = [];
-    /**
-     * Whether a callee loads a module: `require` or a name bound to `createRequire(…)`,
-     * `require.resolve` or `module.require`, or a call's result, as `createRequire(…)("ws")`. A
-     * method merely given "ws", as `url.replace("ws", "http")`, loads nothing.
-     */
-    const loads = (callee: unknown) =>
-      isNode(callee) &&
-      (callee.type === "CallExpression" ||
-        (callee.type === "Identifier" && requires.has(String(callee["name"]))) ||
-        (callee.type === "MemberExpression" &&
-          (requires.has(nameOf(callee["object"]) ?? "") || memberName(callee) === "require")));
-    return {
-      ImportExpression(node: Node) {
-        if (loadsWs(node["source"])) report(node);
-      },
-      VariableDeclarator(node: Node) {
-        const init = node["init"];
-        if (isNode(init) && isCreateRequire(init)) requires.add(nameOf(node["id"]) ?? "");
-      },
-      CallExpression(node: Node) {
-        if (nodes(node["arguments"]).some(loadsWs)) calls.push(node);
-      },
-      "Program:exit"() {
-        for (const call of calls) if (loads(call["callee"])) report(call);
-      },
-      TSImportEqualsDeclaration(node: Node) {
-        const reference = node["moduleReference"];
-        if (isNode(reference) && loadsWs(reference["expression"])) report(node);
-      },
-    };
-  },
-};
 
 /**
  * `stdio-guard`: a child's stdio streams are sockets this process holds, and one that fails with
@@ -566,6 +514,5 @@ export default {
     "signal-guard": signalGuard,
     "start-guard": startGuard,
     "stdio-guard": stdioGuard,
-    "ws-loads-statically": wsLoadsStatically,
   },
 };

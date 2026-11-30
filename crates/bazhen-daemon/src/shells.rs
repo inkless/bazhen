@@ -1,6 +1,6 @@
-//! Shell terminals (`shells/lifecycle.ts`): opening, closing, restarting and renaming them, and
-//! closing one at once when its shell exits. Commands on one shell run one at a time. A shell
-//! beside an agent opens in its directory, in the agent's turn, so the agent's close sees it.
+//! Shell terminals: opening, closing, restarting and renaming them, and closing one at once when
+//! its shell exits. Commands on one shell run one at a time. A shell beside an agent opens in its
+//! directory, in the agent's turn, so the agent's close sees it.
 //!
 //! - `reconcile`: what a restarted daemon makes of the shells it finds, and those it doesn't;
 //! - `foreground`: what each running shell's foreground holds, kept current from process facts;
@@ -119,9 +119,8 @@ impl From<crate::writer::Closed> for ShellError {
     }
 }
 
-/// The runtime's failure as a command on shell `id` answers it (`fromEnvironment` in
-/// `lifecycle.ts` and `commands.ts`). A shell has no exited state to be in, so a process found
-/// not as expected is a replaced one.
+/// The runtime's failure as a command on shell `id` answers it. A shell has no exited state to be
+/// in, so a process found not as expected is a replaced one.
 fn from_runtime(id: &str, cause: TerminalError) -> ShellError {
     match cause {
         TerminalError::Stale(_) | TerminalError::Gone(_) | TerminalError::ProcessState(_) => {
@@ -196,9 +195,8 @@ fn normalized(path: &Path) -> PathBuf {
     out
 }
 
-/// The directory a launch asked for, as the daemon will use it (`resolveDirectory` in
-/// `agents/cwd.ts`). A leading `~` is the daemon user's home, as a shell reads it; anything else
-/// must be absolute, and an existing directory.
+/// The directory a launch asked for, as the daemon will use it. A leading `~` is the daemon user's
+/// home, as a shell reads it; anything else must be absolute, and an existing directory.
 pub(crate) fn resolve_directory(requested: &str, home: &str) -> Result<String, ShellError> {
     let path = if requested == "~" {
         home.to_owned()
@@ -345,7 +343,7 @@ fn recorded(found: &ShellRow) -> Option<Recorded> {
     })
 }
 
-/// What a forced close leaves running, as its log line says it (`stillRunning`).
+/// What a forced close leaves running, as its log line says it.
 fn still_running(found: &ShellRow) -> String {
     let pid = found
         .locator
@@ -378,7 +376,7 @@ const LINKABLE: [AgentState; 3] = [
 const PROCESS_KEYS: [&str; 4] = ["generation", "childPid", "childStart", "panePid"];
 
 /// The largest integer JavaScript's `Number` holds exactly, past which a generation can't be
-/// counted as the TypeScript daemon counts one.
+/// counted as the TypeScript daemon counted one.
 const MAX_SAFE_INTEGER: u64 = (1 << 53) - 1;
 
 /// A locator's generation, where it is a whole number the daemon can count, as it records one.
@@ -398,7 +396,7 @@ pub(crate) fn locator_of(terminal: &Recorded) -> Option<Record<String>> {
 }
 
 /// Whether `found` is a later process of the terminal `recorded` names, run by the same holder
-/// (`laterGeneration`): one the daemon didn't start when `recorded` is the latest it did.
+/// one the daemon didn't start when `recorded` is the latest it did.
 pub(crate) fn later_generation(recorded: &Recorded, found: &Recorded) -> bool {
     let (Some(before), Some(after)) = (locator_of(recorded), locator_of(found)) else {
         return false;
@@ -478,7 +476,7 @@ impl Shells {
         &self.restarts
     }
 
-    /// Reads again which terminals need a restart, recording each change (`RestartWatch.sweep`).
+    /// Reads again which terminals need a restart, recording each change.
     ///
     /// # Errors
     ///
@@ -500,7 +498,7 @@ impl Shells {
     /// Runs `command` to its end on the daemon's tasks, whether or not its caller waits for the
     /// answer: a client that goes away mid-command would otherwise leave a shell recorded opened
     /// and never running, holding its slot in the budget, as the TypeScript daemon's promise,
-    /// which runs on, never does.
+    /// which ran on, never did.
     pub(crate) async fn completing<T, F>(
         self: &Arc<Self>,
         command: impl FnOnce(Arc<Self>) -> F,
@@ -1368,7 +1366,7 @@ impl Shells {
             .ok_or_else(|| ShellError::Unknown(found.id.as_str().to_owned()))
     }
 
-    /// Ends a shell whose process has exited, and records it closed (`closeExited`).
+    /// Ends a shell whose process has exited, and records it closed.
     async fn end_exited(&self, found: &ShellRow) -> Result<(), Unended> {
         let id = found.id.as_str();
         let terminal = recorded(found).ok_or_else(|| Unended::Never {

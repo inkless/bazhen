@@ -1,6 +1,5 @@
-//! What the state's agents are described with that the store doesn't hold (`snapshotView` in
-//! `main.ts`): each harness's answer, asked of the harness served under the agent's id, so
-//! nothing here names one.
+//! What the state's agents are described with that the store doesn't hold: each harness's answer,
+//! asked of the harness served under the agent's id, so nothing here names one.
 
 use std::sync::Arc;
 
@@ -52,13 +51,12 @@ impl AgentView for AgentsView {
             .map_or_else(Vec::new, |harness| harness.themes().to_vec())
     }
 
-    /// Whether mail sent to a running agent reaches it now with nothing else happening
-    /// (`listeningOf` in `mailbox/listening.ts`). An agent waiting on an approval or an answer
-    /// takes none until the human gives it, whatever else holds, its waiter included: a waiter
-    /// stays held through a turn the human started. Otherwise its harness judges, from what of the
-    /// agent's would take mail as its hooks last said, whether it is bound to a session its mail
-    /// can go to, and whether its mail is held, as while its TUI moves between sessions or before
-    /// its first follow since the daemon started.
+    /// Whether mail sent to a running agent reaches it now with nothing else happening. An agent
+    /// waiting on an approval or an answer takes none until the human gives it, whatever else
+    /// holds, its waiter included: a waiter stays held through a turn the human started. Otherwise
+    /// its harness judges, from what of the agent's would take mail as its hooks last said,
+    /// whether it is bound to a session its mail can go to, and whether its mail is held, as while
+    /// its TUI moves between sessions or before its first follow since the daemon started.
     fn listening(&self, agent: &Listener<'_>) -> bool {
         if agent
             .activity

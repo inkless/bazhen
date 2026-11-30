@@ -1,7 +1,6 @@
-//! `POST /v1/agents/:id/messages` (`Tasks.send` and `Mailbox.send`): mail for an agent, by how
-//! its harness takes it. Mail a harness takes from its hooks is queued for them. Mail a harness
-//! takes by push is handed to it (`codex/mail.ts`'s `deliver`). A harness that takes none refuses
-//! the send, as does one that takes none for the agent now.
+//! `POST /v1/agents/:id/messages`: mail for an agent, by how its harness takes it. Mail a harness
+//! takes from its hooks is queued for them. Mail a harness takes by push is handed to it. A harness
+//! that takes none refuses the send, as does one that takes none for the agent now.
 
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
@@ -167,8 +166,8 @@ impl From<AppendError> for Sending {
     }
 }
 
-/// The request a send's key is kept for, as `Mailbox.send` keeps it: `from` only for an agent's
-/// own words.
+/// The request a send's key is kept for, as the TypeScript daemon kept it: `from` only for an
+/// agent's own words.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct KeptSend<'a> {
@@ -178,7 +177,7 @@ struct KeptSend<'a> {
     from: Option<&'a str>,
 }
 
-/// The request an agent's send is kept for, as `Tasks.send` keeps it.
+/// The request an agent's send is kept for, as the TypeScript daemon kept it.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct KeptPeerSend<'a> {
@@ -363,7 +362,7 @@ pub(crate) fn send_in(
 }
 
 /// Bazhen's own mail to `agent`, sent in a verb's write under `key`, a key derived from the
-/// verb's, as `Mailbox.send` sends it: a retry of the verb sends it no second time.
+/// verb's, as the TypeScript daemon sent it: a retry of the verb sends it no second time.
 pub(crate) fn send_under(
     w: &StoreWriter<'_>,
     harnesses: &Harnesses,
@@ -414,7 +413,7 @@ pub(crate) fn queue(
 }
 
 /// Queues the human's own words for `agent`, as `queue` does but past the limit too, as
-/// `Mailbox.send` takes them: the edge bounds them in code points, so they may run past
+/// the TypeScript daemon took them: the edge bounds them in code points, so they may run past
 /// `MAIL_LIMIT`'s UTF-16 units. Mail any agent or verb composes goes through `queue`.
 pub(crate) fn queue_humans(
     w: &StoreWriter<'_>,
@@ -476,7 +475,7 @@ pub(crate) fn harness_of<'a>(harnesses: &'a Harnesses, harness: &str) -> Option<
 }
 
 /// An agent's own message to another, after a line naming the sender, so the reader knows which
-/// peer wrote it, and saying how to reply without asking for a reply (`peerMail`).
+/// peer wrote it, and saying how to reply without asking for a reply.
 fn peer_mail(from: &AgentId, sender: &bazhen_store::Sender, text: &str) -> String {
     let named = if sender.name.is_empty() {
         format!("agent {from} (")
@@ -810,8 +809,7 @@ fn pushable_in(
     }))
 }
 
-/// The protocol's error for a send that queued nothing, with `Tasks.send`'s and
-/// `Mailbox.send`'s words.
+/// The protocol's error for a send that queued nothing, in the TypeScript daemon's words.
 pub(crate) fn refusal(err: &Sending) -> Response {
     let (status, code) = match err {
         Sending::Invalid(_) | Sending::TooLong(_) => {

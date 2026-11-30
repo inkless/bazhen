@@ -1,8 +1,8 @@
-//! The start-up lock (`socket/lock.ts`): an exclusive `flock` on a file beside the socket, held for
-//! the daemon's whole life. A daemon holds it while it starts, serves, drains and is stuck, so
-//! start-up never takes over a socket whose daemon lives, whatever a probe of the socket says. On
-//! macOS a stuck daemon's full backlog refuses a connect as a stale socket does, and two starts
-//! can both probe before either binds; only the lock tells those apart.
+//! The start-up lock: an exclusive `flock` on a file beside the socket, held for the daemon's
+//! whole life. A daemon holds it while it starts, serves, drains and is stuck, so start-up never
+//! takes over a socket whose daemon lives, whatever a probe of the socket says. On macOS a stuck
+//! daemon's full backlog refuses a connect as a stale socket does, and two starts can both probe
+//! before either binds; only the lock tells those apart.
 
 use std::fs::{File, OpenOptions};
 use std::os::unix::fs::OpenOptionsExt as _;

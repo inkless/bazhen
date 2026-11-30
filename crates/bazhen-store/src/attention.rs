@@ -1,5 +1,5 @@
-//! Items for the human (`inbox.ts`): opened, answered and closed, and the items another event opens
-//! or closes in the transaction that records it, so no crash can leave one without the other.
+//! Items for the human: opened, answered and closed, and the items another event opens or closes
+//! in the transaction that records it, so no crash can leave one without the other.
 
 use bazhen_protocol::agents::AgentState;
 use bazhen_protocol::ids::{AgentId, AttentionId, MessageId};
@@ -357,9 +357,9 @@ fn start_ended(change: &AgentChange) -> Option<AttentionClosedReason> {
     }
 }
 
-/// Opens or closes the items `event`, just recorded, causes (`Inbox.react`): mail given up on opens
-/// one, the end of a start closes the item saying it hasn't come up, and an agent closing closes
-/// those only it could have answered.
+/// Opens or closes the items `event`, just recorded, causes: mail given up on opens one, the end
+/// of a start closes the item saying it hasn't come up, and an agent closing closes those only it
+/// could have answered.
 pub(crate) fn react(w: &Writer<'_>, event: &NewEvent) -> Result<(), AppendError> {
     if let NewEvent::Agent { agent, change, .. } = event
         && let Some(reason) = start_ended(change)

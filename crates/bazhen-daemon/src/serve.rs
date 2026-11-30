@@ -1,6 +1,5 @@
-//! The daemon in the foreground, as `apps/daemon/src/main.ts` starts and stops it: make the home's
-//! directories, refuse a second daemon, open the store, then serve the socket and loopback HTTP
-//! until a signal or a stop.
+//! The daemon in the foreground: make the home's directories, refuse a second daemon, open the
+//! store, then serve the socket and loopback HTTP until a signal or a stop.
 
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
@@ -241,10 +240,10 @@ fn run(
     served
 }
 
-/// What new shells report their lines with (`shellIntegration` in `main.ts`): with
-/// `shells.retype_last_command` off, nothing, and every line and token kept from before is
-/// forgotten; with it on, the snippets written where shells are told to find them, and the hook
-/// client built beside the daemon that they run. Without either, shells report nothing, as is said.
+/// What new shells report their lines with: with `shells.retype_last_command` off, nothing, and
+/// every line and token kept from before is forgotten; with it on, the snippets written where
+/// shells are told to find them, and the hook client built beside the daemon that they run.
+/// Without either, shells report nothing, as is said.
 async fn shell_integration(
     startup: &Startup,
     store: &Writer,
@@ -408,8 +407,8 @@ struct Running {
     handed: tokio::sync::mpsc::UnboundedReceiver<crate::mail::Queued>,
 }
 
-/// How often the running shells' foregrounds, and what their holders speak, are read again: the
-/// TypeScript daemon's server watch's tick.
+/// How often the running shells' foregrounds, and what their holders speak, are read again, as
+/// the TypeScript daemon's server watch ticked.
 const TICK: Duration = Duration::from_secs(5);
 
 /// Why the start can't read the shells kept from before, naming the one it can't, as one bad row
@@ -818,7 +817,7 @@ fn hear_signals(
 }
 
 /// A signal: the stop, or, heard once there is one, the end of its drain, since the TypeScript
-/// daemon exits at once on each.
+/// daemon exited at once on each.
 fn heard(stop: &Stop, hurry: &CancellationToken, reason: Reason) {
     if stop.token().is_cancelled() {
         hurry.cancel();

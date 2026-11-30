@@ -5,8 +5,7 @@ use bazhen_protocol::mail::MailboxState;
 
 use crate::events::Reads;
 
-/// The states of mail still on its way to its agent (`IN_FLIGHT` in `agents/lifecycle.ts`), in
-/// its order.
+/// The states of mail still on its way to its agent, in its order.
 pub const IN_FLIGHT: [MailboxState; 5] = [
     MailboxState::Queued,
     MailboxState::Offered,

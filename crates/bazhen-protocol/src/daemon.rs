@@ -351,8 +351,7 @@ pub struct MemoryCap {
 }
 
 impl MemoryCap {
-    /// The cap as people read it: `50% (31.0 GiB)`, `0 (none)`, or `infinity (no cap)`
-    /// (`memoryCapText`).
+    /// The cap as people read it: `50% (31.0 GiB)`, `0 (none)`, or `infinity (no cap)`.
     pub fn text(&self) -> String {
         let size = match self.bytes {
             None => "no cap".to_owned(),

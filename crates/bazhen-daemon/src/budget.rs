@@ -1,5 +1,5 @@
-//! How many terminals may be open at once (`terminals/budget.ts`): `terminals.max_open`, and
-//! enough of the machine's PTYs left free that the user's own terminals and `ssh` still open.
+//! How many terminals may be open at once: `terminals.max_open`, and enough of the machine's PTYs
+//! left free that the user's own terminals and `ssh` still open.
 
 use std::sync::{Arc, Mutex, PoisonError};
 

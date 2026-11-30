@@ -1,6 +1,5 @@
-//! The output closing streams may still hold, all of them together, as `ClosingBudget` in
-//! `apps/daemon/src/http/closing.ts` bounds it: past the budget, the oldest are ended without
-//! waiting for what they hold to be sent.
+//! The output closing streams may still hold, all of them together, bounded: past the budget, the
+//! oldest are ended without waiting for what they hold to be sent.
 
 use std::sync::{Arc, Mutex, PoisonError};
 

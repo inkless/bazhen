@@ -1,5 +1,4 @@
-// The daemon as a process, whichever one runs: one per home, and stopping none succeeds.
-// Both daemons pass it.
+// The daemon as a process: one per home, and stopping none succeeds.
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Daemon, bazhen, cliHome, overSocket } from "./daemon.ts";

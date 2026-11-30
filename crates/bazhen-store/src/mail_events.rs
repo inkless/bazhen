@@ -1,4 +1,4 @@
-//! The mail and attention events as the TypeScript store projects them: a message's queue and
+//! The mail and attention events as the TypeScript store projected them: a message's queue and
 //! delivery, a message one agent sent another through its harness, and an item for the human.
 //! Each move goes through bazhen-core's machine, and one it doesn't take is refused.
 

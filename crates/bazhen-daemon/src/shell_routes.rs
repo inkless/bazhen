@@ -1,5 +1,5 @@
-//! The shells' routes (`POST /v1/shells` and `/v1/shells/:id/*` in `http/app.ts`), each body held
-//! to its schema's rules, and the shells' failures as the protocol's errors.
+//! The shells' routes (`POST /v1/shells` and `/v1/shells/:id/*`), each body held to its schema's
+//! rules, and the shells' failures as the protocol's errors.
 
 use std::sync::Arc;
 

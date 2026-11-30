@@ -1,6 +1,6 @@
 // The event stream as the CLI reads it, over the socket, with tasks the human makes as the events.
-// Both daemons pass it. A paired browser's stream is in events-browser.test.ts, and the events an
-// agent's launch records in events-agents.test.ts.
+// A paired browser's stream is in events-browser.test.ts, and the events an agent's launch
+// records in events-agents.test.ts.
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CreateTaskResponse, StateSnapshot } from "@bazhen/protocol/web";

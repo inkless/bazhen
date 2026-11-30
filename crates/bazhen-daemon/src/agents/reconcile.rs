@@ -1,12 +1,12 @@
-//! What a restarted daemon makes of its agents (`agents/reconcile.ts`): each the store records is
-//! matched against what the runtime runs by its current terminal, never by the agent a terminal
-//! is tagged for, so a holder a dead daemon left starting for it isn't taken for its start. An
-//! agent is concluded on only by what was read of its own terminal: one whose holder can't be
-//! read is left, and the rest settle all the same. One the runtime doesn't list is ended only
-//! once what ran it is provably gone, or, its start having recorded nothing to prove that by,
-//! once nothing has answered for it long after anything could start it. The watch (`tick`)
-//! settles the same way each tick what a start couldn't, and any agent the daemon lost track of
-//! since, each in its agent's turn if no command holds it.
+//! What a restarted daemon makes of its agents: each the store records is matched against what the
+//! runtime runs by its current terminal, never by the agent a terminal is tagged for, so a holder
+//! a dead daemon left starting for it isn't taken for its start. An agent is concluded on only by
+//! what was read of its own terminal: one whose holder can't be read is left, and the rest settle
+//! all the same. One the runtime doesn't list is ended only once what ran it is provably gone, or,
+//! its start having recorded nothing to prove that by, once nothing has answered for it long after
+//! anything could start it. The watch (`tick`) settles the same way each tick what a start
+//! couldn't, and any agent the daemon lost track of since, each in its agent's turn if no command
+//! holds it.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::PoisonError;

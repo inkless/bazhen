@@ -1264,8 +1264,6 @@ describe("signalling sources", () => {
     expect(isSignallingSource("a.ts", "signalGroup(child, 'SIGTERM');")).toBe(true);
     expect(isSignallingSource("a.ts", "rebindHolder(proof);")).toBe(true);
     expect(isSignallingSource("a.ts", "signalOwnChild(child, 'SIGINT');")).toBe(true);
-    expect(isSignallingSource("a.ts", "void reset().finally(() => proc.hangUp());")).toBe(true);
-    expect(isSignallingSource("a.ts", "const pty = { hangUp: () => undefined };")).toBe(false);
     const scope = 'execFile(file, args, { env, timeout, encoding: "utf8" }, done);';
     expect(rawSignalCalls("packages/host-guard/src/scope.ts", scope)).toEqual([]);
     expect(isSignallingSource("packages/host-guard/src/scope.ts", scope)).toBe(true);
@@ -1293,6 +1291,23 @@ describe("signalling sources", () => {
     expect(isSignallingSource("a.rs", "if let Some(at) = self.child.close_step(now) {}")).toBe(
       true,
     );
+  });
+
+  it("counts the holder client's requests to signal, close or respawn, and not a hang-up", () => {
+    const requests = [
+      "async signal(signal: HolderSignal, options?: RequestOptions): Promise<void> {",
+      "async respawn(spec: HolderProcessSpec, options?: RequestOptions): Promise<void> {",
+      "async close(options?: RequestOptions): Promise<void> {",
+    ];
+    const others = [
+      "async close(): Promise<void> {",
+      "void reset().finally(() => connection.hangUp());",
+      "await client.paste(paste, options);",
+    ];
+    expect([
+      requests.filter((code) => !isSignallingSource("a.ts", code)),
+      others.filter((code) => isSignallingSource("a.ts", code)),
+    ]).toEqual([[], []]);
   });
 
   it("counts what starts or drives a session's end in the holder, and not the engine's Ending", () => {

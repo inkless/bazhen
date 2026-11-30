@@ -1,6 +1,6 @@
 //! Terminals and the environments they run in: the projections of `environment.registered` and
-//! each `terminal.*` event, moved through packages/core's terminal machine, and what the daemon
-//! reads back of a shell, as `store.ts` keeps them.
+//! each `terminal.*` event, moved through the TypeScript daemon's terminal machine, and what the
+//! daemon reads back of a shell.
 
 use bazhen_holder_proto::{PROTOCOL_VERSION, negotiate};
 use bazhen_protocol::agents::{AgentState, Environment, EnvironmentKind, HarnessId};
@@ -18,8 +18,8 @@ use crate::events::{AppendError, NewEvent, Reads, TerminalChange, Writer, int, u
 use crate::projections::At;
 use crate::snapshot::{SnapshotError, SnapshotView};
 
-/// A step of a terminal's lifecycle, as packages/core's `TerminalEvent` names it; only the steps
-/// a shell's or an agent's events take are here.
+/// A step of a terminal's lifecycle, as the TypeScript daemon's `TerminalEvent` named it; only the
+/// steps a shell's or an agent's events take are here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Step {
     RuntimeConfirmed,
@@ -65,7 +65,7 @@ pub fn start_unsettled(state: AgentState, terminal: Option<TerminalState>) -> bo
         )
 }
 
-/// Where `step` takes a terminal in `from`, as packages/core's table has it, or why it can't.
+/// Where `step` takes a terminal in `from`, as the TypeScript daemon had it, or why it can't.
 pub(crate) fn advance(from: TerminalState, step: Step) -> Result<TerminalState, String> {
     use Step::{
         Adopted, CloseCompleted, CloseRequested, ProcessExited, Respawned, RuntimeConfirmed,
@@ -79,7 +79,7 @@ pub(crate) fn advance(from: TerminalState, step: Step) -> Result<TerminalState, 
         (Running | Unknown, ProcessExited) => Ok(Exited),
         (Creating, RuntimeRejected) => Ok(Failed),
         (Running | Unknown | Exited, Step::TargetAbsent) => Ok(Lost),
-        // A creating one too, as packages/core's doesn't: its create may have had no answer,
+        // A creating one too, as the TypeScript daemon's didn't: its create may have had no answer,
         // and the close finds its holder or proves none started.
         (Creating | Running | Unknown | Exited | Lost, CloseRequested) => Ok(Closing),
         (Closing, CloseCompleted) => Ok(Closed),
@@ -443,7 +443,7 @@ fn shell_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ShellRow> {
     })
 }
 
-/// An agent with its current terminal, as each command on it reads them (`agentTerminal`).
+/// An agent with its current terminal, as each command on it reads them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AgentTerminal {
     pub agent_id: AgentId,
@@ -608,8 +608,7 @@ impl Reads<'_> {
             .optional()
     }
 
-    /// The state of the terminal `id` names, an agent's or a shell's, or `None` for none
-    /// (`terminalState`).
+    /// The state of the terminal `id` names, an agent's or a shell's, or `None` for none.
     ///
     /// # Errors
     ///
@@ -645,7 +644,7 @@ impl Reads<'_> {
             .optional()
     }
 
-    /// The shells linked to `agent` not yet closed or failed, oldest first (`linkedShells`):
+    /// The shells linked to `agent` not yet closed or failed, oldest first:
     /// those that close with it.
     ///
     /// # Errors
@@ -661,9 +660,8 @@ impl Reads<'_> {
             .collect()
     }
 
-    /// The agents closed or failed that shells not yet closed or failed are still linked to
-    /// (`agentsWithOrphanedShells`): what a close left, as one a daemon died in or whose shells
-    /// failed to close.
+    /// The agents closed or failed that shells not yet closed or failed are still linked to: what
+    /// a close left, as one a daemon died in or whose shells failed to close.
     ///
     /// # Errors
     ///

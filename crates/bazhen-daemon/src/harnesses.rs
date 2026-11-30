@@ -1,6 +1,5 @@
-//! The harnesses this daemon serves, built over what it takes from the world, as `main.ts` builds
-//! its environment's adapters: the hook client they run, the daemon's own environment and the
-//! one captured for agents, and the files they read.
+//! The harnesses this daemon serves, built over what it takes from the world: the hook client they
+//! run, the daemon's own environment and the one captured for agents, and the files they read.
 
 use std::ffi::OsStr;
 use std::sync::Arc;
@@ -17,8 +16,8 @@ fn word(text: &str) -> String {
 }
 
 /// The hook client as a shell command, which a harness runs through a shell with the event
-/// appended, so its path stays whole whatever it holds (`hookCommand` in
-/// `mailbox/hook-command.ts`). The client replaces that shell, so the harness is its parent.
+/// appended, so its path stays whole whatever it holds. The client replaces that shell, so the
+/// harness is its parent.
 pub(crate) fn hook_command(client: &str) -> String {
     format!("exec {}", word(client))
 }

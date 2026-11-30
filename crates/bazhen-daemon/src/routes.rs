@@ -1,7 +1,7 @@
 //! The API's routes and the layers in front of them: one router for the Unix socket, whose 0600
 //! mode makes its caller the owner, and one for loopback HTTP, behind the Host/Origin guard and
-//! the pairing gate (`http/app.ts`, `socket/routes.ts`). Each identifies its caller with one
-//! guard: the socket's peer, or the processes holding a TCP caller's socket.
+//! the pairing gate. Each identifies its caller with one guard: the socket's peer, or the
+//! processes holding a TCP caller's socket.
 
 use std::sync::{Arc, OnceLock};
 
@@ -347,7 +347,7 @@ pub(crate) async fn state(
 }
 
 /// The event stream, from the cursor its query names. A request that isn't an upgrade reaches no
-/// route, as on the TypeScript daemon, where only an upgrade is routed here.
+/// route, as on the TypeScript daemon, where only an upgrade was routed here.
 async fn stream(
     State(shared): State<Shared>,
     query: Result<Query<Vec<(String, String)>>, QueryRejection>,
@@ -437,7 +437,7 @@ pub(crate) fn not_found() -> Response {
 }
 
 /// What a path no route serves answers. An upgrade there is refused bare, as the TypeScript
-/// daemon refuses an upgrade it routes nowhere.
+/// daemon refused an upgrade it routed nowhere.
 async fn unrouted(headers: HeaderMap) -> Response {
     if headers.contains_key("upgrade") {
         return refuse_upgrade(StatusCode::NOT_FOUND);
@@ -445,10 +445,10 @@ async fn unrouted(headers: HeaderMap) -> Response {
     not_found()
 }
 
-/// A refused upgrade: the status with an empty body, as `http/upgrades.ts`'s `refuseUpgrade`
-/// sends, and the connection closed once it is written. The headers differ: TypeScript writes the
-/// status line alone and ends the socket, where hyper adds `content-length: 0` and closes the
-/// connection on `Connection: close`.
+/// A refused upgrade: the status with an empty body, as the TypeScript daemon sent it, and the
+/// connection closed once it is written. The headers differ: TypeScript wrote the status line
+/// alone and ended the socket, where hyper adds `content-length: 0` and closes the connection on
+/// `Connection: close`.
 pub(crate) fn refuse_upgrade(status: StatusCode) -> Response {
     (status, [(axum::http::header::CONNECTION, "close")]).into_response()
 }
@@ -499,7 +499,7 @@ pub(crate) fn socket_router(shared: Shared) -> Router {
         )
         .route("/v1/attention/{id}/resend", post(crate::attention::resend))
         // A hook carries what its harness sent, such as a whole file an edit wrote, and the
-        // TypeScript daemon bounds neither body.
+        // TypeScript daemon bounded neither body.
         .route(
             "/v1/hooks",
             post(crate::hooks::hook).layer(DefaultBodyLimit::disable()),
@@ -598,7 +598,7 @@ pub(crate) fn http_router(shared: Shared, gate: Gate) -> Router {
             callers::http_guard,
         ))
         .layer(middleware::from_fn_with_state(gated.clone(), paired::gate));
-    // The nest takes `/v1` and `/v1/<rest>` but not `/v1/` itself, which Hono's `/v1/*` gates.
+    // The nest takes `/v1` and `/v1/<rest>` but not `/v1/` itself, which gets the same gates here.
     let bare = any(unrouted)
         .layer(middleware::from_fn_with_state(shared, callers::http_guard))
         .layer(middleware::from_fn_with_state(gated, paired::gate));
@@ -612,7 +612,7 @@ pub(crate) fn http_router(shared: Shared, gate: Gate) -> Router {
     router.layer(middleware::from_fn_with_state(gate, guarded))
 }
 
-/// A header as Node gives it to the TypeScript daemon: every line of it joined with ", ", each
+/// A header as Node gave it to the TypeScript daemon: every line of it joined with ", ", each
 /// byte read as latin1. A value that isn't ASCII is still there, and a line ahead of a proxy's
 /// doesn't hide it.
 pub(crate) fn header(headers: &HeaderMap, name: &str) -> Option<String> {
@@ -1294,7 +1294,7 @@ mod tests {
         })
     }
 
-    /// The status alone, on a connection then closed, as the TypeScript daemon refuses an upgrade.
+    /// The status alone, on a connection then closed, as the TypeScript daemon refused an upgrade.
     fn bare(status: u16) -> (u16, Option<String>, String) {
         (status, Some("close".to_owned()), String::new())
     }

@@ -1,5 +1,5 @@
 //! Where a wait on an agent, a shell, a task or a reply stands, judged from what the caller's
-//! `/v1/state` shows, so that a wait tells no one more than they can already read (`waits.ts`).
+//! `/v1/state` shows, so that a wait tells no one more than they can already read.
 
 use std::fmt;
 

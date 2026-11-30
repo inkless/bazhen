@@ -1,10 +1,10 @@
-//! A failure's own text as a command answers with it, as `failureDetail` in
-//! `apps/daemon/src/commands.ts` makes it: searched no further than [`SEARCHED_MAX`] UTF-16 units,
-//! with the secrets a config line, an environment, a request or a Debug print echoes taken out,
-//! and cut to [`DETAIL_MAX`] grapheme clusters, never through one.
+//! A failure's own text as a command answers with it, as the TypeScript daemon made it: searched
+//! no further than [`SEARCHED_MAX`] UTF-16 units, with the secrets a config line, an environment, a
+//! request or a Debug print echoes taken out, and cut to [`DETAIL_MAX`] grapheme clusters, never
+//! through one.
 //!
-//! The patterns are TypeScript's, read as JavaScript reads them without the `u` flag: `i`, `\w`
-//! and `\b` know ASCII alone, `\s` is JavaScript's white space, `.` stops at every line
+//! The patterns are the TypeScript daemon's, read as JavaScript reads them without the `u` flag:
+//! `i`, `\w` and `\b` know ASCII alone, `\s` is JavaScript's white space, `.` stops at every line
 //! terminator, and a repetition counts UTF-16 units. Each is matched over [`Units`], a copy of the
 //! text with one byte for each UTF-16 unit, so a pattern counts what JavaScript counts.
 //!
@@ -25,7 +25,7 @@ use unicode_segmentation::UnicodeSegmentation as _;
 
 use crate::devices::whole;
 
-/// The most of a failure's text an answer carries (`DETAIL_MAX` in `commands.ts`).
+/// The most of a failure's text an answer carries.
 pub const DETAIL_MAX: usize = 500;
 
 /// How much of a failure's text is searched: the rest is dropped first, which also bounds the
@@ -52,7 +52,7 @@ pub(crate) fn detail(err: &dyn std::error::Error) -> String {
     failure_detail(&err.to_string())
 }
 
-/// `text` made safe to store and answer with: searched, redacted and cut, as `failureDetail` is.
+/// `text` made safe to store and answer with: searched, redacted and cut.
 pub fn failure_detail(text: &str) -> String {
     let Some(patterns) = PATTERNS.as_ref() else {
         return "[redacted]".to_owned();
@@ -223,7 +223,7 @@ fn encoded(value: &str) -> bool {
         .any(|b| b.is_ascii_digit() || b.is_ascii_uppercase() || b"+/=".contains(&b))
 }
 
-/// The patterns of `commands.ts`, each as a Rust regex that matches what it matches there.
+/// The TypeScript daemon's patterns, each as a Rust regex that matches what it matched there.
 struct Patterns {
     /// A private key's PEM block, cut short or whole.
     pem: Regex,
@@ -262,7 +262,7 @@ impl Patterns {
             format!(r#"(?:\\"{name}\\"|\\'{name}\\'|\\{name}\\|"{name}"|'{name}'|{name})"#);
         let dot = r"[^\n\r\x80]";
         Ok(Self {
-            // TypeScript bounds the block's body at 16384 units, more than [`searched`] ever
+            // TypeScript bounded the block's body at 16384 units, more than [`searched`] ever
             // leaves, so the bound is left out: it would cost megabytes and match nothing more.
             pem: units_regex(
                 r"-----BEGIN [A-Z0-9 ]{1,64}-----(?:(?s:.)*?-----END [A-Z0-9 ]{1,64}-----|(?s:.)*)",

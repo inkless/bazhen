@@ -355,32 +355,3 @@ describe("the stdio-guard rule", () => {
     ).toEqual([7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 23, 26, 28, 29, 30, 31, 32]);
   });
 });
-
-describe("the ws-loads-statically rule", () => {
-  it("flags ws loaded other than by a static import, and neither a name nor a method given ws", () => {
-    expect(
-      reportedBy(
-        "ws-loads-statically",
-        [
-          'import { WebSocket } from "ws";',
-          'import { createRequire } from "node:module";',
-          "declare const ws: WebSocket;",
-          "declare function keepAlive(socket: WebSocket): void;",
-          "keepAlive(ws);",
-          'export const a = await import("ws");',
-          "export const b = await import(`ws`);",
-          'export const c = createRequire(import.meta.url)("ws");',
-          'import d = require("ws");',
-          "export { d };",
-          'export const e = require.resolve("ws");',
-          'export const f = module.require("ws");',
-          'export const g = load("ws");',
-          "const load = createRequire(import.meta.url);",
-          'export const h = "wss://x".replace("ws", "http");',
-          'export const i = "http://x".replace("http", "ws");',
-          'export const j = ["ws", "wss"].includes("ws");',
-        ].join("\n"),
-      ),
-    ).toEqual([6, 7, 8, 9, 11, 12, 13]);
-  });
-});

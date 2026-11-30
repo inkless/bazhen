@@ -1,7 +1,6 @@
-//! Paired devices as the HTTP listener sees them (`auth/devices.ts`): the cookie that carries a
-//! device's token, whether a presented token still stands, and the streams a device holds open,
-//! which close when it is revoked or lapses. Tokens are 32 random bytes; the store keeps their
-//! hash only.
+//! Paired devices as the HTTP listener sees them: the cookie that carries a device's token,
+//! whether a presented token still stands, and the streams a device holds open, which close when
+//! it is revoked or lapses. Tokens are 32 random bytes; the store keeps their hash only.
 
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
@@ -202,7 +201,7 @@ fn js_trim(text: &str) -> &str {
     text.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}')
 }
 
-/// At most `max` UTF-16 units of `text`, never half a surrogate pair (`whole`, in core).
+/// At most `max` UTF-16 units of `text`, never half a surrogate pair.
 pub(crate) fn whole(text: &str, max: usize) -> &str {
     let mut units = 0;
     for (at, c) in text.char_indices() {

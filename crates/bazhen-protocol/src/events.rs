@@ -57,8 +57,8 @@ const fn registered(
     }
 }
 
-/// Every event type either daemon records, as `EVENTS` in packages/protocol/src/events.ts registers
-/// them, held to it by the store's fixture.
+/// Every event type the daemon records, held by the store's fixture to those the TypeScript daemon
+/// registered.
 pub const EVENT_KINDS: &[EventKind] = &[
     registered("environment.registered", "environment", &["kind"]),
     registered(

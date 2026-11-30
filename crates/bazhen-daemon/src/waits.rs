@@ -25,7 +25,7 @@ use crate::paired::Viewer;
 use crate::routes::{Shared, fail, internal};
 use crate::writer::Writer;
 
-/// The most waits one caller holds at once, as the TypeScript daemon's `WAITS_PER_CALLER`.
+/// The most waits one caller holds at once.
 const PER_CALLER: usize = 64;
 
 /// The listener a request came in on, which each router marks its requests with.

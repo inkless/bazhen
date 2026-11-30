@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { bazhen, Daemon } from "./daemon.ts";
 import { openShell, runtimeStates, snapshot, terminals } from "./runtime-states.ts";
 
-/** What a holder daemon reports of tmux, besides it being unused: nothing, on either daemon. */
+/** What the daemon reports of tmux, besides it being unused: nothing. */
 const tmuxInUse = (lines: string[]) =>
   lines.filter((line) => line.startsWith("tmux") && line !== "tmux: unused");
 const besidesTmux = (states: string[]) => states.filter((state) => !state.startsWith("tmux: "));

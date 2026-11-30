@@ -1,5 +1,5 @@
-//! What the binary does with its arguments: serve in the foreground with none, as `main.ts`;
-//! `start`, as `start.ts`, to detach a daemon that serves in a session of its own.
+//! What the binary does with its arguments: serve in the foreground with none; `start` to detach
+//! a daemon that serves in a session of its own.
 
 use std::ffi::{OsStr, OsString};
 use std::io::Write;

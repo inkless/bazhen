@@ -1,6 +1,6 @@
 //! A number written as JavaScript's `JSON.stringify` writes it. serde writes a whole `f64` as `1.0`
-//! and the TypeScript daemon as `1`, so an event payload or a JSON column holding one would differ
-//! byte for byte between the two.
+//! and the TypeScript daemon wrote `1`, so an event payload or a JSON column holding one would
+//! differ byte for byte between the two.
 //!
 //! JavaScript writes the shortest digits that read back as the same number, and where two are as
 //! short and as near, the even one: Rust's float formatting rounds those ties up instead. It writes

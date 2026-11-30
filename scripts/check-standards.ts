@@ -34,7 +34,6 @@ import {
   SIGNAL_CHOKEPOINTS,
   SIGNAL_CRATES,
   ALLOWED_SIGNALS,
-  ENDS_WITHOUT_A_CALL,
   allowedSignalFailures,
   chokepointFor,
   chokepointReaches,
@@ -399,42 +398,6 @@ export function makeTargets(span: string): string[] {
   return targets;
 }
 
-// The lines that run another project's Makefile, by file, each as it reads trimmed, with why. The
-// rest of each file names this repository's targets, and is checked as any other.
-export const FOREIGN_MAKE: Readonly<Record<string, Readonly<Record<string, string>>>> = {};
-
-/** Why `foreign` lists a file that isn't among `paths`. */
-export const missingForeignFiles = (
-  paths: readonly string[],
-  foreign: typeof FOREIGN_MAKE = FOREIGN_MAKE,
-): string[] =>
-  Object.keys(foreign)
-    .filter((file) => !paths.includes(file))
-    .map((file) => `scripts/check-standards.ts: FOREIGN_MAKE lists ${file}, which is no file.`);
-
-/**
- * `text` less the lines `foreign` lists for `file`, which run another project's Makefile, and why
- * it lists a line `file` no longer holds.
- */
-export function withoutForeignMake(
-  file: string,
-  text: string,
-  foreign: typeof FOREIGN_MAKE = FOREIGN_MAKE,
-): { text: string; failures: string[] } {
-  const listed = foreign[file] ?? {};
-  const lines = text.split("\n");
-  const held = new Set(lines.map((line) => line.trim()));
-  return {
-    text: lines.map((line) => (listed[line.trim()] === undefined ? line : "")).join("\n"),
-    failures: Object.keys(listed)
-      .filter((line) => !held.has(line))
-      .map(
-        (line) =>
-          `${file}: FOREIGN_MAKE in scripts/check-standards.ts lists \`${line}\`, which it no ` +
-          "longer holds.",
-      ),
-  };
-}
 // Files that name targets that aren't, to check they are refused.
 const PLANTED_MAKE = new Set(["scripts/check-standards.ts", "scripts/check-standards.test.ts"]);
 const NAMES_COMMANDS = /\.(?:md|ts|tsx|rs|sh|ya?ml|toml)$|(?:^|\/)Dockerfile$/;
@@ -5474,11 +5437,11 @@ const HARNESS_NAMED: Record<string, { names: string[]; why: string }> = {
   },
   "crates/bazhen-daemon/src/task_mail.rs": {
     names: ['"claude-code', '"codex'],
-    why: "the task brief, verbatim as the TypeScript daemon gives it: its delegate line names the harnesses --launch takes",
+    why: "the task brief, verbatim as the TypeScript daemon gave it: its delegate line names the harnesses --launch takes",
   },
   "crates/bazhen-daemon/src/agents/prompts.rs": {
     names: ['"claude-code', '"codex'],
-    why: "the fleet prompt, verbatim as the TypeScript daemon gives it: its delegate line names the harnesses --launch takes",
+    why: "the fleet prompt, verbatim as the TypeScript daemon gave it: its delegate line names the harnesses --launch takes",
   },
   "crates/bazhen-daemon/src/callers.rs": {
     names: [
@@ -6560,17 +6523,11 @@ export function signalChokepointFailures(
   return out;
 }
 
-/**
- * A listed file that no longer exists: an ALLOWED_SIGNALS one's entries would allow a copy put
- * there, and an ENDS_WITHOUT_A_CALL one, moved, would leave its new path unprotected.
- */
+/** An ALLOWED_SIGNALS file that no longer exists, whose entries would allow a copy put there. */
 export function allowedSignalFileFailures(files: readonly string[]): string[] {
-  const lists = { ALLOWED_SIGNALS, ENDS_WITHOUT_A_CALL };
-  return Object.entries(lists).flatMap(([name, list]) =>
-    Object.keys(list)
-      .filter((file) => !files.includes(file))
-      .map((file) => `scripts/signal-paths.ts: ${name} lists missing ${file}.`),
-  );
+  return Object.keys(ALLOWED_SIGNALS)
+    .filter((file) => !files.includes(file))
+    .map((file) => `scripts/signal-paths.ts: ALLOWED_SIGNALS lists missing ${file}.`);
 }
 
 const readRepoFile = (p: string) => readFileSync(join(root, p), "utf8");
@@ -6676,10 +6633,8 @@ function checkMakefile(): void {
   const { targets } = menu();
   for (const file of repoFiles().filter((f) => NAMES_COMMANDS.test(f))) {
     if (PLANTED_MAKE.has(file)) continue;
-    const { text, failures: stale } = withoutForeignMake(file, readRepoFile(file));
-    failures.push(...stale, ...makeNameFailures(file, text, targets));
+    failures.push(...makeNameFailures(file, readRepoFile(file), targets));
   }
-  failures.push(...missingForeignFiles(repoFiles()));
   failures.push(...staleArglessLines(makefileTargets(readRepoFile(MAKEFILE)).targets));
 }
 

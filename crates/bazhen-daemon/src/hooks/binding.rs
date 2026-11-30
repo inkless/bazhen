@@ -1,5 +1,4 @@
-//! Whether a hook came from the agent's session, and from the TUI its terminal runs
-//! (`binding.ts`).
+//! Whether a hook came from the agent's session, and from the TUI its terminal runs.
 
 use bazhen_harness::{Origin, SessionRef};
 use bazhen_peer::Peer;

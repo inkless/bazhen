@@ -1,7 +1,6 @@
 //! What a hook of an agent's is read against, and what it records of the session it came from:
 //! the session the agent is bound to, which a new one its TUI started moves, and where that
-//! session keeps its conversation (`store.ts` `claudeBinding`, `recordTranscript`, binding.ts's
-//! `rebind`).
+//! session keeps its conversation.
 
 use bazhen_protocol::agent_events::{
     AgentCompacted, AgentExternalRefUpdated, AgentReady, AgentTranscriptRecorded, CompactedHook,
@@ -13,7 +12,7 @@ use bazhen_protocol::ids::{AgentId, EnvironmentId};
 use crate::agent_events::AgentChange;
 use crate::events::{AppendError, NewEvent, Reads, Writer};
 
-/// The states in which an agent's harness reports what it is doing (`store.ts` `REPORTING`).
+/// The states in which an agent's harness reports what it is doing.
 const REPORTING: [&str; 3] = ["starting", "running", "unknown"];
 
 /// The longest transcript path the protocol holds, in code points, as zod counts them.
@@ -38,8 +37,8 @@ pub struct AgentBinding {
 
 impl Reads<'_> {
     /// What a hook of `agent_id`'s is read against; `None` for an agent the store doesn't know.
-    /// A stored external ref that isn't one binds no session, as `ExternalRef.parse` would
-    /// refuse it.
+    /// A stored external ref that isn't one binds no session, as the TypeScript store's parse
+    /// refused it.
     ///
     /// # Errors
     ///
@@ -131,7 +130,7 @@ impl Writer<'_> {
     /// Records where the agent's bound session `session_id` keeps its conversation. A session it
     /// isn't bound to, or a path already recorded, records nothing; nor does a path the protocol
     /// can't hold, longer than [`MAX_TRANSCRIPT_PATH`] or not absolute, which the TypeScript
-    /// daemon's append refuses.
+    /// daemon's append refused.
     ///
     /// # Errors
     ///
@@ -167,9 +166,9 @@ impl Writer<'_> {
 }
 
 impl Writer<'_> {
-    /// Records what the agent's harness says it is doing (`store.ts` `recordActivity`), unless the
-    /// agent isn't in a state that reports, the last recorded was observed later, or it says the
-    /// same as the last: the same value, source, detail and reset, however sure and whenever seen.
+    /// Records what the agent's harness says it is doing, unless the agent isn't in a state that
+    /// reports, the last recorded was observed later, or it says the same as the last: the same
+    /// value, source, detail and reset, however sure and whenever seen.
     ///
     /// # Errors
     ///
@@ -201,8 +200,8 @@ impl Writer<'_> {
         self.append(&system(agent, change)).map(Some)
     }
 
-    /// Records the usage the agent's harness reports (`store.ts` `recordUsage`), unless the agent
-    /// isn't in a state that reports, or it is what the agent's usage already holds.
+    /// Records the usage the agent's harness reports, unless the agent isn't in a state that
+    /// reports, or it is what the agent's usage already holds.
     ///
     /// # Errors
     ///
@@ -226,9 +225,9 @@ impl Writer<'_> {
         self.append(&system(agent, change)).map(Some)
     }
 
-    /// Records that the agent's session compacted its context (`store.ts` `recordCompaction`),
-    /// with the usage recorded last as what it held before, unless the agent isn't in a state that
-    /// reports, or the same hook, by its session and process, reported it already.
+    /// Records that the agent's session compacted its context, with the usage recorded last as what
+    /// it held before, unless the agent isn't in a state that reports, or the same hook, by its
+    /// session and process, reported it already.
     ///
     /// # Errors
     ///
@@ -275,9 +274,9 @@ impl Writer<'_> {
         self.append(&system(agent, change)).map(Some)
     }
 
-    /// Records the harness's first sign of life since the agent's terminal came up
-    /// (`Readiness.ready`): only while the agent is starting and its terminal runs, so a sign
-    /// before the terminal is up, or once the agent runs, records nothing.
+    /// Records the harness's first sign of life since the agent's terminal came up: only while the
+    /// agent is starting and its terminal runs, so a sign before the terminal is up, or once the
+    /// agent runs, records nothing.
     ///
     /// # Errors
     ///

@@ -1,7 +1,6 @@
-//! Where a terminal's holder incarnation is, as the daemon records it beside the terminal: the
-//! `locator` of `RuntimeRef` in `packages/core/src/runtime.ts`, a JSON object of strings, with the
-//! keys `refOf` in `runtime.ts` writes and the daemon's peer reader takes (`holderPid`,
-//! `childPid`).
+//! Where a terminal's holder incarnation is, as the daemon records it beside the terminal: its
+//! `locator`, a JSON object of strings, with the keys the TypeScript daemon wrote too and the
+//! daemon's peer reader takes (`holderPid`, `childPid`).
 
 use std::path::PathBuf;
 
@@ -57,7 +56,7 @@ impl HolderLocator {
         }
     }
 
-    /// The JSON the daemon records, every value a string, in the order `refOf` writes them.
+    /// The JSON the daemon records, every value a string, in the TypeScript daemon's order.
     ///
     /// # Errors
     ///

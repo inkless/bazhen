@@ -1,4 +1,4 @@
-//! The agents and the items for the human of `/v1/state`, as the TypeScript store reads them:
+//! The agents and the items for the human of `/v1/state`, as the TypeScript store read them:
 //! each agent with what its terminal, harness and latest note say of it, and each item with what
 //! the human can do about it now.
 
@@ -59,7 +59,7 @@ pub struct Listener<'a> {
     pub harness: HarnessId,
     pub activity: Option<ActivityValue>,
     /// Whether it is bound to a session its harness named, which its mail can go to: what that
-    /// means for an agent is its harness's `listening` to say (`codexBound` in `main.ts`).
+    /// means for an agent is its harness's `listening` to say.
     pub bound: bool,
 }
 

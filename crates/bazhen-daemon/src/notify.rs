@@ -1,7 +1,7 @@
-//! The host's desktop, told what needs the human (`notify/desktop.ts`): each item for them as it
-//! opens, unless a dashboard is in sight to show it, and each notice. A notification shows on a
-//! locked screen, so one for an item never carries its summary, which can hold a command, a URL or
-//! a token: only the agent's project, and a fixed line for its kind.
+//! The host's desktop, told what needs the human: each item for them as it opens, unless a
+//! dashboard is in sight to show it, and each notice. A notification shows on a locked screen, so
+//! one for an item never carries its summary, which can hold a command, a URL or a token: only the
+//! agent's project, and a fixed line for its kind.
 //!
 //! What shows them is behind [`Show`], so this file starts no process and sends no signal.
 
@@ -57,7 +57,7 @@ fn says(kind: Option<&AttentionKind>) -> &'static str {
 }
 
 /// What waits to show, kept bounded however much arrives: the next to show, and how many arrived
-/// since, as TS's `waiting` counts them.
+/// since.
 #[derive(Debug, Default)]
 struct Queue {
     /// What shows once nothing does.

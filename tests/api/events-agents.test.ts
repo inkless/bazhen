@@ -1,5 +1,4 @@
-// The events an agent's launch records, streamed to a paired browser over HTTP. It needs agents, so
-// it runs on the TypeScript daemon only until the Rust one launches them.
+// The events an agent's launch records, streamed to a paired browser over HTTP.
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { LaunchAgentResponse, StateSnapshot } from "@bazhen/protocol/web";

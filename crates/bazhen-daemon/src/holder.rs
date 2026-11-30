@@ -1,7 +1,5 @@
-//! The daemon's terminals on `bazhen-holder`, as `main.ts` sets them up with
-//! `terminals/holder.ts`, `terminals/containment.ts` and `terminals/runtimes.ts`: the build new
-//! holders run, installed where it can't be written over, the runtime over it, and what `bazhen
-//! doctor` says of both.
+//! The daemon's terminals on `bazhen-holder`: the build new holders run, installed where it can't
+//! be written over, the runtime over it, and what `bazhen doctor` says of both.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -34,7 +32,7 @@ use crate::terminals::{
     NewTerminal, Recorded, Restart, ShellForeground, TerminalError, Terminals,
 };
 
-/// The size a terminal starts at, until a view attaches and sets its own (`DEFAULT_SIZE`).
+/// The size a terminal starts at, until a view attaches and sets its own.
 const COLS: u64 = 120;
 const ROWS: u64 = 40;
 
@@ -96,7 +94,7 @@ pub(crate) fn install(source: PathBuf, state: &Path, uid: u32) -> Install {
 
 /// Why the daemon can't start with `runtime.default` as configured, or `None` when it can. Every
 /// new terminal goes to the default runtime: a holder, which can't start with no build installed;
-/// and this daemon runs no tmux (`defaultRuntimeRefusal` in `runtimes.ts`, which takes tmux).
+/// and this daemon runs no tmux.
 pub(crate) fn default_runtime_refusal(
     default: RuntimeKind,
     install: &Install,
@@ -105,7 +103,7 @@ pub(crate) fn default_runtime_refusal(
     match (default, install) {
         (RuntimeKind::Holder, Install::Installed(_)) => None,
         (RuntimeKind::Holder, Install::None(reason)) => Some(format!(
-            "no holder can be started for new terminals: {reason}. To run them on tmux instead, set runtime.default = \"tmux\" in {config_path}"
+            "no holder can be started for new terminals: {reason}"
         )),
         (RuntimeKind::Tmux, _) => Some(format!(
             "this daemon runs new terminals on bazhen-holder only, not tmux: set runtime.default = \"holder\" in {config_path}"
@@ -845,9 +843,9 @@ impl Terminals for Holder {
     }
 }
 
-/// Each runtime's health as the TypeScript daemon lists its routed runtimes: tmux, then the
-/// holder (`healthOfEach` over `[tmux, holder]`). Tmux is never read here: this daemon starts
-/// nothing on it and follows nothing a TypeScript daemon left on it, so it is unused.
+/// Each runtime's health as the TypeScript daemon listed its routed runtimes: tmux, then the
+/// holder. Tmux is never read here: this daemon starts nothing on it and follows nothing the
+/// TypeScript daemon left on it, so it is unused.
 pub(crate) fn routed(holder: RuntimeHealthReport) -> Vec<RuntimeHealthReport> {
     let tmux = RuntimeHealthReport {
         kind: "tmux".to_owned(),
@@ -901,13 +899,11 @@ mod tests {
     }
 
     #[test]
-    fn refuses_the_holder_default_with_no_build_installed_saying_why_and_how_to_use_tmux() {
+    fn refuses_the_holder_default_with_no_build_installed_saying_why_and_not_offering_tmux() {
         let none = Install::None("no build at target/release-holder".to_owned());
         assert_eq!(
             default_runtime_refusal(RuntimeKind::Holder, &none, "/c/config.toml").as_deref(),
-            Some(
-                "no holder can be started for new terminals: no build at target/release-holder. To run them on tmux instead, set runtime.default = \"tmux\" in /c/config.toml"
-            )
+            Some("no holder can be started for new terminals: no build at target/release-holder")
         );
     }
 

@@ -1,5 +1,5 @@
-//! The agents' routes (`POST /v1/agents`, and `POST /v1/agents/:id/` each command, in
-//! `http/app.ts`), and the agents' failures as the protocol's errors.
+//! The agents' routes (`POST /v1/agents`, and `POST /v1/agents/:id/` each command), and the
+//! agents' failures as the protocol's errors.
 
 use std::sync::Arc;
 
@@ -82,7 +82,7 @@ enum Renaming {
     Closed(String),
 }
 
-/// The agent a path names by its id, in any state, or by its live name (`resolveAgent`).
+/// The agent a path names by its id, in any state, or by its live name.
 async fn resolved(shared: &Shared, reference: String) -> Result<String, AgentError> {
     shared
         .store

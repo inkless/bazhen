@@ -1,5 +1,5 @@
 //! Whether a daemon answers on a socket, and which protocol it speaks, as start-up and `start`
-//! ask before taking it (`probe` in `socket/probe.ts`).
+//! ask before taking it.
 
 use std::io::ErrorKind;
 use std::path::Path;

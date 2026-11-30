@@ -4,16 +4,13 @@ Local-first environment for operating a fleet of 20+ concurrent development agen
 coordinator, workstream-lead, and worker roles and fully interactive terminals.
 
 Early foundation: a local daemon that owns durable terminals, each held by a process of its own
-([docs/holder.md](docs/holder.md)) or, where configured, on a private tmux server, and a web
-client. Agents, tasks, and orchestration come later.
+([docs/holder.md](docs/holder.md)), and a web client. Agents, tasks, and orchestration come later.
 
 ## Requirements
 
 - Node.js 26 or newer (development uses the version `.nvmrc` pins)
 - pnpm 12 (pinned through `packageManager`)
 - GNU Make 3.81 or newer, the repository's task runner: macOS ships 3.81
-- tmux 3.x, only for terminals on tmux (`runtime.default = "tmux"`); 3.5 or later avoids a crash
-  Bazhen can only work around before it ([docs/tmux.md](docs/tmux.md))
 - Rust through rustup, which installs the toolchain `rust-toolchain.toml` pins on first use, and
   once per machine the cargo tools `make check` and `make test-falsify` run:
   `cargo install --locked cargo-nextest@0.9.152 cargo-deny@0.20.2 cargo-mutants@27.1.0`
@@ -95,7 +92,7 @@ external_origins = [
   "https://bazhen.example.com",
 ] # or BAZHEN_EXTERNAL_ORIGINS, comma-separated; see below
 pairing = "auto" # or "always" (BAZHEN_PAIRING); see below
-listen = "loopback" # or "lan" (BAZHEN_WEB_LISTEN), with lan_allow; see docs/lan.md
+listen = "loopback" # the only value it takes: the daemon refuses "lan" (docs/lan.md)
 
 [notifications]
 desktop = true # show what needs you on this machine's desktop while no dashboard is in sight
@@ -104,7 +101,7 @@ desktop = true # show what needs you on this machine's desktop while no dashboar
 retype_last_command = false # keep each shell's last line to type back; see docs/shell-integration.md
 
 [runtime]
-default = "holder" # or "tmux"; a terminal already open stays on the runtime it was made on
+default = "holder" # the only runtime: the daemon refuses to start with "tmux"
 
 [attach]
 detach_keys = "ctrl-],ctrl-]" # what detaches `bazhen terminals attach`, as ctrl-p,ctrl-q; or --detach-keys
@@ -120,12 +117,12 @@ swap_max = "0" # each holder terminal's swap: bytes, "0" for none, or "infinity"
 `bazhen terminals attach` uses the local terminal grid. When another view drives at a different
 size, lines in a passive CLI view can wrap and scroll differently. Web views use the holder's grid.
 
-A runtime that isn't the default and has no terminal open on it isn't read: `bazhen status` and
-`bazhen doctor` show it as `unused`, and it can't fail doctor. Without tmux installed, a holder
-daemon runs as usual.
+Terminals run on holders only, and need no tmux. `bazhen status` and `bazhen doctor` still list
+tmux, as `unused`, and it can't fail doctor. A terminal an earlier Bazhen left on tmux stays
+recorded on it, but the daemon runs nothing there and can't read its screen.
 
-Each line of history costs memory in every view of a terminal, and in the daemon's copy of each
-tmux terminal: at 100,000 lines of 200 columns, a full history is roughly 240 MB per view.
+Each line of history costs memory in every view of a terminal: at 100,000 lines of 200 columns, a
+full history is roughly 240 MB per view.
 
 Desktop notifications go through `notify-send` on Linux, and on macOS through Bazhen's own
 notifier app, which `make build-notify` builds with Xcode's command-line tools (restart the
@@ -164,31 +161,25 @@ the page can't use is shown above the terminal, which goes on without it.
 
 ### Reaching Bazhen from another device
 
-The Rust daemon listens on `127.0.0.1` only and refuses `web.listen = "lan"`. To open it from
-another machine, forward a port to it over SSH, through Tailscale or another VPN when the machines
-aren't on one network: [docs/remote.md](docs/remote.md) is the supported route, and needs no proxy
-or external origin. Only the LAN listener below, with [docs/lan.md](docs/lan.md), is the TypeScript
-daemon's alone; a proxy route with external origins and pairing applies to both.
+The daemon listens on `127.0.0.1` only and never terminates TLS. It doesn't serve the LAN itself,
+and refuses `web.listen = "lan"` ([docs/lan.md](docs/lan.md)). To open it from another machine,
+forward a port to it over SSH, through Tailscale or another VPN when the machines aren't on one
+network: [docs/remote.md](docs/remote.md) needs no proxy or external origin.
 
-On your home network, the TypeScript daemon can serve HTTPS itself: set `web.listen = "lan"` and the
-address ranges that may connect, and trust its certificate on the phone after checking its
-fingerprint ([docs/lan.md](docs/lan.md)).
-
-Otherwise Bazhen listens on `127.0.0.1` only and never terminates TLS. To open it from a phone, bring your
-own route to that port that runs on this machine, such as a local reverse proxy: a proxy on
-another host can't reach a loopback port. [docs/caddy.md](docs/caddy.md) sets up Caddy, with
-your own domain or without one. Build the web app (`make build`), point the route at the
-daemon, `http://127.0.0.1:7900`, which serves the built app as well as the API, and list the address
-it presents, exactly as the browser shows it (scheme, host and any port), in
-`BAZHEN_EXTERNAL_ORIGINS` or `web.external_origins`:
-`BAZHEN_EXTERNAL_ORIGINS=https://bazhen.example.com make bazhen ARGS=start`. The daemon then
-accepts that address, and refuses every other non-loopback one; it logs it at start, and
-`bazhen doctor` lists it. Build again after you pull: the daemon serves whatever was built last,
-from the next page load on. Never point a route at the web dev server (`make dev`, port 7901):
-it serves the repository's source. It refuses a request with another Host, another page's Origin, or
-a proxy's forwarding header, but a forwarder that presents a loopback Host and adds no header
-(`socat`, `ssh -R`, a proxy set to rewrite Host) gets through, and with it the source. Plain
-`http://` to another host is refused unless `web.allow_insecure_origins = true` (or
+To open it from a phone, bring your own route to that port that runs on this machine, such as a
+local reverse proxy: a proxy on another host can't reach a loopback port.
+[docs/caddy.md](docs/caddy.md) sets up Caddy, with your own domain or without one. Build the web app
+(`make build`), point the route at the daemon, `http://127.0.0.1:7900`, which serves the built app
+as well as the API, and list the address it presents, exactly as the browser shows it (scheme, host
+and any port), in `BAZHEN_EXTERNAL_ORIGINS` or `web.external_origins`:
+`BAZHEN_EXTERNAL_ORIGINS=https://bazhen.example.com make bazhen ARGS=start`. The daemon then accepts
+that address, and refuses every other non-loopback one; it logs it at start, and `bazhen doctor`
+lists it. Build again after you pull: the daemon serves whatever was built last, from the next page
+load on. Never point a route at the web dev server (`make dev`, port 7901): it serves the
+repository's source. It refuses a request with another Host, another page's Origin, or a proxy's
+forwarding header, but a forwarder that presents a loopback Host and adds no header (`socat`,
+`ssh -R`, a proxy set to rewrite Host) gets through, and with it the source. Plain `http://` to
+another host is refused unless `web.allow_insecure_origins = true` (or
 `BAZHEN_ALLOW_INSECURE_ORIGINS=true`), since anyone on the network could read the traffic.
 
 Once any external origin is set, every browser must pair before it can reach anything, on
@@ -250,21 +241,16 @@ done about it now:
 
 macOS and Linux both follow XDG (`~/.config/bazhen`, `~/.local/share/bazhen`, …). The socket
 lives in `$XDG_RUNTIME_DIR/bazhen` on Linux and `$TMPDIR/bazhen` on macOS, mode 0700.
-`BAZHEN_HOME` relocates everything under one directory and gives it its own holders and tmux
-server; `BAZHEN_BANK` relocates only the document bank. `BAZHEN_PORT` overrides the daemon's
+`BAZHEN_HOME` relocates everything under one directory and gives it its own holders;
+`BAZHEN_BANK` relocates only the document bank. `BAZHEN_PORT` overrides the daemon's
 port. `BAZHEN_CLAUDE_PERMISSION_MODE` starts every Claude Code agent in that permission mode
 instead of the one your settings pick.
 
-For tmux terminals, Bazhen only ever manages its own tmux server, by the socket `tmux.sock` in
-its runtime directory (`tmux -S`), never your default one or any server found by name. To look at
-it yourself: `tmux -S "$TMPDIR/bazhen/tmux.sock" ls` on macOS,
-`tmux -S "$XDG_RUNTIME_DIR/bazhen/tmux.sock" ls` on Linux, or `<BAZHEN_HOME>/run/tmux.sock`
-under a relocated home. A runtime directory whose socket path would be too long moves to
-`/tmp/bazhen-<uid>-<hash>`.
+A runtime directory whose socket path would be too long moves to `/tmp/bazhen-<uid>-<hash>`.
 
 If the runtime directory fits the daemon socket but is too long for a terminal holder socket,
-holders use a private directory at `/tmp/bazhen-holders-<uid>-<hash>/holders`. The daemon and
-tmux sockets keep their usual paths.
+holders use a private directory at `/tmp/bazhen-holders-<uid>-<hash>/holders`. The daemon's
+socket keeps its usual path.
 
 Every agent and shell Bazhen opens gets the daemon's socket as `BAZHEN_SOCKET`, and every
 `bazhen` verb run there but `start` reaches that daemon. It wins over `BAZHEN_HOME` without a
@@ -477,10 +463,9 @@ as you, the same user, so an agent that does any of these looks like you to Bazh
 - leaves its terminal's process tree
   (`setsid -f env -u BAZHEN_AGENT_ID -u BAZHEN_AGENT_AUTH_FILE bazhen devices pair`, `systemd-run --user`,
   `at`), or, from Codex, leaves the app-server's tree with `CODEX_THREAD_ID` unset;
-- types into one of your shells (`tmux -S <socket> send-keys -t <shell pane>`);
-- reaches the TypeScript daemon's web port on loopback where pairing isn't required (trusted by
-  design under `web.pairing = "auto"`), or the Rust daemon's through a forwarder you started, such
-  as the web client's dev server, or by driving your browser;
+- types into one of your shells through its holder's socket;
+- reaches the daemon's web port through a forwarder you started, such as the web client's dev
+  server, or by driving your browser;
 - rewrites Bazhen's files.
 
 Run agents inside their harness's sandbox to stop those.

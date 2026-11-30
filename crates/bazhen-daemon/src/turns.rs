@@ -1,5 +1,5 @@
 //! Commands that must not overlap, each waiting its turn by what it acts on: a shell's by its
-//! terminal, an agent's by the agent (`AgentQueue` in `agents/queue.ts`).
+//! terminal, an agent's by the agent.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};

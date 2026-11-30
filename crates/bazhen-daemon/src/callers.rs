@@ -1,5 +1,5 @@
-//! Who called on the socket (`auth/callers.ts`): the human, an agent, or refused, from what the
-//! request presents and whose process made it; and the guard that holds each route to its callers.
+//! Who called on the socket: the human, an agent, or refused, from what the request presents and
+//! whose process made it; and the guard that holds each route to its callers.
 
 use axum::extract::{OriginalUri, Request, State};
 use axum::http::{HeaderMap, Method, StatusCode};

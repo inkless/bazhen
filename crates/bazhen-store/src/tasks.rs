@@ -1,5 +1,5 @@
-//! Tasks made by request, as `tasks/tasks.ts` makes them: once per idempotency key, and refused
-//! under a parent that isn't there or isn't open, or, for an agent, one it has no authority on.
+//! Tasks made by request: once per idempotency key, and refused under a parent that isn't there or
+//! isn't open, or, for an agent, one it has no authority on.
 
 use bazhen_core::roles::RoleBook;
 use bazhen_core::task::{TaskRefused, granting_assignment};
@@ -23,7 +23,7 @@ pub struct NewTask {
     pub parent: Option<TaskId>,
 }
 
-/// The request as the TypeScript daemon keeps it under its key: its fields after the caller, in
+/// The request as the TypeScript daemon kept it under its key: its fields after the caller, in
 /// the order its schema lists them, the key itself left out.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -58,8 +58,8 @@ pub struct MadeTask {
 }
 
 impl NewTask {
-    /// The text a repeat of this request must match, as the TypeScript daemon writes it, so a key
-    /// either daemon recorded replays in the other.
+    /// The text a repeat of this request must match, as the TypeScript daemon wrote it, so a key
+    /// it recorded replays here.
     ///
     /// # Errors
     ///
@@ -139,10 +139,10 @@ impl Store {
 }
 
 impl Writer<'_> {
-    /// Makes `task` in this write, as `create` does before any grant (`tasks.ts`). An agent's
-    /// subtask is a delegation, which needs the authority delegating would: it is made under the
-    /// assignment on the parent that grants, which `granting_assignment` picks, and is refused
-    /// one where the agent has none and doesn't own the parent.
+    /// Makes `task` in this write, before any grant. An agent's subtask is a delegation, which
+    /// needs the authority delegating would: it is made under the assignment on the parent that
+    /// grants, which `granting_assignment` picks, and is refused one where the agent has none and
+    /// doesn't own the parent.
     ///
     /// # Errors
     ///
@@ -198,7 +198,7 @@ impl Writer<'_> {
     }
 }
 
-/// Whether `agent` can act: it is known, and not closing or gone, as `checkCaller` has it.
+/// Whether `agent` can act: it is known, and not closing or gone.
 pub(crate) fn open(w: &Writer<'_>, agent: &AgentId) -> rusqlite::Result<bool> {
     let state: Option<String> = w
         .connection()

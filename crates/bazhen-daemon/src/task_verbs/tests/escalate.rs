@@ -1,4 +1,4 @@
-//! `POST /v1/escalations`, against TypeScript's `escalate.medium.test.ts`.
+//! `POST /v1/escalations`, its cases ported from the TypeScript daemon's tests.
 
 use bazhen_protocol::ids::AttentionId;
 use bazhen_protocol::mail_events::AttentionClosedReason;

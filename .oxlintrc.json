@@ -40,8 +40,7 @@
     "react/react-in-jsx-scope": "off",
     "bazhen/signal-guard": "error",
     "bazhen/start-guard": "error",
-    "bazhen/stdio-guard": "off",
-    "bazhen/ws-loads-statically": "off"
+    "bazhen/stdio-guard": "off"
   },
   "overrides": [
     {
@@ -102,9 +101,6 @@
               },
               {
                 "group": [
-                  "node-pty",
-                  "hono",
-                  "@hono/*",
                   "ws",
                   "@xterm/*"
                 ],
@@ -152,9 +148,6 @@
               },
               {
                 "group": [
-                  "node-pty",
-                  "hono",
-                  "@hono/*",
                   "ws",
                   "@xterm/*"
                 ],
@@ -162,7 +155,6 @@
               },
               {
                 "group": [
-                  "node-pty",
                   "fs",
                   "node:fs",
                   "fs/promises",
@@ -231,9 +223,6 @@
               },
               {
                 "group": [
-                  "node-pty",
-                  "hono",
-                  "@hono/*",
                   "ws",
                   "@xterm/*"
                 ],
@@ -292,9 +281,6 @@
               },
               {
                 "group": [
-                  "node-pty",
-                  "hono",
-                  "@hono/*",
                   "ws",
                   "@xterm/*"
                 ],
@@ -344,9 +330,6 @@
               },
               {
                 "group": [
-                  "node-pty",
-                  "hono",
-                  "@hono/*",
                   "ws",
                   "@xterm/*"
                 ],
@@ -354,7 +337,6 @@
               },
               {
                 "group": [
-                  "node-pty",
                   "fs",
                   "node:fs",
                   "fs/promises",
@@ -425,9 +407,6 @@
               },
               {
                 "group": [
-                  "node-pty",
-                  "hono",
-                  "@hono/*",
                   "ws",
                   "@xterm/*"
                 ],
@@ -465,9 +444,6 @@
               },
               {
                 "group": [
-                  "node-pty",
-                  "hono",
-                  "@hono/*",
                   "ws",
                   "@xterm/*"
                 ],
@@ -505,9 +481,6 @@
               },
               {
                 "group": [
-                  "node-pty",
-                  "hono",
-                  "@hono/*",
                   "ws",
                   "@xterm/*"
                 ],
@@ -515,7 +488,6 @@
               },
               {
                 "group": [
-                  "node-pty",
                   "fs",
                   "node:fs",
                   "fs/promises",
@@ -574,9 +546,6 @@
               },
               {
                 "group": [
-                  "node-pty",
-                  "hono",
-                  "@hono/*",
                   "ws",
                   "@xterm/*"
                 ],
@@ -662,7 +631,6 @@
               },
               {
                 "group": [
-                  "node-pty",
                   "fs",
                   "node:fs",
                   "fs/promises",
@@ -860,7 +828,6 @@
               },
               {
                 "group": [
-                  "node-pty",
                   "fs",
                   "node:fs",
                   "fs/promises",
@@ -974,7 +941,6 @@
               },
               {
                 "group": [
-                  "node-pty",
                   "child_process",
                   "node:child_process",
                   "module",
@@ -1027,7 +993,6 @@
               },
               {
                 "group": [
-                  "node-pty",
                   "child_process",
                   "node:child_process",
                   "module",
@@ -1079,7 +1044,6 @@
               },
               {
                 "group": [
-                  "node-pty",
                   "child_process",
                   "node:child_process",
                   "module",
@@ -1278,9 +1242,6 @@
               },
               {
                 "group": [
-                  "node-pty",
-                  "hono",
-                  "@hono/*",
                   "ws"
                 ],
                 "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
@@ -1336,9 +1297,6 @@
               },
               {
                 "group": [
-                  "node-pty",
-                  "hono",
-                  "@hono/*",
                   "ws"
                 ],
                 "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
@@ -1352,7 +1310,6 @@
               },
               {
                 "group": [
-                  "node-pty",
                   "fs",
                   "node:fs",
                   "fs/promises",
@@ -1423,9 +1380,6 @@
               },
               {
                 "group": [
-                  "node-pty",
-                  "hono",
-                  "@hono/*",
                   "ws"
                 ],
                 "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
@@ -1481,9 +1435,6 @@
               },
               {
                 "group": [
-                  "node-pty",
-                  "hono",
-                  "@hono/*",
                   "ws"
                 ],
                 "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
@@ -1532,16 +1483,12 @@
               },
               {
                 "group": [
-                  "node-pty",
-                  "hono",
-                  "@hono/*",
                   "ws"
                 ],
                 "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
               },
               {
                 "group": [
-                  "node-pty",
                   "fs",
                   "node:fs",
                   "fs/promises",
@@ -1612,9 +1559,6 @@
               },
               {
                 "group": [
-                  "node-pty",
-                  "hono",
-                  "@hono/*",
                   "ws"
                 ],
                 "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
@@ -1665,7 +1609,6 @@
               },
               {
                 "group": [
-                  "node-pty",
                   "fs",
                   "node:fs",
                   "fs/promises",

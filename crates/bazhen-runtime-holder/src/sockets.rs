@@ -1,7 +1,7 @@
 //! Where a home's holders bind their sockets: the `holders` directory of a private root, which is
 //! the daemon's run directory, or, when a socket there would be too long to bind, the short root
-//! `bazhen_client::paths::holders_dir` gives beside it (`holderRun` in
-//! `apps/daemon/src/config/paths.ts`). Each is made this user's alone before a holder binds in it.
+//! `bazhen_client::paths::holders_dir` gives beside it. Each is made this user's alone before a
+//! holder binds in it.
 
 use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
@@ -70,7 +70,6 @@ impl HolderRoot {
     }
 }
 
-/// `ensurePrivateDir` in `apps/daemon/src/config/private-dir.ts`.
 fn private_dir(dir: &Path, uid: u32) -> Result<(), UnsafeHolderDir> {
     let refuse = |why: &str, source: Option<std::io::Error>| UnsafeHolderDir {
         dir: dir.to_path_buf(),

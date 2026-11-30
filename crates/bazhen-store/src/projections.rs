@@ -26,7 +26,7 @@ pub(crate) fn project(
     let id = at.id;
     match event {
         NewEvent::TaskCreated { task, payload, .. } => {
-            // As the TypeScript projection parses it: a title or brief it would refuse is a bug in
+            // As the TypeScript projection parsed it: a title or brief it would refuse is a bug in
             // whatever appended it, and nothing of it is recorded.
             if !is_task_title(&payload.title) || !is_task_brief(&payload.brief) {
                 return Err(AppendError::Refused {
@@ -145,8 +145,7 @@ fn harness_version(
     Ok(())
 }
 
-/// A notice closes once, as packages/core's machine has it: a dismissal after a revocation, or
-/// the reverse, is refused.
+/// A notice closes once: a dismissal after a revocation, or the reverse, is refused.
 fn notice_closed(
     tx: &Transaction<'_>,
     id: u64,

@@ -1,6 +1,5 @@
-//! The approvals and questions a harness asks, while they are open (`attention/inbox.ts`'s
-//! pending map): which tool call each is about, the hook each approval holds, and the claim that
-//! ends one.
+//! The approvals and questions a harness asks, while they are open: which tool call each is about,
+//! the hook each approval holds, and the claim that ends one.
 //!
 //! Every path that ends an item claims its entry and closes the item in one job on the store's
 //! writer: an answer, the hold's deadline, its client going, a fact that settles it, and the

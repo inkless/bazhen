@@ -1,6 +1,5 @@
-//! What the hub records of its views, in the store, as `storeLog` in
-//! `apps/daemon/src/stream/log.ts` does, with the hook `main.ts` adds to it: a view opening on a
-//! shell reads what runs in it now.
+//! What the hub records of its views, in the store: a view opening on a shell reads what runs in
+//! it now.
 
 use std::sync::Arc;
 

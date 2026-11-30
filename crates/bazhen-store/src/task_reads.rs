@@ -1,7 +1,7 @@
-//! What the task verbs read of tasks and assignments to decide and to tell, as the TypeScript
-//! store's task reads (`apps/daemon/src/store/store.ts`) read them: a task as its checks see it,
-//! a task in full, the line an assignment was granted under, what is active under one, what
-//! stands above a task, its open subtasks, and the subtasks whose owner no longer holds them.
+//! What the task verbs read of tasks and assignments to decide and to tell, as the TypeScript store
+//! read them: a task as its checks see it, a task in full, the line an assignment was granted
+//! under, what is active under one, what stands above a task, its open subtasks, and the subtasks
+//! whose owner no longer holds them.
 //!
 //! The recursive walks end because a parent id only ever names a row that exists when its child
 //! is written, and never changes after: no chain of parents can loop.

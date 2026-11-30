@@ -1,4 +1,4 @@
-//! The daemon's log: each line as `console.log` and `console.error` print it in the TypeScript
+//! The daemon's log: each line as `console.log` and `console.error` printed it in the TypeScript
 //! daemon, the message alone, on stderr, which `start` appends to `state/daemon.log`.
 
 /// Sends every event's message to stderr. A subscriber already set keeps logging.

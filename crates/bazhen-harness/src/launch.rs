@@ -6,7 +6,7 @@ use bazhen_protocol::shells::TuiTheme;
 use std::fmt;
 
 /// One start of an agent's TUI: where, and what this start asks for beyond the agent's launch.
-/// Nothing here is stored (`AgentLaunchRequest` and `LaunchOptions`, in core).
+/// Nothing here is stored.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LaunchRequest {
     /// The directory the TUI starts in.
