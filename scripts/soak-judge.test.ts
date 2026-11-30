@@ -1013,6 +1013,29 @@ const parentOfMoreEachLife = withDaemon((d) => {
 /** Six minutes into a life, with two children. */
 const MID_LIFE = HOUR + 6 * MIN;
 
+/** A daemon sample that counted no pidfds: one whose fds are judged whole. */
+function withoutPidfds(s: Sample): Sample {
+  if (s.daemon === null) return s;
+  const daemon: Daemon = { ...s.daemon };
+  delete (daemon as { pidfds?: number }).pidfds;
+  delete (daemon as { children?: readonly number[] }).children;
+  return { ...s, daemon };
+}
+/** The first settled sample in the window: a life's warm-up, with no children yet. */
+const FIRST_IN_WINDOW = MEASURE;
+/** `n` samples with no steady read of the daemon's children, of 120 that count its pidfds. */
+const unsteadyOf120 = (n: number) => (s: Sample) => {
+  if (s.t === FIRST_IN_WINDOW) return withoutPidfds(s);
+  return s.t > FIRST_IN_WINDOW && s.t <= FIRST_IN_WINDOW + n * MIN ? withoutChildren(s) : s;
+};
+/** The baseline sample of the daemon life `MID_LIFE` is in: its second settled one. */
+const MID_LIFE_BASELINE = Math.floor(MID_LIFE / LIFE) * LIFE + MIN;
+
+/**
+ * Each daemon life's baseline sample, its second settled one, with no steady read of its children.
+ */
+const unsteadyBaselines = (s: Sample) => (s.t % LIFE === MIN ? withoutChildren(s) : s);
+
 /** A daemon sample whose children came or went at every read: its pidfds, but no children. */
 function withoutChildren(s: Sample): Sample {
   if (s.daemon === null) return s;
@@ -1087,6 +1110,40 @@ describe("judge, of the daemon's pidfds", () => {
     expect(criterion(events, "counts", OPTIONS)?.detail).toMatch(
       /^the daemon had no steady read of its children at (\d+) of \1 samples$/,
     );
+  });
+
+  it("passes a run with no steady read of the daemon's children at exactly half its samples", () => {
+    const events = mapSamples(mapSamples(cleanRun(), startingHolders), unsteadyOf120(60));
+    expect(criterion(events, "counts", OPTIONS)?.status).toBe("pass");
+  });
+
+  it("fails a run with no steady read of the daemon's children at one past half its samples", () => {
+    const events = mapSamples(mapSamples(cleanRun(), startingHolders), unsteadyOf120(61));
+    expect(criterion(events, "counts", OPTIONS)?.detail).toBe(
+      "the daemon had no steady read of its children at 61 of 120 samples",
+    );
+  });
+
+  it("fails an fd over a baseline with no steady read, and says the baseline had none", () => {
+    const events = mapSamples(
+      mapSamples(
+        mapSamples(cleanRun(), startingHolders),
+        onlyAt(MID_LIFE_BASELINE, withoutChildren),
+      ),
+      onlyAt(
+        MID_LIFE,
+        withDaemon((d) => ({ fds: d.fds + 1 })),
+      ),
+    );
+    expect(criterion(events, "counts", OPTIONS)?.detail).toBe(
+      `the daemon held 41 fds besides its 2 pidfds at ${MID_LIFE}, not 40` +
+        " (its baseline: no steady read of its children)",
+    );
+  });
+
+  it("passes pidfds that climb across lives with no steady read at each life's baseline", () => {
+    const events = mapSamples(mapSamples(cleanRun(), parentOfMoreEachLife), unsteadyBaselines);
+    expect(criterion(events, "counts", OPTIONS)?.status).toBe("pass");
   });
 
   it("fails a daemon fd over its life's baseline beside its pidfds, on counts alone", () => {

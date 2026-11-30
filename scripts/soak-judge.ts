@@ -705,6 +705,10 @@ const NOT_STEADY = "no steady read of its children";
  * Where its children held still through a read, its pidfds must equal them, and each must be a
  * holder the sample answered for: a holder left running that no terminal has is a leak as much as
  * an fd is. At most half its samples may lack that read, so churn can't stop the check unseen.
+ * Those two checks pass a pidfd past its child, or a child no terminal has, that shows only at
+ * samples whose children moved. A leak doesn't come and go with the churn, though: it stays
+ * until something ends it, so it is there at the next sample whose children hold still, and at
+ * least half of them do.
  * Across lives the baselines must not climb: a robust slope over them, one point a life, above
  * zero is a leak each restart adds to, while one lazy step stays at zero.
  */
@@ -775,9 +779,8 @@ function counts(run: Run) {
           const besides = later.pidfds === undefined ? "" : ` besides its ${later.pidfds} pidfds`;
           const which = later.unsteady === true ? ` (${NOT_STEADY})` : "";
           const was = baseline.unsteady === true ? ` (its baseline: ${NOT_STEADY})` : "";
-          faults.push(
-            `${process} held ${later.fds} fds${besides} at ${later.t}${which}, not ${baseline.fds}${was}`,
-          );
+          const held = `${process} held ${later.fds} fds${besides} at ${later.t}${which}`;
+          faults.push(`${held}, not ${baseline.fds}${was}`);
         }
       }
     }

@@ -430,7 +430,10 @@ interface ParentRead {
   readonly children: readonly number[] | null;
 }
 
-/** A process's fewest fds and PTY masters over its reads, its fds at each, and a parent's pidfds and children. */
+/**
+ * A process's fewest fds and PTY masters over its reads, its fds at each, and a parent's pidfds
+ * and children.
+ */
 export interface LeastUse {
   readonly fds: number;
   readonly ptys: number;
@@ -447,7 +450,10 @@ export interface LeastUse {
 const sameChildren = (a: readonly number[], b: readonly number[]) =>
   a.length === b.length && a.every((pid) => b.includes(pid));
 
-/** Whether `now` is a better read of a parent than `best`: steady, then fewer fds, then fewer children. */
+/**
+ * Whether `now` is a better read of a parent than `best`: steady, then fewer fds, then fewer
+ * children.
+ */
 function betterRead(now: ParentRead, best: ParentRead | undefined): boolean {
   if (best === undefined) return true;
   if ((now.children === null) !== (best.children === null)) return now.children !== null;
@@ -581,7 +587,9 @@ export function pidfds(names: readonly string[]): number {
   return names.filter((name) => name === "anon_inode:[pidfd]").length;
 }
 
-/** The parent pid in a process's `/proc/<pid>/stat`, read past its name, which may hold anything. */
+/**
+ * The parent pid in a process's `/proc/<pid>/stat`, read past its name, which may hold anything.
+ */
 export function parentIn(stat: string): number | null {
   const ppid = Number(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[1]);
   return Number.isInteger(ppid) ? ppid : null;
@@ -616,7 +624,9 @@ function fdTargets(pid: number): string[] {
   });
 }
 
-/** A process's resident memory, open fds, PTY masters and pidfds, or nulls where this OS won't say. */
+/**
+ * A process's resident memory, open fds, PTY masters and pidfds, or nulls where this OS won't say.
+ */
 function processUse(pid: number): {
   rss: number | null;
   fds: number | null;
