@@ -1105,12 +1105,6 @@ export const ALLOWED_SIGNALS: Readonly<Record<string, readonly AllowedSignal[]>>
       "pnpm install",
     ),
   ],
-  "scripts/hook-bench.ts": [
-    timedOut(
-      /spawn\(argv\[0\], argv\.slice\(1\), \{[^;]*?timeout: Math\.max\(1, Math\.ceil\(Math\.min\(hangMs, leftMs\)\)\),/,
-      "the hook client it measures",
-    ),
-  ],
   "scripts/capped.medium.test.ts": [
     timedOut(
       /spawnSync\(capped, \["--test-binary", "--memory", "128M", "--", \.\.\.argv\], \{[^;]*?timeout: 60_000,/,

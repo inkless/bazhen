@@ -92,8 +92,8 @@ so the browser never emboldens or slants an icon, carries only them. `terminalFo
 (`apps/web/src/terminal/font.ts`) lists the text family, then the symbols family, then the system's
 monospace stack, with a device's own `bazhen.fontFamily` ahead of them all. An icon fills one cell
 because two things agree: every glyph of every bundled face is 600 units of a 1000-unit em, a
-letter's advance, which the font script checks as it cuts and `terminal-font.medium.test.ts` holds
-the committed files to; and Unicode 11 widths give each icon one cell, which `widths.test.ts` holds.
+letter's advance, which the font rail checks as it cuts and `web-font.medium.test.ts` holds the
+committed files to; and Unicode 11 widths give each icon one cell, which `widths.test.ts` holds.
 xterm.js measures its cell only when it opens or its family changes, and the WebGL renderer keeps
 each glyph it has drawn. So a terminal opens once every bundled face has loaded or failed, or after
 5 seconds, and if the faces arrive after that it changes its family and back, clears its glyphs and

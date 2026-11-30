@@ -394,6 +394,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "bazhen-tools"
+version = "0.1.0"
+dependencies = [
+ "bazhen-hook",
+ "bazhen-rails",
+ "proptest",
+ "serde_json",
+ "sha2",
+ "tokio",
+]
+
+[[package]]
 name = "bazhen-xtask"
 version = "0.1.0"
 dependencies = [

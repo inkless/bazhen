@@ -1973,11 +1973,12 @@ describe("cappedScriptFailures", () => {
         "cargo xtask gate test",
         "scripts/xtask.sh xtask gate test-all",
         "node scripts/falsify.ts",
-        "node scripts/hook-bench.ts",
+        "scripts/xtask.sh bench-hook --check",
+        "scripts/xtask.sh bench-engine",
         "node scripts/test-real.ts",
         `vitest run && ${cap} vitest run`,
       ].map((t) => cappedScriptFailures("package.json", { t }).length),
-    ).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]);
+    ).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]);
   });
 
   it("refuses a capped step joined by anything but && to one that could run round it", () => {

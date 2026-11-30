@@ -131,7 +131,7 @@ Every new test must be shown to fail without the code it covers.
   A test that runs a Rust binary finds it in the repository's target folder. When a judged test,
   or anything its imports (relative, or a workspace package's exports) or the source paths it
   names lead to, names one (`target/<profile>/<name>`, as `tests/cli`, `tests/api`,
-  `tests/holder`, the e2e config and the bench and engine-replay scripts do), the branch's
+  `tests/holder`, the e2e config and `scripts/engine-snapshot.medium.test.ts` do), the branch's
   Rust changes are reverted too. Each binary reached that the base has is then built there with
   `cargo build --quiet --locked --profile <profile> -p <package> --bin <name>` and copied to the
   worktree's own target folder, so the test runs the base's binaries, built with HEAD's

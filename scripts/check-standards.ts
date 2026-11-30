@@ -1351,6 +1351,18 @@ const NOT_DECODERS: Record<string, string> = {
     "reads an older holder version's committed fixtures under packages/protocol only to hash them for their pin; parses nothing",
   "crates/bazhen-xtask/src/main.rs::Real::read":
     "reads a cargo config's text for config_failures; parses nothing",
+  "crates/bazhen-tools/src/bin/bench-engine/main.rs::replay":
+    "reads the one report line the replay binary it runs prints, and hands it to replay_report, which reads it through serde_json; reads nothing from outside the repository's own build",
+  "crates/bazhen-tools/src/bin/bench-hook/main.rs::whole":
+    "finds the end of a request's head and its content-length in what the client under test sent the bench's stub, building nothing from it; a property drives it with any bytes",
+  "crates/bazhen-tools/src/bin/bench-hook/main.rs::answer":
+    "hands a connection's bytes to whole and writes a fixed reply; parses nothing itself",
+  "crates/bazhen-tools/src/bin/bench-hook/main.rs::load_average":
+    "reads the host's load average from /proc/loadavg or sysctl and hands the text to first_load, which parses one number from it",
+  "crates/bazhen-tools/src/bin/font-terminal/main.rs::sha256":
+    "hashes its bytes with sha2 and writes the digest as hex; parses nothing",
+  "crates/bazhen-tools/src/bin/font-terminal/main.rs::read":
+    "reads a file's bytes for sha256, or for notice and icon_sets as text, which only split it at fixed markers; parses nothing itself",
   "crates/bazhen-holder/src/process.rs::procargs2_split":
     "reached only through procargs2_args and procargs2_env, which proc_args fuzzes",
   "crates/bazhen-holder/src/engine.rs::advance":
@@ -4430,14 +4442,34 @@ export const XTASK_WRAPPER = [
   '  echo "scripts/xtask.sh: $*" >&2',
   "  exit 1",
   "}",
-  '[ "$#" -gt 0 ] || refuse "name a rail. The rails: xtask."',
+  '[ "$#" -gt 0 ] || refuse "name a rail. The rails: bench-engine, bench-hook, build-notify, font-terminal, xtask."',
   "case $1 in",
+  "  bench-engine)",
+  "    package=bazhen-tools",
+  '    bin="bench-engine"',
+  '    members="bazhen-tools bazhen-rails"',
+  "    ;;",
+  "  bench-hook)",
+  "    package=bazhen-tools",
+  '    bin="bench-hook"',
+  '    members="bazhen-tools bazhen-rails"',
+  "    ;;",
+  "  build-notify)",
+  "    package=bazhen-tools",
+  '    bin="build-notify"',
+  '    members="bazhen-tools bazhen-rails"',
+  "    ;;",
+  "  font-terminal)",
+  "    package=bazhen-tools",
+  '    bin="font-terminal"',
+  '    members="bazhen-tools bazhen-rails"',
+  "    ;;",
   "  xtask)",
   "    package=bazhen-xtask",
   "    bin=bazhen-xtask",
   '    members="bazhen-xtask bazhen-rails"',
   "    ;;",
-  '  *) refuse "$1 is no rail. The rails: xtask." ;;',
+  '  *) refuse "$1 is no rail. The rails: bench-engine, bench-hook, build-notify, font-terminal, xtask." ;;',
   "esac",
   "shift",
   'root=$(cd -- "$(dirname -- "$0")/.." && pwd -P) || exit 1',
@@ -4528,7 +4560,7 @@ export const MUTANTS_CONFIG = ['test_tool = "nextest"'];
 // and the scripts that run one of those. A script step that does runs under scripts/capped.ts, at
 // most at these caps.
 const TEST_RUNNER =
-  /\b(?:vitest|playwright|cargo-(?:nextest|mutants|fuzz)|cargo\s+(?:\+\S+\s+)?(?:test|bench|nextest|mutants|fuzz)|(?:cargo|xtask\.sh) xtask gate test|falsify\.ts|hook-bench\.ts|engine-replay\.ts|test-real\.ts)\b/;
+  /\b(?:vitest|playwright|cargo-(?:nextest|mutants|fuzz)|cargo\s+(?:\+\S+\s+)?(?:test|bench|nextest|mutants|fuzz)|(?:cargo|xtask\.sh) xtask gate test|xtask\.sh (?:bench-hook|bench-engine)|falsify\.ts|test-real\.ts)\b/;
 const CAPPED_STEP = new RegExp(
   "^node (?:\\.\\./)*scripts/capped\\.ts --memory (\\d+)G --time (\\d+)m" +
     `(?: ${COUNTED_KILLS_FLAG})? -- \\S`,
@@ -5275,6 +5307,9 @@ const HEAVY_ALLOWED: Record<string, string> = {
     "the chaos tests' stand-in for the daemon's side of holder terminals: it attaches through the " +
     "daemon's holder runtime, under tokio, and only the holder suite runs it",
   "bazhen-store": "the daemon's SQLite seam: it builds SQLite, which only the daemon needs",
+  "bazhen-tools":
+    "the bench and build rails, which only make targets run, never an agent's call: bench-hook " +
+    "times each run of a client under tokio, beside the stub daemon it answers from",
 };
 
 /** Each package's dependencies, by name, as Cargo.lock records them. */
