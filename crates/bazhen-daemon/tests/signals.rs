@@ -420,7 +420,7 @@ fn refuses_to_start_with_no_holder_build_to_run_new_terminals_on() {
     assert!(
         said.contains("bazhen: no holder can be started for new terminals: ")
             && said.contains("release-holder/bazhen-holder isn't built; run `make build`")
-            && said.contains("set runtime.default = \"tmux\" in "),
+            && !said.contains("tmux"),
         "{said}"
     );
     assert!(!home.socket().exists());
