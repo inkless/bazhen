@@ -66,7 +66,7 @@ const FIXTURES: Record<string, string> = {
     'export { killHolderAt } from "./signal.ts";\nexport { vouchHolderWith } from "./holder.ts";\n',
   "packages/host-guard/src/q.medium.test.ts": 'export { killHolderAt } from "./signal.ts";\n',
   "tests/holder/g.test.ts":
-    'export { spawn } from "node:child_process";\nexport { spawn as pty } from "node-pty";\n' +
+    'export { spawn } from "node:child_process";\n' +
     'export { createRequire } from "node:module";\nexport { fork } from "cluster";\n' +
     'export { Worker } from "node:worker_threads";\n',
 };
@@ -137,7 +137,7 @@ describe("the generated oxlint config, run by oxlint", () => {
       "tests/holder/f.test.ts": ["eslint(no-restricted-imports)", "eslint(no-restricted-imports)"],
       "tests/holder/g.test.ts": [
         "bazhen(start-guard)",
-        ...Array(5).fill("eslint(no-restricted-imports)"),
+        ...Array(4).fill("eslint(no-restricted-imports)"),
       ],
       "tests/support/i.ts": ["eslint(no-restricted-imports)"],
       "tests/soak/j.ts": ["eslint(no-restricted-imports)"],

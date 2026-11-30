@@ -60,7 +60,7 @@ Each layer has one job:
   reaches tmux or a daemon, host-guard included; teardown in `tests/support` uses host-guard on
   its behalf.
   It starts processes only through `tests/support/holder-spawn.ts`, never `child_process`,
-  `node-pty`, `module`, `cluster` or `worker_threads` itself.
+  `module`, `cluster` or `worker_threads` itself.
 - `tests/cli` runs the CLI as a process and imports only the protocol, to check the replies its
   fake daemon gives.
 

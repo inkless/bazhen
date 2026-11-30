@@ -42,7 +42,7 @@ const PACKAGE_DIR: Record<string, string> = {
   "@bazhen/web": "apps/web",
 };
 
-const RUNTIME_LIBS = ["node-pty", "hono", "@hono/*", "ws", "@xterm/*"];
+const RUNTIME_LIBS = ["ws", "@xterm/*"];
 const WIDGET_LIBS = ["react-aria-components", "react-aria-components/*"];
 // The protocol's subpaths the web may import: the zod generated from the Rust protocol, with the
 // helpers beside it, and the id its build speaks.
@@ -101,7 +101,7 @@ export const MATRIX: Area[] = [
     banned: ["@bazhen/runtime-holder"],
     onlySubpaths: { "@bazhen/protocol": WEB_PROTOCOL },
     platformFree: true,
-    thirdParty: ["node-pty", "hono", "@hono/*", "ws"],
+    thirdParty: ["ws"],
     onlyThrough: { packages: WIDGET_LIBS, via: "apps/web/src/ui" },
   },
   // After apps/web, whose rule it replaces for these files: the one place widgets are wrapped.
@@ -110,7 +110,7 @@ export const MATRIX: Area[] = [
     banned: ["@bazhen/runtime-holder"],
     onlySubpaths: { "@bazhen/protocol": WEB_PROTOCOL },
     platformFree: true,
-    thirdParty: ["node-pty", "hono", "@hono/*", "ws"],
+    thirdParty: ["ws"],
   },
   // Repository scripts: Node tools with no package bans, listed so their small tests get the
   // small-test bans. The capped runner and the signal-path rules take host-guard by its index's
@@ -248,19 +248,16 @@ function restrictions(
     patterns.push({
       // Each of these starts a process: `module` through createRequire, `cluster` by forking,
       // and `worker_threads` by running code given as a string.
-      group: [
-        "node-pty",
-        ...["child_process", "module", "cluster", "worker_threads"].flatMap((m) => [
-          m,
-          `node:${m}`,
-        ]),
-      ],
+      group: ["child_process", "module", "cluster", "worker_threads"].flatMap((m) => [
+        m,
+        `node:${m}`,
+      ]),
       message: `${where} starts processes only through ${area.startsProcessesVia}, which keeps their environment in the run's home (docs/standards/testing.md).`,
     });
   }
   if (smallTest) {
     patterns.push({
-      group: ["node-pty", ...SMALL_TEST_BANS],
+      group: SMALL_TEST_BANS,
       message:
         "A *.test.ts is a small test: no files, sockets, processes or databases. Rename it *.medium.test.ts (docs/standards/testing.md).",
     });

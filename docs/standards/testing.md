@@ -488,17 +488,17 @@ A test owns everything it touches and leaves nothing behind.
   `requireHolderEnv()` refuses any other, and any variable but those, terminal and locale settings
   and a test's own `BZ_TEST_*`. A holder test starts processes only through
   `tests/support/holder-spawn.ts`, which passes their env through it; lint bans `tests/holder`
-  everything else that starts one: `child_process`, `node-pty`, `module`'s `createRequire`,
-  `cluster` and `worker_threads`.
+  everything else that starts one: `child_process`, `module`'s `createRequire`, `cluster` and
+  `worker_threads`.
 - **Signals.** A signal to a wrong pid ends someone else's work, and one to -1 every process the
   user owns. Raw signal calls (`process.kill`, `process._kill` or `process.abort` however it is
   reached: directly, by a default or namespace import or a re-export, through a variable declared or
   assigned as `process`, or computed, in code or in a template's `${…}`; `process` itself passed on, by
   `export *` of its module, a re-export of its default, or an export of it or of a name bound to
   it; a member
-  named `kill` on anything, as text can't tell a `ChildProcess` or a node-pty terminal from
-  another object; a `timeout`, `killSignal` or `signal` option to a `child_process` start, which
-  Node enforces with a kill, and any options to one that aren't written out in the call, as a
+  named `kill` on anything, as text can't tell a `ChildProcess` from another object; a
+  `timeout`, `killSignal` or `signal` option to a `child_process` start, which Node enforces with
+  a kill, and any options to one that aren't written out in the call, as a
   variable, a spread of the options or the arguments, or a computed or quoted key could hold
   one; a start, or `child_process` itself, reached any way but a call by the name it's imported
   as or as a member of a static `import … from` of it, as `.call`, `Reflect.apply`, an alias, a

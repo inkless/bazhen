@@ -187,7 +187,7 @@ function processExports(code: string, names: readonly string[]) {
   return [...declared, ...listed];
 }
 
-// A member named kill on anything: a ChildProcess's, a node-pty IPty's, process's. Text can't tell
+// A member named kill on anything: a ChildProcess's, process's, another object's. Text can't tell
 // them apart, so each is a signal, and an API whose kill sends none is named for what it does.
 const TS_MEMBER_KILL = /(?:[\w$]+\s*)?\??\.\s*kill\b/g;
 const TS_MEMBER_KILL_COMPUTED = /(?:([\w$]+)|[)\]])\s*(?:\?\.)?\s*\[\s*["'`]kill["'`]\s*\]/g;
@@ -1047,7 +1047,7 @@ export const ALLOWED_SIGNALS: Readonly<Record<string, readonly AllowedSignal[]>>
       fixture: true,
     },
     {
-      code: /\.\.\.\["child_process", "module", "cluster", "worker_threads"\]/,
+      code: /\["child_process", "module", "cluster", "worker_threads"\]\.flatMap/,
       at: /"child_process"/,
       why: "a module that starts processes, named where a wrapper must start them, which loads nothing",
       fixture: true,

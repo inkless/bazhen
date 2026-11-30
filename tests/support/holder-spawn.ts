@@ -1,6 +1,6 @@
 // The one way a holder test starts a process: in the run's HOME, with an environment
 // ./holder-home.ts checks, so nothing it starts can reach the user's tmux servers or files.
-// tests/holder may not import child_process or node-pty itself (scripts/lint-config.ts); the
+// tests/holder may not import child_process itself (scripts/lint-config.ts); the
 // helper that spawns a real holder belongs here too, passing its spec's env the same way.
 
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
