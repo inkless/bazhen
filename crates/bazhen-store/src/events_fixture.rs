@@ -1,6 +1,7 @@
-//! The event log against what `make schema` records of the TypeScript one
-//! (packages/protocol/fixtures/store/events.json): the same event types, each streamed with the
-//! same keys, the same rows written for the same commands, and the same idempotency answers.
+//! The event log against the golden of the TypeScript one
+//! (packages/protocol/fixtures/store/events.json), recorded from it and frozen when the Rust daemon
+//! took over: the same event types, each streamed with the same keys, the same rows written for the
+//! same commands, and the same idempotency answers.
 
 use std::path::{Path, PathBuf};
 
@@ -29,9 +30,10 @@ fn sql_value(value: &Value) -> rusqlite::types::Value {
     }
 }
 
-/// A database holding the rows the TypeScript daemon wrote, its host's included.
+/// A database holding the rows the TypeScript daemon wrote, its host's included, on the schema it
+/// wrote them to, then opened as this store opens it.
 fn written_by_typescript(path: &Path) -> Store {
-    drop(Store::open(path).unwrap());
+    drop(Store::open_with(path, crate::fixture::golden()).unwrap());
     let db = Connection::open(path).unwrap();
     db.execute_batch("DELETE FROM host; DELETE FROM event_log")
         .unwrap();

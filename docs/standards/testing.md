@@ -634,11 +634,25 @@ A test owns everything it touches and leaves nothing behind.
   the file doesn't use yet (`vec!`, `params!`, `#[allow]`, a helper `impl`) needs an edit to the
   check's allowlists in `scripts/check-standards.ts`, which goes to the reviewer. A medium test runs
   each named migration after all the others, as a database that missed it would, and requires a
-  fresh database's schema, so two that don't commute fail it. Nothing checks that a new migration
-  has its own upgrade test. The formatter skips the directory, so a formatter upgrade can't rewrite
-  a shipped migration. A new migration gets a medium test that opens a database at the migration
-  before it and upgrades it. While both daemons are built, the Rust store runs the same list from
-  the fixture `make schema` writes (`make schema ARGS=--check` holds it), so a new migration
-  lands in both in one pull request, and its fixture comes with it.
+  fresh database's schema, so two that don't commute fail it. The formatter skips the directory,
+  so a formatter upgrade can't rewrite a shipped migration. The store golden,
+  `packages/protocol/fixtures/store/`, is the TypeScript daemon's recorded history: the migrations
+  it ran, the schema and pragmas they left, what its migration with code made of a database's rows,
+  and the event log it wrote, frozen when the Rust daemon took over. Nothing writes it any more,
+  `make schema` included, and it is never edited: `make check` holds both its files to the
+  merge base with main byte for byte, so an edit, removal or rename fails it, as does a base
+  without them. `crates/bazhen-store/src/fixture.rs` holds the Rust store to it through the
+  golden's last migration only, and names those migrations in `IN_THE_GOLDEN`, which must equal
+  what the golden records. A migration after them is tested natively in Rust, by a test in
+  `crates/bazhen-store/src/migrations/tests.rs` that calls
+  `crate::fixture::upgrades_through("<its name>")`: that opens a database at the migration before
+  it, upgrades it through it, and asserts it records each migration through it, missed none and
+  has a fresh database's schema there; the test asserts what else the migration should do, on the
+  store it returns. The migration's entry in `PAST_THE_GOLDEN` names the test, and
+  `each_migration_past_the_golden_names_an_upgrade_test_of_its_own` fails for a migration past the
+  golden that the table doesn't list in order, or whose test isn't `#[test]` alone, takes
+  arguments, returns other than a `Result`, or doesn't call `upgrades_through` with that name as a
+  statement of its own body, outside any block, closure, comment or string. It reads the file as
+  text, so it holds the test's shape; review holds the rest.
 - **No snapshots of terminal output.** Assert the specific bytes or screen content that matter.
 - **Flaky tests are bugs.** There are no retries. Fix the race, or delete the test and record why.

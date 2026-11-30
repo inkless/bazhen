@@ -7667,6 +7667,39 @@ export function migrationHistoryFailures(
   return out;
 }
 
+/**
+ * The store's golden: what the TypeScript daemon did to real databases, recorded from it and
+ * frozen when the Rust daemon took over. Nothing writes it, and the Rust store's tests read it.
+ */
+export const STORE_GOLDEN = [
+  "packages/protocol/fixtures/store/typescript.json",
+  "packages/protocol/fixtures/store/events.json",
+] as const;
+
+/**
+ * Whether the branch changed the store's golden: `changed` is `git diff --name-status` from the
+ * merge base, and `shipped` the golden's files the base has. A base without one fails, rather than
+ * holds nothing.
+ */
+export function storeGoldenFailures(
+  changed: readonly { status: string; path: string }[],
+  shipped: readonly string[],
+): string[] {
+  const golden: readonly string[] = STORE_GOLDEN;
+  const missing = golden
+    .filter((path) => !shipped.includes(path))
+    .map((path) => `${path}: not at the merge base with main, so this check can't hold it there.`);
+  const touched = changed
+    .filter(({ status, path }) => status !== "A" && golden.includes(path))
+    .map(
+      ({ status, path }) =>
+        `${path}: ${status.startsWith("R") ? "renamed" : status === "D" ? "removed" : "edited"} ` +
+        "after it was on main. It is the TypeScript daemon's recorded history, frozen when the " +
+        "Rust daemon took over, and is never edited: test a new migration in Rust.",
+    );
+  return [...missing, ...touched];
+}
+
 const git = (...args: string[]) =>
   execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 
@@ -7688,6 +7721,14 @@ export function checkMigrations(): void {
     return;
   }
   const { base } = found;
+  failures.push(
+    ...storeGoldenFailures(
+      parseNameStatus(git("diff", "--no-renames", "--name-status", base, "--", ...STORE_GOLDEN)),
+      git("ls-tree", "--name-only", base, "--", ...STORE_GOLDEN)
+        .split("\n")
+        .filter(Boolean),
+    ),
+  );
   const changed = parseNameStatus(git("diff", "--name-status", base, "--", MIGRATIONS_DIR));
   const listing = baseListing(() => git("show", `${base}:${MIGRATIONS_FILE}`));
   if ("failure" in listing) {

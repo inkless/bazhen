@@ -78,6 +78,8 @@ import {
   baseListFailures,
   numberedFailures,
   migrationHistoryFailures,
+  STORE_GOLDEN,
+  storeGoldenFailures,
   listedMigrations,
   checkMigrations,
   STANDARDS_CHECKS,
@@ -748,6 +750,38 @@ describe("migrationHistoryFailures", () => {
 
   it("is one of the checks make check runs", () => {
     expect(STANDARDS_CHECKS).toContain(checkMigrations);
+  });
+});
+
+describe("storeGoldenFailures", () => {
+  const [typescript, events] = STORE_GOLDEN;
+
+  it("refuses either golden file edited, removed or renamed, and takes any other path", () => {
+    expect(
+      storeGoldenFailures(
+        [
+          { status: "M", path: typescript },
+          { status: "D", path: events },
+          { status: "R100", path: typescript },
+          { status: "M", path: "packages/protocol/fixtures/api/x.json" },
+          { status: "D", path: "packages/protocol/fixtures/store/other.json" },
+        ],
+        STORE_GOLDEN,
+      ),
+    ).toEqual([
+      expect.stringContaining(
+        `${typescript}: edited after it was on main. It is the TypeScript daemon's recorded history`,
+      ),
+      expect.stringContaining(`${events}: removed after it was on main`),
+      expect.stringContaining(`${typescript}: renamed after it was on main`),
+    ]);
+    expect(storeGoldenFailures([], STORE_GOLDEN)).toEqual([]);
+  });
+
+  it("fails, rather than holds nothing, when the base lacks a golden file", () => {
+    expect(storeGoldenFailures([{ status: "A", path: events }], [typescript])).toEqual([
+      `${events}: not at the merge base with main, so this check can't hold it there.`,
+    ]);
   });
 });
 
