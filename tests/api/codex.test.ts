@@ -546,6 +546,29 @@ describe("a Codex agent", () => {
     }
   }, 180_000);
 
+  // The thread's include filter for the socket replaces the user's exclude filter of the same name,
+  // and joins one that names it by a pattern: real Codex decides which of the two wins then.
+  for (const [excluded, tag] of [
+    ["BAZHEN_SOCKET", "named"],
+    ['"BAZHEN_*"', "pattern"],
+  ] as const) {
+    it(`gives the daemon's socket to a command the agent runs, under the user's exclude filter ${excluded}`, async () => {
+      const original = daemon.editCodexConfig(
+        (config) =>
+          `${config}\n[shell_environment_policy.filters]\nPATH = "include"\nHOME = "include"\n` +
+          `${excluded} = "exclude"\n`,
+      );
+      try {
+        const { agent, output } = await reachedDaemon(`codex-exclude-${tag}`, tag);
+        expect(output).toContain(`s=${daemon.socket} `);
+        expect(output).toContain(agent.agentId);
+        expect(output).toContain(`${tag}=0`);
+      } finally {
+        daemon.editCodexConfig(() => original);
+      }
+    }, 180_000);
+  }
+
   it("gives the daemon's socket to a command the agent runs, under the project's include_only", async () => {
     daemon.projectCodexConfig(`[shell_environment_policy]\ninclude_only = ["PATH", "HOME"]\n`);
     try {

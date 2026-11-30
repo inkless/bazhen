@@ -1353,12 +1353,21 @@ fn withholds_where_an_administrator_s_exclude_filter_names_the_socket() {
         excluded_by("other"),
         Admission::Withheld(CommandSocket::Unknown)
     );
+    // An exclude filter that names the socket with no layer Codex names for it.
+    let origins = [
+        ("filters.PATH", json!("user")),
+        ("filters.BAZHEN_*", Value::Null),
+    ];
+    assert_eq!(
+        policy::admission(&policy_read(&filters, &origins)),
+        Admission::Withheld(CommandSocket::Unknown)
+    );
     let filter = Admission::Widen {
         list: None,
         filter: true,
     };
     assert_eq!(excluded_by("user"), filter);
-    // The user's own exclude filter alone: the thread's include filter outranks it.
+    // The user's own exclude filter of the socket's name, which the thread's include filter replaces.
     let alone = json!({ "filters": { "BAZHEN_SOCKET": "exclude" } });
     let origins = [("filters.BAZHEN_SOCKET", json!("user"))];
     assert_eq!(policy::admission(&policy_read(&alone, &origins)), filter);
