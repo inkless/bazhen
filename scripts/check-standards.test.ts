@@ -1815,12 +1815,12 @@ describe("rustFailures on the gates' own configuration", () => {
     ".cargo/config.toml": CARGO_CONFIG.join("\n"),
     ".cargo/mutants.toml": MUTANTS_CONFIG.join("\n"),
     "scripts/xtask.sh": `#!/bin/sh\n# Why.\n\n${XTASK_WRAPPER.slice(1).join("\n  # and\n")}\n`,
-    "scripts/cargo-config.medium.test.ts": "RUSTFLAGS",
     "scripts/rust-gate.ts": "RUSTFLAGS",
     "scripts/rust-gate.test.ts": "RUSTFLAGS",
     "scripts/xtask-gate.medium.test.ts": "RUSTFLAGS",
     "crates/bazhen-xtask/src/gate.rs": "RUSTFLAGS",
     "crates/bazhen-xtask/src/cargo_config.rs": "RUSTFLAGS",
+    "crates/bazhen-xtask/tests/wrapper.rs": "RUSTFLAGS",
     "scripts/check-standards.ts": "RUSTFLAGS",
     "scripts/check-standards.test.ts": "RUSTFLAGS",
     "docs/standards/rust.md": "`RUSTFLAGS` and `--cap-lints` are removed by the gate.",
@@ -1859,7 +1859,7 @@ describe("rustFailures on the gates' own configuration", () => {
   });
 
   it("refuses a gate wrapper that differs from the pinned one but in comments, or none", () => {
-    const edited = XTASK_WRAPPER.join("\n").replace('exec "$bin" "$@"', 'exec cargo xtask "$@"');
+    const edited = XTASK_WRAPPER.join("\n").replace('exec "$link" "$@"', 'exec cargo xtask "$@"');
     expect([failures({ "scripts/xtask.sh": edited }), failures({}, ["scripts/xtask.sh"])]).toEqual([
       ["scripts/xtask.sh: differs from XTASK_WRAPPER in scripts/check-standards.ts."],
       [
@@ -1948,7 +1948,7 @@ describe("cappedScriptFailures", () => {
         test: `${cap} vitest run --project unit`,
         "test:medium": `pnpm run build:hook && ${cap} vitest run --project medium`,
         check: "pnpm run lint && pnpm run test:rust",
-        "lint:rust": "scripts/xtask.sh gate lint",
+        "lint:rust": "scripts/xtask.sh xtask gate lint",
       }),
     ).toEqual([]);
   });
@@ -1971,7 +1971,7 @@ describe("cappedScriptFailures", () => {
         "cargo bench",
         "cargo +nightly-2026-11-01 fuzz run parse_reply",
         "cargo xtask gate test",
-        "scripts/xtask.sh gate test-all",
+        "scripts/xtask.sh xtask gate test-all",
         "node scripts/falsify.ts",
         "node scripts/hook-bench.ts",
         "node scripts/test-real.ts",
@@ -2042,7 +2042,7 @@ const standardMakefile = [
     "Half",
   ),
   makeRule("format-check", ["$(MAKE) gate-fmt", `exec oxfmt --check ${OWN_ARGS}`], "Formatting"),
-  makeRule("rust-schema-check", [`exec scripts/xtask.sh schema --check ${OWN_ARGS}`]),
+  makeRule("rust-schema-check", [`exec scripts/xtask.sh xtask schema --check ${OWN_ARGS}`]),
   ...Object.entries(RUST_GATE_TARGETS).map(([name, command]) =>
     makeRule(name, [`exec ${command} ${OWN_ARGS}`]),
   ),

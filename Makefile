@@ -78,11 +78,11 @@ schema: ## Regenerate the protocol's schema and fixtures
 
 .PHONY: rust-schema
 rust-schema:
-	exec scripts/xtask.sh schema $(value ARGS)
+	exec scripts/xtask.sh xtask schema $(value ARGS)
 
 .PHONY: rust-schema-check
 rust-schema-check:
-	exec scripts/xtask.sh schema --check $(value ARGS)
+	exec scripts/xtask.sh xtask schema --check $(value ARGS)
 
 .PHONY: dev
 dev: ## The daemon and the web client's dev server, until Ctrl-C
@@ -141,23 +141,23 @@ format-check: ## Check the formatting, Rust included
 
 .PHONY: gate-fmt
 gate-fmt:
-	exec scripts/xtask.sh gate fmt $(value ARGS)
+	exec scripts/xtask.sh xtask gate fmt $(value ARGS)
 
 .PHONY: lint-rust
 lint-rust: ## clippy's gate over the workspace and each crate alone
-	exec scripts/xtask.sh gate lint $(value ARGS)
+	exec scripts/xtask.sh xtask gate lint $(value ARGS)
 
 .PHONY: deny
 deny: ## cargo-deny's gate
-	exec scripts/xtask.sh gate deny $(value ARGS)
+	exec scripts/xtask.sh xtask gate deny $(value ARGS)
 
 .PHONY: test-rust
 test-rust: ## The Rust tests, less those that signal processes
-	exec node scripts/capped.ts --memory 4G --time 30m -- scripts/xtask.sh gate test $(value ARGS)
+	exec node scripts/capped.ts --memory 4G --time 30m -- scripts/xtask.sh xtask gate test $(value ARGS)
 
 .PHONY: test-rust-all
 test-rust-all: ## The Rust tests, those that signal processes too: a sandbox only
-	exec node scripts/capped.ts --memory 4G --time 30m -- scripts/xtask.sh gate test-all $(value ARGS)
+	exec node scripts/capped.ts --memory 4G --time 30m -- scripts/xtask.sh xtask gate test-all $(value ARGS)
 
 .PHONY: test
 test: ## The small tests

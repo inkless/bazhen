@@ -1,19 +1,32 @@
 #!/bin/sh
-# `cargo xtask "$@"`, built where no cargo config can reach it, and run with no runner in the way.
-# A runner set for the host's triple, in the environment or a parent directory's cargo config,
-# outranks the one the alias names, so `cargo xtask` could start something else and pass with no
-# gate run. And a config's linker, [env], `paths` or source replacement could build another xtask
-# before any check ran. cargo reads configs from the directory it runs in and those above it, and
-# from its home. So this builds xtask from `/`, refusing if it has a cargo config, with a cargo
-# home of its own that has none, and with no variable from the caller but the few that `env -i`
-# below keeps. It builds xtask's own crate afresh each run, so no binary forged earlier is taken
-# for a built one, then runs the one binary cargo names, naming the root.
+# `scripts/xtask.sh <rail> [args…]`: builds the rail's program where no cargo config can reach it,
+# and runs it with no runner in the way. A runner set for the host's triple, in the environment or
+# a parent directory's cargo config, outranks the one an alias names, so `cargo run` could start
+# something else and pass with no gate run. And a config's linker, [env], `paths` or source
+# replacement could build another program before any check ran. cargo reads configs from the
+# directory it runs in and those above it, and from its home. So this builds from `/`, refusing if
+# it has a cargo config, with a cargo home of its own that has none, and with no variable from the
+# caller but the few that `env -i` below keeps. It builds the rail's workspace crates afresh each
+# run, so no binary or library forged earlier is taken for a built one, then runs the one binary
+# cargo names, naming the root. The rail's arguments reach only that binary, never cargo.
 set -u
-root=$(cd -- "$(dirname -- "$0")/.." && pwd -P) || exit 1
 refuse() {
   echo "scripts/xtask.sh: $*" >&2
   exit 1
 }
+[ "$#" -gt 0 ] || refuse "name a rail. The rails: xtask."
+# Each rail's package, its binary, and the workspace members its build links: the package and those
+# in its normal and build dependencies, on every platform. A test holds each list to cargo's.
+case $1 in
+  xtask)
+    package=bazhen-xtask
+    bin=bazhen-xtask
+    members="bazhen-xtask bazhen-rails"
+    ;;
+  *) refuse "$1 is no rail. The rails: xtask." ;;
+esac
+shift
+root=$(cd -- "$(dirname -- "$0")/.." && pwd -P) || exit 1
 toolchain=$(sed -n 's/^channel = "\([0-9.]*\)"$/\1/p' "$root/rust-toolchain.toml")
 [ -n "$toolchain" ] || refuse "rust-toolchain.toml names no channel this can read."
 home=${HOME:-}
@@ -25,7 +38,7 @@ build=$root/target/xtask
 own_home=$build/cargo-home
 for name in config config.toml; do
   if [ -e "/.cargo/$name" ] || [ -L "/.cargo/$name" ]; then
-    refuse "cargo would read /.cargo/$name while it builds xtask. Remove it."
+    refuse "cargo would read /.cargo/$name while it builds $bin. Remove it."
   fi
 done
 # The downloads of the caller's cargo home, and no config. It stays where it is between runs, so
@@ -43,18 +56,65 @@ done
 isolated() {
   (cd / && env -i PATH="${PATH:-}" HOME="$home" RUSTUP_HOME="$rustup_home" \
     RUSTUP_TOOLCHAIN="$toolchain" CARGO_HOME="$own_home" CARGO_TARGET_DIR="$build" \
-    cargo "$@" --quiet --locked --manifest-path "$root/Cargo.toml" --package bazhen-xtask)
+    cargo "$@" --quiet --locked --manifest-path "$root/Cargo.toml")
 }
-isolated clean || refuse "cargo couldn't remove the xtask it built before."
-built=$(isolated build --bin bazhen-xtask --message-format=json-render-diagnostics) ||
-  refuse "cargo couldn't build xtask."
-# The one executable the build made; a path JSON would escape isn't taken.
-bins=$(printf '%s\n' "$built" | sed -n 's/.*"executable":"\([^"\\]*\)".*/\1/p')
-[ "$(printf '%s\n' "$bins" | grep -c .)" = 1 ] ||
-  refuse "cargo named no single executable for bazhen-xtask this can run."
-bin=$bins
-[ -x "$bin" ] || refuse "cargo named $bin for bazhen-xtask, which isn't an executable."
+clean() {
+  set --
+  for member in $members; do
+    set -- "$@" --package "$member"
+  done
+  isolated clean "$@"
+}
+# Each run starts its own hard link to what cargo built, in a folder of its own: another run's
+# clean can remove cargo's path between this build and the exec, but not the file a link holds.
+# The program removes its link when it starts; a run's folder left behind goes a day later.
+runs=$build/runs
+mkdir -p -- "$runs" || exit 1
+[ -d "$runs" ] && [ ! -L "$runs" ] || refuse "$runs is no folder of its own."
+# A run's folder is named for its link, `<bin>.XXXXXX`, and holds that link and nothing else. This
+# rail's sweep takes only its own; one holding anything else isn't only a run's: it is left whole,
+# with a warning, and the run goes on.
+find -P "$runs" -mindepth 1 -maxdepth 1 -type d -name "$bin.*" -mmin +1440 -exec sh -c '
+  bin=$1
+  shift
+  for old do
+    held=$(ls -A -- "$old" 2>/dev/null)
+    if [ -z "$held" ] || [ "$held" = "$bin" ]; then
+      [ -z "$held" ] || rm -f -- "$old/$held" 2>/dev/null
+      rmdir -- "$old" 2>/dev/null && continue
+    fi
+    # Gone already, under another sweep.
+    [ -e "$old" ] || [ -L "$old" ] || continue
+    echo "scripts/xtask.sh: left $old, a day old, which holds more than a run'\''s link." >&2
+  done' sh "$bin" {} + || echo "scripts/xtask.sh: couldn't sweep $runs." >&2
+run=$(mktemp -d "$runs/$bin.XXXXXX") || refuse "couldn't make a folder in $runs."
+link=$run/$bin
+# A run refused here leaves nothing; exec runs no trap.
+trap 'rm -f -- "$link"; rmdir -- "$run"' EXIT
+# Each run cleans once, before it first builds, so what it links was built after that clean. A
+# clean waits for cargo's lock, so it removes no build mid-way, but another run's can land before
+# this run's link is made. Then this builds again, twice at most, and without a clean, which would
+# take that run's build in turn.
+clean || refuse "cargo couldn't remove the $bin it built before."
+for attempt in 1 2 3; do
+  built=$(isolated build --package "$package" --bin "$bin" --message-format=json-render-diagnostics) ||
+    refuse "cargo couldn't build $bin."
+  # The one executable the build made; a path JSON would escape isn't taken.
+  exes=$(printf '%s\n' "$built" | sed -n 's/.*"executable":"\([^"\\]*\)".*/\1/p')
+  [ "$(printf '%s\n' "$exes" | grep -c .)" = 1 ] ||
+    refuse "cargo named no single executable for $bin this can run."
+  exe=$exes
+  ln -P -- "$exe" "$link" 2>/dev/null && break
+  if [ ! -e "$exe" ] && [ ! -L "$exe" ]; then
+    [ "$attempt" = 3 ] || continue
+    refuse "couldn't link $exe, which cargo named for $bin: other runs' cleans removed it, three times."
+  fi
+  refuse "couldn't hard-link $exe, which cargo named for $bin, into $run." \
+    "Runs need target/ on a filesystem that allows hard links."
+done
+[ -x "$link" ] || refuse "cargo named $exe for $bin, which isn't an executable."
 unset CARGO_MANIFEST_DIR
-BAZHEN_XTASK_ROOT=$root
-export BAZHEN_XTASK_ROOT
-exec "$bin" "$@"
+BAZHEN_RAIL_ROOT=$root
+BAZHEN_RAIL_LINK=$link
+export BAZHEN_RAIL_ROOT BAZHEN_RAIL_LINK
+exec "$link" "$@"

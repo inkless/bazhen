@@ -325,6 +325,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "bazhen-rails"
+version = "0.1.0"
+
+[[package]]
 name = "bazhen-runtime-holder"
 version = "0.1.0"
 dependencies = [
@@ -393,6 +397,7 @@ dependencies = [
 name = "bazhen-xtask"
 version = "0.1.0"
 dependencies = [
+ "bazhen-rails",
  "clap",
  "proptest",
  "serde_json",
