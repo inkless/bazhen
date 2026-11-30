@@ -8,8 +8,8 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { listenFakeHolder, type FakeHolderServer } from "@bazhen/runtime-holder/testing";
 import { afterEach, describe, expect, it } from "vitest";
+import { listenFakeHolder, type FakeHolderServer } from "../support/fake-holder.ts";
 import { holdersDir } from "../support/holder-home.ts";
 import { exitedPid } from "../support/holder-spawn.ts";
 import {

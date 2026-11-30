@@ -15,10 +15,18 @@
 //! then frees them and follows as above, printing `exhausting`, `exhausted` (with `fds`, how many
 //! it took) and `freed` lines, each with an empty `t`.
 //!
-//! Started by `startStandIn` in `tests/support/holder-spawn.ts` as
-//! `bazhen-stand-in-daemon <root> <refs JSON> [--exhaust]`, the refs as `RuntimeRef`s. Exits 0
-//! once every terminal's attach is refused, 1 on a failure of its own, 2 on a bad command line.
-//! What the runtime logs goes to stderr, so a case that fails shows the runtime's warnings.
+//! With `--health` it attaches to nothing: it prints the runtime's health on the refs, one
+//! `{"t":"","type":"health","state":"healthy"|"not-running"|"unreachable"}` line, the runtime
+//! telling each holder that still runs with its socket gone to bind it again, and exits. With
+//! `--gone` it prints `{"t":<terminal>,"type":"gone","gone":<bool>}` for each ref, in order, and
+//! exits.
+//!
+//! Started by `startStandIn`, `standInHealth` and `standInGone` in
+//! `tests/support/holder-spawn.ts` as `bazhen-stand-in-daemon <root> <refs JSON>
+//! [--exhaust|--health|--gone]`, the refs as `startTerminal` there returns them. Exits 0 once
+//! every terminal's attach is refused, or once it has printed what `--health` or `--gone` asks,
+//! 1 on a failure of its own, 2 on a bad command line. What the runtime logs goes to stderr, so a
+//! case that fails shows the runtime's warnings.
 
 mod lines;
 
@@ -45,7 +53,18 @@ struct Args {
     /// The root the terminals' holders bind under.
     root: PathBuf,
     refs: Vec<HolderRef>,
-    exhaust: bool,
+    mode: Mode,
+}
+
+/// What it was started to do with the refs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    /// Follow each terminal until its attach is refused, first out of descriptors `exhaust`.
+    Follow { exhaust: bool },
+    /// Print the runtime's health on them.
+    Health,
+    /// Print whether each is gone.
+    Gone,
 }
 
 /// Why it stopped before every attach was refused.
@@ -108,8 +127,16 @@ fn command() -> Command {
         .arg(
             Arg::new("exhaust")
                 .long("exhaust")
-                .action(ArgAction::SetTrue),
+                .action(ArgAction::SetTrue)
+                .conflicts_with_all(["health", "gone"]),
         )
+        .arg(
+            Arg::new("health")
+                .long("health")
+                .action(ArgAction::SetTrue)
+                .conflicts_with("gone"),
+        )
+        .arg(Arg::new("gone").long("gone").action(ArgAction::SetTrue))
 }
 
 fn args(argv: impl IntoIterator<Item = std::ffi::OsString>) -> Result<Args, Failure> {
@@ -123,10 +150,19 @@ fn args(argv: impl IntoIterator<Item = std::ffi::OsString>) -> Result<Args, Fail
     let refs = matches
         .get_one::<String>("refs")
         .ok_or_else(|| Failure::Usage("no refs given".to_owned()))?;
+    let mode = if matches.get_flag("health") {
+        Mode::Health
+    } else if matches.get_flag("gone") {
+        Mode::Gone
+    } else {
+        Mode::Follow {
+            exhaust: matches.get_flag("exhaust"),
+        }
+    };
     Ok(Args {
         root,
         refs: parse_refs(refs)?,
-        exhaust: matches.get_flag("exhaust"),
+        mode,
     })
 }
 
@@ -161,6 +197,14 @@ impl Out {
 
 fn run(args: &Args) -> Result<(), Failure> {
     let (out, writer) = Out::start();
+    let done = serve(args, &out);
+    drop(out);
+    writer.join().map_err(|_| Failure::Writer)?;
+    done
+}
+
+/// Does what `args` asks on a runtime of its own, printing to `out`.
+fn serve(args: &Args, out: &Out) -> Result<(), Failure> {
     let tokio = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
@@ -168,11 +212,26 @@ fn run(args: &Args) -> Result<(), Failure> {
     // As given, as the holders were started under it: `of` would move a long one to /tmp.
     let options = RuntimeOptions::new(HolderRoot::at(args.root.clone()));
     let runtime = Arc::new(HolderRuntime::new(options));
-    let followed = tokio.block_on(stand_in(&runtime, &args.refs, args.exhaust, &out));
+    let done = tokio.block_on(async {
+        match args.mode {
+            Mode::Follow { exhaust } => stand_in(&runtime, &args.refs, exhaust, out).await,
+            Mode::Health => {
+                // Tells each holder that runs with its socket gone to bind it again, as the
+                // daemon's health check does.
+                out.say("", Event::health(runtime.health(&args.refs).await.state));
+                Ok(())
+            }
+            Mode::Gone => {
+                for terminal in &args.refs {
+                    let gone = runtime.gone(terminal).await;
+                    out.say(terminal.terminal_id.as_str(), Event::Gone { gone });
+                }
+                Ok(())
+            }
+        }
+    });
     tokio.block_on(runtime.shutdown());
-    drop(out);
-    writer.join().map_err(|_| Failure::Writer)?;
-    followed
+    done
 }
 
 async fn stand_in(
@@ -284,26 +343,90 @@ mod tests {
         .to_string()
     }
 
+    fn argv(rest: &[&str]) -> Result<Args, Failure> {
+        let mut argv = vec!["bazhen-stand-in-daemon".to_owned()];
+        argv.extend(rest.iter().map(|s| (*s).to_owned()));
+        args(argv.into_iter().map(std::ffi::OsString::from))
+    }
+
+    /// A root no holder ever bound in, which nothing creates: the runtime finds no holder there.
+    /// Under `/tmp`, not the temp dir: macOS's is long enough that a terminal's socket under it
+    /// passes the 104 bytes a socket path may take, and the runtime refuses to name one there,
+    /// so it can't tell the terminal gone.
+    fn absent_root() -> PathBuf {
+        PathBuf::from(format!("/tmp/bz-stand-in-{}-absent", std::process::id()))
+    }
+
+    /// What `serve` printed of `args`, in order, once it returned.
+    fn served(args: &Args) -> Vec<String> {
+        let (lines, printed) = mpsc::channel();
+        serve(args, &Out(lines)).unwrap();
+        printed.try_iter().collect()
+    }
+
+    #[test]
+    fn tells_a_root_no_holder_answers_in_with_none_recorded_not_running() {
+        let args = Args {
+            root: absent_root(),
+            refs: Vec::new(),
+            mode: Mode::Health,
+        };
+        assert_eq!(
+            served(&args),
+            [r#"{"t":"","type":"health","state":"not-running"}"#]
+        );
+    }
+
+    #[test]
+    fn tells_a_terminal_gone_once_nothing_answers_at_its_socket_and_no_holder_can_run() {
+        // Init's pid, which no holder can have, so the runtime reads no process to say so.
+        let refs = refs().replace(r#""holderPid":"41""#, r#""holderPid":"1""#);
+        let args = Args {
+            root: absent_root(),
+            refs: parse_refs(&refs).unwrap(),
+            mode: Mode::Gone,
+        };
+        assert_eq!(
+            served(&args),
+            [format!(r#"{{"t":"{TERMINAL}","type":"gone","gone":true}}"#)]
+        );
+    }
+
     #[test]
     fn takes_a_root_and_refs_and_exhausts_only_when_told() {
-        let argv = |rest: &[&str]| {
-            let mut argv = vec!["bazhen-stand-in-daemon".to_owned()];
-            argv.extend(rest.iter().map(|s| (*s).to_owned()));
-            args(argv.into_iter().map(std::ffi::OsString::from))
-        };
         let refs = refs();
         let follows = argv(&["/r", &refs]).unwrap();
         let exhausts = argv(&["/r", &refs, "--exhaust"]).unwrap();
         assert_eq!(
-            (follows.root, follows.exhaust, follows.refs.len()),
-            (PathBuf::from("/r"), false, 1)
+            (follows.root, follows.mode, follows.refs.len()),
+            (PathBuf::from("/r"), Mode::Follow { exhaust: false }, 1)
         );
-        assert!(exhausts.exhaust);
+        assert_eq!(exhausts.mode, Mode::Follow { exhaust: true });
         assert!(matches!(argv(&["/r"]), Err(Failure::Usage(_))));
         assert!(matches!(
             argv(&["/r", &refs, "--exhaus"]),
             Err(Failure::Usage(_))
         ));
         assert!(matches!(argv(&["/r", "[{}]"]), Err(Failure::Refs(_))));
+    }
+
+    #[test]
+    fn tells_health_or_gone_when_told_and_never_both_or_while_it_follows() {
+        let refs = refs();
+        let modes = ["--health", "--gone"].map(|flag| argv(&["/r", &refs, flag]).unwrap().mode);
+        assert_eq!(modes, [Mode::Health, Mode::Gone]);
+        for pair in [
+            ["--health", "--gone"],
+            ["--exhaust", "--health"],
+            ["--gone", "--exhaust"],
+        ] {
+            assert!(
+                matches!(
+                    argv(&["/r", &refs, pair[0], pair[1]]),
+                    Err(Failure::Usage(_))
+                ),
+                "{pair:?} was taken"
+            );
+        }
     }
 }

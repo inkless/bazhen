@@ -2,38 +2,43 @@
 // the daemon's side of their sockets.
 //
 // That process is crates/bazhen-stand-in-daemon, not the daemon. It runs the daemon's own
-// holder code, its HolderRuntime, attaching and attaching again as the daemon's hub does, so what
-// crosses the sockets is what the daemon sends and reads. A daemon that starts again attaches
-// to a snapshot, so each attach is checked whole: its output starts where its snapshot ends, and
-// its snapshot draws what all the output before it does. The daemon's own bookkeeping across a
-// crash (which terminals it finds again, which agents it calls lost) is
-// tests/api/runtimes.test.ts's, with a real daemon.
+// holder code, the Rust daemon's HolderRuntime, attaching and attaching again as the daemon's hub
+// does, so what crosses the sockets is what the daemon sends and reads; run to say whether a
+// terminal is gone, or its health, which tells a holder whose socket was deleted to bind it
+// again, it is that runtime's word too. The holders are this file's, started as that runtime
+// starts one. A daemon that starts again attaches to a snapshot, so each attach is checked
+// whole: its output starts where its snapshot ends, and its snapshot draws what all the output
+// before it does. The daemon's own bookkeeping across a crash (which terminals it finds again,
+// which agents it calls lost) is tests/api/runtimes.test.ts's, with a real daemon.
 //
 // Every signal goes through tests/support/holder-spawn.ts to a process this file started: a
-// stand-in's own group, or a holder vouched for by its pid and start. Every wait is for something
-// to happen, never for time to pass, and stops early once what it waits for can't happen, so a
-// fault fails on the assertion it breaks; each gives up after a generous cap, naming what it
-// waited for.
+// stand-in's own group, or a holder vouched for by its pid and start; the one other is the rebind
+// a stand-in's health sends, through the daemon's own chokepoint, as the daemon does. Every wait
+// is for something to happen, never for time to pass, and stops early once what it waits for
+// can't happen, so a fault fails on the assertion it breaks; each gives up after a generous cap,
+// naming what it waited for.
 
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import headless from "@xterm/headless";
-import { HolderRuntime, connectHolder } from "@bazhen/runtime-holder";
+import { connectHolder } from "@bazhen/runtime-holder";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { holderEnv, holderTerminalSpec, testHome, userDir } from "../support/holder-home.ts";
+import { holderTerminalSpec, testHome, userDir } from "../support/holder-home.ts";
 import {
   closeHolder,
   cpuSeconds,
-  HOLDER_BINARY,
-  holderStarter,
+  endAskedStandIns,
   killTestHolder,
   type SpawnedHolder,
   type StandInOptions,
   type StandInProcess,
+  standInGone,
+  standInHealth,
   startStandIn,
+  startTerminal,
 } from "../support/holder-spawn.ts";
 
-type Ref = Awaited<ReturnType<HolderRuntime["create"]>>;
+type Ref = Awaited<ReturnType<typeof startTerminal>>;
 
 const SIZE = { cols: 80, rows: 24 };
 const MiB = 1 << 20;
@@ -221,24 +226,21 @@ const running = new Set<StandIn>();
 const started: SpawnedHolder[] = [];
 let root: string;
 let files: string;
-let runtime: HolderRuntime;
 
 beforeAll(() => {
   root = join(testHome(), "chaos");
   files = join(userDir(testHome()), "chaos");
   mkdirSync(root, { mode: 0o700 });
   mkdirSync(files);
-  runtime = new HolderRuntime({
-    root,
-    binary: HOLDER_BINARY,
-    env: holderEnv(),
-    processPollMs: 50,
-    start: holderStarter(started, undefined, CPU_SECONDS),
-  });
 });
+
+/** A terminal running `argv`, its holder started as the daemon's runtime starts one. */
+const terminal = (argv: readonly [string, ...string[]]) =>
+  startTerminal(root, holderTerminalSpec(argv), started, CPU_SECONDS);
 
 afterAll(async () => {
   await Promise.all([...running].map((made) => kill(made)));
+  await endAskedStandIns();
   await Promise.allSettled(started.map((holder) => closeHolder(holder)));
 });
 
@@ -278,7 +280,7 @@ function flooder(name: string): Promise<Ref> {
     `'BEGIN { for (n = a; n <= b; n++) printf "%d\\r\\n", n }'; i=$((i+1)); done; ` +
     `echo $((i*${chunk})) > "${file(`${name}.part`)}"; ` +
     `mv "${file(`${name}.part`)}" "${file(`${name}.done`)}"; exec sleep 600`;
-  return runtime.create(holderTerminalSpec(["sh", "-c", script]));
+  return terminal(["sh", "-c", script]);
 }
 
 /** Where a flood writes the last line it printed, once it has stopped. */
@@ -373,7 +375,7 @@ function prober(): Promise<Ref> {
     `while [ ! -e "${file("go")}" ]; do sleep 0.05; done; stty raw -echo min 0 time 50; ` +
     `printf '\\033[6n'; dd bs=64 count=1 2>/dev/null > "${file("reply.part")}"; ` +
     `mv "${file("reply.part")}" "${file("reply")}"; exec sleep 600`;
-  return runtime.create(holderTerminalSpec(["sh", "-c", script]));
+  return terminal(["sh", "-c", script]);
 }
 
 /** A cursor position report, ESC [ row ; column R, as JSON writes it. */
@@ -642,7 +644,7 @@ describe("one holder of several killed with -9", () => {
       await kill(daemon);
 
       expect([...daemon.refused.keys()]).toEqual([b.terminalId]);
-      expect(await Promise.all(refs.map((ref) => runtime.gone(ref)))).toEqual([false, true, false]);
+      expect(await standInGone(root, refs)).toEqual([false, true, false]);
       expect(await Promise.all([a, c].map(hello))).toEqual(allUnharmed(before, ends));
       expect(hungUp(["k1", "k3"])).toEqual([]);
       expect(["k1", "k3"].map(inputTo)).toEqual(["", ""]);
@@ -678,7 +680,7 @@ describe("holder sockets deleted while their terminals flood", () => {
         "the open connections streaming on",
         () => first.troubles(),
       );
-      const health = await runtime.health(refs);
+      const health = await standInHealth(root, refs);
       await until(() => refs.every((ref) => existsSync(socketOf(ref))), "every socket bound again");
       await kill(first);
 

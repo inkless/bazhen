@@ -8,17 +8,17 @@ import { once } from "node:events";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import type { RuntimeRef } from "@bazhen/core";
 import {
   type Containment,
   HolderStartFailed,
+  holderSocket as socketUnder,
+  holderSocketRefusal,
   inSignalSandbox,
   killHolder,
   readProcess,
   signalGroup,
   spawnGroup,
   startHolder,
-  type StartedHolder,
   type StartHolderOptions,
   terminalScope,
   vouchHolder,
@@ -31,6 +31,7 @@ import {
   holderSocket,
   requireHolderEnv,
   runDir,
+  type TerminalSpec,
   testHome,
   userDir,
 } from "./holder-home.ts";
@@ -207,7 +208,7 @@ export function holderStarter(
   sandboxed = inSignalSandbox(),
   cpuLimit = CPU_SECONDS,
 ) {
-  return async (options: StartHolderOptions): Promise<StartedHolder> => {
+  return async (options: StartHolderOptions): Promise<SpawnedHolder> => {
     requireSignalSandbox(sandboxed);
     const env = "env" in options.spec ? options.spec.env : undefined;
     if (!isEnv(env)) throw new Error("a holder test's spawn spec carries no environment");
@@ -215,6 +216,98 @@ export function holderStarter(
     const holder = await startRecorded(options, cpuLimit);
     started.push(holder);
     return holder;
+  };
+}
+
+/**
+ * A terminal a holder test started, as the daemon records one and the stand-in daemon reads it:
+ * its id, and the locator of its holder, each field a string.
+ */
+export interface HolderTerminal {
+  readonly terminalId: string;
+  readonly locator: Readonly<Record<string, string>>;
+}
+
+/** How long a holder just started has to answer `hello`, as the daemon's runtime gives it. */
+const HELLO_MS = 2_000;
+/** What a terminal's COLORTERM is unless its own variables say. */
+const DEFAULT_COLORTERM = "truecolor";
+
+/**
+ * The socket the holder for `terminalId` binds under the run root `root`, refusing one no holder
+ * may bind, as the daemon's runtime places it.
+ */
+function socketOf(root: string, terminalId: string): string {
+  const socket = socketUnder(root, terminalId);
+  const refused = holderSocketRefusal(socket, root, terminalId);
+  if (refused !== undefined) throw new RangeError(`terminal ${terminalId}: ${refused}`);
+  return socket;
+}
+
+/** A shell's tags as a holder keeps them: its kind, with no agent linked. */
+const encodeTags = (tags: TerminalSpec["tags"]) => ({ kind: tags.kind });
+
+/**
+ * Starts `spec`'s terminal under the run root `root`, as the daemon's runtime creates one, through
+ * `holderStarter`: recorded in the ledger, under `cpuLimit`, its child's env checked, and collected
+ * in `started`. Returns it once its holder says hello as that terminal's; one that doesn't is
+ * ended, and the start throws.
+ */
+export async function startTerminal(
+  root: string,
+  spec: TerminalSpec,
+  started: SpawnedHolder[],
+  cpuLimit = CPU_SECONDS,
+): Promise<HolderTerminal> {
+  const { terminalId } = spec;
+  const socket = socketOf(root, terminalId);
+  const holderSpec = {
+    protocol: [HOLDER_PROTOCOL_VERSION],
+    terminalId,
+    socket,
+    tags: encodeTags(spec.tags),
+    size: spec.size,
+    historyLines: spec.historyLines,
+    argv: [...spec.argv],
+    cwd: spec.cwd,
+    env: {
+      ...holderEnv(),
+      ...spec.env,
+      TERM: "xterm-256color",
+      COLORTERM: spec.env["COLORTERM"] ?? DEFAULT_COLORTERM,
+    },
+    generation: spec.generation,
+  };
+  const start = holderStarter(started, undefined, cpuLimit);
+  const holder = await start({ binary: HOLDER_BINARY, root, spec: holderSpec, env: {} });
+  let client: HolderClient | undefined;
+  try {
+    client = await connectHolder(socket, {
+      onEvent: () => {},
+      signal: AbortSignal.timeout(HELLO_MS),
+    });
+  } catch (error) {
+    await killTestHolder(holder);
+    throw new Error(`terminal ${terminalId}: its holder started but doesn't answer`, {
+      cause: error,
+    });
+  }
+  const { hello } = client;
+  client.end();
+  if (hello.terminalId !== terminalId) {
+    await killTestHolder(holder);
+    throw new Error(`terminal ${terminalId}: ${hello.terminalId}'s holder answers at its socket`);
+  }
+  return {
+    terminalId,
+    locator: {
+      socket,
+      holderPid: String(hello.holderPid),
+      holderStart: String(hello.holderStart),
+      childPid: String(hello.childPid),
+      childStart: String(hello.childStart),
+      generation: String(hello.generation),
+    },
   };
 }
 
@@ -327,11 +420,10 @@ export type StandInOptions =
  */
 export function startStandIn(
   root: string,
-  refs: readonly RuntimeRef[],
+  refs: readonly HolderTerminal[],
   onLine: (line: string) => void,
   options: StandInOptions = {},
 ): StandInProcess {
-  requireSignalSandbox(inSignalSandbox());
   const standIn = [STAND_IN, root, JSON.stringify(refs)];
   const argv =
     options.exhaust === true
@@ -344,6 +436,17 @@ export function startStandIn(
           "--exhaust",
         ]
       : standIn;
+  const { done, signal } = spawnStandIn(argv, onLine);
+  return { done: done.then(() => {}), signal };
+}
+
+/**
+ * Runs `argv`, a stand-in daemon's, in a group of its own, from the run's HOME with its
+ * environment, handing each line it prints to `onLine`; `done` settles with its exit code once it
+ * has exited and every line it printed has been read.
+ */
+function spawnStandIn(argv: readonly string[], onLine: (line: string) => void) {
+  requireSignalSandbox(inSignalSandbox());
   const [command = STAND_IN, ...args] = argv;
   const child = spawnGroup(command, args, {
     stdio: ["ignore", "pipe", "inherit"],
@@ -352,8 +455,121 @@ export function startStandIn(
   });
   const lines = createInterface({ input: child.stdout! });
   lines.on("line", onLine);
-  const done = Promise.all([once(child, "exit"), once(lines, "close")]).then(() => {});
-  return { done, signal: (signal) => signalGroup(child, signal) };
+  const done = Promise.all([once(child, "exit"), once(lines, "close")]).then(() => child.exitCode);
+  return {
+    done,
+    signal: (signal: Parameters<StandInProcess["signal"]>[0]) => signalGroup(child, signal),
+  };
+}
+
+/** How long a stand-in asked for its health or what is gone has to answer and exit. */
+const ASK_MS = 20_000;
+/** The stand-ins asked something that haven't answered yet, for `endAskedStandIns` to kill. */
+const asking = new Set<StandInProcess>();
+
+/**
+ * Runs the stand-in on `refs` with `flag` to its end, and returns each line it printed, parsed.
+ * One still running after `ASK_MS` is killed, and the ask throws naming what it waited for.
+ */
+async function askStandIn(
+  root: string,
+  refs: readonly HolderTerminal[],
+  flag: "--health" | "--gone",
+): Promise<unknown[]> {
+  const printed: string[] = [];
+  const { done, signal } = spawnStandIn([STAND_IN, root, JSON.stringify(refs), flag], (line) =>
+    printed.push(line),
+  );
+  const standIn: StandInProcess = { done: done.then(() => {}), signal };
+  asking.add(standIn);
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<"late">((resolve) => {
+    timer = setTimeout(() => resolve("late"), ASK_MS);
+  });
+  try {
+    const code = await Promise.race([done, late]);
+    if (code === "late") {
+      signal("SIGKILL");
+      await done;
+      throw new Error(
+        `the stand-in's ${flag} never answered and exited within ${ASK_MS} ms; ` +
+          `it printed ${JSON.stringify(printed)}`,
+      );
+    }
+    if (code !== 0) throw new Error(`the stand-in's ${flag} exited ${code}: ${printed.join("\n")}`);
+    return printed.map((line): unknown => JSON.parse(line));
+  } finally {
+    clearTimeout(timer);
+    asking.delete(standIn);
+  }
+}
+
+/**
+ * Kills each stand-in asked for its health or what is gone that hasn't answered, and waits for it
+ * to exit: one a case gave up on runs on otherwise. For a file's `afterAll`.
+ */
+export async function endAskedStandIns(): Promise<void> {
+  await Promise.all(
+    [...asking].map(async (standIn) => {
+      standIn.signal("SIGKILL");
+      await standIn.done;
+    }),
+  );
+}
+
+const isHealthLine = (line: unknown): line is { readonly type: "health"; readonly state: string } =>
+  typeof line === "object" &&
+  line !== null &&
+  "type" in line &&
+  line.type === "health" &&
+  "state" in line &&
+  typeof line.state === "string";
+
+const isGoneLine = (
+  line: unknown,
+): line is { readonly type: "gone"; readonly t: string; readonly gone: boolean } =>
+  typeof line === "object" &&
+  line !== null &&
+  "type" in line &&
+  line.type === "gone" &&
+  "t" in line &&
+  typeof line.t === "string" &&
+  "gone" in line &&
+  typeof line.gone === "boolean";
+
+/**
+ * What the daemon's holder runtime says of its health on `refs`, whose holders bind in `root`, as
+ * the stand-in's `--health` prints it. The runtime tells each holder still running with its
+ * socket gone to bind it again, as the daemon's health check does.
+ */
+export async function standInHealth(
+  root: string,
+  refs: readonly HolderTerminal[],
+): Promise<{ readonly state: string }> {
+  const said = await askStandIn(root, refs, "--health");
+  const [health] = said;
+  if (said.length !== 1 || !isHealthLine(health)) {
+    throw new Error(`the stand-in's --health said ${JSON.stringify(said)}`);
+  }
+  return { state: health.state };
+}
+
+/**
+ * Whether the daemon's holder runtime calls each of `refs`, whose holders bind in `root`, gone, in
+ * their order, as the stand-in's `--gone` prints it.
+ */
+export async function standInGone(
+  root: string,
+  refs: readonly HolderTerminal[],
+): Promise<boolean[]> {
+  const said = await askStandIn(root, refs, "--gone");
+  const gone = said.filter(isGoneLine);
+  const told = gone.map((line) => line.t);
+  const asked = refs.map((ref) => ref.terminalId);
+  if (gone.length !== said.length || JSON.stringify(told) !== JSON.stringify(asked)) {
+    throw new Error(`the stand-in's --gone said ${JSON.stringify(said)} of ${asked.join(", ")}`);
+  }
+  return gone.map((line) => line.gone);
 }
 
 // A process's /proc/<pid>/stat: its command, in parentheses that may hold anything, then fields
