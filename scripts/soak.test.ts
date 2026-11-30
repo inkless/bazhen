@@ -360,7 +360,13 @@ describe("leastFds, of a parent", () => {
     // A passing child at the first read, a holder reaped and a passing fd at the last.
     const script = [steady(43, 3, [1, 2, 3]), steady(42, 2, [1, 2]), steady(43, 1, [1])];
     const least = await leastFds([PID], 3, { ...parent(script), parents: [PID] });
-    expect(least.get(PID)).toMatchObject({ fds: 42, family: { pidfds: 2, children: [1, 2] } });
+    expect(least.get(PID)).toMatchObject({ fds: 42, pidfds: 2, children: [1, 2] });
+  });
+
+  it("takes the read with fewer children of two with its fewest fds", async () => {
+    const script = [steady(42, 1, [1, 2]), steady(42, 1, [1]), steady(42, 2, [1, 2])];
+    const least = await leastFds([PID], 3, { ...parent(script), parents: [PID] });
+    expect(least.get(PID)).toMatchObject({ fds: 42, pidfds: 1, children: [1] });
   });
 
   it("passes over a read during which a child came or went, though it had the fewest fds", async () => {
@@ -369,18 +375,21 @@ describe("leastFds, of a parent", () => {
       steady(43, 3, [1, 2, 3]),
     ];
     const least = await leastFds([PID], 2, { ...parent(script), parents: [PID] });
-    expect(least.get(PID)).toMatchObject({ fds: 43, family: { pidfds: 3, children: [1, 2, 3] } });
+    expect(least.get(PID)).toMatchObject({ fds: 43, pidfds: 3, children: [1, 2, 3] });
   });
 
-  it("records no family where no read found one steady", async () => {
-    const script = [{ fds: 42, pidfds: 2, before: [1, 2, 3], after: [1, 2] }];
-    const least = await leastFds([PID], 1, { ...parent(script), parents: [PID] });
-    expect(least.get(PID)?.family).toBeNull();
+  it("takes its fds and pidfds from one read, with no children, where none held still", async () => {
+    const script = [
+      { fds: 43, pidfds: 1, before: [1, 2], after: [1] },
+      { fds: 42, pidfds: 2, before: [1, 2, 3], after: [1, 2] },
+    ];
+    const least = await leastFds([PID], 2, { ...parent(script), parents: [PID] });
+    expect(least.get(PID)).toMatchObject({ fds: 42, pidfds: 2, children: null });
   });
 
-  it("records no family of a process it wasn't asked to", async () => {
+  it("records no pidfds or children of a process it wasn't asked to", async () => {
     const least = await leastFds([PID], 1, parent([steady(42, 2, [1, 2])]));
-    expect(least.get(PID)?.family).toBeNull();
+    expect(least.get(PID)).toMatchObject({ pidfds: null, children: null });
   });
 });
 

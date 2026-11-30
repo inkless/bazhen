@@ -1013,6 +1013,14 @@ const parentOfMoreEachLife = withDaemon((d) => {
 /** Six minutes into a life, with two children. */
 const MID_LIFE = HOUR + 6 * MIN;
 
+/** A daemon sample whose children came or went at every read: its pidfds, but no children. */
+function withoutChildren(s: Sample): Sample {
+  if (s.daemon === null) return s;
+  const daemon: Daemon = { ...s.daemon };
+  delete (daemon as { children?: readonly number[] }).children;
+  return { ...s, daemon };
+}
+
 describe("judge, of the daemon's pidfds", () => {
   it("passes a daemon that holds a pidfd for each child it started this life", () => {
     const events = mapSamples(cleanRun(), startingHolders);
@@ -1050,6 +1058,35 @@ describe("judge, of the daemon's pidfds", () => {
   it("passes pidfds that climb from one life's baseline to the next, its other fds steady", () => {
     const events = mapSamples(cleanRun(), parentOfMoreEachLife);
     expect(criterion(events, "counts", OPTIONS)?.status).toBe("pass");
+  });
+
+  it("passes a sample with no steady read of the daemon's children beside one with", () => {
+    const events = mapSamples(
+      mapSamples(cleanRun(), startingHolders),
+      onlyAt(MID_LIFE, withoutChildren),
+    );
+    expect(criterion(events, "counts", OPTIONS)?.status).toBe("pass");
+  });
+
+  it("fails an fd over baseline at a sample with no steady read, and says so", () => {
+    const events = mapSamples(
+      mapSamples(cleanRun(), startingHolders),
+      onlyAt(MID_LIFE, (s) => withoutChildren(withDaemon((d) => ({ fds: d.fds + 1 }))(s))),
+    );
+    expect(notPassing(events)).toEqual(["counts: fail"]);
+    expect(criterion(events, "counts", OPTIONS)?.detail).toBe(
+      `the daemon held 41 fds besides its 2 pidfds at ${MID_LIFE} (no steady read of its children), not 40`,
+    );
+  });
+
+  it("fails a run with no steady read of the daemon's children at most of its samples", () => {
+    const events = mapSamples(
+      mapSamples(cleanRun(), startingHolders),
+      settledOnly(withoutChildren),
+    );
+    expect(criterion(events, "counts", OPTIONS)?.detail).toMatch(
+      /^the daemon had no steady read of its children at (\d+) of \1 samples$/,
+    );
   });
 
   it("fails a daemon fd over its life's baseline beside its pidfds, on counts alone", () => {

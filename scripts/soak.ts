@@ -422,37 +422,50 @@ export interface FdReading {
   readonly random: () => number;
 }
 
-/** A parent's pidfds and its children's pids, as one read found them. */
-export interface Family {
+/** One read of a parent: its fds, the pidfds among them, and its children if they held still. */
+interface ParentRead {
+  readonly fds: number;
   readonly pidfds: number;
-  readonly children: readonly number[];
+  /** Null for a read whose children came or went while its fds were read. */
+  readonly children: readonly number[] | null;
 }
 
-/** A process's fewest fds and PTY masters over its reads, its fds at each, and its family. */
+/** A process's fewest fds and PTY masters over its reads, its fds at each, and a parent's pidfds and children. */
 export interface LeastUse {
   readonly fds: number;
   readonly ptys: number;
   readonly reads: number[];
   /**
-   * A parent's family at the read with its fewest fds, which `fds` is then that read's; null for
-   * a process that isn't one of the parents, or that no read found steady.
+   * A parent's pidfds at the read `fds` is then from; null for a process that isn't one of the
+   * parents, or where the OS names no pidfd.
    */
-  readonly family: Family | null;
+  readonly pidfds: number | null;
+  /** Its children's pids at that read; null where they came or went at every read. */
+  readonly children: readonly number[] | null;
 }
 
 const sameChildren = (a: readonly number[], b: readonly number[]) =>
   a.length === b.length && a.every((pid) => b.includes(pid));
 
+/** Whether `now` is a better read of a parent than `best`: steady, then fewer fds, then fewer children. */
+function betterRead(now: ParentRead, best: ParentRead | undefined): boolean {
+  if (best === undefined) return true;
+  if ((now.children === null) !== (best.children === null)) return now.children !== null;
+  if (now.fds !== best.fds) return now.fds < best.fds;
+  return (now.children?.length ?? 0) < (best.children?.length ?? 0);
+}
+
 /**
  * Each of `pids`' fewest open fds and PTY masters, over `reads` reads, with its fds at each read;
- * none for one unreadable. The gaps between reads are random, from half a second to one and a half: at a fixed
- * gap the reads keep the phase of whatever the processes do on a timer, so a read that catches
- * the daemon's once-a-second poll of every holder has the next ones catch it too.
+ * none for one unreadable. The gaps between reads are random, from half a second to one and a
+ * half: at a fixed gap the reads keep the phase of whatever the processes do on a timer, so a read
+ * that catches the daemon's once-a-second poll of every holder has the next ones catch it too.
  *
- * Of each of `parents`, its pidfds, children and fds all come from one read, the one with its fewest
- * fds and then its fewest children, so a passing fd at one read and a passing child at another
- * can't add up to a pidfd with no child. Its children are listed before and after its fds are
- * read, and a read whose child came or went between them is no such read.
+ * Of each of `parents`, its fds, pidfds and children all come from one read, so a passing fd at
+ * one read and a passing child at another can't add up to a pidfd with no child. Its children are
+ * listed before and after its fds are read, and a read whose child came or went between them is
+ * steady only in its fds and pidfds. The read is the steady one with the fewest fds, then the
+ * fewest children; where no read is steady, the one with the fewest fds, with no children.
  */
 export async function leastFds(
   pids: readonly number[],
@@ -466,8 +479,8 @@ export async function leastFds(
   }: Partial<FdReading> & { readonly parents?: readonly number[] } = {},
 ): Promise<Map<number, LeastUse>> {
   const least = new Map<number, LeastUse>();
-  /** Each parent's steadiest read so far, with its fds. */
-  const steadiest = new Map<number, Family & { fds: number }>();
+  /** Each parent's best read so far. */
+  const best = new Map<number, ParentRead>();
   for (let i = 0; i < reads; i++) {
     if (i > 0) await wait(SEC / 2 + random() * SEC);
     for (const pid of pids) {
@@ -481,25 +494,19 @@ export async function leastFds(
         fds: Math.min(was?.fds ?? now.fds, now.fds),
         ptys: Math.min(was?.ptys ?? now.ptys, now.ptys),
         reads: [...(was?.reads ?? []), now.fds],
-        family: null,
+        pidfds: null,
+        children: null,
       });
       const held = now.pidfds ?? null;
-      if (before === null || after === null || held === null || !sameChildren(before, after)) {
-        continue;
-      }
-      const best = steadiest.get(pid);
-      if (
-        best === undefined ||
-        now.fds < best.fds ||
-        (now.fds === best.fds && after.length < best.children.length)
-      ) {
-        steadiest.set(pid, { fds: now.fds, pidfds: held, children: after });
-      }
+      if (!parent || held === null) continue;
+      const steady = before !== null && after !== null && sameChildren(before, after);
+      const read = { fds: now.fds, pidfds: held, children: steady ? after : null };
+      if (betterRead(read, best.get(pid))) best.set(pid, read);
     }
   }
-  for (const [pid, { fds, ...family }] of steadiest) {
+  for (const [pid, read] of best) {
     const found = least.get(pid);
-    if (found !== undefined) least.set(pid, { ...found, fds, family });
+    if (found !== undefined) least.set(pid, { ...found, ...read });
   }
   return least;
 }
@@ -651,9 +658,13 @@ function processUse(pid: number): {
   }
 }
 
-/** A settled daemon's pidfds and children's pids, where one read found them steady. */
-const pidfdsOf = (least: LeastUse | undefined) =>
-  least?.family === null || least?.family === undefined ? {} : least.family;
+/** A settled daemon's pidfds, read with its fds, and its children's pids where they held still. */
+function pidfdsOf(least: LeastUse | undefined) {
+  if (least === undefined || least.pidfds === null) return {};
+  return least.children === null
+    ? { pidfds: least.pidfds }
+    : { pidfds: least.pidfds, children: least.children };
+}
 
 /** One at a time: what holds it has the holders' connections, or the churn, to itself. */
 class Lock {
