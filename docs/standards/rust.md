@@ -495,9 +495,9 @@ async runtime (§ Crates). A crate the CLI or the hook shares stays blocking.
 
 ### While both daemons are built
 
-`crates/bazhen-daemon` is taking over from `apps/daemon` a surface at a time, and until the cutover
-both are built and either can serve a home. What both serve stays one behaviour: a change to a
-route, a message, a config key or an error that both have lands in both, in the same pull request
+`crates/bazhen-daemon` is taking over from the TypeScript daemon a surface at a time, and until the
+cutover both are built and either can serve a home. What both serve stays one behaviour: a change to
+a route, a message, a config key or an error that both have lands in both, in the same pull request
 (testing.md § Black-box behaviour tests says how that is held). A migration is the Rust store's
 alone: the TypeScript daemon's froze with the store golden.
 

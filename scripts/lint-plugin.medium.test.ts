@@ -9,8 +9,8 @@ const repo = fileURLToPath(new URL("..", import.meta.url));
 const dir = mkdtempSync(join(tmpdir(), "bz-lint-plugin-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-/** The lines oxlint reports under `bazhen(signal-guard)` in `source`, as it reports them. */
-function reports(source: string): number[] {
+/** What oxlint reports under a `bazhen(<rule>)` in `source`, by line and rule, as it reports them. */
+function reports(source: string): { line: number; rule: string }[] {
   const file = join(dir, "fixture.ts");
   writeFileSync(file, source);
   let out = "";
@@ -26,13 +26,18 @@ function reports(source: string): number[] {
   } catch (error) {
     out = String(Reflect.get(Object(error), "stdout"));
   }
-  return [...out.matchAll(/fixture\.ts:(\d+):\d+: .* \[\w+\/bazhen\(signal-guard\)\]/g)].map((m) =>
-    Number(m[1]),
-  );
+  return [...out.matchAll(/fixture\.ts:(\d+):\d+: .* \[\w+\/bazhen\(([\w-]+)\)\]/g)].map((m) => ({
+    line: Number(m[1]),
+    rule: m[2] ?? "",
+  }));
 }
 
 /** The lines oxlint reports under `bazhen(signal-guard)` in `source`. */
-const flagged = (source: string) => reports(source).toSorted((a, b) => a - b);
+const flagged = (source: string) =>
+  reports(source)
+    .filter((r) => r.rule === "signal-guard")
+    .map((r) => r.line)
+    .toSorted((a, b) => a - b);
 
 const FIXTURE = [
   'import { execFileSync, execSync, spawn } from "node:child_process";',
@@ -90,7 +95,12 @@ const FIXTURE = [
 
 describe("the signal-guard lint rule", () => {
   it("flags every signal outside host-guard, and no process start, tmux's or another's", () => {
-    expect(flagged(FIXTURE)).toEqual([4, 17, 18, 27, 28, 42, 43, 44, 45, 46, 47, 49, 50]);
+    expect(reports(FIXTURE).toSorted((a, b) => a.line - b.line)).toEqual(
+      [4, 17, 18, 27, 28, 42, 43, 44, 45, 46, 47, 49, 50].map((line) => ({
+        line,
+        rule: "signal-guard",
+      })),
+    );
   });
 });
 
@@ -153,6 +163,118 @@ function reportedBy(rule: string, source: string): number[] {
     .map((m) => Number(m[1]))
     .toSorted((a, b) => a - b);
 }
+
+/** The 1-based lines of `source` from `first` to `first + count - 1`. */
+const lines = (first: number, count: number) => Array.from({ length: count }, (_, i) => first + i);
+
+const IMPORTS = [
+  'import { execFile, execFileSync, spawn } from "node:child_process";',
+  'import * as cp from "node:child_process";',
+  'import cpd, { fork } from "child_process";',
+  'import { default as cpx } from "node:child_process";',
+  'import type * as cpt from "node:child_process";',
+  'import type { spawn as typedSpawn } from "node:child_process";',
+  'import { type spawn as inlineTyped } from "node:child_process";',
+  'import { spawnGroup, runBounded, isAlive } from "@bazhen/host-guard";',
+  'import * as hg from "@bazhen/host-guard";',
+  'import { runIn } from "../packages/host-guard/src/index.ts";',
+  'import { runOwned } from "@bazhen/host-guard/cap";',
+  'import { promisify } from "node:util";',
+  'import util from "node:util";',
+  'import { createRequire } from "node:module";',
+  'import type { ChildProcess } from "node:child_process";',
+  "declare const require: (id: string) => unknown;",
+  "declare const module: { require(id: string): unknown };",
+];
+
+/** Each a start, or child_process or host-guard, reached other than by a call the rule reads. */
+const UNFOLLOWED = [
+  "export const seams = { spawn };",
+  "export const renamed = { run: spawnGroup };",
+  "export const relative = [runIn];",
+  "export const exportedRun = promisify(execFile);",
+  "export const exportedAlias = spawn;",
+  "const alias = execFileSync; export const passed = [alias];",
+  "export const whole = cp;",
+  "export const uncalled = cp.spawn;",
+  "export const { execSync } = cp;",
+  "export const bound = hg.spawnGroup.bind(null);",
+  "export const defaulted = [cpd];",
+  "export const renamedDefault = [cpx];",
+  "export const nested = cpd.default;",
+  "export const subpath = [runOwned];",
+  "import qualified = cp.execFile;",
+  "export { fork };",
+  "export default runBounded;",
+  'Reflect.apply(execFile, null, ["git", []]);',
+  'Reflect.apply(runBounded, null, ["git"]);',
+  'void promisify(execFile)("git", []);',
+  'export const computed = cp["execFile"];',
+  'export const dynamic = (name: "spawn") => cp[name];',
+  'require("child_process");',
+  'module.require("node:child_process");',
+  'createRequire(import.meta.url)("node:child_process");',
+  'const req = createRequire(import.meta.url); req("node:child_process");',
+  'const r = require; r("child_process");',
+  'const r2 = req; r2("child_process");',
+  'process.getBuiltinModule("node:child_process");',
+  'void import("node:child_process");',
+  'const cpName = "node:child_process"; void import(cpName);',
+  'void import("@bazhen/host-guard");',
+  'require("@bazhen/host-guard/cap");',
+  'export { spawn as launch } from "child_process";',
+  'export { spawnGroup as group } from "@bazhen/host-guard";',
+  'export * from "node:child_process";',
+  'export * as everything from "@bazhen/host-guard";',
+  'import cpr = require("node:child_process");',
+  'import hgr = require("@bazhen/host-guard");',
+];
+
+/** Each a start called where the rule reads it, or a mention that starts nothing. */
+const FOLLOWED = [
+  'execFile("git", []);',
+  'spawn<string>("git", []);',
+  'cp?.spawn("git", []);',
+  'execFileSync.call(null, "git", []);',
+  'cp.execFile.apply(null, ["git", []]);',
+  'const runner = promisify(execFile); void runner("git", []);',
+  'const ef = execFile; ef("git", []);',
+  "isAlive(1); hg.isAlive(1); void hgr;",
+  'spawnGroup("git", []); hg.runBounded("git"); runIn("git");',
+  'void cpd.spawn("git"); void fork("x"); void cpr;',
+  'export const named = ["child_process", "node:child_process"].includes("node:child_process");',
+  'require("node:fs"); void import("node:fs");',
+  'export { isAlive } from "@bazhen/host-guard";',
+  'export type { ChildProcess as Child } from "node:child_process";',
+  'export { type spawn as InlineSpawnType } from "node:child_process";',
+  'export type { spawn as SpawnType } from "node:child_process";',
+  'export type * from "node:child_process";',
+  'import type cpTyped = require("node:child_process");',
+  'export const isStart = typeof spawn === "function" && typeof cp === "object";',
+  'runBounded.apply(null, ["git"]);',
+  'const viaUtil = util.promisify(execFile); void viaUtil("git", []);',
+  "export const applied = (argv: string[]) => runBounded.apply(null, argv);",
+  "export const spread = (argv: [string]) => spawnGroup(...argv);",
+  "export const spreadMember = (argv: [string]) => cp.execFile(...argv);",
+  "type Start = typeof spawn; type Options = cp.SpawnOptions; type Module = typeof cp;",
+  "const keyed = { spawn: 1 }; void keyed.spawn;",
+  "export function shadow(spawn: () => void) { return spawn; }",
+  "export const child: ChildProcess | null = null;",
+  "export type Spawned = ReturnType<typeof cpt.spawn>;",
+  "export type { typedSpawn, inlineTyped };",
+  "export type Typed = typeof cpTyped;",
+  "declare const statement: { run(...values: unknown[]): void }; statement.run(...[1, 2]);",
+];
+
+describe("the start-guard rule", () => {
+  it("flags every start or module reached other than by a call it reads, and nothing it can follow", () => {
+    const first = IMPORTS.length + 1;
+    const source = [...IMPORTS, ...UNFOLLOWED, ...FOLLOWED].join("\n");
+    expect([...new Set(reportedBy("start-guard", source))]).toEqual(
+      lines(first, UNFOLLOWED.length),
+    );
+  });
+});
 
 const unheard = (source: string) => reportedBy("stdio-guard", source);
 

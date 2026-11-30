@@ -48,7 +48,7 @@ const PACKAGE_DIR: Record<string, string> = {
   "@bazhen/web": "apps/web",
 };
 
-const RUNTIME_LIBS = ["ws", "@xterm/*"];
+const RUNTIME_LIBS = ["node-pty", "hono", "@hono/*", "ws", "@xterm/*"];
 const WIDGET_LIBS = ["react-aria-components", "react-aria-components/*"];
 // The protocol's subpaths the web may import: the zod generated from the Rust protocol, with the
 // helpers beside it, and the id its build speaks.
@@ -152,6 +152,7 @@ export type Override = {
     "import/no-nodejs-modules"?: "error";
     "no-restricted-imports"?: Restriction;
     "bazhen/signal-guard"?: "off";
+    "bazhen/start-guard"?: "off";
     "bazhen/stdio-guard"?: "error" | "off";
     "bazhen/ws-loads-statically"?: "error" | "off";
     "no-restricted-globals"?: ["error", ...{ name: string; message: string }[]] | "off";
@@ -368,10 +369,12 @@ function overrides(): Override[] {
       "no-restricted-imports": ["error", { patterns: [hostGuardByPath("this file")] }],
     },
   };
-  // The one module allowed to send signals.
+  // The package that makes the starts and hands them to its seams, and within it the one module
+  // allowed to send signals.
   return [
     rest,
     ...areas,
+    { files: ["packages/host-guard/src/**"], rules: { "bazhen/start-guard": "off" } },
     { files: ["packages/host-guard/src/signal.ts"], rules: { "bazhen/signal-guard": "off" } },
     // Product source only: a test's or a script's child ends with the run it belongs to.
     { files: ["apps/*/src/**", "packages/*/src/**"], rules: { "bazhen/stdio-guard": "error" } },
@@ -423,6 +426,7 @@ export const config = {
     "no-console": "off",
     "react/react-in-jsx-scope": "off",
     "bazhen/signal-guard": "error",
+    "bazhen/start-guard": "error",
     "bazhen/stdio-guard": "off",
     "bazhen/ws-loads-statically": "off",
   },

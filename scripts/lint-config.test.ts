@@ -66,11 +66,12 @@ describe("generated oxlint config", () => {
   });
 });
 
-const offFor = (rule: "bazhen/signal-guard") =>
+const offFor = (rule: "bazhen/start-guard" | "bazhen/signal-guard") =>
   config.overrides.filter((o) => o.rules[rule] === "off").flatMap((o) => o.files);
 
 describe("the guards' exemptions", () => {
-  it("lets only host-guard's signal module send a signal", () => {
+  it("lets all of host-guard pass its starts around, but only its signal module send a signal", () => {
+    expect(offFor("bazhen/start-guard")).toEqual(["packages/host-guard/src/**"]);
     expect(offFor("bazhen/signal-guard")).toEqual(["packages/host-guard/src/signal.ts"]);
   });
 });

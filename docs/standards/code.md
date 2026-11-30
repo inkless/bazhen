@@ -10,6 +10,7 @@ for something no check covers.
 | `packages/protocol` and `apps/web` stay platform-free                     | `make lint` (`import/no-nodejs-modules`)                                             |
 | No import cycles                                                          | `make lint` (`import/no-cycle`)                                                      |
 | Only `packages/host-guard/src/signal.ts` sends a signal                   | `make lint` (`bazhen/signal-guard`); `make check` (`scripts/signal-paths.ts`)        |
+| A start from `child_process` or host-guard is called where it is named    | `make lint` (`bazhen/start-guard`)                                                   |
 | Each async `child_process` start in product source goes through `heard()` | `make lint` (`bazhen/stdio-guard`)                                                   |
 | Only erasable TypeScript (no enums, namespaces, parameter properties)     | `make typecheck` (`erasableSyntaxOnly`)                                              |
 | No `any`; switches over unions are exhaustive                             | `make lint`                                                                          |
@@ -44,7 +45,10 @@ Each layer has one job:
   on nothing of Bazhen's, so anything may use it. A child this process spawned and still holds is
   signalled through `signalOwnChild`, which sends through the child's own handle, so it reaches
   nothing once the child is reaped. A start's `timeout` is allowed only where
-  `scripts/signal-paths.ts` lists it. A child's stdio streams are sockets this process holds, and
+  `scripts/signal-paths.ts` lists it. That scan and the import matrix read a start where it is
+  called, so one from `child_process` or host-guard used other than as a call (`Reflect.apply`, a
+  seam object, an export), or either module loaded other than by a static `import` (`require`,
+  `import()`, a re-export), is an error. A child's stdio streams are sockets this process holds, and
   one that fails with no `error` listener ends it: a child that exits before reading its stdin
   breaks the pipe whenever it likes. So each async start in product source is wrapped in `heard()`
   where it is made, and its exit and callback say how it ended. Rust sends through

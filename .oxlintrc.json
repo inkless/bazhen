@@ -39,6 +39,7 @@
     "no-console": "off",
     "react/react-in-jsx-scope": "off",
     "bazhen/signal-guard": "error",
+    "bazhen/start-guard": "error",
     "bazhen/stdio-guard": "off",
     "bazhen/ws-loads-statically": "off"
   },
@@ -101,6 +102,9 @@
               },
               {
                 "group": [
+                  "node-pty",
+                  "hono",
+                  "@hono/*",
                   "ws",
                   "@xterm/*"
                 ],
@@ -148,6 +152,9 @@
               },
               {
                 "group": [
+                  "node-pty",
+                  "hono",
+                  "@hono/*",
                   "ws",
                   "@xterm/*"
                 ],
@@ -224,6 +231,9 @@
               },
               {
                 "group": [
+                  "node-pty",
+                  "hono",
+                  "@hono/*",
                   "ws",
                   "@xterm/*"
                 ],
@@ -282,6 +292,9 @@
               },
               {
                 "group": [
+                  "node-pty",
+                  "hono",
+                  "@hono/*",
                   "ws",
                   "@xterm/*"
                 ],
@@ -331,6 +344,9 @@
               },
               {
                 "group": [
+                  "node-pty",
+                  "hono",
+                  "@hono/*",
                   "ws",
                   "@xterm/*"
                 ],
@@ -409,6 +425,9 @@
               },
               {
                 "group": [
+                  "node-pty",
+                  "hono",
+                  "@hono/*",
                   "ws",
                   "@xterm/*"
                 ],
@@ -446,6 +465,9 @@
               },
               {
                 "group": [
+                  "node-pty",
+                  "hono",
+                  "@hono/*",
                   "ws",
                   "@xterm/*"
                 ],
@@ -483,6 +505,9 @@
               },
               {
                 "group": [
+                  "node-pty",
+                  "hono",
+                  "@hono/*",
                   "ws",
                   "@xterm/*"
                 ],
@@ -549,6 +574,9 @@
               },
               {
                 "group": [
+                  "node-pty",
+                  "hono",
+                  "@hono/*",
                   "ws",
                   "@xterm/*"
                 ],
@@ -1689,6 +1717,14 @@
             ]
           }
         ]
+      }
+    },
+    {
+      "files": [
+        "packages/host-guard/src/**"
+      ],
+      "rules": {
+        "bazhen/start-guard": "off"
       }
     },
     {

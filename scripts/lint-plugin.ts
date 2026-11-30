@@ -3,11 +3,14 @@
 // `signal-guard`: only host-guard's signal.ts sends a signal; elsewhere, host-guard's other
 // modules included, any way of reaching `kill` or `abort` on `process` is an error. One wrong pid
 // ends someone else's work, so it is checked in one place and banned everywhere else.
+// `start-guard`: outside host-guard, a start from child_process or host-guard is called where it
+// is named, and either module is loaded only by a static import, so the import matrix and the
+// signal scan read each start.
 // `stdio-guard`: in product source, each async child_process start is wrapped in host-guard's
 // `heard()` where it is made. `ws-loads-statically`: where WebSocket servers are banned, ws is
 // loaded only by a static import.
 
-import { CHILD_PROCESS_MODULES } from "./child-process.ts";
+import { CHILD_PROCESS_MODULES, CHILD_PROCESS_STARTS } from "./child-process.ts";
 
 interface Node {
   readonly type: string;
@@ -158,6 +161,207 @@ const signalGuard = {
       "Program:exit"() {
         // Exported, process is reached in files that don't bind it, where no kill on it is read.
         for (const { node, value } of exports) if (isProcess(value)) report(node);
+      },
+    };
+  },
+};
+
+const UNFOLLOWED =
+  "Call a process start by its name, or as a member of its module imported statically, and load " +
+  "child_process and @bazhen/host-guard only by a static import: the import matrix and the " +
+  "signal scan read starts no other way (docs/standards/code.md).";
+
+/** host-guard's own process starts. */
+const HOST_GUARD_STARTS = new Set([
+  "spawnGroup",
+  "runBounded",
+  "runIn",
+  "runInScope",
+  "runWatched",
+  "runOwned",
+  "runThrough",
+  "linuxNotifier",
+  "macNotifier",
+]);
+const CHILD_PROCESS_STARTERS = new Set<string>(CHILD_PROCESS_STARTS);
+/** The starts a module exports, if it is child_process or host-guard. */
+const startsOf = (source: string): ReadonlySet<string> | undefined =>
+  CHILD_PROCESS.has(source)
+    ? CHILD_PROCESS_STARTERS
+    : isHostGuard(source)
+      ? HOST_GUARD_STARTS
+      : undefined;
+/** Whether `node` is the callee of a call, or the object of a `.call` or `.apply` that is called. */
+const isCalled = (node: Node): boolean => {
+  const parent = parentOf(node);
+  if (parent?.type === "CallExpression") return parent["callee"] === node;
+  if (parent?.type !== "MemberExpression" || parent["object"] !== node) return false;
+  const name = memberName(parent);
+  return (
+    (name === "call" || name === "apply") &&
+    parentOf(parent)?.type === "CallExpression" &&
+    parentOf(parent)?.["callee"] === parent
+  );
+};
+
+/**
+ * `start-guard`: the import matrix keeps child_process and host-guard out of the places that may
+ * not start processes, and it reads static imports only; the signal scan finds a start's options,
+ * and a file that ends processes through host-guard, where the start is called by name. So a start
+ * from either module is called by its name, an alias or `promisify` of it followed in turn, or as a
+ * member of its module imported whole. Used other than as a call (`Reflect.apply`, a seam object,
+ * an export), or either module loaded other than by a static import (`require`, `import()`, a
+ * re-export), it is an error.
+ */
+const startGuard = {
+  create(context: Context) {
+    const constants = new Map<string, Node>();
+    /** Names a call of which loads the module its first argument names. */
+    const loaders = new Set(["require"]);
+    const declarators: { name: string; init: Node }[] = [];
+    const calls: Node[] = [];
+    /** The variables a start or a module whole is bound to, with the starts that module has. */
+    const bound: { variable: Variable; starters?: ReadonlySet<string> }[] = [];
+    const seen = new Set<Variable>();
+    const bind = (node: Node, starters?: ReadonlySet<string>) => {
+      for (const variable of context.sourceCode.getDeclaredVariables(node)) {
+        if (!seen.has(variable)) {
+          seen.add(variable);
+          bound.push(starters === undefined ? { variable } : { variable, starters });
+        }
+      }
+    };
+    const report = (node: Node) => context.report({ node, message: UNFOLLOWED });
+
+    /** The strings an argument holds: itself, a constant's value, or an array's elements. */
+    const strings = (node: unknown, depth = 0): string[] => {
+      if (!isNode(node) || depth > 3) return [];
+      if (node.type === "Literal" && typeof node["value"] === "string") return [node["value"]];
+      if (node.type === "TemplateLiteral") {
+        return [
+          nodes(node["quasis"])
+            .map((q) => String(Reflect.get(Object(q["value"]), "raw")))
+            .join(" "),
+        ];
+      }
+      if (node.type === "ArrayExpression")
+        return nodes(node["elements"]).flatMap((e) => strings(e, depth + 1));
+      if (node.type === "Identifier")
+        return strings(constants.get(String(node["name"])), depth + 1);
+      return [];
+    };
+    const namesModule = (node: unknown) => strings(node).some((s) => startsOf(s) !== undefined);
+
+    /** Whether a call loads a module: by `require`, a loader's name or result, or a member. */
+    const loads = (callee: unknown) =>
+      isNode(callee) &&
+      ((callee.type === "Identifier" && loaders.has(String(callee["name"]))) ||
+        callee.type === "CallExpression" ||
+        (callee.type === "MemberExpression" &&
+          ["require", "getBuiltinModule"].includes(calleeName(callee) ?? "")));
+
+    /** Each loader a declarator binds, to a fixpoint: order doesn't matter. */
+    function resolveLoaders() {
+      for (let grew = true; grew;) {
+        grew = false;
+        for (const { name, init } of declarators) {
+          const loader =
+            (init.type === "Identifier" && loaders.has(String(init["name"]))) ||
+            isCreateRequire(init);
+          if (loader && !loaders.has(name)) grew = Boolean(loaders.add(name));
+        }
+      }
+    }
+
+    /**
+     * Each reference to a bound start that isn't a call, a `typeof`, or the alias or `promisify`
+     * binding it, whose own references are then followed; each to a bound module but as a member,
+     * a start or `default` of which must be called.
+     */
+    function followReferences() {
+      for (const { variable, starters } of bound) {
+        for (const reference of variable.references) {
+          const id = reference.identifier;
+          const parent = parentOf(id);
+          if ((reference.isWrite() && !reference.isRead()) || parent === undefined) continue;
+          if (isTypeOf(id)) continue;
+          if (starters !== undefined) {
+            const name =
+              parent.type === "MemberExpression" && parent["object"] === id
+                ? memberName(parent)
+                : undefined;
+            const start = name !== undefined && (starters.has(name) || name === "default");
+            if (name === undefined || (start && !isCalled(parent))) report(id);
+            continue;
+          }
+          if (isCalled(id)) continue;
+          const declarator = aliasing(id);
+          // Exported, it is called in files that don't bind it, where no call of it is read.
+          if (declarator === undefined || isExported(declarator)) report(declarator ?? id);
+          else bind(declarator);
+        }
+      }
+    }
+
+    return {
+      ImportDeclaration(node: Node) {
+        const source = isNode(node["source"]) ? String(node["source"]["value"]) : "";
+        const starters = startsOf(source);
+        if (starters === undefined || node["importKind"] === "type") return;
+        for (const spec of nodes(node["specifiers"])) {
+          if (spec["importKind"] === "type") continue;
+          const imported = nameOf(spec["imported"]);
+          const named = spec.type === "ImportSpecifier" && imported !== "default";
+          if (!named) bind(spec, starters);
+          else if (starters.has(imported ?? "")) bind(spec);
+        }
+      },
+      ImportExpression(node: Node) {
+        if (namesModule(node["source"])) report(node);
+      },
+      TSImportEqualsDeclaration(node: Node) {
+        const reference = node["moduleReference"];
+        if (
+          node["importKind"] !== "type" &&
+          isNode(reference) &&
+          reference.type === "TSExternalModuleReference" &&
+          namesModule(reference["expression"])
+        ) {
+          report(node);
+        }
+      },
+      ExportAllDeclaration(node: Node) {
+        const source = isNode(node["source"]) ? String(node["source"]["value"]) : "";
+        if (node["exportKind"] !== "type" && startsOf(source) !== undefined) report(node);
+      },
+      ExportNamedDeclaration(node: Node) {
+        const source = isNode(node["source"]) ? String(node["source"]["value"]) : "";
+        const starters = startsOf(source);
+        if (starters === undefined || node["exportKind"] === "type") return;
+        for (const spec of nodes(node["specifiers"])) {
+          const local = nameOf(spec["local"]) ?? "";
+          if (spec["exportKind"] !== "type" && (starters.has(local) || local === "default"))
+            report(spec);
+        }
+      },
+      VariableDeclarator(node: Node) {
+        const id = node["id"];
+        const init = node["init"];
+        if (!isNode(id) || id.type !== "Identifier" || !isNode(init)) return;
+        const name = String(id["name"]);
+        if (["Literal", "TemplateLiteral", "ArrayExpression"].includes(init.type))
+          constants.set(name, init);
+        declarators.push({ name, init });
+      },
+      CallExpression(node: Node) {
+        calls.push(node);
+      },
+      "Program:exit"() {
+        resolveLoaders();
+        for (const node of calls) {
+          if (loads(node["callee"]) && namesModule(nodes(node["arguments"])[0])) report(node);
+        }
+        followReferences();
       },
     };
   },
@@ -360,6 +564,7 @@ export default {
   meta: { name: "bazhen" },
   rules: {
     "signal-guard": signalGuard,
+    "start-guard": startGuard,
     "stdio-guard": stdioGuard,
     "ws-loads-statically": wsLoadsStatically,
   },

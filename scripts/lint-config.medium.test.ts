@@ -135,7 +135,10 @@ describe("the generated oxlint config, run by oxlint", () => {
       "tests/e2e/w.spec.ts": ["eslint(no-restricted-imports)", "eslint(no-restricted-imports)"],
       "tests/e2e/page.ts": [],
       "tests/holder/f.test.ts": ["eslint(no-restricted-imports)", "eslint(no-restricted-imports)"],
-      "tests/holder/g.test.ts": Array(5).fill("eslint(no-restricted-imports)"),
+      "tests/holder/g.test.ts": [
+        "bazhen(start-guard)",
+        ...Array(5).fill("eslint(no-restricted-imports)"),
+      ],
       "tests/support/i.ts": ["eslint(no-restricted-imports)"],
       "tests/soak/j.ts": ["eslint(no-restricted-imports)"],
       "k.ts": ["eslint(no-restricted-imports)"],
