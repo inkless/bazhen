@@ -23,10 +23,9 @@ on:
       - ".github/workflows/fuzz.yml"
       - ".github/actions/fuzz-restore/**"
       - ".nvmrc"
-      # capped.ts and what it imports.
-      - "scripts/capped.ts"
-      - "scripts/is-main.ts"
-      - "packages/host-guard/src/**"
+      # The capped rail, which builds bazhen-capped (under crates/) on the pinned toolchain.
+      - "scripts/xtask.sh"
+      - "rust-toolchain.toml"
 
 # Runs on one ref share a group. A pull request's newer run cancels the one running. Any other run
 # waits for the one running, so no two on main restore the same corpus and save beside each other,
@@ -164,10 +163,10 @@ jobs:
           path: crates/${{ matrix.crate }}/fuzz/target
           key: fuzz-target.${{ matrix.crate }}.${{ env.NIGHTLY }}.cargo-fuzz-${{ env.CARGO_FUZZ }}.${{ hashFiles(format('crates/{0}/fuzz/Cargo.lock', matrix.crate)) }}
           lookup-only: true
+      # The capped rail, which caps the build, is built on the pinned toolchain.
       - if: steps.target.outputs.cache-hit != 'true'
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
+        name: Install the pinned Rust toolchain
+        run: rustup toolchain install
       - if: steps.target.outputs.cache-hit != 'true'
         name: Install nightly
         run: rustup toolchain install "$NIGHTLY" --profile minimal
@@ -193,7 +192,7 @@ jobs:
         run: |
           set -euo pipefail
           cd "$CRATE"
-          node ../../scripts/capped.ts --memory 4G --time 15m -- cargo "+$NIGHTLY" fuzz build
+          ../../scripts/xtask.sh capped --memory 4G --time 15m -- cargo "+$NIGHTLY" fuzz build
       - if: steps.target.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
@@ -220,11 +219,9 @@ jobs:
       ALL_TARGETS: ${{ needs.crates.outputs.targets }}
     steps:
       - uses: actions/checkout@v7
-      # scripts/capped.ts caps each target's memory and time, and needs only Node and the source it
-      # imports.
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
+      # The capped rail caps each target's memory and time, built on the pinned toolchain.
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
       - name: Install nightly
         run: rustup toolchain install "$NIGHTLY" --profile minimal
       # cargo-fuzz itself: restored on every run, saved on main alone, off a pull request, as the
@@ -297,7 +294,7 @@ jobs:
               return 1
             fi
             echo "::group::$crate: build"
-            node ../../scripts/capped.ts --memory 4G --time 15m -- cargo "+$NIGHTLY" fuzz build
+            ../../scripts/xtask.sh capped --memory 4G --time 15m -- cargo "+$NIGHTLY" fuzz build
             local built=$?
             echo "::endgroup::"
             if [ "$built" -ne 0 ]; then
@@ -314,7 +311,7 @@ jobs:
               fi
               # libFuzzer's own limits are given, not left to its defaults, inside a cap of the
               # run's.
-              node ../../scripts/capped.ts --memory 4G \
+              ../../scripts/xtask.sh capped --memory 4G \
                 --time "$((SECONDS_PER_TARGET / 60 + 5))m" -- \
                 cargo "+$NIGHTLY" fuzz run "$target" \
                 "fuzz/corpus/$target" "fuzz/seeds/$target" \

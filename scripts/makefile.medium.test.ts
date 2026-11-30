@@ -56,7 +56,7 @@ describe("the root Makefile under make", () => {
       "exec cargo build --release --quiet --locked -p bazhen",
     ]);
     expect(lines.at(-1)).toBe(
-      "exec node scripts/capped.ts --memory 4G --time 10m -- scripts/xtask.sh bench-hook --check " +
+      "exec scripts/xtask.sh capped --memory 4G --time 10m -- scripts/xtask.sh bench-hook --check " +
         '-t "a $b"',
     );
   });

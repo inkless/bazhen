@@ -11,9 +11,9 @@
 # each `exec`ed, after a `cd` at most: make's child is then the program itself, so a SIGTERM to
 # make, which make passes to its children alone, reaches it and leaves nothing running.
 # Only `dev` runs two at once, its servers, which never exit. A step that starts tests runs under
-# scripts/capped.ts. scripts/check-standards.ts (makefileFailures) holds all of this, and the gates
-# and `check` to their pinned commands. Nothing of node_modules is on a recipe's PATH, so a
-# package's tool is named by its path.
+# the `capped` rail, `scripts/xtask.sh capped`. scripts/check-standards.ts (makefileFailures) holds
+# all of this, and the gates and `check` to their pinned commands. Nothing of node_modules is on a
+# recipe's PATH, so a package's tool is named by its path.
 
 # ARGS reaches the named target's own command alone: neither a dep's make nor one a script starts
 # sees it, from the command line or the environment. $(MAKE) is this make, not a MAKE the
@@ -153,15 +153,15 @@ deny: ## cargo-deny's gate
 
 .PHONY: test-rust
 test-rust: ## The Rust tests, less those that signal processes
-	exec node scripts/capped.ts --memory 4G --time 30m -- scripts/xtask.sh xtask gate test $(value ARGS)
+	exec scripts/xtask.sh capped --memory 4G --time 30m -- scripts/xtask.sh xtask gate test $(value ARGS)
 
 .PHONY: test-rust-all
 test-rust-all: ## The Rust tests, those that signal processes too: a sandbox only
-	exec node scripts/capped.ts --memory 4G --time 30m -- scripts/xtask.sh xtask gate test-all $(value ARGS)
+	exec scripts/xtask.sh capped --memory 4G --time 30m -- scripts/xtask.sh xtask gate test-all $(value ARGS)
 
 .PHONY: test
 test: ## The small tests
-	exec node scripts/capped.ts --memory 4G --time 10m -- node_modules/.bin/vitest run --project unit $(value ARGS)
+	exec scripts/xtask.sh capped --memory 4G --time 10m -- node_modules/.bin/vitest run --project unit $(value ARGS)
 
 .PHONY: test-medium
 test-medium: ## The medium tests and the CLI's, their binaries built first
@@ -169,27 +169,27 @@ test-medium: ## The medium tests and the CLI's, their binaries built first
 	$(MAKE) build-cli
 	$(MAKE) build-engine
 	$(MAKE) rust-schema-check
-	exec node scripts/capped.ts --memory 8G --time 20m -- node_modules/.bin/vitest run --project medium --project cli $(value ARGS)
+	exec scripts/xtask.sh capped --memory 8G --time 20m -- node_modules/.bin/vitest run --project medium --project cli $(value ARGS)
 
 .PHONY: test-bench
 test-bench: ## The benchmarks' tests
 	$(MAKE) build-hook
 	$(MAKE) build-cli
-	exec node scripts/capped.ts --memory 4G --time 10m -- scripts/xtask.sh bench-hook --check $(value ARGS)
+	exec scripts/xtask.sh capped --memory 4G --time 10m -- scripts/xtask.sh bench-hook --check $(value ARGS)
 
 .PHONY: test-file
 test-file: ## vitest on the files and filters in ARGS
-	exec node scripts/capped.ts --memory 8G --time 20m -- node_modules/.bin/vitest run $(value ARGS)
+	exec scripts/xtask.sh capped --memory 8G --time 20m -- node_modules/.bin/vitest run $(value ARGS)
 
 .PHONY: test-holder
 test-holder: ## The holder suite: a sandbox only
 	$(MAKE) build-holder
-	exec node scripts/capped.ts --memory 4G --time 20m -- node_modules/.bin/vitest run --project holder $(value ARGS)
+	exec scripts/xtask.sh capped --memory 4G --time 20m -- node_modules/.bin/vitest run --project holder $(value ARGS)
 
 .PHONY: test-containment
 test-containment: ## Holders in real systemd scopes: CI's containment job
 	$(MAKE) build-holder
-	exec node scripts/capped.ts --memory 4G --time 20m -- node_modules/.bin/vitest run --project containment $(value ARGS)
+	exec scripts/xtask.sh capped --memory 4G --time 20m -- node_modules/.bin/vitest run --project containment $(value ARGS)
 
 .PHONY: test-api
 test-api: ## The black-box suite: a sandbox only
@@ -197,7 +197,7 @@ test-api: ## The black-box suite: a sandbox only
 	$(MAKE) build-daemon
 	$(MAKE) build-cli
 	$(MAKE) build-holder-release
-	exec node scripts/capped.ts --memory 4G --time 30m -- node_modules/.bin/vitest run --project api $(value ARGS)
+	exec scripts/xtask.sh capped --memory 4G --time 30m -- node_modules/.bin/vitest run --project api $(value ARGS)
 
 .PHONY: test-soak
 test-soak: ## The soak's own suite: a sandbox only
@@ -205,25 +205,25 @@ test-soak: ## The soak's own suite: a sandbox only
 	$(MAKE) build-daemon
 	$(MAKE) build-cli
 	$(MAKE) build-holder-release
-	exec node scripts/capped.ts --memory 8G --time 60m -- node_modules/.bin/vitest run --project soak $(value ARGS)
+	exec scripts/xtask.sh capped --memory 8G --time 60m -- node_modules/.bin/vitest run --project soak $(value ARGS)
 
 .PHONY: test-real
 test-real: ## The sandbox suites in a throwaway container: ARGS='[suite...] [--base <ref>]'
-	exec node scripts/capped.ts --memory 16G --time 120m -- node scripts/test-real.ts $(value ARGS)
+	exec scripts/xtask.sh capped --memory 16G --time 120m -- node scripts/test-real.ts $(value ARGS)
 
 # Their 120m is the budget CI's falsify-half job timeout is derived from (.github/workflows/ci.yml):
 # change them together.
 .PHONY: test-falsify
 test-falsify: ## Judge the branch's new tests against its base: ARGS='--base <ref>'
-	exec node scripts/capped.ts --memory 8G --time 120m --memory-kills-counted -- node scripts/falsify.ts $(value ARGS)
+	exec scripts/xtask.sh capped --memory 8G --time 120m --memory-kills-counted -- node scripts/falsify.ts $(value ARGS)
 
 .PHONY: test-falsify-base
 test-falsify-base: ## Judge a branch that changes falsify with the base's falsify: a sandbox only
-	exec node scripts/capped.ts --memory 8G --time 120m --memory-kills-counted -- node scripts/falsify-base.ts $(value ARGS)
+	exec scripts/xtask.sh capped --memory 8G --time 120m --memory-kills-counted -- node scripts/falsify-base.ts $(value ARGS)
 
 .PHONY: test-mutants-holder
 test-mutants-holder: ## Sweep the holder's mutants: ARGS='--group <g> [--shard k/n]', a sandbox only
-	exec node scripts/capped.ts --memory 12G --time 115m --memory-kills-counted -- node scripts/holder-mutants.ts $(value ARGS)
+	exec scripts/xtask.sh capped --memory 12G --time 115m --memory-kills-counted -- node scripts/holder-mutants.ts $(value ARGS)
 
 .PHONY: soak
 soak: ## The holder soak: ARGS='[--profile p] [--hours n] [--out dir]', a disposable host only
@@ -240,17 +240,17 @@ soak-vm: ## The soak on a libvirt VM: ARGS='<command>', ARGS=help lists them
 .PHONY: bench-engine
 bench-engine: ## Replay recorded output through the holder's engine
 	$(MAKE) build-engine
-	exec node scripts/capped.ts --memory 4G --time 10m -- scripts/xtask.sh bench-engine $(value ARGS)
+	exec scripts/xtask.sh capped --memory 4G --time 10m -- scripts/xtask.sh bench-engine $(value ARGS)
 
 .PHONY: bench-hook
 bench-hook: ## Time the hook client: ARGS='[client]'
 	$(MAKE) build-hook
 	$(MAKE) build-cli
-	exec node scripts/capped.ts --memory 4G --time 10m -- scripts/xtask.sh bench-hook $(value ARGS)
+	exec scripts/xtask.sh capped --memory 4G --time 10m -- scripts/xtask.sh bench-hook $(value ARGS)
 
 .PHONY: capped
 capped: ## Any command under a memory and time cap: ARGS='<command>'
-	exec node scripts/capped.ts --memory 8G --time 120m -- $(value ARGS)
+	exec scripts/xtask.sh capped --memory 8G --time 120m -- $(value ARGS)
 
 .PHONY: build-cli
 build-cli: ## The CLI's release build
@@ -320,4 +320,4 @@ test-e2e: ## The browser suite: a sandbox only
 	$(MAKE) build-hook
 	$(MAKE) build-daemon
 	$(MAKE) build-holder-release
-	cd tests/e2e && exec node ../../scripts/capped.ts --memory 10G --time 30m -- node_modules/.bin/playwright test $(value ARGS)
+	cd tests/e2e && exec ../../scripts/xtask.sh capped --memory 10G --time 30m -- node_modules/.bin/playwright test $(value ARGS)

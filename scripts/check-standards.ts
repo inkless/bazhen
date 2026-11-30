@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { parse as parseToml } from "smol-toml";
 import { cssDeclarations } from "../apps/web/src/ui/token-sheet.ts";
 import { gateEnv } from "./rust-gate.ts";
-import { COUNTED_KILLS_FLAG } from "./capped.ts";
+import { COUNTED_KILLS_FLAG } from "./capped-contract.ts";
 import { mergeBase } from "./falsify.ts";
 import { isMain } from "./is-main.ts";
 import {
@@ -4452,7 +4452,7 @@ export const RUST_GATE_TARGETS: Record<string, string> = {
   "gate-fmt": `${GATE} fmt`,
   "lint-rust": `${GATE} lint`,
   deny: `${GATE} deny`,
-  "test-rust": `node scripts/capped.ts --memory 4G --time 30m -- ${GATE} test`,
+  "test-rust": `scripts/xtask.sh capped --memory 4G --time 30m -- ${GATE} test`,
 };
 export const GATE_STEPS: Record<string, readonly string[]> = {
   check: ["format-check", "lint-rust", "deny", "test-rust", "rust-schema-check"],
@@ -4470,7 +4470,7 @@ export const CHECK_LEFT_TO_CI = "test-rust";
 // § Memory and time caps).
 export const CARGO_CONFIG = [
   "[target.'cfg(all())']",
-  'runner = ["scripts/capped.ts", "--test-binary", "--"]',
+  'runner = ["scripts/capped-runner.sh", "--test-binary", "--"]',
   "[alias]",
   'xtask = [ "run", "--quiet", "--locked", "--package", "bazhen-xtask", "--config", ' +
     `"target.'cfg(all())'.runner=['env']", "--config", "build.rustc-wrapper=''", ` +
@@ -4617,12 +4617,12 @@ export const NEXTEST_CONFIG = [
 ];
 
 // What starts tests: vitest, playwright, nextest, cargo-mutants, cargo-fuzz, cargo test and bench,
-// and the scripts that run one of those. A script step that does runs under scripts/capped.ts, at
+// and the scripts that run one of those. A script step that does runs under the capped rail, at
 // most at these caps.
 const TEST_RUNNER =
   /\b(?:vitest|playwright|cargo-(?:nextest|mutants|fuzz)|cargo\s+(?:\+\S+\s+)?(?:test|bench|nextest|mutants|fuzz)|(?:cargo|xtask\.sh) xtask gate test|xtask\.sh (?:bench-hook|bench-engine)|falsify\.ts|test-real\.ts)\b/;
 const CAPPED_STEP = new RegExp(
-  "^node (?:\\.\\./)*scripts/capped\\.ts --memory (\\d+)G --time (\\d+)m" +
+  "^(?:\\.\\./)*scripts/xtask\\.sh capped --memory (\\d+)G --time (\\d+)m" +
     `(?: ${COUNTED_KILLS_FLAG})? -- \\S`,
 );
 export const MAX_CAP = { gib: 24, minutes: 120 };
@@ -4670,7 +4670,7 @@ export function cappedScriptFailures(
       if (capped === null) {
         out.push(
           `${file}: the "${name}" ${noun} starts tests without a memory and time cap. Run the ` +
-            "step as `node scripts/capped.ts --memory <n>G --time <n>m -- <command>` " +
+            "step as `scripts/xtask.sh capped --memory <n>G --time <n>m -- <command>` " +
             "(docs/standards/testing.md § Memory and time caps).",
         );
       } else if (Number(capped[1]) > MAX_CAP.gib || Number(capped[2]) > MAX_CAP.minutes) {

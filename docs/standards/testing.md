@@ -431,14 +431,17 @@ terminals and agents included. So every test runs under a memory cap and a time 
 of its own, and a runaway dies alone.
 
 - **Scripts.** A Makefile step that starts tests runs as
-  `node scripts/capped.ts --memory <n>G --time <n>m -- <command>`, its caps beside its command.
+  `scripts/xtask.sh capped --memory <n>G --time <n>m -- <command>`, its caps beside its command:
+  the `capped` rail, which builds `crates/bazhen-capped` as the other rails build theirs.
   `make check` fails a step without one, or with a cap above 24 GiB or 120 min. Run anything
   else that runs tests by hand as `make capped ARGS='<command>'` (8 GiB, 120 min): `cargo mutants`,
   `cargo test`, a one-off script.
-- **Test binaries.** `.cargo/config.toml` makes `scripts/capped.ts --test-binary` cargo's target
-  runner, so cargo test, nextest and cargo-mutants start every test process through it, a
-  hand-typed `cargo mutants` included. Outside a capped run each test process gets a 4 GiB cap of
-  its own. Inside one it runs as it is, held by that run's cap. Where systemd can't cap, the runner
+- **Test binaries.** `.cargo/config.toml` makes `scripts/capped-runner.sh --test-binary` cargo's
+  target runner, so cargo test and nextest start every test process through it. Inside a capped
+  run, one whose mark the runner checks against a live ancestor, it runs the test under capped
+  as it is, held by that run's cap. Outside one each test process gets a 4 GiB cap of its own from
+  the capped the rail built last, or builds it through the rail. In a cargo-mutants copy it
+  refuses: run `cargo mutants` under `make capped`. Where systemd can't cap, the runner
   watches its test in a process group it started, since nextest gives each test a group of its own
   that a run's watchdog can't reach. cargo-mutants runs its tests with nextest
   (`.cargo/mutants.toml`), because rustdoc starts doctests without the runner.
@@ -536,8 +539,8 @@ A test owns everything it touches and leaves nothing behind.
   leader's session. In a test build it also refuses to send off a disposable host (its
   `sandbox-tripwire` feature), and a test build of the holder refuses to start there, with exit
   code 9. The one process
-  started to send a signal is `systemctl --user kill` of the cap's own scope
-  (`packages/host-guard/src/cap.ts`). It and the kill Node sends a child it started on a
+  started to send a signal is `systemctl --user kill` or `stop` of capped's own scope
+  (`crates/bazhen-capped/src/run.rs`). It and the kill Node sends a child it started on a
   start's timeout are allowed only at the calls `ALLOWED_SIGNALS` names, each with its reason and
   how many times it appears. Another signal in the same file still counts, and so does a copy of an
   allowed call, an entry whose call has gone, and any option but `timeout` at an allowed start. A

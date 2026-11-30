@@ -713,7 +713,7 @@ What differs:
     instrumentation needs it; everything else builds on the pinned toolchain. Its `properties`
     job runs the property tests (above), not the targets. To run a target locally,
     install that nightly and `cargo install --locked cargo-fuzz@0.13.2` once, then run, from the
-    crate's directory as the `fuzz` workflow does, `node ../../scripts/capped.ts --memory 4G
+    crate's directory as the `fuzz` workflow does, `../../scripts/xtask.sh capped --memory 4G
     --time 30m -- cargo +nightly-2026-11-01 fuzz run <target> -- -rss_limit_mb=2048
     -max_total_time=600`. `make capped` can't take its place: it runs from the root, where
     cargo-fuzz finds no `fuzz` directory. cargo-fuzz starts its target without cargo's test
