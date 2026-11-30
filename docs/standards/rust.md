@@ -228,7 +228,8 @@ under the workspace lints before taking its crate on.
 root manifest's other tables, `rust-toolchain.toml`, `clippy.toml` and `deny.toml` as
 `WORKSPACE_LINTS`, `ROOT_TABLES`, `TOOLCHAIN_CONFIG`, `CLIPPY_CONFIG` and `DENY_CONFIG`, and the
 gate targets in the `Makefile` as `RUST_GATE_TARGETS`, and the root `.cargo/config.toml` (the
-capping test runner, which caps what `cargo run` and `cargo bench` start too) and `.cargo/mutants.toml` as `CARGO_CONFIG` and `MUTANTS_CONFIG`, and fails
+capping test runner, which caps what `cargo run` and `cargo bench` start too), `.cargo/mutants.toml`
+and `.config/nextest.toml` as `CARGO_CONFIG`, `MUTANTS_CONFIG` and `NEXTEST_CONFIG`, and fails
 when the files differ, so a lint level, the toolchain or a gate changes only in a commit that
 changes the task and this page with it. The root manifest holds no other table (a patch, an
 excluded crate, another profile; the one dev override, `bazhen-client` at opt-level 3, is pinned
@@ -236,7 +237,7 @@ because every daemon start hashes the holder build with it), and a workspace dep
 exact version or a path to
 `crates/<name>`. It also fails on anything that would loosen them from beside: cargo config in any
 other `.cargo` directory, whose `rustflags` can turn lints off; a second `clippy.toml` or
-`deny.toml`; a nextest config, whose profiles can filter tests out; a `rustfmt.toml`; a second
+`deny.toml`; another nextest config, whose profiles can filter tests out; a `rustfmt.toml`; a second
 toolchain file; a crate outside `crates/`; Rust source outside a crate there; and any file but those
 in `RUST_FLAG_EXEMPT` that names a flag or variable able to switch lints off (`RUSTFLAGS`,
 `--cap-lints`, a rustc wrapper, a cargo alias).

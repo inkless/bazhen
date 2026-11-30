@@ -1807,6 +1807,17 @@ describe("skillFailures", () => {
   });
 });
 
+// The one nextest config the gates allow, as NEXTEST_CONFIG pins it.
+const NEXTEST_TOML = [
+  "[test-groups]",
+  "xtask-builds = { max-threads = 4 }",
+  "",
+  "[[profile.default.overrides]]",
+  'filter = "binary_id(bazhen-xtask::wrapper)"',
+  'test-group = "xtask-builds"',
+  "",
+].join("\n");
+
 describe("rustFailures on the gates' own configuration", () => {
   const standard: Record<string, string> = {
     "deny.toml": DENY_CONFIG.join("\n"),
@@ -1814,6 +1825,7 @@ describe("rustFailures on the gates' own configuration", () => {
     "rust-toolchain.toml": TOOLCHAIN_CONFIG.join("\n"),
     ".cargo/config.toml": CARGO_CONFIG.join("\n"),
     ".cargo/mutants.toml": MUTANTS_CONFIG.join("\n"),
+    ".config/nextest.toml": NEXTEST_TOML,
     "scripts/xtask.sh": `#!/bin/sh\n# Why.\n\n${XTASK_WRAPPER.slice(1).join("\n  # and\n")}\n`,
     "scripts/rust-gate.ts": "RUSTFLAGS",
     "scripts/rust-gate.test.ts": "RUSTFLAGS",
@@ -1894,9 +1906,24 @@ describe("rustFailures on the gates' own configuration", () => {
     ]);
   });
 
-  it("refuses a nextest config, which could filter tests out", () => {
+  it("refuses a nextest config but NEXTEST_CONFIG, whose profiles could filter tests out", () => {
+    const pin = NEXTEST_TOML;
+    expect(
+      [
+        failures({ ".config/nextest.toml": `# Why.\n${pin}\n` }),
+        failures({
+          ".config/nextest.toml": `${pin}\n[profile.default]\ndefault-filter = "none()"\n`,
+        }),
+        failures({ ".config/nextest.toml": pin.replace("max-threads = 4", "max-threads = 1") }),
+        failures({}, [".config/nextest.toml"]),
+        failures({ "crates/bazhen-core/.config/nextest.toml": "[profile.default]\n" }),
+      ].map((f) => f.length),
+    ).toEqual([0, 1, 1, 1, 1]);
     expect(failures({ ".config/nextest.toml": "[profile.default]\n" })).toEqual([
-      expect.stringContaining("nextest runs with its defaults"),
+      expect.stringContaining(".config/nextest.toml: differs from NEXTEST_CONFIG"),
+    ]);
+    expect(failures({ "crates/bazhen-core/.config/nextest.toml": "[profile.default]\n" })).toEqual([
+      expect.stringContaining("nextest reads only the root .config/nextest.toml"),
     ]);
   });
 
