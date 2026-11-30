@@ -4556,6 +4556,17 @@ const shellLines = (text: string): string[] =>
 
 export const MUTANTS_CONFIG = ['test_tool = "nextest"'];
 
+// nextest's one config: a test group that caps how many of xtask's wrapper tests build xtask at
+// once, so their rustc processes fit under make test-rust's memory cap. It sets no profile key, so
+// nextest's defaults choose which tests run, as everywhere else.
+export const NEXTEST_CONFIG = [
+  "[test-groups]",
+  "xtask-builds = { max-threads = 4 }",
+  "[[profile.default.overrides]]",
+  'filter = "binary_id(bazhen-xtask::wrapper)"',
+  'test-group = "xtask-builds"',
+];
+
 // What starts tests: vitest, playwright, nextest, cargo-mutants, cargo-fuzz, cargo test and bench,
 // and the scripts that run one of those. A script step that does runs under scripts/capped.ts, at
 // most at these caps.
@@ -5795,8 +5806,8 @@ export function rustFailures(
       out.push(`${file}: rustfmt runs with its defaults (docs/standards/rust.md § Formatting).`);
     } else if (/^rust-toolchain(\.toml)?$/.test(base) && file !== "rust-toolchain.toml") {
       out.push(`${file}: the root rust-toolchain.toml is the one toolchain pin.`);
-    } else if (/(^|\/)\.config\/nextest\.toml$/.test(file)) {
-      out.push(`${file}: nextest runs with its defaults, so no profile can filter tests out.`);
+    } else if (/(^|\/)\.config\/nextest\.toml$/.test(file) && file !== ".config/nextest.toml") {
+      out.push(`${file}: nextest reads only the root .config/nextest.toml, NEXTEST_CONFIG.`);
     } else if (["deny.toml", ".deny.toml"].includes(base) && file !== "deny.toml") {
       out.push(`${file}: cargo-deny reads only the root deny.toml here.`);
     }
@@ -5825,6 +5836,7 @@ export function rustFailures(
   pinned("clippy.toml", CLIPPY_CONFIG, "CLIPPY_CONFIG");
   pinned(".cargo/config.toml", CARGO_CONFIG, "CARGO_CONFIG");
   pinned(".cargo/mutants.toml", MUTANTS_CONFIG, "MUTANTS_CONFIG");
+  pinned(".config/nextest.toml", NEXTEST_CONFIG, "NEXTEST_CONFIG");
   if (!paths.includes("scripts/xtask.sh")) {
     out.push("scripts/xtask.sh is missing; the Rust gates need it.");
   } else if (shellLines(read("scripts/xtask.sh")).join("\n") !== XTASK_WRAPPER.join("\n")) {

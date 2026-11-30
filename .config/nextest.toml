@@ -1,0 +1,10 @@
+# Each test in crates/bazhen-xtask/tests/wrapper.rs runs scripts/xtask.sh, which builds xtask with
+# cargo. With one test per core at once, on a 32-core host, their rustc processes went over the 4G
+# that make test-rust caps the run at, and the kernel killed them mid-build. This limits how many
+# build at once; it is a resource limit, and no test waits on another's result.
+[test-groups]
+xtask-builds = { max-threads = 4 }
+
+[[profile.default.overrides]]
+filter = "binary_id(bazhen-xtask::wrapper)"
+test-group = "xtask-builds"
