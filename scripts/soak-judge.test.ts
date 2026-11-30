@@ -999,8 +999,16 @@ const notEchoInHourOne = (e: SoakEvent) => e.kind !== "echo" || e.t < MEASURE ||
  * each while it runs: its fds are its 40 and one a child.
  */
 const startingHolders = withDaemon((d) => {
-  const children = Math.floor(d.ageMs / (3 * MIN));
-  return { fds: 40 + children, pidfds: children, children };
+  const children = HOLDERS.slice(0, Math.floor(d.ageMs / (3 * MIN))).map((h) => h.pid);
+  return { fds: 40 + children.length, pidfds: children.length, children };
+});
+/**
+ * Each life's daemon a parent of one holder more than the life before, up to every holder, and
+ * steady within each: what replacing adopted holders with started ones does across restarts.
+ */
+const parentOfMoreEachLife = withDaemon((d) => {
+  const children = HOLDERS.slice(0, d.pid - 1000).map((h) => h.pid);
+  return { fds: 40 + children.length, pidfds: children.length, children };
 });
 /** Six minutes into a life, with two children. */
 const MID_LIFE = HOUR + 6 * MIN;
@@ -1016,13 +1024,32 @@ describe("judge, of the daemon's pidfds", () => {
       mapSamples(cleanRun(), startingHolders),
       onlyAt(
         MID_LIFE,
-        withDaemon(() => ({ children: 1 })),
+        withDaemon(() => ({ children: [101] })),
       ),
     );
     expect(notPassing(events)).toEqual(["counts: fail"]);
     expect(criterion(events, "counts", OPTIONS)?.detail).toBe(
       `the daemon held 2 pidfds at ${MID_LIFE}, for 1 child`,
     );
+  });
+
+  it("fails a child of the daemon that no holder in the sample answered for, on counts alone", () => {
+    const events = mapSamples(
+      mapSamples(cleanRun(), startingHolders),
+      onlyAt(
+        MID_LIFE,
+        withDaemon(() => ({ children: [101, 999] })),
+      ),
+    );
+    expect(notPassing(events)).toEqual(["counts: fail"]);
+    expect(criterion(events, "counts", OPTIONS)?.detail).toBe(
+      `the daemon's child 999 at ${MID_LIFE} is no holder the sample answered for`,
+    );
+  });
+
+  it("passes pidfds that climb from one life's baseline to the next, its other fds steady", () => {
+    const events = mapSamples(cleanRun(), parentOfMoreEachLife);
+    expect(criterion(events, "counts", OPTIONS)?.status).toBe("pass");
   });
 
   it("fails a daemon fd over its life's baseline beside its pidfds, on counts alone", () => {

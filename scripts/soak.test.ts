@@ -321,30 +321,66 @@ describe("leastFds", () => {
   });
 });
 
-/** A parent with 2 children and their pidfds, and a third child alive at the second read only. */
-function parent() {
-  let read = 0;
-  const third = () => (read === 2 ? 1 : 0);
+interface Read {
+  readonly fds: number;
+  readonly pidfds: number;
+  /** Its children as listed before its fds are read, and after. */
+  readonly before: readonly number[];
+  readonly after: readonly number[];
+}
+/** A parent read as `script` says, one entry a read. */
+function parent(script: readonly Read[]) {
+  let index = -1;
+  let listing = 0;
+  const at = () => script[Math.min(index, script.length - 1)] ?? script[0];
   return {
     use: () => {
-      read++;
-      return { fds: 40 + 2 + third(), ptys: 0, pidfds: 2 + third() };
+      const read = at();
+      return { fds: read?.fds ?? 0, ptys: 0, pidfds: read?.pidfds ?? 0 };
     },
-    children: () => 2 + third(),
+    children: () => {
+      listing++;
+      index = Math.floor((listing - 1) / 2);
+      const now = at();
+      return (listing % 2 === 1 ? now?.before : now?.after) ?? [];
+    },
     sleep: () => Promise.resolve(),
     random: () => 0.5,
   };
 }
+const steady = (fds: number, held: number, children: readonly number[]): Read => ({
+  fds,
+  pidfds: held,
+  before: children,
+  after: children,
+});
 
 describe("leastFds, of a parent", () => {
-  it("keeps the least pidfds and children over its reads, so a passing child isn't counted", async () => {
-    const least = await leastFds([PID], 3, { ...parent(), parents: [PID] });
-    expect(least.get(PID)).toMatchObject({ fds: 42, pidfds: 2, children: 2 });
+  it("takes its pidfds, children and fds from the one read with its fewest fds", async () => {
+    // A passing child at the first read, a holder reaped and a passing fd at the last.
+    const script = [steady(43, 3, [1, 2, 3]), steady(42, 2, [1, 2]), steady(43, 1, [1])];
+    const least = await leastFds([PID], 3, { ...parent(script), parents: [PID] });
+    expect(least.get(PID)).toMatchObject({ fds: 42, family: { pidfds: 2, children: [1, 2] } });
   });
 
-  it("counts no children of a process it wasn't asked to", async () => {
-    const least = await leastFds([PID], 3, parent());
-    expect(least.get(PID)?.children).toBeNull();
+  it("passes over a read during which a child came or went, though it had the fewest fds", async () => {
+    const script = [
+      { fds: 42, pidfds: 2, before: [1, 2, 3], after: [1, 2] },
+      steady(43, 3, [1, 2, 3]),
+    ];
+    const least = await leastFds([PID], 2, { ...parent(script), parents: [PID] });
+    expect(least.get(PID)).toMatchObject({ fds: 43, family: { pidfds: 3, children: [1, 2, 3] } });
+  });
+
+  it("records no family where no read found one steady", async () => {
+    const script = [{ fds: 42, pidfds: 2, before: [1, 2, 3], after: [1, 2] }];
+    const least = await leastFds([PID], 1, { ...parent(script), parents: [PID] });
+    expect(least.get(PID)?.family).toBeNull();
+  });
+
+  it("records no family of a process it wasn't asked to", async () => {
+    const least = await leastFds([PID], 1, parent([steady(42, 2, [1, 2])]));
+    expect(least.get(PID)?.family).toBeNull();
   });
 });
 

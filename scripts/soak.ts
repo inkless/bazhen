@@ -416,33 +416,43 @@ export interface FdReading {
     ptys: number | null;
     pidfds?: number | null;
   };
-  /** How many live children a process has, or null where the OS won't say. */
-  readonly children: (pid: number) => number | null;
+  /** The pids of a process's live children, or null where the OS won't say. */
+  readonly children: (pid: number) => readonly number[] | null;
   readonly sleep: (ms: number) => Promise<unknown>;
   readonly random: () => number;
 }
 
-/** A process's fewest fds, PTY masters, pidfds and children over its reads, and its fds at each. */
+/** A parent's pidfds and its children's pids, as one read found them. */
+export interface Family {
+  readonly pidfds: number;
+  readonly children: readonly number[];
+}
+
+/** A process's fewest fds and PTY masters over its reads, its fds at each, and its family. */
 export interface LeastUse {
   readonly fds: number;
   readonly ptys: number;
-  /** Null where the OS names no pidfd. */
-  readonly pidfds: number | null;
-  /** Null for a process whose children weren't asked for, or where the OS won't say. */
-  readonly children: number | null;
   readonly reads: number[];
+  /**
+   * A parent's family at the read with its fewest fds, which `fds` is then that read's; null for
+   * a process that isn't one of the parents, or that no read found steady.
+   */
+  readonly family: Family | null;
 }
 
-const leastOf = (was: number | null | undefined, now: number | null | undefined) =>
-  was === null || was === undefined || now === null || now === undefined
-    ? null
-    : Math.min(was, now);
+const sameChildren = (a: readonly number[], b: readonly number[]) =>
+  a.length === b.length && a.every((pid) => b.includes(pid));
 
 /**
- * Each of `pids`' fewest open fds, PTY masters and pidfds, over `reads` reads, with its fds at each
- * read, and the fewest children of those in `parents`; none for one unreadable. The gaps between reads are random, from half a second to one and a half: at a fixed
+ * Each of `pids`' fewest open fds and PTY masters, over `reads` reads, with its fds at each read;
+ * none for one unreadable. The gaps between reads are random, from half a second to one and a half: at a fixed
  * gap the reads keep the phase of whatever the processes do on a timer, so a read that catches
  * the daemon's once-a-second poll of every holder has the next ones catch it too.
+ *
+ * Of each of `parents`, its pidfds, children and fds all come from one read, the one with its fewest
+ * fds and then its fewest children, so a passing fd at one read and a passing child at another
+ * can't add up to a pidfd with no child. Its children are listed before and after its fds are
+ * read, and a read whose child came or went between them is no such read.
  */
 export async function leastFds(
   pids: readonly number[],
@@ -456,21 +466,40 @@ export async function leastFds(
   }: Partial<FdReading> & { readonly parents?: readonly number[] } = {},
 ): Promise<Map<number, LeastUse>> {
   const least = new Map<number, LeastUse>();
+  /** Each parent's steadiest read so far, with its fds. */
+  const steadiest = new Map<number, Family & { fds: number }>();
   for (let i = 0; i < reads; i++) {
     if (i > 0) await wait(SEC / 2 + random() * SEC);
     for (const pid of pids) {
+      const parent = parents.includes(pid);
+      const before = parent ? children(pid) : null;
       const now = use(pid);
+      const after = parent ? children(pid) : null;
       if (now.fds === null || now.ptys === null) continue;
-      const kids = parents.includes(pid) ? children(pid) : null;
       const was = least.get(pid);
       least.set(pid, {
         fds: Math.min(was?.fds ?? now.fds, now.fds),
         ptys: Math.min(was?.ptys ?? now.ptys, now.ptys),
-        pidfds: was === undefined ? (now.pidfds ?? null) : leastOf(was.pidfds, now.pidfds),
-        children: was === undefined ? kids : leastOf(was.children, kids),
         reads: [...(was?.reads ?? []), now.fds],
+        family: null,
       });
+      const held = now.pidfds ?? null;
+      if (before === null || after === null || held === null || !sameChildren(before, after)) {
+        continue;
+      }
+      const best = steadiest.get(pid);
+      if (
+        best === undefined ||
+        now.fds < best.fds ||
+        (now.fds === best.fds && after.length < best.children.length)
+      ) {
+        steadiest.set(pid, { fds: now.fds, pidfds: held, children: after });
+      }
     }
+  }
+  for (const [pid, { fds, ...family }] of steadiest) {
+    const found = least.get(pid);
+    if (found !== undefined) least.set(pid, { ...found, fds, family });
   }
   return least;
 }
@@ -560,12 +589,12 @@ function statOf(pid: string): string {
   }
 }
 
-/** How many processes have `pid` as their parent, unreaped ones included, or null off Linux. */
-function liveChildren(pid: number): number | null {
+/** The pids whose parent is `pid`, unreaped ones included, or null off Linux. */
+function liveChildren(pid: number): number[] | null {
   if (process.platform !== "linux") return null;
-  return readdirSync("/proc").filter(
-    (entry) => /^\d+$/.test(entry) && parentIn(statOf(entry)) === pid,
-  ).length;
+  return readdirSync("/proc")
+    .filter((entry) => /^\d+$/.test(entry) && parentIn(statOf(entry)) === pid)
+    .map(Number);
 }
 
 /** What each of a process's fds names, from /proc; one closed between the listing and the read names nothing. */
@@ -622,11 +651,9 @@ function processUse(pid: number): {
   }
 }
 
-/** A settled daemon's pidfds and children, where both were read. */
+/** A settled daemon's pidfds and children's pids, where one read found them steady. */
 const pidfdsOf = (least: LeastUse | undefined) =>
-  least?.pidfds === null || least?.pidfds === undefined || least.children === null
-    ? {}
-    : { pidfds: least.pidfds, children: least.children };
+  least?.family === null || least?.family === undefined ? {} : least.family;
 
 /** One at a time: what holds it has the holders' connections, or the churn, to itself. */
 class Lock {

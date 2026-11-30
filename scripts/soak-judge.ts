@@ -32,8 +32,8 @@ export interface DaemonSample {
   readonly fdReads?: readonly number[];
   /** Of the settled `fds`, how many are pidfds, where the OS names them. */
   readonly pidfds?: number;
-  /** How many live children it has, read with `pidfds`. */
-  readonly children?: number;
+  /** The pids of its live children, unreaped ones included, read with `pidfds`. */
+  readonly children?: readonly number[];
   /** How long this daemon process has run. */
   readonly ageMs: number;
 }
@@ -674,6 +674,13 @@ function engineBudget({ samples, options }: Run) {
   return result("engine-budget", faults, `${readings} readings, every engine within its budget`);
 }
 
+/** A settled count of a process's fds, less the daemon's pidfds where a sample counts them. */
+interface Counted {
+  readonly t: number;
+  readonly fds: number;
+  readonly pidfds?: number;
+}
+
 /**
  * Settled counts against their baselines. The machine's PTYs stay at the first settled sample's.
  * The daemon's fds, and each holder's, stay at each daemon life's baseline: its second settled
@@ -685,18 +692,12 @@ function engineBudget({ samples, options }: Run) {
  * The daemon also holds a pidfd for each child it hasn't reaped, a holder it started included,
  * which tokio waits on through it. A holder it adopted after a restart isn't its child, so a life
  * that replaces adopted holders with ones it starts holds more pidfds for the same terminals.
- * Where a sample counts them, the daemon's pidfds must equal its children, and its other fds must
- * stay at the baseline of its other fds.
+ * Where a sample counts them, the daemon's pidfds must equal its children, each child must be a
+ * holder the sample answered for, and its other fds must stay at the baseline of its other fds:
+ * a holder left running that no terminal has is a leak as much as an fd is.
  * Across lives the baselines must not climb: a robust slope over them, one point a life, above
  * zero is a leak each restart adds to, while one lazy step stays at zero.
  */
-/** A settled count of a process's fds, less the daemon's pidfds where a sample counts them. */
-interface Counted {
-  readonly t: number;
-  readonly fds: number;
-  readonly pidfds?: number;
-}
-
 function counts(run: Run) {
   const settled = inWindow(run.samples, run).filter((s) => s.settled);
   const [base] = settled;
@@ -721,9 +722,15 @@ function counts(run: Run) {
     if (pidfds === undefined || kids === undefined) {
       count("the daemon", daemon.pid, { t: sample.t, fds: daemon.fds });
     } else {
-      if (pidfds !== kids) {
-        const named = kids === 1 ? "child" : "children";
-        faults.push(`the daemon held ${pidfds} pidfds at ${sample.t}, for ${kids} ${named}`);
+      if (pidfds !== kids.length) {
+        const named = kids.length === 1 ? "child" : "children";
+        faults.push(`the daemon held ${pidfds} pidfds at ${sample.t}, for ${kids.length} ${named}`);
+      }
+      const holders = new Set(sample.holders.map((h) => h.pid));
+      for (const kid of kids.filter((pid) => !holders.has(pid))) {
+        faults.push(
+          `the daemon's child ${kid} at ${sample.t} is no holder the sample answered for`,
+        );
       }
       count("the daemon", daemon.pid, { t: sample.t, fds: daemon.fds - pidfds, pidfds });
     }
