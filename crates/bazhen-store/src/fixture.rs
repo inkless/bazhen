@@ -7,6 +7,7 @@
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use crate::testing::TempDir;
 use crate::{
@@ -54,8 +55,8 @@ const IN_THE_GOLDEN: &[&str] = &[
 ];
 
 /// Each migration after the golden's, in `MIGRATIONS`' order, with the `#[test]` in
-/// `migrations/tests.rs` that opens a database at the migration before it and upgrades it. The
-/// test's body names the migration.
+/// `migrations/tests.rs` that upgrades through it: a statement of its body calls
+/// `crate::fixture::upgrades_through` with the migration's name.
 const PAST_THE_GOLDEN: &[(&str, &str)] = &[];
 
 const MIGRATION_TESTS: &str = include_str!("migrations/tests.rs");
@@ -115,8 +116,182 @@ fn index_of(name: &str) -> usize {
     MIGRATIONS.iter().position(|m| m.name == name).unwrap()
 }
 
+/// How a test past the golden upgrades through its migration: by `upgrades_through`'s full path,
+/// which nothing in the test can shadow.
+const UPGRADE: &str = "crate::fixture::upgrades_through(";
+
+/// What `upgrades_through` leaves: the store it upgraded, still open, for the test to ask what
+/// else the migration should have done.
+pub(crate) struct Upgraded {
+    pub(crate) store: Store,
+    pub(crate) path: PathBuf,
+    _dir: TempDir,
+}
+
+/// Opens a database at the migration before `name`, as a user's database that had every migration
+/// before it, and upgrades it through `name`, as a build with it opens it. Asserts that it then
+/// records each migration through `name`, missed none, and has the schema a fresh database
+/// migrated through `name` has.
+pub(crate) fn upgrades_through(name: &str) -> Upgraded {
+    upgrades_through_in(MIGRATIONS, name)
+}
+
+fn upgrades_through_in(migrations: &[Migration], name: &str) -> Upgraded {
+    let at = migrations
+        .iter()
+        .position(|m| m.name == name)
+        .unwrap_or_else(|| panic!("no migration {name}"));
+    let through = migrations.get(..=at).unwrap();
+    let dir = TempDir::new("upgrade");
+    let fresh = dir.db("fresh.db");
+    drop(open(&fresh, through));
+    let path = dir.db("upgraded.db");
+    drop(open(&path, migrations.get(..at).unwrap()));
+    let store = open(&path, through);
+    assert_eq!(
+        store.applied_migrations().unwrap(),
+        names(through),
+        "{name}"
+    );
+    assert_eq!(store.missed(), [] as [String; 0], "{name}");
+    assert_eq!(schema(&path), schema(&fresh), "{name}");
+    Upgraded {
+        store,
+        path,
+        _dir: dir,
+    }
+}
+
+/// `text` with each comment, and the inside of each string and char literal, blanked to spaces
+/// byte for byte, newlines kept, so an offset into it is one into `text`.
+fn code_of(text: &str) -> String {
+    let src = text.as_bytes();
+    let mut code = src.to_vec();
+    let mut blank = |from: usize, to: usize| {
+        for b in code.get_mut(from..to.min(src.len())).unwrap_or_default() {
+            if *b != b'\n' {
+                *b = b' ';
+            }
+        }
+    };
+    let at = |i: usize| src.get(i).copied().unwrap_or(0);
+    let find = |i: usize, needle: &[u8]| {
+        src.get(i..)
+            .and_then(|rest| rest.windows(needle.len()).position(|w| w == needle))
+            .map_or(src.len(), |n| i + n)
+    };
+    let mut i = 0;
+    while i < src.len() {
+        let in_word = i > 0 && (at(i - 1).is_ascii_alphanumeric() || at(i - 1) == b'_');
+        let hashes = src
+            .get(i + 1..)
+            .map_or(0, |rest| rest.iter().take_while(|&&b| b == b'#').count());
+        i = match (at(i), at(i + 1)) {
+            (b'/', b'/') => {
+                let end = find(i, b"\n");
+                blank(i, end);
+                end
+            }
+            (b'/', b'*') => {
+                let (mut depth, mut j) = (0_u32, i);
+                while j < src.len() {
+                    match (at(j), at(j + 1)) {
+                        (b'/', b'*') => (depth, j) = (depth + 1, j + 2),
+                        (b'*', b'/') if depth == 1 => (depth, j) = (0, j + 2),
+                        (b'*', b'/') => (depth, j) = (depth - 1, j + 2),
+                        _ => j += 1,
+                    }
+                    if depth == 0 {
+                        break;
+                    }
+                }
+                blank(i, j);
+                j
+            }
+            (b'r', _) if !in_word && at(i + 1 + hashes) == b'"' => {
+                let close = [b"\"".to_vec(), vec![b'#'; hashes]].concat();
+                let start = i + 2 + hashes;
+                let end = find(start, &close);
+                blank(start, end);
+                end + close.len()
+            }
+            (b'"', _) => {
+                let mut j = i + 1;
+                while j < src.len() && at(j) != b'"' {
+                    j += if at(j) == b'\\' { 2 } else { 1 };
+                }
+                blank(i + 1, j);
+                j + 1
+            }
+            (b'\'', b'\\') => {
+                let end = find(i + 3, b"'");
+                blank(i + 1, end);
+                end + 1
+            }
+            (b'\'', _) if at(i + 2) == b'\'' => {
+                blank(i + 1, i + 2);
+                i + 3
+            }
+            _ => i + 1,
+        };
+    }
+    String::from_utf8(code).unwrap()
+}
+
+/// Whether the `fn test` of `tests`, read as `code`, is a test of its own that upgrades through
+/// `migration`: `#[test]` its one attribute, no arguments, nothing returned but a `Result`, and a
+/// statement of its body that calls `upgrades_through` with the migration's name, outside any
+/// block, closure or comment.
+fn upgrade_test_failure(tests: &str, code: &str, migration: &str, test: &str) -> Option<String> {
+    let head = format!("\nfn {test}(");
+    let Some(start) = code.find(&head).map(|n| n + 1) else {
+        return Some(format!("{test} is no fn of migrations/tests.rs"));
+    };
+    let mut attributes = Vec::new();
+    let mut before = code.get(..start).unwrap().trim_end();
+    while let Some(open) = before.strip_suffix(']').and_then(|b| b.rfind("#[")) {
+        attributes.push(before.get(open..).unwrap().replace(char::is_whitespace, ""));
+        before = before.get(..open).unwrap().trim_end();
+    }
+    if attributes != ["#[test]"] {
+        return Some(format!("{test} has {attributes:?}, not #[test] alone"));
+    }
+    let after = start + head.len() - 1;
+    let brace = after + code.get(after..).unwrap().find('{').unwrap();
+    let signature = code.get(after..brace).unwrap().trim();
+    if signature != ")" && !signature.starts_with(") -> Result<") {
+        return Some(format!(
+            "{test} takes arguments, or returns other than a Result"
+        ));
+    }
+    let mut depth = 0_u32;
+    let mut statement_start = true;
+    let call = format!("{UPGRADE}\"{migration}\")");
+    for (i, c) in code.char_indices().skip_while(|(i, _)| *i <= brace) {
+        if depth == 0
+            && statement_start
+            && code.get(i..).unwrap().starts_with(UPGRADE)
+            && tests.get(i..).unwrap().starts_with(&call)
+        {
+            return None;
+        }
+        match c {
+            '{' => depth += 1,
+            '}' if depth == 0 => break,
+            '}' => depth -= 1,
+            _ => {}
+        }
+        if !c.is_whitespace() {
+            statement_start = matches!(c, ';' | '{' | '}' | '=');
+        }
+    }
+    Some(format!(
+        "{test} doesn't call {call} as a statement of its own body"
+    ))
+}
+
 /// What is wrong with how the migrations after the golden's, `past`, are tested: `table` must list
-/// each of them in order, and name for each a `#[test]` of `tests` whose body names the migration.
+/// each of them in order, with a test of `tests` that upgrades through it.
 fn untested(past: &[&str], table: &[(&str, &str)], tests: &str) -> Vec<String> {
     let mut out = Vec::new();
     let listed: Vec<&str> = table.iter().map(|(migration, _)| *migration).collect();
@@ -125,18 +300,12 @@ fn untested(past: &[&str], table: &[(&str, &str)], tests: &str) -> Vec<String> {
             "MIGRATIONS has {past:?} after the golden, and PAST_THE_GOLDEN lists {listed:?}"
         ));
     }
+    let code = code_of(tests);
+    if code.contains("#![") {
+        out.push("migrations/tests.rs has an inner attribute, which can compile it out".to_owned());
+    }
     for (migration, test) in table {
-        let Some(start) = tests.find(&format!("#[test]\nfn {test}() {{\n")) else {
-            out.push(format!("{test} is no #[test] in migrations/tests.rs"));
-            continue;
-        };
-        let body = tests.get(start..).unwrap();
-        let body = body
-            .get(..body.find("\n}\n").unwrap_or(body.len()))
-            .unwrap();
-        if !body.contains(&format!("\"{migration}\"")) {
-            out.push(format!("{test} doesn't name {migration}"));
-        }
+        out.extend(upgrade_test_failure(tests, &code, migration, test));
     }
     out
 }
@@ -166,32 +335,152 @@ fn each_migration_past_the_golden_names_an_upgrade_test_of_its_own() {
     );
 }
 
+/// Tests as `migrations/tests.rs` might hold them, each upgrading through `b` or seeming to.
+const SEEMING: &str = r#"
 #[test]
-fn refuses_a_migration_past_the_golden_unless_a_test_of_its_own_names_it() {
-    let tests = "#[test]\nfn upgrades_through_b() {\n    upgrade(\"b\");\n}\n\n\
-                 #[test]\nfn upgrades_through_c() {\n    upgrade(\"b\");\n}\n\n\
-                 fn upgrades_through_d() {\n    upgrade(\"d\");\n}\n";
-    let judged = |past: &[&str], table: &[(&str, &str)]| untested(past, table, tests);
-    assert_eq!(judged(&[], &[]), [] as [String; 0]);
+fn upgrades() {
+    crate::fixture::upgrades_through("b");
+}
+
+#[test]
+fn upgrades_and_returns() -> Result<(), String> {
+    let up = crate::fixture::upgrades_through("b");
+    drop(up);
+    Ok(())
+}
+
+#[test]
+fn in_a_comment() {
+    // crate::fixture::upgrades_through("b");
+    /* crate::fixture::upgrades_through("b"); */
+}
+
+#[test]
+fn in_a_string() {
+    let _ = "crate::fixture::upgrades_through(\"b\")";
+}
+
+#[test]
+fn only_names_it() {
+    let _ = "b";
+    assert!(MIGRATIONS.iter().any(|m| m.name == "b"));
+}
+
+#[cfg(any())]
+#[test]
+fn compiled_out() {
+    crate::fixture::upgrades_through("b");
+}
+
+#[test]
+fn through_another() {
+    crate::fixture::upgrades_through("c");
+}
+
+#[test]
+fn in_a_closure() {
+    let _later = || crate::fixture::upgrades_through("b");
+}
+
+#[test]
+fn in_a_branch() {
+    if false {
+        crate::fixture::upgrades_through("b");
+    }
+}
+
+#[test]
+fn shadowed() {
+    upgrades_through("b");
+}
+
+#[test]
+fn takes_an_argument(_: u8) {
+    crate::fixture::upgrades_through("b");
+}
+
+fn not_a_test() {
+    crate::fixture::upgrades_through("b");
+}
+"#;
+
+#[test]
+fn refuses_a_migration_past_the_golden_unless_a_test_of_its_own_upgrades_through_it() {
+    let judged = |test: &str| untested(&["b"], &[("b", test)], SEEMING);
+    assert_eq!(untested(&[], &[], SEEMING), [] as [String; 0]);
+    assert_eq!(judged("upgrades"), [] as [String; 0]);
+    assert_eq!(judged("upgrades_and_returns"), [] as [String; 0]);
+    let not_called = |test: &str| {
+        [format!(
+            "{test} doesn't call crate::fixture::upgrades_through(\"b\") as a statement of its \
+             own body"
+        )]
+    };
+    for test in [
+        "in_a_comment",
+        "in_a_string",
+        "only_names_it",
+        "through_another",
+        "in_a_closure",
+        "in_a_branch",
+        "shadowed",
+    ] {
+        assert_eq!(judged(test), not_called(test), "{test}");
+    }
     assert_eq!(
-        judged(&["b"], &[("b", "upgrades_through_b")]),
-        [] as [String; 0]
+        judged("compiled_out"),
+        [r##"compiled_out has ["#[test]", "#[cfg(any())]"], not #[test] alone"##]
     );
     assert_eq!(
-        judged(&["b"], &[]),
+        judged("not_a_test"),
+        ["not_a_test has [], not #[test] alone"]
+    );
+    assert_eq!(
+        judged("takes_an_argument"),
+        ["takes_an_argument takes arguments, or returns other than a Result"]
+    );
+    assert_eq!(
+        judged("missing"),
+        ["missing is no fn of migrations/tests.rs"]
+    );
+    assert_eq!(
+        untested(&["b"], &[], SEEMING),
         [r#"MIGRATIONS has ["b"] after the golden, and PAST_THE_GOLDEN lists []"#]
     );
     assert_eq!(
-        judged(&["b"], &[("b", "upgrades_through_x")]),
-        ["upgrades_through_x is no #[test] in migrations/tests.rs"]
+        untested(&[], &[], &format!("#![cfg(any())]\n{SEEMING}")),
+        ["migrations/tests.rs has an inner attribute, which can compile it out"]
     );
-    assert_eq!(
-        judged(&["c"], &[("c", "upgrades_through_c")]),
-        ["upgrades_through_c doesn't name c"]
-    );
-    assert_eq!(
-        judged(&["d"], &[("d", "upgrades_through_d")]),
-        ["upgrades_through_d is no #[test] in migrations/tests.rs"]
+}
+
+/// A migration that makes a table of another name each time it runs, so a database upgraded
+/// through it never ends as a fresh one does.
+fn drifts(db: &Connection) -> rusqlite::Result<()> {
+    static RUNS: AtomicU32 = AtomicU32::new(0);
+    let n = RUNS.fetch_add(1, Ordering::Relaxed);
+    db.execute_batch(&format!("CREATE TABLE drift_{n} (a INTEGER) STRICT"))
+}
+
+#[test]
+fn upgrading_through_a_migration_ends_as_a_fresh_database_does_or_fails() {
+    let up = upgrades_through(IN_THE_GOLDEN.last().unwrap());
+    assert_eq!(up.store.applied_migrations().unwrap(), names(golden()));
+    assert_eq!(schema(&up.path), fixture()["schema"]);
+    drop(up);
+    let drifting = Migration {
+        name: "2099-01-01-drifts",
+        sql: "",
+        run: Some(drifts),
+    };
+    let list: Vec<Migration> = golden().iter().copied().chain([drifting]).collect();
+    let refused = std::panic::catch_unwind(|| drop(upgrades_through_in(&list, drifting.name)));
+    let Err(said) = refused else {
+        panic!("upgraded through a migration that leaves another schema than a fresh database's");
+    };
+    let said = said.downcast::<String>().unwrap();
+    assert!(
+        said.contains("drift_0") && said.contains("drift_1"),
+        "{said}"
     );
 }
 

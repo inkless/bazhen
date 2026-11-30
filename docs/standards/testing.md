@@ -643,11 +643,16 @@ A test owns everything it touches and leaves nothing behind.
   merge base with main byte for byte, so an edit, removal or rename fails it, as does a base
   without them. `crates/bazhen-store/src/fixture.rs` holds the Rust store to it through the
   golden's last migration only, and names those migrations in `IN_THE_GOLDEN`, which must equal
-  what the golden records. A migration after them is tested
-  natively in Rust: a test in `crates/bazhen-store/src/migrations/tests.rs` opens a database at
-  the migration before it, upgrades it and names the migration, and its entry in
-  `PAST_THE_GOLDEN` names that test. `each_migration_past_the_golden_names_an_upgrade_test_of_its_own`
-  fails for a migration in `MIGRATIONS` past the golden that the table doesn't list in order, or
-  whose test isn't a `#[test]` there or doesn't name it.
+  what the golden records. A migration after them is tested natively in Rust, by a test in
+  `crates/bazhen-store/src/migrations/tests.rs` that calls
+  `crate::fixture::upgrades_through("<its name>")`: that opens a database at the migration before
+  it, upgrades it through it, and asserts it records each migration through it, missed none and
+  has a fresh database's schema there; the test asserts what else the migration should do, on the
+  store it returns. The migration's entry in `PAST_THE_GOLDEN` names the test, and
+  `each_migration_past_the_golden_names_an_upgrade_test_of_its_own` fails for a migration past the
+  golden that the table doesn't list in order, or whose test isn't `#[test]` alone, takes
+  arguments, returns other than a `Result`, or doesn't call `upgrades_through` with that name as a
+  statement of its own body, outside any block, closure, comment or string. It reads the file as
+  text, so it holds the test's shape; review holds the rest.
 - **No snapshots of terminal output.** Assert the specific bytes or screen content that matter.
 - **Flaky tests are bugs.** There are no retries. Fix the race, or delete the test and record why.
