@@ -305,12 +305,14 @@ fn counts_a_process_left_running_whose_name_the_kernel_cut_mid_character() {
 fn starts_its_command_in_a_session_of_its_own_with_no_signal_ignored() {
     bazhen_test_signal::require_sandbox().unwrap();
     // Its session and the signals it ignores: from /proc, or on macOS, which has none, from
-    // python's getsid and perl's %SIG, which holds what perl was started ignoring.
+    // python's getsid and whether a shell it starts dies by the SIGQUIT capped was started
+    // ignoring. macOS's ps reads no ignored signals, and perl and python each ignore some of their
+    // own as they start, so neither can say what it was started ignoring.
     let (report, none_ignored) = if cfg!(target_os = "macos") {
         (
-            r#"echo session $(python3 -c 'import os; print(os.getsid(0))') of $$ >&2
-            perl -e 'print STDERR "ignored:", (map { " $_" } grep { ($SIG{$_} // "") eq "IGNORE" } sort keys %SIG), "\n"'"#,
-            "ignored:",
+            r"echo session $(python3 -c 'import os; print(os.getsid(0))') of $$ >&2
+            sh -c 'kill -s QUIT $$'; echo quit $? >&2",
+            "quit 131",
         )
     } else {
         (
