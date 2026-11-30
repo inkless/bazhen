@@ -15,11 +15,11 @@ const repo = fileURLToPath(new URL("..", import.meta.url));
 
 const FIXTURES: Record<string, string> = {
   "apps/web/src/a.ts":
-    'export { a } from "../../../packages/core/src/ids.ts";\n' +
-    'export { b } from "../../core/src/ids.ts";\n',
-  "apps/daemon/src/b.medium.test.ts":
+    'export { a } from "../../../packages/runtime-holder/src/client.ts";\n' +
+    'export { b } from "../../runtime-holder/src/client.ts";\n',
+  "packages/runtime-holder/src/b.medium.test.ts":
     'export { readFileSync } from "node:fs";\nexport { web } from "@bazhen/web";\n',
-  "packages/core/src/c.test.ts": 'export { readFileSync } from "node:fs";\n',
+  "packages/protocol/src/c.test.ts": 'export { readFileSync } from "node:fs";\n',
   "apps/web/src/d.tsx": 'export { Button } from "react-aria-components";\n',
   "apps/web/src/ui/e.tsx": 'export { Button } from "react-aria-components";\n',
   "tests/e2e/u.spec.ts":
@@ -37,46 +37,34 @@ const FIXTURES: Record<string, string> = {
     "export const e = (localStorage: { k: string }) => localStorage.k;\n",
   "apps/web/src/storage.ts": "export const storage = () => window.localStorage ?? localStorage;\n",
   "tests/e2e/h.spec.ts":
-    'export { TmuxServer } from "@bazhen/host-guard";\n' +
-    'export { sessionName } from "@bazhen/runtime-tmux";\n' +
-    'export { isId } from "../../packages/core/src/ids.ts";\n',
+    'export { isAlive } from "@bazhen/host-guard";\n' +
+    'export { connectHolder } from "@bazhen/runtime-holder";\n' +
+    'export { a } from "../../packages/runtime-holder/src/client.ts";\n',
   "tests/holder/f.test.ts":
-    'export { TmuxServer } from "@bazhen/host-guard";\n' +
-    'export { a } from "../../packages/runtime-tmux/src/index.ts";\n' +
+    'export { isAlive } from "@bazhen/host-guard";\n' +
+    'export { web } from "@bazhen/web";\n' +
     'export { connectHolder } from "@bazhen/runtime-holder";\n',
   "tests/support/i.ts":
     'export { startHolderWith } from "../../packages/host-guard/src/holder.ts";\n',
-  "tests/integration/j.ts":
-    'export { killHolderAt } from "../../packages/host-guard/src/signal.ts";\n',
+  "tests/soak/j.ts": 'export { killHolderAt } from "../../packages/host-guard/src/signal.ts";\n',
   "k.ts": 'export { vouchHolderWith } from "./packages/host-guard/src/holder.ts";\n',
   "scripts/l.ts":
     'export { dieBy } from "../packages/host-guard/src/index.ts";\n' +
     'export { killHolderAt } from "../packages/host-guard/src/signal.ts";\n',
   "packages/host-guard/src/m.ts": 'export { startHolder } from "./holder.ts";\n',
   "packages/host-guard/src/n.ts":
-    'export { signalPaneAt } from "./signal.ts";\n' +
+    'export { killHolderAt } from "./signal.ts";\n' +
     'export { startHolderWith as start } from "./holder";\n',
   "packages/host-guard/src/o.ts": 'import * as signal from "./signal.ts";\nexport { signal };\n',
   "packages/host-guard/src/r.ts": 'export * from "./signal.ts";\n',
   "packages/host-guard/src/s.ts":
-    'export { vouchAt } from "../src/signal.ts";\n' +
+    'export { rebindHolderAt } from "../src/signal.ts";\n' +
     'export { killHolderAt } from "../../host-guard/src/signal.ts";\n',
   "packages/host-guard/src/t.ts":
-    'export { vouch } from "./signal.ts";\nexport { formatWith } from "node:util";\n',
+    'export { isAlive } from "./signal.ts";\nexport { formatWith } from "node:util";\n',
   "packages/host-guard/src/p.test.ts":
-    'export { signalPaneAt } from "./signal.ts";\nexport { vouchHolderWith } from "./holder.ts";\n',
+    'export { killHolderAt } from "./signal.ts";\nexport { vouchHolderWith } from "./holder.ts";\n',
   "packages/host-guard/src/q.medium.test.ts": 'export { killHolderAt } from "./signal.ts";\n',
-  "apps/daemon/src/u.ts":
-    'export { WebSocketServer } from "ws";\n' +
-    'import ws from "ws";\nexport const server = ws.Server;\n' +
-    'export type { WebSocket as Socket } from "ws";\n',
-  "apps/daemon/src/http/connections.ts":
-    'export { WebSocketServer } from "ws";\nexport const ws = await import("ws");\n',
-  "apps/daemon/src/testing/v.ts": 'export { WebSocketServer } from "ws";\n',
-  "apps/daemon/src/w.medium.test.ts":
-    'export { WebSocketServer } from "ws";\nexport const ws = await import("ws");\n',
-  "apps/daemon/src/y.ts": 'export const { WebSocketServer } = await import("ws");\n',
-  "apps/daemon/src/testing/x.test.ts": 'export { readFileSync } from "node:fs";\n',
   "tests/holder/g.test.ts":
     'export { spawn } from "node:child_process";\nexport { spawn as pty } from "node-pty";\n' +
     'export { createRequire } from "node:module";\nexport { fork } from "cluster";\n' +
@@ -126,8 +114,11 @@ describe("the generated oxlint config, run by oxlint", () => {
   it("enforces the import matrix and the small-test bans by path", () => {
     expect(ruleHits()).toEqual({
       "apps/web/src/a.ts": ["eslint(no-restricted-imports)", "eslint(no-restricted-imports)"],
-      "apps/daemon/src/b.medium.test.ts": ["eslint(no-restricted-imports)"],
-      "packages/core/src/c.test.ts": ["eslint(no-restricted-imports)", "import(no-nodejs-modules)"],
+      "packages/runtime-holder/src/b.medium.test.ts": ["eslint(no-restricted-imports)"],
+      "packages/protocol/src/c.test.ts": [
+        "eslint(no-restricted-imports)",
+        "import(no-nodejs-modules)",
+      ],
       "apps/web/src/d.tsx": ["eslint(no-restricted-imports)"],
       "apps/web/src/ui/e.tsx": [],
       // Storage only through the web app's storage module; a name of the code's own is no use of it.
@@ -144,13 +135,9 @@ describe("the generated oxlint config, run by oxlint", () => {
       "tests/e2e/w.spec.ts": ["eslint(no-restricted-imports)", "eslint(no-restricted-imports)"],
       "tests/e2e/page.ts": [],
       "tests/holder/f.test.ts": ["eslint(no-restricted-imports)", "eslint(no-restricted-imports)"],
-      // The re-export of `spawn` hands a start to files the tmux guard can't read it in.
-      "tests/holder/g.test.ts": [
-        "bazhen(host-guard)",
-        ...Array(5).fill("eslint(no-restricted-imports)"),
-      ],
+      "tests/holder/g.test.ts": Array(5).fill("eslint(no-restricted-imports)"),
       "tests/support/i.ts": ["eslint(no-restricted-imports)"],
-      "tests/integration/j.ts": ["eslint(no-restricted-imports)"],
+      "tests/soak/j.ts": ["eslint(no-restricted-imports)"],
       "k.ts": ["eslint(no-restricted-imports)"],
       "scripts/l.ts": ["eslint(no-restricted-imports)"],
       "packages/host-guard/src/m.ts": [],
@@ -168,15 +155,6 @@ describe("the generated oxlint config, run by oxlint", () => {
       "packages/host-guard/src/t.ts": [],
       "packages/host-guard/src/p.test.ts": [],
       "packages/host-guard/src/q.medium.test.ts": [],
-      // A WebSocket server is made only where each socket is heard, and in tests.
-      "apps/daemon/src/u.ts": ["eslint(no-restricted-imports)", "eslint(no-restricted-imports)"],
-      "apps/daemon/src/http/connections.ts": [],
-      "apps/daemon/src/testing/v.ts": [],
-      "apps/daemon/src/w.medium.test.ts": [],
-      // The ban reads static imports, so ws is loaded no other way where it applies.
-      "apps/daemon/src/y.ts": ["bazhen(ws-loads-statically)"],
-      // A small test there is still a small test.
-      "apps/daemon/src/testing/x.test.ts": ["eslint(no-restricted-imports)"],
     });
   });
 });
@@ -202,14 +180,8 @@ describe("each package.json, against the import matrix", () => {
   it("declares no workspace package that its area bans", () => {
     expect(bannedDeclarations()).toEqual({
       "packages/protocol": [],
-      "packages/core": [],
       "packages/host-guard": [],
-      "packages/runtime-tmux": [],
       "packages/runtime-holder": [],
-      "packages/env-local": [],
-      "packages/harness-claude-code": [],
-      "packages/harness-codex": [],
-      "apps/daemon": [],
       "apps/web": [],
       "tests/api": [],
       "tests/e2e": [],

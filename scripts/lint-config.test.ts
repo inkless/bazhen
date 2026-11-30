@@ -20,13 +20,13 @@ const deep = (glob: string) =>
   patterns(glob).find((p) => p.group[0] === "**/host-guard/src/**")?.group ?? [];
 
 describe("generated oxlint config", () => {
-  it("bans every form of a core import from apps/web", () => {
+  it("bans every form of a runtime-holder import from apps/web", () => {
     expect(banned("apps/web/**/*.ts")).toEqual(
       expect.arrayContaining([
-        "@bazhen/core",
-        "@bazhen/core/**",
-        "**/packages/core/**",
-        "**/core/src/**",
+        "@bazhen/runtime-holder",
+        "@bazhen/runtime-holder/**",
+        "**/packages/runtime-holder/**",
+        "**/runtime-holder/src/**",
       ]),
     );
   });
@@ -35,22 +35,13 @@ describe("generated oxlint config", () => {
     expect([
       banned("apps/web/**/*.ts").includes("react-aria-components"),
       banned("apps/web/src/ui/**/*.ts").includes("react-aria-components"),
-      banned("apps/web/src/ui/**/*.ts").includes("@bazhen/core"),
+      banned("apps/web/src/ui/**/*.ts").includes("@bazhen/runtime-holder"),
     ]).toEqual([true, false, true]);
-  });
-
-  it("lets packages/core import only types from protocol", () => {
-    expect(patterns("packages/core/**/*.ts")).toContainEqual(
-      expect.objectContaining({
-        group: expect.arrayContaining(["@bazhen/protocol"]),
-        allowTypeImports: true,
-      }),
-    );
   });
 
   it("lets host-guard be imported by path nowhere outside it, but by its index from the scripts", () => {
     expect([
-      deep("apps/daemon/**/*.ts"),
+      deep("apps/web/**/*.ts"),
       deep("scripts/**/*.ts"),
       deep("**/*.ts"),
       deep("packages/host-guard/**/*.ts"),
@@ -69,18 +60,17 @@ describe("generated oxlint config", () => {
   it("applies the small-test bans to *.test.ts but not *.medium.test.ts", () => {
     expect([
       banned("scripts/**/*.test.ts").includes("node:child_process"),
-      banned("packages/core/**/*.test.ts").includes("node:http"),
-      banned("apps/daemon/**/*.medium.test.ts").includes("node:fs"),
+      banned("packages/protocol/**/*.test.ts").includes("node:http"),
+      banned("packages/host-guard/**/*.medium.test.ts").includes("node:fs"),
     ]).toEqual([true, true, false]);
   });
 });
 
-const offFor = (rule: "bazhen/host-guard" | "bazhen/signal-guard") =>
+const offFor = (rule: "bazhen/signal-guard") =>
   config.overrides.filter((o) => o.rules[rule] === "off").flatMap((o) => o.files);
 
 describe("the guards' exemptions", () => {
-  it("lets all of host-guard run tmux, but only its signal module send a signal", () => {
-    expect(offFor("bazhen/host-guard")).toEqual(["packages/host-guard/src/**"]);
+  it("lets only host-guard's signal module send a signal", () => {
     expect(offFor("bazhen/signal-guard")).toEqual(["packages/host-guard/src/signal.ts"]);
   });
 });

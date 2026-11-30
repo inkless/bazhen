@@ -1155,14 +1155,14 @@ describe("falsify on a branch that changes a script", () => {
     }).toEqual({ status: 0, killed: true, sawBaseOutput: true });
   });
 
-  it("reverts the fixtures TypeScript writes with the protocol source, and not the API's or the holder's, which Rust writes", () => {
-    const test = "packages/protocol/src/holder.test.ts";
+  it("reverts the fixtures TypeScript writes with their writer, and not the API's or the holder's, which Rust writes", () => {
+    const test = "scripts/number-fixtures.test.ts";
     const api = "packages/protocol/fixtures/api/HolderOk.json";
     const holder = "packages/protocol/fixtures/holder/1.4/frames.json";
     const result = changeGenerated(
-      "packages/protocol/src/holder.ts",
+      "scripts/number-fixtures.ts",
       "packages/protocol/fixtures/numbers/cases.json",
-      { path: test, text: branchTest('import { g } from "./holder.ts";\n') },
+      { path: test, text: branchTest('import { g } from "./number-fixtures.ts";\n') },
       [api, holder],
     );
     const log = stubLog();
@@ -2544,10 +2544,6 @@ describe("falsify on a branch with a new test that runs a binary", () => {
 // Every file that names a binary in the repository's target/, and what it names: the binaries
 // falsify builds the base's of for a test that reaches one.
 const RUNS_BINARIES: Record<string, string[]> = {
-  "apps/daemon/src/auth/peer.ts": ["release/bazhen-peer"],
-  "apps/daemon/src/env/agent-cli.ts": ["release/bazhen"],
-  "apps/daemon/src/mailbox/hook-command.ts": ["release/bazhen-hook"],
-  "apps/daemon/src/terminals/holder.ts": ["release-holder/bazhen-holder"],
   "scripts/cli-bench.medium.test.ts": ["release/bazhen"],
   "scripts/engine-replay.ts": ["release/bazhen-holder-replay"],
   "scripts/engine-snapshot.medium.test.ts": ["release/bazhen-holder-replay"],
@@ -2568,13 +2564,9 @@ const RUNS_BINARIES: Record<string, string[]> = {
   ],
 };
 // Files whose paths into a target/ are data, not binaries they run: falsify itself, its tests'
-// fixtures, a store test's scratch folder named target, the scratch build tree of the test of
-// where agents find the CLI, the corpus the gate writes into its test's scratch repository, the
-// corpus the generated zod is judged on, and the text of scripts/xtask.sh that the standards check
-// pins.
+// fixtures, the corpus the gate writes into its test's scratch repository, the corpus the
+// generated zod is judged on, and the text of scripts/xtask.sh that the standards check pins.
 const MENTIONS_TARGET = [
-  "apps/daemon/src/env/agent-cli.medium.test.ts",
-  "apps/daemon/src/store/store.medium.test.ts",
   "packages/protocol/src/gen-protocol.medium.test.ts",
   "scripts/check-standards.ts",
   "scripts/falsify.medium.test.ts",

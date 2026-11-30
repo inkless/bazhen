@@ -11,7 +11,6 @@ import { cssDeclarations } from "../apps/web/src/ui/token-sheet.ts";
 import { gateEnv } from "./rust-gate.ts";
 import { COUNTED_KILLS_FLAG } from "./capped.ts";
 import { mergeBase } from "./falsify.ts";
-import { frozenPathFailures } from "./frozen-paths.ts";
 import { isMain } from "./is-main.ts";
 import {
   type Item,
@@ -51,32 +50,10 @@ const COVERED_ELSEWHERE: Record<string, string> = {
   "packages/protocol/src/gen/constants.ts": "packages/protocol/src/web.test.ts",
   "packages/protocol/src/gen/id.ts": "scripts/protocol-schema.medium.test.ts",
   "packages/protocol/src/gen/protocol.ts": "packages/protocol/src/gen-protocol.medium.test.ts",
-  "packages/runtime-tmux/src/index.ts": "tests/integration/tmux-runtime.test.ts",
   "scripts/child-process.ts": "scripts/signal-paths.test.ts",
-  "packages/runtime-holder/src/runtime-stream.ts":
-    "packages/runtime-holder/src/runtime.medium.test.ts",
-  "packages/runtime-holder/src/title-watch.ts":
-    "packages/runtime-holder/src/runtime.medium.test.ts",
-  "apps/daemon/src/main.ts": "tests/e2e/health.spec.ts",
-  "apps/daemon/src/start.ts": "tests/api/cli.test.ts",
-  "apps/daemon/src/detach.ts": "tests/api/cli.test.ts",
-  "apps/daemon/src/store/migrations.ts": "apps/daemon/src/store/store.medium.test.ts",
-  "apps/daemon/src/store/projections.ts": "apps/daemon/src/store/store.medium.test.ts",
-  "apps/daemon/src/mailbox/ingress.ts": "tests/api/mail.test.ts",
-  "apps/daemon/src/auth/agent-token.ts": "apps/daemon/src/auth/callers.test.ts",
-  "apps/daemon/src/testing/fixtures.ts": "apps/daemon/src/mailbox/mailbox.medium.test.ts",
-  "apps/daemon/src/testing/browser-terminal.ts": "apps/daemon/src/stream/snapshot-contract.test.ts",
-  "apps/daemon/src/stream/screen-source.ts": "apps/daemon/src/stream/hub.test.ts",
-  "apps/daemon/src/testing/fake-app-server.ts": "apps/daemon/src/codex/app-server.medium.test.ts",
-  "apps/daemon/src/testing/full-backlog.ts": "apps/daemon/src/socket/probe.medium.test.ts",
   "packages/runtime-holder/src/testing/fake-holder.ts":
     "packages/runtime-holder/src/client.test.ts",
-  "packages/runtime-tmux/src/testing/fake-tmux.ts":
-    "packages/runtime-tmux/src/server-exit.medium.test.ts",
-  "packages/core/src/environment.ts": "packages/env-local/src/index.test.ts",
   "packages/protocol/src/holder-fixtures.ts": "scripts/protocol-schema.medium.test.ts",
-  "packages/core/src/testing/runtime-contract.ts": "packages/core/src/testing/fake-runtime.test.ts",
-  "packages/core/src/testing/platform.ts": "packages/core/src/testing/fake-runtime.test.ts",
   "apps/web/src/App.tsx": "tests/e2e/health.spec.ts",
   "apps/web/src/main.tsx": "tests/e2e/health.spec.ts",
   "apps/web/src/api.ts": "tests/e2e/terminal.spec.ts",
@@ -161,19 +138,13 @@ export function hasRuntimeCode(source: string): boolean {
 
 const SIBLING_TESTS = [".test.ts", ".test.tsx", ".medium.test.ts", ".medium.test.tsx"];
 
-/** apps/daemon's migration modules, which its store's medium test runs, each after the others. */
-const TS_MIGRATIONS_DIR = "apps/daemon/src/store/migrations";
-const TS_MIGRATIONS_TEST = "apps/daemon/src/store/store.medium.test.ts";
-
 function checkSiblingTests(): void {
   const dirs = readdirSync(join(root, "packages"))
     .map((p) => `packages/${p}/src`)
     .concat(readdirSync(join(root, "apps")).map((a) => `apps/${a}/src`))
     .concat(["scripts"]);
   for (const file of dirs.flatMap(sourceFiles)) {
-    const covering =
-      COVERED_ELSEWHERE[file] ??
-      (file.startsWith(`${TS_MIGRATIONS_DIR}/`) ? TS_MIGRATIONS_TEST : undefined);
+    const covering = COVERED_ELSEWHERE[file];
     if (covering !== undefined) {
       if (!existsSync(join(root, covering))) {
         failures.push(`${file}: its covering test ${covering} no longer exists.`);
@@ -196,11 +167,6 @@ function checkSiblingTests(): void {
     if (!existsSync(join(root, file))) {
       failures.push(`scripts/check-standards.ts: COVERED_ELSEWHERE lists missing ${file}.`);
     }
-  }
-  if (!existsSync(join(root, TS_MIGRATIONS_DIR))) {
-    failures.push(
-      `scripts/check-standards.ts: TS_MIGRATIONS_DIR names missing ${TS_MIGRATIONS_DIR}.`,
-    );
   }
 }
 
@@ -435,11 +401,7 @@ export function makeTargets(span: string): string[] {
 
 // The lines that run another project's Makefile, by file, each as it reads trimmed, with why. The
 // rest of each file names this repository's targets, and is checked as any other.
-export const FOREIGN_MAKE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-  "tests/real/Dockerfile": {
-    "&& make install DESTDIR=/tmux-root": "installs tmux with the Makefile of tmux's own release",
-  },
-};
+export const FOREIGN_MAKE: Readonly<Record<string, Readonly<Record<string, string>>>> = {};
 
 /** Why `foreign` lists a file that isn't among `paths`. */
 export const missingForeignFiles = (
@@ -7953,8 +7915,6 @@ export function checkFrozenFixtures(): void {
   );
 }
 
-export const checkFrozenPaths = () => failures.push(...frozenPathFailures(root, process.env));
-
 /** Every check `make check` runs, in order. */
 export const STANDARDS_CHECKS: readonly (() => void)[] = [
   checkSiblingTests,
@@ -7968,7 +7928,6 @@ export const STANDARDS_CHECKS: readonly (() => void)[] = [
   checkMigrations,
   checkFrozenFixtures,
   checkSuppressions,
-  checkFrozenPaths,
 ];
 
 if (isMain(import.meta)) {
