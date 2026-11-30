@@ -512,6 +512,10 @@ describe("a Codex agent", () => {
       });
     } finally {
       daemon.editCodexConfig(() => original);
+      // The server started above keeps the provider it loaded, which the user's config no longer
+      // names, so the tests after this one get a server that loads the config as it is again.
+      await daemon.codex("app-server", "daemon", "stop");
+      await daemon.codex("app-server", "daemon", "start");
     }
   }, 180_000);
 
