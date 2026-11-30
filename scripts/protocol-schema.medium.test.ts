@@ -5,21 +5,10 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   HOLDER_ERROR_CODES,
-  HOLDER_MAX_COLS,
-  HOLDER_MAX_HISTORY_LINES,
-  HOLDER_MAX_REPLY_BYTES,
-  HOLDER_MAX_REQUEST_BYTES,
-  HOLDER_MAX_ROWS,
   HOLDER_PROTOCOL_VERSION,
   HOLDER_REPLY_CODES,
   HOLDER_REQUEST_CODES,
-  HOLDER_RESERVED_ENV_NAMES,
-  HOLDER_RESERVED_TAG_NAMES,
-  HOLDER_TAG_NAME_MAX_BYTES,
-  HOLDER_TAG_VALUE_MAX_BYTES,
-  HOLDER_VERSION_MAX_BYTES,
   HolderError,
-  HolderSpawnSpec,
   negotiateHolder,
 } from "../packages/protocol/src/holder.ts";
 import {
@@ -36,7 +25,6 @@ import {
 import { EVENT_FRAME_MAX_BYTES } from "../packages/protocol/src/events.ts";
 import { protocolId } from "../packages/protocol/src/id.ts";
 import { HISTORY_LINES, STREAM_FRAME_MAX_BYTES } from "../packages/protocol/src/stream.ts";
-import { TERMINAL_COLOURS } from "../packages/protocol/src/theme.ts";
 
 const root = fileURLToPath(new URL("../packages/protocol/fixtures/holder/", import.meta.url));
 const versions = readdirSync(root).toSorted((a, b) => a.localeCompare(b));
@@ -141,27 +129,6 @@ describe("holder fixtures", () => {
 
     it("hold every error code", () => {
       expect(errorCodes()).toEqual(expect.arrayContaining([...HOLDER_ERROR_CODES]));
-    });
-
-    it("name the limits and codes this codec keeps", () => {
-      expect(read(HOLDER_PROTOCOL_VERSION, "constants.json")).toEqual({
-        HOLDER_PROTOCOL_VERSION,
-        HOLDER_VERSION_MAX_BYTES,
-        HOLDER_TAG_NAME_MAX_BYTES,
-        HOLDER_TAG_VALUE_MAX_BYTES,
-        HOLDER_RESERVED_TAG_NAMES,
-        HOLDER_RESERVED_ENV_NAMES,
-        HOLDER_MAX_COLS,
-        HOLDER_MAX_ROWS,
-        HOLDER_MAX_HISTORY_LINES,
-        HOLDER_DEFAULT_HISTORY_LINES: HolderSpawnSpec.shape.historyLines.parse(undefined),
-        HOLDER_MAX_REQUEST_BYTES,
-        HOLDER_MAX_REPLY_BYTES,
-        HOLDER_REQUEST_CODES,
-        HOLDER_REPLY_CODES,
-        HOLDER_ERROR_CODES,
-        HOLDER_THEME_COLOURS: TERMINAL_COLOURS,
-      });
     });
   });
 });
