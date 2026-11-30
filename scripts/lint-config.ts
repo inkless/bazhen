@@ -81,7 +81,7 @@ export const MATRIX: Area[] = [
     playwrightTestIn: "page.ts",
     banned: ["@bazhen/runtime-holder", "@bazhen/web"],
   },
-  // Holder tests reach no tmux and no daemon: the holder client, and tests/support's home and
+  // Holder tests reach no daemon: the holder client, and tests/support's home and
   // teardown, are all they use. Teardown uses host-guard for them.
   {
     dir: "tests/holder",

@@ -5437,11 +5437,11 @@ const HARNESS_NAMED: Record<string, { names: string[]; why: string }> = {
   },
   "crates/bazhen-daemon/src/task_mail.rs": {
     names: ['"claude-code', '"codex'],
-    why: "the task brief, verbatim as the TypeScript daemon gives it: its delegate line names the harnesses --launch takes",
+    why: "the task brief, verbatim as the TypeScript daemon gave it: its delegate line names the harnesses --launch takes",
   },
   "crates/bazhen-daemon/src/agents/prompts.rs": {
     names: ['"claude-code', '"codex'],
-    why: "the fleet prompt, verbatim as the TypeScript daemon gives it: its delegate line names the harnesses --launch takes",
+    why: "the fleet prompt, verbatim as the TypeScript daemon gave it: its delegate line names the harnesses --launch takes",
   },
   "crates/bazhen-daemon/src/callers.rs": {
     names: [

@@ -1,9 +1,5 @@
 # Reaching Bazhen from another machine
 
-This page describes the Rust daemon. The same steps work with the TypeScript daemon, which
-`bazhen start` runs by default: it too listens on `127.0.0.1` alone, admits the same Host headers,
-and treats a request on the forward as its own machine's when deciding whether to pair.
-
 The daemon listens on IPv4 loopback (`127.0.0.1`) and nowhere else, and it never terminates TLS.
 To open it from a laptop or another machine, forward a port to that loopback address over SSH.
 When the two machines aren't on one network, reach the daemon host's SSH port through a VPN such as

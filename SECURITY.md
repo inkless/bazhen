@@ -22,7 +22,7 @@ In scope:
   and paired devices ([docs/lan.md](docs/lan.md)).
 - The web client, including escape sequences from a terminal reaching the page.
 - The Rust binaries: the `bazhen` CLI, the hook, the holder and the peer.
-- Anything that makes Bazhen signal, write to or end a process or tmux server it didn't start.
+- Anything that makes Bazhen signal, write to or end a process it didn't start.
 
 Out of scope:
 
@@ -32,5 +32,5 @@ Out of scope:
   That user is the trust boundary.
 - A setup the docs refuse or warn against, such as a `lan_allow` range covering every address,
   or a router port-forward to the LAN listener.
-- A bug in tmux, Node.js or a dependency that Bazhen's use of it doesn't expose. Report it
+- A bug in Node.js or a dependency that Bazhen's use of it doesn't expose. Report it
   upstream. If Bazhen does expose it, report it here too.

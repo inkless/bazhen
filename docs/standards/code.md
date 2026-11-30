@@ -57,7 +57,7 @@ Each layer has one job:
   (`testing.md` § Hermeticity).
 - `apps/web` is the client: it talks to the daemon only through the protocol.
 - `tests/holder` runs only on a disposable host, and imports the holder client and nothing that
-  reaches tmux or a daemon, host-guard included; teardown in `tests/support` uses host-guard on
+  reaches a daemon, host-guard included; teardown in `tests/support` uses host-guard on
   its behalf.
   It starts processes only through `tests/support/holder-spawn.ts`, never `child_process`,
   `module`, `cluster` or `worker_threads` itself.
@@ -103,7 +103,7 @@ Imports use the `.ts` extension. `import type` is for types only, because
 ## Comments
 
 Default to none. A comment earns its place when the reason for the code can't be read from the
-code itself: a tmux defect being worked around, a measured limit, or a choice that looks wrong
+code itself: another program's defect being worked around, a measured limit, or a choice that looks wrong
 but isn't. Never narrate what the next line does. Keep ticket numbers and incident stories in
 the commit message, not the code.
 

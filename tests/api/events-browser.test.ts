@@ -1,5 +1,4 @@
-// The event stream and the state it resumes from as a paired browser reads them, over HTTP. It
-// runs on the TypeScript daemon only until the Rust one pairs browsers.
+// The event stream and the state it resumes from as a paired browser reads them, over HTTP.
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { StateSnapshot } from "@bazhen/protocol/web";

@@ -477,7 +477,7 @@ curl -fsSI --max-time 15 https://nodejs.org/ >/dev/null || {
 
 say "apt packages"
 sudo apt-get update -q
-sudo apt-get install -y -q git build-essential tmux curl ca-certificates xz-utils >/dev/null
+sudo apt-get install -y -q git build-essential curl ca-certificates xz-utils >/dev/null
 
 # The run lives in the soak user's sessions; keep its user manager up after the ssh logs out.
 sudo loginctl enable-linger "$USER"
@@ -563,7 +563,7 @@ if [[ -f "$HOME/soak-run" ]]; then
     echo "A soak is already running (pid $pid):"; cat "$HOME/soak-run"; exit 0
   fi
   refuse "a soak was already started on this VM and is not running now. A stopped run leaves its
-daemon, holders and tmux behind, so collect, then destroy and create a fresh VM"
+daemon and holders behind, so collect, then destroy and create a fresh VM"
 fi
 sudo touch /etc/bazhen-disposable-host
 . "$HOME/.cargo/env"

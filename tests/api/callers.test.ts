@@ -1,7 +1,6 @@
 // Who the daemon takes a socket caller for when no agent vouches for it, as only the process it
-// runs in tells: the human, or a refusal. Both daemons pass it. The loopback HTTP caller's refusal
-// is the Rust daemon's alone: it reads that caller as it reads the socket's, where the TypeScript
-// one takes it for the human, as every api test that calls it over HTTP has it.
+// runs in tells: the human, or a refusal. The daemon reads a loopback HTTP caller as it reads the
+// socket's.
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Daemon, overHttpUnderCodex, overSocket, overSocketUnderCodex } from "./daemon.ts";

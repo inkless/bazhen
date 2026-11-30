@@ -22,11 +22,9 @@ print as it is. Under such
 a path, old builds stay until you remove them.
 
 The daemon refuses to install into a `holder` directory that is a symlink, belongs to another
-user, or that others may write. Then no build is installed. New terminals go to holders unless
-`runtime.default = "tmux"`, so the daemon then refuses to start, saying why; with tmux the
-default it starts, and `bazhen doctor` says why holder terminals can't be created. The other way
-round, a holder daemon needs no tmux: until a terminal is open on tmux, the daemon neither
-configures nor polls it, and status and doctor show it as `unused`.
+user, or that others may write. Then no build is installed, and since every new terminal goes to
+a holder, the daemon refuses to start, saying why. It needs no tmux, and refuses to start with
+`runtime.default = "tmux"`: status and doctor show tmux as `unused`.
 
 ## What closing a terminal ends
 
@@ -150,7 +148,7 @@ and a runaway in one terminal can't take memory from the rest.
   once `ps` shows `systemd-run` has exec'd the holder. A launcher that hasn't within 10 seconds,
   as on a user manager that doesn't answer, is ended, and a holder it runs later finds no spec and
   exits, so nothing runs that the daemon doesn't know of.
-- **Not contained**: terminals on macOS, which has no cgroups; tmux terminals; and holders started
+- **Not contained**: terminals on macOS, which has no cgroups; and holders started
   before containment, or by a daemon that couldn't contain them. Doctor counts the holders outside
   a scope; restarting a terminal starts its new holder in one.
 
