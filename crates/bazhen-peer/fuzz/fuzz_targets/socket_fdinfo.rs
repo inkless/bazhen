@@ -6,8 +6,9 @@ use bazhen_peer::tcp::{MAC_TIME_WAIT, SOCKET_FDINFO_SIZE, TcpSocket, socket_ends
 use libfuzzer_sys::fuzz_target;
 
 // Any bytes, as `proc_pidfdinfo(PROC_PIDFDSOCKETINFO)` could write them: no reader may panic. A
-// socket is read only from a `socket_fdinfo`'s size exactly, with a generation count, a state up
-// to TIME_WAIT, and both ends of one family; and written back over the bytes it came from, as
+// socket is read only from a `socket_fdinfo`'s size exactly, of kind TCP, protocol 6, family
+// `AF_INET` or `AF_INET6` and a vflag naming one, with a generation count, a state up to
+// TIME_WAIT, and both ends of one family; and written back over the bytes it came from, as
 // `socket_fdinfo` lays it out, it reads as itself.
 fuzz_target!(|data: &[u8]| {
     let read = socket_ends(data);
@@ -17,6 +18,11 @@ fuzz_target!(|data: &[u8]| {
     let Ok(Some(socket)) = read else {
         return;
     };
+    let int = |at: usize| i32::from_ne_bytes(data[at..at + 4].try_into().unwrap());
+    assert_eq!(int(256), 2);
+    assert_eq!(int(180), 6);
+    assert!(matches!(int(184), 2 | 30));
+    assert_ne!(data[288] & 3, 0);
     assert_ne!(socket.id, 0);
     assert!(socket.state <= MAC_TIME_WAIT);
     assert_eq!(socket.local.is_ipv4(), socket.remote.is_ipv4());

@@ -7,7 +7,9 @@
               its exit, is unsafe; and proc_pidinfo, the one call that names another process's \
               parent and user and lists its descriptors, with proc_listpids, which lists a \
               user's processes, and proc_pidfdinfo, which describes a socket a process holds; \
-              rustix covers none of them"
+              rustix covers none of them; and libproc answers 0 for an error, so this thread's \
+              errno, which only __error reaches, is written 0 before each call, and a list it \
+              wrote is given its length by Vec::set_len"
 )]
 
 //! What only macOS's own calls can tell the holder.

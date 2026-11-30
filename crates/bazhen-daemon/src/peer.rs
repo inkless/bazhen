@@ -32,6 +32,11 @@ pub(crate) const MAX_READING: usize = 8;
 pub(crate) const BACKLOGGED: &str = "the connection waited in the backlog while the daemon was at \
      its connection cap, so the process that connected can't be told from one it handed it to";
 
+const _: () = assert!(
+    cfg!(any(target_os = "linux", target_os = "macos")),
+    "a loopback HTTP caller is found only through Linux's /proc or macOS's libproc"
+);
+
 /// Whether `peers` tell which process calls over loopback HTTP, as the daemon checks once it starts:
 /// a call of its own, to a listener of its own, must read as its process alone. Where `/proc` is
 /// hidden, the daemon runs outside its callers' PID namespace, or libproc describes a socket in a
@@ -533,8 +538,6 @@ impl Peers {
             tcp_turns: Arc::new(Semaphore::new(MAX_READING)),
             deadline,
             read: Arc::new(read),
-            // Only Linux's `/proc` and macOS's libproc find a TCP caller: on any other target,
-            // `tcp` is never set, and the daemon doesn't build.
             #[cfg(target_os = "linux")]
             tcp: Arc::new(Tcp::new(
                 Arc::new(tcp::Proc),
@@ -1438,6 +1441,9 @@ mod tests {
     }
 
     impl ProcView for View {
+        fn gone(&self, error: &io::Error) -> bool {
+            tcp::gone_from_proc(error)
+        }
         fn tables(&self) -> io::Result<Option<Vec<String>>> {
             let read = self.tables_read.fetch_add(1, Ordering::SeqCst);
             let lines = self.lines.join("\n");
@@ -1562,6 +1568,9 @@ mod tests {
     }
 
     impl ProcView for Pairs {
+        fn gone(&self, error: &io::Error) -> bool {
+            tcp::gone_from_libproc(error)
+        }
         fn tables(&self) -> io::Result<Option<Vec<String>>> {
             Ok(None)
         }

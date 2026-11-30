@@ -593,7 +593,9 @@ const UNSAFE_MODULES: Record<string, string> = {
     "sysctl(KERN_PROCARGS2), which names a process's arguments; proc_pidinfo, which names " +
     "another process's parent and user and lists its descriptors; proc_listpids, which lists a " +
     "user's processes; proc_pidfdinfo, which describes a socket a process holds; rustix covers " +
-    "none of them. rustix's kevent, which watches a " +
+    "none of them. libproc answers 0 for an error, so this thread's errno, which only __error " +
+    "reaches, is written 0 before each call, and a list it wrote is given its length by " +
+    "Vec::set_len. rustix's kevent, which watches a " +
     "process for its exit before a close signals it, is unsafe",
   "crates/bazhen-pid/src/sys.rs":
     "libc's getsid and getpgid, since rustix's getsid, getpgid and getpgrp build a non-zero Pid " +

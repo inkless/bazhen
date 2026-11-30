@@ -310,13 +310,15 @@ pub trait ProcView {
     ///
     /// When they can't be listed.
     fn processes(&self) -> io::Result<Vec<Pid>>;
-    /// Each of `pid`'s descriptors with what it is; `NotFound` or `ESRCH` for a process that has
-    /// gone.
+    /// Each of `pid`'s descriptors with what it is.
     ///
     /// # Errors
     ///
-    /// When `pid`'s descriptors can't be read for sure.
+    /// When `pid`'s descriptors can't be read for sure, or it has gone (`gone`).
     fn descriptors(&self, pid: Pid) -> io::Result<Vec<(u32, Open)>>;
+    /// Whether `error`, from reading a process's descriptors, says it has gone, so it holds
+    /// nothing: any other error leaves it unreadable.
+    fn gone(&self, error: &io::Error) -> bool;
     /// What `pid`'s descriptor `fd` is now.
     ///
     /// # Errors
@@ -490,7 +492,7 @@ pub fn scan(view: &(impl ProcView + ?Sized), wanted: &Wanted) -> io::Result<Scan
                 }
                 ring
             }
-            Err(e) if gone(&e) => false,
+            Err(e) if view.gone(&e) => false,
             Err(_) => true,
         };
         if ring {
@@ -599,10 +601,17 @@ pub fn candidates(scan: &Scan) -> Result<&[Candidate], Refused> {
     Ok(&scan.candidates)
 }
 
-/// Whether reading a process failed because it has gone.
-fn gone(error: &io::Error) -> bool {
+/// Whether reading a process through `/proc` failed because it has gone: its directory is no
+/// longer there, or `ESRCH`.
+pub fn gone_from_proc(error: &io::Error) -> bool {
     error.kind() == io::ErrorKind::NotFound
         || error.raw_os_error() == Some(rustix::io::Errno::SRCH.raw_os_error())
+}
+
+/// Whether libproc failed to read a process because it has gone: `ESRCH` alone, as it answers for
+/// a zombie too. Anything else, `ENOENT` included, may hide a socket it holds.
+pub fn gone_from_libproc(error: &io::Error) -> bool {
+    error.raw_os_error() == Some(rustix::io::Errno::SRCH.raw_os_error())
 }
 
 /// The processes `scan` found holding `inode`, one descriptor each.
@@ -652,6 +661,10 @@ pub struct Proc;
 
 #[cfg(target_os = "linux")]
 impl ProcView for Proc {
+    fn gone(&self, error: &io::Error) -> bool {
+        gone_from_proc(error)
+    }
+
     fn tables(&self) -> io::Result<Option<Vec<String>>> {
         ["/proc/net/tcp", "/proc/net/tcp6"]
             .into_iter()
@@ -682,7 +695,7 @@ impl ProcView for Proc {
             match entry.metadata() {
                 Ok(meta) if meta.uid() == uid => pids.push(pid),
                 Ok(_) => {}
-                Err(e) if gone(&e) => {}
+                Err(e) if gone_from_proc(&e) => {}
                 Err(e) => return Err(e),
             }
         }
@@ -852,6 +865,10 @@ impl ProcView for Libproc {
         descriptors_by(&bazhen_holder::process::fds(pid)?, |fd| {
             bazhen_holder::process::socket_info(pid, fd)
         })
+    }
+
+    fn gone(&self, error: &io::Error) -> bool {
+        gone_from_libproc(error)
     }
 
     fn descriptor(&self, pid: Pid, fd: u32) -> io::Result<Open> {
@@ -1026,12 +1043,16 @@ mod tests {
             /// Read as a view with no links describes each descriptor, as macOS's does.
             Opens(Vec<(u32, Open)>),
             Gone,
+            /// Gone, as libproc answers it.
+            Exited,
             Denied,
         }
 
         #[derive(Default)]
         struct Fake {
             tables: Vec<String>,
+            /// Whether only `ESRCH` says a process has gone, as for libproc.
+            libproc: bool,
             processes: Vec<(i32, Fds)>,
             /// What a descriptor reads once its process's line has been read, if not what the
             /// scan saw.
@@ -1073,6 +1094,7 @@ mod tests {
                         .collect()),
                     Fds::Opens(fds) => Ok(fds.clone()),
                     Fds::Gone => Err(io::Error::from(io::ErrorKind::NotFound)),
+                    Fds::Exited => Err(rustix::io::Errno::SRCH.into()),
                     Fds::Denied => Err(io::Error::from(io::ErrorKind::PermissionDenied)),
                 }
             }
@@ -1084,6 +1106,13 @@ mod tests {
                 match self.descriptors(pid)?.into_iter().find(|(f, _)| *f == fd) {
                     Some((_, open)) => Ok(open),
                     None => Err(io::Error::from(io::ErrorKind::NotFound)),
+                }
+            }
+            fn gone(&self, error: &io::Error) -> bool {
+                if self.libproc {
+                    gone_from_libproc(error)
+                } else {
+                    gone_from_proc(error)
                 }
             }
             fn unseen(&self, pid: Pid) -> Unseen {
@@ -1535,6 +1564,36 @@ mod tests {
                     Err(newer.to_string()),
                     Ok(vec![10]),
                 ]
+            );
+        }
+
+        #[test]
+        fn takes_only_esrch_as_gone_where_libproc_reads_a_process_and_keeps_proc_as_it_was() {
+            let unreadable = |libproc, fds| {
+                let view = Fake {
+                    processes: vec![accepted(4), (11, fds)],
+                    libproc,
+                    ..Fake::default()
+                };
+                let mut wanted = Wanted::default();
+                wanted.pair(at(MAC_CLIENT), at(MAC_SERVER));
+                let found = scan(&view, &wanted).unwrap();
+                candidates(&found)
+                    .unwrap()
+                    .iter()
+                    .map(|c| c.pid.as_raw_pid())
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(
+                [
+                    unreadable(true, Fds::Exited),
+                    unreadable(true, Fds::Gone),
+                    unreadable(true, Fds::Denied),
+                    unreadable(false, Fds::Exited),
+                    unreadable(false, Fds::Gone),
+                    unreadable(false, Fds::Denied),
+                ],
+                [vec![], vec![11], vec![11], vec![], vec![], vec![11]]
             );
         }
 
