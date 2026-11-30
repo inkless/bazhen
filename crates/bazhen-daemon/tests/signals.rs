@@ -1,5 +1,5 @@
-//! The daemon as a process, stopped by a signal as `main.ts` is: SIGTERM or SIGINT ends it with 0
-//! and says which, and one heard while it drains ends it at once.
+//! The daemon as a process, stopped by a signal: SIGTERM or SIGINT ends it with 0 and says which,
+//! and one heard while it drains ends it at once.
 
 use std::fmt::Write as _;
 use std::io::{Read as _, Write as _};
@@ -37,10 +37,10 @@ impl Drop for Home {
     }
 }
 
-/// The daemon, copied under `home` as `make build` lays it out, with the holder the
-/// workspace's tests build beside it: a daemon whose default runtime is the holder refuses to
-/// start with no holder build, as `main.ts` does, and cargo builds none at `release-holder`.
-/// The holder is the one cargo built beside this daemon, in the same profile's directory.
+/// The daemon, copied under `home` as `make build` lays it out, with the holder the workspace's
+/// tests build beside it: a daemon whose default runtime is the holder refuses to start with no
+/// holder build, and cargo builds none at `release-holder`. The holder is the one cargo built
+/// beside this daemon, in the same profile's directory.
 fn daemon_binary(home: &Home) -> Res<PathBuf> {
     let holder = Path::new(env!("CARGO_BIN_EXE_bazhen-daemon")).with_file_name("bazhen-holder");
     if !holder.is_file() {
@@ -373,10 +373,10 @@ fn started_with_sigchld_ignored_it_gives_sigchld_its_default() {
 }
 
 /// With no holder build beside it, the daemon refuses to start, saying why and how to run its
-/// terminals on tmux instead, as `main.ts` does. It is run from a copy, so no holder built at
-/// `target/release-holder` is beside it. One that starts anyway is stopped through its socket.
-/// It runs only on a disposable host all the same: a daemon past its refusal would go on to its
-/// start-up steps, and nothing here can show those come after it.
+/// terminals on tmux instead. It is run from a copy, so no holder built at `target/release-holder`
+/// is beside it. One that starts anyway is stopped through its socket. It runs only on a
+/// disposable host all the same: a daemon past its refusal would go on to its start-up steps, and
+/// nothing here can show those come after it.
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn refuses_to_start_with_no_holder_build_to_run_new_terminals_on() {

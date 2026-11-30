@@ -1,6 +1,5 @@
 //! At most one stream per viewed terminal, however many views are open, its output fanned out to
-//! every view, as `apps/daemon/src/stream/hub.ts` keeps them. The lease decides whose size the
-//! terminal takes and whose keystrokes reach it.
+//! every view. The lease decides whose size the terminal takes and whose keystrokes reach it.
 //!
 //! Each terminal's events are taken by a task of its own, which applies each under the terminal's
 //! lock, so a view's output, its geometry and its lease frames go out in one order. A view opens on
@@ -714,7 +713,7 @@ impl<R: Runtime, L: AttachmentLog> Shared<R, L> {
         let slot = Arc::clone(lock(&self.watched).entry(terminal.clone()).or_default());
         let mut opened = false;
         // Every join waiting on an open shares its outcome, as the TypeScript hub's shared
-        // promise does: one that failed fails them all, and the slot is forgotten so the next
+        // promise did: one that failed fails them all, and the slot is forgotten so the next
         // join opens afresh. A waiter that opened again itself would hold a stream no longer in
         // the map, which nothing could reach or close.
         let watched = slot
@@ -1474,10 +1473,9 @@ fn random<const N: usize>() -> Result<[u8; N], JoinError> {
 
 #[cfg(test)]
 pub(crate) mod tests {
-    //! The hub, driven through a fake runtime whose terminal keeps everything it printed and
-    //! draws a snapshot by replaying it, as `FakeRuntime` does in `packages/core/src/testing`.
-    //! Each view's socket is a recorder that writes whatever it is sent at once and declares its
-    //! epoch on every lease frame once attached, as a browser does.
+    //! The hub, driven through a fake runtime whose terminal keeps everything it printed and draws
+    //! a snapshot by replaying it. Each view's socket is a recorder that writes whatever it is
+    //! sent at once and declares its epoch on every lease frame once attached, as a browser does.
 
     use std::sync::{Arc, Mutex};
 

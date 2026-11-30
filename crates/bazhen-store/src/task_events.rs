@@ -1,4 +1,4 @@
-//! The task and assignment events after `task.created`, as the TypeScript store projects them: a
+//! The task and assignment events after `task.created`, as the TypeScript store projected them: a
 //! task finished, moved up to another owner or noted, and an assignment granted or ended. Ending
 //! one ends every assignment granted under it, however deep.
 

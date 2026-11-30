@@ -1,10 +1,9 @@
-//! Whether a turn its harness says the account's limit may have stopped is `limited`
-//! (`limits.ts`), against the usage limits the harness last reported. `limited` says the agent
-//! waits for a window to reset, so it takes a window used up and not yet reset, as only the
-//! harness's meter shows. A `rate` stop without one stays failed: a passing 429 looks the same,
-//! and so does any 429 from a harness that reports no meter. A `quota` stop is the account's
-//! usage limit by the harness's own word, so it is limited with or without a window, and resets
-//! when that window does.
+//! Whether a turn its harness says the account's limit may have stopped is `limited`, against the
+//! usage limits the harness last reported. `limited` says the agent waits for a window to reset,
+//! so it takes a window used up and not yet reset, as only the harness's meter shows. A `rate`
+//! stop without one stays failed: a passing 429 looks the same, and so does any 429 from a harness
+//! that reports no meter. A `quota` stop is the account's usage limit by the harness's own word,
+//! so it is limited with or without a window, and resets when that window does.
 //!
 //! A window counts as used up only with a reset still to come. One that gives no reset, or whose
 //! reset has passed, may be stale: a merged window keeps its last reading until an update names

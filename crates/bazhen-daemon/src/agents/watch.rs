@@ -1,6 +1,6 @@
-//! What the runtime tells of agents' terminals unasked (`Lifecycle.watch`, `observed`): an exit
-//! no view is there to hear, as one while the daemon was down, a process started in an agent's
-//! terminal outside the daemon, and a holder lost.
+//! What the runtime tells of agents' terminals unasked: an exit no view is there to hear, as one
+//! while the daemon was down, a process started in an agent's terminal outside the daemon, and a
+//! holder lost.
 
 use std::sync::Arc;
 
@@ -47,7 +47,7 @@ pub(super) fn losable(found: &AgentTerminal) -> bool {
 /// Whether a holder the runtime tells is lost leaves `found` lost at once, as [`losable`] says,
 /// but for an agent whose process exited before its holder went: that one is left exited, and
 /// the watch's next tick loses it once its holder is proved gone, as TypeScript's server watch
-/// does. Until then a respawn is refused as one of an exited agent is, and a close closes it.
+/// did. Until then a respawn is refused as one of an exited agent is, and a close closes it.
 fn lost_at_once(found: &AgentTerminal) -> bool {
     losable(found) && found.state != AgentState::Exited
 }

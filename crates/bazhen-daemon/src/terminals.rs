@@ -1,6 +1,5 @@
-//! What the daemon asks of the runtime its terminals run on, as `RuntimeAdapter` in
-//! packages/core is to the TypeScript daemon: a seam, so the shells' lifecycle is tested against
-//! a runtime in memory, and only `holder.rs` reaches a holder.
+//! What the daemon asks of the runtime its terminals run on: a seam, so the shells' lifecycle is
+//! tested against a runtime in memory, and only `holder.rs` reaches a holder.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
@@ -131,7 +130,7 @@ pub(crate) enum TerminalError {
 
 impl TerminalError {
     /// Whether a forced close may record past it: all but a terminal that is provably another
-    /// than the one recorded, or one this build can't speak to (`forceable` in `commands.ts`).
+    /// than the one recorded, or one this build can't speak to.
     pub(crate) fn forceable(&self) -> bool {
         !matches!(
             self,

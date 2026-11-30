@@ -1,6 +1,5 @@
-//! The `bazhen` agents run (`env/agent-cli.ts`), beside the one built with this daemon: a
-//! different one is another build, which the agents' commands can't be sure to speak the
-//! daemon's protocol with.
+//! The `bazhen` agents run, beside the one built with this daemon: a different one is another
+//! build, which the agents' commands can't be sure to speak the daemon's protocol with.
 
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};

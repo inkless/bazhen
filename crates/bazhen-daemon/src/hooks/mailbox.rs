@@ -167,9 +167,9 @@ impl Mailbox {
         }
     }
 
-    /// What of `agent`'s would take mail queued now (`listening` in `mailbox.ts`): its waiter,
-    /// held to wake it; else a turn under way, as last heard, that mail folds into at its next
-    /// tool call; else nothing. Read as `/v1/state` is drawn, which takes no agent's mail lock.
+    /// What of `agent`'s would take mail queued now: its waiter, held to wake it; else a turn
+    /// under way, as last heard, that mail folds into at its next tool call; else nothing. Read as
+    /// `/v1/state` is drawn, which takes no agent's mail lock.
     pub(crate) fn listening(&self, agent: &AgentId) -> Waiting {
         if self.waiters.holds(agent) {
             Waiting::Waiter

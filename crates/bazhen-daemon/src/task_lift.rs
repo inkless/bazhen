@@ -1,6 +1,6 @@
-//! Moves each subtask whose owner no longer holds it up to its parent's owner (`liftStranded`),
-//! in the write that stranded it: an unassign's, a finish's, a close's, and once at start for
-//! what a store was left holding.
+//! Moves each subtask whose owner no longer holds it up to its parent's owner, in the write that
+//! stranded it: an unassign's, a finish's, a close's, and once at start for what a store was left
+//! holding.
 
 use std::sync::Arc;
 

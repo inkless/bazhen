@@ -1,8 +1,7 @@
-//! A terminal's stream, `GET /v1/terminals/{id}/stream`, over a WebSocket, as
-//! `apps/daemon/src/stream/server.ts` serves it: a view says hello and joins the terminal's hub,
-//! its input goes to the hub as binary frames, and whatever ends it is said in an `error` frame
-//! before the close. Each socket is served by a task of the daemon's own, which owns the view's
-//! attachment once it has joined and leaves it however the socket ends.
+//! A terminal's stream, `GET /v1/terminals/{id}/stream`, over a WebSocket: a view says hello and
+//! joins the terminal's hub, its input goes to the hub as binary frames, and whatever ends it is
+//! said in an `error` frame before the close. Each socket is served by a task of the daemon's own,
+//! which owns the view's attachment once it has joined and leaves it however the socket ends.
 
 use std::fmt;
 use std::future::Future;
@@ -106,7 +105,7 @@ impl<R: Runtime, L: AttachmentLog> Views for Hub<R, L> {
     }
 }
 
-/// Whether a terminal runs in an incarnation a view can open: `runtimeRef` in `server.ts`.
+/// Whether a terminal runs in an incarnation a view can open.
 pub(crate) type Running =
     Arc<dyn Fn(TerminalId) -> Answer<'static, Result<bool, String>> + Send + Sync>;
 

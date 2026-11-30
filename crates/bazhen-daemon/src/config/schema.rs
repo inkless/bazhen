@@ -1,5 +1,5 @@
-//! The keys `config.toml` may hold, checked as `ConfigFile` in `apps/daemon/src/config/config.ts`
-//! checks them with zod, and refused with the first issue zod reports, in its words: each table's
+//! The keys `config.toml` may hold, checked as the TypeScript daemon's `ConfigFile` checked them
+//! with zod, and refused with the first issue zod reports, in its words: each table's
 //! keys in the schema's order, a table's unknown keys after them, and a list's items in order.
 
 use std::fmt;
@@ -15,7 +15,7 @@ use super::{
 };
 
 /// The largest integer JavaScript holds exactly, and so the furthest a TOML integer may go, in
-/// either direction, for the TypeScript daemon to read it.
+/// either direction, as the TypeScript daemon read it.
 const MAX_SAFE_INTEGER: i64 = 9_007_199_254_740_991;
 
 /// The first thing wrong with a file: the dotted path to it, and what zod says of it.
@@ -93,7 +93,7 @@ fn leap_second(at: &Datetime) -> bool {
     at.time.is_some_and(|time| time.second == Some(60))
 }
 
-/// What in `value` the TOML parser the TypeScript daemon uses refuses the whole file for, in its
+/// What in `value` the TOML parser the TypeScript daemon used refused the whole file for, in its
 /// words: an integer JavaScript can't hold exactly, or a leap second, which its `Date` can't.
 fn unreadable(value: &DeValue<'_>) -> Option<&'static str> {
     match value {
@@ -108,7 +108,7 @@ fn unreadable(value: &DeValue<'_>) -> Option<&'static str> {
 }
 
 /// Whether `err`, from parsing `text`, is only a day past its month's end, such as 2023-02-30,
-/// which JavaScript's `Date`, and so the TOML parser the TypeScript daemon uses, reads as a day of
+/// which JavaScript's `Date`, and so the TOML parser the TypeScript daemon used, reads as a day of
 /// the next month. Its value is read as a datetime all the same, refused wherever it stands.
 pub(super) fn rolls_over(text: &str, err: &toml::de::Error) -> bool {
     let Some(raw) = err.span().and_then(|span| text.get(span)) else {
@@ -273,7 +273,7 @@ const SHELLS: [(&str, Shell); 2] = [("direct", Shell::Direct), ("login", Shell::
 const PAIRINGS: [(&str, PairingMode); 2] =
     [("auto", PairingMode::Auto), ("always", PairingMode::Always)];
 const LISTENS: [(&str, Listen); 2] = [("loopback", Listen::Loopback), ("lan", Listen::Lan)];
-/// Keys the TypeScript daemon's LAN listener takes, refused here by name rather than as unknown.
+/// Keys the TypeScript daemon's LAN listener took, refused here by name rather than as unknown.
 const LAN_LISTENER_KEYS: [&str; 2] = ["lan_port", "lan_allow"];
 const RUNTIMES: [(&str, RuntimeKind); 2] =
     [("tmux", RuntimeKind::Tmux), ("holder", RuntimeKind::Holder)];
@@ -299,7 +299,7 @@ pub(super) fn flag(raw: &str) -> Result<bool, String> {
     one_of(Some(raw), &FLAGS)
 }
 
-/// A variable's name, or a prefix of one ending in `*`, as `ENV_RULE` in packages/core takes.
+/// A variable's name, or a prefix of one ending in `*`.
 fn is_env_rule(rule: &str) -> bool {
     let name = rule.strip_suffix('*').unwrap_or(rule);
     let mut chars = name.chars();

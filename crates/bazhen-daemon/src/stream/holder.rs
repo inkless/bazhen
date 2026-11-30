@@ -1,5 +1,4 @@
-//! The hub's runtime: a terminal's stream from the holder the store records it on, as the
-//! TypeScript daemon's `HolderRuntime.attach` opens one.
+//! The hub's runtime: a terminal's stream from the holder the store records it on.
 
 use std::sync::Arc;
 
@@ -46,7 +45,7 @@ pub(crate) enum OpenError {
 }
 
 /// The runtime and locator of the incarnation `terminal` runs in, as the store records it, or
-/// `None` for one that isn't running in any: `runtimeRef` in the TypeScript store.
+/// `None` for one that isn't running in any.
 ///
 /// # Errors
 ///

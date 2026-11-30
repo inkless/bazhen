@@ -1,7 +1,7 @@
-//! The system prompt each agent starts with (`agents/prompts.ts`): what every agent is told
-//! about the fleet, then its launch role's prompt as the role's file says it now. Claude Code
-//! reads it from a file only the daemon's user can reach, so a user's prompt is never in a
-//! process's arguments. Nothing here logs a prompt's text.
+//! The system prompt each agent starts with: what every agent is told about the fleet, then its
+//! launch role's prompt as the role's file says it now. Claude Code reads it from a file only the
+//! daemon's user can reach, so a user's prompt is never in a process's arguments. Nothing here
+//! logs a prompt's text.
 
 use std::io::Write as _;
 use std::os::unix::fs::OpenOptionsExt as _;
@@ -16,8 +16,8 @@ use crate::private_dir::ensure_private_dir;
 use crate::tokens::hash_of;
 
 /// What every agent Bazhen launches is told about the fleet it runs in, beside its harness's own
-/// instructions, so it knows the task verbs before any task arrives (`FLEET_INSTRUCTIONS` in
-/// `tasks/mail.ts`, which a launch's recorded hash is of).
+/// instructions, so it knows the task verbs before any task arrives: the TypeScript daemon's
+/// words, whose hash a launch records.
 pub(crate) const FLEET: &str = concat!(
     "You are an agent in a Bazhen fleet, launched and managed by Bazhen. Your agent id is in $BAZHEN_AGENT_ID; bazhen agents whoami says your name, your tasks and whom you report to.\n",
     "Tasks reach you as messages from Bazhen, and you answer them with the bazhen command:\n",
@@ -108,7 +108,7 @@ impl Prompts {
     }
 }
 
-/// The daemon's prompts, in `run`'s `prompts`, as `daemonPrompts` keeps them.
+/// The daemon's prompts, in `run`'s `prompts`.
 pub(crate) fn daemon_prompts(run: &Path, uid: u32) -> Prompts {
     Prompts::new(run.join("prompts"), uid)
 }
@@ -120,7 +120,7 @@ mod tests {
 
     #[test]
     fn tells_every_agent_the_fleets_instructions_as_the_typescript_daemon_does() {
-        // The SHA-256 of `FLEET_INSTRUCTIONS` in `tasks/mail.ts`, which launches record.
+        // The SHA-256 of the TypeScript daemon's fleet instructions, which launches record.
         assert_eq!(
             hash_of(FLEET),
             "3e9e7439a71a064399c493974cf842ee53bced6eb43dbc8d7856862a3d51a3cb"

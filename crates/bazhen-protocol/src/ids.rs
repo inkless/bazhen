@@ -30,8 +30,8 @@ impl<K: Kind> Id<K> {
         &self.text
     }
 
-    /// A new id, as `newId` in packages/core/src/ids.ts mints one: the `UUIDv7` of `random` with
-    /// the millisecond `now_ms` in its first 48 bits, its version and variant set.
+    /// A new id: the `UUIDv7` of `random` with the millisecond `now_ms` in its first 48 bits, its
+    /// version and variant set.
     pub fn mint(now_ms: u64, mut random: [u8; 16]) -> Self {
         let [_, _, ms @ ..] = now_ms.to_be_bytes();
         let (time, rest) = random.split_at_mut(6);

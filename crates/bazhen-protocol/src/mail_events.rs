@@ -1,5 +1,5 @@
 //! The payloads of the `mailbox.*`, `message.observed` and `attention.*` events, in the order the
-//! TypeScript daemon writes them: a key zod's schema marks optional is left out when absent, and
+//! TypeScript daemon wrote them: a key zod's schema marks optional is left out when absent, and
 //! one it marks nullable is written null.
 
 use serde::{Deserialize, Serialize};

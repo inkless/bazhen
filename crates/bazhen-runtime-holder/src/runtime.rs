@@ -1,8 +1,7 @@
-//! The daemon's holder runtime, as `HolderRuntime` in `packages/runtime-holder/src/runtime.ts`:
-//! each terminal in a `bazhen-holder` of its own, found again by its socket whatever happened to
-//! the daemon in between. Each verb asks on a connection of its own, made for it and hung up
-//! after, each request bounded; what a holder says unasked reaches `events` through the watch
-//! (`watch.rs`), on a connection of its own.
+//! The daemon's holder runtime: each terminal in a `bazhen-holder` of its own, found again by its
+//! socket whatever happened to the daemon in between. Each verb asks on a connection of its own,
+//! made for it and hung up after, each request bounded; what a holder says unasked reaches `events`
+//! through the watch (`watch.rs`), on a connection of its own.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::OsStr;
@@ -185,8 +184,8 @@ pub struct HolderBuild {
     pub stats: Option<Stats>,
 }
 
-/// Why a ref names no process a verb can act on. Shown in TypeScript's words, as
-/// `StaleIncarnation` gives its reason, since a client may match on them.
+/// Why a ref names no process a verb can act on. Shown in the words the TypeScript daemon's
+/// `StaleIncarnation` gave its reason in, since a client may match on them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StaleReason {
     /// No holder answers, and the one recorded no longer runs.
@@ -307,7 +306,7 @@ pub enum RuntimeError {
         reason: String,
     },
     /// Its holder predates `what`, which was asked of it; restarting the terminal starts it on one
-    /// that has it (`TerminalPredates`).
+    /// that has it.
     #[error("terminal {terminal_id} runs on a holder that predates {what}: restart it to use them")]
     Predates {
         terminal_id: TerminalId,
@@ -468,10 +467,9 @@ fn has_screen(agreed: &str) -> bool {
         == Some(SCREEN_VERSION)
 }
 
-/// Why `text` may not be pasted, or `None` when it may, as `pasteTextRefusal` in
-/// packages/host-guard words it: a control character is a key, not text, and text that may arrive
-/// as keys, unmarked, must be printable ASCII as well. A byte of 0x80 or more is a meta key to a
-/// line editor reading 8-bit input.
+/// Why `text` may not be pasted, or `None` when it may, in TypeScript's words: a control character
+/// is a key, not text, and text that may arrive as keys, unmarked, must be printable ASCII as well.
+/// A byte of 0x80 or more is a meta key to a line editor reading 8-bit input.
 fn paste_text_refusal(text: &str, brackets: bool) -> Option<&'static str> {
     if text
         .chars()
@@ -504,7 +502,7 @@ fn unit_random() -> String {
     )
 }
 
-/// Says what the containment probe found, once, as `containmentLog` does.
+/// Says what the containment probe found, once.
 fn log_containment(found: &Result<Containment, CapsRefused>) {
     match found {
         Ok(Containment::Scoped(scoped)) if scoped.oom_policy => {
@@ -1017,7 +1015,7 @@ impl HolderRuntime {
     }
 
     /// The entries `inventory` reads, and the sockets that couldn't be read. Each holder found is
-    /// watched. A holder is listed by what it says, as the TypeScript runtime lists it, whether
+    /// watched. A holder is listed by what it says, as the TypeScript runtime listed it, whether
     /// or not the kernel vouches for its pid: one in another pid namespace names a pid this one
     /// can't read, and refusing it would refuse every inventory for as long as it runs.
     async fn listed(&self) -> Result<(Vec<InventoryEntry>, Vec<PathBuf>), RuntimeError> {
@@ -1651,7 +1649,7 @@ impl HolderRuntime {
                     read.outdated.insert(at, protocol);
                 }
                 // This build says hello in its own major alone, so one that answers is served in
-                // full: none agrees on an older major, as a TypeScript daemon's holder may.
+                // full: none agrees on an older major, as one the TypeScript daemon started may.
                 Reached::Holder(answered) => {
                     if answered.client.hello().terminal_id.as_str() == at.as_str() {
                         read.served.insert(at);

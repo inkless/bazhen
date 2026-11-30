@@ -1,9 +1,9 @@
-//! The agents' watch (`agents/server-watch.ts`): each tick reads the runtime's agents and settles,
-//! as a start's reconcile does, every agent the store has as possibly running that the runtime
-//! doesn't list, or whose start or close hasn't finished, so a holder that dies under the daemon
-//! leaves its agent lost, and a start with no clear answer is settled on what runs. One a command
-//! holds is that command's, and is left for the next tick. A whole tick's failure, and what each
-//! agent left unsettled, is said once while it lasts.
+//! The agents' watch: each tick reads the runtime's agents and settles, as a start's reconcile
+//! does, every agent the store has as possibly running that the runtime doesn't list, or whose
+//! start or close hasn't finished, so a holder that dies under the daemon leaves its agent lost,
+//! and a start with no clear answer is settled on what runs. One a command holds is that
+//! command's, and is left for the next tick. A whole tick's failure, and what each agent left
+//! unsettled, is said once while it lasts.
 
 use std::collections::{BTreeSet, HashMap};
 use std::sync::PoisonError;

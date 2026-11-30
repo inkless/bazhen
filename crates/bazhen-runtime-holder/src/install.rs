@@ -1,8 +1,7 @@
-//! Installs the built `bazhen-holder` where the daemon runs it from, as `install.ts` does: a
-//! directory named by the binary's content, which nothing writes again once it is there. A holder
-//! runs for as long as its terminal does, so the next build installs beside it, never over it,
-//! and the old directory goes only once no process of this user runs it and it is older than
-//! `FRESH`.
+//! Installs the built `bazhen-holder` where the daemon runs it from: a directory named by the
+//! binary's content, which nothing writes again once it is there. A holder runs for as long as its
+//! terminal does, so the next build installs beside it, never over it, and the old directory goes
+//! only once no process of this user runs it and it is older than `FRESH`.
 //!
 //! Every call here blocks on the filesystem: the daemon runs it off its runtime.
 
@@ -384,12 +383,11 @@ fn seen_by(
     }
 }
 
-/// The builds in `dir` that some process of `uid` runs, as `runningBuilds` in `install.ts`
-/// finds them with `ps`: every process the kernel lists, whether or not a ledger names it, so a
-/// holder the ledger lost, or recorded with no start, still keeps its build. `None` when that
-/// list can't be vouched for as whole, so that nothing is taken for unused: it can't be read,
-/// it doesn't show this process as `uid`'s, a process's owner or one of `uid`'s arguments can't
-/// be read, or `dir` isn't a path `holder_build_of` can read.
+/// The builds in `dir` that some process of `uid` runs, found with `ps`: every process the kernel
+/// lists, whether or not a ledger names it, so a holder the ledger lost, or recorded with no start,
+/// still keeps its build. `None` when that list can't be vouched for as whole, so that nothing is
+/// taken for unused: it can't be read, it doesn't show this process as `uid`'s, a process's owner
+/// or one of `uid`'s arguments can't be read, or `dir` isn't a path `holder_build_of` can read.
 pub fn running_builds(dir: &Path, uid: u32) -> Option<BTreeSet<String>> {
     running_builds_with(dir, uid, getpid(), process::pids(), seen)
 }

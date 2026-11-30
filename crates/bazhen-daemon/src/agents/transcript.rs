@@ -1,6 +1,6 @@
-//! Reads a harness session's transcript for the line it can be resumed from
-//! (`agents/transcript.ts`), the harness judging each line. The path is a hook's to name, so what
-//! is there is never trusted to be a file, nor to end.
+//! Reads a harness session's transcript for the line it can be resumed from, the harness judging
+//! each line. The path is a hook's to name, so what is there is never trusted to be a file, nor to
+//! end.
 
 use std::collections::HashSet;
 use std::fs::File;

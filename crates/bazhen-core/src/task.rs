@@ -1,7 +1,7 @@
-//! A task's and an assignment's lifecycles, and who may do what to a task, as packages/core's
-//! task.ts has them: a task is open until done or cancelled, and an assignment active until it
-//! ends, for whichever reason. Each end is final. The checks read a [`TaskView`] the store gives,
-//! and either refuse the command or say what it acts from.
+//! A task's and an assignment's lifecycles, and who may do what to a task: a task is open until
+//! done or cancelled, and an assignment active until it ends, for whichever reason. Each end is
+//! final. The checks read a [`TaskView`] the store gives, and either refuse the command or say
+//! what it acts from.
 
 use bazhen_protocol::ids::{AgentId, AssignmentId, TaskId};
 use bazhen_protocol::names::Role;

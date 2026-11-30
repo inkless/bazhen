@@ -1,6 +1,5 @@
-//! Who may reach the daemon over HTTP: the Host and Origin allowlists (`http/guard.ts`), and when
-//! a request must come from a paired device (`auth/devices.ts`'s `mustPair`, over
-//! `auth/forwarded.ts`). Pure: the HTTP layers apply them.
+//! Who may reach the daemon over HTTP: the Host and Origin allowlists, and when a request must
+//! come from a paired device. Pure: the HTTP layers apply them.
 
 use bazhen_protocol::text::{is_js_space, trim};
 

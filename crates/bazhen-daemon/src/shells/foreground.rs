@@ -1,8 +1,7 @@
-//! What each running shell's foreground holds (`shells/foreground.ts`), kept current from process
-//! facts, never from its screen: one read of the running shells on each tick, and none while no
-//! shell runs. An event is recorded only when what runs changes, and it names the program alone,
-//! never its command line: that is the shell's own expansion of what the user typed, secrets
-//! included.
+//! What each running shell's foreground holds, kept current from process facts, never from its
+//! screen: one read of the running shells on each tick, and none while no shell runs. An event is
+//! recorded only when what runs changes, and it names the program alone, never its command line:
+//! that is the shell's own expansion of what the user typed, secrets included.
 
 use std::collections::HashMap;
 use std::sync::PoisonError;

@@ -1,5 +1,5 @@
 //! The number JavaScript's `Number(text)` makes of a variable, which the TypeScript daemon's
-//! config reads `BAZHEN_PORT` with.
+//! config read `BAZHEN_PORT` with.
 
 use bazhen_protocol::text::trim;
 

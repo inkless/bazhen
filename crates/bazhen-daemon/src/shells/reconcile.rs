@@ -1,9 +1,9 @@
-//! What a restarted daemon makes of its shells (`shells/reconcile.ts`): each the store records is
-//! matched against what the runtime runs, by the rules agents go by. A runtime that can't be read
-//! concludes nothing about its shells, and a shell the runtime doesn't list is lost only once what
-//! ran it is provably gone. A shell whose process exited while the daemon was down is closed, as
-//! it would have been at once. The shells a start couldn't settle are tried again each tick, and
-//! only those: any other was opened by this daemon, which settles it itself.
+//! What a restarted daemon makes of its shells: each the store records is matched against what the
+//! runtime runs, by the rules agents go by. A runtime that can't be read concludes nothing about
+//! its shells, and a shell the runtime doesn't list is lost only once what ran it is provably
+//! gone. A shell whose process exited while the daemon was down is closed, as it would have been
+//! at once. The shells a start couldn't settle are tried again each tick, and only those: any
+//! other was opened by this daemon, which settles it itself.
 
 use std::collections::{BTreeSet, HashMap};
 use std::sync::PoisonError;

@@ -29,7 +29,7 @@ const TERMINAL_UNIT_PREFIX: &str = "bazhen-terminal-";
 const PROBE_UNIT_PREFIX: &str = "bazhen-probe-";
 const STEP_TIMEOUT: Duration = Duration::from_secs(10);
 const STDERR_MAX: usize = 2_000;
-/// The largest size a cap may name, as the TypeScript daemon reads the same config.
+/// The largest size a cap may name, as the TypeScript daemon read the same config.
 const SIZE_MAX: u64 = (1 << 53) - 1;
 /// How far a cap the kernel shows may lie below the bytes asked: it rounds down to a page.
 const PAGE_SLACK: u64 = 64 * 1024;

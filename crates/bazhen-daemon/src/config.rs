@@ -1,9 +1,8 @@
-//! Where everything lives and how the daemon is configured, as the TypeScript daemon reads it
-//! (`apps/daemon/src/config/config.ts`): each setting from the environment, then `config.toml`,
-//! then the default. The file is strict: a key it doesn't know, or a value it doesn't take, refuses
-//! to start, naming the file and the key, with the words the TypeScript daemon uses.
-//! `packages/protocol/fixtures/config/` holds what that daemon makes of each case, and this one is
-//! held to it.
+//! Where everything lives and how the daemon is configured, as the TypeScript daemon read it: each
+//! setting from the environment, then `config.toml`, then the default. The file is strict: a key
+//! it doesn't know, or a value it doesn't take, refuses to start, naming the file and the key, with
+//! the words the TypeScript daemon used. `packages/protocol/fixtures/config/` holds what that
+//! daemon made of each case, and this one is held to it.
 
 pub(crate) mod js;
 mod schema;
@@ -215,7 +214,7 @@ const CONFIG_FILE: &str = "config.toml";
 /// address and port.
 pub const LOOPBACK_ONLY: &str = "this daemon serves loopback only; to reach it from another machine, forward a port over SSH to its loopback address, on the same port: ssh -L <port>:127.0.0.1:<port> <host> (docs/remote.md)";
 
-/// The settings a config file's bytes hold, read as the TypeScript daemon reads them: as UTF-8,
+/// The settings a config file's bytes hold, read as the TypeScript daemon read them: as UTF-8,
 /// with any byte that isn't replaced, then as TOML, then key by key.
 ///
 /// # Errors
@@ -375,9 +374,9 @@ fn external_origins(
     })
 }
 
-/// Why `origins` can't be admitted, or `None` when every one can, as `originsProblem` in
-/// packages/protocol says. Plain HTTP to another host needs `allow_insecure`, since a device's
-/// credentials would cross the network readable.
+/// Why `origins` can't be admitted, or `None` when every one can, as the TypeScript daemon said
+/// it. Plain HTTP to another host needs `allow_insecure`, since a device's credentials would cross
+/// the network readable.
 fn origins_problem(origins: &[String], allow_insecure: bool) -> Option<String> {
     if let Some(bad) = origins.iter().find(|o| !is_origin(o)) {
         return Some(format!(
@@ -467,7 +466,7 @@ impl PairingMode {
 }
 
 impl OriginsFrom {
-    /// Where the origins came from, as the TypeScript daemon names it.
+    /// Where the origins came from, as the TypeScript daemon named it.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Environment => "BAZHEN_EXTERNAL_ORIGINS",

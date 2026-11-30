@@ -1,5 +1,4 @@
-//! A terminal's tags as a holder keeps them, as `tags.ts` writes and reads them: flat names, each
-//! written only when it has a value.
+//! A terminal's tags as a holder keeps them: flat names, each written only when it has a value.
 
 use std::collections::BTreeMap;
 

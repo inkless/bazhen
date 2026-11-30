@@ -1,6 +1,5 @@
-//! The snippets shells source from their rc files to report the lines they run
-//! (`shells/integration.ts`), each a file of this crate's, written where new shells are told to
-//! find them.
+//! The snippets shells source from their rc files to report the lines they run, each a file of
+//! this crate's, written where new shells are told to find them.
 
 use std::io::Write as _;
 use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt as _};

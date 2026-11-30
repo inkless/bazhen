@@ -1,12 +1,11 @@
-//! The seam between a snapshot and the live output held for a view while it was taken, as
-//! `apps/daemon/src/stream/seam.ts` cuts it: what the view still needs after the snapshot, with
-//! nothing missed or repeated.
+//! The seam between a snapshot and the live output held for a view while it was taken: what the
+//! view still needs after the snapshot, with nothing missed or repeated.
 
 use bazhen_holder_proto::body::{Exited, Size};
 
 /// What a respawn does to a view's terminal before the next process starts: back to its main
 /// screen, every mode and colour as a fresh terminal has it, and the screen cleared, its history
-/// kept. `RESPAWN_RESET` in `packages/core/src/runtime.ts`.
+/// kept.
 pub(crate) const RESPAWN_RESET: &[u8] =
     b"\x1b[?1049l\x1b[!p\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\
 \x1b[?1004l\x1b[?2004l\x1b]104\x07\x1b]110\x07\x1b]111\x07\x1b]112\x07\x1b[H\x1b[2J";

@@ -77,8 +77,8 @@ fn by_name<T: Copy>(all: &[T], as_str: fn(T) -> &'static str, name: &str) -> Res
         .ok_or_else(|| format!("no event {name}"))
 }
 
-/// Checks a machine's rows: the events each lists are `events`, and each state leads where
-/// packages/core's does, and is final where it is.
+/// Checks a machine's rows: the events each lists are `events`, and each state leads where the
+/// TypeScript daemon's did, and is final where it was.
 fn check_machine<S: DeserializeOwned + Copy>(
     rows: &[Value],
     events: &[&str],
@@ -183,8 +183,7 @@ fn moves_each_machine_as_packages_core_does_and_refuses_in_its_words() -> Result
     )
 }
 
-/// A row where this crate leads packages/core, which is frozen until the cutover makes these
-/// crates the fixtures' source: what each answers there, and why they differ.
+/// A row where this crate leads the frozen fixture: what each answers there, and why they differ.
 struct KnownDifference {
     table: &'static str,
     state: &'static str,
@@ -251,7 +250,7 @@ fn offers_the_commands_packages_core_offers_in_every_state_but_those_it_leads_in
         assert_eq!(
             (&row["commands"], &row["offered"]),
             (&json!(known.ts), &offered(known.ts)),
-            "packages/core's {row}"
+            "the TypeScript daemon's {row}"
         );
         assert_eq!(
             (rust_commands, rust_offered),

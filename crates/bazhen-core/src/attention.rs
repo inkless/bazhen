@@ -1,6 +1,5 @@
-//! An attention item's lifecycle, as packages/core's attention.ts has it: every close is final,
-//! so an answer that arrives after any of them is refused rather than applied to a request that
-//! no longer exists.
+//! An attention item's lifecycle: every close is final, so an answer that arrives after any of
+//! them is refused rather than applied to a request that no longer exists.
 
 use bazhen_protocol::mail::{AttentionCloseReason, AttentionState};
 

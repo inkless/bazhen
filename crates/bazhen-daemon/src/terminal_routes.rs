@@ -1,5 +1,5 @@
-//! `GET /v1/terminals/:id/screen` in `http/app.ts`: a terminal's screen as text. A read: it takes
-//! no lease, and nothing reaches the terminal.
+//! `GET /v1/terminals/:id/screen`: a terminal's screen as text. A read: it takes no lease, and
+//! nothing reaches the terminal.
 
 use axum::extract::rejection::QueryRejection;
 use axum::extract::{Path, Query, State};
@@ -13,7 +13,7 @@ use crate::routes::{Shared, fail, internal};
 use crate::terminals::{Recorded, TerminalError};
 
 /// `?history=`: a whole number of rows up to the most, 0 when unset; `None` when neither. The
-/// first `history` counts, as Hono reads a query (`screenHistory`).
+/// first `history` counts, as Hono reads a query.
 fn history(query: &[(String, String)]) -> Option<u32> {
     let Some((_, raw)) = query.iter().find(|(name, _)| name == "history") else {
         return Some(0);
@@ -24,8 +24,7 @@ fn history(query: &[(String, String)]) -> Option<u32> {
     raw.parse().ok().filter(|rows| *rows <= SCREEN_HISTORY_MAX)
 }
 
-/// A screen read's failure as the error it answers (`screenFailure`); a 500 for one it doesn't
-/// expect.
+/// A screen read's failure as the error it answers; a 500 for one it doesn't expect.
 fn refusal(id: &str, err: &TerminalError) -> Response {
     let (status, code, message) = match err {
         TerminalError::Unservable { protocol, .. } => (
@@ -146,8 +145,8 @@ mod tests {
 
     const UNKNOWN: &str = "term_0190a1b2c3d47abc8def0123456789ad";
 
-    /// TS's rule for `?history=`, `/^\d{1,5}$/` and at most the most, written from the regex:
-    /// one to five characters, each an ASCII digit.
+    /// The TypeScript daemon's rule for `?history=`, `/^\d{1,5}$/` and at most the most, written
+    /// from the regex: one to five characters, each an ASCII digit.
     fn rule(raw: &str) -> Option<u32> {
         let digits = raw.chars().all(|c| c.is_ascii_digit());
         if !digits || !(1..=5).contains(&raw.chars().count()) {
@@ -166,7 +165,7 @@ mod tests {
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(4096))]
 
-        /// Whatever `history` a query carries, alone or after another, it is read as TS's rule
+        /// Whatever `history` a query carries, alone or after another, it is read as that rule
         /// reads it, and only the first counts.
         #[test]
         fn reads_any_history_as_the_whole_number_typescript_s_rule_allows(

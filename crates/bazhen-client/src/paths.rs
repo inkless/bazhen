@@ -1,7 +1,6 @@
-//! Where a Bazhen home keeps everything, as the TypeScript daemon puts it
-//! (`apps/daemon/src/config/paths.ts`): one XDG layout on macOS and Linux, each location from a
-//! flag, then the environment, then the config file, then the default. The CLI finds the daemon's
-//! socket with it, and the Rust daemon puts it there.
+//! Where a Bazhen home keeps everything, as the TypeScript daemon put it: one XDG layout on macOS
+//! and Linux, each location from a flag, then the environment, then the config file, then the
+//! default. The CLI finds the daemon's socket with it, and the Rust daemon puts it there.
 
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -59,7 +58,7 @@ impl Inputs {
 
 /// `os.homedir()`: `HOME` whenever it is set, empty too, which a home then refuses as relative;
 /// the password database's only when it isn't. std's `home_dir` would take the database's for an
-/// empty `HOME`, and so reach another home than the TypeScript daemon does.
+/// empty `HOME`, and so reach another home than the TypeScript daemon did.
 fn node_homedir(home: Option<String>, passwd: impl FnOnce() -> Option<PathBuf>) -> String {
     home.unwrap_or_else(|| {
         passwd().map_or_else(|| "/".to_owned(), |h| h.to_string_lossy().into_owned())
@@ -184,8 +183,7 @@ fn default_run(i: &Inputs) -> String {
 }
 
 /// The longest a stopping daemon takes to drain its connections. It removes its socket as its drain
-/// begins, just before it stops listening, and holds its start-up lock to the end. `DRAIN_MS` in
-/// `apps/daemon/src/socket/lock.ts` is the same, as a test there checks.
+/// begins, just before it stops listening, and holds its start-up lock to the end.
 pub const DRAIN: Duration = Duration::from_secs(5);
 
 /// How long a start or a `stop` waits on a lock another daemon holds without answering: a drain,
@@ -201,8 +199,8 @@ pub fn lock_of(socket: &Path) -> PathBuf {
 }
 
 /// The directory containing terminal holder sockets for the daemon with this runtime directory,
-/// as resolved by the TypeScript daemon in `apps/daemon/src/config/paths.ts`, which hashes the
-/// normalised path: `run` is normalised the same way, whatever its spelling.
+/// as the TypeScript daemon resolved it, hashing the normalised path: `run` is normalised the
+/// same way, whatever its spelling.
 pub fn holders_dir(run: &Path, uid: u32) -> PathBuf {
     let Some(run) = run.to_str().map(normalize) else {
         return run.join("holders");
@@ -324,7 +322,7 @@ mod tests {
         }
     }
 
-    /// The TypeScript daemon refuses it too: a relative HOME would name another instance from
+    /// The TypeScript daemon refused it too: a relative HOME would name another instance from
     /// each directory a command ran in. A home of Bazhen's own doesn't use it.
     #[test]
     fn refuses_a_relative_users_home_unless_a_home_of_bazhens_own_is_named() {

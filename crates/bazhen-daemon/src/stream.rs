@@ -1,6 +1,6 @@
-//! A terminal's live views, as `apps/daemon/src/stream` keeps them: one stream from the terminal's
-//! holder shared by every view on it, each view opened on a snapshot seamed to the output that
-//! follows, the lease over who drives, and the size the driver's window sets.
+//! A terminal's live views: one stream from the terminal's holder shared by every view on it, each
+//! view opened on a snapshot seamed to the output that follows, the lease over who drives, and the
+//! size the driver's window sets.
 
 pub(crate) mod closing;
 pub(crate) mod holder;

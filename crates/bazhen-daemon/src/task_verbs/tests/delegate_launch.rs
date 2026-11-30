@@ -1,4 +1,4 @@
-//! `POST /v1/tasks/delegate` with `launch`, against TypeScript's `launch.medium.test.ts`.
+//! `POST /v1/tasks/delegate` with `launch`, its cases ported from the TypeScript daemon's tests.
 
 use axum::response::Response;
 

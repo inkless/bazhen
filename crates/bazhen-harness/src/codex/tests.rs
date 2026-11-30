@@ -1,4 +1,4 @@
-//! The Codex adapter, read against what the TypeScript daemon makes of the same messages.
+//! The Codex adapter, read against what the TypeScript daemon made of the same messages.
 
 use super::*;
 use crate::{ChannelError, ChannelErrorKind, Output, RunError, SessionRef, Waiting};

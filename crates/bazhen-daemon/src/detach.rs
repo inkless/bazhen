@@ -1,4 +1,4 @@
-//! `bazhen-daemon start` (`detach.ts`): the daemon in a session of its own, outliving the terminal
+//! `bazhen-daemon start`: the daemon in a session of its own, outliving the terminal
 //! that started it, with its output in the state directory.
 
 use std::fs::OpenOptions;

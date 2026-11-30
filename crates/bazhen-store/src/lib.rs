@@ -1,6 +1,6 @@
 //! The daemon's SQLite seam: the one database a home has, opened privately and migrated to the
-//! schema the TypeScript daemon gives it (`apps/daemon/src/store/store.ts`), so either daemon opens
-//! the other's database. Blocking, as `SQLite` is: an async caller runs it on a thread of its own.
+//! schema the TypeScript daemon gave it, so a database that daemon wrote opens here. Blocking, as
+//! `SQLite` is: an async caller runs it on a thread of its own.
 
 mod agent_events;
 #[cfg(test)]
@@ -75,9 +75,9 @@ pub use terminals::{AgentTerminal, RuntimeRow, ShellRow, start_unsettled, takes_
 /// numbered them supports, so such a build refuses the database rather than re-run its first.
 pub const NAMED_MIGRATIONS_VERSION: i64 = 1000;
 
-/// Each pragma the store sets on opening a database, as store.ts sets them, and why: NORMAL loses
-/// only what an OS crash would, a shell's last command is zeroed in its page once replaced, and the
-/// WAL is truncated after each checkpoint rather than keep old frames.
+/// Each pragma the store sets on opening a database, as the TypeScript store set them, and why:
+/// NORMAL loses only what an OS crash would, a shell's last command is zeroed in its page once
+/// replaced, and the WAL is truncated after each checkpoint rather than keep old frames.
 const PRAGMAS: [(&str, &str); 6] = [
     ("journal_mode", "WAL"),
     ("synchronous", "NORMAL"),
@@ -225,8 +225,8 @@ impl Store {
 
     /// Runs a mutation once per idempotency key: a repeat of the same `request` gets the first
     /// answer, and the same key for another request is refused. `request` is the request's JSON
-    /// text, as the TypeScript daemon writes it, so a key either daemon recorded replays in the
-    /// other. The answer is recorded in the transaction that makes the mutation.
+    /// text, as the TypeScript daemon wrote it, so a key it recorded replays here. The answer is
+    /// recorded in the transaction that makes the mutation.
     ///
     /// # Errors
     ///

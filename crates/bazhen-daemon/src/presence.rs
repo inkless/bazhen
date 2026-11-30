@@ -1,6 +1,6 @@
-//! Which dashboards are in sight, as each says on its event stream (`notify/presence.ts`). A page
-//! in sight shows what needs the human, so the host's desktop needn't; one that went quiet, as a
-//! phone whose screen went off, stops counting once its last word is [`SEEN_FOR`] old.
+//! Which dashboards are in sight, as each says on its event stream. A page in sight shows what
+//! needs the human, so the host's desktop needn't; one that went quiet, as a phone whose screen
+//! went off, stops counting once its last word is [`SEEN_FOR`] old.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};

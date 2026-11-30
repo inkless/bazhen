@@ -1,5 +1,4 @@
-//! An agent session's lifecycle, and the commands it takes in each state, as packages/core's
-//! agent.ts has them.
+//! An agent session's lifecycle, and the commands it takes in each state.
 
 use bazhen_protocol::agents::{AgentCommand, AgentState};
 use bazhen_protocol::shells::TerminalState;

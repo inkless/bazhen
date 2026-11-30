@@ -184,7 +184,7 @@ pub struct Connector {
 /// How long after a connection is accepted the kernel's name for its peer may be read as its
 /// connector (`connector`). Past it, a process the connection was handed to since may have
 /// touched it, and the reading is refused. The Rust daemon reads it within microseconds; the
-/// TypeScript daemon runs a reader for it, which must start and read within this.
+/// bound was set for the TypeScript daemon, whose reader had to start and read within it.
 pub const PIN_WITHIN: Duration = Duration::from_millis(500);
 
 /// The process at the other end of `socket`, accepted at `accepted` (epoch microseconds), as the
@@ -198,8 +198,7 @@ pub const PIN_WITHIN: Duration = Duration::from_millis(500);
 ///
 /// - in the connection's time in the listener's backlog, which nothing bounds but how fast the
 ///   daemon accepts (the Rust daemon tells a connection that waited at its cap to try again);
-/// - then between the accept and this read: microseconds in the Rust daemon; in the TypeScript
-///   daemon, the time its reader waits for a turn, starts and reads, at most `PIN_WITHIN`.
+/// - then between the accept and this read: microseconds, and at most `PIN_WITHIN`.
 ///
 /// Starts and `accepted` are wall-clock times. A clock set back between them makes either
 /// direction wrong, which takes root, as setting the clock does: a process that started before

@@ -1,6 +1,5 @@
-//! The one live pairing code, held as its hash, and the attempt windows that guard it
-//! (`auth/pairing.ts`). Nothing here is persisted: a restarted daemon has no code until
-//! `bazhen devices pair` asks for one.
+//! The one live pairing code, held as its hash, and the attempt windows that guard it. Nothing
+//! here is persisted: a restarted daemon has no code until `bazhen devices pair` asks for one.
 
 use std::collections::HashMap;
 use std::io::Read as _;

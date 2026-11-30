@@ -1,6 +1,6 @@
-//! Text as packages/core cuts and dates it.
+//! Text as the TypeScript daemon cut and dated it.
 
-/// At most `max` UTF-16 units of `text`, never half a surrogate pair (`whole`, in core).
+/// At most `max` UTF-16 units of `text`, never half a surrogate pair.
 pub(crate) fn whole(text: &str, max: usize) -> &str {
     let mut units = 0;
     for (at, c) in text.char_indices() {
@@ -24,7 +24,7 @@ const LAST_DATE_SECONDS: i64 = 8_640_000_000_000;
 const CYCLE_DAYS: i64 = 146_097;
 
 /// A time a harness gives in whole Unix seconds, as `Date.prototype.toISOString` writes it; none
-/// for anything else (`isoOfUnixSeconds`, in core). A year past 9999 takes six digits and a sign.
+/// for anything else. A year past 9999 takes six digits and a sign.
 pub(crate) fn iso_of_unix_seconds(seconds: f64) -> Option<String> {
     // NaN is no integer, and fails both.
     if seconds.fract() != 0.0 || seconds.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {

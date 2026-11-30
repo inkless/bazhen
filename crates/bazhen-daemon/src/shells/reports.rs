@@ -1,7 +1,7 @@
-//! What a shell's integration reports over the daemon's socket (`shells/reports.ts`): the lines
-//! it runs, kept for a restart to type the last one back, and its first prompt. Each report proves
-//! the shell with the token the daemon gave it at its start, of which only a hash is kept. A line
-//! is kept in the shell's row alone: no event records it, and no log names it.
+//! What a shell's integration reports over the daemon's socket: the lines it runs, kept for a
+//! restart to type the last one back, and its first prompt. Each report proves the shell with the
+//! token the daemon gave it at its start, of which only a hash is kept. A line is kept in the
+//! shell's row alone: no event records it, and no log names it.
 
 use std::future::Future;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -84,7 +84,7 @@ impl Job {
 /// Handles every shell's reports, one at a time in the order the routes took them whole, on a
 /// task of the daemon's own, so a hook that hangs up, as its detached copy does after its
 /// deadline whatever the daemon does, can't cancel one midway, as the TypeScript daemon's
-/// handler runs on after its client has gone.
+/// handler ran on after its client had gone.
 ///
 /// One keeper for every shell is deliberate. It puts every shell's reports behind one another,
 /// each behind one store job at a time, which costs nothing, since the store's writer runs one job

@@ -1,5 +1,4 @@
-//! Starting an agent again (`Lifecycle.respawn` and `Lifecycle.relaunch` in
-//! `agents/lifecycle.ts`), at the next generation. A respawn starts an exited agent's process
+//! Starting an agent again, at the next generation. A respawn starts an exited agent's process
 //! again in the same terminal, resuming its harness session; a relaunch starts a lost agent on a
 //! new terminal, resuming its session or, when asked, on a fresh one. Each is recorded requested
 //! first, so a daemon that dies meanwhile leaves a record of the start under way, for an agent
@@ -89,8 +88,7 @@ impl Failed {
         }
     }
 
-    /// Why the relaunch was rejected, as `agent.relaunch_rejected` records it
-    /// (`relaunchRejection`).
+    /// Why the relaunch was rejected, as `agent.relaunch_rejected` records it.
     fn relaunch_rejected(&self) -> AgentRelaunchRejected {
         let reason = match self {
             Self::Harness(LaunchError::Refused(_)) => RelaunchRejectedReason::HarnessRefused,
@@ -107,7 +105,7 @@ impl Failed {
     }
 
     /// The failure as the command's answer. A harness's refusal answers with its own reason
-    /// alone, as the TypeScript daemon's `launch_failed` does.
+    /// alone, as the TypeScript daemon's `launch_failed` did.
     fn answer(self, id: &str) -> AgentError {
         match self {
             Self::Terminal(err) => from_runtime(id, Doing::Start, err),
@@ -457,7 +455,7 @@ impl Agents {
     }
 
     /// Refuses to start `agent` again on a session another agent holds, for a harness whose
-    /// sessions are one agent's at a time (`refuseTaken`).
+    /// sessions are one agent's at a time.
     pub(super) async fn refuse_taken(
         &self,
         agent: &AgentId,

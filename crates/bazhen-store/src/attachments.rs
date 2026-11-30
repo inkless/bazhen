@@ -1,5 +1,5 @@
-//! Views of a terminal and its input lease, as `projections.ts` keeps them: the attachments still
-//! open, and each terminal's lease with the epoch of its last grant.
+//! Views of a terminal and its input lease: the attachments still open, and each terminal's lease
+//! with the epoch of its last grant.
 
 use bazhen_protocol::events::{
     AttachmentEndReason, AttachmentEnded, AttachmentStarted, LeaseGranted,
@@ -59,7 +59,7 @@ pub(crate) fn ended(
 /// The largest integer a JavaScript number holds exactly, past which zod's `int()` refuses one.
 const MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
 
-/// A terminal's lease went to an attachment, at an epoch the TypeScript payload parses: positive,
+/// A terminal's lease went to an attachment, at an epoch the TypeScript payload parsed: positive,
 /// so a grant is never mistaken for a terminal that has had none, and a safe integer.
 pub(crate) fn granted(
     tx: &Transaction<'_>,
@@ -108,7 +108,7 @@ impl Reads<'_> {
     }
 
     /// The attachments recorded as open, oldest first. A row whose id isn't an attachment's is
-    /// left out, as the TypeScript store leaves it out, so a database it starts on starts here too.
+    /// left out, as the TypeScript store left it out, so a database it started on starts here too.
     ///
     /// # Errors
     ///

@@ -1,7 +1,6 @@
-//! The terminals the daemon runs, set up as `main.ts` sets them up before it serves: the
-//! environment captured, the holder installed and its old builds pruned, a start refused when
-//! the default runtime can't run, and the runtime over the holders, with the budget its new
-//! terminals open under.
+//! The terminals the daemon runs, set up before it serves: the environment captured, the holder
+//! installed and its old builds pruned, a start refused when the default runtime can't run, and
+//! the runtime over the holders, with the budget its new terminals open under.
 
 use std::path::Path;
 use std::sync::Arc;

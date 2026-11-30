@@ -1,8 +1,8 @@
-//! Which terminals need a restart (`terminals/needs-restart.ts`), kept in step with what their
-//! runtime serves: a terminal on a holder this build can't fully serve is recorded once, and
-//! cleared once a build that serves it in full reads it, as after a daemon update. For each such
-//! terminal, the holder's pid as last proved still running there is kept too, which is all a
-//! restart prompt may name: a pid reused since must never be offered up to be ended.
+//! Which terminals need a restart, kept in step with what their runtime serves: a terminal on a
+//! holder this build can't fully serve is recorded once, and cleared once a build that serves it
+//! in full reads it, as after a daemon update. For each such terminal, the holder's pid as last
+//! proved still running there is kept too, which is all a restart prompt may name: a pid reused
+//! since must never be offered up to be ended.
 
 use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};

@@ -1,6 +1,5 @@
-//! The hook client agents and shells run (`mailbox/hook-link.ts`): a copy of the build under its
-//! content's hash, which no rebuild or move of the checkout touches, reached through a hard link
-//! each start points at it.
+//! The hook client agents and shells run: a copy of the build under its content's hash, which no
+//! rebuild or move of the checkout touches, reached through a hard link each start points at it.
 
 use std::collections::BTreeSet;
 use std::os::unix::fs::MetadataExt as _;

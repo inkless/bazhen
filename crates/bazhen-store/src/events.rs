@@ -29,7 +29,7 @@ use crate::task_events::{AssignmentChange, TaskChange};
 
 /// An event this build records, with the entity it is about and who it came from: an agent's id,
 /// or a word naming the human or the system. A device's events and a notice's closing come from
-/// the human, `user`, and a notice opens from the `system`, as the TypeScript daemon records them.
+/// the human, `user`, and a notice opens from the `system`, as the TypeScript daemon recorded them.
 #[derive(Debug, Clone, PartialEq)]
 pub enum NewEvent {
     TaskCreated {
@@ -518,10 +518,10 @@ struct Envelope<'a> {
 impl StoredEvent {
     /// The `event` frame the stream sends for it. Its payload keeps only the keys its type
     /// streams, in their order, so what a client mustn't see never leaves, whatever the values
-    /// hold. Unlike the TypeScript daemon, which parses each value with its schema, a value is
+    /// hold. Unlike the TypeScript daemon, which parsed each value with its schema, a value is
     /// sent as stored: only a row no daemon would have written differs, one whose value has
-    /// another type, which TypeScript fails the stream on, a payload missing a key its type
-    /// streams, as `{"brief":"x"}` for `task.created`, which TypeScript fails the stream on and
+    /// another type, which TypeScript failed the stream on, a payload missing a key its type
+    /// streams, as `{"brief":"x"}` for `task.created`, which TypeScript failed the stream on and
     /// this sends as `{}`, or a title stored untrimmed, which it sends trimmed.
     ///
     /// # Errors
@@ -603,7 +603,7 @@ impl Reads<'_> {
             })
     }
 
-    /// The id of the newest event of `kind` about `entity`, if it has one (`lastEventId`).
+    /// The id of the newest event of `kind` about `entity`, if it has one.
     ///
     /// # Errors
     ///
@@ -745,7 +745,7 @@ pub(crate) fn replay<R: DeserializeOwned>(
         .map_err(unreadable)
 }
 
-/// Records `response` as the answer to `key` for `request`, as the TypeScript daemon records it.
+/// Records `response` as the answer to `key` for `request`, as the TypeScript daemon recorded it.
 pub(crate) fn answered<R: Serialize>(
     db: &Connection,
     key: &str,

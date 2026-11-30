@@ -1,5 +1,5 @@
-//! The task verbs' writes, as `tasks/tasks.ts` makes them: each once per idempotency key, by a
-//! caller that can act, on a task whose checks let it.
+//! The task verbs' writes: each once per idempotency key, by a caller that can act, on a task
+//! whose checks let it.
 
 use bazhen_core::task::{TaskRefused, check_note};
 use bazhen_protocol::ids::{AgentId, AssignmentId, TaskId};
@@ -27,7 +27,7 @@ pub struct NewNote {
     pub handoff: bool,
 }
 
-/// The note as the TypeScript daemon keeps it under its key.
+/// The note as the TypeScript daemon kept it under its key.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct KeptNote<'a> {

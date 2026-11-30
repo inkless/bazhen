@@ -105,8 +105,7 @@ pub enum ShellCommand {
 }
 
 /// What can be done about a shell in `state`, linked to an agent or not, in the order a client
-/// shows it, as `shellCommands` in the TypeScript store has it: what the snapshot offers is what
-/// a command accepts.
+/// shows it: what the snapshot offers is what a command accepts.
 pub fn shell_commands(state: TerminalState, linked: bool) -> Vec<ShellCommand> {
     use TerminalState::{Closing, Creating, Lost, Running};
     let closable = matches!(state, Running | Lost | Closing);

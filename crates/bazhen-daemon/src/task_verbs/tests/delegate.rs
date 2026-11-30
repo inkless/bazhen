@@ -1,4 +1,4 @@
-//! `POST /v1/tasks/delegate`, against TypeScript's `delegate.medium.test.ts`.
+//! `POST /v1/tasks/delegate`, its cases ported from the TypeScript daemon's tests.
 
 use crate::mail::tests::left_before_it_committed;
 use crate::roles::Roles;

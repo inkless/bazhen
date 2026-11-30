@@ -1,6 +1,5 @@
-//! A message the agent sent another through its harness's own channel (`observed.ts`): recorded
-//! as Bazhen saw it sent. Bazhen can't follow it to delivery, so it queues nothing and wakes
-//! nobody.
+//! A message the agent sent another through its harness's own channel: recorded as Bazhen saw it
+//! sent. Bazhen can't follow it to delivery, so it queues nothing and wakes nobody.
 
 use bazhen_harness::SentMessage;
 use bazhen_protocol::ids::AgentId;

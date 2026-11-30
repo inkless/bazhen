@@ -1,6 +1,6 @@
-//! Input authority over one terminal, as `packages/core/src/lease.ts` keeps it: which view drives,
-//! and the epoch its input is typed under. The epoch survives a release, so every grant gets a
-//! higher epoch than any before it on that terminal.
+//! Input authority over one terminal: which view drives, and the epoch its input is typed under.
+//! The epoch survives a release, so every grant gets a higher epoch than any before it on that
+//! terminal.
 
 use bazhen_protocol::ids::AttachmentId;
 use bazhen_protocol::stream::AttachmentMode;

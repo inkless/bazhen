@@ -1,5 +1,5 @@
-//! The task verbs' routes (`http/app.ts`'s `taskRoute`s): each body held to the protocol at the
-//! edge, then the verb run once per key in the store, which checks the caller may.
+//! The task verbs' routes: each body held to the protocol at the edge, then the verb run once per
+//! key in the store, which checks the caller may.
 
 use axum::Extension;
 use axum::body::Bytes;
@@ -42,7 +42,7 @@ use crate::task_mail::{
     done_summary, finished_mail, line_ended_mail, printable, role_mail, unassigned_mail,
 };
 
-/// What a verb answers when the store did nothing: the status the TypeScript daemon gives each.
+/// What a verb answers when the store did nothing: the status the TypeScript daemon gave each.
 fn refused(err: &TaskVerbError) -> Response {
     let (status, code) = match err {
         TaskVerbError::NoTask(_) | TaskVerbError::NoCaller(_) => {
@@ -198,7 +198,7 @@ impl From<serde_json::Error> for Granting {
     }
 }
 
-/// The protocol's error for a verb that gave no one work, with `Tasks`'s words.
+/// The protocol's error for a verb that gave no one work, in the TypeScript daemon's words.
 fn granting(err: Granting) -> Response {
     let message = err.message();
     match err {
@@ -226,7 +226,7 @@ fn granting(err: Granting) -> Response {
     }
 }
 
-/// The assignment as the TypeScript daemon keeps it under its key, its agent as resolved.
+/// The assignment as the TypeScript daemon kept it under its key, its agent as resolved.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct KeptAssign<'a> {
@@ -297,8 +297,8 @@ pub(crate) async fn assign(
     }
 }
 
-/// What a broadcast is kept under its key as, in the order `tasks.ts` keeps it, so a key a
-/// broadcast used is the same request there and here.
+/// What a broadcast is kept under its key as, in the order the TypeScript daemon kept it, so a key
+/// a broadcast used there is the same request here.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct KeptBroadcast<'a> {
@@ -308,10 +308,9 @@ struct KeptBroadcast<'a> {
 }
 
 /// `POST /v1/tasks/:id/messages`: one message to each of the task's active assignees but the
-/// sender, as the sender's own send to each would be, under the request's key and the assignee's
-/// (`broadcast` in `tasks.ts`). Whoever may send to each may send to them all: an agent need not
-/// be on the task. An assignee that takes no mail now is skipped and named; any other refusal
-/// sends no one anything.
+/// sender, as the sender's own send to each would be, under the request's key and the assignee's.
+/// Whoever may send to each may send to them all: an agent need not be on the task. An assignee
+/// that takes no mail now is skipped and named; any other refusal sends no one anything.
 pub(crate) async fn broadcast(
     State(shared): State<Shared>,
     caller: Option<Extension<Caller>>,
@@ -404,7 +403,7 @@ fn broadcast_in(
             }
             // Refused before anything was written for it (`send_in`), so the write goes on. A
             // caller the store has no record of to name its mail by is refused here for each
-            // assignee, as `tasks.ts` refuses it, so every one is skipped.
+            // assignee, as the TypeScript daemon refused it, so every one is skipped.
             Err(err @ (Sending::NoAgent(_) | Sending::Gone { .. })) => {
                 answer.skipped.push(Skipped {
                     agent_id: agent,
@@ -417,10 +416,9 @@ fn broadcast_in(
     Ok(answer)
 }
 
-/// Makes a task for its caller, and grants the role `assign` asks for on it in the same write, as
-/// `create` does (`tasks.ts`). The agent is resolved by name or id before the key is replayed, as
-/// the TypeScript daemon's route resolves it. An agent's subtask is granted under the assignment
-/// it was delegated from.
+/// Makes a task for its caller, and grants the role `assign` asks for on it in the same write. The
+/// agent is resolved by name or id before the key is replayed, as the TypeScript daemon's route
+/// resolved it. An agent's subtask is granted under the assignment it was delegated from.
 pub(crate) async fn create(shared: Shared, task: NewTask, assign: Option<TaskGrant>) -> Response {
     let made = async {
         let run = match assign {
@@ -498,7 +496,7 @@ pub(crate) async fn create(shared: Shared, task: NewTask, assign: Option<TaskGra
     }
 }
 
-/// The unassign as the TypeScript daemon keeps it under its key.
+/// The unassign as the TypeScript daemon kept it under its key.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct KeptUnassign<'a> {
@@ -621,7 +619,7 @@ impl Taking<'_> {
     }
 }
 
-/// The finish as the TypeScript daemon keeps it under its key.
+/// The finish as the TypeScript daemon kept it under its key.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct KeptFinish<'a> {
@@ -924,11 +922,11 @@ pub(crate) struct Tell {
     pub(crate) body: String,
 }
 
-/// Mails each agent but the caller its body (`tellEach`), in the verb's write: a retry of the verb
-/// replays its answer and sends nothing again, so the mail needs no key of its own, and a later
-/// write that tells the same agent the same thing tells it again. An agent that can't take mail
-/// now, gone or one whose harness takes none, goes untold: the verb already happened, and the
-/// dashboard shows it. Mail past the limit refuses the verb, whoever it is for.
+/// Mails each agent but the caller its body, in the verb's write: a retry of the verb replays its
+/// answer and sends nothing again, so the mail needs no key of its own, and a later write that
+/// tells the same agent the same thing tells it again. An agent that can't take mail now, gone or
+/// one whose harness takes none, goes untold: the verb already happened, and the dashboard shows
+/// it. Mail past the limit refuses the verb, whoever it is for.
 pub(crate) fn tell(
     w: &StoreWriter<'_>,
     harnesses: &Harnesses,
@@ -950,7 +948,7 @@ pub(crate) fn tell(
     Ok(event_ids)
 }
 
-/// Refuses an agent caller that is gone, or was never there (`checkCaller`).
+/// Refuses an agent caller that is gone, or was never there.
 fn check_caller(reads: Reads<'_>, caller: Option<&AgentId>) -> Result<(), Granting> {
     let Some(caller) = caller else {
         return Ok(());
@@ -1100,7 +1098,7 @@ fn name_of(reads: Reads<'_>, agent: Option<&AgentId>) -> rusqlite::Result<String
 }
 
 /// The role's definition, when the agent wasn't launched in it and holds it for the first time:
-/// it is then sent the role's prompt, once (`newRole`).
+/// it is then sent the role's prompt, once.
 fn new_role<'b>(
     reads: Reads<'_>,
     agent: &AgentId,

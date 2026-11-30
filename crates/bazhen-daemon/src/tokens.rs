@@ -1,10 +1,9 @@
-//! Agents' tokens (`auth/callers.ts`'s `AgentTokens`): a new one for each start, the agent a
-//! token names, and the start-up sweep of the token files no agent will run on again. The store
-//! keeps only each token's hash; the token is in a 0600 file, in a 0700 directory, that the
-//! agent's environment names. A file rather than a value: an environment value reaches the
-//! runtime on its command line, which every user of the machine can read. Each start's file has
-//! a name of its own, so a process left from an earlier start, which still names its own file,
-//! never reads a later token.
+//! Agents' tokens: a new one for each start, the agent a token names, and the start-up sweep of
+//! the token files no agent will run on again. The store keeps only each token's hash; the token
+//! is in a 0600 file, in a 0700 directory, that the agent's environment names. A file rather than
+//! a value: an environment value reaches the runtime on its command line, which every user of the
+//! machine can read. Each start's file has a name of its own, so a process left from an earlier
+//! start, which still names its own file, never reads a later token.
 
 use std::io::Write as _;
 use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _, PermissionsExt as _};

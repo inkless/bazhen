@@ -1,6 +1,6 @@
-//! Paired devices and the notices they open, as `store.ts` and `attention/notices.ts` keep them:
-//! a device paired opens its notice in the same transaction, a revocation is flushed to disk and
-//! closes the device's open notices, and only the owner on this machine dismisses one.
+//! Paired devices and the notices they open: a device paired opens its notice in the same
+//! transaction, a revocation is flushed to disk and closes the device's open notices, and only the
+//! owner on this machine dismisses one.
 
 use std::time::Duration;
 
@@ -94,7 +94,7 @@ pub enum Viewer {
 }
 
 impl Viewer {
-    /// The viewer as the TypeScript daemon names it in a request it keeps under its key.
+    /// The viewer as the TypeScript daemon named it in a request it kept under its key.
     pub fn as_str(&self) -> &str {
         match self {
             Self::OwnerSocket => NoticeCloser::OwnerSocket.as_str(),
@@ -116,7 +116,7 @@ pub struct Dismissal {
     pub from_device: Option<DeviceId>,
 }
 
-/// The request as the TypeScript daemon keeps it under its key.
+/// The request as the TypeScript daemon kept it under its key.
 #[derive(Serialize)]
 struct Kept<'a> {
     notice: &'a str,
@@ -125,7 +125,7 @@ struct Kept<'a> {
 }
 
 impl Dismissal {
-    /// The text a repeat of this request must match, as the TypeScript daemon writes it.
+    /// The text a repeat of this request must match, as the TypeScript daemon wrote it.
     ///
     /// # Errors
     ///

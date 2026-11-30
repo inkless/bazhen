@@ -1,6 +1,6 @@
-//! The commands on an agent once it is launched (`agents/lifecycle.ts`): each runs in its agent's
-//! turn, a repeated key gets the first answer, and otherwise the agent must be in a state the
-//! command accepts, at the generation it names (`Lifecycle.command`).
+//! The commands on an agent once it is launched: each runs in its agent's turn, a repeated key
+//! gets the first answer, and otherwise the agent must be in a state the command accepts, at the
+//! generation it names.
 
 use std::sync::Arc;
 
@@ -58,7 +58,7 @@ pub(super) enum Begun {
     Found(AgentTerminal),
 }
 
-/// Whether the agent is offered `command` now (`agentCommands`).
+/// Whether the agent is offered `command` now.
 pub(super) fn offers(command: AgentCommand) -> impl Fn(&AgentTerminal) -> bool {
     move |found| agent_commands(found.state, found.terminal_state).contains(&command)
 }
@@ -71,7 +71,7 @@ pub(super) fn recorded(found: &AgentTerminal) -> Option<Recorded> {
     })
 }
 
-/// What a forced close leaves running, as its log line says it (`stillRunning`).
+/// What a forced close leaves running, as its log line says it.
 fn still_running(found: &AgentTerminal) -> String {
     let field = |name: &str| {
         found
@@ -186,12 +186,12 @@ impl Drop for ClosedMail {
 }
 
 /// Records `agent` closed, and the mail still on its way to it undeliverable, as `actor` closed
-/// it (`recordClosed`): in the caller's transaction, so no mail is left on its way to an agent
-/// recorded closed but a row whose id no message could have, which `in_flight_mail` skips. Each
-/// agent granted under one the close ends is told its line has ended, and what the close
-/// strands is lifted, in the same write, so no restart between them leaves a subtask stranded or
-/// an agent untold. Telling and lifting never stop the close: where either fails, both are
-/// undone and the close is recorded without them.
+/// it: in the caller's transaction, so no mail is left on its way to an agent recorded closed but
+/// a row whose id no message could have, which `in_flight_mail` skips. Each agent granted under
+/// one the close ends is told its line has ended, and what the close strands is lifted, in the
+/// same write, so no restart between them leaves a subtask stranded or an agent untold. Telling
+/// and lifting never stop the close: where either fails, both are undone and the close is recorded
+/// without them.
 pub(crate) fn record_closed(
     w: &StoreWriter<'_>,
     closing: &Closing,
@@ -295,8 +295,8 @@ impl Doing {
     }
 }
 
-/// The runtime's failure as a command on agent `id`'s (`fromEnvironment`): typed where the
-/// caller can act on it, else the environment out of reach.
+/// The runtime's failure as a command on agent `id`'s: typed where the caller can act on it, else
+/// the environment out of reach.
 pub(crate) fn from_runtime(id: &str, doing: Doing, cause: TerminalError) -> AgentError {
     match cause {
         TerminalError::Stale(_) | TerminalError::Gone(_) => AgentError::Conflict(format!(

@@ -113,7 +113,7 @@ impl PtyReader {
         let read = match &self.platform {
             Platform::Linux => self.linux(),
             Platform::Macos { ptmx_max } => self.macos(ptmx_max),
-            // Named as Node names it, as the TypeScript daemon says it.
+            // Named as Node names it, as the TypeScript daemon said it.
             Platform::Other(os) => Err(format!("PTYs aren't counted on {os}")),
         };
         read.unwrap_or_else(|reason| HostPtys::Unread { reason })

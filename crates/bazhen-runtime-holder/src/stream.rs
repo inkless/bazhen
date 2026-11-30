@@ -1,7 +1,6 @@
-//! A terminal's streams, as `packages/runtime-holder/src/runtime-stream.ts`. Each stream reads on
-//! a connection of its own, subscribed from its snapshot. What streams send, and the snapshots
-//! they take later, go through one control connection per terminal, unsubscribed and holding the
-//! writer slot:
+//! A terminal's streams. Each stream reads on a connection of its own, subscribed from its
+//! snapshot. What streams send, and the snapshots they take later, go through one control
+//! connection per terminal, unsubscribed and holding the writer slot:
 //!
 //! - a holder has one writer slot, which every stream of the terminal shares;
 //! - a snapshot sent on a subscribed connection moves its subscription to the snapshot's offset,
@@ -1484,9 +1483,8 @@ mod tests {
         }
     }
 
-    /// How a fake terminal's holder answers, as `attachable` in `runtime.medium.test.ts`: an
-    /// attach with VT `A` at `offset`, then `after`; each snapshot after the first is `later`
-    /// bytes on, as output the reader hasn't had yet would be.
+    /// How a fake terminal's holder answers: an attach with VT `A` at `offset`, then `after`; each
+    /// snapshot after the first is `later` bytes on, as output the reader hasn't had yet would be.
     #[derive(Debug, Clone)]
     struct Answers {
         hello: HelloReply,

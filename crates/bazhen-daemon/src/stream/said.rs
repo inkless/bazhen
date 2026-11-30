@@ -1,5 +1,5 @@
-//! What a view says in a text frame, as the stream route reads it: `StreamClientFrame` in
-//! `packages/protocol/src/stream.ts`, a size held to the bounds a view may ask for.
+//! What a view says in a text frame, as the stream route reads it: `StreamClientFrame`,
+//! a size held to the bounds a view may ask for.
 
 use bazhen_holder_proto::body::{Cols, Rows, Size};
 use bazhen_protocol::stream::{AttachmentMode, Resumes, StreamClientFrame};

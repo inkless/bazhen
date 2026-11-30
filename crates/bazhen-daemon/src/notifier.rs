@@ -1,7 +1,6 @@
-//! The desktop notifier this daemon shows notifications through, found once at start
-//! (`hostNotifier` in `notify/desktop.ts`): notify-send on Linux, and on macOS Bazhen.app where
-//! `make build-notify` builds it in the checkout this build came from. One installed or built
-//! later is picked up by a restart.
+//! The desktop notifier this daemon shows notifications through, found once at start: notify-send
+//! on Linux, and on macOS Bazhen.app where `make build-notify` builds it in the checkout this
+//! build came from. One installed or built later is picked up by a restart.
 
 use std::future::Future;
 use std::num::NonZeroU16;

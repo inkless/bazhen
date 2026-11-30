@@ -1,6 +1,5 @@
-//! A mailbox message's delivery, and how Bazhen labels a message to an agent, as packages/core's
-//! mailbox.ts has them. Delivery is at least once; a delivered message is final, so it is never
-//! offered again.
+//! A mailbox message's delivery, and how Bazhen labels a message to an agent. Delivery is at least
+//! once; a delivered message is final, so it is never offered again.
 
 use bazhen_protocol::mail::MailboxState;
 

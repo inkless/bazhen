@@ -1,5 +1,5 @@
-//! `POST /v1/tasks`'s body held to `CreateTaskRequest`'s rules (`http/app.ts`), so the store makes
-//! only a task the TypeScript daemon would. Each field is held to the edge's rule for it, and every
+//! `POST /v1/tasks`'s body held to `CreateTaskRequest`'s rules, so the store makes only a task the
+//! TypeScript daemon would have. Each field is held to the edge's rule for it, and every
 //! rule broken is named, as zod names every issue.
 
 use bazhen_protocol::edge::{
