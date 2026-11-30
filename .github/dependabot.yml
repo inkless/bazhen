@@ -6,8 +6,8 @@
 # A cargo group fails if it brings in a second version of a crate, which deny.toml refuses:
 # close it, or add the crate to `ignore`.
 # Not managed here, so bumped by hand: .nvmrc, packageManager, rust-toolchain.toml (pinned
-# with rust-version by scripts/check-standards.ts), the fuzz workflow's nightly, the cargo
-# tools' versions and the tmux version in tests/real/Dockerfile.
+# with rust-version by scripts/check-standards.ts), the fuzz workflow's nightly and the cargo
+# tools' versions.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -23,14 +23,6 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
-      # A native pre-release pin: a person adopts the next beta or the stable release, as
-      # code.md § Dependencies asks of a pre-release.
-      - dependency-name: node-pty
-    # apps/daemon takes only deletions until the Rust cutover removes it (scripts/frozen-paths.ts),
-    # so its manifest is left out. This holds for version updates alone: a security update that
-    # edits it fails the check, and a person closes it.
-    exclude-paths:
-      - "apps/daemon/**"
     groups:
       security:
         applies-to: security-updates
@@ -50,8 +42,6 @@ updates:
       npm-minor:
         patterns: ["*"]
         exclude-patterns:
-          - hono
-          - "@hono/node-server"
           - ws
           - zod
           - typescript

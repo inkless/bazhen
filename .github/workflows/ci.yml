@@ -24,12 +24,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Linux only: the real-tmux suites refuse any host but a marked Linux one, so on macOS they
+        # Linux only: the real suites refuse any host but a marked Linux one, so on macOS they
         # need a Linux container or a change to tests/support/disposable-host.ts. The Rust crates
         # run in `rust-linux` and `rust-macos`.
         os: [ubuntu-latest]
         # "pinned" is the version in .nvmrc, so a bump never renames the check.
-        node: ["24", "pinned"]
+        node: ["pinned"]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -38,10 +38,9 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@v7
         with:
-          node-version: ${{ matrix.node != 'pinned' && matrix.node || '' }}
-          node-version-file: ${{ matrix.node == 'pinned' && '.nvmrc' || '' }}
+          node-version-file: .nvmrc
           cache: pnpm
-      # No tmux or shells: check-ts runs no suite that starts them. The marker stays: the medium
+      # No shells: check-ts runs no suite that starts them. The marker stays: the medium
       # tests of falsify-base and falsify that run only on a sandbox run here and nowhere else.
       - name: Mark the runner disposable
         run: sudo touch /etc/bazhen-disposable-host
@@ -53,9 +52,7 @@ jobs:
         id: install
       # `make check` in its halves (CHECK_HALVES in scripts/check-standards.ts), less test-rust:
       # check-ts here, and check-rust in `rust-linux`, beside this job, which runs test-rust-all in
-      # test-rust's place, the same nextest run and the tests ignored as signalling too. The Rust
-      # gates don't depend on the Node version, and the holder suite runs there on the pinned Node
-      # alone; node 24, which goes at the Rust daemon's cutover, runs the TypeScript half.
+      # test-rust's place, the same nextest run and the tests ignored as signalling too.
       - run: make check-ts
       # shellcheck is on the runner image, not on every developer's machine, so it runs here.
       # It runs after an earlier gate has failed, so one red gate doesn't hide what the others
@@ -69,8 +66,8 @@ jobs:
   # halves (`--partition`, crates/bazhen-xtask/src/gate.rs), which between them run each test once.
   # Each leg builds what it runs afresh. `rust (linux)` and `rust (macos)` below pass only when
   # every leg of their OS did, so the legs can change without the checks' names changing.
-  # macOS runs clippy alone of the gates: tmux isn't run there, and rustfmt, cargo-deny and the
-  # Rust schema don't depend on the OS (deny.toml checks every target triple), so Linux covers them.
+  # macOS runs clippy alone of the gates: rustfmt, cargo-deny and the Rust schema don't depend on
+  # the OS (deny.toml checks every target triple), so Linux covers them.
   # Like `check`, they run on every pull request, so a change to a crate, Cargo.*,
   # rust-toolchain.toml or a gate script is always covered. No pnpm cache is saved on macOS: the
   # cache is large enough to push the repo's other caches out.
@@ -101,7 +98,7 @@ jobs:
       - uses: ./.github/actions/apt-update
       # The real-shell tests run zsh, bash and fish.
       - name: Install the shells the real-shell tests run
-        run: sudo apt-get install -y tmux fish zsh
+        run: sudo apt-get install -y fish zsh
       # The suites that signal processes they didn't start, which run only on a sandbox: this
       # runner, marked disposable here, or the test container. `make check` leaves them out.
       - name: Mark the runner disposable
@@ -159,8 +156,7 @@ jobs:
       # and these runners are the only macOS places they run.
       - name: Mark the runner disposable
         run: sudo touch /etc/bazhen-disposable-host
-      # The real-shell tests run zsh, bash and fish, and the integration takes bash 4.4 or later:
-      # macOS has zsh, and bash 3.2 alone.
+      # The real-shell tests run zsh, bash and fish: macOS has zsh, and bash 3.2 alone.
       - name: Install the shells the real-shell tests run
         run: brew install bash fish
         env:
@@ -211,22 +207,17 @@ jobs:
 
   # The black-box suite runs the real harness CLIs, pinned in tests/api. No agent is let reach a
   # model, so it needs no credentials. It is slower than `make check`, so it is a job of its own.
-  # The tmux runtime's own suite, against a private real tmux, runs here too, before it: it takes
-  # under a minute on the same setup, so a job of its own would spend a runner on setup alone.
-  # tmux is an opt-in runtime, but its suite fails these required checks like the api suite does.
   api:
     name: api (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    # The api suite's 20 minutes, and the 20 the Makefile caps the integration suite at.
+    # The 30 minutes the Makefile caps the api suite at, and the builds before it.
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        # Linux only, as in `check`: the real-tmux suites refuse any host but a marked Linux one.
+        # Linux only, as in `check`: the real suites refuse any host but a marked Linux one.
         # 24.04's fish (3.7) is one the shell integration types a restarted shell's line back into,
-        # and the latest image's isn't, so between them the api suite covers both. 24.04's system
-        # tmux is 3.4, before the crash fix the README names, so the integration suite checks its
-        # defects there; the latest image's tmux is newer.
+        # and the latest image's isn't, so between them the api suite covers both.
         os: [ubuntu-latest, ubuntu-24.04]
     steps:
       - uses: actions/checkout@v7
@@ -236,26 +227,14 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - uses: ./.github/actions/apt-update
-        if: runner.os == 'Linux'
-      - name: Install tmux, and the shells the suites start in it
-        if: runner.os == 'Linux'
-        run: sudo apt-get install -y tmux fish zsh
-      - name: Install tmux
-        if: runner.os == 'macOS'
-        run: command -v tmux || brew install tmux
+      - name: Install the shells the suite starts
+        run: sudo apt-get install -y fish zsh
       - name: Mark the runner disposable
         run: sudo touch /etc/bazhen-disposable-host
       - name: Install the pinned Rust toolchain
         run: rustup toolchain install
       - run: pnpm install --frozen-lockfile
-        id: install
-      - name: The integration suite (tmux)
-        run: make test-integration
-      # It runs after the integration suite has failed, so one red suite doesn't hide what the
-      # other finds, but not after a setup step has, which would only add red steps that aren't
-      # test failures.
       - name: The api suite
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: make test-api
 
   e2e:
@@ -269,10 +248,10 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - uses: ./.github/actions/apt-update
-      - name: Install tmux, and what the shell suite runs in a shell
+      - name: Install the shells, and what the shell suite runs in a shell
         run: |
           echo "man-db man-db/auto-update boolean false" | sudo debconf-set-selections
-          sudo apt-get install -y tmux fish zsh
+          sudo apt-get install -y fish zsh
           sudo apt-get install -y --no-install-recommends neovim less man-db htop
       - name: Mark the runner disposable
         run: sudo touch /etc/bazhen-disposable-host
@@ -329,8 +308,8 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - uses: ./.github/actions/apt-update
-      - name: Install tmux
-        run: sudo apt-get install -y tmux fish zsh
+      - name: Install the shells the tests run
+        run: sudo apt-get install -y fish zsh
       - name: Mark the runner disposable
         run: sudo touch /etc/bazhen-disposable-host
       # Falsify lists the Rust tests with nextest, at the base and at HEAD, to find the new ones,
