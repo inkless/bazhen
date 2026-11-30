@@ -18,9 +18,13 @@
 //! its leader has exited. A daemon undoes both before it starts a child (`keep_exited_children`),
 //! and keeps any handler already set.
 
+#[cfg(feature = "holders")]
 mod group;
+#[cfg(feature = "holders")]
 pub mod holder;
+#[cfg(feature = "holders")]
 pub mod notify;
+#[cfg(feature = "holders")]
 pub mod ptys;
 pub mod scope;
 
@@ -30,6 +34,7 @@ use rustix::io::Errno;
 use rustix::process::{Pid, RawPid, Signal, WaitId, WaitIdOptions};
 
 pub use bazhen_pid::{children_kept, keep_exited_children};
+#[cfg(feature = "holders")]
 pub use group::{Ended, OUTPUT_MAX, Ran, run_bounded, run_kept};
 
 /// What a signal was meant for: the process group a leader leads, or one process.
@@ -154,6 +159,7 @@ fn send_process(pid: Pid, signal: Signal) -> Result<bool, Error> {
 /// apart.
 ///
 /// Whether it was sent: `false` for a process gone, or one `shows` says isn't the one meant.
+#[cfg(feature = "holders")]
 fn send_pinned(
     pid: Pid,
     signal: Signal,
@@ -165,6 +171,7 @@ fn send_pinned(
 }
 
 #[cfg(target_os = "linux")]
+#[cfg(feature = "holders")]
 fn pin_then_send(
     target: Target,
     pid: Pid,
@@ -186,6 +193,7 @@ fn pin_then_send(
 /// gone, as with `SRCH`. Anything else, as no file descriptor left, is an error, since the target
 /// may still run.
 #[cfg(target_os = "linux")]
+#[cfg(feature = "holders")]
 fn unpinned(target: Target, refused: Errno) -> Result<bool, Error> {
     match refused {
         Errno::SRCH | Errno::INVAL => Ok(false),
@@ -194,6 +202,7 @@ fn unpinned(target: Target, refused: Errno) -> Result<bool, Error> {
 }
 
 #[cfg(target_os = "macos")]
+#[cfg(feature = "holders")]
 fn pin_then_send(
     target: Target,
     pid: Pid,

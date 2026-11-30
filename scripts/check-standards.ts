@@ -558,7 +558,9 @@ const CFG_ALLOWED: Record<string, string> = {
     "test build, by the crate's dev-dependency on itself, which the workspace's clippy and " +
     "nextest build; and off in the crate as it ships, which lint checks too, in each crate's " +
     "as-shipped pass (`alone_as_shipped` in crates/bazhen-xtask/src/gate.rs). CFG_VALUES holds " +
-    "it to those two",
+    "it to those, and to bazhen-host-guard's holders, which is the other way round: on by " +
+    "default, so every build has it but bazhen-capped's, which takes the crate without it, and " +
+    "bazhen-capped's own two passes lint the crate with it off",
   target_os:
     "`rust-linux` builds Linux and `rust-macos` builds macOS, each running clippy and nextest; " +
     "CFG_VALUES holds it to those two",
@@ -567,7 +569,7 @@ const CFG_ALLOWED: Record<string, string> = {
 // The values a CFG_ALLOWED key that takes one may be given: only those a gate builds.
 const CFG_VALUES: Record<string, readonly string[]> = {
   target_os: ["linux", "macos"],
-  feature: ["sandbox-tripwire", "schema"],
+  feature: ["holders", "sandbox-tripwire", "schema"],
 };
 
 /** The predicate of a cfg or cfg_attr attribute, or undefined for any other attribute. */
@@ -1290,17 +1292,17 @@ const NOT_DECODERS: Record<string, string> = {
     "reads a kernel counter file whole as text for count, which takes it only as a whole number; parses nothing itself",
   "crates/bazhen-host-guard/src/group.rs::read_out":
     "copies at most OUTPUT_MAX bytes of a child's pipe into a buffer and drops the rest; parses nothing",
-  "crates/bazhen-host-guard/src/scope.rs::said":
+  "crates/bazhen-host-guard/src/scope/probe.rs::said":
     "trims a step's stderr, already text, and keeps its first 2000 characters; parses nothing",
   "crates/bazhen-host-guard/src/scope.rs::in_terminal_scope":
     "reads /proc/<pid>/cgroup only to hand it to in_terminal_scope_by",
   "crates/bazhen-host-guard/src/scope.rs::in_terminal_scope_by":
     "hands a cgroup file to cgroup_of and is_terminal_scope, which its containment target fuzzes",
-  "crates/bazhen-host-guard/src/scope.rs::step_of":
+  "crates/bazhen-host-guard/src/scope/probe.rs::step_of":
     "makes a step's stderr text, lossily, and passes its stdout on to parse_probe or systemd_version, which its containment target fuzzes",
-  "crates/bazhen-host-guard/src/scope.rs::Host::total_memory":
+  "crates/bazhen-host-guard/src/scope/probe.rs::Host::total_memory":
     "reads /proc/meminfo only to hand it to mem_total, which its containment target fuzzes",
-  "crates/bazhen-host-guard/src/scope.rs::Host::random":
+  "crates/bazhen-host-guard/src/scope/probe.rs::Host::random":
     "writes six random bytes as hex; parses nothing",
   "crates/bazhen-host-guard/src/holder.rs::start_holder_with":
     "hands a child's stdout to first_line and its stderr to Run::new, and writes its spec to its stdin; decodes nothing itself",
