@@ -20,7 +20,9 @@ use crate::version::speaks;
 
 /// The most a frame to a holder may hold, its type byte included.
 pub const MAX_REQUEST_BYTES: usize = 1 << 20;
-/// The most a frame from a holder may hold.
+/// The most a frame from a holder may hold. A snapshot that would be larger drops its oldest
+/// history lines until it fits, and says how many it dropped; one too large with no history at all
+/// is answered `error` coded `snapshot-too-large`.
 pub const MAX_REPLY_BYTES: usize = 64 << 20;
 
 /// Each request's type byte. A request with a reply of its own is `0x01`–`0x3f`; one without,

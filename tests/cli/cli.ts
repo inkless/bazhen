@@ -18,6 +18,12 @@ import { join } from "node:path";
 import type { Duplex } from "node:stream";
 import { fileURLToPath } from "node:url";
 import {
+  encodeHolderReply,
+  HOLDER_PROTOCOL_VERSION,
+  holderRequestDecoder,
+  type HolderHelloRequest,
+} from "@bazhen/protocol/holder";
+import {
   AddTaskNoteRequest,
   AssignTaskRequest,
   BroadcastMessageRequest,
@@ -42,11 +48,7 @@ import {
   UnassignTaskRequest,
   WaitMessagesRequest,
   WaitRequest,
-  encodeHolderReply,
-  HOLDER_PROTOCOL_VERSION,
-  holderRequestDecoder,
-  type HolderHelloRequest,
-} from "@bazhen/protocol";
+} from "@bazhen/protocol/web";
 import { WebSocketServer } from "ws";
 
 const repo = fileURLToPath(new URL("../..", import.meta.url));
@@ -130,6 +132,15 @@ const json = (status: number, value: unknown): Reply => ({
   type: "application/json",
   body: JSON.stringify(value),
 });
+
+/**
+ * A refusal as the daemon writes it: `error`, `message`, then `busy`, in the order a test writes
+ * them, where the zod's output orders the fields by name. Only the fields the schema takes.
+ */
+const refusal = (error: ErrorResponse) => {
+  const taken = ErrorResponse.parse(error);
+  return Object.fromEntries(Object.entries(error).filter(([field]) => field in taken));
+};
 
 /**
  * The daemon's socket, answering each route with a canned reply and recording every request. A
@@ -295,7 +306,8 @@ export class FakeDaemon {
 
   /** Refuses `route` as the daemon refuses a command: a status, and an error the protocol names. */
   fail(route: string, status: number, error: ErrorResponse): this {
-    this.#routes.set(route, () => json(status, ErrorResponse.parse(error)));
+    const body = refusal(error);
+    this.#routes.set(route, () => json(status, body));
     return this;
   }
 
@@ -314,11 +326,7 @@ export class FakeDaemon {
   /** Refuses every `/v1/events` stream, as the daemon refuses an upgrade. */
   refuseEvents(status: number, error: ErrorResponse): this {
     this.#serve = undefined;
-    this.#refuse = {
-      status,
-      type: "application/json",
-      body: JSON.stringify(ErrorResponse.parse(error)),
-    };
+    this.#refuse = { status, type: "application/json", body: JSON.stringify(refusal(error)) };
     return this;
   }
 

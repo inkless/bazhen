@@ -1,4 +1,10 @@
 import { z } from "zod";
+import {
+  HOLDER_ERROR_CODES,
+  HOLDER_MAX_HISTORY_LINES,
+  HOLDER_MAX_REPLY_BYTES,
+  HOLDER_MAX_REQUEST_BYTES,
+} from "./gen/constants.ts";
 import { ProtocolVersion } from "./version.ts";
 
 /**
@@ -26,8 +32,23 @@ import { ProtocolVersion } from "./version.ts";
  *   of the agreed version's major. A client can't know which of its majors the holder will
  *   agree on, so the rest of its `hello` must satisfy the schema of every major it lists;
  * - `error`, and its codes `no-shared-version` and `invalid`.
+ *
+ * This is the version this codec implements, and the one its `hello` claims: a test holds it to
+ * bazhen-holder-proto's, so a bump there fails until the codec speaks what the bump adds.
  */
 export const HOLDER_PROTOCOL_VERSION = "1.4";
+
+/**
+ * The frame limits, the most history lines and the error codes `error` carries are
+ * bazhen-holder-proto's, as `cargo xtask schema` writes them. The codec claims none of them in
+ * `hello`, and reads an error code it doesn't know as a string.
+ */
+export {
+  HOLDER_ERROR_CODES,
+  HOLDER_MAX_HISTORY_LINES,
+  HOLDER_MAX_REPLY_BYTES,
+  HOLDER_MAX_REQUEST_BYTES,
+};
 
 /** Byte limits, in UTF-8 bytes, that both peers enforce on strings. */
 export const HOLDER_VERSION_MAX_BYTES = 32;
@@ -37,7 +58,6 @@ export const HOLDER_TAG_VALUE_MAX_BYTES = 1024;
 /** Bounds that keep a terminal's snapshot within the reply cap in all but the worst cases. */
 export const HOLDER_MAX_COLS = 1000;
 export const HOLDER_MAX_ROWS = 1000;
-export const HOLDER_MAX_HISTORY_LINES = 100_000;
 
 /**
  * The highest version a peer speaks in each major it supports. Within a major every minor speaks
@@ -532,48 +552,9 @@ export const HolderOk = z.object({ request: wellFormed() });
 export type HolderOk = z.infer<typeof HolderOk>;
 
 /**
- * The codes `error` carries in this version. A peer meets codes newer than it knows, so `code` is
- * read as a string and an unknown one treated as `failed`.
+ * `code` is one of `HOLDER_ERROR_CODES` in this version. A peer meets codes newer than it knows, so
+ * it is read as a string and an unknown one treated as `failed`.
  */
-export const HOLDER_ERROR_CODES = [
-  /** The holder doesn't know the request's type. */
-  "unknown-request",
-  /**
-   * A generation that isn't current: a `subscribe` that crossed a respawn, or a `respawn` not
-   * above the current one.
-   */
-  "stale-generation",
-  /** `subscribe` from past the holder's offset. */
-  "out-of-range",
-  /** The request's body failed its schema. */
-  "invalid",
-  /** `hello` found no major both sides speak. */
-  "no-shared-version",
-  /** `input` or `resize` from a connection without the writer slot. */
-  "not-writer",
-  /**
-   * `input` past what the holder queues for a program that isn't reading. Every later `input` is
-   * refused too until the program has read what is queued, so none overtakes the refused one.
-   */
-  "input-full",
-  /** The request needs a child, and it has exited. */
-  "exited",
-  /** A `snapshot`, or a `screen`, over its cap even with all its history left out. */
-  "snapshot-too-large",
-  /** The holder tried and the system refused, as a respawn that can't start its program. */
-  "failed",
-  /** The request needs the child to have exited, and it still runs: a `respawn`. */
-  "running",
-  /**
-   * The holder's terminal engine has failed for good, so it has no screen: a `snapshot`, a
-   * `screen`, or an unmarked `paste`, which needs to know whether the program asked for bracketed
-   * paste.
-   */
-  "unavailable",
-  /** A `paste` the program wouldn't read as text now; the message says which check failed. */
-  "not-ready",
-] as const;
-
 export const HolderError = z.object({
   request: wellFormed(),
   code: wellFormed(),
@@ -607,13 +588,3 @@ export const HOLDER_REPLY_CODES = {
   error: 0xf1,
 } as const;
 export type HolderReplyName = keyof typeof HOLDER_REPLY_CODES;
-
-/** The most a frame to a holder may hold, its type byte included. */
-export const HOLDER_MAX_REQUEST_BYTES = 1 << 20;
-
-/**
- * The most a frame from a holder may hold. A snapshot that would be larger drops its oldest
- * history lines until it fits, and says how many it dropped; one too large with no history at
- * all is answered `error` coded `snapshot-too-large`.
- */
-export const HOLDER_MAX_REPLY_BYTES = 64 << 20;

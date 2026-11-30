@@ -48,7 +48,7 @@ import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
 import headless from "@xterm/headless";
 import { inSignalSandbox, isAlive } from "@bazhen/host-guard";
-import { HISTORY_LINES, MAX_ROWS, ShellCommandResponse, StateSnapshot } from "@bazhen/protocol";
+import { HISTORY_LINES, MAX_ROWS, ShellCommandResponse, StateSnapshot } from "@bazhen/protocol/web";
 import { connectHolder } from "@bazhen/runtime-holder";
 import { Daemon, type View } from "../tests/api/daemon.ts";
 import { closeHolderAt, holderSockets } from "../tests/support/holder-close.ts";

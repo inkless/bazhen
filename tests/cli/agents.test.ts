@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { type Agent, FleetAgents, StateSnapshot } from "@bazhen/protocol";
+import { type Agent, FleetAgents, StateSnapshot } from "@bazhen/protocol/web";
 import { type Scene, scene } from "./cli.ts";
 import {
   AGENT,

@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { HISTORY_LINES } from "@bazhen/protocol";
+import { HISTORY_LINES } from "@bazhen/protocol/web";
 import { atBottom, expect, onAlternateScreen, screen, status, test, viewportTop } from "./page.ts";
 
 // What a person runs in a shell terminal, end to end: the page, the daemon and a holder, with

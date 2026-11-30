@@ -23,7 +23,7 @@ import {
   terminalScope,
   vouchHolder,
 } from "@bazhen/host-guard";
-import { HOLDER_PROTOCOL_VERSION, type HolderTheme } from "@bazhen/protocol";
+import { HOLDER_PROTOCOL_VERSION, type HolderTheme } from "@bazhen/protocol/holder";
 import { connectHolder, type HolderClient } from "@bazhen/runtime-holder";
 import {
   holderEnv,

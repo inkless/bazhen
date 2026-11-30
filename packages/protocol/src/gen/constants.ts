@@ -9,11 +9,25 @@ export const EVENT_FRAME_MAX_BYTES = 1024;
 
 export const HISTORY_LINES = 10000;
 
+export const HOLDER_ERROR_CODES = ["unknown-request","stale-generation","out-of-range","invalid","no-shared-version","not-writer","input-full","exited","snapshot-too-large","failed","running","unavailable","not-ready"] as const;
+
 export const HOLDER_MAX_HISTORY_LINES = 100000;
+
+export const HOLDER_MAX_REPLY_BYTES = 67108864;
+
+export const HOLDER_MAX_REQUEST_BYTES = 1048576;
+
+export const HOLDER_PROTOCOL_VERSION = "1.4";
+
+export const HOOK_PROTOCOL_VERSION = "1.0";
+
+export const HOOK_REPLY_TYPE = "application/vnd.bazhen.hook-reply";
 
 export const MAX_ROWS = 1000;
 
 export const MESSAGE_WAIT_MAX_MESSAGES = 100;
+
+export const MESSAGE_WAIT_MAX_MS = 600000;
 
 export const STREAM_FRAME_MAX_BYTES = 1048576;
 

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { z } from "zod";
+import * as generated from "./gen/constants.ts";
 import {
   HOLDER_ERROR_CODES,
+  HOLDER_PROTOCOL_VERSION,
   HolderError,
   HolderExited,
   HolderForeground,
@@ -359,6 +361,12 @@ describe("holder/1 schemas", () => {
   it("give a spawn spec without a history depth the default one", () => {
     const { historyLines: _, ...spec } = HolderSpawnSpec.parse(spawnSpec);
     expect(HolderSpawnSpec.parse(spec).historyLines).toBe(HISTORY_LINES);
+  });
+});
+
+describe("the holder version", () => {
+  it("is the one the Rust holder speaks, so a bump there waits on this codec", () => {
+    expect(HOLDER_PROTOCOL_VERSION).toBe(generated.HOLDER_PROTOCOL_VERSION);
   });
 });
 

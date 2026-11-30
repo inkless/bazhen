@@ -1,5 +1,5 @@
 import { HOLDER_SPEC_MAX_BYTES } from "@bazhen/host-guard";
-import { HOLDER_MAX_REQUEST_BYTES } from "@bazhen/protocol";
+import { HOLDER_MAX_REQUEST_BYTES } from "@bazhen/protocol/holder";
 import { describe, expect, it } from "vitest";
 import { spawnHolder } from "./holder-spawn.ts";
 

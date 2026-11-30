@@ -7,7 +7,7 @@ import {
   type MailboxState,
   SendMessageResponse,
   WaitMessagesResponse,
-} from "@bazhen/protocol";
+} from "@bazhen/protocol/web";
 import { type Scene, scene } from "./cli.ts";
 import { AGENT, MSG, MSG2, OTHER, TASK, UUID } from "./fixtures.ts";
 

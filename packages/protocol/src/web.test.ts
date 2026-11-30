@@ -27,6 +27,9 @@ describe("the web's protocol", () => {
         hand.MESSAGE_WAIT_MAX_MESSAGES,
       ],
       VISIBILITY_HEARTBEAT_MS: [generated.VISIBILITY_HEARTBEAT_MS, hand.VISIBILITY_HEARTBEAT_MS],
+      MESSAGE_WAIT_MAX_MS: [generated.MESSAGE_WAIT_MAX_MS, hand.MESSAGE_WAIT_MAX_MS],
+      HOOK_PROTOCOL_VERSION: [generated.HOOK_PROTOCOL_VERSION, hand.HOOK_PROTOCOL_VERSION],
+      HOOK_REPLY_TYPE: [generated.HOOK_REPLY_TYPE, hand.HOOK_REPLY_TYPE],
     };
     for (const [name, [emitted, written]] of Object.entries(pairs)) {
       expect({ [name]: emitted }).toEqual({ [name]: written });

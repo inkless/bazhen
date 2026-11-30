@@ -7,7 +7,7 @@ import type {
   Shell,
   StateSnapshot,
   TaskDetail,
-} from "@bazhen/protocol";
+} from "@bazhen/protocol/web";
 import { protocolId } from "@bazhen/protocol/id";
 
 /** The protocol the CLI under test speaks, and as much of it as the CLI prints. */
