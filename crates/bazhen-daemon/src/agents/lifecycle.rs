@@ -293,7 +293,7 @@ impl Doing {
 pub(crate) fn from_runtime(id: &str, doing: Doing, cause: TerminalError) -> AgentError {
     match cause {
         TerminalError::Stale(_) | TerminalError::Gone(_) => AgentError::Conflict(format!(
-            "agent {id}'s terminal is not the one recorded; its server or pane has changed"
+            "agent {id}'s terminal is not the one recorded; its holder has changed"
         )),
         TerminalError::ProcessState(message) => AgentError::Conflict(message),
         TerminalError::Unservable {
@@ -879,7 +879,7 @@ mod tests {
             (
                 Err(AgentError::Conflict(format!("agent {id} is starting"))),
                 Err(AgentError::Conflict(format!(
-                    "agent {id}'s terminal is not the one recorded; its server or pane has changed"
+                    "agent {id}'s terminal is not the one recorded; its holder has changed"
                 ))),
                 Ok(()),
                 Some("agent.closed".to_owned())

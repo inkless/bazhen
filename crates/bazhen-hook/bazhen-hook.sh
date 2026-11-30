@@ -41,6 +41,9 @@ if [ "$1" = statusline-wrap ]; then
   exit "$code"
 fi
 
+# What an earlier Bazhen's tmux server ran, refused as the binary refuses it.
+case "$1" in pane-title | pane-ready) exit 1 ;; esac
+
 [ -n "$BAZHEN_AGENT_ID" ] && [ -n "$BAZHEN_SOCKET" ] && [ -n "$1" ] || exit 0
 case "$BAZHEN_AGENT_ID$1" in *[!A-Za-z0-9_-]*) exit 0 ;; esac
 

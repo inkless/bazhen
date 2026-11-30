@@ -129,9 +129,14 @@ impl Shells {
         } else {
             gone_from(shell.state)
         };
+        let marked = match change {
+            TerminalChange::Failed(_) => "failed",
+            TerminalChange::Closed(_) => "closed",
+            _ => "lost",
+        };
         self.record(&shell.id, Actor::System, change).await?;
         tracing::warn!(
-            "bazhen: reconcile: shell {} was on {}, which this daemon doesn't run: marked lost, leaving whatever ran it there alone",
+            "bazhen: reconcile: shell {} was on {}, which this daemon doesn't run: marked {marked}, leaving whatever ran it there alone",
             shell.id,
             shell.runtime_kind
         );
@@ -740,6 +745,8 @@ mod tests {
     #[test]
     fn settles_each_state_a_shell_on_another_runtime_was_left_in_once_asking_the_runtime_nothing() {
         let h = setup(100);
+        let said = Said::default();
+        let _logging = said.logging();
         runtime().block_on(async {
             let mut cases = Vec::new();
             for (key, state, settled, event) in [
@@ -771,6 +778,7 @@ mod tests {
                 asked.extend(state.closed.iter().cloned());
                 asked.extend(state.respawned.iter().map(|(id, _)| id.clone()));
                 asked.extend(state.unlinked.iter().cloned());
+                asked.extend(state.signalled.iter().map(|(id, _)| id.clone()));
             });
             for (id, settled, event) in cases {
                 let recorded = h
@@ -778,9 +786,13 @@ mod tests {
                     .iter()
                     .filter(|(kind, _)| kind == event)
                     .count();
+                let logged = said.times(&format!(
+                    "reconcile: shell {id} was on tmux, which this daemon doesn't run: marked {}, leaving whatever ran it there alone",
+                    event.trim_start_matches("terminal.")
+                ));
                 assert_eq!(
-                    (h.state_of(&id), recorded, asked.contains(&id)),
-                    (Some(settled), 1, false),
+                    (h.state_of(&id), recorded, asked.contains(&id), logged),
+                    (Some(settled), 1, false, 1),
                     "{id}"
                 );
             }

@@ -125,7 +125,7 @@ fn from_runtime(id: &str, cause: TerminalError) -> ShellError {
     match cause {
         TerminalError::Stale(_) | TerminalError::Gone(_) | TerminalError::ProcessState(_) => {
             ShellError::Conflict(format!(
-                "shell {id}'s terminal is not the one recorded; its server or pane has changed"
+                "shell {id}'s terminal is not the one recorded; its holder has changed"
             ))
         }
         TerminalError::Unservable {
@@ -2970,7 +2970,7 @@ pub(crate) mod tests {
             ],
             [
                 ShellError::Conflict(
-                    "shell term_x's terminal is not the one recorded; its server or pane has changed".to_owned()
+                    "shell term_x's terminal is not the one recorded; its holder has changed".to_owned()
                 ),
                 ShellError::NeedsRestart(
                     "shell term_x's terminal runs on a holder that speaks only holder/2.0, which this version of Bazhen doesn't, so it can't be closed from here: its holder, pid 42, keeps running until its process is ended. Once it has, close it again, or relaunch it.".to_owned()

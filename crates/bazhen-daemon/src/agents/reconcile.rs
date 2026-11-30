@@ -443,18 +443,16 @@ impl Agents {
                 let after = settle(w, &closing, &now, None, &unheld, Cause::Restart)?;
                 // A start settle leaves as it was, since no terminal of it shows, is lost too:
                 // nothing will ever show one.
-                if w.reads()
-                    .agent_terminal(now.agent_id.as_str())?
-                    .is_some_and(|then| {
-                        recoverable(then.state) && then.state != AgentState::Closing
-                    })
-                {
+                let then = w.reads().agent_terminal(now.agent_id.as_str())?;
+                let mut marked = then.as_ref().map_or(now.state, |then| then.state);
+                if then.is_some() && recoverable(marked) && marked != AgentState::Closing {
                     append(w, &now.agent_id, Actor::System, AgentChange::Lost)?;
+                    marked = AgentState::Lost;
                 }
-                Ok(Some(after))
+                Ok(Some((after, marked)))
             })
             .await?;
-        let Some(after) = settled else {
+        let Some((after, marked)) = settled else {
             return Ok(());
         };
         match after {
@@ -463,7 +461,8 @@ impl Agents {
             After::Closed(mail) => self.after_closed(&id, mail).await,
         }
         tracing::warn!(
-            "bazhen: reconcile: agent {id}'s terminal was on {runtime}, which this daemon doesn't run: marked lost, leaving whatever ran it there alone"
+            "bazhen: reconcile: agent {id}'s terminal was on {runtime}, which this daemon doesn't run: marked {}, leaving whatever ran it there alone",
+            format!("{marked:?}").to_lowercase()
         );
         Ok(())
     }
@@ -1531,6 +1530,8 @@ mod tests {
     fn settles_each_state_an_agent_on_another_runtime_was_left_in_once_asking_the_runtime_nothing()
     {
         let f = setup_with(crate::agents::tests::Setup::default());
+        let said = crate::shells::tests::Said::default();
+        let _logging = said.logging();
         let mut cases = Vec::new();
         for (key, agent_state, terminal_state, settled) in [
             ("k-1", "starting", "creating", AgentState::Failed),
@@ -1574,10 +1575,17 @@ mod tests {
             asked.extend(state.closed.iter().cloned());
             asked.extend(state.respawned.iter().map(|(id, _)| id.clone()));
             asked.extend(state.signalled.iter().map(|(id, _)| id.clone()));
+            asked.extend(state.unlinked.iter().cloned());
         });
         let settled: Vec<_> = cases
             .iter()
-            .map(|(agent, terminal, _)| (state(&f, agent), asked.contains(terminal)))
+            .map(|(agent, terminal, settled)| {
+                let logged = said.times(&format!(
+                    "reconcile: agent {agent}'s terminal was on tmux, which this daemon doesn't run: marked {}, leaving whatever ran it there alone",
+                    format!("{settled:?}").to_lowercase()
+                ));
+                (state(&f, agent), asked.contains(terminal), logged)
+            })
             .collect();
         assert_eq!(
             (first, next, settled),
@@ -1594,7 +1602,7 @@ mod tests {
                 Vec::<String>::new(),
                 cases
                     .iter()
-                    .map(|(_, _, settled)| (*settled, false))
+                    .map(|(_, _, settled)| (*settled, false, 1))
                     .collect::<Vec<_>>(),
             )
         );

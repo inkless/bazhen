@@ -12,6 +12,7 @@ use std::thread;
 use std::time::Duration;
 
 const BINARY: &str = env!("CARGO_BIN_EXE_bazhen-hook");
+const SCRIPT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/bazhen-hook.sh");
 /// A hook reply that says to exit 0, as one the daemon gives an event it takes.
 const TAKEN: &[u8] = b"HTTP/1.1 200 OK\r\nContent-Type: application/vnd.bazhen.hook-reply\r\n\
     Bazhen-Exit-Code: 0\r\nBazhen-Offered: \r\nBazhen-Stdout-Bytes: 0\r\nContent-Length: 0\r\n\r\n";
@@ -63,11 +64,14 @@ fn refuses_the_subcommands_tmux_ran_asking_the_daemon_nothing() {
             let _ = answer(&conn);
         }
     });
-    for args in [
-        &["pane-title", "/tmp/s", "%1"][..],
-        &["pane-ready", "/dev/null", "1"][..],
-    ] {
-        let status = Command::new(BINARY)
+    for (client, args) in [BINARY, SCRIPT].into_iter().flat_map(|client| {
+        [
+            &["pane-title", "/tmp/s", "%1"][..],
+            &["pane-ready", "/dev/null", "1"][..],
+        ]
+        .map(|args| (client, args))
+    }) {
+        let status = Command::new(client)
             .args(args)
             .env("BAZHEN_AGENT_ID", "agent_1")
             .env("BAZHEN_SOCKET", &socket)
@@ -77,7 +81,7 @@ fn refuses_the_subcommands_tmux_ran_asking_the_daemon_nothing() {
         assert_eq!(
             (status.code(), asked.load(Ordering::SeqCst)),
             (Some(1), 0),
-            "{args:?}"
+            "{client} {args:?}"
         );
     }
 }
