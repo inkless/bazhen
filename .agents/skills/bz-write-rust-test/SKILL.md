@@ -1,6 +1,6 @@
 ---
 name: bz-write-rust-test
-description: Writes a test for Bazhen's Rust crates in this repository (crates/*) and proves it can fail, with a unit test, a proptest property, or an insta snapshot of a protocol frame. Use when changing Bazhen's source in this repository under crates/, to add behaviour or fix a bug, before writing the implementation. Not for TypeScript (bz-write-unit-test), not for tests that need real tmux (bz-write-integration-test), and not for operating a running Bazhen.
+description: Writes a test for Bazhen's Rust crates in this repository (crates/*) and proves it can fail, with a unit test, a proptest property, or an insta snapshot of a protocol frame. Use when changing Bazhen's source in this repository under crates/, to add behaviour or fix a bug, before writing the implementation. Not for TypeScript (bz-write-unit-test), and not for operating a running Bazhen.
 ---
 
 # Write a Rust test for Bazhen's source

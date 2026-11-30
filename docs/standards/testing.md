@@ -11,9 +11,9 @@ page serves that rule, or keeps tests from hurting the machine and each other.
 | No `.only`, `.skip`, assertion-free tests, or conditionals inside tests            | `make lint` (vitest rules)                  |
 | Every source file with runtime code has a sibling test, or a named covering test   | `make check` (`scripts/check-standards.ts`) |
 | Test files type-check                                                              | `make typecheck` (`tsconfig.dev.json`)      |
-| Tests that run real tmux start only on a disposable host (container or CI)         | integration, api and e2e setup              |
-| Tests can't reach a real tmux server, and leave none running                       | integration setup and teardown              |
-| Test runs refuse to start when the machine is short of PTYs                        | integration, api and holder setup           |
+| Tests that run the daemon and real agents start only on a disposable host          | api and e2e setup                           |
+| Tests can't reach a real tmux server                                               | api and e2e setup                           |
+| Test runs refuse to start when the machine is short of PTYs                        | api and holder setup                        |
 | Holder tests use only their run's home, reach no tmux, and leave no holder running | holder setup and teardown                   |
 | A signal is sent only from a chokepoint that checks its target                     | `make check` (`scripts/check-standards.ts`) |
 | A test that may signal processes it didn't start runs only in a sandbox            | `xtask gate test-all`; `require_sandbox()`  |
@@ -32,29 +32,28 @@ trailer naming each test it can't judge.
 Size is about what a test touches, and the file name declares it. The sizes follow _Software
 Engineering at Google_.
 
-| Size   | File                               | May touch                                      | Runs in                                |
-| ------ | ---------------------------------- | ---------------------------------------------- | -------------------------------------- |
-| small  | `src/**/x.test.ts`                 | memory only, including `app.request`           | `make test`, in parallel, milliseconds |
-| small  | `scripts/*.test.ts`                | memory only                                    | `make test`                            |
-| medium | `src/**/x.medium.test.ts`          | temporary files, SQLite                        | `make test-medium`                     |
-| medium | `scripts/*.medium.test.ts`         | temporary files, git, subprocesses             | `make test-medium`                     |
-| medium | `tests/integration/*.test.ts`      | a private tmux server, real PTYs               | `make test-real ARGS=integration`      |
-| medium | `tests/holder/*.test.ts`           | holders and real PTYs, no tmux                 | `make test-real ARGS=holder`           |
-| medium | `tests/holder/containment.test.ts` | holders in real systemd scopes                 | CI's containment job only              |
-| medium | `tests/cli/*.test.ts`              | the CLI as a process, a fake daemon            | `make test-medium`                     |
-| large  | `tests/api/*.test.ts`              | the daemon as a process, holders or tmux, CLIs | `make test-real ARGS=api`              |
-| large  | `tests/e2e/*.spec.ts`              | daemons on tmux and holders, web, browser      | `make test-real ARGS=e2e`              |
+| Size   | File                               | May touch                              | Runs in                                |
+| ------ | ---------------------------------- | -------------------------------------- | -------------------------------------- |
+| small  | `src/**/x.test.ts`                 | memory only                            | `make test`, in parallel, milliseconds |
+| small  | `scripts/*.test.ts`                | memory only                            | `make test`                            |
+| medium | `src/**/x.medium.test.ts`          | temporary files, SQLite                | `make test-medium`                     |
+| medium | `scripts/*.medium.test.ts`         | temporary files, git, subprocesses     | `make test-medium`                     |
+| medium | `tests/holder/*.test.ts`           | holders and real PTYs, no tmux         | `make test-real ARGS=holder`           |
+| medium | `tests/holder/containment.test.ts` | holders in real systemd scopes         | CI's containment job only              |
+| medium | `tests/cli/*.test.ts`              | the CLI as a process, a fake daemon    | `make test-medium`                     |
+| large  | `tests/api/*.test.ts`              | the daemon as a process, holders, CLIs | `make test-real ARGS=api`              |
+| large  | `tests/e2e/*.spec.ts`              | a daemon on holders, web, browser      | `make test-real ARGS=e2e`              |
 
-`make check` runs the small and medium tests on the host; none of them runs tmux or an agent,
-or signals a process it didn't start. The holder tests and the Rust tests that start a holder, close
-a child or sweep the ledger do signal such processes, as a closing holder signals its child's
-session, so they run only on a disposable host: `make test-real ARGS=holder` and
-`make test-real ARGS=rust`, or CI. The integration, api and e2e tests run real tmux, so they run
-only on a disposable host too: the test container (`make test-real`, which builds it from the
+`make check` runs the small and medium tests on the host; none of them runs the daemon or an
+agent, or signals a process it didn't start. The holder tests and the Rust tests that start a
+holder, close a child or sweep the ledger do signal such processes, as a closing holder signals its
+child's session, so they run only on a disposable host: `make test-real ARGS=holder` and
+`make test-real ARGS=rust`, or CI. The api and e2e tests run the daemon and real agents, so they
+run only on a disposable host too: the test container (`make test-real`, which builds it from the
 worktree without mounting it) or a CI runner. A disposable host carries a root-owned
-`/etc/bazhen-disposable-host`, and for real tmux is Linux; their setup refuses to start anywhere
-else. Never create that file on a machine you work on. Inside a container or CI they are the
-`make test-integration`, `make test-api` and `make test-e2e` targets, one worker each. An api test runs
+`/etc/bazhen-disposable-host`, and for the api and e2e tests is Linux; their setup refuses to
+start anywhere else. Never create that file on a machine you work on. Inside a container or CI
+they are the `make test-api` and `make test-e2e` targets, one worker each. An api test runs
 on holders, the default. The e2e suite starts one daemon, on holders, as a Playwright project
 named for its runtime, and every spec runs on it. Every agent is a real Claude Code, so the `test`
 that `tests/e2e/page.ts` exports closes the agents a test opened when it ends, and every one left
@@ -90,10 +89,10 @@ makes that cheap is a suite that certifies the rewrite unchanged, so behaviour t
 against the daemon's public surfaces, never its TypeScript internals.
 
 - **The black-box suite is its own package.** It depends only on `@bazhen/protocol`, and on
-  `@bazhen/host-guard` to run tmux: a dependency-free safety guard, not a daemon internal. It
-  starts the daemon as a separate process, and drives it only over HTTP, WebSocket, the CLI and
-  tmux. A behaviour a user or an agent can observe gets its test there.
-- **Unit, medium and integration tests may be internal.** They import the packages they test, and
+  `@bazhen/host-guard` to start and signal processes: a dependency-free safety guard, not a daemon
+  internal. It starts the daemon as a separate process, and drives it only over HTTP, WebSocket
+  and the CLI. A behaviour a user or an agent can observe gets its test there.
+- **Unit and medium tests may be internal.** They import the packages they test, and
   would be rewritten with the code.
 - `tests/api` is that suite. It starts the daemon under a temporary `BAZHEN_HOME` and runs the
   real harness CLIs pinned in its `package.json`. No agent reaches a real model, and the daemon
@@ -205,10 +204,10 @@ Every new test must be shown to fail without the code it covers.
   Before any test runs, falsify refuses a break that creates, deletes, renames or copies a file,
   changes a mode or is binary, that changes a file other than the reverted source the test imports
   directly (the files that made it SURVIVED), or that changes anything in a folder named testing (as
-  `packages/core/src/testing/`) or a file whose name holds `fixture`, so the break is of the code,
-  not of what the test feeds it. It refuses a break that leaves every file it changes with the
-  tokens it has at HEAD, so a comment or a reflow can't stand in for a break under a flaky test. It
-  refuses a break that doesn't apply to HEAD, a test written with `.fails`, whose result a break
+  `packages/runtime-holder/src/testing/`) or a file whose name holds `fixture`, so the break is of
+  the code, not of what the test feeds it. It refuses a break that leaves every file it changes with
+  the tokens it has at HEAD, so a comment or a reflow can't stand in for a break under a flaky test.
+  It refuses a break that doesn't apply to HEAD, a test written with `.fails`, whose result a break
   would invert, and more than ten commits that carry a break. Each break is applied to a scratch
   index, never the checkout's, and a break that leaves a file signalling is refused outside a
   sandbox, as a signalling revert is. After the revert run, in the same worktree, the guarded tests
@@ -282,7 +281,7 @@ Two lessons from the scaffold's controls:
   destroyed its tmux session before `remain-on-exit` applied.
 
 `make test-falsify ARGS='--base <ref>'` judges the branch against another base. On the host, a new
-test that runs real tmux comes out INVALID, because its setup refuses;
+test that runs only on a disposable host comes out INVALID, because its setup refuses;
 `make test-real ARGS=falsify` judges it in the container. Hand-made mutants of such a test run
 there too. The image carries cargo-nextest and cargo-mutants at the versions
 `crates/bazhen-xtask/rust-tools.json` pins, and fetches what the base's lockfiles name as well as
@@ -470,15 +469,13 @@ of its own, and a runaway dies alone.
 
 A test owns everything it touches and leaves nothing behind.
 
-- **The host.** Real tmux runs only in the container or CI (above). A global setup runs no build
-  or compile step: a step that fails there makes vitest run teardown on a half-made setup.
-- **Paths.** Medium, integration and holder runs get a temporary `BAZHEN_HOME`. Unit runs point
+- **The host.** The daemon and real agents run only in the container or CI (above). A global setup
+  runs no build or compile step: a step that fails there makes vitest run teardown on a half-made
+  setup.
+- **Paths.** Medium, api and holder runs get a temporary `BAZHEN_HOME`. Unit runs point
   it at a path that doesn't exist. Never read or write the real Bazhen directories.
-- **tmux.** A test runs tmux only through `@bazhen/host-guard`, which names every server by a
-  socket path inside a directory the run owns, and refuses `default` and the directory the
-  user's own servers share. Get a server with `testServer(label)`, so a leak says which test
-  caused it, and kill it in `afterAll`. Each run also gets its own `TMUX_TMPDIR` and runs outside
-  any tmux client (`TMUX` unset). Teardown fails the run on any server still alive.
+- **tmux.** Each api and e2e run gets its own `TMUX_TMPDIR` and runs outside any tmux client
+  (`TMUX` unset), so a tmux command anything in it runs can't reach the user's own servers.
 - **Holders.** Holder tests run on a disposable host, under a temporary `BAZHEN_HOME` in `/tmp`, so
   the longest holder socket path fits the 103 bytes a Unix socket allows on macOS. Take paths from
   `tests/support/holder-home.ts`, whose `testHome()` and `holderSocket()` refuse any home but the
@@ -520,7 +517,7 @@ A test owns everything it touches and leaves nothing behind.
   is `packages/host-guard/src/signal.ts`, which refuses 0, ±1, this process, its parent and its
   group before it sends, and signals itself only in `dieBy`, on purpose. A child this process
   spawned and still holds is signalled through its `signalOwnChild`, and an API whose `kill`
-  sends no signal of its own is named for what it does (`TmuxServer.killServer`). Rust tests use the
+  sends no signal of its own is named for what it does. Rust tests use the
   `bazhen-test-signal` crate, a dev-dependency only, which refuses the same and checks a holder's
   start time and command once a pidfd pins it. The holder itself sends only from
   `crates/bazhen-holder/src/guard.rs`, which holds each process by a pidfd (an exit watch on
@@ -563,8 +560,7 @@ A test owns everything it touches and leaves nothing behind.
   imports of `process`; `require()` of `child_process`, a start renamed by destructuring
   (`const { spawn: s } = cp`) or re-exported, and a start's options built in a variable or
   spread rather than written at the call; `kill` destructured in a parameter (`({ kill }) =>`);
-  node-pty's `destroy()`, which also signals its child by pid unless that terminal's `kill` was
-  replaced first, as `apps/daemon/src/pty/node-pty.ts` does; in TypeScript, an identifier spelled
+  in TypeScript, an identifier spelled
   with a `\u` escape (the lint rule reads it) and a computed key built from parts
   (`process['ki' + 'll']`); JSX text that quotes code on one line (`<p>'{x}'</p>`), or whose
   quotes pair across lines so that a later pair holds code; code oxfmt wouldn't leave, such as a
@@ -600,23 +596,21 @@ A test owns everything it touches and leaves nothing behind.
 
 - **Name the behaviour,** for example "becomes lost only when the runtime answers and the target
   is absent", not "nextState works".
-- **Prefer real objects and fakes to mocks.** Build inputs with a small builder, like `spec()` in
-  `tmux-runtime.test.ts`. A test whose setup is longer than its assertion is testing the mocks.
+- **Prefer real objects and fakes to mocks.** Build inputs with a small builder. A test whose setup
+  is longer than its assertion is testing the mocks.
 - **Inject time and randomness,** as `newId()` does, instead of faking timers.
 - **Poll with `expect.poll`,** which fails with the last value it saw. Never `sleep` to wait for
   something.
 - **Write property tests for state tables.** Generate random event sequences with fast-check and
-  assert invariants (`packages/core/src/machine.property.test.ts`). Keep the walk and the
+  assert invariants (`packages/protocol/src/holder-frame.property.test.ts`). Keep the walk and the
   predicates at module scope, and only `fc.assert` inside the test. Every run draws from one fixed
   seed (`tests/support/fast-check-seed.ts`), which every vitest project loads, so a failure on a
   pull request is the change's. The nightly `properties` job in `.github/workflows/fuzz.yml` draws
   new cases with a random `FC_SEED` it prints, and a red run names the commit and the command that
   replay it. A failure it finds comes back as a test of fast-check's counterexample.
-- **Test HTTP routes through `app.request`,** with a `Host` header from the allowlist
-  (`apps/daemon/src/http/app.test.ts`).
-- **Migrations.** Each is a file in `apps/daemon/src/store/migrations/`, named `YYYY-MM-DD-slug` for
-  the day it was written, and appended to `MIGRATIONS`. A database runs every migration it hasn't
-  recorded, in list order, so one may build only on migrations that were on main when it was
+- **Migrations.** Each is a file in `crates/bazhen-store/src/migrations/`, named `YYYY-MM-DD-slug`
+  for the day it was written, and appended to `MIGRATIONS`. A database runs every migration it
+  hasn't recorded, in list order, so one may build only on migrations that were on main when it was
   written; two written in parallel must not depend on each other, and when their appends conflict,
   keep both. A migration on main is never edited, renamed or removed. `make check` holds those in
   the Rust store's list, `MIGRATIONS` in `crates/bazhen-store/src/migrations.rs`, against the merge
@@ -659,12 +653,13 @@ A test owns everything it touches and leaves nothing behind.
   recorded, case by case, in `packages/protocol/fixtures/core/`,
   `packages/protocol/fixtures/agents/`, `packages/protocol/fixtures/codex/`,
   `packages/protocol/fixtures/details/` and `packages/protocol/fixtures/config/`, frozen when the
-  Rust daemon took over, for the Rust tests that hold the Rust code to them; and each older holder version's fixtures (`docs/standards/rust.md`). `make schema`
-  leaves them as they are, and `make check` holds them to the merge base with main: an edit,
-  removal or rename of a file there fails, as does a file added under a frozen folder or a merge
-  base that lacks a frozen path, and each failure says why the fixture is frozen. A change of behaviour is tested
-  in Rust, beside the frozen record, never by editing it. The check has no override: changing a
-  frozen fixture means changing `FROZEN_FIXTURES` in the same change, which goes to the reviewer
-  and says why in the commit, as any change to a check does.
+  Rust daemon took over, for the Rust tests that hold the Rust code to them; and each older holder
+  version's fixtures (`docs/standards/rust.md`). `make schema` leaves them as they are, and
+  `make check` holds them to the merge base with main: an edit, removal or rename of a file there
+  fails, as does a file added under a frozen folder or a merge base that lacks a frozen path, and
+  each failure says why the fixture is frozen. A change of behaviour is tested in Rust, beside the
+  frozen record, never by editing it. The check has no override: changing a frozen fixture means
+  changing `FROZEN_FIXTURES` in the same change, which goes to the reviewer and says why in the
+  commit, as any change to a check does.
 - **No snapshots of terminal output.** Assert the specific bytes or screen content that matter.
 - **Flaky tests are bugs.** There are no retries. Fix the race, or delete the test and record why.

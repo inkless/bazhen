@@ -59,11 +59,10 @@ A guard's break and its `Guard:` line go in a commit of their own.
   tests and scripts; and the small and medium tests) and `make check-rust` (clippy, cargo-deny and
   the Rust schema). In place of check's `make test-rust` it runs `make test-rust-all`, the same
   nextest run with the tests ignored as signalling processes too. That, and the other suites no
-  workstation runs (the holder suite, `make test-holder`, and the integration, api and e2e suites;
+  workstation runs (the holder suite, `make test-holder`, and the api and e2e suites;
   `make test-real` runs each in a container), run on its disposable runners. CI reports every
-  failing Rust test, not the first. It runs on Linux: `check-ts` on Node 24 and on the pinned Node,
-  the rest on the pinned Node alone. On macOS it runs the Rust gates (`make lint-rust`,
-  `make test-rust-all`) and the holder suite. On each OS the Rust gates and the holder suite run
+  failing Rust test, not the first. It runs on Linux, on the pinned Node. On macOS it runs the
+  Rust gates (`make lint-rust`, `make test-rust-all`) and the holder suite. On each OS the Rust gates and the holder suite run
   in one job, beside Linux's `make check-ts`, and `make test-rust-all` in two halves beside them
   (`ARGS='--partition 1/2'` and `ARGS='--partition 2/2'`); the checks `rust (linux)` and
   `rust (macos)` pass when all of an OS's did. A change to the holder or its tests is checked
