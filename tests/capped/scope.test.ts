@@ -124,6 +124,20 @@ describe("capped in a scope of its own", () => {
     });
   });
 
+  // systemd-run expands a scope command's ${…} by default from systemd 259, as this runner's does,
+  // and a probe it rewrote would leave the run a watchdog in this test's scope.
+  it("runs its command as given in a scope of its own, with no ${…} expanded", () => {
+    const own = process.env[CAPPED_ENV]?.replace(/^systemd:/, "");
+    const run = ownScope('x=kept; echo "got ${x}"; cat /proc/self/cgroup');
+    const [said, cgroup = ""] = run.stdout.split("\n");
+    expect({ status: run.status, said, unit: cgroup.split("/").pop() }).toEqual({
+      status: 0,
+      said: "got kept",
+      unit: expect.stringMatching(/^bazhen-capped-.+\.scope$/),
+    });
+    expect(cgroup).not.toContain(`/${own}`);
+  });
+
   it("leaves no scope behind, whether its command passed, failed or was killed", () => {
     expect(scopesLeft()).toEqual([]);
   });
