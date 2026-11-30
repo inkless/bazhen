@@ -196,7 +196,6 @@ fn add_definitions(generator: &mut SchemaGenerator) {
     generator.subschema_for::<CompactWindowTokens>();
     generator.subschema_for::<FleetAgents>();
     generator.subschema_for::<NoticeAction>();
-    generator.subschema_for::<RuntimeHealthState>();
     generator.subschema_for::<ShellCommandLine>();
     generator.subschema_for::<TaskBrief>();
     generator.subschema_for::<TaskTitle>();
@@ -298,25 +297,6 @@ impl JsonSchema for CompactWindowTokens {
             "format": "uint32",
             "minimum": 100_000,
             "maximum": 10_000_000,
-        })
-    }
-}
-
-/// A runtime's health when it was read: [`RuntimeReportState`] but `Unused`.
-///
-/// [`RuntimeReportState`]: crate::daemon::RuntimeReportState
-#[derive(Debug)]
-pub struct RuntimeHealthState;
-
-impl JsonSchema for RuntimeHealthState {
-    fn schema_name() -> Cow<'static, str> {
-        "RuntimeHealthState".into()
-    }
-
-    fn json_schema(_: &mut SchemaGenerator) -> Schema {
-        schemars::json_schema!({
-            "type": "string",
-            "enum": ["healthy", "unreachable", "not-running"],
         })
     }
 }

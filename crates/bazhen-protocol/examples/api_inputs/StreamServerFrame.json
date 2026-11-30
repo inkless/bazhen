@@ -72,13 +72,6 @@
     }
   },
   {
-    "name": "example 11",
-    "wire": {
-      "type": "screen",
-      "alternate": true
-    }
-  },
-  {
     "name": "example 12",
     "wire": {
       "type": "exited",
@@ -248,16 +241,6 @@
     "name": "example 10, with a field no version defines in each of its objects",
     "wire": {
       "type": "input_dropped",
-      "fieldFromANewerDaemon": {
-        "any": [1]
-      }
-    }
-  },
-  {
-    "name": "example 11, with a field no version defines in each of its objects",
-    "wire": {
-      "type": "screen",
-      "alternate": true,
       "fieldFromANewerDaemon": {
         "any": [1]
       }

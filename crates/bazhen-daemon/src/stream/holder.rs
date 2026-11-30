@@ -33,7 +33,7 @@ impl HolderStreams {
 pub(crate) enum OpenError {
     #[error("no running terminal {0}")]
     NotRunning(TerminalId),
-    /// It runs on a runtime this daemon doesn't run, as a terminal on tmux does.
+    /// It runs on a runtime this daemon doesn't run.
     #[error("terminal {0}: no {1} runtime here")]
     UnknownRuntime(TerminalId, String),
     #[error("terminal {0}: its holder's locator can't be read: {1}")]

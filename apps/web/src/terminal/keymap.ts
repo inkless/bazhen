@@ -15,7 +15,7 @@ export interface KeyChord {
 export type KeyMap = ReadonlyMap<string, string>;
 
 /**
- * xterm.js sends a bare CR for Shift+Enter, the same as Enter, and tmux can't tell the TUIs it was
+ * xterm.js sends a bare CR for Shift+Enter, the same as Enter, so the TUIs can't tell it was
  * Shift+Enter; ESC CR is what Claude Code and Codex both take as a newline (foundation-design §5.9).
  */
 export const DEFAULT_KEY_MAP: KeyMap = new Map([["shift+enter", "\x1b\r"]]);

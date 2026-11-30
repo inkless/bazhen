@@ -252,7 +252,7 @@ fn hostname() -> String {
 async fn health(State(shared): State<Shared>) -> axum::Json<HealthResponse> {
     let mut health = HealthResponse::clone(&shared.health);
     if let Some(shells) = &shared.shells {
-        health.runtimes = crate::holder::routed(shells.terminals().health().await);
+        health.runtimes = vec![shells.terminals().health().await];
     }
     axum::Json(health)
 }

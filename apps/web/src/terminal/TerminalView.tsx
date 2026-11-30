@@ -177,9 +177,7 @@ function connect(
   /** The latest lease epoch. */
   let epoch: number | undefined;
   let wantsToDrive = false;
-  /** What the daemon last said of a screen switch the view's bytes don't carry (tmux's). */
-  let daemonSaidAlternate = false;
-  const alternate = () => onAlternateScreen(term, daemonSaidAlternate);
+  const alternate = () => onAlternateScreen(term);
   let over = false;
   let retry: ReturnType<typeof setTimeout> | undefined;
   const unhook = exposeForTests(terminalId, term, alternate, () => scroll.gliding());
@@ -267,7 +265,6 @@ function connect(
         mirrored = true;
         term.write("", () => term.resize(f.cols, f.rows));
       } else if (f.type === "snapshot_end") backoff.reset();
-      else if (f.type === "screen") daemonSaidAlternate = f.alternate;
       else if (f.type === "attached") {
         attached = true;
         if (requested !== viewport) send({ type: "resize", ...viewport });

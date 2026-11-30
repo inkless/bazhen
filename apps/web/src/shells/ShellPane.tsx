@@ -169,7 +169,7 @@ export function ShellPane({
 /** Why a shell that isn't running shows no terminal. */
 const NOT_RUNNING: Partial<Record<Shell["state"], string>> = {
   lost:
-    "Its tmux server is gone, as after a reboot. Restart opens a new shell in the same directory; " +
+    "Its terminal is gone, as after a reboot. Restart opens a new shell in the same directory; " +
     "with the shell integration on, it can type the last command back at the prompt, without " +
     "running it.",
   closing: "Closing.",

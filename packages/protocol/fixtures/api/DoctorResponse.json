@@ -6,17 +6,9 @@
       "protocolId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "runtimes": [
         {
-          "kind": "tmux",
-          "state": "unused",
-          "version": null
-        },
-        {
           "kind": "holder",
           "state": "unreachable",
-          "version": null,
-          "workarounds": [
-            "w"
-          ]
+          "version": null
         }
       ],
       "hookClient": {
@@ -140,17 +132,9 @@
       "protocolId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "runtimes": [
         {
-          "kind": "tmux",
-          "state": "unused",
-          "version": null
-        },
-        {
           "kind": "holder",
           "state": "unreachable",
-          "version": null,
-          "workarounds": [
-            "w"
-          ]
+          "version": null
         }
       ],
       "hookClient": {
@@ -942,67 +926,6 @@
     }
   },
   {
-    "name": "runtimes[].state = \"unused\"",
-    "wire": {
-      "appVersion": "0.1.0",
-      "protocolId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-      "runtimes": [
-        {
-          "kind": "holder",
-          "state": "unused",
-          "version": null
-        }
-      ],
-      "hookClient": {
-        "path": "/r/hook.sh",
-        "fallback": true
-      },
-      "config": {
-        "path": "/c.toml",
-        "found": false
-      },
-      "agents": {
-        "shell": "direct",
-        "loginShell": null
-      },
-      "env": {
-        "capturedAt": "2026-11-16T12:00:00.000Z",
-        "source": "start",
-        "kept": 3,
-        "removed": {}
-      }
-    },
-    "parsed": {
-      "appVersion": "0.1.0",
-      "protocolId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-      "runtimes": [
-        {
-          "kind": "holder",
-          "state": "unused",
-          "version": null
-        }
-      ],
-      "hookClient": {
-        "path": "/r/hook.sh",
-        "fallback": true
-      },
-      "config": {
-        "path": "/c.toml",
-        "found": false
-      },
-      "agents": {
-        "shell": "direct",
-        "loginShell": null
-      },
-      "env": {
-        "capturedAt": "2026-11-16T12:00:00.000Z",
-        "source": "start",
-        "kept": 3,
-        "removed": {}
-      }
-    }
-  },
-  {
     "name": "agents.shell = \"direct\"",
     "wire": {
       "appVersion": "0.1.0",
@@ -1131,17 +1054,9 @@
       "protocolId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "runtimes": [
         {
-          "kind": "tmux",
-          "state": "unused",
-          "version": null
-        },
-        {
           "kind": "holder",
           "state": "unreachable",
-          "version": null,
-          "workarounds": [
-            "w"
-          ]
+          "version": null
         }
       ],
       "hookClient": {
@@ -1265,17 +1180,9 @@
       "protocolId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "runtimes": [
         {
-          "kind": "tmux",
-          "state": "unused",
-          "version": null
-        },
-        {
           "kind": "holder",
           "state": "unreachable",
-          "version": null,
-          "workarounds": [
-            "w"
-          ]
+          "version": null
         }
       ],
       "hookClient": {
@@ -1402,17 +1309,9 @@
       "protocolId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "runtimes": [
         {
-          "kind": "tmux",
-          "state": "unused",
-          "version": null
-        },
-        {
           "kind": "holder",
           "state": "unreachable",
-          "version": null,
-          "workarounds": [
-            "w"
-          ]
+          "version": null
         }
       ],
       "hookClient": {
@@ -1536,17 +1435,9 @@
       "protocolId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "runtimes": [
         {
-          "kind": "tmux",
-          "state": "unused",
-          "version": null
-        },
-        {
           "kind": "holder",
           "state": "unreachable",
-          "version": null,
-          "workarounds": [
-            "w"
-          ]
+          "version": null
         }
       ],
       "hookClient": {
@@ -1673,17 +1564,9 @@
       "protocolId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "runtimes": [
         {
-          "kind": "tmux",
-          "state": "unused",
-          "version": null
-        },
-        {
           "kind": "holder",
           "state": "unreachable",
-          "version": null,
-          "workarounds": [
-            "w"
-          ]
+          "version": null
         }
       ],
       "hookClient": {
@@ -1807,17 +1690,9 @@
       "protocolId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "runtimes": [
         {
-          "kind": "tmux",
-          "state": "unused",
-          "version": null
-        },
-        {
           "kind": "holder",
           "state": "unreachable",
-          "version": null,
-          "workarounds": [
-            "w"
-          ]
+          "version": null
         }
       ],
       "hookClient": {
@@ -3000,22 +2875,9 @@
       "protocolId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "runtimes": [
         {
-          "kind": "tmux",
-          "state": "unused",
-          "version": null,
-          "fieldFromANewerDaemon": {
-            "any": [
-              1
-            ]
-          }
-        },
-        {
           "kind": "holder",
           "state": "unreachable",
           "version": null,
-          "workarounds": [
-            "w"
-          ],
           "fieldFromANewerDaemon": {
             "any": [
               1
@@ -3259,17 +3121,9 @@
       "protocolId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "runtimes": [
         {
-          "kind": "tmux",
-          "state": "unused",
-          "version": null
-        },
-        {
           "kind": "holder",
           "state": "unreachable",
-          "version": null,
-          "workarounds": [
-            "w"
-          ]
+          "version": null
         }
       ],
       "hookClient": {

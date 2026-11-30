@@ -143,7 +143,7 @@ pub(crate) fn run_prompt(args: impl Iterator<Item = String>) -> Option<i32> {
     let session = bazhen_pid::session(None).ok()??;
     let canonical = || {
         // A shell gone is one whose editor will never read: the wait ends, and its terminal with
-        // it. A terminal its runtime closes as the shell exits ends the wait as well, as tmux does.
+        // it. A terminal its runtime closes as the shell exits ends the wait as well.
         if let Some(shell) = shell {
             in_session(shell, session, |pid| bazhen_pid::session(Some(pid)).ok()?).then_some(())?;
         }

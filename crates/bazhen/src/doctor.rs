@@ -17,7 +17,6 @@ fn state(s: RuntimeReportState) -> &'static str {
         RuntimeReportState::Healthy => "healthy",
         RuntimeReportState::Unreachable => "unreachable",
         RuntimeReportState::NotRunning => "not-running",
-        RuntimeReportState::Unused => "unused",
     }
 }
 
@@ -65,9 +64,6 @@ pub(crate) fn lines(d: &DoctorResponse, macos: bool) -> Vec<String> {
     let mut out = build_lines(&d.app_version, &d.protocol_id, "");
     for r in &d.runtimes {
         out.push(runtime_line(r));
-        for w in r.workarounds.iter().flatten() {
-            out.push(format!("  warning: {w}"));
-        }
     }
     out.push(format!("hook client: {}", d.hook_client.path));
     if d.hook_client.fallback {
@@ -130,11 +126,7 @@ pub(crate) fn lines(d: &DoctorResponse, macos: bool) -> Vec<String> {
     }
     if let Some(c) = &d.containment {
         let holders = d.holder.as_ref().map_or(&[][..], |h| h.holders.as_slice());
-        let tmux = d
-            .runtimes
-            .iter()
-            .any(|r| r.kind == "tmux" && r.state != RuntimeReportState::Unused);
-        out.extend(containment_lines(c, holders, tmux));
+        out.extend(containment_lines(c, holders));
     }
     let source = match d.env.source {
         EnvSource::Start => "at start",
@@ -437,7 +429,7 @@ fn cap(c: &MemoryCap) -> String {
 
 /// Whether new holder terminals start in a scope of their own, with what caps, and which
 /// terminals run outside one.
-fn containment_lines(c: &Containment, holders: &[RunningHolder], tmux: bool) -> Vec<String> {
+fn containment_lines(c: &Containment, holders: &[RunningHolder]) -> Vec<String> {
     let mut out = match c {
         Containment::Unchecked => vec![
             "containment: not checked yet (no holder terminal has started since the daemon did)"
@@ -486,9 +478,6 @@ fn containment_lines(c: &Containment, holders: &[RunningHolder], tmux: bool) -> 
             _ => "",
         };
         out.push(format!("  {which} outside a scope{fix}"));
-    }
-    if tmux {
-        out.push("  tmux terminals are not contained".to_owned());
     }
     out
 }

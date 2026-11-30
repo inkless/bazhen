@@ -52,7 +52,7 @@
             }
           ]
         },
-        "attachCommand": "tmux -S /run/tmux.sock attach -t %1",
+        "attachCommand": "bazhen terminals attach term_1",
         "commands": [
           "close",
           "respawn",
@@ -128,7 +128,7 @@
             }
           ]
         },
-        "attachCommand": "tmux -S /run/tmux.sock attach -t %1",
+        "attachCommand": "bazhen terminals attach term_1",
         "commands": [
           "close",
           "respawn",
@@ -362,7 +362,7 @@
           "since": "2026-11-16T12:00:00.000Z"
         },
         "theme": "dark",
-        "attachCommand": "tmux attach",
+        "attachCommand": "bazhen terminals attach term_2",
         "commands": [
           "close",
           "restart",
@@ -392,7 +392,7 @@
           "since": "2026-11-16T12:00:00.000Z"
         },
         "theme": "dark",
-        "attachCommand": "tmux attach",
+        "attachCommand": "bazhen terminals attach term_2",
         "commands": [
           "close",
           "restart",
@@ -1304,7 +1304,7 @@
             }
           ]
         },
-        "attachCommand": "tmux -S /run/tmux.sock attach -t %1",
+        "attachCommand": "bazhen terminals attach term_1",
         "commands": [
           "close",
           "respawn",
@@ -1380,7 +1380,7 @@
             }
           ]
         },
-        "attachCommand": "tmux -S /run/tmux.sock attach -t %1",
+        "attachCommand": "bazhen terminals attach term_1",
         "commands": [
           "close",
           "respawn",
@@ -1459,7 +1459,7 @@
             }
           ]
         },
-        "attachCommand": "tmux -S /run/tmux.sock attach -t %1",
+        "attachCommand": "bazhen terminals attach term_1",
         "commands": [
           "close",
           "respawn",
@@ -1535,7 +1535,7 @@
             }
           ]
         },
-        "attachCommand": "tmux -S /run/tmux.sock attach -t %1",
+        "attachCommand": "bazhen terminals attach term_1",
         "commands": [
           "close",
           "respawn",
@@ -1614,7 +1614,7 @@
             }
           ]
         },
-        "attachCommand": "tmux -S /run/tmux.sock attach -t %1",
+        "attachCommand": "bazhen terminals attach term_1",
         "commands": [
           "close",
           "respawn",
@@ -1690,7 +1690,7 @@
             }
           ]
         },
-        "attachCommand": "tmux -S /run/tmux.sock attach -t %1",
+        "attachCommand": "bazhen terminals attach term_1",
         "commands": [
           "close",
           "respawn",
@@ -1769,7 +1769,7 @@
             }
           ]
         },
-        "attachCommand": "tmux -S /run/tmux.sock attach -t %1",
+        "attachCommand": "bazhen terminals attach term_1",
         "commands": [
           "close",
           "respawn",
@@ -1845,7 +1845,7 @@
             }
           ]
         },
-        "attachCommand": "tmux -S /run/tmux.sock attach -t %1",
+        "attachCommand": "bazhen terminals attach term_1",
         "commands": [
           "close",
           "respawn",
@@ -1924,7 +1924,7 @@
             }
           ]
         },
-        "attachCommand": "tmux -S /run/tmux.sock attach -t %1",
+        "attachCommand": "bazhen terminals attach term_1",
         "commands": [
           "close",
           "respawn",
@@ -2000,7 +2000,7 @@
             }
           ]
         },
-        "attachCommand": "tmux -S /run/tmux.sock attach -t %1",
+        "attachCommand": "bazhen terminals attach term_1",
         "commands": [
           "close",
           "respawn",
@@ -2079,7 +2079,7 @@
             }
           ]
         },
-        "attachCommand": "tmux -S /run/tmux.sock attach -t %1",
+        "attachCommand": "bazhen terminals attach term_1",
         "commands": [
           "close",
           "respawn",
@@ -2155,7 +2155,7 @@
             }
           ]
         },
-        "attachCommand": "tmux -S /run/tmux.sock attach -t %1",
+        "attachCommand": "bazhen terminals attach term_1",
         "commands": [
           "close",
           "respawn",
@@ -3004,7 +3004,7 @@
             }
           ]
         },
-        "attachCommand": "tmux -S /run/tmux.sock attach -t %1",
+        "attachCommand": "bazhen terminals attach term_1",
         "commands": [
           "close",
           "close",
@@ -3080,7 +3080,7 @@
             }
           ]
         },
-        "attachCommand": "tmux -S /run/tmux.sock attach -t %1",
+        "attachCommand": "bazhen terminals attach term_1",
         "commands": [
           "close",
           "close",
@@ -3159,7 +3159,7 @@
             }
           ]
         },
-        "attachCommand": "tmux -S /run/tmux.sock attach -t %1",
+        "attachCommand": "bazhen terminals attach term_1",
         "commands": [
           "respawn",
           "respawn",
@@ -3235,7 +3235,7 @@
             }
           ]
         },
-        "attachCommand": "tmux -S /run/tmux.sock attach -t %1",
+        "attachCommand": "bazhen terminals attach term_1",
         "commands": [
           "respawn",
           "respawn",
@@ -3314,7 +3314,7 @@
             }
           ]
         },
-        "attachCommand": "tmux -S /run/tmux.sock attach -t %1",
+        "attachCommand": "bazhen terminals attach term_1",
         "commands": [
           "signal",
           "signal",
@@ -3390,7 +3390,7 @@
             }
           ]
         },
-        "attachCommand": "tmux -S /run/tmux.sock attach -t %1",
+        "attachCommand": "bazhen terminals attach term_1",
         "commands": [
           "signal",
           "signal",
@@ -3469,7 +3469,7 @@
             }
           ]
         },
-        "attachCommand": "tmux -S /run/tmux.sock attach -t %1",
+        "attachCommand": "bazhen terminals attach term_1",
         "commands": [
           "relaunch",
           "relaunch",
@@ -3545,7 +3545,7 @@
             }
           ]
         },
-        "attachCommand": "tmux -S /run/tmux.sock attach -t %1",
+        "attachCommand": "bazhen terminals attach term_1",
         "commands": [
           "relaunch",
           "relaunch",
@@ -3959,7 +3959,7 @@
           "since": "2026-11-16T12:00:00.000Z"
         },
         "theme": "dark",
-        "attachCommand": "tmux attach",
+        "attachCommand": "bazhen terminals attach term_2",
         "commands": [
           "close",
           "close",
@@ -3989,7 +3989,7 @@
           "since": "2026-11-16T12:00:00.000Z"
         },
         "theme": "dark",
-        "attachCommand": "tmux attach",
+        "attachCommand": "bazhen terminals attach term_2",
         "commands": [
           "close",
           "close",
@@ -4022,7 +4022,7 @@
           "since": "2026-11-16T12:00:00.000Z"
         },
         "theme": "dark",
-        "attachCommand": "tmux attach",
+        "attachCommand": "bazhen terminals attach term_2",
         "commands": [
           "restart",
           "restart",
@@ -4052,7 +4052,7 @@
           "since": "2026-11-16T12:00:00.000Z"
         },
         "theme": "dark",
-        "attachCommand": "tmux attach",
+        "attachCommand": "bazhen terminals attach term_2",
         "commands": [
           "restart",
           "restart",
@@ -4085,7 +4085,7 @@
           "since": "2026-11-16T12:00:00.000Z"
         },
         "theme": "dark",
-        "attachCommand": "tmux attach",
+        "attachCommand": "bazhen terminals attach term_2",
         "commands": [
           "rename",
           "rename",
@@ -4115,7 +4115,7 @@
           "since": "2026-11-16T12:00:00.000Z"
         },
         "theme": "dark",
-        "attachCommand": "tmux attach",
+        "attachCommand": "bazhen terminals attach term_2",
         "commands": [
           "rename",
           "rename",
@@ -4148,7 +4148,7 @@
           "since": "2026-11-16T12:00:00.000Z"
         },
         "theme": "dark",
-        "attachCommand": "tmux attach",
+        "attachCommand": "bazhen terminals attach term_2",
         "commands": [
           "unlink",
           "unlink",
@@ -4178,7 +4178,7 @@
           "since": "2026-11-16T12:00:00.000Z"
         },
         "theme": "dark",
-        "attachCommand": "tmux attach",
+        "attachCommand": "bazhen terminals attach term_2",
         "commands": [
           "unlink",
           "unlink",
@@ -4351,7 +4351,7 @@
             ]
           }
         },
-        "attachCommand": "tmux -S /run/tmux.sock attach -t %1",
+        "attachCommand": "bazhen terminals attach term_1",
         "commands": [
           "close",
           "respawn",
@@ -4447,7 +4447,7 @@
             }
           ]
         },
-        "attachCommand": "tmux -S /run/tmux.sock attach -t %1",
+        "attachCommand": "bazhen terminals attach term_1",
         "commands": [
           "close",
           "respawn",
@@ -4742,7 +4742,7 @@
           }
         },
         "theme": "dark",
-        "attachCommand": "tmux attach",
+        "attachCommand": "bazhen terminals attach term_2",
         "commands": [
           "close",
           "restart",
@@ -4787,7 +4787,7 @@
           "since": "2026-11-16T12:00:00.000Z"
         },
         "theme": "dark",
-        "attachCommand": "tmux attach",
+        "attachCommand": "bazhen terminals attach term_2",
         "commands": [
           "close",
           "restart",

@@ -125,7 +125,7 @@ fn from_runtime(id: &str, cause: TerminalError) -> ShellError {
     match cause {
         TerminalError::Stale(_) | TerminalError::Gone(_) | TerminalError::ProcessState(_) => {
             ShellError::Conflict(format!(
-                "shell {id}'s terminal is not the one recorded; its server or pane has changed"
+                "shell {id}'s terminal is not the one recorded; its holder has changed"
             ))
         }
         TerminalError::Unservable {
@@ -373,7 +373,7 @@ const LINKABLE: [AgentState; 3] = [
 
 /// The keys of a locator that name the process in a terminal, which a later one changes; every
 /// other key names what runs it, the same for each of its processes.
-const PROCESS_KEYS: [&str; 4] = ["generation", "childPid", "childStart", "panePid"];
+const PROCESS_KEYS: [&str; 3] = ["generation", "childPid", "childStart"];
 
 /// The largest integer JavaScript's `Number` holds exactly, past which a generation can't be
 /// counted as the TypeScript daemon counted one.
@@ -2970,7 +2970,7 @@ pub(crate) mod tests {
             ],
             [
                 ShellError::Conflict(
-                    "shell term_x's terminal is not the one recorded; its server or pane has changed".to_owned()
+                    "shell term_x's terminal is not the one recorded; its holder has changed".to_owned()
                 ),
                 ShellError::NeedsRestart(
                     "shell term_x's terminal runs on a holder that speaks only holder/2.0, which this version of Bazhen doesn't, so it can't be closed from here: its holder, pid 42, keeps running until its process is ended. Once it has, close it again, or relaunch it.".to_owned()

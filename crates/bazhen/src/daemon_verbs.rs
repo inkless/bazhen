@@ -211,8 +211,8 @@ pub(crate) fn status(daemon: &Daemon, out: &mut Out) -> Result<Exit, Failed> {
     Ok(Exit::Done)
 }
 
-/// What the daemon runs with, for diagnosing it. Fails when the daemon or a runtime it read can't
-/// be reached; an unused runtime isn't read, and a missing hook binary is a warning.
+/// What the daemon runs with, for diagnosing it. Fails when the daemon or its runtime can't be
+/// reached; a missing hook binary is a warning.
 pub(crate) fn doctor(daemon: &Daemon, out: &mut Out) -> Result<Exit, Failed> {
     if !daemon.answers()? {
         let socket = daemon.socket();
@@ -270,7 +270,7 @@ pub(crate) fn env_refresh(daemon: &Daemon, out: &mut Out) -> Result<Exit, Failed
     ));
     if !r.refused.is_empty() {
         out.line(&format!(
-            "  left as they were (tmux can't take them as data): {}",
+            "  left as they were (no process's environment can carry them): {}",
             r.refused.join(", ")
         ));
     }

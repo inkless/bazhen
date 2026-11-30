@@ -17,7 +17,7 @@ use bazhen_protocol::agents::HarnessId;
 use bazhen_protocol::daemon::{
     AgentShell, AgentsSettings, CapturedEnv, Codex, ConfigFile, DoctorResponse, EnvRefreshRequest,
     EnvRefreshResponse, EnvSource, ErrorCode, HookClient, Notifications, OriginsFrom, Pairing,
-    PairingMode, RuntimeHealthReport, SocketConnections, ToolCalls, Web,
+    PairingMode, SocketConnections, ToolCalls, Web,
 };
 use bazhen_protocol::edge::edge;
 use bazhen_protocol::ids::AgentId;
@@ -488,14 +488,7 @@ pub(crate) async fn doctor(
         Ok(holders) => holders,
         Err(why) => return internal(&format!("the holders can't be listed: {why}")),
     };
-    // Doctor lists each runtime's workarounds, none included.
-    let runtimes = crate::holder::routed(terminals.health().await)
-        .into_iter()
-        .map(|mut report: RuntimeHealthReport| {
-            report.workarounds.get_or_insert_with(Vec::new);
-            report
-        })
-        .collect();
+    let runtimes = vec![terminals.health().await];
     let mut settled = settled.as_ref().clone();
     let bundle = settled.bundle.clone();
     let (env, lookup) = settled.current.shown();

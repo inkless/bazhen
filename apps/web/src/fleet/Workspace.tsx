@@ -92,7 +92,7 @@ export function Workspace({
   }, [renaming]);
   // An older daemon gives no name, and has no rename to send it to.
   const renamable = !isEnded(agent) && agent.name !== "";
-  // A close refused because the terminal's old server may still run it: only then is force offered.
+  // A close refused because the terminal's old holder may still run it: only then is force offered.
   const [unconfirmed, setUnconfirmed] = useState(false);
   const removing = buttons.includes("remove");
   const closable = removing || buttons.includes("close");
@@ -194,8 +194,8 @@ export function Workspace({
               trigger="Force close…"
               title="Force close agent"
               message={
-                `Force close ${label}? Bazhen can't show its old tmux server has ended; ` +
-                "it is recorded closed, and that server may still be running it."
+                `Force close ${label}? Bazhen can't show its holder has ended; ` +
+                "it is recorded closed, and the holder may still be running it."
               }
               confirm="Force close"
               onConfirm={() => run(forceCloseAgent)}

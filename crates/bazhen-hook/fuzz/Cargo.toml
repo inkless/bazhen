@@ -27,11 +27,4 @@ test = false
 doc = false
 bench = false
 
-[[bin]]
-name = "pane_title"
-path = "fuzz_targets/pane_title.rs"
-test = false
-doc = false
-bench = false
-
 [workspace]

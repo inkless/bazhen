@@ -25,7 +25,6 @@ use bazhen_runtime_holder::{
 };
 use tokio::sync::broadcast;
 
-use crate::config::RuntimeKind;
 use crate::failure::detail;
 use crate::terminals::{
     AgentsFound, Answer, Compatibility, Event, Events, Exit, FoundAgent, FoundShell, Kind,
@@ -92,23 +91,12 @@ pub(crate) fn install(source: PathBuf, state: &Path, uid: u32) -> Install {
     install
 }
 
-/// Why the daemon can't start with `runtime.default` as configured, or `None` when it can. Every
-/// new terminal goes to the default runtime: a holder, which can't start with no build installed;
-/// and this daemon runs no tmux.
-pub(crate) fn default_runtime_refusal(
-    default: RuntimeKind,
-    install: &Install,
-    config_path: &str,
-) -> Option<String> {
-    match (default, install) {
-        (RuntimeKind::Holder, Install::Installed(_)) => None,
-        (RuntimeKind::Holder, Install::None(reason)) => Some(format!(
-            "no holder can be started for new terminals: {reason}"
-        )),
-        (RuntimeKind::Tmux, _) => Some(format!(
-            "this daemon runs new terminals on bazhen-holder only, not tmux: set runtime.default = \"holder\" in {config_path}"
-        )),
-    }
+/// Why the daemon can't start, or `None` when it can: every new terminal runs on a holder, which
+/// can't start with no build installed.
+pub(crate) fn no_holder_refusal(install: &Install) -> Option<String> {
+    install
+        .reason()
+        .map(|reason| format!("no holder can be started for new terminals: {reason}"))
 }
 
 /// What `bazhen doctor` says of holders: the build installed, and each holder that answers.
@@ -638,7 +626,6 @@ impl Terminals for Holder {
                     HealthState::Unreachable => RuntimeReportState::Unreachable,
                 },
                 version: Some(health.version),
-                workarounds: None,
             }
         })
     }
@@ -843,19 +830,6 @@ impl Terminals for Holder {
     }
 }
 
-/// Each runtime's health as the TypeScript daemon listed its routed runtimes: tmux, then the
-/// holder. Tmux is never read here: this daemon starts nothing on it and follows nothing the
-/// TypeScript daemon left on it, so it is unused.
-pub(crate) fn routed(holder: RuntimeHealthReport) -> Vec<RuntimeHealthReport> {
-    let tmux = RuntimeHealthReport {
-        kind: "tmux".to_owned(),
-        state: RuntimeReportState::Unused,
-        version: None,
-        workarounds: None,
-    };
-    vec![tmux, holder]
-}
-
 /// The environment every new terminal starts from, as a holder takes it: text only.
 pub(crate) fn runtime_env(env: &crate::env::Env) -> BTreeMap<String, String> {
     env.iter()
@@ -899,27 +873,17 @@ mod tests {
     }
 
     #[test]
-    fn refuses_the_holder_default_with_no_build_installed_saying_why_and_not_offering_tmux() {
+    fn refuses_to_start_with_no_holder_build_installed_saying_why() {
         let none = Install::None("no build at target/release-holder".to_owned());
         assert_eq!(
-            default_runtime_refusal(RuntimeKind::Holder, &none, "/c/config.toml").as_deref(),
+            no_holder_refusal(&none).as_deref(),
             Some("no holder can be started for new terminals: no build at target/release-holder")
         );
     }
 
     #[test]
-    fn starts_with_a_build_installed_and_refuses_tmux_which_it_doesnt_run() {
-        let built = Install::Installed(installed());
-        assert_eq!(
-            default_runtime_refusal(RuntimeKind::Holder, &built, "/c/config.toml"),
-            None
-        );
-        assert_eq!(
-            default_runtime_refusal(RuntimeKind::Tmux, &built, "/c/config.toml").as_deref(),
-            Some(
-                "this daemon runs new terminals on bazhen-holder only, not tmux: set runtime.default = \"holder\" in /c/config.toml"
-            )
-        );
+    fn starts_with_a_holder_build_installed() {
+        assert_eq!(no_holder_refusal(&Install::Installed(installed())), None);
     }
 
     #[test]

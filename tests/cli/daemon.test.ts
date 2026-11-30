@@ -65,10 +65,7 @@ describe("bazhen status", () => {
         "GET /v1/health",
         HealthResponse,
         health({
-          runtimes: [
-            { kind: "tmux", state: "healthy", version: "3.4" },
-            { kind: "holder", state: "not-running", version: null },
-          ],
+          runtimes: [{ kind: "holder", state: "not-running", version: null }],
         }),
       )
       .answer(
@@ -83,7 +80,6 @@ describe("bazhen status", () => {
       0,
       [
         `bazhen 0.1.0 (protocol ${SHORT_ID}), running`,
-        "tmux: healthy 3.4",
         "holder: not-running",
         "agents: 2 running, 1 closed",
         "",
@@ -91,25 +87,22 @@ describe("bazhen status", () => {
     ]);
   });
 
-  it("says a runtime the daemon didn't read is unused, and no agents", async () => {
+  it("says a daemon that still reports tmux is another build, to restart", async () => {
+    const older = {
+      ...health({ protocolId: "f".repeat(64) }),
+      runtimes: [
+        { kind: "tmux", state: "unused", version: null },
+        { kind: "holder", state: "healthy", version: "holder/1.2" },
+      ],
+    };
     s.daemon
-      .answer(
-        "GET /v1/health",
-        HealthResponse,
-        health({
-          runtimes: [
-            { kind: "holder", state: "healthy", version: "holder/1.2" },
-            { kind: "tmux", state: "unused", version: null },
-          ],
-        }),
-      )
+      .raw("GET /v1/health", 200, JSON.stringify(older))
       .answer("GET /v1/state", StateSnapshot, snapshot());
     const ran = await s.bazhen(["status"]);
-    expect(lines(ran.stdout).slice(1)).toEqual([
-      "holder: healthy holder/1.2",
-      "tmux: unused",
-      "agents: none",
+    expect([ran.code, ran.stdout, ran.stderr.trimEnd().split("\n").at(-1)]).toEqual([
+      1,
       "",
+      ANOTHER_BUILD,
     ]);
   });
 
@@ -157,11 +150,8 @@ const tail = async (over: Partial<DoctorResponse>) => {
 
 const on = (build: string | null, protocol = ["1.2"]) => ({ terminalId: "t", build, protocol });
 
-/** A holder runtime, and tmux in `state`. */
-const withTmux = (state: "healthy" | "unused") => [
-  { kind: "holder", state: "healthy" as const, version: "holder/1.2" },
-  { kind: "tmux", state, version: state === "unused" ? null : "3.4" },
-];
+/** A healthy holder runtime. */
+const HOLDER = [{ kind: "holder", state: "healthy" as const, version: "holder/1.2" }];
 
 /** `bazhen doctor` against a daemon whose doctor names `peerReader` as the peer reader. */
 const doctorWith = (peerReader: DoctorResponse["peerReader"]) => {
@@ -201,10 +191,7 @@ describe("bazhen doctor", () => {
       "GET /v1/daemon/doctor",
       DoctorResponse,
       doctor({
-        runtimes: [
-          { kind: "tmux", state: "healthy", version: "3.4" },
-          { kind: "holder", state: "healthy", version: "holder/1.2" },
-        ],
+        runtimes: HOLDER,
         agents: { shell: "login", loginShell: "/bin/zsh" },
         codex: { daemon: null, cli: "0.166.0" },
         notifications: { desktop: true, notifier: "notify-send" },
@@ -215,7 +202,6 @@ describe("bazhen doctor", () => {
       0,
       [
         `bazhen 0.1.0 (protocol ${SHORT_ID})`,
-        "tmux: healthy 3.4",
         "holder: healthy holder/1.2",
         "hook client: /repo/target/release/bazhen-hook",
         "config: /home/u/.config/bazhen/config.toml",
@@ -303,39 +289,19 @@ describe("bazhen doctor", () => {
     expect(await agentCliLines(undefined)).toEqual([]);
   });
 
-  it("fails when any runtime can't be read, not only tmux", async () => {
-    s.daemon.answer("GET /v1/health", HealthResponse, health()).answer(
-      "GET /v1/daemon/doctor",
-      DoctorResponse,
-      doctor({
-        runtimes: [
-          { kind: "tmux", state: "healthy", version: "3.4" },
-          { kind: "holder", state: "unreachable", version: "holder/1.2" },
-        ],
-      }),
-    );
+  it("fails when the holder can't be read, and lists no workaround a daemon still sends", async () => {
+    const holder = { kind: "holder", state: "unreachable" as const, version: "holder/1.2" };
+    const body = {
+      ...doctor({ runtimes: [holder] }),
+      runtimes: [{ ...holder, workarounds: ["w"] }],
+    };
+    s.daemon
+      .answer("GET /v1/health", HealthResponse, health())
+      .raw("GET /v1/daemon/doctor", 200, JSON.stringify(body));
     const ran = await s.bazhen(["doctor"]);
     expect([ran.code, lines(ran.stdout).slice(1, 3)]).toEqual([
       1,
-      ["tmux: healthy 3.4", "holder: unreachable holder/1.2"],
-    ]);
-  });
-
-  it("passes with a runtime it didn't read, which is unused, not unreachable", async () => {
-    s.daemon.answer("GET /v1/health", HealthResponse, health()).answer(
-      "GET /v1/daemon/doctor",
-      DoctorResponse,
-      doctor({
-        runtimes: [
-          { kind: "holder", state: "healthy", version: "holder/1.2" },
-          { kind: "tmux", state: "unused", version: null },
-        ],
-      }),
-    );
-    const ran = await s.bazhen(["doctor"]);
-    expect([ran.code, lines(ran.stdout).slice(1, 3)]).toEqual([
-      0,
-      ["holder: healthy holder/1.2", "tmux: unused"],
+      ["holder: unreachable holder/1.2", "hook client: /repo/target/release/bazhen-hook"],
     ]);
   });
 
@@ -506,28 +472,6 @@ describe("bazhen doctor", () => {
       ]);
     });
 
-    it("warns under a runtime of each defect Bazhen works around there", async () => {
-      const runtimes = [
-        {
-          kind: "tmux",
-          state: "healthy" as const,
-          version: "3.4",
-          workarounds: [
-            "tmux 3.4 crashes when a dead pane's focus changes; Bazhen keeps focus off dead panes",
-          ],
-        },
-        { kind: "holder", state: "healthy" as const, version: "holder/1.2", workarounds: [] },
-      ];
-      s.daemon
-        .answer("GET /v1/health", HealthResponse, health())
-        .answer("GET /v1/daemon/doctor", DoctorResponse, doctor({ runtimes }));
-      expect(lines((await s.bazhen(["doctor"])).stdout).slice(1, 4)).toEqual([
-        "tmux: healthy 3.4",
-        "  warning: tmux 3.4 crashes when a dead pane's focus changes; Bazhen keeps focus off dead panes",
-        "holder: healthy holder/1.2",
-      ]);
-    });
-
     const GIB = 1024 ** 3;
     const scoped = {
       state: "scoped" as const,
@@ -539,16 +483,8 @@ describe("bazhen doctor", () => {
     };
 
     it("says each holder terminal runs in a scope of its own, with its caps", async () => {
-      const said = await tail({ containment: scoped, runtimes: withTmux("healthy") });
-      expect(said.slice(1)).toEqual([
-        "containment: each holder terminal in a systemd scope of its own, at most 50% (31.0 GiB) each with 0 (none) of swap, and infinity (no cap) together",
-        "  tmux terminals are not contained",
-      ]);
-    });
-
-    it("says nothing of tmux terminals' containment while tmux is unused", async () => {
-      const said = await tail({ containment: scoped, runtimes: withTmux("unused") });
-      expect(said.slice(1)).toEqual([
+      const said = await tail({ containment: scoped, runtimes: HOLDER });
+      expect(said).toEqual([
         "containment: each holder terminal in a systemd scope of its own, at most 50% (31.0 GiB) each with 0 (none) of swap, and infinity (no cap) together",
       ]);
     });
@@ -612,11 +548,10 @@ describe("bazhen doctor", () => {
     it("says containment hasn't been checked before a holder terminal starts", async () => {
       const said = await tail({
         containment: { state: "unchecked" },
-        runtimes: withTmux("healthy"),
+        runtimes: HOLDER,
       });
-      expect(said.slice(1)).toEqual([
+      expect(said).toEqual([
         "containment: not checked yet (no holder terminal has started since the daemon did)",
-        "  tmux terminals are not contained",
       ]);
     });
   });
@@ -838,7 +773,7 @@ describe("bazhen env refresh", () => {
       0,
       [
         "environment refreshed: 12 variables kept; removed: secrets 2",
-        "  left as they were (tmux can't take them as data): BAD=NAME",
+        "  left as they were (no process's environment can carry them): BAD=NAME",
         "  2 running agents keep their environment until respawned:",
         `    ${AGENT}`,
         `    ${OTHER}`,

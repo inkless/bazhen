@@ -7,8 +7,6 @@
 //! decoders are public so the fuzz targets in `fuzz/` can reach them.
 
 mod orphan;
-pub mod pane_ready;
-pub mod pane_title;
 pub mod shell_report;
 mod statusline;
 
@@ -53,13 +51,16 @@ pub struct Reply {
     stderr: Vec<u8>,
 }
 
+/// Subcommands an earlier Bazhen's tmux server may still run. Each is refused, so none is posted
+/// as an agent's hook event, and `pane-ready` never reads as ready.
+const RETIRED: [&str; 2] = ["pane-title", "pane-ready"];
+
 /// Runs the command the arguments name, and returns the status the process exits with.
 pub fn exit_code() -> i32 {
     let ran = match env::args().nth(1).as_deref() {
-        Some("pane-title") => pane_title::run(env::args().skip(2)),
+        Some(name) if RETIRED.contains(&name) => Some(1),
         Some("shell-report") => shell_report::run(env::args().skip(2)),
         Some("shell-prompt") => shell_report::run_prompt(env::args().skip(2)),
-        Some("pane-ready") => Some(pane_ready::run(env::args().skip(2))),
         Some("statusline-wrap") => statusline::run(env::args().skip(2)),
         _ => run(),
     };

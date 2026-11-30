@@ -884,8 +884,8 @@ mod tests {
 
         const CLOSING_TOKEN: &str = "ccccccccccccccccccccccccccccccccccccccccccc";
 
-        /// A store where agent 1 runs on `TOKEN`, bound to `THREAD`, its pane pid 100 on a tmux
-        /// server of pid 10, and agent 2 is closing on `CLOSING_TOKEN`.
+        /// A store where agent 1 runs on `TOKEN`, bound to `THREAD`, its child pid 100 under a
+        /// holder of pid 10, and agent 2 is closing on `CLOSING_TOKEN`.
         fn daemon() -> (TempDir, Writer, Thread) {
             let dir = TempDir::new("guarded");
             let path = dir.path().join("bazhen.db");
@@ -903,7 +903,7 @@ mod tests {
                        ('{two}', 'env_local', 'claude-code', 'p', '/', 'closing', '{closing}', NULL, 1, 1);
                      INSERT INTO terminals (id, host_id, state, generation, locator, kind,
                        agent_session_id, created_event_id, updated_event_id)
-                       SELECT 'term_1', id, 'running', 0, '{{\"panePid\":\"100\",\"serverPid\":\"10\"}}',
+                       SELECT 'term_1', id, 'running', 0, '{{\"childPid\":\"100\",\"holderPid\":\"10\"}}',
                          'agent', '{one}', 1, 1 FROM host;",
                     one = agent('1').as_str(),
                     two = agent('2').as_str(),
@@ -1435,24 +1435,22 @@ mod tests {
         fn refuses_a_caller_under_the_runtime_in_no_terminal_but_on_the_routes_that_identify_their_own()
          {
             let (_dir, store, thread) = daemon();
-            let tmux = || Some(reading(Ok(peer(15, &[10, 1], None))));
+            let unseated = || Some(reading(Ok(peer(15, &[10, 1], None))));
             let reason = "the caller runs under Bazhen's runtime, in no terminal";
             assert_eq!(
                 [
-                    ask(router(&store, tmux()), "GET", "/v1/state", &[], None, true),
                     ask(
-                        router(&store, tmux()),
-                        "POST",
-                        "/v1/daemon/stop",
+                        router(&store, unseated()),
+                        "GET",
+                        "/v1/state",
                         &[],
                         None,
                         true
                     ),
-                    // tmux's pane-title hook, which no Rust daemon serves, isn't let through.
                     ask(
-                        router(&store, tmux()),
+                        router(&store, unseated()),
                         "POST",
-                        "/v1/codex/pane-title",
+                        "/v1/daemon/stop",
                         &[],
                         None,
                         true
@@ -1464,13 +1462,12 @@ mod tests {
                         "forbidden",
                         &format!("an agent can't stop the daemon: {reason}")
                     ),
-                    refused("forbidden", reason),
                 ]
             );
             // Each refuses the caller itself, and answers so its hook goes on as it would.
             for path in ["/v1/hooks", "/v1/hooks/ack"] {
                 assert_eq!(
-                    ask(router(&store, tmux()), "POST", path, &[], None, true).0,
+                    ask(router(&store, unseated()), "POST", path, &[], None, true).0,
                     200,
                     "{path}"
                 );

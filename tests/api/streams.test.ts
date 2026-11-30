@@ -93,11 +93,7 @@ describe("a view's stream over time", () => {
     const output = view.output();
     const entered = output.indexOf("\x1b[?1049hfull screen");
     const left = output.indexOf("\x1b[?1049lback");
-    expect([entered >= 0, left > entered, view.frames.filter((f) => f.type === "screen")]).toEqual([
-      true,
-      true,
-      [],
-    ]);
+    expect([entered >= 0, left > entered]).toEqual([true, true]);
     view.close();
   });
 

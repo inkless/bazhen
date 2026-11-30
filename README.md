@@ -101,7 +101,7 @@ desktop = true # show what needs you on this machine's desktop while no dashboar
 retype_last_command = false # keep each shell's last line to type back; see docs/shell-integration.md
 
 [runtime]
-default = "holder" # the only runtime: the daemon refuses to start with "tmux"
+default = "holder" # the only runtime: "tmux" is refused when the config is read
 
 [attach]
 detach_keys = "ctrl-],ctrl-]" # what detaches `bazhen terminals attach`, as ctrl-p,ctrl-q; or --detach-keys
@@ -117,9 +117,9 @@ swap_max = "0" # each holder terminal's swap: bytes, "0" for none, or "infinity"
 `bazhen terminals attach` uses the local terminal grid. When another view drives at a different
 size, lines in a passive CLI view can wrap and scroll differently. Web views use the holder's grid.
 
-Terminals run on holders only, and need no tmux. `bazhen status` and `bazhen doctor` still list
-tmux, as `unused`, and it can't fail doctor. A terminal an earlier Bazhen left on tmux stays
-recorded on it, but the daemon runs nothing there and can't read its screen.
+Terminals run on holders only, and need no tmux. A terminal an earlier Bazhen left on tmux is
+marked lost the first time the daemon starts, and its tmux server is left alone: stop it yourself.
+A lost shell restarts on a holder, in the same directory.
 
 Each line of history costs memory in every view of a terminal: at 100,000 lines of 200 columns, a
 full history is roughly 240 MB per view.

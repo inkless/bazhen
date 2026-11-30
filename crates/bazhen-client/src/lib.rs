@@ -452,7 +452,7 @@ mod tests {
     }
 
     #[test]
-    fn a_tokenless_post_has_the_head_shell_reports_and_pane_titles_always_had() {
+    fn a_tokenless_post_has_the_head_shell_reports_always_had() {
         let head = request_head(
             Method::Post,
             "/v1/shells/report",

@@ -406,12 +406,8 @@ impl Agents {
                     .as_deref()
                     .is_none_or(|kind| kind == RUNTIME)
             });
-        for agent in &unrouted {
-            tracing::warn!(
-                "bazhen: reconcile: agent {}'s terminal is on {}, which this daemon doesn't run",
-                agent.agent_id,
-                agent.runtime_kind.as_deref().unwrap_or_default()
-            );
+        for agent in unrouted {
+            self.lose_unrouted(agent).await?;
         }
         self.unreconciled
             .lock()
@@ -422,6 +418,52 @@ impl Agents {
             .collect();
         self.settle_kept().await;
         self.close_orphans().await;
+        Ok(())
+    }
+
+    /// Settles an agent whose terminal is on a runtime this daemon doesn't run as one whose
+    /// terminal is gone: nothing here can reach it. What ran it is left alone, since this daemon
+    /// never started it.
+    async fn lose_unrouted(&self, was: AgentTerminal) -> Result<(), AgentError> {
+        let _turn = self.deps.turns.take(was.agent_id.as_str()).await;
+        let id = was.agent_id.clone();
+        let runtime = was.runtime_kind.clone().unwrap_or_default();
+        let unheld = unheld().map_err(|err| {
+            AgentError::Internal(format!("no token can be made that no one holds: {err}"))
+        })?;
+        let closing = self.closing();
+        let settled = self
+            .write(move |w| {
+                let Some(now) = w.reads().agent_terminal(was.agent_id.as_str())? else {
+                    return Ok(None);
+                };
+                if !recoverable(now.state) {
+                    return Ok(None);
+                }
+                let after = settle(w, &closing, &now, None, &unheld, Cause::Restart)?;
+                // A start settle leaves as it was, since no terminal of it shows, is lost too:
+                // nothing will ever show one.
+                let then = w.reads().agent_terminal(now.agent_id.as_str())?;
+                let mut marked = then.as_ref().map_or(now.state, |then| then.state);
+                if then.is_some() && recoverable(marked) && marked != AgentState::Closing {
+                    append(w, &now.agent_id, Actor::System, AgentChange::Lost)?;
+                    marked = AgentState::Lost;
+                }
+                Ok(Some((after, marked)))
+            })
+            .await?;
+        let Some((after, marked)) = settled else {
+            return Ok(());
+        };
+        match after {
+            After::Nothing => {}
+            After::Unstarted => self.deps.tokens.forget(&id),
+            After::Closed(mail) => self.after_closed(&id, mail).await,
+        }
+        tracing::warn!(
+            "bazhen: reconcile: agent {id}'s terminal was on {runtime}, which this daemon doesn't run: marked {}, leaving whatever ran it there alone",
+            format!("{marked:?}").to_lowercase()
+        );
         Ok(())
     }
 
@@ -1443,6 +1485,126 @@ mod tests {
         assert_eq!(
             (events, state(&f, &agent)),
             (vec!["agent.exited".to_owned()], AgentState::Exited)
+        );
+    }
+
+    #[test]
+    fn marks_an_agent_on_a_runtime_this_daemon_doesnt_run_lost_once_and_leaves_the_rest() {
+        let f = setup_with(crate::agents::tests::Setup::default());
+        let said = crate::shells::tests::Said::default();
+        let _logging = said.logging();
+        let (on_tmux, terminal) = launched(&f, "k-1");
+        let (ours, _) = launched(&f, "k-2");
+        let was = state(&f, &ours);
+        runtime()
+            .block_on(f.store.run(move |s| {
+                s.write(|w| {
+                    w.connection().execute(
+                        "UPDATE terminals SET runtime_kind = 'tmux' WHERE id = ?",
+                        [&terminal],
+                    )
+                })
+            }))
+            .unwrap()
+            .unwrap();
+        let first = recorded(&f, || reconciled(&f.restarted()));
+        let next = recorded(&f, || reconciled(&f.restarted()));
+        assert_eq!(
+            (first, next, state(&f, &on_tmux), state(&f, &ours)),
+            (
+                vec!["agent.lost".to_owned()],
+                Vec::<String>::new(),
+                AgentState::Lost,
+                was
+            )
+        );
+        assert_eq!(
+            said.times(&format!(
+                "reconcile: agent {on_tmux}'s terminal was on tmux, which this daemon doesn't run: marked lost, leaving whatever ran it there alone"
+            )),
+            1
+        );
+    }
+
+    #[test]
+    fn settles_each_state_an_agent_on_another_runtime_was_left_in_once_asking_the_runtime_nothing()
+    {
+        let f = setup_with(crate::agents::tests::Setup::default());
+        let said = crate::shells::tests::Said::default();
+        let _logging = said.logging();
+        let mut cases = Vec::new();
+        for (key, agent_state, terminal_state, settled) in [
+            ("k-1", "starting", "creating", AgentState::Failed),
+            ("k-2", "closing", "closing", AgentState::Closed),
+            ("k-3", "exited", "exited", AgentState::Lost),
+            ("k-4", "unknown", "running", AgentState::Lost),
+            ("k-5", "starting", "unknown", AgentState::Lost),
+        ] {
+            let (agent, terminal) = launched(&f, key);
+            let at = terminal.clone();
+            let id = agent.as_str().to_owned();
+            runtime()
+                .block_on(f.store.run(move |s| {
+                    s.write(|w| {
+                        w.connection().execute(
+                            "UPDATE terminals SET runtime_kind = 'tmux', state = ? WHERE id = ?",
+                            [terminal_state, at.as_str()],
+                        )?;
+                        w.connection().execute(
+                            "UPDATE agent_sessions SET state = ? WHERE id = ?",
+                            [agent_state, id.as_str()],
+                        )
+                    })
+                }))
+                .unwrap()
+                .unwrap();
+            cases.push((agent, terminal, settled));
+        }
+        // No holder runs a terminal recorded on tmux.
+        f.fake().set(|state| {
+            for (_, terminal, _) in &cases {
+                state.running.remove(terminal);
+            }
+            state.closed.clear();
+        });
+        let mut first = recorded(&f, || reconciled(&f.restarted()));
+        let next = recorded(&f, || reconciled(&f.restarted()));
+        first.sort();
+        let mut asked = Vec::new();
+        f.fake().set(|state| {
+            asked.extend(state.closed.iter().cloned());
+            asked.extend(state.respawned.iter().map(|(id, _)| id.clone()));
+            asked.extend(state.signalled.iter().map(|(id, _)| id.clone()));
+            asked.extend(state.unlinked.iter().cloned());
+        });
+        let settled: Vec<_> = cases
+            .iter()
+            .map(|(agent, terminal, settled)| {
+                let logged = said.times(&format!(
+                    "reconcile: agent {agent}'s terminal was on tmux, which this daemon doesn't run: marked {}, leaving whatever ran it there alone",
+                    format!("{settled:?}").to_lowercase()
+                ));
+                (state(&f, agent), asked.contains(terminal), logged)
+            })
+            .collect();
+        assert_eq!(
+            (first, next, settled),
+            (
+                [
+                    "agent.closed",
+                    "agent.failed",
+                    "agent.lost",
+                    "agent.lost",
+                    "agent.lost"
+                ]
+                .map(str::to_owned)
+                .to_vec(),
+                Vec::<String>::new(),
+                cases
+                    .iter()
+                    .map(|(_, _, settled)| (*settled, false, 1))
+                    .collect::<Vec<_>>(),
+            )
         );
     }
 

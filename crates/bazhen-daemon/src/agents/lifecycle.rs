@@ -87,17 +87,10 @@ fn still_running(found: &AgentTerminal) -> String {
             })
             .unwrap_or_else(|| "unknown".to_owned())
     };
-    if found.runtime.as_deref() == Some("holder") {
-        format!(
-            "its holder (pid {}) may still be running it",
-            field("holderPid")
-        )
-    } else {
-        format!(
-            "its terminal's tmux server (pid {}) may still be running it",
-            field("serverPid")
-        )
-    }
+    format!(
+        "its holder (pid {}) may still be running it",
+        field("holderPid")
+    )
 }
 
 /// The agent's process exited, as its terminal's stream told before any view hears of it
@@ -300,7 +293,7 @@ impl Doing {
 pub(crate) fn from_runtime(id: &str, doing: Doing, cause: TerminalError) -> AgentError {
     match cause {
         TerminalError::Stale(_) | TerminalError::Gone(_) => AgentError::Conflict(format!(
-            "agent {id}'s terminal is not the one recorded; its server or pane has changed"
+            "agent {id}'s terminal is not the one recorded; its holder has changed"
         )),
         TerminalError::ProcessState(message) => AgentError::Conflict(message),
         TerminalError::Unservable {
@@ -500,7 +493,7 @@ impl Agents {
     }
 
     /// Closes the agent's terminal. Force records closed only what a close could not end: a
-    /// terminal its old server may still run, or one a runtime that can't be reached holds. It
+    /// terminal its old holder may still run, or one a runtime that can't be reached holds. It
     /// never skips a close that would work.
     async fn end(&self, found: &AgentTerminal, force: bool) -> Result<(), AgentError> {
         let Some(terminal) = recorded(found) else {
@@ -886,7 +879,7 @@ mod tests {
             (
                 Err(AgentError::Conflict(format!("agent {id} is starting"))),
                 Err(AgentError::Conflict(format!(
-                    "agent {id}'s terminal is not the one recorded; its server or pane has changed"
+                    "agent {id}'s terminal is not the one recorded; its holder has changed"
                 ))),
                 Ok(()),
                 Some("agent.closed".to_owned())

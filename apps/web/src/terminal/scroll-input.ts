@@ -118,8 +118,8 @@ export function attachScrollInput(
 
   const wheelSteps = new ScrollSteps();
   // Caught before xterm.js sees it, which its own wheel hook can't: returning false there still
-  // scrolls the scrollback, which under tmux's alternate screen isn't the program's. On a real
-  // alternate buffer, xterm.js would send arrow keys as typed input, taking the lease.
+  // scrolls the scrollback, which on the alternate screen isn't the program's. On the alternate
+  // buffer, xterm.js would send arrow keys as typed input, taking the lease.
   const wheel = (event: WheelEvent) => {
     if (clipped()) {
       if (event.ctrlKey) {

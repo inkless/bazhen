@@ -2,10 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { bazhen, Daemon } from "./daemon.ts";
 import { openShell, runtimeStates, snapshot, terminals } from "./runtime-states.ts";
 
-/** What the daemon reports of tmux, besides it being unused: nothing. */
-const tmuxInUse = (lines: string[]) =>
-  lines.filter((line) => line.startsWith("tmux") && line !== "tmux: unused");
-const besidesTmux = (states: string[]) => states.filter((state) => !state.startsWith("tmux: "));
+/** The lines that name tmux. */
+const namingTmux = (lines: string[]) => lines.filter((line) => /tmux/i.test(line));
 /** Every tmux command run but asking its version. */
 const beyondVersion = (ran: string[]) => ran.filter((line) => !line.endsWith(" -V"));
 
@@ -19,15 +17,14 @@ describe("a holder daemon on a machine without tmux", () => {
     await daemon?.stop();
   });
 
-  it("reports its holders not running, any tmux unused, and passes doctor", async () => {
+  it("reports its holders not running, nothing of tmux, and passes doctor", async () => {
     const doctor = await bazhen(["doctor"], daemon.env);
     const states = await runtimeStates(daemon);
-    expect([
-      besidesTmux(states),
-      tmuxInUse(states),
-      doctor.code,
-      tmuxInUse(doctor.out.split("\n")),
-    ]).toEqual([["holder: not-running"], [], 0, []]);
+    expect([states, doctor.code, namingTmux(doctor.out.split("\n"))]).toEqual([
+      ["holder: not-running"],
+      0,
+      [],
+    ]);
   });
 
   it("runs no tmux command but its version while a holder shell runs", async () => {

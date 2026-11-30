@@ -32,7 +32,7 @@ const agentIn = (project: string, state: AgentState = "running", over: Partial<A
   exit: null,
   theme: "dark" as const,
   themes: ["light" as const, "dark" as const],
-  attachCommand: "tmux attach",
+  attachCommand: "bazhen terminals attach term_1",
   commands: [],
   resumable: true,
   canOpenShell: false,

@@ -86,11 +86,7 @@ impl Shells {
             .into_iter()
             .partition(|shell| shell.runtime_kind == RUNTIME);
         for shell in &unrouted {
-            tracing::warn!(
-                "bazhen: reconcile: shell {} is on {}, which this daemon doesn't run",
-                shell.id,
-                shell.runtime_kind
-            );
+            self.lose_unrouted(shell).await?;
         }
         self.unreconciled
             .lock()
@@ -120,6 +116,31 @@ impl Shells {
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
         unreconciled.kept.iter().cloned().collect()
+    }
+
+    /// Records a shell on a runtime this daemon doesn't run as gone: nothing here can reach it.
+    /// What ran it is left alone, since this daemon never started it.
+    async fn lose_unrouted(&self, shell: &ShellRow) -> Result<(), ShellError> {
+        let _turn = self.deps.turns.take(shell.id.as_str()).await;
+        let change = if shell.state == TerminalState::Creating {
+            TerminalChange::Failed(TerminalFailed {
+                reason: TerminalFailedReason::DaemonRestart,
+            })
+        } else {
+            gone_from(shell.state)
+        };
+        let marked = match change {
+            TerminalChange::Failed(_) => "failed",
+            TerminalChange::Closed(_) => "closed",
+            _ => "lost",
+        };
+        self.record(&shell.id, Actor::System, change).await?;
+        tracing::warn!(
+            "bazhen: reconcile: shell {} was on {}, which this daemon doesn't run: marked {marked}, leaving whatever ran it there alone",
+            shell.id,
+            shell.runtime_kind
+        );
+        Ok(())
     }
 
     /// Settles the kept shells it can, keeping the rest, and says what the last try didn't.
@@ -217,7 +238,7 @@ impl Shells {
                 Err(Unsettled::Unproven) => {
                     tried.kept.insert(id.to_owned());
                     tried.said.push(format!(
-                        "shell {id}'s terminal may still run on its old server; trying again each tick"
+                        "shell {id}'s terminal may still run on its old holder; trying again each tick"
                     ));
                 }
                 Err(Unsettled::Never(err)) => {
@@ -667,7 +688,7 @@ mod tests {
             assert_eq!(h.state_of(&id), Some(TerminalState::Running));
             assert_eq!(
                 said.times(&format!(
-                    "reconcile: shell {id}'s terminal may still run on its old server; trying again each tick"
+                    "reconcile: shell {id}'s terminal may still run on its old holder; trying again each tick"
                 )),
                 1
             );
@@ -675,12 +696,13 @@ mod tests {
     }
 
     #[test]
-    fn says_once_of_each_shell_on_a_runtime_this_daemon_doesnt_run_and_leaves_it() {
+    fn marks_a_shell_on_a_runtime_this_daemon_doesnt_run_lost_once_and_leaves_the_rest() {
         let h = setup(100);
         let said = Said::default();
         let _logging = said.logging();
         runtime().block_on(async {
             let id = h.open("open").await.unwrap();
+            let ours = h.open("ours").await.unwrap();
             let on_tmux = id.clone();
             h.store
                 .run(move |store| {
@@ -694,15 +716,86 @@ mod tests {
                 .await
                 .unwrap()
                 .unwrap();
-            h.fake.gone(&id);
             h.shells.reconcile().await.unwrap();
-            assert_eq!(h.state_of(&id), Some(TerminalState::Running));
+            h.shells.reconcile().await.unwrap();
+            let lost = |id: &str| {
+                h.events_of(id)
+                    .iter()
+                    .filter(|(kind, _)| kind == "terminal.lost")
+                    .count()
+            };
+            assert_eq!(
+                (h.state_of(&id), lost(&id), h.state_of(&ours), lost(&ours)),
+                (
+                    Some(TerminalState::Lost),
+                    1,
+                    Some(TerminalState::Running),
+                    0
+                )
+            );
             assert_eq!(
                 said.times(&format!(
-                    "reconcile: shell {id} is on tmux, which this daemon doesn't run"
+                    "reconcile: shell {id} was on tmux, which this daemon doesn't run: marked lost, leaving whatever ran it there alone"
                 )),
                 1
             );
+        });
+    }
+
+    #[test]
+    fn settles_each_state_a_shell_on_another_runtime_was_left_in_once_asking_the_runtime_nothing() {
+        let h = setup(100);
+        let said = Said::default();
+        let _logging = said.logging();
+        runtime().block_on(async {
+            let mut cases = Vec::new();
+            for (key, state, settled, event) in [
+                ("creating", "creating", TerminalState::Failed, "terminal.failed"),
+                ("closing", "closing", TerminalState::Closed, "terminal.closed"),
+                ("exited", "exited", TerminalState::Lost, "terminal.lost"),
+            ] {
+                let id = h.open(key).await.unwrap();
+                let at = id.clone();
+                h.store
+                    .run(move |store| {
+                        store.write(|w| {
+                            w.connection().execute(
+                                "UPDATE terminals SET runtime_kind = 'tmux', state = ? WHERE id = ?",
+                                [state, at.as_str()],
+                            )
+                        })
+                    })
+                    .await
+                    .unwrap()
+                    .unwrap();
+                cases.push((id, settled, event));
+            }
+            h.fake.set(|state| state.closed.clear());
+            h.shells.reconcile().await.unwrap();
+            h.shells.reconcile().await.unwrap();
+            let mut asked = Vec::new();
+            h.fake.set(|state| {
+                asked.extend(state.closed.iter().cloned());
+                asked.extend(state.respawned.iter().map(|(id, _)| id.clone()));
+                asked.extend(state.unlinked.iter().cloned());
+                asked.extend(state.signalled.iter().map(|(id, _)| id.clone()));
+            });
+            for (id, settled, event) in cases {
+                let recorded = h
+                    .events_of(&id)
+                    .iter()
+                    .filter(|(kind, _)| kind == event)
+                    .count();
+                let logged = said.times(&format!(
+                    "reconcile: shell {id} was on tmux, which this daemon doesn't run: marked {}, leaving whatever ran it there alone",
+                    event.trim_start_matches("terminal.")
+                ));
+                assert_eq!(
+                    (h.state_of(&id), recorded, asked.contains(&id), logged),
+                    (Some(settled), 1, false, 1),
+                    "{id}"
+                );
+            }
         });
     }
 

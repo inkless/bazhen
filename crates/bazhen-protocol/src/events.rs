@@ -424,7 +424,7 @@ pub struct TerminalOpened {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "TerminalId"))]
     pub restart_of: Option<TerminalId>,
-    /// The runtime its terminal is created on; tmux, from an older daemon that says none.
+    /// The runtime its terminal is created on; absent from an older daemon.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "String", length(min = 1)))]
     pub runtime: Option<String>,

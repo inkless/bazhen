@@ -133,22 +133,6 @@
     },
     {
       "properties": {
-        "alternate": {
-          "type": "boolean"
-        },
-        "type": {
-          "const": "screen",
-          "type": "string"
-        }
-      },
-      "required": [
-        "type",
-        "alternate"
-      ],
-      "type": "object"
-    },
-    {
-      "properties": {
         "exit": {
           "oneOf": [
             {

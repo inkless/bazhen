@@ -8,12 +8,10 @@ export const TuiTheme = z.enum(["light", "dark"]);
 export type TuiTheme = z.infer<typeof TuiTheme>;
 
 /**
- * The text and background a terminal in each theme is drawn in, as `#rrggbb`: tmux and the daemon
- * tell a program that asks, and the web client's terminal palette (its `--color-terminal-text`
- * and `-bg` tokens) is held to the same colours by a test. tmux also sends a themed terminal's
- * blank cells in these colours, as truecolour, so the browser draws them as given: a terminal
- * override of its text or background (more contrast, say) has to change these too, or it is
- * drawn over.
+ * The text and background a terminal in each theme is drawn in, as `#rrggbb`: the holder tells a
+ * program that asks, and the web client's terminal palette (its `--color-terminal-text` and `-bg`
+ * tokens) is held to the same colours by a test, so a terminal override of its text or background
+ * (more contrast, say) has to change these too.
  */
 export const TERMINAL_COLOURS = {
   light: { text: "#202225", background: "#fdfdfd" },

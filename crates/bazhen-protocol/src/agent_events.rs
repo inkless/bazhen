@@ -35,7 +35,7 @@ pub struct AgentLaunched {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "u64", range(min = 1)))]
     pub name_ordinal: Option<u64>,
-    /// The runtime its terminal is created on; tmux, from an older daemon.
+    /// The runtime its terminal is created on; absent from an older daemon.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "String", length(min = 1)))]
     pub runtime: Option<String>,
@@ -197,7 +197,7 @@ pub struct AgentRelaunchRequested {
     pub generation: u64,
     /// On a new harness session, which the old one's conversation doesn't carry into.
     pub fresh: bool,
-    /// The runtime its terminal is created on; tmux, from an older daemon.
+    /// The runtime its terminal is created on; absent from an older daemon.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "String", length(min = 1)))]
     pub runtime: Option<String>,

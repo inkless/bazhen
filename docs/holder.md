@@ -24,7 +24,7 @@ a path, old builds stay until you remove them.
 The daemon refuses to install into a `holder` directory that is a symlink, belongs to another
 user, or that others may write. Then no build is installed, and since every new terminal goes to
 a holder, the daemon refuses to start, saying why. It needs no tmux, and refuses to start with
-`runtime.default = "tmux"`: status and doctor show tmux as `unused`.
+`runtime.default = "tmux"`, naming the key.
 
 ## What closing a terminal ends
 

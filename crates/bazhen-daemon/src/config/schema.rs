@@ -10,7 +10,7 @@ use toml::de::{DeTable, DeValue};
 use toml::value::Datetime;
 
 use super::{
-    FileConfig, HOLDER_MAX_HISTORY_LINES, LOOPBACK_ONLY, Listen, PairingMode, RuntimeKind, Shell,
+    FileConfig, HOLDER_MAX_HISTORY_LINES, LOOPBACK_ONLY, Listen, NOT_A_RUNTIME, PairingMode, Shell,
     sizes,
 };
 
@@ -261,6 +261,13 @@ fn one_of<T: Copy>(text: Option<&str>, options: &[(&str, T)]) -> Result<T, Strin
         })
 }
 
+fn default_runtime(value: &DeValue<'_>, path: &str) -> Checked<()> {
+    match value {
+        DeValue::String(text) if text == "tmux" => issue(path, NOT_A_RUNTIME.to_owned()),
+        _ => choice(value, path, &RUNTIMES),
+    }
+}
+
 fn choice<T: Copy>(value: &DeValue<'_>, path: &str, options: &[(&str, T)]) -> Checked<T> {
     let text = match value {
         DeValue::String(text) => Some(text.as_ref()),
@@ -275,8 +282,8 @@ const PAIRINGS: [(&str, PairingMode); 2] =
 const LISTENS: [(&str, Listen); 2] = [("loopback", Listen::Loopback), ("lan", Listen::Lan)];
 /// Keys the TypeScript daemon's LAN listener took, refused here by name rather than as unknown.
 const LAN_LISTENER_KEYS: [&str; 2] = ["lan_port", "lan_allow"];
-const RUNTIMES: [(&str, RuntimeKind); 2] =
-    [("tmux", RuntimeKind::Tmux), ("holder", RuntimeKind::Holder)];
+/// `runtime.default`'s one value: the key is kept so a config naming the holder still reads.
+const RUNTIMES: [(&str, ()); 1] = [("holder", ())];
 const FLAGS: [(&str, bool); 2] = [("true", true), ("false", false)];
 
 /// `BAZHEN_AGENTS_SHELL`.
@@ -493,7 +500,7 @@ fn read(top: &Table<'_, '_>) -> Checked<FileConfig> {
         attach.strict(&["detach_keys"])?;
     }
     if let Some(runtime) = top.table("runtime")? {
-        out.default_runtime = runtime.field("default", |v, p| choice(v, p, &RUNTIMES))?;
+        runtime.field("default", default_runtime)?;
         runtime.strict(&["default"])?;
     }
     if let Some(web) = top.table("web")? {
