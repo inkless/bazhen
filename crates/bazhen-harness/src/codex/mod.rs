@@ -554,7 +554,7 @@ impl Harness for Codex {
                 Ok(_) | Err(_) => None,
             };
             let command_socket = match channel {
-                Some(channel) => Some(policy::ask(channel, None).await.socket()),
+                Some(channel) => Some(policy::read(channel, None).await.socket()),
                 None => None,
             };
             Some(HarnessDoctor {

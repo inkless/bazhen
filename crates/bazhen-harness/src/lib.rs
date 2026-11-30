@@ -172,6 +172,14 @@ pub trait ChannelPort: Send + Sync {
         method: &'a str,
         params: Value,
     ) -> BoxFuture<'a, Result<Value, ChannelError>>;
+    /// One request's result, failed as a timeout if no reply comes within `within`: for a request
+    /// whose answer is worth less than the wait a stalled server would cost.
+    fn request_within<'a>(
+        &'a self,
+        method: &'a str,
+        params: Value,
+        within: Duration,
+    ) -> BoxFuture<'a, Result<Value, ChannelError>>;
     /// One notification, which the server answers with nothing: an error is the channel's.
     fn notify<'a>(
         &'a self,

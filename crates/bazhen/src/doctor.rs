@@ -153,16 +153,17 @@ pub(crate) fn lines(d: &DoctorResponse, macos: bool) -> Vec<String> {
     out
 }
 
-/// The program the daemon reads its callers with, or a warning that there is none.
-/// What doctor says of a Codex agent's commands keeping `BAZHEN_SOCKET`: nothing where they do,
-/// else whose `include_only` drops it, by the kind of layer alone.
+/// What doctor says of a Codex agent's commands keeping `BAZHEN_SOCKET`, as Codex's config is
+/// outside any project: nothing where they do, else whose policy drops it, by the kind of layer
+/// alone.
 fn command_socket_lines(socket: Option<CommandSocket>) -> Vec<String> {
     let layer = match socket {
         None | Some(CommandSocket::Passes) => return Vec::new(),
         Some(CommandSocket::Unread) => {
             return vec![
                 "  warning: Codex didn't say what its shell_environment_policy is, so whether a \
-                 Codex agent's commands get BAZHEN_SOCKET is unknown"
+                 Codex agent's commands get BAZHEN_SOCKET is unknown, and an agent started now \
+                 gets it only where nothing in that policy drops it"
                     .to_owned(),
             ];
         }
@@ -173,12 +174,14 @@ fn command_socket_lines(socket: Option<CommandSocket>) -> Vec<String> {
         Some(CommandSocket::Unknown) => "a layer Codex doesn't name",
     };
     vec![format!(
-        "  warning: {layer} sets Codex's shell_environment_policy.include_only without \
-         BAZHEN_SOCKET, which Bazhen leaves as it is, so a Codex agent's `bazhen` calls reach the \
-         default home's daemon, not necessarily this one"
+        "  warning: {layer} sets a Codex shell_environment_policy that drops BAZHEN_SOCKET, which \
+         Bazhen leaves as it is, so a Codex agent's `bazhen` calls reach the default home's \
+         daemon, not necessarily this one. That is Codex's config outside any project: a \
+         project's own .codex/config.toml can change it for agents started there"
     )]
 }
 
+/// The program the daemon reads its callers with, or a warning that there is none.
 fn peer_reader_lines(reader: &Nullable<bazhen_protocol::daemon::PeerReader>) -> Vec<String> {
     match reader {
         Nullable::Null => vec![
@@ -617,16 +620,19 @@ mod tests {
         assert_eq!(
             command_socket_lines(Some(CommandSocket::ManagedConfig)),
             [
-                "  warning: a managed_config.toml sets Codex's shell_environment_policy.include_only \
-                 without BAZHEN_SOCKET, which Bazhen leaves as it is, so a Codex agent's `bazhen` \
-                 calls reach the default home's daemon, not necessarily this one"
+                "  warning: a managed_config.toml sets a Codex shell_environment_policy that drops \
+                 BAZHEN_SOCKET, which Bazhen leaves as it is, so a Codex agent's `bazhen` calls \
+                 reach the default home's daemon, not necessarily this one. That is Codex's config \
+                 outside any project: a project's own .codex/config.toml can change it for agents \
+                 started there"
             ]
         );
         assert_eq!(
             command_socket_lines(Some(CommandSocket::Unread)),
             [
                 "  warning: Codex didn't say what its shell_environment_policy is, so whether a \
-                 Codex agent's commands get BAZHEN_SOCKET is unknown"
+                 Codex agent's commands get BAZHEN_SOCKET is unknown, and an agent started now \
+                 gets it only where nothing in that policy drops it"
             ]
         );
     }

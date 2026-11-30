@@ -169,6 +169,15 @@ impl ChannelPort for Server {
         }))))
     }
 
+    fn request_within<'a>(
+        &'a self,
+        method: &'a str,
+        params: Value,
+        _within: Duration,
+    ) -> BoxFuture<'a, Result<Value, ChannelError>> {
+        self.request(method, params)
+    }
+
     fn notify<'a>(
         &'a self,
         _method: &'a str,

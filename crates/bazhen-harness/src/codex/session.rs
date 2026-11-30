@@ -2,7 +2,8 @@
 //! user's Codex home's, every agent's thread picked up again on each connection, and an agent
 //! followed to the thread its terminal's title names (foundation-design §5.8).
 
-use super::launch::{admission, control_socket, resume_params};
+use super::launch::{control_socket, resume_params};
+use super::policy::{self, Admission};
 use super::signals::{busy, result_activity, result_not_loaded};
 use super::threads::{js_space, matching, read_thread_list, title_prefix};
 use super::wire::string;
@@ -13,7 +14,9 @@ use crate::{
     Keyed, Lookup, Observed, Reloaded, Session, SessionKey,
 };
 use bazhen_protocol::agents::{ActivityValue, ExternalRef, ExternalRefKind};
+use bazhen_protocol::daemon::CommandSocket;
 use serde_json::{Value, json};
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 /// The threads `thread/list` answers with in one page.
@@ -86,6 +89,9 @@ pub(super) struct CodexSession {
     /// This daemon's socket, which every thread it loads is given.
     socket: Option<String>,
     threads: Arc<Mutex<Threads>>,
+    /// What Codex's policy last said for each bound agent's work directory, kept for a read that
+    /// fails, so an agent's commands keep the socket through a server that won't say.
+    admissions: HashMap<String, Admission>,
 }
 
 impl CodexSession {
@@ -94,18 +100,47 @@ impl CodexSession {
             home,
             socket,
             threads,
+            admissions: HashMap::new(),
         }
+    }
+
+    /// What Codex's policy means for the socket of a thread in `cwd`, read once for all the
+    /// threads in `cwd` one pickup resumes (`read`), or, where Codex won't say, what it said last.
+    async fn admission(
+        &mut self,
+        channel: &dyn ChannelPort,
+        cwd: &str,
+        read: &mut HashMap<String, Admission>,
+    ) -> Admission {
+        if self.socket.is_none() {
+            return Admission::OPEN;
+        }
+        if let Some(admission) = read.get(cwd) {
+            return admission.clone();
+        }
+        let admission = match policy::read(channel, Some(cwd)).await {
+            unread @ Admission::Withheld(CommandSocket::Unread) => {
+                self.admissions.get(cwd).cloned().unwrap_or(unread)
+            }
+            admission => {
+                self.admissions.insert(cwd.to_owned(), admission.clone());
+                admission
+            }
+        };
+        read.insert(cwd.to_owned(), admission.clone());
+        admission
     }
 
     /// One resume of `thread` for `agent`, with the config the agent was started with.
     async fn resume(
-        &self,
+        &mut self,
         channel: &dyn ChannelPort,
         agent: &Bound,
         thread: &str,
+        read: &mut HashMap<String, Admission>,
     ) -> Result<Js, ChannelError> {
+        let admission = self.admission(channel, &agent.launch.cwd, read).await;
         let socket = self.socket.as_deref();
-        let admission = admission(socket, &agent.launch.cwd, channel).await;
         let params = resume_params(socket, thread, &agent.launch, &admission);
         let result = channel.request("thread/resume", params).await?;
         Ok(Js::parse(result.to_string().as_bytes()).unwrap_or(Js::Null))
@@ -224,11 +259,14 @@ impl Session for CodexSession {
             lock(&self.threads)
                 .moves
                 .retain(|moving, _| bound.iter().any(|b| &b.agent == moving));
+            self.admissions
+                .retain(|cwd, _| bound.iter().any(|b| &b.launch.cwd == cwd));
             let mut out = Vec::new();
             let mut resumed = Vec::new();
+            let mut read = HashMap::new();
             for agent in bound {
                 let thread = &agent.session.id;
-                if let Ok(result) = self.resume(channel, agent, thread).await {
+                if let Ok(result) = self.resume(channel, agent, thread, &mut read).await {
                     out.extend(self.resumed(thread, &result));
                     resumed.push(on(thread, Observed::Resumed));
                 }
@@ -245,7 +283,10 @@ impl Session for CodexSession {
     ) -> BoxFuture<'a, Reloaded> {
         Box::pin(async move {
             let thread = &agent.session.id;
-            let Ok(result) = self.resume(channel, agent, thread).await else {
+            let Ok(result) = self
+                .resume(channel, agent, thread, &mut HashMap::new())
+                .await
+            else {
                 return Reloaded::NotYet;
             };
             let facts = self.resumed(thread, &result);
@@ -315,7 +356,9 @@ impl Session for CodexSession {
                 _ => return untracked(),
             };
             if let Some(thread) = &thread
-                && let Ok(result) = self.resume(channel, agent, thread).await
+                && let Ok(result) = self
+                    .resume(channel, agent, thread, &mut HashMap::new())
+                    .await
             {
                 let reference = ExternalRef {
                     environment_id: agent.session.environment_id.clone(),

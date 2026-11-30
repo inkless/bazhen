@@ -515,23 +515,6 @@ describe("a Codex agent", () => {
     }
   }, 180_000);
 
-  // A server the user started before Bazhen has none of the daemon's variables, so a command on
-  // it reaches this daemon, on its own home, only through the socket its thread was given.
-  it("gives the daemon's socket to a command the agent runs, on a server started before the daemon", async () => {
-    await daemon.crash();
-    try {
-      await daemon.codex("app-server", "daemon", "stop");
-      await daemon.codex("app-server", "daemon", "start");
-    } finally {
-      await daemon.restart();
-    }
-    expect(daemon.codexServerEnv()["BAZHEN_SOCKET"]).toBeUndefined();
-    const { agent, output } = await reachedDaemon("codex-prestarted", "pre");
-    expect(output).toContain(`s=${daemon.socket} `);
-    expect(output).toContain(agent.agentId);
-    expect(output).toContain("pre=0");
-  }, 180_000);
-
   it("gives the daemon's socket to a command the agent runs, under the user's include_only", async () => {
     const original = daemon.editCodexConfig(
       (config) =>

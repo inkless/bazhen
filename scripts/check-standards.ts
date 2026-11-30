@@ -993,6 +993,12 @@ const NOT_DECODERS: Record<string, string> = {
     "Harness::ingest's declaration, with no body: each adapter's implementation is listed with its own fuzz target",
   "crates/bazhen-harness/src/lib.rs::route":
     "Harness::route's default, which reads nothing and returns None: each adapter's own is listed with its own fuzz target",
+  "crates/bazhen-harness/src/codex/launch.rs::admission":
+    "calls policy::read, which takes Codex's config/read answer already parsed by the channel's frame decoder, which the rpc_frame target fuzzes; reads no bytes",
+  "crates/bazhen-harness/src/codex/session.rs::CodexSession::admission":
+    "calls policy::read, which takes Codex's config/read answer already parsed by the channel's frame decoder, which the rpc_frame target fuzzes; reads no bytes",
+  "crates/bazhen-harness/src/codex/mod.rs::Codex::doctor":
+    "runs `codex --version` through the RunPort and calls policy::read, which takes Codex's config/read answer already parsed by the channel's frame decoder, which the rpc_frame target fuzzes; reads no bytes",
   "crates/bazhen-daemon/src/doctor.rs::server_marked":
     "connects to a server and hands the connection to Peers::read, which asks the kernel for the peer; reads no bytes",
   "crates/bazhen-daemon/src/devices.rs::token_of":

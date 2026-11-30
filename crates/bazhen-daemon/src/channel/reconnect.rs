@@ -170,13 +170,22 @@ impl ChannelPort for Pickup<'_> {
         method: &'a str,
         params: Value,
     ) -> BoxFuture<'a, Result<Value, ChannelError>> {
+        self.request_within(method, params, rpc::REQUEST_TIMEOUT)
+    }
+
+    fn request_within<'a>(
+        &'a self,
+        method: &'a str,
+        params: Value,
+        within: Duration,
+    ) -> BoxFuture<'a, Result<Value, ChannelError>> {
         Box::pin(async move {
             let before = self.on.progress().borrow().sent;
             let _ = self.reloads.send(Reload::Asked {
                 on: self.on.clone(),
                 before,
             });
-            let answer = ChannelPort::request(self.on, method, params).await;
+            let answer = ChannelPort::request_within(self.on, method, params, within).await;
             // Read as its reply settles it, before the reader reads much more.
             let read = self.on.progress().borrow().read;
             self.last.store(read, Ordering::Release);
@@ -329,10 +338,25 @@ impl Channel {
     ///
     /// No connection could be made, or the request's own, as [`Rpc::request`] fails it.
     pub async fn request(&self, method: &str, params: Value) -> Result<Value, ChannelError> {
+        self.request_within(method, params, rpc::REQUEST_TIMEOUT)
+            .await
+    }
+
+    /// The same, with no reply waited for past `within` on each server it is sent to.
+    ///
+    /// # Errors
+    ///
+    /// As [`Channel::request`] fails it, or with no reply within `within`.
+    pub async fn request_within(
+        &self,
+        method: &str,
+        params: Value,
+        within: Duration,
+    ) -> Result<Value, ChannelError> {
         let mut attempt = 1;
         loop {
             let on = self.connected().await?;
-            match on.request(method, params.clone()).await {
+            match on.request_within(method, params.clone(), within).await {
                 Err(error) if error.draining() && attempt < DRAINING_ATTEMPTS => {
                     self.ended(&on).await;
                     attempt += 1;
@@ -395,6 +419,15 @@ impl ChannelPort for Channel {
         params: Value,
     ) -> BoxFuture<'a, Result<Value, ChannelError>> {
         Box::pin(Self::request(self, method, params))
+    }
+
+    fn request_within<'a>(
+        &'a self,
+        method: &'a str,
+        params: Value,
+        within: Duration,
+    ) -> BoxFuture<'a, Result<Value, ChannelError>> {
+        Box::pin(Self::request_within(self, method, params, within))
     }
 
     fn notify<'a>(

@@ -1070,6 +1070,15 @@ impl ChannelPort for Server {
         Box::pin(std::future::ready(answer))
     }
 
+    fn request_within<'a>(
+        &'a self,
+        method: &'a str,
+        params: Value,
+        _within: Duration,
+    ) -> BoxFuture<'a, Result<Value, ChannelError>> {
+        self.request(method, params)
+    }
+
     fn notify<'a>(
         &'a self,
         method: &'a str,
@@ -1225,7 +1234,10 @@ fn widens_an_include_only_only_where_the_users_own_layers_set_it() {
             .collect();
         policy::admission(&policy_read(&json!({ "include_only": names }), &origins))
     };
-    let widened = Admission::List(vec!["PATH".to_owned(), "HOME".to_owned()]);
+    let widened = Admission::Widen {
+        list: Some(vec!["PATH".to_owned(), "HOME".to_owned()]),
+        filter: false,
+    };
     assert_eq!(list(&["user", "user"]), widened);
     assert_eq!(list(&["project", "sessionFlags"]), widened);
     let withheld = |kind| Admission::Withheld(kind);
@@ -1264,12 +1276,12 @@ fn leaves_a_policy_that_already_lets_the_socket_through_as_it_is() {
     };
     assert_eq!(
         policy::admission(&json!({ "config": {}, "origins": {} })),
-        Admission::Open
+        Admission::OPEN
     );
-    assert_eq!(admin(json!(null), "include_only.0"), Admission::Open);
+    assert_eq!(admin(json!(null), "include_only.0"), Admission::OPEN);
     assert_eq!(
         admin(json!({ "include_only": [] }), "include_only.0"),
-        Admission::Open
+        Admission::OPEN
     );
     for pattern in [
         "BAZHEN_SOCKET",
@@ -1281,7 +1293,7 @@ fn leaves_a_policy_that_already_lets_the_socket_through_as_it_is() {
         let policy = json!({ "include_only": [pattern] });
         assert_eq!(
             admin(policy, "include_only.0"),
-            Admission::Open,
+            Admission::OPEN,
             "{pattern}"
         );
     }
@@ -1291,9 +1303,9 @@ fn leaves_a_policy_that_already_lets_the_socket_through_as_it_is() {
         assert_eq!(read, Admission::Withheld(CommandSocket::Mdm), "{pattern}");
     }
     let excluded = json!({ "filters": { "AWS_*": "exclude" } });
-    assert_eq!(admin(excluded, "filters.AWS_*"), Admission::Open);
+    assert_eq!(admin(excluded, "filters.AWS_*"), Admission::OPEN);
     let admitted = json!({ "filters": { "BAZHEN_*": "include" } });
-    assert_eq!(admin(admitted, "filters.BAZHEN_*"), Admission::Open);
+    assert_eq!(admin(admitted, "filters.BAZHEN_*"), Admission::OPEN);
 }
 
 #[test]
@@ -1308,15 +1320,127 @@ fn joins_the_users_own_include_filters_and_not_an_administrators() {
         ];
         policy::admission(&policy_read(&filters, &origins))
     };
-    assert_eq!(by("user"), Admission::Filters);
-    assert_eq!(by("project"), Admission::Filters);
+    let filter = Admission::Widen {
+        list: None,
+        filter: true,
+    };
+    assert_eq!(by("user"), filter);
+    assert_eq!(by("project"), filter);
     assert_eq!(by("system"), Admission::Withheld(CommandSocket::System));
     assert_eq!(
-        Admission::Filters.config(),
+        filter.config(),
         vec![(
             "shell_environment_policy.filters.BAZHEN_SOCKET",
             threads::Setting::Text("include".to_owned())
         )]
+    );
+}
+
+#[test]
+fn withholds_where_an_administrator_s_exclude_filter_names_the_socket() {
+    use bazhen_protocol::daemon::CommandSocket;
+    use policy::Admission;
+    let filters = json!({ "filters": { "PATH": "include", "BAZHEN_*": "exclude" } });
+    let excluded_by = |layer: &str| {
+        let origins = [
+            ("filters.PATH", json!("user")),
+            ("filters.BAZHEN_*", json!(layer)),
+        ];
+        policy::admission(&policy_read(&filters, &origins))
+    };
+    assert_eq!(excluded_by("mdm"), Admission::Withheld(CommandSocket::Mdm));
+    assert_eq!(
+        excluded_by("other"),
+        Admission::Withheld(CommandSocket::Unknown)
+    );
+    let filter = Admission::Widen {
+        list: None,
+        filter: true,
+    };
+    assert_eq!(excluded_by("user"), filter);
+    // The user's own exclude filter alone: the thread's include filter outranks it.
+    let alone = json!({ "filters": { "BAZHEN_SOCKET": "exclude" } });
+    let origins = [("filters.BAZHEN_SOCKET", json!("user"))];
+    assert_eq!(policy::admission(&policy_read(&alone, &origins)), filter);
+    // An administrator's exclude filter that doesn't name the socket is no part of it.
+    let other = json!({ "filters": { "PATH": "include", "AWS_*": "exclude" } });
+    let origins = [
+        ("filters.PATH", json!("user")),
+        ("filters.AWS_*", json!("mdm")),
+    ];
+    assert_eq!(policy::admission(&policy_read(&other, &origins)), filter);
+}
+
+#[test]
+fn reads_both_forms_where_codex_reports_both() {
+    use bazhen_protocol::daemon::CommandSocket;
+    use policy::Admission;
+    let both = json!({
+        "include_only": ["PATH"],
+        "filters": { "HOME": "include" },
+    });
+    let read = |list: &str, filter: &str| {
+        let origins = [
+            ("include_only.0", json!(list)),
+            ("filters.HOME", json!(filter)),
+        ];
+        policy::admission(&policy_read(&both, &origins))
+    };
+    let widened = Admission::Widen {
+        list: Some(vec!["PATH".to_owned()]),
+        filter: true,
+    };
+    assert_eq!(read("user", "project"), widened);
+    assert_eq!(
+        widened.config(),
+        vec![
+            (
+                "shell_environment_policy.include_only",
+                threads::Setting::List(vec!["PATH".to_owned(), "BAZHEN_SOCKET".to_owned()])
+            ),
+            (
+                "shell_environment_policy.filters.BAZHEN_SOCKET",
+                threads::Setting::Text("include".to_owned())
+            ),
+        ]
+    );
+    // Either form an administrator's is enough to leave both as they are.
+    assert_eq!(
+        read("user", "system"),
+        Admission::Withheld(CommandSocket::System)
+    );
+    assert_eq!(
+        read("enterpriseManaged", "user"),
+        Admission::Withheld(CommandSocket::Enterprise)
+    );
+    // A list that already takes the socket leaves the filters to decide.
+    let admitted = json!({
+        "include_only": ["BAZHEN_*"],
+        "filters": { "HOME": "include" },
+    });
+    let origins = [
+        ("include_only.0", json!("mdm")),
+        ("filters.HOME", json!("user")),
+    ];
+    assert_eq!(
+        policy::admission(&policy_read(&admitted, &origins)),
+        Admission::Widen {
+            list: None,
+            filter: true
+        }
+    );
+    // Include filters that already take the socket leave the list to decide.
+    let admitted = json!({
+        "include_only": ["PATH"],
+        "filters": { "*": "include" },
+    });
+    let origins = [
+        ("include_only.0", json!("mdm")),
+        ("filters.*", json!("user")),
+    ];
+    assert_eq!(
+        policy::admission(&policy_read(&admitted, &origins)),
+        Admission::Withheld(CommandSocket::Mdm)
     );
 }
 
@@ -1336,7 +1460,7 @@ fn reads_an_answer_it_cant_make_out_as_unread() {
         assert_eq!(policy::admission(&answer), unread, "{answer}");
     }
     let refused = Server::new(json!({}));
-    assert_eq!(ready(Box::pin(policy::ask(&refused, None))), unread);
+    assert_eq!(ready(Box::pin(policy::read(&refused, None))), unread);
     assert_eq!(unread.socket(), CommandSocket::Unread);
     assert_eq!(unread.config(), Vec::new());
 }

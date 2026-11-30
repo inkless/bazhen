@@ -51,8 +51,8 @@ pub(super) async fn admission(
     channel: &dyn ChannelPort,
 ) -> Admission {
     match socket {
-        Some(_) => policy::ask(channel, Some(cwd)).await,
-        None => Admission::Open,
+        Some(_) => policy::read(channel, Some(cwd)).await,
+        None => Admission::OPEN,
     }
 }
 
