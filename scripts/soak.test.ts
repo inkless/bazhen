@@ -7,7 +7,9 @@ import {
   closedUnder,
   leastFds,
   main,
+  parentIn,
   parseSoakArgs,
+  pidfds,
   profile,
   type Profile,
   windowEnd,
@@ -316,6 +318,99 @@ describe("leastFds", () => {
     expect(fds.get(PID)?.reads).toEqual([59, 59, 59, 59, 59]);
     const spread = await leastFds([PID], 5, { ...polled(34), random: seeded(1) });
     expect(spread.get(PID)?.reads).toEqual([59, 34, 34, 34, 34]);
+  });
+});
+
+interface Read {
+  readonly fds: number;
+  readonly pidfds: number;
+  /** Its children as listed before its fds are read, and after. */
+  readonly before: readonly number[];
+  readonly after: readonly number[];
+}
+/** A parent read as `script` says, one entry a read. */
+function parent(script: readonly Read[]) {
+  let index = -1;
+  let listing = 0;
+  const at = () => script[Math.min(index, script.length - 1)] ?? script[0];
+  return {
+    use: () => {
+      const read = at();
+      return { fds: read?.fds ?? 0, ptys: 0, pidfds: read?.pidfds ?? 0 };
+    },
+    children: () => {
+      listing++;
+      index = Math.floor((listing - 1) / 2);
+      const now = at();
+      return (listing % 2 === 1 ? now?.before : now?.after) ?? [];
+    },
+    sleep: () => Promise.resolve(),
+    random: () => 0.5,
+  };
+}
+const steady = (fds: number, held: number, children: readonly number[]): Read => ({
+  fds,
+  pidfds: held,
+  before: children,
+  after: children,
+});
+
+describe("leastFds, of a parent", () => {
+  it("takes its pidfds, children and fds from the one read with its fewest fds", async () => {
+    // A passing child at the first read, a holder reaped and a passing fd at the last.
+    const script = [steady(43, 3, [1, 2, 3]), steady(42, 2, [1, 2]), steady(43, 1, [1])];
+    const least = await leastFds([PID], 3, { ...parent(script), parents: [PID] });
+    expect(least.get(PID)).toMatchObject({ fds: 42, pidfds: 2, children: [1, 2] });
+  });
+
+  it("takes the read with fewer children of two with its fewest fds", async () => {
+    const script = [steady(42, 1, [1, 2]), steady(42, 1, [1]), steady(42, 2, [1, 2])];
+    const least = await leastFds([PID], 3, { ...parent(script), parents: [PID] });
+    expect(least.get(PID)).toMatchObject({ fds: 42, pidfds: 1, children: [1] });
+  });
+
+  it("passes over a read during which a child came or went, though it had the fewest fds", async () => {
+    const script = [
+      { fds: 42, pidfds: 2, before: [1, 2, 3], after: [1, 2] },
+      steady(43, 3, [1, 2, 3]),
+    ];
+    const least = await leastFds([PID], 2, { ...parent(script), parents: [PID] });
+    expect(least.get(PID)).toMatchObject({ fds: 43, pidfds: 3, children: [1, 2, 3] });
+  });
+
+  it("takes its fds and pidfds from one read, with no children, where none held still", async () => {
+    const script = [
+      { fds: 43, pidfds: 1, before: [1, 2], after: [1] },
+      { fds: 42, pidfds: 2, before: [1, 2, 3], after: [1, 2] },
+    ];
+    const least = await leastFds([PID], 2, { ...parent(script), parents: [PID] });
+    expect(least.get(PID)).toMatchObject({ fds: 42, pidfds: 2, children: null });
+  });
+
+  it("records no pidfds or children of a process it wasn't asked to", async () => {
+    const least = await leastFds([PID], 1, parent([steady(42, 2, [1, 2])]));
+    expect(least.get(PID)).toMatchObject({ pidfds: null, children: null });
+  });
+});
+
+describe("pidfds", () => {
+  it("counts the pidfds among what a process's fds name, and no other anonymous inode", () => {
+    expect(
+      pidfds([
+        "anon_inode:[pidfd]",
+        "anon_inode:[eventfd]",
+        "anon_inode:[eventpoll]",
+        "socket:[123]",
+        "anon_inode:[pidfd]",
+        "",
+      ]),
+    ).toBe(2);
+  });
+});
+
+describe("parentIn", () => {
+  it("reads the parent from a process's stat, past a name holding spaces and parentheses", () => {
+    expect(parentIn("4321 (a) S 1 (b) S 99 4321 4321 0 -1 4194560")).toBe(99);
   });
 });
 

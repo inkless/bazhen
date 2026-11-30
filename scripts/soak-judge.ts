@@ -30,6 +30,13 @@ export interface DaemonSample {
   readonly fds: number;
   /** A settled sample's fd count at each of its reads, in order: `fds` is the least of them. */
   readonly fdReads?: readonly number[];
+  /** Of the settled `fds`, how many are pidfds, read with them, where the OS names them. */
+  readonly pidfds?: number;
+  /**
+   * The pids of its live children, unreaped ones included, at the read `fds` is from; none where
+   * a child came or went during every read.
+   */
+  readonly children?: readonly number[];
   /** How long this daemon process has run. */
   readonly ageMs: number;
 }
@@ -670,6 +677,19 @@ function engineBudget({ samples, options }: Run) {
   return result("engine-budget", faults, `${readings} readings, every engine within its budget`);
 }
 
+/** A settled count of a process's fds, less the daemon's pidfds where a sample counts them. */
+interface Counted {
+  readonly t: number;
+  readonly fds: number;
+  readonly pidfds?: number;
+  /** A daemon sample whose children came or went during every read. */
+  readonly unsteady?: boolean;
+}
+
+/** The most of the daemon's samples that may have no steady read of its children. */
+const MAX_UNSTEADY_SHARE = 0.5;
+const NOT_STEADY = "no steady read of its children";
+
 /**
  * Settled counts against their baselines. The machine's PTYs stay at the first settled sample's.
  * The daemon's fds, and each holder's, stay at each daemon life's baseline: its second settled
@@ -678,6 +698,17 @@ function engineBudget({ samples, options }: Run) {
  * (runtime-holder's `Control`), opened on the terminal's first input or resize and kept while any
  * stream views it: one per viewed terminal, which never grows. The first settled count of a life,
  * before that first use, is its warm-up.
+ * The daemon also holds a pidfd for each child it hasn't reaped, a holder it started included,
+ * which tokio waits on through it. A holder it adopted after a restart isn't its child, so a life
+ * that replaces adopted holders with ones it starts holds more pidfds for the same terminals.
+ * Where a sample counts them, the daemon's other fds must stay at the baseline of its other fds.
+ * Where its children held still through a read, its pidfds must equal them, and each must be a
+ * holder the sample answered for: a holder left running that no terminal has is a leak as much as
+ * an fd is. At most half its samples may lack that read, so churn can't stop the check unseen.
+ * Those two checks pass a pidfd past its child, or a child no terminal has, that shows only at
+ * samples whose children moved. A leak doesn't come and go with the churn, though: it stays
+ * until something ends it, so it is there at the next sample whose children hold still, and at
+ * least half of them do.
  * Across lives the baselines must not climb: a robust slope over them, one point a life, above
  * zero is a leak each restart adds to, while one lazy step stays at zero.
  */
@@ -688,12 +719,14 @@ function counts(run: Run) {
     return unmeasured("counts", "fewer than two settled samples in the measured window");
   }
   /** Each process's counts in each daemon life, in order. */
-  const lives = new Map<string, Map<number, { t: number; fds: number }[]>>();
+  const lives = new Map<string, Map<number, Counted[]>>();
   const faults: string[] = [];
-  const count = (process: string, life: number, fds: number, t: number) => {
-    const byLife = lives.get(process) ?? new Map<number, { t: number; fds: number }[]>();
+  let withPidfds = 0;
+  let unsteady = 0;
+  const count = (process: string, life: number, counted: Counted) => {
+    const byLife = lives.get(process) ?? new Map<number, Counted[]>();
     lives.set(process, byLife);
-    byLife.set(life, [...(byLife.get(life) ?? []), { t, fds }]);
+    byLife.set(life, [...(byLife.get(life) ?? []), counted]);
   };
   for (const sample of settled) {
     if (sample.ptys !== base.ptys) {
@@ -701,10 +734,38 @@ function counts(run: Run) {
     }
     const daemon = sample.daemon;
     if (daemon === null) continue;
-    count("the daemon", daemon.pid, daemon.fds, sample.t);
-    for (const h of sample.holders) {
-      if (h.fds !== null) count(`${h.name}'s holder`, daemon.pid, h.fds, sample.t);
+    const { pidfds, children: kids } = daemon;
+    if (pidfds === undefined) {
+      count("the daemon", daemon.pid, { t: sample.t, fds: daemon.fds });
+    } else if (kids === undefined) {
+      withPidfds++;
+      unsteady++;
+      count("the daemon", daemon.pid, {
+        t: sample.t,
+        fds: daemon.fds - pidfds,
+        pidfds,
+        unsteady: true,
+      });
+    } else {
+      withPidfds++;
+      if (pidfds !== kids.length) {
+        const named = kids.length === 1 ? "child" : "children";
+        faults.push(`the daemon held ${pidfds} pidfds at ${sample.t}, for ${kids.length} ${named}`);
+      }
+      const holders = new Set(sample.holders.map((h) => h.pid));
+      for (const kid of kids.filter((pid) => !holders.has(pid))) {
+        faults.push(
+          `the daemon's child ${kid} at ${sample.t} is no holder the sample answered for`,
+        );
+      }
+      count("the daemon", daemon.pid, { t: sample.t, fds: daemon.fds - pidfds, pidfds });
     }
+    for (const h of sample.holders) {
+      if (h.fds !== null) count(`${h.name}'s holder`, daemon.pid, { t: sample.t, fds: h.fds });
+    }
+  }
+  if (unsteady > withPidfds * MAX_UNSTEADY_SHARE) {
+    faults.push(`the daemon had ${NOT_STEADY} at ${unsteady} of ${withPidfds} samples`);
   }
   let compared = 0;
   for (const [process, byLife] of lives) {
@@ -715,7 +776,11 @@ function counts(run: Run) {
       for (const later of after) {
         compared++;
         if (later.fds !== baseline.fds) {
-          faults.push(`${process} held ${later.fds} fds at ${later.t}, not ${baseline.fds}`);
+          const besides = later.pidfds === undefined ? "" : ` besides its ${later.pidfds} pidfds`;
+          const which = later.unsteady === true ? ` (${NOT_STEADY})` : "";
+          const was = baseline.unsteady === true ? ` (its baseline: ${NOT_STEADY})` : "";
+          const held = `${process} held ${later.fds} fds${besides} at ${later.t}${which}`;
+          faults.push(`${held}, not ${baseline.fds}${was}`);
         }
       }
     }
