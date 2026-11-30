@@ -9,7 +9,9 @@
               doesn't cover; and libc's sigaction, the one call that sets a signal's disposition \
               and reads SIGCHLD's SA_NOCLDWAIT flag, and sigemptyset, sigaddset and \
               pthread_sigmask, which unblock a signal, none of which rustix covers; and on macOS \
-              proc_pidinfo, the one call that names another process's parent"
+              proc_pidinfo, the one call that names another process's parent; and \
+              Command::pre_exec, to make a child the leader of a session of its own between fork \
+              and exec, which std's process_group can't"
 )]
 
 //! The kernel's answers, as the plain integers it gives them.
@@ -178,6 +180,26 @@ pub(crate) fn parent(pid: Pid) -> io::Result<RawPid> {
     RawPid::try_from(info.pbsi_ppid).map_err(io::Error::other)
 }
 
+/// Has `command`'s child call setsid between fork and exec, so it leads a session, and with it a
+/// group, of its own.
+pub(crate) fn leads_a_session(command: &mut std::process::Command) {
+    use std::os::unix::process::CommandExt as _;
+    // SAFETY: the closure runs in the child between fork and exec, where only async-signal-safe
+    // calls may run: it calls setsid alone, and holds an OS error without allocating.
+    unsafe {
+        command.pre_exec(setsid);
+    }
+}
+
+/// The kernel's `setsid`, in a child before its exec.
+fn setsid() -> io::Result<()> {
+    // SAFETY: setsid takes nothing and changes only this process's session.
+    if unsafe { libc::setsid() } < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
+
 /// Sets `signal`'s action back to its default, with no flags and an empty mask.
 pub(crate) fn default_action(signal: libc::c_int) -> io::Result<()> {
     let action = blank();
@@ -192,6 +214,17 @@ pub(crate) fn default_action(signal: libc::c_int) -> io::Result<()> {
 
 /// Unblocks `signal` for the calling thread.
 pub(crate) fn unblock(signal: libc::c_int) -> io::Result<()> {
+    mask(libc::SIG_UNBLOCK, signal)
+}
+
+/// Blocks `signal` for the calling thread, for a test.
+#[cfg(test)]
+pub(crate) fn block_for_test(signal: libc::c_int) -> io::Result<()> {
+    mask(libc::SIG_BLOCK, signal)
+}
+
+/// Changes the calling thread's mask by `signal` alone, as `how` says.
+fn mask(how: libc::c_int, signal: libc::c_int) -> io::Result<()> {
     let mut set = MaybeUninit::<libc::sigset_t>::uninit();
     // SAFETY: `set` is writable, and sigemptyset initialises the whole of it.
     let emptied = unsafe { libc::sigemptyset(set.as_mut_ptr()) };
@@ -206,10 +239,9 @@ pub(crate) fn unblock(signal: libc::c_int) -> io::Result<()> {
         return Err(io::Error::last_os_error());
     }
     // SAFETY: `set` is an initialised signal set; a null old set asks for nothing back.
-    let unblocked =
-        unsafe { libc::pthread_sigmask(libc::SIG_UNBLOCK, &raw const set, ptr::null_mut()) };
-    if unblocked != 0 {
-        return Err(io::Error::from_raw_os_error(unblocked));
+    let masked = unsafe { libc::pthread_sigmask(how, &raw const set, ptr::null_mut()) };
+    if masked != 0 {
+        return Err(io::Error::from_raw_os_error(masked));
     }
     Ok(())
 }

@@ -533,7 +533,8 @@ const UNSAFE_MODULES: Record<string, string> = {
     "for it to wait for, and reads back whether it does, and sets back to its default the action " +
     "of a signal a process is about to die by; and sigemptyset, sigaddset and pthread_sigmask, " +
     "which unblock that signal; rustix covers none of them. And on macOS proc_pidinfo, the one " +
-    "call that names another process's parent",
+    "call that names another process's parent; and Command::pre_exec, to make a child the leader " +
+    "of a session of its own between fork and exec, which std's process_group can't",
 };
 
 /** The index just past the `]` that closes the `[` at `open`, or the end of `code`. */
