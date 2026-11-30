@@ -181,10 +181,6 @@ test-bench: ## The benchmarks' tests
 test-file: ## vitest on the files and filters in ARGS
 	exec node scripts/capped.ts --memory 8G --time 20m -- node_modules/.bin/vitest run $(value ARGS)
 
-.PHONY: test-integration
-test-integration: ## The tmux runtime's suite: a sandbox only
-	exec node scripts/capped.ts --memory 4G --time 20m -- node_modules/.bin/vitest run --project integration $(value ARGS)
-
 .PHONY: test-holder
 test-holder: ## The holder suite: a sandbox only
 	$(MAKE) build-holder

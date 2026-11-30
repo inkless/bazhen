@@ -21,7 +21,6 @@
     "../support/setup-error.ts"
   ],
   "references": [
-    { "path": "../../packages/core" },
     { "path": "../../packages/host-guard" },
     { "path": "../../packages/protocol" },
     { "path": "../../packages/runtime-holder" }

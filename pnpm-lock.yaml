@@ -166,9 +166,6 @@ importers:
 
   .:
     devDependencies:
-      '@bazhen/core':
-        specifier: workspace:*
-        version: link:packages/core
       '@bazhen/host-guard':
         specifier: workspace:*
         version: link:packages/host-guard
@@ -214,70 +211,6 @@ importers:
       vitest:
         specifier: 5.1.1
         version: 5.1.1(@types/node@26.6.6)(vite@8.3.8(@types/node@26.6.6)(jiti@2.7.0)(yaml@2.9.1))
-
-  apps/daemon:
-    dependencies:
-      '@bazhen/core':
-        specifier: workspace:*
-        version: link:../../packages/core
-      '@bazhen/env-local':
-        specifier: workspace:*
-        version: link:../../packages/env-local
-      '@bazhen/harness-claude-code':
-        specifier: workspace:*
-        version: link:../../packages/harness-claude-code
-      '@bazhen/harness-codex':
-        specifier: workspace:*
-        version: link:../../packages/harness-codex
-      '@bazhen/host-guard':
-        specifier: workspace:*
-        version: link:../../packages/host-guard
-      '@bazhen/protocol':
-        specifier: workspace:*
-        version: link:../../packages/protocol
-      '@bazhen/runtime-holder':
-        specifier: workspace:*
-        version: link:../../packages/runtime-holder
-      '@bazhen/runtime-tmux':
-        specifier: workspace:*
-        version: link:../../packages/runtime-tmux
-      '@hono/node-server':
-        specifier: 2.1.9
-        version: 2.1.9(hono@4.13.19)
-      '@xterm/addon-serialize':
-        specifier: 0.14.0
-        version: 0.14.0
-      '@xterm/addon-unicode11':
-        specifier: 0.9.0
-        version: 0.9.0
-      '@xterm/headless':
-        specifier: 6.0.0
-        version: 6.0.0
-      hono:
-        specifier: 4.13.19
-        version: 4.13.19
-      node-pty:
-        specifier: 1.2.0-beta.18
-        version: 1.2.0-beta.18
-      smol-toml:
-        specifier: 1.9.1
-        version: 1.9.1
-      ws:
-        specifier: 8.23.0
-        version: 8.23.0
-      yaml:
-        specifier: 2.9.1
-        version: 2.9.1
-      zod:
-        specifier: 4.6.7
-        version: 4.6.7
-    devDependencies:
-      '@types/ws':
-        specifier: 8.18.2
-        version: 8.18.2
-      fast-check:
-        specifier: 4.10.3
-        version: 4.10.3
 
   apps/web:
     dependencies:
@@ -325,50 +258,6 @@ importers:
         specifier: 8.3.8
         version: 8.3.8(@types/node@26.6.6)(jiti@2.7.0)(yaml@2.9.1)
 
-  packages/core:
-    dependencies:
-      '@bazhen/protocol':
-        specifier: workspace:*
-        version: link:../protocol
-    devDependencies:
-      fast-check:
-        specifier: 4.10.3
-        version: 4.10.3
-
-  packages/env-local:
-    dependencies:
-      '@bazhen/core':
-        specifier: workspace:*
-        version: link:../core
-      '@bazhen/protocol':
-        specifier: workspace:*
-        version: link:../protocol
-
-  packages/harness-claude-code:
-    dependencies:
-      '@bazhen/core':
-        specifier: workspace:*
-        version: link:../core
-      '@bazhen/protocol':
-        specifier: workspace:*
-        version: link:../protocol
-
-  packages/harness-codex:
-    dependencies:
-      '@bazhen/core':
-        specifier: workspace:*
-        version: link:../core
-      '@bazhen/protocol':
-        specifier: workspace:*
-        version: link:../protocol
-      zod:
-        specifier: 4.6.7
-        version: 4.6.7
-    devDependencies:
-      smol-toml:
-        specifier: 1.9.1
-        version: 1.9.1
-
   packages/host-guard: {}
 
   packages/protocol:
@@ -383,24 +272,6 @@ importers:
 
   packages/runtime-holder:
     dependencies:
-      '@bazhen/core':
-        specifier: workspace:*
-        version: link:../core
-      '@bazhen/host-guard':
-        specifier: workspace:*
-        version: link:../host-guard
-      '@bazhen/protocol':
-        specifier: workspace:*
-        version: link:../protocol
-
-  packages/runtime-tmux:
-    dependencies:
-      '@bazhen/core':
-        specifier: workspace:*
-        version: link:../core
-      '@bazhen/host-guard':
-        specifier: workspace:*
-        version: link:../host-guard
       '@bazhen/protocol':
         specifier: workspace:*
         version: link:../protocol
@@ -464,36 +335,9 @@ importers:
 
   tests/holder:
     dependencies:
-      '@bazhen/core':
-        specifier: workspace:*
-        version: link:../../packages/core
-      '@bazhen/daemon':
-        specifier: workspace:*
-        version: link:../../apps/daemon
       '@bazhen/runtime-holder':
         specifier: workspace:*
         version: link:../../packages/runtime-holder
-
-  tests/integration:
-    dependencies:
-      '@bazhen/core':
-        specifier: workspace:*
-        version: link:../../packages/core
-      '@bazhen/daemon':
-        specifier: workspace:*
-        version: link:../../apps/daemon
-      '@bazhen/env-local':
-        specifier: workspace:*
-        version: link:../../packages/env-local
-      '@bazhen/host-guard':
-        specifier: workspace:*
-        version: link:../../packages/host-guard
-      '@bazhen/protocol':
-        specifier: workspace:*
-        version: link:../../packages/protocol
-      '@bazhen/runtime-tmux':
-        specifier: workspace:*
-        version: link:../../packages/runtime-tmux
 
 packages:
 
@@ -554,12 +398,6 @@ packages:
 
   '@emnapi/wasi-threads@2.2.0':
     resolution: {integrity: sha512-JP7OYH38Q7+pyTAe14raZHLQIK7BDKbdwji+Xi3pcd/6QkJYQH3SX4wu6EplGrGJWRepoNzedfm0G3B9Z4e9Rw==}
-
-  '@hono/node-server@2.1.9':
-    resolution: {integrity: sha512-Sk4NQd3GFY0WZWCzndwFMPwJhtD0y9qjsQ+pjID0/03nK9pxyBCUoUHCho8QYBLBVhi0ssL8UkNPHqbgSOFPIQ==}
-    engines: {node: '>=20'}
-    peerDependencies:
-      hono: ^4 || ^5.0.0-0
 
   '@internationalized/date@3.12.4':
     resolution: {integrity: sha512-M1dEn4c1U1HsSlaVR8upZtSqvXrTkHDfv18H01uCSJyjVLDxnBR38v/fMxecmlwXKR4i9HeZcmgQAPE6A+aGJQ==}
@@ -1210,9 +1048,6 @@ packages:
   '@xterm/addon-fit@0.11.0':
     resolution: {integrity: sha512-jYcgT6xtVYhnhgxh3QgYDnnNMYTcf8ElbxxFzX0IZo+vabQqSPAjC3c1wJrKB5E19VwQei89QCiZZP86DCPF7g==}
 
-  '@xterm/addon-serialize@0.14.0':
-    resolution: {integrity: sha512-uteyTU1EkrQa2Ux6P/uFl2fzmXI46jy5uoQMKEOM0fKTyiW7cSn0WrFenHm5vO5uEXX/GpwW/FgILvv3r0WbkA==}
-
   '@xterm/addon-unicode11@0.9.0':
     resolution: {integrity: sha512-FxDnYcyuXhNl+XSqGZL/t0U9eiNb/q3EWT5rYkQT/zuig8Gz/VagnQANKHdDWFM2lTMk9ly0EFQxxxtZUoRetw==}
 
@@ -1283,10 +1118,6 @@ packages:
     resolution: {integrity: sha512-5xoDfX+fL7faATnagmWPpbFtwh/R77WmMMqqHGS65C3vvB0YHrgF+B1YmZ3441tMj5n63k0212XNoJwzlhffQw==}
     engines: {node: ^8.16.0 || ^10.6.0 || >=11.0.0}
     os: [darwin]
-
-  hono@4.13.19:
-    resolution: {integrity: sha512-KmXvQAXwcAHV+muzbIwoJ23niEB5nMoDVr9WcRkU8mvjUECm/1+7v4Jgp7P7a+H6MLFrh+vXrGonGrGS+RQfkA==}
-    engines: {node: '>=16.9.0'}
 
   husky@9.1.7:
     resolution: {integrity: sha512-5gs5ytaNjBrh5Ow3zrvdUUY+0VxIuWVL4i9irt6friV+BqdCfmV11CQTWMiBYWHbXhco+J1kHfTOUkePhCDvMA==}
@@ -1383,12 +1214,6 @@ packages:
     resolution: {integrity: sha512-uKdg2G3GNCKQn9byYOpxbGqrT2fGO5KRt5J/8b3pok8rT6qxGWF6hxMyJiEYtAf+FVyYuD9hRaDqX5uPFYJ4ZQ==}
     engines: {node: ^10 || ^12 || ^13.7 || ^14 || >=15.0.1}
     hasBin: true
-
-  node-addon-api@7.1.1:
-    resolution: {integrity: sha512-5m3bsyrjFWE1xf7nz7YXdN4udnVtXK6/Yfgn5qnahL6bCkf2yKt4k3nuTKAtT4r3IG8JNR2ncsIMdZuAzJjHQQ==}
-
-  node-pty@1.2.0-beta.18:
-    resolution: {integrity: sha512-3Rej3788OnasAwoSmTZhlCeUraJ9CQldtL5b571b9+3Nv47+PaxA5VPIGOOs+16OYQePTrC1Lrs8a9/df5WPRg==}
 
   obug@3.0.0:
     resolution: {integrity: sha512-5vvB5+W7ePv+p3uqxi+RcW1XAzLW0/hxt3/4X4Lc4qHudzOhmBiBwOY6DRob4WnanAEGvNcLjF+KNOufrUoEQw==}
@@ -1700,10 +1525,6 @@ snapshots:
     dependencies:
       tslib: 2.9.1
     optional: true
-
-  '@hono/node-server@2.1.9(hono@4.13.19)':
-    dependencies:
-      hono: 4.13.19
 
   '@internationalized/date@3.12.4':
     dependencies:
@@ -2080,8 +1901,6 @@ snapshots:
 
   '@xterm/addon-fit@0.11.0': {}
 
-  '@xterm/addon-serialize@0.14.0': {}
-
   '@xterm/addon-unicode11@0.9.0': {}
 
   '@xterm/addon-webgl@0.19.0': {}
@@ -2126,8 +1945,6 @@ snapshots:
 
   fsevents@2.3.3:
     optional: true
-
-  hono@4.13.19: {}
 
   husky@9.1.7: {}
 
@@ -2196,12 +2013,6 @@ snapshots:
       '@jridgewell/sourcemap-codec': 1.6.0
 
   nanoid@3.3.20: {}
-
-  node-addon-api@7.1.1: {}
-
-  node-pty@1.2.0-beta.18:
-    dependencies:
-      node-addon-api: 7.1.1
 
   obug@3.0.0: {}
 
@@ -2444,6 +2255,7 @@ snapshots:
 
   ws@8.23.0: {}
 
-  yaml@2.9.1: {}
+  yaml@2.9.1:
+    optional: true
 
   zod@4.6.7: {}

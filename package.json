@@ -7,7 +7,6 @@
     "prepare": "husky"
   },
   "devDependencies": {
-    "@bazhen/core": "workspace:*",
     "@bazhen/host-guard": "workspace:*",
     "@bazhen/protocol": "workspace:*",
     "@bazhen/runtime-holder": "workspace:*",

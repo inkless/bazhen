@@ -8,7 +8,6 @@
   },
   "include": [
     "packages/*/src/**/*.test.ts",
-    "apps/daemon/src/**/*.test.ts",
     "tests/support/*.ts",
     "scripts/*.ts",
     "tests/api/daemon.ts",
@@ -20,28 +19,10 @@
       "path": "packages/protocol"
     },
     {
-      "path": "packages/core"
-    },
-    {
       "path": "packages/host-guard"
     },
     {
-      "path": "packages/runtime-tmux"
-    },
-    {
       "path": "packages/runtime-holder"
-    },
-    {
-      "path": "packages/env-local"
-    },
-    {
-      "path": "packages/harness-claude-code"
-    },
-    {
-      "path": "packages/harness-codex"
-    },
-    {
-      "path": "apps/daemon"
     },
     {
       "path": "apps/web"
