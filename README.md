@@ -9,7 +9,7 @@ client. Agents, tasks, and orchestration come later.
 
 ## Requirements
 
-- Node.js 24 or newer (development uses the version `.nvmrc` pins)
+- Node.js 26 or newer (development uses the version `.nvmrc` pins)
 - pnpm 12 (pinned through `packageManager`)
 - GNU Make 3.81 or newer, the repository's task runner: macOS ships 3.81
 - tmux 3.x, only for terminals on tmux (`runtime.default = "tmux"`); 3.5 or later avoids a crash
