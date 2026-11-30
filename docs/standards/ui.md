@@ -110,8 +110,9 @@ launch and a respawn send the theme the page shows, and the daemon passes it to 
 
 A program that asks for the terminal's text or background (OSC 10/11) is told the colours of the
 theme its process started for, from its first query, before any view has attached: its holder
-answers, in the colours `TERMINAL_COLOURS` in `@bazhen/protocol` gives that theme, which a test
-holds to `terminalTheme()`. Each agent says
+answers, in the colours `Theme::colours` in `crates/bazhen-holder-proto` gives that theme. The
+web reads them as the generated `TERMINAL_COLOURS` in `@bazhen/protocol/web`, which a test holds to
+`terminalTheme()`. Each agent says
 which themes its harness can start in. The page itself, and a terminal's contrast preference,
 still follow the device live.
 
@@ -136,6 +137,9 @@ tap on a phone.
 - `ConfirmDialog` for a button that asks first: a modal that traps focus, returns it to the
   trigger, and closes on Escape or a tap outside. Its confirm acts once per opening; the screen's
   own command should still refuse a second send while the first is in flight.
+- `Tabs` for a list shown one panel at a time, such as an agent's shells in a tabbed dock: arrow
+  keys move between tabs, and only the selected tab's panel is drawn, so a hidden terminal never
+  streams.
 - `ThemeSwitch`, the header's System / Light / Dark choice.
 - `ToggleButton` for a button that stays pressed until pressed again, such as the key bar's
   sticky Ctrl.

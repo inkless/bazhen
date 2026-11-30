@@ -12,11 +12,11 @@ page serves that rule, or keeps tests from hurting the machine and each other.
 | Every source file with runtime code has a sibling test, or a named covering test   | `make check` (`scripts/check-standards.ts`) |
 | Test files type-check                                                              | `make typecheck` (`tsconfig.dev.json`)      |
 | Tests that run the daemon and real agents start only on a disposable host          | api and e2e setup                           |
-| Tests can't reach a real tmux server                                               | api and e2e setup                           |
+| Tests can't reach the user's tmux servers                                          | api and e2e setup                           |
 | Test runs refuse to start when the machine is short of PTYs                        | api and holder setup                        |
 | Holder tests use only their run's home, reach no tmux, and leave no holder running | holder setup and teardown                   |
 | A signal is sent only from a chokepoint that checks its target                     | `make check` (`scripts/check-standards.ts`) |
-| A test that may signal processes it didn't start runs only in a sandbox            | `xtask gate test-all`; `require_sandbox()`  |
+| A test that may signal processes it didn't start runs only in a sandbox            | `make test-rust-all`; `require_sandbox()`   |
 | Suites never synthesise CPU load on a shared machine                               | review; `--cpus` quota on each container    |
 | Every test runs under a memory and time cap                                        | `make check`; vitest setup; cargo's runner  |
 | Fakes over mocks; behaviour-named tests; no snapshots of terminal output           | review                                      |
@@ -36,16 +36,25 @@ Engineering at Google_.
 | ------ | ---------------------------------- | -------------------------------------- | -------------------------------------- |
 | small  | `src/**/x.test.ts`                 | memory only                            | `make test`, in parallel, milliseconds |
 | small  | `scripts/*.test.ts`                | memory only                            | `make test`                            |
-| medium | `src/**/x.medium.test.ts`          | temporary files, SQLite                | `make test-medium`                     |
+| small  | `tests/support/*.test.ts`          | memory only                            | `make test`                            |
+| medium | `src/**/x.medium.test.ts`          | temporary files, subprocesses, sockets | `make test-medium`                     |
 | medium | `scripts/*.medium.test.ts`         | temporary files, git, subprocesses     | `make test-medium`                     |
-| medium | `tests/holder/*.test.ts`           | holders and real PTYs, no tmux         | `make test-real ARGS=holder`           |
+| medium | `scripts/*-bench.medium.test.ts`   | the hook and CLI binaries, timed       | `make test-bench`                      |
+| medium | `tests/holder/*.test.ts`           | holders and real PTYs                  | `make test-real ARGS=holder`           |
 | medium | `tests/holder/containment.test.ts` | holders in real systemd scopes         | CI's containment job only              |
 | medium | `tests/cli/*.test.ts`              | the CLI as a process, a fake daemon    | `make test-medium`                     |
 | large  | `tests/api/*.test.ts`              | the daemon as a process, holders, CLIs | `make test-real ARGS=api`              |
 | large  | `tests/e2e/*.spec.ts`              | a daemon on holders, web, browser      | `make test-real ARGS=e2e`              |
+| large  | `tests/soak/*.test.ts`             | a daemon on holders, for minutes       | `make test-real ARGS=soak`             |
 
-`make check` runs the small and medium tests on the host; none of them runs the daemon or an
-agent, or signals a process it didn't start. The holder tests and the Rust tests that start a
+Rust tests take their size from the same rule, in the places `rust.md` § Tests names: a
+`#[cfg(test)] mod tests` or a crate's `tests/` that touches memory, temporary files or its own
+children runs in `make test-rust`; one that signals a process it didn't start is ignored there
+and runs in `make test-real ARGS=rust` (§ Hermeticity).
+
+`make check` runs the small and medium tests, the benchmarks' tests and the Rust tests that
+signal nothing (`make test-rust`) on the host; none of them runs the daemon or an agent, or
+signals a process it didn't start. The holder tests and the Rust tests that start a
 holder, close a child or sweep the ledger do signal such processes, as a closing holder signals its
 child's session, so they run only on a disposable host: `make test-real ARGS=holder` and
 `make test-real ARGS=rust`, or CI. The api and e2e tests run the daemon and real agents, so they
@@ -54,7 +63,7 @@ worktree without mounting it) or a CI runner. A disposable host carries a root-o
 `/etc/bazhen-disposable-host`, and for the api and e2e tests is Linux; their setup refuses to
 start anywhere else. Never create that file on a machine you work on. Inside a container or CI
 they are the `make test-api` and `make test-e2e` targets, one worker each. An api test runs
-on holders, the default. The e2e suite starts one daemon, on holders, as a Playwright project
+on holders. The e2e suite starts one daemon, on holders, as a Playwright project
 named for its runtime, and every spec runs on it. Every agent is a real Claude Code, so the `test`
 that `tests/e2e/page.ts` exports closes the agents a test opened when it ends, and every one left
 on its daemon when its worker stops. Each run's containers
@@ -85,8 +94,7 @@ crosses processes; a behaviour that a medium test can reach belongs in a medium 
 ## Black-box behaviour tests
 
 Behaviour tests are written against the daemon's public surfaces, never its internals, so a
-suite certifies the daemon's behaviour whatever language it is written in: it held the Rust daemon
-to what the TypeScript one did.
+suite holds the daemon to its behaviour whatever language either is written in.
 
 - **The black-box suite is its own package.** It depends only on `@bazhen/protocol`, and on
   `@bazhen/host-guard` to start and signal processes: a dependency-free safety guard, not a daemon
@@ -97,7 +105,7 @@ to what the TypeScript one did.
 - `tests/api` is that suite. It starts the daemon under a temporary `BAZHEN_HOME` and runs the
   real harness CLIs pinned in its `package.json`. No agent reaches a real model, and the daemon
   never sees the developer's own credentials: its environment is built from a short allowlist.
-- **The Rust daemon runs it.** The suite, the e2e config and the soak start the daemon's release
+- **The release daemon runs it.** The suite, the e2e config and the soak start the daemon's release
   build, which their make targets build first with `make build-daemon`, and `bazhen start` starts
   the `bazhen-daemon` beside the CLI.
 - `tests/cli` is the CLI's own, held to the same rule: it runs the `bazhen` binary `BAZHEN_CLI`
@@ -122,7 +130,7 @@ Every new test must be shown to fail without the code it covers.
   A test that runs a Rust binary finds it in the repository's target folder. When a judged test,
   or anything its imports (relative, or a workspace package's exports) or the source paths it
   names lead to, names one (`target/<profile>/<name>`, as `tests/cli`, `tests/api`,
-  `tests/holder` and the daemon's hook and peer tests do through their helpers), the branch's
+  `tests/holder`, the e2e config and the bench and engine-replay scripts do), the branch's
   Rust changes are reverted too. Each binary reached that the base has is then built there with
   `cargo build --quiet --locked --profile <profile> -p <package> --bin <name>` and copied to the
   worktree's own target folder, so the test runs the base's binaries, built with HEAD's
@@ -217,14 +225,14 @@ Every new test must be shown to fail without the code it covers.
   every break that names it on an `AssertionError` (chai's or `node:assert`'s) whose first frame
   outside node_modules is in the test file. A pass, a timeout, a missing result, a throw as the file
   loads, a `TypeError`, or an assertion a helper throws leaves it SURVIVED, printed with the reason.
-  So a break must fail the test well inside the project's `testTimeout` (30 s for unit): a guard on
-  a scan's time bound needs an input that breaks the bound in seconds, not one that makes the
-  backtracking scan run out the clock. A GUARDED test is printed with each break's commit and the
-  first line of the assertion that failed, which the reviewer reads with the break (`review.md` §
-  Tests). A test that runs a Rust binary, as every api test does, can't be
-  guarded, since the worktree's binaries are the base's, and a `Guard:` naming no new TypeScript
-  test, or one that didn't survive, fails the check. Rust tests take no `Guard:`: they are judged by
-  mutants, and are never SURVIVED.
+  So a break must fail the test well inside the project's `testTimeout` (vitest's 5 s default for
+  small and medium tests): a guard on a scan's time bound needs an input that breaks the bound in
+  seconds, not one that makes the backtracking scan run out the clock. A GUARDED test is printed
+  with each break's commit and the first line of the assertion that failed, which the reviewer reads
+  with the break (`review.md` § Tests). A test that runs a Rust binary, as every api test does,
+  can't be guarded, since the worktree's binaries are the base's, and a `Guard:` naming no new
+  TypeScript test, or one that didn't survive, fails the check. Rust tests take no `Guard:`: they
+  are judged by mutants, and are never SURVIVED.
 
   Git's default message cleanup strips the space a blank context line starts with. Falsify reads an
   empty line inside a hunk as blank context, and of the empty lines before a closing fence keeps as
@@ -274,12 +282,8 @@ Every new test must be shown to fail without the code it covers.
   base's falsify reads the trailer as the base spells it, so a renamed or moved test there may
   also need a real control.
 
-Two lessons from the scaffold's controls:
-
-- **A test that fails only by timing out is weak.** Assert the thing you care about first, then
-  wait, so a failure prints the value you expected.
-- **A control can find a real bug.** One control caught a race where a fast-exiting process
-  destroyed its tmux session before `remain-on-exit` applied.
+**A test that fails only by timing out is weak.** Assert the thing you care about first, then
+wait, so a failure prints the value you expected.
 
 `make test-falsify ARGS='--base <ref>'` judges the branch against another base. On the host, a new
 test that runs only on a disposable host comes out INVALID, because its setup refuses;
@@ -334,7 +338,7 @@ known and each attach is checked whole.
 The chaos suite proves each fault once, for seconds. The soak proves that hours of ordinary load
 and repeated faults leave no slow leak, no lost line and no dead terminal.
 
-`scripts/soak.ts` runs a real daemon on holders under design §12.4's load: 25 terminals, as
+`scripts/soak.ts` runs a real daemon on holders under this load: 25 terminals, as
 15 agent-stream replays, 5 floods, 3 idle shells, a shell that echoes, and a Claude Code agent on
 the fake model. Every shell runs `scripts/soak-worker.ts`, which prints numbered marker lines and
 probes its terminal with CPR and DA. The churn kills the daemon with -9 and restarts it every
@@ -368,7 +372,7 @@ It runs three ways:
   churn compressed, for minutes. A clean run must pass every criterion but the slopes, which only
   hours show. Then a run with two faults injected must fail on the criteria they break and no
   others: a holder closed behind the daemon's back, and a worker that reads its probe replies late.
-  It takes about half an hour of the heavy slot.
+  It takes about half an hour.
 - **CI's `Holder soak` workflow** runs `make soak ARGS='--hours <h>'` on hosted Linux and macOS
   runners, marked disposable. That is at most 4 measured hours after the warm-up hour, since a
   hosted job is cut off at 6. It runs only when the owner starts it, never on a push, and an
@@ -472,9 +476,13 @@ A test owns everything it touches and leaves nothing behind.
   runs no build or compile step: a step that fails there makes vitest run teardown on a half-made
   setup.
 - **Paths.** Medium, api and holder runs get a temporary `BAZHEN_HOME`. Unit runs point
-  it at a path that doesn't exist. Never read or write the real Bazhen directories.
-- **tmux.** Each api and e2e run gets its own `TMUX_TMPDIR` and runs outside any tmux client
-  (`TMUX` unset), so a tmux command anything in it runs can't reach the user's own servers.
+  it at a path that doesn't exist. A Rust test builds the paths it needs from a temporary
+  directory of its own; one that starts a binary clears the child's environment and gives it
+  `HOME` and `BAZHEN_HOME` there (`crates/bazhen-daemon/tests/refusals.rs`). Never read or write
+  the real Bazhen directories.
+- **tmux.** Bazhen runs no tmux, but an agent or a shell under test may. Each api and e2e run
+  gets its own `TMUX_TMPDIR` and runs outside any tmux client (`TMUX` unset), so a tmux command
+  anything in it runs can't reach the user's own servers.
 - **Holders.** Holder tests run on a disposable host, under a temporary `BAZHEN_HOME` in `/tmp`, so
   the longest holder socket path fits the 103 bytes a Unix socket allows on macOS. Take paths from
   `tests/support/holder-home.ts`, whose `testHome()` and `holderSocket()` refuse any home but the
@@ -512,7 +520,8 @@ A test owns everything it touches and leaves nothing behind.
   send one (`kill`, `pkill`, `killall`, `killall5` or `skill` run directly, through a launcher
   such as `env`, `sudo` or `timeout`, or by a shell, `xargs kill`, `systemctl kill`, `loginctl
   terminate-user` and the like, and `fuser -k`), appear only in the chokepoints
-  `scripts/signal-paths.ts` lists, and `make check` names any other. For TypeScript that
+  `scripts/signal-paths.ts` lists, and `make check` names any other. The daemon and the CLI
+  send through `crates/bazhen-host-guard/src/lib.rs` (`rust.md` § Signals). For TypeScript that
   is `packages/host-guard/src/signal.ts`, which refuses 0, ±1, this process, its parent and its
   group before it sends, and signals itself only in `dieBy`, on purpose. A child this process
   spawned and still holds is signalled through its `signalOwnChild`, and an API whose `kill`
@@ -577,9 +586,11 @@ A test owns everything it touches and leaves nothing behind.
   on what the guard returns, sends `SIGCONT`, or signals only a child it started, so a guard a
   mutant breaks still harms nothing.
 - **PTYs are a machine-wide resource.** macOS has 511, and a leak starves every terminal on the
-  machine. The setup refuses to run above 420 in use. A runtime change that opens PTYs needs a
-  lifecycle test that repeats the operation and asserts the handle count returns to its baseline
-  (`ptyHandleCount()`). Linux uses the same fraction of `/proc/sys/kernel/pty/max`;
+  machine. The setup refuses to run above 420 in use (`ptysInUse()` in `tests/support/ptys.ts`).
+  A holder change that opens PTYs needs a lifecycle test that repeats the operation and asserts
+  the holder's PTY count returns to its baseline (`ptys_held()` in
+  `crates/bazhen-holder/tests/binary/socket/respawn.rs`). Linux uses the same fraction of
+  `/proc/sys/kernel/pty/max`;
   `BZ_PTY_CUTOFF` exists only for machines with a different PTY limit, never to get a leaky run
   through.
 - **Ports.** Use free ports, never fixed ones, because parallel worktrees run the same suites.
@@ -593,11 +604,11 @@ A test owns everything it touches and leaves nothing behind.
 
 ## Writing the test
 
-- **Name the behaviour,** for example "becomes lost only when the runtime answers and the target
-  is absent", not "nextState works".
+- **Name the behaviour,** for example "refuses malformed replies", not "parse works".
 - **Prefer real objects and fakes to mocks.** Build inputs with a small builder. A test whose setup
   is longer than its assertion is testing the mocks.
-- **Inject time and randomness,** as `newId()` does, instead of faking timers.
+- **Inject time and randomness,** as `Id::mint` in `crates/bazhen-protocol/src/ids.rs` takes
+  both, instead of faking timers.
 - **Poll with `expect.poll`,** which fails with the last value it saw. Never `sleep` to wait for
   something.
 - **Write property tests for state tables.** Generate random event sequences with fast-check and

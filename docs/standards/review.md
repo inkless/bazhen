@@ -12,20 +12,18 @@ already checked (listed at the end).
 3. **Complexity.** Could a reader new to the code follow it? Is anything built for a future need
    that isn't real yet?
 4. **Tests.** For each new test, ask _what change to the source would make this fail?_ Then check
-   the falsify result, or the `Control:` trailer naming the test, says the same, and that the
-   break the trailer records would fail that test on its assertion. For a test KILLED
-   `(on the Rust daemon)`, does the line under it fail on what the test asserts, not on a surface
-   the base's daemon didn't serve at all? For a GUARDED test, does its `Guard:` commit's break
-   undo the behaviour the test names, in the code under test and not in support code that only
-   feeds the test, and does the assertion line falsify prints under it fail on that behaviour?
-   Falsify checks the break's paths by name only (`testing.md` § Falsification). Is each test the
-   smallest size that can fail for the right reason (`testing.md` § Sizes)? Does each test
-   falsify prints as RENAMED have a new title that says what its unchanged body does? For one
-   that moved to another file or into a `describe`, do the names its body uses still mean what
-   they did, through the new file's imports and helpers and the hooks it now runs under?
-   Falsify compares only the test's call. It checks the rest of the trailer itself: the old file
-   is, exactly as written, the base path of a `*.test.ts` file the branch changed, deleted or
-   renamed, and a base test moves to one place at most (`testing.md` § Falsification).
+   the falsify result, or the `Control:` trailer naming the test, says the same, and that the break
+   the trailer records would fail that test on its assertion. For a GUARDED test, does its `Guard:`
+   commit's break undo the behaviour the test names, in the code under test and not in support code
+   that only feeds the test, and does the assertion line falsify prints under it fail on that
+   behaviour? Falsify checks the break's paths by name only (`testing.md` § Falsification). Is each
+   test the smallest size that can fail for the right reason (`testing.md` § Sizes)? Does each test
+   falsify prints as RENAMED have a new title that says what its unchanged body does? For one that
+   moved to another file or into a `describe`, do the names its body uses still mean what they did,
+   through the new file's imports and helpers and the hooks it now runs under? Falsify compares only
+   the test's call. It checks the rest of the trailer itself: the old file is, exactly as written,
+   the base path of a `*.test.ts` file the branch changed, deleted or renamed, and a base test moves
+   to one place at most (`testing.md` § Falsification).
 5. **Errors.** Are expected failures typed? Is anything swallowed? Are third-party errors
    wrapped at the seam?
 6. **Names and comments.** Do names say what things are? Does every comment explain a _why_ the

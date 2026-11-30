@@ -20,7 +20,7 @@ for something no check covers.
 | Errors at seams are typed; nothing is swallowed                           | review                                                                               |
 | Comments explain _why_, never _what_                                      | review                                                                               |
 | Dependencies are pinned exactly, with a reason for any pre-release        | review                                                                               |
-| The committed JSON Schema matches the protocol's zod schemas              | `make check` (`scripts/protocol-schema.ts --check`)                                  |
+| The committed JSON Schema and web types match the Rust protocol           | `make check` (`crates/bazhen-xtask/src/schema`)                                      |
 | `apps/web` screens use only semantic design tokens (`ui.md`)              | `make check` (`scripts/check-standards.ts`)                                          |
 | Rust follows `rust.md`: pedantic clippy, no suppressions, cargo-deny      | `make check` (`format-check`, `lint-rust`, `deny`, `test-rust`, standards check)     |
 
@@ -85,17 +85,22 @@ Imports use the `.ts` extension. `import type` is for types only, because
 
 ## Errors
 
-- **Expected failures at a seam are typed.** Examples are a schema newer than this build
-  (`SchemaTooNew`) or an event the state machine rejects (`InvalidTransition`). Throw a named
-  class with the fields a caller needs to decide what to do, or return a discriminated union
-  when every caller must handle the case. Don't throw a bare `Error` with a message to parse.
-- **Wrap third-party errors at the seam.** A raw `execFile` or SQLite error that escapes an
+- **Expected failures at a seam are typed,** with the fields a caller needs to decide what to
+  do. Examples are a schema newer than this build (`OpenError::SchemaTooNew` in
+  `crates/bazhen-store`) or an event the state machine rejects (`InvalidTransition` in
+  `crates/bazhen-core`). Rust uses a `thiserror` enum (`rust.md` § Errors). TypeScript throws a
+  named class, or returns a discriminated union when every caller must handle the case; never a
+  bare `Error` with a message to parse.
+- **Wrap third-party errors at the seam.** A raw SQLite or `execFile` error that escapes an
   adapter leaks the implementation into the domain. Catch it at the adapter boundary and
-  rethrow it typed, keeping the original as `cause`.
+  return it typed, keeping the original as its source (`#[source]` in Rust, `cause` in
+  TypeScript).
 - **Never swallow an error.** If a failure is really harmless, handle it explicitly and say why
   in a comment. Otherwise let it propagate.
-- **Validate at network boundaries.** Every request and response body goes through its zod
-  schema in `packages/protocol`, at the daemon's edge, in both directions.
+- **Validate at network boundaries.** The daemon reads each request as its `bazhen-protocol`
+  type and holds it to its `EdgeCheck` (`crates/bazhen-protocol/src/edge.rs`) before acting on
+  it. The web client parses each response through its generated zod schema in
+  `packages/protocol`.
 - **Publish the protocol.** `packages/protocol/schema/` is the protocol as JSON Schema, published
   from the Rust protocol (`crates/bazhen-protocol`) for clients in other languages. After changing
   a message, run `make schema` and commit the files with it.

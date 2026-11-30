@@ -20,11 +20,12 @@ KILLED by one of those mutants or named by a `Control:` trailer you recorded by 
      yet: add it to `[workspace.dependencies]` first (`docs/standards/rust.md` § Dependencies).
 2. **Name the behaviour, not the function,** as a sentence in snake case:
    `refuses_every_reply_cut_short`, not `test_parse_reply`.
-3. **Copy the nearest exemplar** in `crates/bazhen-hook/src/main.rs`:
-   - plain behaviour: `splits_stdout_from_stderr_by_byte_count`;
-   - a table of bad inputs: `refuses_malformed_replies`;
-   - a socket pair, no daemon: `daemon_wrote` and the `read_response` tests;
-   - properties: `mod properties`, a strategy per input and `prop_assert_eq!` in the body.
+3. **Copy the nearest exemplar:**
+   - plain behaviour: `splits_stdout_from_stderr_by_byte_count` in `crates/bazhen-hook/src/lib.rs`;
+   - a table of bad inputs: `refuses_malformed_replies`, beside it;
+   - properties: its `mod properties`, a strategy per input and `prop_assert_eq!` in the body;
+   - a socket pair, no daemon: `daemon_wrote` and the `read_response` tests in
+     `crates/bazhen-client/src/framing.rs`.
 4. **Run it and watch it fail:** `make test-rust ARGS='<name>'`. It must fail on an
    assertion. A compile error proves nothing.
 5. Implement until it passes, then run `make check`.
