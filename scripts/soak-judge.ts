@@ -30,6 +30,10 @@ export interface DaemonSample {
   readonly fds: number;
   /** A settled sample's fd count at each of its reads, in order: `fds` is the least of them. */
   readonly fdReads?: readonly number[];
+  /** Of the settled `fds`, how many are pidfds, where the OS names them. */
+  readonly pidfds?: number;
+  /** How many live children it has, read with `pidfds`. */
+  readonly children?: number;
   /** How long this daemon process has run. */
   readonly ageMs: number;
 }
@@ -678,9 +682,21 @@ function engineBudget({ samples, options }: Run) {
  * (runtime-holder's `Control`), opened on the terminal's first input or resize and kept while any
  * stream views it: one per viewed terminal, which never grows. The first settled count of a life,
  * before that first use, is its warm-up.
+ * The daemon also holds a pidfd for each child it hasn't reaped, a holder it started included,
+ * which tokio waits on through it. A holder it adopted after a restart isn't its child, so a life
+ * that replaces adopted holders with ones it starts holds more pidfds for the same terminals.
+ * Where a sample counts them, the daemon's pidfds must equal its children, and its other fds must
+ * stay at the baseline of its other fds.
  * Across lives the baselines must not climb: a robust slope over them, one point a life, above
  * zero is a leak each restart adds to, while one lazy step stays at zero.
  */
+/** A settled count of a process's fds, less the daemon's pidfds where a sample counts them. */
+interface Counted {
+  readonly t: number;
+  readonly fds: number;
+  readonly pidfds?: number;
+}
+
 function counts(run: Run) {
   const settled = inWindow(run.samples, run).filter((s) => s.settled);
   const [base] = settled;
@@ -688,12 +704,12 @@ function counts(run: Run) {
     return unmeasured("counts", "fewer than two settled samples in the measured window");
   }
   /** Each process's counts in each daemon life, in order. */
-  const lives = new Map<string, Map<number, { t: number; fds: number }[]>>();
+  const lives = new Map<string, Map<number, Counted[]>>();
   const faults: string[] = [];
-  const count = (process: string, life: number, fds: number, t: number) => {
-    const byLife = lives.get(process) ?? new Map<number, { t: number; fds: number }[]>();
+  const count = (process: string, life: number, counted: Counted) => {
+    const byLife = lives.get(process) ?? new Map<number, Counted[]>();
     lives.set(process, byLife);
-    byLife.set(life, [...(byLife.get(life) ?? []), { t, fds }]);
+    byLife.set(life, [...(byLife.get(life) ?? []), counted]);
   };
   for (const sample of settled) {
     if (sample.ptys !== base.ptys) {
@@ -701,9 +717,18 @@ function counts(run: Run) {
     }
     const daemon = sample.daemon;
     if (daemon === null) continue;
-    count("the daemon", daemon.pid, daemon.fds, sample.t);
+    const { pidfds, children: kids } = daemon;
+    if (pidfds === undefined || kids === undefined) {
+      count("the daemon", daemon.pid, { t: sample.t, fds: daemon.fds });
+    } else {
+      if (pidfds !== kids) {
+        const named = kids === 1 ? "child" : "children";
+        faults.push(`the daemon held ${pidfds} pidfds at ${sample.t}, for ${kids} ${named}`);
+      }
+      count("the daemon", daemon.pid, { t: sample.t, fds: daemon.fds - pidfds, pidfds });
+    }
     for (const h of sample.holders) {
-      if (h.fds !== null) count(`${h.name}'s holder`, daemon.pid, h.fds, sample.t);
+      if (h.fds !== null) count(`${h.name}'s holder`, daemon.pid, { t: sample.t, fds: h.fds });
     }
   }
   let compared = 0;
@@ -715,7 +740,10 @@ function counts(run: Run) {
       for (const later of after) {
         compared++;
         if (later.fds !== baseline.fds) {
-          faults.push(`${process} held ${later.fds} fds at ${later.t}, not ${baseline.fds}`);
+          const besides = later.pidfds === undefined ? "" : ` besides its ${later.pidfds} pidfds`;
+          faults.push(
+            `${process} held ${later.fds} fds${besides} at ${later.t}, not ${baseline.fds}`,
+          );
         }
       }
     }

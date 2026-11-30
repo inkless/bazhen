@@ -411,33 +411,64 @@ const KEEP_ALIVE_MS = 6 * SEC;
 
 /** How `leastFds` reads a process, waits between reads, and picks each wait. */
 export interface FdReading {
-  readonly use: (pid: number) => { fds: number | null; ptys: number | null };
+  readonly use: (pid: number) => {
+    fds: number | null;
+    ptys: number | null;
+    pidfds?: number | null;
+  };
+  /** How many live children a process has, or null where the OS won't say. */
+  readonly children: (pid: number) => number | null;
   readonly sleep: (ms: number) => Promise<unknown>;
   readonly random: () => number;
 }
 
+/** A process's fewest fds, PTY masters, pidfds and children over its reads, and its fds at each. */
+export interface LeastUse {
+  readonly fds: number;
+  readonly ptys: number;
+  /** Null where the OS names no pidfd. */
+  readonly pidfds: number | null;
+  /** Null for a process whose children weren't asked for, or where the OS won't say. */
+  readonly children: number | null;
+  readonly reads: number[];
+}
+
+const leastOf = (was: number | null | undefined, now: number | null | undefined) =>
+  was === null || was === undefined || now === null || now === undefined
+    ? null
+    : Math.min(was, now);
+
 /**
- * Each of `pids`' fewest open fds, and fewest PTY masters, over `reads` reads, with its fds at each
- * read; none for one unreadable. The gaps between reads are random, from half a second to one and a half: at a fixed
+ * Each of `pids`' fewest open fds, PTY masters and pidfds, over `reads` reads, with its fds at each
+ * read, and the fewest children of those in `parents`; none for one unreadable. The gaps between reads are random, from half a second to one and a half: at a fixed
  * gap the reads keep the phase of whatever the processes do on a timer, so a read that catches
  * the daemon's once-a-second poll of every holder has the next ones catch it too.
  */
 export async function leastFds(
   pids: readonly number[],
   reads: number,
-  { use = processUse, sleep: wait = sleep, random = Math.random }: Partial<FdReading> = {},
-): Promise<Map<number, { fds: number; ptys: number; reads: number[] }>> {
-  const least = new Map<number, { fds: number; ptys: number; reads: number[] }>();
+  {
+    use = processUse,
+    children = liveChildren,
+    sleep: wait = sleep,
+    random = Math.random,
+    parents = [],
+  }: Partial<FdReading> & { readonly parents?: readonly number[] } = {},
+): Promise<Map<number, LeastUse>> {
+  const least = new Map<number, LeastUse>();
   for (let i = 0; i < reads; i++) {
     if (i > 0) await wait(SEC / 2 + random() * SEC);
     for (const pid of pids) {
-      const { fds, ptys } = use(pid);
-      if (fds === null || ptys === null) continue;
-      const was = least.get(pid) ?? { fds, ptys, reads: [] };
+      const now = use(pid);
+      if (now.fds === null || now.ptys === null) continue;
+      const kids = parents.includes(pid) ? children(pid) : null;
+      const was = least.get(pid);
       least.set(pid, {
-        fds: Math.min(was.fds, fds),
-        ptys: Math.min(was.ptys, ptys),
-        reads: [...was.reads, fds],
+        fds: Math.min(was?.fds ?? now.fds, now.fds),
+        ptys: Math.min(was?.ptys ?? now.ptys, now.ptys),
+        pidfds: was === undefined ? (now.pidfds ?? null) : leastOf(was.pidfds, now.pidfds),
+        children: was === undefined ? kids : leastOf(was.children, kids),
+        reads: [...(was?.reads ?? []), now.fds],
       });
     }
   }
@@ -509,6 +540,34 @@ export function ptyMasters(names: readonly string[]): number {
   return names.filter((name) => name === "/dev/ptmx" || name.endsWith("/pts/ptmx")).length;
 }
 
+/** How many of a process's open files, by what each names, are pidfds. */
+export function pidfds(names: readonly string[]): number {
+  return names.filter((name) => name === "anon_inode:[pidfd]").length;
+}
+
+/** The parent pid in a process's `/proc/<pid>/stat`, read past its name, which may hold anything. */
+export function parentIn(stat: string): number | null {
+  const ppid = Number(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[1]);
+  return Number.isInteger(ppid) ? ppid : null;
+}
+
+/** A process's `/proc/<pid>/stat`, or nothing for one gone since the listing. */
+function statOf(pid: string): string {
+  try {
+    return readFileSync(`/proc/${pid}/stat`, "utf8");
+  } catch {
+    return "";
+  }
+}
+
+/** How many processes have `pid` as their parent, unreaped ones included, or null off Linux. */
+function liveChildren(pid: number): number | null {
+  if (process.platform !== "linux") return null;
+  return readdirSync("/proc").filter(
+    (entry) => /^\d+$/.test(entry) && parentIn(statOf(entry)) === pid,
+  ).length;
+}
+
 /** What each of a process's fds names, from /proc; one closed between the listing and the read names nothing. */
 function fdTargets(pid: number): string[] {
   const dir = `/proc/${pid}/fd`;
@@ -521,8 +580,13 @@ function fdTargets(pid: number): string[] {
   });
 }
 
-/** A process's resident memory, open fds and PTY masters, or nulls where this OS won't say. */
-function processUse(pid: number): { rss: number | null; fds: number | null; ptys: number | null } {
+/** A process's resident memory, open fds, PTY masters and pidfds, or nulls where this OS won't say. */
+function processUse(pid: number): {
+  rss: number | null;
+  fds: number | null;
+  ptys: number | null;
+  pidfds: number | null;
+} {
   try {
     if (process.platform === "linux") {
       const status = readFileSync(`/proc/${pid}/status`, "utf8");
@@ -532,6 +596,7 @@ function processUse(pid: number): { rss: number | null; fds: number | null; ptys
         rss: Number.isFinite(kib) ? kib * 1024 : null,
         fds: targets.length,
         ptys: ptyMasters(targets),
+        pidfds: pidfds(targets),
       };
     }
     // Each with a timeout: a hung one is ended, and costs one reading, not the run.
@@ -550,11 +615,18 @@ function processUse(pid: number): { rss: number | null; fds: number | null; ptys
       rss: Number.isFinite(kib) ? kib * 1024 : null,
       fds: files.length,
       ptys: ptyMasters(files.map((line) => line.split(/\s+/).at(-1) ?? "")),
+      pidfds: null,
     };
   } catch {
-    return { rss: null, fds: null, ptys: null };
+    return { rss: null, fds: null, ptys: null, pidfds: null };
   }
 }
+
+/** A settled daemon's pidfds and children, where both were read. */
+const pidfdsOf = (least: LeastUse | undefined) =>
+  least?.pidfds === null || least?.pidfds === undefined || least.children === null
+    ? {}
+    : { pidfds: least.pidfds, children: least.children };
 
 /** One at a time: what holds it has the holders' connections, or the churn, to itself. */
 class Lock {
@@ -1259,7 +1331,8 @@ class Soak {
       // Its hang-ups taken, so no fd counted is this sample's own.
       await sleep(settled ? SEC : 500);
       const pids = [...answered.map((a) => a.pid), ...(daemonPid === undefined ? [] : [daemonPid])];
-      const fds = await leastFds(pids, settled ? SETTLED_READS : 1);
+      const parents = settled && daemonPid !== undefined ? [daemonPid] : [];
+      const fds = await leastFds(pids, settled ? SETTLED_READS : 1, { parents });
       const fdReads = (pid: number) => {
         const reads = fds.get(pid)?.reads;
         return settled && reads !== undefined ? { fdReads: reads } : {};
@@ -1267,6 +1340,7 @@ class Soak {
       return {
         daemonFds: daemonPid === undefined ? null : (fds.get(daemonPid)?.fds ?? null),
         daemonFdReads: daemonPid === undefined ? {} : fdReads(daemonPid),
+        daemonPidfds: daemonPid === undefined ? {} : pidfdsOf(fds.get(daemonPid)),
         // The soak's own: the machine's count, a kernel-wide one, counts every container's too.
         ptys: [...fds.values()].reduce((sum, use) => sum + use.ptys, 0),
         holders: answered.map(({ terminal, pid, stats }): HolderSample => ({
@@ -1304,6 +1378,7 @@ class Soak {
             rss,
             fds: read.daemonFds,
             ...read.daemonFdReads,
+            ...read.daemonPidfds,
             ageMs: Date.now() - this.daemonStartedAt,
           };
         }

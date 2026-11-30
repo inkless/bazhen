@@ -994,6 +994,52 @@ const lateLeak = (hour: number) => 200 + Math.max(0, hour - 18) * 4;
 const earlyGrowth = (hour: number) => 200 + Math.min(Math.max(0, hour), 6) * 4;
 const notEchoInHourOne = (e: SoakEvent) => e.kind !== "echo" || e.t < MEASURE || e.t >= HOUR_TWO;
 
+/**
+ * Each life's daemon starting a holder every 3 minutes from its third, and holding a pidfd for
+ * each while it runs: its fds are its 40 and one a child.
+ */
+const startingHolders = withDaemon((d) => {
+  const children = Math.floor(d.ageMs / (3 * MIN));
+  return { fds: 40 + children, pidfds: children, children };
+});
+/** Six minutes into a life, with two children. */
+const MID_LIFE = HOUR + 6 * MIN;
+
+describe("judge, of the daemon's pidfds", () => {
+  it("passes a daemon that holds a pidfd for each child it started this life", () => {
+    const events = mapSamples(cleanRun(), startingHolders);
+    expect(criterion(events, "counts", OPTIONS)?.status).toBe("pass");
+  });
+
+  it("fails a pidfd the daemon holds past its child, on counts alone", () => {
+    const events = mapSamples(
+      mapSamples(cleanRun(), startingHolders),
+      onlyAt(
+        MID_LIFE,
+        withDaemon(() => ({ children: 1 })),
+      ),
+    );
+    expect(notPassing(events)).toEqual(["counts: fail"]);
+    expect(criterion(events, "counts", OPTIONS)?.detail).toBe(
+      `the daemon held 2 pidfds at ${MID_LIFE}, for 1 child`,
+    );
+  });
+
+  it("fails a daemon fd over its life's baseline beside its pidfds, on counts alone", () => {
+    const events = mapSamples(
+      mapSamples(cleanRun(), startingHolders),
+      onlyAt(
+        MID_LIFE,
+        withDaemon((d) => ({ fds: d.fds + 1 })),
+      ),
+    );
+    expect(notPassing(events)).toEqual(["counts: fail"]);
+    expect(criterion(events, "counts", OPTIONS)?.detail).toBe(
+      `the daemon held 41 fds besides its 2 pidfds at ${MID_LIFE}, not 40`,
+    );
+  });
+});
+
 describe("judge, with one daemon life", () => {
   it("passes a run whose one daemon meets every bar, which the restarting gate can't judge", () => {
     expect(notPassing(oneLifeRun(), ONE_LIFE)).toEqual([]);

@@ -7,7 +7,9 @@ import {
   closedUnder,
   leastFds,
   main,
+  parentIn,
   parseSoakArgs,
+  pidfds,
   profile,
   type Profile,
   windowEnd,
@@ -316,6 +318,54 @@ describe("leastFds", () => {
     expect(fds.get(PID)?.reads).toEqual([59, 59, 59, 59, 59]);
     const spread = await leastFds([PID], 5, { ...polled(34), random: seeded(1) });
     expect(spread.get(PID)?.reads).toEqual([59, 34, 34, 34, 34]);
+  });
+});
+
+/** A parent with 2 children and their pidfds, and a third child alive at the second read only. */
+function parent() {
+  let read = 0;
+  const third = () => (read === 2 ? 1 : 0);
+  return {
+    use: () => {
+      read++;
+      return { fds: 40 + 2 + third(), ptys: 0, pidfds: 2 + third() };
+    },
+    children: () => 2 + third(),
+    sleep: () => Promise.resolve(),
+    random: () => 0.5,
+  };
+}
+
+describe("leastFds, of a parent", () => {
+  it("keeps the least pidfds and children over its reads, so a passing child isn't counted", async () => {
+    const least = await leastFds([PID], 3, { ...parent(), parents: [PID] });
+    expect(least.get(PID)).toMatchObject({ fds: 42, pidfds: 2, children: 2 });
+  });
+
+  it("counts no children of a process it wasn't asked to", async () => {
+    const least = await leastFds([PID], 3, parent());
+    expect(least.get(PID)?.children).toBeNull();
+  });
+});
+
+describe("pidfds", () => {
+  it("counts the pidfds among what a process's fds name, and no other anonymous inode", () => {
+    expect(
+      pidfds([
+        "anon_inode:[pidfd]",
+        "anon_inode:[eventfd]",
+        "anon_inode:[eventpoll]",
+        "socket:[123]",
+        "anon_inode:[pidfd]",
+        "",
+      ]),
+    ).toBe(2);
+  });
+});
+
+describe("parentIn", () => {
+  it("reads the parent from a process's stat, past a name holding spaces and parentheses", () => {
+    expect(parentIn("4321 (a) S 1 (b) S 99 4321 4321 0 -1 4194560")).toBe(99);
   });
 });
 
