@@ -34,8 +34,7 @@ use bazhen_holder::process::Credentials;
 use bazhen_holder::{process, start_time};
 use rustix::process::{Pid, geteuid};
 
-/// Past any real process tree's depth: a walk this long is a cycle, and is refused.
-pub const MAX_ANCESTORS: usize = 256;
+pub use bazhen_pid::MAX_ANCESTORS;
 
 /// The most processes read as holders of one TCP caller's socket. A socket is shared only by
 /// inheritance or by passing it on, so a real caller's is held by one or a few.
@@ -239,6 +238,15 @@ fn now_micros() -> u64 {
     u64::try_from(micros).unwrap_or(u64::MAX)
 }
 
+impl From<bazhen_pid::Unwalked> for Refused {
+    fn from(unwalked: bazhen_pid::Unwalked) -> Self {
+        match unwalked {
+            bazhen_pid::Unwalked::Unreadable(why) => Self::Unreadable(why),
+            bazhen_pid::Unwalked::Endless => Self::Endless,
+        }
+    }
+}
+
 /// Who is at the other end of `socket`, accepted at `accepted` (epoch microseconds): `connector`,
 /// as it was pinned when the connection was accepted, else as the kernel names the peer
 /// (`bazhen_pid::peer_pid`). Where that name may be another process than the connector's
@@ -416,14 +424,7 @@ pub fn ancestors(
     pid: Pid,
     parent: impl Fn(Pid) -> io::Result<Option<Pid>>,
 ) -> Result<Vec<Pid>, Refused> {
-    let walked = walk(pid, |at| {
-        Ok(Step {
-            parent: parent(at)?,
-            started: 0,
-            name: String::new(),
-        })
-    })?;
-    Ok(walked.into_iter().skip(1).map(|at| at.pid).collect())
+    Ok(bazhen_pid::ancestors(pid, parent)?)
 }
 
 /// `pid` and its ancestors as `step` reads each, nearest first, through init or a process with no
@@ -433,33 +434,23 @@ pub fn ancestors(
 ///
 /// As `ancestors`.
 fn walk(pid: Pid, step: impl Fn(Pid) -> io::Result<Step>) -> Result<Vec<Walked>, Refused> {
-    let mut walked = Vec::new();
-    let mut at = pid;
-    while !at.is_init() {
-        let Step {
-            parent,
-            started,
-            name,
-        } = step(at)?;
-        walked.push(Walked {
-            pid: at,
-            started,
-            name,
-        });
-        let Some(next) = parent else {
-            return Ok(walked);
-        };
-        if walked.len() > MAX_ANCESTORS {
-            return Err(Refused::Endless);
-        }
-        at = next;
-    }
-    walked.push(Walked {
-        pid: at,
-        started: 0,
-        name: String::new(),
-    });
-    Ok(walked)
+    let walked = bazhen_pid::walk(
+        pid,
+        |at| {
+            step(at).map(
+                |Step {
+                     parent,
+                     started,
+                     name,
+                 }| (parent, (started, name)),
+            )
+        },
+        (0, String::new()),
+    )?;
+    Ok(walked
+        .into_iter()
+        .map(|(pid, (started, name))| Walked { pid, started, name })
+        .collect())
 }
 
 /// `pid`'s parent and start in clock ticks since boot, from one read of its `stat`, and its name. A
