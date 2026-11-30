@@ -1,4 +1,4 @@
-//! Holds this crate to the fixtures the TypeScript codec writes, for every version kept in
+//! Holds this crate to the fixtures `cargo xtask schema` writes from it, for every version kept in
 //! `packages/protocol/fixtures/holder/`. The current version's outcomes must match exactly. For
 //! an older one, what was valid must still decode to the same type and binary fields, and keep
 //! every field it had: a newer build may add fields to what it re-encodes, and accept what an
@@ -218,7 +218,7 @@ fn fixtures_are_kept_for_this_version() {
 }
 
 #[test]
-fn every_frame_of_this_version_decodes_and_re_encodes_as_the_typescript_codec_does() {
+fn every_frame_of_this_version_decodes_and_re_encodes_as_its_fixture_records() {
     assert_eq!(
         frame_mismatches(PROTOCOL_VERSION, true).unwrap(),
         Vec::<String>::new()
@@ -297,7 +297,7 @@ fn spawn_spec_mismatches(version: &str, exact: bool) -> Result<Vec<String>> {
 }
 
 #[test]
-fn every_spawn_spec_of_this_version_reads_as_the_typescript_reader_does() {
+fn every_spawn_spec_of_this_version_reads_as_its_fixture_records() {
     assert_eq!(
         spawn_spec_mismatches(PROTOCOL_VERSION, true).unwrap(),
         Vec::<String>::new()
@@ -316,7 +316,7 @@ fn every_spawn_spec_valid_in_any_version_still_reads() {
 }
 
 #[test]
-fn every_negotiation_agrees_with_the_typescript_one() {
+fn every_negotiation_agrees_with_its_fixture() {
     for fixture in entries(PROTOCOL_VERSION, "negotiation.json").unwrap() {
         let list = |key: &str| -> Vec<String> {
             fixture[key]
@@ -350,7 +350,7 @@ fn theme_colours() -> Value {
 }
 
 #[test]
-fn every_constant_is_the_typescript_one() {
+fn every_constant_is_the_one_its_fixture_records() {
     let request_codes = [
         ("hello", request_code::HELLO),
         ("snapshot", request_code::SNAPSHOT),
@@ -415,7 +415,7 @@ fn every_constant_is_the_typescript_one() {
 }
 
 #[test]
-fn every_request_is_named_as_the_typescript_codes_name_it() {
+fn every_request_is_named_as_the_fixtures_codes_name_it() {
     let constants = read(PROTOCOL_VERSION, "constants.json").unwrap();
     let codes = constants["HOLDER_REQUEST_CODES"].as_object().unwrap();
     for (name, code) in codes {

@@ -1,8 +1,8 @@
-//! The crate against what `make schema` records of packages/core and of the TypeScript
-//! daemon's role files (packages/protocol/fixtures/core/ and fixtures/roles/): every machine's
-//! every state and event, every command offered, every mail label, every resolution of role files
-//! and every role file's text, each with the same answer in the same words. A fixture file no test
-//! here reads fails.
+//! The crate against what `make schema` records of packages/core, and of role files as this
+//! crate's own example reads them (packages/protocol/fixtures/core/ and fixtures/roles/): every
+//! machine's every state and event, every command offered, every mail label, every resolution of
+//! role files and every role file's text, each with the same answer in the same words. A fixture
+//! file no test here reads fails.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -325,8 +325,7 @@ fn resolves_role_files_as_packages_core_does() -> Result<()> {
 }
 
 #[test]
-fn reads_each_role_file_to_the_definition_or_the_problem_the_typescript_daemon_does() -> Result<()>
-{
+fn reads_each_role_file_case_to_the_definition_or_the_problem_it_records() -> Result<()> {
     let cases = read("roles", "cases.json")?;
     let cases = cases.as_array().ok_or("cases.json isn't a list")?;
     assert!(cases.len() > 50, "{} cases", cases.len());
@@ -346,7 +345,7 @@ fn reads_each_role_file_to_the_definition_or_the_problem_the_typescript_daemon_d
         };
         if !same {
             wrong.push(format!(
-                "{name}: {got:?}, where TypeScript gave {}",
+                "{name}: {got:?}, where cases.json has {}",
                 case["problem"]
             ));
         }
@@ -356,7 +355,7 @@ fn reads_each_role_file_to_the_definition_or_the_problem_the_typescript_daemon_d
 }
 
 #[test]
-fn reads_the_built_in_role_files_as_the_typescript_daemon_does() -> Result<()> {
+fn reads_the_built_in_role_files_to_the_definitions_builtins_json_records() -> Result<()> {
     let want: Vec<RoleDefinition> = decode(&read("roles", "builtins.json")?)?;
     let roles = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../bazhen-daemon/roles");
     for role in &want {

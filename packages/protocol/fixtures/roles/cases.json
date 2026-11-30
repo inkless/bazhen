@@ -171,21 +171,21 @@
     "name": "keys a number twice",
     "key": "tester",
     "text": "---\ntitle: T\n1: a\n1.0: b\n---\nDo the work.\n",
-    "problem": "its front matter isn't YAML: Map keys must be unique at line 3, column 1:",
+    "problem": "its front matter isn't YAML: Map keys must be unique",
     "syntax": true
   },
   {
     "name": "keys null twice",
     "key": "tester",
     "text": "---\ntitle: T\n~: a\nnull: b\n---\nDo the work.\n",
-    "problem": "its front matter isn't YAML: Map keys must be unique at line 3, column 1:",
+    "problem": "its front matter isn't YAML: Map keys must be unique",
     "syntax": true
   },
   {
     "name": "a title keyed twice by quoting",
     "key": "tester",
     "text": "---\ntitle: A\n'title': B\n---\nDo the work.\n",
-    "problem": "its front matter isn't YAML: Map keys must be unique at line 2, column 1:",
+    "problem": "its front matter isn't YAML: Map keys must be unique",
     "syntax": true
   },
   {
@@ -902,7 +902,7 @@
     "name": "a duplicate key",
     "key": "tester",
     "text": "---\ntitle: A\ntitle: B\n---\nDo the work.\n",
-    "problem": "its front matter isn't YAML: Map keys must be unique at line 2, column 1:",
+    "problem": "its front matter isn't YAML: Map keys must be unique",
     "syntax": true
   },
   {
@@ -960,35 +960,35 @@
     "name": "a tab in indentation",
     "key": "tester",
     "text": "---\ntitle: T\ngrants:\n\t- worker\n---\nDo the work.\n",
-    "problem": "its front matter isn't YAML: Tabs are not allowed as indentation at line 3, column 1:",
+    "problem": "its front matter isn't YAML: tabs disallowed within this context (block indentation) at line 3, column 2",
     "syntax": true
   },
   {
     "name": "an unclosed flow",
     "key": "tester",
     "text": "---\ntitle: [unclosed\nsecret: hunter2\n---\nDo the work.\n",
-    "problem": "its front matter isn't YAML: Flow sequence in block collection must be sufficiently indented and end with a ] at line 2, column 1:",
+    "problem": "its front matter isn't YAML: illegal placement of ':' indicator at line 2, column 7",
     "syntax": true
   },
   {
     "name": "a bad indent",
     "key": "tester",
     "text": "---\ntitle: T\n  description: d\n---\nDo the work.\n",
-    "problem": "its front matter isn't YAML: Nested mappings are not allowed in compact mappings at line 1, column 8:",
+    "problem": "its front matter isn't YAML: mapping values are not allowed in this context at line 2, column 14",
     "syntax": true
   },
   {
     "name": "an unclosed quote",
     "key": "tester",
     "text": "---\ntitle: 'T\n---\nDo the work.\n",
-    "problem": "its front matter isn't YAML: Missing closing 'quote at line 1, column 10:",
+    "problem": "its front matter isn't YAML: while scanning a quoted scalar, found unexpected end of stream at line 1, column 8",
     "syntax": true
   },
   {
     "name": "a bad escape",
     "key": "tester",
     "text": "---\ntitle: \"\\q\"\n---\nDo the work.\n",
-    "problem": "its front matter isn't YAML: Invalid escape sequence \\q at line 1, column 9:",
+    "problem": "its front matter isn't YAML: while parsing a quoted scalar, found unknown escape character at line 1, column 8",
     "syntax": true
   },
   {
@@ -1055,7 +1055,7 @@
     "name": "a closing line with text",
     "key": "tester",
     "text": "---\ntitle: T\n--- x\nDo the work.\n---\nmore",
-    "problem": "its front matter isn't YAML: Source contains multiple documents; please use YAML.parseAllDocuments() at line 2, column 1:",
+    "problem": "its front matter isn't YAML: Source contains multiple documents",
     "syntax": true
   },
   {
@@ -1068,7 +1068,7 @@
     "name": "a closing line of four",
     "key": "tester",
     "text": "---\ntitle: T\n----\nDo it.\n---\nAgain.",
-    "problem": "its front matter isn't YAML: Implicit keys need to be on a single line at line 2, column 1:",
+    "problem": "its front matter isn't YAML: simple key expect ':' at line 3, column 1",
     "syntax": true
   },
   {

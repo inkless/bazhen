@@ -9,13 +9,18 @@ import {
   HOLDER_REPLY_CODES,
   HOLDER_REQUEST_CODES,
   HolderError,
+  negotiateHolder,
 } from "../packages/protocol/src/holder.ts";
 import {
   type FrameFixture,
   FrameFixtures,
+  type FrameOutcome,
   frameOutcome,
+  NegotiationFixtures,
   readSpawnSpec,
+  type SpawnSpecFixture,
   SpawnSpecFixtures,
+  type SpawnSpecOutcome,
 } from "../packages/protocol/src/holder-fixtures.ts";
 import { EVENT_FRAME_MAX_BYTES } from "../packages/protocol/src/events.ts";
 import { protocolId } from "../packages/protocol/src/id.ts";
@@ -28,27 +33,52 @@ const read = (version: string, name: string): unknown =>
 const frames = (version: string) =>
   existsSync(join(root, version)) ? FrameFixtures.parse(read(version, "frames.json")) : [];
 const specs = (version: string) => SpawnSpecFixtures.parse(read(version, "spawn-specs.json"));
+const negotiations = (version: string) =>
+  NegotiationFixtures.parse(read(version, "negotiation.json"));
 
 const fromHex = (hex: string) =>
   Uint8Array.from(hex.match(/../g) ?? [], (byte) => Number.parseInt(byte, 16));
 const label = (fixture: FrameFixture) => `${fixture.direction} ${fixture.name}`;
 const outcomeOf = (fixture: FrameFixture) =>
   frameOutcome(fixture.name, fixture.direction, fromHex(fixture.hex)).outcome;
-const headOf = (fixture: FrameFixture) => {
-  const outcome = outcomeOf(fixture);
-  return "canonical" in outcome ? outcome.canonical.head : outcome;
-};
+const classOf = (outcome: object) => Object.keys(outcome)[0];
 
-const validFrames = (version: string) =>
-  frames(version).flatMap((fixture) =>
-    "canonical" in fixture.outcome
-      ? [[label(fixture), fixture, fixture.outcome.canonical.head] as const]
-      : [],
-  );
-const validSpecs = (version: string) =>
-  specs(version).flatMap((fixture) =>
-    "canonical" in fixture.outcome ? [[fixture.name, fixture.json] as const] : [],
-  );
+/**
+ * What a fixture holds this codec to, as a view of an outcome, or nothing. Of an older version's,
+ * only what was valid is held to, and only its type and binary fields: a newer build may add
+ * fields to what it re-encodes, and read what an older one skipped or refused. Of the current
+ * version's, every outcome is held to: what is valid exactly, as a value, what is skipped exactly,
+ * and what is refused as refused, in words of this codec's own.
+ */
+function frameView(fixture: FrameFixture, current: boolean) {
+  const recorded = fixture.outcome;
+  if (current) {
+    return "malformed" in recorded ? classOf : (outcome: FrameOutcome) => outcome;
+  }
+  return "canonical" in recorded
+    ? (outcome: FrameOutcome) => ("canonical" in outcome ? outcome.canonical.head : outcome)
+    : undefined;
+}
+
+/** What a spawn spec fixture holds this codec to, as `frameView` says of a frame. */
+function specView(fixture: SpawnSpecFixture, current: boolean) {
+  const canonical = "canonical" in fixture.outcome;
+  if (current) return canonical ? (outcome: SpawnSpecOutcome) => outcome : classOf;
+  return canonical ? classOf : undefined;
+}
+
+/** Each frame of `version` this codec is held to, with its label and its view. */
+const heldFrames = (version: string) =>
+  frames(version).flatMap((fixture) => {
+    const view = frameView(fixture, version === HOLDER_PROTOCOL_VERSION);
+    return view === undefined ? [] : [[label(fixture), fixture, view] as const];
+  });
+
+const heldSpecs = (version: string) =>
+  specs(version).flatMap((fixture) => {
+    const view = specView(fixture, version === HOLDER_PROTOCOL_VERSION);
+    return view === undefined ? [] : [[fixture.name, fixture, view] as const];
+  });
 
 const codesOf = (direction: string) =>
   [
@@ -73,30 +103,23 @@ describe("holder fixtures", () => {
     expect(versions).toContain(HOLDER_PROTOCOL_VERSION);
   });
 
-  // Every version this build has fixtures of, its own included. A newer build may add fields to
-  // what it re-encodes, and accept what an older one refused, so only what was valid is held to,
-  // and only its type and binary fields.
+  // Every version this build has fixtures of, its own included, each through this codec.
   describe.each(versions)("of %s", (version) => {
-    it.each(validFrames(version))(
-      "still decode %s to its type, id and offset",
-      (_, fixture, head) => {
-        expect(headOf(fixture)).toBe(head);
-      },
-    );
+    it.each(heldFrames(version))("decode %s as this codec must", (_, fixture, view) => {
+      expect(view(outcomeOf(fixture))).toEqual(view(fixture.outcome));
+    });
 
-    it.each(validSpecs(version))("still read the spawn spec %s", (_, json) => {
-      expect(readSpawnSpec(json)).toHaveProperty("canonical");
+    it.each(heldSpecs(version))("read the spawn spec %s as this codec must", (_, fixture, view) => {
+      expect(view(readSpawnSpec(fixture.json))).toEqual(view(fixture.outcome));
+    });
+
+    it("negotiate as recorded", () => {
+      const agreed = negotiations(version).map(({ ours, theirs }) => negotiateHolder(ours, theirs));
+      expect(agreed).toEqual(negotiations(version).map((n) => n.agreed));
     });
   });
 
   describe("of the current version", () => {
-    it.each(frames(HOLDER_PROTOCOL_VERSION).map((fixture) => [label(fixture), fixture] as const))(
-      "decode %s as recorded",
-      (_, fixture) => {
-        expect(outcomeOf(fixture)).toEqual(fixture.outcome);
-      },
-    );
-
     it("hold every request and reply type, valid", () => {
       expect([codesOf("request"), codesOf("reply")]).toEqual([
         sorted(HOLDER_REQUEST_CODES),

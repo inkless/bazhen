@@ -78,8 +78,11 @@ import {
   baseListFailures,
   numberedFailures,
   migrationHistoryFailures,
-  STORE_GOLDEN,
-  storeGoldenFailures,
+  FROZEN_FIXTURES,
+  FROZEN_HOLDER_VERSIONS,
+  checkFrozenFixtures,
+  frozenFixtureFailures,
+  frozenHolderVersionFailures,
   listedMigrations,
   checkMigrations,
   STANDARDS_CHECKS,
@@ -753,12 +756,26 @@ describe("migrationHistoryFailures", () => {
   });
 });
 
-describe("storeGoldenFailures", () => {
-  const [typescript, events] = STORE_GOLDEN;
+const frozenHolderFile = (version: string, file: string) =>
+  `packages/protocol/fixtures/holder/${version}/${file}`;
 
-  it("refuses either golden file edited, removed or renamed, and takes any other path", () => {
+const pinnedVersions = (versions: string[]) =>
+  "pub(crate) const FROZEN_HOLDER_FIXTURES: &[(&str, &str)] = &[\n" +
+  versions.map((v) => `    (\n        "${v}",\n        "00ff",\n    ),\n`).join("") +
+  "];\n";
+
+describe("frozenFixtureFailures", () => {
+  const typescript = "packages/protocol/fixtures/store/typescript.json";
+  const events = "packages/protocol/fixtures/store/events.json";
+  const shipped = [
+    typescript,
+    events,
+    ...FROZEN_HOLDER_VERSIONS.map((version) => frozenHolderFile(version, "frames.json")),
+  ];
+
+  it("refuses a frozen file edited, removed or renamed, and takes any other path", () => {
     expect(
-      storeGoldenFailures(
+      frozenFixtureFailures(
         [
           { status: "M", path: typescript },
           { status: "D", path: events },
@@ -766,7 +783,7 @@ describe("storeGoldenFailures", () => {
           { status: "M", path: "packages/protocol/fixtures/api/x.json" },
           { status: "D", path: "packages/protocol/fixtures/store/other.json" },
         ],
-        STORE_GOLDEN,
+        shipped,
       ),
     ).toEqual([
       expect.stringContaining(
@@ -775,12 +792,85 @@ describe("storeGoldenFailures", () => {
       expect.stringContaining(`${events}: removed after it was on main`),
       expect.stringContaining(`${typescript}: renamed after it was on main`),
     ]);
-    expect(storeGoldenFailures([], STORE_GOLDEN)).toEqual([]);
+    expect(frozenFixtureFailures([], shipped)).toEqual([]);
   });
 
-  it("fails, rather than holds nothing, when the base lacks a golden file", () => {
-    expect(storeGoldenFailures([{ status: "A", path: events }], [typescript])).toEqual([
+  it("refuses any file under a frozen holder version changed, added or removed, and not the current version's", () => {
+    expect(
+      frozenFixtureFailures(
+        [
+          { status: "M", path: frozenHolderFile("1.0", "frames.json") },
+          { status: "A", path: frozenHolderFile("1.3", "new.txt") },
+          { status: "D", path: frozenHolderFile("1.2", "spawn-specs.json") },
+          { status: "T", path: frozenHolderFile("1.1", "constants.json") },
+          { status: "M", path: frozenHolderFile("1.4", "frames.json") },
+          { status: "A", path: frozenHolderFile("1.5", "frames.json") },
+        ],
+        shipped,
+      ),
+    ).toEqual([
+      expect.stringContaining(
+        `${frozenHolderFile("1.0", "frames.json")}: edited after it was on main. It is what that holder protocol version's peers really sent`,
+      ),
+      expect.stringContaining(
+        `${frozenHolderFile("1.3", "new.txt")}: added under packages/protocol/fixtures/holder/1.3/ after it was on main`,
+      ),
+      expect.stringContaining(
+        `${frozenHolderFile("1.2", "spawn-specs.json")}: removed after it was on main`,
+      ),
+      expect.stringContaining(
+        `${frozenHolderFile("1.1", "constants.json")}: edited after it was on main`,
+      ),
+    ]);
+  });
+
+  it("fails, rather than holds nothing, when the base lacks a frozen file or version", () => {
+    expect(
+      frozenFixtureFailures(
+        [
+          { status: "A", path: events },
+          { status: "A", path: frozenHolderFile("1.2", "frames.json") },
+        ],
+        [
+          typescript,
+          ...["1.0", "1.1", "1.3"].map((version) => frozenHolderFile(version, "frames.json")),
+        ],
+      ),
+    ).toEqual([
       `${events}: not at the merge base with main, so this check can't hold it there.`,
+      "packages/protocol/fixtures/holder/1.2/: not at the merge base with main, so this check can't hold it there.",
+    ]);
+  });
+
+  it("holds the store's golden and every frozen holder version", () => {
+    expect(FROZEN_FIXTURES.map(({ path }) => path)).toEqual([
+      typescript,
+      events,
+      "packages/protocol/fixtures/holder/1.0/",
+      "packages/protocol/fixtures/holder/1.1/",
+      "packages/protocol/fixtures/holder/1.2/",
+      "packages/protocol/fixtures/holder/1.3/",
+    ]);
+    expect(STANDARDS_CHECKS).toContain(checkFrozenFixtures);
+  });
+});
+
+describe("frozenHolderVersionFailures", () => {
+  it("takes the versions FROZEN_HOLDER_VERSIONS holds", () => {
+    expect(frozenHolderVersionFailures(pinnedVersions(["1.0", "1.1", "1.2", "1.3"]))).toEqual([]);
+  });
+
+  it("refuses a version frozen in one list and not the other, or no list", () => {
+    expect(
+      frozenHolderVersionFailures(pinnedVersions(["1.0", "1.1", "1.2", "1.3", "1.4"])),
+    ).toEqual([
+      expect.stringContaining("FROZEN_HOLDER_FIXTURES pins 1.0, 1.1, 1.2, 1.3, 1.4, while"),
+    ]);
+    expect(frozenHolderVersionFailures(pinnedVersions(["1.0", "1.1", "1.2"]))).toEqual([
+      expect.stringContaining("pins 1.0, 1.1, 1.2, while FROZEN_HOLDER_VERSIONS"),
+    ]);
+    expect(frozenHolderVersionFailures("const OTHER: u8 = 0;")).toEqual([
+      "crates/bazhen-xtask/src/schema/fixtures.rs: no FROZEN_HOLDER_FIXTURES list to hold FROZEN_FIXTURES to.",
     ]);
   });
 });
