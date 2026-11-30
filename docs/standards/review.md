@@ -12,20 +12,18 @@ already checked (listed at the end).
 3. **Complexity.** Could a reader new to the code follow it? Is anything built for a future need
    that isn't real yet?
 4. **Tests.** For each new test, ask _what change to the source would make this fail?_ Then check
-   the falsify result, or the `Control:` trailer naming the test, says the same, and that the
-   break the trailer records would fail that test on its assertion. For a test KILLED
-   `(on the Rust daemon)`, does the line under it fail on what the test asserts, not on a surface
-   the base's daemon didn't serve at all? For a GUARDED test, does its `Guard:` commit's break
-   undo the behaviour the test names, in the code under test and not in support code that only
-   feeds the test, and does the assertion line falsify prints under it fail on that behaviour?
-   Falsify checks the break's paths by name only (`testing.md` § Falsification). Is each test the
-   smallest size that can fail for the right reason (`testing.md` § Sizes)? Does each test
-   falsify prints as RENAMED have a new title that says what its unchanged body does? For one
-   that moved to another file or into a `describe`, do the names its body uses still mean what
-   they did, through the new file's imports and helpers and the hooks it now runs under?
-   Falsify compares only the test's call. It checks the rest of the trailer itself: the old file
-   is, exactly as written, the base path of a `*.test.ts` file the branch changed, deleted or
-   renamed, and a base test moves to one place at most (`testing.md` § Falsification).
+   the falsify result, or the `Control:` trailer naming the test, says the same, and that the break
+   the trailer records would fail that test on its assertion. For a GUARDED test, does its `Guard:`
+   commit's break undo the behaviour the test names, in the code under test and not in support code
+   that only feeds the test, and does the assertion line falsify prints under it fail on that
+   behaviour? Falsify checks the break's paths by name only (`testing.md` § Falsification). Is each
+   test the smallest size that can fail for the right reason (`testing.md` § Sizes)? Does each test
+   falsify prints as RENAMED have a new title that says what its unchanged body does? For one that
+   moved to another file or into a `describe`, do the names its body uses still mean what they did,
+   through the new file's imports and helpers and the hooks it now runs under? Falsify compares only
+   the test's call. It checks the rest of the trailer itself: the old file is, exactly as written,
+   the base path of a `*.test.ts` file the branch changed, deleted or renamed, and a base test moves
+   to one place at most (`testing.md` § Falsification).
 5. **Errors.** Are expected failures typed? Is anything swallowed? Are third-party errors
    wrapped at the seam?
 6. **Names and comments.** Do names say what things are? Does every comment explain a _why_ the
@@ -54,10 +52,11 @@ A guard's break and its `Guard:` line go in a commit of their own.
 - **pre-commit** runs oxfmt and oxlint (with the `make lint` flags) on the staged files,
   through lint-staged.
 - **CI** runs the full gate, `make check`, as its two halves: `make check-ts` (the standards
-  check: sibling tests, agent context, skills, signal chokepoints; the protocol schema drift check;
+  check: sibling tests, agent context, skills, signal chokepoints; the protocol's number fixtures;
   lint, including the import matrix, the test rules and `any`; the format check; types for sources,
   tests and scripts; and the small and medium tests) and `make check-rust` (clippy, cargo-deny and
-  the Rust schema). In place of check's `make test-rust` it runs `make test-rust-all`, the same
+  the protocol schema's drift check, from the Rust types). In place of check's `make test-rust` it
+  runs `make test-rust-all`, the same
   nextest run with the tests ignored as signalling processes too. That, and the other suites no
   workstation runs (the holder suite, `make test-holder`, and the api and e2e suites;
   `make test-real` runs each in a container), run on its disposable runners. CI reports every
