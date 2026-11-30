@@ -1094,10 +1094,19 @@ export const ALLOWED_SIGNALS: Readonly<Record<string, readonly AllowedSignal[]>>
   ],
   "scripts/soak.ts": [
     timedOut(
-      /execFileSync\("(?:ps|lsof|ss)", \[[^\]]*\], \{\s*encoding: "utf8",\s*timeout: 5_000,\s*\}\)/,
-      "ps and lsof, reading a soak's processes, and ss, naming the peers of its daemon's sockets",
-      3,
+      /execFileSync\("(?:ps|lsof)", \[[^\]]*\], \{\s*encoding: "utf8",\s*timeout: 5_000,\s*\}\)/,
+      "ps and lsof, reading a soak's processes",
+      2,
     ),
+    {
+      ...timedOut(
+        /execFileSync\("ss", \["-xapn"\], \{\s*encoding: "utf8",\s*maxBuffer: SS_MAX_BUFFER,\s*timeout: 5_000,\s*\}\)/,
+        "ss",
+      ),
+      why:
+        "ss, naming the peers of the daemon's sockets, which Node kills through its own handle " +
+        "once it outlives its timeout, or once its output passes its maxBuffer",
+    },
   ],
   "scripts/falsify-base.ts": [
     timedOut(

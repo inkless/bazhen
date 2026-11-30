@@ -42,8 +42,8 @@ export interface DaemonSample {
    * and a unix socket names the process at its other end. No verdict reads them.
    */
   readonly fdKinds?: Readonly<Record<string, number>>;
-  /** Set where no process could be named at the other end of its unix sockets. */
-  readonly peersUnknown?: true;
+  /** Why no process could be named at the other end of its unix sockets, where none could. */
+  readonly peersUnknown?: string;
   /** How long this daemon process has run. */
   readonly ageMs: number;
 }
@@ -692,16 +692,17 @@ interface Counted {
   /** A daemon sample whose children came or went during every read. */
   readonly unsteady?: boolean;
   readonly kinds?: Readonly<Record<string, number>>;
-  readonly peersUnknown?: boolean;
+  readonly peersUnknown?: string;
 }
 
 /** The kind `fdKinds` counts the daemon's pidfds under, which counts already names apart. */
 export const PIDFD_KIND = "pidfd";
-const PEERS_UNKNOWN = "peers unknown: ss unavailable";
 
 /** A daemon sample's fd kinds, where it has them. */
 const kindsIn = ({ fdKinds, peersUnknown }: DaemonSample) =>
-  fdKinds === undefined ? {} : { kinds: fdKinds, peersUnknown: peersUnknown === true };
+  fdKinds === undefined
+    ? {}
+    : { kinds: fdKinds, ...(peersUnknown === undefined ? {} : { peersUnknown }) };
 
 /** How `later`'s fds differ by kind from `baseline`'s, pidfds aside, where both have kinds. */
 function kindsDelta(baseline: Counted, later: Counted): string {
@@ -714,7 +715,8 @@ function kindsDelta(baseline: Counted, later: Counted): string {
       const by = (now[name] ?? 0) - (was[name] ?? 0);
       return by === 0 ? [] : [`${by > 0 ? "+" : ""}${by} ${name}`];
     });
-  if (baseline.peersUnknown === true || later.peersUnknown === true) changes.push(PEERS_UNKNOWN);
+  const unknown = later.peersUnknown ?? baseline.peersUnknown;
+  if (unknown !== undefined) changes.push(`peers unknown: ${unknown}`);
   return changes.length === 0 ? "" : ` (${changes.join(", ")})`;
 }
 

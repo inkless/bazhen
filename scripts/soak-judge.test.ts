@@ -1050,14 +1050,17 @@ const withKinds = withDaemon(() => ({ fdKinds: KINDS }));
 /** One fd more at `MID_LIFE`: a connection from the hook. */
 const hookLeakAt = onlyAt(
   MID_LIFE,
-  withDaemon((d) => ({ fds: d.fds + 1, fdKinds: { ...KINDS, "unix (no path) → bazhen-hook": 1 } })),
+  withDaemon((d) => ({
+    fds: d.fds + 1,
+    fdKinds: { ...KINDS, "unix <home>/run/bazhen.sock → bazhen-hook": 1 },
+  })),
 );
 
 describe("judge, of the daemon's fd kinds", () => {
   it("names the kinds of fd over the baseline in the daemon's counts fault", () => {
     const events = mapSamples(mapSamples(cleanRun(), withKinds), hookLeakAt);
     expect(criterion(events, "counts", OPTIONS)?.detail).toBe(
-      `the daemon held 41 fds at ${MID_LIFE}, not 40 (+1 unix (no path) → bazhen-hook)`,
+      `the daemon held 41 fds at ${MID_LIFE}, not 40 (+1 unix <home>/run/bazhen.sock → bazhen-hook)`,
     );
   });
 
@@ -1066,12 +1069,12 @@ describe("judge, of the daemon's fd kinds", () => {
       mapSamples(mapSamples(cleanRun(), withKinds), hookLeakAt),
       onlyAt(
         MID_LIFE,
-        withDaemon(() => ({ peersUnknown: true })),
+        withDaemon(() => ({ peersUnknown: "ss not installed" })),
       ),
     );
     expect(criterion(events, "counts", OPTIONS)?.detail).toBe(
       `the daemon held 41 fds at ${MID_LIFE}, not 40` +
-        " (+1 unix (no path) → bazhen-hook, peers unknown: ss unavailable)",
+        " (+1 unix <home>/run/bazhen.sock → bazhen-hook, peers unknown: ss not installed)",
     );
   });
 

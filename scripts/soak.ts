@@ -40,7 +40,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { homedir, loadavg, userInfo } from "node:os";
+import { homedir, hostname, loadavg, userInfo } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
@@ -422,6 +422,8 @@ export interface FdReading {
   readonly children: (pid: number) => readonly number[] | null;
   readonly sleep: (ms: number) => Promise<unknown>;
   readonly random: () => number;
+  /** This host's socket table, read at each of a parent's reads. */
+  readonly sockets: () => SocketTable;
 }
 
 /** One read of a parent: its fds, the pidfds among them, and its children if they held still. */
@@ -431,6 +433,7 @@ interface ParentRead {
   /** Null for a read whose children came or went while its fds were read. */
   readonly children: readonly number[] | null;
   readonly targets: readonly string[] | null;
+  readonly sockets: SocketTable | null;
 }
 
 /**
@@ -450,6 +453,8 @@ export interface LeastUse {
   readonly children: readonly number[] | null;
   /** What each of a parent's fds is at that read; null where the OS won't say. */
   readonly targets: readonly string[] | null;
+  /** The host's sockets, read right after that read's fds; null where they weren't read. */
+  readonly sockets: SocketTable | null;
 }
 
 const sameChildren = (a: readonly number[], b: readonly number[]) =>
@@ -486,6 +491,7 @@ export async function leastFds(
     children = liveChildren,
     sleep: wait = sleep,
     random = Math.random,
+    sockets = socketTable,
     parents = [],
   }: Partial<FdReading> & { readonly parents?: readonly number[] } = {},
 ): Promise<Map<number, LeastUse>> {
@@ -508,6 +514,7 @@ export async function leastFds(
         pidfds: null,
         children: null,
         targets: null,
+        sockets: null,
       });
       const held = now.pidfds ?? null;
       if (!parent || held === null) continue;
@@ -517,6 +524,7 @@ export async function leastFds(
         pidfds: held,
         children: steady ? after : null,
         targets: now.targets ?? null,
+        sockets: now.targets === undefined || now.targets === null ? null : sockets(),
       };
       if (betterRead(read, best.get(pid))) best.set(pid, read);
     }
@@ -700,18 +708,20 @@ export interface UnixSocket {
 export interface SocketTable {
   readonly unix: ReadonlyMap<string, UnixSocket>;
   readonly tcp: ReadonlyMap<string, { readonly listening: boolean }>;
-  /** The process at the other end of each unix socket; null where `ss` couldn't say. */
-  readonly peers: ReadonlyMap<string, string> | null;
+  /** The process at the other end of each unix socket, or why `ss` couldn't say. */
+  readonly peers: ReadonlyMap<string, string> | { readonly unknown: string };
 }
 
-/** The names that would tell a reader whose host a path is on, each with what it's written as. */
+/** The names that would tell a reader whose host a path is on. */
 export interface HostNames {
-  /** The run's home: `<home>`. */
+  /** The run's home, written `<home>`. */
   readonly home: string;
-  /** The user's home: `~`. */
+  /** The user's home, written `~`. */
   readonly userHome: string;
-  /** The user's name, wherever it is a part of a path: `<user>`. */
+  /** Each written as itself in brackets, wherever it stands between other than letters or digits. */
   readonly user: string;
+  readonly uid: string;
+  readonly host: string;
 }
 
 /** The flag in `/proc/net/unix` of a socket that accepts connections. */
@@ -762,19 +772,71 @@ export function ssPeers(text: string): Map<string, string> {
   return peers;
 }
 
+/** Why `ss` named no peers: not installed, or how it failed. */
+export function ssFailure(error: unknown): string {
+  const { code, status } = (error ?? {}) as { code?: unknown; status?: unknown };
+  if (code === "ENOENT") return "ss not installed";
+  if (typeof code === "string") return `ss failed: ${code}`;
+  return typeof status === "number" ? `ss failed: exit ${status}` : "ss failed";
+}
+
+/** One of `/proc/net`'s socket tables, empty where it can't be read. */
+function procNet(name: string): string {
+  try {
+    return readFileSync(`/proc/net/${name}`, "utf8");
+  } catch {
+    return "";
+  }
+}
+
+/** What `ss` lists may run past Node's 1 MiB default: it pads every line to its widest. */
+const SS_MAX_BUFFER = 64 * 1024 * 1024;
+
+function runSs(): string {
+  return execFileSync("ss", ["-xapn"], {
+    encoding: "utf8",
+    maxBuffer: SS_MAX_BUFFER,
+    timeout: 5_000,
+  });
+}
+
+/** This host's sockets, from `/proc/net`, with their peers from one `ss`, or why it named none. */
+export function socketTable(read = procNet, ss = runSs): SocketTable {
+  let peers: SocketTable["peers"];
+  try {
+    peers = ssPeers(ss());
+  } catch (error) {
+    peers = { unknown: ssFailure(error) };
+  }
+  const tcp = new Map([...tcpSockets(read("tcp")), ...tcpSockets(read("tcp6"))]);
+  return { unix: unixSockets(read("unix")), tcp, peers };
+}
+
+const escaped = (text: string) => text.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
+const trimmed = (dir: string) => dir.replace(/\/+$/, "");
 const under = (path: string, dir: string) =>
   dir !== "" && (path === dir || path.startsWith(`${dir}/`));
 
-/** `path` with what would name the host written as `HostNames` says, for a verdict to be shown. */
-export function hostless(path: string, { home, userHome, user }: HostNames): string {
-  let rooted = path;
-  if (under(path, home)) rooted = `<home>${path.slice(home.length)}`;
-  else if (under(path, userHome)) rooted = `~${path.slice(userHome.length)}`;
-  if (user === "") return rooted;
-  return rooted
-    .split("/")
-    .map((part) => (part === user ? "<user>" : part))
-    .join("/");
+/**
+ * `path` with what would name the host taken out, for a verdict that may be shown anywhere: the
+ * run's home as `<home>`, the user's home as `~`, and the user's name, uid and hostname as `<user>`,
+ * `<uid>` and `<host>` wherever they stand between other than letters and digits.
+ */
+export function hostless(path: string, names: HostNames): string {
+  const [home, userHome] = [trimmed(names.home), trimmed(names.userHome)];
+  let [root, rest] = ["", path];
+  if (under(path, home)) [root, rest] = ["<home>", path.slice(home.length)];
+  else if (under(path, userHome)) [root, rest] = ["~", path.slice(userHome.length)];
+  for (const [name, written] of [
+    [names.user, "<user>"],
+    [names.uid, "<uid>"],
+    [names.host, "<host>"],
+  ] as const) {
+    if (name === "") continue;
+    const alone = new RegExp(`(?<![A-Za-z0-9])${escaped(name)}(?![A-Za-z0-9])`, "g");
+    rest = rest.replace(alone, written);
+  }
+  return root + rest;
 }
 
 function socketKind(inode: string, { unix, tcp, peers }: SocketTable, names: HostNames): string {
@@ -782,7 +844,7 @@ function socketKind(inode: string, { unix, tcp, peers }: SocketTable, names: Hos
   if (local !== undefined) {
     const at = local.path === "" ? "(no path)" : hostless(local.path, names);
     if (local.listening) return `unix ${at} listening`;
-    return peers === null ? `unix ${at}` : `unix ${at} → ${peers.get(inode) ?? "?"}`;
+    return "unknown" in peers ? `unix ${at}` : `unix ${at} → ${peers.get(inode) ?? "?"}`;
   }
   const net = tcp.get(inode);
   if (net !== undefined) return `tcp ${net.listening ? "listening" : "connected"}`;
@@ -790,6 +852,7 @@ function socketKind(inode: string, { unix, tcp, peers }: SocketTable, names: Hos
 }
 
 function kindOf(target: string, table: SocketTable, names: HostNames): string {
+  if (target === "") return "(closed)";
   const socket = /^socket:\[(\d+)\]$/.exec(target)?.[1];
   if (socket !== undefined) return socketKind(socket, table, names);
   const anon = /^anon_inode:\[?([^\]]*)\]?$/.exec(target)?.[1];
@@ -802,7 +865,8 @@ function kindOf(target: string, table: SocketTable, names: HostNames): string {
 /**
  * A process's fds tallied by kind, from what each is: by kind, not by number, since a number
  * closed and opened again may be another kind. An anon inode by its name (`pidfd`, `eventpoll`), a
- * unix socket by its path and, where `peers` were read, the process at its other end.
+ * unix socket by its path and, where peers were read, the process at its other end; an fd closed
+ * before it could be read as `(closed)`.
  */
 export function kindsOf(
   targets: readonly string[],
@@ -817,47 +881,32 @@ export function kindsOf(
   return kinds;
 }
 
-/** One of `/proc/net`'s socket tables, empty where it can't be read. */
-function procNet(name: string): string {
+/** `read`, or none where the OS won't say. */
+function orNone(read: () => string): string {
   try {
-    return readFileSync(`/proc/net/${name}`, "utf8");
+    return read();
   } catch {
     return "";
   }
 }
 
-/** This host's sockets, the peers from one `ss`; null peers where it's missing or fails. */
-function socketTable(): SocketTable {
-  let peers: Map<string, string> | null = null;
-  try {
-    const ss = execFileSync("ss", ["-xapn"], {
-      encoding: "utf8",
-      timeout: 5_000,
-    });
-    peers = ssPeers(ss);
-  } catch {
-    peers = null;
-  }
-  const tcp = new Map([...tcpSockets(procNet("tcp")), ...tcpSockets(procNet("tcp6"))]);
-  return { unix: unixSockets(procNet("unix")), tcp, peers };
-}
-
-/** The user's name, or none where the OS has none for it. */
-function userName(): string {
-  try {
-    return userInfo().username;
-  } catch {
-    return "";
-  }
+/** This host's names, for a run with its home at `home`; none for one the OS won't say. */
+export function hostNames(home: string): HostNames {
+  return {
+    home,
+    userHome: orNone(homedir),
+    user: orNone(() => userInfo().username),
+    uid: orNone(() => String(process.getuid?.() ?? "")),
+    host: orNone(hostname),
+  };
 }
 
 /** A settled daemon's fds by kind, at the read its fds came from; none off Linux. */
-function fdKindsOf(least: LeastUse | undefined, home: string) {
-  if (least === undefined || least.targets === null) return {};
-  const table = socketTable();
-  const names = { home, userHome: homedir(), user: userName() };
-  const fdKinds = kindsOf(least.targets, table, names);
-  return table.peers === null ? { fdKinds, peersUnknown: true as const } : { fdKinds };
+export function fdKindsOf(least: LeastUse | undefined, names: HostNames) {
+  if (least === undefined || least.targets === null || least.sockets === null) return {};
+  const fdKinds = kindsOf(least.targets, least.sockets, names);
+  const { peers } = least.sockets;
+  return "unknown" in peers ? { fdKinds, peersUnknown: peers.unknown } : { fdKinds };
 }
 
 /** One at a time: what holds it has the holders' connections, or the churn, to itself. */
@@ -1573,7 +1622,7 @@ class Soak {
         daemonFds: daemonPid === undefined ? null : (fds.get(daemonPid)?.fds ?? null),
         daemonFdReads: daemonPid === undefined ? {} : fdReads(daemonPid),
         daemonPidfds: daemonPid === undefined ? {} : pidfdsOf(fds.get(daemonPid)),
-        daemonKinds: daemonPid === undefined ? {} : fdKindsOf(fds.get(daemonPid), home),
+        daemonKinds: daemonPid === undefined ? {} : fdKindsOf(fds.get(daemonPid), hostNames(home)),
         // The soak's own: the machine's count, a kernel-wide one, counts every container's too.
         ptys: [...fds.values()].reduce((sum, use) => sum + use.ptys, 0),
         holders: answered.map(({ terminal, pid, stats }): HolderSample => ({
