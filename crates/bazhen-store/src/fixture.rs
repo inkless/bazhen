@@ -86,10 +86,14 @@ fn json_of(value: rusqlite::types::ValueRef<'_>) -> Value {
 }
 
 fn query(path: &Path, sql: &str) -> Vec<Value> {
-    let db = Connection::open(path).unwrap();
+    rows(&Connection::open(path).unwrap(), sql, ())
+}
+
+/// The rows `sql` gives with `params` bound, each an object of its columns by name.
+pub(crate) fn rows(db: &Connection, sql: &str, params: impl rusqlite::Params) -> Vec<Value> {
     let mut stmt = db.prepare(sql).unwrap();
     let names: Vec<String> = stmt.column_names().map(str::to_owned).collect();
-    stmt.query_map((), |row| {
+    stmt.query_map(params, |row| {
         let mut object = serde_json::Map::new();
         for (i, name) in names.iter().enumerate() {
             object.insert(name.clone(), json_of(row.get_ref(i)?));
