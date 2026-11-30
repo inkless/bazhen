@@ -625,11 +625,11 @@ impl Peers {
 /// The processes the daemon's terminals run, as their locators record them.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub(crate) struct TerminalPids {
-    /// Each live agent terminal's root process: a tmux pane's, or a holder's child.
+    /// Each live agent terminal's root process: its holder's child.
     pub(crate) agents: HashMap<i32, AgentId>,
     /// Each live shell terminal's root process.
     pub(crate) shells: HashSet<i32>,
-    /// The processes that run terminals: tmux servers and holders.
+    /// The processes that run terminals: holders.
     pub(crate) runtimes: HashSet<i32>,
 }
 
@@ -651,8 +651,8 @@ pub(crate) fn terminal_pids(terminals: &[LiveTerminal]) -> TerminalPids {
     pids
 }
 
-/// A locator's root process, a tmux pane's or a holder's child, and the process that runs it, a
-/// tmux server or a holder, each where it records one.
+/// A locator's root process, its holder's child, and the holder that runs it, each where it
+/// records one.
 fn pids_of(locator: &str) -> (Option<i32>, Option<i32>) {
     let at = match serde_json::from_str(locator) {
         Ok(Value::Object(at)) => at,
@@ -660,8 +660,8 @@ fn pids_of(locator: &str) -> (Option<i32>, Option<i32>) {
     };
     let pid = |key: &str| at.get(key).and_then(pid_of);
     (
-        pid("panePid").or_else(|| pid("childPid")),
-        pid("serverPid").or_else(|| pid("holderPid")),
+        pid("childPid"),
+        pid("holderPid"),
     )
 }
 
@@ -762,7 +762,7 @@ impl Reading {
 /// Whose process `peer` is: an agent's, when the agent's root process is it or an ancestor, or
 /// leads its session; a Codex tool call, under an app-server nearer than any agent's root;
 /// nobody's, from a shell's terminal or outside every one. A process under a runtime in no
-/// terminal, as `tmux run-shell` starts one, is refused rather than taken for the human.
+/// terminal is refused rather than taken for the human.
 pub(crate) fn reading_of(peer: &Peer, terminals: &TerminalPids) -> Reading {
     let line: Vec<i32> = std::iter::once(peer.pid)
         .chain(peer.ancestors.iter().copied())
@@ -935,7 +935,7 @@ mod tests {
     const AGENT: &str = "agent_0190a1b2c3d47abc8def0123456789ab";
     const OTHER: &str = "agent_0190a1b2c3d47abc8def0123456789ac";
 
-    /// `AGENT`'s pane runs pid 100 and `OTHER`'s 200, a shell's 300, on a tmux server of pid 10.
+    /// `AGENT`'s terminal runs pid 100 and `OTHER`'s 200, a shell's 300, under a holder of pid 10.
     fn terminals() -> TerminalPids {
         TerminalPids {
             agents: HashMap::from([(100, id(AGENT)), (200, id(OTHER))]),
@@ -1073,7 +1073,7 @@ mod tests {
     }
 
     #[test]
-    fn refuses_a_caller_the_runtime_runs_in_no_terminal_as_tmux_run_shell_starts_one() {
+    fn refuses_a_caller_the_runtime_runs_in_no_terminal() {
         assert_eq!(
             of(&[chain(15, 15, &[10, 1])]),
             [Reading::Refused(
@@ -1121,7 +1121,7 @@ mod tests {
             live(
                 "agent",
                 Some(AGENT),
-                r#"{"panePid":"100","serverPid":"10"}"#,
+                r#"{"childPid":"100","holderPid":"10"}"#,
             ),
             live(
                 "agent",
@@ -1129,16 +1129,11 @@ mod tests {
                 r#"{"holderPid":"700","childPid":"701"}"#,
             ),
             live("shell", None, r#"{"childPid":300,"holderPid":"702"}"#),
-            live(
-                "agent",
-                Some(OTHER),
-                r#"{"panePid":"800","childPid":"801"}"#,
-            ),
         ]);
         assert_eq!(
             pids,
             TerminalPids {
-                agents: HashMap::from([(100, id(AGENT)), (701, id(OTHER)), (800, id(OTHER))]),
+                agents: HashMap::from([(100, id(AGENT)), (701, id(OTHER))]),
                 shells: HashSet::from([300]),
                 runtimes: HashSet::from([10, 700, 702]),
             }
@@ -1185,10 +1180,15 @@ mod tests {
             live(
                 "agent",
                 Some("agent_x"),
-                r#"{"panePid":"100","serverPid":"10"}"#,
+                r#"{"childPid":"100","holderPid":"10"}"#,
             ),
-            live("agent", None, r#"{"panePid":"101"}"#),
-            live("agent", Some(AGENT), r#"{"serverPid":"11"}"#),
+            live("agent", None, r#"{"childPid":"101"}"#),
+            live("agent", Some(AGENT), r#"{"holderPid":"11"}"#),
+            live(
+                "agent",
+                Some(AGENT),
+                r#"{"panePid":"102","serverPid":"12"}"#,
+            ),
             live("agent", Some(AGENT), "[100]"),
             live("agent", Some(AGENT), "not json"),
             live("shell", None, r#""100""#),

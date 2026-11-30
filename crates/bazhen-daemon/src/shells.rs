@@ -373,7 +373,7 @@ const LINKABLE: [AgentState; 3] = [
 
 /// The keys of a locator that name the process in a terminal, which a later one changes; every
 /// other key names what runs it, the same for each of its processes.
-const PROCESS_KEYS: [&str; 4] = ["generation", "childPid", "childStart", "panePid"];
+const PROCESS_KEYS: [&str; 3] = ["generation", "childPid", "childStart"];
 
 /// The largest integer JavaScript's `Number` holds exactly, past which a generation can't be
 /// counted as the TypeScript daemon counted one.

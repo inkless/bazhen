@@ -87,17 +87,10 @@ fn still_running(found: &AgentTerminal) -> String {
             })
             .unwrap_or_else(|| "unknown".to_owned())
     };
-    if found.runtime.as_deref() == Some("holder") {
-        format!(
-            "its holder (pid {}) may still be running it",
-            field("holderPid")
-        )
-    } else {
-        format!(
-            "its terminal's tmux server (pid {}) may still be running it",
-            field("serverPid")
-        )
-    }
+    format!(
+        "its holder (pid {}) may still be running it",
+        field("holderPid")
+    )
 }
 
 /// The agent's process exited, as its terminal's stream told before any view hears of it

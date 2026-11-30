@@ -93,20 +93,15 @@ pub(crate) async fn screen(
             &format!("no terminal {id}"),
         );
     };
-    match row.runtime.as_str() {
-        "holder" => {}
-        // This daemon runs nothing on tmux, but a terminal the TypeScript daemon left there is
-        // still recorded on it, and tmux has no screen to read.
-        "tmux" => {
-            return fail(
-                StatusCode::UNPROCESSABLE_ENTITY,
-                ErrorCode::Unsupported,
-                &format!(
-                    "terminal {id} runs on tmux, whose screens can't be read: only a holder terminal's can"
-                ),
-            );
-        }
-        other => return internal(&format!("terminal {id} is recorded on runtime {other}")),
+    if row.runtime != "holder" {
+        return fail(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            ErrorCode::Unsupported,
+            &format!(
+                "terminal {id} ran on {}, which this daemon doesn't run: only a holder terminal's screen can be read",
+                row.runtime
+            ),
+        );
     }
     let Some(locator) = row.locator else {
         return internal(&format!("terminal {id}'s runtime recorded no locator"));
@@ -358,7 +353,7 @@ mod tests {
     }
 
     #[test]
-    fn answers_a_terminal_recorded_on_tmux_as_unsupported_asking_nothing_of_the_runtime() {
+    fn answers_a_terminal_recorded_on_a_runtime_it_doesnt_run_as_unsupported_asking_nothing_of_it() {
         let (h, id, runtime) = opened();
         rusqlite::Connection::open(h.dir.path().join("bazhen.db"))
             .unwrap()
@@ -375,7 +370,7 @@ mod tests {
                 422,
                 "unsupported",
                 &format!(
-                    "terminal {id} runs on tmux, whose screens can't be read: only a holder terminal's can"
+                    "terminal {id} ran on tmux, which this daemon doesn't run: only a holder terminal's screen can be read"
                 )
             )
         );
