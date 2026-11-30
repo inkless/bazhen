@@ -4560,7 +4560,7 @@ export const MUTANTS_CONFIG = ['test_tool = "nextest"'];
 // and the scripts that run one of those. A script step that does runs under scripts/capped.ts, at
 // most at these caps.
 const TEST_RUNNER =
-  /\b(?:vitest|playwright|cargo-(?:nextest|mutants|fuzz)|cargo\s+(?:\+\S+\s+)?(?:test|bench|nextest|mutants|fuzz)|(?:cargo|xtask\.sh) xtask gate test|falsify\.ts|hook-bench\.ts|engine-replay\.ts|test-real\.ts)\b/;
+  /\b(?:vitest|playwright|cargo-(?:nextest|mutants|fuzz)|cargo\s+(?:\+\S+\s+)?(?:test|bench|nextest|mutants|fuzz)|(?:cargo|xtask\.sh) xtask gate test|xtask\.sh (?:bench-hook|bench-engine)|falsify\.ts|test-real\.ts)\b/;
 const CAPPED_STEP = new RegExp(
   "^node (?:\\.\\./)*scripts/capped\\.ts --memory (\\d+)G --time (\\d+)m" +
     `(?: ${COUNTED_KILLS_FLAG})? -- \\S`,

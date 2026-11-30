@@ -1,7 +1,7 @@
 //! `bazhen-holder-replay <cols> <rows> <history-rows> <engines> <recording>` feeds a recording
 //! to that many engines, 64 KiB at a time as a PTY read would, and writes one JSON line: the
 //! engines' stats and how fast they took it. It then waits for stdin to close, so whoever runs it
-//! can read its memory while the engines are alive. `scripts/engine-replay.ts` drives it.
+//! can read its memory while the engines are alive. The bench-engine rail (`crates/bazhen-tools`) drives it.
 //!
 //! `bazhen-holder-replay snapshot <cols> <rows> <history-rows> <recording>` feeds a recording to
 //! one engine the same way and writes the engine's snapshot for a viewer, and nothing else.

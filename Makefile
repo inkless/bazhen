@@ -175,11 +175,6 @@ test-medium: ## The medium tests and the CLI's, their binaries built first
 test-bench: ## The benchmarks' tests
 	$(MAKE) build-hook
 	$(MAKE) build-cli
-	$(MAKE) test-bench-rust
-	exec node scripts/capped.ts --memory 4G --time 10m -- node_modules/.bin/vitest run --project bench $(value ARGS)
-
-.PHONY: test-bench-rust
-test-bench-rust: ## The hook client's and CLI's timing, judged by the bench-hook rail
 	exec node scripts/capped.ts --memory 4G --time 10m -- scripts/xtask.sh bench-hook --check $(value ARGS)
 
 .PHONY: test-file
@@ -245,11 +240,11 @@ soak-vm: ## The soak on a libvirt VM: ARGS='<command>', ARGS=help lists them
 .PHONY: bench-engine
 bench-engine: ## Replay recorded output through the holder's engine
 	$(MAKE) build-engine
-	exec node scripts/capped.ts --memory 4G --time 10m -- node scripts/engine-replay.ts $(value ARGS)
+	exec node scripts/capped.ts --memory 4G --time 10m -- scripts/xtask.sh bench-engine $(value ARGS)
 
 .PHONY: bench-hook
 bench-hook: ## Time the hook client: ARGS='[client]'
-	exec node scripts/capped.ts --memory 4G --time 10m -- node scripts/hook-bench.ts $(value ARGS)
+	exec node scripts/capped.ts --memory 4G --time 10m -- scripts/xtask.sh bench-hook $(value ARGS)
 
 .PHONY: capped
 capped: ## Any command under a memory and time cap: ARGS='<command>'
@@ -286,11 +281,11 @@ build-bins: ## Every binary's debug build
 
 .PHONY: build-notify
 build-notify: ## Bazhen.app, the macOS notifier: ARGS='[<dir>]'
-	exec node scripts/build-notify-mac.ts $(value ARGS)
+	exec scripts/xtask.sh build-notify $(value ARGS)
 
 .PHONY: font-terminal
 font-terminal: ## Regenerate the web terminal's bundled font
-	exec node scripts/terminal-font.ts $(value ARGS)
+	exec scripts/xtask.sh font-terminal $(value ARGS)
 
 # The daemon's release build, in the foreground, finding its holder, hook and web build from where
 # it is. A change is picked up by running it again.

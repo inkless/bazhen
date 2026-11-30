@@ -36,11 +36,7 @@ export default defineConfig({
             "apps/*/src/**/*.medium.test.ts",
             "scripts/*.medium.test.ts",
           ],
-          exclude: [
-            "scripts/hook-bench.medium.test.ts",
-            "scripts/cli-bench.medium.test.ts",
-            "**/node_modules/**",
-          ],
+          exclude: ["**/node_modules/**"],
           globalSetup: [CAPPED, "tests/support/medium-setup.ts"],
           setupFiles: [SEEDED],
         },
@@ -54,18 +50,6 @@ export default defineConfig({
           globalSetup: [CAPPED, "tests/support/medium-setup.ts"],
           setupFiles: [SEEDED],
           testTimeout: 30_000,
-        },
-      },
-      {
-        // A wall-clock gate, so it runs alone: in parallel with PTY tests it measures them.
-        test: {
-          name: "bench",
-          include: ["scripts/hook-bench.medium.test.ts", "scripts/cli-bench.medium.test.ts"],
-          globalSetup: [CAPPED, "tests/support/medium-setup.ts"],
-          setupFiles: [SEEDED],
-          fileParallelism: false,
-          maxWorkers: 1,
-          testTimeout: 90_000,
         },
       },
       {

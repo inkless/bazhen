@@ -2544,10 +2544,7 @@ describe("falsify on a branch with a new test that runs a binary", () => {
 // Every file that names a binary in the repository's target/, and what it names: the binaries
 // falsify builds the base's of for a test that reaches one.
 const RUNS_BINARIES: Record<string, string[]> = {
-  "scripts/cli-bench.medium.test.ts": ["release/bazhen"],
-  "scripts/engine-replay.ts": ["release/bazhen-holder-replay"],
   "scripts/engine-snapshot.medium.test.ts": ["release/bazhen-holder-replay"],
-  "scripts/hook-bench.ts": ["release/bazhen-hook"],
   "tests/api/daemon.ts": [
     "release-holder/bazhen-holder",
     "release/bazhen",
