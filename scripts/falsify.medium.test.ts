@@ -46,6 +46,7 @@ const STUB_PNPM = `#!/bin/sh
   echo "PWD: $(pwd)"
   echo "SOURCE: $(cat "\${STUB_SOURCE:-${SOURCE}}")"
   echo "TEST: $(cat "\${STUB_TEST:-${TEST}}")"
+  [ -z "$STUB_ALSO" ] || echo "ALSO: $(cat "$STUB_ALSO")"
 } >> "$STUB_LOG"
 case "$1" in
   install)
@@ -1071,18 +1072,35 @@ const scriptTest = () => ({
  * Commits a generator's `source` and its committed `output` on the branch, then a change to both
  * with `test`, and runs falsify against the first commit with the stub showing the output.
  */
-function changeGenerated(source: string, output: string, test: { path: string; text: string }) {
+/**
+ * Commits `source` and its generated `output` on the base, then changes both, and adds `test`, on
+ * the branch. `also`, when given, is another committed file the branch changes with them, which
+ * the stub prints as `ALSO:`.
+ */
+function changeGenerated(
+  source: string,
+  output: string,
+  test: { path: string; text: string },
+  also?: string,
+) {
+  const others = also === undefined ? [] : [also];
   write(fx.linked, source, "export const g = 1;\n");
   write(fx.linked, output, '{"generated":1}\n');
-  git(fx.linked, "add", source, output);
+  for (const path of others) write(fx.linked, path, '{"also":1}\n');
+  git(fx.linked, "add", source, output, ...others);
   git(fx.linked, "commit", "--quiet", "-m", "feat: g1");
   const base = git(fx.linked, "rev-parse", "HEAD").trim();
   write(fx.linked, source, "export const g = 2;\n");
   write(fx.linked, output, '{"generated":2}\n');
+  for (const path of others) write(fx.linked, path, '{"also":2}\n');
   write(fx.linked, test.path, test.text);
-  git(fx.linked, "add", source, output, test.path);
+  git(fx.linked, "add", source, output, ...others, test.path);
   git(fx.linked, "commit", "--quiet", "-m", "feat: g2");
-  return falsify(["--base", base], { STUB_SOURCE: output, STUB_TEST: test.path });
+  return falsify(["--base", base], {
+    STUB_SOURCE: output,
+    STUB_TEST: test.path,
+    ...(also === undefined ? {} : { STUB_ALSO: also }),
+  });
 }
 
 const sawBaseOutput = () => stubLog().includes('SOURCE: {"generated":1}');
@@ -1141,18 +1159,27 @@ describe("falsify on a branch that changes a script", () => {
     }).toEqual({ status: 0, killed: true, sawBaseOutput: true });
   });
 
-  it("reverts the API fixtures with the protocol source they are generated from", () => {
+  it("reverts the API fixtures with the protocol source, and not the holder's, which Rust writes", () => {
     const test = "packages/protocol/src/holder.test.ts";
     const result = changeGenerated(
       "packages/protocol/src/holder.ts",
       "packages/protocol/fixtures/api/HolderOk.json",
       { path: test, text: branchTest('import { g } from "./holder.ts";\n') },
+      "packages/protocol/fixtures/holder/1.4/frames.json",
     );
     expect({
       status: result.status,
       killed: result.output.includes(`KILLED   ${test} › caps`),
       sawBaseOutput: sawBaseOutput(),
-    }).toEqual({ status: 0, killed: true, sawBaseOutput: true });
+      holderAsBranched: stubLog().includes('ALSO: {"also":2}'),
+      holderReverted: stubLog().includes('ALSO: {"also":1}'),
+    }).toEqual({
+      status: 0,
+      killed: true,
+      sawBaseOutput: true,
+      holderAsBranched: true,
+      holderReverted: false,
+    });
   });
 
   it("judges a change to falsify.ts by reverting it, so a test that only runs it can survive", () => {
