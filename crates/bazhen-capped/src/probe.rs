@@ -4,9 +4,7 @@ use std::fmt::Write as _;
 use std::io::Read as _;
 use std::time::Duration;
 
-use bazhen_host_guard::scope::{
-    MIN_SYSTEMD, PROBE_SCRIPT, ProbeReading, parse_probe, systemd_version,
-};
+use bazhen_host_guard::scope::{PROBE_SCRIPT, ProbeReading, parse_probe, systemd_version};
 
 use crate::args::Cap;
 use crate::caps::{SLICE, scope_argv};
@@ -14,6 +12,10 @@ use crate::helper::output;
 use crate::report::Mode;
 
 const STEP_TIMEOUT: Duration = Duration::from_secs(10);
+/// The first systemd whose `systemd-run` can be told to pass a command's `${…}` through as it is
+/// (`--expand-environment=no`, which [`scope_argv`] passes). From 259 it expands them in a scope's
+/// command line by default, which would rewrite a run's shell script, and the probe's own.
+const MIN_SYSTEMD: u32 = 254;
 /// The shell a probe scope runs its script with: a builtin-only script, so any POSIX sh will do.
 const PROBE_SHELL: &str = "/bin/sh";
 
@@ -222,7 +224,7 @@ mod tests {
     }
 
     #[test]
-    fn refuses_a_systemd_whose_scopes_cant_take_oom_policy_or_none() {
+    fn refuses_a_systemd_that_cant_run_a_command_as_given_or_none() {
         let old = judge_probe(CAP, SLICE_MEMORY, Some(MIN_SYSTEMD - 1), &good());
         assert!(
             old.as_ref()

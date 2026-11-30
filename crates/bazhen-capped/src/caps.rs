@@ -108,7 +108,8 @@ pub fn capped_scope(read: Read<'_>) -> Option<u64> {
     limit(read(&format!("/sys/fs/cgroup{path}/memory.max")))
 }
 
-/// systemd-run's argv for `command` in a capped scope `unit` in the shared slice.
+/// systemd-run's argv for `command` in a capped scope `unit` in the shared slice. The command runs
+/// as given: systemd-run expands no `${…}` in it.
 #[must_use]
 pub fn scope_argv(unit: &str, cap: Cap, command: &str, args: &[String]) -> Vec<String> {
     let runtime = cap.time.as_secs() + u64::from(cap.time.subsec_nanos() > 0);
@@ -121,7 +122,8 @@ pub fn scope_argv(unit: &str, cap: Cap, command: &str, args: &[String]) -> Vec<S
         // A scope that failed (timed out, or killed) would otherwise stay listed until reset.
         "CollectMode=inactive-or-failed".to_owned(),
     ];
-    let mut line = scope_args(unit, SLICE, &properties);
+    let mut line = vec!["--expand-environment=no".to_owned()];
+    line.extend(scope_args(unit, SLICE, &properties));
     line.push(command.to_owned());
     line.extend_from_slice(args);
     line
@@ -230,6 +232,23 @@ mod tests {
             argv.get(argv.len() - 3..),
             Some(["--", "vitest", "run"].map(str::to_owned).as_slice())
         );
+    }
+
+    #[test]
+    fn leaves_a_commands_dollar_signs_to_the_command() {
+        let cap = Cap {
+            memory: GIB,
+            time: Duration::from_mins(1),
+        };
+        let argv = scope_argv(
+            "u.scope",
+            cap,
+            "sh",
+            &["-c".to_owned(), "echo ${x}".to_owned()],
+        );
+        let off = argv.iter().position(|a| a == "--expand-environment=no");
+        let end = argv.iter().position(|a| a == "--");
+        assert!(off.is_some() && off < end, "{argv:?}");
     }
 
     #[test]
