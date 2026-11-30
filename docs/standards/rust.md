@@ -31,7 +31,7 @@ a review asks for something no check covers.
 | Rust signals only from the chokepoint for its role; an import that hides a `kill` counts as a raw call                                  | `make check` (`scripts/signal-paths.ts`)                  |
 | No dependency that signals any pid through a method: the crates `deny.toml` bans (§ Signals)                                            | `make deny`                                               |
 | A command line is parsed by clap's builder API: long flags only, nothing inferred                                                       | review; the api suites                                    |
-| API message types are hand-written serde, with examples that cover every field, enum value and tagged branch of their schema            | `make check` (`cargo xtask schema --check`)               |
+| API message types are hand-written serde, with examples that cover every field, enum value and tagged branch of their schema            | `make check` (`crates/bazhen-xtask/src/schema`)           |
 | Async code owns every task, cancels through one token tree and never blocks the runtime                                                 | review                                                    |
 
 ## Layout
@@ -75,17 +75,32 @@ dependencies, but not its dev-dependencies, which only its tests build, through 
 names the chain that reaches one. A member that depends on a listed one reaches what that one
 reaches, so it needs an entry of its own: the daemon's crates go there, and the CLI never does.
 
-The split this gives, with the TypeScript each takes over:
+The crates this gives, by what builds them:
 
-- a protocol crate: serde types for `packages/protocol`'s API messages, and no I/O. The holder's
-  wire stays `bazhen-holder-proto`;
-- a client crate, std only: HTTP/1.1 over the daemon's Unix socket, finding the socket, deadlines.
-  It has no serde, so the hook, which forwards bytes it never parses, can share it;
-- the CLI, a thin binary over those two;
-- for the daemon: a pure core (`bazhen-core`), a store (SQLite), a host guard (signals, process
-  identity and sandbox detection, as `packages/host-guard`), a crate per runtime, the harness
-  adapters (one crate until their dependencies differ), and the daemon binary, which wires them
-  together under tokio.
+- **What starts on every call.** `bazhen`, the CLI: a client of the daemon's API, which holds no
+  logic of the daemon's. `bazhen-hook`, the hook client a harness runs for each hook.
+  `bazhen-client`, std only: one HTTP/1.1 exchange over the daemon's Unix socket, finding the
+  socket, deadlines. It has no serde, so the hook, which forwards bytes it never parses, can share
+  it. `bazhen-protocol`, the API's messages as serde types, with no I/O. `bazhen-pid`, what the
+  kernel says a process's session, group or socket peer is.
+- **The daemon.** `bazhen-daemon`, the binary, which wires the rest together under tokio and serves
+  the API with axum. `bazhen-core`, what Bazhen decides about agents, mail, tasks and roles,
+  without I/O. `bazhen-store`, the home's SQLite database. `bazhen-harness`, the harness adapters,
+  one crate until their dependencies differ. `bazhen-runtime-holder`, the daemon's side of its
+  holder terminals. `bazhen-host-guard`, its signals and process identity (§ Signals).
+  `bazhen-peer`, who is at the other end of a connection to the socket. `bazhen-fs-trust`, whether
+  a path is the user's alone to change.
+- **The holder.** `bazhen-holder`, the process that holds one terminal's PTY and child.
+  `bazhen-holder-engine`, its terminal emulator and the history scrolled off it.
+  `bazhen-holder-proto`, the wire protocol it and the daemon speak.
+- **Tests and tooling.** `bazhen-test-signal`, the one way the Rust tests send a signal.
+  `bazhen-stand-in-daemon`, the daemon's holder side as a process a chaos test can kill.
+  `bazhen-xtask`, the repository's own commands: the gates and the schema. `bazhen-rails`, what
+  every program `scripts/xtask.sh` builds shares. The checks and scripts in `scripts/` are moving
+  into these rails one by one; until each moves, the TypeScript one is the check.
+
+`HEAVY_ALLOWED` lists the daemon, the store, the host guard, the holder runtime and the stand-in
+daemon.
 
 wezterm's `wezterm cli` and zellij's client are thin clients of a server over a Unix socket, and
 atuin splits its client, server, shared types and daemon the same way.
@@ -177,12 +192,13 @@ source with comments and strings set aside, and fails on:
   test that may signal processes it didn't start, and only on one whose body starts with
   `bazhen_test_signal::require_sandbox().unwrap();`: the host skips it, and
   `make test-rust-all` runs it on a disposable host (`testing.md` § Hermeticity);
-- a `cfg` or `cfg_attr` predicate other than those in `CFG_ALLOWED` (`test` alone today), or
+- a `cfg` or `cfg_attr` predicate other than those in `CFG_ALLOWED` (`test`; `feature`, for
+  the holder's `sandbox-tripwire` and the protocol crates' `schema`; and `target_os`), or
   `not` around one: code compiled only in a release build, on another OS, under a feature or
   outside tests is code the gates never build, so no lint or test reads it. A predicate joins
   the list with why the gates build it: a `target_os` joins only with a CI job in the same pull
-  request that runs `make lint-rust` and `make test-rust` on that OS, as the PTY holder's
-  `linux` and `macos` code will need (on macOS, the gates and tests legs of CI's `rust-macos` run them);
+  request that runs `make lint-rust` and `make test-rust` on that OS, as the holder's `linux.rs`
+  and `macos.rs` have (on macOS, the gates and tests legs of CI's `rust-macos` run them);
 - a test harness of a member's own (`harness = false`), which could run nothing.
 
 The targets themselves are read from Cargo, not from the manifests' text, so no spelling of a
@@ -413,7 +429,8 @@ rules match its command line. So:
 - **Every spelling is exact.** Long flags only: no `short`, `alias` or `visible_alias`, and none of
   the `infer_*` settings, which accept a prefix (`--tit` for `--title`). clap adds `-h`, `--help`,
   `-V` and `--version` unless told not to (`disable_help_flag`, `disable_version_flag`), so a CLI
-  turns off the short forms always, and the long ones if the CLI it replaces didn't accept them.
+  turns off the short forms always. Bazhen's turns off the long ones too, and refuses `--help` as
+  it refuses any option it doesn't know.
   A permission rule that matches `--brief-file` must see `--brief-file`. clap's defaults already
   refuse a prefix and a positional that starts with `-`, and accept `--opt=value`, options among
   positionals, and a global option after the verb.
@@ -423,24 +440,26 @@ rules match its command line. So:
   plain lines a model reads, with no colour and nothing that changes when stdout isn't a terminal.
   A closed stdout (a pipe into `head`) ends the program quietly, not with an error.
 - **No async runtime and no daemon dependency** (§ Crates). A call is one blocking exchange over
-  the socket.
+  the socket; `attach` holds one blocking WebSocket instead.
 
-The TypeScript api suites are the CLI's gate (§ Tests, Black-box first): they hold its verbs,
-output and exit codes, so they keep certifying them whatever the CLI is written in. Where jj, uv
-and ruff snapshot a CLI's output, those suites do it here.
+The TypeScript suites are the CLI's gate (§ Tests, Black-box first): `tests/cli` holds its verbs,
+output and exit codes against a fake daemon, and `tests/api` runs it against the real one, so they
+certify them whatever the CLI is written in. Where jj, uv and ruff snapshot a CLI's output, those
+suites do it here.
 
 ## Protocol types
 
-The daemon's API is defined by the Rust types in `crates/bazhen-protocol`, and `cargo xtask schema`
-(which `make schema` runs) publishes their JSON Schema to `packages/protocol/schema/`, and
-writes the web's zod and constants from it into `packages/protocol/src/gen/`.
+The daemon's API is defined by the Rust types in `crates/bazhen-protocol`, and `make schema`
+(xtask's `crates/bazhen-xtask/src/schema`) publishes their JSON Schema to
+`packages/protocol/schema/`, and writes the web's zod and constants from it into
+`packages/protocol/src/gen/`.
 `packages/protocol/src/gen-protocol.medium.test.ts` holds the zod to the API fixtures and to the
 planted corpus, each case of which the schema's own keywords judge, and the corpus holds the
 daemon's edge to the same schema, but for the cases `KNOWN_MISMATCHES` lists. The message types
 are hand-written serde. An object that isn't strict accepts fields it doesn't know, so only a
 strict one gets `#[serde(deny_unknown_fields)]`, and a field with a default may be missing.
 
-The API fixtures, `packages/protocol/fixtures/api/`, are written by `cargo xtask schema` from
+The API fixtures, `packages/protocol/fixtures/api/`, are written by `make schema` from
 `crates/bazhen-protocol/examples/emit_api_fixtures.rs`. Their inputs are written by hand, in
 `crates/bazhen-protocol/examples/api_inputs/`: a file per message, each a list of examples
 `{ "name", "wire" }`, the wire kept as written, a lone surrogate's escape and all, and
@@ -469,9 +488,9 @@ rather than passing over its places: teach the check the keyword first.
   examples has, and run `make schema`. An input to a check goes in its list in
   `crates/bazhen-protocol/examples/api_inputs/checks.json`.
 
-`cargo xtask schema` also writes the hash of `packages/protocol/schema/` as the protocol id, to
+`make schema` also writes the hash of `packages/protocol/schema/` as the protocol id, to
 `crates/bazhen-protocol/src/id.rs` for the Rust crates and to `packages/protocol/src/gen/id.ts` for
-`protocolId()`, so the Rust crates and the web speak one id. Its `--check` holds both to the schema,
+`protocolId()`, so the Rust crates and the web speak one id. `make check` holds both to the schema,
 and a test in `crates/bazhen` hashes the schema itself, so neither side drifts. The CLI compares
 it with the daemon's `protocolId`, and calls one that differs another build.
 
@@ -506,22 +525,16 @@ async runtime (§ Crates). A crate the CLI or the hook shares stays blocking.
   readers open their own. Migrations are a named set the database records as applied.
 - **Logging:** § Logging, with a span per connection, terminal and agent, and no token, device
   secret or brief in a field.
-
-### What the TypeScript daemon left
-
-`crates/bazhen-daemon` is the only daemon. It took over from the TypeScript daemon, which is gone,
-and keeps what a home that daemon wrote needs:
-
-- **The store runs the TypeScript daemon's migrations.** `crates/bazhen-store` runs the migrations
-  it shipped, byte for byte and in its order, held to the store golden recorded from it and frozen
-  when the Rust daemon took over, so a database the TypeScript daemon wrote opens in the Rust one.
-  A migration after the golden's has an upgrade test of its own in Rust (testing.md § Writing the
-  test, Migrations), and the store refuses a database whose recorded migrations it doesn't know.
-- **The wire types are bazhen-protocol's.** `bazhen-protocol` holds the type of each message a
-  route answers with, and `crates/bazhen-protocol/tests/fixtures.rs` decodes each from the examples
-  `make schema` writes and encodes it back to what was committed (§ Protocol types).
 - **The daemon serves only what it has.** A `/v1` path it has no route for answers 404: a surface
   it doesn't have is closed, never open.
+
+### Databases an older daemon wrote
+
+`crates/bazhen-store` runs every migration a Bazhen daemon has shipped, byte for byte and in its
+order, held to the store golden (`packages/protocol/fixtures/store/`), so a database any earlier
+daemon wrote opens. A migration after the golden's has an upgrade test of its own in Rust
+(testing.md § Writing the test, Migrations), and the store refuses a database whose recorded
+migrations it doesn't know.
 
 ## Dependencies
 
@@ -529,7 +542,7 @@ and keeps what a home that daemon wrote needs:
   it in a member with `{ workspace = true }`, so one version serves the whole workspace; a crate
   of ours goes there as a `path`. The standards check fails on anything else. Disable default
   features you don't use. Upgrade one foundational crate per commit: one most of a crate's code
-  is written against, such as serde, the async runtime or the PTY crate, whose upgrade can change
+  is written against, such as serde, the async runtime or rustix, whose upgrade can change
   behaviour everywhere at once.
 - **`make deny`** runs cargo-deny with `deny.toml`. It fails on a licence outside the
   allow-list (dev-dependencies included), an advisory or a yanked crate, two versions of one crate,
@@ -544,8 +557,9 @@ and keeps what a home that daemon wrote needs:
   with no code change. That is deliberate: the fix is to upgrade the crate, or, when the advisory
   can't reach our use of it, to list its id in `deny.toml`'s `[advisories] ignore` with the
   reason.
-- **Prefer the standard library** in a binary on a hot path. The hook is std only: it runs on
-  every tool call, and its build needs no network.
+- **Prefer the standard library** in a binary on a hot path. The hook runs on every tool call, so it
+  takes no serde, async runtime or HTTP stack: rustix and `bazhen-pid` for what std can't read of a
+  process, and `bazhen-client` for the socket.
 
 ## Tests
 
@@ -560,7 +574,7 @@ What differs:
 - **Property tests with proptest** for every decoder and state machine: a round trip through
   the encoder, and the decoder's answer for every malformed input, such as every truncation
   (`crates/bazhen-hook/src/lib.rs`, `mod properties`).
-  - **A pull request tests the change, not the draw.** `cargo xtask gate`, and `gateEnv` in `scripts/rust-gate.ts`, fix
+  - **A pull request tests the change, not the draw.** xtask's gates, and `gateEnv` in `scripts/rust-gate.ts`, fix
     `PROPTEST_RNG_SEED` for every gate and for falsify, and drops `PROPTEST_CASES`, so each
     `proptest!` block runs the case count its code gives (proptest's 256 where it gives none). A
     run sees the cases the last one saw, so a property that fails on a pull request failed
@@ -629,8 +643,8 @@ What differs:
   - **Text is not taken for bytes**, because most functions taking `&str` parse text the program
     made itself. A decoder of a text protocol whose input doesn't pass through a fuzzed byte
     decoder first is listed in `FUZZED_DECODERS` by hand, with its own target, and review checks
-    for it: `pane_title::body` takes the pane id tmux passes as an argument, so
-    `crates/bazhen-hook/fuzz/fuzz_targets/pane_title.rs` drives it.
+    for it: `shell_report::micros` takes the `$EPOCHREALTIME` a shell passes as an argument, so
+    `crates/bazhen-hook/fuzz/fuzz_targets/shell_report.rs` drives it.
   - **The rule is a reviewer's net, not a proof.** It reads signatures and the names of reads in a
     body, so it can't see a function a macro generates, a read through a wrapper whose method isn't
     named as a read (a `next_message()`), or a trait's default method reading through a method the
@@ -729,7 +743,8 @@ What differs:
   or one a branch with no Rust source change can't be mutated for. It needs a `Control:` trailer
   of its own naming it by the full path nextest lists, after you break the code by hand and
   watch it fail on its assertion:
-  `Control: pane_title::tests::refuses_a_window_id: accept @ ids -> left: Some, right: None`.
+  `Control: shell_report::tests::reads_epochrealtime_at_any_precision_in_microseconds: drop the
+  fraction -> left: Some(1794743826000000), right: Some(1794743826284789)`.
   One trailer may name several tests it covers. Each test process runs under the cargo runner's
   memory cap (`testing.md` § Memory and time caps), and a mutant whose run had one killed there is
   listed INVALID with that reason, as one that ran out of time is. Install cargo-mutants once:
