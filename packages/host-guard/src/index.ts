@@ -1,22 +1,3 @@
-export {
-  GENERATION_OPTION,
-  PaneRefused,
-  TmuxServer,
-  environmentScript,
-  isSafeEnvEntry,
-  pasteScript,
-  PasteRefused,
-  pasteTextRefusal,
-  processCommands,
-  terminalGroups,
-  terminalForeground,
-  tmuxVersion,
-  type ConfiguredTmuxServer,
-  type PaneProcess,
-  type ProcessCommand,
-  type ServerIdentity,
-  type ServerVerdict,
-} from "./tmux.ts";
 export { readProcess, START_SKEW_S, type PsReading } from "./ps.ts";
 export {
   HOLDER_BUILD,
@@ -52,12 +33,10 @@ export {
   rethrowUnsafe,
   signalGroup,
   signalOwnChild,
-  signalPane,
   spawnGroup,
   UnsafeTarget,
   type HolderProcess,
   type OwnChild,
-  type PaneGroup,
   type RunOutcome,
 } from "./signal.ts";
 export {

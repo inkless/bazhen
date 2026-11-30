@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import * as generated from "./gen/constants.ts";
-import * as hand from "./index.ts";
 import { oscColour } from "./theme.ts";
 import { AgentName, AgentRef } from "./web.ts";
 
@@ -11,28 +10,6 @@ describe("the web's protocol", () => {
       expect(refused.error?.issues.map((i) => i.message)).toEqual([
         "a name is 1 to 40 letters, digits, - or _, starts with a letter or digit, and isn't an id",
       ]);
-    }
-  });
-
-  it("takes each constant the Rust protocol writes at the value the hand protocol gave it", () => {
-    const pairs = {
-      MAX_ROWS: [generated.MAX_ROWS, hand.MAX_ROWS],
-      HOLDER_MAX_HISTORY_LINES: [generated.HOLDER_MAX_HISTORY_LINES, hand.HOLDER_MAX_HISTORY_LINES],
-      AGENT_NAME_MAX: [generated.AGENT_NAME_MAX, hand.AGENT_NAME_MAX],
-      BUILTIN_ROLES: [generated.BUILTIN_ROLES, hand.BUILTIN_ROLES],
-      TERMINAL_COLOURS: [generated.TERMINAL_COLOURS, hand.TERMINAL_COLOURS],
-      HISTORY_LINES: [generated.HISTORY_LINES, hand.HISTORY_LINES],
-      MESSAGE_WAIT_MAX_MESSAGES: [
-        generated.MESSAGE_WAIT_MAX_MESSAGES,
-        hand.MESSAGE_WAIT_MAX_MESSAGES,
-      ],
-      VISIBILITY_HEARTBEAT_MS: [generated.VISIBILITY_HEARTBEAT_MS, hand.VISIBILITY_HEARTBEAT_MS],
-      MESSAGE_WAIT_MAX_MS: [generated.MESSAGE_WAIT_MAX_MS, hand.MESSAGE_WAIT_MAX_MS],
-      HOOK_PROTOCOL_VERSION: [generated.HOOK_PROTOCOL_VERSION, hand.HOOK_PROTOCOL_VERSION],
-      HOOK_REPLY_TYPE: [generated.HOOK_REPLY_TYPE, hand.HOOK_REPLY_TYPE],
-    };
-    for (const [name, [emitted, written]] of Object.entries(pairs)) {
-      expect({ [name]: emitted }).toEqual({ [name]: written });
     }
   });
 

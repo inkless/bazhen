@@ -33,7 +33,7 @@ export function requirePtyHeadroom(): void {
   if (used > cutoff) {
     failSetup(
       `Refusing to run: ${used} PTYs are in use machine-wide (cutoff ${cutoff}). ` +
-        "Something is leaking PTYs; see the bz-debug-integration-test skill.",
+        "Something is leaking PTYs: find what holds them before running again.",
     );
   }
 }

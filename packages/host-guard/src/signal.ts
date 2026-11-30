@@ -1,8 +1,6 @@
 // The one module that sends signals. A signal reaches only a process group this process started,
-// the process of a pane that one of Bazhen's own tmux servers vouched for, one of those servers
-// itself, once its process was checked to be that server, or a `bazhen-holder` checked by its
-// command and start time to be the one recorded: a stray pid ends someone else's work, and a stray
-// negative one their whole session.
+// or a `bazhen-holder` checked by its command and start time to be the one recorded: a stray pid
+// ends someone else's work, and a stray negative one their whole session.
 
 import { execFileSync, spawn, type SpawnOptions } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -10,8 +8,6 @@ import { constants } from "node:os";
 import { heard } from "./child.ts";
 
 const groups = new Set<number>();
-/** When each pane proof was made; a proof is used once, and only within a second of its check. */
-const vouched = new WeakMap<PaneGroup, number>();
 /** How long a proof stays good after the check behind it. */
 export const PROOF_MS = 1_000;
 
@@ -30,69 +26,10 @@ function checkAge(target: string, made: number | undefined, now: number): void {
   }
 }
 
-/** A live pane's process group, as one of Bazhen's own tmux servers reported it. */
-export interface PaneGroup {
-  readonly pid: number;
-  readonly server: string;
-  readonly pane: string;
-  readonly generation: string;
-}
-
 const isPid = (pid: number) => Number.isInteger(pid) && pid > 1;
 
 const errorCode = (error: unknown) =>
   error instanceof Error && "code" in error ? error.code : undefined;
-
-/** A live pane's process group, as one `signalPane` may reach once. Only tmux.ts calls this. */
-export function vouch(group: PaneGroup): PaneGroup {
-  return vouchAt(group, proofClock());
-}
-
-/** `vouch` made at the time `now`, for the expiry's tests. Not for product code. */
-export function vouchAt(group: PaneGroup, now: number): PaneGroup {
-  if (!isPid(group.pid)) throw new RangeError(`refusing to vouch for pid ${group.pid}`);
-  const proof = Object.freeze({ ...group });
-  vouched.set(proof, now);
-  return proof;
-}
-
-/** A tmux server's own process, checked to be the server on `socket`. */
-export interface ServerProcess {
-  readonly pid: number;
-  readonly socket: string;
-}
-
-const servers = new WeakMap<ServerProcess, number>();
-
-/** A checked server process, as one `signalServer` may reach once. Only tmux.ts calls this. */
-export function vouchServer(server: ServerProcess): ServerProcess {
-  return vouchServerAt(server, proofClock());
-}
-
-/** `vouchServer` made at the time `now`, for the expiry's tests. Not for product code. */
-export function vouchServerAt(server: ServerProcess, now: number): ServerProcess {
-  if (!isPid(server.pid)) throw new RangeError(`refusing to vouch for pid ${server.pid}`);
-  const proof = Object.freeze({ ...server });
-  servers.set(proof, now);
-  return proof;
-}
-
-/**
- * Sends a checked tmux server `SIGUSR1`, which makes it recreate its socket. Only that signal,
- * and only to the pid itself: the default action of SIGUSR1 ends any process that is not tmux.
- * Whether the server was still there.
- */
-export function signalServer(server: ServerProcess): boolean {
-  return signalServerAt(server, proofClock());
-}
-
-/** `signalServer` at the time `now`, for the expiry's tests. Not for product code. */
-export function signalServerAt(server: ServerProcess, now: number): boolean {
-  const made = servers.get(server);
-  servers.delete(server);
-  checkAge(String(server.pid), made, now);
-  return send(server.pid, "SIGUSR1");
-}
 
 /** A `bazhen-holder` process: its pid, and its start in epoch seconds, as `ps` gives it. */
 export interface HolderProcess {
@@ -321,19 +258,6 @@ export function signalGroup(child: { readonly pid?: number | undefined }, signal
   // Kept until the whole group is gone, not just its leader: a group outlives the child that
   // leads it, and is still this process's to stop.
   if (!send(-pid, signal)) groups.delete(pid);
-}
-
-/** Signals a pane's process and every tool it started, as Ctrl-C or a hangup would. */
-export function signalPane(pane: PaneGroup, signal: NodeJS.Signals): void {
-  signalPaneAt(pane, signal, proofClock());
-}
-
-/** `signalPane` at the time `now`, for the expiry's tests. Not for product code. */
-export function signalPaneAt(pane: PaneGroup, signal: NodeJS.Signals, now: number): void {
-  const made = vouched.get(pane);
-  vouched.delete(pane);
-  checkAge(`group ${pane.pid}`, made, now);
-  send(-pane.pid, signal);
 }
 
 // Node ignores SIGPIPE and starts its inspector on SIGUSR1, so neither would end this process.
