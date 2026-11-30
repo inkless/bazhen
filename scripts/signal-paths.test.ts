@@ -951,7 +951,7 @@ describe("kills by a process started to send them", () => {
     ]);
   });
 
-  it("finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it", () => {
+  it("finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other", () => {
     const verbs = ["stop", "restart", "try-restart", "reload-or-restart", "try-reload-or-restart"];
     const each = verbs.map((verb) =>
       calls("a.ts", `output("systemctl", ["--user", "${verb}", unit]);`),
@@ -972,10 +972,8 @@ describe("kills by a process started to send them", () => {
     expect(wrapped.map((source) => calls("a.rs", source))).toEqual(
       wrapped.map(() => ["systemctl kill"]),
     );
-  });
-
-  it("leaves systemctl's other verbs, and a kill or stop no systemctl call is handed", () => {
-    const sources = [
+    // Its other verbs, and a kill or stop no systemctl call is handed.
+    const others = [
       'output("systemctl", ["--user", "show", "-p", "ActiveState", unit]);',
       'output("systemctl", ["--user", "reload", unit]);',
       'systemctl(&["show", unit], LIMIT)?;',
@@ -985,7 +983,7 @@ describe("kills by a process started to send them", () => {
       'systemctl(&[unit, flag(&["x"])]); let v = ["stop"];',
       'fn systemctl(args: &[&str], limit: Duration) { let a = ["stop"]; }',
     ];
-    expect(sources.map((source) => calls("a.rs", source))).toEqual(sources.map(() => []));
+    expect(others.map((source) => calls("a.rs", source))).toEqual(others.map(() => []));
   });
 
   it("lets a shell end itself, its own last job, or a pid in a plain variable, and a word in prose", () => {
