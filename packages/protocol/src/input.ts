@@ -2,8 +2,7 @@ const ESC = "\\x1b";
 
 /**
  * Reports a terminal sends on its own, not keystrokes: focus in and out, and mouse reports in the
- * SGR, urxvt and X10 encodings. tmux turns focus reporting on in every view's terminal, so a view
- * sends them whatever the program asked for.
+ * SGR, urxvt and X10 encodings.
  */
 const EVENT_REPORT = new RegExp(
   [

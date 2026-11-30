@@ -372,8 +372,8 @@ fn started_with_sigchld_ignored_it_gives_sigchld_its_default() {
     assert_eq!(code, Some(0));
 }
 
-/// With no holder build beside it, the daemon refuses to start, saying why and how to run its
-/// terminals on tmux instead. It is run from a copy, so no holder built at `target/release-holder`
+/// With no holder build beside it, the daemon refuses to start, saying why, and names no other
+/// runtime to run its terminals on. It is run from a copy, so no holder built at `target/release-holder`
 /// is beside it. One that starts anyway is stopped through its socket. It runs only on a
 /// disposable host all the same: a daemon past its refusal would go on to its start-up steps, and
 /// nothing here can show those come after it.

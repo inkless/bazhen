@@ -908,8 +908,8 @@ export function macroFailures(
 // Every function in crates/ that takes bytes from outside (a slice, a buffer or a reader), or reads
 // them in its body (from a socket, a file or stdin), is a decoder until it is shown not to be:
 // listed here with the fuzz target that drives it, or in NOT_DECODERS with why it isn't one
-// (docs/standards/rust.md § Tests). A decoder of text from outside is listed here by hand, as
-// pane_title's body is: the rule can't tell such text apart. A target is
+// (docs/standards/rust.md § Tests). A decoder of text from outside is listed here by hand: the
+// rule can't tell such text apart. A target is
 // crates/<crate>/fuzz/fuzz_targets/<target>.rs, and must call the function.
 const FUZZED_DECODERS: Record<string, string> = {
   "crates/bazhen-client/src/framing.rs::reply_end": "framing",
@@ -944,7 +944,6 @@ const FUZZED_DECODERS: Record<string, string> = {
   "crates/bazhen-protocol/src/input.rs::has_keystrokes": "input",
   "crates/bazhen-protocol/src/input.rs::without_replies": "input",
   "crates/bazhen-protocol/src/detach_keys.rs::DetachKeys::bytes": "detach_keys",
-  "crates/bazhen-hook/src/pane_title.rs::body": "pane_title",
   "crates/bazhen-store/src/events.rs::StoredEvent::frame": "frame",
   "crates/bazhen-daemon/src/stream/said.rs::read": "stream_frame",
   "crates/bazhen-daemon/src/tasks.rs::asked": "tasks",
@@ -5521,10 +5520,6 @@ const HARNESS_NAMED: Record<string, { names: string[]; why: string }> = {
   "crates/bazhen-client/src/lib.rs": {
     names: ['"codex_thread', "codex_thread", '"CODEX_THREAD_ID', '"Bazhen-Codex-Thread'],
     why: "the Codex thread header a call presents, read from the agent's environment",
-  },
-  "crates/bazhen-hook/src/pane_title.rs": {
-    names: ['"codex'],
-    why: "the pane-title hook, which posts a Codex TUI's title to its route",
   },
   "crates/bazhen-daemon/src/task_mail.rs": {
     names: ['"claude-code', '"codex'],

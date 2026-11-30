@@ -1,10 +1,8 @@
 //! A `paste`: text typed into the child only when the program would read it as text, as a line
 //! editor at its prompt does. Checked and queued in one turn of the holder's loop, so nothing any
-//! connection sends comes between the check and the queueing. The rule is `bazhen-hook
-//! pane-ready`'s, which tmux runs for the same paste, plus the holder's own input queue, which
-//! tmux has no equivalent of: out of canonical mode, nothing typed ahead or queued, and the child,
-//! the leader of its own group, holding the terminal's foreground. A shell running a foreground
-//! job is not ready, as under tmux.
+//! connection sends comes between the check and the queueing. The rule: out of canonical mode,
+//! nothing typed ahead or queued, and the child, the leader of its own group, holding the
+//! terminal's foreground. A shell running a foreground job is not ready.
 //!
 //! Nothing here logs, and no refusal quotes the text.
 
