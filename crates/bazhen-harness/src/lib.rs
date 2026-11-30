@@ -26,6 +26,7 @@ pub use report::{
 };
 
 use bazhen_protocol::agents::{ActivityValue, ExternalRef};
+use bazhen_protocol::daemon::CommandSocket;
 use bazhen_protocol::shells::TuiTheme;
 use serde_json::Value;
 use std::fmt;
@@ -396,6 +397,8 @@ pub struct HarnessDoctor {
     pub server: Option<String>,
     /// The version of the harness's CLI, if it ran.
     pub cli: Option<String>,
+    /// Whether an agent's commands keep the daemon's socket, where the harness's server can say.
+    pub command_socket: Option<CommandSocket>,
 }
 
 /// The harnesses the daemon runs agents in, by id.

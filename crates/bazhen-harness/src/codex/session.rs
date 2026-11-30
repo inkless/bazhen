@@ -2,7 +2,7 @@
 //! user's Codex home's, every agent's thread picked up again on each connection, and an agent
 //! followed to the thread its terminal's title names (foundation-design §5.8).
 
-use super::launch::{control_socket, resume_params};
+use super::launch::{admission, control_socket, resume_params};
 use super::signals::{busy, result_activity, result_not_loaded};
 use super::threads::{js_space, matching, read_thread_list, title_prefix};
 use super::wire::string;
@@ -104,7 +104,9 @@ impl CodexSession {
         agent: &Bound,
         thread: &str,
     ) -> Result<Js, ChannelError> {
-        let params = resume_params(self.socket.as_deref(), thread, &agent.launch);
+        let socket = self.socket.as_deref();
+        let admission = admission(socket, &agent.launch.cwd, channel).await;
+        let params = resume_params(socket, thread, &agent.launch, &admission);
         let result = channel.request("thread/resume", params).await?;
         Ok(Js::parse(result.to_string().as_bytes()).unwrap_or(Js::Null))
     }

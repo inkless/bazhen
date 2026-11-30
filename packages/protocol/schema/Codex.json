@@ -8,6 +8,45 @@
         "null"
       ]
     },
+    "commandSocket": {
+      "anyOf": [
+        {
+          "oneOf": [
+            {
+              "const": "passes",
+              "type": "string"
+            },
+            {
+              "const": "enterprise",
+              "type": "string"
+            },
+            {
+              "const": "mdm",
+              "type": "string"
+            },
+            {
+              "const": "system",
+              "type": "string"
+            },
+            {
+              "const": "managedConfig",
+              "type": "string"
+            },
+            {
+              "const": "unknown",
+              "type": "string"
+            },
+            {
+              "const": "unread",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "daemon": {
       "type": [
         "string",

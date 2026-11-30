@@ -3,6 +3,7 @@
 //! §5.8). And handing it mail, through `codex queue`.
 
 use super::mail::{message_text, queue_args};
+use super::policy::{self, Admission};
 use super::threads::{Setting, compact_config, thread_config, toml_string};
 use super::wire::{field, string};
 use crate::js::Js;
@@ -29,12 +30,30 @@ pub(super) fn app_server_address(codex_home: &str) -> String {
 
 /// What a resume of `thread` asks for, with the config the agent was started with: the server
 /// keeps a thread's config from the client that loaded it.
-pub(super) fn resume_params(socket: Option<&str>, thread: &str, request: &LaunchRequest) -> Value {
+pub(super) fn resume_params(
+    socket: Option<&str>,
+    thread: &str,
+    request: &LaunchRequest,
+    admission: &Admission,
+) -> Value {
     let mut params = Map::new();
     params.insert("threadId".to_owned(), json!(thread));
     params.insert("excludeTurns".to_owned(), json!(true));
-    config_field(&config(socket, request), &mut params);
+    config_field(&config(socket, request, admission), &mut params);
     Value::Object(params)
+}
+
+/// What Codex's policy means for the socket a thread in `cwd` is given; nothing to read where it is
+/// given none.
+pub(super) async fn admission(
+    socket: Option<&str>,
+    cwd: &str,
+    channel: &dyn ChannelPort,
+) -> Admission {
+    match socket {
+        Some(_) => policy::ask(channel, Some(cwd)).await,
+        None => Admission::Open,
+    }
 }
 
 /// The first item of every agent's thread. A thread with no history can't be resumed, and a
@@ -73,9 +92,16 @@ fn syntax_theme(theme: TuiTheme) -> &'static str {
 }
 
 /// What one start of an agent gives the threads it loads: this daemon's socket, when there is
-/// one, and the compaction window it asks for.
-fn config(socket: Option<&str>, request: &LaunchRequest) -> Vec<(&'static str, Setting)> {
+/// one, with what keeps it through the user's `include_only`, and the compaction window it asks for.
+fn config(
+    socket: Option<&str>,
+    request: &LaunchRequest,
+    admission: &Admission,
+) -> Vec<(&'static str, Setting)> {
     let mut config = socket.map_or_else(Vec::new, thread_config);
+    if socket.is_some() {
+        config.extend(admission.config());
+    }
     config.extend(compact_config(request.compact_window_tokens));
     config
 }
@@ -91,6 +117,7 @@ fn config_field(config: &[(&'static str, Setting)], params: &mut Map<String, Val
             let value = match value {
                 Setting::Text(text) => json!(text),
                 Setting::Number(n) => json!(n),
+                Setting::List(items) => json!(items),
             };
             ((*key).to_owned(), value)
         })
@@ -104,6 +131,14 @@ fn config_flags(config: &[(&'static str, Setting)]) -> impl Iterator<Item = Stri
         let value = match value {
             Setting::Text(text) => toml_string(text),
             Setting::Number(n) => n.to_string(),
+            Setting::List(items) => format!(
+                "[{}]",
+                items
+                    .iter()
+                    .map(|item| toml_string(item))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
         };
         ["-c".to_owned(), format!("{key}={value}")]
     })
@@ -136,7 +171,8 @@ impl Starts {
         request: &LaunchRequest,
         channel: &dyn ChannelPort,
     ) -> Result<LaunchSpec, LaunchError> {
-        let config = config(self.socket.as_deref(), request);
+        let admission = admission(self.socket.as_deref(), &request.cwd, channel).await;
+        let config = config(self.socket.as_deref(), request, &admission);
         let mut params = Map::new();
         params.insert("cwd".to_owned(), json!(request.cwd));
         config_field(&config, &mut params);
@@ -163,8 +199,9 @@ impl Starts {
         session: &str,
         channel: &dyn ChannelPort,
     ) -> Result<LaunchSpec, LaunchError> {
-        let config = config(self.socket.as_deref(), request);
-        let params = resume_params(self.socket.as_deref(), session, request);
+        let admission = admission(self.socket.as_deref(), &request.cwd, channel).await;
+        let config = config(self.socket.as_deref(), request, &admission);
+        let params = resume_params(self.socket.as_deref(), session, request, &admission);
         let resumed = channel.request("thread/resume", params).await?;
         // The agent stays on its own thread; a server that answered with another would rebind it.
         // The server took the request, so this is no refusal of it, as the TypeScript daemon read it.

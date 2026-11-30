@@ -5522,8 +5522,10 @@ const HARNESS_NAMED: Record<string, { names: string[]; why: string }> = {
     why: "renders the doctor reply's Codex block",
   },
   "crates/bazhen/src/lib.rs": {
-    names: ['"claude-code', '"codex'],
-    why: "the usage text, which lists the harnesses",
+    names: ['"claude-code', '"codex', '"Codex', '"CODEX_THREAD_ID'],
+    why:
+      "the usage text, which lists the harnesses, and the not-running line a Codex thread's " +
+      "command gets, which Codex's shell_environment_policy may have left without BAZHEN_SOCKET",
   },
   "crates/bazhen-client/src/lib.rs": {
     names: ['"codex_thread', "codex_thread", '"CODEX_THREAD_ID', '"Bazhen-Codex-Thread'],

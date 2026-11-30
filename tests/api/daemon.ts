@@ -1267,6 +1267,20 @@ export class Daemon {
   }
 
   /**
+   * Gives the work directory a project Codex config holding `config`, as its user would write one,
+   * or takes it away again when `config` is undefined.
+   */
+  projectCodexConfig(config: string | undefined): void {
+    const dir = join(this.work, ".codex");
+    if (config === undefined) {
+      rmSync(dir, { recursive: true, force: true });
+      return;
+    }
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "config.toml"), config);
+  }
+
+  /**
    * Runs the Codex CLI on this daemon's Codex home, as its user would: without Bazhen's settings,
    * as the daemon runs it, since an app-server it starts would hand them to every command it runs.
    */

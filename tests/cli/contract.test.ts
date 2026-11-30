@@ -453,6 +453,22 @@ describe("the daemon any verb reaches", () => {
     expect([listed, status, s.daemon.received]).toEqual([notRunning, notRunning, []]);
   });
 
+  it("says a Codex thread's command may have lost BAZHEN_SOCKET when no daemon answers", async () => {
+    const inCodex = await s.bare(["agents", "whoami"], { CODEX_THREAD_ID: "t-1" });
+    const outside = await s.bare(["agents", "whoami"], {});
+    expect([inCodex.code, inCodex.stderr.split("\n"), outside.stderr]).toEqual([
+      3,
+      [
+        NOT_RUNNING.trimEnd(),
+        expect.stringMatching(
+          /^this command runs in a Codex thread with no BAZHEN_SOCKET: .*shell_environment_policy/,
+        ),
+        "",
+      ],
+      NOT_RUNNING,
+    ]);
+  });
+
   it("is the one the home names when BAZHEN_SOCKET is empty", async () => {
     state().answer("GET /v1/health", HealthResponse, health());
     const listed = await s.bazhen(["tasks", "list", "--all"], { BAZHEN_SOCKET: "" });

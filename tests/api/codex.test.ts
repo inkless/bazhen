@@ -132,6 +132,27 @@ async function ranAllowed(
   await waitUntil(ran, `the output of ${command}`, 30_000);
   return String(output);
 }
+/**
+ * A new agent named `name`, once its TUI is up, and the output of a command it runs that shows the
+ * socket and user-set variable it got and which agent the daemon at that socket says it is.
+ */
+async function reachedDaemon(
+  name: string,
+  tag: string,
+): Promise<{ agent: LaunchAgentResponse; output: string }> {
+  const agent = await daemon.launch(name, "codex");
+  await waitUntil(
+    async () => (await daemon.screen(agent.agentId)).includes(BANNER.codex),
+    "Codex's TUI",
+  );
+  const output = await ranAllowed(
+    "echo s=$BAZHEN_SOCKET b=$BZ_SET; ../cli/bazhen agents whoami",
+    tag,
+    agent,
+  );
+  return { agent, output };
+}
+
 /** The id of the open item whose summary names this command, once there is one. */
 async function openItemFor(command: string): Promise<string> {
   let id: string | undefined;
@@ -491,6 +512,66 @@ describe("a Codex agent", () => {
       });
     } finally {
       daemon.editCodexConfig(() => original);
+    }
+  }, 180_000);
+
+  // A server the user started before Bazhen has none of the daemon's variables, so a command on
+  // it reaches this daemon, on its own home, only through the socket its thread was given.
+  it("gives the daemon's socket to a command the agent runs, on a server started before the daemon", async () => {
+    await daemon.crash();
+    try {
+      await daemon.codex("app-server", "daemon", "stop");
+      await daemon.codex("app-server", "daemon", "start");
+    } finally {
+      await daemon.restart();
+    }
+    expect(daemon.codexServerEnv()["BAZHEN_SOCKET"]).toBeUndefined();
+    const { agent, output } = await reachedDaemon("codex-prestarted", "pre");
+    expect(output).toContain(`s=${daemon.socket} `);
+    expect(output).toContain(agent.agentId);
+    expect(output).toContain("pre=0");
+  }, 180_000);
+
+  it("gives the daemon's socket to a command the agent runs, under the user's include_only", async () => {
+    const original = daemon.editCodexConfig(
+      (config) =>
+        `${config}\n[shell_environment_policy]\ninclude_only = ["PATH", "HOME"]\n` +
+        `\n[shell_environment_policy.set]\nBZ_SET = "kept"\n`,
+    );
+    try {
+      const { agent, output } = await reachedDaemon("codex-include-only", "only");
+      expect(output).toContain(`s=${daemon.socket} `);
+      expect(output).toContain(agent.agentId);
+      expect(output).toContain("only=0");
+    } finally {
+      daemon.editCodexConfig(() => original);
+    }
+  }, 180_000);
+
+  it("gives the daemon's socket to a command the agent runs, under the user's include filters", async () => {
+    const original = daemon.editCodexConfig(
+      (config) =>
+        `${config}\n[shell_environment_policy.filters]\nPATH = "include"\nHOME = "include"\n`,
+    );
+    try {
+      const { agent, output } = await reachedDaemon("codex-filters", "filters");
+      expect(output).toContain(`s=${daemon.socket} `);
+      expect(output).toContain(agent.agentId);
+      expect(output).toContain("filters=0");
+    } finally {
+      daemon.editCodexConfig(() => original);
+    }
+  }, 180_000);
+
+  it("gives the daemon's socket to a command the agent runs, under the project's include_only", async () => {
+    daemon.projectCodexConfig(`[shell_environment_policy]\ninclude_only = ["PATH", "HOME"]\n`);
+    try {
+      const { agent, output } = await reachedDaemon("codex-project-only", "project");
+      expect(output).toContain(`s=${daemon.socket} `);
+      expect(output).toContain(agent.agentId);
+      expect(output).toContain("project=0");
+    } finally {
+      daemon.projectCodexConfig(undefined);
     }
   }, 180_000);
 

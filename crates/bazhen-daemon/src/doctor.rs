@@ -420,6 +420,7 @@ async fn codex(shared: &Shared, agent: bool) -> Option<Codex> {
         daemon: found.server,
         cli: found.cli,
         tool_calls: tool_calls(shared, runs, harness, agent).await,
+        command_socket: found.command_socket.map_or(Nullable::Null, Nullable::Value),
     })
 }
 

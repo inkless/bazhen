@@ -1,9 +1,9 @@
 //! What `bazhen status` and `bazhen doctor` say of the daemon, as lines.
 
 use bazhen_protocol::daemon::{
-    AgentCli, AgentShell, Containment, DoctorResponse, EnvSource, Holder, HttpCallers, MemoryCap,
-    OriginsFrom, Refusing, RunningHolder, RuntimeHealthReport, RuntimeReportState,
-    SocketConnections, Terminals, ToolCalls, Web,
+    AgentCli, AgentShell, CommandSocket, Containment, DoctorResponse, EnvSource, Holder,
+    HttpCallers, MemoryCap, OriginsFrom, Refusing, RunningHolder, RuntimeHealthReport,
+    RuntimeReportState, SocketConnections, Terminals, ToolCalls, Web,
 };
 use bazhen_protocol::id::PROTOCOL_ID;
 use bazhen_protocol::nullable::Nullable;
@@ -96,6 +96,7 @@ pub(crate) fn lines(d: &DoctorResponse, macos: bool) -> Vec<String> {
             ),
             Some(ToolCalls::Marked) | None => {}
         }
+        out.extend(command_socket_lines(codex.command_socket.value().copied()));
     }
     if let Some(web) = &d.web {
         out.extend(web_lines(web));
@@ -153,6 +154,31 @@ pub(crate) fn lines(d: &DoctorResponse, macos: bool) -> Vec<String> {
 }
 
 /// The program the daemon reads its callers with, or a warning that there is none.
+/// What doctor says of a Codex agent's commands keeping `BAZHEN_SOCKET`: nothing where they do,
+/// else whose `include_only` drops it, by the kind of layer alone.
+fn command_socket_lines(socket: Option<CommandSocket>) -> Vec<String> {
+    let layer = match socket {
+        None | Some(CommandSocket::Passes) => return Vec::new(),
+        Some(CommandSocket::Unread) => {
+            return vec![
+                "  warning: Codex didn't say what its shell_environment_policy is, so whether a \
+                 Codex agent's commands get BAZHEN_SOCKET is unknown"
+                    .to_owned(),
+            ];
+        }
+        Some(CommandSocket::Enterprise) => "an enterprise's cloud-managed config",
+        Some(CommandSocket::Mdm) => "MDM-managed preferences",
+        Some(CommandSocket::System) => "the system's Codex config",
+        Some(CommandSocket::ManagedConfig) => "a managed_config.toml",
+        Some(CommandSocket::Unknown) => "a layer Codex doesn't name",
+    };
+    vec![format!(
+        "  warning: {layer} sets Codex's shell_environment_policy.include_only without \
+         BAZHEN_SOCKET, which Bazhen leaves as it is, so a Codex agent's `bazhen` calls reach the \
+         default home's daemon, not necessarily this one"
+    )]
+}
+
 fn peer_reader_lines(reader: &Nullable<bazhen_protocol::daemon::PeerReader>) -> Vec<String> {
     match reader {
         Nullable::Null => vec![
@@ -578,6 +604,30 @@ mod tests {
             unbuilt[1],
             "  warning: no bazhen on the PATH agents start with, so they can't run it; run `make build`, \
              then link target/release/bazhen into a directory on it"
+        );
+    }
+
+    #[test]
+    fn warns_of_an_include_only_that_keeps_bazhen_socket_from_a_codex_agent_s_commands() {
+        assert_eq!(command_socket_lines(None), Vec::<String>::new());
+        assert_eq!(
+            command_socket_lines(Some(CommandSocket::Passes)),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            command_socket_lines(Some(CommandSocket::ManagedConfig)),
+            [
+                "  warning: a managed_config.toml sets Codex's shell_environment_policy.include_only \
+                 without BAZHEN_SOCKET, which Bazhen leaves as it is, so a Codex agent's `bazhen` \
+                 calls reach the default home's daemon, not necessarily this one"
+            ]
+        );
+        assert_eq!(
+            command_socket_lines(Some(CommandSocket::Unread)),
+            [
+                "  warning: Codex didn't say what its shell_environment_policy is, so whether a \
+                 Codex agent's commands get BAZHEN_SOCKET is unknown"
+            ]
         );
     }
 

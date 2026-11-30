@@ -33,7 +33,7 @@ use crate::roles::Roles;
 use crate::routes::Stop;
 use crate::terminals::fake::Fake;
 use crate::testing::stub_harness::{STUB_SESSION, StubHarness, pull};
-use crate::testing::{Server, TempDir, accepted, heard, runtime, say, within};
+use crate::testing::{Server, TempDir, accepted, runtime, say, within};
 use crate::tokens::AgentTokens;
 use crate::writer::Thread;
 
@@ -493,6 +493,20 @@ impl Fixture {
         )
         .await;
         (server, resume["params"].clone())
+    }
+}
+
+/// The next request or notification the daemon sends `server`, once any read of Codex's config
+/// before it is answered, with one that has no shell environment policy: the read a launch or
+/// pickup makes before each thread it loads.
+async fn heard(server: &mut Server) -> Value {
+    loop {
+        let heard = crate::testing::heard(server).await;
+        if heard["method"] != "config/read" {
+            return heard;
+        }
+        let policy = json!({ "config": {}, "origins": {} });
+        say(server, json!({ "id": heard["id"], "result": policy })).await;
     }
 }
 

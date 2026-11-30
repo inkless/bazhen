@@ -115,6 +115,39 @@ pub struct Codex {
         deserialize_with = "Nullable::present"
     )]
     pub tool_calls: Nullable<ToolCalls>,
+    /// Whether Codex's shell environment policy lets a Codex agent's commands have
+    /// `BAZHEN_SOCKET`, read while the app-server is connected; null otherwise, and absent from an
+    /// older daemon.
+    #[serde(
+        rename = "commandSocket",
+        default,
+        skip_serializing_if = "Nullable::is_absent",
+        deserialize_with = "Nullable::present"
+    )]
+    pub command_socket: Nullable<CommandSocket>,
+}
+
+/// Whether a Codex agent's commands keep the `BAZHEN_SOCKET` their thread sets, which an
+/// `include_only` that doesn't name it drops. Bazhen widens a list the user owns, never one an
+/// administrator set, which these name by the kind of layer it came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub enum CommandSocket {
+    /// No `include_only`, or the user's own, which Bazhen widens to take the socket.
+    Passes,
+    /// An enterprise's cloud-managed config sets the list.
+    Enterprise,
+    /// Managed preferences delivered by MDM set the list.
+    Mdm,
+    /// The system's Codex config sets the list.
+    System,
+    /// A managed `managed_config.toml`, from a file or MDM, sets the list.
+    ManagedConfig,
+    /// A layer Codex didn't name, or one Bazhen doesn't know, sets the list.
+    Unknown,
+    /// Codex didn't say what its policy is.
+    Unread,
 }
 
 /// What the peer reader made of Codex's app-server, whose commands it must tell from the human's.

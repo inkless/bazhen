@@ -224,6 +224,7 @@ fn says_in_its_codex_block_which_app_server_shook_hands_and_which_cli_the_agents
                 daemon: Some("0.166.0".to_owned()),
                 cli: Some("0.166.1".to_owned()),
                 tool_calls: Nullable::Null,
+                command_socket: Nullable::Null,
             }),
             vec![version()]
         )
