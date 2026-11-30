@@ -1,6 +1,9 @@
-//! The Rust types against the fixtures `make schema` writes from the TypeScript protocol: each
-//! message decodes from every wire example and encodes back to what zod made of it, and every
-//! check gives the protocol's verdict. A fixture file no type here reads fails the test.
+//! The Rust types against the committed fixtures `make schema` writes with this crate's
+//! `emit_api_fixtures`: each message decodes from every wire example and encodes back to what was
+//! committed, and every check gives the committed verdict, so a change to what a type reads shows
+//! as a change to the fixtures. The generated zod is held to the same fixtures
+//! (`packages/protocol/src/gen-protocol.medium.test.ts`). A fixture file no type here reads fails
+//! the test.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -17,7 +20,7 @@ use bazhen_protocol::daemon::{
 };
 use bazhen_protocol::detach_keys::DetachKeys;
 use bazhen_protocol::edge::{EdgeCheck, edge};
-use bazhen_protocol::events::typed::{TypedEvent, TypedRecordedEvent};
+use bazhen_protocol::events::typed::{TypedEvent, TypedEventFrame, TypedRecordedEvent};
 use bazhen_protocol::events::{
     ClientEventFrame, EVENT_KINDS, Event, EventFrame, EventStreamQuery, event_kind, typed,
 };
@@ -170,6 +173,35 @@ fn round_trips_at_edge<T: DeserializeOwned + Serialize + JsonSchema + EdgeCheck>
 /// the protocol's `Event`: a payload its type sends whole read through its Rust type, and one it
 /// cuts left with only the keys it sends.
 fn round_trips_typed(name: &str) -> Result<Report> {
+    let typed = typed_reader();
+    let decode = |wire: &Value| -> Result<Event> {
+        typed(serde_json::from_value(wire.clone()).map_err(|e| e.to_string())?)
+    };
+    examined_as(name, &Schema::of::<TypedEvent>(), decode, |wire| {
+        decode(&wire).is_ok()
+    })
+}
+
+/// As [`round_trips_typed`], for a frame as a client of this build reads it off the stream, against
+/// the protocol's `EventFrame`: an event it holds read as that reads one.
+fn round_trips_typed_frame(name: &str) -> Result<Report> {
+    let typed = typed_reader();
+    let decode = |wire: &Value| -> Result<EventFrame> {
+        match serde_json::from_value(wire.clone()).map_err(|e| e.to_string())? {
+            EventFrame::Event { event } => Ok(EventFrame::Event {
+                event: typed(event)?,
+            }),
+            reset @ EventFrame::Reset { .. } => Ok(reset),
+        }
+    };
+    examined_as(name, &Schema::of::<TypedEventFrame>(), decode, |wire| {
+        decode(&wire).is_ok()
+    })
+}
+
+/// An event as a client of this build reads it: a payload its type sends whole read through its
+/// Rust type, and one it cuts left with only the keys it sends.
+fn typed_reader() -> impl Fn(Event) -> Result<Event> {
     let mut generator = bazhen_protocol::schema::generator();
     let cut: Vec<&str> = EVENT_KINDS
         .iter()
@@ -179,8 +211,7 @@ fn round_trips_typed(name: &str) -> Result<Report> {
         })
         .map(|kind| kind.name)
         .collect();
-    let decode = |wire: &Value| -> Result<Event> {
-        let mut event: Event = serde_json::from_value(wire.clone()).map_err(|e| e.to_string())?;
+    move |mut event: Event| {
         if let Some(kind) = event_kind(&event.kind).filter(|kind| cut.contains(&kind.name)) {
             if let Some(payload) = event.payload.as_object_mut() {
                 payload.retain(|key, _| kind.streamed.contains(&key.as_str()));
@@ -189,10 +220,7 @@ fn round_trips_typed(name: &str) -> Result<Report> {
             event.payload = read.map_err(|e| format!("{}: {e}", event.kind))?;
         }
         Ok(event)
-    };
-    examined_as(name, &Schema::of::<TypedEvent>(), decode, |wire| {
-        decode(&wire).is_ok()
-    })
+    }
 }
 
 /// As [`round_trips`], for an event's type and its payload as the store records it, against the
@@ -357,6 +385,7 @@ const MESSAGES: &[(&str, RoundTrip)] = &[
     ("Event", round_trips_typed),
     ("RecordedEvent", round_trips_recorded),
     ("EventEnvelopeFrame", round_trips::<EventFrame>),
+    ("EventFrame", round_trips_typed_frame),
     ("EventStreamQuery", round_trips::<EventStreamQuery>),
     ("FinishTaskRequest", round_trips::<FinishTaskRequest>),
     ("FleetAgent", round_trips::<FleetAgent>),

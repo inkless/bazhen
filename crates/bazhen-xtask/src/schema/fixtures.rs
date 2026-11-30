@@ -1,7 +1,9 @@
 //! The fixtures the Rust crates write for other speakers of their protocols, into
-//! `packages/protocol/fixtures/`: the holder protocol's current version, from bazhen-holder-proto,
-//! and what a role file reads as, from bazhen-core. Each crate's example prints its files, and
-//! this writes them, or with `--check` holds the committed files to them. An older holder
+//! `packages/protocol/fixtures/`: what the API's messages and checks read as, from
+//! bazhen-protocol, its examples held to cover each message's schema (`coverage`); the holder
+//! protocol's current version, from bazhen-holder-proto; and what a role file reads as, from
+//! bazhen-core. Each crate's example prints its files, and this writes them, or with `--check`
+//! holds the committed files to them. An older holder
 //! version's fixtures are never written: they are what its peers really sent, so each is pinned by
 //! its hash in `FROZEN_HOLDER_FIXTURES`, and both modes fail when one changes.
 
@@ -9,13 +11,28 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::gate::{Env, Host, Places};
 
-use super::files;
+use super::{coverage, files};
+
+/// What the API's messages and checks read as.
+const API: &str = "packages/protocol/fixtures/api";
 
 /// The holder protocol's fixtures, a folder a version.
 const HOLDER: &str = "packages/protocol/fixtures/holder";
 
 /// What a role file reads as.
 const ROLES: &str = "packages/protocol/fixtures/roles";
+
+/// The example that prints the API's fixtures, as cargo runs it.
+pub(super) const EMIT_API: &[&str] = &[
+    "cargo",
+    "run",
+    "--quiet",
+    "--locked",
+    "-p",
+    "bazhen-protocol",
+    "--example",
+    "emit_api_fixtures",
+];
 
 /// The example that prints the holder protocol's current version's fixtures, as cargo runs it.
 pub(super) const EMIT_HOLDER: &[&str] = &[
@@ -47,6 +64,7 @@ pub(super) const TRACKED: &[&str] = &[
     "git",
     "ls-files",
     "--",
+    ":(glob)packages/protocol/fixtures/api/*.json",
     ":(glob)packages/protocol/fixtures/holder/**/*.json",
     ":(glob)packages/protocol/fixtures/roles/*.json",
 ];
@@ -83,7 +101,12 @@ struct Set {
     depth: usize,
 }
 
-const SETS: [Set; 2] = [
+const SETS: [Set; 3] = [
+    Set {
+        emit: EMIT_API,
+        dir: API,
+        depth: 0,
+    },
     Set {
         emit: EMIT_HOLDER,
         dir: HOLDER,
@@ -98,10 +121,12 @@ const SETS: [Set; 2] = [
 
 /// Writes each example's fixtures, removing the tracked ones in its folders it no longer prints;
 /// with `check`, holds the committed files to them in place of writing them. Either way, holds
-/// each older holder version's fixtures to their pin in `pinned`.
+/// each older holder version's fixtures to their pin in `pinned`, and the API's examples to cover
+/// what the schema `published` publishes, when the schema was printed.
 pub(super) fn write(
     check: bool,
     pinned: &[(&str, &str)],
+    published: Option<&coverage::Published<'_>>,
     env: &Env,
     places: &Places,
     host: &mut impl Host,
@@ -123,6 +148,13 @@ pub(super) fn write(
         };
         if set.dir == HOLDER {
             current = printed.keys().next().and_then(|path| folder_of(path));
+        }
+        if let Some(published) = published.filter(|_| set.dir == API) {
+            let fixtures: BTreeMap<&str, &str> = printed
+                .iter()
+                .filter_map(|(path, text)| Some((path.rsplit_once('/')?.1, text.as_str())))
+                .collect();
+            problems.extend(coverage::missed(&fixtures, published));
         }
         problems.extend(written(set, &printed, &tracked, check, places, host));
     }
@@ -353,17 +385,20 @@ mod tests {
         (files, vec![("1.0", hash)])
     }
 
-    /// A host whose examples print a version 1.1 of the holder's and the roles' files, whose tree
-    /// holds them and a frozen 1.0, and whose git tracks them all.
+    /// A host whose examples print the API's files, a version 1.1 of the holder's and the roles'
+    /// files, whose tree holds them and a frozen 1.0, and whose git tracks them all.
     fn fake() -> Fake {
         let mut host = Fake::default();
+        let api = json!({ "Thing.json": "[4]\n", "checks.json": "{}\n" });
         let holder = json!({ "1.1/frames.json": "[2]\n", "1.1/constants.json": "{}\n" });
         let roles = json!({ "cases.json": "[]\n", "builtins.json": "[3]\n" });
+        host.printed
+            .insert(EMIT_API.join(" "), Some(api.to_string()));
         host.printed
             .insert(EMIT_HOLDER.join(" "), Some(holder.to_string()));
         host.printed
             .insert(EMIT_ROLES.join(" "), Some(roles.to_string()));
-        let mut tree: Vec<(String, String)> = [(HOLDER, &holder), (ROLES, &roles)]
+        let mut tree: Vec<(String, String)> = [(API, &api), (HOLDER, &holder), (ROLES, &roles)]
             .into_iter()
             .flat_map(|(dir, files)| {
                 files.as_object().unwrap().iter().map(move |(name, text)| {
@@ -393,7 +428,7 @@ mod tests {
             root: "/a/repo".into(),
             cargo_home: "/home/u/.cargo".into(),
         };
-        write(check, &pins, &Env::new(), &places, host)
+        write(check, &pins, None, &Env::new(), &places, host)
     }
 
     #[test]

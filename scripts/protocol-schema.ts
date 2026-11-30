@@ -1,20 +1,19 @@
 // Writes the fixtures the TypeScript code records for other languages into
-// packages/protocol/fixtures/: the API messages', which hold other languages' types to these, and
-// what the TypeScript code makes of config, core machines, agent events, numbers, details and
-// Codex.
+// packages/protocol/fixtures/: what the TypeScript code makes of config, core machines, agent
+// events, numbers, details and Codex.
 // With `--check`, writes nothing and fails when the committed files differ from a fresh export, so
 // a protocol change can't ship without them. Only files git tracks count as committed: a generated
 // file left unstaged would pass here and fail in CI. The protocol's JSON Schema,
-// packages/protocol/schema/, and the id it hashes to, and the holder protocol's and role files'
-// fixtures, are `cargo xtask schema`'s, from the Rust crates. Nothing here writes or checks
-// packages/protocol/fixtures/store/: it is the TypeScript daemon's store as it was when the Rust
-// daemon took over, a golden the Rust store's tests read, and a migration after it is tested in Rust.
+// packages/protocol/schema/, and the id it hashes to, and the API messages', holder protocol's
+// and role files' fixtures, are `cargo xtask schema`'s, from the Rust crates. Nothing here writes
+// or checks packages/protocol/fixtures/store/: it is the TypeScript daemon's store as it was when
+// the Rust daemon took over, a golden the Rust store's tests read, and a migration after it is
+// tested in Rust.
 
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { apiFixtures } from "../packages/protocol/src/api-fixtures.ts";
 import { configFixture } from "../apps/daemon/src/config/fixture.ts";
 import { agentEventFixture } from "./agent-event-fixtures.ts";
 import { codexFixture } from "./codex-fixtures.ts";
@@ -36,7 +35,6 @@ const root = fileURLToPath(new URL("../packages/protocol/", import.meta.url));
 
 /** Each generated directory, relative to the package, with the files it should hold. */
 const outputs = async (): Promise<Record<string, Record<string, string>>> => ({
-  "fixtures/api/": apiFixtures(),
   "fixtures/config/": configFixture(),
   "fixtures/core/": coreFixture(),
   "fixtures/agents/": agentEventFixture(),

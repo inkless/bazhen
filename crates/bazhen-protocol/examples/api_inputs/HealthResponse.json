@@ -1,0 +1,195 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "status": "ok",
+      "appVersion": "0.1.0",
+      "protocolId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "runtimes": [
+        {
+          "kind": "holder",
+          "state": "not-running",
+          "version": "holder/1.2"
+        },
+        {
+          "kind": "tmux",
+          "state": "healthy",
+          "version": "3.4",
+          "workarounds": ["w"]
+        },
+        {
+          "kind": "other",
+          "state": "unreachable",
+          "version": null
+        }
+      ]
+    }
+  },
+  {
+    "name": "example 2",
+    "wire": {
+      "status": "ok",
+      "appVersion": "0.1.0",
+      "protocolId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "runtimes": [
+        {
+          "kind": "holder",
+          "state": "healthy",
+          "version": "holder/1.2"
+        },
+        {
+          "kind": "tmux",
+          "state": "unused",
+          "version": null
+        }
+      ]
+    }
+  },
+  {
+    "name": "runtimes[].state = \"healthy\"",
+    "wire": {
+      "status": "ok",
+      "appVersion": "0.1.0",
+      "protocolId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "runtimes": [
+        {
+          "kind": "holder",
+          "state": "healthy",
+          "version": "holder/1.2"
+        },
+        {
+          "kind": "tmux",
+          "state": "healthy",
+          "version": null
+        }
+      ]
+    }
+  },
+  {
+    "name": "runtimes[].state = \"unreachable\"",
+    "wire": {
+      "status": "ok",
+      "appVersion": "0.1.0",
+      "protocolId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "runtimes": [
+        {
+          "kind": "holder",
+          "state": "unreachable",
+          "version": "holder/1.2"
+        },
+        {
+          "kind": "tmux",
+          "state": "unreachable",
+          "version": null
+        }
+      ]
+    }
+  },
+  {
+    "name": "runtimes[].state = \"not-running\"",
+    "wire": {
+      "status": "ok",
+      "appVersion": "0.1.0",
+      "protocolId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "runtimes": [
+        {
+          "kind": "holder",
+          "state": "not-running",
+          "version": "holder/1.2"
+        },
+        {
+          "kind": "tmux",
+          "state": "not-running",
+          "version": null
+        }
+      ]
+    }
+  },
+  {
+    "name": "runtimes[].state = \"unused\"",
+    "wire": {
+      "status": "ok",
+      "appVersion": "0.1.0",
+      "protocolId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "runtimes": [
+        {
+          "kind": "holder",
+          "state": "unused",
+          "version": "holder/1.2"
+        },
+        {
+          "kind": "tmux",
+          "state": "unused",
+          "version": null
+        }
+      ]
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "status": "ok",
+      "appVersion": "0.1.0",
+      "protocolId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "runtimes": [
+        {
+          "kind": "holder",
+          "state": "not-running",
+          "version": "holder/1.2",
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "kind": "tmux",
+          "state": "healthy",
+          "version": "3.4",
+          "workarounds": ["w"],
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "kind": "other",
+          "state": "unreachable",
+          "version": null,
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        }
+      ],
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "example 2, with a field no version defines in each of its objects",
+    "wire": {
+      "status": "ok",
+      "appVersion": "0.1.0",
+      "protocolId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "runtimes": [
+        {
+          "kind": "holder",
+          "state": "healthy",
+          "version": "holder/1.2",
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "kind": "tmux",
+          "state": "unused",
+          "version": null,
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        }
+      ],
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  }
+]

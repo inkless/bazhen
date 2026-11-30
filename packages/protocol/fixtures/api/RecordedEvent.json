@@ -28,8 +28,8 @@
       "type": "environment.harness_version",
       "payload": {
         "harness": "codex",
-        "version": "0.80.0",
-        "previous": "0.79.0"
+        "previous": "0.79.0",
+        "version": "0.80.0"
       }
     }
   },
@@ -47,8 +47,8 @@
       "type": "environment.harness_version",
       "payload": {
         "harness": "codex",
-        "version": "0.79.0",
-        "previous": null
+        "previous": null,
+        "version": "0.79.0"
       }
     }
   },
@@ -74,18 +74,18 @@
     "parsed": {
       "type": "agent.launched",
       "payload": {
+        "compactWindowTokens": 200000,
+        "cwd": "/work",
         "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "harness": "claude-code",
-        "project": "bazhen",
-        "cwd": "/work",
-        "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
         "name": "BZ-127",
         "nameOrdinal": 3,
-        "runtime": "holder",
-        "role": "worker",
+        "project": "bazhen",
         "promptHash": "9f86d081",
-        "compactWindowTokens": 200000
+        "role": "worker",
+        "runtime": "holder",
+        "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
       }
     }
   },
@@ -104,10 +104,10 @@
     "parsed": {
       "type": "agent.launched",
       "payload": {
+        "cwd": "/work",
         "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "harness": "codex",
         "project": "bazhen",
-        "cwd": "/work",
         "terminalId": null
       }
     }
@@ -154,17 +154,17 @@
       "payload": {
         "externalRef": {
           "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "kind": "claude-session",
-          "id": "5f0c2a8e-7b1d-4c3e-9f2a-1d0e8c7b6a59"
+          "id": "5f0c2a8e-7b1d-4c3e-9f2a-1d0e8c7b6a59",
+          "kind": "claude-session"
         },
+        "harnessName": "Claude Code",
         "runtimeRef": {
-          "runtime": "holder",
           "locator": {
             "pid": "4242"
-          }
+          },
+          "runtime": "holder"
         },
-        "theme": "dark",
-        "harnessName": "Claude Code"
+        "theme": "dark"
       }
     }
   },
@@ -212,8 +212,8 @@
     "parsed": {
       "type": "agent.failed",
       "payload": {
-        "reason": "launch_rejected",
-        "detail": "no such cwd"
+        "detail": "no such cwd",
+        "reason": "launch_rejected"
       }
     }
   },
@@ -260,10 +260,10 @@
       "type": "agent.process_adopted",
       "payload": {
         "runtimeRef": {
-          "runtime": "holder",
           "locator": {
             "pid": "4242"
-          }
+          },
+          "runtime": "holder"
         }
       }
     }
@@ -305,18 +305,18 @@
       "payload": {
         "externalRef": {
           "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "kind": "codex-thread",
-          "id": "t-1"
+          "id": "t-1",
+          "kind": "codex-thread"
         },
+        "harnessName": "Codex",
+        "promptHash": "9f86d081",
         "runtimeRef": {
-          "runtime": "holder",
           "locator": {
             "pid": "4242"
-          }
+          },
+          "runtime": "holder"
         },
-        "theme": "light",
-        "harnessName": "Codex",
-        "promptHash": "9f86d081"
+        "theme": "light"
       }
     }
   },
@@ -339,10 +339,10 @@
       "payload": {
         "externalRef": null,
         "runtimeRef": {
-          "runtime": "holder",
           "locator": {
             "pid": "4242"
-          }
+          },
+          "runtime": "holder"
         }
       }
     }
@@ -359,8 +359,8 @@
     "parsed": {
       "type": "agent.respawn_rejected",
       "payload": {
-        "reason": "not_resumable",
-        "detail": "no session"
+        "detail": "no session",
+        "reason": "not_resumable"
       }
     }
   },
@@ -393,10 +393,10 @@
     "parsed": {
       "type": "agent.relaunch_requested",
       "payload": {
-        "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "generation": 2,
         "fresh": true,
-        "runtime": "holder"
+        "generation": 2,
+        "runtime": "holder",
+        "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
       }
     }
   },
@@ -413,9 +413,9 @@
     "parsed": {
       "type": "agent.relaunch_requested",
       "payload": {
-        "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "fresh": false,
         "generation": 3,
-        "fresh": false
+        "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
       }
     }
   },
@@ -445,18 +445,18 @@
       "payload": {
         "externalRef": {
           "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "kind": "codex-thread",
-          "id": "t-1"
+          "id": "t-1",
+          "kind": "codex-thread"
         },
+        "harnessName": "Claude Code",
+        "promptHash": "9f86d081",
         "runtimeRef": {
-          "runtime": "holder",
           "locator": {
             "pid": "4242"
-          }
+          },
+          "runtime": "holder"
         },
-        "theme": "dark",
-        "harnessName": "Claude Code",
-        "promptHash": "9f86d081"
+        "theme": "dark"
       }
     }
   },
@@ -479,10 +479,10 @@
       "payload": {
         "externalRef": null,
         "runtimeRef": {
-          "runtime": "holder",
           "locator": {
             "pid": "4242"
-          }
+          },
+          "runtime": "holder"
         }
       }
     }
@@ -499,8 +499,8 @@
     "parsed": {
       "type": "agent.relaunch_rejected",
       "payload": {
-        "reason": "terminal_exists",
-        "detail": "still open"
+        "detail": "still open",
+        "reason": "terminal_exists"
       }
     }
   },
@@ -536,8 +536,8 @@
       "payload": {
         "externalRef": {
           "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "kind": "codex-thread",
-          "id": "t-2"
+          "id": "t-2",
+          "kind": "codex-thread"
         }
       }
     }
@@ -554,8 +554,8 @@
     "parsed": {
       "type": "agent.transcript_recorded",
       "payload": {
-        "sessionId": "5f0c2a8e-7b1d-4c3e-9f2a-1d0e8c7b6a59",
-        "path": "/home/u/.claude/projects/p/s.jsonl"
+        "path": "/home/u/.claude/projects/p/s.jsonl",
+        "sessionId": "5f0c2a8e-7b1d-4c3e-9f2a-1d0e8c7b6a59"
       }
     }
   },
@@ -590,12 +590,12 @@
     "parsed": {
       "type": "agent.activity",
       "payload": {
-        "value": "working",
-        "source": "native",
         "confidence": 1,
-        "observedAt": "2026-11-16T12:00:00.000Z",
         "detail": "Editing",
-        "resetsAt": "2026-11-16T12:00:00.000Z"
+        "observedAt": "2026-11-16T12:00:00.000Z",
+        "resetsAt": "2026-11-16T12:00:00.000Z",
+        "source": "native",
+        "value": "working"
       }
     }
   },
@@ -613,10 +613,10 @@
     "parsed": {
       "type": "agent.activity",
       "payload": {
-        "value": "idle",
-        "source": "heuristic",
         "confidence": 0.5,
-        "observedAt": "2026-11-16T12:00:00.000Z"
+        "observedAt": "2026-11-16T12:00:00.000Z",
+        "source": "heuristic",
+        "value": "idle"
       }
     }
   },
@@ -644,20 +644,20 @@
     "parsed": {
       "type": "agent.usage",
       "payload": {
-        "model": "claude-opus",
         "contextUsedPercent": 42.5,
         "contextWindowTokens": 200000,
         "limits": [
           {
-            "window": "5h",
+            "resetsAt": "2026-11-16T12:00:00.000Z",
             "usedPercent": 12,
-            "resetsAt": "2026-11-16T12:00:00.000Z"
+            "window": "5h"
           },
           {
-            "window": "weekly",
-            "usedPercent": 3
+            "usedPercent": 3,
+            "window": "weekly"
           }
-        ]
+        ],
+        "model": "claude-opus"
       }
     }
   },
@@ -703,27 +703,27 @@
     "parsed": {
       "type": "agent.compacted",
       "payload": {
-        "sign": "claude_hook",
         "before": {
-          "model": "claude-opus",
           "contextUsedPercent": 42.5,
           "contextWindowTokens": 200000,
           "limits": [
             {
-              "window": "5h",
+              "resetsAt": "2026-11-16T12:00:00.000Z",
               "usedPercent": 12,
-              "resetsAt": "2026-11-16T12:00:00.000Z"
+              "window": "5h"
             },
             {
-              "window": "weekly",
-              "usedPercent": 3
+              "usedPercent": 3,
+              "window": "weekly"
             }
-          ]
+          ],
+          "model": "claude-opus"
         },
         "hook": {
-          "sessionId": "5f0c2a8e-7b1d-4c3e-9f2a-1d0e8c7b6a59",
-          "pid": 4242
-        }
+          "pid": 4242,
+          "sessionId": "5f0c2a8e-7b1d-4c3e-9f2a-1d0e8c7b6a59"
+        },
+        "sign": "claude_hook"
       }
     }
   },
@@ -743,12 +743,12 @@
     "parsed": {
       "type": "agent.compacted",
       "payload": {
-        "sign": "codex_item",
         "before": {},
         "hook": {
-          "sessionId": null,
-          "pid": 4242
-        }
+          "pid": 4242,
+          "sessionId": null
+        },
+        "sign": "codex_item"
       }
     }
   },
@@ -782,8 +782,8 @@
       "type": "agent.exited",
       "payload": {
         "exit": {
-          "type": "exited",
-          "code": 0
+          "code": 0,
+          "type": "exited"
         }
       }
     }
@@ -803,8 +803,8 @@
       "type": "agent.exited",
       "payload": {
         "exit": {
-          "type": "signalled",
-          "signal": "SIGTERM"
+          "signal": "SIGTERM",
+          "type": "signalled"
         }
       }
     }
@@ -866,12 +866,12 @@
     "parsed": {
       "type": "terminal.opened",
       "payload": {
-        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "cwd": "/work",
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "theme": "dark",
         "restartOf": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "runtime": "holder"
+        "runtime": "holder",
+        "theme": "dark"
       }
     }
   },
@@ -888,8 +888,8 @@
     "parsed": {
       "type": "terminal.opened",
       "payload": {
-        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "cwd": "/work",
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "linkedAgentId": null
       }
     }
@@ -911,10 +911,10 @@
       "type": "terminal.running",
       "payload": {
         "runtimeRef": {
-          "runtime": "holder",
           "locator": {
             "pid": "4242"
-          }
+          },
+          "runtime": "holder"
         }
       }
     }
@@ -951,10 +951,10 @@
       "type": "terminal.process_adopted",
       "payload": {
         "runtimeRef": {
-          "runtime": "holder",
           "locator": {
             "pid": "4242"
-          }
+          },
+          "runtime": "holder"
         }
       }
     }
@@ -1109,8 +1109,8 @@
     "parsed": {
       "type": "attachment.started",
       "payload": {
-        "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "mode": "interactive"
+        "mode": "interactive",
+        "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
       }
     }
   },
@@ -1274,11 +1274,11 @@
     "parsed": {
       "type": "message.observed",
       "payload": {
+        "accepted": true,
         "from": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
         "summary": "Review it?",
         "text": "Review the port, please.",
-        "accepted": true,
+        "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
         "toolUseId": "toolu_01"
       }
     }
@@ -1316,12 +1316,12 @@
       "type": "attention.opened",
       "payload": {
         "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "summary": "Run the migration?",
         "kind": "approval",
-        "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "mainAgent": true,
         "messageId": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "toolUseId": "toolu_01",
-        "mainAgent": true
+        "summary": "Run the migration?",
+        "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "toolUseId": "toolu_01"
       }
     }
   },
@@ -1340,9 +1340,9 @@
       "type": "attention.opened",
       "payload": {
         "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "mainAgent": false,
         "summary": "Stuck?",
-        "toolUseId": null,
-        "mainAgent": false
+        "toolUseId": null
       }
     }
   },
@@ -1420,14 +1420,14 @@
     "parsed": {
       "type": "notice.opened",
       "payload": {
-        "kind": "device_paired",
-        "summary": "iPad paired",
         "device": {
+          "address": "192.168.1.20",
           "id": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "name": "iPad",
-          "origin": "https://192.168.1.20:7777",
-          "address": "192.168.1.20"
-        }
+          "origin": "https://192.168.1.20:7777"
+        },
+        "kind": "device_paired",
+        "summary": "iPad paired"
       }
     }
   },
@@ -1449,14 +1449,14 @@
     "parsed": {
       "type": "notice.opened",
       "payload": {
-        "kind": "device_paired",
-        "summary": "iPad paired",
         "device": {
+          "address": null,
           "id": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "name": "iPad",
-          "origin": "https://ipad.local:7777",
-          "address": null
-        }
+          "origin": "https://ipad.local:7777"
+        },
+        "kind": "device_paired",
+        "summary": "iPad paired"
       }
     }
   },
@@ -1473,9 +1473,9 @@
     "parsed": {
       "type": "notice.opened",
       "payload": {
+        "device": null,
         "kind": "daemon_restarted",
-        "summary": "Restarted",
-        "device": null
+        "summary": "Restarted"
       }
     }
   },
@@ -1492,9 +1492,9 @@
     "parsed": {
       "type": "notice.closed",
       "payload": {
-        "reason": "revoked",
         "by": "revoke",
-        "fromDevice": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+        "fromDevice": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "reason": "revoked"
       }
     }
   },
@@ -1510,8 +1510,8 @@
     "parsed": {
       "type": "notice.closed",
       "payload": {
-        "reason": "dismissed",
-        "by": "owner-socket"
+        "by": "owner-socket",
+        "reason": "dismissed"
       }
     }
   },
@@ -1547,11 +1547,11 @@
     "parsed": {
       "type": "task.created",
       "payload": {
-        "title": "Port events",
         "brief": "Port the event stream.",
+        "delegatedFrom": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-        "delegatedFrom": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+        "title": "Port events"
       }
     }
   },
@@ -1570,11 +1570,11 @@
     "parsed": {
       "type": "task.created",
       "payload": {
-        "title": "Port events",
         "brief": "Port the event stream.",
+        "delegatedFrom": null,
         "ownerAgentId": null,
         "parentTaskId": null,
-        "delegatedFrom": null
+        "title": "Port events"
       }
     }
   },
@@ -1592,10 +1592,10 @@
     "parsed": {
       "type": "task.created",
       "payload": {
-        "title": "Port events",
         "brief": "Port the event stream.",
         "ownerAgentId": null,
-        "parentTaskId": null
+        "parentTaskId": null,
+        "title": "Port events"
       }
     }
   },
@@ -1611,8 +1611,8 @@
     "parsed": {
       "type": "task.finished",
       "payload": {
-        "outcome": "done",
-        "note": "Shipped."
+        "note": "Shipped.",
+        "outcome": "done"
       }
     }
   },
@@ -1628,8 +1628,8 @@
     "parsed": {
       "type": "task.finished",
       "payload": {
-        "outcome": "done",
-        "note": null
+        "note": null,
+        "outcome": "done"
       }
     }
   },
@@ -1645,8 +1645,8 @@
     "parsed": {
       "type": "task.owner_changed",
       "payload": {
-        "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "delegatedFrom": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+        "delegatedFrom": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
       }
     }
   },
@@ -1662,8 +1662,8 @@
     "parsed": {
       "type": "task.owner_changed",
       "payload": {
-        "ownerAgentId": null,
-        "delegatedFrom": null
+        "delegatedFrom": null,
+        "ownerAgentId": null
       }
     }
   },
@@ -1680,9 +1680,9 @@
     "parsed": {
       "type": "task.noted",
       "payload": {
-        "text": "Over to you.",
         "handoff": true,
-        "role": "reviewer"
+        "role": "reviewer",
+        "text": "Over to you."
       }
     }
   },
@@ -1699,9 +1699,9 @@
     "parsed": {
       "type": "task.noted",
       "payload": {
-        "text": "Noted.",
         "handoff": false,
-        "role": null
+        "role": null,
+        "text": "Noted."
       }
     }
   },
@@ -1719,10 +1719,10 @@
     "parsed": {
       "type": "assignment.granted",
       "payload": {
-        "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "role": "worker",
-        "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+        "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
       }
     }
   },
@@ -1740,10 +1740,10 @@
     "parsed": {
       "type": "assignment.granted",
       "payload": {
-        "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "parentAssignmentId": null,
         "role": "worker",
-        "parentAssignmentId": null
+        "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
       }
     }
   },
@@ -1806,8 +1806,8 @@
       "type": "environment.harness_version",
       "payload": {
         "harness": "claude-code",
-        "version": "0.79.0",
-        "previous": null
+        "previous": null,
+        "version": "0.79.0"
       }
     }
   },
@@ -1825,8 +1825,8 @@
       "type": "environment.harness_version",
       "payload": {
         "harness": "codex",
-        "version": "0.79.0",
-        "previous": null
+        "previous": null,
+        "version": "0.79.0"
       }
     }
   },
@@ -1845,10 +1845,10 @@
     "parsed": {
       "type": "agent.launched",
       "payload": {
+        "cwd": "/work",
         "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "harness": "claude-code",
         "project": "bazhen",
-        "cwd": "/work",
         "terminalId": null
       }
     }
@@ -1868,10 +1868,10 @@
     "parsed": {
       "type": "agent.launched",
       "payload": {
+        "cwd": "/work",
         "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "harness": "codex",
         "project": "bazhen",
-        "cwd": "/work",
         "terminalId": null
       }
     }
@@ -1901,17 +1901,17 @@
       "payload": {
         "externalRef": {
           "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "kind": "claude-session",
-          "id": "5f0c2a8e-7b1d-4c3e-9f2a-1d0e8c7b6a59"
+          "id": "5f0c2a8e-7b1d-4c3e-9f2a-1d0e8c7b6a59",
+          "kind": "claude-session"
         },
+        "harnessName": "Claude Code",
         "runtimeRef": {
-          "runtime": "holder",
           "locator": {
             "pid": "4242"
-          }
+          },
+          "runtime": "holder"
         },
-        "theme": "dark",
-        "harnessName": "Claude Code"
+        "theme": "dark"
       }
     }
   },
@@ -1940,17 +1940,17 @@
       "payload": {
         "externalRef": {
           "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "kind": "codex-thread",
-          "id": "5f0c2a8e-7b1d-4c3e-9f2a-1d0e8c7b6a59"
+          "id": "5f0c2a8e-7b1d-4c3e-9f2a-1d0e8c7b6a59",
+          "kind": "codex-thread"
         },
+        "harnessName": "Claude Code",
         "runtimeRef": {
-          "runtime": "holder",
           "locator": {
             "pid": "4242"
-          }
+          },
+          "runtime": "holder"
         },
-        "theme": "dark",
-        "harnessName": "Claude Code"
+        "theme": "dark"
       }
     }
   },
@@ -1979,17 +1979,17 @@
       "payload": {
         "externalRef": {
           "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "kind": "claude-session",
-          "id": "5f0c2a8e-7b1d-4c3e-9f2a-1d0e8c7b6a59"
+          "id": "5f0c2a8e-7b1d-4c3e-9f2a-1d0e8c7b6a59",
+          "kind": "claude-session"
         },
+        "harnessName": "Claude Code",
         "runtimeRef": {
-          "runtime": "holder",
           "locator": {
             "pid": "4242"
-          }
+          },
+          "runtime": "holder"
         },
-        "theme": "light",
-        "harnessName": "Claude Code"
+        "theme": "light"
       }
     }
   },
@@ -2018,17 +2018,17 @@
       "payload": {
         "externalRef": {
           "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "kind": "claude-session",
-          "id": "5f0c2a8e-7b1d-4c3e-9f2a-1d0e8c7b6a59"
+          "id": "5f0c2a8e-7b1d-4c3e-9f2a-1d0e8c7b6a59",
+          "kind": "claude-session"
         },
+        "harnessName": "Claude Code",
         "runtimeRef": {
-          "runtime": "holder",
           "locator": {
             "pid": "4242"
-          }
+          },
+          "runtime": "holder"
         },
-        "theme": "dark",
-        "harnessName": "Claude Code"
+        "theme": "dark"
       }
     }
   },
@@ -2118,18 +2118,18 @@
       "payload": {
         "externalRef": {
           "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "kind": "claude-session",
-          "id": "t-1"
+          "id": "t-1",
+          "kind": "claude-session"
         },
+        "harnessName": "Codex",
+        "promptHash": "9f86d081",
         "runtimeRef": {
-          "runtime": "holder",
           "locator": {
             "pid": "4242"
-          }
+          },
+          "runtime": "holder"
         },
-        "theme": "light",
-        "harnessName": "Codex",
-        "promptHash": "9f86d081"
+        "theme": "light"
       }
     }
   },
@@ -2159,18 +2159,18 @@
       "payload": {
         "externalRef": {
           "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "kind": "codex-thread",
-          "id": "t-1"
+          "id": "t-1",
+          "kind": "codex-thread"
         },
+        "harnessName": "Codex",
+        "promptHash": "9f86d081",
         "runtimeRef": {
-          "runtime": "holder",
           "locator": {
             "pid": "4242"
-          }
+          },
+          "runtime": "holder"
         },
-        "theme": "light",
-        "harnessName": "Codex",
-        "promptHash": "9f86d081"
+        "theme": "light"
       }
     }
   },
@@ -2200,18 +2200,18 @@
       "payload": {
         "externalRef": {
           "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "kind": "codex-thread",
-          "id": "t-1"
+          "id": "t-1",
+          "kind": "codex-thread"
         },
+        "harnessName": "Codex",
+        "promptHash": "9f86d081",
         "runtimeRef": {
-          "runtime": "holder",
           "locator": {
             "pid": "4242"
-          }
+          },
+          "runtime": "holder"
         },
-        "theme": "light",
-        "harnessName": "Codex",
-        "promptHash": "9f86d081"
+        "theme": "light"
       }
     }
   },
@@ -2241,18 +2241,18 @@
       "payload": {
         "externalRef": {
           "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "kind": "codex-thread",
-          "id": "t-1"
+          "id": "t-1",
+          "kind": "codex-thread"
         },
+        "harnessName": "Codex",
+        "promptHash": "9f86d081",
         "runtimeRef": {
-          "runtime": "holder",
           "locator": {
             "pid": "4242"
-          }
+          },
+          "runtime": "holder"
         },
-        "theme": "dark",
-        "harnessName": "Codex",
-        "promptHash": "9f86d081"
+        "theme": "dark"
       }
     }
   },
@@ -2372,18 +2372,18 @@
       "payload": {
         "externalRef": {
           "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "kind": "claude-session",
-          "id": "t-1"
+          "id": "t-1",
+          "kind": "claude-session"
         },
+        "harnessName": "Claude Code",
+        "promptHash": "9f86d081",
         "runtimeRef": {
-          "runtime": "holder",
           "locator": {
             "pid": "4242"
-          }
+          },
+          "runtime": "holder"
         },
-        "theme": "dark",
-        "harnessName": "Claude Code",
-        "promptHash": "9f86d081"
+        "theme": "dark"
       }
     }
   },
@@ -2413,18 +2413,18 @@
       "payload": {
         "externalRef": {
           "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "kind": "codex-thread",
-          "id": "t-1"
+          "id": "t-1",
+          "kind": "codex-thread"
         },
+        "harnessName": "Claude Code",
+        "promptHash": "9f86d081",
         "runtimeRef": {
-          "runtime": "holder",
           "locator": {
             "pid": "4242"
-          }
+          },
+          "runtime": "holder"
         },
-        "theme": "dark",
-        "harnessName": "Claude Code",
-        "promptHash": "9f86d081"
+        "theme": "dark"
       }
     }
   },
@@ -2454,18 +2454,18 @@
       "payload": {
         "externalRef": {
           "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "kind": "codex-thread",
-          "id": "t-1"
+          "id": "t-1",
+          "kind": "codex-thread"
         },
+        "harnessName": "Claude Code",
+        "promptHash": "9f86d081",
         "runtimeRef": {
-          "runtime": "holder",
           "locator": {
             "pid": "4242"
-          }
+          },
+          "runtime": "holder"
         },
-        "theme": "light",
-        "harnessName": "Claude Code",
-        "promptHash": "9f86d081"
+        "theme": "light"
       }
     }
   },
@@ -2495,18 +2495,18 @@
       "payload": {
         "externalRef": {
           "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "kind": "codex-thread",
-          "id": "t-1"
+          "id": "t-1",
+          "kind": "codex-thread"
         },
+        "harnessName": "Claude Code",
+        "promptHash": "9f86d081",
         "runtimeRef": {
-          "runtime": "holder",
           "locator": {
             "pid": "4242"
-          }
+          },
+          "runtime": "holder"
         },
-        "theme": "dark",
-        "harnessName": "Claude Code",
-        "promptHash": "9f86d081"
+        "theme": "dark"
       }
     }
   },
@@ -2602,8 +2602,8 @@
       "payload": {
         "externalRef": {
           "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "kind": "claude-session",
-          "id": "t-2"
+          "id": "t-2",
+          "kind": "claude-session"
         }
       }
     }
@@ -2625,8 +2625,8 @@
       "payload": {
         "externalRef": {
           "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "kind": "codex-thread",
-          "id": "t-2"
+          "id": "t-2",
+          "kind": "codex-thread"
         }
       }
     }
@@ -2705,10 +2705,10 @@
     "parsed": {
       "type": "agent.activity",
       "payload": {
-        "value": "working",
-        "source": "heuristic",
         "confidence": 0.5,
-        "observedAt": "2026-11-16T12:00:00.000Z"
+        "observedAt": "2026-11-16T12:00:00.000Z",
+        "source": "heuristic",
+        "value": "working"
       }
     }
   },
@@ -2726,10 +2726,10 @@
     "parsed": {
       "type": "agent.activity",
       "payload": {
-        "value": "waiting_input",
-        "source": "heuristic",
         "confidence": 0.5,
-        "observedAt": "2026-11-16T12:00:00.000Z"
+        "observedAt": "2026-11-16T12:00:00.000Z",
+        "source": "heuristic",
+        "value": "waiting_input"
       }
     }
   },
@@ -2747,10 +2747,10 @@
     "parsed": {
       "type": "agent.activity",
       "payload": {
-        "value": "needs_approval",
-        "source": "heuristic",
         "confidence": 0.5,
-        "observedAt": "2026-11-16T12:00:00.000Z"
+        "observedAt": "2026-11-16T12:00:00.000Z",
+        "source": "heuristic",
+        "value": "needs_approval"
       }
     }
   },
@@ -2768,10 +2768,10 @@
     "parsed": {
       "type": "agent.activity",
       "payload": {
-        "value": "idle",
-        "source": "heuristic",
         "confidence": 0.5,
-        "observedAt": "2026-11-16T12:00:00.000Z"
+        "observedAt": "2026-11-16T12:00:00.000Z",
+        "source": "heuristic",
+        "value": "idle"
       }
     }
   },
@@ -2789,10 +2789,10 @@
     "parsed": {
       "type": "agent.activity",
       "payload": {
-        "value": "done",
-        "source": "heuristic",
         "confidence": 0.5,
-        "observedAt": "2026-11-16T12:00:00.000Z"
+        "observedAt": "2026-11-16T12:00:00.000Z",
+        "source": "heuristic",
+        "value": "done"
       }
     }
   },
@@ -2810,10 +2810,10 @@
     "parsed": {
       "type": "agent.activity",
       "payload": {
-        "value": "failed",
-        "source": "heuristic",
         "confidence": 0.5,
-        "observedAt": "2026-11-16T12:00:00.000Z"
+        "observedAt": "2026-11-16T12:00:00.000Z",
+        "source": "heuristic",
+        "value": "failed"
       }
     }
   },
@@ -2831,10 +2831,10 @@
     "parsed": {
       "type": "agent.activity",
       "payload": {
-        "value": "limited",
-        "source": "heuristic",
         "confidence": 0.5,
-        "observedAt": "2026-11-16T12:00:00.000Z"
+        "observedAt": "2026-11-16T12:00:00.000Z",
+        "source": "heuristic",
+        "value": "limited"
       }
     }
   },
@@ -2852,10 +2852,10 @@
     "parsed": {
       "type": "agent.activity",
       "payload": {
-        "value": "unknown",
-        "source": "heuristic",
         "confidence": 0.5,
-        "observedAt": "2026-11-16T12:00:00.000Z"
+        "observedAt": "2026-11-16T12:00:00.000Z",
+        "source": "heuristic",
+        "value": "unknown"
       }
     }
   },
@@ -2873,10 +2873,10 @@
     "parsed": {
       "type": "agent.activity",
       "payload": {
-        "value": "idle",
-        "source": "native",
         "confidence": 0.5,
-        "observedAt": "2026-11-16T12:00:00.000Z"
+        "observedAt": "2026-11-16T12:00:00.000Z",
+        "source": "native",
+        "value": "idle"
       }
     }
   },
@@ -2894,10 +2894,10 @@
     "parsed": {
       "type": "agent.activity",
       "payload": {
-        "value": "idle",
-        "source": "heuristic",
         "confidence": 0.5,
-        "observedAt": "2026-11-16T12:00:00.000Z"
+        "observedAt": "2026-11-16T12:00:00.000Z",
+        "source": "heuristic",
+        "value": "idle"
       }
     }
   },
@@ -2947,12 +2947,12 @@
     "parsed": {
       "type": "terminal.opened",
       "payload": {
-        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "cwd": "/work",
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "theme": "light",
         "restartOf": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "runtime": "holder"
+        "runtime": "holder",
+        "theme": "light"
       }
     }
   },
@@ -2972,12 +2972,12 @@
     "parsed": {
       "type": "terminal.opened",
       "payload": {
-        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "cwd": "/work",
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "theme": "dark",
         "restartOf": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "runtime": "holder"
+        "runtime": "holder",
+        "theme": "dark"
       }
     }
   },
@@ -3083,8 +3083,8 @@
     "parsed": {
       "type": "attachment.started",
       "payload": {
-        "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "mode": "observe"
+        "mode": "observe",
+        "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
       }
     }
   },
@@ -3100,8 +3100,8 @@
     "parsed": {
       "type": "attachment.started",
       "payload": {
-        "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "mode": "interactive"
+        "mode": "interactive",
+        "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
       }
     }
   },
@@ -3363,12 +3363,12 @@
       "type": "attention.opened",
       "payload": {
         "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "summary": "Run the migration?",
         "kind": "approval",
-        "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "mainAgent": true,
         "messageId": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "toolUseId": "toolu_01",
-        "mainAgent": true
+        "summary": "Run the migration?",
+        "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "toolUseId": "toolu_01"
       }
     }
   },
@@ -3390,12 +3390,12 @@
       "type": "attention.opened",
       "payload": {
         "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "summary": "Run the migration?",
         "kind": "question",
-        "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "mainAgent": true,
         "messageId": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "toolUseId": "toolu_01",
-        "mainAgent": true
+        "summary": "Run the migration?",
+        "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "toolUseId": "toolu_01"
       }
     }
   },
@@ -3417,12 +3417,12 @@
       "type": "attention.opened",
       "payload": {
         "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "summary": "Run the migration?",
         "kind": "failed",
-        "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "mainAgent": true,
         "messageId": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "toolUseId": "toolu_01",
-        "mainAgent": true
+        "summary": "Run the migration?",
+        "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "toolUseId": "toolu_01"
       }
     }
   },
@@ -3444,12 +3444,12 @@
       "type": "attention.opened",
       "payload": {
         "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "summary": "Run the migration?",
         "kind": "undeliverable",
-        "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "mainAgent": true,
         "messageId": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "toolUseId": "toolu_01",
-        "mainAgent": true
+        "summary": "Run the migration?",
+        "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "toolUseId": "toolu_01"
       }
     }
   },
@@ -3471,12 +3471,12 @@
       "type": "attention.opened",
       "payload": {
         "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "summary": "Run the migration?",
         "kind": "escalation",
-        "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "mainAgent": true,
         "messageId": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "toolUseId": "toolu_01",
-        "mainAgent": true
+        "summary": "Run the migration?",
+        "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "toolUseId": "toolu_01"
       }
     }
   },
@@ -3498,12 +3498,12 @@
       "type": "attention.opened",
       "payload": {
         "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "summary": "Run the migration?",
         "kind": "task_done",
-        "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "mainAgent": true,
         "messageId": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "toolUseId": "toolu_01",
-        "mainAgent": true
+        "summary": "Run the migration?",
+        "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "toolUseId": "toolu_01"
       }
     }
   },
@@ -3525,12 +3525,12 @@
       "type": "attention.opened",
       "payload": {
         "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "summary": "Run the migration?",
         "kind": "stuck_starting",
-        "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "mainAgent": true,
         "messageId": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "toolUseId": "toolu_01",
-        "mainAgent": true
+        "summary": "Run the migration?",
+        "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "toolUseId": "toolu_01"
       }
     }
   },
@@ -3696,8 +3696,8 @@
     "parsed": {
       "type": "notice.closed",
       "payload": {
-        "reason": "dismissed",
-        "by": "owner-socket"
+        "by": "owner-socket",
+        "reason": "dismissed"
       }
     }
   },
@@ -3713,8 +3713,8 @@
     "parsed": {
       "type": "notice.closed",
       "payload": {
-        "reason": "revoked",
-        "by": "owner-socket"
+        "by": "owner-socket",
+        "reason": "revoked"
       }
     }
   },
@@ -3730,8 +3730,8 @@
     "parsed": {
       "type": "notice.closed",
       "payload": {
-        "reason": "dismissed",
-        "by": "owner-socket"
+        "by": "owner-socket",
+        "reason": "dismissed"
       }
     }
   },
@@ -3747,8 +3747,8 @@
     "parsed": {
       "type": "notice.closed",
       "payload": {
-        "reason": "dismissed",
-        "by": "owner-loopback"
+        "by": "owner-loopback",
+        "reason": "dismissed"
       }
     }
   },
@@ -3764,8 +3764,8 @@
     "parsed": {
       "type": "notice.closed",
       "payload": {
-        "reason": "dismissed",
-        "by": "revoke"
+        "by": "revoke",
+        "reason": "dismissed"
       }
     }
   },
@@ -3781,8 +3781,8 @@
     "parsed": {
       "type": "task.finished",
       "payload": {
-        "outcome": "done",
-        "note": null
+        "note": null,
+        "outcome": "done"
       }
     }
   },
@@ -3798,8 +3798,8 @@
     "parsed": {
       "type": "task.finished",
       "payload": {
-        "outcome": "cancelled",
-        "note": null
+        "note": null,
+        "outcome": "cancelled"
       }
     }
   },
@@ -3882,8 +3882,8 @@
       "type": "environment.harness_version",
       "payload": {
         "harness": "codex",
-        "version": "0.80.0",
-        "previous": "0.79.0"
+        "previous": "0.79.0",
+        "version": "0.80.0"
       }
     }
   },
@@ -3911,8 +3911,8 @@
       "type": "environment.harness_version",
       "payload": {
         "harness": "codex",
-        "version": "0.79.0",
-        "previous": null
+        "previous": null,
+        "version": "0.79.0"
       }
     }
   },
@@ -3948,18 +3948,18 @@
     "parsed": {
       "type": "agent.launched",
       "payload": {
+        "compactWindowTokens": 200000,
+        "cwd": "/work",
         "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "harness": "claude-code",
-        "project": "bazhen",
-        "cwd": "/work",
-        "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
         "name": "BZ-127",
         "nameOrdinal": 3,
-        "runtime": "holder",
-        "role": "worker",
+        "project": "bazhen",
         "promptHash": "9f86d081",
-        "compactWindowTokens": 200000
+        "role": "worker",
+        "runtime": "holder",
+        "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
       }
     }
   },
@@ -3988,10 +3988,10 @@
     "parsed": {
       "type": "agent.launched",
       "payload": {
+        "cwd": "/work",
         "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "harness": "codex",
         "project": "bazhen",
-        "cwd": "/work",
         "terminalId": null
       }
     }
@@ -4068,17 +4068,17 @@
       "payload": {
         "externalRef": {
           "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "kind": "claude-session",
-          "id": "5f0c2a8e-7b1d-4c3e-9f2a-1d0e8c7b6a59"
+          "id": "5f0c2a8e-7b1d-4c3e-9f2a-1d0e8c7b6a59",
+          "kind": "claude-session"
         },
+        "harnessName": "Claude Code",
         "runtimeRef": {
-          "runtime": "holder",
           "locator": {
             "pid": "4242"
-          }
+          },
+          "runtime": "holder"
         },
-        "theme": "dark",
-        "harnessName": "Claude Code"
+        "theme": "dark"
       }
     }
   },
@@ -4156,8 +4156,8 @@
     "parsed": {
       "type": "agent.failed",
       "payload": {
-        "reason": "launch_rejected",
-        "detail": "no such cwd"
+        "detail": "no such cwd",
+        "reason": "launch_rejected"
       }
     }
   },
@@ -4240,10 +4240,10 @@
       "type": "agent.process_adopted",
       "payload": {
         "runtimeRef": {
-          "runtime": "holder",
           "locator": {
             "pid": "4242"
-          }
+          },
+          "runtime": "holder"
         }
       }
     }
@@ -4316,18 +4316,18 @@
       "payload": {
         "externalRef": {
           "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "kind": "codex-thread",
-          "id": "t-1"
+          "id": "t-1",
+          "kind": "codex-thread"
         },
+        "harnessName": "Codex",
+        "promptHash": "9f86d081",
         "runtimeRef": {
-          "runtime": "holder",
           "locator": {
             "pid": "4242"
-          }
+          },
+          "runtime": "holder"
         },
-        "theme": "light",
-        "harnessName": "Codex",
-        "promptHash": "9f86d081"
+        "theme": "light"
       }
     }
   },
@@ -4365,10 +4365,10 @@
       "payload": {
         "externalRef": null,
         "runtimeRef": {
-          "runtime": "holder",
           "locator": {
             "pid": "4242"
-          }
+          },
+          "runtime": "holder"
         }
       }
     }
@@ -4395,8 +4395,8 @@
     "parsed": {
       "type": "agent.respawn_rejected",
       "payload": {
-        "reason": "not_resumable",
-        "detail": "no session"
+        "detail": "no session",
+        "reason": "not_resumable"
       }
     }
   },
@@ -4449,10 +4449,10 @@
     "parsed": {
       "type": "agent.relaunch_requested",
       "payload": {
-        "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "generation": 2,
         "fresh": true,
-        "runtime": "holder"
+        "generation": 2,
+        "runtime": "holder",
+        "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
       }
     }
   },
@@ -4479,9 +4479,9 @@
     "parsed": {
       "type": "agent.relaunch_requested",
       "payload": {
-        "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "fresh": false,
         "generation": 3,
-        "fresh": false
+        "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
       }
     }
   },
@@ -4531,18 +4531,18 @@
       "payload": {
         "externalRef": {
           "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "kind": "codex-thread",
-          "id": "t-1"
+          "id": "t-1",
+          "kind": "codex-thread"
         },
+        "harnessName": "Claude Code",
+        "promptHash": "9f86d081",
         "runtimeRef": {
-          "runtime": "holder",
           "locator": {
             "pid": "4242"
-          }
+          },
+          "runtime": "holder"
         },
-        "theme": "dark",
-        "harnessName": "Claude Code",
-        "promptHash": "9f86d081"
+        "theme": "dark"
       }
     }
   },
@@ -4580,10 +4580,10 @@
       "payload": {
         "externalRef": null,
         "runtimeRef": {
-          "runtime": "holder",
           "locator": {
             "pid": "4242"
-          }
+          },
+          "runtime": "holder"
         }
       }
     }
@@ -4610,8 +4610,8 @@
     "parsed": {
       "type": "agent.relaunch_rejected",
       "payload": {
-        "reason": "terminal_exists",
-        "detail": "still open"
+        "detail": "still open",
+        "reason": "terminal_exists"
       }
     }
   },
@@ -4672,8 +4672,8 @@
       "payload": {
         "externalRef": {
           "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-          "kind": "codex-thread",
-          "id": "t-2"
+          "id": "t-2",
+          "kind": "codex-thread"
         }
       }
     }
@@ -4700,8 +4700,8 @@
     "parsed": {
       "type": "agent.transcript_recorded",
       "payload": {
-        "sessionId": "5f0c2a8e-7b1d-4c3e-9f2a-1d0e8c7b6a59",
-        "path": "/home/u/.claude/projects/p/s.jsonl"
+        "path": "/home/u/.claude/projects/p/s.jsonl",
+        "sessionId": "5f0c2a8e-7b1d-4c3e-9f2a-1d0e8c7b6a59"
       }
     }
   },
@@ -4756,12 +4756,12 @@
     "parsed": {
       "type": "agent.activity",
       "payload": {
-        "value": "working",
-        "source": "native",
         "confidence": 1,
-        "observedAt": "2026-11-16T12:00:00.000Z",
         "detail": "Editing",
-        "resetsAt": "2026-11-16T12:00:00.000Z"
+        "observedAt": "2026-11-16T12:00:00.000Z",
+        "resetsAt": "2026-11-16T12:00:00.000Z",
+        "source": "native",
+        "value": "working"
       }
     }
   },
@@ -4789,10 +4789,10 @@
     "parsed": {
       "type": "agent.activity",
       "payload": {
-        "value": "idle",
-        "source": "heuristic",
         "confidence": 0.5,
-        "observedAt": "2026-11-16T12:00:00.000Z"
+        "observedAt": "2026-11-16T12:00:00.000Z",
+        "source": "heuristic",
+        "value": "idle"
       }
     }
   },
@@ -4840,20 +4840,20 @@
     "parsed": {
       "type": "agent.usage",
       "payload": {
-        "model": "claude-opus",
         "contextUsedPercent": 42.5,
         "contextWindowTokens": 200000,
         "limits": [
           {
-            "window": "5h",
+            "resetsAt": "2026-11-16T12:00:00.000Z",
             "usedPercent": 12,
-            "resetsAt": "2026-11-16T12:00:00.000Z"
+            "window": "5h"
           },
           {
-            "window": "weekly",
-            "usedPercent": 3
+            "usedPercent": 3,
+            "window": "weekly"
           }
-        ]
+        ],
+        "model": "claude-opus"
       }
     }
   },
@@ -4940,27 +4940,27 @@
     "parsed": {
       "type": "agent.compacted",
       "payload": {
-        "sign": "claude_hook",
         "before": {
-          "model": "claude-opus",
           "contextUsedPercent": 42.5,
           "contextWindowTokens": 200000,
           "limits": [
             {
-              "window": "5h",
+              "resetsAt": "2026-11-16T12:00:00.000Z",
               "usedPercent": 12,
-              "resetsAt": "2026-11-16T12:00:00.000Z"
+              "window": "5h"
             },
             {
-              "window": "weekly",
-              "usedPercent": 3
+              "usedPercent": 3,
+              "window": "weekly"
             }
-          ]
+          ],
+          "model": "claude-opus"
         },
         "hook": {
-          "sessionId": "5f0c2a8e-7b1d-4c3e-9f2a-1d0e8c7b6a59",
-          "pid": 4242
-        }
+          "pid": 4242,
+          "sessionId": "5f0c2a8e-7b1d-4c3e-9f2a-1d0e8c7b6a59"
+        },
+        "sign": "claude_hook"
       }
     }
   },
@@ -5001,12 +5001,12 @@
     "parsed": {
       "type": "agent.compacted",
       "payload": {
-        "sign": "codex_item",
         "before": {},
         "hook": {
-          "sessionId": null,
-          "pid": 4242
-        }
+          "pid": 4242,
+          "sessionId": null
+        },
+        "sign": "codex_item"
       }
     }
   },
@@ -5065,8 +5065,8 @@
       "type": "agent.exited",
       "payload": {
         "exit": {
-          "type": "exited",
-          "code": 0
+          "code": 0,
+          "type": "exited"
         }
       }
     }
@@ -5101,8 +5101,8 @@
       "type": "agent.exited",
       "payload": {
         "exit": {
-          "type": "signalled",
-          "signal": "SIGTERM"
+          "signal": "SIGTERM",
+          "type": "signalled"
         }
       }
     }
@@ -5211,12 +5211,12 @@
     "parsed": {
       "type": "terminal.opened",
       "payload": {
-        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "cwd": "/work",
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "theme": "dark",
         "restartOf": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "runtime": "holder"
+        "runtime": "holder",
+        "theme": "dark"
       }
     }
   },
@@ -5243,8 +5243,8 @@
     "parsed": {
       "type": "terminal.opened",
       "payload": {
-        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "cwd": "/work",
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "linkedAgentId": null
       }
     }
@@ -5281,10 +5281,10 @@
       "type": "terminal.running",
       "payload": {
         "runtimeRef": {
-          "runtime": "holder",
           "locator": {
             "pid": "4242"
-          }
+          },
+          "runtime": "holder"
         }
       }
     }
@@ -5346,10 +5346,10 @@
       "type": "terminal.process_adopted",
       "payload": {
         "runtimeRef": {
-          "runtime": "holder",
           "locator": {
             "pid": "4242"
-          }
+          },
+          "runtime": "holder"
         }
       }
     }
@@ -5618,8 +5618,8 @@
     "parsed": {
       "type": "attachment.started",
       "payload": {
-        "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "mode": "interactive"
+        "mode": "interactive",
+        "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
       }
     }
   },
@@ -5896,11 +5896,11 @@
     "parsed": {
       "type": "message.observed",
       "payload": {
+        "accepted": true,
         "from": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
         "summary": "Review it?",
         "text": "Review the port, please.",
-        "accepted": true,
+        "to": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
         "toolUseId": "toolu_01"
       }
     }
@@ -5958,12 +5958,12 @@
       "type": "attention.opened",
       "payload": {
         "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "summary": "Run the migration?",
         "kind": "approval",
-        "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "mainAgent": true,
         "messageId": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "toolUseId": "toolu_01",
-        "mainAgent": true
+        "summary": "Run the migration?",
+        "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "toolUseId": "toolu_01"
       }
     }
   },
@@ -5992,9 +5992,9 @@
       "type": "attention.opened",
       "payload": {
         "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "mainAgent": false,
         "summary": "Stuck?",
-        "toolUseId": null,
-        "mainAgent": false
+        "toolUseId": null
       }
     }
   },
@@ -6128,14 +6128,14 @@
     "parsed": {
       "type": "notice.opened",
       "payload": {
-        "kind": "device_paired",
-        "summary": "iPad paired",
         "device": {
+          "address": "192.168.1.20",
           "id": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "name": "iPad",
-          "origin": "https://192.168.1.20:7777",
-          "address": "192.168.1.20"
-        }
+          "origin": "https://192.168.1.20:7777"
+        },
+        "kind": "device_paired",
+        "summary": "iPad paired"
       }
     }
   },
@@ -6172,14 +6172,14 @@
     "parsed": {
       "type": "notice.opened",
       "payload": {
-        "kind": "device_paired",
-        "summary": "iPad paired",
         "device": {
+          "address": null,
           "id": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "name": "iPad",
-          "origin": "https://ipad.local:7777",
-          "address": null
-        }
+          "origin": "https://ipad.local:7777"
+        },
+        "kind": "device_paired",
+        "summary": "iPad paired"
       }
     }
   },
@@ -6206,9 +6206,9 @@
     "parsed": {
       "type": "notice.opened",
       "payload": {
+        "device": null,
         "kind": "daemon_restarted",
-        "summary": "Restarted",
-        "device": null
+        "summary": "Restarted"
       }
     }
   },
@@ -6235,9 +6235,9 @@
     "parsed": {
       "type": "notice.closed",
       "payload": {
-        "reason": "revoked",
         "by": "revoke",
-        "fromDevice": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+        "fromDevice": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "reason": "revoked"
       }
     }
   },
@@ -6263,8 +6263,8 @@
     "parsed": {
       "type": "notice.closed",
       "payload": {
-        "reason": "dismissed",
-        "by": "owner-socket"
+        "by": "owner-socket",
+        "reason": "dismissed"
       }
     }
   },
@@ -6320,11 +6320,11 @@
     "parsed": {
       "type": "task.created",
       "payload": {
-        "title": "Port events",
         "brief": "Port the event stream.",
+        "delegatedFrom": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-        "delegatedFrom": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+        "title": "Port events"
       }
     }
   },
@@ -6353,11 +6353,11 @@
     "parsed": {
       "type": "task.created",
       "payload": {
-        "title": "Port events",
         "brief": "Port the event stream.",
+        "delegatedFrom": null,
         "ownerAgentId": null,
         "parentTaskId": null,
-        "delegatedFrom": null
+        "title": "Port events"
       }
     }
   },
@@ -6385,10 +6385,10 @@
     "parsed": {
       "type": "task.created",
       "payload": {
-        "title": "Port events",
         "brief": "Port the event stream.",
         "ownerAgentId": null,
-        "parentTaskId": null
+        "parentTaskId": null,
+        "title": "Port events"
       }
     }
   },
@@ -6414,8 +6414,8 @@
     "parsed": {
       "type": "task.finished",
       "payload": {
-        "outcome": "done",
-        "note": "Shipped."
+        "note": "Shipped.",
+        "outcome": "done"
       }
     }
   },
@@ -6441,8 +6441,8 @@
     "parsed": {
       "type": "task.finished",
       "payload": {
-        "outcome": "done",
-        "note": null
+        "note": null,
+        "outcome": "done"
       }
     }
   },
@@ -6468,8 +6468,8 @@
     "parsed": {
       "type": "task.owner_changed",
       "payload": {
-        "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "delegatedFrom": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+        "delegatedFrom": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
       }
     }
   },
@@ -6495,8 +6495,8 @@
     "parsed": {
       "type": "task.owner_changed",
       "payload": {
-        "ownerAgentId": null,
-        "delegatedFrom": null
+        "delegatedFrom": null,
+        "ownerAgentId": null
       }
     }
   },
@@ -6523,9 +6523,9 @@
     "parsed": {
       "type": "task.noted",
       "payload": {
-        "text": "Over to you.",
         "handoff": true,
-        "role": "reviewer"
+        "role": "reviewer",
+        "text": "Over to you."
       }
     }
   },
@@ -6552,9 +6552,9 @@
     "parsed": {
       "type": "task.noted",
       "payload": {
-        "text": "Noted.",
         "handoff": false,
-        "role": null
+        "role": null,
+        "text": "Noted."
       }
     }
   },
@@ -6582,10 +6582,10 @@
     "parsed": {
       "type": "assignment.granted",
       "payload": {
-        "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "role": "worker",
-        "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+        "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
       }
     }
   },
@@ -6613,10 +6613,10 @@
     "parsed": {
       "type": "assignment.granted",
       "payload": {
-        "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "parentAssignmentId": null,
         "role": "worker",
-        "parentAssignmentId": null
+        "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
       }
     }
   },

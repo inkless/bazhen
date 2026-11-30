@@ -1,20 +1,42 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { apiFixtures } from "./api-fixtures.ts";
-import { wellFormed } from "./fixture-coverage.ts";
 import * as generated from "./gen/protocol.ts";
 
+declare global {
+  interface ImportMeta {
+    /** Vite's, which vitest runs: the text of each file `pattern` matches, by its path. */
+    glob(
+      pattern: string,
+      options: { query: "?raw"; import: "default"; eager: true },
+    ): Record<string, unknown>;
+  }
+}
+
 /**
- * Each message the protocol's fixtures hold, by the file its writer gives it, which
- * `node scripts/protocol-schema.ts --check` holds the committed folder to. `checks.json` holds no
- * message.
+ * The text of each API fixture, by its file's name, as `cargo xtask schema` writes it, which its
+ * `--check` holds the committed folder to. Imported as text, which keeps a lone surrogate's escape
+ * that a JSON module refuses.
  */
-const messages = Object.keys(apiFixtures())
+const files = new Map(
+  Object.entries(
+    import.meta.glob("../fixtures/api/*.json", { query: "?raw", import: "default", eager: true }),
+  ).map(([path, text]) => [path.slice(path.lastIndexOf("/") + 1), z.string().parse(text)]),
+);
+
+/** Each message the fixtures hold, by its file's name. `checks.json` holds no message. */
+const messages = [...files.keys()]
   .filter((file) => file !== "checks.json")
   .map((file) => file.slice(0, -".json".length));
 
-/** A file imported as its text, which keeps a lone surrogate's escape that a JSON module refuses. */
-const Raw = z.object({ default: z.string() });
+/** `value` with every lone surrogate in its strings made U+FFFD, as UTF-8 can hold it. */
+function wellFormed(value: unknown): unknown {
+  if (typeof value === "string") return value.toWellFormed();
+  if (Array.isArray(value)) return value.map(wellFormed);
+  if (typeof value === "object" && value !== null) {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, wellFormed(v)]));
+  }
+  return value;
+}
 
 /**
  * A fixture file: each example of its message, what was sent and what the protocol reads it as,
@@ -33,14 +55,13 @@ function schemaOf(message: string): z.ZodType | undefined {
 }
 
 /** A message's committed examples. */
-async function examplesOf(message: string) {
-  const url = new URL(`../fixtures/api/${message}.json`, import.meta.url);
-  const text = Raw.parse(await import(`${url.href}?raw`)).default;
+function examplesOf(message: string) {
+  const text = files.get(`${message}.json`) ?? "[]";
   return Fixture.parse(JSON.parse(text)).map((example) => ({ message, ...example }));
 }
 
 /** What the generated schema makes of an example, beside what the protocol made of it. */
-function reading(example: Awaited<ReturnType<typeof examplesOf>>[number]) {
+function reading(example: ReturnType<typeof examplesOf>[number]) {
   const read = schemaOf(example.message)?.safeParse(example.wire);
   const at = { message: example.message, example: example.name };
   return {
@@ -49,7 +70,7 @@ function reading(example: Awaited<ReturnType<typeof examplesOf>>[number]) {
   };
 }
 
-const examples = (await Promise.all(messages.map(examplesOf))).flat();
+const examples = messages.flatMap(examplesOf);
 
 /** Where `cargo xtask schema` writes the planted corpus, which `make check` runs (its rust-schema-check step). */
 const CORPUS = new URL("../../../target/protocol-shadow/corpus.json", import.meta.url);
@@ -91,6 +112,50 @@ function misjudged(c: Case): string[] {
 
 const cases = await corpus();
 
+/** A check's verdict on an input, as checks.json holds it. */
+const Verdict = z.object({
+  input: z.string(),
+  ok: z.boolean(),
+  value: z.unknown().optional(),
+  message: z.string().optional(),
+});
+
+/** The verdicts of the checks the generated schemas make, as the Rust protocol gives them. */
+const Checks = z.object({
+  agentName: z.array(Verdict).min(1),
+  agentRef: z.array(Verdict).min(1),
+  role: z.array(Verdict).min(1),
+  offerToken: z.array(Verdict).min(1),
+  protocolVersion: z.array(Verdict).min(1),
+  taskNoteText: z.array(Verdict).min(1),
+  datetime: z.array(z.object({ input: z.string(), ok: z.boolean(), ms: z.number().optional() })),
+});
+
+const checks = Checks.parse(JSON.parse(files.get("checks.json") ?? "{}"));
+
+/**
+ * What `schema` makes of each input of `verdicts`, as a verdict, its message, each issue's joined,
+ * only when given.
+ */
+function judged(schema: z.ZodType, verdicts: readonly z.infer<typeof Verdict>[]) {
+  return verdicts.map(({ input, message }) => {
+    const read = schema.safeParse(input);
+    if (read.success) return { input, ok: true, value: read.data };
+    return message === undefined
+      ? { input, ok: false }
+      : { input, ok: false, message: read.error.issues.map((i) => i.message).join("; ") };
+  });
+}
+
+/** What the generated schema makes of each input of `verdicts`, and when each is, in ms. */
+function timed(verdicts: readonly { input: string }[]) {
+  return verdicts.map(({ input }) =>
+    generated.Timestamp.safeParse(input).success
+      ? { input, ok: true, ms: Date.parse(input) }
+      : { input, ok: false },
+  );
+}
+
 describe("the zod the Rust protocol writes", () => {
   it("has a schema for each message the protocol's fixtures hold", () => {
     expect(messages.length).toBeGreaterThan(0);
@@ -101,6 +166,19 @@ describe("the zod the Rust protocol writes", () => {
     expect(examples.length).toBeGreaterThan(messages.length);
     const readings = examples.map(reading);
     expect(readings.map((r) => r.read)).toEqual(readings.map((r) => r.expected));
+  });
+
+  it("gives each check's verdict the Rust protocol's fixtures hold", () => {
+    const read = {
+      agentName: judged(generated.AgentName, checks.agentName),
+      agentRef: judged(generated.AgentRef, checks.agentRef),
+      role: judged(generated.Role, checks.role),
+      offerToken: judged(generated.OfferToken, checks.offerToken),
+      protocolVersion: judged(generated.ProtocolVersion, checks.protocolVersion),
+      taskNoteText: judged(generated.TaskNoteText, checks.taskNoteText),
+      datetime: timed(checks.datetime),
+    };
+    expect(read).toEqual(checks);
   });
 
   it("judges each planted case as the Rust protocol's schema says", () => {

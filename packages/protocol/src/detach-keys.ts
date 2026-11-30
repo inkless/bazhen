@@ -2,8 +2,8 @@
  * The keys that detach `bazhen terminals attach`, as `--detach-keys` and `attach.detach_keys` in
  * `config.toml` write them: keys separated by commas, each `ctrl-` and a letter or one of
  * `@ [ \ ] ^ _`, or one printable character. The CLI reads the same text
- * (`crates/bazhen-protocol/src/detach_keys.rs`), and `checks.json` holds the two to the same
- * verdicts, so its case folding is ASCII's alone, as Rust's is.
+ * (`crates/bazhen-protocol/src/detach_keys.rs`), whose verdicts `checks.json` holds, so its case
+ * folding is ASCII's alone, as Rust's is.
  */
 
 /** The most keys a sequence has: every key but the last is held back while it may be the start. */

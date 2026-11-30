@@ -292,7 +292,6 @@ const GENERATED: readonly { sources: readonly string[]; outputs: readonly string
   {
     sources: ["scripts/protocol-schema.ts", "packages/protocol/src/"],
     outputs: [
-      "packages/protocol/fixtures/api/",
       "packages/protocol/fixtures/config/",
       "packages/protocol/fixtures/core/",
       "packages/protocol/fixtures/agents/",
@@ -330,6 +329,12 @@ const GENERATED: readonly { sources: readonly string[]; outputs: readonly string
       "crates/bazhen-daemon/roles/",
     ],
     outputs: ["packages/protocol/fixtures/holder/", "packages/protocol/fixtures/roles/"],
+  },
+  // And the API's fixtures from bazhen-protocol's types and the examples its emit_api_fixtures
+  // reads, under the crate's examples/api_inputs/.
+  {
+    sources: ["crates/bazhen-xtask/src/schema/", "crates/bazhen-protocol/"],
+    outputs: ["packages/protocol/fixtures/api/"],
   },
 ];
 

@@ -88,82 +88,106 @@ impl Transform for IntegerRanges {
     }
 }
 
-/// Adds every message of the API to `generator`'s definitions, with each type it names.
-pub fn add_messages(generator: &mut SchemaGenerator) {
-    generator.subschema_for::<AddTaskNoteRequest>();
-    generator.subschema_for::<AgentCommandResponse>();
-    generator.subschema_for::<AssignTaskRequest>();
-    generator.subschema_for::<AssignTaskResponse>();
-    generator.subschema_for::<BroadcastMessageRequest>();
-    generator.subschema_for::<BroadcastMessageResponse>();
-    generator.subschema_for::<CallerResponse>();
-    generator.subschema_for::<CloseAgentRequest>();
-    generator.subschema_for::<CloseShellRequest>();
-    generator.subschema_for::<CreateTaskRequest>();
-    generator.subschema_for::<CreateTaskResponse>();
-    generator.subschema_for::<AnswerAttentionRequest>();
-    generator.subschema_for::<AnswerAttentionResponse>();
-    generator.subschema_for::<DelegateTaskRequest>();
-    generator.subschema_for::<DismissAttentionRequest>();
-    generator.subschema_for::<DismissAttentionResponse>();
-    generator.subschema_for::<DevicesResponse>();
-    generator.subschema_for::<DismissNoticeRequest>();
-    generator.subschema_for::<DismissNoticeResponse>();
-    generator.subschema_for::<DoctorResponse>();
-    generator.subschema_for::<EnvRefreshRequest>();
-    generator.subschema_for::<EnvRefreshResponse>();
-    generator.subschema_for::<ErrorResponse>();
-    generator.subschema_for::<EscalateRequest>();
-    generator.subschema_for::<EscalateResponse>();
-    generator.subschema_for::<EventFrame>();
-    generator.subschema_for::<ClientEventFrame>();
-    generator.subschema_for::<EventStreamQuery>();
-    generator.subschema_for::<TypedEventFrame>();
-    generator.subschema_for::<TypedRecordedEvent>();
-    generator.subschema_for::<FinishTaskRequest>();
-    generator.subschema_for::<FleetAgent>();
-    generator.subschema_for::<HealthResponse>();
-    generator.subschema_for::<HookAck>();
-    generator.subschema_for::<HookReply>();
-    generator.subschema_for::<HookRequest>();
-    generator.subschema_for::<LaunchAgentRequest>();
-    generator.subschema_for::<LaunchAgentResponse>();
-    generator.subschema_for::<OpenShellRequest>();
-    generator.subschema_for::<PairRequest>();
-    generator.subschema_for::<PairResponse>();
-    generator.subschema_for::<PairingCodeResponse>();
-    generator.subschema_for::<RelaunchAgentRequest>();
-    generator.subschema_for::<RenameAgentRequest>();
-    generator.subschema_for::<ReplyAttentionRequest>();
-    generator.subschema_for::<ReplyAttentionResponse>();
-    generator.subschema_for::<ResendAttentionRequest>();
-    generator.subschema_for::<ResendAttentionResponse>();
-    generator.subschema_for::<RenameShellRequest>();
-    generator.subschema_for::<RestartShellRequest>();
-    generator.subschema_for::<RespawnAgentRequest>();
-    generator.subschema_for::<RevokeDeviceResponse>();
-    generator.subschema_for::<RolesResponse>();
-    generator.subschema_for::<SendMessageRequest>();
-    generator.subschema_for::<SendMessageResponse>();
-    generator.subschema_for::<ShellCommandResponse>();
-    generator.subschema_for::<ShellDecline>();
-    generator.subschema_for::<ShellPrompt>();
-    generator.subschema_for::<ShellReport>();
-    generator.subschema_for::<SignalAgentRequest>();
-    generator.subschema_for::<TerminalScreen>();
-    generator.subschema_for::<StateSnapshot>();
-    generator.subschema_for::<StopResponse>();
-    generator.subschema_for::<StreamClientFrame>();
-    generator.subschema_for::<StreamServerFrame>();
-    generator.subschema_for::<TaskCommandResponse>();
-    generator.subschema_for::<TaskDetail>();
-    generator.subschema_for::<UnassignTaskRequest>();
-    generator.subschema_for::<UnlinkShellRequest>();
-    generator.subschema_for::<WaitMessagesRequest>();
-    generator.subschema_for::<WaitMessagesResponse>();
-    generator.subschema_for::<WaitRequest>();
-    generator.subschema_for::<WaitResponse>();
+/// Adds every message of the API to `generator`'s definitions, with each type it names, and gives
+/// each message's name there, in order.
+///
+/// # Errors
+///
+/// A message whose schema is written in place rather than named, so it has no name to give.
+pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, String> {
+    let messages = [
+        generator.subschema_for::<AddTaskNoteRequest>(),
+        generator.subschema_for::<AgentCommandResponse>(),
+        generator.subschema_for::<AssignTaskRequest>(),
+        generator.subschema_for::<AssignTaskResponse>(),
+        generator.subschema_for::<BroadcastMessageRequest>(),
+        generator.subschema_for::<BroadcastMessageResponse>(),
+        generator.subschema_for::<CallerResponse>(),
+        generator.subschema_for::<CloseAgentRequest>(),
+        generator.subschema_for::<CloseShellRequest>(),
+        generator.subschema_for::<CreateTaskRequest>(),
+        generator.subschema_for::<CreateTaskResponse>(),
+        generator.subschema_for::<AnswerAttentionRequest>(),
+        generator.subschema_for::<AnswerAttentionResponse>(),
+        generator.subschema_for::<DelegateTaskRequest>(),
+        generator.subschema_for::<DismissAttentionRequest>(),
+        generator.subschema_for::<DismissAttentionResponse>(),
+        generator.subschema_for::<DevicesResponse>(),
+        generator.subschema_for::<DismissNoticeRequest>(),
+        generator.subschema_for::<DismissNoticeResponse>(),
+        generator.subschema_for::<DoctorResponse>(),
+        generator.subschema_for::<EnvRefreshRequest>(),
+        generator.subschema_for::<EnvRefreshResponse>(),
+        generator.subschema_for::<ErrorResponse>(),
+        generator.subschema_for::<EscalateRequest>(),
+        generator.subschema_for::<EscalateResponse>(),
+        generator.subschema_for::<EventFrame>(),
+        generator.subschema_for::<ClientEventFrame>(),
+        generator.subschema_for::<EventStreamQuery>(),
+        generator.subschema_for::<TypedEventFrame>(),
+        generator.subschema_for::<TypedRecordedEvent>(),
+        generator.subschema_for::<FinishTaskRequest>(),
+        generator.subschema_for::<FleetAgent>(),
+        generator.subschema_for::<HealthResponse>(),
+        generator.subschema_for::<HookAck>(),
+        generator.subschema_for::<HookReply>(),
+        generator.subschema_for::<HookRequest>(),
+        generator.subschema_for::<LaunchAgentRequest>(),
+        generator.subschema_for::<LaunchAgentResponse>(),
+        generator.subschema_for::<OpenShellRequest>(),
+        generator.subschema_for::<PairRequest>(),
+        generator.subschema_for::<PairResponse>(),
+        generator.subschema_for::<PairingCodeResponse>(),
+        generator.subschema_for::<RelaunchAgentRequest>(),
+        generator.subschema_for::<RenameAgentRequest>(),
+        generator.subschema_for::<ReplyAttentionRequest>(),
+        generator.subschema_for::<ReplyAttentionResponse>(),
+        generator.subschema_for::<ResendAttentionRequest>(),
+        generator.subschema_for::<ResendAttentionResponse>(),
+        generator.subschema_for::<RenameShellRequest>(),
+        generator.subschema_for::<RestartShellRequest>(),
+        generator.subschema_for::<RespawnAgentRequest>(),
+        generator.subschema_for::<RevokeDeviceResponse>(),
+        generator.subschema_for::<RolesResponse>(),
+        generator.subschema_for::<SendMessageRequest>(),
+        generator.subschema_for::<SendMessageResponse>(),
+        generator.subschema_for::<ShellCommandResponse>(),
+        generator.subschema_for::<ShellDecline>(),
+        generator.subschema_for::<ShellPrompt>(),
+        generator.subschema_for::<ShellReport>(),
+        generator.subschema_for::<SignalAgentRequest>(),
+        generator.subschema_for::<TerminalScreen>(),
+        generator.subschema_for::<StateSnapshot>(),
+        generator.subschema_for::<StopResponse>(),
+        generator.subschema_for::<StreamClientFrame>(),
+        generator.subschema_for::<StreamServerFrame>(),
+        generator.subschema_for::<TaskCommandResponse>(),
+        generator.subschema_for::<TaskDetail>(),
+        generator.subschema_for::<UnassignTaskRequest>(),
+        generator.subschema_for::<UnlinkShellRequest>(),
+        generator.subschema_for::<WaitMessagesRequest>(),
+        generator.subschema_for::<WaitMessagesResponse>(),
+        generator.subschema_for::<WaitRequest>(),
+        generator.subschema_for::<WaitResponse>(),
+    ];
     add_definitions(generator);
+    names(&messages)
+}
+
+/// The name of the definition each of `schemas` refers to, as `subschema_for` gives a named type,
+/// or the first that refers to none.
+fn names(schemas: &[Schema]) -> Result<Vec<String>, String> {
+    schemas
+        .iter()
+        .map(|schema| {
+            schema
+                .get("$ref")
+                .and_then(serde_json::Value::as_str)
+                .and_then(|reference| reference.strip_prefix("#/$defs/"))
+                .map(str::to_owned)
+                .ok_or_else(|| format!("a message whose schema isn't named: {}", schema.as_value()))
+        })
+        .collect()
 }
 
 /// Adds the definitions the protocol names that no message holds: what a client checks with, and
@@ -596,4 +620,36 @@ pub fn verdict(name: &str, body: &[u8]) -> Option<Result<serde_json::Value, Stri
         "WaitRequest" => given(edge::<WaitRequest>(body)),
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use schemars::json_schema;
+
+    use super::*;
+
+    #[test]
+    fn names_each_message_and_fails_on_one_written_in_place() {
+        let named = [
+            json_schema!({ "$ref": "#/$defs/One" }),
+            json_schema!({ "$ref": "#/$defs/Two" }),
+        ];
+        assert_eq!(names(&named), Ok(vec!["One".to_owned(), "Two".to_owned()]));
+        let in_place = [
+            json_schema!({ "$ref": "#/$defs/One" }),
+            json_schema!({ "type": "string" }),
+        ];
+        assert_eq!(
+            names(&in_place),
+            Err(r#"a message whose schema isn't named: {"type":"string"}"#.to_owned())
+        );
+        let mut generator = generator();
+        let messages = add_messages(&mut generator);
+        assert!(
+            messages
+                .as_ref()
+                .is_ok_and(|m| m.contains(&"EventFrame".to_owned())),
+            "{messages:?}"
+        );
+    }
 }

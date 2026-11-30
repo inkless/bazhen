@@ -31,7 +31,7 @@ a review asks for something no check covers.
 | Rust signals only from the chokepoint for its role; an import that hides a `kill` counts as a raw call                                  | `make check` (`scripts/signal-paths.ts`)            |
 | No dependency that signals any pid through a method: the crates `deny.toml` bans (§ Signals)                                            | `make deny`                                         |
 | A command line is parsed by clap's builder API: long flags only, nothing inferred                                                       | review; the api suites                              |
-| API message types are hand-written serde, held to the fixtures `packages/protocol` writes                                               | review                                              |
+| API message types are hand-written serde, with examples that cover every field, enum value and tagged branch of their schema            | `make check` (`cargo xtask schema --check`)         |
 | Async code owns every task, cancels through one token tree and never blocks the runtime                                                 | review                                              |
 
 ## Layout
@@ -422,13 +422,38 @@ The daemon's API is defined by the Rust types in `crates/bazhen-protocol`, and `
 writes the web's zod and constants from it into `packages/protocol/src/gen/`.
 `packages/protocol/src/gen-protocol.medium.test.ts` holds the zod to the API fixtures and to the
 planted corpus, each case of which the schema's own keywords judge, and the corpus holds the
-daemon's edge to the same schema, but for the cases `KNOWN_MISMATCHES` lists. While the TypeScript
-daemon runs, a Rust crate that speaks the API holds hand-written serde types for the messages it
-uses. They are held to the TypeScript by fixtures `make schema` writes for each of those
-messages, as it writes the holder's for `crates/bazhen-holder-proto/tests/fixtures.rs`: the crate
-decodes each fixture and encodes it back to equal JSON. An object zod doesn't make strict accepts
-fields it doesn't know, so only a strict one gets `#[serde(deny_unknown_fields)]`, and a field with
-a default may be missing.
+daemon's edge to the same schema, but for the cases `KNOWN_MISMATCHES` lists. The message types
+are hand-written serde. An object that isn't strict accepts fields it doesn't know, so only a
+strict one gets `#[serde(deny_unknown_fields)]`, and a field with a default may be missing.
+
+The API fixtures, `packages/protocol/fixtures/api/`, are written by `cargo xtask schema` from
+`crates/bazhen-protocol/examples/emit_api_fixtures.rs`. Their inputs are written by hand, in
+`crates/bazhen-protocol/examples/api_inputs/`: a file per message, each a list of examples
+`{ "name", "wire" }`, the wire kept as written, a lone surrogate's escape and all, and
+`crates/bazhen-protocol/examples/api_inputs/checks.json`, the inputs of each check. The example
+adds what the Rust type reads each wire as (`parsed`), and each check's verdict.
+`crates/bazhen-protocol/tests/fixtures.rs` decodes each and encodes it back to what was committed,
+and `packages/protocol/src/gen-protocol.medium.test.ts` holds the generated zod to the same. The
+schema's `--check` fails on a message `schema::add_messages` lists with no file of inputs, and
+when a message's examples leave out a place its published schema holds
+(`crates/bazhen-xtask/src/schema/coverage.rs`): each property present, each optional one absent,
+each nullable one null, each object of named fields sent one no version defines, each value of an
+enum and each branch of a tagged union. So every reader is tried on each. A schema keyword the
+check can't read (`allOf`, `prefixItems`, `additionalProperties: false` and the like) fails it
+rather than passing over its places: teach the check the keyword first.
+
+- **To add a message**, add its type to `schema::add_messages`, and to `MESSAGES` in both
+  `emit_api_fixtures.rs` and `crates/bazhen-protocol/tests/fixtures.rs`. Give it a file of inputs:
+  an example, and one that adds a field no version defines (`"fieldFromANewerDaemon": { "any":
+  [1] }`) to each object that takes one, named for the example it extends with `, with a field no
+  version defines in each of its objects`. Run `make schema`, and add an example for each place
+  the schema's `--check` names.
+- **To change a message**, change its type and run `make schema`. A new field, enum value or
+  branch, or a new object, fails `make check` until an example holds it. Review the diff of
+  `packages/protocol/fixtures/api/`: a changed `parsed` is a change to what the wire reads as.
+- **To add an example**, append it to the message's file of inputs, under a name no other of its
+  examples has, and run `make schema`. An input to a check goes in its list in
+  `crates/bazhen-protocol/examples/api_inputs/checks.json`.
 
 `cargo xtask schema` also writes the hash of `packages/protocol/schema/` as the protocol id, to
 `crates/bazhen-protocol/src/id.rs` for the Rust crates and to `packages/protocol/src/gen/id.ts` for
@@ -482,9 +507,9 @@ alone: the TypeScript daemon's froze with the store golden.
   the golden's is the Rust store's, with an upgrade test of its own in Rust (testing.md § Writing
   the test, Migrations); the Rust store refuses a database whose recorded migrations it doesn't
   know.
-- **The wire types are the protocol's.** `bazhen-protocol` holds the serde twin of each zod
-  schema a route answers with, and `crates/bazhen-protocol/tests/fixtures.rs` decodes each from
-  the examples `make schema` writes and encodes it back to what zod made of it.
+- **The wire types are the protocol's.** `bazhen-protocol` holds the type of each message a route
+  answers with, and `crates/bazhen-protocol/tests/fixtures.rs` decodes each from the examples
+  `make schema` writes and encodes it back to what was committed (§ Protocol types).
 - **The Rust daemon serves only what it has.** A `/v1` path it has no route for answers 404, and
   until it can pair a device, a request that must come from a paired one is refused as unpaired,
   whatever its path: a surface that isn't ported is closed, never open.
