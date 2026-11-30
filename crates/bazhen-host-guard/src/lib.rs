@@ -289,6 +289,9 @@ fn child_then_send(target: Target, pid: Pid, signal: Signal) -> Result<bool, Err
     send_process(pid, signal)
 }
 
+/// How long `die_by` waits for a signal it sent itself to end the process, past which it exits.
+const DELIVERY_GRACE: std::time::Duration = std::time::Duration::from_secs(5);
+
 /// Ends this process as `signal` ends one by its default action, so whatever waits for it sees it
 /// die by that signal, as a wrapper that passes its command's death on must. The signal's action is
 /// set back to its default and it is unblocked first, and before one whose default dumps core the
@@ -297,9 +300,14 @@ fn child_then_send(target: Target, pid: Pid, signal: Signal) -> Result<bool, Err
 /// the process then exits 128 plus the signal's number, as a shell reports a death by it.
 pub fn die_by(signal: Signal) -> ! {
     let raw = signal.as_raw();
-    if ends_by_default(raw) && ready_to_die_by(raw) {
-        // Nothing to do with an error: the exit below follows either way.
-        let _ = rustix::process::kill_process(rustix::process::getpid(), signal);
+    if ends_by_default(raw)
+        && ready_to_die_by(raw)
+        && rustix::process::kill_process(rustix::process::getpid(), signal).is_ok()
+    {
+        // With other threads, the kernel may hand the signal to one of them, and one that dumps
+        // core ends the process only once that thread takes it: the exit waits for it, or this
+        // thread would win the race and exit instead.
+        std::thread::sleep(DELIVERY_GRACE);
     }
     std::process::exit(128_i32.saturating_add(raw))
 }
@@ -893,6 +901,35 @@ mod tests {
                 (None, false, Some(128 + libc::SIGWINCH)),
                 (None, false, Some(128 + libc::SIGTSTP)),
             ]
+        );
+    }
+
+    /// A test runs on a thread of its own, so the kernel may hand the signal to the main thread:
+    /// one that dumps core still ends the process by it, every time.
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn dies_by_a_core_dumping_signal_from_a_thread_other_than_main() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        let exe = std::env::current_exe().unwrap();
+        let died: Vec<_> = [libc::SIGSEGV, libc::SIGABRT]
+            .iter()
+            .flat_map(|&raw| std::iter::repeat_n(raw, 50))
+            .map(|raw| {
+                let status = Command::new(&exe)
+                    .args(["--exact", "tests::die_by_the_signal_named", "--ignored"])
+                    .env(DIE_BY, raw.to_string())
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null())
+                    .status()
+                    .unwrap();
+                (raw, status.signal(), status.code())
+            })
+            .filter(|&(raw, signal, _)| signal != Some(raw))
+            .collect();
+        assert_eq!(
+            died,
+            [],
+            "(signal sent, signal died by, exit code) of each that didn't die by it"
         );
     }
 }
