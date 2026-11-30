@@ -10,7 +10,7 @@ import {
   StateSnapshot,
   TaskCommandResponse,
   TaskDetail,
-} from "@bazhen/protocol";
+} from "@bazhen/protocol/web";
 import { type Scene, scene } from "./cli.ts";
 import {
   AGENT,

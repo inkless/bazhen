@@ -5,7 +5,7 @@ import {
   LaunchAgentResponse,
   SignalAgentRequest,
   StateSnapshot,
-} from "@bazhen/protocol";
+} from "@bazhen/protocol/web";
 import { type Scene, scene } from "./cli.ts";
 import { AGENT, OTHER, UUID, agent, snapshot } from "./fixtures.ts";
 

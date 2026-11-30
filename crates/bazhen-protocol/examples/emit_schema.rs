@@ -10,7 +10,7 @@
 use std::io::Write;
 use std::process::ExitCode;
 
-use bazhen_holder_proto::body::Theme;
+use bazhen_holder_proto::body::{ErrorCode, Theme};
 use serde_json::{Map, Value, json};
 
 fn schema() -> Result<Value, String> {
@@ -35,6 +35,13 @@ fn schema() -> Result<Value, String> {
                 "HOLDER_MAX_HISTORY_LINES": bazhen_holder_proto::body::MAX_HISTORY_LINES,
                 "AGENT_NAME_MAX": bazhen_protocol::names::AGENT_NAME_MAX,
                 "MESSAGE_WAIT_MAX_MESSAGES": bazhen_protocol::mail::MESSAGE_WAIT_MAX_MESSAGES,
+                "MESSAGE_WAIT_MAX_MS": bazhen_protocol::mail::MESSAGE_WAIT_MAX_MS,
+                "HOOK_PROTOCOL_VERSION": bazhen_protocol::mail::HOOK_PROTOCOL_VERSION,
+                "HOOK_REPLY_TYPE": bazhen_protocol::mail::HOOK_REPLY_TYPE,
+                "HOLDER_PROTOCOL_VERSION": bazhen_holder_proto::PROTOCOL_VERSION,
+                "HOLDER_MAX_REQUEST_BYTES": bazhen_holder_proto::MAX_REQUEST_BYTES,
+                "HOLDER_MAX_REPLY_BYTES": bazhen_holder_proto::MAX_REPLY_BYTES,
+                "HOLDER_ERROR_CODES": ErrorCode::ALL.map(ErrorCode::as_str),
                 "BUILTIN_ROLES": bazhen_protocol::roles::BUILTIN_ROLES,
                 "TERMINAL_COLOURS": terminal_colours(),
             },

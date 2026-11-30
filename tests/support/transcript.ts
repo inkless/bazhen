@@ -5,7 +5,7 @@
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
-import { HOOK_PROTOCOL_VERSION } from "@bazhen/protocol";
+import { HOOK_PROTOCOL_VERSION } from "@bazhen/protocol/web";
 
 export async function giveTranscript(
   home: string,

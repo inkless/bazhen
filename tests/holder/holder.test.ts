@@ -5,7 +5,8 @@ import { once } from "node:events";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { connect, createServer, type Socket } from "node:net";
 import { dirname, join } from "node:path";
-import { oscColour, TERMINAL_COLOURS, type TuiTheme } from "@bazhen/protocol";
+import { oscColour } from "@bazhen/protocol/holder";
+import { TERMINAL_COLOURS, type TuiTheme } from "@bazhen/protocol/web";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
 import headless from "@xterm/headless";
 import {

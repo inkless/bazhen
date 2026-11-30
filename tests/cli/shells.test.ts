@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { ShellCommandResponse, StateSnapshot } from "@bazhen/protocol";
+import { ShellCommandResponse, StateSnapshot } from "@bazhen/protocol/web";
 import { type Scene, scene } from "./cli.ts";
 import { AGENT, OTHER, UUID, agent, ago, shell, snapshot } from "./fixtures.ts";
 

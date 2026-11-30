@@ -4,7 +4,7 @@ import {
   HOLDER_MAX_REQUEST_BYTES,
   type HolderReply,
   type HolderStats,
-} from "@bazhen/protocol";
+} from "@bazhen/protocol/holder";
 import { describe, expect, it, vi } from "vitest";
 import {
   HOLDER_MAX_UNSENT_BYTES,

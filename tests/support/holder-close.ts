@@ -2,7 +2,7 @@ import { once } from "node:events";
 import { existsSync, readdirSync } from "node:fs";
 import { createConnection } from "node:net";
 import { join } from "node:path";
-import { encodeHolderRequest, HOLDER_PROTOCOL_VERSION } from "@bazhen/protocol";
+import { encodeHolderRequest, HOLDER_PROTOCOL_VERSION } from "@bazhen/protocol/holder";
 
 /**
  * The socket of each holder under a daemon's `home`, as the daemon's holder runtime binds them. A

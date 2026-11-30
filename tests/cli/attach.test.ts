@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { HealthResponse, StateSnapshot } from "@bazhen/protocol";
+import { HealthResponse, StateSnapshot } from "@bazhen/protocol/web";
 import { type Scene, scene } from "./cli.ts";
 import { AGENT, ANOTHER_BUILD, OTHER, THIRD, agent, health, snapshot } from "./fixtures.ts";
 

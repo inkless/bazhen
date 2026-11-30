@@ -11,7 +11,7 @@ import {
   RevokeDeviceResponse,
   StateSnapshot,
   StopResponse,
-} from "@bazhen/protocol";
+} from "@bazhen/protocol/web";
 import { FakeDaemon, type Scene, holdLock, scene } from "./cli.ts";
 import {
   AGENT,

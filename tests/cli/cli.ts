@@ -18,6 +18,12 @@ import { join } from "node:path";
 import type { Duplex } from "node:stream";
 import { fileURLToPath } from "node:url";
 import {
+  encodeHolderReply,
+  HOLDER_PROTOCOL_VERSION,
+  holderRequestDecoder,
+  type HolderHelloRequest,
+} from "@bazhen/protocol/holder";
+import {
   AddTaskNoteRequest,
   AssignTaskRequest,
   BroadcastMessageRequest,
@@ -42,11 +48,7 @@ import {
   UnassignTaskRequest,
   WaitMessagesRequest,
   WaitRequest,
-  encodeHolderReply,
-  HOLDER_PROTOCOL_VERSION,
-  holderRequestDecoder,
-  type HolderHelloRequest,
-} from "@bazhen/protocol";
+} from "@bazhen/protocol/web";
 import { WebSocketServer } from "ws";
 
 const repo = fileURLToPath(new URL("../..", import.meta.url));

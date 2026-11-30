@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { StateSnapshot, TerminalScreen } from "@bazhen/protocol";
+import { StateSnapshot, TerminalScreen } from "@bazhen/protocol/web";
 import { type Scene, scene } from "./cli.ts";
 import { AGENT, agent, shell, snapshot } from "./fixtures.ts";
 

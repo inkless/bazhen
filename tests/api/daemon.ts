@@ -36,7 +36,7 @@ import {
   holderReplyDecoder,
   type HolderReply,
   type HolderRequest,
-} from "@bazhen/protocol";
+} from "@bazhen/protocol/holder";
 import {
   EventFrame,
   ExternalRef,

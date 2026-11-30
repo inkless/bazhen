@@ -26,7 +26,7 @@ import {
   StopResponse,
   WaitMessagesResponse,
   WaitResponse,
-} from "@bazhen/protocol";
+} from "@bazhen/protocol/web";
 import { FakeDaemon, type Scene, cliBeside, holdLock, scene } from "./cli.ts";
 import {
   AGENT,

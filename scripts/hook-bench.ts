@@ -10,7 +10,7 @@ import { availableParallelism, loadavg } from "node:os";
 import { join } from "node:path";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
-import { frameHookReply } from "../packages/protocol/src/index.ts";
+import { frameHookReply } from "../packages/protocol/src/hook.ts";
 import { isMain } from "./is-main.ts";
 
 export const BUDGET_MS = 10;

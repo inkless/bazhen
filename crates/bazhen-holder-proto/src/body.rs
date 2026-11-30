@@ -1093,18 +1093,20 @@ pub enum ErrorCode {
     /// `input` or `resize` from a connection without the writer slot.
     NotWriter,
     /// `input` past what the holder queues for a program that isn't reading. Every later `input`
-    /// is refused too until the program has read what is queued.
+    /// is refused too until the program has read what is queued, so none overtakes the refused
+    /// one.
     InputFull,
     /// The request needs a child, and it has exited.
     Exited,
-    /// A snapshot over the reply cap even with all its history left out.
+    /// A `snapshot`, or a `screen`, over the reply cap even with all its history left out.
     SnapshotTooLarge,
-    /// The holder tried and the system refused.
+    /// The holder tried and the system refused, as a respawn that can't start its program.
     Failed,
     /// The request needs the child to have exited, and it still runs: a `respawn`.
     Running,
-    /// The holder's terminal engine has failed for good, so it has no screen: a `snapshot`, or an
-    /// unmarked `paste`, which needs to know whether the program asked for bracketed paste.
+    /// The holder's terminal engine has failed for good, so it has no screen: a `snapshot`, a
+    /// `screen`, or an unmarked `paste`, which needs to know whether the program asked for
+    /// bracketed paste.
     Unavailable,
     /// A `paste` the program wouldn't read as text now; the message says which check failed.
     NotReady,

@@ -2,10 +2,10 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   SendMessageResponse,
   StateSnapshot,
-  WAIT_MAX_MS,
+  MESSAGE_WAIT_MAX_MS,
   WaitRequest,
   WaitResponse,
-} from "@bazhen/protocol";
+} from "@bazhen/protocol/web";
 import { FakeDaemon, type Scene, scene } from "./cli.ts";
 import { AGENT, MSG, MSG2, OTHER, TASK, agent, shell, snapshot, task } from "./fixtures.ts";
 
@@ -55,7 +55,7 @@ describe("bazhen agents wait, shells wait and tasks wait", () => {
   it("holds no one call longer than the daemon takes, however long the timeout", async () => {
     answers({ verdict: "met", said: "ship it is done" });
     const ran = await s.bazhen(["tasks", "wait", TASK, "done", "--timeout", "3600"]);
-    expect([ran.code, asked().map((r) => r.timeoutMs)]).toEqual([0, [WAIT_MAX_MS]]);
+    expect([ran.code, asked().map((r) => r.timeoutMs)]).toEqual([0, [MESSAGE_WAIT_MAX_MS]]);
   });
 
   it("asks again while the answer is pending and time is left", async () => {

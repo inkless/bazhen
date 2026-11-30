@@ -18,7 +18,7 @@ import {
   type HolderTags,
   type HolderTheme,
   type UnknownHolderReply,
-} from "@bazhen/protocol";
+} from "@bazhen/protocol/holder";
 import { nextRequestId } from "./request-ids.ts";
 
 type ReplyOf<K extends HolderReply["type"]> = Extract<HolderReply, { type: K }>;

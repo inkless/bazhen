@@ -7,6 +7,7 @@ export * from "./devices.ts";
 export * from "./events.ts";
 export * from "./holder.ts";
 export * from "./holder-frame.ts";
+export { frameHookReply } from "./hook.ts";
 export * from "./ids.ts";
 export * from "./agent-name.ts";
 export * from "./detach-keys.ts";

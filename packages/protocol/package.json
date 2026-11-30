@@ -5,6 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./holder": "./src/holder-codec.ts",
+    "./hook": "./src/hook.ts",
     "./id": "./src/id.ts",
     "./web": "./src/web.ts"
   },

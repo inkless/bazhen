@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { type EventEnvelope, type EventEnvelopeFrame, StateSnapshot } from "@bazhen/protocol";
+import { type EventEnvelope, type EventEnvelopeFrame, StateSnapshot } from "@bazhen/protocol/web";
 import { type EventStream, FakeDaemon, type Running, type Scene, scene } from "./cli.ts";
 import { AGENT, snapshot } from "./fixtures.ts";
 
