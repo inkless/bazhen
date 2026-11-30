@@ -218,9 +218,6 @@ impl Settled {
                 // Read as doctor is asked, since a build needs no restart.
                 app: Nullable::Absent,
                 app_refused: None,
-                // This daemon has no LAN listener yet, so says nothing of one, as a daemon older
-                // than it.
-                lan: Nullable::Absent,
             },
             bundle: crate::web::Bundle::of(settings.exe, rustix::process::getuid().as_raw()),
             install: settings.install,

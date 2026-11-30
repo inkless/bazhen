@@ -1,8 +1,8 @@
 //! What `bazhen status` and `bazhen doctor` say of the daemon, as lines.
 
 use bazhen_protocol::daemon::{
-    AgentCli, AgentShell, Containment, DoctorResponse, EnvSource, Holder, HttpCallers, Lan,
-    MemoryCap, OriginsFrom, Refusing, RunningHolder, RuntimeHealthReport, RuntimeReportState,
+    AgentCli, AgentShell, Containment, DoctorResponse, EnvSource, Holder, HttpCallers, MemoryCap,
+    OriginsFrom, Refusing, RunningHolder, RuntimeHealthReport, RuntimeReportState,
     SocketConnections, Terminals, ToolCalls, Web,
 };
 use bazhen_protocol::id::PROTOCOL_ID;
@@ -309,9 +309,6 @@ fn web_lines(web: &Web) -> Vec<String> {
         Nullable::Value(app) => out.push(format!("web app: served from {app}")),
         Nullable::Absent => {}
     }
-    if let Nullable::Value(lan) = &web.lan {
-        out.extend(lan_lines(lan));
-    }
     let Some(pairing) = &web.pairing else {
         return out;
     };
@@ -334,34 +331,6 @@ fn web_lines(web: &Web) -> Vec<String> {
          port on 127.0.0.1 controls the agents; set web.pairing = \"always\" on a shared machine"
             .to_owned(),
     );
-    out
-}
-
-/// The LAN listener: where it serves, to whom, and the certificate a browser must trust. A
-/// listener that stopped says so first, though its certificate is loaded.
-fn lan_lines(lan: &Lan) -> Vec<String> {
-    let mut out = vec![format!("LAN: {}, to {}", lan.url, lan.allow.join(", "))];
-    if let Some(error) = &lan.error {
-        out.push(format!("  not serving: {error}"));
-    }
-    if let Some(c) = &lan.certificate {
-        out.push(format!("  certificate SHA-256: {}", c.fingerprint));
-        out.push(format!(
-            "  certificate: {}, expires {}",
-            c.path, c.expires_at
-        ));
-    }
-    let subnets: Vec<String> = lan
-        .subnets
-        .iter()
-        .map(|s| format!("{} ({})", s.cidr, s.interface))
-        .collect();
-    let subnets = if subnets.is_empty() {
-        "none".to_owned()
-    } else {
-        subnets.join(", ")
-    };
-    out.push(format!("  this host's subnets: {subnets}"));
     out
 }
 

@@ -237,7 +237,6 @@ pub(crate) async fn issue(State(shared): State<Shared>) -> Response {
             code,
             expires_at: iso(now_ms() + crate::pairing::CODE_LIFETIME_MS),
             origins: shared.pairing.origins.to_vec(),
-            lan: None,
         })
         .into_response(),
         Err(err) => internal(&err),

@@ -397,59 +397,6 @@ describe("bazhen doctor", () => {
         }),
       ).toEqual(["external origins: none (loopback only)", `web app: not served: ${why}`]);
     });
-
-    const lan = {
-      url: "https://my-mac.local:7942",
-      allow: ["192.168.1.0/24"],
-      certificate: {
-        fingerprint: "ab cd",
-        path: "/s/tls/lan.crt",
-        expiresAt: "2029-02-11T00:00:00.000Z",
-      },
-      error: null,
-      subnets: [{ interface: "eno1", cidr: "192.168.1.0/24" }],
-    };
-    const base = { externalOrigins: [], from: null, allowInsecureOrigins: false };
-
-    it("shows where the LAN listener serves and the certificate to trust", async () => {
-      expect(await web({ ...base, lan })).toEqual([
-        "external origins: none (loopback only)",
-        "LAN: https://my-mac.local:7942, to 192.168.1.0/24",
-        "  certificate SHA-256: ab cd",
-        "  certificate: /s/tls/lan.crt, expires 2029-02-11T00:00:00.000Z",
-        "  this host's subnets: 192.168.1.0/24 (eno1)",
-      ]);
-    });
-
-    it("says the LAN listener isn't serving when it stopped, or its certificate couldn't be used", async () => {
-      expect(
-        await web({
-          ...base,
-          lan: {
-            ...lan,
-            certificate: null,
-            error: "the LAN certificate can't be used",
-            subnets: [],
-          },
-        }),
-      ).toEqual([
-        "external origins: none (loopback only)",
-        "LAN: https://my-mac.local:7942, to 192.168.1.0/24",
-        "  not serving: the LAN certificate can't be used",
-        "  this host's subnets: none",
-      ]);
-    });
-
-    it("says the LAN listener isn't serving before its certificate, when it stopped with one loaded", async () => {
-      expect(await web({ ...base, lan: { ...lan, error: "listen EADDRINUSE" } })).toEqual([
-        "external origins: none (loopback only)",
-        "LAN: https://my-mac.local:7942, to 192.168.1.0/24",
-        "  not serving: listen EADDRINUSE",
-        "  certificate SHA-256: ab cd",
-        "  certificate: /s/tls/lan.crt, expires 2029-02-11T00:00:00.000Z",
-        "  this host's subnets: 192.168.1.0/24 (eno1)",
-      ]);
-    });
   });
 
   describe("on terminals and holders", () => {
@@ -940,27 +887,6 @@ describe("bazhen devices pair", () => {
       ["  open https://box.tail.ts.net", ""],
     ]);
     expect(out[1]).toMatch(/^enter it in the browser to pair; it works once, until \S.*$/);
-  });
-
-  it("shows the LAN address and the certificate fingerprint to check before trusting it", async () => {
-    s.daemon.answer("POST /v1/pairing/codes", PairingCodeResponse, {
-      code: "ABCD2345",
-      expiresAt: "2026-11-16T12:05:00.000Z",
-      origins: [],
-      lan: {
-        url: "https://my-mac.local:7942",
-        fingerprint: "AB:CD",
-        expiresAt: "2029-02-11T00:00:00.000Z",
-      },
-    });
-    const out = lines((await s.bazhen(["devices", "pair"])).stdout);
-    expect(out.slice(2, 5)).toEqual([
-      "  on the LAN, open https://my-mac.local:7942",
-      "  before trusting its certificate, check that its SHA-256 is",
-      "    AB:CD",
-    ]);
-    expect(out[5]).toMatch(/^ {2}\(the certificate lasts until \S+\)$/);
-    expect(out.slice(6)).toEqual(["  and if it isn't, don't trust it or pair", ""]);
   });
 });
 

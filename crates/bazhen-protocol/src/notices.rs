@@ -154,17 +154,6 @@ pub struct PairResponse {
     pub name: String,
 }
 
-/// The LAN listener a pairing code names, with the certificate's fingerprint to check.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
-pub struct PairingLan {
-    pub url: String,
-    pub fingerprint: String,
-    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Timestamp"))]
-    pub expires_at: String,
-}
-
 /// `POST /v1/pairing/codes`: a fresh code.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -175,9 +164,6 @@ pub struct PairingCodeResponse {
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Timestamp"))]
     pub expires_at: String,
     pub origins: Vec<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "schema", schemars(with = "PairingLan"))]
-    pub lan: Option<PairingLan>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
