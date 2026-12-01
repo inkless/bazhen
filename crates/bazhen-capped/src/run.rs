@@ -55,8 +55,8 @@ pub enum RunError {
     Signal(#[from] bazhen_host_guard::Error),
     #[error("setting up the run's signal handlers: {0}")]
     Wakeups(#[from] std::io::Error),
-    /// The kernel couldn't say whether the command's leader had ended, as once something else has
-    /// reaped it: the run can't watch its group any longer.
+    /// The kernel couldn't say whether the command had ended, as once something else has reaped
+    /// it: the run can't watch its group or scope any longer.
     #[error("reading whether the command ended: {0}")]
     Ended(std::io::Error),
 }
@@ -214,7 +214,9 @@ fn watch_scope(
     let command = child.id();
     loop {
         sample();
-        if let Ok(Some(exit)) = child.try_wait() {
+        // A command something else reaped never reads as ended: the watch ends, rather than wait
+        // on through the scope's own time cap and every signal for an exit it can't see.
+        if let Some(exit) = child.try_wait().map_err(RunError::Ended)? {
             break Ok(exit.code().map_or_else(
                 || {
                     Status::Signal(
@@ -631,6 +633,31 @@ mod tests {
     use std::io;
 
     use super::*;
+
+    /// A scope's command that something else reaped can't be seen to end: the watch says so at
+    /// once, rather than wait on past the scope's time cap and every signal. Bounded by a channel's
+    /// wait, so a watch that never ends fails the test rather than hang it, and nothing is sent.
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn ends_a_scope_watch_whose_command_something_else_reaped() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        let mut child = Command::new("true").spawn().unwrap();
+        let pid = rustix::process::Pid::from_child(&child);
+        let reaped = rustix::process::waitid(
+            rustix::process::WaitId::Pid(pid),
+            rustix::process::WaitIdOptions::EXITED,
+        );
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let heard = Heard::new().unwrap();
+            let watched = watch_scope(&mut child, &heard, "bz-none.scope", &mut || {}, None);
+            let _ = tx.send(matches!(watched, Err(RunError::Ended(_))));
+        });
+        assert_eq!(
+            (reaped.is_ok(), rx.recv_timeout(Duration::from_secs(10))),
+            (true, Ok(true))
+        );
+    }
 
     #[test]
     fn goes_on_watching_a_group_the_kernel_wont_signal_but_surfaces_a_refused_target() {
