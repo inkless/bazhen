@@ -60,6 +60,7 @@ import {
   runAsNextShell,
 } from "../support/programs.ts";
 import { replay } from "./fixtures/browser.ts";
+import { refusal } from "./upgrade-outcome.ts";
 
 const run = promisify(execFile);
 
@@ -793,14 +794,21 @@ export class Daemon {
       origin,
       size,
       cookie: cookie ?? (await this.cookie()),
+      log: this.#log,
     });
   }
 
   /** Opens a view of a terminal over the daemon's socket, as `bazhen terminals attach` does. */
-  async socketView(terminalId: string, mode: "observe" | "interactive"): Promise<View> {
-    const ws = new WebSocket(`ws+unix://${this.socket}:/v1/terminals/${terminalId}/stream`);
+  async socketView(
+    terminalId: string,
+    mode: "observe" | "interactive",
+    headers: Record<string, string> = {},
+  ): Promise<View> {
+    const ws = new WebSocket(`ws+unix://${this.socket}:/v1/terminals/${terminalId}/stream`, {
+      headers,
+    });
     const view = new View(ws);
-    await opened(ws);
+    await opened(ws, this.#log);
     view.frame({ type: "hello", protocolId: await protocolId(), mode, cols: 100, rows: 30 });
     return view;
   }
@@ -825,7 +833,7 @@ export class Daemon {
       },
     );
     const client = new EventClient(ws, cursor.eventId);
-    await opened(ws);
+    await opened(ws, this.#log);
     return client;
   }
 
@@ -837,7 +845,7 @@ export class Daemon {
     const query = new URLSearchParams({ epoch: cursor.epoch, after: String(cursor.eventId) });
     const ws = new WebSocket(`ws+unix://${this.socket}:${opts.path ?? "/v1/events"}?${query}`);
     const client = new EventClient(ws, cursor.eventId);
-    await opened(ws);
+    await opened(ws, this.#log);
     return client;
   }
 
@@ -1623,22 +1631,32 @@ export async function openView(
     origin,
     size,
     cookie,
-  }: { origin: string; size: { cols: number; rows: number }; cookie: string },
+    log,
+  }: { origin: string; size: { cols: number; rows: number }; cookie: string; log?: LogTail },
 ): Promise<View> {
   const ws = new WebSocket(`${url.replace("http", "ws")}/v1/terminals/${terminalId}/stream`, {
     headers: { origin, cookie },
   });
   const view = new View(ws);
-  await opened(ws);
+  await opened(ws, log);
   view.frame({ type: "hello", protocolId: await protocolId(), mode, ...size });
   return view;
 }
 
-/** Resolves once the upgrade is accepted; a refusal rejects with its status. */
-function opened(ws: WebSocket): Promise<void> {
+/**
+ * Resolves once the upgrade is accepted. A refusal rejects with its status and the daemon's reason,
+ * and, given the daemon's `log`, its last lines as the error's cause, which vitest prints under it.
+ */
+function opened(ws: WebSocket, log?: LogTail): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     ws.once("open", () => resolve());
-    ws.once("unexpected-response", (_req, res) => reject(new Error(`refused: ${res.statusCode}`)));
+    ws.once("unexpected-response", (_req, res) => {
+      refusal(res).then(({ status, message }) => {
+        const tail = log?.text().split("\n").slice(-EXPLAINED_TAIL_LINES).join("\n");
+        const cause = tail === undefined ? undefined : `the daemon's log, its last lines:\n${tail}`;
+        reject(new Error(`refused: ${status}${message === null ? "" : `: ${message}`}`, { cause }));
+      }, reject);
+    });
     ws.once("error", reject);
   });
 }

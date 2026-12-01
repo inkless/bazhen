@@ -400,7 +400,10 @@ pub(crate) async fn guard(
     let socket = request.extensions().get::<PeerSocket>().cloned();
     let (who, how) = match who(&shared, socket, presented_by(request.headers())).await {
         Ok(who) => who,
-        Err(_) if upgrade => return forbidden("the caller's process can't be read for sure"),
+        Err(err) if upgrade => {
+            tracing::warn!("refused a caller: the caller's process can't be read for sure: {err}");
+            return forbidden("the caller's process can't be read for sure");
+        }
         Err(err) => return internal(&err),
     };
     let (caller, refusal) = match who {
@@ -1017,6 +1020,41 @@ mod tests {
         }
 
         const UPGRADE: (&str, &str) = ("upgrade", "websocket");
+
+        /// The store failing as an upgrade's caller is read refuses it with no more than that, as
+        /// it may be any caller's, and logs why, as a caller whose process can't be read is.
+        #[test]
+        fn refuses_an_upgrade_whose_caller_the_store_cant_read_and_logs_why() {
+            let (dir, store, thread) = daemon();
+            rusqlite::Connection::open(dir.path().join("bazhen.db"))
+                .unwrap()
+                .execute_batch("ALTER TABLE terminals RENAME TO terminals_gone")
+                .unwrap();
+            let said = crate::shells::tests::Said::default();
+            let _logging = said.logging();
+            let peers = reading(Ok(peer(5000, &[1], None)));
+            assert_eq!(
+                (
+                    ask(
+                        router(&store, Some(peers)),
+                        "GET",
+                        "/v1/events",
+                        &[UPGRADE],
+                        None,
+                        true
+                    ),
+                    said.times(
+                        "refused a caller: the caller's process can't be read for sure: \
+                         no such table: terminals"
+                    ),
+                ),
+                (
+                    refused("forbidden", "the caller's process can't be read for sure"),
+                    1
+                )
+            );
+            thread.finish();
+        }
 
         #[test]
         fn refuses_a_token_that_is_no_live_agents_on_every_route_stop_and_streams_included() {
