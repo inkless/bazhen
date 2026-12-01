@@ -256,8 +256,10 @@ another xtask that passes. So the script builds xtask where no cargo config reac
 - from `/`, since cargo reads configs from the folder it runs in and those above it, refusing if
   `/.cargo` has a cargo config, named `config` or `config.toml`. Only root can write there, where
   a temporary folder could sit under a symlink, or in `/tmp`, where any user can plant one;
-- with a cargo home of its own, `cargo-home` in its build folder, which shares the caller's downloads
-  and has no config;
+- with a cargo home of its own, in `cargo-homes` in its build folder, which shares the caller's
+  downloads and has no config. There is one for each place the downloads are, named for it, so its
+  links are only made, never replaced: runs side by side make them at once, and replacing one
+  would take it from under another run's build;
 - with no variable from the caller but `PATH`, `HOME` and `RUSTUP_HOME`, so no `CARGO_*`, `RUSTC*`
   or `RUSTFLAGS` reaches it, and with the toolchain `rust-toolchain.toml` pins.
 

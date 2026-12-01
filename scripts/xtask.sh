@@ -60,18 +60,29 @@ cargo_home=${CARGO_HOME:-$home/.cargo}
 case $cargo_home in /*) ;; *) refuse "CARGO_HOME names no full path." ;; esac
 rustup_home=${RUSTUP_HOME:-$home/.rustup}
 build=$root/target/xtask
-own_home=$build/cargo-home
 for name in config config.toml; do
   if [ -e "/.cargo/$name" ] || [ -L "/.cargo/$name" ]; then
     refuse "cargo would read /.cargo/$name while it builds $bin. Remove it."
   fi
 done
-# The downloads of the caller's cargo home, and no config. It stays where it is between runs, so
-# cargo finds the dependencies where it built them and doesn't build them again.
-mkdir -p -- "$cargo_home/registry" "$cargo_home/git" "$own_home" || exit 1
-for name in registry git; do
-  ln -sfn -- "$cargo_home/$name" "$own_home/$name" || exit 1
-done
+# The downloads of the caller's cargo home, and no config: a home for each place the downloads
+# are, named for it, so its links never change. Runs side by side make the same links, and
+# replacing one would take it from under another run's build; macOS's `ln -f` would also fail
+# when two runs replace it at once. The home stays where it is between runs, so cargo finds the
+# dependencies where it built them and doesn't build them again.
+mkdir -p -- "$cargo_home/registry" "$cargo_home/git" || exit 1
+registry=$(cd -P -- "$cargo_home/registry" && pwd -P) || exit 1
+git=$(cd -P -- "$cargo_home/git" && pwd -P) || exit 1
+own_home=$build/cargo-homes/$(printf '%s\n%s\n' "$registry" "$git" | cksum | cut -d ' ' -f 1)
+mkdir -p -- "$own_home" || exit 1
+# A link another run made first is the one this run would make.
+own_link() {
+  ln -sn -- "$2" "$own_home/$1" 2>/dev/null ||
+    [ "$(readlink -- "$own_home/$1")" = "$2" ] ||
+    refuse "$own_home/$1 isn't a link to $2, the downloads its cargo home is named for."
+}
+own_link registry "$registry"
+own_link git "$git"
 for name in config config.toml; do
   if [ -e "$own_home/$name" ] || [ -L "$own_home/$name" ]; then
     refuse "the build's own cargo home has a $name."
