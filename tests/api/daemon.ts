@@ -53,6 +53,7 @@ import { agentHomes, codexDaemonStarted, loginEnv } from "../support/agent-env.t
 import { closeHolderAt, closeHoldersUnder, leftBehind } from "../support/holder-close.ts";
 import { giveTranscript } from "../support/transcript.ts";
 import { LogTail } from "../support/log-tail.ts";
+import { StampedLines } from "../support/stamped-lines.ts";
 import {
   programShell,
   programsOnPath,
@@ -103,6 +104,21 @@ const loginShell = () => {
   const shell = loginEnv()["SHELL"];
   return shell?.startsWith("/") === true ? shell : "/bin/sh";
 };
+
+/** How much of a refused `/v1/state`'s body its error quotes. */
+const REFUSAL_QUOTED = 2048;
+
+/**
+ * The state a `/v1/state` answer carries. One that isn't 200 throws with its status and body:
+ * parsed as a snapshot, an error body would only say which fields it lacks.
+ */
+export function readState(answer: { status: number; body: unknown }): StateSnapshot {
+  if (answer.status !== 200) {
+    const body = JSON.stringify(answer.body) ?? String(answer.body);
+    throw new Error(`GET /v1/state answered ${answer.status}: ${body.slice(0, REFUSAL_QUOTED)}`);
+  }
+  return StateSnapshot.parse(answer.body);
+}
 
 /** One HTTP request over a daemon's Unix socket, as the CLI and the hook client make them. */
 export function overSocket(
@@ -354,6 +370,11 @@ export interface DaemonOptions {
    * it was given, for `tmuxRan`, as on a machine without tmux.
    */
   readonly withoutTmux?: boolean;
+  /**
+   * Given every whole line the daemon prints, through every restart, each stamped with when it
+   * arrived: `log()` keeps only the current life's tail, and drops it when the daemon stops.
+   */
+  readonly logLines?: (text: string) => void;
 }
 
 /**
@@ -388,9 +409,11 @@ export class Daemon {
   private process: ChildProcess | undefined;
   #exited: Promise<ExitStatus> | undefined;
   #log = new LogTail(LOG_KEPT);
+  readonly #logLines: ((text: string) => void) | undefined;
 
   private constructor(home: string, opts: DaemonOptions) {
     this.home = home;
+    this.#logLines = opts.logLines;
     this.work = join(home, "work");
     mkdirSync(this.work, { recursive: true });
     if (opts.config !== undefined) this.writeConfig(opts.config);
@@ -691,8 +714,15 @@ export class Daemon {
     );
     const log = new LogTail(LOG_KEPT);
     this.#log = log;
-    child.stdout.on("data", (d: Buffer) => log.append(d.toString()));
-    child.stderr.on("data", (d: Buffer) => log.append(d.toString()));
+    for (const stream of [child.stdout, child.stderr]) {
+      const lines = this.#logLines === undefined ? undefined : new StampedLines(this.#logLines);
+      stream.setEncoding("utf8");
+      stream.on("data", (text: string) => {
+        log.append(text);
+        lines?.append(text);
+      });
+      stream.on("end", () => lines?.end());
+    }
   }
 
   /** Waits for the launched daemon to answer, and stops it if it never does. */
@@ -1015,10 +1045,14 @@ export class Daemon {
     return terminalId === undefined ? "" : this.terminalScreen(terminalId, history);
   }
 
+  /** What `/v1/state` shows now; an answer that isn't 200 throws with its status and body. */
+  async state(): Promise<StateSnapshot> {
+    return readState(await this.request("/v1/state"));
+  }
+
   /** The agent's lifecycle state, as the daemon's state shows it now. */
   async agentState(agentId: string): Promise<string | undefined> {
-    const state = StateSnapshot.parse((await this.request("/v1/state")).body);
-    return state.agents.find((a) => a.id === agentId)?.state;
+    return (await this.state()).agents.find((a) => a.id === agentId)?.state;
   }
 
   /** Waits until the agent's harness has shown its first sign of life, which makes it running. */
