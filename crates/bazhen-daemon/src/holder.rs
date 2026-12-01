@@ -1712,6 +1712,15 @@ mod tests {
                 if kind == "zsh" {
                     std::fs::write(rcs.join(".zshenv"), "unsetopt GLOBAL_RCS\n").unwrap();
                 }
+                // An interactive fish that finds no generated completions in its data dir (3.x)
+                // or its cache dir (4.x) starts a completion generator it orphans on purpose,
+                // which outlives the test.
+                if kind == "fish" {
+                    for xdg in ["data", "cache"] {
+                        std::fs::create_dir_all(rcs.join(xdg).join("fish/generated_completions"))
+                            .unwrap();
+                    }
+                }
                 let exe = program(kind);
                 if kind == "bash" {
                     integrated_bash(&exe).unwrap();
@@ -1720,7 +1729,11 @@ mod tests {
                 let start = match kind {
                     "zsh" => format!("ZDOTDIR='{}' exec {exe} -i", rcs.display()),
                     "bash" => format!("exec {exe} --rcfile '{}' -i", file.display()),
-                    _ => format!("exec {exe} -i -C \"source '{}'\"", file.display()),
+                    _ => format!(
+                        "XDG_DATA_HOME='{rcs}/data' XDG_CACHE_HOME='{rcs}/cache' exec {exe} -i -C \"source '{}'\"",
+                        file.display(),
+                        rcs = rcs.display()
+                    ),
                 };
                 let script = rcs.join(format!("{kind}-shell"));
                 // The token as the shell gets it, where this test alone reads it.
@@ -2133,6 +2146,34 @@ mod tests {
                         tokio::time::sleep(Duration::from_millis(50)).await;
                     }
                     assert_eq!(daemon.kept(&id), None, "{kind}");
+                });
+            }
+
+            /// The last entry of `$fish_complete_path` is the folder whose absence makes an
+            /// interactive fish start a completion generator that outlives the test.
+            #[test]
+            #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+            fn starts_fish_with_its_generated_completions_folder_in_the_shell_s_own_dir() {
+                bazhen_test_signal::require_sandbox().unwrap();
+                let dir = TempDir::short("integrated-completions-fish");
+                let shell = shell_with_rc(dir.path(), "fish", &rc("fish"));
+                let own = dir.path().join("rc-fish");
+                let said = Said::default();
+                let _logging = said.logging();
+                runtime().block_on(async {
+                    let daemon = Daemon::start(dir.path(), &shell, &said);
+                    let id = daemon.driven("o").await;
+                    let check = format!(
+                        "test -d $fish_complete_path[-1]; and string match -q -- '{}/*' $fish_complete_path[-1]; and echo gen=ok\r",
+                        own.display()
+                    );
+                    daemon.types(&id, &check).await;
+                    daemon
+                        .until_screen(&id, |screen| {
+                            screen.lines().any(|line| line.trim_end() == "gen=ok")
+                        })
+                        .await;
+                    daemon.end().await;
                 });
             }
 
