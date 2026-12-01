@@ -2185,6 +2185,34 @@ mod tests {
                 });
             }
 
+            /// The last entry of `$fish_complete_path` is the folder whose absence makes an
+            /// interactive fish start a completion generator that outlives the test.
+            #[test]
+            #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+            fn starts_fish_with_its_generated_completions_folder_in_the_shell_s_own_dir() {
+                bazhen_test_signal::require_sandbox().unwrap();
+                let dir = TempDir::new("integrated-completions-fish");
+                let shell = shell_with_rc(dir.path(), "fish", &rc("fish"));
+                let own = dir.path().join("rc-fish");
+                let said = Said::default();
+                let _logging = said.logging();
+                runtime().block_on(async {
+                    let daemon = Daemon::start(dir.path(), &shell, &said);
+                    let id = daemon.driven("o").await;
+                    let check = format!(
+                        "test -d $fish_complete_path[-1]; and string match -q -- '{}/*' $fish_complete_path[-1]; and echo gen=ok\r",
+                        own.display()
+                    );
+                    daemon.types(&id, &check).await;
+                    daemon
+                        .until_screen(&id, |screen| {
+                            screen.lines().any(|line| line.trim_end() == "gen=ok")
+                        })
+                        .await;
+                    daemon.end().await;
+                });
+            }
+
             #[test]
             #[ignore = "signals processes; runs in make test-real ARGS=rust"]
             fn leaves_the_user_s_last_background_job_as_the_shell_s_own() {
