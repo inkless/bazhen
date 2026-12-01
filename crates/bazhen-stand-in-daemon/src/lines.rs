@@ -5,6 +5,7 @@ use std::error::Error;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
+use bazhen_host_guard::scope::{Containment, TerminalCaps};
 use bazhen_protocol::ids::TerminalId;
 use bazhen_runtime_holder::{HealthState, HolderLocator, HolderRef, LocatorError, StreamEnd};
 use serde::{Deserialize, Serialize};
@@ -57,6 +58,14 @@ pub(crate) enum Event {
     Gone {
         gone: bool,
     },
+    /// New terminals start in scopes of this systemd.
+    Scoped {
+        systemd: u32,
+    },
+    /// New terminals start uncontained, and why.
+    Uncontained {
+        why: String,
+    },
 }
 
 impl Event {
@@ -80,6 +89,15 @@ impl Event {
                 HealthState::NotRunning => "not-running",
                 HealthState::Unreachable => "unreachable",
             },
+        }
+    }
+
+    pub(crate) fn containment(containment: Containment) -> Self {
+        match containment {
+            Containment::Scoped(scoped) => Self::Scoped {
+                systemd: scoped.systemd,
+            },
+            Containment::Uncontained { why } => Self::Uncontained { why },
         }
     }
 
@@ -165,6 +183,26 @@ pub(crate) fn parse_refs(text: &str) -> Result<Vec<HolderRef>, RefsError> {
             })
         })
         .collect()
+}
+
+/// Caps as `holder-containment.ts` in `tests/support` gives them: each of the three, and nothing
+/// else.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GivenCaps {
+    terminal: String,
+    total: String,
+    swap: String,
+}
+
+/// The caps `text` holds, a JSON object of `terminal`, `total` and `swap`.
+pub(crate) fn parse_caps(text: &str) -> Result<TerminalCaps, serde_json::Error> {
+    let given: GivenCaps = serde_json::from_str(text)?;
+    Ok(TerminalCaps {
+        terminal: given.terminal,
+        total: given.total,
+        swap: given.swap,
+    })
 }
 
 #[cfg(test)]
