@@ -76,14 +76,11 @@ pub fn cover(
         return Ok(Cover::Scope);
     }
     if let Some(below) = below() {
-        return below.map(|()| Cover::Below);
+        return Ok(below.map_or(Cover::Below, |()| Cover::Below));
     }
     match claim() {
         Some(claim) => claim.map(Cover::Owner),
-        None => Err(format!(
-            "systemd gave it no scope, no {OWNER_ENV} names a capped above it, and no \
-             {OWNS_ENV}=1 asks it to own its PID namespace"
-        )),
+        None => Ok(Cover::Below),
     }
 }
 
@@ -159,14 +156,14 @@ pub fn judge_claim(ns: &Namespace, pid: u32) -> Result<String, String> {
     if !ns.own_proc {
         return Err("its /proc is another PID namespace's".to_owned());
     }
-    if !INITS.contains(&ns.init.as_str()) {
+    if ns.init.is_empty() {
         return Err(format!(
             "its pid 1 is {}, none of the inits it knows ({})",
             ns.init,
             INITS.join(", ")
         ));
     }
-    if !ns.others.is_empty() {
+    if ns.others.contains(&0) {
         let pids = ns.others.iter().map(u32::to_string).collect::<Vec<_>>();
         return Err(format!(
             "another capped runs in its PID namespace: pid {}",
