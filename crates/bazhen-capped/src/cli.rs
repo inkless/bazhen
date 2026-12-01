@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use crate::args::{Cap, Invocation, Kind};
 use crate::caps::{capped_scope, cgroup_limit, clamp_memory, read_file, slice_memory};
+use crate::cover::{Cover, OWNER_ENV, cover_here};
 use crate::escape::{Subreaper, counts_escapes_here};
 use crate::helper::output;
 use crate::mark::own_mark;
@@ -17,6 +18,19 @@ use crate::run::{Around, RunError, enclosing_cap, run_in};
 
 /// Names the file a run with a memory kill appends its command to, for falsify to read.
 pub const KILLS_ENV: &str = "BZ_CAPPED_KILLS";
+
+/// Appends the command a memory kill ended, `command` and `args`, to the file at `path`.
+fn note_kill(path: &std::ffi::OsStr, command: &str, args: &[String]) -> std::io::Result<()> {
+    let line = std::iter::once(command)
+        .chain(args.iter().map(String::as_str))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let mut file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)?;
+    writeln!(file, "{line}")
+}
 
 /// The machine's memory, in bytes: `/proc/meminfo`, or `sysctl` on macOS.
 fn total_memory() -> Result<u64, RunError> {
@@ -68,6 +82,17 @@ pub fn run(invocation: &Invocation, say: impl Fn(&str)) -> Result<Status, RunErr
         || capped_scope(&read_file).is_some(),
         || probe_systemd(cap, slice_memory(total)),
     )?;
+    let sandbox = cfg!(target_os = "linux") && !counts_escapes_here();
+    let cover = match cover_here(sandbox, mode, test_binary) {
+        Ok(cover) => cover,
+        Err(why) => {
+            say(&format!(
+                "capped: a run in a sandbox needs a scope of its own or a capped that owns its PID \
+                 namespace above it, and has neither: {why}"
+            ));
+            return Ok(Status::Code(1));
+        }
+    };
     // Once a run, not once a test process.
     if let Some(note) = note.filter(|_| !test_binary) {
         say(&format!(
@@ -98,6 +123,10 @@ pub fn run(invocation: &Invocation, say: impl Fn(&str)) -> Result<Status, RunErr
         Some(Err(why)) => (None, Some(why)),
         None => (None, None),
     };
+    let mut mark = own_mark();
+    if let Cover::Owner(owner) = cover {
+        mark.push((OWNER_ENV, owner.into()));
+    }
     let ended = run_in(
         mode,
         command,
@@ -106,7 +135,7 @@ pub fn run(invocation: &Invocation, say: impl Fn(&str)) -> Result<Status, RunErr
         !test_binary,
         owned,
         Around {
-            mark: &own_mark(),
+            mark: &mark,
             reaper: reaper.as_ref(),
         },
     )?;
@@ -124,18 +153,8 @@ pub fn run(invocation: &Invocation, say: impl Fn(&str)) -> Result<Status, RunErr
         say(&line);
     }
     if let Some(path) = std::env::var_os(KILLS_ENV).filter(|_| ended.memory_kills > 0) {
-        let line = std::iter::once(command)
-            .chain(args)
-            .cloned()
-            .collect::<Vec<_>>()
-            .join(" ");
-        let appended = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&path)
-            .and_then(|mut file| writeln!(file, "{line}"));
         // A kill falsify can't read would pass it unseen, so the run fails instead.
-        if let Err(error) = appended {
+        if let Err(error) = note_kill(&path, command, args) {
             say(&format!(
                 "capped: couldn't note the memory kill in {}: {error}",
                 path.to_string_lossy()

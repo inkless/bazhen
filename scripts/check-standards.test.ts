@@ -1816,6 +1816,12 @@ const NEXTEST_TOML = [
   'filter = "binary_id(bazhen-xtask::wrapper)"',
   'test-group = "xtask-builds"',
   "",
+  "[profile.default]",
+  'default-filter = "not binary_id(bazhen-capped::namespace)"',
+  "",
+  "[profile.namespace]",
+  'default-filter = "binary_id(bazhen-capped::namespace)"',
+  "",
 ].join("\n");
 
 describe("rustFailures on the gates' own configuration", () => {

@@ -18,6 +18,7 @@ use bazhen_host_guard::{Leads, SpawnedGroup};
 
 use crate::args::Cap;
 use crate::caps::{CAPPED_ENV, Read, SLICE, capped_scope, read_file, scope_argv};
+use crate::cover::OWNS_ENV;
 use crate::escape::{Escapee, Subreaper, children_of};
 use crate::helper::output;
 use crate::probe::unit_name;
@@ -294,11 +295,11 @@ pub fn run_in_scope(
             &read_file(&format!("{dir}/memory.events")).unwrap_or_default(),
         ));
     };
-    let spawned = Command::new("systemd-run")
+    let mut systemd_run = Command::new("systemd-run");
+    systemd_run
         .args(scope_argv(&unit, cap, command, args))
-        .env(CAPPED_ENV, format!("systemd:{unit}"))
-        .envs(mark.iter().map(|(name, value)| (name, value)))
-        .spawn();
+        .env(CAPPED_ENV, format!("systemd:{unit}"));
+    let spawned = handed(&mut systemd_run, mark).spawn();
     let status = match spawned {
         Err(_) => Status::Code(NOT_STARTED),
         Ok(mut child) => {
@@ -486,9 +487,7 @@ pub fn run_group(
         0
     };
     let mut command = Command::new(bin);
-    command
-        .args(argv)
-        .envs(mark.iter().map(|(name, value)| (name, value)));
+    handed(command.args(argv), mark);
     with_default_signals(&mut command);
     if watching != Watch::None {
         command.env(CAPPED_ENV, format!("fallback:{}", std::process::id()));
@@ -585,6 +584,14 @@ pub fn run_group(
         escaped,
         unseen: None,
     })
+}
+
+/// `command` with the run's mark, and without `OWNS_ENV`: only the outermost capped may claim its
+/// PID namespace.
+fn handed<'c>(command: &'c mut Command, mark: &[(&str, OsString)]) -> &'c mut Command {
+    command
+        .envs(mark.iter().map(|(name, value)| (name, value)))
+        .env_remove(OWNS_ENV)
 }
 
 /// What a run starts its command with: the mark that names the run to a runner below it, and the
