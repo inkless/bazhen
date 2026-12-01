@@ -131,9 +131,9 @@ pub enum End {
 /// whose remote is `server`, either written as IPv4 or as IPv4-mapped IPv6. A row in `TIME_WAIT`
 /// or of inode 0 is a leftover no process holds, and doesn't count.
 ///
-/// Rows are counted as sockets, by owner and inode, as no two live sockets share an inode: Linux
-/// can list a socket twice in one read of its tables, when sockets come and go between the
-/// reader's `read` calls.
+/// Rows are counted as sockets, by owner and inode: Linux can list a socket twice in one read of
+/// its tables, when sockets come and go between the reader's `read` calls. Two live sockets share
+/// an inode only once the 32-bit counter it is drawn from has wrapped, after 2^32 allocations.
 pub fn end_of(rows: impl IntoIterator<Item = Row>, client: SocketAddr, server: SocketAddr) -> End {
     let (client, server) = (unmapped(client), unmapped(server));
     let mut live = rows.into_iter().filter(|row| {
@@ -2180,20 +2180,21 @@ mod tests {
         }
 
         /// A row over the pool, with the end each address is, in states and inodes that include a
-        /// leftover's.
+        /// leftover's, of either of two owners.
         fn pooled_row() -> impl Strategy<Value = (Row, usize, usize)> {
             (
                 pooled(),
                 pooled(),
                 prop_oneof![Just(0x01u8), Just(TIME_WAIT), Just(0x08u8)],
+                1000u32..1002,
                 0u64..3,
             )
-                .prop_map(|((local, l), (remote, r), state, inode)| {
+                .prop_map(|((local, l), (remote, r), state, uid, inode)| {
                     let row = Row {
                         local,
                         remote,
                         state,
-                        uid: 1000,
+                        uid,
                         inode,
                     };
                     (row, l, r)
@@ -2268,19 +2269,19 @@ mod tests {
             }
 
             #[test]
-            fn finds_an_end_only_where_one_live_row_joins_caller_to_daemon(
-                rows in proptest::collection::vec(pooled_row(), 0..6),
+            fn finds_an_end_only_where_one_live_socket_joins_caller_to_daemon(
+                rows in proptest::collection::vec(pooled_row(), 0..12),
                 (client, _) in pooled().prop_filter("the caller", |(_, end)| *end == 0),
                 (server, _) in pooled().prop_filter("the daemon", |(_, end)| *end == 1),
             ) {
-                let ends: Vec<Row> = rows
+                let ends: BTreeSet<(u32, u64)> = rows
                     .iter()
                     .filter(|(r, l, rr)| *l == 0 && *rr == 1 && r.state != 0x06 && r.inode != 0)
-                    .map(|(r, ..)| *r)
+                    .map(|(r, ..)| (r.uid, r.inode))
                     .collect();
-                let expected = match ends.as_slice() {
+                let expected = match ends.into_iter().collect::<Vec<_>>()[..] {
                     [] => End::Gone,
-                    [one] => End::Live { uid: one.uid, inode: one.inode },
+                    [(uid, inode)] => End::Live { uid, inode },
                     _ => End::Ambiguous,
                 };
                 let rows = rows.into_iter().map(|(r, ..)| r);
