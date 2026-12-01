@@ -82,8 +82,11 @@ jobs:
         include:
           - leg: gates
             tool: cargo-deny@0.20.2
+          # One leg with nextest runs the namespace tests too, named so, not by its partition: a
+          # new split can't drop them unseen.
           - leg: tests 1/2
             partition: 1/2
+            namespace: true
             tool: cargo-nextest@0.9.152
           - leg: tests 2/2
             partition: 2/2
@@ -133,7 +136,7 @@ jobs:
       - name: Give the namespace tests an unshare that can make PID namespaces, and tini
         id: unshare
         # Not after a setup step failed, but after a red test step all the same, as the steps above.
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.partition == '1/2' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.namespace }}
         run: |
           if [ "$GITHUB_ACTIONS" != true ] || [ "$CI" != true ] ||
             [ "$RUNNER_ENVIRONMENT" != github-hosted ] ||

@@ -26,7 +26,8 @@ pub use caps::{
 };
 pub use cli::{KILLS_ENV, run};
 pub use cover::{
-    Cover, INITS, Namespace, OWNER_ENV, OWNS_ENV, cover, cover_here, judge_claim, owner_above,
+    Cover, INITS, Namespace, OWNER_ENV, OWNS_ENV, cover, cover_here, hides_pids, judge_claim,
+    owner_above,
 };
 pub use escape::{
     Escapee, Subreaper, TEST_HOST_MODE_ENV, counts_escapes, counts_escapes_here, tracer_pid,
