@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { requireDisposableHost } from "./disposable-host.ts";
 import { requirePtyHeadroom } from "./ptys.ts";
+import { installGitShim, reportGitShim } from "./git-shim-control.ts";
 
 // Under /tmp, not os.tmpdir(): a Unix socket path must fit in about 104 bytes on macOS, and the
 // per-user temp directory there is already over 50.
@@ -27,6 +28,7 @@ let tmuxDir: string | undefined;
 
 export function setup(): void {
   requireDisposableHost();
+  installGitShim();
   // Next, before anything that can fail: teardown runs even after a failed setup.
   tmuxDir = privateTmuxDir();
   process.env["TMUX_TMPDIR"] = tmuxDir;
@@ -39,6 +41,7 @@ export function setup(): void {
 }
 
 export function teardown(): void {
+  reportGitShim();
   if (home) rmSync(home, { recursive: true, force: true });
   home = undefined;
   if (tmuxDir) rmSync(tmuxDir, { recursive: true, force: true });
