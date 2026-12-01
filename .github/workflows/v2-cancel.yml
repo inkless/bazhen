@@ -38,33 +38,74 @@ jobs:
       - name: Wait under the wrapper to be cancelled
         run: |
           scripts/own-pid-namespace.sh scripts/xtask.sh capped --memory 1G --time 30m -- sh -c '
-            echo "started $(date -u +%FT%T.%NZ)"
-            ps -eo pid,ppid,pgid,sid,comm
             on_term() { echo "command got TERM $(date -u +%FT%T.%NZ)"; exit 143; }
             on_int() { echo "command got INT $(date -u +%FT%T.%NZ)"; }
             trap on_term TERM
             trap on_int INT
+            echo "started $(date -u +%FT%T.%NZ)"
+            ps -eo pid,ppid,pgid,sid,comm
             while :; do sleep 1; done
-          '
+          ' > "$RUNNER_TEMP/waited.log" 2>&1
+      - name: What the cancelled step logged, and what still runs
+        if: always()
+        run: |
+          echo "read at $(date -u +%FT%T.%NZ)"
+          cat "$RUNNER_TEMP/waited.log" || true
+          ps -eo pid,ppid,pgid,stat,etime,comm | grep -E 'tini|bazhen-capped|bz-unshare|unshare|sleep|sh$|PID' || true
+
+  baseline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Mark the runner disposable
+        run: sudo touch /etc/bazhen-disposable-host
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/apt-update
+      - name: Install tini
+        run: sudo apt-get install -y tini
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+      - name: Give a copy of unshare the one capability the wrapper needs
+        run: |
+          cp "$(command -v unshare)" "$RUNNER_TEMP/bz-unshare"
+          sudo setcap cap_sys_admin+ep "$RUNNER_TEMP/bz-unshare"
+      - name: Build the capped rail
+        run: scripts/xtask.sh capped --memory 1G --time 1m -- true
+      - name: Wait without the wrapper to be cancelled
+        run: |
+          scripts/xtask.sh capped --memory 1G --time 30m -- sh -c '
+            on_term() { echo "command got TERM $(date -u +%FT%T.%NZ)"; exit 143; }
+            on_int() { echo "command got INT $(date -u +%FT%T.%NZ)"; }
+            trap on_term TERM
+            trap on_int INT
+            echo "started $(date -u +%FT%T.%NZ)"
+            ps -eo pid,ppid,pgid,sid,comm
+            while :; do sleep 1; done
+          ' > "$RUNNER_TEMP/waited.log" 2>&1
+      - name: What the cancelled step logged, and what still runs
+        if: always()
+        run: |
+          echo "read at $(date -u +%FT%T.%NZ)"
+          cat "$RUNNER_TEMP/waited.log" || true
+          ps -eo pid,ppid,pgid,stat,etime,comm | grep -E 'tini|bazhen-capped|bz-unshare|unshare|sleep|sh$|PID' || true
 
   canceller:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - name: Cancel this run once the other job waits under the wrapper
+      - name: Cancel this run once both other jobs wait
         env:
           GH_TOKEN: ${{ github.token }}
           RUN: ${{ github.run_id }}
           REPO: ${{ github.repository }}
         run: |
-          step='Wait under the wrapper to be cancelled'
           for _ in $(seq 150); do
-            status=$(gh api "repos/$REPO/actions/runs/$RUN/jobs" \
-              --jq ".jobs[] | select(.name == \"cancelled\") | .steps[] | select(.name == \"$step\") | .status")
-            [ "$status" = in_progress ] && break
+            waiting=$(gh api "repos/$REPO/actions/runs/$RUN/jobs" \
+              --jq '[.jobs[].steps[] | select(.name | startswith("Wait ")) | select(.status == "in_progress")] | length')
+            [ "$waiting" = 2 ] && break
             sleep 10
           done
-          echo "the step is $status"
+          echo "steps waiting: $waiting"
           sleep 30
           echo "cancelling at $(date -u +%FT%T.%NZ)"
           gh run cancel "$RUN" --repo "$REPO"

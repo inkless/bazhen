@@ -97,10 +97,19 @@ jobs:
           ' | tee "$RUNNER_TEMP/scope"
           grep -q "/$unit\$" "$RUNNER_TEMP/scope"
 
-      - name: make test-containment, inside
+      - name: The user bus, by which part of the wrapper breaks it
         if: ${{ !cancelled() }}
-        run: scripts/own-pid-namespace.sh make test-containment
-
-      - name: make test-rust-all, partition 1/2, inside
-        if: ${{ !cancelled() }}
-        run: scripts/own-pid-namespace.sh make test-rust-all ARGS="--partition 1/2"
+        run: |
+          u="$RUNNER_TEMP/bz-unshare"
+          echo "outside: $(systemctl --user show-environment >/dev/null 2>&1 && echo ok || echo failed)"
+          ls -l "$XDG_RUNTIME_DIR/bus" || true
+          for variant in "--mount" "--pid --fork" "--pid --fork --mount-proc" "--user --map-current-user --pid --fork"; do
+            read -ra args <<< "$variant"
+            if out=$("$u" "${args[@]}" systemctl --user show-environment 2>&1 >/dev/null); then
+              echo "$variant: ok"
+            else
+              echo "$variant: failed: $out"
+            fi
+          done
+          echo "--- busctl inside the wrapper, debug"
+          SYSTEMD_LOG_LEVEL=debug scripts/own-pid-namespace.sh busctl --user status 2>&1 | grep -v '^[A-Z_]*=' | tail -25 || true
