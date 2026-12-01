@@ -90,6 +90,25 @@ mod tests {
         );
     }
 
+    /// A hook orphaned out of its pane, and one the pane runs under a holder orphaned out of the
+    /// daemon, each read the same whether the orphan was handed to init or to a live subreaper
+    /// that isn't init, under make and a shell.
+    #[test]
+    fn takes_a_hook_handed_to_a_subreaper_as_one_handed_to_init() {
+        let ran = |subreaper: &[(i32, &'static str)]| {
+            let up = |below: &[(i32, &'static str)]| [below, subreaper, &[(1, "")]].concat();
+            [
+                ran_by_pane(&peer(&up(&[])), 50),
+                ran_by_pane(
+                    &peer(&up(&[(51, "sh"), (50, "claude"), (10, "bazhen-holder")])),
+                    50,
+                ),
+            ]
+        };
+        let subreaper = [(700, "bazhen-capped"), (690, "make"), (680, "zsh")];
+        assert_eq!([ran(&[]), ran(&subreaper)], [[false, true]; 2]);
+    }
+
     fn binding(state: &str, terminal: Option<&str>, session: Option<&str>) -> AgentBinding {
         AgentBinding {
             state: state.to_owned(),

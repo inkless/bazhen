@@ -124,6 +124,24 @@ mod tests {
         );
     }
 
+    /// An orphan handed to a live subreaper that isn't init, pid 700, walks on through the
+    /// subreaper's own ancestors to the init an orphan handed to init walks to.
+    #[test]
+    fn walks_an_orphan_handed_to_a_subreaper_on_to_init_as_one_handed_to_init() {
+        let to_init = ancestors(pid(950), table(&[(950, 1)]));
+        let to_subreaper = ancestors(
+            pid(950),
+            table(&[(950, 700), (700, 690), (690, 680), (680, 1)]),
+        );
+        assert_eq!(
+            (to_init.ok(), to_subreaper.ok()),
+            (
+                Some(vec![pid(1)]),
+                Some(vec![pid(700), pid(690), pid(680), pid(1)])
+            )
+        );
+    }
+
     #[test]
     fn refuses_a_walk_through_a_process_it_can_t_read_or_one_that_never_ends() {
         let unread = ancestors(pid(50), table(&[(50, 40)]));

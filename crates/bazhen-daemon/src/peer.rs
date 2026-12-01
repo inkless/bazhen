@@ -1069,6 +1069,36 @@ mod tests {
         );
     }
 
+    /// Callers orphaned out of their terminals, or under a holder orphaned out of the daemon, each
+    /// read the same whether the orphan was handed to init or to a live subreaper that isn't init,
+    /// pid 700, under its own ancestors 690 and 680.
+    #[test]
+    fn reads_a_caller_handed_to_a_subreaper_as_one_handed_to_init() {
+        let callers = |subreaper: &[i32]| {
+            let up = |below: &[i32]| [below, subreaper, &[1]].concat();
+            [
+                chain(150, 100, &up(&[])),
+                via(950, chain(950, 950, &up(&[]))),
+                chain(950, 0, &up(&[])),
+                withheld(chain(950, 950, &up(&[]))),
+                chain(15, 15, &up(&[10])),
+            ]
+        };
+        let refused =
+            Reading::Refused("the caller runs under Bazhen's runtime, in no terminal".to_owned());
+        let read = [
+            agent(150, By::Session),
+            ENVIRONMENT,
+            Reading::Outside,
+            Reading::Withheld,
+            refused,
+        ];
+        assert_eq!(
+            [of(&callers(&[])), of(&callers(&[700, 690, 680]))],
+            [read.clone(), read]
+        );
+    }
+
     #[test]
     fn refuses_a_caller_the_runtime_runs_in_no_terminal() {
         assert_eq!(

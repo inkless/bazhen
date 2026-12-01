@@ -1575,6 +1575,78 @@ mod tests {
         );
     }
 
+    /// The processes above a live subreaper that isn't init, pid 700, by pid: each one's parent,
+    /// name and arguments. The root `sshd` is another user's.
+    const SUBREAPED: [(i32, i32, &str, Option<&[&str]>); 5] = [
+        (
+            700,
+            690,
+            "bazhen-capped",
+            Some(&["bazhen-capped", "--", "cargo"]),
+        ),
+        (690, 680, "cargo", Some(&["cargo", "nextest", "run"])),
+        (680, 670, "zsh", Some(&["-zsh"])),
+        (670, 660, "sshd", Some(&["sshd: dev@pts/0"])),
+        (660, 1, "sshd", None),
+    ];
+
+    /// An orphan, pid 950, as `line_of` reads it handed to `parent`, its environment naming a
+    /// Codex thread when `marked`.
+    fn orphan_handed_to(parent: i32, marked: bool) -> (Vec<Pid>, Vec<String>, Codex) {
+        let step = |p: Pid| match p.as_raw_pid() {
+            950 => Ok(Step {
+                parent: Pid::from_raw(parent),
+                started: 9,
+                name: "bazhen".to_owned(),
+            }),
+            raw => SUBREAPED
+                .iter()
+                .find(|(at, ..)| *at == raw)
+                .map(|(_, up, name, _)| Step {
+                    parent: Pid::from_raw(*up),
+                    started: 7,
+                    name: (*name).to_owned(),
+                })
+                .ok_or_else(|| io::Error::other("gone")),
+        };
+        let mut table: Vec<(i32, Option<&[&str]>)> = SUBREAPED
+            .iter()
+            .map(|(at, _, _, args)| (*at, *args))
+            .collect();
+        table.extend([(950, Some(&["bazhen", "devices"][..])), (1, None)]);
+        let environ = |p: Pid| {
+            let vars: &[&str] = if marked && p == pid(950) {
+                &["CODEX_THREAD_ID=thr-1"]
+            } else {
+                &[]
+            };
+            Ok(Some(os(vars)))
+        };
+        line_of(pid(950), step, argv(&table), environ, |_| {}).unwrap()
+    }
+
+    #[test]
+    fn reads_an_orphan_handed_to_a_subreaper_as_one_handed_to_init_but_for_the_processes_between() {
+        for marked in [false, true] {
+            let codex = Codex {
+                server: marked.then(|| pid(950)),
+                environment_withheld: false,
+            };
+            assert_eq!(
+                [orphan_handed_to(1, marked), orphan_handed_to(700, marked)],
+                [
+                    (vec![pid(1)], strings(&[""]), codex),
+                    (
+                        [700, 690, 680, 670, 660, 1].map(pid).to_vec(),
+                        strings(&["bazhen-capped", "cargo", "zsh", "sshd", "sshd", ""]),
+                        codex
+                    ),
+                ],
+                "marked: {marked}"
+            );
+        }
+    }
+
     #[test]
     fn reads_again_a_line_whose_ancestor_was_renamed_between_the_walks() {
         let walks = Cell::new(0);

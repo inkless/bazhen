@@ -181,7 +181,12 @@ pub(crate) fn tripwire_at(marker: &std::path::Path) -> Result<(), Refused> {
 /// read ends the walk: every ancestor is outside every session the holder starts, since a process
 /// can join no session but its own new one, so this only backs up the session's check.
 fn is_ancestor(raw: i32) -> bool {
-    let mut next = getppid();
+    descends_from(raw, getppid(), parent)
+}
+
+/// Whether `raw` is `first` or one of its ancestors as `parent` reads them, as `is_ancestor` walks.
+fn descends_from(raw: i32, first: Option<Pid>, parent: impl Fn(Pid) -> Option<Pid>) -> bool {
+    let mut next = first;
     for _ in 0..MAX_ANCESTORS {
         match next {
             Some(pid) if pid.as_raw_pid() == raw => return true,
@@ -213,9 +218,9 @@ mod tests {
     use rustix::process::{getpgrp, getsid};
 
     use super::{
-        DISPOSABLE_HOST_MARKER, Pid, Refused, SendError, Signal, getpid, getppid, io,
-        names_the_holder, proves_member, signal_group, signal_member, tripwire, tripwire_at, vet,
-        vet_leader, vet_member,
+        DISPOSABLE_HOST_MARKER, Pid, Refused, SendError, Signal, descends_from, getpid, getppid,
+        io, names_the_holder, proves_member, signal_group, signal_member, tripwire, tripwire_at,
+        vet, vet_leader, vet_member,
     };
 
     #[test]
@@ -344,6 +349,28 @@ mod tests {
         }
         // Past the parent, so a walk that stops there or skips a link is caught.
         assert!(seen >= 2, "only {seen} ancestor(s) to try");
+    }
+
+    /// A holder orphaned out of the daemon, handed to init or to a live subreaper that isn't init,
+    /// pid 700, under its own ancestors 690 and 680: its walk ends either way, so its child 2000, a
+    /// member 2001 of the session that child leads and a stranger 3000 are no ancestors of it under
+    /// either. Only the processes it now descends from are.
+    #[test]
+    fn a_holder_handed_to_a_subreaper_still_takes_none_of_its_own_for_an_ancestor() {
+        let parents = |raw: Pid| match raw.as_raw_pid() {
+            700 => Pid::from_raw(690),
+            690 => Pid::from_raw(680),
+            680 => Pid::from_raw(1),
+            _ => None,
+        };
+        let ancestors = |first: i32| {
+            [2000, 2001, 3000, 700, 690, 680]
+                .map(|raw| descends_from(raw, Pid::from_raw(first), parents))
+        };
+        assert_eq!(
+            [ancestors(1), ancestors(700)],
+            [[false; 6], [false, false, false, true, true, true]]
+        );
     }
 
     #[test]
