@@ -142,7 +142,6 @@ jobs:
           fi
           sudo apt-get install -y tini
           cp "$(command -v unshare)" "$RUNNER_TEMP/bz-unshare"
-          sudo setcap cap_sys_admin+ep "$RUNNER_TEMP/bz-unshare"
       - if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.unshare.outcome == 'success' }}
         env:
           BZ_CAPPED_TEST_UNSHARE: ${{ runner.temp }}/bz-unshare
