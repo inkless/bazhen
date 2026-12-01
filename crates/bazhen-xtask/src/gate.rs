@@ -377,7 +377,7 @@ pub(crate) fn signalled(signal: i32) -> Status {
 fn signal_line(program: &str, status: Status) -> Option<String> {
     status
         .signal()
-        .map(|signal| format!("{program} ended on signal {signal}, with no exit code of its own."))
+        .map(|signal| format!("{program} ended by signal {signal}, with no exit code of its own."))
 }
 
 /// What a gate reaches outside itself.
@@ -1054,7 +1054,7 @@ mod tests {
             [
                 (
                     Some(Exit::Failed),
-                    "cargo-fmt ended on signal 9, with no exit code of its own.\n".to_owned()
+                    "cargo-fmt ended by signal 9, with no exit code of its own.\n".to_owned()
                 ),
                 (Some(Exit::Failed), String::new()),
                 (None, String::new()),
@@ -1071,7 +1071,7 @@ mod tests {
             (exit, err.as_str()),
             (
                 Exit::Failed,
-                "cargo-fmt ended on signal 9, with no exit code of its own.\n"
+                "cargo-fmt ended by signal 9, with no exit code of its own.\n"
             )
         );
     }
@@ -1087,7 +1087,7 @@ mod tests {
                 Exit::Failed,
                 1,
                 format!(
-                    "cargo-fmt ended on signal 9, with no exit code of its own.\n{}\n",
+                    "cargo-fmt ended by signal 9, with no exit code of its own.\n{}\n",
                     Gate::Fmt.hint()
                 )
             )
