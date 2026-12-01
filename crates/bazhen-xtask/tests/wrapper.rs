@@ -874,28 +874,28 @@ fn the_wrapper_refuses_to_build_with_a_config_in_its_own_cargo_home() {
     );
 }
 
-/// An `ln` first on PATH, in `dir`, that fails each symbolic link as macOS's does when another run
-/// makes it at the same moment: that run's link, to `to` or else where this one was asked to
-/// point, lands between this one's check and its own. macOS's `ln -f` checks, unlinks and links
-/// in three steps, so `-f` doesn't save it. Any other link it makes as the real `ln` does.
-fn racing_ln(dir: &Path, to: Option<&Path>) -> Result<PathBuf> {
+/// An `ln` first on PATH, in `dir`, that runs `racer` just before it makes a symbolic link, as
+/// another run might at the same moment: `$real` is the real `ln`, `$1` the link's target and `$2`
+/// its path. It then makes the link as macOS's `ln -f` does when it loses such a race: that checks,
+/// unlinks and links in separate steps, so a link made in between fails it as an `ln` without `-f`
+/// fails. Any other link it makes as the real `ln` does.
+fn racing_ln(dir: &Path, racer: &str) -> Result<PathBuf> {
     let real = shell_lookup("ln")?;
-    let target = to.map_or_else(|| "$1".to_owned(), |to| to.display().to_string());
     fs::create_dir(dir)?;
     runner(
         dir,
         "ln",
         &[
+            &format!("real={real}"),
             "case $1 in",
             "  -*s*)",
             "    shift",
             "    [ \"$1\" = -- ] && shift",
-            &format!("    {real} -sn -- \"{target}\" \"$2\""),
-            "    echo \"ln: $2: File exists\" >&2",
-            "    exit 1",
+            &format!("    {racer}"),
+            "    exec \"$real\" -sn -- \"$1\" \"$2\"",
             "    ;;",
             "esac",
-            &format!("exec {real} \"$@\""),
+            "exec \"$real\" \"$@\"",
         ]
         .join("\n"),
     )?;
@@ -904,44 +904,53 @@ fn racing_ln(dir: &Path, to: Option<&Path>) -> Result<PathBuf> {
 
 // Wrapper runs side by side make the same links to the caller's downloads in the build's own
 // cargo home. A link another run made first is the one this run would have made, so the run goes
-// on; a link to anything else is refused.
+// on; a link to anything else, or a folder in its place, is refused.
 #[test]
 fn the_wrapper_carries_on_when_another_run_makes_its_cargo_home_links_at_the_same_moment() {
     let dir = Scratch::new("bz-cargo-config-").unwrap();
     let copy = workspace(dir.path()).unwrap();
     let passes = runner(dir.path(), "passes", PASSES).unwrap();
     let cargo = fake_cargo(dir.path(), &[passes.to_str().unwrap()]).unwrap();
-    let under = |ln: &Path, vars: &[(&str, &OsStr)]| {
-        let mut path = ln.as_os_str().to_owned();
-        path.push(":");
-        path.push(&cargo);
-        let mut all: Vec<(&str, &OsStr)> = vec![("PATH", &path)];
-        all.extend_from_slice(vars);
-        start(
-            &wrapped_in(&copy, &["help"]).unwrap(),
-            &root().unwrap(),
-            &all,
-        )
-        .unwrap()
-    };
-    let same = under(&racing_ln(&dir.path().join("same"), None).unwrap(), &[]);
-    let downloads = dir.path().join("downloads");
     let elsewhere = dir.path().join("elsewhere");
-    let other = under(
-        &racing_ln(&dir.path().join("other"), Some(&elsewhere)).unwrap(),
-        &[("CARGO_HOME", downloads.as_os_str())],
-    );
-    let said = stderr(&other);
-    let registry = fs::canonicalize(downloads.join("registry")).unwrap();
+    let racers = [
+        "\"$real\" -sn -- \"$1\" \"$2\"".to_owned(),
+        format!("\"$real\" -sn -- \"{}\" \"$2\"", elsewhere.display()),
+        "mkdir -- \"$2\"".to_owned(),
+    ];
+    let runs: Vec<(Option<i32>, bool, String)> = racers
+        .iter()
+        .enumerate()
+        .map(|(n, racer)| {
+            let mut path = racing_ln(&dir.path().join(format!("ln-{n}")), racer)
+                .unwrap()
+                .into_os_string();
+            path.push(":");
+            path.push(&cargo);
+            let downloads = dir.path().join(format!("downloads-{n}"));
+            let vars = [
+                ("PATH", path.as_os_str()),
+                ("CARGO_HOME", downloads.as_os_str()),
+            ];
+            let run = start(
+                &wrapped_in(&copy, &["help"]).unwrap(),
+                &root().unwrap(),
+                &vars,
+            )
+            .unwrap();
+            let registry = fs::canonicalize(downloads.join("registry")).unwrap();
+            let said = stderr(&run);
+            let refused = said.contains(&format!("registry a link to {}", registry.display()));
+            (run.status.code(), refused, said)
+        })
+        .collect();
+    let exits: Vec<(Option<i32>, bool)> = runs
+        .iter()
+        .map(|(code, refused, _)| (*code, *refused))
+        .collect();
     assert_eq!(
-        (
-            same.status.code(),
-            other.status.code(),
-            said.contains(&format!("isn't a link to {}", registry.display())),
-        ),
-        (Some(0), Some(1), true),
-        "{}\n{said}",
-        stderr(&same)
+        exits,
+        [(Some(0), false), (Some(1), true), (Some(1), true)],
+        "{runs:?}"
     );
 }
 
