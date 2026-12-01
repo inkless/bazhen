@@ -14,6 +14,7 @@ version = "0.1.0"
 dependencies = [
  "bazhen-host-guard",
  "bazhen-pid",
+ "bazhen-rails",
  "libc",
  "rustix",
  "serde_json",
@@ -45,7 +46,12 @@ version = "0.1.0"
 dependencies = [
  "libc",
  "rustix",
+ "thiserror",
 ]
+
+[[package]]
+name = "bazhen-rails"
+version = "0.1.0"
 
 [[package]]
 name = "bitflags"

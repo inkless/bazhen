@@ -1069,6 +1069,56 @@ mod tests {
         );
     }
 
+    /// Callers orphaned out of their terminals, or under a holder orphaned out of the daemon, each
+    /// read the same whether the orphan was handed to init or to a live subreaper that isn't init,
+    /// pid 700, under its own ancestors 690 and 680.
+    #[test]
+    fn reads_a_caller_handed_to_a_subreaper_as_one_handed_to_init() {
+        let callers = |subreaper: &[i32]| {
+            let up = |below: &[i32]| [below, subreaper, &[1]].concat();
+            [
+                chain(150, 100, &up(&[])),
+                via(950, chain(950, 950, &up(&[]))),
+                chain(950, 0, &up(&[])),
+                withheld(chain(950, 950, &up(&[]))),
+                chain(15, 15, &up(&[10])),
+            ]
+        };
+        let refused =
+            Reading::Refused("the caller runs under Bazhen's runtime, in no terminal".to_owned());
+        let read = [
+            agent(150, By::Session),
+            ENVIRONMENT,
+            Reading::Outside,
+            Reading::Withheld,
+            refused,
+        ];
+        assert_eq!(
+            [of(&callers(&[])), of(&callers(&[700, 690, 680]))],
+            [read.clone(), read]
+        );
+    }
+
+    /// A run's orphan, outside its pane's session, handed to a subreaper, pid 700, that runs under
+    /// make and a shell inside a terminal: `AGENT`'s pane, pid 100, or a shell's, pid 300. Handed
+    /// to init it read as outside every terminal; now its line reaches the terminal the run is in,
+    /// and it reads as a process started from it, as every process of that run that isn't an
+    /// orphan already does.
+    #[test]
+    fn reads_an_orphan_whose_subreaper_runs_in_a_terminal_as_started_from_that_terminal() {
+        let orphan = |up: &[i32]| chain(950, 950, &[&[700, 690, 680], up, &[10, 1]].concat());
+        assert_eq!(
+            [
+                of(&[chain(950, 950, &[1]), chain(950, 950, &[1])]),
+                of(&[orphan(&[100]), orphan(&[300])])
+            ],
+            [
+                vec![Reading::Outside, Reading::Outside],
+                vec![agent(950, By::Ancestry), Reading::Outside]
+            ]
+        );
+    }
+
     #[test]
     fn refuses_a_caller_the_runtime_runs_in_no_terminal() {
         assert_eq!(

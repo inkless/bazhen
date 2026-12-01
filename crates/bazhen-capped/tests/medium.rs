@@ -371,7 +371,7 @@ fn a_run_through_still_keeps_its_own_time_cap() {
         time: Duration::from_secs(1),
         ..CAP
     };
-    let ended = run_group("sleep", &words(&["30"]), cap, Watch::None, false, &[]).unwrap();
+    let ended = run_group("sleep", &words(&["30"]), cap, Watch::None, false, &[], None).unwrap();
     assert_eq!(
         (ended.timed_out, ended.status),
         (true, Status::Signal(libc::SIGTERM))
@@ -383,7 +383,16 @@ fn a_run_through_still_keeps_its_own_time_cap() {
 fn a_run_through_counts_what_its_command_left_in_its_group_and_a_test_binary_nothing() {
     bazhen_test_signal::require_sandbox().unwrap();
     let run = |script: &str, as_run: bool| {
-        run_group("sh", &words(&["-c", script]), CAP, Watch::None, as_run, &[]).unwrap()
+        run_group(
+            "sh",
+            &words(&["-c", script]),
+            CAP,
+            Watch::None,
+            as_run,
+            &[],
+            None,
+        )
+        .unwrap()
     };
     let (left, clean, binary) = (
         run(LEAVES_ONE, true),
@@ -412,6 +421,7 @@ fn watched(command: &str, args: &[&str], cap: Cap) -> Result<bazhen_capped::Ende
         Watch::Tree,
         true,
         &[],
+        None,
     )?)
 }
 
@@ -516,7 +526,7 @@ fn owned(command: &str, args: &[&str]) -> Result<bazhen_capped::Ended> {
         None,
         cores(),
     );
-    Ok(run_group(&bin, &line, CAP, Watch::Root, false, &[])?)
+    Ok(run_group(&bin, &line, CAP, Watch::Root, false, &[], None)?)
 }
 
 #[test]

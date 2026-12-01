@@ -1,8 +1,8 @@
 //! A helper command a run asks something of (`systemctl`, `systemd-run`, `journalctl`, `ps`), run
 //! to its end within a time limit, its stdout kept.
 
-use std::io::Read as _;
-use std::os::fd::AsFd as _;
+use std::io::Read;
+use std::os::fd::AsFd;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -43,52 +43,50 @@ pub fn output(
         return Ok(None);
     };
     let pid = Pid::from_child(&child);
-    let mut stdout = child.stdout.take();
+    let kept = child
+        .stdout
+        .take()
+        .and_then(|mut pipe| read_within(&mut pipe, deadline));
+    if let Some(kept) = kept {
+        loop {
+            match child.try_wait() {
+                Ok(Some(status)) => return Ok(status.success().then_some(kept)),
+                Ok(None) if Instant::now() < deadline => std::thread::sleep(EXIT_POLL),
+                _ => break,
+            }
+        }
+    }
+    kill_and_reap(&mut child, pid)?;
+    Ok(None)
+}
+
+/// What `pipe` holds up to its end, when it ends by `deadline` within `STDOUT_MAX` bytes; none
+/// past either. It sends nothing: a caller that gets none stops the writer if it must.
+pub(crate) fn read_within(pipe: &mut (impl Read + AsFd), deadline: Instant) -> Option<String> {
     let mut kept = Vec::new();
-    let mut within = true;
-    while let Some(pipe) = stdout.as_mut() {
-        let Some(wait) = left(deadline) else {
-            within = false;
-            break;
-        };
+    loop {
+        let wait = left(deadline)?;
         let fd = pipe.as_fd();
         let mut fds = [PollFd::new(&fd, PollFlags::IN)];
         match poll(&mut fds, Some(&wait)) {
             Ok(0) | Err(rustix::io::Errno::INTR) => continue,
             Ok(_) => {}
-            Err(_) => {
-                within = false;
-                break;
-            }
+            Err(_) => return None,
         }
         let mut chunk = [0u8; 8192];
         match pipe.read(&mut chunk) {
-            Ok(0) => stdout = None,
+            Ok(0) => break,
             Ok(n) => {
                 kept.extend_from_slice(chunk.get(..n).unwrap_or_default());
                 if kept.len() > STDOUT_MAX {
-                    within = false;
-                    break;
+                    return None;
                 }
             }
             Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
-            Err(_) => stdout = None,
+            Err(_) => break,
         }
     }
-    drop(stdout);
-    while within {
-        match child.try_wait() {
-            Ok(Some(status)) => {
-                return Ok(status
-                    .success()
-                    .then(|| String::from_utf8_lossy(&kept).into_owned()));
-            }
-            Ok(None) if Instant::now() < deadline => std::thread::sleep(EXIT_POLL),
-            _ => within = false,
-        }
-    }
-    kill_and_reap(&mut child, pid)?;
-    Ok(None)
+    Some(String::from_utf8_lossy(&kept).into_owned())
 }
 
 /// Kills `child`, `pid`, through the chokepoint, and reaps it: killed, or already exited.

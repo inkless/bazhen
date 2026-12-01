@@ -1,0 +1,5 @@
+sysconfdir:/etc/gnupg
+homedir:/home/u/.gnupg
+agent-socket:/run/user/1000/gnupg/S.gpg-agent
+keyboxd-socket:/run/user/1000/gnupg/S.keyboxd
+dirmngr-socket:/home/u/a%3ab%25c/S.dirmngr
