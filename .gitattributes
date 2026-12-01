@@ -1,5 +1,8 @@
 # Terminal recordings: replayed byte for byte, so never converted.
 scripts/engine-snapshot/*.bin binary
 
+# Bazhen.app's icon, built from apps/notify-mac/icon.svg: an image, never diffed or converted.
+apps/notify-mac/*.icns binary
+
 # Hashed byte for byte into the protocol id, by clients in other languages too: LF on every checkout.
 packages/protocol/schema/*.json text eol=lf

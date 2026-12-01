@@ -56,6 +56,19 @@ fn build_steps(source: &Path, out: &Path) -> Vec<Step> {
     ]
 }
 
+/// The files the bundle takes from `source` as they are, each with where it goes in `app`: the
+/// plist, and the icon it names (`CFBundleIconFile`), built from `icon.svg`.
+fn bundled(source: &Path, app: &Path) -> [(PathBuf, PathBuf); 2] {
+    let contents = app.join("Contents");
+    [
+        (source.join("Info.plist"), contents.join("Info.plist")),
+        (
+            source.join("AppIcon.icns"),
+            contents.join("Resources").join("AppIcon.icns"),
+        ),
+    ]
+}
+
 /// Why the app can't be built on `os`, or `None` when it can.
 fn cannot_build(os: &str, has_swiftc: impl FnOnce() -> bool) -> Option<&'static str> {
     if os != "macos" {
@@ -81,8 +94,13 @@ fn build(source: &Path, out: &Path) -> Result<PathBuf, String> {
     let failed = |what: &str, e: io::Error| format!("{what}: {e}");
     fs::create_dir_all(contents.join("MacOS"))
         .map_err(|e| failed(&contents.join("MacOS").display().to_string(), e))?;
-    fs::copy(source.join("Info.plist"), contents.join("Info.plist"))
-        .map_err(|e| failed("Info.plist", e))?;
+    for (from, to) in bundled(source, &app) {
+        let shown = from.display().to_string();
+        if let Some(parent) = to.parent() {
+            fs::create_dir_all(parent).map_err(|e| failed(&parent.display().to_string(), e))?;
+        }
+        fs::copy(&from, &to).map_err(|e| failed(&shown, e))?;
+    }
     for step in build_steps(source, out) {
         let shown = step.program.display().to_string();
         let status = Command::new(&step.program)
@@ -162,6 +180,32 @@ mod tests {
                 ),
             ]
         );
+    }
+
+    /// The `CFBundleIconFile` a plist names, read as plainly as the plist is written.
+    fn icon_file(plist: &str) -> Option<&str> {
+        let after = plist.split("<key>CFBundleIconFile</key>").nth(1)?;
+        let value = after.split("<string>").nth(1)?.split("</string>").next()?;
+        Some(value.trim())
+    }
+
+    #[test]
+    fn bundles_the_plist_and_the_icon_it_names_where_macos_looks_for_them() {
+        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/notify-mac");
+        let [(plist_from, plist_to), (icon_from, icon_to)] =
+            bundled(&source, Path::new("/out/Bazhen.app"));
+        let plist = fs::read_to_string(&plist_from).unwrap_or_default();
+        let named = icon_file(&plist);
+        assert!(named.is_some(), "{} names no icon", plist_from.display());
+        assert_eq!(plist_to, Path::new("/out/Bazhen.app/Contents/Info.plist"));
+        assert_eq!(
+            icon_to.parent(),
+            Some(Path::new("/out/Bazhen.app/Contents/Resources"))
+        );
+        assert_eq!(icon_to.file_stem().and_then(OsStr::to_str), named);
+        assert_eq!(icon_to.extension(), Some(OsStr::new("icns")));
+        assert_eq!(icon_from.file_name(), icon_to.file_name());
+        assert!(icon_from.is_file(), "{} is missing", icon_from.display());
     }
 
     #[test]

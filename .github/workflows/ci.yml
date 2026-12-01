@@ -175,6 +175,7 @@ jobs:
         run: |
           make build-notify ARGS="$RUNNER_TEMP/notify"
           test -x "$RUNNER_TEMP/notify/Bazhen.app/Contents/MacOS/bazhen-notify"
+          test -f "$RUNNER_TEMP/notify/Bazhen.app/Contents/Resources/AppIcon.icns"
       - if: matrix.partition
         env:
           PARTITION: ${{ matrix.partition }}
