@@ -183,6 +183,7 @@ async fn probe_caps(caps: &TerminalCaps, deps: &impl ProbeDeps) -> Containment {
         &unit,
         TERMINALS_SLICE,
         &terminal_properties(caps, oom_policy),
+        systemd,
     );
     probe_args.extend([PROBE_SHELL, "-c", PROBE_SCRIPT].map(str::to_owned));
     let probe = deps.run(&systemd_run, &probe_args, &env).await;

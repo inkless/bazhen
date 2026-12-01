@@ -108,15 +108,21 @@ export function fallbackWatchdog(
 
 export function scopeArgv(unit: string, cap: Cap, command: string, args: readonly string[]) {
   return [
-    ...scopeArgs(unit, SLICE, [
-      `MemoryMax=${cap.memory}`,
-      "MemorySwapMax=0",
-      "OOMPolicy=continue",
-      `RuntimeMaxSec=${Math.ceil(cap.timeMs / 1000)}`,
-      "TimeoutStopSec=10",
-      // A scope that failed (timed out, or killed) would otherwise stay listed until reset.
-      "CollectMode=inactive-or-failed",
-    ]),
+    // A run knows only that its probe passed: that systemd is at least CAPPED_MIN_SYSTEMD.
+    ...scopeArgs(
+      unit,
+      SLICE,
+      [
+        `MemoryMax=${cap.memory}`,
+        "MemorySwapMax=0",
+        "OOMPolicy=continue",
+        `RuntimeMaxSec=${Math.ceil(cap.timeMs / 1000)}`,
+        "TimeoutStopSec=10",
+        // A scope that failed (timed out, or killed) would otherwise stay listed until reset.
+        "CollectMode=inactive-or-failed",
+      ],
+      CAPPED_MIN_SYSTEMD,
+    ),
     command,
     ...args,
   ];
