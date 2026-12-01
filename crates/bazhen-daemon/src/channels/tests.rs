@@ -1787,9 +1787,38 @@ fn queueing_timed(follows: super::follow::Follows) -> (Fixture, Arc<Queues>) {
     (f, queues)
 }
 
+/// Answers the pickup's resume of each agent bound but the one [`Fixture::pickup`] answered, its
+/// thread idle: the pickup resumes every bound thread, one after another.
+async fn rest_picked_up(f: &Fixture, server: &mut Server) {
+    for _ in 1..super::bound(&f.shared.store, HarnessId::Codex).len() {
+        let resume = frame(server).await;
+        assert_eq!(resume["method"], "thread/resume", "{resume}");
+        let thread = json!({ "id": resume["params"]["threadId"], "status": { "type": "idle" } });
+        say(
+            server,
+            json!({ "id": resume["id"], "result": { "thread": thread } }),
+        )
+        .await;
+    }
+}
+
+/// Waits until the daemon has applied all `server` has sent, the pickup's last reply among it.
+/// A message sent after that reply is told after `Connected`, and the channel's task applies
+/// what it is told in order, so the account's limits sent now are applied after what `Connected`
+/// applies on the channel's task: what the pickup found recorded, and each follow woken.
+async fn applied_so_far(f: &Fixture, server: &mut Server) {
+    let limits =
+        json!({ "rateLimits": { "primary": { "usedPercent": 1, "resetsAt": 1_763_003_600 } } });
+    say(server, notification("account/rateLimits/updated", &limits)).await;
+    until("the account's limits were never applied", || {
+        f.limits_of(&f.agent).is_some()
+    })
+    .await;
+}
+
 /// The agent bound to Codex thread [`THREAD`], its channel's connection up and the thread picked
-/// up, and running in a terminal of the fake runtime whose title names its thread: the server's
-/// side, the terminal, and its process's generation.
+/// up, all of it applied, and running in a terminal of the fake runtime whose title names its
+/// thread: the server's side, the terminal, and its process's generation.
 async fn up_on_thread(f: &Fixture) -> (Server, TerminalId, u64) {
     let (agent, thread) = (f.agent.clone(), THREAD.to_owned());
     f.shared
@@ -1807,7 +1836,9 @@ async fn up_on_thread(f: &Fixture) -> (Server, TerminalId, u64) {
         .await
         .unwrap()
         .unwrap();
-    let (server, _) = f.picked_up().await;
+    let (mut server, _) = f.picked_up().await;
+    rest_picked_up(f, &mut server).await;
+    applied_so_far(f, &mut server).await;
     let found = f
         .shared
         .store
@@ -2201,6 +2232,7 @@ fn tries_a_waiting_move_again_as_soon_as_a_connection_is_made() {
         );
         set_now(&f, &bound).await;
         let (mut server, _) = f.pickup(&listener, &[]).await;
+        applied_so_far(&f, &mut server).await;
         let found = f
             .shared
             .store
@@ -2249,18 +2281,6 @@ fn leaves_an_agent_whose_title_names_no_thread_untracked_letting_its_mail_go() {
     );
 }
 
-/// Waits for what the pickup said of the agent's thread to be recorded, so it never lands over
-/// what a follow the test starts shows at once.
-async fn pickup_recorded(f: &Fixture) {
-    let recorded = within_wait(Duration::from_secs(5), || {
-        let reader = f.shared.store.reader().unwrap();
-        let latest = reader.reads().latest_activity(f.agent.as_str()).unwrap();
-        latest.is_some()
-    })
-    .await;
-    assert!(recorded, "the pickup's activity wasn't recorded");
-}
-
 /// The fixture's follows on a clock of `first` and `give_up`, the agent's mail pushed through
 /// `Queues`.
 fn quick(first_ms: u64, give_up_ms: u64) -> (Fixture, Arc<Queues>) {
@@ -2297,7 +2317,6 @@ fn holds_mail_while_its_title_cant_be_read_saying_so_and_lets_it_go_once_it_read
     let (f, queues) = quick(100, 500);
     let seen = runtime().block_on(async {
         let (_server, terminal, generation) = up_on_thread(&f).await;
-        pickup_recorded(&f).await;
         refusing(&f, 1000);
         titled(&f, &terminal, generation, OTHER);
         within_wait(Duration::from_secs(5), || {
@@ -2327,7 +2346,6 @@ fn lets_the_mail_held_for_a_title_it_cant_read_go_once_nothing_runs_in_its_termi
     let (f, queues) = quick(100, 600_000);
     let pushed = runtime().block_on(async {
         let (_server, terminal, generation) = up_on_thread(&f).await;
-        pickup_recorded(&f).await;
         refusing(&f, 1000);
         titled(&f, &terminal, generation, OTHER);
         within_wait(Duration::from_secs(1), || {
@@ -2519,7 +2537,8 @@ fn hands_over_again_once_its_thread_is_resumed_a_message_left_queued_but_not_one
             "external_ref = json_set(external_ref, '$.kind', 'codex-thread', '$.id', '{THREAD}')"
         );
         set_now(&f, &bound).await;
-        let (server, _) = f.pickup(&listener, &[]).await;
+        let (mut server, _) = f.pickup(&listener, &[]).await;
+        applied_so_far(&f, &mut server).await;
         // Left queued as the last connection ended, and one Codex holds already.
         let to = f.agent.clone();
         f.shared
