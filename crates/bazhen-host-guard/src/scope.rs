@@ -6,17 +6,18 @@
 //! outlives its time: systemd moves the process, and only the kernel kills, inside the scope, past
 //! its cap.
 
-use std::ffi::{OsStr, OsString};
-use std::fmt::Write as _;
-use std::future::Future;
-use std::io::Read as _;
-use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::ffi::OsString;
+use std::path::PathBuf;
 
 use rustix::process::Pid;
-use tokio::process::Command;
 
-use crate::group::{Ended, Ran, run_kept};
+#[cfg(feature = "holders")]
+mod probe;
+
+#[cfg(feature = "holders")]
+pub use probe::probe_containment;
+#[cfg(test)]
+use probe::{Host, PROBE_SHELL, ProbeDeps, Step, probe_with, which};
 
 /// The first systemd whose scopes take `OOMPolicy`; older ones refuse the property.
 pub const MIN_SYSTEMD: u32 = 253;
@@ -25,17 +26,8 @@ pub const TERMINALS_SLICE: &str = "bazhen-terminals.slice";
 /// The least a memory cap may be: below it a terminal's own shell and holder can't start.
 pub const MIN_MEMORY_MAX: u64 = 64 * 1024 * 1024;
 const TERMINAL_UNIT_PREFIX: &str = "bazhen-terminal-";
-/// A probe scope's unit, named apart from a terminal's, so it is never taken for one.
-const PROBE_UNIT_PREFIX: &str = "bazhen-probe-";
-const STEP_TIMEOUT: Duration = Duration::from_secs(10);
-const STDERR_MAX: usize = 2_000;
 /// The largest size a cap may name, as the TypeScript daemon read the same config.
 const SIZE_MAX: u64 = (1 << 53) - 1;
-/// How far a cap the kernel shows may lie below the bytes asked: it rounds down to a page.
-const PAGE_SLACK: u64 = 64 * 1024;
-/// The shell a probe scope runs, by a path every POSIX system has. The probe uses only its
-/// builtins, since a scope's environment names no `PATH`.
-const PROBE_SHELL: &str = "/bin/sh";
 
 /// What a probe scope reads of its own caps and its slice's, one `name=value` line each, from
 /// inside, because a user manager without the memory controller takes `MemoryMax` and enforces
@@ -52,7 +44,10 @@ cg=${cg%/}
 at() { [ -r "$1" ] && { IFS= read -r v && printf '%s=%s\n' "$2" "$v"; } < "$1"; } 2>/dev/null
 at "$mount$cg/memory.max" memory
 at "$mount$cg/memory.swap.max" swap
-case $cg in /*) at "$mount${cg%/*}/memory.max" slice ;; esac
+case $cg in /*)
+  at "$mount${cg%/*}/memory.max" slice
+  at "$mount${cg%/*}/memory.swap.max" sliceSwap ;;
+esac
 exit 0
 "#;
 
@@ -122,32 +117,7 @@ pub struct ProbeReading {
     pub memory: Option<String>,
     pub swap: Option<String>,
     pub slice: Option<String>,
-}
-
-/// How a step of the probe ran: its exit code (`None` for a signal or a failure to start), its
-/// stdout, and what it said went wrong.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Step {
-    pub(crate) code: Option<i32>,
-    pub(crate) stdout: Vec<u8>,
-    pub(crate) stderr: String,
-}
-
-/// The OS calls `probe_containment` makes, replaced in its tests.
-pub(crate) trait ProbeDeps {
-    fn os(&self) -> &str;
-    fn var(&self, name: &str) -> Option<OsString>;
-    fn which(&self, command: &str) -> Option<PathBuf>;
-    /// The machine's memory, which a percentage cap is taken of.
-    fn total_memory(&self) -> Option<u64>;
-    /// Twelve hex digits no earlier unit had.
-    fn random(&self) -> String;
-    fn run(
-        &self,
-        file: &Path,
-        args: &[String],
-        env: &[(&str, &OsStr)],
-    ) -> impl Future<Output = Step> + Send;
+    pub slice_swap: Option<String>,
 }
 
 /// The `systemd-run` arguments that start the command after them in a scope of the user manager.
@@ -187,6 +157,7 @@ pub fn parse_probe(stdout: &[u8]) -> Option<ProbeReading> {
             "memory" => &mut reading.memory,
             "swap" => &mut reading.swap,
             "slice" => &mut reading.slice,
+            "sliceSwap" => &mut reading.slice_swap,
             _ => continue,
         };
         *field = Some(value.to_owned());
@@ -270,66 +241,6 @@ pub fn swap_max_refusal(value: &str) -> Option<&'static str> {
         .then_some("must be bytes with an optional K, M, G or T, 0 for none, or infinity")
 }
 
-/// A cap as the kernel shows it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Shown {
-    /// `max`: no cap.
-    Max,
-    Bytes(u64),
-}
-
-/// A cap as the kernel shows it, or `None` for no reading.
-fn kernel_bytes(text: Option<&str>) -> Option<Shown> {
-    let value = text?.trim();
-    if value == "max" {
-        return Some(Shown::Max);
-    }
-    if value.is_empty() || !value.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    value
-        .parse()
-        .ok()
-        .filter(|b| *b <= SIZE_MAX)
-        .map(Shown::Bytes)
-}
-
-/// Whether the kernel's reading is the cap asked: `max` for `infinity`; the bytes asked, rounded
-/// down to a page; or a percentage of the machine's memory, within a percent of it, as systemd
-/// takes its memory from what the kernel says it has.
-fn enforces(asked: &str, got: Option<Shown>, total_memory: u64) -> bool {
-    if asked == "infinity" {
-        return got == Some(Shown::Max);
-    }
-    let Some(Shown::Bytes(got)) = got else {
-        return false;
-    };
-    if let Some(percent) = percentage(asked) {
-        let shown = u128::from(got) * 100;
-        let wanted = u128::from(total_memory) * u128::from(percent);
-        return shown.abs_diff(wanted) <= u128::from(total_memory);
-    }
-    size_bytes(asked).is_some_and(|bytes| got <= bytes && bytes - got < PAGE_SLACK)
-}
-
-fn shown(text: Option<&str>) -> &str {
-    text.map_or("nothing", str::trim)
-}
-
-fn said(step: &Step) -> String {
-    let stderr = step.stderr.trim();
-    if stderr.is_empty() {
-        return step
-            .code
-            .map_or_else(|| "no exit code".to_owned(), |c| format!("exit {c}"));
-    }
-    stderr.chars().take(STDERR_MAX).collect()
-}
-
-fn uncontained(why: impl Into<String>) -> Containment {
-    Containment::Uncontained { why: why.into() }
-}
-
 /// A unit name no earlier unit had, so a journal line or a scope still collected never matches.
 fn unique_unit(prefix: &str, random: &str) -> String {
     format!("{prefix}-{random}.scope")
@@ -351,150 +262,6 @@ fn terminal_properties(caps: &TerminalCaps, oom_policy: bool) -> Vec<String> {
     // A scope whose processes were killed fails, and would stay listed until reset.
     properties.push("CollectMode=inactive-or-failed".to_owned());
     properties
-}
-
-/// Whether this machine can contain each terminal in a scope with `caps`: it sets the terminals'
-/// slice to `caps.total`, then starts a scope as a terminal's would be and reads both caps back
-/// from inside it.
-///
-/// # Errors
-///
-/// A cap systemd wouldn't take, before anything runs.
-pub async fn probe_containment(caps: &TerminalCaps) -> Result<Containment, CapsRefused> {
-    probe_with(caps, &Host).await
-}
-
-pub(crate) async fn probe_with(
-    caps: &TerminalCaps,
-    deps: &impl ProbeDeps,
-) -> Result<Containment, CapsRefused> {
-    let refusal = memory_max_refusal(&caps.terminal)
-        .or_else(|| memory_max_refusal(&caps.total))
-        .or_else(|| swap_max_refusal(&caps.swap));
-    if let Some(why) = refusal {
-        return Err(CapsRefused {
-            caps: caps.clone(),
-            why,
-        });
-    }
-    Ok(probe_caps(caps, deps).await)
-}
-
-async fn probe_caps(caps: &TerminalCaps, deps: &impl ProbeDeps) -> Containment {
-    if deps.os() != "linux" {
-        return uncontained(format!("{} has no cgroups", deps.os()));
-    }
-    let Some(runtime_dir) = deps
-        .var("XDG_RUNTIME_DIR")
-        .filter(|dir| Path::new(dir).is_absolute())
-    else {
-        return uncontained("XDG_RUNTIME_DIR isn't set, so no systemd user manager can be reached");
-    };
-    let (Some(systemd_run), Some(systemctl)) = (deps.which("systemd-run"), deps.which("systemctl"))
-    else {
-        return uncontained("systemd-run or systemctl isn't on PATH");
-    };
-    let Some(total_memory) = deps.total_memory() else {
-        return uncontained("/proc/meminfo names no MemTotal, so no percentage cap can be checked");
-    };
-    let env = [("XDG_RUNTIME_DIR", runtime_dir.as_os_str())];
-    let version = deps
-        .run(&systemd_run, &["--version".to_owned()], &env)
-        .await;
-    let Some(systemd) = systemd_version(&version.stdout) else {
-        return uncontained(format!("systemd-run --version failed: {}", said(&version)));
-    };
-    let set_args = ["--user", "set-property", "--runtime", TERMINALS_SLICE]
-        .map(str::to_owned)
-        .into_iter()
-        .chain([format!("MemoryMax={}", caps.total)])
-        .collect::<Vec<_>>();
-    let set = deps.run(&systemctl, &set_args, &env).await;
-    if set.code != Some(0) {
-        return uncontained(format!(
-            "systemctl couldn't set {TERMINALS_SLICE}'s cap: {}",
-            said(&set)
-        ));
-    }
-    let oom_policy = systemd >= MIN_SYSTEMD;
-    let pid = rustix::process::getpid().as_raw_pid();
-    let unit = unique_unit(&format!("{PROBE_UNIT_PREFIX}{pid}"), &deps.random());
-    let mut probe_args = scope_args(
-        &unit,
-        TERMINALS_SLICE,
-        &terminal_properties(caps, oom_policy),
-    );
-    probe_args.extend([PROBE_SHELL, "-c", PROBE_SCRIPT].map(str::to_owned));
-    let probe = deps.run(&systemd_run, &probe_args, &env).await;
-    let reading = (probe.code == Some(0))
-        .then(|| parse_probe(&probe.stdout))
-        .flatten();
-    let Some(reading) = reading else {
-        return uncontained(format!("a probe scope wouldn't start: {}", said(&probe)));
-    };
-    let enforced = match enforced(caps, &reading, systemd, total_memory) {
-        Ok(enforced) => enforced,
-        Err(why) => return uncontained(why),
-    };
-    Containment::Scoped(Scoped {
-        systemd,
-        oom_policy,
-        caps: caps.clone(),
-        enforced,
-        systemd_run,
-        runtime_dir,
-    })
-}
-
-/// Each cap as the kernel enforces it, from a probe's `reading`, or why the kernel doesn't
-/// enforce one as asked.
-fn enforced(
-    caps: &TerminalCaps,
-    reading: &ProbeReading,
-    systemd: u32,
-    total_memory: u64,
-) -> Result<Enforced, String> {
-    let mut enforced = Enforced {
-        terminal: None,
-        total: None,
-        swap: None,
-    };
-    let slice_cap = format!("{TERMINALS_SLICE}'s memory.max");
-    let read = [
-        (
-            &caps.terminal,
-            "a scope's memory.max",
-            &reading.memory,
-            &mut enforced.terminal,
-        ),
-        (
-            &caps.total,
-            slice_cap.as_str(),
-            &reading.slice,
-            &mut enforced.total,
-        ),
-        (
-            &caps.swap,
-            "a scope's memory.swap.max",
-            &reading.swap,
-            &mut enforced.swap,
-        ),
-    ];
-    for (asked, what, text, into) in read {
-        let shown_as = kernel_bytes(text.as_deref());
-        if !enforces(asked, shown_as, total_memory) {
-            return Err(format!(
-                "systemd {systemd} was asked for {asked}, but the kernel shows {what} as {}, so \
-                 it doesn't enforce that cap here",
-                shown(text.as_deref())
-            ));
-        }
-        *into = match shown_as {
-            Some(Shown::Bytes(bytes)) => Some(bytes),
-            _ => None,
-        };
-    }
-    Ok(enforced)
 }
 
 /// The launch that starts `terminal_id`'s holder in a scope of its own, under `scoped`, named with
@@ -545,89 +312,6 @@ pub fn in_terminal_scope(pid: Pid) -> Option<bool> {
 fn in_terminal_scope_by(pid: Pid, read: impl Fn(&str) -> Option<Vec<u8>>) -> Option<bool> {
     let text = read(&format!("/proc/{}/cgroup", pid.as_raw_pid()))?;
     cgroup_of(&text).map(is_terminal_scope)
-}
-
-/// The first executable named `command` on `path`.
-fn which(command: &str, path: Option<&OsStr>) -> Option<PathBuf> {
-    std::env::split_paths(path?)
-        .filter(|dir| dir.is_absolute())
-        .map(|dir| dir.join(command))
-        .find(|file| {
-            file.metadata().is_ok_and(|m| m.is_file())
-                && rustix::fs::access(file, rustix::fs::Access::EXEC_OK).is_ok()
-        })
-}
-
-/// A step as the probe reads it: what went wrong, where the command said nothing of it.
-fn step_of(ran: Ran) -> Step {
-    let code = match &ran.ended {
-        Ended::Exited(status) => status.code(),
-        _ => None,
-    };
-    let mut stderr = String::from_utf8_lossy(&ran.stderr).into_owned();
-    if stderr.trim().is_empty() {
-        stderr = match &ran.ended {
-            Ended::Exited(status) if status.success() => String::new(),
-            Ended::Exited(status) => status.to_string(),
-            Ended::TimedOut => format!("it outlived {}s", STEP_TIMEOUT.as_secs()),
-            Ended::Unstarted(e) => format!("it couldn't start: {e}"),
-            Ended::Unwaited(e) => format!("it couldn't be waited for: {e}"),
-        };
-    }
-    Step {
-        code,
-        stdout: ran.stdout,
-        stderr,
-    }
-}
-
-/// This machine.
-struct Host;
-
-impl ProbeDeps for Host {
-    fn os(&self) -> &str {
-        std::env::consts::OS
-    }
-
-    fn var(&self, name: &str) -> Option<OsString> {
-        std::env::var_os(name)
-    }
-
-    fn which(&self, command: &str) -> Option<PathBuf> {
-        which(command, std::env::var_os("PATH").as_deref())
-    }
-
-    fn total_memory(&self) -> Option<u64> {
-        mem_total(&std::fs::read("/proc/meminfo").ok()?)
-    }
-
-    fn random(&self) -> String {
-        let mut bytes = [0; 6];
-        let read = std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut bytes));
-        if read.is_err() {
-            let nanos = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |d| d.as_nanos());
-            bytes.copy_from_slice(&nanos.to_le_bytes()[..6]);
-        }
-        bytes.iter().fold(String::new(), |mut hex, b| {
-            let _ = write!(hex, "{b:02x}");
-            hex
-        })
-    }
-
-    async fn run(&self, file: &Path, args: &[String], env: &[(&str, &OsStr)]) -> Step {
-        let mut command = Command::new(file);
-        command.args(args).env_clear().envs(env.iter().copied());
-        match run_kept(command, STEP_TIMEOUT).await {
-            Ok(ran) => step_of(ran),
-            Err(e) => Step {
-                code: None,
-                stdout: Vec::new(),
-                stderr: e.to_string(),
-            },
-        }
-    }
 }
 
 #[cfg(test)]
@@ -1296,11 +980,12 @@ mod tests {
     #[test]
     fn keeps_the_probe_fields_it_knows_and_passes_over_others() {
         assert_eq!(
-            parse_probe(b"memory=1\nother=x\nslice=max\n"),
+            parse_probe(b"memory=1\nother=x\nslice=max\nsliceSwap=0\n"),
             Some(ProbeReading {
                 memory: Some("1".into()),
                 swap: None,
                 slice: Some("max".into()),
+                slice_swap: Some("0".into()),
             })
         );
         assert_eq!(parse_probe(b""), Some(ProbeReading::default()));
@@ -1345,6 +1030,7 @@ mod tests {
         for (file, text) in [
             ("mnt/memory.max", "1\n"),
             ("mnt/a.slice/memory.max", "2\n"),
+            ("mnt/a.slice/memory.swap.max", "8\n"),
             ("mnt/a.slice/s.scope/memory.max", "3\n"),
             ("mnt/a.slice/s.scope/memory.swap.max", "4\n"),
             ("mnt/r.scope/memory.max", "5\n"),
@@ -1360,8 +1046,8 @@ mod tests {
         }
         let mount = dir.0.join("mnt");
         for (proc_file, expected) in [
-            ("nested", "memory=3\nswap=4\nslice=2\n"),
-            ("below_root", "memory=5\nslice=1\n"),
+            ("nested", "memory=3\nswap=4\nslice=2\nsliceSwap=8\n"),
+            ("below_root", "memory=5\nslice=1\nsliceSwap=6\n"),
             ("root", "memory=1\nswap=6\n"),
             ("no_slice_cap", "memory=7\n"),
             ("none", ""),

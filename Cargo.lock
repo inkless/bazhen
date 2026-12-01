@@ -144,6 +144,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "bazhen-capped"
+version = "0.1.0"
+dependencies = [
+ "bazhen-host-guard",
+ "bazhen-pid",
+ "bazhen-rails",
+ "bazhen-test-signal",
+ "libc",
+ "rustix",
+ "serde_json",
+ "signal-hook",
+ "thiserror",
+]
+
+[[package]]
 name = "bazhen-client"
 version = "0.1.0"
 

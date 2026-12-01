@@ -1,0 +1,582 @@
+//! capped's runs, with real allocators past small caps: the binary as cargo's test runner and as a
+//! task's run, and the library's group runs. Each allocator stops itself at 1 GiB, so a cap that
+//! fails to fire costs the run 1 GiB and a failed assertion, never the machine's memory.
+//!
+//! They run outside any capped run of their own (no `BZ_CAPPED` and no capped scope around them in
+//! the sandbox), where systemd can't cap: a run is watched, and a test binary capped by its runner.
+//! A scope's runs need a user systemd, which only CI's containment job has.
+
+use std::error::Error;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+use std::time::{Duration, Instant};
+
+use bazhen_capped::{
+    CAPPED_ENV, Cap, KILLS_ENV, RUN_ENV, Status, Watch, capped_scope, cpu_limit, owned_argv,
+    read_file, run_group,
+};
+use rustix::process::{Pid, Signal};
+
+type Result<T, E = Box<dyn Error>> = std::result::Result<T, E>;
+
+const MIB: u64 = 1024 * 1024;
+const CAP: Cap = Cap {
+    memory: 128 * MIB,
+    time: Duration::from_secs(30),
+};
+/// 16 MiB every 20 ms, up to 1 GiB: past the cap within a second, and slow enough that the
+/// watchdog's sample sees it well before the 1 GiB it stops at.
+const RUNAWAY: &str = "const a = []; setInterval(() => a.length < 64 ? a.push(Buffer.alloc(16 << 20, 1)) : process.exit(0), 20)";
+/// A command that leaves one process running once it has gone.
+const LEAVES_ONE: &str = "(exec sleep 30) &";
+/// One whose child is still ending as it goes, well inside a run's settle.
+const ENDS_SOON: &str = "(exec sleep 0.02) &";
+const FAILS: &str = "capped: the run fails, though its command passed:";
+
+struct Scratch(PathBuf);
+
+impl Scratch {
+    fn new(name: &str) -> Result<Self> {
+        let dir = std::env::temp_dir().join(format!("bz-capped-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir)?;
+        Ok(Self(dir))
+    }
+
+    fn path(&self, name: &str) -> PathBuf {
+        self.0.join(name)
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        // A scratch folder left behind is only clutter in the sandbox's /tmp.
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn words(words: &[&str]) -> Vec<String> {
+    words.iter().map(|w| (*w).to_owned()).collect()
+}
+
+/// The capped binary, outside any run.
+fn capped(args: &[&str]) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_bazhen-capped"));
+    command
+        .args(args)
+        .env_remove(CAPPED_ENV)
+        .env_remove(RUN_ENV);
+    command
+}
+
+/// The capped binary as cargo's runner starts it, with a 128 MiB cap.
+fn as_runner(argv: &[&str], kills: Option<&Path>) -> Result<Output> {
+    let mut command = capped(&["--test-binary", "--memory", "128M", "--"]);
+    command.args(argv);
+    if let Some(kills) = kills {
+        command.env(KILLS_ENV, kills);
+    }
+    Ok(command.output()?)
+}
+
+/// The capped binary as a task's run, with a 1 GiB cap.
+fn as_run(time: &str, script: &str) -> Result<(Option<i32>, String)> {
+    let ran = capped(&["--memory", "1G", "--time", time, "--", "sh", "-c", script]).output()?;
+    Ok((
+        ran.status.code(),
+        String::from_utf8_lossy(&ran.stderr).into_owned(),
+    ))
+}
+
+fn signal_of(output: &Output) -> Option<i32> {
+    std::os::unix::process::ExitStatusExt::signal(&output.status)
+}
+
+fn pid_in(file: &Path) -> Option<Pid> {
+    let text = std::fs::read_to_string(file).ok()?;
+    Pid::from_raw(text.trim().parse().ok()?)
+}
+
+/// Whether `done` holds within `limit`, asked every 20 ms.
+fn within(limit: Duration, mut done: impl FnMut() -> bool) -> bool {
+    let start = Instant::now();
+    loop {
+        if done() {
+            return true;
+        }
+        if start.elapsed() > limit {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+fn gone(pid: Pid) -> bool {
+    bazhen_host_guard::is_alive(pid).is_ok_and(|alive| !alive)
+}
+
+/// Whether this test runs inside a capped scope, where a test binary runs through it.
+fn in_scope() -> bool {
+    capped_scope(&read_file).is_some()
+}
+
+/// The node on `PATH`, as a path.
+fn node() -> Result<PathBuf> {
+    let found = Command::new("/bin/sh")
+        .args(["-c", "command -v node"])
+        .output()?;
+    let path = String::from_utf8(found.stdout)?;
+    Ok(PathBuf::from(path.trim()))
+}
+
+fn cores() -> u64 {
+    std::thread::available_parallelism().map_or(1, |n| u64::try_from(n.get()).unwrap_or(1))
+}
+
+// capped as cargo's test runner.
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn runs_as_an_executable_its_exit_status_the_test_binarys() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let ran = as_runner(&["sh", "-c", "echo ran; exit 3"], None).unwrap();
+    assert_eq!(
+        (ran.status.code(), ran.stdout.as_slice()),
+        (Some(3), &b"ran\n"[..])
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn dies_by_the_signal_its_test_died_by_so_nextest_reports_the_signal() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let killed = as_runner(&["sh", "-c", "kill -KILL $$"], None).unwrap();
+    // Node couldn't die of SIGPIPE, and ended with the shell's 141; this dies of it as its test did.
+    let piped = as_runner(&["sh", "-c", "kill -PIPE $$"], None).unwrap();
+    assert_eq!(
+        (signal_of(&killed), signal_of(&piped)),
+        (Some(libc::SIGKILL), Some(libc::SIGPIPE))
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn names_a_test_it_killed_at_its_cap_in_the_file_falsify_reads() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let scratch = Scratch::new("kills").unwrap();
+    let kills = scratch.path("kills");
+    as_runner(&["node", "-e", RUNAWAY], Some(&kills)).unwrap();
+    // Inside a capped scope it runs its test through, and that scope's cap kills it.
+    assert_eq!(kills.exists(), !in_scope());
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn names_a_test_killed_by_the_cap_of_the_run_around_it() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let scratch = Scratch::new("through").unwrap();
+    let (kills, said) = (scratch.path("kills"), scratch.path("said"));
+    let runner = env!("CARGO_BIN_EXE_bazhen-capped");
+    // A watched run around the runner, its cap well above the runner's own: a watched run sums
+    // its whole tree, the runner's too.
+    let ran = capped(&["--memory", "768M", "--time", "30s", "--", "sh", "-c"])
+        .arg(r#"exec 2>"$0" "$@""#)
+        .arg(&said)
+        .args([runner, "--test-binary", "--memory", "128M", "--"])
+        .args(["node", "-e", RUNAWAY])
+        .env(KILLS_ENV, &kills)
+        .output()
+        .unwrap();
+    let said = std::fs::read_to_string(&said).unwrap_or_default();
+    let named = said
+        .lines()
+        .any(|l| l.starts_with("capped: killed ") && l.ends_with(" 128 MiB memory cap"));
+    // Inside a capped scope both run their commands through, and only the scope's cap holds.
+    assert_eq!(kills.exists() && named, !in_scope(), "{ran:?}\n{said}");
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn names_no_test_that_a_sigkill_from_elsewhere_ended() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let scratch = Scratch::new("not-memory").unwrap();
+    let kills = scratch.path("kills");
+    as_runner(&["sh", "-c", "kill -KILL $$"], Some(&kills)).unwrap();
+    assert!(!kills.exists());
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn refuses_a_malformed_call_rather_than_running_something_uncapped() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let ran = capped(&["sh", "-c", "true"]).output().unwrap();
+    let stderr = String::from_utf8_lossy(&ran.stderr);
+    assert!(
+        ran.status.code() == Some(2) && stderr.contains("usage"),
+        "{stderr}"
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn dies_with_a_runner_that_is_killed_outright_where_setpriv_can_arrange_it() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let scratch = Scratch::new("orphan").unwrap();
+    let pid_file = scratch.path("pid");
+    // Its output elsewhere, so a sleep left behind holds no pipe of the test's open.
+    let script = format!(
+        "echo $$ > '{}'; exec sleep 5 </dev/null >/dev/null 2>&1",
+        pid_file.display()
+    );
+    let mut runner = capped(&[
+        "--test-binary",
+        "--memory",
+        "128M",
+        "--",
+        "sh",
+        "-c",
+        &script,
+    ])
+    .spawn()
+    .unwrap();
+    assert!(within(Duration::from_secs(10), || pid_in(&pid_file).is_some()));
+    let pid = pid_in(&pid_file).unwrap();
+    let runner_pid = Pid::from_raw(i32::try_from(runner.id()).unwrap()).unwrap();
+    bazhen_host_guard::signal_child(runner_pid, Signal::KILL).unwrap();
+    runner.wait().unwrap();
+    // Inside a capped scope the runner runs its test through, with no parent-death signal.
+    let dies_with_runner = !in_scope()
+        && Command::new("setpriv")
+            .args(["--pdeathsig", "KILL", "--", "true"])
+            .status()
+            .is_ok_and(|s| s.success());
+    assert_eq!(
+        within(Duration::from_secs(2), || gone(pid)),
+        dies_with_runner
+    );
+    // A sleep that outlived its runner is left to end on its own, so a run around the test,
+    // counting what its tests left, finds nothing.
+    assert!(within(Duration::from_secs(10), || gone(pid)));
+}
+
+// capped as a task's run.
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn fails_a_run_whose_command_passed_once_it_reached_its_time_cap() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let (code, stderr) = as_run("1s", r#"trap "exit 0" TERM; sleep 30 & wait"#).unwrap();
+    let why = format!("{FAILS} it reached its time cap");
+    assert!(code == Some(1) && stderr.contains(&why), "{stderr}");
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn fails_a_run_whose_command_passed_but_left_a_process_running_and_names_it() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let (code, stderr) = as_run("1m", LEAVES_ONE).unwrap();
+    let why = format!("{FAILS} its command left processes running");
+    let named = "capped: stopped 1 process(es) its command left running: sleep ×1";
+    assert!(
+        code == Some(1) && stderr.contains(&why) && stderr.contains(named),
+        "{stderr}"
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn counts_a_process_left_running_whose_name_the_kernel_cut_mid_character() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let scratch = Scratch::new("cut-name").unwrap();
+    // 20 bytes of name, which the kernel cuts at 15: inside the fifth character. node, as a
+    // multicall coreutils' sleep refuses to run under a name it doesn't know.
+    let named = scratch.path("ab测试测试测试");
+    std::os::unix::fs::symlink(node().unwrap(), &named).unwrap();
+    let script = format!(
+        "(exec '{}' -e 'setTimeout(() => {{}}, 30000)') &",
+        named.display()
+    );
+    let (code, stderr) = as_run("1m", &script).unwrap();
+    assert!(
+        code == Some(1)
+            && stderr.contains("capped: stopped 1 process(es) its command left running"),
+        "{stderr}"
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn starts_its_command_in_a_session_of_its_own_with_no_signal_ignored() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    // Its session and the signals it ignores: from /proc, or on macOS, which has none, from
+    // python's getsid and whether a shell it starts dies by the SIGQUIT capped was started
+    // ignoring. macOS's ps reads no ignored signals, and perl and python each ignore some of their
+    // own as they start, so neither can say what it was started ignoring.
+    let (report, none_ignored) = if cfg!(target_os = "macos") {
+        (
+            r"echo session $(python3 -c 'import os; print(os.getsid(0))') of $$ >&2
+            sh -c 'kill -s QUIT $$'; echo quit $? >&2",
+            "quit 131",
+        )
+    } else {
+        (
+            "echo session $(awk '{print $6}' /proc/$$/stat) of $$ >&2; grep SigIgn /proc/$$/status >&2",
+            "SigIgn:\t0000000000000000",
+        )
+    };
+    // capped itself started with SIGQUIT ignored, as a shell's background job is.
+    let ran = Command::new("/bin/sh")
+        .args(["-c", "trap '' QUIT; exec \"$0\" \"$@\""])
+        .arg(env!("CARGO_BIN_EXE_bazhen-capped"))
+        .args(["--memory", "1G", "--time", "1m", "--", "sh", "-c", report])
+        .env_remove(CAPPED_ENV)
+        .env_remove(RUN_ENV)
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&ran.stderr);
+    let leads = stderr.lines().any(|line| {
+        let words: Vec<&str> = line.split_whitespace().collect();
+        matches!(words[..], ["session", sid, "of", pid] if sid == pid)
+    });
+    assert!(
+        ran.status.success() && leads && stderr.lines().any(|line| line == none_ignored),
+        "{stderr}"
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn fails_a_run_whose_memory_kill_it_could_not_note_for_falsify() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let scratch = Scratch::new("unwritable-kills").unwrap();
+    let kills = scratch.path("no-such-folder").join("kills");
+    let ran = as_runner(&["node", "-e", RUNAWAY], Some(&kills)).unwrap();
+    let stderr = String::from_utf8_lossy(&ran.stderr);
+    // Inside a capped scope it runs its test through, and that scope's cap kills it unnoted.
+    if !in_scope() {
+        assert!(
+            ran.status.code() == Some(1) && stderr.contains("couldn't note the memory kill"),
+            "{:?} {stderr}",
+            ran.status
+        );
+    }
+}
+
+// A run through the capped run around it: the library's group with nothing watched.
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_run_through_still_keeps_its_own_time_cap() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let cap = Cap {
+        time: Duration::from_secs(1),
+        ..CAP
+    };
+    let ended = run_group("sleep", &words(&["30"]), cap, Watch::None, false, &[]).unwrap();
+    assert_eq!(
+        (ended.timed_out, ended.status),
+        (true, Status::Signal(libc::SIGTERM))
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_run_through_counts_what_its_command_left_in_its_group_and_a_test_binary_nothing() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let run = |script: &str, as_run: bool| {
+        run_group("sh", &words(&["-c", script]), CAP, Watch::None, as_run, &[]).unwrap()
+    };
+    let (left, clean, binary) = (
+        run(LEAVES_ONE, true),
+        run("sleep 0", true),
+        run(LEAVES_ONE, false),
+    );
+    assert_eq!(
+        (
+            left.leftover,
+            left.left,
+            clean.leftover,
+            clean.left.unwrap_or_default().len()
+        ),
+        (1, Some(words(&["sleep"])), 0, 0)
+    );
+    assert_eq!(binary.leftover, 0);
+}
+
+// A watched run: the library's group with its whole tree watched.
+
+fn watched(command: &str, args: &[&str], cap: Cap) -> Result<bazhen_capped::Ended> {
+    Ok(run_group(
+        command,
+        &words(args),
+        cap,
+        Watch::Tree,
+        true,
+        &[],
+    )?)
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_watched_run_is_killed_whole_once_its_tree_passes_the_cap() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let scratch = Scratch::new("went-on").unwrap();
+    let mark = scratch.path("went-on");
+    // sh would go on once it lost the runaway; the mark says whether it did.
+    let script = format!(
+        "exec 2>/dev/null; node -e '{RUNAWAY}'; touch '{}'",
+        mark.display()
+    );
+    let ended = watched("sh", &["-c", &script], CAP).unwrap();
+    assert_eq!(
+        (
+            ended.memory_kills,
+            ended.status,
+            ended.peak > CAP.memory,
+            mark.exists()
+        ),
+        (1, Status::Signal(libc::SIGKILL), true, false)
+    );
+}
+
+/// The first sample comes one interval in, as the TS watchdog's first tick did: a command gone
+/// before then was never sampled, and its peak is 0.
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_watched_run_samples_first_one_interval_in() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let ended = watched("true", &[], CAP).unwrap();
+    assert_eq!((ended.status, ended.peak), (Status::Code(0), 0));
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_watched_run_is_stopped_at_its_time_cap() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let cap = Cap {
+        time: Duration::from_secs(1),
+        ..CAP
+    };
+    let ended = watched("sleep", &["30"], cap).unwrap();
+    assert_eq!(
+        (ended.timed_out, ended.status, ended.memory_kills),
+        (true, Status::Signal(libc::SIGTERM), 0)
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_watched_run_takes_what_its_command_left_even_one_that_ignores_sigterm() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let scratch = Scratch::new("left").unwrap();
+    let pid_file = scratch.path("pid");
+    let script = format!(
+        r#"(trap "" TERM; exec sleep 60) & echo $! > '{}'"#,
+        pid_file.display()
+    );
+    watched("sh", &["-c", &script], CAP).unwrap();
+    let pid = pid_in(&pid_file).unwrap();
+    // Killed, it lingers only until whatever inherited it reaps it.
+    assert!(within(Duration::from_secs(2), || gone(pid)));
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_watched_run_counts_what_its_command_left_but_not_what_was_ending() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let left = watched("sh", &["-c", LEAVES_ONE], CAP).unwrap();
+    let clean = watched("sh", &["-c", "sleep 0"], CAP).unwrap();
+    let ending = watched("sh", &["-c", ENDS_SOON], CAP).unwrap();
+    assert_eq!(
+        (left.leftover, left.left, clean.leftover, ending.leftover),
+        (1, Some(words(&["sleep"])), 0, 0)
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_watched_run_under_its_cap_is_left_alone() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    // 16 MiB held past a few samples, on macOS too, so a watchdog that misjudged it would kill it.
+    let hold = "const a = Buffer.alloc(16 << 20, 1); setTimeout(() => a.length, 1200)";
+    let ended = watched("node", &["-e", hold], CAP).unwrap();
+    assert_eq!(
+        (ended.status, ended.memory_kills, ended.timed_out),
+        (Status::Code(0), 0, false)
+    );
+}
+
+// A test binary its runner caps: the library's group with its root watched, under the limits.
+
+fn owned(command: &str, args: &[&str]) -> Result<bazhen_capped::Ended> {
+    let (bin, line) = owned_argv(
+        command,
+        &words(args),
+        CAP,
+        cfg!(target_os = "linux"),
+        None,
+        cores(),
+    );
+    Ok(run_group(&bin, &line, CAP, Watch::Root, false, &[])?)
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn an_owned_test_is_killed_at_its_cap() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let ended = owned("node", &["-e", RUNAWAY]).unwrap();
+    assert_eq!(
+        (ended.memory_kills, ended.status),
+        (1, Status::Signal(libc::SIGKILL))
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn an_owned_test_is_killed_with_a_runaway_it_started_which_the_kill_leaves_not_behind() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let scratch = Scratch::new("runaway-child").unwrap();
+    let pid_file = scratch.path("pid");
+    // The runaway names itself before it allocates, so the kill can't come first.
+    let named = format!(
+        r#"require("node:fs").writeFileSync("{}", String(process.pid)); {RUNAWAY}"#,
+        pid_file.display()
+    );
+    let ended = owned("sh", &["-c", &format!("node -e '{named}'; true")]).unwrap();
+    let pid = pid_in(&pid_file).unwrap();
+    // macOS samples an owned test's root alone, as a `ps -A` each sample of every test costs too
+    // much there: its child runs on to the 1 GiB it stops at, and leaves.
+    let kills = u32::from(cfg!(target_os = "linux"));
+    assert_eq!(
+        (
+            ended.memory_kills,
+            within(Duration::from_secs(2), || gone(pid))
+        ),
+        (kills, true)
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn an_owned_test_counts_nothing_it_left() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    assert_eq!(owned("sh", &["-c", LEAVES_ONE]).unwrap().leftover, 0);
+}
+
+#[test]
+fn an_owned_test_runs_under_the_limits_that_hold_it_when_no_runner_watches_it() {
+    let linux = cfg!(target_os = "linux");
+    let script = if linux {
+        "ulimit -d; ulimit -t"
+    } else {
+        "ulimit -t"
+    };
+    let (bin, line) = owned_argv("sh", &words(&["-c", script]), CAP, linux, None, cores());
+    let read = Command::new(bin).args(line).output().unwrap();
+    let cpu = cpu_limit(CAP, cores());
+    let expected = if linux {
+        format!("{}\n{cpu}", 2 * 1024 * 1024)
+    } else {
+        cpu.to_string()
+    };
+    assert_eq!(String::from_utf8_lossy(&read.stdout).trim(), expected);
+}

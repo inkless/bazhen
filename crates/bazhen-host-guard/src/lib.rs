@@ -18,9 +18,13 @@
 //! its leader has exited. A daemon undoes both before it starts a child (`keep_exited_children`),
 //! and keeps any handler already set.
 
+#[cfg(feature = "holders")]
 mod group;
+#[cfg(feature = "holders")]
 pub mod holder;
+#[cfg(feature = "holders")]
 pub mod notify;
+#[cfg(feature = "holders")]
 pub mod ptys;
 pub mod scope;
 
@@ -30,6 +34,7 @@ use rustix::io::Errno;
 use rustix::process::{Pid, RawPid, Signal, WaitId, WaitIdOptions};
 
 pub use bazhen_pid::{children_kept, keep_exited_children};
+#[cfg(feature = "holders")]
 pub use group::{Ended, OUTPUT_MAX, Ran, run_bounded, run_kept};
 
 /// What a signal was meant for: the process group a leader leads, or one process.
@@ -154,6 +159,7 @@ fn send_process(pid: Pid, signal: Signal) -> Result<bool, Error> {
 /// apart.
 ///
 /// Whether it was sent: `false` for a process gone, or one `shows` says isn't the one meant.
+#[cfg(feature = "holders")]
 fn send_pinned(
     pid: Pid,
     signal: Signal,
@@ -165,6 +171,7 @@ fn send_pinned(
 }
 
 #[cfg(target_os = "linux")]
+#[cfg(feature = "holders")]
 fn pin_then_send(
     target: Target,
     pid: Pid,
@@ -186,6 +193,7 @@ fn pin_then_send(
 /// gone, as with `SRCH`. Anything else, as no file descriptor left, is an error, since the target
 /// may still run.
 #[cfg(target_os = "linux")]
+#[cfg(feature = "holders")]
 fn unpinned(target: Target, refused: Errno) -> Result<bool, Error> {
     match refused {
         Errno::SRCH | Errno::INVAL => Ok(false),
@@ -194,6 +202,7 @@ fn unpinned(target: Target, refused: Errno) -> Result<bool, Error> {
 }
 
 #[cfg(target_os = "macos")]
+#[cfg(feature = "holders")]
 fn pin_then_send(
     target: Target,
     pid: Pid,
@@ -253,7 +262,12 @@ pub enum Leads {
 /// A command this process spawned as the leader of a group of its own, held unreaped so the group
 /// can be signalled: the one way another crate reaches a group. It is built only by `spawn`, so its
 /// leader is always a child this process started, never one it adopted, and it alone reaps that
-/// leader, by `reap`, which gives it up.
+/// leader, by `reap`, which gives it up. Dropped without `reap`, as by an early return, it sends
+/// the group `SIGKILL`, and the leader too, wherever it has gone, and reaps the leader, so the
+/// group doesn't outlive its holder.
+///
+/// A `pre_exec` of the caller's own that leaves the group, by `setpgid` or `setsid`, leaves this
+/// one nothing to signal: a send then finds no group and returns `false`.
 ///
 /// The kernel's check before each send, that the leader is still this process's unreaped child,
 /// holds only if nothing else in the process reaps the leader between that check and the send: a
@@ -263,6 +277,7 @@ pub enum Leads {
 pub struct SpawnedGroup {
     child: std::process::Child,
     leader: Pid,
+    reaped: bool,
 }
 
 impl SpawnedGroup {
@@ -280,7 +295,11 @@ impl SpawnedGroup {
         }
         let child = command.spawn()?;
         let leader = Pid::from_child(&child);
-        Ok(Self { child, leader })
+        Ok(Self {
+            child,
+            leader,
+            reaped: false,
+        })
     }
 
     /// The leader's pid, which is the group's number.
@@ -317,7 +336,22 @@ impl SpawnedGroup {
     ///
     /// When the kernel can't say how it ended.
     pub fn reap(mut self) -> std::io::Result<std::process::ExitStatus> {
+        self.reaped = true;
         self.child.wait()
+    }
+}
+
+impl Drop for SpawnedGroup {
+    fn drop(&mut self) {
+        if self.reaped {
+            return;
+        }
+        // The group, and then the leader itself, which may have left the group for another and so
+        // outlived the first: the wait below then can't block on a leader still running.
+        let _ = signal_group(self.leader, Signal::KILL);
+        if signal_child(self.leader, Signal::KILL).is_ok() {
+            let _ = self.child.wait();
+        }
     }
 }
 
@@ -331,6 +365,9 @@ impl SpawnedGroup {
 ///
 /// `Reaped` for a pid the kernel holds as no unreaped child of this process's, and otherwise when
 /// the floor refuses it or the kernel refuses the send.
+///
+/// The check is by pid, at the call: a caller must not keep a child's pid past that child's reap,
+/// after which the pid can be another child's.
 pub fn signal_child(pid: Pid, signal: Signal) -> Result<bool, Error> {
     let target = Target::Process(pid);
     floor(pid.as_raw_pid(), &Own::read()).map_err(|why| Error::Unsafe { target, why })?;
@@ -981,6 +1018,89 @@ mod tests {
                 why: Unsafe::Reaped
             })
         );
+    }
+
+    /// Dropped without a reap, it kills the group, the leader's other member included, and reaps
+    /// the leader.
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn a_spawned_group_dropped_unreaped_is_killed_and_its_leader_reaped() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        let (told, telling) = std::io::pipe().unwrap();
+        let mut sh = Command::new("sh");
+        sh.args(["-c", "sleep 30 >/dev/null 2>&1 & echo $!; exec sleep 30"])
+            .stdin(std::process::Stdio::null())
+            .stdout(telling);
+        let spawned = super::SpawnedGroup::spawn(&mut sh, super::Leads::Group).unwrap();
+        drop(sh);
+        let mut line = String::new();
+        std::io::BufReader::new(told).read_line(&mut line).unwrap();
+        let member: i32 = line.trim().parse().unwrap();
+        let leader = spawned.leader();
+        drop(spawned);
+        let unreaped = WaitIdOptions::EXITED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT;
+        let leader_left = rustix::process::waitid(WaitId::Pid(leader), unreaped).err();
+        let deadline = std::time::Instant::now() + ENDS;
+        let member_gone = loop {
+            let gone = std::fs::read(format!("/proc/{member}/stat"))
+                .map_or(true, |stat| bazhen_pid::stat::has_exited(&stat));
+            if gone || std::time::Instant::now() >= deadline {
+                break gone;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        };
+        assert_eq!((leader_left, member_gone), (Some(Errno::CHILD), true));
+    }
+
+    /// Names the group `a_spawned_group_whose_leader_left_it_is_dropped_without_blocking`, run
+    /// again as a `SpawnedGroup`'s leader, moves to.
+    const LEAVE: &str = "BAZHEN_HOST_GUARD_TEST_LEAVE";
+
+    /// What that test does as the leader: moves to the group `group`, out of its own, and waits
+    /// there.
+    fn leave_the_group_and_wait(group: i32) {
+        rustix::process::setpgid(None, Some(pid(group))).unwrap();
+        std::thread::sleep(std::time::Duration::from_secs(30));
+    }
+
+    /// Dropped once its leader has left the group for another, it kills the leader all the same,
+    /// rather than wait on a leader the group's kill missed, and reaps it.
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn a_spawned_group_whose_leader_left_it_is_dropped_without_blocking() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        if let Some(group) = std::env::var(LEAVE).ok().and_then(|g| g.parse().ok()) {
+            leave_the_group_and_wait(group);
+            return;
+        }
+        let own = getpgrp();
+        let mut helper = Command::new(std::env::current_exe().unwrap());
+        helper
+            .args([
+                "--exact",
+                "tests::a_spawned_group_whose_leader_left_it_is_dropped_without_blocking",
+                "--ignored",
+            ])
+            .env(LEAVE, own.as_raw_pid().to_string())
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null());
+        let spawned = super::SpawnedGroup::spawn(&mut helper, super::Leads::Group).unwrap();
+        let leader = spawned.leader();
+        let deadline = std::time::Instant::now() + ENDS;
+        while bazhen_pid::group(leader).ok().flatten() != Some(own)
+            && std::time::Instant::now() < deadline
+        {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        let (done, dropped) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            drop(spawned);
+            let _ = done.send(());
+        });
+        let unblocked = dropped.recv_timeout(ENDS * 2).is_ok();
+        let unreaped = WaitIdOptions::EXITED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT;
+        let leader_left = rustix::process::waitid(WaitId::Pid(leader), unreaped).err();
+        assert_eq!((unblocked, leader_left), (true, Some(Errno::CHILD)));
     }
 
     /// Set when `signals_an_orphan_it_adopted` runs itself again, in a process of its own.

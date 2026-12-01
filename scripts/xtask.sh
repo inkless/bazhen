@@ -14,7 +14,7 @@ refuse() {
   echo "scripts/xtask.sh: $*" >&2
   exit 1
 }
-[ "$#" -gt 0 ] || refuse "name a rail. The rails: bench-engine, bench-hook, build-notify, font-terminal, xtask."
+[ "$#" -gt 0 ] || refuse "name a rail. The rails: bench-engine, bench-hook, build-notify, capped, font-terminal, xtask."
 # Each rail's package, its binary, and the workspace members its build links: the package and those
 # in its normal and build dependencies, on every platform. A test holds each list to cargo's.
 case $1 in
@@ -33,6 +33,11 @@ case $1 in
     bin="build-notify"
     members="bazhen-tools bazhen-rails"
     ;;
+  capped)
+    package=bazhen-capped
+    bin=bazhen-capped
+    members="bazhen-capped bazhen-holder bazhen-holder-engine bazhen-holder-proto bazhen-host-guard bazhen-pid bazhen-rails"
+    ;;
   font-terminal)
     package=bazhen-tools
     bin="font-terminal"
@@ -43,7 +48,7 @@ case $1 in
     bin=bazhen-xtask
     members="bazhen-xtask bazhen-rails"
     ;;
-  *) refuse "$1 is no rail. The rails: bench-engine, bench-hook, build-notify, font-terminal, xtask." ;;
+  *) refuse "$1 is no rail. The rails: bench-engine, bench-hook, build-notify, capped, font-terminal, xtask." ;;
 esac
 shift
 root=$(cd -- "$(dirname -- "$0")/.." && pwd -P) || exit 1

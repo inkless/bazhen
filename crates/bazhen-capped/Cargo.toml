@@ -1,0 +1,22 @@
+[package]
+name = "bazhen-capped"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+bazhen-host-guard = { workspace = true }
+bazhen-pid = { workspace = true }
+bazhen-rails = { workspace = true }
+libc = { workspace = true }
+rustix = { workspace = true }
+serde_json = { workspace = true }
+signal-hook = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+bazhen-test-signal = { workspace = true }
+
+[lints]
+workspace = true

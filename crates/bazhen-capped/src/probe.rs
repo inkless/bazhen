@@ -1,0 +1,283 @@
+//! Whether systemd enforces a run's caps here, and so how the run is capped.
+
+use std::fmt::Write as _;
+use std::io::Read as _;
+use std::time::Duration;
+
+use bazhen_host_guard::scope::{PROBE_SCRIPT, ProbeReading, parse_probe, systemd_version};
+
+use crate::args::Cap;
+use crate::caps::{SLICE, scope_argv};
+use crate::helper::output;
+use crate::report::Mode;
+
+const STEP_TIMEOUT: Duration = Duration::from_secs(10);
+/// The first systemd whose `systemd-run` can be told to pass a command's `${…}` through as it is
+/// (`--expand-environment=no`, which [`scope_argv`] passes). From 259 it expands them in a scope's
+/// command line by default, which would rewrite a run's shell script, and the probe's own.
+const MIN_SYSTEMD: u32 = 254;
+/// The shell a probe scope runs its script with: a builtin-only script, so any POSIX sh will do.
+const PROBE_SHELL: &str = "/bin/sh";
+
+/// Why systemd can't cap a run here, or none when it can.
+pub type Verdict = Result<(), String>;
+
+/// Whether a probe's reading shows systemd enforcing the caps it was asked for.
+///
+/// # Errors
+///
+/// Why not, naming the first cap that reads back wrong, or the systemd that can't set it.
+pub fn judge_probe(cap: Cap, slice: u64, version: Option<u32>, got: &ProbeReading) -> Verdict {
+    let version = version.ok_or("systemd-run is missing")?;
+    if version < MIN_SYSTEMD {
+        return Err(format!("systemd {version} is older than {MIN_SYSTEMD}"));
+    }
+    let want = [
+        ("memory.max", &got.memory, cap.memory),
+        ("memory.swap.max", &got.swap, 0),
+        ("the slice's memory.max", &got.slice, slice),
+        ("the slice's memory.swap.max", &got.slice_swap, 0),
+    ];
+    for (name, value, expected) in want {
+        let value = value.as_deref().map(str::trim);
+        if value != Some(expected.to_string().as_str()) {
+            let read = value.unwrap_or("nothing");
+            return Err(format!(
+                "a probe scope's {name} reads {read}, not {expected}"
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Six random bytes as hex, for a unit name no other run has.
+#[must_use]
+pub fn random() -> String {
+    let mut bytes = [0u8; 6];
+    let read = std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut bytes));
+    if read.is_err() {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        for (byte, from) in bytes.iter_mut().zip(nanos.to_le_bytes()) {
+            *byte = from;
+        }
+    }
+    bytes.iter().fold(String::with_capacity(12), |mut hex, b| {
+        let _ = write!(hex, "{b:02x}");
+        hex
+    })
+}
+
+/// A capped run's unit: `bazhen-capped-<pid>-<random>.scope`.
+#[must_use]
+pub fn unit_name() -> String {
+    format!("bazhen-capped-{}-{}.scope", std::process::id(), random())
+}
+
+/// Whether systemd enforces `cap` here: it sets the shared slice's cap, then starts a scope like a
+/// real one and reads the caps from inside it. A user manager without the memory controller takes
+/// `MemoryMax` and enforces nothing, and only reading it back tells the two apart.
+///
+/// # Errors
+///
+/// The chokepoint's, when it refuses to stop a helper that hung.
+pub fn probe_systemd(cap: Cap, slice: u64) -> Result<Verdict, bazhen_host_guard::Error> {
+    let version = output("systemd-run", &["--version".to_owned()], STEP_TIMEOUT)?
+        .and_then(|out| systemd_version(out.as_bytes()));
+    let empty = ProbeReading::default();
+    match version {
+        Some(v) if v >= MIN_SYSTEMD => {}
+        _ => return Ok(judge_probe(cap, slice, version, &empty)),
+    }
+    let set = [
+        "--user",
+        "set-property",
+        "--runtime",
+        SLICE,
+        &format!("MemoryMax={slice}"),
+        "MemorySwapMax=0",
+    ]
+    .map(str::to_owned);
+    if output("systemctl", &set, STEP_TIMEOUT)?.is_none() {
+        return Ok(Err(format!("systemctl couldn't set {SLICE}'s cap")));
+    }
+    let probe = Cap {
+        memory: cap.memory,
+        time: STEP_TIMEOUT,
+    };
+    let script = ["-c".to_owned(), PROBE_SCRIPT.to_owned()];
+    let argv = scope_argv(&unit_name(), probe, PROBE_SHELL, &script);
+    let read = output("systemd-run", &argv, STEP_TIMEOUT)?;
+    let Some(reading) = read.and_then(|out| parse_probe(out.as_bytes())) else {
+        return Ok(Err("a probe scope wouldn't start".to_owned()));
+    };
+    Ok(judge_probe(cap, slice, version, &reading))
+}
+
+/// What is being capped: a test binary its runner starts, a run, or a run that needs a scope of its
+/// own even inside a capped scope.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RunKind {
+    TestBinary,
+    Run,
+    OwnScope,
+}
+
+/// How to run under `cap`, and, when systemd can't cap here, why. Inside a capped scope a command
+/// runs through, so the scope's cap holds it too: a scope of its own would be a sibling, outside
+/// that cap. An own-scope run takes one all the same, because a group inside the scope can't reach
+/// what its command starts in a session of its own, and only stopping a scope of its own ends
+/// that. Anywhere else a command gets a scope of its own, or a watch where systemd can't cap.
+///
+/// # Errors
+///
+/// `probe`'s.
+pub fn choose_mode<E>(
+    kind: RunKind,
+    in_scope: impl FnOnce() -> bool,
+    probe: impl FnOnce() -> Result<Verdict, E>,
+) -> Result<(Mode, Option<String>), E> {
+    if kind != RunKind::OwnScope && in_scope() {
+        return Ok((Mode::Through, None));
+    }
+    Ok(match probe()? {
+        Ok(()) => (Mode::Scope, None),
+        Err(why) if kind == RunKind::TestBinary => (Mode::Owned, Some(why)),
+        Err(why) => (Mode::Watched, Some(why)),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const GIB: u64 = 1024 * 1024 * 1024;
+    const CAP: Cap = Cap {
+        memory: 8 * GIB,
+        time: Duration::from_mins(20),
+    };
+    const SLICE_MEMORY: u64 = 37 * GIB;
+
+    fn good() -> ProbeReading {
+        ProbeReading {
+            memory: Some(format!("{}\n", CAP.memory)),
+            swap: Some("0\n".to_owned()),
+            slice: Some(format!("{SLICE_MEMORY}\n")),
+            slice_swap: Some("0\n".to_owned()),
+        }
+    }
+
+    fn judged(got: &ProbeReading) -> Verdict {
+        judge_probe(CAP, SLICE_MEMORY, Some(MIN_SYSTEMD), got)
+    }
+
+    #[test]
+    fn takes_a_scope_that_reads_back_every_cap_it_was_given() {
+        assert_eq!(judged(&good()), Ok(()));
+    }
+
+    #[test]
+    fn refuses_a_memory_controller_that_took_memory_max_and_enforces_nothing() {
+        let why = judged(&ProbeReading {
+            memory: Some("max\n".to_owned()),
+            ..good()
+        });
+        assert!(
+            why.as_ref()
+                .is_err_and(|w| w.contains("memory.max reads max")),
+            "{why:?}"
+        );
+    }
+
+    #[test]
+    fn refuses_a_scope_that_can_still_swap_or_a_slice_without_its_cap() {
+        let max = Some("max".to_owned());
+        assert!(
+            judged(&ProbeReading {
+                swap: max.clone(),
+                ..good()
+            })
+            .is_err()
+        );
+        assert!(
+            judged(&ProbeReading {
+                slice: max.clone(),
+                ..good()
+            })
+            .is_err()
+        );
+        assert!(
+            judged(&ProbeReading {
+                slice_swap: max,
+                ..good()
+            })
+            .is_err()
+        );
+        assert!(
+            judged(&ProbeReading {
+                slice_swap: None,
+                ..good()
+            })
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn refuses_a_systemd_that_cant_run_a_command_as_given_or_none() {
+        let old = judge_probe(CAP, SLICE_MEMORY, Some(MIN_SYSTEMD - 1), &good());
+        assert!(
+            old.as_ref()
+                .is_err_and(|w| w.contains(&format!("older than {MIN_SYSTEMD}"))),
+            "{old:?}"
+        );
+        let missing = judge_probe(CAP, SLICE_MEMORY, None, &good());
+        assert_eq!(missing, Err("systemd-run is missing".to_owned()));
+    }
+
+    type Chosen = Result<(Mode, Option<String>), &'static str>;
+
+    fn chosen(kind: RunKind, in_scope: bool, verdict: Option<Verdict>) -> Chosen {
+        choose_mode(kind, || in_scope, || verdict.ok_or("probed"))
+    }
+
+    #[test]
+    fn runs_inside_a_capped_scope_through_it_without_probing() {
+        assert_eq!(
+            chosen(RunKind::TestBinary, true, None),
+            Ok((Mode::Through, None))
+        );
+        assert_eq!(chosen(RunKind::Run, true, None), Ok((Mode::Through, None)));
+    }
+
+    #[test]
+    fn gives_a_scope_where_systemd_caps_and_a_watch_where_it_cant_saying_why() {
+        let no = || Some(Err("systemd-run is missing".to_owned()));
+        let why = Some("systemd-run is missing".to_owned());
+        assert_eq!(
+            chosen(RunKind::TestBinary, false, Some(Ok(()))),
+            Ok((Mode::Scope, None))
+        );
+        assert_eq!(
+            chosen(RunKind::TestBinary, false, no()),
+            Ok((Mode::Owned, why.clone()))
+        );
+        assert_eq!(
+            chosen(RunKind::Run, false, no()),
+            Ok((Mode::Watched, why.clone()))
+        );
+        assert_eq!(
+            chosen(RunKind::OwnScope, true, Some(Ok(()))),
+            Ok((Mode::Scope, None))
+        );
+        assert_eq!(
+            chosen(RunKind::OwnScope, true, no()),
+            Ok((Mode::Watched, why.clone()))
+        );
+        // Outside a scope, as any run.
+        assert_eq!(
+            chosen(RunKind::OwnScope, false, no()),
+            Ok((Mode::Watched, why))
+        );
+    }
+}

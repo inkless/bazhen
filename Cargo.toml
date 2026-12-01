@@ -28,7 +28,7 @@ bazhen-hook = { path = "crates/bazhen-hook" }
 bazhen-holder = { path = "crates/bazhen-holder" }
 bazhen-holder-engine = { path = "crates/bazhen-holder-engine" }
 bazhen-holder-proto = { path = "crates/bazhen-holder-proto" }
-bazhen-host-guard = { path = "crates/bazhen-host-guard" }
+bazhen-host-guard = { path = "crates/bazhen-host-guard", default-features = false }
 bazhen-peer = { path = "crates/bazhen-peer" }
 bazhen-pid = { path = "crates/bazhen-pid" }
 bazhen-protocol = { path = "crates/bazhen-protocol" }

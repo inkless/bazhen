@@ -951,6 +951,41 @@ describe("kills by a process started to send them", () => {
     ]);
   });
 
+  it("finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other", () => {
+    const verbs = ["stop", "restart", "try-restart", "reload-or-restart", "try-reload-or-restart"];
+    const each = verbs.map((verb) =>
+      calls("a.ts", `output("systemctl", ["--user", "${verb}", unit]);`),
+    );
+    expect(each).toEqual(verbs.map(() => ["systemctl kill"]));
+    expect(calls("a.rs", 'systemctl(&["kill", "--signal=SIGKILL", unit], LIMIT)?;')).toEqual([
+      "systemctl kill",
+    ]);
+    expect(calls("a.rs", 'systemctl_user(&["stop", &unit], LIMIT)?;')).toEqual(["systemctl kill"]);
+    expect(calls("a.ts", 'systemctl(["stop", unit]);')).toEqual(["systemctl kill"]);
+    const wrapped = [
+      'run_systemctl(&["kill", unit], LIMIT)?;',
+      'userSystemctl(["--user", "stop", unit]);',
+      'systemctl(vec!["stop".into(), unit], LIMIT)?;',
+      'systemctl(&["--no-block", "stop", unit], LIMIT)?;',
+      'SYSTEMCTL(&["--user", "--no-block", "restart", unit])?;',
+    ];
+    expect(wrapped.map((source) => calls("a.rs", source))).toEqual(
+      wrapped.map(() => ["systemctl kill"]),
+    );
+    // Its other verbs, and a kill or stop no systemctl call is handed.
+    const others = [
+      'output("systemctl", ["--user", "show", "-p", "ActiveState", unit]);',
+      'output("systemctl", ["--user", "reload", unit]);',
+      'systemctl(&["show", unit], LIMIT)?;',
+      'let verbs = ["stop", "kill"];',
+      'run(&["stop", unit]);',
+      'systemctl(&["show", unit], LIMIT)?; let verbs = ["stop"];',
+      'systemctl(&[unit, flag(&["x"])]); let v = ["stop"];',
+      'fn systemctl(args: &[&str], limit: Duration) { let a = ["stop"]; }',
+    ];
+    expect(others.map((source) => calls("a.rs", source))).toEqual(others.map(() => []));
+  });
+
   it("lets a shell end itself, its own last job, or a pid in a plain variable, and a word in prose", () => {
     const source = [
       'Command::new("sh").args(["-c", "kill -s TERM $$"]);',
@@ -1109,6 +1144,35 @@ describe("kills by a process started to send them", () => {
       "});",
     ].join("\n");
     expect(rawSignalCalls(base, call).map((c) => c.line)).toEqual([2, 3]);
+  });
+
+  it("allows capped its wrapper and four systemctl calls on its own unit, and no fifth or other", () => {
+    const run = "crates/bazhen-capped/src/run.rs";
+    const own = [
+      "fn systemctl(args: &[&str], limit: Duration) -> Result<Option<String>, RunError> {",
+      '    let args: Vec<String> = ["--user"].iter().chain(args).map(|a| (*a).to_owned()).collect();',
+      '    Ok(output("systemctl", &args, limit)?)',
+      "}",
+      'systemctl(&["kill", "--signal=SIGKILL", unit], STEP_TIMEOUT)?;',
+      'systemctl(&["kill", &format!("--signal={name}"), unit], STEP_TIMEOUT)?;',
+      'let _ = systemctl(&["stop", &unit], STOP_GRACE + STEP_TIMEOUT);',
+      'systemctl(&["stop", &unit], STOP_GRACE + STEP_TIMEOUT)?;',
+    ].join("\n");
+    expect([calls(run, own), allowedSignalFailures(run, own)]).toEqual([[], []]);
+    const fifth = `${own}\nsystemctl(&["stop", &unit], STEP_TIMEOUT)?;`;
+    expect(allowedSignalFailures(run, fifth)).toEqual([
+      expect.stringMatching(/run\.rs: an allowed signal .* is found 5 times, not 4/),
+    ]);
+    const other = `${own}\nsystemctl(&["stop", &other], STEP_TIMEOUT)?;`;
+    expect(calls(run, other)).toEqual(["systemctl kill"]);
+  });
+
+  it("allows host-guard's cap its own scope's systemctl stop, and no other unit's", () => {
+    const cap = "packages/host-guard/src/cap.ts";
+    const stop = 'output("systemctl", ["--user", "stop", unit], STOP_GRACE_MS + STEP_TIMEOUT_MS);';
+    const other =
+      'output("systemctl", ["--user", "stop", other], STOP_GRACE_MS + STEP_TIMEOUT_MS);';
+    expect([calls(cap, stop), calls(cap, other)]).toEqual([[], ["systemctl kill"]]);
   });
 
   it("allows host-guard's cap its own scope's systemctl kill, and nothing else there", () => {

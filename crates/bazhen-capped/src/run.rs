@@ -1,0 +1,673 @@
+//! Runs a command under its caps, in one single-threaded loop: in a capped scope of its own, in a
+//! process group of its own that a watchdog samples, or through the capped scope around it.
+//!
+//! Signals reach the loop as readable fds (`Wakeup`), and its timers are `poll`'s timeout. Nothing
+//! here signals a pid read from a listing: a group is signalled through its leader, which stays
+//! unreaped (only peeked at, `WNOWAIT`) until the group's last stop is done, and a scope through
+//! systemd.
+
+use std::ffi::OsString;
+use std::process::Command;
+use std::time::{Duration, Instant};
+
+use libc::c_int;
+use rustix::event::{PollFd, PollFlags, Timespec, poll};
+use rustix::process::{Signal, WaitIdStatus};
+
+use bazhen_host_guard::{Leads, SpawnedGroup};
+
+use crate::args::Cap;
+use crate::caps::{CAPPED_ENV, Read, SLICE, capped_scope, read_file, scope_argv};
+use crate::helper::output;
+use crate::probe::unit_name;
+use crate::read::{
+    UNNAMED, journal_args, journal_kills, oom_kills, parse_ps, ps_group_names, smaps_shmem,
+    stat_anon, stat_comm, stat_in_group, status_anon, status_shmem, tree_rows,
+};
+use crate::report::{Ended, Mode, Status};
+use crate::sys::with_default_signals;
+
+const STOP_GRACE: Duration = Duration::from_secs(10);
+const STEP_TIMEOUT: Duration = Duration::from_secs(10);
+/// How long a run waits, once its command has gone and something is still in it, before it counts
+/// that again: a process killed, or ending, as the command exits is gone by then, so it isn't left
+/// over. A run whose command left nothing doesn't wait.
+pub const LEFTOVER_SETTLE: Duration = Duration::from_millis(500);
+/// How often a scope's counters are read: the kernel counts a kill a moment before the scope
+/// empties and its cgroup goes.
+const SCOPE_SAMPLE: Duration = Duration::from_millis(20);
+const GROUP_SAMPLE: Duration =
+    Duration::from_millis(if cfg!(target_os = "macos") { 500 } else { 100 });
+// Under nextest's own grace of 10 s, so the group's kill lands before nextest kills the runner and
+// leaves the group with no one watching it.
+const FORWARD_GRACE: Duration = Duration::from_secs(5);
+/// The exit code of a command that couldn't be started, as a shell gives one not found.
+const NOT_STARTED: i32 = 127;
+/// systemd's journal may log a kill a moment after the scope's last process has gone.
+const JOURNAL_TRIES: u32 = 5;
+const JOURNAL_UNREAD: &str = "journalctl couldn't be read, so a memory kill logged after the scope had gone may have gone uncounted";
+
+/// Why a run couldn't be carried through.
+#[derive(Debug, thiserror::Error)]
+pub enum RunError {
+    #[error(transparent)]
+    Signal(#[from] bazhen_host_guard::Error),
+    #[error("setting up the run's signal handlers: {0}")]
+    Wakeups(#[from] std::io::Error),
+    /// The kernel couldn't say whether the command's leader had ended, as once something else has
+    /// reaped it: the run can't watch its group any longer.
+    #[error("reading whether the command ended: {0}")]
+    Ended(std::io::Error),
+}
+
+/// The signals a run hears: its command's end, and those it passes on.
+struct Heard {
+    wakeups: Vec<crate::wakeups::Wakeup>,
+}
+
+impl Heard {
+    fn new() -> std::io::Result<Self> {
+        let signals = [libc::SIGCHLD, libc::SIGTERM, libc::SIGHUP, libc::SIGINT];
+        let wakeups = signals
+            .into_iter()
+            .map(crate::wakeups::Wakeup::new)
+            .collect::<Result<_, _>>()?;
+        Ok(Self { wakeups })
+    }
+
+    /// Waits until a signal arrives or `until`, and returns the signals that arrived.
+    fn wait(&self, until: Option<Instant>) -> Vec<c_int> {
+        let timeout = until.map(|at| {
+            let left = at.saturating_duration_since(Instant::now());
+            Timespec::try_from(left).unwrap_or(Timespec {
+                tv_sec: 0,
+                tv_nsec: 0,
+            })
+        });
+        let fds: Vec<_> = self
+            .wakeups
+            .iter()
+            .map(crate::wakeups::Wakeup::fd)
+            .collect();
+        let mut polled: Vec<PollFd<'_>> = fds
+            .iter()
+            .map(|fd| PollFd::new(fd, PollFlags::IN))
+            .collect();
+        // An interrupted or failed poll is taken as a wake-up with nothing heard: the loop checks
+        // its command and timers again.
+        let _ = poll(&mut polled, timeout.as_ref());
+        self.wakeups
+            .iter()
+            .filter(|w| w.clear())
+            .map(|w| w.signal)
+            .collect()
+    }
+}
+
+fn status_of(status: &WaitIdStatus) -> Status {
+    match (status.exit_status(), status.terminating_signal()) {
+        (Some(code), _) => Status::Code(code),
+        (None, Some(signal)) => Status::Signal(signal),
+        (None, None) => Status::Code(1),
+    }
+}
+
+fn signal_of(raw: c_int) -> Signal {
+    Signal::from_named_raw(raw).unwrap_or(Signal::KILL)
+}
+
+fn earliest(times: impl IntoIterator<Item = Option<Instant>>) -> Option<Instant> {
+    times.into_iter().flatten().min()
+}
+
+/// What `list` finds once the end of the command has settled: a second read, after the settle.
+fn settled<T>(list: impl Fn() -> Option<Vec<T>>) -> Option<Vec<T>> {
+    let first = list();
+    if first.as_ref().is_some_and(Vec::is_empty) {
+        return first;
+    }
+    std::thread::sleep(LEFTOVER_SETTLE);
+    list()
+}
+
+/// The names of `pids`' processes, leaving out only one gone before its name could be read: one
+/// `listed` no longer lists. One whose name can't be read for any other reason, or whose `/proc`
+/// entry is hidden from this user (hidepid) while `listed` still lists it, counts as unnamed.
+pub fn names_of(
+    pids: &[String],
+    listed: impl Fn() -> Vec<String>,
+    read: impl Fn(&str) -> std::io::Result<String>,
+) -> Vec<String> {
+    pids.iter()
+        .filter_map(|pid| match read(&format!("/proc/{pid}/comm")) {
+            Ok(name) => {
+                let name = name.strip_suffix('\n').unwrap_or(&name);
+                Some(if name.trim().is_empty() {
+                    UNNAMED.to_owned()
+                } else {
+                    name.to_owned()
+                })
+            }
+            Err(e) => {
+                let gone = e.kind() == std::io::ErrorKind::NotFound
+                    || e.raw_os_error() == Some(libc::ESRCH);
+                (!gone || listed().contains(pid)).then(|| UNNAMED.to_owned())
+            }
+        })
+        .collect()
+}
+
+/// The OOM kills the capped scope this process runs in has counted so far.
+fn scope_kills(read: Read<'_>) -> u64 {
+    let path = read("/proc/self/cgroup")
+        .and_then(|text| bazhen_host_guard::scope::cgroup_of(text.as_bytes()).map(str::to_owned));
+    path.map_or(0, |p| {
+        oom_kills(&read(&format!("/sys/fs/cgroup{p}/memory.events")).unwrap_or_default())
+    })
+}
+
+/// What a scope's run reads of its journal: the kills systemd logged, or why it couldn't tell.
+fn journaled_kills(unit: &str, since: u64) -> Result<(u32, Option<String>), RunError> {
+    for _ in 0..JOURNAL_TRIES {
+        let Some(text) = output("journalctl", &journal_args(unit, since), STEP_TIMEOUT)? else {
+            return Ok((0, Some(JOURNAL_UNREAD.to_owned())));
+        };
+        let kills = journal_kills(&text);
+        if kills > 0 {
+            return Ok((u32::try_from(kills).unwrap_or(u32::MAX), None));
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    Ok((0, None))
+}
+
+fn systemctl(args: &[&str], limit: Duration) -> Result<Option<String>, RunError> {
+    let args: Vec<String> = ["--user"]
+        .iter()
+        .chain(args)
+        .map(|a| (*a).to_owned())
+        .collect();
+    Ok(output("systemctl", &args, limit)?)
+}
+
+/// Watches a scope's `systemd-run` until it ends, passing SIGTERM and SIGHUP on to the scope and
+/// SIGKILL after a grace, and sampling its counters as it goes.
+fn watch_scope(
+    child: &mut std::process::Child,
+    heard: &Heard,
+    unit: &str,
+    sample: &mut impl FnMut(),
+) -> Result<Status, RunError> {
+    let mut escalation: Option<Instant> = None;
+    loop {
+        sample();
+        if let Ok(Some(exit)) = child.try_wait() {
+            break Ok(exit.code().map_or_else(
+                || {
+                    Status::Signal(
+                        std::os::unix::process::ExitStatusExt::signal(&exit)
+                            .unwrap_or(libc::SIGKILL),
+                    )
+                },
+                Status::Code,
+            ));
+        }
+        if escalation.is_some_and(|at| Instant::now() >= at) {
+            escalation = Some(Instant::now() + Duration::from_secs(u64::from(u32::MAX)));
+            systemctl(&["kill", "--signal=SIGKILL", unit], STEP_TIMEOUT)?;
+        }
+        let next = earliest([Some(Instant::now() + SCOPE_SAMPLE), escalation]);
+        for signal in heard.wait(next) {
+            if signal == libc::SIGTERM || signal == libc::SIGHUP {
+                let name = if signal == libc::SIGTERM {
+                    "SIGTERM"
+                } else {
+                    "SIGHUP"
+                };
+                systemctl(&["kill", &format!("--signal={name}"), unit], STEP_TIMEOUT)?;
+                escalation.get_or_insert(Instant::now() + STOP_GRACE);
+            }
+        }
+    }
+}
+
+/// Runs a command in a capped scope. Signals reach the whole scope through systemd, which also
+/// reaches processes in other groups (nextest gives each test its own), and a scope that outlives
+/// a stop request by 10 s is killed. Once the command has gone, so does its scope: whatever it left
+/// behind, counted first, would otherwise run on to the time cap, holding cargo's lock. The child
+/// stays in this process's group, so a signal to the group, from nextest or a terminal, reaches it
+/// too; SIGINT is therefore only waited out, since a second one makes vitest and pnpm abandon
+/// their cleanup.
+///
+/// A kill the command outlived goes uncounted when the command exits before the counter is read
+/// again, taking the scope with it. `as_run`, for a run rather than a test binary, reads the
+/// journal after any run that saw none and counts what the command left; without it, the journal
+/// is read only after a command that died by SIGKILL, and nothing is counted.
+///
+/// # Errors
+///
+/// When the run's signals can't be heard, or the chokepoint refuses to stop a hung helper.
+pub fn run_in_scope(
+    command: &str,
+    args: &[String],
+    cap: Cap,
+    as_run: bool,
+    mark: &[(&str, OsString)],
+) -> Result<Ended, RunError> {
+    let heard = Heard::new()?;
+    let unit = unit_name();
+    let uid = rustix::process::getuid().as_raw();
+    let dir = format!(
+        "/sys/fs/cgroup/user.slice/user-{uid}.slice/user@{uid}.service/bazhen.slice/{SLICE}/{unit}"
+    );
+    let started = Instant::now();
+    let since = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    let (mut peak, mut kills) = (0u64, 0u64);
+    let mut sample = || {
+        peak = peak.max(stat_anon(
+            &read_file(&format!("{dir}/memory.stat")).unwrap_or_default(),
+        ));
+        kills = kills.max(oom_kills(
+            &read_file(&format!("{dir}/memory.events")).unwrap_or_default(),
+        ));
+    };
+    let spawned = Command::new("systemd-run")
+        .args(scope_argv(&unit, cap, command, args))
+        .env(CAPPED_ENV, format!("systemd:{unit}"))
+        .envs(mark.iter().map(|(name, value)| (name, value)))
+        .spawn();
+    let status = match spawned {
+        Err(_) => Status::Code(NOT_STARTED),
+        Ok(mut child) => {
+            let watched = watch_scope(&mut child, &heard, &unit, &mut sample);
+            if watched.is_err() {
+                // A refused kill left the scope running: stop it, and reap systemd-run, which
+                // ends with it, before the error goes up. A stop that failed leaves the command
+                // running, which `--scope` made of systemd-run itself: it is killed at the limit.
+                let _ = systemctl(&["stop", &unit], STOP_GRACE + STEP_TIMEOUT);
+                let _ = crate::helper::reap_within(&mut child, STEP_TIMEOUT);
+            }
+            watched?
+        }
+    };
+    // Before the settle and the stop, which may wait out a leftover ignoring SIGTERM.
+    let timed_out = started.elapsed() >= cap.time;
+    sample();
+    // A zombie isn't listed, and the scope may already have gone with its last process.
+    let procs = || -> Vec<String> {
+        read_file(&format!("{dir}/cgroup.procs"))
+            .unwrap_or_default()
+            .lines()
+            .filter(|l| !l.is_empty())
+            .map(str::to_owned)
+            .collect()
+    };
+    let left = as_run
+        .then(|| {
+            settled(|| {
+                Some(names_of(&procs(), procs, |p: &str| {
+                    std::fs::read_to_string(p)
+                }))
+            })
+        })
+        .flatten();
+    // `stop` sends what is left SIGTERM, and SIGKILL after the scope's TimeoutStopSec of 10 s, and
+    // returns once it has gone.
+    systemctl(&["stop", &unit], STOP_GRACE + STEP_TIMEOUT)?;
+    let (memory_kills, uncounted) =
+        if kills == 0 && (as_run || status == Status::Signal(libc::SIGKILL)) {
+            journaled_kills(&unit, since)?
+        } else {
+            (u32::try_from(kills).unwrap_or(u32::MAX), None)
+        };
+    Ok(Ended {
+        status,
+        peak,
+        memory_kills,
+        timed_out,
+        leftover: left.as_ref().map_or(0, Vec::len),
+        left,
+        uncounted,
+    })
+}
+
+/// What a group's own watchdog samples: its whole tree, its root alone, or nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Watch {
+    Tree,
+    Root,
+    None,
+}
+
+/// A process's memory: its own anonymous memory, and its proportional share of what it shares.
+fn process_memory(pid: u32) -> u64 {
+    let status = read_file(&format!("/proc/{pid}/status")).unwrap_or_default();
+    // smaps_rollup walks the process's page tables, so it is read only where there is shmem.
+    let shared = if status_shmem(&status) {
+        smaps_shmem(&read_file(&format!("/proc/{pid}/smaps_rollup")).unwrap_or_default())
+    } else {
+        0
+    };
+    status_anon(&status).saturating_add(shared)
+}
+
+/// `root` and its descendants, from each thread's `children` file: no scan of all of `/proc`.
+fn linux_tree(root: u32) -> Vec<u32> {
+    let mut tree = Vec::new();
+    let mut stack = vec![root];
+    while let Some(pid) = stack.pop() {
+        if tree.contains(&pid) {
+            continue;
+        }
+        tree.push(pid);
+        let Ok(tasks) = std::fs::read_dir(format!("/proc/{pid}/task")) else {
+            continue;
+        };
+        for task in tasks.flatten() {
+            let children = read_file(&format!(
+                "/proc/{pid}/task/{}/children",
+                task.file_name().to_string_lossy()
+            ));
+            stack.extend(
+                children
+                    .unwrap_or_default()
+                    .split(' ')
+                    .filter_map(|c| c.parse::<u32>().ok()),
+            );
+        }
+    }
+    tree
+}
+
+/// What a send to the group means for the run. A group the kernel won't signal has gone, or holds
+/// only what this user can't signal: the run goes on watching. A target the floor refuses is a
+/// fault, and surfaces.
+fn sent(sending: Result<bool, bazhen_host_guard::Error>) -> Result<(), RunError> {
+    match sending {
+        Err(refused @ bazhen_host_guard::Error::Unsafe { .. }) => Err(refused.into()),
+        Ok(_) | Err(bazhen_host_guard::Error::Os { .. }) => Ok(()),
+    }
+}
+
+/// The memory of `root` and its tree, but for macOS's `only_root`: `/proc`, or `ps` on macOS.
+fn sample_tree(root: u32, only_root: bool) -> Result<u64, RunError> {
+    if cfg!(target_os = "macos") {
+        let which = if only_root {
+            vec!["-p".to_owned(), root.to_string()]
+        } else {
+            vec!["-A".to_owned()]
+        };
+        let args: Vec<String> = which
+            .into_iter()
+            .chain(["-o".to_owned(), "pid=,ppid=,rss=".to_owned()])
+            .collect();
+        let ps = output("ps", &args, STEP_TIMEOUT)?.unwrap_or_default();
+        return Ok(tree_rows(&parse_ps(&ps), root)
+            .iter()
+            .fold(0, |sum, r| sum.saturating_add(r.bytes)));
+    }
+    // Linux reads each process's own memory, so it sums the whole tree whatever `only_root` says:
+    // a test binary's runaway child counts against its cap.
+    Ok(linux_tree(root)
+        .into_iter()
+        .fold(0, |sum, pid| sum.saturating_add(process_memory(pid))))
+}
+
+/// The names of the live processes in group `pgid`: a read of `/proc` or `ps`, no signal. Each
+/// name comes from the same read that put its process in the group. None when `ps` couldn't be
+/// read.
+fn group_members(pgid: u32) -> Option<Vec<String>> {
+    if cfg!(target_os = "macos") {
+        let args = ["-A", "-o", "pgid=,stat=,comm="].map(str::to_owned);
+        let ps = output("ps", &args, STEP_TIMEOUT).ok().flatten()?;
+        return Some(ps_group_names(&ps, pgid));
+    }
+    let entries = std::fs::read_dir("/proc").ok()?;
+    let mut names = Vec::new();
+    for entry in entries.flatten() {
+        let file = entry.file_name();
+        let Some(id) = file
+            .to_str()
+            .filter(|n| n.bytes().all(|b| b.is_ascii_digit()))
+        else {
+            continue;
+        };
+        let stat = read_file(&format!("/proc/{id}/stat")).unwrap_or_default();
+        if stat_in_group(&stat, pgid) {
+            names.push(stat_comm(&stat));
+        }
+    }
+    Some(names)
+}
+
+/// Runs `bin` in a session, and so a group, of its own, out of reach of a terminal's job control,
+/// and, but for `Watch::None`, watches its memory. Past
+/// the memory cap the group gets SIGKILL at once (at gigabytes a second, a grace period is
+/// gigabytes more); past the time cap, or on a SIGTERM, SIGHUP or SIGINT passed on to it, SIGTERM
+/// (or that signal), then SIGKILL if it hasn't gone. Once the command has gone, whatever it left in
+/// its group is killed, and with `counts_leftover` counted first.
+///
+/// # Errors
+///
+/// When the run's signals can't be heard, or the chokepoint refuses a send to the group.
+pub fn run_group(
+    bin: &str,
+    argv: &[String],
+    cap: Cap,
+    watching: Watch,
+    counts_leftover: bool,
+    mark: &[(&str, OsString)],
+) -> Result<Ended, RunError> {
+    let heard = Heard::new()?;
+    let kills_before = if watching == Watch::None {
+        scope_kills(&read_file)
+    } else {
+        0
+    };
+    let mut command = Command::new(bin);
+    command
+        .args(argv)
+        .envs(mark.iter().map(|(name, value)| (name, value)));
+    with_default_signals(&mut command);
+    if watching != Watch::None {
+        command.env(CAPPED_ENV, format!("fallback:{}", std::process::id()));
+    }
+    let Ok(spawned) = SpawnedGroup::spawn(&mut command, Leads::Session) else {
+        return Ok(Ended {
+            status: Status::Code(NOT_STARTED),
+            peak: 0,
+            memory_kills: 0,
+            timed_out: false,
+            leftover: 0,
+            left: None,
+            uncounted: None,
+        });
+    };
+    let raw = spawned.leader().as_raw_pid().unsigned_abs();
+    let stop = |signal: c_int| sent(spawned.signal(signal_of(signal)));
+    let started = Instant::now();
+    let deadline = started + cap.time;
+    let (mut peak, mut kills, mut timed_out) = (0u64, 0u32, false);
+    let mut escalation: Option<Instant> = None;
+    let mut escalated = false;
+    // The first sample comes one interval in, as the TS watchdog's first tick did.
+    let mut next_sample = (watching != Watch::None).then_some(started + GROUP_SAMPLE);
+    let status = loop {
+        // Peeked at, so the leader stays unreaped and its group's number its own.
+        if let Some(status) = spawned.ended().map_err(RunError::Ended)? {
+            break status_of(&status);
+        }
+        let now = Instant::now();
+        if let Some(at) = next_sample.filter(|&at| now >= at) {
+            let bytes = sample_tree(raw, watching == Watch::Root)?;
+            peak = peak.max(bytes);
+            if bytes > cap.memory && kills == 0 {
+                kills = 1;
+                stop(libc::SIGKILL)?;
+            }
+            next_sample = Some(at.max(now) + GROUP_SAMPLE);
+        }
+        if !timed_out && now >= deadline {
+            timed_out = true;
+            stop(libc::SIGTERM)?;
+            escalation.get_or_insert(now + STOP_GRACE);
+        }
+        if !escalated && escalation.is_some_and(|at| now >= at) {
+            escalated = true;
+            stop(libc::SIGKILL)?;
+        }
+        let pending = escalation.filter(|_| !escalated);
+        let until = earliest([next_sample, (!timed_out).then_some(deadline), pending]);
+        for signal in heard.wait(until) {
+            if signal != libc::SIGCHLD {
+                stop(signal)?;
+                escalation.get_or_insert(Instant::now() + FORWARD_GRACE);
+            }
+        }
+    };
+    let left = if counts_leftover {
+        settled(|| group_members(raw))
+    } else {
+        None
+    };
+    // The leader is unreaped still, so its group's number can't be another's yet.
+    if left.as_ref().is_none_or(|l| !l.is_empty()) {
+        stop(libc::SIGKILL)?;
+    }
+    // Its end was peeked at already; this reaps it.
+    let _ = spawned.reap();
+    // A run through dies of the enclosing scope's cap: one that died by SIGKILL while the scope
+    // counted an OOM kill is taken as that kill.
+    if watching == Watch::None
+        && status == Status::Signal(libc::SIGKILL)
+        && scope_kills(&read_file) > kills_before
+    {
+        kills = 1;
+    }
+    Ok(Ended {
+        status,
+        peak,
+        memory_kills: kills,
+        timed_out,
+        leftover: left.as_ref().map_or(0, Vec::len),
+        left,
+        uncounted: None,
+    })
+}
+
+/// Runs `command` as `mode` says. `as_run` is for a run rather than a test binary: it counts what
+/// the command left, and under systemd every kill the command outlived.
+///
+/// # Errors
+///
+/// `run_in_scope`'s or `run_group`'s.
+pub fn run_in(
+    mode: Mode,
+    command: &str,
+    args: &[String],
+    cap: Cap,
+    as_run: bool,
+    owned: impl FnOnce() -> (String, Vec<String>),
+    mark: &[(&str, OsString)],
+) -> Result<Ended, RunError> {
+    match mode {
+        Mode::Scope => run_in_scope(command, args, cap, as_run, mark),
+        Mode::Watched => run_group(command, args, cap, Watch::Tree, true, mark),
+        Mode::Owned => {
+            let (bin, line) = owned();
+            run_group(&bin, &line, cap, Watch::Root, false, mark)
+        }
+        Mode::Through => run_group(command, args, cap, Watch::None, as_run, mark),
+    }
+}
+
+/// The memory cap of the capped scope around this process, for a run through.
+#[must_use]
+pub fn enclosing_cap() -> Option<u64> {
+    capped_scope(&read_file)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io;
+
+    use super::*;
+
+    #[test]
+    fn goes_on_watching_a_group_the_kernel_wont_signal_but_surfaces_a_refused_target() {
+        let leader = rustix::process::Pid::from_raw(4242).unwrap();
+        let os = bazhen_host_guard::Error::Os {
+            target: bazhen_host_guard::Target::Group(leader),
+            source: rustix::io::Errno::PERM,
+        };
+        let floor = bazhen_host_guard::Error::Unsafe {
+            target: bazhen_host_guard::Target::Group(leader),
+            why: bazhen_host_guard::Unsafe::This,
+        };
+        assert_eq!(
+            [sent(Ok(true)), sent(Err(os)), sent(Err(floor))].map(|s| s.is_ok()),
+            [true, true, false]
+        );
+    }
+
+    fn pids(pids: &[&str]) -> Vec<String> {
+        pids.iter().map(|p| (*p).to_owned()).collect()
+    }
+
+    /// Reads each path `files` names its answer for, and finds no other.
+    fn reader(
+        files: &[(&'static str, io::Result<&'static str>)],
+    ) -> impl Fn(&str) -> io::Result<String> {
+        move |path| match files.iter().find(|(p, _)| *p == path) {
+            Some((_, Ok(text))) => Ok((*text).to_owned()),
+            Some((_, Err(e))) => Err(io::Error::from(e.kind())),
+            None => Err(io::ErrorKind::NotFound.into()),
+        }
+    }
+
+    #[test]
+    fn names_each_process_listed_but_one_gone_before_its_name_was_read() {
+        let files = [
+            ("/proc/7/comm", Ok("tmux\n")),
+            ("/proc/9/comm", Ok("sleep\n")),
+        ];
+        assert_eq!(
+            names_of(
+                &pids(&["7", "8", "9"]),
+                || pids(&["7", "9"]),
+                reader(&files)
+            ),
+            ["tmux", "sleep"]
+        );
+    }
+
+    #[test]
+    fn counts_a_listed_process_whose_proc_entry_is_hidden_as_hidepid_hides_another_users() {
+        let files = [("/proc/7/comm", Ok("tmux\n"))];
+        assert_eq!(
+            names_of(&pids(&["7", "8"]), || pids(&["7", "8"]), reader(&files)),
+            ["tmux", UNNAMED]
+        );
+    }
+
+    #[test]
+    fn counts_a_listed_process_whose_name_reads_empty_or_cant_be_read() {
+        let read = |path: &str| match path {
+            "/proc/7/comm" => Ok("\n".to_owned()),
+            "/proc/8/comm" => Err(io::Error::from_raw_os_error(libc::EACCES)),
+            "/proc/9/comm" => Err(io::Error::from_raw_os_error(libc::ESRCH)),
+            "/proc/10/comm" => Ok("tmux\n".to_owned()),
+            _ => Err(io::ErrorKind::NotFound.into()),
+        };
+        assert_eq!(
+            names_of(
+                &pids(&["7", "8", "9", "10"]),
+                || pids(&["7", "8", "10"]),
+                read
+            ),
+            [UNNAMED, UNNAMED, "tmux"]
+        );
+    }
+}

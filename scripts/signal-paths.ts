@@ -687,6 +687,15 @@ const STARTER = /^(?:\w+=\S*|then|do|else|elif|if|while|until|time|coproc|!|\{|\
 // sentence.
 const ARGUMENT = /^(?!.*[,.:]$)(?:-\S*|\d\S*|[$%{]\S*|\/\w\S*)$/;
 const SYSTEMCTL = /^(?:\S*\/)?systemctl$/;
+// The systemctl verbs that signal a unit's processes: `kill`, and a stop, which sends the unit's
+// KillSignal and then SIGKILL, alone or as a restart's first half.
+const SYSTEMCTL_KILL =
+  /^(?:kill|stop|restart|try-restart|reload-or-restart|try-reload-or-restart)$/;
+// What comes before a literal in the array a call is handed, its name holding "systemctl" in any
+// case: a wrapper such as `run_systemctl(&["--no-block", "stop", unit])` or
+// `userSystemctl(vec!["kill", unit])`, whose "systemctl" literal is in the wrapper, away from the
+// verb. The array reaches back over other literals and commas, never past a call or a bracket.
+const SYSTEMCTL_CALL = /systemctl\w*\s*\(\s*&?\s*(?:vec!\s*)?\[[^[\]();{}]*$/i;
 const LOGINCTL = /^(?:\S*\/)?loginctl$/;
 const LOGINCTL_KILL = /^(?:terminate-user|kill-user|terminate-session|kill-session)$/;
 const FUSER = /^(?:\S*\/)?fuser$/;
@@ -1063,11 +1072,36 @@ export const ALLOWED_SIGNALS: Readonly<Record<string, readonly AllowedSignal[]>>
       fixture: true,
     },
   ],
+  "crates/bazhen-capped/src/run.rs": [
+    {
+      // Its strings read as "": the wrapper's own "systemctl", which every call below goes through.
+      code: /fn systemctl\(args: &\[&str\], limit: Duration\)[^}]*output\("", &args, limit\)/,
+      at: /output\(""/,
+      why:
+        "the wrapper through which capped's `systemctl --user kill` and `stop` reach the scope " +
+        "unit it named and started",
+    },
+    {
+      // Each call's verb, `kill` or `stop`, and the unit, as `systemctl(&["kill", …, unit], …)`:
+      // two kills and two stops, one of them on the way out of a run that failed.
+      code: /\bsystemctl\(&\["",\s*(?:"",\s*|&format!\(""\),\s*)?&?unit\]/,
+      why:
+        "`systemctl --user kill` and `stop` of the scope unit this process named and started with " +
+        "systemd-run, which reach only that scope's processes",
+      count: 4,
+    },
+  ],
   "packages/host-guard/src/cap.ts": [
     {
       code: /output\(\s*"systemctl",\s*\["--user",\s*"kill",\s*`--signal=\$\{signal\}`,\s*unit\]\)/,
       why:
         "`systemctl --user kill` of the scope unit this process named and started, which reaches " +
+        "only that scope's processes",
+    },
+    {
+      code: /output\("systemctl", \["--user", "stop", unit\], STOP_GRACE_MS \+ STEP_TIMEOUT_MS\)/,
+      why:
+        "`systemctl --user stop` of the scope unit this process named and started, which reaches " +
         "only that scope's processes",
     },
     timedOut(/execFile\(command, args, \{ timeout \}/, "each systemd and cgroup step it runs"),
@@ -1189,7 +1223,12 @@ function kills(
     const next = literals.slice(n + 1, n + 5).map((a) => a.body);
     const hit = (call: string) =>
       out.push({ index: l.index, line: lineAt(code, l.index), call, literal: literal(l.index) });
-    if (SYSTEMCTL.test(l.body) && next.includes("kill")) hit("systemctl kill");
+    if (SYSTEMCTL.test(l.body) && next.some((a) => SYSTEMCTL_KILL.test(a))) hit("systemctl kill");
+    if (
+      SYSTEMCTL_KILL.test(l.body) &&
+      SYSTEMCTL_CALL.test(code.slice(Math.max(0, l.index - 200), l.index))
+    )
+      hit("systemctl kill");
     if (LOGINCTL.test(l.body) && next.some((a) => LOGINCTL_KILL.test(a))) hit("loginctl kill");
     if (FUSER.test(l.body) && next.some((a) => FUSER_KILL.test(a))) hit("fuser -k");
     if (LAUNCHER.test(l.body) && next.some((a) => KILL_PROGRAM.test(a)))
