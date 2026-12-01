@@ -26,6 +26,7 @@ pub use report::{
 };
 
 use bazhen_protocol::agents::{ActivityValue, ExternalRef};
+use bazhen_protocol::daemon::CommandSocket;
 use bazhen_protocol::shells::TuiTheme;
 use serde_json::Value;
 use std::fmt;
@@ -170,6 +171,14 @@ pub trait ChannelPort: Send + Sync {
         &'a self,
         method: &'a str,
         params: Value,
+    ) -> BoxFuture<'a, Result<Value, ChannelError>>;
+    /// One request's result, failed as a timeout if no reply comes within `within`: for a request
+    /// whose answer is worth less than the wait a stalled server would cost.
+    fn request_within<'a>(
+        &'a self,
+        method: &'a str,
+        params: Value,
+        within: Duration,
     ) -> BoxFuture<'a, Result<Value, ChannelError>>;
     /// One notification, which the server answers with nothing: an error is the channel's.
     fn notify<'a>(
@@ -396,6 +405,8 @@ pub struct HarnessDoctor {
     pub server: Option<String>,
     /// The version of the harness's CLI, if it ran.
     pub cli: Option<String>,
+    /// Whether an agent's commands keep the daemon's socket, where the harness's server can say.
+    pub command_socket: Option<CommandSocket>,
 }
 
 /// The harnesses the daemon runs agents in, by id.

@@ -33,7 +33,8 @@
       "codex": {
         "daemon": "0.160.0",
         "cli": "0.166.0",
-        "toolCalls": "unmarked"
+        "toolCalls": "unmarked",
+        "commandSocket": "passes"
       },
       "web": {
         "externalOrigins": ["https://box.ts.net"],
@@ -197,7 +198,8 @@
       "codex": {
         "daemon": null,
         "cli": null,
-        "toolCalls": null
+        "toolCalls": null,
+        "commandSocket": null
       },
       "web": {
         "externalOrigins": [],
@@ -809,6 +811,750 @@
         "daemon": "0.160.0",
         "cli": "0.166.0",
         "toolCalls": "unread"
+      },
+      "web": {
+        "externalOrigins": ["https://box.ts.net"],
+        "from": "config",
+        "allowInsecureOrigins": true,
+        "pairing": {
+          "mode": "always",
+          "required": true
+        },
+        "app": "/r/apps/web/dist"
+      },
+      "notifications": {
+        "desktop": true,
+        "notifier": "notify-send"
+      },
+      "terminals": {
+        "open": 3,
+        "max": 100,
+        "host": {
+          "used": 37,
+          "max": 4096,
+          "exact": true
+        },
+        "refusing": "budget"
+      },
+      "holder": {
+        "binary": "/s/holder/3f9a/bazhen-holder",
+        "build": "3f9a",
+        "reason": "x",
+        "holders": [
+          {
+            "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "build": "3f9a",
+            "protocol": ["1.2"],
+            "contained": true,
+            "socket": "/run/bazhen/holders/term.sock",
+            "holderPid": 4242,
+            "stats": {
+              "engineBytes": 2097152,
+              "rss": 9437184,
+              "ringBytes": 1048576,
+              "historyLines": 812,
+              "engineResets": 0
+            }
+          },
+          {
+            "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "build": "3f9a",
+            "protocol": ["1.2"]
+          }
+        ]
+      },
+      "containment": {
+        "state": "scoped",
+        "systemd": 255,
+        "oomPolicy": true,
+        "terminal": {
+          "asked": "50%",
+          "bytes": 33285996544
+        },
+        "total": {
+          "asked": "infinity",
+          "bytes": null
+        },
+        "swap": {
+          "asked": "0",
+          "bytes": 0
+        }
+      },
+      "httpCallers": {
+        "state": "identified"
+      },
+      "socket": {
+        "serves": 64,
+        "most": 1024,
+        "openFiles": 512
+      },
+      "env": {
+        "capturedAt": "2026-11-16T12:00:00.000Z",
+        "source": "refresh",
+        "kept": 40,
+        "removed": {
+          "secrets": 2,
+          "session": 1
+        }
+      }
+    }
+  },
+  {
+    "name": "codex.commandSocket = \"unread\"",
+    "wire": {
+      "appVersion": "0.1.0",
+      "protocolId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "runtimes": [
+        {
+          "kind": "holder",
+          "state": "unreachable",
+          "version": null
+        }
+      ],
+      "hookClient": {
+        "path": "/r/target/release/bazhen-hook",
+        "fallback": false
+      },
+      "peerReader": {
+        "path": "/r/target/release/bazhen-peer"
+      },
+      "agentCli": {
+        "expected": "/r/target/release/bazhen",
+        "onPath": "/h/bin/bazhen"
+      },
+      "config": {
+        "path": "/c.toml",
+        "found": true
+      },
+      "agents": {
+        "shell": "login",
+        "loginShell": "/bin/zsh"
+      },
+      "codex": {
+        "daemon": "0.160.0",
+        "cli": "0.166.0",
+        "toolCalls": "marked",
+        "commandSocket": "unread"
+      },
+      "web": {
+        "externalOrigins": ["https://box.ts.net"],
+        "from": "config",
+        "allowInsecureOrigins": true,
+        "pairing": {
+          "mode": "always",
+          "required": true
+        },
+        "app": "/r/apps/web/dist"
+      },
+      "notifications": {
+        "desktop": true,
+        "notifier": "notify-send"
+      },
+      "terminals": {
+        "open": 3,
+        "max": 100,
+        "host": {
+          "used": 37,
+          "max": 4096,
+          "exact": true
+        },
+        "refusing": "budget"
+      },
+      "holder": {
+        "binary": "/s/holder/3f9a/bazhen-holder",
+        "build": "3f9a",
+        "reason": "x",
+        "holders": [
+          {
+            "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "build": "3f9a",
+            "protocol": ["1.2"],
+            "contained": true,
+            "socket": "/run/bazhen/holders/term.sock",
+            "holderPid": 4242,
+            "stats": {
+              "engineBytes": 2097152,
+              "rss": 9437184,
+              "ringBytes": 1048576,
+              "historyLines": 812,
+              "engineResets": 0
+            }
+          },
+          {
+            "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "build": "3f9a",
+            "protocol": ["1.2"]
+          }
+        ]
+      },
+      "containment": {
+        "state": "scoped",
+        "systemd": 255,
+        "oomPolicy": true,
+        "terminal": {
+          "asked": "50%",
+          "bytes": 33285996544
+        },
+        "total": {
+          "asked": "infinity",
+          "bytes": null
+        },
+        "swap": {
+          "asked": "0",
+          "bytes": 0
+        }
+      },
+      "httpCallers": {
+        "state": "identified"
+      },
+      "socket": {
+        "serves": 64,
+        "most": 1024,
+        "openFiles": 512
+      },
+      "env": {
+        "capturedAt": "2026-11-16T12:00:00.000Z",
+        "source": "refresh",
+        "kept": 40,
+        "removed": {
+          "secrets": 2,
+          "session": 1
+        }
+      }
+    }
+  },
+  {
+    "name": "codex.commandSocket = \"enterprise\"",
+    "wire": {
+      "appVersion": "0.1.0",
+      "protocolId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "runtimes": [
+        {
+          "kind": "holder",
+          "state": "unreachable",
+          "version": null
+        }
+      ],
+      "hookClient": {
+        "path": "/r/target/release/bazhen-hook",
+        "fallback": false
+      },
+      "peerReader": {
+        "path": "/r/target/release/bazhen-peer"
+      },
+      "agentCli": {
+        "expected": "/r/target/release/bazhen",
+        "onPath": "/h/bin/bazhen"
+      },
+      "config": {
+        "path": "/c.toml",
+        "found": true
+      },
+      "agents": {
+        "shell": "login",
+        "loginShell": "/bin/zsh"
+      },
+      "codex": {
+        "daemon": "0.160.0",
+        "cli": "0.166.0",
+        "toolCalls": "marked",
+        "commandSocket": "enterprise"
+      },
+      "web": {
+        "externalOrigins": ["https://box.ts.net"],
+        "from": "config",
+        "allowInsecureOrigins": true,
+        "pairing": {
+          "mode": "always",
+          "required": true
+        },
+        "app": "/r/apps/web/dist"
+      },
+      "notifications": {
+        "desktop": true,
+        "notifier": "notify-send"
+      },
+      "terminals": {
+        "open": 3,
+        "max": 100,
+        "host": {
+          "used": 37,
+          "max": 4096,
+          "exact": true
+        },
+        "refusing": "budget"
+      },
+      "holder": {
+        "binary": "/s/holder/3f9a/bazhen-holder",
+        "build": "3f9a",
+        "reason": "x",
+        "holders": [
+          {
+            "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "build": "3f9a",
+            "protocol": ["1.2"],
+            "contained": true,
+            "socket": "/run/bazhen/holders/term.sock",
+            "holderPid": 4242,
+            "stats": {
+              "engineBytes": 2097152,
+              "rss": 9437184,
+              "ringBytes": 1048576,
+              "historyLines": 812,
+              "engineResets": 0
+            }
+          },
+          {
+            "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "build": "3f9a",
+            "protocol": ["1.2"]
+          }
+        ]
+      },
+      "containment": {
+        "state": "scoped",
+        "systemd": 255,
+        "oomPolicy": true,
+        "terminal": {
+          "asked": "50%",
+          "bytes": 33285996544
+        },
+        "total": {
+          "asked": "infinity",
+          "bytes": null
+        },
+        "swap": {
+          "asked": "0",
+          "bytes": 0
+        }
+      },
+      "httpCallers": {
+        "state": "identified"
+      },
+      "socket": {
+        "serves": 64,
+        "most": 1024,
+        "openFiles": 512
+      },
+      "env": {
+        "capturedAt": "2026-11-16T12:00:00.000Z",
+        "source": "refresh",
+        "kept": 40,
+        "removed": {
+          "secrets": 2,
+          "session": 1
+        }
+      }
+    }
+  },
+  {
+    "name": "codex.commandSocket = \"mdm\"",
+    "wire": {
+      "appVersion": "0.1.0",
+      "protocolId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "runtimes": [
+        {
+          "kind": "holder",
+          "state": "unreachable",
+          "version": null
+        }
+      ],
+      "hookClient": {
+        "path": "/r/target/release/bazhen-hook",
+        "fallback": false
+      },
+      "peerReader": {
+        "path": "/r/target/release/bazhen-peer"
+      },
+      "agentCli": {
+        "expected": "/r/target/release/bazhen",
+        "onPath": "/h/bin/bazhen"
+      },
+      "config": {
+        "path": "/c.toml",
+        "found": true
+      },
+      "agents": {
+        "shell": "login",
+        "loginShell": "/bin/zsh"
+      },
+      "codex": {
+        "daemon": "0.160.0",
+        "cli": "0.166.0",
+        "toolCalls": "marked",
+        "commandSocket": "mdm"
+      },
+      "web": {
+        "externalOrigins": ["https://box.ts.net"],
+        "from": "config",
+        "allowInsecureOrigins": true,
+        "pairing": {
+          "mode": "always",
+          "required": true
+        },
+        "app": "/r/apps/web/dist"
+      },
+      "notifications": {
+        "desktop": true,
+        "notifier": "notify-send"
+      },
+      "terminals": {
+        "open": 3,
+        "max": 100,
+        "host": {
+          "used": 37,
+          "max": 4096,
+          "exact": true
+        },
+        "refusing": "budget"
+      },
+      "holder": {
+        "binary": "/s/holder/3f9a/bazhen-holder",
+        "build": "3f9a",
+        "reason": "x",
+        "holders": [
+          {
+            "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "build": "3f9a",
+            "protocol": ["1.2"],
+            "contained": true,
+            "socket": "/run/bazhen/holders/term.sock",
+            "holderPid": 4242,
+            "stats": {
+              "engineBytes": 2097152,
+              "rss": 9437184,
+              "ringBytes": 1048576,
+              "historyLines": 812,
+              "engineResets": 0
+            }
+          },
+          {
+            "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "build": "3f9a",
+            "protocol": ["1.2"]
+          }
+        ]
+      },
+      "containment": {
+        "state": "scoped",
+        "systemd": 255,
+        "oomPolicy": true,
+        "terminal": {
+          "asked": "50%",
+          "bytes": 33285996544
+        },
+        "total": {
+          "asked": "infinity",
+          "bytes": null
+        },
+        "swap": {
+          "asked": "0",
+          "bytes": 0
+        }
+      },
+      "httpCallers": {
+        "state": "identified"
+      },
+      "socket": {
+        "serves": 64,
+        "most": 1024,
+        "openFiles": 512
+      },
+      "env": {
+        "capturedAt": "2026-11-16T12:00:00.000Z",
+        "source": "refresh",
+        "kept": 40,
+        "removed": {
+          "secrets": 2,
+          "session": 1
+        }
+      }
+    }
+  },
+  {
+    "name": "codex.commandSocket = \"system\"",
+    "wire": {
+      "appVersion": "0.1.0",
+      "protocolId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "runtimes": [
+        {
+          "kind": "holder",
+          "state": "unreachable",
+          "version": null
+        }
+      ],
+      "hookClient": {
+        "path": "/r/target/release/bazhen-hook",
+        "fallback": false
+      },
+      "peerReader": {
+        "path": "/r/target/release/bazhen-peer"
+      },
+      "agentCli": {
+        "expected": "/r/target/release/bazhen",
+        "onPath": "/h/bin/bazhen"
+      },
+      "config": {
+        "path": "/c.toml",
+        "found": true
+      },
+      "agents": {
+        "shell": "login",
+        "loginShell": "/bin/zsh"
+      },
+      "codex": {
+        "daemon": "0.160.0",
+        "cli": "0.166.0",
+        "toolCalls": "marked",
+        "commandSocket": "system"
+      },
+      "web": {
+        "externalOrigins": ["https://box.ts.net"],
+        "from": "config",
+        "allowInsecureOrigins": true,
+        "pairing": {
+          "mode": "always",
+          "required": true
+        },
+        "app": "/r/apps/web/dist"
+      },
+      "notifications": {
+        "desktop": true,
+        "notifier": "notify-send"
+      },
+      "terminals": {
+        "open": 3,
+        "max": 100,
+        "host": {
+          "used": 37,
+          "max": 4096,
+          "exact": true
+        },
+        "refusing": "budget"
+      },
+      "holder": {
+        "binary": "/s/holder/3f9a/bazhen-holder",
+        "build": "3f9a",
+        "reason": "x",
+        "holders": [
+          {
+            "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "build": "3f9a",
+            "protocol": ["1.2"],
+            "contained": true,
+            "socket": "/run/bazhen/holders/term.sock",
+            "holderPid": 4242,
+            "stats": {
+              "engineBytes": 2097152,
+              "rss": 9437184,
+              "ringBytes": 1048576,
+              "historyLines": 812,
+              "engineResets": 0
+            }
+          },
+          {
+            "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "build": "3f9a",
+            "protocol": ["1.2"]
+          }
+        ]
+      },
+      "containment": {
+        "state": "scoped",
+        "systemd": 255,
+        "oomPolicy": true,
+        "terminal": {
+          "asked": "50%",
+          "bytes": 33285996544
+        },
+        "total": {
+          "asked": "infinity",
+          "bytes": null
+        },
+        "swap": {
+          "asked": "0",
+          "bytes": 0
+        }
+      },
+      "httpCallers": {
+        "state": "identified"
+      },
+      "socket": {
+        "serves": 64,
+        "most": 1024,
+        "openFiles": 512
+      },
+      "env": {
+        "capturedAt": "2026-11-16T12:00:00.000Z",
+        "source": "refresh",
+        "kept": 40,
+        "removed": {
+          "secrets": 2,
+          "session": 1
+        }
+      }
+    }
+  },
+  {
+    "name": "codex.commandSocket = \"managedConfig\"",
+    "wire": {
+      "appVersion": "0.1.0",
+      "protocolId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "runtimes": [
+        {
+          "kind": "holder",
+          "state": "unreachable",
+          "version": null
+        }
+      ],
+      "hookClient": {
+        "path": "/r/target/release/bazhen-hook",
+        "fallback": false
+      },
+      "peerReader": {
+        "path": "/r/target/release/bazhen-peer"
+      },
+      "agentCli": {
+        "expected": "/r/target/release/bazhen",
+        "onPath": "/h/bin/bazhen"
+      },
+      "config": {
+        "path": "/c.toml",
+        "found": true
+      },
+      "agents": {
+        "shell": "login",
+        "loginShell": "/bin/zsh"
+      },
+      "codex": {
+        "daemon": "0.160.0",
+        "cli": "0.166.0",
+        "toolCalls": "marked",
+        "commandSocket": "managedConfig"
+      },
+      "web": {
+        "externalOrigins": ["https://box.ts.net"],
+        "from": "config",
+        "allowInsecureOrigins": true,
+        "pairing": {
+          "mode": "always",
+          "required": true
+        },
+        "app": "/r/apps/web/dist"
+      },
+      "notifications": {
+        "desktop": true,
+        "notifier": "notify-send"
+      },
+      "terminals": {
+        "open": 3,
+        "max": 100,
+        "host": {
+          "used": 37,
+          "max": 4096,
+          "exact": true
+        },
+        "refusing": "budget"
+      },
+      "holder": {
+        "binary": "/s/holder/3f9a/bazhen-holder",
+        "build": "3f9a",
+        "reason": "x",
+        "holders": [
+          {
+            "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "build": "3f9a",
+            "protocol": ["1.2"],
+            "contained": true,
+            "socket": "/run/bazhen/holders/term.sock",
+            "holderPid": 4242,
+            "stats": {
+              "engineBytes": 2097152,
+              "rss": 9437184,
+              "ringBytes": 1048576,
+              "historyLines": 812,
+              "engineResets": 0
+            }
+          },
+          {
+            "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "build": "3f9a",
+            "protocol": ["1.2"]
+          }
+        ]
+      },
+      "containment": {
+        "state": "scoped",
+        "systemd": 255,
+        "oomPolicy": true,
+        "terminal": {
+          "asked": "50%",
+          "bytes": 33285996544
+        },
+        "total": {
+          "asked": "infinity",
+          "bytes": null
+        },
+        "swap": {
+          "asked": "0",
+          "bytes": 0
+        }
+      },
+      "httpCallers": {
+        "state": "identified"
+      },
+      "socket": {
+        "serves": 64,
+        "most": 1024,
+        "openFiles": 512
+      },
+      "env": {
+        "capturedAt": "2026-11-16T12:00:00.000Z",
+        "source": "refresh",
+        "kept": 40,
+        "removed": {
+          "secrets": 2,
+          "session": 1
+        }
+      }
+    }
+  },
+  {
+    "name": "codex.commandSocket = \"unknown\"",
+    "wire": {
+      "appVersion": "0.1.0",
+      "protocolId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "runtimes": [
+        {
+          "kind": "holder",
+          "state": "unreachable",
+          "version": null
+        }
+      ],
+      "hookClient": {
+        "path": "/r/target/release/bazhen-hook",
+        "fallback": false
+      },
+      "peerReader": {
+        "path": "/r/target/release/bazhen-peer"
+      },
+      "agentCli": {
+        "expected": "/r/target/release/bazhen",
+        "onPath": "/h/bin/bazhen"
+      },
+      "config": {
+        "path": "/c.toml",
+        "found": true
+      },
+      "agents": {
+        "shell": "login",
+        "loginShell": "/bin/zsh"
+      },
+      "codex": {
+        "daemon": "0.160.0",
+        "cli": "0.166.0",
+        "toolCalls": "marked",
+        "commandSocket": "unknown"
       },
       "web": {
         "externalOrigins": ["https://box.ts.net"],

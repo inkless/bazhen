@@ -91,6 +91,7 @@ pub(super) fn title_prefix(title: &str) -> Option<&str> {
 pub(super) enum Setting {
     Text(String),
     Number(u64),
+    List(Vec<String>),
 }
 
 /// What a thread loaded with Bazhen's daemon at `socket` is given. Codex keeps a thread's config

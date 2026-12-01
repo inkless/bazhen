@@ -158,9 +158,9 @@ pub enum RpcError {
     /// The server answered it with an error.
     #[error("{method}: {} ({})", error.message, error.code)]
     Server { method: String, error: ServerError },
-    /// No reply came within [`REQUEST_TIMEOUT`].
-    #[error("{method}: no reply in {ms} ms", ms = REQUEST_TIMEOUT.as_millis())]
-    TimedOut { method: String },
+    /// No reply came within `ms`: [`REQUEST_TIMEOUT`], unless the request named its own.
+    #[error("{method}: no reply in {ms} ms")]
+    TimedOut { method: String, ms: u128 },
     /// The connection ended while it waited.
     #[error("{method}: the connection ended")]
     Ended { method: String },
@@ -449,6 +449,20 @@ impl Rpc {
     ///
     /// The server's error, no reply within [`REQUEST_TIMEOUT`], or the connection ending.
     pub async fn request(&self, method: &str, params: Value) -> Result<Value, RpcError> {
+        self.request_within(method, params, REQUEST_TIMEOUT).await
+    }
+
+    /// One request's result, with no reply waited for past `within`.
+    ///
+    /// # Errors
+    ///
+    /// The server's error, no reply within `within`, or the connection ending.
+    pub async fn request_within(
+        &self,
+        method: &str,
+        params: Value,
+        within: Duration,
+    ) -> Result<Value, RpcError> {
         let (id, reply) = {
             let mut waiting = lock(&self.waiting);
             if !waiting.open {
@@ -468,7 +482,7 @@ impl Rpc {
             id,
         };
         self.send(call(Some(id), method, params));
-        match tokio::time::timeout(REQUEST_TIMEOUT, reply).await {
+        match tokio::time::timeout(within, reply).await {
             Ok(Ok(outcome)) => outcome.map_err(|error| RpcError::Server {
                 method: method.to_owned(),
                 error,
@@ -478,6 +492,7 @@ impl Rpc {
             }),
             Err(_) => Err(RpcError::TimedOut {
                 method: method.to_owned(),
+                ms: within.as_millis(),
             }),
         }
     }
@@ -535,6 +550,15 @@ impl ChannelPort for Rpc {
         params: Value,
     ) -> BoxFuture<'a, Result<Value, ChannelError>> {
         Box::pin(async move { Ok(Self::request(self, method, params).await?) })
+    }
+
+    fn request_within<'a>(
+        &'a self,
+        method: &'a str,
+        params: Value,
+        within: Duration,
+    ) -> BoxFuture<'a, Result<Value, ChannelError>> {
+        Box::pin(async move { Ok(Self::request_within(self, method, params, within).await?) })
     }
 
     fn notify<'a>(
@@ -645,7 +669,10 @@ mod tests {
         assert!(!server(&json!(-32600), Some("other")).draining());
         let method = || "m".to_owned();
         for error in [
-            RpcError::TimedOut { method: method() },
+            RpcError::TimedOut {
+                method: method(),
+                ms: 1,
+            },
             RpcError::Ended { method: method() },
             RpcError::NotOpen { method: method() },
         ] {
@@ -777,7 +804,8 @@ mod tests {
             assert_eq!(
                 failed,
                 Err(RpcError::TimedOut {
-                    method: "a/slow".to_owned()
+                    method: "a/slow".to_owned(),
+                    ms: REQUEST_TIMEOUT.as_millis(),
                 })
             );
             assert_eq!(started.elapsed(), REQUEST_TIMEOUT);
@@ -791,6 +819,22 @@ mod tests {
             let (next, ()) = tokio::join!(rpc.request("a/next", Value::Null), answering);
             assert_eq!(next, Ok(json!("on time")));
             assert_eq!(lock(&rpc.waiting).replies.len(), 0);
+        }));
+    }
+
+    #[test]
+    fn gives_up_on_a_request_bounded_shorter_at_its_own_bound() {
+        let dir = TempDir::new("rpc-within");
+        let bound = Duration::from_secs(5);
+        paused().block_on(within(REQUEST_TIMEOUT, async {
+            let tasks = TaskTracker::new();
+            let (rpc, _inbox, mut server) = connected(&dir, &tasks, CancellationToken::new()).await;
+            let started = tokio::time::Instant::now();
+            let asked = ChannelPort::request_within(&rpc, "a/slow", Value::Null, bound);
+            let (failed, _) = tokio::join!(asked, heard(&mut server));
+            let failed = failed.unwrap_err();
+            assert_eq!(failed.message, "a/slow: no reply in 5000 ms");
+            assert_eq!(started.elapsed(), bound);
         }));
     }
 

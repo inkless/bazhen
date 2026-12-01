@@ -274,9 +274,15 @@ fn unknown(p: &args::Parsed) -> String {
 
 const NOT_RUNNING: &str = "bazhen is not running; start it with `bazhen start`";
 
+/// Why a Codex agent's command may reach no daemon though the one that launched it runs: Codex's
+/// `include_only` drops the `BAZHEN_SOCKET` its thread sets, where Bazhen can't widen it.
+const THREAD_WITHOUT_SOCKET: &str = "this command runs in a Codex thread with no BAZHEN_SOCKET: if \
+     Bazhen launched this agent, Codex's shell_environment_policy may leave the variable out, and \
+     `bazhen doctor` on that daemon says whether it does";
+
 /// What a call that no daemon answered says: that none is running, only where none is, else what
-/// was seen of the one that may be.
-fn not_running(socket: &paths::Socket) -> String {
+/// was seen of the one that may be. `in_thread` is whether the caller is a Codex thread's command.
+fn not_running(socket: &paths::Socket, in_thread: bool) -> String {
     let path = Path::new(&socket.path);
     match absent::presence(path) {
         absent::Presence::Absent if socket.from_env => format!(
@@ -284,6 +290,7 @@ fn not_running(socket: &paths::Socket) -> String {
              daemon your home names",
             socket.path
         ),
+        absent::Presence::Absent if in_thread => format!("{NOT_RUNNING}\n{THREAD_WITHOUT_SOCKET}"),
         absent::Presence::Absent => NOT_RUNNING.to_owned(),
         absent::Presence::Unbound { lock } => absent::unbound_text(&lock),
         absent::Presence::Unanswering(why) => absent::unanswering_text(path, &why),
@@ -353,7 +360,8 @@ fn run(args: Vec<OsString>, out: &mut Out) -> Exit {
     match result {
         Ok(exit) => exit,
         Err(Failed::NotRunning) => {
-            out.err(&not_running(&socket));
+            let in_thread = std::env::var_os("CODEX_THREAD_ID").is_some_and(|t| !t.is_empty());
+            out.err(&not_running(&socket, in_thread));
             Exit::NotRunning
         }
         Err(Failed::Refused(message) | Failed::Unsendable(message)) => {

@@ -993,6 +993,12 @@ const NOT_DECODERS: Record<string, string> = {
     "Harness::ingest's declaration, with no body: each adapter's implementation is listed with its own fuzz target",
   "crates/bazhen-harness/src/lib.rs::route":
     "Harness::route's default, which reads nothing and returns None: each adapter's own is listed with its own fuzz target",
+  "crates/bazhen-harness/src/codex/launch.rs::admission":
+    "calls policy::read, which receives Codex's config/read answer already parsed by the channel's frame decoder, which the rpc_frame target fuzzes; reads no bytes",
+  "crates/bazhen-harness/src/codex/session.rs::CodexSession::admission":
+    "calls policy::read, which receives Codex's config/read answer already parsed by the channel's frame decoder, which the rpc_frame target fuzzes; reads no bytes",
+  "crates/bazhen-harness/src/codex/mod.rs::Codex::doctor":
+    "runs `codex --version` through the RunPort and calls policy::read, which receives Codex's config/read answer already parsed by the channel's frame decoder, which the rpc_frame target fuzzes; reads no bytes",
   "crates/bazhen-daemon/src/doctor.rs::server_marked":
     "connects to a server and hands the connection to Peers::read, which asks the kernel for the peer; reads no bytes",
   "crates/bazhen-daemon/src/devices.rs::token_of":
@@ -5522,8 +5528,10 @@ const HARNESS_NAMED: Record<string, { names: string[]; why: string }> = {
     why: "renders the doctor reply's Codex block",
   },
   "crates/bazhen/src/lib.rs": {
-    names: ['"claude-code', '"codex'],
-    why: "the usage text, which lists the harnesses",
+    names: ['"claude-code', '"codex', '"Codex', '"CODEX_THREAD_ID'],
+    why:
+      "the usage text, which lists the harnesses, and the not-running line a Codex thread's " +
+      "command gets, which Codex's shell_environment_policy may have left without BAZHEN_SOCKET",
   },
   "crates/bazhen-client/src/lib.rs": {
     names: ['"codex_thread', "codex_thread", '"CODEX_THREAD_ID', '"Bazhen-Codex-Thread'],

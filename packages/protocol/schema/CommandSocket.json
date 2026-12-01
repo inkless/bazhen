@@ -1,0 +1,34 @@
+{
+  "$id": "CommandSocket",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "const": "passes",
+      "type": "string"
+    },
+    {
+      "const": "enterprise",
+      "type": "string"
+    },
+    {
+      "const": "mdm",
+      "type": "string"
+    },
+    {
+      "const": "system",
+      "type": "string"
+    },
+    {
+      "const": "managedConfig",
+      "type": "string"
+    },
+    {
+      "const": "unknown",
+      "type": "string"
+    },
+    {
+      "const": "unread",
+      "type": "string"
+    }
+  ]
+}

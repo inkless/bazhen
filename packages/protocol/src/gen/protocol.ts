@@ -75,6 +75,9 @@ export type ClientEventFrame = z.infer<typeof ClientEventFrame>;
 export const ClosedFrom = z.object({ id: z.string().regex(new RegExp("^dev_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), name: z.string() });
 export type ClosedFrom = z.infer<typeof ClosedFrom>;
 
+export const CommandSocket = z.enum(["passes", "enterprise", "mdm", "system", "managedConfig", "unknown", "unread"]);
+export type CommandSocket = z.infer<typeof CommandSocket>;
+
 export const CompactWindowTokens = z.number().int().min(100000).max(10000000);
 export type CompactWindowTokens = z.infer<typeof CompactWindowTokens>;
 
@@ -438,7 +441,7 @@ export type CloseAgentRequest = z.infer<typeof CloseAgentRequest>;
 export const CloseShellRequest = z.object({ confirmBusy: z.boolean().optional(), confirmedProgram: z.string().max(200).optional(), force: z.boolean().optional(), generation: z.number().int().min(0).max(9007199254740991), idempotencyKey: IdempotencyKey });
 export type CloseShellRequest = z.infer<typeof CloseShellRequest>;
 
-export const Codex = z.object({ cli: z.string().nullable(), daemon: z.string().nullable(), toolCalls: ToolCalls.nullable().optional() });
+export const Codex = z.object({ cli: z.string().nullable(), commandSocket: CommandSocket.nullable().optional(), daemon: z.string().nullable(), toolCalls: ToolCalls.nullable().optional() });
 export type Codex = z.infer<typeof Codex>;
 
 export const Containment = z.discriminatedUnion("state", [z.object({ oomPolicy: z.boolean(), state: z.literal("scoped"), swap: MemoryCap, systemd: z.number().int().min(1).max(9007199254740991), terminal: MemoryCap, total: MemoryCap }), z.object({ state: z.literal("uncontained"), why: z.string() }), z.object({ state: z.literal("unchecked") })]);

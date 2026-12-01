@@ -9,6 +9,7 @@ use crate::{
     Answer, Harness, HarnessActivity, HarnessDoctor, IngestContext, Output, Pending, Report,
     Resolution, RunError, RunPort, SessionRef,
 };
+use bazhen_protocol::daemon::CommandSocket;
 use bazhen_protocol::ids::EnvironmentId;
 use std::time::Duration;
 
@@ -24,6 +25,8 @@ type Answers = dyn Fn(&str, &Value) -> Result<Value, ChannelError> + Send + Sync
 struct Wire {
     answers: Box<Answers>,
     sent: Mutex<Vec<Value>>,
+    /// Each request sent with a bound of its own, and the bound.
+    bounded: Mutex<Vec<(String, Duration)>>,
 }
 
 impl Wire {
@@ -33,6 +36,7 @@ impl Wire {
         Self {
             answers: Box::new(answers),
             sent: Mutex::default(),
+            bounded: Mutex::default(),
         }
     }
 
@@ -61,6 +65,19 @@ impl ChannelPort for Wire {
             .unwrap()
             .push(json!({ "method": method, "params": params }));
         Box::pin(std::future::ready(answer))
+    }
+
+    fn request_within<'a>(
+        &'a self,
+        method: &'a str,
+        params: Value,
+        within: Duration,
+    ) -> BoxFuture<'a, Result<Value, ChannelError>> {
+        self.bounded
+            .lock()
+            .unwrap()
+            .push((method.to_owned(), within));
+        self.request(method, params)
     }
 
     fn notify<'a>(
@@ -121,6 +138,11 @@ fn bound_to(thread: &str) -> Bound {
         session: thread_ref(thread),
         launch: launch_request(&json!({ "compactWindowTokens": 9000 })),
     }
+}
+
+/// The read of Codex's config for an agent's work directory that comes before each resume.
+fn config_read() -> Value {
+    json!({ "method": "config/read", "params": { "cwd": "/work", "includeLayers": false } })
 }
 
 /// A resume of `thread` as an agent started on [`SOCKET`] and to compact at 9000 tokens asks it.
@@ -296,6 +318,116 @@ fn printed(code: Option<i32>, stdout: &str) -> Output {
 }
 
 #[test]
+fn doctor_says_whose_include_only_keeps_bazhen_socket_from_a_codex_agents_commands() {
+    let codex = served(&[]);
+    let cli = version(Ok(printed(Some(0), "codex-cli 0.167.1\n")));
+    let managed = Wire::new(|method, params| {
+        assert_eq!(method, "config/read");
+        assert_eq!(*params, json!({ "cwd": null, "includeLayers": false }));
+        let origin = json!({ "name": { "type": "mdm" }, "version": "v" });
+        Ok(json!({
+            "config": { "shell_environment_policy": { "include_only": ["PATH"] } },
+            "origins": { "shell_environment_policy.include_only.0": origin },
+        }))
+    });
+    let refusing = Wire::new(|method, _| Err(refused(method)));
+    let socket = |wire: &Wire| {
+        ready(codex.doctor(Some(wire), &cli))
+            .unwrap()
+            .command_socket
+    };
+    assert_eq!(socket(&managed), Some(CommandSocket::Mdm));
+    assert_eq!(socket(&refusing), Some(CommandSocket::Unread));
+}
+
+/// A server whose policy for every work directory is the user's `include_only` of PATH, while
+/// `reads` is true, and that refuses to say once it is false.
+fn policy_wire(reads: bool) -> Wire {
+    Wire::new(move |method, _| match method {
+        "config/read" if reads => Ok(json!({
+            "config": { "shell_environment_policy": { "include_only": ["PATH"] } },
+            "origins": {
+                "shell_environment_policy.include_only.0": { "name": { "type": "user" } },
+            },
+        })),
+        "thread/resume" => Ok(result("idle")),
+        _ => Err(refused(method)),
+    })
+}
+
+/// `agent` as if started in `cwd`.
+fn in_dir(mut agent: Bound, cwd: &str) -> Bound {
+    agent.launch.cwd = cwd.to_owned();
+    agent
+}
+
+/// The `include_only` each resume `wire` was sent gave its thread.
+fn lists_resumed(wire: &Wire) -> Vec<Value> {
+    wire.sent()
+        .iter()
+        .filter(|s| s["method"] == "thread/resume")
+        .map(|s| s["params"]["config"]["shell_environment_policy.include_only"].clone())
+        .collect()
+}
+
+#[test]
+fn a_pickup_reads_codex_s_policy_once_for_each_work_directory_and_briefly() {
+    let codex = served(&[]);
+    let mut s = session(&codex);
+    let bound = [
+        bound_to(THREAD),
+        bound_to(OTHER),
+        in_dir(
+            bound_to("019a8f40-0000-7000-8000-000000000009"),
+            "/elsewhere",
+        ),
+    ];
+    let wire = policy_wire(true);
+    ready(s.connected(&wire, &bound));
+    let read_at: Vec<Value> = wire
+        .sent()
+        .iter()
+        .filter(|s| s["method"] == "config/read")
+        .map(|s| s["params"]["cwd"].clone())
+        .collect();
+    assert_eq!(read_at, [json!("/work"), json!("/elsewhere")]);
+    let widened = json!(["PATH", "BAZHEN_SOCKET"]);
+    assert_eq!(
+        lists_resumed(&wire),
+        [widened.clone(), widened.clone(), widened]
+    );
+    let bounded = wire.bounded.lock().unwrap().clone();
+    let five = Duration::from_secs(5);
+    let bounded_reads = [
+        ("config/read".to_owned(), five),
+        ("config/read".to_owned(), five),
+    ];
+    assert_eq!(bounded, bounded_reads);
+}
+
+#[test]
+fn a_pickup_keeps_the_policy_codex_said_last_where_it_won_t_say_now() {
+    let codex = served(&[]);
+    let mut s = session(&codex);
+    let kept = bound_to(THREAD);
+    let elsewhere = in_dir(bound_to(OTHER), "/elsewhere");
+    let widened = json!(["PATH", "BAZHEN_SOCKET"]);
+    ready(s.connected(&policy_wire(true), std::slice::from_ref(&kept)));
+    s.disconnected();
+    let wire = policy_wire(false);
+    ready(s.connected(&wire, &[kept.clone(), elsewhere.clone()]));
+    // The directory it read before keeps that answer; one it never read gets no list.
+    assert_eq!(lists_resumed(&wire), [widened, Value::Null]);
+    // A directory no bound agent works in any more is forgotten.
+    s.disconnected();
+    ready(s.connected(&policy_wire(true), std::slice::from_ref(&elsewhere)));
+    s.disconnected();
+    let wire = policy_wire(false);
+    ready(s.connected(&wire, std::slice::from_ref(&kept)));
+    assert_eq!(lists_resumed(&wire), [Value::Null]);
+}
+
+#[test]
 fn doctor_names_the_version_the_server_last_named_and_the_clis() {
     let codex = served(&[]);
     let cli = version(Ok(printed(Some(0), "codex-cli 0.167.1\n")));
@@ -304,6 +436,7 @@ fn doctor_names_the_version_the_server_last_named_and_the_clis() {
         Some(HarnessDoctor {
             server: server.map(str::to_owned),
             cli: cli.map(str::to_owned),
+            command_socket: None,
         })
     };
     assert_eq!(doctor(&cli), reads(None, Some("0.167.1")));
@@ -365,7 +498,10 @@ fn each_bound_thread_is_resumed_on_a_new_connection_and_said_picked_up_only_if_i
     let wire = resumes(&[(THREAD, Some("working")), (OTHER, None)]);
     let bound = [bound_to(OTHER), bound_to(THREAD)];
     let facts = ready(s.connected(&wire, &bound));
-    assert_eq!(wire.sent(), vec![resume_of(OTHER), resume_of(THREAD)]);
+    assert_eq!(
+        wire.sent(),
+        vec![config_read(), resume_of(OTHER), resume_of(THREAD)]
+    );
     assert_eq!(
         facts,
         vec![activity(ActivityValue::Working, None), resumed(THREAD)]
@@ -442,7 +578,7 @@ fn a_thread_picked_up_again_alone_is_loaded_once_its_resume_says_so() {
     let agent = bound_to(THREAD);
     let wire = resumes(&[(THREAD, Some("not loaded"))]);
     assert_eq!(ready(s.reload(&agent, &wire)), Reloaded::NotYet);
-    assert_eq!(wire.sent(), vec![resume_of(THREAD)]);
+    assert_eq!(wire.sent(), vec![config_read(), resume_of(THREAD)]);
     let wire = resumes(&[]);
     assert_eq!(ready(s.reload(&agent, &wire)), Reloaded::NotYet);
     let wire = resumes(&[(THREAD, Some("waiting on approval"))]);
@@ -566,7 +702,7 @@ fn a_title_naming_a_thread_the_server_announced_moves_the_agent_once_it_is_resum
             vec![on_thread(OTHER, ActivityValue::Idle, None)]
         )
     );
-    assert_eq!(wire.sent(), vec![resume_of(OTHER)]);
+    assert_eq!(wire.sent(), vec![config_read(), resume_of(OTHER)]);
 }
 
 /// A server that lists `pages`, each its threads and the next one's cursor, from the cursor each
@@ -755,7 +891,10 @@ fn a_thread_that_cant_be_resumed_yet_is_tried_again_without_looking_again() {
         ready(s.follow(&agent, OTHER_TITLE, &wire)),
         Followed::Pending
     );
-    assert_eq!(wire.asked(), ["thread/list", "thread/resume"]);
+    assert_eq!(
+        wire.asked(),
+        ["thread/list", "config/read", "thread/resume"]
+    );
     let wire = lists(&[], &[OTHER]);
     assert_eq!(
         ready(s.follow(&agent, OTHER_TITLE, &wire)),
@@ -764,7 +903,7 @@ fn a_thread_that_cant_be_resumed_yet_is_tried_again_without_looking_again() {
             vec![on_thread(OTHER, ActivityValue::Idle, None)]
         )
     );
-    assert_eq!(wire.sent(), vec![resume_of(OTHER)]);
+    assert_eq!(wire.sent(), vec![config_read(), resume_of(OTHER)]);
     // Bound, so the move is over: the same title is looked for again from the start.
     let wire = lists(&[(None, &[], None)], &[]);
     assert_eq!(
@@ -836,7 +975,7 @@ fn only_the_newest_threads_the_server_announced_are_kept_to_follow_a_title_to() 
             thread_ref(OTHER),
             vec![on_thread(OTHER, ActivityValue::Idle, None)],
         ),
-        vec!["thread/resume".to_owned()],
+        vec!["config/read".to_owned(), "thread/resume".to_owned()],
     );
     announce(OTHER);
     // A thread announced again is kept once.

@@ -5,6 +5,7 @@
 mod approvals;
 mod launch;
 mod mail;
+mod policy;
 mod session;
 mod signals;
 #[cfg(test)]
@@ -543,7 +544,7 @@ impl Harness for Codex {
     /// is the daemon's to read.
     fn doctor<'a>(
         &'a self,
-        _channel: Option<&'a dyn ChannelPort>,
+        channel: Option<&'a dyn ChannelPort>,
         run: &'a dyn RunPort,
     ) -> BoxFuture<'a, Option<HarnessDoctor>> {
         Box::pin(async move {
@@ -552,9 +553,14 @@ impl Harness for Codex {
                 Ok(output) if output.code == Some(0) => session::cli_version(&output.stdout),
                 Ok(_) | Err(_) => None,
             };
+            let command_socket = match channel {
+                Some(channel) => Some(policy::read(channel, None).await.socket()),
+                None => None,
+            };
             Some(HarnessDoctor {
                 server: self.threads().version.clone(),
                 cli,
+                command_socket,
             })
         })
     }

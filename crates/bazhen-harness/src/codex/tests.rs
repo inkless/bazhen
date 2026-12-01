@@ -978,6 +978,7 @@ fn settings(config: &[(&str, threads::Setting)]) -> Value {
         let value = match value {
             threads::Setting::Text(text) => json!(text),
             threads::Setting::Number(n) => json!(n),
+            threads::Setting::List(items) => json!(items),
         };
         ((*key).to_owned(), value)
     });
@@ -1069,6 +1070,15 @@ impl ChannelPort for Server {
         Box::pin(std::future::ready(answer))
     }
 
+    fn request_within<'a>(
+        &'a self,
+        method: &'a str,
+        params: Value,
+        _within: Duration,
+    ) -> BoxFuture<'a, Result<Value, ChannelError>> {
+        self.request(method, params)
+    }
+
     fn notify<'a>(
         &'a self,
         method: &'a str,
@@ -1137,6 +1147,18 @@ fn started(spec: Result<LaunchSpec, LaunchError>) -> Value {
     }
 }
 
+/// What `server` was asked after the read of Codex's config that a launch on a daemon's socket
+/// begins with, and that the TypeScript adapter didn't make: a launch with no socket reads none.
+fn after_config_read(socket: &Value, server: &Server) -> Value {
+    let mut sent = server.sent().as_array().unwrap().clone();
+    if socket.is_string() {
+        let read = sent.remove(0);
+        let want = json!({ "method": "config/read", "params": { "cwd": "/work", "includeLayers": false } });
+        assert_eq!(read, want);
+    }
+    Value::Array(sent)
+}
+
 #[test]
 fn launches_and_resumes_as_the_typescript_adapter_did() {
     let cases = fixture("starts.json");
@@ -1154,7 +1176,11 @@ fn launches_and_resumes_as_the_typescript_adapter_did() {
         let launched = started(ready(codex.launch(&request, Some(&server))));
         let mut want = case["launch"].clone();
         let requests = want.as_object_mut().unwrap().remove("requests").unwrap();
-        assert_eq!(server.sent(), requests, "{name} launch");
+        assert_eq!(
+            after_config_read(&case["socket"], &server),
+            requests,
+            "{name} launch"
+        );
         assert_eq!(launched, want, "{name} launch");
 
         let session = ExternalRef {
@@ -1167,9 +1193,337 @@ fn launches_and_resumes_as_the_typescript_adapter_did() {
         let resumed = started(ready(resumed));
         let mut want = case["resume"].clone();
         let requests = want.as_object_mut().unwrap().remove("requests").unwrap();
-        assert_eq!(server.sent(), requests, "{name} resume");
+        assert_eq!(
+            after_config_read(&case["socket"], &server),
+            requests,
+            "{name} resume"
+        );
         assert_eq!(resumed, want, "{name} resume");
     }
+}
+
+/// A `config/read` answer whose policy is `policy`, each of whose `paths` came from a layer of kind
+/// `layer`, or from none where that is null.
+fn policy_read(policy: &Value, origins: &[(&str, Value)]) -> Value {
+    let origins = origins.iter().map(|(path, layer)| {
+        let origin = if layer.is_null() {
+            Value::Null
+        } else {
+            json!({ "name": { "type": layer }, "version": "v" })
+        };
+        (format!("shell_environment_policy.{path}"), origin)
+    });
+    let origins: serde_json::Map<String, Value> = origins.filter(|(_, o)| !o.is_null()).collect();
+    json!({ "config": { "shell_environment_policy": policy }, "origins": origins })
+}
+
+#[test]
+fn widens_an_include_only_only_where_the_users_own_layers_set_it() {
+    use bazhen_protocol::daemon::CommandSocket;
+    use policy::Admission;
+    let list = |layers: &[&str]| {
+        let names = ["PATH", "HOME"];
+        let origins: Vec<(String, Value)> = layers
+            .iter()
+            .enumerate()
+            .map(|(i, layer)| (format!("include_only.{i}"), json!(layer)))
+            .collect();
+        let origins: Vec<(&str, Value)> = origins
+            .iter()
+            .map(|(p, l)| (p.as_str(), l.clone()))
+            .collect();
+        policy::admission(&policy_read(&json!({ "include_only": names }), &origins))
+    };
+    let widened = Admission::Widen {
+        list: Some(vec!["PATH".to_owned(), "HOME".to_owned()]),
+        filter: false,
+    };
+    assert_eq!(list(&["user", "user"]), widened);
+    assert_eq!(list(&["project", "sessionFlags"]), widened);
+    let withheld = |kind| Admission::Withheld(kind);
+    assert_eq!(list(&["user", "system"]), withheld(CommandSocket::System));
+    assert_eq!(
+        list(&["enterpriseManaged", "user"]),
+        withheld(CommandSocket::Enterprise)
+    );
+    assert_eq!(list(&["mdm", "mdm"]), withheld(CommandSocket::Mdm));
+    assert_eq!(
+        list(&["legacyManagedConfigTomlFromFile", "user"]),
+        withheld(CommandSocket::ManagedConfig)
+    );
+    assert_eq!(
+        list(&["user", "legacyManagedConfigTomlFromMdm"]),
+        withheld(CommandSocket::ManagedConfig)
+    );
+    // A list element Codex names no layer for, or one it names a layer Bazhen doesn't know.
+    assert_eq!(list(&["user"]), withheld(CommandSocket::Unknown));
+    assert_eq!(
+        list(&["user", "packagedDefaults"]),
+        withheld(CommandSocket::Unknown)
+    );
+    assert_eq!(
+        list(&["user", "somethingNew"]),
+        withheld(CommandSocket::Unknown)
+    );
+}
+
+#[test]
+fn leaves_a_policy_that_already_lets_the_socket_through_as_it_is() {
+    use bazhen_protocol::daemon::CommandSocket;
+    use policy::Admission;
+    let admin = |policy: Value, path: &str| {
+        policy::admission(&policy_read(&policy, &[(path, json!("mdm"))]))
+    };
+    assert_eq!(
+        policy::admission(&json!({ "config": {}, "origins": {} })),
+        Admission::OPEN
+    );
+    assert_eq!(admin(json!(null), "include_only.0"), Admission::OPEN);
+    assert_eq!(
+        admin(json!({ "include_only": [] }), "include_only.0"),
+        Admission::OPEN
+    );
+    for pattern in [
+        "BAZHEN_SOCKET",
+        "bazhen_socket",
+        "BAZHEN_*",
+        "*",
+        "B?ZHEN_SO*T",
+    ] {
+        let policy = json!({ "include_only": [pattern] });
+        assert_eq!(
+            admin(policy, "include_only.0"),
+            Admission::OPEN,
+            "{pattern}"
+        );
+    }
+    for pattern in ["BAZHEN", "BAZHEN_SOCKETS", "*_AGENT_*", "?AZHEN"] {
+        let policy = json!({ "include_only": [pattern] });
+        let read = admin(policy, "include_only.0");
+        assert_eq!(read, Admission::Withheld(CommandSocket::Mdm), "{pattern}");
+    }
+    let excluded = json!({ "filters": { "AWS_*": "exclude" } });
+    assert_eq!(admin(excluded, "filters.AWS_*"), Admission::OPEN);
+    let admitted = json!({ "filters": { "BAZHEN_*": "include" } });
+    assert_eq!(admin(admitted, "filters.BAZHEN_*"), Admission::OPEN);
+}
+
+#[test]
+fn joins_the_users_own_include_filters_and_not_an_administrators() {
+    use bazhen_protocol::daemon::CommandSocket;
+    use policy::Admission;
+    let filters = json!({ "filters": { "PATH": "include", "AWS_*": "exclude" } });
+    let by = |layer: &str| {
+        let origins = [
+            ("filters.PATH", json!(layer)),
+            ("filters.AWS_*", json!("mdm")),
+        ];
+        policy::admission(&policy_read(&filters, &origins))
+    };
+    let filter = Admission::Widen {
+        list: None,
+        filter: true,
+    };
+    assert_eq!(by("user"), filter);
+    assert_eq!(by("project"), filter);
+    assert_eq!(by("system"), Admission::Withheld(CommandSocket::System));
+    assert_eq!(
+        filter.config(),
+        vec![(
+            "shell_environment_policy.filters.BAZHEN_SOCKET",
+            threads::Setting::Text("include".to_owned())
+        )]
+    );
+}
+
+#[test]
+fn withholds_where_an_administrator_s_exclude_filter_names_the_socket() {
+    use bazhen_protocol::daemon::CommandSocket;
+    use policy::Admission;
+    let filters = json!({ "filters": { "PATH": "include", "BAZHEN_*": "exclude" } });
+    let excluded_by = |layer: &str| {
+        let origins = [
+            ("filters.PATH", json!("user")),
+            ("filters.BAZHEN_*", json!(layer)),
+        ];
+        policy::admission(&policy_read(&filters, &origins))
+    };
+    assert_eq!(excluded_by("mdm"), Admission::Withheld(CommandSocket::Mdm));
+    assert_eq!(
+        excluded_by("other"),
+        Admission::Withheld(CommandSocket::Unknown)
+    );
+    // An exclude filter that names the socket with no layer Codex names for it.
+    let origins = [
+        ("filters.PATH", json!("user")),
+        ("filters.BAZHEN_*", Value::Null),
+    ];
+    assert_eq!(
+        policy::admission(&policy_read(&filters, &origins)),
+        Admission::Withheld(CommandSocket::Unknown)
+    );
+    let filter = Admission::Widen {
+        list: None,
+        filter: true,
+    };
+    assert_eq!(excluded_by("user"), filter);
+    // The user's own exclude filter of the socket's name, which the thread's include filter replaces.
+    let alone = json!({ "filters": { "BAZHEN_SOCKET": "exclude" } });
+    let origins = [("filters.BAZHEN_SOCKET", json!("user"))];
+    assert_eq!(policy::admission(&policy_read(&alone, &origins)), filter);
+    // An administrator's exclude filter that doesn't name the socket is no part of it.
+    let other = json!({ "filters": { "PATH": "include", "AWS_*": "exclude" } });
+    let origins = [
+        ("filters.PATH", json!("user")),
+        ("filters.AWS_*", json!("mdm")),
+    ];
+    assert_eq!(policy::admission(&policy_read(&other, &origins)), filter);
+}
+
+#[test]
+fn reads_both_forms_where_codex_reports_both() {
+    use bazhen_protocol::daemon::CommandSocket;
+    use policy::Admission;
+    let both = json!({
+        "include_only": ["PATH"],
+        "filters": { "HOME": "include" },
+    });
+    let read = |list: &str, filter: &str| {
+        let origins = [
+            ("include_only.0", json!(list)),
+            ("filters.HOME", json!(filter)),
+        ];
+        policy::admission(&policy_read(&both, &origins))
+    };
+    let widened = Admission::Widen {
+        list: Some(vec!["PATH".to_owned()]),
+        filter: true,
+    };
+    assert_eq!(read("user", "project"), widened);
+    assert_eq!(
+        widened.config(),
+        vec![
+            (
+                "shell_environment_policy.include_only",
+                threads::Setting::List(vec!["PATH".to_owned(), "BAZHEN_SOCKET".to_owned()])
+            ),
+            (
+                "shell_environment_policy.filters.BAZHEN_SOCKET",
+                threads::Setting::Text("include".to_owned())
+            ),
+        ]
+    );
+    // Either form an administrator's is enough to leave both as they are.
+    assert_eq!(
+        read("user", "system"),
+        Admission::Withheld(CommandSocket::System)
+    );
+    assert_eq!(
+        read("enterpriseManaged", "user"),
+        Admission::Withheld(CommandSocket::Enterprise)
+    );
+    // A list that already takes the socket leaves the filters to decide.
+    let admitted = json!({
+        "include_only": ["BAZHEN_*"],
+        "filters": { "HOME": "include" },
+    });
+    let origins = [
+        ("include_only.0", json!("mdm")),
+        ("filters.HOME", json!("user")),
+    ];
+    assert_eq!(
+        policy::admission(&policy_read(&admitted, &origins)),
+        Admission::Widen {
+            list: None,
+            filter: true
+        }
+    );
+    // Include filters that already take the socket leave the list to decide.
+    let admitted = json!({
+        "include_only": ["PATH"],
+        "filters": { "*": "include" },
+    });
+    let origins = [
+        ("include_only.0", json!("mdm")),
+        ("filters.*", json!("user")),
+    ];
+    assert_eq!(
+        policy::admission(&policy_read(&admitted, &origins)),
+        Admission::Withheld(CommandSocket::Mdm)
+    );
+}
+
+#[test]
+fn reads_an_answer_it_cant_make_out_as_unread() {
+    use bazhen_protocol::daemon::CommandSocket;
+    use policy::Admission;
+    let unread = Admission::Withheld(CommandSocket::Unread);
+    for answer in [
+        json!({}),
+        json!({ "config": "x" }),
+        json!({ "config": { "shell_environment_policy": 3 } }),
+        json!({ "config": { "shell_environment_policy": { "include_only": "PATH" } } }),
+        json!({ "config": { "shell_environment_policy": { "include_only": [1] } } }),
+        json!({ "config": { "shell_environment_policy": { "filters": ["PATH"] } } }),
+    ] {
+        assert_eq!(policy::admission(&answer), unread, "{answer}");
+    }
+    let refused = Server::new(json!({}));
+    assert_eq!(ready(Box::pin(policy::read(&refused, None))), unread);
+    assert_eq!(unread.socket(), CommandSocket::Unread);
+    assert_eq!(unread.config(), Vec::new());
+}
+
+#[test]
+fn a_thread_on_the_daemons_socket_keeps_it_through_the_users_include_only() {
+    let starts = launch::Starts {
+        remote: REMOTE.to_owned(),
+        socket: Some("/run/b.sock".to_owned()),
+    };
+    let codex = Codex::on(starts, Home::new(HOME.to_owned(), Arc::new(|_| None)));
+    let request = launch_request(&json!({}));
+    let mut answers = fixture("starts.json")[0]["answers"].clone();
+    let read = policy_read(
+        &json!({ "include_only": ["PATH", "HOME"] }),
+        &[
+            ("include_only.0", json!("user")),
+            ("include_only.1", json!("project")),
+        ],
+    );
+    answers["config/read"] = read;
+    let list = json!(["PATH", "HOME", "BAZHEN_SOCKET"]);
+    let flag = r#"shell_environment_policy.include_only=["PATH", "HOME", "BAZHEN_SOCKET"]"#;
+
+    let server = Server::new(answers.clone());
+    let spec = ready(codex.launch(&request, Some(&server))).unwrap();
+    let sent = server.sent();
+    assert_eq!(sent[0]["method"], "config/read");
+    assert_eq!(
+        sent[0]["params"],
+        json!({ "cwd": "/work", "includeLayers": false })
+    );
+    let config = &sent[1]["params"]["config"];
+    assert_eq!(config["shell_environment_policy.include_only"], list);
+    assert_eq!(
+        config["shell_environment_policy.set.BAZHEN_SOCKET"],
+        "/run/b.sock"
+    );
+    assert!(spec.argv.iter().any(|a| a == flag), "{:?}", spec.argv);
+
+    let session = ExternalRef {
+        environment_id: EnvironmentId::parse("env_0190a1b2c3d47abc8def0123456789ab").unwrap(),
+        kind: ExternalRefKind::CodexThread,
+        id: THREAD.to_owned(),
+    };
+    let server = Server::new(answers);
+    let spec = ready(codex.resume(&request, &session, Some(&server)).unwrap()).unwrap();
+    let sent = server.sent();
+    assert_eq!(sent[1]["method"], "thread/resume");
+    assert_eq!(
+        sent[1]["params"]["config"]["shell_environment_policy.include_only"],
+        list
+    );
+    assert!(spec.argv.iter().any(|a| a == flag), "{:?}", spec.argv);
 }
 
 #[test]
