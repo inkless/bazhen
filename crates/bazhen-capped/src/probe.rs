@@ -15,7 +15,7 @@ const STEP_TIMEOUT: Duration = Duration::from_secs(10);
 /// The first systemd whose `systemd-run` can be told to pass a command's `${…}` through as it is
 /// (`--expand-environment=no`, which [`scope_argv`] passes). From 259 it expands them in a scope's
 /// command line by default, which would rewrite a run's shell script, and the probe's own.
-const MIN_SYSTEMD: u32 = 254;
+pub(crate) const MIN_SYSTEMD: u32 = 254;
 /// The shell a probe scope runs its script with: a builtin-only script, so any POSIX sh will do.
 const PROBE_SHELL: &str = "/bin/sh";
 

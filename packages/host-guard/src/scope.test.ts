@@ -95,12 +95,42 @@ function fakeSystemd(answers: {
 const valueAfter = (args: readonly string[], flag: string) =>
   args.filter((_, i) => args[i - 1] === flag);
 
+/** Whether `args` tell systemd-run to pass the command after their `--` on as it is. */
+const expandsNothing = (args: readonly string[]) => {
+  const flag = args.indexOf("--expand-environment=no");
+  return flag !== -1 && flag < args.indexOf("--");
+};
+
+/** Whether `args` name `--expand-environment` at all, which systemd before 254 refuses. */
+const namesExpansion = (args: readonly string[]) =>
+  args.some((a) => a.startsWith("--expand-environment"));
+
+/**
+ * For systemd 253, 254 and 259, whether the args `argsAt` gives for each tell systemd-run to
+ * expand nothing, and whether they name the option at all.
+ */
+const expansionAt = async (argsAt: (systemd: number) => Promise<readonly string[]>) =>
+  Promise.all(
+    [253, 254, 259].map(async (systemd) => {
+      const args = await argsAt(systemd);
+      return [systemd, expandsNothing(args), namesExpansion(args)];
+    }),
+  );
+
+/** Before 254 nothing names the option, which systemd-run would refuse; from 254 it is given. */
+const EXPANDS_NOTHING_FROM_254 = [
+  [253, false, false],
+  [254, true, true],
+  [259, true, true],
+];
+
 describe("the argv that starts a command in a scope", () => {
   it("puts each property behind its own -p and ends at the command's --", () => {
-    expect(scopeArgs("u.scope", "s.slice", ["A=1", "B=2"])).toEqual([
+    expect(scopeArgs("u.scope", "s.slice", ["A=1", "B=2"], 254)).toEqual([
       "--user",
       "--scope",
       "--quiet",
+      "--expand-environment=no",
       "--unit=u.scope",
       "--slice=s.slice",
       "-p",
@@ -109,6 +139,27 @@ describe("the argv that starts a command in a scope", () => {
       "B=2",
       "--",
     ]);
+  });
+
+  it("has systemd pass a command's dollar signs on from 254, which first takes the flag", async () => {
+    const at = await expansionAt(async (systemd) => scopeArgs("u.scope", "s.slice", [], systemd));
+    expect(at).toEqual(EXPANDS_NOTHING_FROM_254);
+  });
+
+  it("runs the probe's script as written where systemd would expand it", async () => {
+    const at = await expansionAt(async (systemd) => {
+      const { deps, calls } = fakeSystemd({ version: `systemd ${systemd} (${systemd}.1)` });
+      await probeContainment(caps, deps);
+      return probeArgs(calls);
+    });
+    expect(at).toEqual(EXPANDS_NOTHING_FROM_254);
+  });
+
+  it("starts a terminal's command as given where systemd would expand it", async () => {
+    const at = await expansionAt(
+      async (systemd) => terminalScope({ ...scoped(true), systemd }, "term_abc").argv,
+    );
+    expect(at).toEqual(EXPANDS_NOTHING_FROM_254);
   });
 });
 

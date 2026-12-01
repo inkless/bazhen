@@ -21,6 +21,9 @@ use probe::{Host, PROBE_SHELL, ProbeDeps, Step, probe_with, which};
 
 /// The first systemd whose scopes take `OOMPolicy`; older ones refuse the property.
 pub const MIN_SYSTEMD: u32 = 253;
+/// The first systemd whose `systemd-run` takes `--expand-environment=no`. From 259 a scope's
+/// command line has its `${…}` expanded unless it is given, and older ones refuse the option.
+pub const EXPAND_ENVIRONMENT_SYSTEMD: u32 = 254;
 /// Where every terminal's scope goes: a dash in a slice's name nests it under `bazhen.slice`.
 pub const TERMINALS_SLICE: &str = "bazhen-terminals.slice";
 /// The least a memory cap may be: below it a terminal's own shell and holder can't start.
@@ -120,16 +123,19 @@ pub struct ProbeReading {
     pub slice_swap: Option<String>,
 }
 
-/// The `systemd-run` arguments that start the command after them in a scope of the user manager.
+/// The `systemd-run` arguments that start the command after them, as given, in a scope of
+/// `systemd`'s user manager.
 #[must_use]
-pub fn scope_args(unit: &str, slice: &str, properties: &[String]) -> Vec<String> {
+pub fn scope_args(unit: &str, slice: &str, properties: &[String], systemd: u32) -> Vec<String> {
     let mut args = vec![
         "--user".to_owned(),
         "--scope".to_owned(),
         "--quiet".to_owned(),
-        format!("--unit={unit}"),
-        format!("--slice={slice}"),
     ];
+    if systemd >= EXPAND_ENVIRONMENT_SYSTEMD {
+        args.push("--expand-environment=no".to_owned());
+    }
+    args.extend([format!("--unit={unit}"), format!("--slice={slice}")]);
     for property in properties {
         args.extend(["-p".to_owned(), property.clone()]);
     }
@@ -272,7 +278,7 @@ pub fn terminal_scope(scoped: &Scoped, terminal_id: &str, random: &str) -> Scope
     let properties = terminal_properties(&scoped.caps, scoped.oom_policy);
     let mut argv = vec![scoped.systemd_run.clone().into_os_string()];
     argv.extend(
-        scope_args(&unit, TERMINALS_SLICE, &properties)
+        scope_args(&unit, TERMINALS_SLICE, &properties, scoped.systemd)
             .into_iter()
             .map(OsString::from),
     );
@@ -507,14 +513,33 @@ mod tests {
         }
     }
 
+    /// Whether `args` tell systemd-run to pass the command after their `--` on as it is.
+    fn expands_nothing(args: &[impl AsRef<OsStr>]) -> bool {
+        let at = |want: &str| args.iter().position(|a| a.as_ref() == want);
+        matches!(
+            (at("--expand-environment=no"), at("--")),
+            (Some(flag), Some(dashes)) if flag < dashes
+        )
+    }
+
+    /// Whether `args` name `--expand-environment` at all, which systemd before 254 refuses.
+    fn names_expansion(args: &[impl AsRef<OsStr>]) -> bool {
+        args.iter().any(|a| {
+            a.as_ref()
+                .to_string_lossy()
+                .starts_with("--expand-environment")
+        })
+    }
+
     #[test]
     fn puts_each_property_behind_its_own_p_and_ends_at_the_commands_dashes() {
         assert_eq!(
-            scope_args("u.scope", "s.slice", &["A=1".into(), "B=2".into()]),
+            scope_args("u.scope", "s.slice", &["A=1".into(), "B=2".into()], 254),
             [
                 "--user",
                 "--scope",
                 "--quiet",
+                "--expand-environment=no",
                 "--unit=u.scope",
                 "--slice=s.slice",
                 "-p",
@@ -613,6 +638,45 @@ mod tests {
         };
         assert_eq!((got.systemd, got.oom_policy), (252, false));
         assert!(!fake.probe_args().iter().any(|a| a.starts_with("OOMPolicy")));
+    }
+
+    #[test]
+    fn has_systemd_pass_a_commands_dollar_signs_on_from_254_which_first_takes_the_flag() {
+        for (systemd, as_given) in [(253, false), (254, true), (259, true)] {
+            let args = scope_args("u.scope", "s.slice", &[], systemd);
+            assert_eq!(
+                expands_nothing(&args),
+                as_given,
+                "systemd {systemd}: {args:?}"
+            );
+            assert_eq!(
+                names_expansion(&args),
+                as_given,
+                "systemd {systemd}: {args:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn runs_the_probes_script_as_written_where_systemd_would_expand_it() {
+        for (systemd, as_given) in [(253, false), (254, true), (259, true)] {
+            let fake = Fake {
+                version: format!("systemd {systemd} ({systemd}.1)"),
+                ..Fake::new()
+            };
+            probe(&caps(), &fake).unwrap();
+            let args = fake.probe_args();
+            assert_eq!(
+                expands_nothing(&args),
+                as_given,
+                "systemd {systemd}: {args:?}"
+            );
+            assert_eq!(
+                names_expansion(&args),
+                as_given,
+                "systemd {systemd}: {args:?}"
+            );
+        }
     }
 
     #[test]
@@ -901,6 +965,27 @@ mod tests {
                 "CollectMode=inactive-or-failed"
             ]
         );
+    }
+
+    #[test]
+    fn starts_a_terminals_command_as_given_where_systemd_would_expand_it() {
+        for (systemd, as_given) in [(253, false), (254, true), (259, true)] {
+            let scoped = Scoped {
+                systemd,
+                ..scoped(true)
+            };
+            let argv = terminal_scope(&scoped, "t", "0").argv;
+            assert_eq!(
+                expands_nothing(&argv),
+                as_given,
+                "systemd {systemd}: {argv:?}"
+            );
+            assert_eq!(
+                names_expansion(&argv),
+                as_given,
+                "systemd {systemd}: {argv:?}"
+            );
+        }
     }
 
     #[test]

@@ -20,6 +20,7 @@ import {
   spawnGroup,
   startHolder,
   type StartHolderOptions,
+  type TerminalCaps,
   terminalScope,
   vouchHolder,
 } from "@bazhen/host-guard";
@@ -397,6 +398,17 @@ export async function processStart(pid: number): Promise<number | null> {
 const STAND_IN = fileURLToPath(
   new URL("../../target/debug/bazhen-stand-in-daemon", import.meta.url),
 );
+
+/**
+ * What host-guard's own probe, which the daemon's runtime runs, finds of containment under `caps`:
+ * the stand-in daemon's one line, parsed. It probes with the run's environment, as `probeSuite`
+ * does, since the user manager it reaches is the runner's.
+ */
+export function standInContainment(caps: TerminalCaps): unknown {
+  const run = spawnSync(STAND_IN, ["--containment", JSON.stringify(caps)], { encoding: "utf8" });
+  if (run.status !== 0) throw new Error(`the stand-in's probe failed: ${run.stderr || run.error}`);
+  return JSON.parse(run.stdout);
+}
 
 /** A stand-in daemon a chaos test started, which only this module may signal. */
 export interface StandInProcess {

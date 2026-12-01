@@ -55,9 +55,19 @@ describe("the caps", () => {
         "OOMPolicy=continue",
         "RuntimeMaxSec=1200",
         "CollectMode=inactive-or-failed",
+        "--expand-environment=no",
       ]),
     );
     expect(argv.slice(-3)).toEqual(["--", "vitest", "run"]);
+  });
+
+  it("leaves a command's dollar signs to the command, telling systemd so once", () => {
+    const argv = scopeArgv("u.scope", cap, "sh", ["-c", "echo ${x}"]);
+    const named = argv.filter((a) => a.startsWith("--expand-environment"));
+    expect([named, argv.indexOf("--expand-environment=no") < argv.indexOf("--")]).toEqual([
+      ["--expand-environment=no"],
+      true,
+    ]);
   });
 });
 

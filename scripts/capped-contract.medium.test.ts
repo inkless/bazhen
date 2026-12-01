@@ -10,13 +10,15 @@ import { CAPPED_RAIL, COUNTED_KILLS_FLAG, KILLS_ENV, OWN_SCOPE_FLAG } from "./ca
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
-/** The value of `[pub ]const <name>: &str = "...";` in `source`. */
+/** The value of `[pub[(crate)] ]const <name>: &str = "...";` in `source`. */
 const rustConst = (source: string, name: string) =>
-  new RegExp(`^(?:pub )?const ${name}: &str = "([^"]*)";$`, "m").exec(source)?.[1];
+  new RegExp(`^(?:pub(?:\\(crate\\))? )?const ${name}: &str = "([^"]*)";$`, "m").exec(source)?.[1];
 
-/** The value of `[pub ]const <name>: u32 = <n>;` in `source`. */
+/** The value of `[pub[(crate)] ]const <name>: u32 = <n>;` in `source`. */
 const rustNumber = (source: string, name: string) => {
-  const found = new RegExp(`^(?:pub )?const ${name}: u32 = (\\d+);$`, "m").exec(source)?.[1];
+  const found = new RegExp(`^(?:pub(?:\\(crate\\))? )?const ${name}: u32 = (\\d+);$`, "m").exec(
+    source,
+  )?.[1];
   return found === undefined ? undefined : Number(found);
 };
 

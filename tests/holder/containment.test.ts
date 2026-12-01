@@ -5,6 +5,9 @@
 // Every allocator stops itself at ALLOC_STOP, so a cap that fails to fire costs the run that much
 // and a failed assertion, never the runner's memory.
 
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { connectHolder, type HolderClient } from "@bazhen/runtime-holder";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -13,15 +16,18 @@ import {
   memoryMax,
   oomKills,
   probeSuite,
+  SUITE_CAPS,
   type Scoped,
   swapMax,
   unitProperty,
 } from "../support/holder-containment.ts";
 import {
   closeHolder,
+  HOLDER_BINARY,
   processStart,
   type SpawnedHolder,
   spawnHolder,
+  standInContainment,
   START_SKEW_S,
 } from "../support/holder-spawn.ts";
 
@@ -34,6 +40,8 @@ const TERMINAL_SCOPE = /\/bazhen\.slice\/bazhen-terminals\.slice\/bazhen-termina
 let scoped: Scoped;
 const running: SpawnedHolder[] = [];
 const clients: HolderClient[] = [];
+/** Directories a test made to link the holder from, removed once its holders are closed. */
+const links: string[] = [];
 
 beforeAll(async () => {
   const containment = await probeSuite();
@@ -46,6 +54,7 @@ beforeAll(async () => {
 afterEach(async () => {
   for (const client of clients.splice(0)) client.end();
   await Promise.all(running.splice(0).map((holder) => closeHolder(holder)));
+  for (const dir of links.splice(0)) rmSync(dir, { recursive: true });
 });
 
 async function started(
@@ -83,6 +92,16 @@ const until = async (done: () => boolean | Promise<boolean>, what: string, ms = 
   }
 };
 
+describe("whether terminals can be contained here", () => {
+  it("is what the daemon's own probe finds too, its script run as written", () => {
+    expect(standInContainment(SUITE_CAPS)).toEqual({
+      t: "",
+      type: "scoped",
+      systemd: scoped.systemd,
+    });
+  });
+});
+
 describe("a holder started in a scope", () => {
   it("runs in a terminal's scope of its own, under the terminal's caps, its child with it", async () => {
     const holder = await started("scoped", ["sleep", "60"]);
@@ -109,6 +128,18 @@ describe("a holder started in a scope", () => {
       started("own-b", ["sleep", "60"]),
     ]);
     expect(cgroupOfPid(a.pid)).not.toBe(cgroupOfPid(b.pid));
+  });
+
+  it("starts from a path systemd would expand, which reaches the scope as given", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "bazhen-containment-"));
+    links.push(dir);
+    const binary = join(dir, "holder-${x}", "bazhen-holder");
+    mkdirSync(dirname(binary));
+    symlinkSync(HOLDER_BINARY, binary);
+    const holder = await spawnHolder("as-given", ["sleep", "60"], { containment: scoped, binary });
+    running.push(holder);
+    expect((await hello(holder)).holderPid).toBe(holder.pid);
+    expect(cgroupOfPid(holder.pid)).toMatch(TERMINAL_SCOPE);
   });
 
   it("is told apart from one started without a scope, which stays where it was started", async () => {

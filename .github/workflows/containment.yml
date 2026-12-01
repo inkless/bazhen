@@ -15,6 +15,7 @@ on:
       - "crates/bazhen-holder/**"
       - "crates/bazhen-host-guard/**"
       - "crates/bazhen-runtime-holder/**"
+      - "crates/bazhen-stand-in-daemon/**"
       - "crates/bazhen-daemon/src/holder.rs"
       - "crates/bazhen-daemon/src/terminals.rs"
       - "crates/bazhen-daemon/src/main.rs"

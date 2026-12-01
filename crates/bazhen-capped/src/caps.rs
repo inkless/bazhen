@@ -6,6 +6,7 @@ use std::collections::HashSet;
 use bazhen_host_guard::scope::{cgroup_of, scope_args};
 
 use crate::args::Cap;
+use crate::probe::MIN_SYSTEMD;
 
 pub const SLICE: &str = "bazhen-tests.slice";
 const UNIT_PREFIX: &str = "bazhen-capped-";
@@ -122,8 +123,8 @@ pub fn scope_argv(unit: &str, cap: Cap, command: &str, args: &[String]) -> Vec<S
         // A scope that failed (timed out, or killed) would otherwise stay listed until reset.
         "CollectMode=inactive-or-failed".to_owned(),
     ];
-    let mut line = vec!["--expand-environment=no".to_owned()];
-    line.extend(scope_args(unit, SLICE, &properties));
+    // Capped refuses any systemd before MIN_SYSTEMD, so every scope it starts is on one at least.
+    let mut line = scope_args(unit, SLICE, &properties, MIN_SYSTEMD);
     line.push(command.to_owned());
     line.extend_from_slice(args);
     line
@@ -249,6 +250,11 @@ mod tests {
         let off = argv.iter().position(|a| a == "--expand-environment=no");
         let end = argv.iter().position(|a| a == "--");
         assert!(off.is_some() && off < end, "{argv:?}");
+        let named = argv
+            .iter()
+            .filter(|a| a.starts_with("--expand-environment"))
+            .count();
+        assert_eq!(named, 1, "{argv:?}");
     }
 
     #[test]

@@ -15,6 +15,11 @@ import { delimiter, join } from "node:path";
 
 /** The first systemd whose scopes take `OOMPolicy`; older ones refuse the property. */
 export const MIN_SYSTEMD = 253;
+/**
+ * The first systemd whose `systemd-run` takes `--expand-environment=no`. From 259 a scope's
+ * command line has its `${…}` expanded unless it is given, and older ones refuse the option.
+ */
+export const EXPAND_ENVIRONMENT_SYSTEMD = 254;
 /** Where every terminal's scope goes: a dash in a slice's name nests it under `bazhen.slice`. */
 export const TERMINALS_SLICE = "bazhen-terminals.slice";
 const TERMINAL_UNIT = /^bazhen-terminal-[A-Za-z0-9_-]+\.scope$/;
@@ -32,11 +37,20 @@ export const readText = (path: string): string | undefined => {
 /** The unified-hierarchy cgroup a `/proc/<pid>/cgroup` names. */
 export const cgroupOf = (text: string) => /^0::(\/\S*)$/m.exec(text)?.[1];
 
-/** The `systemd-run` arguments that start the command after them in a scope of the user manager. */
-export const scopeArgs = (unit: string, slice: string, properties: readonly string[]) => [
+/**
+ * The `systemd-run` arguments that start the command after them, as given, in a scope of
+ * `systemd`'s user manager.
+ */
+export const scopeArgs = (
+  unit: string,
+  slice: string,
+  properties: readonly string[],
+  systemd: number,
+) => [
   "--user",
   "--scope",
   "--quiet",
+  ...(systemd >= EXPAND_ENVIRONMENT_SYSTEMD ? ["--expand-environment=no"] : []),
   `--unit=${unit}`,
   `--slice=${slice}`,
   ...properties.flatMap((property) => ["-p", property]),
@@ -304,7 +318,7 @@ export async function probeContainment(
   const probe = await deps.run(
     systemdRun,
     [
-      ...scopeArgs(unit, TERMINALS_SLICE, terminalProperties(caps, oomPolicy)),
+      ...scopeArgs(unit, TERMINALS_SLICE, terminalProperties(caps, oomPolicy), systemd),
       deps.node,
       "-e",
       PROBE_SCRIPT,
@@ -367,7 +381,10 @@ export function terminalScope(
   const unit = uniqueUnit(`bazhen-terminal-${terminalId}`, random);
   const properties = terminalProperties(containment.caps, containment.oomPolicy);
   return {
-    argv: [containment.systemdRun, ...scopeArgs(unit, TERMINALS_SLICE, properties)],
+    argv: [
+      containment.systemdRun,
+      ...scopeArgs(unit, TERMINALS_SLICE, properties, containment.systemd),
+    ],
     env: { XDG_RUNTIME_DIR: containment.runtimeDir },
   };
 }
