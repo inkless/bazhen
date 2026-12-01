@@ -123,25 +123,31 @@ pub enum End {
     Live { uid: u32, inode: u64 },
     /// None a process holds: the caller has closed it, or it isn't on this host's loopback.
     Gone,
-    /// More than one: the tables were read while they changed, or don't say which.
+    /// More than one socket: the tables were read while they changed, or don't say which.
     Ambiguous,
 }
 
 /// The caller's end among `rows`, from every table: each row whose local address is `client` and
 /// whose remote is `server`, either written as IPv4 or as IPv4-mapped IPv6. A row in `TIME_WAIT`
 /// or of inode 0 is a leftover no process holds, and doesn't count.
+///
+/// Rows are counted as sockets, by owner and inode: Linux can list a socket twice in one read of
+/// its tables, when sockets come and go between the reader's `read` calls. Two live sockets share
+/// an inode only once the 32-bit counter it is drawn from has wrapped, after 2^32 allocations.
 pub fn end_of(rows: impl IntoIterator<Item = Row>, client: SocketAddr, server: SocketAddr) -> End {
     let (client, server) = (unmapped(client), unmapped(server));
     let mut live = rows.into_iter().filter(|row| {
         row.live() && unmapped(row.local) == client && unmapped(row.remote) == server
     });
-    match (live.next(), live.next()) {
-        (None, _) => End::Gone,
-        (Some(row), None) => End::Live {
-            uid: row.uid,
-            inode: row.inode,
-        },
-        (Some(_), Some(_)) => End::Ambiguous,
+    let Some(first) = live.next() else {
+        return End::Gone;
+    };
+    if live.any(|row| (row.uid, row.inode) != (first.uid, first.inode)) {
+        return End::Ambiguous;
+    }
+    End::Live {
+        uid: first.uid,
+        inode: first.inode,
     }
 }
 
@@ -1008,6 +1014,73 @@ mod tests {
                     inode: 7
                 },
                 End::Ambiguous
+            ]
+        );
+    }
+
+    /// Linux lists a socket again when sockets come and go between two reads of the table.
+    #[test]
+    fn reads_the_callers_end_listed_twice_as_one_end() {
+        let client = at("127.0.0.1:52858");
+        let server = at("127.0.0.1:53111");
+        let end = live("127.0.0.1:52858", "127.0.0.1:53111", 7);
+        let daemons = live("127.0.0.1:53111", "127.0.0.1:52858", 9);
+        assert_eq!(
+            end_of([end, daemons, end], client, server),
+            End::Live {
+                uid: 1000,
+                inode: 7
+            }
+        );
+    }
+
+    #[test]
+    fn takes_another_socket_or_owner_beside_an_end_listed_twice_for_no_answer() {
+        let client = at("127.0.0.1:52858");
+        let server = at("127.0.0.1:53111");
+        let end = live("127.0.0.1:52858", "127.0.0.1:53111", 7);
+        let another = live("127.0.0.1:52858", "127.0.0.1:53111", 8);
+        let foreign = Row { uid: 1001, ..end };
+        assert_eq!(
+            [
+                end_of([end, end, another], client, server),
+                end_of([end, another, end], client, server),
+                end_of([end, end, foreign], client, server),
+                end_of([foreign, end], client, server),
+            ],
+            [End::Ambiguous; 4]
+        );
+    }
+
+    /// Rows of inode 0 share it with every socket no process holds, so it names none of them.
+    #[test]
+    fn takes_no_two_rows_of_inode_0_for_one_end() {
+        let client = at("127.0.0.1:52858");
+        let server = at("127.0.0.1:53111");
+        let end = live("127.0.0.1:52858", "127.0.0.1:53111", 7);
+        let closing = Row {
+            state: 0x04,
+            inode: 0,
+            ..end
+        };
+        let closed = Row {
+            state: 0x05,
+            inode: 0,
+            ..end
+        };
+        assert_eq!(
+            [
+                end_of([closing, closed], client, server),
+                end_of([closing, closing], client, server),
+                end_of([closing, end, closed], client, server),
+            ],
+            [
+                End::Gone,
+                End::Gone,
+                End::Live {
+                    uid: 1000,
+                    inode: 7
+                }
             ]
         );
     }
@@ -2107,20 +2180,21 @@ mod tests {
         }
 
         /// A row over the pool, with the end each address is, in states and inodes that include a
-        /// leftover's.
+        /// leftover's, of either of two owners.
         fn pooled_row() -> impl Strategy<Value = (Row, usize, usize)> {
             (
                 pooled(),
                 pooled(),
                 prop_oneof![Just(0x01u8), Just(TIME_WAIT), Just(0x08u8)],
+                1000u32..1002,
                 0u64..3,
             )
-                .prop_map(|((local, l), (remote, r), state, inode)| {
+                .prop_map(|((local, l), (remote, r), state, uid, inode)| {
                     let row = Row {
                         local,
                         remote,
                         state,
-                        uid: 1000,
+                        uid,
                         inode,
                     };
                     (row, l, r)
@@ -2195,19 +2269,19 @@ mod tests {
             }
 
             #[test]
-            fn finds_an_end_only_where_one_live_row_joins_caller_to_daemon(
-                rows in proptest::collection::vec(pooled_row(), 0..6),
+            fn finds_an_end_only_where_one_live_socket_joins_caller_to_daemon(
+                rows in proptest::collection::vec(pooled_row(), 0..12),
                 (client, _) in pooled().prop_filter("the caller", |(_, end)| *end == 0),
                 (server, _) in pooled().prop_filter("the daemon", |(_, end)| *end == 1),
             ) {
-                let ends: Vec<Row> = rows
+                let ends: BTreeSet<(u32, u64)> = rows
                     .iter()
                     .filter(|(r, l, rr)| *l == 0 && *rr == 1 && r.state != 0x06 && r.inode != 0)
-                    .map(|(r, ..)| *r)
+                    .map(|(r, ..)| (r.uid, r.inode))
                     .collect();
-                let expected = match ends.as_slice() {
+                let expected = match ends.into_iter().collect::<Vec<_>>()[..] {
                     [] => End::Gone,
-                    [one] => End::Live { uid: one.uid, inode: one.inode },
+                    [(uid, inode)] => End::Live { uid, inode },
                     _ => End::Ambiguous,
                 };
                 let rows = rows.into_iter().map(|(r, ..)| r);
