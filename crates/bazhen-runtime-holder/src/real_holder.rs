@@ -555,13 +555,110 @@ fn confirms_a_resize_by_the_size_the_readers_holder_reports() {
     });
 }
 
-/// What the ring test's program floods once told to: far past what its holder's ring holds, and
-/// short enough to end well inside `STUCK` on a loaded host.
-const FLOOD: u64 = 8 << 20;
+/// What the ring test's program floods once told to: three rings, past the two the test asks its
+/// holder to read after the attach, and no more, since a debug holder's engine spends seconds of
+/// CPU on every few MiB.
+const FLOOD: usize = 3 * RING_BYTES;
 
 /// What the ring test's program prints once its flood has ended: text no `y` line holds, and
 /// nothing typed or echoed, so the screen shows it only once the holder has read the flood.
 const FLOODED: &str = "flood-over";
+
+/// What the ring test types to its program to start the flood: the line its `read` waits for.
+const TYPED: &str = "\n";
+
+/// A newline as the holder reads it: the terminal's ONLCR writes each `\n` as `\r\n`.
+const ONLCR: &str = "\r\n";
+
+/// All the ring test's program writes past the attach, as the holder reads it: the newline typed
+/// to it, echoed; the flood, `y` lines; and `FLOODED`'s line.
+const FLOOD_OUTPUT: usize =
+    ONLCR.len() + FLOOD / "y\n".len() * ("y".len() + ONLCR.len()) + FLOODED.len() + ONLCR.len();
+
+/// What the ring test's holder may read past `FLOOD_OUTPUT` without `FLOODED` showing before the
+/// test takes the program as writing what it shouldn't.
+const OVERRUN: usize = 4 << 10;
+
+/// How long the ring test's holder may read nothing, or leave a look unanswered, before the test
+/// takes it as stuck.
+const FLOOD_STALL: Duration = Duration::from_secs(10);
+
+/// How long the ring test waits for the flood however it goes: the runtime that bounds the test
+/// by `STUCK` is blocked meanwhile, so this is the bound, kept under `STUCK` less `CONNECT_FOR`.
+const FLOOD_WALL: Duration = Duration::from_secs(25);
+
+/// How the ring test's wait for its flood ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FloodEnd {
+    /// The screen showed `FLOODED`.
+    Shown,
+    /// The holder's offset stood still, or a look went unanswered, for `FLOOD_STALL`.
+    Stalled,
+    /// The holder read past `FLOOD_OUTPUT` and `OVERRUN` with `FLOODED` not shown.
+    Overran,
+    /// `FLOOD_WALL` passed with the holder still reading, or with a look still unanswered.
+    Walled,
+}
+
+/// The ring test's wait for its flood, as it ended.
+#[derive(Debug)]
+struct FloodWait {
+    end: FloodEnd,
+    /// The holder's last offset seen.
+    reached: u64,
+    /// How long that offset had stood still.
+    still_for: Duration,
+    took: Duration,
+}
+
+/// Watches the holder through `client`, a look every 20 ms, until its screen shows `FLOODED`: the
+/// flood is finite, so a holder still reading it is waited for however loaded the host, up to
+/// `FLOOD_WALL`. `from` is the offset the program's output starts at.
+async fn flood_shown(client: &HolderClient, from: u64) -> FloodWait {
+    let began = Instant::now();
+    let past_end = from + u64::try_from(FLOOD_OUTPUT + OVERRUN).unwrap();
+    let (mut reached, mut moved) = (from, began);
+    loop {
+        let look = async {
+            let shown = client.screen(Count::new(0).unwrap()).await.unwrap();
+            (shown.text().contains(FLOODED), offset_of(client).await)
+        };
+        let left = FLOOD_WALL.saturating_sub(began.elapsed());
+        let looked = tokio::time::timeout(FLOOD_STALL.min(left), look).await;
+        let now = Instant::now();
+        let end = match looked {
+            Err(_) if now - began >= FLOOD_WALL => Some(FloodEnd::Walled),
+            Err(_) => Some(FloodEnd::Stalled),
+            Ok((true, at)) => {
+                reached = at;
+                Some(FloodEnd::Shown)
+            }
+            Ok((false, at)) => {
+                if at != reached {
+                    (reached, moved) = (at, now);
+                }
+                if reached > past_end {
+                    Some(FloodEnd::Overran)
+                } else if now - moved >= FLOOD_STALL {
+                    Some(FloodEnd::Stalled)
+                } else if now - began >= FLOOD_WALL {
+                    Some(FloodEnd::Walled)
+                } else {
+                    None
+                }
+            }
+        };
+        if let Some(end) = end {
+            return FloodWait {
+                end,
+                reached,
+                still_for: now - moved,
+                took: now - began,
+            };
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
@@ -588,7 +685,7 @@ fn closes_a_stream_its_holders_ring_has_run_past_as_behind() {
         // holder's screen shows what the program prints after it, so the holder has read it all.
         let from = attached.offset.get();
         let socket = made.locator.socket.clone();
-        let (flooded, reached) = std::thread::spawn(move || {
+        let wait = std::thread::spawn(move || {
             tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()
@@ -601,28 +698,25 @@ fn closes_a_stream_its_holders_ring_has_run_past_as_behind() {
                     };
                     let (client, _events) = connect(&socket, &options).await.unwrap();
                     assert!(client.hello().writer, "the writer slot was taken");
-                    client.input(b"\n").unwrap();
-                    // Bounded within `STUCK`: a flood that never ends is told by the assertion
-                    // below, not a hang.
-                    let looking = &client;
-                    let flooded = polled(
-                        Duration::from_secs(40),
-                        move || async move {
-                            let shown = looking.screen(Count::new(0).unwrap()).await.unwrap();
-                            shown.text().contains(FLOODED)
-                        },
-                        |&flooded| flooded,
-                    )
-                    .await;
-                    let reached = offset_of(&client).await;
+                    client.input(TYPED.as_bytes()).unwrap();
+                    let wait = flood_shown(&client, from).await;
                     client.end();
-                    (flooded, reached)
+                    wait
                 })
         })
         .join()
         .unwrap();
         let ring = u64::try_from(RING_BYTES).unwrap();
-        assert_eq!((flooded, reached - from > 2 * ring), (true, true));
+        assert_eq!(
+            (wait.end, wait.reached - from > 2 * ring),
+            (FloodEnd::Shown, true),
+            "the holder read {} of the program's {FLOOD_OUTPUT} bytes past the attach: {:?} after \
+             {:?}, its offset still for {:?}",
+            wait.reached - from,
+            wait.end,
+            wait.took,
+            wait.still_for,
+        );
         let closed = loop {
             match attached.events.recv().await.unwrap() {
                 StreamEvent::Closed(why) => break why,
