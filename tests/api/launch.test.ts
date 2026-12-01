@@ -67,6 +67,13 @@ describe("launching an agent", () => {
     expect((await daemon.agentCommand(agentId)).join(" ")).toContain(`'${link}'`);
   });
 
+  it("starts Claude Code told not to clone its official plugin marketplace", async () => {
+    const { agentId } = LaunchAgentResponse.parse((await launch("no marketplace")).body);
+    expect(
+      (await daemon.agentEnv(agentId))["CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL"],
+    ).toBe("1");
+  });
+
   it("points the hook link at a copy installed under its build, which doctor names", async () => {
     const client = daemon.hookClient();
     const asked = await overSocket(daemon.socket, "GET", "/v1/daemon/doctor");
