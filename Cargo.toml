@@ -146,3 +146,12 @@ panic = "unwind"
 # holder is tens of megabytes: unoptimized, that hash is most of a test daemon's start.
 [profile.dev.package.bazhen-client]
 opt-level = 3
+
+[profile.dev.package.alacritty_terminal]
+opt-level = 3
+
+[profile.dev.package.vte]
+opt-level = 3
+
+[profile.dev.package.bazhen-holder-engine]
+opt-level = 3
