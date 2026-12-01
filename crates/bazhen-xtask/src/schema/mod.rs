@@ -387,7 +387,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::gate::Status;
+    use crate::gate::{Status, exited};
 
     /// A host whose commands print what it was given, which reads `files`, and which keeps
     /// what is written. With `judge`, the example's verdicts are `judge`'s on each case written.
@@ -413,7 +413,7 @@ mod tests {
             Ok(self.files.get(path).cloned())
         }
         fn run(&mut self, _: &[&str], _: &Env, _: bool) -> std::io::Result<Status> {
-            Ok(Some(1))
+            Ok(exited(1))
         }
         fn output(&mut self, argv: &[&str], _: &Env) -> std::io::Result<Option<String>> {
             let line = argv.join(" ");
