@@ -10,8 +10,8 @@ use bazhen_holder_proto::body::{
 use bazhen_holder_proto::{Reply, Request};
 
 use super::{
-    Client, FLOOD, LEAVES_A_STRAGGLER, exited_hello, exited_in, gone, is_ok, serving, serving_with,
-    straggler, wait_gone,
+    Client, LEAVES_A_STRAGGLER, exited_hello, exited_in, flooding, gone, is_ok, serving,
+    serving_with, straggler, wait_gone,
 };
 use crate::{Result, home, start_time, sweep};
 
@@ -237,7 +237,8 @@ fn a_subscriber_lapped_across_a_respawn_gets_a_gap_in_each_generation() {
     sweep().unwrap();
     let home = home("rslapped").unwrap();
     let flood = "head -c 3000000 /dev/zero";
-    let (_holder, socket) = serving_with(&home, &["sh", "-c", flood], &FLOOD).unwrap();
+    let (_holder, socket) =
+        serving_with(&home, &["sh", "-c", flood], &flooding(2 * 3_000_000)).unwrap();
     let mut stalled = Client::connect(&socket).unwrap();
     stalled.hello(false).unwrap();
     assert!(is_ok(&stalled.subscribe(Some((0, 0))).unwrap()));

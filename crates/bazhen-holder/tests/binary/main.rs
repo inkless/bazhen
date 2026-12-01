@@ -349,13 +349,15 @@ struct Start<'a> {
     /// shell can't block a signal, so this goes through `python3`, which execs the shell.
     blocked_signals: bool,
     stderr: bool,
-    /// CPU-seconds the holder may use before `SIGXCPU` ends it, 2 if none: enough for any test
-    /// but a flood, which moves its output in many small reads on macOS, in a debug build.
+    /// CPU-seconds the holder may use before `SIGXCPU` ends it, `HOLDER_CPU_SECONDS` if none.
     cpu_seconds: Option<u32>,
 }
 
+/// The CPU-seconds a holder may use when its test names none: enough for any test but a flood.
+const HOLDER_CPU_SECONDS: u32 = 2;
+
 fn spawn(spec: &[u8], how: &Start<'_>) -> Result<Started> {
-    let cpu = how.cpu_seconds.unwrap_or(2);
+    let cpu = how.cpu_seconds.unwrap_or(HOLDER_CPU_SECONDS);
     let script = format!("{} ulimit -t {cpu} && exec \"$0\" \"$@\"", how.prelude);
     let mut command = if how.blocked_signals {
         let block = "import os, signal, sys; \

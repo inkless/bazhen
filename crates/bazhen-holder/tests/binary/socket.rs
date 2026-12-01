@@ -4,6 +4,8 @@ use std::io::{Read as _, Write as _};
 use std::os::unix::fs::PermissionsExt as _;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::time::Instant;
 
 use bazhen_holder::start_time;
@@ -14,7 +16,7 @@ use bazhen_holder_proto::body::{
 use bazhen_holder_proto::{FrameDecoder, Reply, Request, RequestId, reply_decoder};
 use rustix::process::{Pid, Signal};
 
-use super::{DEADLINE, Home, Result, Start, Started, home, spawn, spec, sweep};
+use super::{DEADLINE, HOLDER_CPU_SECONDS, Home, Result, Start, Started, home, spawn, spec, sweep};
 
 mod paste;
 mod respawn;
@@ -103,21 +105,45 @@ fn serving(home: &Home, argv: &[&str]) -> Result<(Started, std::path::PathBuf)> 
     serving_with(home, argv, &Start::default())
 }
 
-/// A holder for a flood: macOS hands its output over in small reads, so moving tens of
-/// megabytes costs the holder far more turns, and CPU-seconds, than the 2 a holder gets
-/// otherwise, in a debug build.
-const FLOOD: Start<'static> = Start {
-    prelude: "",
-    own_group: false,
-    blocked_signals: false,
-    stderr: false,
-    cpu_seconds: Some(10),
-};
+/// The CPU a debug holder spends moving a flood, in milliseconds a megabyte, on a macOS runner,
+/// where it costs the most: the dearest of the floods measured there (the 50 MB, 20 MiB and 8 MB
+/// floods below cost 72, 76 and 61), rounded up. To measure it again, have a flood test print the
+/// holder's `ps -o time= -p <pid>` at its end, with its cap lifted, on macOS CI.
+const FLOOD_CPU_MS_PER_MB: u64 = 80;
+
+/// How many times its measured cost a holder's cap allows. A macOS runner that took 2.3 times as
+/// long as usual over its job charged a flood's holder 2.8 times its cost.
+const CPU_MARGIN: u64 = 5;
+
+/// A holder for a flood of `bytes`: see `measured_at`.
+fn flooding(bytes: u64) -> Start<'static> {
+    measured_at(
+        bytes
+            .saturating_mul(FLOOD_CPU_MS_PER_MB)
+            .div_ceil(1_000_000),
+    )
+}
+
+/// A holder for a test whose holder was measured to use `ms` CPU milliseconds at the most, capped
+/// at `HOLDER_CPU_SECONDS + ⌈CPU_MARGIN × ms / 1000⌉`: the CPU any holder gets, and the margin
+/// times the measured cost, in whole seconds as `ulimit -t` takes them. The cap is what ends a
+/// holder that spins without moving its output, which `why` then names: `SIGXCPU` on macOS, and
+/// `SIGKILL` on Linux, which sends that when the soft limit is the hard one, as `ulimit -t` sets
+/// them.
+fn measured_at(ms: u64) -> Start<'static> {
+    let seconds = u32::try_from(ms.saturating_mul(CPU_MARGIN).div_ceil(1000)).unwrap_or(u32::MAX);
+    Start {
+        cpu_seconds: Some(HOLDER_CPU_SECONDS.saturating_add(seconds)),
+        ..Start::default()
+    }
+}
 
 /// How a holder that dropped a connection stands, and what it logged, for the test's failure.
+/// A holder its CPU cap ended hangs up before it can be seen to have ended, so this waits for it.
 fn why(holder: &mut Started, socket: &Path) -> String {
+    let state = holder.end(DEADLINE);
     let log = std::fs::read_to_string(socket.with_extension("log")).unwrap_or_default();
-    format!("the holder {}; its log:\n{log}", holder.state())
+    format!("the holder {state}; its log:\n{log}")
 }
 
 fn serving_with(
@@ -603,7 +629,8 @@ fn a_storm_of_sigusr1_during_a_flood_loses_no_output() {
     let home = home("storm").unwrap();
     let flood: u64 = 20 << 20;
     let count = format!("-c{flood}");
-    let (mut holder, socket) = serving_with(&home, &["head", &count, "/dev/zero"], &FLOOD).unwrap();
+    let (mut holder, socket) =
+        serving_with(&home, &["head", &count, "/dev/zero"], &flooding(flood)).unwrap();
     for _ in 0..500 {
         bazhen_test_signal::signal(holder.pid, Signal::USR1).unwrap();
     }
@@ -670,17 +697,102 @@ fn flood_of_requests() -> Result<u32> {
     Ok(u32::try_from(answers / 90)?)
 }
 
-/// Writes `count` requests to the holder from a thread, a thousand at a time, which a holder
-/// that stops reading leaves blocked.
-fn write_behind(client: &Client, count: u32) -> Result<std::thread::JoinHandle<()>> {
+/// Requests being written to the holder from a thread, a thousand at a time, which a holder that
+/// stops reading leaves blocked: how many thousand it has written, and how it ended, once it has.
+struct Writing {
+    thread: std::thread::JoinHandle<()>,
+    written: Arc<AtomicU32>,
+    ended: Arc<OnceLock<String>>,
+}
+
+/// Writes `count` requests to the holder behind `client`.
+fn write_behind(client: &Client, count: u32) -> Result<Writing> {
     let mut stream = client.stream.try_clone()?;
-    Ok(std::thread::spawn(move || {
-        for _ in 0..count.div_ceil(1000) {
-            if stream.write_all(&refused_requests(1000)).is_err() {
-                return;
+    let written = Arc::new(AtomicU32::new(0));
+    let ended = Arc::new(OnceLock::new());
+    let (counted, ending) = (Arc::clone(&written), Arc::clone(&ended));
+    let thread = std::thread::spawn(move || {
+        let wrote = (0..count.div_ceil(1000)).try_for_each(|_| {
+            stream.write_all(&refused_requests(1000))?;
+            counted.fetch_add(1, Ordering::Relaxed);
+            Ok::<(), std::io::Error>(())
+        });
+        let how = match wrote {
+            Ok(()) => "the holder read every request: its peer wasn't stuck".to_owned(),
+            Err(error) => format!("a write failed, the holder having dropped its peer: {error}"),
+        };
+        let _ = ending.set(how);
+    });
+    Ok(Writing {
+        thread,
+        written,
+        ended,
+    })
+}
+
+impl Writing {
+    /// When the writer last moved, and how many thousand it had written, once it has stood still
+    /// for half of `STUCK_TO_EVICT`: about when the holder began to count its peer as stuck. The
+    /// holder starts that clock at the first write that finds the peer's buffer full
+    /// (`Connection::stuck_since`), and stops reading the peer's requests once their queued
+    /// answers reach `QUEUE_MARK`, which can come first. So the writer can stop for good before
+    /// the clock starts, by as long as the holder takes to write the queue it has into that
+    /// buffer: tens of milliseconds, within the half of `STUCK_TO_EVICT` a test waits past it.
+    /// Errs if the writer ended, or still moves at `DEADLINE`. Nothing tells when the writer will
+    /// move again but the time.
+    fn stopped(&self) -> Result<(Instant, u32)> {
+        let still_for = bazhen_holder::server::STUCK_TO_EVICT / 2;
+        let give_up = Instant::now() + DEADLINE;
+        let mut last = (Instant::now(), self.written());
+        loop {
+            self.writes()?;
+            let now = Instant::now();
+            let written = self.written();
+            if written != last.1 {
+                last = (now, written);
+            } else if now.duration_since(last.0) >= still_for {
+                return Ok(last);
+            }
+            if now >= give_up {
+                return Err(format!("the writer still moved after {DEADLINE:?}").into());
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
+
+    /// Waits until the holder has counted its peer as stuck for `stuck`, from when the writer
+    /// `stopped`, and the writer hasn't moved since. A writer that moves again wasn't stopped,
+    /// as when the holder was off the CPU for half of `STUCK_TO_EVICT`, and the wait starts over.
+    fn stuck_for(&self, stuck: std::time::Duration) -> Result<()> {
+        let give_up = Instant::now() + DEADLINE;
+        loop {
+            let (since, written) = self.stopped()?;
+            std::thread::sleep((since + stuck).saturating_duration_since(Instant::now()));
+            self.writes()?;
+            if self.written() == written {
+                return Ok(());
+            }
+            if Instant::now() >= give_up {
+                return Err(format!("the writer still moved after {DEADLINE:?}").into());
             }
         }
-    }))
+    }
+
+    fn written(&self) -> u32 {
+        self.written.load(Ordering::Relaxed)
+    }
+
+    /// Errs, saying how, if the writer has ended.
+    fn writes(&self) -> Result<()> {
+        match self.ended.get() {
+            Some(how) => Err(format!("the writer ended: {how}").into()),
+            None => Ok(()),
+        }
+    }
+
+    fn join(self) -> std::thread::Result<()> {
+        self.thread.join()
+    }
 }
 
 #[test]
@@ -887,7 +999,7 @@ fn a_newcomer_replaces_the_peer_that_stopped_reading_first() {
     bazhen_test_signal::require_sandbox().unwrap();
     sweep().unwrap();
     let home = home("stuck").unwrap();
-    let (_holder, socket) = serving(&home, &["sleep", "30"]).unwrap();
+    let (mut holder, socket) = serving(&home, &["sleep", "30"]).unwrap();
     let mut open: Vec<Client> = (0..bazhen_holder::server::MAX_CONNECTIONS)
         .map(|n| {
             let mut client = Client::connect(&socket).unwrap();
@@ -898,14 +1010,18 @@ fn a_newcomer_replaces_the_peer_that_stopped_reading_first() {
     let mut stuck = open.remove(5);
     let writing = write_behind(&stuck, flood_of_requests().unwrap()).unwrap();
     // Being stuck is what the holder measures; there is nothing to wait on but the time.
-    std::thread::sleep(bazhen_holder::server::STUCK_TO_EVICT * 3 / 2);
-    assert!(
-        !writing.is_finished(),
-        "the holder read every request: its peer wasn't stuck"
-    );
+    writing
+        .stuck_for(bazhen_holder::server::STUCK_TO_EVICT * 3 / 2)
+        .unwrap();
     Client::connect(&socket).unwrap().hello(false).unwrap();
     let mut oldest = open.remove(1);
-    let answer = oldest.refused(&refused_request(9).unwrap()).unwrap();
+    let answer = match oldest.refused(&refused_request(9).unwrap()) {
+        Ok(answer) => answer,
+        Err(error) => panic!(
+            "the oldest connection was dropped: {error}; {}",
+            why(&mut holder, &socket)
+        ),
+    };
     assert_eq!(answer.code, "stale-generation");
     // Dropped, it ends in a reset or an end of stream, with its writer let go; kept, its reads
     // would only time out.
@@ -934,13 +1050,7 @@ fn a_close_waits_for_a_reader_that_never_reads_for_a_second_at_most() {
     let mut stuck = Client::connect(&socket).unwrap();
     stuck.hello(false).unwrap();
     let writing = write_behind(&stuck, flood_of_requests().unwrap()).unwrap();
-    // The holder stops reading the requests once their answers fill the buffer and the queue,
-    // which leaves the writer blocked: proof the peer is stuck. Nothing to wait on but the time.
-    std::thread::sleep(std::time::Duration::from_millis(500));
-    assert!(
-        !writing.is_finished(),
-        "the holder read every request: its peer wasn't stuck"
-    );
+    writing.stopped().unwrap();
     let mut closer = Client::connect(&socket).unwrap();
     closer.hello(false).unwrap();
     closer.send(&Request::Close { id: RequestId(1) }).unwrap();
@@ -1122,7 +1232,8 @@ fn a_subscriber_to_a_flood_is_sent_all_of_it_in_order_or_told_of_a_gap() {
     let home = home("keepup").unwrap();
     let flood: u64 = 50_000_000;
     let script = format!("sleep 1; head -c {flood} /dev/zero");
-    let (mut holder, socket) = serving_with(&home, &["sh", "-c", &script], &FLOOD).unwrap();
+    let (mut holder, socket) =
+        serving_with(&home, &["sh", "-c", &script], &flooding(flood)).unwrap();
     let mut client = Client::connect(&socket).unwrap();
     client.hello(false).unwrap();
     assert!(is_ok(&client.subscribe(Some((0, 0))).unwrap()));
@@ -1142,6 +1253,11 @@ fn a_subscriber_to_a_flood_is_sent_all_of_it_in_order_or_told_of_a_gap() {
     );
     assert!(stream.zeros);
 }
+
+/// The CPU milliseconds the hello flood's holder uses: the most measured, in the sandbox (50 on
+/// both CI runners). Its flood outlasts the test, so what it costs follows the test's length, not
+/// the flood's size.
+const HELLO_FLOOD_CPU_MS: u64 = 80;
 
 /// The most a holder reads of its child's output in one turn, as its `MAX_READ_PER_TURN` says.
 const MAX_READ_PER_TURN: u64 = 256 << 10;
@@ -1169,7 +1285,12 @@ fn a_flooding_holder_answers_a_hello_within_a_turn_of_its_output() {
     // Through cat, which copies in blocks: BSD head writes to a terminal a line at a time, a
     // trickle the holder keeps up with, so two hellos could find the same offset.
     let script = "yes | head -c 268435456 | cat";
-    let (mut holder, socket) = serving_with(&home, &["sh", "-c", script], &FLOOD).unwrap();
+    let (mut holder, socket) = serving_with(
+        &home,
+        &["sh", "-c", script],
+        &measured_at(HELLO_FLOOD_CPU_MS),
+    )
+    .unwrap();
     let offset = || -> Result<u64> { Ok(Client::connect(&socket)?.hello(false)?.offset.get()) };
     let advances_past = |previous| -> Result<bool> {
         let deadline = Instant::now() + DEADLINE;
@@ -1211,7 +1332,8 @@ fn a_subscriber_that_stops_reading_holds_up_neither_the_child_nor_anyone_else() 
     let home = home("stalled").unwrap();
     let flood: u64 = 8_000_000;
     let script = format!("sleep 0.5; head -c {flood} /dev/zero");
-    let (mut holder, socket) = serving_with(&home, &["sh", "-c", &script], &FLOOD).unwrap();
+    let (mut holder, socket) =
+        serving_with(&home, &["sh", "-c", &script], &flooding(flood)).unwrap();
     let mut stalled = Client::connect(&socket).unwrap();
     stalled.hello(false).unwrap();
     assert!(is_ok(&stalled.subscribe(Some((0, 0))).unwrap()));
