@@ -129,9 +129,24 @@ impl Drop for Holding {
 /// listener's backlog for as long as the daemon was at its connection cap.
 pub(crate) trait Connected {
     fn peer(&self, backlogged: bool) -> Option<PeerSocket>;
+
+    /// Readies a connection just accepted to be served.
+    fn ready(&self) {}
 }
 
 impl Connected for tokio::net::TcpStream {
+    /// Without `TCP_NODELAY`, Nagle's algorithm holds a small write, as a keystroke's echo is,
+    /// behind an earlier one until the client's delayed ACK: 40 ms on Linux.
+    fn ready(&self) {
+        if let Err(err) = self.set_nodelay(true) {
+            let peer = self.peer_addr().map_or_else(
+                |err| format!("an unread address ({err})"),
+                |peer| peer.to_string(),
+            );
+            tracing::warn!("can't set TCP_NODELAY on the connection from {peer}: {err}");
+        }
+    }
+
     fn peer(&self, _backlogged: bool) -> Option<PeerSocket> {
         Some(PeerSocket::tcp_accepted_now(
             std::os::fd::AsFd::as_fd(self),
@@ -206,6 +221,7 @@ pub(crate) async fn serve_on<L>(
         // Read at once, on this loop: a hop to a blocking thread would give a process the
         // connection was handed to longer to touch it before its connector is pinned.
         let peer = io.peer(capped);
+        io.ready();
         let holding = Arc::new(watch::channel(false).0);
         let holdable = Holdable(Arc::clone(&holding));
         let service = service_fn(move |mut request: Request<Incoming>| {
@@ -483,6 +499,45 @@ mod tests {
     }
 
     const GET: &[u8] = b"GET / HTTP/1.1\r\nhost: x\r\nconnection: close\r\n\r\n";
+
+    #[test]
+    fn sets_no_delay_on_each_tcp_connection_it_accepts() {
+        use axum::serve::ListenerExt as _;
+        runtime().block_on(async {
+            let accepted = Arc::new(std::sync::Mutex::new(Vec::new()));
+            let kept = Arc::clone(&accepted);
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let address = listener.local_addr().unwrap();
+            let listener = listener.tap_io(move |tcp| {
+                let socket = std::os::fd::AsFd::as_fd(tcp).try_clone_to_owned().unwrap();
+                kept.lock().unwrap().push(std::net::TcpStream::from(socket));
+            });
+            let stop = CancellationToken::new();
+            let tracker = TaskTracker::new();
+            tracker.spawn(serve_on(
+                listener,
+                Router::new().route("/", get(|| async { "ok" })),
+                HTTP,
+                stop.clone(),
+                tracker.clone(),
+                || {},
+            ));
+            for _ in 0..2 {
+                let mut stream = TcpStream::connect(address).await.unwrap();
+                stream.write_all(GET).await.unwrap();
+                let said = read_for(&mut stream, Duration::from_secs(5)).await;
+                assert!(said.starts_with("HTTP/1.1 200 OK"), "{said}");
+            }
+            let no_delay: Vec<bool> = accepted
+                .lock()
+                .unwrap()
+                .iter()
+                .map(|socket| socket.nodelay().unwrap())
+                .collect();
+            assert_eq!(no_delay, [true, true]);
+            stop.cancel();
+        });
+    }
 
     #[test]
     fn closes_a_connection_whose_head_takes_too_long_and_answers_one_that_doesnt() {
