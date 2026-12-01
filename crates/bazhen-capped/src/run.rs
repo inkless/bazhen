@@ -18,6 +18,7 @@ use bazhen_host_guard::{Leads, SpawnedGroup};
 
 use crate::args::Cap;
 use crate::caps::{CAPPED_ENV, Read, SLICE, capped_scope, read_file, scope_argv};
+use crate::escape::{Escapee, Subreaper, children_of};
 use crate::helper::output;
 use crate::probe::unit_name;
 use crate::read::{
@@ -130,6 +131,16 @@ fn settled<T>(list: impl Fn() -> Option<Vec<T>>) -> Option<Vec<T>> {
     list()
 }
 
+/// What escaped a run once its command has gone: listed after the settle when something has, as
+/// what ends with the command is gone by then. Called once the command has been reaped, so the
+/// exited children reaped first and last are all adopted ones.
+fn escaped_from(reaper: &Subreaper, counted: impl Fn(u32, &str) -> bool) -> Vec<Escapee> {
+    reaper.sweep(&[]);
+    let escaped = settled(|| Some(reaper.escaped(&counted))).unwrap_or_default();
+    reaper.sweep(&[]);
+    escaped
+}
+
 /// The names of `pids`' processes, leaving out only one gone before its name could be read: one
 /// `listed` no longer lists. One whose name can't be read for any other reason, or whose `/proc`
 /// entry is hidden from this user (hidepid) while `listed` still lists it, counts as unnamed.
@@ -197,8 +208,10 @@ fn watch_scope(
     heard: &Heard,
     unit: &str,
     sample: &mut impl FnMut(),
+    reaper: Option<&Subreaper>,
 ) -> Result<Status, RunError> {
     let mut escalation: Option<Instant> = None;
+    let command = child.id();
     loop {
         sample();
         if let Ok(Some(exit)) = child.try_wait() {
@@ -218,6 +231,11 @@ fn watch_scope(
         }
         let next = earliest([Some(Instant::now() + SCOPE_SAMPLE), escalation]);
         for signal in heard.wait(next) {
+            if signal == libc::SIGCHLD
+                && let Some(reaper) = reaper
+            {
+                reaper.sweep(&[command]);
+            }
             if signal == libc::SIGTERM || signal == libc::SIGHUP {
                 let name = if signal == libc::SIGTERM {
                     "SIGTERM"
@@ -253,6 +271,7 @@ pub fn run_in_scope(
     cap: Cap,
     as_run: bool,
     mark: &[(&str, OsString)],
+    reaper: Option<&Subreaper>,
 ) -> Result<Ended, RunError> {
     let heard = Heard::new()?;
     let unit = unit_name();
@@ -281,7 +300,7 @@ pub fn run_in_scope(
     let status = match spawned {
         Err(_) => Status::Code(NOT_STARTED),
         Ok(mut child) => {
-            let watched = watch_scope(&mut child, &heard, &unit, &mut sample);
+            let watched = watch_scope(&mut child, &heard, &unit, &mut sample, reaper);
             if watched.is_err() {
                 // A refused kill left the scope running: stop it, and reap systemd-run, which
                 // ends with it, before the error goes up. A stop that failed leaves the command
@@ -316,6 +335,15 @@ pub fn run_in_scope(
     // `stop` sends what is left SIGTERM, and SIGKILL after the scope's TimeoutStopSec of 10 s, and
     // returns once it has gone.
     systemctl(&["stop", &unit], STOP_GRACE + STEP_TIMEOUT)?;
+    // Once the scope has stopped, nothing is in it: what is still alive left it.
+    let in_scope = |pid: u32, _: &str| {
+        read_file(&format!("/proc/{pid}/cgroup"))
+            .and_then(|text| {
+                bazhen_host_guard::scope::cgroup_of(text.as_bytes()).map(str::to_owned)
+            })
+            .is_some_and(|path| path.ends_with(&format!("/{unit}")))
+    };
+    let escaped = reaper.map(|reaper| escaped_from(reaper, in_scope));
     let (memory_kills, uncounted) =
         if kills == 0 && (as_run || status == Status::Signal(libc::SIGKILL)) {
             journaled_kills(&unit, since)?
@@ -330,6 +358,8 @@ pub fn run_in_scope(
         leftover: left.as_ref().map_or(0, Vec::len),
         left,
         uncounted,
+        escaped,
+        unseen: None,
     })
 }
 
@@ -362,21 +392,7 @@ fn linux_tree(root: u32) -> Vec<u32> {
             continue;
         }
         tree.push(pid);
-        let Ok(tasks) = std::fs::read_dir(format!("/proc/{pid}/task")) else {
-            continue;
-        };
-        for task in tasks.flatten() {
-            let children = read_file(&format!(
-                "/proc/{pid}/task/{}/children",
-                task.file_name().to_string_lossy()
-            ));
-            stack.extend(
-                children
-                    .unwrap_or_default()
-                    .split(' ')
-                    .filter_map(|c| c.parse::<u32>().ok()),
-            );
-        }
+        stack.extend(children_of(pid));
     }
     tree
 }
@@ -459,6 +475,7 @@ pub fn run_group(
     watching: Watch,
     counts_leftover: bool,
     mark: &[(&str, OsString)],
+    reaper: Option<&Subreaper>,
 ) -> Result<Ended, RunError> {
     let heard = Heard::new()?;
     let kills_before = if watching == Watch::None {
@@ -483,6 +500,8 @@ pub fn run_group(
             leftover: 0,
             left: None,
             uncounted: None,
+            escaped: None,
+            unseen: None,
         });
     };
     let raw = spawned.leader().as_raw_pid().unsigned_abs();
@@ -521,6 +540,11 @@ pub fn run_group(
         let pending = escalation.filter(|_| !escalated);
         let until = earliest([next_sample, (!timed_out).then_some(deadline), pending]);
         for signal in heard.wait(until) {
+            if signal == libc::SIGCHLD
+                && let Some(reaper) = reaper
+            {
+                reaper.sweep(&[raw]);
+            }
             if signal != libc::SIGCHLD {
                 stop(signal)?;
                 escalation.get_or_insert(Instant::now() + FORWARD_GRACE);
@@ -538,6 +562,8 @@ pub fn run_group(
     }
     // Its end was peeked at already; this reaps it.
     let _ = spawned.reap();
+    let escaped =
+        reaper.map(|reaper| escaped_from(reaper, |_, stat: &str| stat_in_group(stat, raw)));
     // A run through dies of the enclosing scope's cap: one that died by SIGKILL while the scope
     // counted an OOM kill is taken as that kill.
     if watching == Watch::None
@@ -554,7 +580,17 @@ pub fn run_group(
         leftover: left.as_ref().map_or(0, Vec::len),
         left,
         uncounted: None,
+        escaped,
+        unseen: None,
     })
+}
+
+/// What a run starts its command with: the mark that names the run to a runner below it, and the
+/// subreaper its orphans come to, where it is one.
+#[derive(Debug, Clone, Copy)]
+pub struct Around<'a> {
+    pub mark: &'a [(&'a str, OsString)],
+    pub reaper: Option<&'a Subreaper>,
 }
 
 /// Runs `command` as `mode` says. `as_run` is for a run rather than a test binary: it counts what
@@ -570,16 +606,17 @@ pub fn run_in(
     cap: Cap,
     as_run: bool,
     owned: impl FnOnce() -> (String, Vec<String>),
-    mark: &[(&str, OsString)],
+    around: Around<'_>,
 ) -> Result<Ended, RunError> {
+    let Around { mark, reaper } = around;
     match mode {
-        Mode::Scope => run_in_scope(command, args, cap, as_run, mark),
-        Mode::Watched => run_group(command, args, cap, Watch::Tree, true, mark),
+        Mode::Scope => run_in_scope(command, args, cap, as_run, mark, reaper),
+        Mode::Watched => run_group(command, args, cap, Watch::Tree, true, mark, reaper),
         Mode::Owned => {
             let (bin, line) = owned();
-            run_group(&bin, &line, cap, Watch::Root, false, mark)
+            run_group(&bin, &line, cap, Watch::Root, false, mark, reaper)
         }
-        Mode::Through => run_group(command, args, cap, Watch::None, as_run, mark),
+        Mode::Through => run_group(command, args, cap, Watch::None, as_run, mark, reaper),
     }
 }
 

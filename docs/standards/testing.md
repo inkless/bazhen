@@ -464,8 +464,17 @@ of its own, and a runaway dies alone.
   and the cap that fired, if one did: `capped: peak 1.2 GiB of 8 GiB`.
 - **A run fails when a cap fired,** even when its command passed: a process in it was killed at
   its memory cap, it reached its time cap, or its command left processes running in the run's own
-  scope or process group half a second after it, which the run counts and stops. A process that
-  left both escapes the count. A mutation task counts its tests' memory kills as outcomes, so it passes
+  scope or process group half a second after it, which the run counts and stops. On Linux a run
+  is a child subreaper, so what its command orphans (a `setsid` or double-forked daemon, a
+  `systemd-run --scope`) comes to it, and is reaped once it exits. On the host, what still runs
+  outside the scope or group then has escaped: the run names each with its pid and fails, and
+  stops none of them, since nothing proves a pid still names what the run started. The daemons
+  the whole user shares are left out by identity, never by name alone (`SHARED_DAEMONS`,
+  `crates/bazhen-capped/src/shared.rs`): podman's pause process by its `pause.pid`, and gpg's
+  agent, key store and fetcher by their own home or sockets. A run that can't prove it adopts
+  orphans (a tracer above it, another namespace's `/proc`) fails. In a sandbox an escapee isn't
+  counted yet, but for a test that sets `BZ_CAPPED_TEST_HOST_MODE=1`. A test binary counts none:
+  the run around it does. A mutation task counts its tests' memory kills as outcomes, so it passes
   `--memory-kills-counted`, and a memory kill alone doesn't fail it. `make check` refuses the
   flag on any target but those in `COUNTED_KILLS_TARGETS` (`scripts/check-standards.ts`). A test
   binary ends as it did, and its runner, which reads its status, has the say.

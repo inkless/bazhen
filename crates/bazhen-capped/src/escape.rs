@@ -1,0 +1,438 @@
+//! What a run's command started that outlived it outside its group or scope, on Linux: a `setsid`
+//! or double-forked daemon, a process in another cgroup or in a `systemd-run --scope`.
+//!
+//! The run is a child subreaper, so whatever its command orphans comes to it rather than to init.
+//! It reaps each adopted child that exits, so none is left a zombie, but never the command, whose
+//! group's number has to stay its own until the group's stop is done. At the command's end, its
+//! live descendants that the run's own count didn't hold, less the daemons the user shares, have
+//! escaped: each is named with its pid and fails the run. None is signalled: on the host nothing
+//! proves a pid still names what the run started once the run has let it go.
+
+use std::io;
+use std::os::unix::fs::MetadataExt as _;
+use std::path::Path;
+use std::process::{Command, Stdio};
+
+use rustix::process::{Pid, WaitId, WaitIdOptions, waitid};
+
+use crate::caps::read_file;
+use crate::read::stat_comm;
+use crate::shared::Shared;
+
+/// Set to 1 in a sandbox, for tests only, so a run there counts what escapes it as a run on the
+/// host does. A host counts anyway, and ignores it.
+pub const TEST_HOST_MODE_ENV: &str = "BZ_CAPPED_TEST_HOST_MODE";
+
+/// Marks a host that exists to be thrown away, as `bazhen_test_signal::require_sandbox` reads it:
+/// that crate signals whatever a test names, so this one can't depend on it, and a test holds the
+/// two to one rule.
+const DISPOSABLE_HOST_MARKER: &str = "/etc/bazhen-disposable-host";
+
+/// How many times a sweep lists the run's children again: each pass reaps at least one, and a
+/// child that exits after the last is reaped at the next SIGCHLD.
+const SWEEP_PASSES: usize = 64;
+
+/// A process the command started that outlived it outside its group or scope.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Escapee {
+    pub pid: u32,
+    pub name: String,
+}
+
+/// Whether a run here counts what escapes it: on the host, or in a sandbox asked to act as one.
+/// The sandbox is the marker, as whether it is a plain file and who owns it: one root owns.
+#[must_use]
+pub fn counts_escapes(marker: Option<(bool, u32)>, test_host_mode: bool) -> bool {
+    marker != Some((true, 0)) || test_host_mode
+}
+
+/// The marker at `path`, read without following a link, so a link anyone made to a file root owns
+/// doesn't pass for root's marker.
+fn marker_at(path: &Path) -> Option<(bool, u32)> {
+    std::fs::symlink_metadata(path)
+        .ok()
+        .map(|m| (m.is_file(), m.uid()))
+}
+
+/// Whether a run here counts what escapes it (`counts_escapes`), with this host's marker and this
+/// process's own `BZ_CAPPED_TEST_HOST_MODE`.
+#[must_use]
+pub fn counts_escapes_here() -> bool {
+    cfg!(target_os = "linux")
+        && counts_escapes(
+            marker_at(Path::new(DISPOSABLE_HOST_MARKER)),
+            std::env::var_os(TEST_HOST_MODE_ENV).is_some_and(|v| v == "1"),
+        )
+}
+
+/// The children of `pid`, from each of its threads' `children` file.
+pub(crate) fn children_of(pid: u32) -> Vec<u32> {
+    let Ok(tasks) = std::fs::read_dir(format!("/proc/{pid}/task")) else {
+        return Vec::new();
+    };
+    tasks
+        .flatten()
+        .flat_map(|task| {
+            let children = read_file(&format!(
+                "/proc/{pid}/task/{}/children",
+                task.file_name().to_string_lossy()
+            ));
+            children
+                .unwrap_or_default()
+                .split(' ')
+                .filter_map(|c| c.parse::<u32>().ok())
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+/// Reaps each child `list` names but those `keep` holds, as `reap` reaps one and says whether it
+/// had exited, listing again until a pass reaps none or `SWEEP_PASSES` have run.
+fn sweep_with(list: impl Fn() -> Vec<u32>, keep: &[u32], mut reap: impl FnMut(u32) -> bool) {
+    for _ in 0..SWEEP_PASSES {
+        let reaped = list()
+            .into_iter()
+            .filter(|pid| !keep.contains(pid))
+            .filter(|&pid| reap(pid))
+            .count();
+        if reaped == 0 {
+            return;
+        }
+    }
+}
+
+/// Reaps `pid` if it has exited, without waiting: whether it was.
+fn reap_exited(pid: u32) -> bool {
+    let Some(pid) = i32::try_from(pid).ok().and_then(Pid::from_raw) else {
+        return false;
+    };
+    let exited = WaitIdOptions::EXITED | WaitIdOptions::NOHANG;
+    matches!(waitid(WaitId::Pid(pid), exited), Ok(Some(_)))
+}
+
+/// The live descendants of `own` that `counted` says the run's own count didn't hold, each named
+/// from its `stat` as `stat` reads it, in the tree's order, each before what it started. A process gone or exited is skipped, and so is
+/// a daemon `shared` says the user shares, with everything below it. A process `counted` holds
+/// isn't one, but what it started may be.
+fn escapees_in(
+    own: u32,
+    children: impl Fn(u32) -> Vec<u32>,
+    stat: impl Fn(u32) -> Option<String>,
+    counted: impl Fn(u32, &str) -> bool,
+    mut shared: impl FnMut(u32, &str) -> bool,
+) -> Vec<Escapee> {
+    let mut escaped = Vec::new();
+    let mut seen = vec![own];
+    let mut next = children(own);
+    next.reverse();
+    while let Some(pid) = next.pop() {
+        if seen.contains(&pid) {
+            continue;
+        }
+        seen.push(pid);
+        let Some(text) = stat(pid) else { continue };
+        if bazhen_pid::stat::has_exited(text.as_bytes()) {
+            continue;
+        }
+        let name = stat_comm(&text);
+        if shared(pid, &name) {
+            continue;
+        }
+        if !counted(pid, &text) {
+            escaped.push(Escapee { pid, name });
+        }
+        let mut below = children(pid);
+        below.reverse();
+        next.extend(below);
+    }
+    escaped
+}
+
+/// `TracerPid` in a `/proc/<pid>/status`.
+fn tracer_pid(status: &str) -> Option<u32> {
+    status
+        .lines()
+        .find_map(|line| line.strip_prefix("TracerPid:"))
+        .and_then(|pid| pid.trim().parse().ok())
+}
+
+/// This process made a child subreaper, its probe passed: what its command orphans comes to it.
+#[derive(Debug)]
+pub struct Subreaper {
+    own: u32,
+}
+
+impl Subreaper {
+    /// Makes this process a child subreaper and probes that it took: an orphan comes to it, its
+    /// `/proc` is its own PID namespace's, no tracer sits above it, and the kernel lists its
+    /// children.
+    ///
+    /// # Errors
+    ///
+    /// Why the run can't see what leaves it here.
+    pub fn start() -> Result<Self, String> {
+        become_subreaper().map_err(|e| format!("it couldn't become a child subreaper: {e}"))?;
+        let own = rustix::process::getpid().as_raw_pid().unsigned_abs();
+        let stat = read_file("/proc/self/stat").unwrap_or_default();
+        if bazhen_pid::stat::own_pid(stat.as_bytes()).map(i32::unsigned_abs) != Some(own) {
+            return Err("its /proc is another PID namespace's".to_owned());
+        }
+        let status = read_file("/proc/self/status").unwrap_or_default();
+        match tracer_pid(&status) {
+            Some(0) => {}
+            Some(tracer) => return Err(format!("process {tracer} traces it")),
+            None => return Err("its /proc/self/status names no TracerPid".to_owned()),
+        }
+        let reaper = Self { own };
+        reaper.probe()?;
+        Ok(reaper)
+    }
+
+    /// Orphans a `cat` that waits on a pipe this process holds, and checks that the kernel made it
+    /// this process's child and lists it so. No timing: the kernel reparents an orphan before its
+    /// parent's exit is reported, and the `cat` lives until the pipe closes.
+    fn probe(&self) -> Result<(), String> {
+        let mut sh = Command::new("/bin/sh")
+            .args(["-c", "exec 3<&0; cat <&3 >/dev/null 2>&1 & echo $!"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|e| format!("its probe couldn't start sh: {e}"))?;
+        let held = sh.stdin.take();
+        let mut said = String::new();
+        if let Some(mut out) = sh.stdout.take() {
+            let _ = io::Read::read_to_string(&mut out, &mut said);
+        }
+        let _ = sh.wait();
+        let orphan = said.trim().parse::<u32>().ok();
+        let adopted = orphan
+            .and_then(|pid| i32::try_from(pid).ok())
+            .and_then(Pid::from_raw)
+            .map(|pid| {
+                let look = WaitIdOptions::EXITED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT;
+                waitid(WaitId::Pid(pid), look).is_ok()
+            });
+        let listed = orphan.is_some_and(|pid| children_of(self.own).contains(&pid));
+        drop(held);
+        if let Some(pid) = orphan.and_then(|p| i32::try_from(p).ok().and_then(Pid::from_raw)) {
+            // The pipe has closed, so the cat ends now; it is this process's to reap.
+            let _ = waitid(WaitId::Pid(pid), WaitIdOptions::EXITED);
+        }
+        match (adopted, listed) {
+            (Some(true), true) => Ok(()),
+            (None, _) => Err("its probe's sh named no orphan".to_owned()),
+            (Some(false), _) => Err("an orphan its probe left didn't come to it".to_owned()),
+            (Some(true), false) => {
+                Err("the kernel doesn't list its children (CONFIG_PROC_CHILDREN)".to_owned())
+            }
+        }
+    }
+
+    /// Reaps each adopted child that has exited, but never one `keep` holds: the command, whose
+    /// end is only peeked at until its group's stop is done. Called only from a run's own loop,
+    /// between its helpers, each of which is waited for inline, so none is ever reaped here.
+    pub fn sweep(&self, keep: &[u32]) {
+        sweep_with(|| children_of(self.own), keep, reap_exited);
+    }
+
+    /// What escaped the run: its live descendants that `counted` says its own count didn't hold,
+    /// less the daemons the user shares.
+    #[must_use]
+    pub fn escaped(&self, counted: impl Fn(u32, &str) -> bool) -> Vec<Escapee> {
+        let runtime = crate::shared::runtime_dir();
+        let shared = Shared::new(
+            &read_file,
+            &crate::shared::fd_links,
+            &crate::shared::list_gpg_dirs,
+            runtime,
+        );
+        escapees_in(
+            self.own,
+            children_of,
+            |pid| read_file(&format!("/proc/{pid}/stat")),
+            counted,
+            |pid, name| shared.is_shared(pid, name),
+        )
+    }
+}
+
+fn become_subreaper() -> io::Result<()> {
+    #[cfg(target_os = "linux")]
+    {
+        rustix::process::set_child_subreaper(Some(rustix::process::getpid()))?;
+        Ok(())
+    }
+    #[cfg(target_os = "macos")]
+    {
+        Err(io::ErrorKind::Unsupported.into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+
+    use super::*;
+
+    #[test]
+    fn counts_on_the_host_and_in_a_sandbox_only_when_asked_to_act_as_one() {
+        let root_file = Some((true, 0));
+        assert_eq!(
+            [
+                counts_escapes(None, false),
+                counts_escapes(Some((true, 1000)), false),
+                counts_escapes(Some((false, 0)), false),
+                counts_escapes(root_file, false),
+                counts_escapes(root_file, true),
+                counts_escapes(None, true),
+            ],
+            [true, true, true, false, true, true]
+        );
+    }
+
+    #[test]
+    fn reads_the_sandbox_marker_the_test_crate_reads() {
+        assert_eq!(
+            DISPOSABLE_HOST_MARKER,
+            bazhen_test_signal::DISPOSABLE_HOST_MARKER
+        );
+        assert_eq!(
+            marker_at(Path::new(DISPOSABLE_HOST_MARKER)) == Some((true, 0)),
+            bazhen_test_signal::require_sandbox().is_ok()
+        );
+    }
+
+    #[test]
+    fn never_reaps_a_kept_child_and_lists_again_until_a_pass_reaps_none() {
+        // 5 exits once 9 has been reaped, as a child's own child ends with it.
+        let exited = RefCell::new(vec![3, 9]);
+        let listed = RefCell::new(vec![3, 5, 9]);
+        let tried = RefCell::new(Vec::new());
+        sweep_with(
+            || listed.borrow().clone(),
+            &[3],
+            |pid| {
+                tried.borrow_mut().push(pid);
+                let was = exited.borrow().contains(&pid);
+                if was {
+                    listed.borrow_mut().retain(|&p| p != pid);
+                    if pid == 9 {
+                        exited.borrow_mut().push(5);
+                    }
+                }
+                was
+            },
+        );
+        assert_eq!(*tried.borrow(), [5, 9, 5]);
+        assert_eq!(*listed.borrow(), [3]);
+    }
+
+    #[test]
+    fn stops_listing_after_its_passes_however_many_children_keep_ending() {
+        let passes = RefCell::new(0);
+        sweep_with(
+            || {
+                *passes.borrow_mut() += 1;
+                vec![7]
+            },
+            &[],
+            |_| true,
+        );
+        assert_eq!(*passes.borrow(), SWEEP_PASSES);
+    }
+
+    /// A tree of `(pid, parent, state, name, group)`.
+    struct Tree(Vec<(u32, u32, &'static str, &'static str, u32)>);
+
+    impl Tree {
+        fn children(&self, pid: u32) -> Vec<u32> {
+            self.0
+                .iter()
+                .filter(|row| row.1 == pid)
+                .map(|row| row.0)
+                .collect()
+        }
+
+        fn stat(&self, pid: u32) -> Option<String> {
+            self.0.iter().find(|row| row.0 == pid).map(|row| {
+                format!(
+                    "{} ({}) {} {} {} {} 0",
+                    row.0, row.3, row.2, row.1, row.4, row.4
+                )
+            })
+        }
+    }
+
+    fn in_group(stat: &str, group: u32) -> bool {
+        crate::read::stat_in_group(stat, group)
+    }
+
+    #[test]
+    fn names_each_live_descendant_outside_the_count_in_the_trees_order() {
+        let tree = Tree(vec![
+            (100, 1, "S", "capped", 100),
+            // The command's group: counted, but its setsid'd child escapes.
+            (200, 100, "Z", "sh", 200),
+            (201, 100, "S", "node", 200),
+            (300, 201, "S", "tmux", 300),
+            (301, 300, "S", "bash", 301),
+            // Orphaned to the run, and one exited.
+            (400, 100, "S", "sleep", 400),
+            (401, 100, "Z", "sleep", 401),
+        ]);
+        let found = escapees_in(
+            100,
+            |p| tree.children(p),
+            |p| tree.stat(p),
+            |_, stat| in_group(stat, 200),
+            |_, _| false,
+        );
+        let named: Vec<(u32, &str)> = found.iter().map(|e| (e.pid, e.name.as_str())).collect();
+        assert_eq!(named, [(300, "tmux"), (301, "bash"), (400, "sleep")]);
+    }
+
+    #[test]
+    fn leaves_out_a_shared_daemon_and_everything_below_it_and_a_process_gone() {
+        let tree = Tree(vec![
+            (100, 1, "S", "capped", 100),
+            (500, 100, "S", "gpg-agent", 500),
+            (501, 500, "S", "scdaemon", 500),
+            (600, 100, "S", "gpg-agent", 600),
+        ]);
+        let gone = 700;
+        let shared_asked = RefCell::new(HashMap::new());
+        let found = escapees_in(
+            100,
+            |p| {
+                let mut c = tree.children(p);
+                if p == 100 {
+                    c.push(gone);
+                }
+                c
+            },
+            |p| tree.stat(p),
+            |_, _| false,
+            |pid, name| {
+                shared_asked.borrow_mut().insert(pid, name.to_owned());
+                pid == 500
+            },
+        );
+        let named: Vec<(u32, &str)> = found.iter().map(|e| (e.pid, e.name.as_str())).collect();
+        assert_eq!(named, [(600, "gpg-agent")]);
+        assert!(!shared_asked.borrow().contains_key(&501));
+    }
+
+    #[test]
+    fn reads_the_tracer_from_a_status() {
+        assert_eq!(
+            (
+                tracer_pid("Name:\tcapped\nTracerPid:\t0\n"),
+                tracer_pid("TracerPid:\t4242\n"),
+                tracer_pid("Name:\tcapped\n")
+            ),
+            (Some(0), Some(4242), None)
+        );
+    }
+}

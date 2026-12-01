@@ -3,6 +3,7 @@
 mod args;
 mod caps;
 mod cli;
+mod escape;
 mod helper;
 mod mark;
 mod owned;
@@ -10,6 +11,7 @@ mod probe;
 mod read;
 mod report;
 mod run;
+mod shared;
 mod sys;
 mod wakeups;
 
@@ -22,6 +24,7 @@ pub use caps::{
     is_ancestor, read_file, scope_argv, slice_memory,
 };
 pub use cli::{KILLS_ENV, run};
+pub use escape::{Escapee, Subreaper, TEST_HOST_MODE_ENV, counts_escapes, counts_escapes_here};
 pub use helper::output;
 pub use mark::{EXE_ENV, EXE_FD_FLAG, RUN_ENV, split_exe_fd, start_token, take_exe_fd};
 pub use owned::{cpu_limit, owned_argv};
@@ -34,5 +37,6 @@ pub use report::{
     Ended, Mode, Status, exit_status, format_bytes, format_duration, name_counts, report,
 };
 pub use run::{
-    LEFTOVER_SETTLE, RunError, Watch, enclosing_cap, names_of, run_group, run_in, run_in_scope,
+    Around, LEFTOVER_SETTLE, RunError, Watch, enclosing_cap, names_of, run_group, run_in,
+    run_in_scope,
 };

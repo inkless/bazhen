@@ -6,6 +6,7 @@ use std::fmt::Write as _;
 use std::time::Duration;
 
 use crate::args::{Cap, Invocation, Kind};
+use crate::escape::Escapee;
 
 const MIB: u64 = 1024 * 1024;
 const GIB: u64 = 1024 * MIB;
@@ -42,6 +43,11 @@ pub struct Ended {
     pub left: Option<Vec<String>>,
     /// Why a memory kill may have gone uncounted, when one may have.
     pub uncounted: Option<String>,
+    /// What the command started that outlived it outside its scope or group, where that was
+    /// counted: on Linux, on the host, for a run. Left running.
+    pub escaped: Option<Vec<Escapee>>,
+    /// Why what leaves the run can't be seen here, when it can't: the run then fails.
+    pub unseen: Option<String>,
 }
 
 /// `n / unit`, rounded half up, in tenths: as JavaScript's `toFixed(1)` rounds a positive number.
@@ -184,6 +190,22 @@ pub fn report(ended: &Ended, cap: Cap, mode: Mode, test_binary: bool) -> Vec<Str
     if let Some(why) = &ended.uncounted {
         lines.push(format!("capped: {why}"));
     }
+    if let Some(escaped) = ended.escaped.as_ref().filter(|e| !e.is_empty()) {
+        let named: Vec<String> = escaped
+            .iter()
+            .map(|e| format!("{} (pid {})", printable(&e.name), e.pid))
+            .collect();
+        lines.push(format!(
+            "capped: {} process(es) its command started escaped its run and still run, not stopped: {}",
+            escaped.len(),
+            named.join(", ")
+        ));
+    }
+    if let Some(why) = &ended.unseen {
+        lines.push(format!(
+            "capped: can't see the processes that leave its run here: {why}"
+        ));
+    }
     lines
 }
 
@@ -202,6 +224,10 @@ pub fn exit_status(ended: &Ended, invocation: &Invocation) -> (Status, Option<&'
         Some("it reached its time cap")
     } else if ended.leftover > 0 {
         Some("its command left processes running")
+    } else if ended.escaped.as_ref().is_some_and(|e| !e.is_empty()) {
+        Some("processes its command started escaped its run")
+    } else if ended.unseen.is_some() {
+        Some("it can't see the processes that leave its run here")
     } else {
         None
     };
@@ -234,6 +260,8 @@ mod tests {
             leftover: 0,
             left: None,
             uncounted: None,
+            escaped: None,
+            unseen: None,
         }
     }
 
@@ -389,6 +417,86 @@ mod tests {
             &"capped: stopped 3 process(es) its command left running: rtl\\u{202e}exe.txt ×1, tab\\x09here ×1, x\\x0acapped: a forged line ×1"
                 .to_owned()
         ));
+    }
+
+    fn escapees(named: &[(u32, &str)]) -> Vec<Escapee> {
+        named
+            .iter()
+            .map(|&(pid, name)| Escapee {
+                pid,
+                name: name.to_owned(),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn names_each_process_that_escaped_with_its_pid_and_says_it_was_left_running() {
+        let escaped = Ended {
+            escaped: Some(escapees(&[(300, "tmux"), (412, "x\ncapped: forged")])),
+            ..ended()
+        };
+        assert_eq!(
+            report(&escaped, CAP, Mode::Watched, false)
+                .get(1)
+                .map(String::as_str),
+            Some(
+                "capped: 2 process(es) its command started escaped its run and still run, not stopped: tmux (pid 300), x\\x0acapped: forged (pid 412)"
+            )
+        );
+        let none = Ended {
+            escaped: Some(escapees(&[])),
+            ..ended()
+        };
+        assert_eq!(report(&none, CAP, Mode::Scope, false).len(), 1);
+    }
+
+    #[test]
+    fn says_why_it_cant_see_what_leaves_a_run() {
+        let unseen = Ended {
+            unseen: Some("process 7 traces it".to_owned()),
+            ..ended()
+        };
+        assert_eq!(
+            report(&unseen, CAP, Mode::Watched, false)
+                .get(1)
+                .map(String::as_str),
+            Some("capped: can't see the processes that leave its run here: process 7 traces it")
+        );
+    }
+
+    #[test]
+    fn fails_a_passed_run_that_something_escaped_or_that_cant_see_escapes() {
+        let run = parse_args(&names(&["--memory", "8G", "--time", "20m", "--", "vitest"])).unwrap();
+        let escaped = Ended {
+            escaped: Some(escapees(&[(300, "tmux")])),
+            ..ended()
+        };
+        let unseen = Ended {
+            unseen: Some("why".to_owned()),
+            ..ended()
+        };
+        let none = Ended {
+            escaped: Some(escapees(&[])),
+            ..ended()
+        };
+        assert_eq!(
+            [
+                exit_status(&escaped, &run),
+                exit_status(&unseen, &run),
+                exit_status(&none, &run)
+            ],
+            [
+                (
+                    Status::Code(1),
+                    Some("processes its command started escaped its run")
+                ),
+                (
+                    Status::Code(1),
+                    Some("it can't see the processes that leave its run here")
+                ),
+                (Status::Code(0), None)
+            ]
+        );
     }
 
     #[test]

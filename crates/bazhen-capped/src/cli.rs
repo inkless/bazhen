@@ -7,12 +7,13 @@ use std::time::Duration;
 
 use crate::args::{Cap, Invocation, Kind};
 use crate::caps::{capped_scope, cgroup_limit, clamp_memory, read_file, slice_memory};
+use crate::escape::{Subreaper, counts_escapes_here};
 use crate::helper::output;
 use crate::mark::own_mark;
 use crate::owned::owned_argv;
 use crate::probe::{RunKind, choose_mode, probe_systemd};
-use crate::report::{Mode, Status, exit_status, report};
-use crate::run::{RunError, enclosing_cap, run_in};
+use crate::report::{Ended, Mode, Status, exit_status, report};
+use crate::run::{Around, RunError, enclosing_cap, run_in};
 
 /// Names the file a run with a memory kill appends its command to, for falsify to read.
 pub const KILLS_ENV: &str = "BZ_CAPPED_KILLS";
@@ -89,7 +90,27 @@ pub fn run(invocation: &Invocation, say: impl Fn(&str)) -> Result<Status, RunErr
             cores(),
         )
     };
-    let ended = run_in(mode, command, args, cap, !test_binary, owned, &own_mark())?;
+    // A run, not a test binary: a test process's orphans go to the run around it, which counts
+    // them once its own command has gone.
+    let reaper = (!test_binary && counts_escapes_here()).then(Subreaper::start);
+    let (reaper, unseen) = match reaper {
+        Some(Ok(reaper)) => (Some(reaper), None),
+        Some(Err(why)) => (None, Some(why)),
+        None => (None, None),
+    };
+    let ended = run_in(
+        mode,
+        command,
+        args,
+        cap,
+        !test_binary,
+        owned,
+        Around {
+            mark: &own_mark(),
+            reaper: reaper.as_ref(),
+        },
+    )?;
+    let ended = Ended { unseen, ..ended };
     let enclosing = if mode == Mode::Through {
         enclosing_cap()
     } else {

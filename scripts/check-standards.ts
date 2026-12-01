@@ -1608,6 +1608,8 @@ const NOT_DECODERS: Record<string, string> = {
     "hands /proc/meminfo to mem_total, which host-guard's containment target fuzzes, or takes sysctl's answer only as a whole number",
   "crates/bazhen-capped/src/helper.rs::output":
     "keeps at most STDOUT_MAX bytes of a helper's stdout for its caller to parse; parses nothing itself",
+  "crates/bazhen-capped/src/escape.rs::Subreaper::probe":
+    "takes the pid its own sh echoes only as a whole number, and hands /proc/self/stat to own_pid, which bazhen-pid's proc_stat target fuzzes",
   "crates/bazhen-capped/src/mark.rs::own_mark":
     "hands /proc/self/stat to start_ticks, which bazhen-pid's proc_stat target fuzzes, and ps's start line to start_token, which only splits it on spaces and colons; parses nothing itself",
   "crates/bazhen-capped/src/probe.rs::random": "writes six random bytes as hex; parses nothing",
