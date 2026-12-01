@@ -18,7 +18,7 @@ use std::io;
 use std::os::unix::fs::MetadataExt as _;
 
 use crate::caps::{is_ancestor, read_file};
-use crate::escape::{children_of, digits_of, whole_number};
+use crate::escape::{digits_of, whole_number};
 use crate::read::stat_comm;
 use crate::report::Mode;
 
@@ -153,8 +153,8 @@ pub struct Namespace {
     /// The run's ancestors, its parent first, up to pid 1, or to the 0 or unread parent that ends
     /// a line entered from outside the namespace.
     pub ancestors: Vec<u32>,
-    /// pid 1's children.
-    pub init_children: Vec<u32>,
+    /// pid 1's children, or why it can't read them all.
+    pub init_children: Result<Vec<u32>, String>,
     /// The pids of the other live cappeds `/proc` lists, or why it can't list them all.
     pub others: Result<Vec<u32>, String>,
     /// The run's own start, in clock ticks since boot.
@@ -202,12 +202,12 @@ pub fn judge_claim(ns: &Namespace, pid: u32) -> Result<String, String> {
         );
     }
     let on_line = ns.ancestors.iter().rev().nth(1).copied().unwrap_or(pid);
-    if ns.init_children != [on_line] {
-        let pids = ns
-            .init_children
-            .iter()
-            .map(u32::to_string)
-            .collect::<Vec<_>>();
+    let init_children = ns
+        .init_children
+        .as_ref()
+        .map_err(|why| format!("it can't prove its pid 1 has no other child: {why}"))?;
+    if *init_children != [on_line] {
+        let pids = init_children.iter().map(u32::to_string).collect::<Vec<_>>();
         return Err(format!(
             "its pid 1's children are [{}], not only {on_line} on its line: the namespace \
              needn't end when it does",
@@ -268,11 +268,70 @@ fn others_in(
                     others.push(pid);
                 }
             }
-            Err(e) if e.kind() == io::ErrorKind::NotFound || e.raw_os_error() == Some(3) => {}
+            Err(e) if gone(&e) => {}
             Err(e) => return Err(format!("it can't read /proc/{pid}/stat: {e}")),
         }
     }
     Ok(others)
+}
+
+/// Whether an error reading a process's `/proc` files says the process is gone.
+fn gone(e: &io::Error) -> bool {
+    e.kind() == io::ErrorKind::NotFound || e.raw_os_error() == Some(3)
+}
+
+/// The children a process's threads, `tasks`, list in their `children` files, as `read` reads
+/// each. A thread gone is skipped; any other list or read that fails, or a word that is no pid,
+/// fails it, since a child could be behind it.
+///
+/// # Errors
+///
+/// Why it can't read them all.
+pub fn children_in(
+    tasks: io::Result<Vec<String>>,
+    read: impl Fn(&str) -> io::Result<String>,
+) -> Result<Vec<u32>, String> {
+    let tasks = tasks.map_err(|e| format!("it can't list its threads: {e}"))?;
+    let mut children = Vec::new();
+    for task in tasks {
+        let text = match read(&task) {
+            Ok(text) => text,
+            Err(e) if gone(&e) => continue,
+            Err(e) => return Err(format!("it can't read thread {task}'s children: {e}")),
+        };
+        for word in text.split_whitespace() {
+            children.push(
+                whole_number(word)
+                    .ok_or_else(|| format!("thread {task}'s children name {word:?}"))?,
+            );
+        }
+    }
+    Ok(children)
+}
+
+/// pid 1's children, from each of its threads' `children` file, or why it can't read them all.
+fn init_children() -> Result<Vec<u32>, String> {
+    let tasks = std::fs::read_dir("/proc/1/task").and_then(|dir| {
+        dir.map(|task| task.map(|t| t.file_name().to_string_lossy().into_owned()))
+            .collect()
+    });
+    children_in(tasks, |task| {
+        std::fs::read_to_string(format!("/proc/1/task/{task}/children"))
+    })
+}
+
+/// Whether `value`, an `OWNS_ENV`, asks the run to claim its namespace: only `1` does.
+///
+/// # Errors
+///
+/// When it isn't UTF-8.
+fn asked_to_own(value: Option<std::ffi::OsString>) -> Result<bool, String> {
+    value.map_or(Ok(false), |value| {
+        value
+            .into_string()
+            .map(|v| v == "1")
+            .map_err(|v| format!("its {OWNS_ENV} isn't UTF-8: {}", v.display()))
+    })
 }
 
 /// `/proc`'s entries, or why it can't list each.
@@ -345,7 +404,7 @@ fn namespace_here() -> Namespace {
         hides: read_file("/proc/self/mountinfo").is_none_or(|text| hides_pids(&text)),
         init: stat_comm(&stat_of("1").unwrap_or_default()),
         ancestors: ancestors_of(own, parent_of),
-        init_children: children_of(1),
+        init_children: init_children(),
         others,
         start: start_of("self"),
         exe: exe_of("self"),
@@ -377,13 +436,17 @@ pub fn cover_here(sandbox: bool, mode: Mode, test_binary: bool) -> Result<Cover,
             })
         },
         || {
-            (std::env::var_os(OWNS_ENV).is_some_and(|v| v == "1")).then(|| {
+            let claim = || {
                 if test_binary {
                     Err("a test binary never owns its PID namespace".to_owned())
                 } else {
                     judge_claim(&namespace_here(), std::process::id())
                 }
-            })
+            };
+            match asked_to_own(std::env::var_os(OWNS_ENV)) {
+                Ok(asked) => asked.then(claim),
+                Err(why) => Some(Err(why)),
+            }
         },
     )
 }
@@ -556,6 +619,44 @@ mod tests {
     }
 
     #[test]
+    fn reads_every_threads_children_and_fails_on_any_it_cant_read() {
+        let read = |task: &str| match task {
+            "1" => Ok("7 ".to_owned()),
+            "2" => Ok("8 9\n".to_owned()),
+            "3" => Ok(String::new()),
+            "4" => Err(io::Error::from(io::ErrorKind::NotFound)),
+            "5" => Err(io::Error::from_raw_os_error(3)),
+            "6" => Ok("8 x".to_owned()),
+            _ => Err(io::Error::from(io::ErrorKind::PermissionDenied)),
+        };
+        let tasks = |names: &[&str]| Ok(names.iter().map(|n| (*n).to_owned()).collect());
+        assert_eq!(
+            children_in(tasks(&["1", "2", "3", "4", "5"]), read),
+            Ok(vec![7, 8, 9])
+        );
+        let denied = children_in(tasks(&["1", "10"]), read).unwrap_err();
+        assert!(
+            denied.contains("can't read thread 10's children"),
+            "{denied}"
+        );
+        let garbled = children_in(tasks(&["6"]), read).unwrap_err();
+        assert!(garbled.contains("name \"x\""), "{garbled}");
+        let unlisted = children_in(Err(io::Error::from(io::ErrorKind::PermissionDenied)), read);
+        assert!(unlisted.unwrap_err().contains("can't list its threads"));
+    }
+
+    #[test]
+    fn is_asked_to_own_only_by_a_1_and_fails_on_a_value_that_isnt_utf_8() {
+        use std::os::unix::ffi::OsStringExt as _;
+
+        assert_eq!(asked_to_own(None), Ok(false));
+        assert_eq!(asked_to_own(Some("1".into())), Ok(true));
+        assert_eq!(asked_to_own(Some("0".into())), Ok(false));
+        let garbled = asked_to_own(Some(std::ffi::OsString::from_vec(vec![b'1', 0xff])));
+        assert!(garbled.unwrap_err().contains("isn't UTF-8"));
+    }
+
+    #[test]
     fn follows_its_parents_to_pid_1_or_to_the_0_of_a_line_entered_from_outside() {
         let parents = HashMap::from([(9, 7), (7, 1), (20, 0), (30, 31), (31, 30)]);
         let parent = |p| parents.get(&p).copied();
@@ -572,7 +673,7 @@ mod tests {
             hides: false,
             init: "podman-init".to_owned(),
             ancestors: vec![7, 1],
-            init_children: vec![7],
+            init_children: Ok(vec![7]),
             others: Ok(Vec::new()),
             start: Some(1234),
             exe: Some((8, 9)),
@@ -590,7 +691,7 @@ mod tests {
         }
         let child_of_init = Namespace {
             ancestors: vec![1],
-            init_children: vec![9],
+            init_children: Ok(vec![9]),
             ..owned()
         };
         assert_eq!(judge_claim(&child_of_init, 9), Ok("9:1234:8:9".to_owned()));
@@ -698,17 +799,24 @@ mod tests {
             ),
             (
                 Namespace {
-                    init_children: vec![7, 30],
+                    init_children: Ok(vec![7, 30]),
                     ..owned()
                 },
                 "children are [7, 30], not only 7",
             ),
             (
                 Namespace {
-                    init_children: vec![30],
+                    init_children: Ok(vec![30]),
                     ..owned()
                 },
                 "children are [30], not only 7",
+            ),
+            (
+                Namespace {
+                    init_children: Err("it can't read thread 1's children".to_owned()),
+                    ..owned()
+                },
+                "can't prove its pid 1 has no other child: it can't read thread 1's children",
             ),
         ]);
     }

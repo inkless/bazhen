@@ -963,6 +963,7 @@ const FUZZED_DECODERS: Record<string, string> = {
   "crates/bazhen-daemon/src/agent_requests.rs::rename_request": "agent_requests",
   "crates/bazhen-hook/src/shell_report.rs::report_body": "shell_report",
   "crates/bazhen-hook/src/shell_report.rs::micros": "shell_report",
+  "crates/bazhen-capped/src/cover.rs::children_in": "readers",
   "crates/bazhen-capped/src/escape.rs::tracer_pid": "readers",
   "crates/bazhen-capped/src/escape.rs::whole_number": "readers",
   "crates/bazhen-capped/src/shared.rs::pause_pid": "readers",
@@ -1616,8 +1617,10 @@ const NOT_DECODERS: Record<string, string> = {
     "hands /proc/meminfo to mem_total, which host-guard's containment target fuzzes, or takes sysctl's answer only as a whole number",
   "crates/bazhen-capped/src/helper.rs::read_within":
     "keeps at most STDOUT_MAX bytes of a helper's or the probe's sh's stdout for its caller to parse; parses nothing itself",
+  "crates/bazhen-capped/src/cover.rs::init_children":
+    "hands pid 1's threads' children files to children_in, which the readers target fuzzes; parses nothing itself",
   "crates/bazhen-capped/src/cover.rs::namespace_here":
-    "hands /proc's stat files to stat_comm and start_ticks, and its mount table to hides_pids, which the readers and proc_stat targets fuzz, and takes /proc's entries only as whole numbers; parses nothing itself",
+    "hands /proc's entries and stat files to others_in, its own stat to stat_comm, own_pid and start_ticks, and its mount table to hides_pids, and reads pid 1's children through init_children; others_in and children_in take pids only through whole_number and names through stat_comm, and the readers and proc_stat targets fuzz each of those; parses nothing itself",
   "crates/bazhen-capped/src/mark.rs::own_mark":
     "hands /proc/self/stat to start_ticks, which bazhen-pid's proc_stat target fuzzes, and ps's start line to start_token, which only splits it on spaces and colons; parses nothing itself",
   "crates/bazhen-capped/src/probe.rs::random": "writes six random bytes as hex; parses nothing",
