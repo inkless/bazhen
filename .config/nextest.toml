@@ -8,3 +8,12 @@ xtask-builds = { max-threads = 4 }
 [[profile.default.overrides]]
 filter = "binary_id(bazhen-xtask::wrapper)"
 test-group = "xtask-builds"
+
+# crates/bazhen-capped/tests/namespace.rs runs capped in PID namespaces of its own, which only CI's
+# Linux runner makes (`make test-capped-namespace`), so every other run leaves it out, and its
+# profile runs it alone.
+[profile.default]
+default-filter = "not binary_id(bazhen-capped::namespace)"
+
+[profile.namespace]
+default-filter = "binary_id(bazhen-capped::namespace)"

@@ -3,6 +3,7 @@
 mod args;
 mod caps;
 mod cli;
+mod cover;
 mod escape;
 mod helper;
 mod mark;
@@ -24,6 +25,9 @@ pub use caps::{
     is_ancestor, read_file, scope_argv, slice_memory,
 };
 pub use cli::{KILLS_ENV, run};
+pub use cover::{
+    Cover, INITS, Namespace, OWNER_ENV, OWNS_ENV, cover, cover_here, judge_claim, owner_above,
+};
 pub use escape::{
     Escapee, Subreaper, TEST_HOST_MODE_ENV, counts_escapes, counts_escapes_here, tracer_pid,
     whole_number,
