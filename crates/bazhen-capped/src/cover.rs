@@ -7,14 +7,18 @@
 //!
 //! A run claims the namespace only when `BZ_CAPPED_OWNS_PID_NAMESPACE=1` asks it to, as the test
 //! container's launch does, and only once it has proved it: a PID namespace of its own and its own
-//! `/proc`, an init it knows as pid 1, and no other capped alive in the namespace. It then hands its
-//! command `BZ_CAPPED_OWNER`, its pid and start, by which a capped below it knows it is covered. No
-//! capped hands a command the claim, so only the outermost one makes it.
+//! `/proc`, which hides no process; an init it knows as pid 1, whose only child is the run or one
+//! of its ancestors, so the namespace ends when the run's line does; and no other capped alive in
+//! the namespace. A capped entered into the namespace from outside, whose line reaches no pid 1,
+//! never claims it. It then hands its command `BZ_CAPPED_OWNER`, its pid, start and binary, by
+//! which a capped below it knows it is covered. No capped hands a command the claim, so only the
+//! outermost one makes it.
 
+use std::io;
 use std::os::unix::fs::MetadataExt as _;
 
 use crate::caps::{is_ancestor, read_file};
-use crate::escape::whole_number;
+use crate::escape::{children_of, digits_of, whole_number};
 use crate::read::stat_comm;
 use crate::report::Mode;
 
@@ -22,8 +26,10 @@ use crate::report::Mode;
 /// container's command. No capped passes it on to its own.
 pub const OWNS_ENV: &str = "BZ_CAPPED_OWNS_PID_NAMESPACE";
 
-/// What the capped that owns the run's PID namespace hands its command: `pid:start`, its pid and its
-/// start in clock ticks since boot, so a pid reused by another process isn't taken for it.
+/// What the capped that owns the run's PID namespace hands its command: `pid:start:dev:ino`, its
+/// pid, its start in clock ticks since boot, so a pid reused by another process isn't taken for
+/// it, and the device and inode of its binary, so an ancestor that runs another, a make or a
+/// shell, isn't either.
 pub const OWNER_ENV: &str = "BZ_CAPPED_OWNER";
 
 /// The inode of the PID namespace the host boots in, `PROC_PID_INIT_INO`: the same on every kernel.
@@ -51,7 +57,7 @@ pub enum Cover {
     Scope,
     /// A capped that owns the PID namespace runs above it.
     Below,
-    /// The run owns its PID namespace, and hands its command this `pid:start`.
+    /// The run owns its PID namespace, and hands its command this `pid:start:dev:ino`.
     Owner(String),
 }
 
@@ -88,7 +94,8 @@ pub fn cover(
 }
 
 /// Whether `value`, a `BZ_CAPPED_OWNER`, names a live capped above process `this`: an ancestor by
-/// `parent`, whose start by `start` is the one `value` gives.
+/// `parent`, whose start by `start` and binary by `exe`, its device and inode, are the ones `value`
+/// gives.
 ///
 /// # Errors
 ///
@@ -98,12 +105,19 @@ pub fn owner_above(
     this: u32,
     parent: impl Fn(u32) -> Option<u32>,
     start: impl Fn(u32) -> Option<u64>,
+    exe: impl Fn(u32) -> Option<(u64, u64)>,
 ) -> Result<(), String> {
-    let named = value
-        .split_once(':')
-        .and_then(|(pid, start)| Some((whole_number(pid)?, ticks(start)?)));
-    let Some((pid, started)) = named else {
-        return Err(format!("its {OWNER_ENV} is no pid:start: {value:?}"));
+    let fields: Vec<&str> = value.split(':').collect();
+    let named = match fields[..] {
+        [pid, start, dev, ino] => whole_number(pid)
+            .zip(digits_of::<u64>(start))
+            .zip(digits_of::<u64>(dev).zip(digits_of::<u64>(ino))),
+        _ => None,
+    };
+    let Some(((pid, started), binary)) = named else {
+        return Err(format!(
+            "its {OWNER_ENV} is no pid:start:dev:ino: {value:?}"
+        ));
     };
     if !is_ancestor(pid, parent, this) {
         return Err(format!(
@@ -116,15 +130,13 @@ pub fn owner_above(
              set it"
         ));
     }
-    Ok(())
-}
-
-/// `text` as clock ticks when it is ASCII digits alone.
-fn ticks(text: &str) -> Option<u64> {
-    if text.is_empty() || !text.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
+    if exe(pid) != Some(binary) {
+        return Err(format!(
+            "its {OWNER_ENV} names pid {pid}, which doesn't run the binary it names: not the \
+             capped that set it"
+        ));
     }
-    text.parse().ok()
+    Ok(())
 }
 
 /// What a run reads to claim its PID namespace.
@@ -134,12 +146,21 @@ pub struct Namespace {
     pub pid_ns: Option<u64>,
     /// Whether `/proc/self/stat` gives the run's own pid, so `/proc` is its namespace's.
     pub own_proc: bool,
+    /// Whether `/proc` may hide processes from the run (`hidepid`), or can't say.
+    pub hides: bool,
     /// pid 1's command name.
     pub init: String,
-    /// The pids of the other live cappeds `/proc` lists.
-    pub others: Vec<u32>,
+    /// The run's ancestors, its parent first, up to pid 1, or to the 0 or unread parent that ends
+    /// a line entered from outside the namespace.
+    pub ancestors: Vec<u32>,
+    /// pid 1's children.
+    pub init_children: Vec<u32>,
+    /// The pids of the other live cappeds `/proc` lists, or why it can't list them all.
+    pub others: Result<Vec<u32>, String>,
     /// The run's own start, in clock ticks since boot.
     pub start: Option<u64>,
+    /// The device and inode of the run's own binary.
+    pub exe: Option<(u64, u64)>,
 }
 
 /// Whether a run that reads `ns`, as process `pid`, owns its PID namespace: if so, the
@@ -159,6 +180,13 @@ pub fn judge_claim(ns: &Namespace, pid: u32) -> Result<String, String> {
     if !ns.own_proc {
         return Err("its /proc is another PID namespace's".to_owned());
     }
+    if ns.hides {
+        return Err(
+            "its /proc may hide processes from it (hidepid), so it can't see another \
+                    capped"
+                .to_owned(),
+        );
+    }
     if !INITS.contains(&ns.init.as_str()) {
         return Err(format!(
             "its pid 1 is {}, none of the inits it knows ({})",
@@ -166,15 +194,125 @@ pub fn judge_claim(ns: &Namespace, pid: u32) -> Result<String, String> {
             INITS.join(", ")
         ));
     }
-    if !ns.others.is_empty() {
-        let pids = ns.others.iter().map(u32::to_string).collect::<Vec<_>>();
+    if ns.ancestors.last() != Some(&1) {
+        return Err(
+            "its line of parents reaches no pid 1: it was entered into the namespace from \
+             outside, which needn't end when it does"
+                .to_owned(),
+        );
+    }
+    let on_line = ns.ancestors.iter().rev().nth(1).copied().unwrap_or(pid);
+    if ns.init_children != [on_line] {
+        let pids = ns
+            .init_children
+            .iter()
+            .map(u32::to_string)
+            .collect::<Vec<_>>();
+        return Err(format!(
+            "its pid 1's children are [{}], not only {on_line} on its line: the namespace \
+             needn't end when it does",
+            pids.join(", ")
+        ));
+    }
+    let others = ns.others.as_ref().map_err(|why| {
+        format!("it can't prove no other capped runs in its PID namespace: {why}")
+    })?;
+    if !others.is_empty() {
+        let pids = others.iter().map(u32::to_string).collect::<Vec<_>>();
         return Err(format!(
             "another capped runs in its PID namespace: pid {}",
             pids.join(", ")
         ));
     }
     let start = ns.start.ok_or("it can't read its own start")?;
-    Ok(format!("{pid}:{start}"))
+    let (dev, ino) = ns.exe.ok_or("it can't read its own binary")?;
+    Ok(format!("{pid}:{start}:{dev}:{ino}"))
+}
+
+/// Whether the `/proc` that `mountinfo`, a `/proc/self/mountinfo`, mounts last may hide processes:
+/// one mounted with a `hidepid` other than `0` or `off`, or none mounted at all.
+#[must_use]
+pub fn hides_pids(mountinfo: &str) -> bool {
+    // Each line: id, parent, dev, root, mount point, ..., " - ", type, source, super options.
+    let options = mountinfo.lines().rev().find_map(|line| {
+        let (mount, after) = line.split_once(" - ")?;
+        let mut fields = after.split(' ');
+        (mount.split(' ').nth(4) == Some("/proc") && fields.next() == Some("proc"))
+            .then(|| fields.nth(1))
+    });
+    let Some(Some(options)) = options else {
+        return true;
+    };
+    options
+        .split(',')
+        .filter_map(|option| option.strip_prefix("hidepid="))
+        .any(|value| !matches!(value, "0" | "off"))
+}
+
+/// The pids among `listed`, `/proc`'s entries, other than `own`, whose `stat` names a live capped.
+/// A process gone, whose `stat` is no longer there, is skipped; any other entry or `stat` it can't
+/// read fails it, since a capped could be behind it.
+fn others_in(
+    listed: Result<Vec<String>, String>,
+    own: u32,
+    stat: impl Fn(u32) -> io::Result<String>,
+) -> Result<Vec<u32>, String> {
+    let mut others = Vec::new();
+    for pid in listed?.iter().filter_map(|name| whole_number(name)) {
+        if pid == own {
+            continue;
+        }
+        match stat(pid) {
+            Ok(text) => {
+                if stat_comm(&text) == CAPPED && !bazhen_pid::stat::has_exited(text.as_bytes()) {
+                    others.push(pid);
+                }
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound || e.raw_os_error() == Some(3) => {}
+            Err(e) => return Err(format!("it can't read /proc/{pid}/stat: {e}")),
+        }
+    }
+    Ok(others)
+}
+
+/// `/proc`'s entries, or why it can't list each.
+fn proc_entries() -> Result<Vec<String>, String> {
+    let why = |e: io::Error| format!("it can't list /proc: {e}");
+    std::fs::read_dir("/proc")
+        .map_err(why)?
+        .map(|entry| {
+            entry
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .map_err(why)
+        })
+        .collect()
+}
+
+/// `own`'s ancestors by `parent`, its parent first, up to pid 1 or the first that isn't a pid of
+/// the namespace's, 0 or unread; at most 4096, so a loop `parent` reads ends.
+fn ancestors_of(own: u32, parent: impl Fn(u32) -> Option<u32>) -> Vec<u32> {
+    let mut line = Vec::new();
+    let mut at = own;
+    while line.len() < 4096 {
+        match parent(at) {
+            Some(p) => {
+                line.push(p);
+                if p <= 1 {
+                    break;
+                }
+                at = p;
+            }
+            None => break,
+        }
+    }
+    line
+}
+
+/// The device and inode of the binary `/proc/<pid>/exe` names.
+fn exe_of(pid: &str) -> Option<(u64, u64)> {
+    std::fs::metadata(format!("/proc/{pid}/exe"))
+        .ok()
+        .map(|m| (m.dev(), m.ino()))
 }
 
 /// A `/proc/<pid>/stat`, read.
@@ -197,24 +335,20 @@ fn start_of(pid: &str) -> Option<u64> {
 fn namespace_here() -> Namespace {
     let own = std::process::id();
     let own_stat = stat_of("self").unwrap_or_default();
-    let others = std::fs::read_dir("/proc")
-        .into_iter()
-        .flatten()
-        .filter_map(|entry| whole_number(entry.ok()?.file_name().to_str()?))
-        .filter(|&pid| pid != own)
-        .filter(|&pid| {
-            stat_of(&pid.to_string()).is_some_and(|stat| {
-                stat_comm(&stat) == CAPPED && !bazhen_pid::stat::has_exited(stat.as_bytes())
-            })
-        })
-        .collect();
+    let others = others_in(proc_entries(), own, |pid| {
+        std::fs::read_to_string(format!("/proc/{pid}/stat"))
+    });
     Namespace {
         pid_ns: std::fs::metadata("/proc/self/ns/pid").ok().map(|m| m.ino()),
         own_proc: bazhen_pid::stat::own_pid(own_stat.as_bytes())
             .is_some_and(|pid| u32::try_from(pid) == Ok(own)),
+        hides: read_file("/proc/self/mountinfo").is_none_or(|text| hides_pids(&text)),
         init: stat_comm(&stat_of("1").unwrap_or_default()),
+        ancestors: ancestors_of(own, parent_of),
+        init_children: children_of(1),
         others,
         start: start_of("self"),
+        exe: exe_of("self"),
     }
 }
 
@@ -225,19 +359,25 @@ fn namespace_here() -> Namespace {
 ///
 /// Why the run is uncovered.
 pub fn cover_here(sandbox: bool, mode: Mode, test_binary: bool) -> Result<Cover, String> {
-    let env = |name| std::env::var(name).ok();
     cover(
         sandbox,
         mode,
         || {
-            env(OWNER_ENV).map(|value| {
-                owner_above(&value, std::process::id(), parent_of, |pid| {
-                    start_of(&pid.to_string())
-                })
+            std::env::var_os(OWNER_ENV).map(|value| {
+                let value = value.into_string().map_err(|v| {
+                    format!("its {OWNER_ENV} is no pid:start:dev:ino: {}", v.display())
+                })?;
+                owner_above(
+                    &value,
+                    std::process::id(),
+                    parent_of,
+                    |pid| start_of(&pid.to_string()),
+                    |pid| exe_of(&pid.to_string()),
+                )
             })
         },
         || {
-            (env(OWNS_ENV).as_deref() == Some("1")).then(|| {
+            (std::env::var_os(OWNS_ENV).is_some_and(|v| v == "1")).then(|| {
                 if test_binary {
                     Err("a test binary never owns its PID namespace".to_owned())
                 } else {
@@ -305,59 +445,137 @@ mod tests {
         assert_eq!(got, Err("no".to_owned()));
     }
 
-    /// 50's parents up to 1, with the start of each.
-    fn line() -> (HashMap<u32, u32>, HashMap<u32, u64>) {
-        let parents = HashMap::from([(50, 40), (40, 30), (30, 1), (60, 1)]);
-        let starts = HashMap::from([(30, 700), (40, 800), (60, 900)]);
-        (parents, starts)
+    /// 50's parents up to 1, with the start of each; 40 runs capped, binary 8:9, and 30 make.
+    struct Line {
+        parents: HashMap<u32, u32>,
+        starts: HashMap<u32, u64>,
+        binaries: HashMap<u32, (u64, u64)>,
     }
 
     fn above(value: &str) -> Result<(), String> {
-        let (parents, starts) = line();
+        let line = Line {
+            parents: HashMap::from([(50, 40), (40, 30), (30, 1), (60, 1)]),
+            starts: HashMap::from([(30, 700), (40, 800), (60, 900)]),
+            binaries: HashMap::from([(30, (8, 3)), (40, (8, 9)), (60, (8, 9))]),
+        };
         owner_above(
             value,
             50,
-            |p| parents.get(&p).copied(),
-            |p| starts.get(&p).copied(),
+            |p| line.parents.get(&p).copied(),
+            |p| line.starts.get(&p).copied(),
+            |p| line.binaries.get(&p).copied(),
         )
     }
 
     #[test]
-    fn takes_an_owner_above_with_its_start() {
-        assert_eq!(above("30:700"), Ok(()));
-        assert_eq!(above("40:800"), Ok(()));
+    fn takes_an_owner_above_with_its_start_and_binary() {
+        assert_eq!(above("40:800:8:9"), Ok(()));
+        assert_eq!(above("30:700:8:3"), Ok(()));
     }
 
     #[test]
-    fn refuses_an_owner_not_above_or_started_at_another_time() {
-        for value in ["60:900", "50:0", "1:1", "99:1"] {
+    fn refuses_an_owner_not_above_or_started_at_another_time_or_running_another_binary() {
+        for value in ["60:900:8:9", "50:0:8:9", "1:1:1:1", "99:1:8:9"] {
             assert!(
                 above(value).unwrap_err().contains("doesn't run above"),
                 "{value}"
             );
         }
-        assert!(above("30:701").unwrap_err().contains("another time"));
+        assert!(above("40:801:8:9").unwrap_err().contains("another time"));
+        for value in ["30:700:8:9", "40:800:8:3", "40:800:9:9"] {
+            assert!(
+                above(value).unwrap_err().contains("doesn't run the binary"),
+                "{value}"
+            );
+        }
     }
 
     #[test]
-    fn refuses_an_owner_that_is_no_pid_and_start() {
+    fn refuses_an_owner_that_is_no_pid_start_and_binary() {
         for value in [
-            "", "30", "30:", ":700", "+30:700", "30:+700", "30:7 00", "30:700:1",
+            "",
+            "40",
+            "40:800",
+            "40:800:8",
+            ":800:8:9",
+            "+40:800:8:9",
+            "40:+800:8:9",
+            "40:8 00:8:9",
+            "40:800:x:9",
+            "40:800:8:9:1",
         ] {
             assert!(
-                above(value).unwrap_err().contains("no pid:start"),
+                above(value).unwrap_err().contains("no pid:start:dev:ino"),
                 "{value:?}"
             );
         }
+    }
+
+    #[test]
+    fn reads_a_hidepid_proc_or_none_as_one_that_may_hide() {
+        let proc_with = |options: &str| {
+            format!(
+                "22 1 0:5 / / rw - overlay overlay rw\n\
+                 25 22 0:21 / /proc rw,nosuid - proc proc {options}\n"
+            )
+        };
+        assert!(!hides_pids(&proc_with("rw")));
+        assert!(!hides_pids(&proc_with("rw,hidepid=0")));
+        assert!(!hides_pids(&proc_with("rw,hidepid=off,subset=pid")));
+        assert!(hides_pids(&proc_with("rw,hidepid=2")));
+        assert!(hides_pids(&proc_with("rw,hidepid=invisible")));
+        assert!(hides_pids("22 1 0:5 / / rw - overlay overlay rw\n"));
+        let over = format!(
+            "{}30 25 0:9 / /proc rw - proc proc rw,hidepid=1\n",
+            proc_with("rw")
+        );
+        assert!(hides_pids(&over));
+    }
+
+    #[test]
+    fn lists_the_other_live_cappeds_and_fails_on_any_entry_it_cant_read() {
+        let stat = |pid: u32| match pid {
+            5 => Ok("5 (bazhen-capped) S 1".to_owned()),
+            6 => Ok("6 (bazhen-capped) Z 1".to_owned()),
+            7 => Ok("7 (make) S 1".to_owned()),
+            8 => Err(io::Error::from(io::ErrorKind::NotFound)),
+            9 => Err(io::Error::from_raw_os_error(3)),
+            _ => Err(io::Error::from(io::ErrorKind::PermissionDenied)),
+        };
+        let names = |pids: &[&str]| Ok(pids.iter().map(|p| (*p).to_owned()).collect());
+        assert_eq!(
+            others_in(names(&["self", "4", "5", "6", "7", "8", "9"]), 4, stat),
+            Ok(vec![5])
+        );
+        let denied = others_in(names(&["5", "10"]), 4, stat).unwrap_err();
+        assert!(denied.contains("can't read /proc/10/stat"), "{denied}");
+        assert_eq!(
+            others_in(Err("unlisted".to_owned()), 4, stat),
+            Err("unlisted".to_owned())
+        );
+    }
+
+    #[test]
+    fn follows_its_parents_to_pid_1_or_to_the_0_of_a_line_entered_from_outside() {
+        let parents = HashMap::from([(9, 7), (7, 1), (20, 0), (30, 31), (31, 30)]);
+        let parent = |p| parents.get(&p).copied();
+        assert_eq!(ancestors_of(9, parent), [7, 1]);
+        assert_eq!(ancestors_of(20, parent), [0]);
+        assert_eq!(ancestors_of(5, parent), Vec::<u32>::new());
+        assert_eq!(ancestors_of(30, parent).len(), 4096);
     }
 
     fn owned() -> Namespace {
         Namespace {
             pid_ns: Some(4_026_532_001),
             own_proc: true,
+            hides: false,
             init: "podman-init".to_owned(),
-            others: Vec::new(),
+            ancestors: vec![7, 1],
+            init_children: vec![7],
+            others: Ok(Vec::new()),
             start: Some(1234),
+            exe: Some((8, 9)),
         }
     }
 
@@ -368,13 +586,26 @@ mod tests {
                 init: init.to_owned(),
                 ..owned()
             };
-            assert_eq!(judge_claim(&ns, 9), Ok("9:1234".to_owned()));
+            assert_eq!(judge_claim(&ns, 9), Ok("9:1234:8:9".to_owned()));
+        }
+        let child_of_init = Namespace {
+            ancestors: vec![1],
+            init_children: vec![9],
+            ..owned()
+        };
+        assert_eq!(judge_claim(&child_of_init, 9), Ok("9:1234:8:9".to_owned()));
+    }
+
+    fn refused<const N: usize>(cases: [(Namespace, &str); N]) {
+        for (ns, why) in cases {
+            let got = judge_claim(&ns, 9).unwrap_err();
+            assert!(got.contains(why), "{got} for {ns:?}");
         }
     }
 
     #[test]
-    fn refuses_a_claim_each_check_fails() {
-        let cases = [
+    fn refuses_a_claim_each_check_of_itself_and_its_proc_fails() {
+        refused([
             (
                 Namespace {
                     pid_ns: None,
@@ -412,10 +643,10 @@ mod tests {
             ),
             (
                 Namespace {
-                    others: vec![9, 12],
+                    hides: true,
                     ..owned()
                 },
-                "another capped runs in its PID namespace: pid 9, 12",
+                "(hidepid)",
             ),
             (
                 Namespace {
@@ -424,10 +655,61 @@ mod tests {
                 },
                 "its own start",
             ),
-        ];
-        for (ns, why) in cases {
-            let got = judge_claim(&ns, 9).unwrap_err();
-            assert!(got.contains(why), "{got} for {ns:?}");
-        }
+            (
+                Namespace {
+                    exe: None,
+                    ..owned()
+                },
+                "its own binary",
+            ),
+        ]);
+    }
+
+    #[test]
+    fn refuses_a_claim_whose_line_or_the_cappeds_beside_it_it_cant_prove() {
+        refused([
+            (
+                Namespace {
+                    others: Ok(vec![9, 12]),
+                    ..owned()
+                },
+                "another capped runs in its PID namespace: pid 9, 12",
+            ),
+            (
+                Namespace {
+                    others: Err("it can't read /proc/12/stat".to_owned()),
+                    ..owned()
+                },
+                "can't prove no other capped runs in its PID namespace: it can't read /proc/12/stat",
+            ),
+            (
+                Namespace {
+                    ancestors: vec![7, 0],
+                    ..owned()
+                },
+                "reaches no pid 1",
+            ),
+            (
+                Namespace {
+                    ancestors: Vec::new(),
+                    ..owned()
+                },
+                "reaches no pid 1",
+            ),
+            (
+                Namespace {
+                    init_children: vec![7, 30],
+                    ..owned()
+                },
+                "children are [7, 30], not only 7",
+            ),
+            (
+                Namespace {
+                    init_children: vec![30],
+                    ..owned()
+                },
+                "children are [30], not only 7",
+            ),
+        ]);
     }
 }

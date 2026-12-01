@@ -293,14 +293,14 @@ every other source of rustflags), and overrides any configured compiler or wrapp
 
 `test-namespace` is `test` in nextest's `namespace` profile, which runs only
 `crates/bazhen-capped/tests/namespace.rs`, the tests every other profile leaves out
-(`.config/nextest.toml`): they run capped in PID namespaces of its own, which only CI's Linux
+(`.config/nextest.toml`): they run capped in PID namespaces of their own, which only CI's Linux
 runner makes. Like `test-all`, it refuses to run off a sandbox.
 
 `CI`, set and non-empty, is the one variable that changes a gate's arguments: `test`, `test-all` and
 `test-namespace` then pass `--no-fail-fast`, so a CI run reports every failing test, not the first. It only widens
 the run, so it can't make a gate pass. A local run stops at the first failure.
 
-`--partition <k>/<n>`, given to `test` or `test-all`, runs the `k`th of `n` slices of the tests:
+`--partition <k>/<n>`, given to `test`, `test-all` or `test-namespace`, runs the `k`th of `n` slices of the tests:
 nextest's `--partition count:<k>/<n>`, every `n`th test of each test binary. It is the one option
 a gate takes, and it narrows the run, so CI runs every slice of `test-all` side by side, each a
 leg of the check `rust (linux)` or `rust (macos)` that passes only when all of them did, and

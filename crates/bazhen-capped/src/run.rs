@@ -641,6 +641,24 @@ mod tests {
 
     use super::*;
 
+    #[test]
+    fn hands_a_command_the_runs_mark_and_never_the_claim_to_its_namespace() {
+        let mut command = Command::new("true");
+        command.env(OWNS_ENV, "1");
+        let mark = [("BZ_CAPPED_RUN", OsString::from("7:9:1:2"))];
+        let handed: Vec<_> = handed(&mut command, &mark)
+            .get_envs()
+            .map(|(name, value)| (name.to_owned(), value.map(ToOwned::to_owned)))
+            .collect();
+        assert_eq!(
+            handed,
+            [
+                ("BZ_CAPPED_OWNS_PID_NAMESPACE".into(), None),
+                ("BZ_CAPPED_RUN".into(), Some("7:9:1:2".into())),
+            ]
+        );
+    }
+
     /// A scope's command that something else reaped can't be seen to end: the watch says so at
     /// once, rather than wait on past the scope's time cap and every signal. Bounded by a channel's
     /// wait, so a watch that never ends fails the test rather than hang it, and nothing is sent.

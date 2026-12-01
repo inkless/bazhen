@@ -166,6 +166,11 @@ pub fn tracer_pid(status: &str) -> Option<u32> {
 /// `text` as a pid when it is ASCII digits alone, with no sign, space or other mark.
 #[must_use]
 pub fn whole_number(text: &str) -> Option<u32> {
+    digits_of(text)
+}
+
+/// `text` as a `T` when it is ASCII digits alone, with no sign, space or other mark.
+pub(crate) fn digits_of<T: std::str::FromStr>(text: &str) -> Option<T> {
     if text.is_empty() || !text.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
