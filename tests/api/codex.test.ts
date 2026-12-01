@@ -8,6 +8,7 @@ import {
 import { BANNER, Daemon, overSocket, showsThread, waitUntil } from "./daemon.ts";
 import { FAKE_CODEX_QUESTION, startFakeResponses } from "./fake-responses.ts";
 import type { FakeModel } from "./fake-model.ts";
+import { codexPluginsSynced } from "../support/agent-env.ts";
 
 /**
  * The 24-bit background Codex 0.166 draws its prompt on, told a light or a dark terminal, as an SGR
@@ -267,6 +268,15 @@ describe("a Codex agent", () => {
       harness: "codex",
       externalRef: { kind: "codex-thread", id: expect.any(String) },
     });
+  });
+
+  it("starts Codex with its plugins off, so it syncs no curated plugins repo", async () => {
+    await waitUntil(
+      async () => (await daemon.screen(launched.agentId)).includes(BANNER.codex),
+      "Codex's TUI",
+      30_000,
+    );
+    expect(codexPluginsSynced(daemon.home)).toBe(false);
   });
 
   it("runs its TUI in its terminal, which takes a turn through the fake model", async () => {
