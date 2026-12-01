@@ -125,7 +125,7 @@ pub fn run(invocation: &Invocation, say: impl Fn(&str)) -> Result<Status, RunErr
     };
     let mut mark = own_mark();
     if let Cover::Owner(owner) = cover {
-        mark.push((OWNER_ENV, owner.into()));
+        mark.push(("BZ_CAPPED_CONTROL", owner.into()));
     }
     let ended = run_in(
         mode,
