@@ -5,8 +5,10 @@
 //! It reaps each adopted child that exits, so none is left a zombie, but never the command, whose
 //! group's number has to stay its own until the group's stop is done. At the command's end, its
 //! live descendants that the run's own count didn't hold, less the daemons the user shares, have
-//! escaped: each is named with its pid and fails the run. None is signalled: on the host nothing
-//! proves a pid still names what the run started once the run has let it go.
+//! escaped: each is named with its pid and fails the run. On the host none is signalled: nothing
+//! proves a pid still names what the run started once the run has let it go. A run that owns its
+//! sandbox's PID namespace kills each through the chokepoint, which signals only a child it hasn't
+//! reaped, so one that can't be another process.
 
 use std::io;
 use std::os::unix::fs::MetadataExt as _;
@@ -17,6 +19,7 @@ use std::time::{Duration, Instant};
 use rustix::process::{Pid, WaitId, WaitIdOptions, waitid};
 
 use crate::caps::read_file;
+use crate::cover::Owns;
 use crate::read::stat_comm;
 use crate::shared::Shared;
 
@@ -37,6 +40,22 @@ const SWEEP_PASSES: usize = 64;
 /// its pipe closes. Past it the `sh` is stopped through the helper's chokepoint, the orphan is left
 /// to the run's sweeps, and the probe fails.
 const PROBE_LIMIT: Duration = Duration::from_secs(10);
+
+/// How many times a run that owns its namespace lists its children again as it kills them: each
+/// pass kills what the last one orphaned to it.
+const STOP_PASSES: usize = 64;
+
+/// How long that run may spend killing what escaped it. Past it, what still runs is named.
+const STOP_LIMIT: Duration = Duration::from_secs(10);
+
+/// What a run that owns its namespace did about what escaped it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stopped {
+    /// The escapees it killed.
+    pub killed: Vec<Escapee>,
+    /// What escaped it and still runs.
+    pub left: Vec<Escapee>,
+}
 
 /// A process the command started that outlived it outside its group or scope.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -105,6 +124,54 @@ fn sweep_with(list: impl Fn() -> Vec<u32>, keep: &[u32], mut reap: impl FnMut(u3
             return;
         }
     }
+}
+
+/// Kills each child `list` names but a daemon `shared` says the user shares, through `kill`, and
+/// waits for `reap` to say each is gone; what that orphans comes to the run, so it lists again,
+/// until a pass finds none, `STOP_PASSES` have run, or `deadline` has passed.
+fn stop_with(
+    list: impl Fn() -> Vec<u32>,
+    shared: impl Fn(u32) -> bool,
+    mut kill: impl FnMut(u32),
+    mut reap: impl FnMut(u32) -> bool,
+    deadline: Instant,
+) {
+    for _ in 0..STOP_PASSES {
+        if Instant::now() >= deadline {
+            return;
+        }
+        let mut waiting: Vec<u32> = list().into_iter().filter(|&pid| !shared(pid)).collect();
+        if waiting.is_empty() {
+            return;
+        }
+        for &pid in &waiting {
+            kill(pid);
+        }
+        while !waiting.is_empty() && Instant::now() < deadline {
+            waiting.retain(|&pid| !reap(pid));
+            if !waiting.is_empty() {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        }
+    }
+}
+
+/// Kills the child `pid` through the chokepoint, which checks it is one this process hasn't
+/// reaped. One it refuses is left, and named as still running if it does.
+fn kill_child(pid: u32) {
+    if let Some(pid) = i32::try_from(pid).ok().and_then(Pid::from_raw) {
+        let _ = bazhen_host_guard::signal_child(pid, rustix::process::Signal::KILL);
+    }
+}
+
+/// Reaps `pid` if it has exited, without waiting: whether it is gone, reaped now or no child of
+/// this process's.
+fn reap_gone(pid: u32) -> bool {
+    let Some(pid) = i32::try_from(pid).ok().and_then(Pid::from_raw) else {
+        return true;
+    };
+    let exited = WaitIdOptions::EXITED | WaitIdOptions::NOHANG;
+    matches!(waitid(WaitId::Pid(pid), exited), Ok(Some(_)) | Err(_))
 }
 
 /// Reaps `pid` if it has exited, without waiting: whether it was.
@@ -292,6 +359,39 @@ impl Subreaper {
     }
 }
 
+impl Subreaper {
+    /// Kills what escaped a run that `owns` its PID namespace: each child it adopted but a daemon
+    /// the user shares, and what each orphans in turn, within `STOP_LIMIT`. Then names which of
+    /// `escaped` it killed and what escaped it and still runs.
+    #[must_use]
+    pub fn stop(&self, _owns: &Owns, escaped: Vec<Escapee>) -> Stopped {
+        let shared = Shared::new(
+            &read_file,
+            &crate::shared::fd_links,
+            &crate::shared::list_gpg_dirs,
+            crate::shared::runtime_dir(),
+        );
+        let is_shared = |pid: u32| {
+            read_file(&format!("/proc/{pid}/stat"))
+                .is_some_and(|text| shared.is_shared(pid, &stat_comm(&text)))
+        };
+        let deadline = Instant::now() + STOP_LIMIT;
+        stop_with(
+            || children_of(self.own),
+            is_shared,
+            kill_child,
+            reap_gone,
+            deadline,
+        );
+        let left = self.escaped(|_, _| false);
+        let killed = escaped
+            .into_iter()
+            .filter(|e| !left.iter().any(|l| l.pid == e.pid))
+            .collect();
+        Stopped { killed, left }
+    }
+}
+
 /// Makes this process a child subreaper, then has `proved` check, for its own pid, that it adopts.
 /// One that fails leaves it no subreaper, so what it couldn't count goes on to init, reaped there,
 /// not kept here a zombie for the rest of the run.
@@ -324,7 +424,7 @@ fn set_subreaper(on: bool) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use std::cell::RefCell;
+    use std::cell::{Cell, RefCell};
     use std::collections::HashMap;
 
     use super::*;
@@ -412,6 +512,101 @@ mod tests {
         );
         assert_eq!(*tried.borrow(), [5, 9, 5]);
         assert_eq!(*listed.borrow(), [3]);
+    }
+
+    /// A process tree under pid 1, the run: each pid's parent, and whether it has died unreaped.
+    /// A kill orphans the killed one's children to the run.
+    struct Orphans(RefCell<HashMap<u32, (u32, bool)>>);
+
+    impl Orphans {
+        fn new(parents: &[(u32, u32)]) -> Self {
+            Self(RefCell::new(
+                parents
+                    .iter()
+                    .map(|&(pid, parent)| (pid, (parent, false)))
+                    .collect(),
+            ))
+        }
+
+        fn children(&self) -> Vec<u32> {
+            let mut kids: Vec<u32> = self
+                .0
+                .borrow()
+                .iter()
+                .filter(|(_, (parent, _))| *parent == 1)
+                .map(|(&p, _)| p)
+                .collect();
+            kids.sort_unstable();
+            kids
+        }
+
+        fn kill(&self, pid: u32) {
+            let mut tree = self.0.borrow_mut();
+            if let Some(entry) = tree.get_mut(&pid) {
+                entry.1 = true;
+            }
+            for (parent, _) in tree.values_mut() {
+                if *parent == pid {
+                    *parent = 1;
+                }
+            }
+        }
+
+        fn reap(&self, pid: u32) -> bool {
+            let mut tree = self.0.borrow_mut();
+            if tree.get(&pid).is_some_and(|&(_, dead)| dead) {
+                tree.remove(&pid);
+                true
+            } else {
+                false
+            }
+        }
+    }
+
+    #[test]
+    fn kills_each_child_and_what_each_orphans_but_never_a_shared_daemon_or_its_children() {
+        // 10 started 11, which started 12; 20 is a daemon the user shares, which started 21.
+        let tree = Orphans::new(&[(10, 1), (11, 10), (12, 11), (20, 1), (21, 20)]);
+        let killed = RefCell::new(Vec::new());
+        stop_with(
+            || tree.children(),
+            |pid| pid == 20,
+            |pid| {
+                killed.borrow_mut().push(pid);
+                tree.kill(pid);
+            },
+            |pid| tree.reap(pid),
+            Instant::now() + Duration::from_secs(60),
+        );
+        assert_eq!(
+            (killed.into_inner(), tree.children()),
+            (vec![10, 11, 12], vec![20])
+        );
+    }
+
+    #[test]
+    fn kills_for_its_passes_at_most_and_nothing_once_its_time_is_up() {
+        let next = Cell::new(100);
+        let passes = Cell::new(0);
+        stop_with(
+            || vec![next.get()],
+            |_| false,
+            |_| passes.set(passes.get() + 1),
+            |_| {
+                next.set(next.get() + 1);
+                true
+            },
+            Instant::now() + Duration::from_secs(60),
+        );
+        let late = Cell::new(0);
+        stop_with(
+            || vec![7],
+            |_| false,
+            |_| late.set(late.get() + 1),
+            |_| true,
+            Instant::now(),
+        );
+        assert_eq!((passes.get(), late.get()), (STOP_PASSES, 0));
     }
 
     #[test]

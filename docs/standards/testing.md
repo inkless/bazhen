@@ -468,13 +468,14 @@ of its own, and a runaway dies alone.
   host (or in a sandbox that sets `BZ_CAPPED_TEST_HOST_MODE=1`), a run is a child subreaper, so
   what its command orphans (a `setsid` or double-forked daemon, a `systemd-run --scope`) comes to
   it, and is reaped once it exits. What still runs outside the scope or group then has escaped:
-  the run names each with its pid and fails, and stops none of them, since nothing proves a pid
-  still names what the run started. The daemons the whole user shares are left out by identity,
+  the run names each with its pid and fails, and on the host stops none of them, since nothing
+  proves a pid still names what the run started. The daemons the whole user shares are left out by identity,
   never by name alone (`SHARED_DAEMONS`, `crates/bazhen-capped/src/shared.rs`): podman's pause
   process by its `pause.pid`, and gpg's agent, key store and fetcher by their own home or
   sockets. A run that can't prove it adopts orphans (a tracer above it, another namespace's
-  `/proc`) fails, and is no subreaper. A plain sandbox run and a test binary are no subreapers
-  and count no escapee: a test binary's orphans go to the run around it, which counts them. A
+  `/proc`) fails, and is no subreaper. A sandbox run in a scope or below an owner, and a test
+  binary, are no subreapers and count no escapee: their orphans go to the scope, the owner or the
+  run around them. A
   mutation task counts its tests' memory kills as outcomes, so it passes `--memory-kills-counted`,
   and a memory kill alone doesn't fail it. `make check` refuses the flag on any target but those
   in `COUNTED_KILLS_TARGETS` (`scripts/check-standards.ts`). A test binary ends as it did, and its
@@ -485,11 +486,17 @@ of its own, and a runaway dies alone.
   own probe, or a capped one its cgroup puts it in, as on CI. Or a capped above it owns the PID
   namespace, as in the test container, where `make test-real` sets
   `BZ_CAPPED_OWNS_PID_NAMESPACE=1` for each suite's command. That capped claims the namespace only
-  once it has proved it owns it: a PID namespace not the host's, its own `/proc`, a container's
-  init as pid 1 (`INITS`, `crates/bazhen-capped/src/cover.rs`), and no other capped running. It
-  then hands its command `BZ_CAPPED_OWNER`, its pid and start, which covers every capped below it,
+  once it has proved it owns it: a PID namespace not the host's, its own `/proc`, which hides no
+  process; a container's init as pid 1 (`INITS`, `crates/bazhen-capped/src/cover.rs`), whose only
+  child is on the run's own line of parents, so the namespace ends when the run does; and no other
+  capped running, by every `/proc` entry read, any it can't read failing the claim. It then hands
+  its command `BZ_CAPPED_OWNER`, its pid, start and binary, which covers every capped below it,
   and no capped passes the claim on. A run with neither fails at once: a watchdog alone stops
-  nothing that escapes. `crates/bazhen-capped/tests/namespace.rs` makes such namespaces, which
+  nothing that escapes. The owner is a child subreaper, so what escapes any run below it comes to
+  it. When its command ends it names each escapee and fails, as on the host, and kills each
+  through `signal_child`, which signals only a child it hasn't reaped, so one that can't be another
+  process, then what each kill orphans to it, for a bounded time. What it leaves, a daemon the user
+  shares, ends with the namespace when its init does. `crates/bazhen-capped/tests/namespace.rs` makes such namespaces, which
   only CI's Linux runner can, through a copy of `unshare` given the capability, in
   `make test-capped-namespace`; nextest's `namespace` profile runs it, and every other run leaves
   it out. The test container can't make one: it may not mount a `/proc`.

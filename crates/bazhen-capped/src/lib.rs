@@ -1,4 +1,8 @@
 //! Runs a test command under a memory cap and a time cap, so a test that runs away dies alone.
+//!
+//! On Linux a run also sees what its command started that escaped its scope or group: on the host
+//! it names each and fails; in a sandbox it starts only under a scope or a capped that owns the PID
+//! namespace, and that owner kills each escapee too (`cover`, `escape`).
 
 mod args;
 mod caps;
@@ -26,12 +30,12 @@ pub use caps::{
 };
 pub use cli::{KILLS_ENV, run};
 pub use cover::{
-    Cover, INITS, Namespace, OWNER_ENV, OWNS_ENV, children_in, cover, cover_here, hides_pids,
-    judge_claim, owner_above,
+    Cover, Escapes, INITS, Namespace, OWNER_ENV, OWNS_ENV, Owns, children_in, cover, cover_here,
+    escapes, hides_pids, judge_claim, owner_above,
 };
 pub use escape::{
-    Escapee, Subreaper, TEST_HOST_MODE_ENV, counts_escapes, counts_escapes_here, tracer_pid,
-    whole_number,
+    Escapee, Stopped, Subreaper, TEST_HOST_MODE_ENV, counts_escapes, counts_escapes_here,
+    tracer_pid, whole_number,
 };
 pub use helper::output;
 pub use mark::{EXE_ENV, EXE_FD_FLAG, RUN_ENV, split_exe_fd, start_token, take_exe_fd};
