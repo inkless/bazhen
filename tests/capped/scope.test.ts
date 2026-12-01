@@ -32,8 +32,12 @@ beforeAll(() => {
     throw new Error(`this runner runs no capped scope: ${CAPPED_ENV}=${process.env[CAPPED_ENV]}`);
   }
   dir = mkdtempSync(join(tmpdir(), "bz-capped-scope-"));
-  // Built once here, so each run below only checks the build.
-  spawnSync(capped[0], [capped[1], "--memory", "1G", "--time", "1m", "--", "true"]);
+  // Each run cleans capped's own crates and builds them again; this first one builds what they
+  // build on, so a run below takes seconds, not minutes.
+  const built = spawnSync(capped[0], [capped[1], "--memory", "1G", "--time", "1m", "--", "true"], {
+    encoding: "utf8",
+  });
+  if (built.status !== 0) throw new Error(`capped wouldn't build or run: ${built.stderr}`);
 }, 300_000);
 
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -139,6 +143,17 @@ describe("capped in a scope of its own", () => {
   });
 
   it("leaves no scope behind, whether its command passed, failed or was killed", () => {
-    expect(scopesLeft()).toEqual([]);
+    // Each names the scope it ran in first. The failed one leaves a sleep in a session of its own,
+    // which only stopping the scope ends, its output elsewhere: one holding this test's pipe would
+    // keep the run from returning until it ended, and its scope with it.
+    const runs = [
+      "exit 0",
+      "setsid sleep 30 </dev/null >/dev/null 2>&1 & exit 1",
+      `"${process.execPath}" -e '${RUNAWAY}'`,
+    ].map((command) => ownScope(`cat /proc/self/cgroup; ${command}`));
+    const units = runs.map((run) => run.stdout.split("\n")[0]?.split("/").pop());
+    expect(units).toEqual(Array(3).fill(expect.stringMatching(/^bazhen-capped-.+\.scope$/)));
+    expect(runs.map((run) => run.status === 0)).toEqual([true, false, false]);
+    expect(scopesLeft().filter((unit) => units.includes(unit))).toEqual([]);
   });
 });

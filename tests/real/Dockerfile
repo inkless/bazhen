@@ -82,9 +82,11 @@ RUN pnpm install --offline --frozen-lockfile
 # Each suite's container runs its Makefile target with the image's own GNU Make, which the node
 # image carries; the build proves it does.
 RUN make --version > /dev/null
-# Every suite's make target runs under capped, which the rail builds where it is first called: built
-# here once, through its usage path, which starts nothing, each suite's container only checks it.
-RUN scripts/xtask.sh capped > /dev/null 2>&1; test -x target/xtask/debug/bazhen-capped
+# Every suite's make target runs under capped. Each call of the rail cleans capped's own crates and
+# builds them again; built here, through its usage path, which starts nothing, the image holds what
+# they build on, so a suite's call builds only those. Its usage line, and any error cargo gives,
+# go to the build's log.
+RUN scripts/xtask.sh capped > /dev/null; test -x target/xtask/debug/bazhen-capped
 # Falsify lists the Rust tests at the merge base, and judges a branch that changes falsify with
 # the base's falsify too: both need what the base's lockfiles name, which HEAD's may not. They
 # are fetched from a throwaway worktree of the merge base, which falsify judges against, while the
