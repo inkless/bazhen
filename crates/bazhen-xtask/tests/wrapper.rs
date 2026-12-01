@@ -196,12 +196,18 @@ fn quoted(text: impl AsRef<OsStr>) -> Result<String> {
 }
 
 /// `cargo xtask <args>` run directly, and through the wrapper, from the root, under `vars`.
-fn both(vars: &[(&str, &OsStr)], args: &[&str]) -> Result<(Option<i32>, Option<i32>)> {
+fn both_runs(vars: &[(&str, &OsStr)], args: &[&str]) -> Result<(Output, Output)> {
     let root = root()?;
     Ok((
-        start(&direct(args), &root, vars)?.status.code(),
-        start(&wrapped(args)?, &root, vars)?.status.code(),
+        start(&direct(args), &root, vars)?,
+        start(&wrapped(args)?, &root, vars)?,
     ))
+}
+
+/// The exits of [`both_runs`].
+fn both(vars: &[(&str, &OsStr)], args: &[&str]) -> Result<(Option<i32>, Option<i32>)> {
+    let (by_cargo, by_wrapper) = both_runs(vars, args)?;
+    Ok((by_cargo.status.code(), by_wrapper.status.code()))
 }
 
 /// A copy of the repository's cargo workspace and of the wrapper, at `<dir>/repo`, so a test can
@@ -401,10 +407,15 @@ fn cargo_xtask_runs_xtask_through_the_alias_s_own_runner_not_the_capping_test_ru
 
 #[test]
 fn the_wrapper_passes_xtask_s_own_exit_on() {
-    assert_eq!(
-        [both(&[], &["help"]).unwrap(), both(&[], &["nope"]).unwrap()],
-        [(Some(0), Some(0)), (Some(2), Some(2))]
-    );
+    let runs = [&["help"], &["nope"]].map(|args| both_runs(&[], args).unwrap());
+    let exits = runs
+        .each_ref()
+        .map(|(by_cargo, by_wrapper)| (by_cargo.status.code(), by_wrapper.status.code()));
+    let said: String = runs
+        .iter()
+        .map(|(by_cargo, by_wrapper)| stderr(by_cargo) + &stderr(by_wrapper))
+        .collect();
+    assert_eq!(exits, [(Some(0), Some(0)), (Some(2), Some(2))], "{said}");
 }
 
 // `cargo xtask` starts xtask through such a runner, which here stands in for it and exits 0.
@@ -843,15 +854,15 @@ fn the_wrapper_refuses_to_build_with_a_config_in_its_own_cargo_home() {
     let copy = workspace(dir.path()).unwrap();
     let root = root().unwrap();
     let built = start(&wrapped_in(&copy, &["help"]).unwrap(), &root, &[]).unwrap();
-    fs::write(
-        target_of(&copy)
-            .unwrap()
-            .join("xtask")
-            .join("cargo-home")
-            .join("config.toml"),
-        "[build]\njobs = 1\n",
-    )
-    .unwrap();
+    let homes = target_of(&copy).unwrap().join("xtask").join("cargo-homes");
+    let made: Vec<PathBuf> = fs::read_dir(homes)
+        .unwrap()
+        .map(|home| home.unwrap().path())
+        .collect();
+    let [home] = made.as_slice() else {
+        panic!("one cargo home made, not {made:?}");
+    };
+    fs::write(home.join("config.toml"), "[build]\njobs = 1\n").unwrap();
     let run = start(&wrapped_in(&copy, &["help"]).unwrap(), &root, &[]).unwrap();
     assert_eq!(
         (
@@ -860,6 +871,86 @@ fn the_wrapper_refuses_to_build_with_a_config_in_its_own_cargo_home() {
             stderr(&run).contains("the build's own cargo home has a config.toml"),
         ),
         (Some(0), Some(1), true)
+    );
+}
+
+/// An `ln` first on PATH, in `dir`, that runs `racer` just before it makes a symbolic link, as
+/// another run might at the same moment: `$real` is the real `ln`, `$1` the link's target and `$2`
+/// its path. It then makes the link as macOS's `ln -f` does when it loses such a race: that checks,
+/// unlinks and links in separate steps, so a link made in between fails it as an `ln` without `-f`
+/// fails. Any other link it makes as the real `ln` does.
+fn racing_ln(dir: &Path, racer: &str) -> Result<PathBuf> {
+    let real = shell_lookup("ln")?;
+    fs::create_dir(dir)?;
+    runner(
+        dir,
+        "ln",
+        &[
+            &format!("real={real}"),
+            "case $1 in",
+            "  -*s*)",
+            "    shift",
+            "    [ \"$1\" = -- ] && shift",
+            &format!("    {racer}"),
+            "    exec \"$real\" -sn -- \"$1\" \"$2\"",
+            "    ;;",
+            "esac",
+            "exec \"$real\" \"$@\"",
+        ]
+        .join("\n"),
+    )?;
+    Ok(dir.to_path_buf())
+}
+
+// Wrapper runs side by side make the same links to the caller's downloads in the build's own
+// cargo home. A link another run made first is the one this run would have made, so the run goes
+// on; a link to anything else, or a folder in its place, is refused.
+#[test]
+fn the_wrapper_carries_on_when_another_run_makes_its_cargo_home_links_at_the_same_moment() {
+    let dir = Scratch::new("bz-cargo-config-").unwrap();
+    let copy = workspace(dir.path()).unwrap();
+    let passes = runner(dir.path(), "passes", PASSES).unwrap();
+    let cargo = fake_cargo(dir.path(), &[passes.to_str().unwrap()]).unwrap();
+    let elsewhere = dir.path().join("elsewhere");
+    let racers = [
+        "\"$real\" -sn -- \"$1\" \"$2\"".to_owned(),
+        format!("\"$real\" -sn -- \"{}\" \"$2\"", elsewhere.display()),
+        "mkdir -- \"$2\"".to_owned(),
+    ];
+    let runs: Vec<(Option<i32>, bool, String)> = racers
+        .iter()
+        .enumerate()
+        .map(|(n, racer)| {
+            let mut path = racing_ln(&dir.path().join(format!("ln-{n}")), racer)
+                .unwrap()
+                .into_os_string();
+            path.push(":");
+            path.push(&cargo);
+            let downloads = dir.path().join(format!("downloads-{n}"));
+            let vars = [
+                ("PATH", path.as_os_str()),
+                ("CARGO_HOME", downloads.as_os_str()),
+            ];
+            let run = start(
+                &wrapped_in(&copy, &["help"]).unwrap(),
+                &root().unwrap(),
+                &vars,
+            )
+            .unwrap();
+            let registry = fs::canonicalize(downloads.join("registry")).unwrap();
+            let said = stderr(&run);
+            let refused = said.contains(&format!("registry a link to {}", registry.display()));
+            (run.status.code(), refused, said)
+        })
+        .collect();
+    let exits: Vec<(Option<i32>, bool)> = runs
+        .iter()
+        .map(|(code, refused, _)| (*code, *refused))
+        .collect();
+    assert_eq!(
+        exits,
+        [(Some(0), false), (Some(1), true), (Some(1), true)],
+        "{runs:?}"
     );
 }
 
