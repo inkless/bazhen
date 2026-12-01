@@ -12,7 +12,8 @@
     "scripts/*.ts",
     "tests/api/daemon.ts",
     "tests/api/fake-model.ts",
-    "tests/api/fixtures/browser.ts"
+    "tests/api/fixtures/browser.ts",
+    "tests/api/upgrade-outcome.ts"
   ],
   "references": [
     {

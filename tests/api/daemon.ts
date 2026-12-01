@@ -22,7 +22,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { request } from "node:http";
+import { request, type IncomingMessage } from "node:http";
 import { DatabaseSync } from "node:sqlite";
 import { createConnection, createServer } from "node:net";
 import { join } from "node:path";
@@ -60,6 +60,7 @@ import {
   runAsNextShell,
 } from "../support/programs.ts";
 import { replay } from "./fixtures/browser.ts";
+import { refusal } from "./upgrade-outcome.ts";
 
 const run = promisify(execFile);
 
@@ -793,14 +794,21 @@ export class Daemon {
       origin,
       size,
       cookie: cookie ?? (await this.cookie()),
+      log: this.#log,
     });
   }
 
   /** Opens a view of a terminal over the daemon's socket, as `bazhen terminals attach` does. */
-  async socketView(terminalId: string, mode: "observe" | "interactive"): Promise<View> {
-    const ws = new WebSocket(`ws+unix://${this.socket}:/v1/terminals/${terminalId}/stream`);
+  async socketView(
+    terminalId: string,
+    mode: "observe" | "interactive",
+    headers: Record<string, string> = {},
+  ): Promise<View> {
+    const ws = new WebSocket(`ws+unix://${this.socket}:/v1/terminals/${terminalId}/stream`, {
+      headers,
+    });
     const view = new View(ws);
-    await opened(ws);
+    await opened(ws, this.#log);
     view.frame({ type: "hello", protocolId: await protocolId(), mode, cols: 100, rows: 30 });
     return view;
   }
@@ -825,7 +833,7 @@ export class Daemon {
       },
     );
     const client = new EventClient(ws, cursor.eventId);
-    await opened(ws);
+    await opened(ws, this.#log);
     return client;
   }
 
@@ -837,7 +845,7 @@ export class Daemon {
     const query = new URLSearchParams({ epoch: cursor.epoch, after: String(cursor.eventId) });
     const ws = new WebSocket(`ws+unix://${this.socket}:${opts.path ?? "/v1/events"}?${query}`);
     const client = new EventClient(ws, cursor.eventId);
-    await opened(ws);
+    await opened(ws, this.#log);
     return client;
   }
 
@@ -1623,24 +1631,52 @@ export async function openView(
     origin,
     size,
     cookie,
-  }: { origin: string; size: { cols: number; rows: number }; cookie: string },
+    log,
+  }: { origin: string; size: { cols: number; rows: number }; cookie: string; log?: LogTail },
 ): Promise<View> {
   const ws = new WebSocket(`${url.replace("http", "ws")}/v1/terminals/${terminalId}/stream`, {
     headers: { origin, cookie },
   });
   const view = new View(ws);
-  await opened(ws);
+  await opened(ws, log);
   view.frame({ type: "hello", protocolId: await protocolId(), mode, ...size });
   return view;
 }
 
-/** Resolves once the upgrade is accepted; a refusal rejects with its status. */
-function opened(ws: WebSocket): Promise<void> {
+/**
+ * Resolves once the upgrade is accepted. A refusal rejects with its status and the daemon's reason,
+ * and, given the daemon's `log`, its last lines as the error's cause, which vitest prints under it.
+ */
+function opened(ws: WebSocket, log?: LogTail): Promise<void> {
+  const before = log === undefined ? 0 : callerRefusals(log);
   return new Promise<void>((resolve, reject) => {
     ws.once("open", () => resolve());
-    ws.once("unexpected-response", (_req, res) => reject(new Error(`refused: ${res.statusCode}`)));
+    ws.once("unexpected-response", (_req, res) => {
+      void refused(res, log, before).then(reject, reject);
+    });
     ws.once("error", reject);
   });
+}
+
+/**
+ * How long a refusal waits for the daemon's line saying why. The daemon writes it before the
+ * response, but nothing orders its stderr pipe before the response's end here.
+ */
+const REFUSAL_LOGGED_WITHIN_MS = 300;
+
+const callerRefusals = (log: LogTail) => log.text().split("refused a caller").length - 1;
+
+async function refused(res: IncomingMessage, log: LogTail | undefined, before: number) {
+  const { status, message } = await refusal(res);
+  const error = `refused: ${status}${message === null ? "" : `: ${message}`}`;
+  if (log === undefined) return new Error(error);
+  await waitUntil(
+    () => callerRefusals(log) > before,
+    "the daemon's line on the refusal",
+    REFUSAL_LOGGED_WITHIN_MS,
+  ).catch(() => undefined);
+  const tail = log.text().split("\n").slice(-EXPLAINED_TAIL_LINES).join("\n");
+  return new Error(error, { cause: `the daemon's log, its last lines:\n${tail}` });
 }
 
 /** One open event stream: every frame the daemon sent it. */

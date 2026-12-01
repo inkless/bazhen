@@ -40,6 +40,24 @@ describe.each([
     ]);
   });
 
+  it("tells a view it refuses why, with the daemon's log under it", async () => {
+    const token = await daemon.agentToken(ids.agentId);
+    const logged = daemon.log().trimEnd().split("\n").slice(-1).join("");
+    const refused = await daemon
+      .socketView(ids.terminalId, "interactive", { "bazhen-agent-token": token })
+      .then(
+        (view) => view.close(),
+        (err: unknown) => err,
+      );
+    expect({ logged, refused }).toMatchObject({
+      logged: expect.stringMatching(/\S/),
+      refused: {
+        message: "refused: 403: an agent can't open a stream",
+        cause: expect.stringContaining(logged),
+      },
+    });
+  });
+
   it("opens the human the event stream, and refuses it the terminal's agent", async () => {
     const { epoch } = StateSnapshot.parse((await daemon.request("/v1/state")).body);
     const events = `ws+unix://${daemon.socket}:/v1/events?epoch=${encodeURIComponent(epoch)}&after=0`;
