@@ -56,6 +56,19 @@ fn build_steps(source: &Path, out: &Path) -> Vec<Step> {
     ]
 }
 
+/// The files the bundle takes from `source` as they are, each with where it goes in `app`: the
+/// plist, and the icon it names (`CFBundleIconFile`), built from `icon.svg`.
+fn bundled(source: &Path, app: &Path) -> [(PathBuf, PathBuf); 2] {
+    let contents = app.join("Contents");
+    [
+        (source.join("Info.plist"), contents.join("Info.plist")),
+        (
+            source.join("AppIcon.icns"),
+            contents.join("Resources").join("AppIcon.icns"),
+        ),
+    ]
+}
+
 /// Why the app can't be built on `os`, or `None` when it can.
 fn cannot_build(os: &str, has_swiftc: impl FnOnce() -> bool) -> Option<&'static str> {
     if os != "macos" {
@@ -81,8 +94,13 @@ fn build(source: &Path, out: &Path) -> Result<PathBuf, String> {
     let failed = |what: &str, e: io::Error| format!("{what}: {e}");
     fs::create_dir_all(contents.join("MacOS"))
         .map_err(|e| failed(&contents.join("MacOS").display().to_string(), e))?;
-    fs::copy(source.join("Info.plist"), contents.join("Info.plist"))
-        .map_err(|e| failed("Info.plist", e))?;
+    for (from, to) in bundled(source, &app) {
+        let shown = from.display().to_string();
+        if let Some(parent) = to.parent() {
+            fs::create_dir_all(parent).map_err(|e| failed(&parent.display().to_string(), e))?;
+        }
+        fs::copy(&from, &to).map_err(|e| failed(&shown, e))?;
+    }
     for step in build_steps(source, out) {
         let shown = step.program.display().to_string();
         let status = Command::new(&step.program)
@@ -159,6 +177,24 @@ mod tests {
                 (
                     "codesign".into(),
                     os(&["--force", "--sign", "-", "/out/Bazhen.app"])
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn bundles_the_plist_and_its_icon_where_macos_looks_for_them() {
+        let path = |p: &str| PathBuf::from(p);
+        assert_eq!(
+            bundled(Path::new("/src"), Path::new("/out/Bazhen.app")),
+            [
+                (
+                    path("/src/Info.plist"),
+                    path("/out/Bazhen.app/Contents/Info.plist")
+                ),
+                (
+                    path("/src/AppIcon.icns"),
+                    path("/out/Bazhen.app/Contents/Resources/AppIcon.icns")
                 ),
             ]
         );
