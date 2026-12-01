@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use crate::args::{Cap, Invocation, Kind};
 use crate::caps::{capped_scope, cgroup_limit, clamp_memory, read_file, slice_memory};
-use crate::cover::{Cover, OWNER_ENV, cover_here};
+use crate::cover::{Cover, Escapes, OWNER_ENV, cover_here, escapes};
 use crate::escape::{Subreaper, counts_escapes_here};
 use crate::helper::output;
 use crate::mark::own_mark;
@@ -58,6 +58,15 @@ fn setpriv_with_pdeathsig() -> Result<Option<String>, RunError> {
 
 fn cores() -> u64 {
     std::thread::available_parallelism().map_or(1, |n| u64::try_from(n.get()).unwrap_or(1))
+}
+
+/// The run as a child subreaper, where `wanted`, or why it can't be one.
+fn subreaper(wanted: bool) -> (Option<Subreaper>, Option<String>) {
+    match wanted.then(Subreaper::start) {
+        Some(Ok(reaper)) => (Some(reaper), None),
+        Some(Err(why)) => (None, Some(why)),
+        None => (None, None),
+    }
 }
 
 /// Runs `invocation`, saying what it did through `say`, and returns how the run ends.
@@ -115,14 +124,10 @@ pub fn run(invocation: &Invocation, say: impl Fn(&str)) -> Result<Status, RunErr
             cores(),
         )
     };
+    let escapes = escapes(&cover, cfg!(target_os = "linux"));
     // A run, not a test binary: a test process's orphans go to the run around it, which counts
     // them once its own command has gone.
-    let reaper = (!test_binary && counts_escapes_here()).then(Subreaper::start);
-    let (reaper, unseen) = match reaper {
-        Some(Ok(reaper)) => (Some(reaper), None),
-        Some(Err(why)) => (None, Some(why)),
-        None => (None, None),
-    };
+    let (reaper, unseen) = subreaper(!test_binary && escapes != Escapes::Left);
     let mut mark = own_mark();
     if let Cover::Owner(owner) = cover {
         mark.push((OWNER_ENV, owner.into()));
@@ -139,7 +144,13 @@ pub fn run(invocation: &Invocation, say: impl Fn(&str)) -> Result<Status, RunErr
             reaper: reaper.as_ref(),
         },
     )?;
-    let ended = Ended { unseen, ..ended };
+    let mut ended = Ended { unseen, ..ended };
+    // Only an owner holds `Owns`, so only an owner kills what escaped it: the host only counts.
+    if let (Escapes::Stopped(owns), Some(reaper)) = (&escapes, &reaper) {
+        let stopped = reaper.stop(owns, ended.escaped.take().unwrap_or_default());
+        ended.escaped = Some(stopped.left);
+        ended.killed = Some(stopped.killed);
+    }
     let enclosing = if mode == Mode::Through {
         enclosing_cap()
     } else {
