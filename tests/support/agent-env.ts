@@ -60,8 +60,9 @@ const CODEX_KEY_VAR = "FAKE_RESPONSES_KEY";
  * Writes a Codex home under `dir` for the fake Responses provider at `providerUrl`, and returns
  * the environment that points Codex at it. Credentials are file-backed, so nothing reaches the
  * keychain. Update checks are off, and with auto-update off the managed daemon runs no update loop
- * at all, so nothing fetches a release. No proxy variable is set: every agent shares the daemon's
- * environment, and one changes how Claude Code starts.
+ * at all, so nothing fetches a release. Plugins are off, so nothing syncs the curated plugins
+ * repo. No proxy variable is set: every agent shares the daemon's environment, and one changes
+ * how Claude Code starts.
  */
 export function codexHome(
   dir: string,
@@ -94,6 +95,9 @@ export function codexHome(
       // their questions in the default mode.
       `[features]`,
       `default_mode_request_user_input = true`,
+      // With plugins on, Codex's startup syncs its curated plugins repo from GitHub with a
+      // `git ls-remote`, by git's absolute path, in a session of its own that can outlive the test.
+      `plugins = false`,
       ``,
     ].join("\n"),
   );
@@ -131,4 +135,9 @@ export function agentHomes(
 /** Whether a Codex managed daemon was started on a home that `agentHomes` made. */
 export function codexDaemonStarted(dir: string): boolean {
   return existsSync(join(dir, "codex", "app-server-daemon", "daemon.pid"));
+}
+
+/** Whether a Codex on a home that `agentHomes` made began syncing its curated plugins repo. */
+export function codexPluginsSynced(dir: string): boolean {
+  return existsSync(join(dir, "codex", ".tmp", "plugins.sync.lock"));
 }
