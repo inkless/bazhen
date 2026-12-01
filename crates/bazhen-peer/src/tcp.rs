@@ -123,25 +123,31 @@ pub enum End {
     Live { uid: u32, inode: u64 },
     /// None a process holds: the caller has closed it, or it isn't on this host's loopback.
     Gone,
-    /// More than one: the tables were read while they changed, or don't say which.
+    /// More than one socket: the tables were read while they changed, or don't say which.
     Ambiguous,
 }
 
 /// The caller's end among `rows`, from every table: each row whose local address is `client` and
 /// whose remote is `server`, either written as IPv4 or as IPv4-mapped IPv6. A row in `TIME_WAIT`
 /// or of inode 0 is a leftover no process holds, and doesn't count.
+///
+/// Rows are counted as sockets, by owner and inode, as no two live sockets share an inode: Linux
+/// can list a socket twice in one read of its tables, when sockets come and go between the
+/// reader's `read` calls.
 pub fn end_of(rows: impl IntoIterator<Item = Row>, client: SocketAddr, server: SocketAddr) -> End {
     let (client, server) = (unmapped(client), unmapped(server));
     let mut live = rows.into_iter().filter(|row| {
         row.live() && unmapped(row.local) == client && unmapped(row.remote) == server
     });
-    match (live.next(), live.next()) {
-        (None, _) => End::Gone,
-        (Some(row), None) => End::Live {
-            uid: row.uid,
-            inode: row.inode,
-        },
-        (Some(_), Some(_)) => End::Ambiguous,
+    let Some(first) = live.next() else {
+        return End::Gone;
+    };
+    if live.any(|row| (row.uid, row.inode) != (first.uid, first.inode)) {
+        return End::Ambiguous;
+    }
+    End::Live {
+        uid: first.uid,
+        inode: first.inode,
     }
 }
 
@@ -1008,6 +1014,73 @@ mod tests {
                     inode: 7
                 },
                 End::Ambiguous
+            ]
+        );
+    }
+
+    /// Linux lists a socket again when sockets come and go between two reads of the table.
+    #[test]
+    fn reads_the_callers_end_listed_twice_as_one_end() {
+        let client = at("127.0.0.1:52858");
+        let server = at("127.0.0.1:53111");
+        let end = live("127.0.0.1:52858", "127.0.0.1:53111", 7);
+        let daemons = live("127.0.0.1:53111", "127.0.0.1:52858", 9);
+        assert_eq!(
+            end_of([end, daemons, end], client, server),
+            End::Live {
+                uid: 1000,
+                inode: 7
+            }
+        );
+    }
+
+    #[test]
+    fn takes_another_socket_or_owner_beside_an_end_listed_twice_for_no_answer() {
+        let client = at("127.0.0.1:52858");
+        let server = at("127.0.0.1:53111");
+        let end = live("127.0.0.1:52858", "127.0.0.1:53111", 7);
+        let another = live("127.0.0.1:52858", "127.0.0.1:53111", 8);
+        let foreign = Row { uid: 1001, ..end };
+        assert_eq!(
+            [
+                end_of([end, end, another], client, server),
+                end_of([end, another, end], client, server),
+                end_of([end, end, foreign], client, server),
+                end_of([foreign, end], client, server),
+            ],
+            [End::Ambiguous; 4]
+        );
+    }
+
+    /// Rows of inode 0 share it with every socket no process holds, so it names none of them.
+    #[test]
+    fn takes_no_two_rows_of_inode_0_for_one_end() {
+        let client = at("127.0.0.1:52858");
+        let server = at("127.0.0.1:53111");
+        let end = live("127.0.0.1:52858", "127.0.0.1:53111", 7);
+        let closing = Row {
+            state: 0x04,
+            inode: 0,
+            ..end
+        };
+        let closed = Row {
+            state: 0x05,
+            inode: 0,
+            ..end
+        };
+        assert_eq!(
+            [
+                end_of([closing, closed], client, server),
+                end_of([closing, closing], client, server),
+                end_of([closing, end, closed], client, server),
+            ],
+            [
+                End::Gone,
+                End::Gone,
+                End::Live {
+                    uid: 1000,
+                    inode: 7
+                }
             ]
         );
     }
