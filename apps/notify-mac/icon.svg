@@ -1,11 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
   <!-- Bazhen.app's icon: the web client's (apps/web/public/icon.svg) on the macOS app icon grid,
-       an 824-point body centred on the 1024 canvas. AppIcon.icns is built from it:
+       an 824-point body centred on the 1024 canvas, its corner radius scaled to the macOS one
+       (rx 115 here, 96 on the web). AppIcon.icns is built from it on macOS, which has iconutil,
+       with rsvg-convert from Homebrew's librsvg; from apps/notify-mac:
+         mkdir -p AppIcon.iconset
          for s in 16 32 128 256 512; do
            rsvg-convert -w $s -h $s icon.svg -o AppIcon.iconset/icon_${s}x${s}.png
            rsvg-convert -w $((s*2)) -h $((s*2)) icon.svg -o AppIcon.iconset/icon_${s}x${s}@2x.png
          done
-         iconutil -c icns AppIcon.iconset -o AppIcon.icns -->
+         iconutil -c icns AppIcon.iconset -o AppIcon.icns
+         rm -r AppIcon.iconset -->
   <g transform="translate(100 100) scale(1.609375)">
     <rect width="512" height="512" rx="115" fill="#202225"/>
     <path d="M144 176 240 256 144 336" fill="none" stroke="#fdfdfd" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"/>

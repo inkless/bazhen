@@ -182,22 +182,30 @@ mod tests {
         );
     }
 
+    /// The `CFBundleIconFile` a plist names, read as plainly as the plist is written.
+    fn icon_file(plist: &str) -> Option<&str> {
+        let after = plist.split("<key>CFBundleIconFile</key>").nth(1)?;
+        let value = after.split("<string>").nth(1)?.split("</string>").next()?;
+        Some(value.trim())
+    }
+
     #[test]
-    fn bundles_the_plist_and_its_icon_where_macos_looks_for_them() {
-        let path = |p: &str| PathBuf::from(p);
+    fn bundles_the_plist_and_the_icon_it_names_where_macos_looks_for_them() {
+        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/notify-mac");
+        let [(plist_from, plist_to), (icon_from, icon_to)] =
+            bundled(&source, Path::new("/out/Bazhen.app"));
+        let plist = fs::read_to_string(&plist_from).unwrap_or_default();
+        let named = icon_file(&plist);
+        assert!(named.is_some(), "{} names no icon", plist_from.display());
+        assert_eq!(plist_to, Path::new("/out/Bazhen.app/Contents/Info.plist"));
         assert_eq!(
-            bundled(Path::new("/src"), Path::new("/out/Bazhen.app")),
-            [
-                (
-                    path("/src/Info.plist"),
-                    path("/out/Bazhen.app/Contents/Info.plist")
-                ),
-                (
-                    path("/src/AppIcon.icns"),
-                    path("/out/Bazhen.app/Contents/Resources/AppIcon.icns")
-                ),
-            ]
+            icon_to.parent(),
+            Some(Path::new("/out/Bazhen.app/Contents/Resources"))
         );
+        assert_eq!(icon_to.file_stem().and_then(OsStr::to_str), named);
+        assert_eq!(icon_to.extension(), Some(OsStr::new("icns")));
+        assert_eq!(icon_from.file_name(), icon_to.file_name());
+        assert!(icon_from.is_file(), "{} is missing", icon_from.display());
     }
 
     #[test]

@@ -66,9 +66,11 @@ To see every semantic colour in both themes, open `/swatches.html` on the dev se
    `apps/web/src/ui/token-sheet.test.ts`, and run `make test`.
 4. A new hue is a new 12-step scale in `palette.css`, light and dark.
 
-One file holds palette colours of its own: the app icon, `apps/web/public/icon.svg`, which the
-browser and the OS draw as an image, where no token resolves. It is `--color-neutral-12`,
-`--color-neutral-1` and `--color-blue-dark-9` in sRGB; a change to those steps changes it too.
+The app icon holds palette colours of its own, since the browser and the OS draw it as an image,
+where no token resolves: `apps/web/public/icon.svg`, and its copy on the macOS icon grid for
+Bazhen.app, `apps/notify-mac/icon.svg`, with the `AppIcon.icns` built from it. They are
+`--color-neutral-12`, `--color-neutral-1` and `--color-blue-dark-9` in sRGB; a change to those
+steps changes all three, the `.icns` rebuilt as its SVG says.
 
 ## The terminal
 
