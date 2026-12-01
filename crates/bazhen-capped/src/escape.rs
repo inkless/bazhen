@@ -12,6 +12,7 @@ use std::io;
 use std::os::unix::fs::MetadataExt as _;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 use rustix::process::{Pid, WaitId, WaitIdOptions, waitid};
 
@@ -31,6 +32,11 @@ const DISPOSABLE_HOST_MARKER: &str = "/etc/bazhen-disposable-host";
 /// How many times a sweep lists the run's children again: each pass reaps at least one, and a
 /// child that exits after the last is reaped at the next SIGCHLD.
 const SWEEP_PASSES: usize = 64;
+
+/// How long the probe's own `sh` may take to name the orphan it leaves, and that orphan to end once
+/// its pipe closes. Past it the `sh` is stopped through the helper's chokepoint, the orphan is left
+/// to the run's sweeps, and the probe fails.
+const PROBE_LIMIT: Duration = Duration::from_secs(10);
 
 /// A process the command started that outlived it outside its group or scope.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -149,11 +155,21 @@ fn escapees_in(
 }
 
 /// `TracerPid` in a `/proc/<pid>/status`.
-fn tracer_pid(status: &str) -> Option<u32> {
+#[must_use]
+pub fn tracer_pid(status: &str) -> Option<u32> {
     status
         .lines()
         .find_map(|line| line.strip_prefix("TracerPid:"))
-        .and_then(|pid| pid.trim().parse().ok())
+        .and_then(|pid| whole_number(pid.trim_matches([' ', '\t'])))
+}
+
+/// `text` as a pid when it is ASCII digits alone, with no sign, space or other mark.
+#[must_use]
+pub fn whole_number(text: &str) -> Option<u32> {
+    if text.is_empty() || !text.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    text.parse().ok()
 }
 
 /// This process made a child subreaper, its probe passed: what its command orphans comes to it.
@@ -171,8 +187,11 @@ impl Subreaper {
     ///
     /// Why the run can't see what leaves it here.
     pub fn start() -> Result<Self, String> {
-        become_subreaper().map_err(|e| format!("it couldn't become a child subreaper: {e}"))?;
-        let own = rustix::process::getpid().as_raw_pid().unsigned_abs();
+        start_with(Self::proved)
+    }
+
+    /// This process as the subreaper `own`, once `/proc`, its tracer and the probe prove it adopts.
+    fn proved(own: u32) -> Result<Self, String> {
         let stat = read_file("/proc/self/stat").unwrap_or_default();
         if bazhen_pid::stat::own_pid(stat.as_bytes()).map(i32::unsigned_abs) != Some(own) {
             return Err("its /proc is another PID namespace's".to_owned());
@@ -192,20 +211,27 @@ impl Subreaper {
     /// this process's child and lists it so. No timing: the kernel reparents an orphan before its
     /// parent's exit is reported, and the `cat` lives until the pipe closes.
     fn probe(&self) -> Result<(), String> {
+        let deadline = Instant::now() + PROBE_LIMIT;
         let mut sh = Command::new("/bin/sh")
-            .args(["-c", "exec 3<&0; cat <&3 >/dev/null 2>&1 & echo $!"])
+            .args(["-c", "exec 3<&0; /bin/cat <&3 >/dev/null 2>&1 & echo $!"])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()
             .map_err(|e| format!("its probe couldn't start sh: {e}"))?;
         let held = sh.stdin.take();
-        let mut said = String::new();
-        if let Some(mut out) = sh.stdout.take() {
-            let _ = io::Read::read_to_string(&mut out, &mut said);
+        let said = sh
+            .stdout
+            .take()
+            .and_then(|mut out| crate::helper::read_within(&mut out, deadline));
+        let left = deadline.saturating_duration_since(Instant::now());
+        match crate::helper::reap_within(&mut sh, left) {
+            Ok(false) => {}
+            Ok(true) => return Err("its probe's sh ran past its limit".to_owned()),
+            Err(e) => return Err(format!("its probe's sh ran past its limit: {e}")),
         }
-        let _ = sh.wait();
-        let orphan = said.trim().parse::<u32>().ok();
+        let said = said.as_deref().unwrap_or_default();
+        let orphan = whole_number(said.strip_suffix('\n').unwrap_or(said));
         let adopted = orphan
             .and_then(|pid| i32::try_from(pid).ok())
             .and_then(Pid::from_raw)
@@ -216,8 +242,12 @@ impl Subreaper {
         let listed = orphan.is_some_and(|pid| children_of(self.own).contains(&pid));
         drop(held);
         if let Some(pid) = orphan.and_then(|p| i32::try_from(p).ok().and_then(Pid::from_raw)) {
-            // The pipe has closed, so the cat ends now; it is this process's to reap.
-            let _ = waitid(WaitId::Pid(pid), WaitIdOptions::EXITED);
+            // The pipe has closed, so the cat ends now; it is this process's to reap. One that
+            // doesn't end in time is left to the run's sweeps, sent nothing.
+            let reap = WaitIdOptions::EXITED | WaitIdOptions::NOHANG;
+            while matches!(waitid(WaitId::Pid(pid), reap), Ok(None)) && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(1));
+            }
         }
         match (adopted, listed) {
             (Some(true), true) => Ok(()),
@@ -257,14 +287,32 @@ impl Subreaper {
     }
 }
 
-fn become_subreaper() -> io::Result<()> {
+/// Makes this process a child subreaper, then has `proved` check, for its own pid, that it adopts.
+/// One that fails leaves it no subreaper, so what it couldn't count goes on to init, reaped there,
+/// not kept here a zombie for the rest of the run.
+fn start_with(proved: impl FnOnce(u32) -> Result<Subreaper, String>) -> Result<Subreaper, String> {
+    set_subreaper(true).map_err(|e| format!("it couldn't become a child subreaper: {e}"))?;
+    let started = proved(rustix::process::getpid().as_raw_pid().unsigned_abs());
+    if started.is_err()
+        && let Err(e) = set_subreaper(false)
+    {
+        return Err(format!(
+            "{}, and it couldn't stop being a child subreaper: {e}",
+            started.err().unwrap_or_default()
+        ));
+    }
+    started
+}
+
+fn set_subreaper(on: bool) -> io::Result<()> {
     #[cfg(target_os = "linux")]
     {
-        rustix::process::set_child_subreaper(Some(rustix::process::getpid()))?;
+        rustix::process::set_child_subreaper(on.then(rustix::process::getpid))?;
         Ok(())
     }
     #[cfg(target_os = "macos")]
     {
+        let _ = on;
         Err(io::ErrorKind::Unsupported.into())
     }
 }
@@ -275,6 +323,38 @@ mod tests {
     use std::collections::HashMap;
 
     use super::*;
+
+    /// Whether this process is a child subreaper.
+    fn is_subreaper() -> bool {
+        #[cfg(target_os = "linux")]
+        {
+            rustix::process::child_subreaper().is_ok_and(|pid| pid.is_some())
+        }
+        #[cfg(target_os = "macos")]
+        {
+            false
+        }
+    }
+
+    /// A start whose proof fails leaves this process no subreaper, as it found it. Each test runs
+    /// in a process of its own, which no other test makes one.
+    #[test]
+    fn a_start_that_cant_prove_it_adopts_leaves_the_process_no_subreaper() {
+        let before = is_subreaper();
+        let failed = start_with(|_| Err("no".to_owned()));
+        assert_eq!(
+            (before, failed.err().is_some(), is_subreaper()),
+            (false, true, false)
+        );
+    }
+
+    #[test]
+    fn takes_a_pid_only_as_digits_alone() {
+        assert_eq!(
+            ["42", "+42", " 42", "42 ", "", "-1", "4294967296", "0"].map(whole_number),
+            [Some(42), None, None, None, None, None, None, Some(0)]
+        );
+    }
 
     #[test]
     fn counts_on_the_host_and_in_a_sandbox_only_when_asked_to_act_as_one() {

@@ -1099,6 +1099,26 @@ mod tests {
         );
     }
 
+    /// A run's orphan, outside its pane's session, handed to a subreaper, pid 700, that runs under
+    /// make and a shell inside a terminal: `AGENT`'s pane, pid 100, or a shell's, pid 300. Handed
+    /// to init it read as outside every terminal; now its line reaches the terminal the run is in,
+    /// and it reads as a process started from it, as every process of that run that isn't an
+    /// orphan already does.
+    #[test]
+    fn reads_an_orphan_whose_subreaper_runs_in_a_terminal_as_started_from_that_terminal() {
+        let orphan = |up: &[i32]| chain(950, 950, &[&[700, 690, 680], up, &[10, 1]].concat());
+        assert_eq!(
+            [
+                of(&[chain(950, 950, &[1]), chain(950, 950, &[1])]),
+                of(&[orphan(&[100]), orphan(&[300])])
+            ],
+            [
+                vec![Reading::Outside, Reading::Outside],
+                vec![agent(950, By::Ancestry), Reading::Outside]
+            ]
+        );
+    }
+
     #[test]
     fn refuses_a_caller_the_runtime_runs_in_no_terminal() {
         assert_eq!(

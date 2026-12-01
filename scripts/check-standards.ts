@@ -963,6 +963,14 @@ const FUZZED_DECODERS: Record<string, string> = {
   "crates/bazhen-daemon/src/agent_requests.rs::rename_request": "agent_requests",
   "crates/bazhen-hook/src/shell_report.rs::report_body": "shell_report",
   "crates/bazhen-hook/src/shell_report.rs::micros": "shell_report",
+  "crates/bazhen-capped/src/escape.rs::tracer_pid": "readers",
+  "crates/bazhen-capped/src/escape.rs::whole_number": "readers",
+  "crates/bazhen-capped/src/shared.rs::pause_pid": "readers",
+  "crates/bazhen-capped/src/shared.rs::percent_decoded": "readers",
+  "crates/bazhen-capped/src/shared.rs::gpgconf_dirs": "readers",
+  "crates/bazhen-capped/src/shared.rs::homedir_arg": "readers",
+  "crates/bazhen-capped/src/shared.rs::socket_inode": "readers",
+  "crates/bazhen-capped/src/shared.rs::unix_paths": "readers",
   "crates/bazhen-holder-proto/src/frame.rs::FrameDecoder::push": "frame",
   "crates/bazhen-holder-proto/src/frame.rs::FrameDecoder::next_frame": "frame",
   "crates/bazhen-holder-proto/src/lib.rs::decode_spawn_spec": "spawn_spec",
@@ -1606,10 +1614,8 @@ const NOT_DECODERS: Record<string, string> = {
     "hands /proc/self/cgroup to cgroup_of, which host-guard's containment target fuzzes, and takes memory.max only as a whole number",
   "crates/bazhen-capped/src/cli.rs::total_memory":
     "hands /proc/meminfo to mem_total, which host-guard's containment target fuzzes, or takes sysctl's answer only as a whole number",
-  "crates/bazhen-capped/src/helper.rs::output":
-    "keeps at most STDOUT_MAX bytes of a helper's stdout for its caller to parse; parses nothing itself",
-  "crates/bazhen-capped/src/escape.rs::Subreaper::probe":
-    "takes the pid its own sh echoes only as a whole number, and hands /proc/self/stat to own_pid, which bazhen-pid's proc_stat target fuzzes",
+  "crates/bazhen-capped/src/helper.rs::read_within":
+    "keeps at most STDOUT_MAX bytes of a helper's or the probe's sh's stdout for its caller to parse; parses nothing itself",
   "crates/bazhen-capped/src/mark.rs::own_mark":
     "hands /proc/self/stat to start_ticks, which bazhen-pid's proc_stat target fuzzes, and ps's start line to start_token, which only splits it on spaces and colons; parses nothing itself",
   "crates/bazhen-capped/src/probe.rs::random": "writes six random bytes as hex; parses nothing",

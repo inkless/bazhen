@@ -7,6 +7,11 @@
 //! Counted, as no rule can tell the user's from a run's: sccache, which isn't installed and which
 //! no gate runs through; an ssh control master, whose identity is in `~/.ssh/config`, which nothing
 //! here may read; and conmon, since a container still running is the run's leak.
+//!
+//! The identity is proof enough against an honest mistake, not against a process that means to be
+//! left out: a socket bound at a path holding a newline writes a line of its own choosing into
+//! `/proc/net/unix`, so it can name itself bound at the user's agent socket. A test cap takes that.
+//! Each reader of outside text here is fuzzed (`fuzz/fuzz_targets/readers.rs`).
 
 use std::cell::OnceCell;
 use std::collections::HashMap;
@@ -58,12 +63,14 @@ const SHARED_DAEMONS: &[(&str, Identity, &str)] = &[
 ];
 
 /// The pid in a `pause.pid`.
-fn pause_pid(text: &str) -> Option<u32> {
+#[must_use]
+pub fn pause_pid(text: &str) -> Option<u32> {
     text.trim().parse().ok().filter(|&pid| pid > 0)
 }
 
 /// `%xx` escapes undone, as `gpgconf` writes a `:` or `%` in a value.
-fn percent_decoded(value: &str) -> String {
+#[must_use]
+pub fn percent_decoded(value: &str) -> String {
     let bytes = value.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut at = 0;
@@ -84,7 +91,8 @@ fn percent_decoded(value: &str) -> String {
 }
 
 /// `gpgconf --list-dirs`' `name:value` lines, by name.
-fn gpgconf_dirs(text: &str) -> HashMap<String, String> {
+#[must_use]
+pub fn gpgconf_dirs(text: &str) -> HashMap<String, String> {
     text.lines()
         .filter_map(|line| line.split_once(':'))
         .map(|(name, value)| (name.to_owned(), percent_decoded(value)))
@@ -92,7 +100,8 @@ fn gpgconf_dirs(text: &str) -> HashMap<String, String> {
 }
 
 /// The `--homedir` a command line, its arguments NUL-separated, names.
-fn homedir_arg(cmdline: &str) -> Option<String> {
+#[must_use]
+pub fn homedir_arg(cmdline: &str) -> Option<String> {
     let mut args = cmdline.split('\0');
     while let Some(arg) = args.next() {
         if arg == "--homedir" {
@@ -106,7 +115,8 @@ fn homedir_arg(cmdline: &str) -> Option<String> {
 }
 
 /// The inode of the socket a `/proc/<pid>/fd` link names, as `socket:[<inode>]`.
-fn socket_inode(link: &str) -> Option<u64> {
+#[must_use]
+pub fn socket_inode(link: &str) -> Option<u64> {
     link.strip_prefix("socket:[")?
         .strip_suffix(']')?
         .parse()
@@ -115,7 +125,8 @@ fn socket_inode(link: &str) -> Option<u64> {
 
 /// `/proc/net/unix`'s bound sockets: each one's path by its inode. A line's fields are `Num
 /// RefCount Protocol Flags Type St Inode`, then the path for a bound socket, which may hold spaces.
-fn unix_paths(text: &str) -> HashMap<u64, String> {
+#[must_use]
+pub fn unix_paths(text: &str) -> HashMap<u64, String> {
     text.lines()
         .skip(1)
         .filter_map(|line| {

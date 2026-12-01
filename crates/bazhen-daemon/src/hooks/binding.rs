@@ -109,6 +109,28 @@ mod tests {
         assert_eq!([ran(&[]), ran(&subreaper)], [[false, true]; 2]);
     }
 
+    /// An orphaned hook whose subreaper runs in the pane itself, under make and a shell, the pane's
+    /// root 50 three hops above it: the climb stops at the subreaper, which is no shell, so the
+    /// hook isn't taken for the pane's, as one handed to init wasn't.
+    #[test]
+    fn takes_no_orphaned_hook_for_the_panes_when_its_subreaper_runs_in_the_pane() {
+        let line = [
+            (700, "bazhen-capped"),
+            (690, "make"),
+            (680, "zsh"),
+            (50, "claude"),
+            (10, "bazhen-holder"),
+            (1, ""),
+        ];
+        assert_eq!(
+            [
+                ran_by_pane(&peer(&[(1, "")]), 50),
+                ran_by_pane(&peer(&line), 50)
+            ],
+            [false, false]
+        );
+    }
+
     fn binding(state: &str, terminal: Option<&str>, session: Option<&str>) -> AgentBinding {
         AgentBinding {
             state: state.to_owned(),
