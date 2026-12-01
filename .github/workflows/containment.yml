@@ -2,9 +2,10 @@ name: Containment
 
 # Holders in real systemd scopes (tests/holder/containment.test.ts): each terminal's scope, its
 # caps, and an OOM kill that ends only the process past its cap; and capped's scope mode
-# (tests/capped/scope.test.ts). A hosted runner has no user manager until lingering starts one,
-# so this is a job of its own, run when the code that starts holders, makes their scopes or caps
-# a run changes, and nightly beside the fuzz run.
+# (tests/capped/scope.test.ts). A hosted runner now starts a user manager for its user, so every
+# Linux job's capped runs in a scope; this job lingers all the same, so its manager outlives any
+# login, and waits for it. It is a job of its own, run when the code that starts holders, makes
+# their scopes or caps a run changes, and nightly beside the fuzz run.
 on:
   schedule:
     - cron: "17 3 * * *"

@@ -709,6 +709,10 @@ export async function run(args: readonly string[], host: Host): Promise<number> 
           // what it ran, before the client's grace runs out.
           "--env",
           "TINI_KILL_PROCESS_GROUP=1",
+          // The suite's outermost capped claims the container's PID namespace, which covers every
+          // capped below it: the container has no systemd to give one a scope.
+          "--env",
+          "BZ_CAPPED_OWNS_PID_NAMESPACE=1",
           "--name",
           container,
           ...labels,

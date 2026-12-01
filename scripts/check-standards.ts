@@ -4630,6 +4630,10 @@ export const NEXTEST_CONFIG = [
   "[[profile.default.overrides]]",
   'filter = "binary_id(bazhen-xtask::wrapper)"',
   'test-group = "xtask-builds"',
+  "[profile.default]",
+  'default-filter = "not binary_id(bazhen-capped::namespace)"',
+  "[profile.namespace]",
+  'default-filter = "binary_id(bazhen-capped::namespace)"',
 ];
 
 // What starts tests: vitest, playwright, nextest, cargo-mutants, cargo-fuzz, cargo test and bench,
