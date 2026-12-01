@@ -22,7 +22,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { request } from "node:http";
+import { request, type IncomingMessage } from "node:http";
 import { DatabaseSync } from "node:sqlite";
 import { createConnection, createServer } from "node:net";
 import { join } from "node:path";
@@ -1648,17 +1648,35 @@ export async function openView(
  * and, given the daemon's `log`, its last lines as the error's cause, which vitest prints under it.
  */
 function opened(ws: WebSocket, log?: LogTail): Promise<void> {
+  const before = log === undefined ? 0 : callerRefusals(log);
   return new Promise<void>((resolve, reject) => {
     ws.once("open", () => resolve());
     ws.once("unexpected-response", (_req, res) => {
-      refusal(res).then(({ status, message }) => {
-        const tail = log?.text().split("\n").slice(-EXPLAINED_TAIL_LINES).join("\n");
-        const cause = tail === undefined ? undefined : `the daemon's log, its last lines:\n${tail}`;
-        reject(new Error(`refused: ${status}${message === null ? "" : `: ${message}`}`, { cause }));
-      }, reject);
+      void refused(res, log, before).then(reject, reject);
     });
     ws.once("error", reject);
   });
+}
+
+/**
+ * How long a refusal waits for the daemon's line saying why. The daemon writes it before the
+ * response, but nothing orders its stderr pipe before the response's end here.
+ */
+const REFUSAL_LOGGED_WITHIN_MS = 300;
+
+const callerRefusals = (log: LogTail) => log.text().split("refused a caller").length - 1;
+
+async function refused(res: IncomingMessage, log: LogTail | undefined, before: number) {
+  const { status, message } = await refusal(res);
+  const error = `refused: ${status}${message === null ? "" : `: ${message}`}`;
+  if (log === undefined) return new Error(error);
+  await waitUntil(
+    () => callerRefusals(log) > before,
+    "the daemon's line on the refusal",
+    REFUSAL_LOGGED_WITHIN_MS,
+  ).catch(() => undefined);
+  const tail = log.text().split("\n").slice(-EXPLAINED_TAIL_LINES).join("\n");
+  return new Error(error, { cause: `the daemon's log, its last lines:\n${tail}` });
 }
 
 /** One open event stream: every frame the daemon sent it. */

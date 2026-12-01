@@ -401,7 +401,10 @@ pub(crate) async fn guard(
     let (who, how) = match who(&shared, socket, presented_by(request.headers())).await {
         Ok(who) => who,
         Err(err) if upgrade => {
-            tracing::warn!("refused a caller: the caller's process can't be read for sure: {err}");
+            tracing::warn!(
+                "refused a caller: the caller's process can't be read for sure: the store failed: \
+                 {err}"
+            );
             return forbidden("the caller's process can't be read for sure");
         }
         Err(err) => return internal(&err),
@@ -1044,8 +1047,8 @@ mod tests {
                         true
                     ),
                     said.times(
-                        "refused a caller: the caller's process can't be read for sure: \
-                         no such table: terminals"
+                        "refused a caller: the caller's process can't be read for sure: the \
+                         store failed: no such table: terminals"
                     ),
                 ),
                 (
