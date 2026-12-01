@@ -1,0 +1,106 @@
+name: V2 wrapper
+
+# A throwaway measurement for a draft pull request, never merged: what a step run under
+# scripts/own-pid-namespace.sh sees. Prints names and hashes, never an environment value.
+on:
+  pull_request:
+    paths:
+      - "scripts/own-pid-namespace.sh"
+      - ".github/workflows/v2-wrapper.yml"
+
+permissions:
+  contents: read
+
+env:
+  HUSKY: 0
+
+jobs:
+  wrapper:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Mark the runner disposable
+        run: sudo touch /etc/bazhen-disposable-host
+      - name: Start a systemd user manager for the runner's user
+        run: |
+          sudo loginctl enable-linger "$USER"
+          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+      - name: Wait for the user manager
+        run: for _ in $(seq 30); do systemctl --user show-environment >/dev/null 2>&1 && break; sleep 1; done
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - uses: ./.github/actions/apt-update
+      - name: Install the shells the real-shell tests run, and tini
+        run: sudo apt-get install -y fish zsh tini
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+      - uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f # v2.90.6
+        with:
+          tool: cargo-nextest@0.9.152
+      - run: pnpm install --frozen-lockfile
+      - name: Give a copy of unshare the one capability the wrapper needs
+        run: |
+          cp "$(command -v unshare)" "$RUNNER_TEMP/bz-unshare"
+          sudo setcap cap_sys_admin+ep "$RUNNER_TEMP/bz-unshare"
+          getcap "$RUNNER_TEMP/bz-unshare"
+          unshare --version
+          tini --version
+          systemd-run --version | head -1
+          uname -r
+
+      - name: The environment, outside and inside, by hash
+        run: |
+          hashes() {
+            python3 -I -c '
+          import hashlib, sys
+          for item in sys.stdin.buffer.read().split(b"\0"):
+              if item:
+                  name, _, value = item.partition(b"=")
+                  print(name.decode(), hashlib.sha256(value).hexdigest()[:16])
+          ' | sort
+          }
+          env -0 | hashes > "$RUNNER_TEMP/outside"
+          scripts/own-pid-namespace.sh env -0 | hashes > "$RUNNER_TEMP/inside"
+          echo "names outside: $(wc -l < "$RUNNER_TEMP/outside"), inside: $(wc -l < "$RUNNER_TEMP/inside")"
+          echo "--- lost inside:"
+          join -v1 <(cut -d' ' -f1 "$RUNNER_TEMP/outside") <(cut -d' ' -f1 "$RUNNER_TEMP/inside")
+          echo "--- added inside:"
+          join -v2 <(cut -d' ' -f1 "$RUNNER_TEMP/outside") <(cut -d' ' -f1 "$RUNNER_TEMP/inside")
+          echo "--- changed value (by hash):"
+          join "$RUNNER_TEMP/outside" "$RUNNER_TEMP/inside" | awk '$2 != $3 { print $1 }'
+          rm -f "$RUNNER_TEMP/outside" "$RUNNER_TEMP/inside"
+
+      - name: pid 1, the marker and capabilities, inside
+        run: |
+          scripts/own-pid-namespace.sh sh -c '
+            echo "pid ns: $(readlink /proc/self/ns/pid); self: $$"
+            echo "pid 1: $(cut -d" " -f1-5 /proc/1/stat)"
+            echo "marker: $(stat -c "%u %F" /etc/bazhen-disposable-host)"
+            grep -E "^(Cap(Inh|Prm|Eff|Bnd|Amb)|NoNewPrivs):" /proc/self/status
+            echo "uid: $(id -u)"
+            ps -eo pid,ppid,pgid,sid,comm
+            test "$(cut -d" " -f2 /proc/1/stat)" = "(tini)"
+            test "$(stat -c %u /etc/bazhen-disposable-host)" = 0
+            grep -q "^CapEff:[[:space:]]*0*$" /proc/self/status
+          '
+
+      - name: systemd-run --scope places the process it starts, inside
+        run: |
+          unit="bz-v2-$RANDOM.scope"
+          scripts/own-pid-namespace.sh systemd-run --user --scope --quiet --unit="$unit" -- sh -c '
+            echo "cgroup: $(cat /proc/self/cgroup)"
+            echo "ns pid: $$"
+          ' | tee "$RUNNER_TEMP/scope"
+          grep -q "/$unit\$" "$RUNNER_TEMP/scope"
+
+      - name: make test-containment, inside
+        if: ${{ !cancelled() }}
+        run: scripts/own-pid-namespace.sh make test-containment
+
+      - name: make test-rust-all, partition 1/2, inside
+        if: ${{ !cancelled() }}
+        run: scripts/own-pid-namespace.sh make test-rust-all ARGS="--partition 1/2"

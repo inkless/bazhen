@@ -1,0 +1,70 @@
+name: V2 cancel
+
+# A throwaway measurement for a draft pull request, never merged: how promptly a cancel ends a
+# step run under scripts/own-pid-namespace.sh. One job waits under the wrapper, through capped;
+# the other cancels this run once it does. The timings are read afterwards from the jobs API.
+on:
+  pull_request:
+    paths:
+      - "scripts/own-pid-namespace.sh"
+      - ".github/workflows/v2-cancel.yml"
+
+permissions:
+  contents: read
+  actions: write
+
+env:
+  HUSKY: 0
+
+jobs:
+  cancelled:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Mark the runner disposable
+        run: sudo touch /etc/bazhen-disposable-host
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/apt-update
+      - name: Install tini
+        run: sudo apt-get install -y tini
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+      - name: Give a copy of unshare the one capability the wrapper needs
+        run: |
+          cp "$(command -v unshare)" "$RUNNER_TEMP/bz-unshare"
+          sudo setcap cap_sys_admin+ep "$RUNNER_TEMP/bz-unshare"
+      - name: Build the capped rail
+        run: scripts/xtask.sh capped --memory 1G --time 1m -- true
+      - name: Wait under the wrapper to be cancelled
+        run: |
+          scripts/own-pid-namespace.sh scripts/xtask.sh capped --memory 1G --time 30m -- sh -c '
+            echo "started $(date -u +%FT%T.%NZ)"
+            ps -eo pid,ppid,pgid,sid,comm
+            on_term() { echo "command got TERM $(date -u +%FT%T.%NZ)"; exit 143; }
+            on_int() { echo "command got INT $(date -u +%FT%T.%NZ)"; }
+            trap on_term TERM
+            trap on_int INT
+            while :; do sleep 1; done
+          '
+
+  canceller:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Cancel this run once the other job waits under the wrapper
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.run_id }}
+          REPO: ${{ github.repository }}
+        run: |
+          step='Wait under the wrapper to be cancelled'
+          for _ in $(seq 150); do
+            status=$(gh api "repos/$REPO/actions/runs/$RUN/jobs" \
+              --jq ".jobs[] | select(.name == \"cancelled\") | .steps[] | select(.name == \"$step\") | .status")
+            [ "$status" = in_progress ] && break
+            sleep 10
+          done
+          echo "the step is $status"
+          sleep 30
+          echo "cancelling at $(date -u +%FT%T.%NZ)"
+          gh run cancel "$RUN" --repo "$REPO"
