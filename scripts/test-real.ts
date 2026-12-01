@@ -235,8 +235,8 @@ export type Placement = { readonly parent: string[] } | { readonly why: string }
  * against its cap with every other test's. A probe container started with the flag decides, and
  * is tried twice, so a host under load alone doesn't keep a run out. It must land in this user's
  * own slice, under the user's systemd, and the slice must have a cap: rootful Docker makes a
- * system slice of the same name, and a run not started through scripts/capped.ts may find the
- * slice uncapped.
+ * system slice of the same name, and a run not started through capped (scripts/xtask.sh capped)
+ * may find the slice uncapped.
  */
 export async function sliceParent(
   host: Host,

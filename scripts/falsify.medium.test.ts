@@ -19,7 +19,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { cappedScope, isAlive, signalOwnChild } from "@bazhen/host-guard";
@@ -197,7 +197,13 @@ const LIB = "crates/x/src/lib.rs";
 
 // falsify runs each mutant's tests in a capped scope of their own, at half a second a run, which
 // these tests skip but for those of the containment itself and of stopping a run, which it changes.
-const CONTAINED = { BZ_FALSIFY_UNCONTAINED: "0" };
+// Those few reach outside the fixture: the capped rail builds the real capped, in this worktree's
+// target/xtask, with the real cargo (see STUB_CARGO) and the cargo home it is given, whose
+// downloads it links into its own, so they get the real one: the fixture's has no downloads.
+const CONTAINED = {
+  BZ_FALSIFY_UNCONTAINED: "0",
+  CARGO_HOME: process.env["CARGO_HOME"] ?? join(homedir(), ".cargo"),
+};
 // A test whose runs are each contained: a capped scope costs seconds a run on CI.
 const CONTAINED_TIMEOUT_MS = 20_000;
 // A capped scope's run of its own is one systemd stops: elsewhere a session escapes it.
@@ -284,6 +290,17 @@ printf '}}'
 // \`cargo metadata\`: each crate whose manifest is \`[package]\\nname = "<crate's folder>"\`, with a
 // binary of that name when it has a src/main.rs.
 const STUB_CARGO = `#!/bin/sh
+# Only the capped rail runs cargo from \`/\`: it builds the real capped, so the stub hands it the
+# first cargo on PATH but its own, found here since the rail passes no variable of the test's on.
+if [ "$(pwd)" = / ]; then
+  self=$(cd "$(dirname "$0")" && pwd)
+  IFS=:
+  for dir in $PATH; do
+    [ "$dir" != "$self" ] && [ -x "$dir/cargo" ] && exec "$dir/cargo" "$@"
+  done
+  echo "stub cargo: no cargo on PATH but this one" >&2
+  exit 127
+fi
 echo "CARGO: $*" >> "$STUB_LOG"
 if [ "$1" = build ]; then
   echo "BUILD: $* in $(pwd) to $CARGO_TARGET_DIR" >> "$STUB_LOG"

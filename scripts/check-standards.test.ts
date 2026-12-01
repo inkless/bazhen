@@ -1963,11 +1963,11 @@ describe("rustFailures on the gates' own configuration", () => {
 /** A capped test script's failures at the given caps. */
 const overCap = (memory: number, minutes: number) =>
   cappedScriptFailures("package.json", {
-    t: `node scripts/capped.ts --memory ${memory}G --time ${minutes}m -- vitest run`,
+    t: `scripts/xtask.sh capped --memory ${memory}G --time ${minutes}m -- vitest run`,
   });
 
 describe("cappedScriptFailures", () => {
-  const cap = "node scripts/capped.ts --memory 8G --time 20m --";
+  const cap = "scripts/xtask.sh capped --memory 8G --time 20m --";
 
   it("accepts a capped test step, a script that only runs another, and no test at all", () => {
     expect(
@@ -1980,8 +1980,8 @@ describe("cappedScriptFailures", () => {
     ).toEqual([]);
   });
 
-  it("accepts a workspace package's script reaching capped.ts by a relative path", () => {
-    const e2e = { test: "node ../../scripts/capped.ts --memory 8G --time 20m -- playwright test" };
+  it("accepts a workspace package's script reaching the capped rail by a relative path", () => {
+    const e2e = { test: "../../scripts/xtask.sh capped --memory 8G --time 20m -- playwright test" };
     expect(cappedScriptFailures("tests/e2e/package.json", e2e)).toEqual([]);
   });
 
@@ -2017,7 +2017,7 @@ describe("cappedScriptFailures", () => {
   });
 
   it("keeps a run that counts its memory kills where it may, and flags one anywhere else", () => {
-    const counted = "node scripts/capped.ts --memory 8G --time 120m --memory-kills-counted --";
+    const counted = "scripts/xtask.sh capped --memory 8G --time 120m --memory-kills-counted --";
     const may = new Set(["test-falsify"]);
     const flagged = [expect.stringContaining("passes capped `--memory-kills-counted`")];
     expect([
@@ -2334,17 +2334,17 @@ describe("makefileFailures", () => {
   });
 
   it("refuses a target that starts tests without a cap, and counts memory kills only where it may", () => {
-    const counted = "node scripts/capped.ts --memory 8G --time 120m --memory-kills-counted --";
+    const counted = "scripts/xtask.sh capped --memory 8G --time 120m --memory-kills-counted --";
     expect([
       failures(withTarget(`exec vitest run ${OWN_ARGS}`)),
       failures(
         withTarget(
-          "cd tests/e2e && exec node ../../scripts/capped.ts --memory 4G --time 9m -- playwright test $(value ARGS)",
+          "cd tests/e2e && exec ../../scripts/xtask.sh capped --memory 4G --time 9m -- playwright test $(value ARGS)",
         ),
       ),
       failures(
         withTarget(
-          "exec node scripts/capped.ts --memory 4G --time 9m -- vitest run; vitest run $(value ARGS)",
+          "exec scripts/xtask.sh capped --memory 4G --time 9m -- vitest run; vitest run $(value ARGS)",
         ),
       ),
       failures(

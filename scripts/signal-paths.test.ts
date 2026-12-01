@@ -1167,21 +1167,11 @@ describe("kills by a process started to send them", () => {
     expect(calls(run, other)).toEqual(["systemctl kill"]);
   });
 
-  it("allows host-guard's cap its own scope's systemctl stop, and no other unit's", () => {
+  it("allows host-guard's cap no systemctl kill or stop, since it runs no scope of its own", () => {
     const cap = "packages/host-guard/src/cap.ts";
+    const kill = 'output("systemctl", ["--user", "kill", `--signal=${signal}`, unit]);';
     const stop = 'output("systemctl", ["--user", "stop", unit], STOP_GRACE_MS + STEP_TIMEOUT_MS);';
-    const other =
-      'output("systemctl", ["--user", "stop", other], STOP_GRACE_MS + STEP_TIMEOUT_MS);';
-    expect([calls(cap, stop), calls(cap, other)]).toEqual([[], ["systemctl kill"]]);
-  });
-
-  it("allows host-guard's cap its own scope's systemctl kill, and nothing else there", () => {
-    const cap = "packages/host-guard/src/cap.ts";
-    const own = 'output("systemctl", ["--user", "kill", `--signal=${signal}`, unit]);';
-    expect(calls(cap, own)).toEqual([]);
-    expect(calls(cap, `${own}\noutput("systemctl", ["--user", "kill", other]);`)).toEqual([
-      "systemctl kill",
-    ]);
+    expect([calls(cap, kill), calls(cap, stop)]).toEqual([["systemctl kill"], ["systemctl kill"]]);
     expect(calls(cap, "process.kill(pid);")).toEqual(["process.kill"]);
   });
 

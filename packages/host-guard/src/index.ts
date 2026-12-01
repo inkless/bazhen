@@ -49,20 +49,11 @@ export {
 } from "./notify.ts";
 export {
   CAPPED_ENV,
+  CAPPED_MIN_SYSTEMD,
+  CAPPED_UNIT_PREFIX,
   SLICE,
   cappedRunRefusal,
   cappedScope,
-  chooseMode,
-  clampMemory,
-  fallbackWatchdog,
-  probeSystemd,
-  runIn,
-  sliceMemory,
-  type Cap,
-  type Ended,
-  type Mode,
-  type RunKind,
-  type Verdict,
 } from "./cap.ts";
 export { parseLsofCwds, processCwds } from "./cwd.ts";
 export {

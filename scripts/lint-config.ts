@@ -113,8 +113,8 @@ export const MATRIX: Area[] = [
     thirdParty: ["ws"],
   },
   // Repository scripts: Node tools with no package bans, listed so their small tests get the
-  // small-test bans. The capped runner and the signal-path rules take host-guard by its index's
-  // path, as they run where the workspace's packages may not resolve.
+  // small-test bans. The signal-path rules take host-guard by its index's path, as they run where
+  // the workspace's packages may not resolve.
   { dir: "scripts", banned: [], hostGuardModules: ["index.ts"] },
 ];
 // Small tests (`*.test.ts`) run in process with no I/O; anything that needs a file, a database or

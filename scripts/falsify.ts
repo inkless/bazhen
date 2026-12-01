@@ -108,7 +108,7 @@ import { fileURLToPath } from "node:url";
 import { parse as parseToml } from "smol-toml";
 import { stripVTControlCharacters } from "node:util";
 import { isAlive, rethrowUnsafe, signalGroup, spawnGroup } from "@bazhen/host-guard";
-import { KILLS_ENV, OWN_SCOPE_FLAG } from "./capped.ts";
+import { CAPPED_RAIL, KILLS_ENV, OWN_SCOPE_FLAG } from "./capped-contract.ts";
 import {
   TEST_BUILD,
   configFailures,
@@ -220,7 +220,8 @@ const secondsSince = (start: number) => Math.round((performance.now() - start) /
 
 // Beside this file, never the worktree's copy, which the branch's revert may have changed or removed.
 const REPORTER = fileURLToPath(new URL("falsify-reporter.ts", import.meta.url));
-const CAPPED = fileURLToPath(new URL("capped.ts", import.meta.url));
+const [RAIL_SCRIPT, CAPPED] = CAPPED_RAIL;
+const RAIL = fileURLToPath(new URL(`../${RAIL_SCRIPT}`, import.meta.url));
 const JUDGING = "BZ_FALSIFY_JUDGING";
 
 // Inherited, these point every git command at another repository or index: git exports them to
@@ -2011,7 +2012,7 @@ async function runRustTests(dir: string, top: string, tests: RustTest[]): Promis
           env,
           timeoutMs: MUTANT_TIMEOUT_MS,
         })
-      : await capture(process.execPath, contained, dir, "falsify-results.json", {
+      : await capture(RAIL, contained, dir, "falsify-results.json", {
           env,
           timeoutMs: MUTANT_TIMEOUT_MS,
           killGraceMs: CAPPED_STOP_GRACE_MS,

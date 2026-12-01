@@ -171,17 +171,7 @@ const UNFOLLOWED =
   "signal scan read starts no other way (docs/standards/code.md).";
 
 /** host-guard's own process starts. */
-const HOST_GUARD_STARTS = new Set([
-  "spawnGroup",
-  "runBounded",
-  "runIn",
-  "runInScope",
-  "runWatched",
-  "runOwned",
-  "runThrough",
-  "linuxNotifier",
-  "macNotifier",
-]);
+const HOST_GUARD_STARTS = new Set(["spawnGroup", "runBounded", "linuxNotifier", "macNotifier"]);
 const CHILD_PROCESS_STARTERS = new Set<string>(CHILD_PROCESS_STARTS);
 /** The starts a module exports, if it is child_process or host-guard. */
 const startsOf = (source: string): ReadonlySet<string> | undefined =>

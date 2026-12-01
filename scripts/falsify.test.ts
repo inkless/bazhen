@@ -46,7 +46,6 @@ import {
   uncontrolledTests,
   type VitestReport,
 } from "./falsify.ts";
-import { report as cappedReport } from "./capped.ts";
 
 const FILE = "packages/core/src/x.test.ts";
 
@@ -353,30 +352,25 @@ describe("noOutputReason", () => {
   });
 });
 
-// capped's own report, so that a change to its wording fails here rather than letting a leak by.
-const reported = (leftover: number, left?: string[]) =>
+// capped's report on a run, its leftover line as crates/bazhen-capped/src/report.rs words it;
+// scripts/capped-contract.medium.test.ts holds that wording, so a change to it fails there rather
+// than letting a leak by.
+const reported = (leftover: number, names?: string) =>
   [
-    ...cappedReport(
-      {
-        code: 0,
-        signal: null,
-        peak: 2 ** 30,
-        memoryKills: 0,
-        timedOut: false,
-        leftover,
-        ...(left === undefined ? {} : { left }),
-      },
-      { memory: 8 * 2 ** 30, timeMs: 360_000 },
-      "scope",
-      false,
-    ),
+    "capped: peak 1.0 GiB of 8.0 GiB",
+    ...(leftover > 0
+      ? [
+          `capped: stopped ${leftover} process(es) its command left running` +
+            (names === undefined ? "" : `: ${names}`),
+        ]
+      : []),
     "",
   ].join("\n");
 
 describe("leftRunning", () => {
   it("reads what capped's report says a run left running, by name or by count", () => {
     expect([
-      leftRunning(reported(4, ["bazhen-holder", "cat", "bazhen-holder", "cat"])),
+      leftRunning(reported(4, "bazhen-holder ×2, cat ×2")),
       leftRunning(reported(3)),
       leftRunning(reported(0)),
     ]).toEqual(["bazhen-holder ×2, cat ×2", "3 process(es)", undefined]);

@@ -2,7 +2,7 @@
 # each test process a memory and time cap of its own (docs/standards/testing.md § Memory and time
 # caps). Pinned as CARGO_CONFIG in scripts/check-standards.ts.
 [target.'cfg(all())']
-runner = ["scripts/capped.ts", "--test-binary", "--"]
+runner = ["scripts/capped-runner.sh", "--test-binary", "--"]
 
 # cargo starts `cargo run` through the runner too, which would cap xtask as one test process and
 # every command it starts with it. A `--config` runner replaces the array; `[]` and `""` are refused.

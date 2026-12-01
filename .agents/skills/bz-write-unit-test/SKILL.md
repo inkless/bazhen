@@ -18,7 +18,7 @@ check rejects a pull request whose new test passes without your change.
 3. **Copy the nearest exemplar:**
    - plain behaviour: `apps/web/src/terminal/reconnect.test.ts`;
    - a property: `packages/protocol/src/holder-frame.property.test.ts`, which uses fast-check;
-   - temporary files: `packages/host-guard/src/cap.medium.test.ts`.
+   - temporary files: `packages/host-guard/src/sandbox.medium.test.ts`.
 4. **Run it and watch it fail:** `make test-file ARGS='<path> -t "<name>"'`. It must fail on an
    assertion. A failure to import or compile proves nothing.
 5. Implement until it passes, then run `make check`.
