@@ -253,6 +253,9 @@ fn dies_with_a_runner_that_is_killed_outright_where_setpriv_can_arrange_it() {
         within(Duration::from_secs(2), || gone(pid)),
         dies_with_runner
     );
+    // A sleep that outlived its runner is left to end on its own, so a run around the test,
+    // counting what its tests left, finds nothing.
+    assert!(within(Duration::from_secs(10), || gone(pid)));
 }
 
 // capped as a task's run.
