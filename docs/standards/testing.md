@@ -447,7 +447,7 @@ of its own, and a runaway dies alone.
   (`.cargo/mutants.toml`), because rustdoc starts doctests without the runner.
 - **vitest** refuses to start outside a capped run. Under systemd it reads that from the kernel,
   so setting the variable a watched run hands its children doesn't count.
-- **How a run is capped.** Where a systemd user manager enforces caps (systemd 253 or later, with
+- **How a run is capped.** Where a systemd user manager enforces caps (systemd 254 or later, with
   the memory controller delegated: a probe reads the caps back from inside a scope), each run is a
   scope in `bazhen-tests.slice`, with no swap. Past its cap the kernel kills only the scope's
   biggest process, and the run goes on to report it. A capped command inside a capped scope runs
@@ -458,7 +458,8 @@ of its own, and a runaway dies alone.
   command waits on. falsify runs each run of the Rust tests so, since a test ended at its time
   limit dies before its holders are stopped; it fails on what a run with no mutant left, unless a
   test of that run was ended so. The slice holds all capped runs together to
-  60% of the machine. Elsewhere (macOS, CI runners, containers) a watchdog sums the anonymous
+  60% of the machine. GitHub's ubuntu-latest runners have such a user manager, so CI's jobs there
+  run in scopes. Elsewhere (macOS, containers, older systemd) a watchdog sums the anonymous
   memory of the run's process tree, and past the cap kills the whole run. A run prints its peak,
   and the cap that fired, if one did: `capped: peak 1.2 GiB of 8 GiB`.
 - **A run fails when a cap fired,** even when its command passed: a process in it was killed at

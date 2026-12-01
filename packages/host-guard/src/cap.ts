@@ -9,7 +9,6 @@
 import { execFile, execFileSync } from "node:child_process";
 import { totalmem } from "node:os";
 import {
-  MIN_SYSTEMD,
   PROBE_SCRIPT,
   cgroupOf,
   parseProbe,
@@ -30,7 +29,16 @@ export interface Cap {
 export type Verdict = { readonly ok: true } | { readonly ok: false; readonly why: string };
 
 export const SLICE = "bazhen-tests.slice";
-const UNIT = /^bazhen-capped-[\w-]+\.scope$/;
+/** Begins the name of each scope a capped run starts. */
+export const CAPPED_UNIT_PREFIX = "bazhen-capped-";
+const UNIT = new RegExp(`^${CAPPED_UNIT_PREFIX}[\\w-]+\\.scope$`);
+/**
+ * The oldest systemd under which capped runs a scope (`probe.rs`): its scopes pass
+ * `--expand-environment=no`, which systemd-run takes from 254, one past the terminal scopes'
+ * `MIN_SYSTEMD`. Below it capped falls back to a watchdog, whose variable counts only where this
+ * check finds systemd can't cap, so the two must agree.
+ */
+export const CAPPED_MIN_SYSTEMD = 254;
 const MIB = 1024 ** 2;
 const STEP_TIMEOUT_MS = 10_000;
 /** Names the variable a capped run hands its children: `<mode>:<unit or watchdog pid>`. */
@@ -121,8 +129,8 @@ export function judgeProbe(
   got: ProbeReading & { readonly version?: number | undefined },
 ): Verdict {
   if (got.version === undefined) return { ok: false, why: "systemd-run is missing" };
-  if (got.version < MIN_SYSTEMD) {
-    return { ok: false, why: `systemd ${got.version} is older than ${MIN_SYSTEMD}` };
+  if (got.version < CAPPED_MIN_SYSTEMD) {
+    return { ok: false, why: `systemd ${got.version} is older than ${CAPPED_MIN_SYSTEMD}` };
   }
   const want = [
     ["memory.max", got.memory, cap.memory],
@@ -155,7 +163,7 @@ function output(
   });
 }
 
-const unitName = () => uniqueUnit(`bazhen-capped-${process.pid}`);
+const unitName = () => uniqueUnit(`${CAPPED_UNIT_PREFIX}${process.pid}`);
 
 /**
  * Whether systemd enforces `cap` here: it sets the shared slice's cap, then starts a scope like a
@@ -165,7 +173,7 @@ const unitName = () => uniqueUnit(`bazhen-capped-${process.pid}`);
 export async function probeSystemd(cap: Cap, slice = sliceMemory()): Promise<Verdict> {
   const version = systemdVersion((await output("systemd-run", ["--version"])) ?? "");
   if (version === undefined) return judgeProbe(cap, slice, {});
-  if (version < MIN_SYSTEMD) return judgeProbe(cap, slice, { version });
+  if (version < CAPPED_MIN_SYSTEMD) return judgeProbe(cap, slice, { version });
   const set = await output("systemctl", [
     "--user",
     "set-property",

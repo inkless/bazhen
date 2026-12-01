@@ -47,7 +47,14 @@ export {
   type DesktopNotification,
   type ShowNotification,
 } from "./notify.ts";
-export { CAPPED_ENV, SLICE, cappedRunRefusal, cappedScope } from "./cap.ts";
+export {
+  CAPPED_ENV,
+  CAPPED_MIN_SYSTEMD,
+  CAPPED_UNIT_PREFIX,
+  SLICE,
+  cappedRunRefusal,
+  cappedScope,
+} from "./cap.ts";
 export { parseLsofCwds, processCwds } from "./cwd.ts";
 export {
   hostPtyReader,

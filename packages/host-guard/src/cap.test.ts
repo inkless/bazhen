@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   CAPPED_ENV,
+  CAPPED_MIN_SYSTEMD,
   cappedRunRefusal,
   cappedScope,
   fallbackWatchdog,
@@ -12,7 +13,7 @@ import {
   type ModeDeps,
   type Verdict,
 } from "./cap.ts";
-import { MIN_SYSTEMD, cgroupOf } from "./scope.ts";
+import { cgroupOf } from "./scope.ts";
 
 const GIB = 1024 ** 3;
 
@@ -110,7 +111,7 @@ describe("whether this process is in a capped run", () => {
 describe("the probe's verdict", () => {
   const slice = 37 * GIB;
   const good = {
-    version: MIN_SYSTEMD,
+    version: CAPPED_MIN_SYSTEMD,
     memory: `${cap.memory}\n`,
     swap: "0\n",
     slice: `${slice}\n`,
@@ -135,9 +136,9 @@ describe("the probe's verdict", () => {
   });
 
   it("refuses a systemd whose scopes can't take OOMPolicy", () => {
-    expect(judgeProbe(cap, slice, { ...good, version: MIN_SYSTEMD - 1 })).toMatchObject({
+    expect(judgeProbe(cap, slice, { ...good, version: CAPPED_MIN_SYSTEMD - 1 })).toMatchObject({
       ok: false,
-      why: expect.stringContaining(`older than ${MIN_SYSTEMD}`),
+      why: expect.stringContaining(`older than ${CAPPED_MIN_SYSTEMD}`),
     });
   });
 });
