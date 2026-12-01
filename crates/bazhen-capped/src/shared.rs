@@ -17,6 +17,7 @@ use std::cell::OnceCell;
 use std::collections::HashMap;
 use std::time::Duration;
 
+use crate::escape::whole_number;
 use crate::helper::output;
 
 /// How a shared daemon is told from one a run started.
@@ -62,10 +63,10 @@ const SHARED_DAEMONS: &[(&str, Identity, &str)] = &[
     ),
 ];
 
-/// The pid in a `pause.pid`.
+/// The pid in a `pause.pid`: digits alone, with no sign, between any spaces and newlines.
 #[must_use]
 pub fn pause_pid(text: &str) -> Option<u32> {
-    text.trim().parse().ok().filter(|&pid| pid > 0)
+    whole_number(text.trim()).filter(|&pid| pid > 0)
 }
 
 /// `%xx` escapes undone, as `gpgconf` writes a `:` or `%` in a value.
@@ -384,8 +385,13 @@ mod tests {
             (Some(42), None)
         );
         assert_eq!(
-            (pause_pid(" 7\n"), pause_pid("0"), pause_pid("x")),
-            (Some(7), None, None)
+            (
+                pause_pid(" 7\n"),
+                pause_pid("0"),
+                pause_pid("x"),
+                pause_pid("+7")
+            ),
+            (Some(7), None, None, None)
         );
     }
 }

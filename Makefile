@@ -159,6 +159,10 @@ test-rust: ## The Rust tests, less those that signal processes
 test-rust-all: ## The Rust tests, those that signal processes too: a sandbox only
 	exec scripts/xtask.sh capped --memory 4G --time 30m -- scripts/xtask.sh xtask gate test-all $(value ARGS)
 
+.PHONY: test-capped-namespace
+test-capped-namespace: ## capped in PID namespaces of its own: CI's Linux runner only
+	exec scripts/xtask.sh capped --memory 4G --time 10m -- scripts/xtask.sh xtask gate test-namespace $(value ARGS)
+
 .PHONY: test
 test: ## The small tests
 	exec scripts/xtask.sh capped --memory 4G --time 10m -- node_modules/.bin/vitest run --project unit $(value ARGS)
