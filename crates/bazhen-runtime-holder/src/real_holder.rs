@@ -558,10 +558,16 @@ fn confirms_a_resize_by_the_size_the_readers_holder_reports() {
 /// What the ring test's program floods once told to: three rings, past the two the test asks its
 /// holder to read after the attach, and no more, since a debug holder's engine spends seconds of
 /// CPU on every few MiB.
+///
+/// One run of `y`, with no newlines: macOS's tty writes a newline's `\r` and `\n` to its output
+/// queue one at a time, and when the queue fills between them it writes the whole newline again,
+/// `\r\r\n`, so a flood of lines comes out a few KiB longer than it was written. A run of plain
+/// bytes is copied whole on every kernel, so the holder reads exactly `FLOOD` of them.
 const FLOOD: usize = 3 * RING_BYTES;
 
-/// What the ring test's program prints once its flood has ended: text no `y` line holds, and
-/// nothing typed or echoed, so the screen shows it only once the holder has read the flood.
+/// What the ring test's program prints once its flood has ended, on a line of its own: text the
+/// flood doesn't hold, and nothing typed or echoed, so the screen shows it only once the holder
+/// has read the flood.
 const FLOODED: &str = "flood-over";
 
 /// What the ring test types to its program to start the flood: the line its `read` waits for.
@@ -571,12 +577,12 @@ const TYPED: &str = "\n";
 const ONLCR: &str = "\r\n";
 
 /// All the ring test's program writes past the attach, as the holder reads it: the newline typed
-/// to it, echoed; the flood, `y` lines; and `FLOODED`'s line.
-const FLOOD_OUTPUT: usize =
-    ONLCR.len() + FLOOD / "y\n".len() * ("y".len() + ONLCR.len()) + FLOODED.len() + ONLCR.len();
+/// to it, echoed; the flood; the newline that ends it; and `FLOODED`'s line.
+const FLOOD_OUTPUT: usize = ONLCR.len() + FLOOD + ONLCR.len() + FLOODED.len() + ONLCR.len();
 
 /// What the ring test's holder may read past `FLOOD_OUTPUT` without `FLOODED` showing before the
-/// test takes the program as writing what it shouldn't.
+/// test takes the program as writing what it shouldn't: room for the `\r` a macOS tty may write
+/// again for each of the few newlines around the flood.
 const OVERRUN: usize = 4 << 10;
 
 /// How long the ring test's holder may read nothing, or leave a look unanswered, before the test
@@ -674,7 +680,10 @@ fn closes_a_stream_its_holders_ring_has_run_past_as_behind() {
             runtime
                 .create(running(
                     &id(1),
-                    &format!("read line; yes | head -c {FLOOD}; echo {FLOODED}; exec cat"),
+                    &format!(
+                        "read line; yes | tr -d '\\n' | head -c {FLOOD}; echo; echo {FLOODED}; \
+                         exec cat"
+                    ),
                 ))
                 .await
                 .unwrap(),
