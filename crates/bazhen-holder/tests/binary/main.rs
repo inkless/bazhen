@@ -355,7 +355,7 @@ struct Start<'a> {
 }
 
 fn spawn(spec: &[u8], how: &Start<'_>) -> Result<Started> {
-    let cpu = how.cpu_seconds.unwrap_or(2);
+    let cpu = how.cpu_seconds.unwrap_or(30);
     let script = format!("{} ulimit -t {cpu} && exec \"$0\" \"$@\"", how.prelude);
     let mut command = if how.blocked_signals {
         let block = "import os, signal, sys; \

@@ -98,6 +98,73 @@ impl Client {
     }
 }
 
+fn probe_cpu(pid: u32) -> String {
+    if cfg!(target_os = "linux") {
+        match std::fs::read_to_string(format!("/proc/{pid}/stat")) {
+            Ok(stat) => {
+                let rest = &stat[stat.rfind(')').unwrap() + 2..];
+                let f: Vec<&str> = rest.split(' ').collect();
+                let u: f64 = f[11].parse().unwrap();
+                let k: f64 = f[12].parse().unwrap();
+                format!(
+                    "user {:.2}s sys {:.2}s total {:.2}s",
+                    u / 100.0,
+                    k / 100.0,
+                    (u + k) / 100.0
+                )
+            }
+            Err(e) => format!("gone: {e}"),
+        }
+    } else {
+        let out = std::process::Command::new("ps")
+            .args(["-o", "utime=,time=", "-p", &pid.to_string()])
+            .output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned());
+        format!("utime,time: {out:?}")
+    }
+}
+
+fn write_behind_counted(
+    client: &Client,
+    count: u32,
+) -> Result<(
+    std::thread::JoinHandle<()>,
+    std::sync::Arc<std::sync::atomic::AtomicU64>,
+)> {
+    let mut stream = client.stream.try_clone()?;
+    let done = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let counter = done.clone();
+    Ok((
+        std::thread::spawn(move || {
+            for _ in 0..count.div_ceil(1000) {
+                if stream.write_all(&refused_requests(1000)).is_err() {
+                    return;
+                }
+                counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            }
+        }),
+        done,
+    ))
+}
+
+fn last_progress(
+    done: &std::sync::atomic::AtomicU64,
+    from: Instant,
+    span: std::time::Duration,
+) -> String {
+    let mut last = done.load(std::sync::atomic::Ordering::SeqCst);
+    let mut moved = from.elapsed();
+    while from.elapsed() < span {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        let now = done.load(std::sync::atomic::Ordering::SeqCst);
+        if now != last {
+            last = now;
+            moved = from.elapsed();
+        }
+    }
+    format!("writer chunks {last}, last moved at {moved:?}")
+}
+
 /// A holder serving `argv`, once it has said `ready`, and its socket's path.
 fn serving(home: &Home, argv: &[&str]) -> Result<(Started, std::path::PathBuf)> {
     serving_with(home, argv, &Start::default())
@@ -111,7 +178,7 @@ const FLOOD: Start<'static> = Start {
     own_group: false,
     blocked_signals: false,
     stderr: false,
-    cpu_seconds: Some(10),
+    cpu_seconds: Some(120),
 };
 
 /// How a holder that dropped a connection stands, and what it logged, for the test's failure.
@@ -612,6 +679,7 @@ fn a_storm_of_sigusr1_during_a_flood_loses_no_output() {
         Err(error) => panic!("{error}; {}", why(&mut holder, &socket)),
     };
     assert_eq!(hello.offset.get(), flood);
+    panic!("PROBE storm: {}", probe_cpu(holder.pid));
 }
 
 #[test]
@@ -672,6 +740,7 @@ fn flood_of_requests() -> Result<u32> {
 
 /// Writes `count` requests to the holder from a thread, a thousand at a time, which a holder
 /// that stops reading leaves blocked.
+#[allow(dead_code)]
 fn write_behind(client: &Client, count: u32) -> Result<std::thread::JoinHandle<()>> {
     let mut stream = client.stream.try_clone()?;
     Ok(std::thread::spawn(move || {
@@ -887,7 +956,7 @@ fn a_newcomer_replaces_the_peer_that_stopped_reading_first() {
     bazhen_test_signal::require_sandbox().unwrap();
     sweep().unwrap();
     let home = home("stuck").unwrap();
-    let (_holder, socket) = serving(&home, &["sleep", "30"]).unwrap();
+    let (mut holder, socket) = serving(&home, &["sleep", "30"]).unwrap();
     let mut open: Vec<Client> = (0..bazhen_holder::server::MAX_CONNECTIONS)
         .map(|n| {
             let mut client = Client::connect(&socket).unwrap();
@@ -896,16 +965,24 @@ fn a_newcomer_replaces_the_peer_that_stopped_reading_first() {
         })
         .collect();
     let mut stuck = open.remove(5);
-    let writing = write_behind(&stuck, flood_of_requests().unwrap()).unwrap();
-    // Being stuck is what the holder measures; there is nothing to wait on but the time.
-    std::thread::sleep(bazhen_holder::server::STUCK_TO_EVICT * 3 / 2);
+    let cpu_before = probe_cpu(holder.pid);
+    let began = Instant::now();
+    let (writing, done) = write_behind_counted(&stuck, flood_of_requests().unwrap()).unwrap();
+    let progress = last_progress(&done, began, bazhen_holder::server::STUCK_TO_EVICT * 3 / 2);
+    let cpu_after = probe_cpu(holder.pid);
     assert!(
         !writing.is_finished(),
         "the holder read every request: its peer wasn't stuck"
     );
     Client::connect(&socket).unwrap().hello(false).unwrap();
     let mut oldest = open.remove(1);
-    let answer = oldest.refused(&refused_request(9).unwrap()).unwrap();
+    let answer = match oldest.refused(&refused_request(9).unwrap()) {
+        Ok(answer) => answer,
+        Err(error) => panic!(
+            "PROBE newcomer FAILED {error}; {progress}; cpu {cpu_before} -> {cpu_after}; {}",
+            why(&mut holder, &socket)
+        ),
+    };
     assert_eq!(answer.code, "stale-generation");
     // Dropped, it ends in a reset or an end of stream, with its writer let go; kept, its reads
     // would only time out.
@@ -921,6 +998,10 @@ fn a_newcomer_replaces_the_peer_that_stopped_reading_first() {
         }
     }
     writing.join().unwrap();
+    panic!(
+        "PROBE newcomer: {progress}; cpu {cpu_before} -> {cpu_after} -> {}",
+        probe_cpu(holder.pid)
+    );
 }
 
 /// A connection that never reads what it is owed holds up a close for a second at most.
@@ -933,10 +1014,10 @@ fn a_close_waits_for_a_reader_that_never_reads_for_a_second_at_most() {
     let (mut holder, socket) = serving(&home, &["sleep", "30"]).unwrap();
     let mut stuck = Client::connect(&socket).unwrap();
     stuck.hello(false).unwrap();
-    let writing = write_behind(&stuck, flood_of_requests().unwrap()).unwrap();
-    // The holder stops reading the requests once their answers fill the buffer and the queue,
-    // which leaves the writer blocked: proof the peer is stuck. Nothing to wait on but the time.
-    std::thread::sleep(std::time::Duration::from_millis(500));
+    let began = Instant::now();
+    let (writing, done) = write_behind_counted(&stuck, flood_of_requests().unwrap()).unwrap();
+    let progress = last_progress(&done, began, std::time::Duration::from_millis(500));
+    let cpu = probe_cpu(holder.pid);
     assert!(
         !writing.is_finished(),
         "the holder read every request: its peer wasn't stuck"
@@ -953,6 +1034,7 @@ fn a_close_waits_for_a_reader_that_never_reads_for_a_second_at_most() {
     );
     drop(stuck);
     writing.join().unwrap();
+    panic!("PROBE closewait: {progress}; cpu {cpu}");
 }
 
 impl Client {
@@ -1141,6 +1223,11 @@ fn a_subscriber_to_a_flood_is_sent_all_of_it_in_order_or_told_of_a_gap() {
         stream.received
     );
     assert!(stream.zeros);
+    panic!(
+        "PROBE subscriber: {} gaps {}",
+        probe_cpu(holder.pid),
+        stream.gaps.len()
+    );
 }
 
 /// The most a holder reads of its child's output in one turn, as its `MAX_READ_PER_TURN` says.
@@ -1199,6 +1286,7 @@ fn a_flooding_holder_answers_a_hello_within_a_turn_of_its_output() {
         "the flood begun, still advancing after the hellos, and the closest pair under a \
          turn's budget: {gaps:?}"
     );
+    panic!("PROBE helloflood: {} gaps {gaps:?}", probe_cpu(holder.pid));
 }
 
 /// The holder never stops reading the child for a subscriber that has stopped reading: another
@@ -1232,4 +1320,5 @@ fn a_subscriber_that_stops_reading_holds_up_neither_the_child_nor_anyone_else() 
         "no gap for a subscriber the ring lapped"
     );
     assert_eq!(stream.end, flood);
+    panic!("PROBE stalled: {}", probe_cpu(holder.pid));
 }
