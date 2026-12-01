@@ -164,7 +164,7 @@ mod tests {
     use std::path::Path;
 
     use super::*;
-    use crate::gate::Status;
+    use crate::gate::{Status, exited};
 
     /// A host any gate would fail on: these tests never reach one.
     struct Unreached;
@@ -177,7 +177,7 @@ mod tests {
             Err("unreached".to_owned())
         }
         fn run(&mut self, _: &[&str], _: &Env, _: bool) -> std::io::Result<Status> {
-            Ok(Some(1))
+            Ok(exited(1))
         }
         fn output(&mut self, _: &[&str], _: &Env) -> std::io::Result<Option<String>> {
             Ok(None)
@@ -220,7 +220,7 @@ mod tests {
         }
         fn run(&mut self, argv: &[&str], _: &Env, _: bool) -> std::io::Result<Status> {
             self.calls.push(argv.join(" "));
-            Ok(Some(0))
+            Ok(exited(0))
         }
         fn output(&mut self, argv: &[&str], _: &Env) -> std::io::Result<Option<String>> {
             self.calls.push(argv.join(" "));
@@ -325,7 +325,7 @@ mod tests {
         }
         fn run(&mut self, argv: &[&str], _: &Env, _: bool) -> std::io::Result<Status> {
             self.calls.push(argv.join(" "));
-            Ok(Some(0))
+            Ok(exited(0))
         }
         fn output(&mut self, argv: &[&str], _: &Env) -> std::io::Result<Option<String>> {
             self.calls.push(argv.join(" "));

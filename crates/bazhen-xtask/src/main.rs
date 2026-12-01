@@ -42,7 +42,7 @@ impl Host for Real {
                 .stdout(Stdio::null())
                 .stderr(Stdio::null());
         }
-        Ok(command.status()?.code())
+        command.status()
     }
 
     fn output(&mut self, argv: &[&str], env: &Env) -> io::Result<Option<String>> {

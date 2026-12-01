@@ -111,6 +111,23 @@ fn stderr(output: &Output) -> String {
     String::from_utf8_lossy(&output.stderr).into_owned()
 }
 
+/// Each run's status, stdout and stderr: what a failed assert over runs shows, since a gate's tool
+/// may say why on either stream.
+fn told(runs: &[&Output]) -> String {
+    let each: Vec<String> = runs
+        .iter()
+        .map(|run| {
+            format!(
+                "{}\nstdout:\n{}\nstderr:\n{}",
+                run.status,
+                String::from_utf8_lossy(&run.stdout),
+                stderr(run)
+            )
+        })
+        .collect();
+    format!("\n{}", each.join("\n"))
+}
+
 /// A folder of the test's own, removed when the test ends.
 #[derive(Debug)]
 struct Scratch(PathBuf);
@@ -527,7 +544,9 @@ fn the_wrapper_refuses_a_parent_config_whose_runner_would_move_xtask_s_root_and_
             run.status.code(),
             stderr(&run).contains(&said)
         ),
-        (Some(0), Some(1), true)
+        (Some(0), Some(1), true),
+        "{}",
+        told(&[&plain, &run])
     );
 }
 
@@ -554,7 +573,9 @@ fn the_wrapper_refuses_to_format_in_a_repository_whose_dot_cargo_config_puts_ano
     let said = format!("{}/.cargo/config is there", copy.display());
     assert_eq!(
         (run.status.code(), stderr(&run).contains(&said)),
-        (Some(1), true)
+        (Some(1), true),
+        "{}",
+        told(&[&run])
     );
 }
 
@@ -582,7 +603,9 @@ fn the_wrapper_builds_xtask_itself_under_a_parent_config_whose_linker_would_forg
             run.status.code(),
             refused_by(&stderr(&run), &config)
         ),
-        (Some(0), Some(1), true)
+        (Some(0), Some(1), true),
+        "{}",
+        told(&[&plain, &run])
     );
 }
 
@@ -613,7 +636,9 @@ fn the_wrapper_builds_xtask_itself_under_a_parent_config_whose_env_puts_a_forgin
             run.status.code(),
             refused_by(&stderr(&run), &config)
         ),
-        (Some(0), Some(1), true)
+        (Some(0), Some(1), true),
+        "{}",
+        told(&[&plain, &run])
     );
 }
 
@@ -655,7 +680,9 @@ fn the_wrapper_builds_xtask_itself_under_a_parent_config_whose_paths_swaps_a_dep
             run.status.code(),
             refused_by(&stderr(&run), &config),
         ),
-        (Some(101), true, Some(1), true)
+        (Some(101), true, Some(1), true),
+        "{}",
+        told(&[&plain, &run])
     );
 }
 
@@ -710,7 +737,9 @@ fn the_wrapper_builds_xtask_itself_under_a_cargo_home_config_whose_linker_would_
             run.status.code(),
             refused_by(&stderr(&run), &home.join("config.toml")),
         ),
-        (Some(0), Some(1), true)
+        (Some(0), Some(1), true),
+        "{}",
+        told(&[&plain, &run])
     );
 }
 
@@ -726,7 +755,7 @@ fn the_wrapper_names_the_root_it_is_in_whatever_cargo_manifest_dir_the_caller_se
         &[("CARGO_MANIFEST_DIR", elsewhere.as_os_str())],
     )
     .unwrap();
-    assert_eq!(run.status.code(), Some(0), "{}", stderr(&run));
+    assert_eq!(run.status.code(), Some(0), "{}", told(&[&run]));
 }
 
 // cargo would read the configs above its own folder, which a symlink can hide from a walk of the

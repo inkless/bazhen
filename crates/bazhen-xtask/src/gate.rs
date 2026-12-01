@@ -5,7 +5,9 @@
 
 use std::ffi::{OsStr, OsString};
 use std::io::Write;
+use std::os::unix::process::ExitStatusExt as _;
 use std::path::{Path, PathBuf};
+use std::process::ExitStatus;
 
 use bazhen_rails::{LINK_VAR, ROOT_VAR};
 
@@ -355,8 +357,28 @@ fn sandbox_refusal(gate: Gate, sandboxed: bool) -> Option<String> {
     })
 }
 
-/// How a tool ended: its exit code, or `None` when a signal ended it.
-pub(crate) type Status = Option<i32>;
+/// How a tool ended: with an exit code, or by a signal.
+pub(crate) type Status = ExitStatus;
+
+/// A status that exited with `code`, as a fake host answers.
+#[cfg(test)]
+pub(crate) fn exited(code: i32) -> Status {
+    ExitStatus::from_raw(code << 8)
+}
+
+/// A status that `signal` ended, as a fake host answers. Nothing is signalled.
+#[cfg(test)]
+pub(crate) fn signalled(signal: i32) -> Status {
+    ExitStatus::from_raw(signal)
+}
+
+/// What a gate says of `program` when a signal ended it, which leaves the program no exit code
+/// and no chance to say why it failed; `None` when it exited.
+fn signal_line(program: &str, status: Status) -> Option<String> {
+    status
+        .signal()
+        .map(|signal| format!("{program} ended on signal {signal}, with no exit code of its own."))
+}
 
 /// What a gate reaches outside itself.
 pub(crate) trait Host {
@@ -426,9 +448,17 @@ pub(crate) fn run(
         let _ = writeln!(err, "{}", failures.join("\n"));
         return Exit::Failed;
     }
-    if !matches!(host.run(gate.probe(), &env, true), Ok(Some(0))) {
-        let _ = writeln!(err, "{}", gate.hint());
-        return Exit::Failed;
+    let probe = gate.probe();
+    match host.run(probe, &env, true) {
+        Ok(status) if status.success() => {}
+        ran => {
+            let program = probe.first().copied().unwrap_or_default();
+            if let Some(line) = ran.ok().and_then(|status| signal_line(program, status)) {
+                let _ = writeln!(err, "{line}");
+            }
+            let _ = writeln!(err, "{}", gate.hint());
+            return Exit::Failed;
+        }
     }
     let slice: Vec<String> = partition
         .into_iter()
@@ -469,17 +499,20 @@ pub(crate) fn run(
     Exit::Done
 }
 
-/// How a command that did not exit 0 ends the gate, `None` when it did.
+/// How a command that did not exit 0 ends the gate, `None` when it did. One that exited says why
+/// itself; one a signal ended couldn't, so the gate names the signal.
 fn failed(ran: std::io::Result<Status>, argv: &[&str], err: &mut impl Write) -> Option<Exit> {
+    let program = argv.first().copied().unwrap_or_default();
     match ran {
-        Ok(Some(0)) => None,
-        Ok(_) => Some(Exit::Failed),
+        Ok(status) if status.success() => None,
+        Ok(status) => {
+            if let Some(line) = signal_line(program, status) {
+                let _ = writeln!(err, "{line}");
+            }
+            Some(Exit::Failed)
+        }
         Err(error) => {
-            let _ = writeln!(
-                err,
-                "{}: {error}",
-                argv.first().copied().unwrap_or_default()
-            );
+            let _ = writeln!(err, "{program}: {error}");
             Some(Exit::Failed)
         }
     }
@@ -717,8 +750,8 @@ mod tests {
                 sandboxed,
                 config: None,
                 shadow: false,
-                probe: Some(0),
-                status: Some(0),
+                probe: exited(0),
+                status: exited(0),
                 metadata: Some(r#"{"packages":[{"name":"b"},{"name":"a"}]}"#),
                 runs: Vec::new(),
             }
@@ -1000,12 +1033,65 @@ mod tests {
     #[test]
     fn fails_as_the_tool_did_and_stops_there() {
         let mut host = Fake::new(false);
-        host.status = Some(3);
+        host.status = exited(3);
         let (exit, runs, _) = ran(&mut host, "lint", &[]);
         assert_eq!((exit, runs.len()), (Exit::Failed, 2));
         host = Fake::new(false);
-        host.status = None;
+        host.status = signalled(9);
         assert_eq!(ran(&mut host, "fmt", &[]).0, Exit::Failed);
+    }
+
+    #[test]
+    fn names_the_signal_that_ended_a_command_and_says_nothing_of_its_own_for_an_exit() {
+        let argv = ["cargo-fmt", "--all", "--check"];
+        let said = |status| {
+            let mut err = Vec::new();
+            let exit = failed(Ok(status), &argv, &mut err);
+            (exit, String::from_utf8_lossy(&err).into_owned())
+        };
+        assert_eq!(
+            [said(signalled(9)), said(exited(1)), said(exited(0))],
+            [
+                (
+                    Some(Exit::Failed),
+                    "cargo-fmt ended on signal 9, with no exit code of its own.\n".to_owned()
+                ),
+                (Some(Exit::Failed), String::new()),
+                (None, String::new()),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_gate_whose_command_a_signal_ended_fails_and_names_the_signal() {
+        let mut host = Fake::new(false);
+        host.status = signalled(9);
+        let (exit, _, err) = ran(&mut host, "fmt", &[]);
+        assert_eq!(
+            (exit, err.as_str()),
+            (
+                Exit::Failed,
+                "cargo-fmt ended on signal 9, with no exit code of its own.\n"
+            )
+        );
+    }
+
+    #[test]
+    fn a_probe_a_signal_ended_names_the_signal_before_the_install_hint() {
+        let mut host = Fake::new(false);
+        host.probe = signalled(9);
+        let (exit, runs, err) = ran(&mut host, "fmt", &[]);
+        assert_eq!(
+            (exit, runs.len(), err),
+            (
+                Exit::Failed,
+                1,
+                format!(
+                    "cargo-fmt ended on signal 9, with no exit code of its own.\n{}\n",
+                    Gate::Fmt.hint()
+                )
+            )
+        );
     }
 
     #[test]
@@ -1033,7 +1119,7 @@ mod tests {
     #[test]
     fn names_the_install_command_when_a_tool_is_missing_or_the_toolchain_when_one_cant_run() {
         let mut host = Fake::new(false);
-        host.probe = Some(1);
+        host.probe = exited(1);
         let (exit, runs, err) = ran(&mut host, "deny", &[]);
         assert_eq!((exit, runs.len()), (Exit::Failed, 1));
         assert!(
@@ -1041,7 +1127,7 @@ mod tests {
             "{err}"
         );
         let mut host = Fake::new(false);
-        host.probe = None;
+        host.probe = signalled(9);
         let (exit, _, err) = ran(&mut host, "lint", &[]);
         assert_eq!(exit, Exit::Failed);
         assert!(err.contains("install rustup"), "{err}");
