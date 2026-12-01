@@ -141,6 +141,9 @@ jobs:
           - leg: tests 2/2
             partition: 2/2
     steps:
+      # Which kind of runner this is: the two kinds differ in memory, and so in capped's caps.
+      - name: Name the runner's hardware
+        run: sysctl hw.memsize hw.ncpu hw.model machdep.cpu.brand_string
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@v7
@@ -176,9 +179,18 @@ jobs:
           make build-notify ARGS="$RUNNER_TEMP/notify"
           test -x "$RUNNER_TEMP/notify/Bazhen.app/Contents/MacOS/bazhen-notify"
           test -f "$RUNNER_TEMP/notify/Bazhen.app/Contents/Resources/AppIcon.icns"
+      # Cargo builds one job per core, and GitHub hands out two kinds of macOS runner: a 3-core,
+      # 7 GiB M1, where capped's 4G clamps to half the machine, 3.5 GiB, and a faster one with more
+      # cores and at least 8 GiB, where the cap is the full 4.0 GiB but its wider build peaked at
+      # 3.7-4.1 GiB, and 3 of 19 legs were stopped. At the small runner's 3 jobs the measured peak is
+      # bazhen-daemon's unit-test rustc 2154 MiB + the 2 jobs beside it 953 + cargo, nextest, xtask
+      # and make 118 = 3225 MiB (3.15 GiB), and at most 3.2 GiB over 146 legs (capped rounds to
+      # 0.1, so under 3.25): at least 7% under 3.5 GiB.
+      # A 3-job peak above 3.35 GiB means this goes to 2.
       - if: matrix.partition
         env:
           PARTITION: ${{ matrix.partition }}
+          CARGO_BUILD_JOBS: 3
         run: make test-rust-all ARGS="--partition $PARTITION"
 
   # The checks that stand for each OS's legs. Each runs whatever became of them, because a skipped
