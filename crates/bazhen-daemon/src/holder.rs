@@ -2191,7 +2191,7 @@ mod tests {
             #[ignore = "signals processes; runs in make test-real ARGS=rust"]
             fn starts_fish_with_its_generated_completions_folder_in_the_shell_s_own_dir() {
                 bazhen_test_signal::require_sandbox().unwrap();
-                let dir = TempDir::new("integrated-completions-fish");
+                let dir = TempDir::short("integrated-completions-fish");
                 let shell = shell_with_rc(dir.path(), "fish", &rc("fish"));
                 let own = dir.path().join("rc-fish");
                 let said = Said::default();
