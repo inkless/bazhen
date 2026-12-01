@@ -311,10 +311,17 @@ export function shellWithRc(kind: IntegratedShell, rcLine: string | ((marked: st
   // something first: a CI runner's runs compinit, which asks about insecure directories and takes
   // the first keys typed as the answer.
   if (kind === "zsh") writeFileSync(join(dir, ".zshenv"), "unsetopt GLOBAL_RCS\n");
+  // An interactive fish that finds no generated completions in its data dir (3.x) or its cache
+  // dir (4.x) starts a completion generator it orphans on purpose, which outlives the test.
+  if (kind === "fish") {
+    for (const xdg of ["data", "cache"]) {
+      mkdirSync(join(dir, xdg, "fish/generated_completions"), { recursive: true });
+    }
+  }
   const start: Record<IntegratedShell, string> = {
     zsh: `ZDOTDIR='${dir}' exec zsh -i`,
     bash: `exec bash --rcfile '${rc}' -i`,
-    fish: `exec fish -i -C "source '${rc}'"`,
+    fish: `XDG_DATA_HOME='${dir}/data' XDG_CACHE_HOME='${dir}/cache' exec fish -i -C "source '${rc}'"`,
   };
   const shell = join(dir, `${kind}-shell`);
   writeFileSync(shell, `#!/bin/sh\n${start[kind]}\n`);

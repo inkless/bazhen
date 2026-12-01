@@ -1748,6 +1748,15 @@ mod tests {
                 if kind == "zsh" {
                     std::fs::write(rcs.join(".zshenv"), "unsetopt GLOBAL_RCS\n").unwrap();
                 }
+                // An interactive fish that finds no generated completions in its data dir (3.x)
+                // or its cache dir (4.x) starts a completion generator it orphans on purpose,
+                // which outlives the test.
+                if kind == "fish" {
+                    for xdg in ["data", "cache"] {
+                        std::fs::create_dir_all(rcs.join(xdg).join("fish/generated_completions"))
+                            .unwrap();
+                    }
+                }
                 let exe = program(kind);
                 if kind == "bash" {
                     integrated_bash(&exe).unwrap();
@@ -1756,7 +1765,11 @@ mod tests {
                 let start = match kind {
                     "zsh" => format!("ZDOTDIR='{}' exec {exe} -i", rcs.display()),
                     "bash" => format!("exec {exe} --rcfile '{}' -i", file.display()),
-                    _ => format!("exec {exe} -i -C \"source '{}'\"", file.display()),
+                    _ => format!(
+                        "XDG_DATA_HOME='{rcs}/data' XDG_CACHE_HOME='{rcs}/cache' exec {exe} -i -C \"source '{}'\"",
+                        file.display(),
+                        rcs = rcs.display()
+                    ),
                 };
                 let script = rcs.join(format!("{kind}-shell"));
                 // The token as the shell gets it, where this test alone reads it.
