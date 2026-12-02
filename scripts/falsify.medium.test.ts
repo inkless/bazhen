@@ -1220,6 +1220,164 @@ describe("falsify on a branch that changes a script", () => {
   });
 });
 
+const CORPUS_RUNNER = "scripts/standards-corpus.test.ts";
+const CORPUS = "standards/corpus/x.toml";
+const MOVED_CASE = `[[case]]\nname = "w as data"\nfrom = "${TEST} › w"\nfiles = { "w.rs" = "" }\n`;
+const W_TEST = 'it("w", () => ["w.rs"]);';
+
+/**
+ * Remakes the branch on a base with a corpus runner that runs scripts/x.ts and a test file holding
+ * `v` and `w`, then commits `head`'s files on it, and runs falsify with the stub reporting the
+ * runner's case `title`.
+ */
+function corpusBranch(
+  head: Record<string, string>,
+  title: string,
+  extra: Record<string, string>,
+  gone: readonly string[] = [],
+  baseAlso: Record<string, string> = {},
+) {
+  git(fx.linked, "reset", "--quiet", "--hard", fx.base);
+  const base: Record<string, string> = {
+    [SCRIPT]: "export const s = 1;\n",
+    [CORPUS_RUNNER]: 'import { s } from "./x.ts";\nfor (const c of cases) it(c.name, () => {});\n',
+    [TEST]: lines(IMPORTS, 'it("v", () => {});', W_TEST),
+    ...baseAlso,
+  };
+  for (const [path, text] of Object.entries(base)) write(fx.linked, path, text);
+  git(fx.linked, "add", ...Object.keys(base));
+  git(fx.linked, "commit", "--quiet", "-m", "test: base");
+  const at = git(fx.linked, "rev-parse", "HEAD").trim();
+  for (const [path, text] of Object.entries(head)) write(fx.linked, path, text);
+  git(fx.linked, "add", ...Object.keys(head));
+  if (gone.length > 0) git(fx.linked, "rm", "--quiet", ...gone);
+  git(fx.linked, "commit", "--quiet", "-m", "test: corpus");
+  return falsify(["--base", at], { STUB_TEST: CORPUS_RUNNER, STUB_TITLE: title, ...extra });
+}
+
+/** The branch moves `w` out of its test file into the corpus, changing no source. */
+const movesW = { [TEST]: lines(IMPORTS, 'it("v", () => {});'), [CORPUS]: MOVED_CASE };
+
+describe("falsify on a branch that changes the standards corpus", () => {
+  it("judges a new case by its name, against the base's source", () => {
+    const result = corpusBranch(
+      { [SCRIPT]: "export const s = 2;\n", [CORPUS]: '[[case]]\nname = "new rule"\n' },
+      "new rule",
+      { STUB_SOURCE: SCRIPT },
+    );
+    expect({
+      status: result.status,
+      killed: result.output.includes(`KILLED   ${CORPUS_RUNNER} › new rule`),
+      sawOldScript: stubLog().includes("SOURCE: export const s = 1;"),
+    }).toEqual({ status: 0, killed: true, sawOldScript: true });
+  });
+
+  it("runs a case moved out of a removed test at the base, though no source changed", () => {
+    const result = corpusBranch(movesW, "w as data", { STUB_STATUS: "passed" });
+    expect({
+      status: result.status,
+      moved: result.output.includes(
+        `MOVED    ${CORPUS_RUNNER} › w as data (from ${TEST} › w; the base passes it)`,
+      ),
+      ran: stubLog().includes(`VITEST: exec vitest run --project unit ${CORPUS_RUNNER}`),
+    }).toEqual({ status: 0, moved: true, ran: true });
+  });
+
+  it("fails a moved case the base's check doesn't pass, as one whose finding was altered", () => {
+    const result = corpusBranch(movesW, "w as data", {
+      STUB_STATUS: "failed",
+      STUB_FAILURE: "AssertionError: expected [ 'a.rs:2: no' ] to deeply equal [ 'a.rs:1: no' ]",
+    });
+    expect(result).toEqual({
+      status: 1,
+      output: expect.stringMatching(
+        /moved cases don't match their old tests at the base[^]*w as data \(from packages\/a\/src\/x\.test\.ts › w\)\n\s+failed: AssertionError: expected \[ 'a\.rs:2: no' \]/,
+      ),
+    });
+  });
+
+  it("fails a moved case the base never reports, as one that didn't pass there", () => {
+    const result = corpusBranch(movesW, "not the case", { STUB_STATUS: "passed" });
+    expect(result).toEqual({
+      status: 1,
+      output: expect.stringMatching(
+        /moved cases don't match their old tests at the base[^]*w as data \(from packages\/a\/src\/x\.test\.ts › w\)/,
+      ),
+    });
+  });
+
+  it("judges a case whose from names a test the branch kept, and says why it isn't moved", () => {
+    const keepsW = { ...movesW, [CORPUS]: MOVED_CASE.replace("› w", "› v") };
+    const result = corpusBranch(keepsW, "w as data", { STUB_STATUS: "passed" });
+    expect({
+      status: result.status,
+      why: result.output.includes(
+        `the case w as data isn't moved from ${TEST} › v (HEAD still has a test "v" in ${TEST}), so it is judged`,
+      ),
+      invalid: result.output.includes(`INVALID  ${CORPUS_RUNNER} › w as data`),
+    }).toEqual({ status: 1, why: true, invalid: true });
+  });
+
+  it("with nothing to revert, runs only the moved cases, never another new test", () => {
+    const other = "packages/a/src/y.test.ts";
+    const result = corpusBranch(
+      { ...movesW, [other]: lines(IMPORTS, 'it("caps", () => {});') },
+      "w as data",
+      { STUB_STATUS: "passed", STUB_EACH: "1" },
+    );
+    expect({
+      status: result.status,
+      invalid: result.output.includes(`INVALID  ${other} › caps`),
+      ranOther: stubLog().includes(other),
+      ranCases: stubLog().includes(`VITEST: exec vitest run --project unit ${CORPUS_RUNNER}`),
+    }).toEqual({ status: 1, invalid: true, ranOther: false, ranCases: true });
+  });
+
+  it("refuses a branch whose corpus HEAD can't read, so no stray file freezes its cases", () => {
+    expect(corpusBranch({ [CORPUS]: "[[case]\n" }, "w as data", { STUB_STATUS: "passed" })).toEqual(
+      {
+        status: 1,
+        output: expect.stringContaining(`HEAD's standards/corpus/ can't be read (${CORPUS}:`),
+      },
+    );
+  });
+
+  it("counts HEAD's cases as one test whose title couldn't be read when the base's corpus can't be read", () => {
+    const result = corpusBranch(
+      { [CORPUS]: '[[case]]\nname = "x"\n' },
+      "x",
+      { STUB_STATUS: "passed" },
+      [],
+      { [CORPUS]: "[[case]\n" },
+    );
+    expect({
+      status: result.status,
+      said: result.output.includes("the base's corpus can't be read"),
+      invalid: result.output.includes(
+        `INVALID  ${CORPUS_RUNNER} › <unparsed test in ${CORPUS_RUNNER}>`,
+      ),
+    }).toEqual({ status: 1, said: true, invalid: true });
+  });
+
+  it("reads every file under the corpus, so one that isn't a case file can't slip by", () => {
+    const nested = "standards/corpus/rules/decoders.toml";
+    const result = corpusBranch({ [nested]: "[rules]\n" }, "w as data", { STUB_STATUS: "passed" });
+    expect({
+      status: result.status,
+      unread: result.output.includes(`can't be read (${nested} isn't a case file`),
+    }).toEqual({ status: 1, unread: true });
+  });
+
+  it("refuses a change to the corpus on a branch with no runner to run its cases", () => {
+    expect(corpusBranch({ [CORPUS]: '[[case]]\nname = "x"\n' }, "x", {}, [CORPUS_RUNNER])).toEqual({
+      status: 1,
+      output: expect.stringContaining(
+        `standards/corpus/ changed, but HEAD has no ${CORPUS_RUNNER} to run its cases`,
+      ),
+    });
+  });
+});
+
 /** Commits a Cargo workspace whose tests are `names`, on the branch. */
 function addRustTests(...names: string[]): void {
   write(fx.linked, "Cargo.toml", "[workspace]\n");

@@ -26,7 +26,9 @@ import {
   namedBinaries,
   workspaceBins,
   workspaceExports,
+  changedCases,
   changedTests,
+  movedRefusal,
   counterparts,
   noOutputReason,
   timeoutFrom,
@@ -1771,5 +1773,155 @@ describe("changesCode", () => {
 
   it("compares a file it can't read as TypeScript by its text without whitespace", () => {
     expect([changesCode('"a', '"a '), changesCode('"a', '"b')]).toEqual([false, true]);
+  });
+});
+
+const CASES = "standards/corpus/decoders.toml";
+const corpus = (...cases: string[]) => ({
+  [CASES]: ["[rules]\n'decoders.r' = 'no'", ...cases.map((c) => `[[case]]\n${c}`)].join("\n"),
+});
+const finds = (line: number) =>
+  `[[case.finding]]\nrule = "decoders.r"\nfile = "a.rs"\nline = ${line}\ntext = "a.rs:${line}: no"`;
+const newCases = (base: Record<string, string>, head: Record<string, string>) =>
+  changedCases(base, head).cases.map((c) => c.name);
+
+describe("changedCases", () => {
+  it("counts a case new when the base has no case of its name", () => {
+    expect(newCases({}, corpus('name = "a"'))).toEqual(["a"]);
+    expect(newCases(corpus('name = "a"'), corpus('name = "a"', 'name = "b"'))).toEqual(["b"]);
+  });
+
+  it("counts a case new when it checks something else than the base's case of its name", () => {
+    expect(
+      newCases(
+        corpus(
+          `name = "a"\n${finds(1)}`,
+          `name = "b"\nfiles = { "a.rs" = "x" }`,
+          'name = "c"\nuses = ["crates.toml:CFG_ALLOWED"]',
+        ),
+        corpus(
+          `name = "a"\n${finds(2)}`,
+          `name = "b"\nfiles = { "a.rs" = "y" }`,
+          'name = "c"\nuses = ["signals.toml:ALLOWED_SIGNALS"]',
+        ),
+      ),
+    ).toEqual(["a", "b", "c"]);
+  });
+
+  it("leaves out a case unchanged but for how it is written or traced", () => {
+    expect(
+      newCases(
+        corpus(`name = "a"\nfiles = { "b.rs" = "", "a.rs" = "" }\n${finds(1)}`),
+        corpus(
+          `files = { "a.rs" = "", "b.rs" = "" }\nname = "a"\nfrom = "x.test.ts › a"\n${finds(1)}`,
+        ),
+      ),
+    ).toEqual([]);
+  });
+
+  it("says a copy it can't read, as one whose cases two share a name", () => {
+    expect(changedCases({}, corpus('name = "a"', 'name = "a"'))).toEqual({
+      cases: [],
+      unreadable: { side: "HEAD", why: `${CASES}: case "a" has the name of a case in ${CASES}` },
+    });
+    expect(changedCases({ [CASES]: "[[case]" }, {}).unreadable?.side).toBe("base");
+  });
+});
+
+/** A case moved from `from`, with `files` as its input and a finding in each of `findings`. */
+const moved = (
+  from: string,
+  files: Record<string, string> = { "a.rs": "" },
+  findings: string[] = ["a.rs"],
+) => ({
+  from,
+  files,
+  findings: findings.map((file) => ({ rule: "decoders.r", file, text: `${file}: no` })),
+});
+
+/** A corpus whose rule decoders.r has `pattern`, case a a finding of it, and case b none. */
+const withRule = (pattern: string) => ({
+  [CASES]: [
+    `[rules]\n'decoders.r' = '${pattern}'`,
+    `[[case]]\nname = "a"\n${finds(1)}`,
+    '[[case]]\nname = "b"',
+  ].join("\n"),
+});
+
+describe("changedCases, when a rule's pattern changes", () => {
+  it("counts new each case with a finding of that rule, and no other", () => {
+    expect(newCases(withRule("no"), withRule("no$"))).toEqual(["a"]);
+  });
+});
+
+describe("movedRefusal", () => {
+  const OLD = "scripts/check-standards.test.ts";
+  const fileSides = (base: string, head: string) =>
+    new Map([[OLD, { file: OLD, base: `${base}\n`, head: `${head}\n` }]]);
+  const caps = 'it("caps", () => { check({ "a.rs": "" }); });';
+  const other = 'it("other", () => { check({ "b.rs": "" }); });';
+
+  it("takes a case moved out of a test the branch removed from its file", () => {
+    expect(
+      movedRefusal(moved(`${OLD} › caps`), fileSides(`${caps}\n${other}`, other)),
+    ).toBeUndefined();
+  });
+
+  it("refuses a from naming a test still in its file, or one the base doesn't have once", () => {
+    expect(
+      [
+        fileSides(`${caps}\n${other}`, `${caps}\n${other}`),
+        fileSides(other, other),
+        fileSides(`${caps}\n${caps}`, other),
+      ].map((files) => movedRefusal(moved(`${OLD} › caps`), files)),
+    ).toEqual([
+      `HEAD still has a test "caps" in ${OLD}`,
+      `the base has no test "caps" in ${OLD}`,
+      `the base has 2 tests "caps" in ${OLD}`,
+    ]);
+  });
+
+  it("refuses a from naming a file the branch didn't change, or no file", () => {
+    expect([
+      movedRefusal(moved("scripts/other.test.ts › caps"), fileSides(caps, "")),
+      movedRefusal(moved("caps"), fileSides(caps, "")),
+    ]).toEqual([
+      "scripts/other.test.ts isn't the base path of a .test.ts file the branch changed",
+      "it isn't <test file> › <test title>",
+    ]);
+  });
+
+  it("refuses a case its old test doesn't name: no input, none of its inputs, or a finding's file", () => {
+    const sides = fileSides(`${caps}\n${other}`, other);
+    expect([
+      movedRefusal(moved(`${OLD} › caps`, {}, []), sides),
+      movedRefusal(moved(`${OLD} › caps`, { "c.rs": "" }, []), sides),
+      movedRefusal(moved(`${OLD} › caps`, { "a.rs": "" }, ["a.rs", "c.rs"]), sides),
+    ]).toEqual([
+      "it has no input to tie it to that test",
+      "that test names none of its input paths (c.rs) as a string literal in its own call",
+      "that test doesn't name c.rs, where its findings are, as a string literal",
+    ]);
+  });
+
+  it("takes a path its file's setup names, but not one only another test names", () => {
+    const setup = 'const SHARED = "s.rs";';
+    const sides = fileSides(`${setup}\n${caps}\n${other}`, `${setup}\n${other}`);
+    expect([
+      movedRefusal(moved(`${OLD} › caps`, { "s.rs": "" }, ["s.rs"]), sides),
+      movedRefusal(moved(`${OLD} › caps`, { "b.rs": "" }, ["b.rs"]), sides),
+    ]).toEqual([undefined, "that test names none of its input paths (b.rs) as a string literal"]);
+  });
+
+  it("ties a case with no findings only through the old test's own call, not its file's setup", () => {
+    const setup = 'const SHARED = "s.rs";';
+    const sides = fileSides(`${setup}\n${caps}\n${other}`, `${setup}\n${other}`);
+    expect([
+      movedRefusal(moved(`${OLD} › caps`, { "s.rs": "" }, []), sides),
+      movedRefusal(moved(`${OLD} › caps`, { "a.rs": "", "s.rs": "" }, []), sides),
+    ]).toEqual([
+      "that test names none of its input paths (s.rs) as a string literal in its own call",
+      undefined,
+    ]);
   });
 });
