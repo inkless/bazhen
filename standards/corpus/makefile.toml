@@ -94,10 +94,12 @@ test-rust:
 [[case]]
 name = "accepts the standard's settings, targets and package.json"
 from = "scripts/check-standards.test.ts › accepts the standard's settings, targets and package.json"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 
 [[case]]
 name = "refuses a target make could take as up to date, and a .PHONY naming no target (1 of 2)"
 from = "scripts/check-standards.test.ts › refuses a target make could take as up to date, and a .PHONY naming no target"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -113,6 +115,7 @@ text = "Makefile:45: the \"deny\" target must be .PHONY: make would take a file 
 [[case]]
 name = "refuses a target make could take as up to date, and a .PHONY naming no target (2 of 2)"
 from = "scripts/check-standards.test.ts › refuses a target make could take as up to date, and a .PHONY naming no target"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -131,6 +134,7 @@ text = "Makefile: .PHONY names `gone`, which is no target."
 [[case]]
 name = "runs deps in order, one `$(MAKE)` line each before the target's own command (1 of 7)"
 from = "scripts/check-standards.test.ts › runs deps in order, one `$(MAKE)` line each before the target's own command"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -150,6 +154,7 @@ t: ## A target
 [[case]]
 name = "runs deps in order, one `$(MAKE)` line each before the target's own command (2 of 7)"
 from = "scripts/check-standards.test.ts › runs deps in order, one `$(MAKE)` line each before the target's own command"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -171,6 +176,7 @@ text = "Makefile:54: the \"t\" target names prerequisites; its deps go in its re
 [[case]]
 name = "runs deps in order, one `$(MAKE)` line each before the target's own command (3 of 7)"
 from = "scripts/check-standards.test.ts › runs deps in order, one `$(MAKE)` line each before the target's own command"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -194,6 +200,7 @@ text = "Makefile:56: the \"t\" target runs a dep after its own command; deps com
 [[case]]
 name = "runs deps in order, one `$(MAKE)` line each before the target's own command (4 of 7)"
 from = "scripts/check-standards.test.ts › runs deps in order, one `$(MAKE)` line each before the target's own command"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -216,6 +223,7 @@ text = "Makefile:55: the \"t\" target's `$(MAKE)` line must run one dep and noth
 [[case]]
 name = "runs deps in order, one `$(MAKE)` line each before the target's own command (5 of 7)"
 from = "scripts/check-standards.test.ts › runs deps in order, one `$(MAKE)` line each before the target's own command"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -238,6 +246,7 @@ text = "Makefile:55: the \"t\" target's `$(MAKE)` line must run one dep and noth
 [[case]]
 name = "runs deps in order, one `$(MAKE)` line each before the target's own command (6 of 7)"
 from = "scripts/check-standards.test.ts › runs deps in order, one `$(MAKE)` line each before the target's own command"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -260,6 +269,7 @@ text = "Makefile:55: the \"t\" target runs $(MAKE) inside a command; a dep is a 
 [[case]]
 name = "runs deps in order, one `$(MAKE)` line each before the target's own command (7 of 7)"
 from = "scripts/check-standards.test.ts › runs deps in order, one `$(MAKE)` line each before the target's own command"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -282,6 +292,7 @@ text = "Makefile:54: the \"t\" target runs `gone`, which is no target."
 [[case]]
 name = "runs a target's own command as the program itself, `exec`ed after a `cd` at most (1 of 13)"
 from = "scripts/check-standards.test.ts › runs a target's own command as the program itself, `exec`ed after a `cd` at most"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -304,6 +315,7 @@ text = "Makefile:55: the \"t\" target's command line must be one program, `exec`
 [[case]]
 name = "runs a target's own command as the program itself, `exec`ed after a `cd` at most (2 of 13)"
 from = "scripts/check-standards.test.ts › runs a target's own command as the program itself, `exec`ed after a `cd` at most"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -326,6 +338,7 @@ text = "Makefile:55: the \"t\" target's command line must be one program, `exec`
 [[case]]
 name = "runs a target's own command as the program itself, `exec`ed after a `cd` at most (3 of 13)"
 from = "scripts/check-standards.test.ts › runs a target's own command as the program itself, `exec`ed after a `cd` at most"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -348,6 +361,7 @@ text = "Makefile:55: the \"t\" target's command line must be one program, `exec`
 [[case]]
 name = "runs a target's own command as the program itself, `exec`ed after a `cd` at most (4 of 13)"
 from = "scripts/check-standards.test.ts › runs a target's own command as the program itself, `exec`ed after a `cd` at most"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -370,6 +384,7 @@ text = "Makefile:55: the \"t\" target's command line must be one program, `exec`
 [[case]]
 name = "runs a target's own command as the program itself, `exec`ed after a `cd` at most (5 of 13)"
 from = "scripts/check-standards.test.ts › runs a target's own command as the program itself, `exec`ed after a `cd` at most"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -392,6 +407,7 @@ text = "Makefile:55: the \"t\" target's command line must be one program, `exec`
 [[case]]
 name = "runs a target's own command as the program itself, `exec`ed after a `cd` at most (6 of 13)"
 from = "scripts/check-standards.test.ts › runs a target's own command as the program itself, `exec`ed after a `cd` at most"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -414,6 +430,7 @@ text = "Makefile:55: the \"t\" target's command line must be one program, `exec`
 [[case]]
 name = "runs a target's own command as the program itself, `exec`ed after a `cd` at most (7 of 13)"
 from = "scripts/check-standards.test.ts › runs a target's own command as the program itself, `exec`ed after a `cd` at most"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -436,6 +453,7 @@ text = "Makefile:55: the \"t\" target's command line must be one program, `exec`
 [[case]]
 name = "runs a target's own command as the program itself, `exec`ed after a `cd` at most (8 of 13)"
 from = "scripts/check-standards.test.ts › runs a target's own command as the program itself, `exec`ed after a `cd` at most"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -458,6 +476,7 @@ text = "Makefile:55: the \"t\" target's command line must be one program, `exec`
 [[case]]
 name = "runs a target's own command as the program itself, `exec`ed after a `cd` at most (9 of 13)"
 from = "scripts/check-standards.test.ts › runs a target's own command as the program itself, `exec`ed after a `cd` at most"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -480,6 +499,7 @@ text = "Makefile:55: the \"t\" target's command line must be one program, `exec`
 [[case]]
 name = "runs a target's own command as the program itself, `exec`ed after a `cd` at most (10 of 13)"
 from = "scripts/check-standards.test.ts › runs a target's own command as the program itself, `exec`ed after a `cd` at most"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -497,6 +517,7 @@ t: ## A target
 [[case]]
 name = "runs a target's own command as the program itself, `exec`ed after a `cd` at most (11 of 13)"
 from = "scripts/check-standards.test.ts › runs a target's own command as the program itself, `exec`ed after a `cd` at most"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -515,6 +536,7 @@ t: ## A target
 [[case]]
 name = "runs a target's own command as the program itself, `exec`ed after a `cd` at most (12 of 13)"
 from = "scripts/check-standards.test.ts › runs a target's own command as the program itself, `exec`ed after a `cd` at most"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -532,6 +554,7 @@ t: ## A target
 [[case]]
 name = "runs a target's own command as the program itself, `exec`ed after a `cd` at most (13 of 13)"
 from = "scripts/check-standards.test.ts › runs a target's own command as the program itself, `exec`ed after a `cd` at most"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -549,6 +572,7 @@ t: ## A target
 [[case]]
 name = "passes ARGS on from each command line but those ARGLESS_LINES lists (1 of 5)"
 from = "scripts/check-standards.test.ts › passes ARGS on from each command line but those ARGLESS_LINES lists"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -571,6 +595,7 @@ text = "Makefile:55: the \"t\" target's command line must take `$(value ARGS)`, 
 [[case]]
 name = "passes ARGS on from each command line but those ARGLESS_LINES lists (2 of 5)"
 from = "scripts/check-standards.test.ts › passes ARGS on from each command line but those ARGLESS_LINES lists"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -594,6 +619,7 @@ text = "Makefile:56: the \"t\" target's command line must take `$(value ARGS)`, 
 [[case]]
 name = "passes ARGS on from each command line but those ARGLESS_LINES lists (3 of 5)"
 from = "scripts/check-standards.test.ts › passes ARGS on from each command line but those ARGLESS_LINES lists"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -612,6 +638,7 @@ web-build: ## Build
 [[case]]
 name = "passes ARGS on from each command line but those ARGLESS_LINES lists (4 of 5)"
 from = "scripts/check-standards.test.ts › passes ARGS on from each command line but those ARGLESS_LINES lists"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -635,6 +662,7 @@ text = "Makefile:55: the \"web-build\" target's command line must take `$(value 
 [[case]]
 name = "passes ARGS on from each command line but those ARGLESS_LINES lists (5 of 5)"
 from = "scripts/check-standards.test.ts › passes ARGS on from each command line but those ARGLESS_LINES lists"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -658,6 +686,7 @@ text = "Makefile:56: the \"web-build\" target's command line must take `$(value 
 [[case]]
 name = "passes ARGS on as words of their own: unquoted, on a line with no comment (1 of 6)"
 from = "scripts/check-standards.test.ts › passes ARGS on as words of their own: unquoted, on a line with no comment"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -680,6 +709,7 @@ text = "Makefile:55: the \"t\" target's command line must take `$(value ARGS)`, 
 [[case]]
 name = "passes ARGS on as words of their own: unquoted, on a line with no comment (2 of 6)"
 from = "scripts/check-standards.test.ts › passes ARGS on as words of their own: unquoted, on a line with no comment"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -702,6 +732,7 @@ text = "Makefile:55: the \"t\" target's command line must take `$(value ARGS)`, 
 [[case]]
 name = "passes ARGS on as words of their own: unquoted, on a line with no comment (3 of 6)"
 from = "scripts/check-standards.test.ts › passes ARGS on as words of their own: unquoted, on a line with no comment"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -724,6 +755,7 @@ text = "Makefile:55: the \"t\" target's command line must take `$(value ARGS)`, 
 [[case]]
 name = "passes ARGS on as words of their own: unquoted, on a line with no comment (4 of 6)"
 from = "scripts/check-standards.test.ts › passes ARGS on as words of their own: unquoted, on a line with no comment"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -746,6 +778,7 @@ text = "Makefile:55: the \"t\" target's command line must take `$(value ARGS)`, 
 [[case]]
 name = "passes ARGS on as words of their own: unquoted, on a line with no comment (5 of 6)"
 from = "scripts/check-standards.test.ts › passes ARGS on as words of their own: unquoted, on a line with no comment"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -763,6 +796,7 @@ t: ## A target
 [[case]]
 name = "passes ARGS on as words of their own: unquoted, on a line with no comment (6 of 6)"
 from = "scripts/check-standards.test.ts › passes ARGS on as words of their own: unquoted, on a line with no comment"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -780,6 +814,7 @@ t: ## A target
 [[case]]
 name = "passes ARGS on as arguments of their own: no other text joined to them, and no redirection's (1 of 8)"
 from = "scripts/check-standards.test.ts › passes ARGS on as arguments of their own: no other text joined to them, and no redirection's"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -802,6 +837,7 @@ text = "Makefile:55: the \"t\" target's command line must take `$(value ARGS)`, 
 [[case]]
 name = "passes ARGS on as arguments of their own: no other text joined to them, and no redirection's (2 of 8)"
 from = "scripts/check-standards.test.ts › passes ARGS on as arguments of their own: no other text joined to them, and no redirection's"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -824,6 +860,7 @@ text = "Makefile:55: the \"t\" target's command line must take `$(value ARGS)`, 
 [[case]]
 name = "passes ARGS on as arguments of their own: no other text joined to them, and no redirection's (3 of 8)"
 from = "scripts/check-standards.test.ts › passes ARGS on as arguments of their own: no other text joined to them, and no redirection's"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -846,6 +883,7 @@ text = "Makefile:55: the \"t\" target's command line must take `$(value ARGS)`, 
 [[case]]
 name = "passes ARGS on as arguments of their own: no other text joined to them, and no redirection's (4 of 8)"
 from = "scripts/check-standards.test.ts › passes ARGS on as arguments of their own: no other text joined to them, and no redirection's"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -868,6 +906,7 @@ text = "Makefile:55: the \"t\" target's command line must take `$(value ARGS)`, 
 [[case]]
 name = "passes ARGS on as arguments of their own: no other text joined to them, and no redirection's (5 of 8)"
 from = "scripts/check-standards.test.ts › passes ARGS on as arguments of their own: no other text joined to them, and no redirection's"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -890,6 +929,7 @@ text = "Makefile:55: the \"t\" target's command line must take `$(value ARGS)`, 
 [[case]]
 name = "passes ARGS on as arguments of their own: no other text joined to them, and no redirection's (6 of 8)"
 from = "scripts/check-standards.test.ts › passes ARGS on as arguments of their own: no other text joined to them, and no redirection's"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -912,6 +952,7 @@ text = "Makefile:55: the \"t\" target's command line must take `$(value ARGS)`, 
 [[case]]
 name = "passes ARGS on as arguments of their own: no other text joined to them, and no redirection's (7 of 8)"
 from = "scripts/check-standards.test.ts › passes ARGS on as arguments of their own: no other text joined to them, and no redirection's"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -934,6 +975,7 @@ text = "Makefile:55: the \"t\" target's command line must take `$(value ARGS)`, 
 [[case]]
 name = "passes ARGS on as arguments of their own: no other text joined to them, and no redirection's (8 of 8)"
 from = "scripts/check-standards.test.ts › passes ARGS on as arguments of their own: no other text joined to them, and no redirection's"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -951,6 +993,7 @@ t: ## A target
 [[case]]
 name = "takes `$$((…))` on a command line as arithmetic, which runs nothing (1 of 4)"
 from = "scripts/check-standards.test.ts › takes `$$((…))` on a command line as arithmetic, which runs nothing"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -968,6 +1011,7 @@ t: ## A target
 [[case]]
 name = "takes `$$((…))` on a command line as arithmetic, which runs nothing (2 of 4)"
 from = "scripts/check-standards.test.ts › takes `$$((…))` on a command line as arithmetic, which runs nothing"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -985,6 +1029,7 @@ t: ## A target
 [[case]]
 name = "takes `$$((…))` on a command line as arithmetic, which runs nothing (3 of 4)"
 from = "scripts/check-standards.test.ts › takes `$$((…))` on a command line as arithmetic, which runs nothing"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -1007,6 +1052,7 @@ text = "Makefile:55: the \"t\" target's command line must be one program, `exec`
 [[case]]
 name = "takes `$$((…))` on a command line as arithmetic, which runs nothing (4 of 4)"
 from = "scripts/check-standards.test.ts › takes `$$((…))` on a command line as arithmetic, which runs nothing"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -1024,6 +1070,7 @@ t: ## A target
 [[case]]
 name = "takes `$$((…)` as a command substitution where its `)` is followed by no other, as bash does (1 of 3)"
 from = "scripts/check-standards.test.ts › takes `$$((…)` as a command substitution where its `)` is followed by no other, as bash does"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -1046,6 +1093,7 @@ text = "Makefile:55: the \"t\" target's command line must be one program, `exec`
 [[case]]
 name = "takes `$$((…)` as a command substitution where its `)` is followed by no other, as bash does (2 of 3)"
 from = "scripts/check-standards.test.ts › takes `$$((…)` as a command substitution where its `)` is followed by no other, as bash does"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -1068,6 +1116,7 @@ text = "Makefile:55: the \"t\" target's command line must be one program, `exec`
 [[case]]
 name = "takes `$$((…)` as a command substitution where its `)` is followed by no other, as bash does (3 of 3)"
 from = "scripts/check-standards.test.ts › takes `$$((…)` as a command substitution where its `)` is followed by no other, as bash does"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -1090,6 +1139,7 @@ text = "Makefile:55: the \"t\" target's command line must be one program, `exec`
 [[case]]
 name = "lets only the targets PARALLEL_TARGETS lists run their deps at once, a job each (1 of 3)"
 from = "scripts/check-standards.test.ts › lets only the targets PARALLEL_TARGETS lists run their deps at once, a job each"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -1107,6 +1157,7 @@ dev: ## Servers
 [[case]]
 name = "lets only the targets PARALLEL_TARGETS lists run their deps at once, a job each (2 of 3)"
 from = "scripts/check-standards.test.ts › lets only the targets PARALLEL_TARGETS lists run their deps at once, a job each"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -1129,6 +1180,7 @@ text = "Makefile:55: the \"dev\" target runs its deps at once: only the targets 
 [[case]]
 name = "lets only the targets PARALLEL_TARGETS lists run their deps at once, a job each (3 of 3)"
 from = "scripts/check-standards.test.ts › lets only the targets PARALLEL_TARGETS lists run their deps at once, a job each"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -1151,6 +1203,7 @@ text = "Makefile:55: the \"t\" target runs its deps at once: only the targets PA
 [[case]]
 name = "refuses what make reads and the check doesn't: a variable, an include, a rule it can't read (1 of 7)"
 from = "scripts/check-standards.test.ts › refuses what make reads and the check doesn't: a variable, an include, a rule it can't read"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -1173,6 +1226,7 @@ text = "Makefile:55: the \"t\" target names `$(FLAGS)`, which scripts/check-stan
 [[case]]
 name = "refuses what make reads and the check doesn't: a variable, an include, a rule it can't read (2 of 7)"
 from = "scripts/check-standards.test.ts › refuses what make reads and the check doesn't: a variable, an include, a rule it can't read"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -1195,6 +1249,7 @@ text = "Makefile:55: the \"t\" target names `$H`, which scripts/check-standards.
 [[case]]
 name = "refuses what make reads and the check doesn't: a variable, an include, a rule it can't read (3 of 7)"
 from = "scripts/check-standards.test.ts › refuses what make reads and the check doesn't: a variable, an include, a rule it can't read"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -1212,6 +1267,7 @@ t: ## A target
 [[case]]
 name = "refuses what make reads and the check doesn't: a variable, an include, a rule it can't read (4 of 7)"
 from = "scripts/check-standards.test.ts › refuses what make reads and the check doesn't: a variable, an include, a rule it can't read"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -1231,6 +1287,7 @@ text = "Makefile:53: make reads `FLAGS = --x`, and scripts/check-standards.ts do
 [[case]]
 name = "refuses what make reads and the check doesn't: a variable, an include, a rule it can't read (5 of 7)"
 from = "scripts/check-standards.test.ts › refuses what make reads and the check doesn't: a variable, an include, a rule it can't read"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -1250,6 +1307,7 @@ text = "Makefile:53: make reads `include other.mk`, and scripts/check-standards.
 [[case]]
 name = "refuses what make reads and the check doesn't: a variable, an include, a rule it can't read (6 of 7)"
 from = "scripts/check-standards.test.ts › refuses what make reads and the check doesn't: a variable, an include, a rule it can't read"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -1275,6 +1333,7 @@ text = "Makefile:54: a recipe line that follows no target's line or recipe direc
 [[case]]
 name = "refuses what make reads and the check doesn't: a variable, an include, a rule it can't read (7 of 7)"
 from = "scripts/check-standards.test.ts › refuses what make reads and the check doesn't: a variable, an include, a rule it can't read"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -1294,6 +1353,7 @@ text = "Makefile:53: a recipe line that follows no target's line or recipe direc
 [[case]]
 name = "refuses a line whose failure make would pass, a second command and a target that runs nothing (1 of 8)"
 from = "scripts/check-standards.test.ts › refuses a line whose failure make would pass, a second command and a target that runs nothing"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -1316,6 +1376,7 @@ text = "Makefile:55: the \"t\" target starts a line with `-`: `-` would pass a f
 [[case]]
 name = "refuses a line whose failure make would pass, a second command and a target that runs nothing (2 of 8)"
 from = "scripts/check-standards.test.ts › refuses a line whose failure make would pass, a second command and a target that runs nothing"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -1338,6 +1399,7 @@ text = "Makefile:55: the \"t\" target starts a line with `+`: `-` would pass a f
 [[case]]
 name = "refuses a line whose failure make would pass, a second command and a target that runs nothing (3 of 8)"
 from = "scripts/check-standards.test.ts › refuses a line whose failure make would pass, a second command and a target that runs nothing"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -1360,6 +1422,7 @@ text = "Makefile:55: the \"t\" target starts a line with `-`: `-` would pass a f
 [[case]]
 name = "refuses a line whose failure make would pass, a second command and a target that runs nothing (4 of 8)"
 from = "scripts/check-standards.test.ts › refuses a line whose failure make would pass, a second command and a target that runs nothing"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -1382,6 +1445,7 @@ text = "Makefile:55: the \"t\" target starts a line with `-`: `-` would pass a f
 [[case]]
 name = "refuses a line whose failure make would pass, a second command and a target that runs nothing (5 of 8)"
 from = "scripts/check-standards.test.ts › refuses a line whose failure make would pass, a second command and a target that runs nothing"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -1404,6 +1468,7 @@ text = "Makefile:55: the \"t\" target starts a line with `+`: `-` would pass a f
 [[case]]
 name = "refuses a line whose failure make would pass, a second command and a target that runs nothing (6 of 8)"
 from = "scripts/check-standards.test.ts › refuses a line whose failure make would pass, a second command and a target that runs nothing"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -1426,6 +1491,7 @@ text = "Makefile:55: the \"t\" target's command line must be one program, `exec`
 [[case]]
 name = "refuses a line whose failure make would pass, a second command and a target that runs nothing (7 of 8)"
 from = "scripts/check-standards.test.ts › refuses a line whose failure make would pass, a second command and a target that runs nothing"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -1446,6 +1512,7 @@ text = "Makefile:54: the \"t\" target has no recipe; it runs nothing."
 [[case]]
 name = "refuses a line whose failure make would pass, a second command and a target that runs nothing (8 of 8)"
 from = "scripts/check-standards.test.ts › refuses a line whose failure make would pass, a second command and a target that runs nothing"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -1472,6 +1539,7 @@ text = "Makefile: the \"deny\" target must run `exec scripts/xtask.sh xtask gate
 [[case]]
 name = "refuses a target that starts tests without a cap, and counts memory kills only where it may (1 of 5)"
 from = "scripts/check-standards.test.ts › refuses a target that starts tests without a cap, and counts memory kills only where it may"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -1493,6 +1561,7 @@ text = "Makefile: the \"t\" target starts tests without a memory and time cap. R
 [[case]]
 name = "refuses a target that starts tests without a cap, and counts memory kills only where it may (2 of 5)"
 from = "scripts/check-standards.test.ts › refuses a target that starts tests without a cap, and counts memory kills only where it may"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -1510,6 +1579,7 @@ t: ## A target
 [[case]]
 name = "refuses a target that starts tests without a cap, and counts memory kills only where it may (3 of 5)"
 from = "scripts/check-standards.test.ts › refuses a target that starts tests without a cap, and counts memory kills only where it may"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -1536,6 +1606,7 @@ text = "Makefile: the \"t\" target starts tests, so it joins its steps with `&&`
 [[case]]
 name = "refuses a target that starts tests without a cap, and counts memory kills only where it may (4 of 5)"
 from = "scripts/check-standards.test.ts › refuses a target that starts tests without a cap, and counts memory kills only where it may"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -1553,6 +1624,7 @@ test-falsify: ## Tests
 [[case]]
 name = "refuses a target that starts tests without a cap, and counts memory kills only where it may (5 of 5)"
 from = "scripts/check-standards.test.ts › refuses a target that starts tests without a cap, and counts memory kills only where it may"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -1574,6 +1646,7 @@ text = "Makefile: the \"test-medium\" target passes capped `--memory-kills-count
 [[case]]
 name = "holds the gates to their pinned commands, check and format-check to running them, and help to the menu (1 of 5)"
 from = "scripts/check-standards.test.ts › holds the gates to their pinned commands, check and format-check to running them, and help to the menu"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '	exec scripts/xtask.sh xtask gate lint $(value ARGS)'
@@ -1586,6 +1659,7 @@ text = "Makefile: the \"lint-rust\" target must run `exec scripts/xtask.sh xtask
 [[case]]
 name = "holds the gates to their pinned commands, check and format-check to running them, and help to the menu (2 of 5)"
 from = "scripts/check-standards.test.ts › holds the gates to their pinned commands, check and format-check to running them, and help to the menu"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -1604,6 +1678,7 @@ text = "Makefile: check-ts and check-rust run `deny` and \"check\" doesn't, or l
 [[case]]
 name = "holds the gates to their pinned commands, check and format-check to running them, and help to the menu (3 of 5)"
 from = "scripts/check-standards.test.ts › holds the gates to their pinned commands, check and format-check to running them, and help to the menu"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -1618,6 +1693,7 @@ text = "Makefile: the \"format-check\" target must run `gate-fmt` among its deps
 [[case]]
 name = "holds the gates to their pinned commands, check and format-check to running them, and help to the menu (4 of 5)"
 from = "scripts/check-standards.test.ts › holds the gates to their pinned commands, check and format-check to running them, and help to the menu"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '	exec scripts/xtask.sh xtask gate deny $(value ARGS)'
@@ -1632,6 +1708,7 @@ text = "Makefile: the \"deny\" target must run `exec scripts/xtask.sh xtask gate
 [[case]]
 name = "holds the gates to their pinned commands, check and format-check to running them, and help to the menu (5 of 5)"
 from = "scripts/check-standards.test.ts › holds the gates to their pinned commands, check and format-check to running them, and help to the menu"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = "\t@exec awk -F ':.*## ' 'BEGIN { print \"make <target> [ARGS=\\\"<its arguments>\\\"]\\n\" } /^[a-z][a-z0-9-]*:.*## / { printf \"  %-22s %s\\n\", $$1, $$2 }' Makefile"
@@ -1644,6 +1721,7 @@ text = "Makefile: the \"help\" target, on its own menu, must run `@exec awk -F '
 [[case]]
 name = "keeps check's steps, test-rust aside, to the halves CI runs, and the halves to check's (1 of 3)"
 from = "scripts/check-standards.test.ts › keeps check's steps, test-rust aside, to the halves CI runs, and the halves to check's"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -1663,6 +1741,7 @@ text = "Makefile: the \"check\" target runs `deny`, which neither of check-ts an
 [[case]]
 name = "keeps check's steps, test-rust aside, to the halves CI runs, and the halves to check's (2 of 3)"
 from = "scripts/check-standards.test.ts › keeps check's steps, test-rust aside, to the halves CI runs, and the halves to check's"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -1682,6 +1761,7 @@ text = "Makefile: check-ts and check-rust run `test-rust` and \"check\" doesn't,
 [[case]]
 name = "keeps check's steps, test-rust aside, to the halves CI runs, and the halves to check's (3 of 3)"
 from = "scripts/check-standards.test.ts › keeps check's steps, test-rust aside, to the halves CI runs, and the halves to check's"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "Makefile"
 old = '''
@@ -1701,6 +1781,7 @@ text = "Makefile: check-ts and check-rust run `gate-fmt` and \"check\" doesn't, 
 [[case]]
 name = "keeps package.json to pnpm's install hook (1 of 3)"
 from = "scripts/check-standards.test.ts › keeps package.json to pnpm's install hook"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "package.json"
 old = '{"scripts":{"prepare":"husky"}}'
@@ -1713,6 +1794,7 @@ text = "package.json: the \"check\" script belongs in a Makefile target: the rep
 [[case]]
 name = "keeps package.json to pnpm's install hook (2 of 3)"
 from = "scripts/check-standards.test.ts › keeps package.json to pnpm's install hook"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "package.json"
 old = '{"scripts":{"prepare":"husky"}}'
@@ -1725,6 +1807,7 @@ text = "package.json: the \"prepare\" script must be `husky`."
 [[case]]
 name = "keeps package.json to pnpm's install hook (3 of 3)"
 from = "scripts/check-standards.test.ts › keeps package.json to pnpm's install hook"
+uses = ["standards/tests.toml:COUNTED_KILLS_TARGETS"]
 [[case.edit]]
 file = "apps/web/package.json"
 old = '{"dependencies":{"vite":"1.0.0"}}'

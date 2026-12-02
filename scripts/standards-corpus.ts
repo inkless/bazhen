@@ -74,9 +74,11 @@ const json = (name: string, optional = false): Param => ({
 
 const ALLOWED_SIGNALS = "standards/signals.toml:ALLOWED_SIGNALS";
 const SIGNAL_CHOKEPOINTS = "standards/signals.toml:SIGNAL_CHOKEPOINTS";
+const PRODUCT_CHOKEPOINTS = "standards/signals.toml:PRODUCT_CHOKEPOINTS";
 const HEAVY_CRATES = "standards/crates.toml:HEAVY_CRATES";
 const CFG_ALLOWED = "standards/crates.toml:CFG_ALLOWED";
 const CFG_VALUES = "standards/crates.toml:CFG_VALUES";
+const COUNTED_KILLS_TARGETS = "standards/tests.toml:COUNTED_KILLS_TARGETS";
 
 /** Every family a case file may name, by its file's name. */
 export const FAMILIES: Readonly<Record<string, Family>> = {
@@ -152,7 +154,11 @@ export const FAMILIES: Readonly<Record<string, Family>> = {
   },
   macros: { run: check.macroFailures, params: [FILE, TEXT, value("macroModules", "table")] },
   "make-names": { run: check.makeNameFailures, params: [FILE, TEXT, set("targets")] },
-  makefile: { run: check.makefileFailures, params: [PATHS, READ] },
+  makefile: {
+    run: check.makefileFailures,
+    params: [PATHS, READ],
+    lists: () => [COUNTED_KILLS_TARGETS],
+  },
   "member-dependencies": { run: check.memberDependencyFailures, params: [FILE, TEXT] },
   metadata: { run: check.metadataFailures, params: [json("metadata"), PATHS] },
   "migration-history": {
@@ -196,7 +202,7 @@ export const FAMILIES: Readonly<Record<string, Family>> = {
   "signal-chokepoints": {
     run: check.signalChokepointFailures,
     params: [PATHS, READ],
-    lists: () => [SIGNAL_CHOKEPOINTS, ALLOWED_SIGNALS],
+    lists: () => [SIGNAL_CHOKEPOINTS, ALLOWED_SIGNALS, PRODUCT_CHOKEPOINTS],
   },
   skills: { run: check.skillFailures, params: [FILE, value("dir", "string"), TEXT] },
   suppressions: { run: check.suppressionFailures, params: [FILE, TEXT] },

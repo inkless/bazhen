@@ -115,6 +115,43 @@ describe("findingsOf", () => {
     );
   });
 
+  it("fails a signal-chokepoints case that leaves out any signals list the scan reads live", () => {
+    const lists = [
+      "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+      "standards/signals.toml:ALLOWED_SIGNALS",
+      "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+    ];
+    const missing = rule("signal-chokepoints.missing-chokepoint", /lists missing/u);
+    const run = (uses: string[]) =>
+      findingsOf(aCase("signal-chokepoints", { "a.ts": "" }, {}, uses), [missing]);
+    expect(
+      lists.map((left) => {
+        try {
+          return run(lists.filter((list) => list !== left));
+        } catch (error) {
+          return String(error);
+        }
+      }),
+    ).toEqual(
+      lists.map(
+        (left) =>
+          `Error: the signal-chokepoints family reads ${left} live, so the case must name it in uses`,
+      ),
+    );
+    expect(new Set(run(lists).map((f) => f.rule))).toEqual(new Set([missing.id]));
+  });
+
+  it("fails a makefile case that doesn't name COUNTED_KILLS_TARGETS, which the scan reads live", () => {
+    const any = rule("makefile.any", /^(?<file>Makefile)\b/u);
+    const run = (uses: string[]) => findingsOf(aCase("makefile", {}, {}, uses), [any]);
+    expect(() => run([])).toThrow(
+      "the makefile family reads standards/tests.toml:COUNTED_KILLS_TARGETS live, so the case " +
+        "must name it in uses",
+    );
+    const findings = run(["standards/tests.toml:COUNTED_KILLS_TARGETS"]);
+    expect(new Set(findings.map((f) => f.rule))).toEqual(new Set([any.id]));
+  });
+
   it("asks a heavy-dependencies case to name HEAVY_CRATES only when it leaves out heavy", () => {
     const lists = familyNamed("heavy-dependencies").lists;
     expect([lists?.(aCase("x", {})), lists?.(aCase("x", {}, { heavy: [] }))]).toEqual([

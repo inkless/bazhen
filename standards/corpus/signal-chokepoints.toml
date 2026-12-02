@@ -24,7 +24,11 @@
 [[case]]
 name = "gives the line each is on"
 from = "scripts/signal-paths.test.ts › gives the line each is on"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.rs" = '''
 fn f() {}
@@ -39,7 +43,11 @@ text = "a.rs:3: sends a signal directly (kill_process); send it through crates/b
 [[case]]
 name = "ignores one in a comment or a string, and the signal-0 probe"
 from = "scripts/signal-paths.test.ts › ignores one in a comment or a string, and the signal-0 probe"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.rs" = '''
 // kill_process(pid, Signal::KILL)
@@ -52,7 +60,11 @@ child.kill();'''
 [[case]]
 name = "finds process.kill however it is reached"
 from = "scripts/signal-paths.test.ts › finds process.kill however it is reached"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = '''
 process.kill(pid, 'SIGKILL');
@@ -89,7 +101,11 @@ text = "a.ts:5: sends a signal directly (import { kill as k } from \"node:proces
 [[case]]
 name = "ignores one in a comment, a string or a template, but not a child's kill beside them"
 from = "scripts/signal-paths.test.ts › ignores one in a comment, a string or a template, but not a child's kill beside them"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = '''
 // process.kill(-1)
@@ -107,7 +123,11 @@ text = "a.ts:6: sends a signal directly (child.kill); send it through @bazhen/ho
 [[case]]
 name = "reads a template's substitutions as code, nested ones included"
 from = "scripts/signal-paths.test.ts › reads a template's substitutions as code, nested ones included"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = '''
 const a = `${child.kill("SIGKILL")}`;
@@ -144,7 +164,11 @@ text = "a.ts:5: sends a signal directly (child.kill); send it through @bazhen/ho
 [[case]]
 name = "reads past a regular expression holding a quote, and not a division as one (1 of 2)"
 from = "scripts/signal-paths.test.ts › reads past a regular expression holding a quote, and not a division as one"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = '''
 const re = /"/; child.kill();
@@ -181,14 +205,22 @@ text = "a.ts:5: sends a signal directly (child.kill); send it through @bazhen/ho
 [[case]]
 name = "reads past a regular expression holding a quote, and not a division as one (2 of 2)"
 from = "scripts/signal-paths.test.ts › reads past a regular expression holding a quote, and not a division as one"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'const re = /process.kill("x")/; const s = "child.kill()";'
 
 [[case]]
 name = "reads a / after a postfix !, ++ or --, or a member named like a keyword, as division"
 from = "scripts/signal-paths.test.ts › reads a / after a postfix !, ++ or --, or a member named like a keyword, as division"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = '''
 const a = n! / 2; child.kill(); const b = m / 3;
@@ -231,7 +263,11 @@ text = "a.ts:6: sends a signal directly (child.kill); send it through @bazhen/ho
 [[case]]
 name = "tells a regular expression after a prefix !, a lone + or - or a keyword from a division after a postfix one (1 of 2)"
 from = "scripts/signal-paths.test.ts › tells a regular expression after a prefix !, a lone + or - or a keyword from a division after a postfix one"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = '''
 if (!/'/.test(s)) child.kill();
@@ -304,14 +340,22 @@ text = "a.ts:11: sends a signal directly (child.kill); send it through @bazhen/h
 [[case]]
 name = "tells a regular expression after a prefix !, a lone + or - or a keyword from a division after a postfix one (2 of 2)"
 from = "scripts/signal-paths.test.ts › tells a regular expression after a prefix !, a lone + or - or a keyword from a division after a postfix one"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'const a = !/process.kill(1)/.test(s);'
 
 [[case]]
 name = "ends a quote at its line, so an apostrophe in JSX text hides no code"
 from = "scripts/signal-paths.test.ts › ends a quote at its line, so an apostrophe in JSX text hides no code"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.tsx" = '''
 const a = <p>Don't stop</p>; child.kill();
@@ -349,7 +393,11 @@ text = "a.tsx:5: sends a signal directly (child.kill); send it through @bazhen/h
 [[case]]
 name = "reads a quote closed on its line, or continued past it, as a string, and one left open as code"
 from = "scripts/signal-paths.test.ts › reads a quote closed on its line, or continued past it, as a string, and one left open as code"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = "const a = \"it's child.kill()\"; child.kill();\nconst b = 'say \"child.kill()\"'; child.kill();\nconst c = 'one \\\nchild.kill()'; child.kill();\nconst d = 'one \\\r\nchild.kill()'; child.kill();\nconst e = '\\'child.kill()'; child.kill();\nconst f = 'open; child.kill();"
 [[case.finding]]
@@ -386,7 +434,11 @@ text = "a.ts:8: sends a signal directly (child.kill); send it through @bazhen/ho
 [[case]]
 name = "finds kill or abort imported beside process's default"
 from = "scripts/signal-paths.test.ts › finds kill or abort imported beside process's default"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = '''
 import P, { kill } from 'node:process';
@@ -407,7 +459,11 @@ text = "a.ts:2: sends a signal directly (import Q, { pid, abort as a } from \"pr
 [[case]]
 name = "finds process._kill, and a re-export of process's kill"
 from = "scripts/signal-paths.test.ts › finds process._kill, and a re-export of process's kill"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = '''
 process._kill(pid, 9);
@@ -433,7 +489,11 @@ text = "a.ts:3: sends a signal directly (export { abort as die } from \"process\
 [[case]]
 name = "finds process re-exported whole, or exported under a name of this file's"
 from = "scripts/signal-paths.test.ts › finds process re-exported whole, or exported under a name of this file's"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = '''
 export * from "node:process";
@@ -525,7 +585,11 @@ text = "a.ts:20: sends a signal directly (export default ( p5); send it through 
 [[case]]
 name = "reads process imported by the name default, or beside named imports, as an alias"
 from = "scripts/signal-paths.test.ts › reads process imported by the name default, or beside named imports, as an alias"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = '''
 import { default as p1 } from "node:process";
@@ -583,7 +647,11 @@ text = "a.ts:15: sends a signal directly (p7.abort); send it through @bazhen/hos
 [[case]]
 name = "finds process.abort however it is reached"
 from = "scripts/signal-paths.test.ts › finds process.abort however it is reached"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = '''
 process.abort();
@@ -627,7 +695,11 @@ text = "a.ts:7: sends a signal directly (proc.abort); send it through @bazhen/ho
 [[case]]
 name = "finds a kill on any object, since text can't tell a child's from another's"
 from = "scripts/signal-paths.test.ts › finds a kill on any object, since text can't tell a child's from another's"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = '''
 child.kill('SIGTERM');
@@ -688,7 +760,11 @@ text = "a.ts:9: sends a signal directly (child . kill); send it through @bazhen/
 [[case]]
 name = "counts process.kill once, not again as a member named kill, as it does a child's"
 from = "scripts/signal-paths.test.ts › counts process.kill once, not again as a member named kill, as it does a child's"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = '''
 process.kill(pid);
@@ -713,7 +789,11 @@ text = "a.ts:3: sends a signal directly (child.kill); send it through @bazhen/ho
 [[case]]
 name = "ignores what only names kill: a definition, a key, a function, a longer name"
 from = "scripts/signal-paths.test.ts › ignores what only names kill: a definition, a key, a function, a longer name"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = '''
 class Fake { kill(signal) { return true; } }
@@ -734,14 +814,22 @@ text = "a.ts:9: sends a signal directly (child.kill); send it through @bazhen/ho
 [[case]]
 name = "reads no other kind of file"
 from = "scripts/signal-paths.test.ts › reads no other kind of file"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "README.md" = 'process.kill(-1)'
 
 [[case]]
 name = "finds a timeout, killSignal or signal passed to each child_process start (1 of 21)"
 from = "scripts/signal-paths.test.ts › finds a timeout, killSignal or signal passed to each child_process start"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn(cmd, args, { timeout: 1_000 });'
 [[case.finding]]
@@ -753,7 +841,11 @@ text = "a.ts:1: sends a signal directly (timeout option of spawn); send it throu
 [[case]]
 name = "finds a timeout, killSignal or signal passed to each child_process start (2 of 21)"
 from = "scripts/signal-paths.test.ts › finds a timeout, killSignal or signal passed to each child_process start"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn(cmd, args, { env, killSignal: "SIGKILL" });'
 [[case.finding]]
@@ -765,7 +857,11 @@ text = "a.ts:1: sends a signal directly (killSignal); send it through @bazhen/ho
 [[case]]
 name = "finds a timeout, killSignal or signal passed to each child_process start (3 of 21)"
 from = "scripts/signal-paths.test.ts › finds a timeout, killSignal or signal passed to each child_process start"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn(cmd, args, { stdio: "ignore", signal: abort.signal });'
 [[case.finding]]
@@ -777,7 +873,11 @@ text = "a.ts:1: sends a signal directly (signal option of spawn); send it throug
 [[case]]
 name = "finds a timeout, killSignal or signal passed to each child_process start (4 of 21)"
 from = "scripts/signal-paths.test.ts › finds a timeout, killSignal or signal passed to each child_process start"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawnSync(cmd, args, { timeout: 1_000 });'
 [[case.finding]]
@@ -789,7 +889,11 @@ text = "a.ts:1: sends a signal directly (timeout option of spawnSync); send it t
 [[case]]
 name = "finds a timeout, killSignal or signal passed to each child_process start (5 of 21)"
 from = "scripts/signal-paths.test.ts › finds a timeout, killSignal or signal passed to each child_process start"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawnSync(cmd, args, { env, killSignal: "SIGKILL" });'
 [[case.finding]]
@@ -801,7 +905,11 @@ text = "a.ts:1: sends a signal directly (killSignal); send it through @bazhen/ho
 [[case]]
 name = "finds a timeout, killSignal or signal passed to each child_process start (6 of 21)"
 from = "scripts/signal-paths.test.ts › finds a timeout, killSignal or signal passed to each child_process start"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawnSync(cmd, args, { stdio: "ignore", signal: abort.signal });'
 [[case.finding]]
@@ -813,7 +921,11 @@ text = "a.ts:1: sends a signal directly (signal option of spawnSync); send it th
 [[case]]
 name = "finds a timeout, killSignal or signal passed to each child_process start (7 of 21)"
 from = "scripts/signal-paths.test.ts › finds a timeout, killSignal or signal passed to each child_process start"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'execFile(cmd, args, { timeout: 1_000 });'
 [[case.finding]]
@@ -825,7 +937,11 @@ text = "a.ts:1: sends a signal directly (timeout option of execFile); send it th
 [[case]]
 name = "finds a timeout, killSignal or signal passed to each child_process start (8 of 21)"
 from = "scripts/signal-paths.test.ts › finds a timeout, killSignal or signal passed to each child_process start"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'execFile(cmd, args, { env, killSignal: "SIGKILL" });'
 [[case.finding]]
@@ -837,7 +953,11 @@ text = "a.ts:1: sends a signal directly (killSignal); send it through @bazhen/ho
 [[case]]
 name = "finds a timeout, killSignal or signal passed to each child_process start (9 of 21)"
 from = "scripts/signal-paths.test.ts › finds a timeout, killSignal or signal passed to each child_process start"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'execFile(cmd, args, { stdio: "ignore", signal: abort.signal });'
 [[case.finding]]
@@ -849,7 +969,11 @@ text = "a.ts:1: sends a signal directly (signal option of execFile); send it thr
 [[case]]
 name = "finds a timeout, killSignal or signal passed to each child_process start (10 of 21)"
 from = "scripts/signal-paths.test.ts › finds a timeout, killSignal or signal passed to each child_process start"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'execFileSync(cmd, args, { timeout: 1_000 });'
 [[case.finding]]
@@ -861,7 +985,11 @@ text = "a.ts:1: sends a signal directly (timeout option of execFileSync); send i
 [[case]]
 name = "finds a timeout, killSignal or signal passed to each child_process start (11 of 21)"
 from = "scripts/signal-paths.test.ts › finds a timeout, killSignal or signal passed to each child_process start"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'execFileSync(cmd, args, { env, killSignal: "SIGKILL" });'
 [[case.finding]]
@@ -873,7 +1001,11 @@ text = "a.ts:1: sends a signal directly (killSignal); send it through @bazhen/ho
 [[case]]
 name = "finds a timeout, killSignal or signal passed to each child_process start (12 of 21)"
 from = "scripts/signal-paths.test.ts › finds a timeout, killSignal or signal passed to each child_process start"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'execFileSync(cmd, args, { stdio: "ignore", signal: abort.signal });'
 [[case.finding]]
@@ -885,7 +1017,11 @@ text = "a.ts:1: sends a signal directly (signal option of execFileSync); send it
 [[case]]
 name = "finds a timeout, killSignal or signal passed to each child_process start (13 of 21)"
 from = "scripts/signal-paths.test.ts › finds a timeout, killSignal or signal passed to each child_process start"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'fork(cmd, args, { timeout: 1_000 });'
 [[case.finding]]
@@ -897,7 +1033,11 @@ text = "a.ts:1: sends a signal directly (timeout option of fork); send it throug
 [[case]]
 name = "finds a timeout, killSignal or signal passed to each child_process start (14 of 21)"
 from = "scripts/signal-paths.test.ts › finds a timeout, killSignal or signal passed to each child_process start"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'fork(cmd, args, { env, killSignal: "SIGKILL" });'
 [[case.finding]]
@@ -909,7 +1049,11 @@ text = "a.ts:1: sends a signal directly (killSignal); send it through @bazhen/ho
 [[case]]
 name = "finds a timeout, killSignal or signal passed to each child_process start (15 of 21)"
 from = "scripts/signal-paths.test.ts › finds a timeout, killSignal or signal passed to each child_process start"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'fork(cmd, args, { stdio: "ignore", signal: abort.signal });'
 [[case.finding]]
@@ -921,7 +1065,11 @@ text = "a.ts:1: sends a signal directly (signal option of fork); send it through
 [[case]]
 name = "finds a timeout, killSignal or signal passed to each child_process start (16 of 21)"
 from = "scripts/signal-paths.test.ts › finds a timeout, killSignal or signal passed to each child_process start"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'exec(cmd, { timeout: 1_000 });'
 [[case.finding]]
@@ -933,7 +1081,11 @@ text = "a.ts:1: sends a signal directly (timeout option of exec); send it throug
 [[case]]
 name = "finds a timeout, killSignal or signal passed to each child_process start (17 of 21)"
 from = "scripts/signal-paths.test.ts › finds a timeout, killSignal or signal passed to each child_process start"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'exec(cmd, { env, killSignal: "SIGKILL" });'
 [[case.finding]]
@@ -945,7 +1097,11 @@ text = "a.ts:1: sends a signal directly (killSignal); send it through @bazhen/ho
 [[case]]
 name = "finds a timeout, killSignal or signal passed to each child_process start (18 of 21)"
 from = "scripts/signal-paths.test.ts › finds a timeout, killSignal or signal passed to each child_process start"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'exec(cmd, { stdio: "ignore", signal: abort.signal });'
 [[case.finding]]
@@ -957,7 +1113,11 @@ text = "a.ts:1: sends a signal directly (signal option of exec); send it through
 [[case]]
 name = "finds a timeout, killSignal or signal passed to each child_process start (19 of 21)"
 from = "scripts/signal-paths.test.ts › finds a timeout, killSignal or signal passed to each child_process start"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'execSync(cmd, { timeout: 1_000 });'
 [[case.finding]]
@@ -969,7 +1129,11 @@ text = "a.ts:1: sends a signal directly (timeout option of execSync); send it th
 [[case]]
 name = "finds a timeout, killSignal or signal passed to each child_process start (20 of 21)"
 from = "scripts/signal-paths.test.ts › finds a timeout, killSignal or signal passed to each child_process start"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'execSync(cmd, { env, killSignal: "SIGKILL" });'
 [[case.finding]]
@@ -981,7 +1145,11 @@ text = "a.ts:1: sends a signal directly (killSignal); send it through @bazhen/ho
 [[case]]
 name = "finds a timeout, killSignal or signal passed to each child_process start (21 of 21)"
 from = "scripts/signal-paths.test.ts › finds a timeout, killSignal or signal passed to each child_process start"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'execSync(cmd, { stdio: "ignore", signal: abort.signal });'
 [[case.finding]]
@@ -993,7 +1161,11 @@ text = "a.ts:1: sends a signal directly (signal option of execSync); send it thr
 [[case]]
 name = "names the option and the start"
 from = "scripts/signal-paths.test.ts › names the option and the start"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'execFile(file, args, { env, timeout }, (error, stdout) => {});'
 [[case.finding]]
@@ -1005,7 +1177,11 @@ text = "a.ts:1: sends a signal directly (timeout option of execFile); send it th
 [[case]]
 name = "finds one through a promisify, an import alias or a child_process namespace"
 from = "scripts/signal-paths.test.ts › finds one through a promisify, an import alias or a child_process namespace"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = '''
 import { execFile as ef, spawn } from "node:child_process";
@@ -1047,7 +1223,11 @@ text = "a.ts:10: sends a signal directly (signal option of fork); send it throug
 [[case]]
 name = "finds a killSignal anywhere, as nothing else uses that name"
 from = "scripts/signal-paths.test.ts › finds a killSignal anywhere, as nothing else uses that name"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'const opts = { killSignal: "SIGKILL" };'
 [[case.finding]]
@@ -1059,7 +1239,11 @@ text = "a.ts:1: sends a signal directly (killSignal); send it through @bazhen/ho
 [[case]]
 name = "ignores the same keys anywhere but a child_process start's arguments"
 from = "scripts/signal-paths.test.ts › ignores the same keys anywhere but a child_process start's arguments"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = '''
 await expect.poll(() => seen, { timeout: 2_000 }).toBe(true);
@@ -1086,7 +1270,11 @@ text = "a.ts:15: sends a signal directly (timeout option of execFile); send it t
 [[case]]
 name = "reads a start's arguments to its own closing paren, past parens in strings"
 from = "scripts/signal-paths.test.ts › reads a start's arguments to its own closing paren, past parens in strings"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = '''
 execFile("sh", ["-c", "echo )"], { env });
@@ -1102,7 +1290,11 @@ text = "a.ts:4: sends a signal directly (timeout option of spawn); send it throu
 [[case]]
 name = "finds a timeout set by a getter or a method"
 from = "scripts/signal-paths.test.ts › finds a timeout set by a getter or a method"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn(cmd, args, { get timeout() { return 1; } });'
 [[case.finding]]
@@ -1114,7 +1306,11 @@ text = "a.ts:1: sends a signal directly (timeout option of spawn); send it throu
 [[case]]
 name = "finds options passed through a constant, which could hold a timeout"
 from = "scripts/signal-paths.test.ts › finds options passed through a constant, which could hold a timeout"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = '''
 const OPTS = { timeout: 5_000 };
@@ -1128,7 +1324,11 @@ text = "a.ts:2: options of execFileSync not written inline, so the check can't t
 [[case]]
 name = "finds them at the options slot of each start, however the start is named (1 of 10)"
 from = "scripts/signal-paths.test.ts › finds them at the options slot of each start, however the start is named"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn(cmd, args, opts);'
 [[case.finding]]
@@ -1140,7 +1340,11 @@ text = "a.ts:1: options of spawn not written inline, so the check can't tell whe
 [[case]]
 name = "finds them at the options slot of each start, however the start is named (2 of 10)"
 from = "scripts/signal-paths.test.ts › finds them at the options slot of each start, however the start is named"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawnSync(cmd, args, opts);'
 [[case.finding]]
@@ -1152,7 +1356,11 @@ text = "a.ts:1: options of spawnSync not written inline, so the check can't tell
 [[case]]
 name = "finds them at the options slot of each start, however the start is named (3 of 10)"
 from = "scripts/signal-paths.test.ts › finds them at the options slot of each start, however the start is named"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'execFile(cmd, args, opts, done);'
 [[case.finding]]
@@ -1164,7 +1372,11 @@ text = "a.ts:1: options of execFile not written inline, so the check can't tell 
 [[case]]
 name = "finds them at the options slot of each start, however the start is named (4 of 10)"
 from = "scripts/signal-paths.test.ts › finds them at the options slot of each start, however the start is named"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'execFileSync(cmd, args, opts);'
 [[case.finding]]
@@ -1176,7 +1388,11 @@ text = "a.ts:1: options of execFileSync not written inline, so the check can't t
 [[case]]
 name = "finds them at the options slot of each start, however the start is named (5 of 10)"
 from = "scripts/signal-paths.test.ts › finds them at the options slot of each start, however the start is named"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'fork(mod, args, opts);'
 [[case.finding]]
@@ -1188,7 +1404,11 @@ text = "a.ts:1: options of fork not written inline, so the check can't tell whet
 [[case]]
 name = "finds them at the options slot of each start, however the start is named (6 of 10)"
 from = "scripts/signal-paths.test.ts › finds them at the options slot of each start, however the start is named"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'exec(cmd, opts, done);'
 [[case.finding]]
@@ -1200,7 +1420,11 @@ text = "a.ts:1: options of exec not written inline, so the check can't tell whet
 [[case]]
 name = "finds them at the options slot of each start, however the start is named (7 of 10)"
 from = "scripts/signal-paths.test.ts › finds them at the options slot of each start, however the start is named"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'execSync(cmd, opts);'
 [[case.finding]]
@@ -1212,7 +1436,11 @@ text = "a.ts:1: options of execSync not written inline, so the check can't tell 
 [[case]]
 name = "finds them at the options slot of each start, however the start is named (8 of 10)"
 from = "scripts/signal-paths.test.ts › finds them at the options slot of each start, however the start is named"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = '''
 import { execFile as ef } from "node:child_process";
@@ -1226,7 +1454,11 @@ text = "a.ts:2: options of execFile not written inline, so the check can't tell 
 [[case]]
 name = "finds them at the options slot of each start, however the start is named (9 of 10)"
 from = "scripts/signal-paths.test.ts › finds them at the options slot of each start, however the start is named"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = '''
 import * as cp from "child_process";
@@ -1240,7 +1472,11 @@ text = "a.ts:2: options of spawn not written inline, so the check can't tell whe
 [[case]]
 name = "finds them at the options slot of each start, however the start is named (10 of 10)"
 from = "scripts/signal-paths.test.ts › finds them at the options slot of each start, however the start is named"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = '''
 const run = promisify(execFile);
@@ -1254,7 +1490,11 @@ text = "a.ts:2: options of execFile not written inline, so the check can't tell 
 [[case]]
 name = "finds a second argument that may be the options, as Node reads any that isn't an array (1 of 5)"
 from = "scripts/signal-paths.test.ts › finds a second argument that may be the options, as Node reads any that isn't an array"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn(cmd, args);'
 [[case.finding]]
@@ -1266,7 +1506,11 @@ text = "a.ts:1: options of spawn not written inline, so the check can't tell whe
 [[case]]
 name = "finds a second argument that may be the options, as Node reads any that isn't an array (2 of 5)"
 from = "scripts/signal-paths.test.ts › finds a second argument that may be the options, as Node reads any that isn't an array"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawnSync(cmd, opts);'
 [[case.finding]]
@@ -1278,7 +1522,11 @@ text = "a.ts:1: options of spawnSync not written inline, so the check can't tell
 [[case]]
 name = "finds a second argument that may be the options, as Node reads any that isn't an array (3 of 5)"
 from = "scripts/signal-paths.test.ts › finds a second argument that may be the options, as Node reads any that isn't an array"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'execFile(cmd, opts, (error, stdout) => {});'
 [[case.finding]]
@@ -1290,7 +1538,11 @@ text = "a.ts:1: options of execFile not written inline, so the check can't tell 
 [[case]]
 name = "finds a second argument that may be the options, as Node reads any that isn't an array (4 of 5)"
 from = "scripts/signal-paths.test.ts › finds a second argument that may be the options, as Node reads any that isn't an array"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'execFile(cmd, opts, function (error) {});'
 [[case.finding]]
@@ -1302,7 +1554,11 @@ text = "a.ts:1: options of execFile not written inline, so the check can't tell 
 [[case]]
 name = "finds a second argument that may be the options, as Node reads any that isn't an array (5 of 5)"
 from = "scripts/signal-paths.test.ts › finds a second argument that may be the options, as Node reads any that isn't an array"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'fork(mod, opts);'
 [[case.finding]]
@@ -1314,7 +1570,11 @@ text = "a.ts:1: options of fork not written inline, so the check can't tell whet
 [[case]]
 name = "finds a second argument that may be the options, before a callback of undefined or null"
 from = "scripts/signal-paths.test.ts › finds a second argument that may be the options, before a callback of undefined or null"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = '''
 execFile(file, opts, undefined);
@@ -1333,7 +1593,11 @@ text = "a.ts:2: options of execFile not written inline, so the check can't tell 
 [[case]]
 name = "finds arguments spread from a value at or before the options, which may hold them"
 from = "scripts/signal-paths.test.ts › finds arguments spread from a value at or before the options, which may hold them"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = '''
 spawn(...a);
@@ -1379,7 +1643,11 @@ text = "a.ts:6: options of exec not written inline, so the check can't tell whet
 [[case]]
 name = "finds a key it can't read as a name: computed or quoted, a getter's or a method's too"
 from = "scripts/signal-paths.test.ts › finds a key it can't read as a name: computed or quoted, a getter's or a method's too"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = '''
 spawn(cmd, args, {
@@ -1438,7 +1706,11 @@ text = "a.ts:9: options of spawn not written inline, so the check can't tell whe
 [[case]]
 name = "finds a callback in a variable, which text can't tell from the options"
 from = "scripts/signal-paths.test.ts › finds a callback in a variable, which text can't tell from the options"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'execFile(cmd, args, done);'
 [[case.finding]]
@@ -1450,7 +1722,11 @@ text = "a.ts:1: options of execFile not written inline, so the check can't tell 
 [[case]]
 name = "finds any expression that isn't a literal object (1 of 9)"
 from = "scripts/signal-paths.test.ts › finds any expression that isn't a literal object"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn(cmd, args, this.options);'
 [[case.finding]]
@@ -1462,7 +1738,11 @@ text = "a.ts:1: options of spawn not written inline, so the check can't tell whe
 [[case]]
 name = "finds any expression that isn't a literal object (2 of 9)"
 from = "scripts/signal-paths.test.ts › finds any expression that isn't a literal object"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn(cmd, args, options());'
 [[case.finding]]
@@ -1474,7 +1754,11 @@ text = "a.ts:1: options of spawn not written inline, so the check can't tell whe
 [[case]]
 name = "finds any expression that isn't a literal object (3 of 9)"
 from = "scripts/signal-paths.test.ts › finds any expression that isn't a literal object"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn(cmd, args, quiet ? QUIET : LOUD);'
 [[case.finding]]
@@ -1486,7 +1770,11 @@ text = "a.ts:1: options of spawn not written inline, so the check can't tell whe
 [[case]]
 name = "finds any expression that isn't a literal object (4 of 9)"
 from = "scripts/signal-paths.test.ts › finds any expression that isn't a literal object"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn(cmd, args, { stdio: "inherit" } as SpawnOptions);'
 [[case.finding]]
@@ -1498,7 +1786,11 @@ text = "a.ts:1: options of spawn not written inline, so the check can't tell whe
 [[case]]
 name = "finds any expression that isn't a literal object (5 of 9)"
 from = "scripts/signal-paths.test.ts › finds any expression that isn't a literal object"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn(cmd, args, Object.assign({}, base));'
 [[case.finding]]
@@ -1510,7 +1802,11 @@ text = "a.ts:1: options of spawn not written inline, so the check can't tell whe
 [[case]]
 name = "finds any expression that isn't a literal object (6 of 9)"
 from = "scripts/signal-paths.test.ts › finds any expression that isn't a literal object"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn(cmd, args, `${opts}`);'
 [[case.finding]]
@@ -1522,7 +1818,11 @@ text = "a.ts:1: options of spawn not written inline, so the check can't tell whe
 [[case]]
 name = "finds any expression that isn't a literal object (7 of 9)"
 from = "scripts/signal-paths.test.ts › finds any expression that isn't a literal object"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn(cmd, args, [opts][0]);'
 [[case.finding]]
@@ -1534,7 +1834,11 @@ text = "a.ts:1: options of spawn not written inline, so the check can't tell whe
 [[case]]
 name = "finds any expression that isn't a literal object (8 of 9)"
 from = "scripts/signal-paths.test.ts › finds any expression that isn't a literal object"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn(cmd, args, x ? opts : () => undefined);'
 [[case.finding]]
@@ -1546,7 +1850,11 @@ text = "a.ts:1: options of spawn not written inline, so the check can't tell whe
 [[case]]
 name = "finds any expression that isn't a literal object (9 of 9)"
 from = "scripts/signal-paths.test.ts › finds any expression that isn't a literal object"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'const child = ok ? spawn(cmd, args, opts) : null;'
 [[case.finding]]
@@ -1558,7 +1866,11 @@ text = "a.ts:1: options of spawn not written inline, so the check can't tell whe
 [[case]]
 name = "finds a spread or a computed key in a literal object, each where it is"
 from = "scripts/signal-paths.test.ts › finds a spread or a computed key in a literal object, each where it is"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = '''
 spawn(cmd, args, {
@@ -1580,7 +1892,11 @@ text = "a.ts:4: options of spawn not written inline, so the check can't tell whe
 [[case]]
 name = "reads literals, and a spread inside an option's own value, and finds only the rest"
 from = "scripts/signal-paths.test.ts › reads literals, and a spread inside an option's own value, and finds only the rest"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = '''
 spawn(cmd, args, { env: { ...process.env, A: "1" }, stdio: ["pipe", log, log] });
@@ -1608,7 +1924,11 @@ text = "a.ts:16: options of spawn not written inline, so the check can't tell wh
 [[case]]
 name = "skips a declaration named for a start, whose parameters are no options, not a call"
 from = "scripts/signal-paths.test.ts › skips a declaration named for a start, whose parameters are no options, not a call"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = '''
 const run = promisify(execFile);
@@ -1653,7 +1973,11 @@ text = "a.ts:28: options of execFileSync not written inline, so the check can't 
 [[case]]
 name = "names options it can't read at a start whose timeout is allowed"
 from = "scripts/signal-paths.test.ts › names options it can't read at a start whose timeout is allowed"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "scripts/falsify-base.ts" = '''
 spawnSync("pnpm", installArgs(mode), {
@@ -1669,7 +1993,11 @@ text = "scripts/falsify-base.ts:2: options of spawnSync not written inline, so t
 [[case]]
 name = "finds a start imported by name, used as anything but a call"
 from = "scripts/signal-paths.test.ts › finds a start imported by name, used as anything but a call"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = '''
 import { execFile, spawn as sp } from "node:child_process";
@@ -1747,7 +2075,11 @@ text = "a.ts:16: fork used other than in a call, so the check can't read the opt
 [[case]]
 name = "finds child_process imported whole, used as anything but a call of a member"
 from = "scripts/signal-paths.test.ts › finds child_process imported whole, used as anything but a call of a member"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = '''
 import { execFile, spawn as sp } from "node:child_process";
@@ -1807,7 +2139,11 @@ text = "a.ts:13: ns.default used other than in a call, so the check can't read t
 [[case]]
 name = "finds a promisified start that is exported, as other files call it unread"
 from = "scripts/signal-paths.test.ts › finds a promisified start that is exported, as other files call it unread"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = '''
 import { execFile } from "node:child_process";
@@ -1840,7 +2176,11 @@ text = "a.ts:6: sends a signal directly (timeout option of execFile); send it th
 [[case]]
 name = "reads child_process imported by the name default as imported whole"
 from = "scripts/signal-paths.test.ts › reads child_process imported by the name default as imported whole"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = '''
 import { default as cp } from "node:child_process";
@@ -1867,7 +2207,11 @@ text = "a.ts:5: cp used other than in a call, so the check can't read the option
 [[case]]
 name = "reads a member's, a field's or a key's name as no mention, but a shorthand key as one"
 from = "scripts/signal-paths.test.ts › reads a member's, a field's or a key's name as no mention, but a shorthand key as one"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = '''
 import { execFile, spawn as sp } from "node:child_process";
@@ -1904,7 +2248,11 @@ text = "a.ts:24: execFile used other than in a call, so the check can't read the
 [[case]]
 name = "finds a start chosen by a conditional, or compared by a case, though a : follows it"
 from = "scripts/signal-paths.test.ts › finds a start chosen by a conditional, or compared by a case, though a : follows it"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = '''
 import { execFile, spawn as sp } from "node:child_process";
@@ -1986,7 +2334,11 @@ text = "a.ts:15: cp used other than in a call, so the check can't read the optio
 [[case]]
 name = "finds a promisify of a start that the scan doesn't bind"
 from = "scripts/signal-paths.test.ts › finds a promisify of a start that the scan doesn't bind"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = '''
 import { execFile, spawn as sp } from "node:child_process";
@@ -2005,7 +2357,11 @@ text = "a.ts:6: run (execFile) used other than in a call, so the check can't rea
 [[case]]
 name = "finds child_process loaded, or named, outside an import it reads"
 from = "scripts/signal-paths.test.ts › finds child_process loaded, or named, outside an import it reads"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = '''
 const { spawn } = require("child_process");
@@ -2061,7 +2417,11 @@ text = "a.ts:9: child_process named outside an import, so the check can't read t
 [[case]]
 name = "reads calls with type arguments or ?., an import beside a default, and import type"
 from = "scripts/signal-paths.test.ts › reads calls with type arguments or ?., an import beside a default, and import type"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = '''
 import { execFile, spawn as sp } from "node:child_process";
@@ -2125,7 +2485,11 @@ text = "a.ts:12: sends a signal directly (timeout option of fork); send it throu
 [[case]]
 name = "reads a start's options in a call whose result is spread"
 from = "scripts/signal-paths.test.ts › reads a start's options in a call whose result is spread"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'f(...execFileSync(cmd, [], { timeout: 1 }));'
 [[case.finding]]
@@ -2137,7 +2501,11 @@ text = "a.ts:1: sends a signal directly (timeout option of execFileSync); send i
 [[case]]
 name = "reads a start's options in a call with type arguments or ?."
 from = "scripts/signal-paths.test.ts › reads a start's options in a call with type arguments or ?."
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = '''
 import { execFile, spawn as sp } from "node:child_process";
@@ -2161,7 +2529,11 @@ text = "a.ts:7: options of spawn not written inline, so the check can't tell whe
 [[case]]
 name = "reads a start imported under a quoted name"
 from = "scripts/signal-paths.test.ts › reads a start imported under a quoted name"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = '''
 import { "execFile" as ef } from "node:child_process";
@@ -2181,7 +2553,11 @@ text = "a.ts:3: sends a signal directly (timeout option of execFile); send it th
 [[case]]
 name = "finds a start imported under a name opening with $, called or not"
 from = "scripts/signal-paths.test.ts › finds a start imported under a name opening with $, called or not"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = '''
 import { spawn as $sp } from "node:child_process";
@@ -2201,7 +2577,11 @@ text = "a.ts:3: sends a signal directly (timeout option of spawn); send it throu
 [[case]]
 name = "finds a start imported only as a type, used as a value"
 from = "scripts/signal-paths.test.ts › finds a start imported only as a type, used as a value"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = '''
 import type * as types from "node:child_process";
@@ -2222,7 +2602,11 @@ text = "a.ts:4: sp (spawn) used other than in a call, so the check can't read th
 [[case]]
 name = "finds only the starts a file imports, not a start's name it binds to something else"
 from = "scripts/signal-paths.test.ts › finds only the starts a file imports, not a start's name it binds to something else"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = '''
 import { execFile } from "node:child_process";
@@ -2237,7 +2621,11 @@ text = "a.ts:3: execFile used other than in a call, so the check can't read the 
 [[case]]
 name = "finds a kill program run directly, by a shell, or through systemctl (1 of 5)"
 from = "scripts/signal-paths.test.ts › finds a kill program run directly, by a shell, or through systemctl"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.rs" = 'Command::new("kill").args(["-TERM", &group]);'
 [[case.finding]]
@@ -2249,7 +2637,11 @@ text = "a.rs:1: sends a signal directly (a kill by \"kill\"); send it through cr
 [[case]]
 name = "finds a kill program run directly, by a shell, or through systemctl (2 of 5)"
 from = "scripts/signal-paths.test.ts › finds a kill program run directly, by a shell, or through systemctl"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("/usr/bin/pkill", ["-f", "x"]);'
 [[case.finding]]
@@ -2261,7 +2653,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"/usr/bin/pkill\"); send it 
 [[case]]
 name = "finds a kill program run directly, by a shell, or through systemctl (3 of 5)"
 from = "scripts/signal-paths.test.ts › finds a kill program run directly, by a shell, or through systemctl"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "sleep 1; kill -TERM -$pid"]);'
 [[case.finding]]
@@ -2273,7 +2669,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"sleep 1; kill -TERM -$pid\"
 [[case]]
 name = "finds a kill program run directly, by a shell, or through systemctl (4 of 5)"
 from = "scripts/signal-paths.test.ts › finds a kill program run directly, by a shell, or through systemctl"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "killall node"]);'
 [[case.finding]]
@@ -2285,7 +2685,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"killall node\"); send it th
 [[case]]
 name = "finds a kill program run directly, by a shell, or through systemctl (5 of 5)"
 from = "scripts/signal-paths.test.ts › finds a kill program run directly, by a shell, or through systemctl"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'output("systemctl", ["--user", "kill", unit]);'
 [[case.finding]]
@@ -2297,7 +2701,11 @@ text = "a.ts:1: sends a signal directly (systemctl kill); send it through @bazhe
 [[case]]
 name = "finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other (1 of 21)"
 from = "scripts/signal-paths.test.ts › finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'output("systemctl", ["--user", "stop", unit]);'
 [[case.finding]]
@@ -2309,7 +2717,11 @@ text = "a.ts:1: sends a signal directly (systemctl kill); send it through @bazhe
 [[case]]
 name = "finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other (2 of 21)"
 from = "scripts/signal-paths.test.ts › finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'output("systemctl", ["--user", "restart", unit]);'
 [[case.finding]]
@@ -2321,7 +2733,11 @@ text = "a.ts:1: sends a signal directly (systemctl kill); send it through @bazhe
 [[case]]
 name = "finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other (3 of 21)"
 from = "scripts/signal-paths.test.ts › finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'output("systemctl", ["--user", "try-restart", unit]);'
 [[case.finding]]
@@ -2333,7 +2749,11 @@ text = "a.ts:1: sends a signal directly (systemctl kill); send it through @bazhe
 [[case]]
 name = "finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other (4 of 21)"
 from = "scripts/signal-paths.test.ts › finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'output("systemctl", ["--user", "reload-or-restart", unit]);'
 [[case.finding]]
@@ -2345,7 +2765,11 @@ text = "a.ts:1: sends a signal directly (systemctl kill); send it through @bazhe
 [[case]]
 name = "finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other (5 of 21)"
 from = "scripts/signal-paths.test.ts › finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'output("systemctl", ["--user", "try-reload-or-restart", unit]);'
 [[case.finding]]
@@ -2357,7 +2781,11 @@ text = "a.ts:1: sends a signal directly (systemctl kill); send it through @bazhe
 [[case]]
 name = "finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other (6 of 21)"
 from = "scripts/signal-paths.test.ts › finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.rs" = 'systemctl(&["kill", "--signal=SIGKILL", unit], LIMIT)?;'
 [[case.finding]]
@@ -2369,7 +2797,11 @@ text = "a.rs:1: sends a signal directly (systemctl kill); send it through crates
 [[case]]
 name = "finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other (7 of 21)"
 from = "scripts/signal-paths.test.ts › finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.rs" = 'systemctl_user(&["stop", &unit], LIMIT)?;'
 [[case.finding]]
@@ -2381,7 +2813,11 @@ text = "a.rs:1: sends a signal directly (systemctl kill); send it through crates
 [[case]]
 name = "finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other (8 of 21)"
 from = "scripts/signal-paths.test.ts › finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'systemctl(["stop", unit]);'
 [[case.finding]]
@@ -2393,7 +2829,11 @@ text = "a.ts:1: sends a signal directly (systemctl kill); send it through @bazhe
 [[case]]
 name = "finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other (9 of 21)"
 from = "scripts/signal-paths.test.ts › finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.rs" = 'run_systemctl(&["kill", unit], LIMIT)?;'
 [[case.finding]]
@@ -2405,7 +2845,11 @@ text = "a.rs:1: sends a signal directly (systemctl kill); send it through crates
 [[case]]
 name = "finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other (10 of 21)"
 from = "scripts/signal-paths.test.ts › finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.rs" = 'userSystemctl(["--user", "stop", unit]);'
 [[case.finding]]
@@ -2417,7 +2861,11 @@ text = "a.rs:1: sends a signal directly (systemctl kill); send it through crates
 [[case]]
 name = "finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other (11 of 21)"
 from = "scripts/signal-paths.test.ts › finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.rs" = 'systemctl(vec!["stop".into(), unit], LIMIT)?;'
 [[case.finding]]
@@ -2429,7 +2877,11 @@ text = "a.rs:1: sends a signal directly (systemctl kill); send it through crates
 [[case]]
 name = "finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other (12 of 21)"
 from = "scripts/signal-paths.test.ts › finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.rs" = 'systemctl(&["--no-block", "stop", unit], LIMIT)?;'
 [[case.finding]]
@@ -2441,7 +2893,11 @@ text = "a.rs:1: sends a signal directly (systemctl kill); send it through crates
 [[case]]
 name = "finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other (13 of 21)"
 from = "scripts/signal-paths.test.ts › finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.rs" = 'SYSTEMCTL(&["--user", "--no-block", "restart", unit])?;'
 [[case.finding]]
@@ -2453,63 +2909,99 @@ text = "a.rs:1: sends a signal directly (systemctl kill); send it through crates
 [[case]]
 name = "finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other (14 of 21)"
 from = "scripts/signal-paths.test.ts › finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.rs" = 'output("systemctl", ["--user", "show", "-p", "ActiveState", unit]);'
 
 [[case]]
 name = "finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other (15 of 21)"
 from = "scripts/signal-paths.test.ts › finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.rs" = 'output("systemctl", ["--user", "reload", unit]);'
 
 [[case]]
 name = "finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other (16 of 21)"
 from = "scripts/signal-paths.test.ts › finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.rs" = 'systemctl(&["show", unit], LIMIT)?;'
 
 [[case]]
 name = "finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other (17 of 21)"
 from = "scripts/signal-paths.test.ts › finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.rs" = 'let verbs = ["stop", "kill"];'
 
 [[case]]
 name = "finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other (18 of 21)"
 from = "scripts/signal-paths.test.ts › finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.rs" = 'run(&["stop", unit]);'
 
 [[case]]
 name = "finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other (19 of 21)"
 from = "scripts/signal-paths.test.ts › finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.rs" = 'systemctl(&["show", unit], LIMIT)?; let verbs = ["stop"];'
 
 [[case]]
 name = "finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other (20 of 21)"
 from = "scripts/signal-paths.test.ts › finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.rs" = 'systemctl(&[unit, flag(&["x"])]); let v = ["stop"];'
 
 [[case]]
 name = "finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other (21 of 21)"
 from = "scripts/signal-paths.test.ts › finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.rs" = 'fn systemctl(args: &[&str], limit: Duration) { let a = ["stop"]; }'
 
 [[case]]
 name = "lets a shell end itself, its own last job, or a pid in a plain variable, and a word in prose (1 of 2)"
 from = "scripts/signal-paths.test.ts › lets a shell end itself, its own last job, or a pid in a plain variable, and a word in prose"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.rs" = '''
 Command::new("sh").args(["-c", "kill -s TERM $$"]);
@@ -2524,140 +3016,220 @@ vi.spyOn(process, "kill");'''
 [[case]]
 name = "lets a shell end itself, its own last job, or a pid in a plain variable, and a word in prose (2 of 2)"
 from = "scripts/signal-paths.test.ts › lets a shell end itself, its own last job, or a pid in a plain variable, and a word in prose"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'vi.spyOn(process, "kill");'
 
 [[case]]
 name = "lets through a quoted own target, a redirection with its target, and prose with an apostrophe (1 of 18)"
 from = "scripts/signal-paths.test.ts › lets through a quoted own target, a redirection with its target, and prose with an apostrophe"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "for s in INT HUP TERM USR1; do sh -c \"kill -s $s \\$\\$\"; echo \"$s=$?\"; done > \"$0\""]);'
 
 [[case]]
 name = "lets through a quoted own target, a redirection with its target, and prose with an apostrophe (2 of 18)"
 from = "scripts/signal-paths.test.ts › lets through a quoted own target, a redirection with its target, and prose with an apostrophe"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "kill -TERM \"$pid\" 2>&1"]);'
 
 [[case]]
 name = "lets through a quoted own target, a redirection with its target, and prose with an apostrophe (3 of 18)"
 from = "scripts/signal-paths.test.ts › lets through a quoted own target, a redirection with its target, and prose with an apostrophe"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "kill $pid > /dev/null"]);'
 
 [[case]]
 name = "lets through a quoted own target, a redirection with its target, and prose with an apostrophe (4 of 18)"
 from = "scripts/signal-paths.test.ts › lets through a quoted own target, a redirection with its target, and prose with an apostrophe"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = "spawn(\"sh\", [\"-c\", \"kill -s TERM -- '$pid' 2> /dev/null\"]);"
 
 [[case]]
 name = "lets through a quoted own target, a redirection with its target, and prose with an apostrophe (5 of 18)"
 from = "scripts/signal-paths.test.ts › lets through a quoted own target, a redirection with its target, and prose with an apostrophe"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "kill -0 ${child} >&2; kill $! &> /dev/null"]);'
 
 [[case]]
 name = "lets through a quoted own target, a redirection with its target, and prose with an apostrophe (6 of 18)"
 from = "scripts/signal-paths.test.ts › lets through a quoted own target, a redirection with its target, and prose with an apostrophe"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "time kill -TERM $pid"]);'
 
 [[case]]
 name = "lets through a quoted own target, a redirection with its target, and prose with an apostrophe (7 of 18)"
 from = "scripts/signal-paths.test.ts › lets through a quoted own target, a redirection with its target, and prose with an apostrophe"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = "spawn(\"sh\", [\"-c\", \"the terminal's processes outlived their kill; exiting without them\"]);"
 
 [[case]]
 name = "lets through a quoted own target, a redirection with its target, and prose with an apostrophe (8 of 18)"
 from = "scripts/signal-paths.test.ts › lets through a quoted own target, a redirection with its target, and prose with an apostrophe"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = "spawn(\"sh\", [\"-c\", \"resumes the agent's thread itself after a kill -9, with no TUI to do it\"]);"
 
 [[case]]
 name = "lets through a quoted own target, a redirection with its target, and prose with an apostrophe (9 of 18)"
 from = "scripts/signal-paths.test.ts › lets through a quoted own target, a redirection with its target, and prose with an apostrophe"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "the holder kill guard"]);'
 
 [[case]]
 name = "lets through a quoted own target, a redirection with its target, and prose with an apostrophe (10 of 18)"
 from = "scripts/signal-paths.test.ts › lets through a quoted own target, a redirection with its target, and prose with an apostrophe"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "a word that starts with \"`\" and ends the line"]);'
 
 [[case]]
 name = "lets through a quoted own target, a redirection with its target, and prose with an apostrophe (11 of 18)"
 from = "scripts/signal-paths.test.ts › lets through a quoted own target, a redirection with its target, and prose with an apostrophe"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "echo $(date and an open substitution"]);'
 
 [[case]]
 name = "lets through a quoted own target, a redirection with its target, and prose with an apostrophe (12 of 18)"
 from = "scripts/signal-paths.test.ts › lets through a quoted own target, a redirection with its target, and prose with an apostrophe"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "pid=$(cat /tmp/pid); kill $pid"]);'
 
 [[case]]
 name = "lets through a quoted own target, a redirection with its target, and prose with an apostrophe (13 of 18)"
 from = "scripts/signal-paths.test.ts › lets through a quoted own target, a redirection with its target, and prose with an apostrophe"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "`date` checkSkills and skillFailures"]);'
 
 [[case]]
 name = "lets through a quoted own target, a redirection with its target, and prose with an apostrophe (14 of 18)"
 from = "scripts/signal-paths.test.ts › lets through a quoted own target, a redirection with its target, and prose with an apostrophe"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "sh -c \"kill -TERM \\\"$pid\\\"\""]);'
 
 [[case]]
 name = "lets through a quoted own target, a redirection with its target, and prose with an apostrophe (15 of 18)"
 from = "scripts/signal-paths.test.ts › lets through a quoted own target, a redirection with its target, and prose with an apostrophe"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "if [ -n \"$(pgrep x)\" ]; then kill $pid; fi"]);'
 
 [[case]]
 name = "lets through a quoted own target, a redirection with its target, and prose with an apostrophe (16 of 18)"
 from = "scripts/signal-paths.test.ts › lets through a quoted own target, a redirection with its target, and prose with an apostrophe"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "sh -c \"echo \\\"done\\\"; kill -s TERM \\$\\$\""]);'
 
 [[case]]
 name = "lets through a quoted own target, a redirection with its target, and prose with an apostrophe (17 of 18)"
 from = "scripts/signal-paths.test.ts › lets through a quoted own target, a redirection with its target, and prose with an apostrophe"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = "spawn(\"sh\", [\"-c\", \"PROMPT_COMMAND+=$'\\\\n''__after=$?'\"]);"
 
 [[case]]
 name = "lets through a quoted own target, a redirection with its target, and prose with an apostrophe (18 of 18)"
 from = "scripts/signal-paths.test.ts › lets through a quoted own target, a redirection with its target, and prose with an apostrophe"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "kill $pid \\\n  2> /dev/null"]);'
 
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (1 of 30)"
 from = "scripts/signal-paths.test.ts › fails closed on a kill program cut by quotes, or an operand in quotes or a substitution"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "time kill > x -9 -1"]);'
 [[case.finding]]
@@ -2669,7 +3241,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"time kill > x -9 -1\"); sen
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (2 of 30)"
 from = "scripts/signal-paths.test.ts › fails closed on a kill program cut by quotes, or an operand in quotes or a substitution"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "time pkill node"]);'
 [[case.finding]]
@@ -2681,7 +3257,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"time pkill node\"); send it
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (3 of 30)"
 from = "scripts/signal-paths.test.ts › fails closed on a kill program cut by quotes, or an operand in quotes or a substitution"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "coproc killall node"]);'
 [[case.finding]]
@@ -2693,7 +3273,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"coproc killall node\"); sen
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (4 of 30)"
 from = "scripts/signal-paths.test.ts › fails closed on a kill program cut by quotes, or an operand in quotes or a substitution"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "x pkill \"$(pgrep -f y)\""]);'
 [[case.finding]]
@@ -2705,7 +3289,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"x pkill \\\"$(pgrep -f y)\\
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (5 of 30)"
 from = "scripts/signal-paths.test.ts › fails closed on a kill program cut by quotes, or an operand in quotes or a substitution"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "coproc kill > x -9 -1"]);'
 [[case.finding]]
@@ -2717,7 +3305,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"coproc kill > x -9 -1\"); s
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (6 of 30)"
 from = "scripts/signal-paths.test.ts › fails closed on a kill program cut by quotes, or an operand in quotes or a substitution"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "time -p kill > x -9 -1"]);'
 [[case.finding]]
@@ -2729,7 +3321,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"time -p kill > x -9 -1\"); 
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (7 of 30)"
 from = "scripts/signal-paths.test.ts › fails closed on a kill program cut by quotes, or an operand in quotes or a substitution"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "kill > x -9 -1"]);'
 [[case.finding]]
@@ -2741,7 +3337,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"kill > x -9 -1\"); send it 
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (8 of 30)"
 from = "scripts/signal-paths.test.ts › fails closed on a kill program cut by quotes, or an operand in quotes or a substitution"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "kill $pid >| x -1"]);'
 [[case.finding]]
@@ -2753,7 +3353,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"kill $pid >| x -1\"); send 
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (9 of 30)"
 from = "scripts/signal-paths.test.ts › fails closed on a kill program cut by quotes, or an operand in quotes or a substitution"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "kill $pid >& x -1"]);'
 [[case.finding]]
@@ -2765,7 +3369,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"kill $pid >& x -1\"); send 
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (10 of 30)"
 from = "scripts/signal-paths.test.ts › fails closed on a kill program cut by quotes, or an operand in quotes or a substitution"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "kill $pid &> x -1"]);'
 [[case.finding]]
@@ -2777,7 +3385,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"kill $pid &> x -1\"); send 
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (11 of 30)"
 from = "scripts/signal-paths.test.ts › fails closed on a kill program cut by quotes, or an operand in quotes or a substitution"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "kill $pid 2> x -1"]);'
 [[case.finding]]
@@ -2789,7 +3401,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"kill $pid 2> x -1\"); send 
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (12 of 30)"
 from = "scripts/signal-paths.test.ts › fails closed on a kill program cut by quotes, or an operand in quotes or a substitution"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = "spawn(\"sh\", [\"-c\", \"kill $pid '>' -1\"]);"
 [[case.finding]]
@@ -2801,7 +3417,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"kill $pid '>' -1\"); send i
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (13 of 30)"
 from = "scripts/signal-paths.test.ts › fails closed on a kill program cut by quotes, or an operand in quotes or a substitution"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = "spawn(\"sh\", [\"-c\", \"kill $pid '#' -1\"]);"
 [[case.finding]]
@@ -2813,7 +3433,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"kill $pid '#' -1\"); send i
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (14 of 30)"
 from = "scripts/signal-paths.test.ts › fails closed on a kill program cut by quotes, or an operand in quotes or a substitution"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "time kill $((-1))"]);'
 [[case.finding]]
@@ -2825,7 +3449,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"time kill $((-1))\"); send 
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (15 of 30)"
 from = "scripts/signal-paths.test.ts › fails closed on a kill program cut by quotes, or an operand in quotes or a substitution"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "time kill $(printf -- -1)"]);'
 [[case.finding]]
@@ -2837,7 +3465,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"time kill $(printf -- -1)\"
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (16 of 30)"
 from = "scripts/signal-paths.test.ts › fails closed on a kill program cut by quotes, or an operand in quotes or a substitution"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = "spawn(\"sh\", [\"-c\", \"time kill '-1'\"]);"
 [[case.finding]]
@@ -2849,7 +3481,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"time kill '-1'\"); send it 
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (17 of 30)"
 from = "scripts/signal-paths.test.ts › fails closed on a kill program cut by quotes, or an operand in quotes or a substitution"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "coproc kill \"-1\""]);'
 [[case.finding]]
@@ -2861,7 +3497,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"coproc kill \\\"-1\\\"\"); 
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (18 of 30)"
 from = "scripts/signal-paths.test.ts › fails closed on a kill program cut by quotes, or an operand in quotes or a substitution"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = "spawn(\"sh\", [\"-c\", \"kill $pid '-1'\"]);"
 [[case.finding]]
@@ -2873,7 +3513,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"kill $pid '-1'\"); send it 
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (19 of 30)"
 from = "scripts/signal-paths.test.ts › fails closed on a kill program cut by quotes, or an operand in quotes or a substitution"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "kill $pid $(echo -1)"]);'
 [[case.finding]]
@@ -2885,7 +3529,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"kill $pid $(echo -1)\"); se
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (20 of 30)"
 from = "scripts/signal-paths.test.ts › fails closed on a kill program cut by quotes, or an operand in quotes or a substitution"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "kill $pid \"$(echo -1)\""]);'
 [[case.finding]]
@@ -2897,7 +3545,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"kill $pid \\\"$(echo -1)\\\
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (21 of 30)"
 from = "scripts/signal-paths.test.ts › fails closed on a kill program cut by quotes, or an operand in quotes or a substitution"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "kill $pid `echo -1`"]);'
 [[case.finding]]
@@ -2909,7 +3561,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"kill $pid `echo -1`\"); sen
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (22 of 30)"
 from = "scripts/signal-paths.test.ts › fails closed on a kill program cut by quotes, or an operand in quotes or a substitution"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = "spawn(\"sh\", [\"-c\", \"kill -9 $e'-1'\"]);"
 [[case.finding]]
@@ -2921,7 +3577,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"kill -9 $e'-1'\"); send it 
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (23 of 30)"
 from = "scripts/signal-paths.test.ts › fails closed on a kill program cut by quotes, or an operand in quotes or a substitution"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = "spawn(\"sh\", [\"-c\", \"k''ill -9 -1\"]);"
 [[case.finding]]
@@ -2933,7 +3593,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"k''ill -9 -1\"); send it th
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (24 of 30)"
 from = "scripts/signal-paths.test.ts › fails closed on a kill program cut by quotes, or an operand in quotes or a substitution"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "\"k\"ill -9 -1"]);'
 [[case.finding]]
@@ -2945,7 +3609,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"\\\"k\\\"ill -9 -1\"); send
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (25 of 30)"
 from = "scripts/signal-paths.test.ts › fails closed on a kill program cut by quotes, or an operand in quotes or a substitution"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = "spawn(\"sh\", [\"-c\", \"pk''ill node\"]);"
 [[case.finding]]
@@ -2957,7 +3625,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"pk''ill node\"); send it th
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (26 of 30)"
 from = "scripts/signal-paths.test.ts › fails closed on a kill program cut by quotes, or an operand in quotes or a substitution"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = "spawn(\"sh\", [\"-c\", \"'kill' -9 -1\"]);"
 [[case.finding]]
@@ -2969,7 +3641,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"'kill' -9 -1\"); send it th
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (27 of 30)"
 from = "scripts/signal-paths.test.ts › fails closed on a kill program cut by quotes, or an operand in quotes or a substitution"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "x; \"env\" kill -9 -1"]);'
 [[case.finding]]
@@ -2981,7 +3657,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"x; \\\"env\\\" kill -9 -1\"
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (28 of 30)"
 from = "scripts/signal-paths.test.ts › fails closed on a kill program cut by quotes, or an operand in quotes or a substitution"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "echo $(kill -9 -1)"]);'
 [[case.finding]]
@@ -2993,7 +3673,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"echo $(kill -9 -1)\"); send
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (29 of 30)"
 from = "scripts/signal-paths.test.ts › fails closed on a kill program cut by quotes, or an operand in quotes or a substitution"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "echo \"$(kill -9 -1)\""]);'
 [[case.finding]]
@@ -3005,7 +3689,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"echo \\\"$(kill -9 -1)\\\"\
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (30 of 30)"
 from = "scripts/signal-paths.test.ts › fails closed on a kill program cut by quotes, or an operand in quotes or a substitution"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "echo `kill -9 -1`"]);'
 [[case.finding]]
@@ -3017,7 +3705,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"echo `kill -9 -1`\"); send 
 [[case]]
 name = "fails closed on a line it can't parse: an unterminated substitution, or an unclosed quote either way (1 of 9)"
 from = "scripts/signal-paths.test.ts › fails closed on a line it can't parse: an unterminated substitution, or an unclosed quote either way"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "kill $pid $(echo -1"]);'
 [[case.finding]]
@@ -3029,7 +3721,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"kill $pid $(echo -1\"); sen
 [[case]]
 name = "fails closed on a line it can't parse: an unterminated substitution, or an unclosed quote either way (2 of 9)"
 from = "scripts/signal-paths.test.ts › fails closed on a line it can't parse: an unterminated substitution, or an unclosed quote either way"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "kill $pid $((1"]);'
 [[case.finding]]
@@ -3041,7 +3737,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"kill $pid $((1\"); send it 
 [[case]]
 name = "fails closed on a line it can't parse: an unterminated substitution, or an unclosed quote either way (3 of 9)"
 from = "scripts/signal-paths.test.ts › fails closed on a line it can't parse: an unterminated substitution, or an unclosed quote either way"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "kill $pid `echo -1"]);'
 [[case.finding]]
@@ -3053,7 +3753,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"kill $pid `echo -1\"); send
 [[case]]
 name = "fails closed on a line it can't parse: an unterminated substitution, or an unclosed quote either way (4 of 9)"
 from = "scripts/signal-paths.test.ts › fails closed on a line it can't parse: an unterminated substitution, or an unclosed quote either way"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "kill $pid \"`echo -1\""]);'
 [[case.finding]]
@@ -3065,7 +3769,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"kill $pid \\\"`echo -1\\\"\
 [[case]]
 name = "fails closed on a line it can't parse: an unterminated substitution, or an unclosed quote either way (5 of 9)"
 from = "scripts/signal-paths.test.ts › fails closed on a line it can't parse: an unterminated substitution, or an unclosed quote either way"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = "spawn(\"sh\", [\"-c\", \"kill $pid '-1\"]);"
 [[case.finding]]
@@ -3077,7 +3785,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"kill $pid '-1\"); send it t
 [[case]]
 name = "fails closed on a line it can't parse: an unterminated substitution, or an unclosed quote either way (6 of 9)"
 from = "scripts/signal-paths.test.ts › fails closed on a line it can't parse: an unterminated substitution, or an unclosed quote either way"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = "spawn(\"sh\", [\"-c\", \"kill' -9 -1\"]);"
 [[case.finding]]
@@ -3089,7 +3801,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"kill' -9 -1\"); send it thr
 [[case]]
 name = "fails closed on a line it can't parse: an unterminated substitution, or an unclosed quote either way (7 of 9)"
 from = "scripts/signal-paths.test.ts › fails closed on a line it can't parse: an unterminated substitution, or an unclosed quote either way"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = "spawn(\"sh\", [\"-c\", \"echo x'kill -9 -1\"]);"
 [[case.finding]]
@@ -3101,7 +3817,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"echo x'kill -9 -1\"); send 
 [[case]]
 name = "fails closed on a line it can't parse: an unterminated substitution, or an unclosed quote either way (8 of 9)"
 from = "scripts/signal-paths.test.ts › fails closed on a line it can't parse: an unterminated substitution, or an unclosed quote either way"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "echo \"x; kill -9 -1"]);'
 [[case.finding]]
@@ -3113,7 +3833,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"echo \\\"x; kill -9 -1\"); 
 [[case]]
 name = "fails closed on a line it can't parse: an unterminated substitution, or an unclosed quote either way (9 of 9)"
 from = "scripts/signal-paths.test.ts › fails closed on a line it can't parse: an unterminated substitution, or an unclosed quote either way"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = "spawn(\"sh\", [\"-c\", \"it's a kill -9 -1\"]);"
 [[case.finding]]
@@ -3125,7 +3849,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"it's a kill -9 -1\"); send 
 [[case]]
 name = "lets a fixture file name command-line kills, but not send a signal itself (1 of 2)"
 from = "scripts/signal-paths.test.ts › lets a fixture file name command-line kills, but not send a signal itself"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "scripts/signal-paths.test.ts" = '''
 child.kill();
@@ -3156,7 +3884,11 @@ text = "scripts/signal-paths.test.ts:4: sends a signal directly (process.kill); 
 [[case]]
 name = "lets a fixture file name command-line kills, but not send a signal itself (2 of 2)"
 from = "scripts/signal-paths.test.ts › lets a fixture file name command-line kills, but not send a signal itself"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "scripts/signal-paths.ts" = '''
 child.kill();
@@ -3187,7 +3919,11 @@ text = "scripts/signal-paths.ts:4: sends a signal directly (process.kill); send 
 [[case]]
 name = "finds a kill a fixture file runs, or child_process it loads, as no fixture (1 of 2)"
 from = "scripts/signal-paths.test.ts › finds a kill a fixture file runs, or child_process it loads, as no fixture"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "scripts/signal-paths.test.ts" = '''
 execSync("kill -9 -1");
@@ -3250,7 +3986,11 @@ text = "scripts/signal-paths.test.ts:7: sends a signal directly (execSync called
 [[case]]
 name = "finds a kill a fixture file runs, or child_process it loads, as no fixture (2 of 2)"
 from = "scripts/signal-paths.test.ts › finds a kill a fixture file runs, or child_process it loads, as no fixture"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "scripts/signal-paths.ts" = '''
 execSync("kill -9 -1");
@@ -3313,7 +4053,11 @@ text = "scripts/signal-paths.ts:7: sends a signal directly (execSync called in f
 [[case]]
 name = "finds a start called inside a fixture's span, and lets one outside it be"
 from = "scripts/signal-paths.test.ts › finds a start called inside a fixture's span, and lets one outside it be"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "scripts/lint-plugin.medium.test.ts" = '''
 execFileSync("oxlint", []);
@@ -3330,7 +4074,11 @@ text = "scripts/lint-plugin.medium.test.ts:4: sends a signal directly (execSync 
 [[case]]
 name = "allows a start's timeout, and no other option at that call"
 from = "scripts/signal-paths.test.ts › allows a start's timeout, and no other option at that call"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "scripts/falsify-base.ts" = '''
 spawnSync("pnpm", installArgs(mode), {
@@ -3352,7 +4100,11 @@ text = "scripts/falsify-base.ts:3: sends a signal directly (signal option of spa
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (1 of 36)"
 from = "scripts/signal-paths.test.ts › fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "kill -- -1"]);'
 [[case.finding]]
@@ -3364,7 +4116,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"kill -- -1\"); send it thro
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (2 of 36)"
 from = "scripts/signal-paths.test.ts › fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "kill -KILL -- -1"]);'
 [[case.finding]]
@@ -3376,7 +4132,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"kill -KILL -- -1\"); send i
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (3 of 36)"
 from = "scripts/signal-paths.test.ts › fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "kill -s TERM -- -$pid"]);'
 [[case.finding]]
@@ -3388,7 +4148,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"kill -s TERM -- -$pid\"); s
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (4 of 36)"
 from = "scripts/signal-paths.test.ts › fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "kill -s KILL -1"]);'
 [[case.finding]]
@@ -3400,7 +4164,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"kill -s KILL -1\"); send it
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (5 of 36)"
 from = "scripts/signal-paths.test.ts › fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "kill -n 9 -1"]);'
 [[case.finding]]
@@ -3412,7 +4180,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"kill -n 9 -1\"); send it th
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (6 of 36)"
 from = "scripts/signal-paths.test.ts › fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "kill -9 -1 2>/dev/null"]);'
 [[case.finding]]
@@ -3424,7 +4196,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"kill -9 -1 2>/dev/null\"); 
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (7 of 36)"
 from = "scripts/signal-paths.test.ts › fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "kill -KILL -1 2>&1"]);'
 [[case.finding]]
@@ -3436,7 +4212,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"kill -KILL -1 2>&1\"); send
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (8 of 36)"
 from = "scripts/signal-paths.test.ts › fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "kill -9 -1 </dev/null"]);'
 [[case.finding]]
@@ -3448,7 +4228,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"kill -9 -1 </dev/null\"); s
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (9 of 36)"
 from = "scripts/signal-paths.test.ts › fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "kill -9 -1 # x"]);'
 [[case.finding]]
@@ -3460,7 +4244,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"kill -9 -1 # x\"); send it 
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (10 of 36)"
 from = "scripts/signal-paths.test.ts › fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "/bin/kill -9 -1"]);'
 [[case.finding]]
@@ -3472,7 +4260,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"/bin/kill -9 -1\"); send it
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (11 of 36)"
 from = "scripts/signal-paths.test.ts › fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "/usr/bin/kill -KILL -1"]);'
 [[case.finding]]
@@ -3484,7 +4276,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"/usr/bin/kill -KILL -1\"); 
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (12 of 36)"
 from = "scripts/signal-paths.test.ts › fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "sh -c \"kill -9 -1\""]);'
 [[case.finding]]
@@ -3496,7 +4292,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"sh -c \\\"kill -9 -1\\\"\")
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (13 of 36)"
 from = "scripts/signal-paths.test.ts › fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = "spawn(\"sh\", [\"-c\", \"bash -c 'kill -s KILL 0'\"]);"
 [[case.finding]]
@@ -3508,7 +4308,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"bash -c 'kill -s KILL 0'\")
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (14 of 36)"
 from = "scripts/signal-paths.test.ts › fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "kill -0 $$ && kill 0"]);'
 [[case.finding]]
@@ -3520,7 +4324,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"kill -0 $$ && kill 0\"); se
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (15 of 36)"
 from = "scripts/signal-paths.test.ts › fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "kill -TERM -{pid}"]);'
 [[case.finding]]
@@ -3532,7 +4340,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"kill -TERM -{pid}\"); send 
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (16 of 36)"
 from = "scripts/signal-paths.test.ts › fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "kill -9 {}"]);'
 [[case.finding]]
@@ -3544,7 +4356,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"kill -9 {}\"); send it thro
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (17 of 36)"
 from = "scripts/signal-paths.test.ts › fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "kill -9"]);'
 [[case.finding]]
@@ -3556,7 +4372,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"kill -9\"); send it through
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (18 of 36)"
 from = "scripts/signal-paths.test.ts › fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "pgrep x | xargs kill"]);'
 [[case.finding]]
@@ -3568,7 +4388,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"pgrep x | xargs kill\"); se
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (19 of 36)"
 from = "scripts/signal-paths.test.ts › fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "xargs -n 1 kill"]);'
 [[case.finding]]
@@ -3580,7 +4404,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"xargs -n 1 kill\"); send it
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (20 of 36)"
 from = "scripts/signal-paths.test.ts › fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "xargs -P 4 kill -9"]);'
 [[case.finding]]
@@ -3592,7 +4420,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"xargs -P 4 kill -9\"); send
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (21 of 36)"
 from = "scripts/signal-paths.test.ts › fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "killall5 -9"]);'
 [[case.finding]]
@@ -3604,7 +4436,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"killall5 -9\"); send it thr
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (22 of 36)"
 from = "scripts/signal-paths.test.ts › fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "skill -KILL u"]);'
 [[case.finding]]
@@ -3616,7 +4452,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"skill -KILL u\"); send it t
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (23 of 36)"
 from = "scripts/signal-paths.test.ts › fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "loginctl terminate-user $USER"]);'
 [[case.finding]]
@@ -3628,7 +4468,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"loginctl terminate-user $US
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (24 of 36)"
 from = "scripts/signal-paths.test.ts › fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "fuser -k 8080/tcp"]);'
 [[case.finding]]
@@ -3640,7 +4484,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"fuser -k 8080/tcp\"); send 
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (25 of 36)"
 from = "scripts/signal-paths.test.ts › fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "fuser --kill 8080/tcp"]);'
 [[case.finding]]
@@ -3652,7 +4500,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"fuser --kill 8080/tcp\"); s
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (26 of 36)"
 from = "scripts/signal-paths.test.ts › fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "sudo -u root kill -9 -1"]);'
 [[case.finding]]
@@ -3664,7 +4516,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"sudo -u root kill -9 -1\");
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (27 of 36)"
 from = "scripts/signal-paths.test.ts › fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "timeout -s KILL 5 kill -9 -1"]);'
 [[case.finding]]
@@ -3676,7 +4532,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"timeout -s KILL 5 kill -9 -
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (28 of 36)"
 from = "scripts/signal-paths.test.ts › fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "env -u HOME kill -9 -1"]);'
 [[case.finding]]
@@ -3688,7 +4548,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"env -u HOME kill -9 -1\"); 
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (29 of 36)"
 from = "scripts/signal-paths.test.ts › fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "flock /tmp/l kill -9 -1"]);'
 [[case.finding]]
@@ -3700,7 +4564,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"flock /tmp/l kill -9 -1\");
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (30 of 36)"
 from = "scripts/signal-paths.test.ts › fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "sudo -u me pkill node"]);'
 [[case.finding]]
@@ -3712,7 +4580,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"sudo -u me pkill node\"); s
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (31 of 36)"
 from = "scripts/signal-paths.test.ts › fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "env -i A=1 kill -9 -1"]);'
 [[case.finding]]
@@ -3724,7 +4596,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"env -i A=1 kill -9 -1\"); s
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (32 of 36)"
 from = "scripts/signal-paths.test.ts › fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "kill\t-9\t-1"]);'
 [[case.finding]]
@@ -3736,7 +4612,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"kill\\t-9\\t-1\"); send it 
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (33 of 36)"
 from = "scripts/signal-paths.test.ts › fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "kill $!; kill 0"]);'
 [[case.finding]]
@@ -3748,7 +4628,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"kill $!; kill 0\"); send it
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (34 of 36)"
 from = "scripts/signal-paths.test.ts › fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "kill 0"]);'
 [[case.finding]]
@@ -3760,7 +4644,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"kill 0\"); send it through 
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (35 of 36)"
 from = "scripts/signal-paths.test.ts › fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "kill -- -$pid"]);'
 [[case.finding]]
@@ -3772,7 +4660,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"kill -- -$pid\"); send it t
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (36 of 36)"
 from = "scripts/signal-paths.test.ts › fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "kill $((pid))"]);'
 [[case.finding]]
@@ -3784,7 +4676,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"kill $((pid))\"); send it t
 [[case]]
 name = "fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program (1 of 23)"
 from = "scripts/signal-paths.test.ts › fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "sh <<< kill\\ -9\\ -1"]);'
 [[case.finding]]
@@ -3796,7 +4692,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"sh <<< kill\\\\ -9\\\\ -1\"
 [[case]]
 name = "fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program (2 of 23)"
 from = "scripts/signal-paths.test.ts › fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "sh <<<kill"]);'
 [[case.finding]]
@@ -3808,7 +4708,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"sh <<<kill\"); send it thro
 [[case]]
 name = "fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program (3 of 23)"
 from = "scripts/signal-paths.test.ts › fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "bash <<< \"kill -9 -1\""]);'
 [[case.finding]]
@@ -3820,7 +4724,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"bash <<< \\\"kill -9 -1\\\"
 [[case]]
 name = "fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program (4 of 23)"
 from = "scripts/signal-paths.test.ts › fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "/bin/kill $pid \\> -1"]);'
 [[case.finding]]
@@ -3832,7 +4740,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"/bin/kill $pid \\\\> -1\");
 [[case]]
 name = "fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program (5 of 23)"
 from = "scripts/signal-paths.test.ts › fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "kill $pid \\# -1"]);'
 [[case.finding]]
@@ -3844,7 +4756,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"kill $pid \\\\# -1\"); send
 [[case]]
 name = "fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program (6 of 23)"
 from = "scripts/signal-paths.test.ts › fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "kill $pid \\; -1"]);'
 [[case.finding]]
@@ -3856,7 +4772,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"kill $pid \\\\; -1\"); send
 [[case]]
 name = "fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program (7 of 23)"
 from = "scripts/signal-paths.test.ts › fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "kill $pid \\| -1"]);'
 [[case.finding]]
@@ -3868,7 +4788,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"kill $pid \\\\| -1\"); send
 [[case]]
 name = "fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program (8 of 23)"
 from = "scripts/signal-paths.test.ts › fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "kill $pid \\& -1"]);'
 [[case.finding]]
@@ -3880,7 +4804,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"kill $pid \\\\& -1\"); send
 [[case]]
 name = "fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program (9 of 23)"
 from = "scripts/signal-paths.test.ts › fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "# setup\nkill -9 -1"]);'
 [[case.finding]]
@@ -3892,7 +4820,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"# setup\\nkill -9 -1\"); se
 [[case]]
 name = "fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program (10 of 23)"
 from = "scripts/signal-paths.test.ts › fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "kill $pid \\\n-1"]);'
 [[case.finding]]
@@ -3904,7 +4836,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"kill $pid \\\\\\n-1\"); sen
 [[case]]
 name = "fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program (11 of 23)"
 from = "scripts/signal-paths.test.ts › fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "ki\\\nll -9 -1"]);'
 [[case.finding]]
@@ -3916,7 +4852,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"ki\\\\\\nll -9 -1\"); send 
 [[case]]
 name = "fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program (12 of 23)"
 from = "scripts/signal-paths.test.ts › fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "sh -c \"kill $pid \"-1"]);'
 [[case.finding]]
@@ -3928,7 +4868,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"sh -c \\\"kill $pid \\\"-1\
 [[case]]
 name = "fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program (13 of 23)"
 from = "scripts/signal-paths.test.ts › fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = "spawn(\"sh\", [\"-c\", \"sh -c 'kill $PPID '-1\"]);"
 [[case.finding]]
@@ -3940,7 +4884,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"sh -c 'kill $PPID '-1\"); s
 [[case]]
 name = "fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program (14 of 23)"
 from = "scripts/signal-paths.test.ts › fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = "spawn(\"sh\", [\"-c\", \"$'k'ill -9 -1\"]);"
 [[case.finding]]
@@ -3952,7 +4900,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"$'k'ill -9 -1\"); send it t
 [[case]]
 name = "fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program (15 of 23)"
 from = "scripts/signal-paths.test.ts › fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "$\"k\"ill -9 -1"]);'
 [[case.finding]]
@@ -3964,7 +4916,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"$\\\"k\\\"ill -9 -1\"); sen
 [[case]]
 name = "fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program (16 of 23)"
 from = "scripts/signal-paths.test.ts › fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = "spawn(\"sh\", [\"-c\", \"$'\\\\x6bill' -9 -1\"]);"
 [[case.finding]]
@@ -3976,7 +4932,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"$'\\\\x6bill' -9 -1\"); sen
 [[case]]
 name = "fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program (17 of 23)"
 from = "scripts/signal-paths.test.ts › fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = "spawn(\"sh\", [\"-c\", \"$'\\\\153ill' -9 -1\"]);"
 [[case.finding]]
@@ -3988,7 +4948,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"$'\\\\153ill' -9 -1\"); sen
 [[case]]
 name = "fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program (18 of 23)"
 from = "scripts/signal-paths.test.ts › fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = "spawn(\"sh\", [\"-c\", \"kill $pid $'\\\\x2d1'\"]);"
 [[case.finding]]
@@ -4000,7 +4964,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"kill $pid $'\\\\x2d1'\"); s
 [[case]]
 name = "fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program (19 of 23)"
 from = "scripts/signal-paths.test.ts › fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "ki`:`ll -9 -1"]);'
 [[case.finding]]
@@ -4012,7 +4980,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"ki`:`ll -9 -1\"); send it t
 [[case]]
 name = "fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program (20 of 23)"
 from = "scripts/signal-paths.test.ts › fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "ki$(:)ll -9 -1"]);'
 [[case.finding]]
@@ -4024,7 +4996,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"ki$(:)ll -9 -1\"); send it 
 [[case]]
 name = "fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program (21 of 23)"
 from = "scripts/signal-paths.test.ts › fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "$(printf kill) -9 -1"]);'
 [[case.finding]]
@@ -4036,7 +5012,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"$(printf kill) -9 -1\"); se
 [[case]]
 name = "fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program (22 of 23)"
 from = "scripts/signal-paths.test.ts › fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "\"$(echo kill)\" -9 -1"]);'
 [[case.finding]]
@@ -4048,7 +5028,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"\\\"$(echo kill)\\\" -9 -1\
 [[case]]
 name = "fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program (23 of 23)"
 from = "scripts/signal-paths.test.ts › fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["-c", "time $(printf pkill) node"]);'
 [[case.finding]]
@@ -4060,14 +5044,22 @@ text = "a.ts:1: sends a signal directly (a kill by \"time $(printf pkill) node\"
 [[case]]
 name = "reads a Rust raw string as written, and an escaped one with its escapes (1 of 2)"
 from = "scripts/signal-paths.test.ts › reads a Rust raw string as written, and an escaped one with its escapes"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.rs" = 'let s = r#"# x\nkill -9 -1"#;'
 
 [[case]]
 name = "reads a Rust raw string as written, and an escaped one with its escapes (2 of 2)"
 from = "scripts/signal-paths.test.ts › reads a Rust raw string as written, and an escaped one with its escapes"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.rs" = 'let s = "# x\nkill -9 -1";'
 [[case.finding]]
@@ -4079,7 +5071,11 @@ text = "a.rs:1: sends a signal directly (a kill by \"# x\\nkill -9 -1\"); send i
 [[case]]
 name = "reads a Rust raw string as a command line too"
 from = "scripts/signal-paths.test.ts › reads a Rust raw string as a command line too"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.rs" = 'let s = r#"sh -c "kill -9 -1""#;'
 [[case.finding]]
@@ -4091,7 +5087,11 @@ text = "a.rs:1: sends a signal directly (a kill by \"sh -c \"kill -9 -1\"\"); se
 [[case]]
 name = "finds a kill program handed to a launcher, or a kill verb, as separate arguments (1 of 8)"
 from = "scripts/signal-paths.test.ts › finds a kill program handed to a launcher, or a kill verb, as separate arguments"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["env", "kill", "-9", pid]);'
 [[case.finding]]
@@ -4103,7 +5103,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"env\"); send it through @ba
 [[case]]
 name = "finds a kill program handed to a launcher, or a kill verb, as separate arguments (2 of 8)"
 from = "scripts/signal-paths.test.ts › finds a kill program handed to a launcher, or a kill verb, as separate arguments"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["sudo", "kill", "-9", pid]);'
 [[case.finding]]
@@ -4115,7 +5119,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"sudo\"); send it through @b
 [[case]]
 name = "finds a kill program handed to a launcher, or a kill verb, as separate arguments (3 of 8)"
 from = "scripts/signal-paths.test.ts › finds a kill program handed to a launcher, or a kill verb, as separate arguments"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["timeout", "5", "kill", pid]);'
 [[case.finding]]
@@ -4127,7 +5135,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"timeout\"); send it through
 [[case]]
 name = "finds a kill program handed to a launcher, or a kill verb, as separate arguments (4 of 8)"
 from = "scripts/signal-paths.test.ts › finds a kill program handed to a launcher, or a kill verb, as separate arguments"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["/usr/bin/setsid", "kill", pid]);'
 [[case.finding]]
@@ -4139,7 +5151,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"/usr/bin/setsid\"); send it
 [[case]]
 name = "finds a kill program handed to a launcher, or a kill verb, as separate arguments (5 of 8)"
 from = "scripts/signal-paths.test.ts › finds a kill program handed to a launcher, or a kill verb, as separate arguments"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["busybox", "kill", "-9", pid]);'
 [[case.finding]]
@@ -4151,7 +5167,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"busybox\"); send it through
 [[case]]
 name = "finds a kill program handed to a launcher, or a kill verb, as separate arguments (6 of 8)"
 from = "scripts/signal-paths.test.ts › finds a kill program handed to a launcher, or a kill verb, as separate arguments"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["xargs", "-n", "1", "kill"]);'
 [[case.finding]]
@@ -4163,7 +5183,11 @@ text = "a.ts:1: sends a signal directly (a kill by \"xargs\"); send it through @
 [[case]]
 name = "finds a kill program handed to a launcher, or a kill verb, as separate arguments (7 of 8)"
 from = "scripts/signal-paths.test.ts › finds a kill program handed to a launcher, or a kill verb, as separate arguments"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["loginctl", "terminate-user", user]);'
 [[case.finding]]
@@ -4175,7 +5199,11 @@ text = "a.ts:1: sends a signal directly (loginctl kill); send it through @bazhen
 [[case]]
 name = "finds a kill program handed to a launcher, or a kill verb, as separate arguments (8 of 8)"
 from = "scripts/signal-paths.test.ts › finds a kill program handed to a launcher, or a kill verb, as separate arguments"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = 'spawn("sh", ["fuser", "-k", port]);'
 [[case.finding]]
@@ -4187,7 +5215,11 @@ text = "a.ts:1: sends a signal directly (fuser -k); send it through @bazhen/host
 [[case]]
 name = "finds process.kill through an alias of process, by import or constant"
 from = "scripts/signal-paths.test.ts › finds process.kill through an alias of process, by import or constant"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = '''
 import proc from "node:process";
@@ -4216,7 +5248,11 @@ text = "a.ts:6: sends a signal directly (p[\"kill\"]); send it through @bazhen/h
 [[case]]
 name = "finds a computed process['kill'], but not one in a string"
 from = "scripts/signal-paths.test.ts › finds a computed process['kill'], but not one in a string"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "a.ts" = '''
 process["kill"](pid);
@@ -4230,14 +5266,22 @@ text = "a.ts:1: sends a signal directly (process[\"kill\"]); send it through @ba
 [[case]]
 name = "allows only the exact call an allowed signal names, not another in the same file (1 of 3)"
 from = "scripts/check-standards.test.ts › allows only the exact call an allowed signal names, not another in the same file"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "packages/host-guard/src/scope.ts" = 'execFile(file, args, { env, timeout, encoding: "utf8" }, (error, stdout) => {});'
 
 [[case]]
 name = "allows only the exact call an allowed signal names, not another in the same file (2 of 3)"
 from = "scripts/check-standards.test.ts › allows only the exact call an allowed signal names, not another in the same file"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "packages/host-guard/src/scope.ts" = '''
 execFile(file, args, { env, timeout, encoding: "utf8" }, (error, stdout) => {});
@@ -4263,7 +5307,11 @@ text = "packages/host-guard/src/scope.ts:4: sends a signal directly (timeout opt
 [[case]]
 name = "allows only the exact call an allowed signal names, not another in the same file (3 of 3)"
 from = "scripts/check-standards.test.ts › allows only the exact call an allowed signal names, not another in the same file"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "packages/host-guard/src/scope.ts" = '''
 execFile(file, args, { env, timeout, encoding: "utf8" }, (error, stdout) => {});
@@ -4277,7 +5325,11 @@ text = "packages/host-guard/src/scope.ts:2: sends a signal directly (proc.kill);
 [[case]]
 name = "fails an allowed signal found more or fewer times than it says, a copy or none (1 of 2)"
 from = "scripts/check-standards.test.ts › fails an allowed signal found more or fewer times than it says, a copy or none"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "packages/host-guard/src/scope.ts" = '''
 execFile(file, args, { env, timeout, encoding: "utf8" }, (error, stdout) => {});
@@ -4290,7 +5342,11 @@ text = "packages/host-guard/src/scope.ts: an allowed signal (each systemd-run an
 [[case]]
 name = "fails an allowed signal found more or fewer times than it says, a copy or none (2 of 2)"
 from = "scripts/check-standards.test.ts › fails an allowed signal found more or fewer times than it says, a copy or none"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "packages/host-guard/src/scope.ts" = 'export {};'
 [[case.finding]]
@@ -4301,7 +5357,11 @@ text = "packages/host-guard/src/scope.ts: an allowed signal (each systemd-run an
 [[case]]
 name = "sends a raw call in a crate other than the holder to the host-guard crate"
 from = "scripts/check-standards.test.ts › sends a raw call in a crate other than the holder to the host-guard crate"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "crates/bazhen-cli/src/main.rs" = '''
 use libc::*;
@@ -4321,7 +5381,11 @@ text = "crates/bazhen-holder-engine/src/a.rs:1: sends a signal directly (signal:
 [[case]]
 name = "finds a signal module re-exported through a path of ours, and the import from it"
 from = "scripts/check-standards.test.ts › finds a signal module re-exported through a path of ours, and the import from it"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "crates/bazhen-x/src/a.rs" = 'pub use nix::sys::signal;'
 "crates/bazhen-x/src/b.rs" = 'use crate::a::signal::*;'
@@ -4339,7 +5403,11 @@ text = "crates/bazhen-x/src/b.rs:1: sends a signal directly (use crate::a::signa
 [[case]]
 name = "asks for a start's unread options to be written in the call, not sent elsewhere"
 from = "scripts/check-standards.test.ts › asks for a start's unread options to be written in the call, not sent elsewhere"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "scripts/a.ts" = '''
 execFileSync(cmd, args, OPTS);
@@ -4358,7 +5426,11 @@ text = "scripts/a.ts:2: sends a signal directly (child.kill); send it through @b
 [[case]]
 name = "asks for a start the scan can't follow to be called by name, not sent elsewhere"
 from = "scripts/check-standards.test.ts › asks for a start the scan can't follow to be called by name, not sent elsewhere"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "scripts/a.ts" = '''
 import { execFile } from "node:child_process";
@@ -4372,7 +5444,11 @@ text = "scripts/a.ts:2: execFile used other than in a call, so the check can't r
 [[case]]
 name = "allows them in the chokepoints, and leaves installed packages alone"
 from = "scripts/check-standards.test.ts › allows them in the chokepoints, and leaves installed packages alone"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "packages/host-guard/src/signal.ts" = 'kill_process(pid, Signal::KILL); process.kill(pid);'
 "crates/bazhen-holder/src/guard.rs" = 'kill_process(pid, Signal::KILL); process.kill(pid);'
@@ -4384,7 +5460,11 @@ uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALL
 [[case]]
 name = "sends a test module's raw call to the test crate, and product code's to the holder's"
 from = "scripts/check-standards.test.ts › sends a test module's raw call to the test crate, and product code's to the holder's"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "crates/bazhen-holder/src/a.rs" = '''
 fn f() { kill_process(p, s); }
@@ -4406,7 +5486,11 @@ text = "crates/bazhen-holder/src/a.rs:4: sends a signal directly (kill_process);
 [[case]]
 name = "exempts the holder's chokepoint in its product code alone, not in its tests"
 from = "scripts/check-standards.test.ts › exempts the holder's chokepoint in its product code alone, not in its tests"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "crates/bazhen-holder/src/guard.rs" = '''
 fn f() { kill_process(p, s); }
@@ -4423,7 +5507,11 @@ text = "crates/bazhen-holder/src/guard.rs:4: sends a signal directly (kill_proce
 [[case]]
 name = "fails a glob use or a bare kill in a chokepoint's tests, which reach its imports unseen"
 from = "scripts/check-standards.test.ts › fails a glob use or a bare kill in a chokepoint's tests, which reach its imports unseen"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "crates/bazhen-holder/src/guard.rs" = '''
 use std::io::*; fn f() { kill(p, 9); }
@@ -4480,7 +5568,11 @@ text = "crates/bazhen-holder/src/guard.rs:10: a test in a chokepoint reaches its
 [[case]]
 name = "fails a raw call imported or held as a value on a chokepoint's product lines, not one called by its path"
 from = "scripts/check-standards.test.ts › fails a raw call imported or held as a value on a chokepoint's product lines, not one called by its path"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 [case.files]
 "crates/bazhen-holder/src/guard.rs" = '''
 use libc::kill as k;
@@ -4545,7 +5637,11 @@ text = "crates/bazhen-holder/src/guard.rs:13: imports a raw signal (pub use nix:
 [[case]]
 name = "names a chokepoint that no longer exists"
 from = "scripts/check-standards.test.ts › names a chokepoint that no longer exists"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
 drop = ["packages/host-guard/src/signal.ts"]
 [[case.finding]]
 rule = "signal-chokepoints.missing-chokepoint"
