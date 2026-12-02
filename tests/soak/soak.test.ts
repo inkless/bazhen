@@ -21,9 +21,11 @@ interface Criterion {
   readonly status: string;
 }
 
+const outOf = (faults: readonly string[]) => join(runs, faults.length === 0 ? "clean" : "faulty");
+
 /** A smoke run of `hours` measured, with `faults`, and its verdict per criterion. */
 async function soak(hours: number, faults: readonly string[]): Promise<Record<string, string>> {
-  const out = join(runs, faults.length === 0 ? "clean" : "faulty");
+  const out = outOf(faults);
   const args = ["--profile", "smoke", "--hours", String(hours), "--out", out];
   const child = spawn(process.execPath, [SOAK, ...args, ...faults.flatMap((f) => ["--fault", f])], {
     stdio: "inherit",
@@ -79,6 +81,17 @@ function around(events: readonly unknown[], t: number, ms: number): string[] {
     .map((e) => `    ${timeOf(e) - t} ms: ${brief(e)}`);
 }
 
+/** What the daemon printed, line by line, as the run kept it. */
+const daemonLines = (out: string): string[] => {
+  const file = join(out, "daemon.log");
+  return existsSync(file) ? readFileSync(file, "utf8").split("\n").slice(0, -1) : [];
+};
+
+/** The daemon's lines' time stamps, a line's first word. */
+const STAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z /;
+/** The line each life of the daemon begins with, once it serves. */
+const LISTENING = "bazhen daemon listening on ";
+
 /**
  * What a run left that a verdict doesn't say, printed for whoever reads the log: the run's
  * directory goes with its container, so this is all of it that is kept.
@@ -91,9 +104,14 @@ function evidence(out: string): string {
   const events = linesOf(join(out, "events.jsonl")).filter(
     (e) => typeof e === "object" && e !== null && "kind" in e && e.kind !== "sample",
   );
+  const daemon = daemonLines(out);
+  const bytes = daemon.reduce((sum, line) => sum + Buffer.byteLength(line) + 1, 0);
   return [
     `--- ${out}/driver.log`,
     existsSync(log) ? readFileSync(log, "utf8") : "(none)",
+    `--- ${out}/daemon.log: ${daemon.length} lines, ${bytes} bytes, ` +
+      `${daemon.filter((line) => line.includes(LISTENING)).length} lives, ` +
+      `${daemon.at(0)?.slice(0, 24) ?? "-"} to ${daemon.at(-1)?.slice(0, 24) ?? "-"}`,
     "--- the slowest echoes, each with what the driver did before it",
     ...slowest.flatMap((e) => [
       JSON.stringify(e),
@@ -102,15 +120,32 @@ function evidence(out: string): string {
   ].join("\n");
 }
 
+/** The driver's record of the daemon coming back up after it restarted it. */
+const isRestart = (e: unknown) =>
+  typeof e === "object" && e !== null && "kind" in e && e.kind === "daemon" && "up" in e && e.up;
+
+let cleanRun: Promise<Record<string, string>> | undefined;
+/** The clean smoke run, run once however many tests read it. */
+const clean = () => (cleanRun ??= soak(0.2, []));
+
 const statusOf = (verdict: Record<string, string>, status: string) =>
   Object.keys(verdict).filter((name) => verdict[name] === status);
 
 describe("the soak", () => {
   it("passes a clean smoke run on every criterion but those only hours show", async () => {
-    const verdict = await soak(0.2, []);
+    const verdict = await clean();
     expect(statusOf(verdict, "unmeasured")).toEqual(["holder-memory", "daemon-memory"]);
     expect(statusOf(verdict, "fail")).toEqual([]);
     expect(Object.keys(verdict)).toHaveLength(14);
+  });
+
+  it("keeps the daemon's log from every life of it, each line stamped as it arrived", async () => {
+    await clean();
+    const out = outOf([]);
+    const lines = daemonLines(out);
+    const restarts = linesOf(join(out, "events.jsonl")).filter(isRestart);
+    expect(lines.filter((line) => !STAMP.test(line))).toEqual([]);
+    expect(lines.filter((line) => line.includes(LISTENING))).toHaveLength(1 + restarts.length);
   });
 
   it("fails a run with a holder closed under it and a slow probe on what those break", async () => {

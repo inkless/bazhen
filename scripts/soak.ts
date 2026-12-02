@@ -15,9 +15,10 @@
 //
 // Everything goes to the run's directory as it happens, as JSON lines, so a run cut short keeps its
 // evidence: `events.jsonl` (the driver's), `workers/<name>.jsonl` (each worker's), `driver.log`,
-// then `verdict.json` and the report. Faults are recorded, never thrown: the run goes to its end and
-// the judge reports them all. It runs only on a disposable host: its holders signal every process
-// in their sessions as they close.
+// `daemon.log` (the daemon's, each line stamped as it arrived), then `verdict.json` and the
+// report. Faults are recorded, never thrown: the run goes to its end and the judge reports them
+// all. It runs only on a disposable host: its holders signal every process in their sessions as
+// they close.
 //
 // The contract the judge relies on: names are never reused; `open` is recorded once the daemon has
 // made the terminal; `close` before the close is asked for; and an attach's `t` is when its
@@ -48,7 +49,7 @@ import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
 import headless from "@xterm/headless";
 import { inSignalSandbox, isAlive } from "@bazhen/host-guard";
-import { HISTORY_LINES, MAX_ROWS, ShellCommandResponse, StateSnapshot } from "@bazhen/protocol/web";
+import { HISTORY_LINES, MAX_ROWS, ShellCommandResponse } from "@bazhen/protocol/web";
 import { connectHolder } from "@bazhen/runtime-holder";
 import { Daemon, type View } from "../tests/api/daemon.ts";
 import { closeHolderAt, holderSockets } from "../tests/support/holder-close.ts";
@@ -569,6 +570,24 @@ async function waitFor<T>(
   }
 }
 
+/**
+ * Why a settled sample wasn't taken: what ended the wait, a `/v1/state` that wasn't 200 among
+ * them, and the terminals' states if the daemon answers them now.
+ */
+export async function unsettled(
+  ended: unknown,
+  state: () => Promise<{
+    readonly shells: readonly { readonly state: string }[];
+    readonly agents: readonly { readonly state: string }[];
+  }>,
+): Promise<string> {
+  const states = await state().then(
+    (now) => [...now.shells, ...now.agents].map((t) => t.state).join(" "),
+    (error: unknown) => `unread: ${String(error)}`,
+  );
+  return `no settled sample: ${String(ended)} (${states})`;
+}
+
 /** What `watch` reads of a view. */
 export interface Viewing {
   hasSnapshot(): boolean;
@@ -1001,6 +1020,7 @@ class Soak {
     | undefined;
   /** Set as the run stops its daemon, whose exit from then on is no death. */
   private stoppingDaemon = false;
+  private daemonLogFailed = false;
   /** Settles true once a daemon nothing restarts has died. */
   private readonly died = Promise.withResolvers<boolean>();
 
@@ -1066,6 +1086,7 @@ class Soak {
     this.daemon = await Daemon.start({
       modelUrl: this.model.url,
       config: '[runtime]\ndefault = "holder"\n',
+      logLines: (text) => this.keepDaemonLog(text),
     });
     this.daemonUp = true;
     if (this.profile.restart === null) this.endOnDeath(this.daemon);
@@ -1147,9 +1168,7 @@ class Soak {
       body: { idempotencyKey: `soak-${name}`, cwd: daemon.work },
     });
     const { terminalId } = ShellCommandResponse.parse(opened.body);
-    const shell = StateSnapshot.parse((await daemon.request("/v1/state")).body).shells.find(
-      (s) => s.id === terminalId,
-    );
+    const shell = (await daemon.state()).shells.find((s) => s.id === terminalId);
     if (!shell?.attachCommand?.startsWith("bazhen terminals attach")) {
       throw new Error(`${name} is not on the holder runtime: ${shell?.attachCommand ?? "none"}`);
     }
@@ -1214,18 +1233,14 @@ class Soak {
     // TUI asked to resume a session with none exits as soon as it starts.
     await daemon.prompt({ agentId: this.agentId, terminalId: String(agent.terminalId) }, "hello");
     await waitFor("the agent's session to be resumable", MIN, async () =>
-      StateSnapshot.parse((await daemon.request("/v1/state")).body).agents.find(
-        (a) => a.id === this.agentId && a.resumable,
-      ),
+      (await daemon.state()).agents.find((a) => a.id === this.agentId && a.resumable),
     );
   }
 
   /** The agent, once the daemon shows it in `state`. */
   private agent(state: string, ms: number) {
     return waitFor(`the agent ${state}`, ms, async () =>
-      StateSnapshot.parse((await this.live.request("/v1/state")).body).agents.find(
-        (a) => a.id === this.agentId && a.state === state,
-      ),
+      (await this.live.state()).agents.find((a) => a.id === this.agentId && a.state === state),
     );
   }
 
@@ -1353,7 +1368,7 @@ class Soak {
    */
   private async settle(): Promise<boolean> {
     const settled = await waitFor("every terminal running", 20 * SEC, async () => {
-      const state = StateSnapshot.parse((await this.live.request("/v1/state")).body);
+      const state = await this.live.state();
       const shown = [
         ...state.shells.map((s) => [s.id, s.state] as const),
         ...state.agents.map((a) => [String(a.terminalId), a.state] as const),
@@ -1362,10 +1377,8 @@ class Soak {
       const held = (id: string) => existsSync(join(this.live.home, "run", "holders", `${id}.sock`));
       const ours = shown.filter(([id]) => this.byTerminal(id) !== undefined && held(id));
       return ours.length > 0 && ours.every(([, st]) => st === "running") ? true : undefined;
-    }).catch(async () => {
-      const state = StateSnapshot.parse((await this.live.request("/v1/state")).body);
-      const states = [...state.shells, ...state.agents].map((t) => t.state).join(" ");
-      this.log(`no settled sample: not every terminal ran in 20 s (${states})`);
+    }).catch(async (error: unknown) => {
+      this.log(await unsettled(error, () => this.live.state()));
       return false;
     });
     // Past the daemon's HTTP keep-alive, so no connection of the driver's is counted as its.
@@ -1649,7 +1662,7 @@ class Soak {
     let daemon: DaemonSample | null = null;
     if (pid !== undefined) {
       try {
-        const state = StateSnapshot.parse((await this.live.request("/v1/state")).body);
+        const state = await this.live.state();
         const shown = [
           ...state.shells.map((s) => [s.id, s.state] as const),
           ...state.agents.map((a) => [String(a.terminalId), a.state] as const),
@@ -1715,6 +1728,21 @@ class Soak {
           });
         }
       }
+    }
+  }
+
+  /**
+   * Appends the daemon's lines to the run's directory as they come, so neither a restart nor a run
+   * killed before its teardown loses them. A write that fails is logged once, and the rest dropped:
+   * the log can't end a run.
+   */
+  private keepDaemonLog(text: string): void {
+    if (this.daemonLogFailed) return;
+    try {
+      appendFileSync(join(this.out, "daemon.log"), text);
+    } catch (error) {
+      this.daemonLogFailed = true;
+      this.log(`keeping the daemon's log: ${String(error)}`);
     }
   }
 
