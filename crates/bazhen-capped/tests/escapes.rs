@@ -275,7 +275,9 @@ while os.path.exists(f"/proc/{{command}}") and time.monotonic() < deadline:
 hard = resource.prlimit(run, resource.RLIMIT_NOFILE)[1]
 resource.prlimit(run, resource.RLIMIT_NOFILE, (0, hard))
 ' "$PPID" "$$" {ready} </dev/null >/dev/null 2>&1 &
-while [ ! -e {ready} ]; do sleep 0.01; done"#,
+tries=0
+while [ ! -e {ready} ] && [ $tries -lt 500 ]; do sleep 0.01; tries=$((tries + 1)); done
+[ -e {ready} ] || exit 3"#,
         ready = scratch.path("ready").display()
     );
     let (code, stderr) = run(&script, true, &[]).unwrap();
@@ -288,7 +290,7 @@ while [ ! -e {ready} ]; do sleep 0.01; done"#,
             && stderr.contains(&format!(
                 "{FAILS} it can't see the processes that leave its run here"
             )),
-        "{stderr}"
+        "exit {code:?}, 3 if the helper never got ready: {stderr}"
     );
 }
 

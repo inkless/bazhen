@@ -1622,7 +1622,7 @@ const NOT_DECODERS: Record<string, string> = {
   "crates/bazhen-capped/src/escape.rs::children_listed":
     "hands a process's threads' children files to children_in, which the readers target fuzzes; parses nothing itself",
   "crates/bazhen-capped/src/escape.rs::stat_of":
-    "reads /proc/<pid>/stat whole for escapees_in, which hands it to has_exited, which the proc_stat target fuzzes, and to stat_comm and the count's stat_in_group, which the readers target fuzzes; parses nothing itself",
+    "reads /proc/<pid>/stat whole for escapees_in, which hands it to has_exited, which bazhen-pid's proc_stat target fuzzes, to stat_comm, and in a group's run to the count's stat_in_group (a scope's run reads the cgroup instead), both of which capped's readers target fuzzes; parses nothing itself",
   "crates/bazhen-capped/src/cover.rs::namespace_here":
     "hands /proc's entries and stat files to others_in, its own stat to stat_comm, own_pid and start_ticks, and its mount table to hides_pids, and reads pid 1's children through init_children; others_in and children_in take pids only through whole_number and names through stat_comm, and the readers and proc_stat targets fuzz each of those; parses nothing itself",
   "crates/bazhen-capped/src/mark.rs::own_mark":
