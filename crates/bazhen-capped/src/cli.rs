@@ -149,7 +149,7 @@ pub fn run(invocation: &Invocation, say: impl Fn(&str)) -> Result<Status, RunErr
     if let (Escapes::Stopped(owns), Some(reaper)) = (&escapes, &reaper) {
         let stopped = reaper.stop(owns, ended.escaped.take().unwrap_or_default());
         ended.escaped = Some(stopped.left);
-        ended.killed = Some(stopped.killed);
+        ended.stopping = Some(stopped.stopping);
     }
     let enclosing = if mode == Mode::Through {
         enclosing_cap()

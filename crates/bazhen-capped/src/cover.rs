@@ -79,9 +79,10 @@ pub enum Escapes {
     Stopped(Owns),
 }
 
-/// What a run that `cover` covers does about what escapes it, on Linux when `linux`.
+/// What a run that `cover` covers does about what escapes it, on Linux when `linux`. Only this crate
+/// calls it, so only a capped that claimed its namespace holds an `Owns`.
 #[must_use]
-pub fn escapes(cover: &Cover, linux: bool) -> Escapes {
+pub(crate) fn escapes(cover: &Cover, linux: bool) -> Escapes {
     match cover {
         Cover::Host if linux => Escapes::Counted,
         Cover::Owner(_) => Escapes::Stopped(Owns(())),

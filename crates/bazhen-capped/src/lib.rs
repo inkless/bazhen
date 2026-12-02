@@ -31,10 +31,10 @@ pub use caps::{
 pub use cli::{KILLS_ENV, run};
 pub use cover::{
     Cover, Escapes, INITS, Namespace, OWNER_ENV, OWNS_ENV, Owns, children_in, cover, cover_here,
-    escapes, hides_pids, judge_claim, owner_above,
+    hides_pids, judge_claim, owner_above,
 };
 pub use escape::{
-    Escapee, Stopped, Subreaper, TEST_HOST_MODE_ENV, counts_escapes, counts_escapes_here,
+    Escapee, Stopped, Stopping, Subreaper, TEST_HOST_MODE_ENV, counts_escapes, counts_escapes_here,
     tracer_pid, whole_number,
 };
 pub use helper::output;
