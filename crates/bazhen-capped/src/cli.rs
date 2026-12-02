@@ -13,7 +13,7 @@ use crate::helper::output;
 use crate::mark::own_mark;
 use crate::owned::owned_argv;
 use crate::probe::{RunKind, choose_mode, probe_systemd};
-use crate::report::{Ended, Mode, Status, exit_status, report};
+use crate::report::{Mode, Status, exit_status, report};
 use crate::run::{Around, RunError, enclosing_cap, run_in};
 
 /// Names the file a run with a memory kill appends its command to, for falsify to read.
@@ -144,7 +144,7 @@ pub fn run(invocation: &Invocation, say: impl Fn(&str)) -> Result<Status, RunErr
             reaper: reaper.as_ref(),
         },
     )?;
-    let mut ended = Ended { unseen, ..ended };
+    let mut ended = ended.unseen_for(unseen);
     // Only an owner holds `Owns`, so only an owner kills what escaped it: the host only counts.
     if let (Escapes::Stopped(owns), Some(reaper)) = (&escapes, &reaper) {
         let stopped = reaper.stop(owns, ended.escaped.take().unwrap_or_default());

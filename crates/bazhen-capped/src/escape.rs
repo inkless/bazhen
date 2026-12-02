@@ -119,37 +119,44 @@ pub fn counts_escapes_here() -> bool {
         )
 }
 
-/// The children of `pid`, from each of its threads' `children` file, or why it can't read them
-/// all (`children_in`).
-fn children_listed(pid: u32) -> Result<Vec<u32>, String> {
+/// A process's children, `None` when the process is gone, or why they can't be read.
+type Listing = Result<Option<Vec<u32>>, String>;
+
+/// The children a process's threads, `tasks`, list, as `read` reads each (`children_in`), or
+/// `None` when its threads can't be listed because it is gone.
+fn listing(tasks: io::Result<Vec<String>>, read: impl Fn(&str) -> io::Result<String>) -> Listing {
+    match tasks {
+        Err(e) if crate::cover::gone(&e) => Ok(None),
+        tasks => crate::cover::children_in(tasks, read).map(Some),
+    }
+}
+
+/// The children of `pid`, from each of its threads' `children` file (`listing`).
+pub(crate) fn children_listed(pid: u32) -> Listing {
     let tasks = std::fs::read_dir(format!("/proc/{pid}/task")).and_then(|dir| {
         dir.map(|task| task.map(|t| t.file_name().to_string_lossy().into_owned()))
             .collect()
     });
-    crate::cover::children_in(tasks, |task| {
+    listing(tasks, |task| {
         std::fs::read_to_string(format!("/proc/{pid}/task/{task}/children"))
     })
 }
 
-/// The children of `pid`, from each of its threads' `children` file.
-pub(crate) fn children_of(pid: u32) -> Vec<u32> {
-    let Ok(tasks) = std::fs::read_dir(format!("/proc/{pid}/task")) else {
-        return Vec::new();
-    };
-    tasks
-        .flatten()
-        .flat_map(|task| {
-            let children = read_file(&format!(
-                "/proc/{pid}/task/{}/children",
-                task.file_name().to_string_lossy()
-            ));
-            children
-                .unwrap_or_default()
-                .split(' ')
-                .filter_map(|c| c.parse::<u32>().ok())
-                .collect::<Vec<_>>()
-        })
-        .collect()
+/// The run's own children, from `listed`, its listing as process `own`: one gone, which a live
+/// process can't be, is a list it can't read.
+fn own_children(own: u32, listed: Listing) -> Result<Vec<u32>, String> {
+    listed
+        .and_then(|children| children.ok_or_else(|| format!("its /proc/{own} is gone")))
+        .map_err(|why| format!("it can't list its own children: {why}"))
+}
+
+/// `pid`'s `stat`, `None` when the process is gone, or why it can't be read.
+fn stat_of(pid: u32) -> Result<Option<String>, String> {
+    match std::fs::read(format!("/proc/{pid}/stat")) {
+        Ok(bytes) => Ok(Some(String::from_utf8_lossy(&bytes).into_owned())),
+        Err(e) if crate::cover::gone(&e) => Ok(None),
+        Err(e) => Err(format!("it can't read /proc/{pid}/stat: {e}")),
+    }
 }
 
 /// Reaps each child `list` names but those `keep` holds, as `reap` reaps one and says whether it
@@ -262,26 +269,31 @@ fn reap_exited(pid: u32) -> bool {
 }
 
 /// The live descendants of `own` that `counted` says the run's own count didn't hold, each named
-/// from its `stat` as `stat` reads it, in the tree's order, each before what it started. A process gone or exited is skipped, and so is
-/// a daemon `shared` says the user shares, with everything below it. A process `counted` holds
-/// isn't one, but what it started may be.
+/// from its `stat` as `stat` reads it, in the tree's order, each before what it started. A process
+/// gone or exited is skipped, and so is a daemon `shared` says the user shares, with everything
+/// below it. A process `counted` holds isn't one, but what it started may be.
+///
+/// # Errors
+///
+/// Why it can't read a list of children or a `stat` of a process that isn't gone: an escapee may
+/// be behind it.
 fn escapees_in(
     own: u32,
-    children: impl Fn(u32) -> Vec<u32>,
-    stat: impl Fn(u32) -> Option<String>,
+    children: impl Fn(u32) -> Listing,
+    stat: impl Fn(u32) -> Result<Option<String>, String>,
     counted: impl Fn(u32, &str) -> bool,
     mut shared: impl FnMut(u32, &str) -> bool,
-) -> Vec<Escapee> {
+) -> Result<Vec<Escapee>, String> {
     let mut escaped = Vec::new();
     let mut seen = vec![own];
-    let mut next = children(own);
+    let mut next = own_children(own, children(own))?;
     next.reverse();
     while let Some(pid) = next.pop() {
         if seen.contains(&pid) {
             continue;
         }
         seen.push(pid);
-        let Some(text) = stat(pid) else { continue };
+        let Some(text) = stat(pid)? else { continue };
         if bazhen_pid::stat::has_exited(text.as_bytes()) {
             continue;
         }
@@ -292,11 +304,13 @@ fn escapees_in(
         if !counted(pid, &text) {
             escaped.push(Escapee { pid, name });
         }
-        let mut below = children(pid);
+        let mut below = children(pid)
+            .map_err(|why| format!("it can't list process {pid}'s children: {why}"))?
+            .unwrap_or_default();
         below.reverse();
         next.extend(below);
     }
-    escaped
+    Ok(escaped)
 }
 
 /// `TracerPid` in a `/proc/<pid>/status`.
@@ -389,7 +403,7 @@ impl Subreaper {
                 let look = WaitIdOptions::EXITED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT;
                 waitid(WaitId::Pid(pid), look).is_ok()
             });
-        let listed = orphan.is_some_and(|pid| children_of(self.own).contains(&pid));
+        let listed = own_children(self.own, children_listed(self.own));
         drop(held);
         if let Some(pid) = orphan.and_then(|p| i32::try_from(p).ok().and_then(Pid::from_raw)) {
             // The pipe has closed, so the cat ends now; it is this process's to reap. One that
@@ -400,10 +414,13 @@ impl Subreaper {
             }
         }
         match (adopted, listed) {
-            (Some(true), true) => Ok(()),
             (None, _) => Err("its probe's sh named no orphan".to_owned()),
             (Some(false), _) => Err("an orphan its probe left didn't come to it".to_owned()),
-            (Some(true), false) => {
+            (Some(true), Err(why)) => Err(why),
+            (Some(true), Ok(children)) if orphan.is_some_and(|pid| children.contains(&pid)) => {
+                Ok(())
+            }
+            (Some(true), Ok(_)) => {
                 Err("the kernel doesn't list its children (CONFIG_PROC_CHILDREN)".to_owned())
             }
         }
@@ -413,13 +430,22 @@ impl Subreaper {
     /// end is only peeked at until its group's stop is done. Called only from a run's own loop,
     /// between its helpers, each of which is waited for inline, so none is ever reaped here.
     pub fn sweep(&self, keep: &[u32]) {
-        sweep_with(|| children_of(self.own), keep, reap_exited);
+        // A list it can't read reaps nothing this pass: a sweep only reaps, and the count of what
+        // escaped reads the list again and fails the run on it.
+        sweep_with(
+            || own_children(self.own, children_listed(self.own)).unwrap_or_default(),
+            keep,
+            reap_exited,
+        );
     }
 
     /// What escaped the run: its live descendants that `counted` says its own count didn't hold,
     /// less the daemons the user shares.
-    #[must_use]
-    pub fn escaped(&self, counted: impl Fn(u32, &str) -> bool) -> Vec<Escapee> {
+    ///
+    /// # Errors
+    ///
+    /// Why it can't read a list of children or a process it needs to see them all.
+    pub fn escaped(&self, counted: impl Fn(u32, &str) -> bool) -> Result<Vec<Escapee>, String> {
         let runtime = crate::shared::runtime_dir();
         let shared = Shared::new(
             &read_file,
@@ -427,13 +453,9 @@ impl Subreaper {
             &crate::shared::list_gpg_dirs,
             runtime,
         );
-        escapees_in(
-            self.own,
-            children_of,
-            |pid| read_file(&format!("/proc/{pid}/stat")),
-            counted,
-            |pid, name| shared.is_shared(pid, name),
-        )
+        escapees_in(self.own, children_listed, stat_of, counted, |pid, name| {
+            shared.is_shared(pid, name)
+        })
     }
 }
 
@@ -455,19 +477,22 @@ impl Subreaper {
         };
         let deadline = Instant::now() + STOP_LIMIT;
         let stop = stop_with(
-            || children_listed(self.own),
+            || own_children(self.own, children_listed(self.own)),
             is_shared,
             kill_child,
             reap_gone,
             deadline,
         );
-        let left = self.escaped(|_, _| false);
-        stopped(stop, escaped, left, children_listed(self.own).err())
+        let (left, unread) = match self.escaped(|_, _| false) {
+            Ok(left) => (left, None),
+            Err(why) => (Vec::new(), Some(why)),
+        };
+        stopped(stop, escaped, left, unread)
     }
 }
 
 /// What a stop of `escaped` came to, with `left` still running after it and `unread`, if set, why
-/// its children couldn't be listed once it was done: then what it names as still running may be
+/// what still runs couldn't be read once it was done: then what it names as still running may be
 /// short.
 fn stopped(
     stop: Stop,
@@ -874,12 +899,15 @@ mod tests {
     struct Tree(Vec<(u32, u32, &'static str, &'static str, u32)>);
 
     impl Tree {
-        fn children(&self, pid: u32) -> Vec<u32> {
-            self.0
-                .iter()
-                .filter(|row| row.1 == pid)
-                .map(|row| row.0)
-                .collect()
+        /// A process's children, `None` when it isn't in the tree, as one gone.
+        fn children(&self, pid: u32) -> Option<Vec<u32>> {
+            self.0.iter().any(|row| row.0 == pid).then(|| {
+                self.0
+                    .iter()
+                    .filter(|row| row.1 == pid)
+                    .map(|row| row.0)
+                    .collect()
+            })
         }
 
         fn stat(&self, pid: u32) -> Option<String> {
@@ -889,6 +917,13 @@ mod tests {
                     row.0, row.3, row.2, row.1, row.4, row.4
                 )
             })
+        }
+    }
+
+    fn escapee(pid: u32, name: &str) -> Escapee {
+        Escapee {
+            pid,
+            name: name.to_owned(),
         }
     }
 
@@ -911,13 +946,19 @@ mod tests {
         ]);
         let found = escapees_in(
             100,
-            |p| tree.children(p),
-            |p| tree.stat(p),
+            |p| Ok(tree.children(p)),
+            |p| Ok(tree.stat(p)),
             |_, stat| in_group(stat, 200),
             |_, _| false,
         );
-        let named: Vec<(u32, &str)> = found.iter().map(|e| (e.pid, e.name.as_str())).collect();
-        assert_eq!(named, [(300, "tmux"), (301, "bash"), (400, "sleep")]);
+        assert_eq!(
+            found,
+            Ok(vec![
+                escapee(300, "tmux"),
+                escapee(301, "bash"),
+                escapee(400, "sleep")
+            ])
+        );
     }
 
     #[test]
@@ -934,21 +975,122 @@ mod tests {
             100,
             |p| {
                 let mut c = tree.children(p);
-                if p == 100 {
+                if p == 100
+                    && let Some(c) = &mut c
+                {
                     c.push(gone);
                 }
-                c
+                Ok(c)
             },
-            |p| tree.stat(p),
+            |p| Ok(tree.stat(p)),
             |_, _| false,
             |pid, name| {
                 shared_asked.borrow_mut().insert(pid, name.to_owned());
                 pid == 500
             },
         );
-        let named: Vec<(u32, &str)> = found.iter().map(|e| (e.pid, e.name.as_str())).collect();
-        assert_eq!(named, [(600, "gpg-agent")]);
+        assert_eq!(found, Ok(vec![escapee(600, "gpg-agent")]));
         assert!(!shared_asked.borrow().contains_key(&501));
+    }
+
+    #[test]
+    fn fails_when_it_cant_list_its_own_children() {
+        let tree = Tree(vec![
+            (100, 1, "S", "capped", 100),
+            (400, 100, "S", "sleep", 400),
+        ]);
+        let count = |own: Option<Listing>| {
+            escapees_in(
+                100,
+                |p| match (p, &own) {
+                    (100, Some(listed)) => listed.clone(),
+                    _ => Ok(tree.children(p)),
+                },
+                |p| Ok(tree.stat(p)),
+                |_, _| false,
+                |_, _| false,
+            )
+        };
+        assert_eq!(
+            [
+                count(None),
+                count(Some(Err("it can't list its threads: denied".to_owned()))),
+                count(Some(Ok(None))),
+            ],
+            [
+                Ok(vec![escapee(400, "sleep")]),
+                Err("it can't list its own children: it can't list its threads: denied".to_owned()),
+                Err("it can't list its own children: its /proc/100 is gone".to_owned()),
+            ]
+        );
+    }
+
+    #[test]
+    fn fails_on_a_descendant_it_cant_read_but_skips_one_gone() {
+        let tree = Tree(vec![
+            (100, 1, "S", "capped", 100),
+            (400, 100, "S", "sh", 400),
+            (401, 400, "S", "sleep", 401),
+        ]);
+        let count = |listed: Option<Listing>, stat: Option<Result<Option<String>, String>>| {
+            escapees_in(
+                100,
+                |p| match (p, &listed) {
+                    (400, Some(listed)) => listed.clone(),
+                    _ => Ok(tree.children(p)),
+                },
+                |p| match (p, &stat) {
+                    (401, Some(stat)) => stat.clone(),
+                    _ => Ok(tree.stat(p)),
+                },
+                |_, _| false,
+                |_, _| false,
+            )
+        };
+        assert_eq!(
+            [
+                count(None, None),
+                count(Some(Err("denied".to_owned())), None),
+                count(
+                    None,
+                    Some(Err("it can't read /proc/401/stat: denied".to_owned()))
+                ),
+                count(Some(Ok(None)), None),
+                count(None, Some(Ok(None))),
+            ],
+            [
+                Ok(vec![escapee(400, "sh"), escapee(401, "sleep")]),
+                Err("it can't list process 400's children: denied".to_owned()),
+                Err("it can't read /proc/401/stat: denied".to_owned()),
+                Ok(vec![escapee(400, "sh")]),
+                Ok(vec![escapee(400, "sh")]),
+            ]
+        );
+    }
+
+    #[test]
+    fn tells_a_process_gone_from_a_list_it_cant_read() {
+        let read = |task: &str| match task {
+            "1" => Ok("7 8 ".to_owned()),
+            _ => Err(io::Error::from(io::ErrorKind::PermissionDenied)),
+        };
+        let threads = |e: io::Error| listing(Err(e), read);
+        assert_eq!(
+            [
+                listing(Ok(vec!["1".to_owned()]), read),
+                threads(io::ErrorKind::NotFound.into()),
+                threads(io::Error::from_raw_os_error(libc::ESRCH)),
+                threads(io::ErrorKind::PermissionDenied.into()),
+                listing(Ok(vec!["1".to_owned(), "2".to_owned()]), read),
+            ],
+            [
+                Ok(Some(vec![7, 8])),
+                Ok(None),
+                Ok(None),
+                Err("it can't list its threads: permission denied".to_owned()),
+                Err("it can't read thread 2's children: permission denied".to_owned()),
+            ]
+        );
     }
 
     #[test]
