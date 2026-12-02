@@ -1272,6 +1272,23 @@ describe("falsify on a branch that changes the standards corpus", () => {
     }).toEqual({ status: 0, killed: true, sawOldScript: true });
   });
 
+  it("judges the runner's tests as the corpus's cases, never as the calls in its source", () => {
+    const result = corpusBranch(
+      {
+        [SCRIPT]: "export const s = 2;\n",
+        [CORPUS_RUNNER]: 'import { s } from "./x.ts";\nit.each(cases)("%s", () => {});\n',
+        [CORPUS]: '[[case]]\nname = "new rule"\n',
+      },
+      "new rule",
+      { STUB_SOURCE: SCRIPT },
+    );
+    expect({
+      status: result.status,
+      killed: result.output.includes(`KILLED   ${CORPUS_RUNNER} › new rule`),
+      sourceTitle: result.output.includes(`${CORPUS_RUNNER} › %s`),
+    }).toEqual({ status: 0, killed: true, sourceTitle: false });
+  });
+
   it("runs a case moved out of a removed test at the base, though no source changed", () => {
     const result = corpusBranch(movesW, "w as data", { STUB_STATUS: "passed" });
     expect({

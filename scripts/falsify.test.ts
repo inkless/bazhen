@@ -1833,9 +1833,11 @@ const moved = (
   from: string,
   files: Record<string, string> = { "a.rs": "" },
   findings: string[] = ["a.rs"],
+  args: Record<string, unknown> = {},
 ) => ({
   from,
   files,
+  args,
   findings: findings.map((file) => ({ rule: "decoders.r", file, text: `${file}: no` })),
 });
 
@@ -1911,6 +1913,27 @@ describe("movedRefusal", () => {
       movedRefusal(moved(`${OLD} › caps`, { "s.rs": "" }, ["s.rs"]), sides),
       movedRefusal(moved(`${OLD} › caps`, { "b.rs": "" }, ["b.rs"]), sides),
     ]).toEqual([undefined, "that test names none of its input paths (b.rs) as a string literal"]);
+  });
+
+  it("ties a case that takes no files through a string of its args in the old test's own call", () => {
+    const setup = 'const SHARED = "crates/s";';
+    const listed = 'it("caps", () => { check({ before: ["crates/x"] }); });';
+    const sides = fileSides(`${setup}\n${listed}\n${other}`, `${setup}\n${other}`);
+    const argOnly = (args: Record<string, unknown>) =>
+      movedRefusal(moved(`${OLD} › caps`, {}, [], args), sides);
+    expect([
+      argOnly({ before: ["crates/x"] }),
+      argOnly({ before: { "crates/x": "1" } }),
+      argOnly({ before: ["crates/s"] }),
+      argOnly({ before: ["b.rs"] }),
+      argOnly({ caps: [] }),
+    ]).toEqual([
+      undefined,
+      undefined,
+      "that test names none of its args' strings (crates/s) in its own call",
+      "that test names none of its args' strings (b.rs) in its own call",
+      "it has no input to tie it to that test",
+    ]);
   });
 
   it("ties a case with no findings only through the old test's own call, not its file's setup", () => {
