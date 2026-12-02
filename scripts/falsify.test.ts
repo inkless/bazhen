@@ -1856,6 +1856,10 @@ describe("changedCases, when a rule's pattern changes", () => {
   });
 });
 
+/** Why a case with no findings at `path` isn't tied to its old test. */
+const untied = (path: string) =>
+  `that test names none of its input paths (${path}) as a string literal in its own call or a helper it reaches`;
+
 describe("movedRefusal", () => {
   const OLD = "scripts/check-standards.test.ts";
   const fileSides = (base: string, head: string) =>
@@ -1901,8 +1905,8 @@ describe("movedRefusal", () => {
       movedRefusal(moved(`${OLD} › caps`, { "a.rs": "" }, ["a.rs", "c.rs"]), sides),
     ]).toEqual([
       "it has no input to tie it to that test",
-      "that test names none of its input paths (c.rs) as a string literal in its own call",
-      "that test doesn't name c.rs, where its findings are, as a string literal",
+      "that test names none of its input paths (c.rs) as a string literal in its own call or a helper it reaches",
+      "that test doesn't name c.rs, where its findings are, as a string literal, nor hold their text in its own call",
     ]);
   });
 
@@ -1930,8 +1934,8 @@ describe("movedRefusal", () => {
     ]).toEqual([
       undefined,
       undefined,
-      "that test names none of its args' strings (crates/s) in its own call",
-      "that test names none of its args' strings (b.rs) in its own call",
+      "that test names none of its args' strings (crates/s) in its own call or a helper it reaches",
+      "that test names none of its args' strings (b.rs) in its own call or a helper it reaches",
       "it has no input to tie it to that test",
     ]);
   });
@@ -1943,8 +1947,126 @@ describe("movedRefusal", () => {
       movedRefusal(moved(`${OLD} › caps`, { "s.rs": "" }, []), sides),
       movedRefusal(moved(`${OLD} › caps`, { "a.rs": "", "s.rs": "" }, []), sides),
     ]).toEqual([
-      "that test names none of its input paths (s.rs) as a string literal in its own call",
+      "that test names none of its input paths (s.rs) as a string literal in its own call or a helper it reaches",
       undefined,
     ]);
+  });
+
+  /** The base's copy of the test file: `code`, then the tests `caps` and `other`, which HEAD drops `caps` of. */
+  const around = (code: string, capsBody: string, otherBody = 'check({ "b.rs": "" });') => {
+    const otherTest = `it("other", () => { ${otherBody} });`;
+    return fileSides(
+      `${code}\n it("caps", () => { ${capsBody} });\n${otherTest}`,
+      `${code}\n${otherTest}`,
+    );
+  };
+  const free = (path: string) => moved(`${OLD} › caps`, { [path]: "" }, []);
+
+  const paths = (template: string) =>
+    around("", `check(Object.fromEntries([0, 1].map((n) => [\`${template}\`, ""])));`);
+  const tieOf = (template: string, path: string) =>
+    movedRefusal(moved(`${OLD} › caps`, { [path]: "" }, [path]), paths(template));
+  const listed = (found: string) => ({
+    from: `${OLD} › caps`,
+    files: { "a.rs": "" },
+    args: {},
+    findings: [{ rule: "signals.twice", file: "standards/signals.toml", text: found }],
+  });
+
+  it("ties a case with no findings through a helper its own call reaches, however deep", () => {
+    const helpers =
+      'const path = () => "x.rs";\nconst flagged = (s: string) => check({ [path()]: s });';
+    expect([
+      movedRefusal(free("x.rs"), around(helpers, 'flagged("");')),
+      movedRefusal(free("x.rs"), around(helpers, 'check({ "a.rs": "" });')),
+    ]).toEqual([undefined, untied("x.rs")]);
+  });
+
+  it("doesn't tie a case with no findings through a helper every test reaches", () => {
+    const helpers = 'const flagged = (s: string) => check({ "x.rs": s });';
+    expect(movedRefusal(free("x.rs"), around(helpers, 'flagged("");', 'flagged("b");'))).toBe(
+      untied("x.rs"),
+    );
+  });
+
+  it("takes a test call inside a helper as that test's, never the helper's", () => {
+    const helpers = [
+      'const files = () => ({ "x.rs": "" });',
+      'const suite = () => { it("inner", () => { check({ ...files(), "y.rs": "" }); }); };',
+      'const others = () => ({ "b.rs": "" });',
+    ].join("\n");
+    const sides = around(helpers, "suite();", "check(others());");
+    expect(["x.rs", "y.rs"].map((path) => movedRefusal(free(path), sides))).toEqual([
+      untied("x.rs"),
+      untied("y.rs"),
+    ]);
+  });
+
+  it("sees a helper every test reaches as setup, though an empty test reaches none", () => {
+    const helpers = [
+      'const flagged = (s: string) => check({ "x.rs": s });',
+      'it.todo("later");',
+      'it("empty", () => {});',
+    ].join("\n");
+    expect(movedRefusal(free("x.rs"), around(helpers, 'flagged("");', 'flagged("b");'))).toBe(
+      untied("x.rs"),
+    );
+  });
+
+  it("takes an object's key of a helper's name as no use of it", () => {
+    const helpers = 'const flagged = (s: string) => check({ "x.rs": s });';
+    expect(movedRefusal(free("x.rs"), around(helpers, 'check({ flagged: "" });'))).toBe(
+      untied("x.rs"),
+    );
+  });
+
+  it("reaches the helper a name is in the describe the test is in, not a sibling's", () => {
+    const sides = fileSides(
+      [
+        'describe("one", () => {',
+        '  const flagged = (s: string) => check({ "one.rs": s });',
+        '  it("caps", () => { flagged(""); });',
+        "});",
+        'describe("two", () => {',
+        '  const flagged = (s: string) => check({ "two.rs": s });',
+        '  it("other", () => { check({ "b.rs": "" }); });',
+        "});",
+      ].join("\n"),
+      'describe("two", () => {\n  it("other", () => {});\n});',
+    );
+    expect([movedRefusal(free("one.rs"), sides), movedRefusal(free("two.rs"), sides)]).toEqual([
+      undefined,
+      untied("two.rs"),
+    ]);
+  });
+
+  it("ties a path through a template whose substitutions are all in its file name, each one character or more", () => {
+    expect([
+      tieOf("crates/h/src/t${n}.rs", "crates/h/src/t1.rs"),
+      tieOf("crates/${n}/src/a.rs", "crates/h/src/a.rs"),
+      tieOf("${n}/a.rs", "h/a.rs"),
+      tieOf("t${n}.rs", "t1.rs"),
+      tieOf("crates/h/src/t${n}.rs", "crates/h/src/t1/a.rs"),
+      tieOf("crates/h/src/t${n}.rs", "crates/h/src/t.rs"),
+    ]).toEqual([
+      undefined,
+      ...["crates/h/src/a.rs", "h/a.rs", "t1.rs", "crates/h/src/t1/a.rs", "crates/h/src/t.rs"].map(
+        (path) => `that test names none of its input paths (${path}) as a string literal`,
+      ),
+    ]);
+  });
+
+  it("ties a finding in a file the test never names by its whole text in the test's own call", () => {
+    const text = "standards/signals.toml: a.rs is listed twice.";
+    const asserting = `expect(check({ "a.rs": "" })).toEqual([${JSON.stringify(text)}]);`;
+    const helper = `const TWICE = ${JSON.stringify(text)};`;
+    const unnamed =
+      "that test doesn't name standards/signals.toml, where its findings are, as a string literal, nor hold their text in its own call";
+    expect([
+      movedRefusal(listed(text), around("", asserting)),
+      movedRefusal(listed(`${text}.`), around("", asserting)),
+      movedRefusal(listed(text), around(helper, 'expect(check({ "a.rs": "" })).toEqual([TWICE]);')),
+      movedRefusal(listed(text), around("", 'check({ "a.rs": "" });', asserting)),
+    ]).toEqual([undefined, unnamed, unnamed, unnamed]);
   });
 });

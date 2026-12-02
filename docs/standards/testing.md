@@ -318,14 +318,33 @@ Every new test must be shown to fail without the code it covers.
   MOVED: the test is exactly one in its file at the base and none in it at HEAD, in a test file
   the branch changed, as a `Renamed:` trailer's old side must be. The test must also name the
   case's inputs, as string literals: one of its input paths and each finding's file, in its own
-  call or in its file's code outside every other test; for a case with no findings, an input path
-  in its own call. A string of the case's args (not an arg's own name) in the test's own call ties
-  it too, so a family that takes no files can move. Several cases may name one test, which made several calls. A moved case isn't
+  call, in a helper it reaches, or in its file's code outside every other test; for a case with no
+  findings, an input path in its own call or a helper it reaches. A helper is a `const`, `let`,
+  `var` or `function` declared outside every test call, and a test reaches it when its call names
+  it, or a helper it reaches does. A name is looked up by its text in the innermost `{…}` that
+  declares it, not by what it binds, so a parameter of the same name doesn't hide a helper. A test
+  call inside a helper is that test's alone. A helper that every test reaching any helper reaches,
+  when two or more do, is setup in all but name, and isn't counted. A template names a path when
+  its `${…}` all fall in the path's file name, each standing for one character or more (`` `crates/h/src/t${n}.rs` ``,
+  not `` `crates/${c}/src/a.rs` ``). A finding in a file the test never names (the
+  `standards/signals.toml` a message starts with, say) is tied instead by its whole text as a
+  string literal in the test's own call. A string of the case's args (not an arg's own name) in
+  the test's own call or a helper it reaches ties it too, so a family that takes no files can
+  move. Several cases may name one test, which made several calls. A moved case isn't
   left out on trust: it runs at the base too, even on a branch with no source change to revert,
   and must pass there, since the base's check passing it is what shows it is the test it names.
   Falsify prints it as MOVED, or fails, saying the moved case doesn't match its old test at the
   base, with the base's failure. A case whose `from` doesn't hold is judged as new, and falsify
   says why.
+
+  That tie only shows a case has something to do with its test: a helper many tests reach lets a
+  case claim any of them, and a case passing at the base shows only that the check gives what it
+  records. So a branch that moves tests into the corpus also shows each move: a script run at the
+  base records every call each removed test makes to the check, and finds, for each moved case,
+  a call of its `from` test with the same resolved input (every path the test passed, with what
+  the test's reader gives for it, read or not), the same args and the same findings. The pull
+  request carries its report (`N moved cases from M tests: N equal a recorded call of their test,
+  0 differ`), and review samples moved cases against the tests they replace.
 
 **A test that fails only by timing out is weak.** Assert the thing you care about first, then
 wait, so a failure prints the value you expected.
