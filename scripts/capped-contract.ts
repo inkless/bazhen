@@ -9,8 +9,8 @@ export const KILLS_ENV = "BZ_CAPPED_KILLS";
 
 /**
  * Keeps a memory kill from failing the run, for a command that counts its tests' kills
- * (`args.rs`). scripts/check-standards.ts allows it only on the targets in
- * `COUNTED_KILLS_TARGETS` there.
+ * (`args.rs`). The standards check allows it only on the targets in `COUNTED_KILLS_TARGETS` in
+ * standards/tests.toml.
  */
 export const COUNTED_KILLS_FLAG = "--memory-kills-counted";
 

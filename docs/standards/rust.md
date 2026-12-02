@@ -70,7 +70,7 @@ unit.
 **What starts on every call stays light.** The CLI and the hook start on every call an agent
 makes, and a crate they share with the daemon passes on whatever it takes. So no member builds a
 crate in `HEAVY_CRATES` (tokio, hyper, axum, rusqlite and the like) unless `HEAVY_ALLOWED` in
-`scripts/check-standards.ts` lists it, with why. `make check` follows each member's
+`standards/crates.toml` lists it, with why. `make check` follows each member's
 dependencies, but not its dev-dependencies, which only its tests build, through `Cargo.lock`, and
 names the chain that reaches one. A member that depends on a listed one reaches what that one
 reaches, so it needs an entry of its own: the daemon's crates go there, and the CLI never does.
@@ -358,7 +358,7 @@ process groups does, keeps its `unsafe` in **one named module** where it can. It
 (the PTY child's pre-exec in `pty.rs`); `unsafe` for a concern that has a module goes there, and
 a new file is for a new concern. Every unsafe module:
 
-- is listed in `UNSAFE_MODULES` in `scripts/check-standards.ts`, with why it needs `unsafe`;
+- is listed in `UNSAFE_MODULES` in `standards/crates.toml`, with why it needs `unsafe`;
 - sets `#![expect(unsafe_code, reason = "...")]`, the only suppression the check accepts, and
   only in a listed file; put it first in the module, where a reader looks for it;
 - is not a crate root and declares no child module, inline or in a file, so the `expect` covers
@@ -645,11 +645,11 @@ What differs:
   `{ .. }` or binds only other fields doesn't, nor does one that builds the variant, compares it
   in a guard, indexes by it or hands it on: the function it is handed to takes the enum in its
   signature.
-  `scripts/check-standards.ts` fails until each is listed in `FUZZED_DECODERS` with the fuzz target
-  that calls it, or in `NOT_DECODERS` with why it isn't one: an encoder, a function that reads bytes
-  only to hand them to a fuzzed decoder, one reached only through a fuzzed decoder. A module
-  compiled only under test (`#[cfg(test)] mod name;`, and the modules inside it) isn't read. A
-  method is listed with its type (`lib.rs::Reader::next_frame`). A stale entry, an entry with no
+  `make check` fails until each is listed in `FUZZED_DECODERS` (`standards/decoders.toml`) with the
+  fuzz target that calls it, or in `NOT_DECODERS` with why it isn't one: an encoder, a function that
+  reads bytes only to hand them to a fuzzed decoder, one reached only through a fuzzed decoder. A
+  module compiled only under test (`#[cfg(test)] mod name;`, and the modules inside it) isn't read.
+  A method is listed with its type (`lib.rs::Reader::next_frame`). A stale entry, an entry with no
   reason, a type alias of a byte type and a `use … as` renaming one fail too (`as _`, which brings a
   trait's methods into scope, is fine), as does a `use` bringing in a variant that carries bytes by
   its own name (`use Reply::*`), which a pattern could then name bare, and a manifest whose

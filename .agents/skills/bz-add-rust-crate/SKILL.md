@@ -41,7 +41,7 @@ boundary a check pins by path. Anything else is a module in an existing crate.
    `crates/<name>/src/main.rs`, `crates/<name>/tests/`. A crate whose code takes bytes from
    outside is a library with a thin `main` (§ Tests), so its fuzz crate can call it.
 6. **Give each decoder its fuzz target,** in `crates/<name>/fuzz/` with seeds, and list it in
-   `FUZZED_DECODERS` in `scripts/check-standards.ts`; list what only looks like one in
+   `FUZZED_DECODERS` in `standards/decoders.toml`; list what only looks like one in
    `NOT_DECODERS` with why, and a byte field `pub` to other crates in `PUBLIC_BYTE_FIELDS` with
    why its bytes aren't from outside. Copy `crates/bazhen-hook/fuzz/`.
 7. **List what the checks pin by path:** an FFI module in `UNSAFE_MODULES` (§ Unsafe); a crate that

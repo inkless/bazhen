@@ -480,7 +480,7 @@ of its own, and a runaway dies alone.
   count no escapee: their orphans go to the scope, the owner or the run around them. A mutation task
   counts its tests' memory kills as outcomes, so it passes `--memory-kills-counted`, and a memory
   kill alone doesn't fail it. `make check` refuses the flag on any target but those in
-  `COUNTED_KILLS_TARGETS` (`scripts/check-standards.ts`). A test binary ends as it did, and its
+  `COUNTED_KILLS_TARGETS` (`standards/tests.toml`). A test binary ends as it did, and its
   runner, which reads its status, has the say.
 - **A Linux sandbox run is covered, or its command never starts.** In a sandbox (a root-owned
   `/etc/bazhen-disposable-host`, without `BZ_CAPPED_TEST_HOST_MODE=1`) a run starts its command only
