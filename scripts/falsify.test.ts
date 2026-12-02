@@ -35,6 +35,7 @@ import {
   parseNameStatus,
   projectsOf,
   relatedReverts,
+  standardsReaders,
   renamedFrom,
   renameRefusal,
   renameTrailers,
@@ -641,6 +642,37 @@ describe("isRevertible", () => {
       ].map(isRevertible),
     ).toEqual([true, true, false, false, false]);
   });
+
+  it("reverts a list under standards/, but nothing else there", () => {
+    expect(
+      [
+        "standards/signals.toml",
+        "standards/old/signals.toml",
+        "standards/README.md",
+        "crates/a/standards/signals.toml",
+      ].map(isRevertible),
+    ).toEqual([true, false, false, false]);
+  });
+});
+
+describe("standardsReaders", () => {
+  it("finds each script that opens a list, and each that imports one directly, but no test", () => {
+    const tree: Record<string, string> = {
+      "scripts/standards.ts":
+        "const path = new URL(`../standards/${file}`, import.meta.url);\nreadFileSync(path);",
+      "scripts/check-standards.ts": 'import { STANDARDS_LISTS } from "./standards.ts";',
+      "scripts/signal-paths.ts": 'import { STANDARDS_LISTS } from "./standards";',
+      "scripts/falsify-signals.ts": 'import { inSignalSandbox } from "./signal-paths.ts";',
+      "scripts/standards.test.ts": 'import { STANDARDS_LISTS } from "./standards.ts";',
+      "scripts/other.ts": 'const config = new URL("../standards.json", import.meta.url);',
+      "packages/core/src/lists.ts": 'const path = new URL("../standards/a.toml", import.meta.url);',
+    };
+    expect(standardsReaders(Object.keys(tree), (path) => tree[path])).toEqual([
+      "scripts/check-standards.ts",
+      "scripts/signal-paths.ts",
+      "scripts/standards.ts",
+    ]);
+  });
 });
 
 describe("harnessFiles", () => {
@@ -661,6 +693,11 @@ describe("harnessFiles", () => {
 const modified = (...paths: string[]) => paths.map((path) => ({ status: "M", path }));
 
 describe("revertsOf", () => {
+  it("reverts a list under standards/ that a branch changes alone", () => {
+    const changes = modified("standards/decoders.toml", "README.md");
+    expect(revertsOf(changes).map((c) => c.path)).toEqual(["standards/decoders.toml"]);
+  });
+
   it("reverts a generator's changed output with the generator", () => {
     const changes = modified("scripts/lint-config.ts", ".oxlintrc.json", "README.md");
     expect(revertsOf(changes).map((c) => c.path)).toEqual([
@@ -998,6 +1035,17 @@ describe("relatedReverts", () => {
     expect(relatedReverts(test, source, reverted, PACKAGES, inputs)).toEqual([
       "crates/bazhen-hook/src/main.rs",
     ]);
+  });
+
+  it("counts every reverted list under standards/ for a test that imports a script reading them", () => {
+    const reverted = ["standards/decoders.toml", "standards/signals.toml", "crates/a/src/lib.rs"];
+    const readers = ["scripts/check-standards.ts", "scripts/standards.ts"];
+    const of = (source: string) =>
+      relatedReverts("scripts/check-standards.test.ts", source, reverted, PACKAGES, [], readers);
+    expect([
+      of('import { rustFailures } from "./check-standards.ts";'),
+      of('import { inSandbox } from "./falsify-signals.ts";'),
+    ]).toEqual([["standards/decoders.toml", "standards/signals.toml"], []]);
   });
 
   it("ignores a type-only import", () => {
