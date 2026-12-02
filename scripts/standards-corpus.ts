@@ -75,6 +75,8 @@ const json = (name: string, optional = false): Param => ({
 const ALLOWED_SIGNALS = "standards/signals.toml:ALLOWED_SIGNALS";
 const SIGNAL_CHOKEPOINTS = "standards/signals.toml:SIGNAL_CHOKEPOINTS";
 const HEAVY_CRATES = "standards/crates.toml:HEAVY_CRATES";
+const CFG_ALLOWED = "standards/crates.toml:CFG_ALLOWED";
+const CFG_VALUES = "standards/crates.toml:CFG_VALUES";
 
 /** Every family a case file may name, by its file's name. */
 export const FAMILIES: Readonly<Record<string, Family>> = {
@@ -91,6 +93,7 @@ export const FAMILIES: Readonly<Record<string, Family>> = {
   attributes: {
     run: check.attributeFailures,
     params: [FILE, TEXT, value("unsafeModules", "table")],
+    lists: () => [CFG_ALLOWED, CFG_VALUES],
   },
   "base-list": {
     run: check.baseListFailures,
