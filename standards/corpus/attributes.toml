@@ -1,0 +1,587 @@
+# Cases of the standards check's attributeFailures(file, text, unsafeModules): every `#` in a Rust
+# file begins an attribute written out in full, no attribute allows or expects a lint but an unsafe
+# module's `#![expect(unsafe_code)]`, no test is skipped, no cfg names what no gate builds, and no
+# code comes from a file the scan doesn't read.
+#
+# The [rules] patterns are the TS check's adapter only: the TS runner (scripts/standards-corpus.ts)
+# derives each finding's rule from its message through them. The Rust check emits the ids itself.
+
+[rules]
+"attributes.suppression" = '^[^\s:]+:\d+: .+ suppresses a lint\. Fix the code instead;'
+"attributes.skipped-test" = '^[^\s:]+:\d+: .+ skips a test, or passes it when it fails\.'
+"attributes.built-attribute" = '^[^\s:]+:\d+: .+ is built by a macro, so it could carry a lint suppression'
+"attributes.unbuilt-cfg-value" = '^[^\s:]+:\d+: .+ compiles code only under .+, which no gate builds\.'
+"attributes.unbuilt-cfg" = '^[^\s:]+:\d+: .+ compiles code only under .+, which the gates never build,'
+"attributes.module-path" = "^[^\\s:]+:\\d+: .+ loads a module from a path the checks don't read\\."
+"attributes.hidden-from-clippy" = '^[^\s:]+:\d+: .+ hides code from clippy or changes how it lints\.'
+"attributes.unread-code" = "^[^\\s:]+:\\d+: `[^`]+` brings in code the checks don't read, or a macro the scan can't name\\."
+"attributes.bare-hash" = "^[^\\s:]+:\\d+: a `#` that doesn't begin an attribute,"
+"attributes.sandbox-first" = '^[^\s:]+:\d+: a test ignored as ".+" must start with `bazhen_test_signal::require_sandbox\(\)\.unwrap\(\);`'
+
+[[case]]
+name = "names allow and expect, inner, outer, spaced, over several lines or under cfg_attr"
+from = "scripts/check-standards.test.ts › names allow and expect, inner, outer, spaced, over several lines or under cfg_attr"
+uses = ["standards/crates.toml:CFG_ALLOWED", "standards/crates.toml:CFG_VALUES"]
+[case.args]
+unsafeModules = { "crates/x/src/pty.rs" = "the PTY's FFI" }
+[case.files]
+"crates/x/src/a.rs" = '''
+#![allow(clippy::pedantic)]
+#[expect(clippy::unwrap_used, reason = "x")]
+#[cfg_attr(all(test, unix), allow(dead_code))]
+# [allow(unused)]
+#![expect(
+    unsafe_code,
+    reason = "the PTY (openpty, ioctl)"
+)]
+#[cfg_attr(unix, cfg_attr(test, expect(dead_code)))]
+#[r#allow(dead_code)]
+/* a comment
+   over two lines */ #[allow (dead_code)]
+#[warn(missing_docs)]
+#[derive(Debug)] #[cfg(test)] #[must_use]'''
+[[case.finding]]
+rule = "attributes.suppression"
+file = "crates/x/src/a.rs"
+line = 1
+text = "crates/x/src/a.rs:1: #![allow(clippy::pedantic)] suppresses a lint. Fix the code instead; the only exceptions are the workspace allow-list in Cargo.toml and an unsafe module's #![expect(unsafe_code)] (UNSAFE_MODULES in standards/crates.toml, docs/standards/rust.md)."
+[[case.finding]]
+rule = "attributes.suppression"
+file = "crates/x/src/a.rs"
+line = 2
+text = "crates/x/src/a.rs:2: #[expect(clippy::unwrap_used, reason = \"\")] suppresses a lint. Fix the code instead; the only exceptions are the workspace allow-list in Cargo.toml and an unsafe module's #![expect(unsafe_code)] (UNSAFE_MODULES in standards/crates.toml, docs/standards/rust.md)."
+[[case.finding]]
+rule = "attributes.suppression"
+file = "crates/x/src/a.rs"
+line = 3
+text = "crates/x/src/a.rs:3: #[cfg_attr(all(test, unix), allow(dead_code))] suppresses a lint. Fix the code instead; the only exceptions are the workspace allow-list in Cargo.toml and an unsafe module's #![expect(unsafe_code)] (UNSAFE_MODULES in standards/crates.toml, docs/standards/rust.md)."
+[[case.finding]]
+rule = "attributes.suppression"
+file = "crates/x/src/a.rs"
+line = 4
+text = "crates/x/src/a.rs:4: #[allow(unused)] suppresses a lint. Fix the code instead; the only exceptions are the workspace allow-list in Cargo.toml and an unsafe module's #![expect(unsafe_code)] (UNSAFE_MODULES in standards/crates.toml, docs/standards/rust.md)."
+[[case.finding]]
+rule = "attributes.suppression"
+file = "crates/x/src/a.rs"
+line = 5
+text = "crates/x/src/a.rs:5: #![expect( unsafe_code, reason = \"\" )] suppresses a lint. Fix the code instead; the only exceptions are the workspace allow-list in Cargo.toml and an unsafe module's #![expect(unsafe_code)] (UNSAFE_MODULES in standards/crates.toml, docs/standards/rust.md)."
+[[case.finding]]
+rule = "attributes.suppression"
+file = "crates/x/src/a.rs"
+line = 9
+text = "crates/x/src/a.rs:9: #[cfg_attr(unix, cfg_attr(test, expect(dead_code)))] suppresses a lint. Fix the code instead; the only exceptions are the workspace allow-list in Cargo.toml and an unsafe module's #![expect(unsafe_code)] (UNSAFE_MODULES in standards/crates.toml, docs/standards/rust.md)."
+[[case.finding]]
+rule = "attributes.suppression"
+file = "crates/x/src/a.rs"
+line = 10
+text = "crates/x/src/a.rs:10: #[r#allow(dead_code)] suppresses a lint. Fix the code instead; the only exceptions are the workspace allow-list in Cargo.toml and an unsafe module's #![expect(unsafe_code)] (UNSAFE_MODULES in standards/crates.toml, docs/standards/rust.md)."
+[[case.finding]]
+rule = "attributes.suppression"
+file = "crates/x/src/a.rs"
+line = 12
+text = "crates/x/src/a.rs:12: #[allow (dead_code)] suppresses a lint. Fix the code instead; the only exceptions are the workspace allow-list in Cargo.toml and an unsafe module's #![expect(unsafe_code)] (UNSAFE_MODULES in standards/crates.toml, docs/standards/rust.md)."
+
+[[case]]
+name = "still reads an attribute whose reason holds //, quotes or brackets"
+from = "scripts/check-standards.test.ts › still reads an attribute whose reason holds //, quotes or brackets"
+uses = ["standards/crates.toml:CFG_ALLOWED", "standards/crates.toml:CFG_VALUES"]
+[case.args]
+unsafeModules = { "crates/x/src/pty.rs" = "the PTY's FFI" }
+[case.files]
+"crates/x/src/a.rs" = '''
+#[expect(clippy::unwrap_used, reason = "see https://doc.rust-lang.org/x")]
+#[allow(dead_code, reason = "a \"quoted\" (word)")]
+let u = "http://x"; #[allow(unused)]
+#[cfg_attr(feature = "a[b]", allow(missing_docs))]'''
+[[case.finding]]
+rule = "attributes.suppression"
+file = "crates/x/src/a.rs"
+line = 1
+text = "crates/x/src/a.rs:1: #[expect(clippy::unwrap_used, reason = \"\")] suppresses a lint. Fix the code instead; the only exceptions are the workspace allow-list in Cargo.toml and an unsafe module's #![expect(unsafe_code)] (UNSAFE_MODULES in standards/crates.toml, docs/standards/rust.md)."
+[[case.finding]]
+rule = "attributes.suppression"
+file = "crates/x/src/a.rs"
+line = 2
+text = "crates/x/src/a.rs:2: #[allow(dead_code, reason = \"\")] suppresses a lint. Fix the code instead; the only exceptions are the workspace allow-list in Cargo.toml and an unsafe module's #![expect(unsafe_code)] (UNSAFE_MODULES in standards/crates.toml, docs/standards/rust.md)."
+[[case.finding]]
+rule = "attributes.suppression"
+file = "crates/x/src/a.rs"
+line = 3
+text = "crates/x/src/a.rs:3: #[allow(unused)] suppresses a lint. Fix the code instead; the only exceptions are the workspace allow-list in Cargo.toml and an unsafe module's #![expect(unsafe_code)] (UNSAFE_MODULES in standards/crates.toml, docs/standards/rust.md)."
+[[case.finding]]
+rule = "attributes.suppression"
+file = "crates/x/src/a.rs"
+line = 4
+text = "crates/x/src/a.rs:4: #[cfg_attr(feature = \"\", allow(missing_docs))] suppresses a lint. Fix the code instead; the only exceptions are the workspace allow-list in Cargo.toml and an unsafe module's #![expect(unsafe_code)] (UNSAFE_MODULES in standards/crates.toml, docs/standards/rust.md)."
+
+[[case]]
+name = "leaves an attribute written in a comment, a string, a char or a raw string alone"
+from = "scripts/check-standards.test.ts › leaves an attribute written in a comment, a string, a char or a raw string alone"
+uses = ["standards/crates.toml:CFG_ALLOWED", "standards/crates.toml:CFG_VALUES"]
+[case.args]
+unsafeModules = { "crates/x/src/pty.rs" = "the PTY's FFI" }
+[case.files]
+"crates/x/src/a.rs" = '''
+// never #[allow(clippy::pedantic)]
+/// see `#[expect(dead_code)]` and # alone
+/* #[allow(x)] /* nested */ still a comment */
+let s = "#[allow(y)] #";
+let r = r##"a "#[allow(z)]" b"##; let b = br##"#"##;
+let c = '#'; let q = '"'; fn f<'a>(x: &'a str) {}
+let r#type = 1; let allow_list = include_str!("x");'''
+
+[[case]]
+name = "refuses a # a macro emits apart from its bracket, and an attribute it builds (1 of 4)"
+from = "scripts/check-standards.test.ts › refuses a # a macro emits apart from its bracket, and an attribute it builds"
+uses = ["standards/crates.toml:CFG_ALLOWED", "standards/crates.toml:CFG_VALUES"]
+[case.args]
+unsafeModules = { "crates/x/src/pty.rs" = "the PTY's FFI" }
+[case.files]
+"crates/x/src/a.rs" = '''
+macro_rules! pound { ($($t:tt)*) => { # $($t)* }; }
+pound! { [expect(clippy::cast_possible_truncation)] fn f() {} }'''
+[[case.finding]]
+rule = "attributes.bare-hash"
+file = "crates/x/src/a.rs"
+line = 1
+text = "crates/x/src/a.rs:1: a `#` that doesn't begin an attribute, as a macro building one from tokens writes it. Write the attribute out in full (docs/standards/rust.md § Lints)."
+
+[[case]]
+name = "refuses a # a macro emits apart from its bracket, and an attribute it builds (2 of 4)"
+from = "scripts/check-standards.test.ts › refuses a # a macro emits apart from its bracket, and an attribute it builds"
+uses = ["standards/crates.toml:CFG_ALLOWED", "standards/crates.toml:CFG_VALUES"]
+[case.args]
+unsafeModules = { "crates/x/src/pty.rs" = "the PTY's FFI" }
+[case.files]
+"crates/x/src/a.rs" = 'macro_rules! m { ($a:meta) => { #[$a] fn g() {} } }'
+[[case.finding]]
+rule = "attributes.built-attribute"
+file = "crates/x/src/a.rs"
+line = 1
+text = "crates/x/src/a.rs:1: #[$a] is built by a macro, so it could carry a lint suppression no check sees. Write the attribute out (docs/standards/rust.md § Lints)."
+
+[[case]]
+name = "refuses a # a macro emits apart from its bracket, and an attribute it builds (3 of 4)"
+from = "scripts/check-standards.test.ts › refuses a # a macro emits apart from its bracket, and an attribute it builds"
+uses = ["standards/crates.toml:CFG_ALLOWED", "standards/crates.toml:CFG_VALUES"]
+[case.args]
+unsafeModules = { "crates/x/src/pty.rs" = "the PTY's FFI" }
+[case.files]
+"crates/x/src/a.rs" = 'macro_rules! m { ($($t:tt)*) => { #[ $($t)* ] fn g() {} } }'
+[[case.finding]]
+rule = "attributes.built-attribute"
+file = "crates/x/src/a.rs"
+line = 1
+text = "crates/x/src/a.rs:1: #[$($t)*] is built by a macro, so it could carry a lint suppression no check sees. Write the attribute out (docs/standards/rust.md § Lints)."
+
+[[case]]
+name = "refuses a # a macro emits apart from its bracket, and an attribute it builds (4 of 4)"
+from = "scripts/check-standards.test.ts › refuses a # a macro emits apart from its bracket, and an attribute it builds"
+uses = ["standards/crates.toml:CFG_ALLOWED", "standards/crates.toml:CFG_VALUES"]
+[case.args]
+unsafeModules = { "crates/x/src/pty.rs" = "the PTY's FFI" }
+[case.files]
+"crates/x/src/a.rs" = 'm!(#);'
+[[case.finding]]
+rule = "attributes.bare-hash"
+file = "crates/x/src/a.rs"
+line = 1
+text = "crates/x/src/a.rs:1: a `#` that doesn't begin an attribute, as a macro building one from tokens writes it. Write the attribute out in full (docs/standards/rust.md § Lints)."
+
+[[case]]
+name = "refuses code from a file the scan doesn't read, however include! is reached (1 of 6)"
+from = "scripts/check-standards.test.ts › refuses code from a file the scan doesn't read, however include! is reached"
+uses = ["standards/crates.toml:CFG_ALLOWED", "standards/crates.toml:CFG_VALUES"]
+[case.args]
+unsafeModules = { "crates/x/src/pty.rs" = "the PTY's FFI" }
+[case.files]
+"crates/x/src/a.rs" = 'include!("../extra.txt");'
+[[case.finding]]
+rule = "attributes.unread-code"
+file = "crates/x/src/a.rs"
+line = 1
+text = "crates/x/src/a.rs:1: `include` brings in code the checks don't read, or a macro the scan can't name. Write the code in a module of the crate."
+
+[[case]]
+name = "refuses code from a file the scan doesn't read, however include! is reached (2 of 6)"
+from = "scripts/check-standards.test.ts › refuses code from a file the scan doesn't read, however include! is reached"
+uses = ["standards/crates.toml:CFG_ALLOWED", "standards/crates.toml:CFG_VALUES"]
+[case.args]
+unsafeModules = { "crates/x/src/pty.rs" = "the PTY's FFI" }
+[case.files]
+"crates/x/src/a.rs" = 'std::include!("x.rs");'
+[[case.finding]]
+rule = "attributes.unread-code"
+file = "crates/x/src/a.rs"
+line = 1
+text = "crates/x/src/a.rs:1: `include` brings in code the checks don't read, or a macro the scan can't name. Write the code in a module of the crate."
+
+[[case]]
+name = "refuses code from a file the scan doesn't read, however include! is reached (3 of 6)"
+from = "scripts/check-standards.test.ts › refuses code from a file the scan doesn't read, however include! is reached"
+uses = ["standards/crates.toml:CFG_ALLOWED", "standards/crates.toml:CFG_VALUES"]
+[case.args]
+unsafeModules = { "crates/x/src/pty.rs" = "the PTY's FFI" }
+[case.files]
+"crates/x/src/a.rs" = 'use core::include as inc;'
+[[case.finding]]
+rule = "attributes.unread-code"
+file = "crates/x/src/a.rs"
+line = 1
+text = "crates/x/src/a.rs:1: `include` brings in code the checks don't read, or a macro the scan can't name. Write the code in a module of the crate."
+
+[[case]]
+name = "refuses code from a file the scan doesn't read, however include! is reached (4 of 6)"
+from = "scripts/check-standards.test.ts › refuses code from a file the scan doesn't read, however include! is reached"
+uses = ["standards/crates.toml:CFG_ALLOWED", "standards/crates.toml:CFG_VALUES"]
+[case.args]
+unsafeModules = { "crates/x/src/pty.rs" = "the PTY's FFI" }
+[case.files]
+"crates/x/src/a.rs" = 'macro_rules! call { ($m:ident) => { $m!("x.txt") } }'
+[[case.finding]]
+rule = "attributes.unread-code"
+file = "crates/x/src/a.rs"
+line = 1
+text = "crates/x/src/a.rs:1: `$m!` brings in code the checks don't read, or a macro the scan can't name. Write the code in a module of the crate."
+
+[[case]]
+name = "refuses code from a file the scan doesn't read, however include! is reached (5 of 6)"
+from = "scripts/check-standards.test.ts › refuses code from a file the scan doesn't read, however include! is reached"
+uses = ["standards/crates.toml:CFG_ALLOWED", "standards/crates.toml:CFG_VALUES"]
+[case.args]
+unsafeModules = { "crates/x/src/pty.rs" = "the PTY's FFI" }
+[case.files]
+"crates/x/src/a.rs" = '#[path = "../outside.txt"] mod outside;'
+[[case.finding]]
+rule = "attributes.module-path"
+file = "crates/x/src/a.rs"
+line = 1
+text = "crates/x/src/a.rs:1: #[path = \"\"] loads a module from a path the checks don't read. Put the module where Rust looks for it by default."
+
+[[case]]
+name = "refuses code from a file the scan doesn't read, however include! is reached (6 of 6)"
+from = "scripts/check-standards.test.ts › refuses code from a file the scan doesn't read, however include! is reached"
+uses = ["standards/crates.toml:CFG_ALLOWED", "standards/crates.toml:CFG_VALUES"]
+[case.args]
+unsafeModules = { "crates/x/src/pty.rs" = "the PTY's FFI" }
+[case.files]
+"crates/x/src/a.rs" = '#[cfg_attr(unix, path = "unix.rs")] mod sys;'
+[[case.finding]]
+rule = "attributes.module-path"
+file = "crates/x/src/a.rs"
+line = 1
+text = "crates/x/src/a.rs:1: #[cfg_attr(unix, path = \"\")] loads a module from a path the checks don't read. Put the module where Rust looks for it by default."
+
+[[case]]
+name = "refuses an attribute that skips a test, inverts it, or hides code from clippy"
+from = "scripts/check-standards.test.ts › refuses an attribute that skips a test, inverts it, or hides code from clippy"
+uses = ["standards/crates.toml:CFG_ALLOWED", "standards/crates.toml:CFG_VALUES"]
+[case.args]
+unsafeModules = { "crates/x/src/pty.rs" = "the PTY's FFI" }
+[case.files]
+"crates/x/src/a.rs" = '''
+#[test]
+#[ignore = "slow"]
+fn a() {}
+#[test]
+#[should_panic(expected = "x")]
+fn b() {}
+#[cfg_attr(unix, ignore)]
+#[cfg(not(clippy))]
+fn c() {}
+#[clippy::msrv = "1.0"]
+fn d() {}
+#[cfg(test)] #[test] fn ignores_nothing() {}'''
+[[case.finding]]
+rule = "attributes.skipped-test"
+file = "crates/x/src/a.rs"
+line = 2
+text = "crates/x/src/a.rs:2: #[ignore = \"\"] skips a test, or passes it when it fails. A test runs, and fails on what it asserts; check an error with a Result, not a panic. The one exception is #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] (docs/standards/testing.md)."
+[[case.finding]]
+rule = "attributes.skipped-test"
+file = "crates/x/src/a.rs"
+line = 5
+text = "crates/x/src/a.rs:5: #[should_panic(expected = \"\")] skips a test, or passes it when it fails. A test runs, and fails on what it asserts; check an error with a Result, not a panic. The one exception is #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] (docs/standards/testing.md)."
+[[case.finding]]
+rule = "attributes.unbuilt-cfg"
+file = "crates/x/src/a.rs"
+line = 7
+text = "crates/x/src/a.rs:7: #[cfg_attr(unix, ignore)] compiles code only under unix, which the gates never build, so no lint or test reads it. Use a cfg in CFG_ALLOWED in standards/crates.toml, or add one there with why (docs/standards/rust.md § Lints)."
+[[case.finding]]
+rule = "attributes.unbuilt-cfg"
+file = "crates/x/src/a.rs"
+line = 8
+text = "crates/x/src/a.rs:8: #[cfg(not(clippy))] compiles code only under not, clippy, which the gates never build, so no lint or test reads it. Use a cfg in CFG_ALLOWED in standards/crates.toml, or add one there with why (docs/standards/rust.md § Lints)."
+[[case.finding]]
+rule = "attributes.hidden-from-clippy"
+file = "crates/x/src/a.rs"
+line = 10
+text = "crates/x/src/a.rs:10: #[clippy::msrv = \"\"] hides code from clippy or changes how it lints. Clippy reads all of the code, under the workspace's lints (docs/standards/rust.md § Lints)."
+
+[[case]]
+name = "lets a test that signals processes it didn't start be ignored, by that reason alone"
+from = "scripts/check-standards.test.ts › lets a test that signals processes it didn't start be ignored, by that reason alone"
+uses = ["standards/crates.toml:CFG_ALLOWED", "standards/crates.toml:CFG_VALUES"]
+[case.args]
+unsafeModules = { "crates/x/src/pty.rs" = "the PTY's FFI" }
+[case.files]
+"crates/x/src/a.rs" = '''
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a() { bazhen_test_signal::require_sandbox().unwrap(); }
+#[ignore = "signals processes"]
+#![ignore = "signals processes; runs in make test-real ARGS=rust"]
+#[cfg_attr(test, ignore = "signals processes; runs in make test-real ARGS=rust")]'''
+[[case.finding]]
+rule = "attributes.skipped-test"
+file = "crates/x/src/a.rs"
+line = 4
+text = "crates/x/src/a.rs:4: #[ignore = \"\"] skips a test, or passes it when it fails. A test runs, and fails on what it asserts; check an error with a Result, not a panic. The one exception is #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] (docs/standards/testing.md)."
+[[case.finding]]
+rule = "attributes.skipped-test"
+file = "crates/x/src/a.rs"
+line = 5
+text = "crates/x/src/a.rs:5: #![ignore = \"\"] skips a test, or passes it when it fails. A test runs, and fails on what it asserts; check an error with a Result, not a panic. The one exception is #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] (docs/standards/testing.md)."
+[[case.finding]]
+rule = "attributes.skipped-test"
+file = "crates/x/src/a.rs"
+line = 6
+text = "crates/x/src/a.rs:6: #[cfg_attr(test, ignore = \"\")] skips a test, or passes it when it fails. A test runs, and fails on what it asserts; check an error with a Result, not a panic. The one exception is #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] (docs/standards/testing.md)."
+
+[[case]]
+name = "requires such a test to refuse to run off a sandbox, before anything else"
+from = "scripts/check-standards.test.ts › requires such a test to refuse to run off a sandbox, before anything else"
+uses = ["standards/crates.toml:CFG_ALLOWED", "standards/crates.toml:CFG_VALUES"]
+[case.args]
+unsafeModules = { "crates/x/src/pty.rs" = "the PTY's FFI" }
+[case.files]
+"crates/x/src/a.rs" = '''
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    sweep();
+}
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn b() -> Result<()> { bazhen_test_signal::require_sandbox()?; Ok(()) }
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn c() { sweep(); bazhen_test_signal::require_sandbox().unwrap(); }
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn d() { let _ = bazhen_test_signal::require_sandbox(); }
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn e() {}'''
+[[case.finding]]
+rule = "attributes.sandbox-first"
+file = "crates/x/src/a.rs"
+line = 11
+text = "crates/x/src/a.rs:11: a test ignored as \"signals processes; runs in make test-real ARGS=rust\" must start with `bazhen_test_signal::require_sandbox().unwrap();`, so a run off a sandbox fails instead of signalling anything (docs/standards/testing.md)."
+[[case.finding]]
+rule = "attributes.sandbox-first"
+file = "crates/x/src/a.rs"
+line = 14
+text = "crates/x/src/a.rs:14: a test ignored as \"signals processes; runs in make test-real ARGS=rust\" must start with `bazhen_test_signal::require_sandbox().unwrap();`, so a run off a sandbox fails instead of signalling anything (docs/standards/testing.md)."
+[[case.finding]]
+rule = "attributes.sandbox-first"
+file = "crates/x/src/a.rs"
+line = 17
+text = "crates/x/src/a.rs:17: a test ignored as \"signals processes; runs in make test-real ARGS=rust\" must start with `bazhen_test_signal::require_sandbox().unwrap();`, so a run off a sandbox fails instead of signalling anything (docs/standards/testing.md)."
+
+[[case]]
+name = "refuses code compiled only under a cfg the gates never build"
+from = "scripts/check-standards.test.ts › refuses code compiled only under a cfg the gates never build"
+uses = ["standards/crates.toml:CFG_ALLOWED", "standards/crates.toml:CFG_VALUES"]
+[case.args]
+unsafeModules = { "crates/x/src/pty.rs" = "the PTY's FFI" }
+[case.files]
+"crates/x/src/a.rs" = '''
+#[cfg(not(debug_assertions))]
+#[cfg(feature = "slow")]
+#[cfg_attr(target_os = "windows", derive(Debug))]
+#[cfg(all(test, unix))]
+#[cfg(not(test))]
+#[cfg(test)]
+#[cfg(all(test))]
+#[cfg_attr(test, derive(Debug))]
+#[educe(Debug(ignore))]
+#[cfg_attr(test, ignore)]'''
+[[case.finding]]
+rule = "attributes.unbuilt-cfg"
+file = "crates/x/src/a.rs"
+line = 1
+text = "crates/x/src/a.rs:1: #[cfg(not(debug_assertions))] compiles code only under not, debug_assertions, which the gates never build, so no lint or test reads it. Use a cfg in CFG_ALLOWED in standards/crates.toml, or add one there with why (docs/standards/rust.md § Lints)."
+[[case.finding]]
+rule = "attributes.unbuilt-cfg-value"
+file = "crates/x/src/a.rs"
+line = 2
+text = "crates/x/src/a.rs:2: #[cfg(feature = \"\")] compiles code only under feature = \"slow\", which no gate builds. Use a value in CFG_VALUES in standards/crates.toml, or add a gate that builds it (docs/standards/rust.md § Lints)."
+[[case.finding]]
+rule = "attributes.unbuilt-cfg-value"
+file = "crates/x/src/a.rs"
+line = 3
+text = "crates/x/src/a.rs:3: #[cfg_attr(target_os = \"\", derive(Debug))] compiles code only under target_os = \"windows\", which no gate builds. Use a value in CFG_VALUES in standards/crates.toml, or add a gate that builds it (docs/standards/rust.md § Lints)."
+[[case.finding]]
+rule = "attributes.unbuilt-cfg"
+file = "crates/x/src/a.rs"
+line = 4
+text = "crates/x/src/a.rs:4: #[cfg(all(test, unix))] compiles code only under unix, which the gates never build, so no lint or test reads it. Use a cfg in CFG_ALLOWED in standards/crates.toml, or add one there with why (docs/standards/rust.md § Lints)."
+[[case.finding]]
+rule = "attributes.unbuilt-cfg"
+file = "crates/x/src/a.rs"
+line = 5
+text = "crates/x/src/a.rs:5: #[cfg(not(test))] compiles code only under not, which the gates never build, so no lint or test reads it. Use a cfg in CFG_ALLOWED in standards/crates.toml, or add one there with why (docs/standards/rust.md § Lints)."
+[[case.finding]]
+rule = "attributes.skipped-test"
+file = "crates/x/src/a.rs"
+line = 10
+text = "crates/x/src/a.rs:10: #[cfg_attr(test, ignore)] skips a test, or passes it when it fails. A test runs, and fails on what it asserts; check an error with a Result, not a panic. The one exception is #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] (docs/standards/testing.md)."
+
+[[case]]
+name = "lets code be built for Linux or macOS alone, which a gate each builds, and no other OS"
+from = "scripts/check-standards.test.ts › lets code be built for Linux or macOS alone, which a gate each builds, and no other OS"
+uses = ["standards/crates.toml:CFG_ALLOWED", "standards/crates.toml:CFG_VALUES"]
+[case.args]
+unsafeModules = { "crates/x/src/pty.rs" = "the PTY's FFI" }
+[case.files]
+"crates/x/src/a.rs" = '''
+#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg_attr(target_os = "macos", derive(Debug))]
+#[cfg(target_os = r"linux")] // a raw string is read for its value
+#[cfg(target_os = "windows")]
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+#[cfg(target_os = r#"windows"#)]
+#[cfg(target_os)]
+#[cfg(not(target_os = "linux"))]
+#[cfg(
+    target_os = "ios"
+)]
+#[cfg(target_os = r"windows")] // target_os = "linux"
+#[cfg(target_os = "linux")] #[cfg(target_os = "android")]
+#[cfg_attr(target_os = "linux", cfg(target_os = r"windows"))]'''
+[[case.finding]]
+rule = "attributes.unbuilt-cfg-value"
+file = "crates/x/src/a.rs"
+line = 5
+text = "crates/x/src/a.rs:5: #[cfg(target_os = \"\")] compiles code only under target_os = \"windows\", which no gate builds. Use a value in CFG_VALUES in standards/crates.toml, or add a gate that builds it (docs/standards/rust.md § Lints)."
+[[case.finding]]
+rule = "attributes.unbuilt-cfg-value"
+file = "crates/x/src/a.rs"
+line = 6
+text = "crates/x/src/a.rs:6: #[cfg(any(target_os = \"\", target_os = \"\"))] compiles code only under target_os = \"freebsd\", which no gate builds. Use a value in CFG_VALUES in standards/crates.toml, or add a gate that builds it (docs/standards/rust.md § Lints)."
+[[case.finding]]
+rule = "attributes.unbuilt-cfg-value"
+file = "crates/x/src/a.rs"
+line = 7
+text = "crates/x/src/a.rs:7: #[cfg(target_os = \"\")] compiles code only under target_os = \"windows\", which no gate builds. Use a value in CFG_VALUES in standards/crates.toml, or add a gate that builds it (docs/standards/rust.md § Lints)."
+[[case.finding]]
+rule = "attributes.unbuilt-cfg-value"
+file = "crates/x/src/a.rs"
+line = 8
+text = "crates/x/src/a.rs:8: #[cfg(target_os)] compiles code only under target_os written other than as target_os = \"...\", which no gate builds. Use a value in CFG_VALUES in standards/crates.toml, or add a gate that builds it (docs/standards/rust.md § Lints)."
+[[case.finding]]
+rule = "attributes.unbuilt-cfg"
+file = "crates/x/src/a.rs"
+line = 9
+text = "crates/x/src/a.rs:9: #[cfg(not(target_os = \"\"))] compiles code only under not, which the gates never build, so no lint or test reads it. Use a cfg in CFG_ALLOWED in standards/crates.toml, or add one there with why (docs/standards/rust.md § Lints)."
+[[case.finding]]
+rule = "attributes.unbuilt-cfg-value"
+file = "crates/x/src/a.rs"
+line = 10
+text = "crates/x/src/a.rs:10: #[cfg( target_os = \"\" )] compiles code only under target_os = \"ios\", which no gate builds. Use a value in CFG_VALUES in standards/crates.toml, or add a gate that builds it (docs/standards/rust.md § Lints)."
+[[case.finding]]
+rule = "attributes.unbuilt-cfg-value"
+file = "crates/x/src/a.rs"
+line = 13
+text = "crates/x/src/a.rs:13: #[cfg(target_os = \"\")] compiles code only under target_os = \"windows\", which no gate builds. Use a value in CFG_VALUES in standards/crates.toml, or add a gate that builds it (docs/standards/rust.md § Lints)."
+[[case.finding]]
+rule = "attributes.unbuilt-cfg-value"
+file = "crates/x/src/a.rs"
+line = 14
+text = "crates/x/src/a.rs:14: #[cfg(target_os = \"\")] compiles code only under target_os = \"android\", which no gate builds. Use a value in CFG_VALUES in standards/crates.toml, or add a gate that builds it (docs/standards/rust.md § Lints)."
+[[case.finding]]
+rule = "attributes.unbuilt-cfg-value"
+file = "crates/x/src/a.rs"
+line = 15
+text = "crates/x/src/a.rs:15: #[cfg_attr(target_os = \"\", cfg(target_os = \"\"))] compiles code only under target_os = \"windows\", which no gate builds. Use a value in CFG_VALUES in standards/crates.toml, or add a gate that builds it (docs/standards/rust.md § Lints)."
+
+[[case]]
+name = "reads a C raw string as a string, so it can't hide what follows"
+from = "scripts/check-standards.test.ts › reads a C raw string as a string, so it can't hide what follows"
+uses = ["standards/crates.toml:CFG_ALLOWED", "standards/crates.toml:CFG_VALUES"]
+[case.args]
+unsafeModules = { "crates/x/src/pty.rs" = "the PTY's FFI" }
+[case.files]
+"crates/x/src/a.rs" = '''
+const A: &CStr = cr"\";
+#[allow(dead_code)]
+fn f() {}
+const B: &str = "x";'''
+[[case.finding]]
+rule = "attributes.suppression"
+file = "crates/x/src/a.rs"
+line = 2
+text = "crates/x/src/a.rs:2: #[allow(dead_code)] suppresses a lint. Fix the code instead; the only exceptions are the workspace allow-list in Cargo.toml and an unsafe module's #![expect(unsafe_code)] (UNSAFE_MODULES in standards/crates.toml, docs/standards/rust.md)."
+
+[[case]]
+name = "lets only an unsafe module expect unsafe_code, inner and with a reason, and nothing else (1 of 3)"
+from = "scripts/check-standards.test.ts › lets only an unsafe module expect unsafe_code, inner and with a reason, and nothing else"
+uses = ["standards/crates.toml:CFG_ALLOWED", "standards/crates.toml:CFG_VALUES"]
+[case.args]
+unsafeModules = { "crates/x/src/pty.rs" = "the PTY's FFI" }
+[case.files]
+"crates/x/src/pty.rs" = '''
+#![expect(unsafe_code, reason = "the PTY's FFI (openpty, ioctl)")]
+'''
+
+[[case]]
+name = "lets only an unsafe module expect unsafe_code, inner and with a reason, and nothing else (2 of 3)"
+from = "scripts/check-standards.test.ts › lets only an unsafe module expect unsafe_code, inner and with a reason, and nothing else"
+uses = ["standards/crates.toml:CFG_ALLOWED", "standards/crates.toml:CFG_VALUES"]
+[case.args]
+unsafeModules = { "crates/x/src/pty.rs" = "the PTY's FFI" }
+[case.files]
+"crates/x/src/a.rs" = '''
+#![expect(unsafe_code, reason = "the PTY's FFI (openpty, ioctl)")]
+'''
+[[case.finding]]
+rule = "attributes.suppression"
+file = "crates/x/src/a.rs"
+line = 1
+text = "crates/x/src/a.rs:1: #![expect(unsafe_code, reason = \"\")] suppresses a lint. Fix the code instead; the only exceptions are the workspace allow-list in Cargo.toml and an unsafe module's #![expect(unsafe_code)] (UNSAFE_MODULES in standards/crates.toml, docs/standards/rust.md)."
+
+[[case]]
+name = "lets only an unsafe module expect unsafe_code, inner and with a reason, and nothing else (3 of 3)"
+from = "scripts/check-standards.test.ts › lets only an unsafe module expect unsafe_code, inner and with a reason, and nothing else"
+uses = ["standards/crates.toml:CFG_ALLOWED", "standards/crates.toml:CFG_VALUES"]
+[case.args]
+unsafeModules = { "crates/x/src/pty.rs" = "the PTY's FFI" }
+[case.files]
+"crates/x/src/pty.rs" = '''
+#![allow(unsafe_code)]
+#![expect(unsafe_code, dead_code, reason = "x")]
+#![expect(unsafe_code)]
+#[expect(unsafe_code, reason = "x")] fn f() {}'''
+[[case.finding]]
+rule = "attributes.suppression"
+file = "crates/x/src/pty.rs"
+line = 1
+text = "crates/x/src/pty.rs:1: #![allow(unsafe_code)] suppresses a lint. Fix the code instead; the only exceptions are the workspace allow-list in Cargo.toml and an unsafe module's #![expect(unsafe_code)] (UNSAFE_MODULES in standards/crates.toml, docs/standards/rust.md)."
+[[case.finding]]
+rule = "attributes.suppression"
+file = "crates/x/src/pty.rs"
+line = 2
+text = "crates/x/src/pty.rs:2: #![expect(unsafe_code, dead_code, reason = \"\")] suppresses a lint. Fix the code instead; the only exceptions are the workspace allow-list in Cargo.toml and an unsafe module's #![expect(unsafe_code)] (UNSAFE_MODULES in standards/crates.toml, docs/standards/rust.md)."
+[[case.finding]]
+rule = "attributes.suppression"
+file = "crates/x/src/pty.rs"
+line = 3
+text = "crates/x/src/pty.rs:3: #![expect(unsafe_code)] suppresses a lint. Fix the code instead; the only exceptions are the workspace allow-list in Cargo.toml and an unsafe module's #![expect(unsafe_code)] (UNSAFE_MODULES in standards/crates.toml, docs/standards/rust.md)."
+[[case.finding]]
+rule = "attributes.suppression"
+file = "crates/x/src/pty.rs"
+line = 4
+text = "crates/x/src/pty.rs:4: #[expect(unsafe_code, reason = \"\")] suppresses a lint. Fix the code instead; the only exceptions are the workspace allow-list in Cargo.toml and an unsafe module's #![expect(unsafe_code)] (UNSAFE_MODULES in standards/crates.toml, docs/standards/rust.md)."

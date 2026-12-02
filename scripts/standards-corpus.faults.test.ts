@@ -102,6 +102,19 @@ describe("findingsOf", () => {
     );
   });
 
+  it("fails an attributes case that doesn't name the cfg lists the scan reads live", () => {
+    const cfg = { "crates/x/src/a.rs": '#[cfg(target_os = "linux")]\nfn f() {}\n' };
+    const run = (uses: string[]) =>
+      findingsOf(aCase("attributes", cfg, { unsafeModules: {} }, uses), []);
+    expect(() => run([])).toThrow(
+      "the attributes family reads standards/crates.toml:CFG_ALLOWED, " +
+        "standards/crates.toml:CFG_VALUES live, so the case must name it in uses",
+    );
+    expect(run(["standards/crates.toml:CFG_ALLOWED", "standards/crates.toml:CFG_VALUES"])).toEqual(
+      [],
+    );
+  });
+
   it("asks a heavy-dependencies case to name HEAVY_CRATES only when it leaves out heavy", () => {
     const lists = familyNamed("heavy-dependencies").lists;
     expect([lists?.(aCase("x", {})), lists?.(aCase("x", {}, { heavy: [] }))]).toEqual([

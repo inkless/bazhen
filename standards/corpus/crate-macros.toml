@@ -1,0 +1,150 @@
+# Cases of the standards check's crateMacroFailures(files): nothing in the migrations file's crate
+# declares or brings in a macro, includes a file, or points a module at another, as each would
+# have Rust compile the migrations other than as the check reads them.
+#
+# The [rules] patterns are the TS check's adapter only: the TS runner (scripts/standards-corpus.ts)
+# derives each finding's rule from its message through them. The Rust check emits the ids itself.
+
+[rules]
+"crate-macros.foreign-code" = "^[^\\s:]+: has `[^`]+`; nothing in \\S+'s crate may declare or bring in a macro,"
+
+[[case]]
+name = "refuses a macro_rules! anywhere in the crate, as one ahead of mod migrations shadows std's (1 of 2)"
+from = "scripts/check-standards.test.ts › refuses a macro_rules! anywhere in the crate, as one ahead of mod migrations shadows std's"
+[case.files]
+"lib.rs" = '''
+macro_rules! include_str {
+    ($x:expr) => { "" };
+}
+mod migrations;
+'''
+[[case.finding]]
+rule = "crate-macros.foreign-code"
+file = "lib.rs"
+text = "lib.rs: has `macro_rules`; nothing in crates/bazhen-store/src/migrations.rs's crate may declare or bring in a macro, include a file or point a module at another, as each would have Rust compile the migrations other than as this check reads them."
+
+[[case]]
+name = "refuses a macro_rules! anywhere in the crate, as one ahead of mod migrations shadows std's (2 of 2)"
+from = "scripts/check-standards.test.ts › refuses a macro_rules! anywhere in the crate, as one ahead of mod migrations shadows std's"
+[case.files]
+"lib.rs" = '''
+// macro_rules! x {}
+const S: &str = "macro_rules!";
+mod migrations;
+'''
+
+[[case]]
+name = "reads a char after a number as a char, so a quote in it hides nothing after it (1 of 3)"
+from = "scripts/check-standards.test.ts › reads a char after a number as a char, so a quote in it hides nothing after it"
+[case.files]
+"lib.rs" = '''
+const _: &str = stringify!(1'"');
+macro_rules! include_str {
+    ($x:expr) => { "" };
+}
+'''
+[[case.finding]]
+rule = "crate-macros.foreign-code"
+file = "lib.rs"
+text = "lib.rs: has `macro_rules`; nothing in crates/bazhen-store/src/migrations.rs's crate may declare or bring in a macro, include a file or point a module at another, as each would have Rust compile the migrations other than as this check reads them."
+
+[[case]]
+name = "reads a char after a number as a char, so a quote in it hides nothing after it (2 of 3)"
+from = "scripts/check-standards.test.ts › reads a char after a number as a char, so a quote in it hides nothing after it"
+[case.files]
+"lib.rs" = '''
+const _: &str = stringify!(1u8'"');
+macro_rules! include_str {
+    ($x:expr) => { "" };
+}
+'''
+[[case.finding]]
+rule = "crate-macros.foreign-code"
+file = "lib.rs"
+text = "lib.rs: has `macro_rules`; nothing in crates/bazhen-store/src/migrations.rs's crate may declare or bring in a macro, include a file or point a module at another, as each would have Rust compile the migrations other than as this check reads them."
+
+[[case]]
+name = "reads a char after a number as a char, so a quote in it hides nothing after it (3 of 3)"
+from = "scripts/check-standards.test.ts › reads a char after a number as a char, so a quote in it hides nothing after it"
+[case.files]
+"lib.rs" = '''
+const _: &str = stringify!(0x1f'"');
+macro_rules! include_str {
+    ($x:expr) => { "" };
+}
+'''
+[[case.finding]]
+rule = "crate-macros.foreign-code"
+file = "lib.rs"
+text = "lib.rs: has `macro_rules`; nothing in crates/bazhen-store/src/migrations.rs's crate may declare or bring in a macro, include a file or point a module at another, as each would have Rust compile the migrations other than as this check reads them."
+
+[[case]]
+name = "refuses include!, which compiles a file this check doesn't read, and takes include_str! (1 of 2)"
+from = "scripts/check-standards.test.ts › refuses include!, which compiles a file this check doesn't read, and takes include_str!"
+[case.files]
+"lib.rs" = '''
+include ! ("evil.rs");
+'''
+[[case.finding]]
+rule = "crate-macros.foreign-code"
+file = "lib.rs"
+text = "lib.rs: has `include!`; nothing in crates/bazhen-store/src/migrations.rs's crate may declare or bring in a macro, include a file or point a module at another, as each would have Rust compile the migrations other than as this check reads them."
+
+[[case]]
+name = "refuses include!, which compiles a file this check doesn't read, and takes include_str! (2 of 2)"
+from = "scripts/check-standards.test.ts › refuses include!, which compiles a file this check doesn't read, and takes include_str!"
+[case.files]
+"lib.rs" = '''
+const S: &str = include_str!("x.sql");
+// include!("x.rs")
+'''
+
+[[case]]
+name = "refuses #[macro_use], which brings another crate's macros into every module"
+from = "scripts/check-standards.test.ts › refuses #[macro_use], which brings another crate's macros into every module"
+[case.files]
+"lib.rs" = '''
+#[macro_use]
+extern crate evil;
+'''
+[[case.finding]]
+rule = "crate-macros.foreign-code"
+file = "lib.rs"
+text = "lib.rs: has `macro_use`; nothing in crates/bazhen-store/src/migrations.rs's crate may declare or bring in a macro, include a file or point a module at another, as each would have Rust compile the migrations other than as this check reads them."
+
+[[case]]
+name = "refuses a path attribute, spaced or in cfg_attr, and takes a path that isn't one (1 of 3)"
+from = "scripts/check-standards.test.ts › refuses a path attribute, spaced or in cfg_attr, and takes a path that isn't one"
+[case.files]
+"lib.rs" = '''
+# [ path = "evil.rs" ]
+mod migrations;
+'''
+[[case.finding]]
+rule = "crate-macros.foreign-code"
+file = "lib.rs"
+text = "lib.rs: has `#[path=]`; nothing in crates/bazhen-store/src/migrations.rs's crate may declare or bring in a macro, include a file or point a module at another, as each would have Rust compile the migrations other than as this check reads them."
+
+[[case]]
+name = "refuses a path attribute, spaced or in cfg_attr, and takes a path that isn't one (2 of 3)"
+from = "scripts/check-standards.test.ts › refuses a path attribute, spaced or in cfg_attr, and takes a path that isn't one"
+[case.files]
+"lib.rs" = '''
+#[cfg_attr(all(), path = "evil.rs")]
+mod migrations;
+'''
+[[case.finding]]
+rule = "crate-macros.foreign-code"
+file = "lib.rs"
+text = "lib.rs: has `#[cfg_attr(all(),path=)]`; nothing in crates/bazhen-store/src/migrations.rs's crate may declare or bring in a macro, include a file or point a module at another, as each would have Rust compile the migrations other than as this check reads them."
+
+[[case]]
+name = "refuses a path attribute, spaced or in cfg_attr, and takes a path that isn't one (3 of 3)"
+from = "scripts/check-standards.test.ts › refuses a path attribute, spaced or in cfg_attr, and takes a path that isn't one"
+[case.files]
+"lib.rs" = '''
+#[error("{}", path.display())]
+struct E {
+    path: PathBuf,
+}
+'''
