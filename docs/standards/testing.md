@@ -286,6 +286,47 @@ Every new test must be shown to fail without the code it covers.
   base's falsify reads the trailer as the base spells it, so a renamed or moved test there may
   also need a real control.
 
+- **The standards corpus's cases.** The standards check's cases are data:
+  `standards/corpus/<family>.toml`, each case an input tree and the findings the check gives for
+  it, read by `scripts/standards-corpus-cases.ts`. A finding is keyed by its rule, its file, and
+  its line, or the item it names where the check names one (`path::Type::fn`), and holds the TS
+  check's exact text. Each file's `[rules]` table declares its family's rule ids
+  (`<family>.<what>`), each with a pattern over the TS check's message. The pattern is the TS
+  runner's adapter only: `scripts/standards-corpus.ts` runs each case through the TS check and
+  keys every message by the one rule whose pattern finds it, failing when none or two do, or
+  when the case's family is unknown. Another implementation of the check emits the ids itself.
+  A case whose family reads a list live (`standards/signals.toml`'s `ALLOWED_SIGNALS`, say) must
+  name it in `uses`, and the runner fails a `uses` its file doesn't define at its top level.
+
+  Their tests are those of `scripts/standards-corpus.test.ts`, one per case, titled by the case's
+  `name`, which is unique over the corpus. A case is data, not a test call, so falsify reads the
+  cases from both copies of the corpus whenever the branch changes a file under
+  `standards/corpus/`. A case is new when the base has no case of its name, or when what it
+  checks differs from the base's case of that name: its family, the lists it says it reads
+  (`uses`), its args, files and findings, and the patterns of its findings' rules, compared after
+  the base, drops and edits are applied, so how the case is written and its `from` don't count. A
+  new case runs in the reverted worktree and is judged as any new test is: KILLED, SURVIVED (a
+  `Guard:`) or INVALID (a `Control:` naming `scripts/standards-corpus.test.ts › <name>`). The
+  runner's tests are its cases alone, never the calls in its source, so a change to how the
+  runner runs a case, with no change to the corpus, is judged by nothing new: it must come with a
+  change to `scripts/standards-corpus.faults.test.ts` that shows the new behaviour. The
+  corpus sits below `standards/` on purpose, so it stays HEAD's while falsify reverts
+  `standards/*.toml`. A HEAD corpus that can't be read fails falsify; a base one that can't
+  counts as one new test whose title couldn't be read.
+
+  A new case whose `from` (`<test file> › <test title>`) names a test the branch removed is
+  MOVED: the test is exactly one in its file at the base and none in it at HEAD, in a test file
+  the branch changed, as a `Renamed:` trailer's old side must be. The test must also name the
+  case's inputs, as string literals: one of its input paths and each finding's file, in its own
+  call or in its file's code outside every other test; for a case with no findings, an input path
+  in its own call. A string of the case's args (not an arg's own name) in the test's own call ties
+  it too, so a family that takes no files can move. Several cases may name one test, which made several calls. A moved case isn't
+  left out on trust: it runs at the base too, even on a branch with no source change to revert,
+  and must pass there, since the base's check passing it is what shows it is the test it names.
+  Falsify prints it as MOVED, or fails, saying the moved case doesn't match its old test at the
+  base, with the base's failure. A case whose `from` doesn't hold is judged as new, and falsify
+  says why.
+
 **A test that fails only by timing out is weak.** Assert the thing you care about first, then
 wait, so a failure prints the value you expected.
 

@@ -1,0 +1,35 @@
+# Cases of the standards check's decoderFailures(paths, read, fuzzed, notDecoders, …): a function
+# that takes bytes from outside needs a fuzz target or a reason it isn't a decoder. A finding is
+# keyed by the function it names (`item`), not a line.
+#
+# The [rules] patterns are the TS check's adapter only: the TS runner (scripts/standards-corpus.ts)
+# derives each finding's rule from its message through them. The Rust check emits the ids itself.
+
+[rules]
+"decoders.unlisted" = '^\S+::\S+: takes bytes from outside, so it is a decoder:'
+"decoders.missing-fuzz-target" = "^\\S+::\\S+: its fuzz target \\S+ doesn't exist\\.$"
+
+[base.files]
+"crates/p/src/lib.rs" = '''
+pub fn decode(b: &[u8]) -> usize {
+    b.len()
+}
+'''
+
+[[case]]
+name = "decoders: a public function taking bytes, in neither list"
+args = { fuzzed = {}, notDecoders = {} }
+[[case.finding]]
+rule = "decoders.unlisted"
+file = "crates/p/src/lib.rs"
+item = "decode"
+text = "crates/p/src/lib.rs::decode: takes bytes from outside, so it is a decoder: add a cargo-fuzz target that calls it and list it in FUZZED_DECODERS, or list it in NOT_DECODERS with why it isn't one (standards/decoders.toml, docs/standards/rust.md § Tests)."
+
+[[case]]
+name = "decoders: a listed decoder whose fuzz target is missing"
+args = { fuzzed = { "crates/p/src/lib.rs::decode" = "decode" }, notDecoders = {} }
+[[case.finding]]
+rule = "decoders.missing-fuzz-target"
+file = "crates/p/src/lib.rs"
+item = "decode"
+text = "crates/p/src/lib.rs::decode: its fuzz target crates/p/fuzz/fuzz_targets/decode.rs doesn't exist."
