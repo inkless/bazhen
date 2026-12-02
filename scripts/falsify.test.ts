@@ -1791,7 +1791,7 @@ describe("changedCases", () => {
     expect(newCases(corpus('name = "a"'), corpus('name = "a"', 'name = "b"'))).toEqual(["b"]);
   });
 
-  it("counts a case new when it checks something else than the base's case of its name", () => {
+  it("counts a case new when it checks something else than the base's case, not when only its uses differ", () => {
     expect(
       newCases(
         corpus(
@@ -1805,7 +1805,7 @@ describe("changedCases", () => {
           'name = "c"\nuses = ["signals.toml:ALLOWED_SIGNALS"]',
         ),
       ),
-    ).toEqual(["a", "b", "c"]);
+    ).toEqual(["a", "b"]);
   });
 
   it("leaves out a case unchanged but for how it is written or traced", () => {
