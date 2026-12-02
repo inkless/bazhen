@@ -348,6 +348,16 @@ Every new test must be shown to fail without the code it covers.
   request carries its report (`N moved cases from M tests: N equal a recorded call of their test,
   0 differ`), and review samples moved cases against the tests they replace.
 
+  A family's input may be built from the check's own constants, as the makefile family's standard
+  Makefile is from `MAKEFILE_SETTINGS`, `GATE_STEPS` and `RUST_GATE_TARGETS`.
+  `scripts/standards-corpus-bases.ts` builds each such base, and the family's file holds it frozen
+  as `[base.files]`, its cases written as `[[case.edit]]`s over it, so a case reads as the change
+  it makes. A constant that changes leaves a frozen base behind, and
+  `scripts/standards-corpus-bases.test.ts` fails, naming `make corpus-bases`, which writes each
+  base again from the live constants. The edits then re-apply: one whose old text is no longer in
+  its file exactly once stops the corpus loading, naming the case and the edit, which is then
+  fixed by hand.
+
 **A test that fails only by timing out is weak.** Assert the thing you care about first, then
 wait, so a failure prints the value you expected.
 

@@ -26,13 +26,10 @@ import {
   makeTargets,
   staleArglessLines,
   menuTargets,
-  GATE_STEPS,
-  CHECK_HALVES,
-  ARGLESS_LINES,
-  HELP_COMMAND,
-  MAKEFILE_SETTINGS,
   OWN_ARGS,
+  ARGLESS_LINES,
   PARALLEL_TARGETS,
+  CHECK_HALVES,
   hasRuntimeCode,
   inheritsWorkspaceLints,
   attributeFailures,
@@ -85,6 +82,7 @@ import {
   checkMigrations,
   STANDARDS_CHECKS,
 } from "./check-standards.ts";
+import { BUILT_BASES, makeRule, standardMakefile } from "./standards-corpus-bases.ts";
 import { ALLOWED_SIGNALS } from "./signal-paths.ts";
 
 const A = "2026-11-01-first";
@@ -2055,185 +2053,24 @@ describe("cappedScriptFailures", () => {
   });
 });
 
-/** A .PHONY target of a Makefile, its recipe a line each, with `doc` after its `##`. */
-const makeRule = (name: string, lines: readonly string[], doc?: string) =>
-  `.PHONY: ${name}\n${name}:${doc === undefined ? "" : ` ## ${doc}`}\n` +
-  lines.map((line) => `\t${line}\n`).join("");
-/** A package.json with these scripts. */
-const packageJson = (scripts: Record<string, string>) => JSON.stringify({ scripts });
-const standardMakefile = [
-  ...MAKEFILE_SETTINGS,
-  "",
-  makeRule("help", [HELP_COMMAND], "This menu"),
-  makeRule(
-    "check",
-    (GATE_STEPS["check"] ?? []).map((step) => `$(MAKE) ${step}`),
-    "Every gate",
-  ),
-  makeRule("check-ts", ["$(MAKE) format-check"], "Half"),
-  makeRule(
-    "check-rust",
-    ["$(MAKE) rust-schema-check", "$(MAKE) lint-rust", "$(MAKE) deny"],
-    "Half",
-  ),
-  makeRule("format-check", ["$(MAKE) gate-fmt", `exec oxfmt --check ${OWN_ARGS}`], "Formatting"),
-  makeRule("rust-schema-check", [`exec scripts/xtask.sh xtask schema --check ${OWN_ARGS}`]),
-  ...Object.entries(RUST_GATE_TARGETS).map(([name, command]) =>
-    makeRule(name, [`exec ${command} ${OWN_ARGS}`]),
-  ),
-].join("\n");
+const edited = (from: string, to: string) => ({ Makefile: standardMakefile.replace(from, to) });
 
 describe("makefileFailures", () => {
-  const standard: Record<string, string> = {
-    Makefile: standardMakefile,
-    "package.json": packageJson({ prepare: "husky" }),
-    "apps/web/package.json": JSON.stringify({ dependencies: { vite: "1.0.0" } }),
-  };
+  const standard: Readonly<Record<string, string>> = BUILT_BASES["makefile"] ?? {};
   const failures = (extra: Record<string, string>, drop: string[] = []) => {
     const repo = { ...standard, ...extra };
     const paths = Object.keys(repo).filter((p) => !drop.includes(p));
     return makefileFailures(paths, (p) => repo[p] ?? "");
   };
-  /** The standard Makefile with these lines after it. */
-  const plus = (...lines: string[]) => ({ Makefile: `${standardMakefile}\n${lines.join("\n")}\n` });
-  /** The standard Makefile with a target `t` whose recipe is `lines`. */
-  const withTarget = (...lines: string[]) => plus(makeRule("t", lines, "A target"));
-  const edited = (from: string, to: string) => ({ Makefile: standardMakefile.replace(from, to) });
 
-  it("accepts the standard's settings, targets and package.json", () => {
-    expect(failures({})).toEqual([]);
-  });
-
-  it("refuses a target make could take as up to date, and a .PHONY naming no target", () => {
-    expect([failures(edited(".PHONY: deny\n", "")), failures(plus(".PHONY: gone"))]).toEqual([
-      [expect.stringContaining('the "deny" target must be .PHONY')],
-      ["Makefile: .PHONY names `gone`, which is no target."],
+  // The corpus's cases hold what each list allows today, but an entry none of them touches
+  // would pass unseen, so the lists themselves are pinned here.
+  it("allows argless lines, parallel deps and check halves for the targets it does now alone", () => {
+    expect([Object.keys(ARGLESS_LINES), Object.keys(PARALLEL_TARGETS), CHECK_HALVES]).toEqual([
+      ["help", "web-build"],
+      ["dev"],
+      ["check-ts", "check-rust"],
     ]);
-  });
-
-  it("runs deps in order, one `$(MAKE)` line each before the target's own command", () => {
-    expect([
-      failures(withTarget("$(MAKE) deny", "$(MAKE) lint-rust", `exec vite build ${OWN_ARGS}`)),
-      failures(plus(".PHONY: t", "t: deny", "\texec vite build $(value ARGS)")),
-      failures(withTarget("exec vite build $(value ARGS)", "$(MAKE) deny")),
-      failures(withTarget("$(MAKE) deny lint-rust")),
-      failures(withTarget("$(MAKE) deny ARGS=x")),
-      failures(withTarget("$(MAKE) deny && vite build")),
-      failures(withTarget("$(MAKE) gone")),
-    ]).toEqual([
-      [],
-      [expect.stringContaining('the "t" target names prerequisites')],
-      [expect.stringContaining('the "t" target runs a dep after its own command')],
-      [expect.stringContaining("must run one dep and nothing else")],
-      [expect.stringContaining("must run one dep and nothing else")],
-      [expect.stringContaining("runs $(MAKE) inside a command")],
-      [expect.stringContaining('the "t" target runs `gone`, which is no target')],
-    ]);
-  });
-
-  it("runs a target's own command as the program itself, `exec`ed after a `cd` at most", () => {
-    expect([
-      failures(withTarget("vite build $(value ARGS)")),
-      failures(withTarget("cd apps/web && vite build $(value ARGS)")),
-      failures(withTarget("exec vite build $(value ARGS) | tee x")),
-      failures(
-        withTarget("cd apps/web && exec vite build $(value ARGS) && exec chmod -R g-w dist"),
-      ),
-      failures(withTarget("exec node x.ts $$(cat y) $(value ARGS)")),
-      failures(withTarget('exec tsc -b "`true`" $(value ARGS)')),
-      failures(withTarget('exec tsc -b "x $$(true)" $(value ARGS)')),
-      failures(withTarget("exec env A=$${A:-`true`} node x.ts $(value ARGS)")),
-      failures(withTarget("exec env A=$${A:-$$(true)} node x.ts $(value ARGS)")),
-      failures(withTarget("exec sh -c 'a && b' $(value ARGS)")),
-      failures(
-        withTarget(
-          `cd apps/web && exec vite build ${OWN_ARGS} < /dev/null`,
-          "exec chmod x $(value ARGS)",
-        ),
-      ),
-      failures(withTarget("exec env A=$${A:-1} node x.ts $(value ARGS)")),
-      failures(withTarget("exec node x.ts \"a \\` b\" '`' $(value ARGS)")),
-    ]).toEqual([
-      ...Array.from({ length: 9 }, () => [
-        expect.stringContaining('the "t" target\'s command line must be one program'),
-      ]),
-      [],
-      [],
-      [],
-      [],
-    ]);
-  });
-
-  it("passes ARGS on from each command line but those ARGLESS_LINES lists", () => {
-    const chmod = "exec chmod -R g-w,o-w apps/web/dist";
-    const webBuild = (vite: string, ...rest: string[]) =>
-      failures(plus(makeRule("web-build", [vite, ...rest], "Build")));
-    expect(Object.keys(ARGLESS_LINES)).toEqual(["help", "web-build"]);
-    expect([
-      failures(withTarget("exec vite build")),
-      failures(withTarget(`exec vite build ${OWN_ARGS}`, chmod)),
-      webBuild(`cd apps/web && exec vite build ${OWN_ARGS}`, chmod),
-      webBuild("cd apps/web && exec vite build", chmod),
-      webBuild(`cd apps/web && exec vite build ${OWN_ARGS}`, "exec chmod -R g-w apps/web/dist"),
-    ]).toEqual([
-      [expect.stringContaining('the "t" target\'s command line must take `$(value ARGS)`')],
-      [expect.stringContaining('the "t" target\'s command line must take `$(value ARGS)`')],
-      [],
-      [expect.stringContaining('the "web-build" target\'s command line must take')],
-      [expect.stringContaining('the "web-build" target\'s command line must take')],
-    ]);
-  });
-
-  it("passes ARGS on as words of their own: unquoted, on a line with no comment", () => {
-    const refused = [expect.stringContaining('the "t" target\'s command line must take')];
-    expect([
-      failures(withTarget(`exec tsc -b # ${OWN_ARGS}`)),
-      failures(withTarget(`exec tsc -b ${OWN_ARGS} # a note`)),
-      failures(withTarget(`exec x '${OWN_ARGS}'`)),
-      failures(withTarget(`exec x "${OWN_ARGS}"`)),
-      failures(withTarget(`exec x '#' "a # b" ${OWN_ARGS}`)),
-      failures(withTarget(`exec x a#b ${OWN_ARGS}`)),
-    ]).toEqual([refused, refused, refused, refused, [], []]);
-  });
-
-  it("passes ARGS on as arguments of their own: no other text joined to them, and no redirection's", () => {
-    const refused = [expect.stringContaining('the "t" target\'s command line must take')];
-    expect([
-      failures(withTarget(`exec x \\"${OWN_ARGS}\\"`)),
-      failures(withTarget(`exec x 'a'${OWN_ARGS}`)),
-      failures(withTarget(`exec env A=${OWN_ARGS} x`)),
-      failures(withTarget(`exec x \\ ${OWN_ARGS}`)),
-      failures(withTarget(`exec x <<< ${OWN_ARGS}`)),
-      failures(withTarget(`exec x <<<${OWN_ARGS}`)),
-      failures(withTarget(`exec x 2> ${OWN_ARGS}`)),
-      failures(withTarget(`exec x 'a' ${OWN_ARGS} < /dev/null`)),
-    ]).toEqual([refused, refused, refused, refused, refused, refused, refused, []]);
-  });
-
-  it("takes `$$((…))` on a command line as arithmetic, which runs nothing", () => {
-    expect([
-      failures(withTarget(`exec x $$((1+2)) ${OWN_ARGS}`)),
-      failures(withTarget(`exec x "$$((1+2))" ${OWN_ARGS}`)),
-      failures(withTarget(`exec x "$$( (true) )" ${OWN_ARGS}`)),
-      failures(withTarget(`exec x $$(( (1+2) * 3 )) ${OWN_ARGS}`)),
-    ]).toEqual([
-      [],
-      [],
-      [expect.stringContaining('the "t" target\'s command line must be one program')],
-      [],
-    ]);
-  });
-
-  it("takes `$$((…)` as a command substitution where its `)` is followed by no other, as bash does", () => {
-    expect([
-      failures(withTarget(`exec x $$((true) ) ${OWN_ARGS}`)),
-      failures(withTarget(`exec x "$$((true) )" ${OWN_ARGS}`)),
-      failures(withTarget(`exec x $$(( $$(true) )) ${OWN_ARGS}`)),
-    ]).toEqual(
-      Array.from({ length: 3 }, () => [
-        expect.stringContaining('the "t" target\'s command line must be one program'),
-      ]),
-    );
   });
 
   it("lists in ARGLESS_LINES only lines their targets run", () => {
@@ -2251,67 +2088,6 @@ describe("makefileFailures", () => {
           "target, which doesn't run it.",
       ],
       [expect.stringContaining('for the "gone" target, which doesn\'t run it')],
-    ]);
-  });
-
-  it("lets only the targets PARALLEL_TARGETS lists run their deps at once, a job each", () => {
-    expect(Object.keys(PARALLEL_TARGETS)).toEqual(["dev"]);
-    expect([
-      failures(plus(makeRule("dev", ["$(MAKE) -j2 deny lint-rust"], "Servers"))),
-      failures(plus(makeRule("dev", ["$(MAKE) -j3 deny lint-rust"], "Servers"))),
-      failures(withTarget("$(MAKE) -j2 deny lint-rust")),
-    ]).toEqual([
-      [],
-      [expect.stringContaining('the "dev" target runs its deps at once')],
-      [expect.stringContaining('the "t" target runs its deps at once')],
-    ]);
-  });
-
-  it("refuses what make reads and the check doesn't: a variable, an include, a rule it can't read", () => {
-    expect([
-      failures(withTarget("exec vite build $(FLAGS) $(value ARGS)")),
-      failures(withTarget("exec echo $HOME $(value ARGS)")),
-      failures(withTarget("exec echo $${HOME} $(value ARGS)")),
-      failures(plus("FLAGS = --x")),
-      failures(plus("include other.mk")),
-      failures(plus("%.o: %.c", "\tcc $<")),
-      failures(plus("\techo stray")),
-    ]).toEqual([
-      [expect.stringContaining('the "t" target names `$(FLAGS)`')],
-      [expect.stringContaining('the "t" target names `$H`')],
-      [],
-      [expect.stringContaining("make reads `FLAGS = --x`")],
-      [expect.stringContaining("make reads `include other.mk`")],
-      [
-        expect.stringContaining("make reads `%.o: %.c`"),
-        expect.stringContaining("follows no target"),
-      ],
-      [expect.stringContaining("a recipe line that follows no target")],
-    ]);
-  });
-
-  it("refuses a line whose failure make would pass, a second command and a target that runs nothing", () => {
-    expect([
-      failures(withTarget("-exec vite build $(value ARGS)")),
-      failures(withTarget("+exec vite build $(value ARGS)")),
-      failures(withTarget("@-exec vite build $(value ARGS)")),
-      failures(withTarget("@ @ - exec vite build $(value ARGS)")),
-      failures(withTarget("@+exec vite build $(value ARGS)")),
-      failures(withTarget("exec vite build && chmod -R g-w dist $(value ARGS)")),
-      failures(plus(".PHONY: t", "t: ## Nothing")),
-      failures(plus(makeRule("deny", ["exec true $(value ARGS)"]))),
-    ]).toEqual([
-      [expect.stringContaining("starts a line with `-`")],
-      [expect.stringContaining("starts a line with `+`")],
-      [expect.stringContaining("starts a line with `-`")],
-      [expect.stringContaining("starts a line with `-`")],
-      [expect.stringContaining("starts a line with `+`")],
-      [expect.stringContaining('the "t" target\'s command line must be one program')],
-      [expect.stringContaining('the "t" target has no recipe')],
-      [
-        expect.stringContaining('the "deny" target is defined twice'),
-        expect.stringContaining('the "deny" target must run'),
-      ],
     ]);
   });
 
@@ -2335,100 +2111,6 @@ describe("makefileFailures", () => {
         ...Object.keys(RUST_GATE_TARGETS).map(() => expect.stringContaining("target must run")),
         ...["format-check", "lint-rust", "deny", "test-rust", "rust-schema-check", "gate-fmt"].map(
           (step) => expect.stringContaining(`must run \`${step}\` among its deps`),
-        ),
-      ],
-    ]);
-  });
-
-  it("refuses a target that starts tests without a cap, and counts memory kills only where it may", () => {
-    const counted = "scripts/xtask.sh capped --memory 8G --time 120m --memory-kills-counted --";
-    expect([
-      failures(withTarget(`exec vitest run ${OWN_ARGS}`)),
-      failures(
-        withTarget(
-          "cd tests/e2e && exec ../../scripts/xtask.sh capped --memory 4G --time 9m -- playwright test $(value ARGS)",
-        ),
-      ),
-      failures(
-        withTarget(
-          "exec scripts/xtask.sh capped --memory 4G --time 9m -- vitest run; vitest run $(value ARGS)",
-        ),
-      ),
-      failures(
-        plus(
-          makeRule(
-            "test-falsify",
-            [`exec ${counted} node scripts/falsify.ts ${OWN_ARGS}`],
-            "Tests",
-          ),
-        ),
-      ),
-      failures(plus(makeRule("test-medium", [`exec ${counted} vitest run ${OWN_ARGS}`], "Tests"))),
-    ]).toEqual([
-      [expect.stringContaining('the "t" target starts tests without a memory and time cap')],
-      [],
-      [expect.stringContaining("must be one program"), expect.stringContaining("`&&` alone")],
-      [],
-      [expect.stringContaining("passes capped `--memory-kills-counted`")],
-    ]);
-  });
-
-  it("holds the gates to their pinned commands, check and format-check to running them, and help to the menu", () => {
-    expect([
-      failures(
-        edited(
-          `${RUST_GATE_TARGETS["lint-rust"]} ${OWN_ARGS}`,
-          `cargo clippy --workspace ${OWN_ARGS}`,
-        ),
-      ),
-      failures(edited("\t$(MAKE) deny\n", "")),
-      failures(edited("\t$(MAKE) gate-fmt\n", "")),
-      failures(edited(".PHONY: deny\ndeny:\n", ".PHONY: deny\ndeny:\n\t$(MAKE) gate-fmt\n")),
-      failures(edited(HELP_COMMAND, "@exec echo menu $(value ARGS)")),
-    ]).toEqual([
-      [expect.stringContaining('the "lint-rust" target must run')],
-      [
-        'Makefile: the "check" target must run `deny` among its deps.',
-        expect.stringContaining('check-ts and check-rust run `deny` and "check" doesn\'t'),
-      ],
-      ['Makefile: the "format-check" target must run `gate-fmt` among its deps.'],
-      [expect.stringContaining('the "deny" target must run')],
-      [expect.stringContaining('the "help" target, on its own menu, must run')],
-    ]);
-  });
-
-  it("keeps check's steps, test-rust aside, to the halves CI runs, and the halves to check's", () => {
-    const rust = ["$(MAKE) rust-schema-check", "$(MAKE) lint-rust", "$(MAKE) deny"];
-    const halves = { "check-ts": ["$(MAKE) format-check"], "check-rust": rust };
-    const half = (name: keyof typeof halves, lines: string[]) =>
-      edited(makeRule(name, halves[name], "Half"), makeRule(name, lines, "Half"));
-    expect(CHECK_HALVES).toEqual(["check-ts", "check-rust"]);
-    expect([
-      failures(half("check-rust", rust.slice(0, 2))),
-      failures(half("check-ts", ["$(MAKE) format-check", "$(MAKE) test-rust"])),
-      failures(half("check-ts", ["$(MAKE) format-check", "$(MAKE) gate-fmt"])),
-    ]).toEqual([
-      [
-        expect.stringContaining(
-          'the "check" target runs `deny`, which neither of check-ts and check-rust does',
-        ),
-      ],
-      [expect.stringContaining('check-ts and check-rust run `test-rust` and "check" doesn\'t')],
-      [expect.stringContaining('check-ts and check-rust run `gate-fmt` and "check" doesn\'t')],
-    ]);
-  });
-
-  it("keeps package.json to pnpm's install hook", () => {
-    expect([
-      failures({ "package.json": packageJson({ prepare: "husky", check: "make check" }) }),
-      failures({ "package.json": packageJson({ prepare: "husky --x" }) }),
-      failures({ "apps/web/package.json": packageJson({ dev: "vite" }) }),
-    ]).toEqual([
-      [expect.stringContaining('package.json: the "check" script belongs in a Makefile target')],
-      ['package.json: the "prepare" script must be `husky`.'],
-      [
-        expect.stringContaining(
-          'apps/web/package.json: the "dev" script belongs in a Makefile target',
         ),
       ],
     ]);
