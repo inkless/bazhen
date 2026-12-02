@@ -7,7 +7,6 @@ import {
   MUTANTS_CONFIG,
   cappedScriptFailures,
   harnessNameFailures,
-  compiledFailures,
   ROOT_TABLES,
   TOOLCHAIN_CONFIG,
   DENY_CONFIG,
@@ -17,12 +16,9 @@ import {
   cargoManifestFailures,
   decoderFailures,
   declaredTokens,
-  fuzzManifestFailures,
   tomlTables,
   makefileFailures,
   makefileTargets,
-  makeNameFailures,
-  partitionFailures,
   makeTargets,
   staleArglessLines,
   menuTargets,
@@ -32,9 +28,6 @@ import {
   CHECK_HALVES,
   hasRuntimeCode,
   inheritsWorkspaceLints,
-  memberDependencyFailures,
-  harnessFailures,
-  macroFailures,
   metadataFailures,
   productChokepointFailures,
   isCargoMetadata,
@@ -48,17 +41,14 @@ import {
   rustFailures,
   signalChokepointFailures,
   allowedSignalFileFailures,
-  testSignalDependencyFailures,
   holderReachingCrates,
   unmarkedSignallingTests,
   skillFailures,
   suppressionFailures,
-  unsafeModuleFailures,
   migrationListFailures,
   migrationSourceFailures,
   rustListShapeFailures,
   migrationsFileFailures,
-  migrationImplFailures,
   crateManifestFailures,
   migrationCrateFailures,
   shippedEntryFailures,
@@ -88,10 +78,6 @@ const B = "2026-11-02-second";
 const C = "2026-11-02-third";
 
 describe("migrationListFailures", () => {
-  it("takes migrations each named once, for a file of that name", () => {
-    expect(migrationListFailures([A, B], [`${B}.sql`, `${A}.sql`])).toEqual([]);
-  });
-
   it("refuses a name listed twice, a name not dated, a name with no file and a file not listed", () => {
     expect([
       migrationListFailures([A, A], [`${A}.sql`]),
@@ -377,24 +363,6 @@ describe("crateManifestFailures", () => {
   });
 });
 
-describe("migrationImplFailures", () => {
-  it("refuses another file implementing a type the file defines, inherently or by a trait", () => {
-    const text = wholeRs(entry(A));
-    expect(
-      migrationImplFailures(text, [
-        { path: "a.rs", text: "impl Other {}\n// impl Migration {}\n" },
-        { path: "b.rs", text: "impl crate::Migration {\n    fn x(&self) {}\n}\n" },
-        { path: "c.rs", text: "impl std::ops::Deref for Migration {}\n" },
-      ]),
-    ).toEqual([
-      expect.stringContaining(
-        "b.rs: implements Migration, which crates/bazhen-store/src/migrations.rs defines",
-      ),
-      expect.stringContaining("c.rs: implements Migration,"),
-    ]);
-  });
-});
-
 /** What `migrationSourceFailures` makes of a migrations.rs listing `entries`. */
 const sourceFailuresOf = (entries: string) =>
   migrationSourceFailures(listedMigrations(migrationsRs(entries)));
@@ -642,10 +610,6 @@ describe("the git half of checkMigrations", () => {
 });
 
 describe("numberedFailures", () => {
-  it("takes migrations that start with the numbered ones, in order, and more after", () => {
-    expect(numberedFailures([A, B, C], [A, B])).toEqual([]);
-  });
-
   it("refuses numbered migrations swapped, or one missing", () => {
     expect([numberedFailures([B, A, C], [A, B]), numberedFailures([A], [A, B])]).toEqual([
       [expect.stringContaining("doesn't start with NUMBERED_MIGRATIONS")],
@@ -656,28 +620,6 @@ describe("numberedFailures", () => {
 
 describe("migrationHistoryFailures", () => {
   const added = { status: "A", path: `dir/${C}.sql` };
-
-  it("takes migrations added after the ones on main", () => {
-    expect(migrationHistoryFailures([added], [A, B], [A, B, C])).toEqual([]);
-  });
-
-  it("refuses a migration on main edited, removed or renamed", () => {
-    expect(
-      migrationHistoryFailures(
-        [
-          { status: "M", path: `dir/${A}.sql` },
-          { status: "D", path: `dir/${B}.sql` },
-          { status: "R100", path: `dir/${C}.sql` },
-        ],
-        [],
-        [],
-      ),
-    ).toEqual([
-      expect.stringContaining(`${A}.sql: edited after it was on main`),
-      expect.stringContaining(`${B}.sql: removed after it was on main`),
-      expect.stringContaining(`${C}.sql: renamed after it was on main`),
-    ]);
-  });
 
   it("refuses a list that drops, reorders or puts a new one before migrations on main", () => {
     expect([
@@ -720,28 +662,6 @@ describe("frozenFixtureFailures", () => {
     ...FROZEN_HOLDER_VERSIONS.map((version) => frozenHolderFile(version, "frames.json")),
   ];
 
-  it("refuses a frozen file edited, removed or renamed, and takes any other path", () => {
-    expect(
-      frozenFixtureFailures(
-        [
-          { status: "M", path: typescript },
-          { status: "D", path: events },
-          { status: "R100", path: typescript },
-          { status: "M", path: "packages/protocol/fixtures/api/x.json" },
-          { status: "D", path: "packages/protocol/fixtures/store/other.json" },
-        ],
-        shipped,
-      ),
-    ).toEqual([
-      expect.stringContaining(
-        `${typescript}: edited after it was on main. It is the TypeScript daemon's recorded history`,
-      ),
-      expect.stringContaining(`${events}: removed after it was on main`),
-      expect.stringContaining(`${typescript}: renamed after it was on main`),
-    ]);
-    expect(frozenFixtureFailures([], shipped)).toEqual([]);
-  });
-
   it("refuses any file under a frozen holder version changed, added or removed, and not the current version's", () => {
     expect(
       frozenFixtureFailures(
@@ -768,25 +688,6 @@ describe("frozenFixtureFailures", () => {
       expect.stringContaining(
         `${frozenHolderFile("1.1", "constants.json")}: edited after it was on main`,
       ),
-    ]);
-  });
-
-  it("fails, rather than holds nothing, when the base lacks a frozen file or version", () => {
-    expect(
-      frozenFixtureFailures(
-        [
-          { status: "A", path: events },
-          { status: "A", path: frozenHolderFile("1.2", "frames.json") },
-        ],
-        [
-          typescript,
-          ...recordedFiles,
-          ...["1.0", "1.1", "1.3"].map((version) => frozenHolderFile(version, "frames.json")),
-        ],
-      ),
-    ).toEqual([
-      `${events}: not at the merge base with main, so this check can't hold it there.`,
-      "packages/protocol/fixtures/holder/1.2/: not at the merge base with main, so this check can't hold it there.",
     ]);
   });
 
@@ -971,28 +872,6 @@ describe("offTokenLines in scripts and markup", () => {
   });
 });
 
-describe("unsafeModuleFailures", () => {
-  it("accepts a module with no children", () => {
-    expect(unsafeModuleFailures("crates/x/src/pty.rs", "fn open() {}\n// mod later;\n")).toEqual(
-      [],
-    );
-  });
-
-  it("refuses a crate root, and a module declaring a child, inline or in a file", () => {
-    expect([
-      unsafeModuleFailures("crates/x/src/lib.rs", ""),
-      unsafeModuleFailures("crates/x/src/main.rs", ""),
-      unsafeModuleFailures("crates/x/src/bin/tool.rs", ""),
-      unsafeModuleFailures("crates/x/src/pty.rs", "mod ffi;\n#[cfg(test)]\nmod tests {}\n"),
-    ]).toEqual([
-      [expect.stringContaining("is a crate root")],
-      [expect.stringContaining("is a crate root")],
-      [expect.stringContaining("is a crate root")],
-      [expect.stringContaining("`mod ffi;`"), expect.stringContaining("`mod tests {`")],
-    ]);
-  });
-});
-
 const ROOT = "/repo/";
 type Pkg = CargoMetadata["packages"][number];
 const target = (kind: string, name: string, src: string, extra: object = {}) => ({
@@ -1170,40 +1049,6 @@ describe("heavyDependencyFailures", () => {
       "standards/crates.toml: HEAVY_ALLOWED lists client, which reaches none of HEAVY_CRATES; remove it.",
       "standards/crates.toml: HEAVY_ALLOWED lists missing gone.",
     ]);
-  });
-});
-
-describe("harnessFailures", () => {
-  it("refuses a harness of a test's own, however the key is spelled", () => {
-    expect(
-      [
-        "[[test]]\nharness = false\n",
-        '[[test]]\n"harness" = false\n',
-        '[[test]]\nname = "t"\n"\\u0068arness" = false\n',
-        '[package]\ndescription = "a \\"quoted\\" word"\n',
-        "[lib]\ndoctest = false\n",
-        '[dependencies]\nbazhen-harness = { workspace = true }\n"a-harness" = "1"\n',
-      ].map((t) => harnessFailures("crates/a/Cargo.toml", t)),
-    ).toEqual([
-      [expect.stringContaining("sets a test harness")],
-      [expect.stringContaining("sets a test harness")],
-      [expect.stringContaining("holds a \\ escape")],
-      [expect.stringContaining("holds a \\ escape")],
-      [],
-      [],
-    ]);
-  });
-});
-
-describe("macroFailures", () => {
-  const source =
-    '// macro_rules! in a comment\nlet s = "macro_rules!";\nmacro_rules! hide { () => {} }\n';
-
-  it("refuses a macro defined outside MACRO_MODULES, and takes one in it", () => {
-    expect([
-      macroFailures("crates/a/src/lib.rs", source, {}),
-      macroFailures("crates/a/src/lib.rs", source, { "crates/a/src/lib.rs": "read" }),
-    ]).toEqual([[expect.stringContaining("crates/a/src/lib.rs:3: defines a macro")], []]);
   });
 });
 
@@ -1430,30 +1275,6 @@ describe("rootManifestFailures", () => {
   });
 });
 
-describe("memberDependencyFailures", () => {
-  it("takes only dependencies inherited from the workspace", () => {
-    const manifest = [
-      "[dependencies]",
-      "a = { workspace = true }",
-      'b = { workspace = true, features = ["x"] }',
-      "c.workspace = true",
-      'd = "1.0"',
-      "[dev-dependencies]",
-      'e = { version = "=1.0" }',
-      "[target.'cfg(unix)'.dependencies]",
-      'f = { path = "../f" }',
-      "[build-dependencies.g]",
-      'version = "1"',
-    ].join("\n");
-    expect(memberDependencyFailures("crates/x/Cargo.toml", manifest)).toEqual([
-      expect.stringContaining('`d = "1.0"` must be `{ workspace = true }`'),
-      expect.stringContaining('`e = { version = "=1.0" }`'),
-      expect.stringContaining('`f = { path = "../f" }`'),
-      expect.stringContaining("[build-dependencies.g] must be an entry"),
-    ]);
-  });
-});
-
 function skill(frontmatter: string): string {
   return `---\nname: bz-x\n${frontmatter}\n---\n\n# X\n`;
 }
@@ -1463,10 +1284,6 @@ describe("skillFailures", () => {
   const valid = "Does X. Use when changing Bazhen's source in this repository.";
   const failures = (frontmatter: string): string[] =>
     skillFailures(doc, "bz-x", skill(frontmatter));
-
-  it("passes a valid skill", () => {
-    expect(failures(`description: ${valid}`)).toEqual([]);
-  });
 
   it.each([
     ["a quoted value", `description: "Does X (run: 2). ${valid}"`],
@@ -1517,11 +1334,6 @@ describe("skillFailures", () => {
     expect(skillFailures(doc, "bz-x", `---\n${frontmatter}\n---\n`)).toEqual([
       expect.stringContaining(`frontmatter ${key} starts with "*"`),
     ]);
-  });
-
-  it("checks the description as YAML reads it, not as written", () => {
-    expect(failures(`description: '${valid.replace("'", "''")}'`)).toEqual([]);
-    expect(failures(`description: "${valid.replace("'", "\\u0027")}"`)).toEqual([]);
   });
 });
 
@@ -1904,122 +1716,6 @@ describe("makeTargets", () => {
       ["check", "tset-real"],
       ["check", "tset-real"],
     ]);
-  });
-});
-
-/** A job whose matrix legs name `legs` as their partitions, and whose step passes one on. */
-const job = (name: string, legs: string[], run = 'make test-rust-all ARGS="--partition $P"') =>
-  `  ${name}:\n    strategy:\n      matrix:\n        include:\n` +
-  legs.map((leg) => `          - leg: x\n            partition: ${leg}\n`).join("") +
-  `    steps:\n      - env:\n          P: \${{ matrix.partition }}\n        run: ${run}\n`;
-/** A workflow of `jobs`. */
-const workflow = (...jobs: string[]) => `name: CI\non: push\njobs:\n${jobs.join("\n")}`;
-
-describe("partitionFailures", () => {
-  it("passes jobs whose legs name each partition 1/n to n/n once, in any order", () => {
-    expect(
-      partitionFailures(
-        "ci.yml",
-        workflow(job("a", ["1/2", "2/2"]), job("b", ["3/3", "1/3", "2/3"])),
-      ),
-    ).toEqual([]);
-  });
-
-  it("flags a job whose legs leave a partition out, repeat one or mix two counts", () => {
-    expect(
-      partitionFailures(
-        "ci.yml",
-        workflow(
-          job("left-out", ["1/3", "2/3"]),
-          job("twice", ["1/2", "1/2", "2/2"]),
-          job("mixed", ["1/2", "2/3"]),
-          job("zero", ["0/1", "1/1"]),
-          job("fine", ["1/1"]),
-        ),
-      ),
-    ).toEqual([
-      expect.stringContaining("job left-out's legs name the partitions 1/3, 2/3"),
-      expect.stringContaining("job twice's legs"),
-      expect.stringContaining("job mixed's legs"),
-      expect.stringContaining("job zero's legs"),
-    ]);
-  });
-
-  it("reads a quoted partition, and a comment at column 0 inside jobs as no end to them", () => {
-    expect(
-      partitionFailures(
-        "ci.yml",
-        workflow(
-          job("quoted", ['"1/2"', "'2/2'"]),
-          "# a note between jobs\n",
-          job("after", ["1/2"]),
-        ),
-      ),
-    ).toEqual([expect.stringContaining("job after's legs name the partitions 1/2")]);
-  });
-
-  it("flags a step that passes a partition other than its leg's", () => {
-    expect(
-      partitionFailures(
-        "ci.yml",
-        workflow(
-          job("fixed", ["1/2", "2/2"], 'make test-rust-all ARGS="--partition 1/2"'),
-          job("direct", ["1/2", "2/2"], "make x ARGS='--partition ${{ matrix.partition }}'"),
-        ),
-      ),
-    ).toEqual([expect.stringContaining("job fixed passes --partition other than its leg's")]);
-  });
-
-  it("takes a comment naming --partition for no step that passes one", () => {
-    expect(
-      partitionFailures(
-        "ci.yml",
-        workflow(job("noted", [], "make x\n      # --partition k/n later")),
-      ),
-    ).toEqual([]);
-  });
-
-  it("flags a job that passes --partition with no partition in its matrix", () => {
-    expect(partitionFailures("ci.yml", workflow(job("bare", [])))).toEqual([
-      expect.stringContaining("job bare passes --partition"),
-    ]);
-  });
-});
-
-describe("makeNameFailures", () => {
-  const menu = new Set(["check", "test-real", "test-holder"]);
-  it("flags a target off the menu that a doc, script or workflow names, and passes one on it", () => {
-    expect([
-      makeNameFailures("docs/x.md", "Run `make check`, then `make tests`.\n", menu),
-      makeNameFailures("docs/x.md", "```sh\nmake test-real ARGS=rust\nmake gone\n```\n", menu),
-      makeNameFailures("docs/x.md", "To make sure, make gone.\n", menu),
-      makeNameFailures("x.yml", "      - run: make check && make gone\n      # make gone\n", menu),
-      makeNameFailures("x.sh", 'if ! FC_SEED="$s" make gone; then\n', menu),
-      makeNameFailures(
-        "x.ts",
-        '// `make gone`\nrun("make", ["test-holder"]);\nrun("make", ["gone"]);\n',
-        menu,
-      ),
-      makeNameFailures("x.ts", 'const why = "make gone";\n', menu),
-    ]).toEqual([
-      ["docs/x.md: names `make tests`, which is not a target on `make help`'s menu."],
-      [expect.stringContaining("names `make gone`")],
-      [],
-      [expect.stringContaining("names `make gone`")],
-      [expect.stringContaining("names `make gone`")],
-      [expect.stringContaining("names `make gone`")],
-      [],
-    ]);
-  });
-
-  it("reads a Dockerfile's RUN line, its flags and all, as a command", () => {
-    expect(
-      makeNameFailures(
-        "y/Dockerfile",
-        "RUN --mount=type=cache,target=/c make gone\nRUN --network=none make test-real\n",
-        menu,
-      ),
-    ).toEqual([expect.stringContaining("names `make gone`")]);
   });
 });
 
@@ -3462,44 +3158,6 @@ describe("decoderFailures", () => {
   });
 });
 
-const fuzzFailures = (text: string) => fuzzManifestFailures("crates/p/fuzz/Cargo.toml", text);
-
-describe("fuzzManifestFailures", () => {
-  const manifest = [
-    "[package]",
-    'name = "p-fuzz"',
-    "[package.metadata]",
-    "cargo-fuzz = true",
-    "[dependencies]",
-    'p = { path = ".." }',
-    'libfuzzer-sys = "=0.4.13"',
-    "[[bin]]",
-    'name = "decode"',
-    'path = "fuzz_targets/decode.rs"',
-    "[workspace]",
-  ].join("\n");
-
-  it("accepts a cargo-fuzz crate of its own with exact pins", () => {
-    expect(fuzzFailures(manifest)).toEqual([]);
-  });
-
-  it("refuses one that isn't marked, isn't its own workspace, or takes a loose dependency", () => {
-    expect([
-      fuzzFailures(manifest.replace("cargo-fuzz = true", "")),
-      fuzzFailures(manifest.replace("[workspace]", "")),
-      fuzzFailures(manifest.replace('"=0.4.13"', '"0.4"')),
-      fuzzFailures(manifest.replace('{ path = ".." }', '{ path = "../../q" }')),
-      fuzzFailures(`${manifest}\n[dev-dependencies]\nx = "1"\n`),
-    ]).toEqual([
-      [expect.stringContaining("cargo-fuzz = true")],
-      [expect.stringContaining("a workspace of its own")],
-      [expect.stringContaining("libfuzzer-sys")],
-      [expect.stringContaining("the crate it fuzzes")],
-      [expect.stringContaining("[dev-dependencies]: a fuzz crate takes its dependencies")],
-    ]);
-  });
-});
-
 describe("tomlTables", () => {
   it("keeps every entry of a repeated array table", () => {
     expect(tomlTables('[[bin]]\nname = "a"\n[[bin]]\nname = "b"\n').get("[[bin]]")).toEqual([
@@ -3653,66 +3311,6 @@ describe("the signal chokepoints", () => {
       "standards/signals.toml: PRODUCT_CHOKEPOINTS lists crates/gone/src/x.rs, which is no chokepoint.",
     ]);
   });
-
-  it("lets only a member's dev-dependencies take the test crate", () => {
-    const manifest = [
-      "[dependencies]",
-      "bazhen-test-signal = { workspace = true }",
-      "[target.'cfg(unix)'.dependencies]",
-      "bazhen-test-signal = { workspace = true }",
-      "[dev-dependencies]",
-      "bazhen-test-signal = { workspace = true }",
-      "[dependencies.bazhen-test-signal]",
-      "workspace = true",
-      "[target.'cfg(unix)'.dev-dependencies.bazhen-test-signal]",
-      "workspace = true",
-    ].join("\n");
-    expect(
-      testSignalDependencyFailures("crates/x/Cargo.toml", manifest).map((f) => f.split(": ")[0]),
-    ).toEqual(["crates/x/Cargo.toml:2", "crates/x/Cargo.toml:4", "crates/x/Cargo.toml:7"]);
-  });
-});
-
-describe("cargoManifestFailures", () => {
-  it("fails libc or nix taken under another name, in every table a manifest names them in", () => {
-    const tree = {
-      "Cargo.toml": [
-        "[workspace.dependencies]",
-        'lc = { version = "=0.2.191", package = "libc" }',
-        'libc = { version = "=0.2.191" }',
-      ].join("\n"),
-      "crates/a/Cargo.toml": [
-        "[package]",
-        'name = "a"',
-        "[dependencies]",
-        'l = { package = "libc", workspace = true }',
-        "\"q\" = { package = 'nix' }",
-        "libc = { workspace = true }",
-        'nix = { package = "nix" }',
-        "[dependencies.n2]",
-        'package = "nix"',
-        "[dev-dependencies]",
-        'n3.package = "libc"',
-        "[target.'cfg(unix)'.dependencies]",
-        'n4 = { package = "nix" }',
-        "[target.'cfg(unix)'.dependencies.n5]",
-        'package = "nix"',
-        "[build-dependencies]",
-        's = { package = "serde" }',
-      ].join("\n"),
-    };
-    expect(
-      manifestFailures(tree).map((f) => /^(\S+): renames (\w+) to `(\w+)`/.exec(f)?.slice(1)),
-    ).toEqual([
-      ["Cargo.toml", "libc", "lc"],
-      ["crates/a/Cargo.toml", "libc", "l"],
-      ["crates/a/Cargo.toml", "nix", "q"],
-      ["crates/a/Cargo.toml", "nix", "n2"],
-      ["crates/a/Cargo.toml", "libc", "n3"],
-      ["crates/a/Cargo.toml", "nix", "n4"],
-      ["crates/a/Cargo.toml", "nix", "n5"],
-    ]);
-  });
 });
 
 const unmarked = (sources: Record<string, string>, holderCrates?: ReadonlySet<string>) =>
@@ -3763,7 +3361,6 @@ describe("tests that signal processes they didn't start", () => {
 const line = (directive: string) => `const a = 1;\n// ${directive}\nconst b = 2;\n`;
 const block = (directive: string) => `const a = 1;\n/* ${directive} */\nconst b = 2;\n`;
 const inDoc = (directive: string) => `/**\n * Why.\n * ${directive}\n */\nconst b = 2;\n`;
-const at = (opener: string, rest: string) => `${opener}${rest}\n`;
 
 describe("suppressionFailures", () => {
   const directives = [
@@ -3790,94 +3387,6 @@ describe("suppressionFailures", () => {
     expect(suppressionFailures("a.ts", line(d))).toHaveLength(1);
     expect(suppressionFailures("a.ts", block(d))).toHaveLength(1);
     expect(suppressionFailures("a.ts", inDoc(d))).toHaveLength(1);
-  });
-
-  it("names the file and the line, and says to fix the code", () => {
-    const [failure] = suppressionFailures("packages/core/src/a.ts", line("oxlint-disable-line x"));
-    expect(failure).toContain("packages/core/src/a.ts:2");
-    expect(failure).toContain("Fix the code");
-  });
-
-  it("flags a directive after the comment marker's own spacing or slashes", () => {
-    expect(suppressionFailures("a.ts", at("//", "eslint-disable-line x"))).toHaveLength(1);
-    expect(suppressionFailures("a.ts", at("///   ", "@ts-ignore"))).toHaveLength(1);
-    expect(suppressionFailures("a.ts", at("foo(); //", " eslint-disable-line x"))).toHaveLength(1);
-    expect(suppressionFailures("a.ts", at("/*", "eslint-disable*/ foo();"))).toHaveLength(1);
-  });
-
-  it("flags a directive on a later line of a block comment, with or without a leading star", () => {
-    const shapes = [
-      "/*\n  eslint-disable\n*/",
-      "/*\n\toxlint-disable\n*/",
-      "/*\noxlint-disable-next-line */",
-      "/*\n  @ts-ignore */",
-      "/* why\n   @ts-expect-error */",
-      "/**\n * Why.\n *\n * @ts-ignore\n */",
-    ];
-    for (const shape of shapes) {
-      expect(suppressionFailures("a.ts", `${shape}\nconst b = 2;\n`)).toHaveLength(1);
-    }
-    expect(suppressionFailures("a.ts", `a;\n/*\n\n  eslint-disable\n*/\n`)).toEqual([
-      expect.stringContaining("a.ts:4"),
-    ]);
-  });
-
-  it("flags a directive a string's slashes would hide from a reader of syntax", () => {
-    const hidden = at("const u = 'http://x'; /* ", "oxlint-disable */");
-    expect(suppressionFailures("a.ts", hidden)).toHaveLength(1);
-    expect(suppressionFailures("a.ts", at("const r = /'/; //", " @ts-ignore"))).toHaveLength(1);
-  });
-
-  it("flags a directive in an html comment, on its line or a later one", () => {
-    const d = "prettier-ignore";
-    for (const shape of [
-      `<!-- ${d} -->`,
-      `<!--${d}-->`,
-      `<!--\n  ${d}\n-->`,
-      `a;\n--> ${d}`,
-      `a;\n  -->${d}`,
-      `a;\n/* a */ --> ${d}`,
-      `a;\n/*\n*/ --> ${d}`,
-      `a;\n\u00a0\v--> ${d}`,
-    ]) {
-      expect(suppressionFailures("a.cjs", `${shape}\nconst b = 2;\n`)).toHaveLength(1);
-    }
-  });
-
-  it("flags a directive on a line that ends with a carriage return or a unicode separator", () => {
-    const d = "oxlint-disable";
-    for (const end of ["\r", "\r\n", "\u2028", "\u2029"]) {
-      expect(suppressionFailures("a.ts", `/* why${end}${d} */`)).toHaveLength(1);
-      expect(suppressionFailures("a.ts", `// why${end}// ${d}`)).toHaveLength(1);
-      expect(suppressionFailures("a.ts", `a;${end}b;${end}/* ${end}${d} */`)).toEqual([
-        expect.stringContaining("a.ts:4"),
-      ]);
-    }
-  });
-
-  it("flags every directive, one failure each", () => {
-    const source = `${line("@ts-ignore")}${line("oxlint-disable")}`;
-    expect(suppressionFailures("a.ts", source)).toHaveLength(2);
-  });
-
-  it("flags a directive in an inline script of an html page", () => {
-    const page = `<script>\n  ${line("@ts-ignore")}</script>\n`;
-    expect(suppressionFailures("apps/web/index.html", page)).toHaveLength(1);
-  });
-
-  it("Control: leaves code and prose that only mention suppressions alone", () => {
-    expect(suppressionFailures("a.ts", "const a = 1;\n")).toEqual([]);
-    expect(suppressionFailures("a.ts", "// Never disable a lint rule here.\n")).toEqual([]);
-    expect(suppressionFailures("a.ts", "// The ignore list names the rule.\n")).toEqual([]);
-    expect(
-      suppressionFailures("a.ts", "// A directive such as oxlint-disable is banned.\n"),
-    ).toEqual([]);
-    expect(suppressionFailures("a.ts", "const w = a * b;\n")).toEqual([]);
-    expect(suppressionFailures("a.ts", "const u = 'http://example.com/a';\n")).toEqual([]);
-    expect(suppressionFailures("a.ts", "/* Why\n   the rule is on. */\n")).toEqual([]);
-    expect(suppressionFailures("a.html", "<!-- Why -->\n<p>a --> b</p>\n")).toEqual([]);
-    expect(suppressionFailures("a.ts", "while (n --> 0) f(n);\n")).toEqual([]);
-    expect(suppressionFailures("a.ts", "// Why\r\n// the rule is on.\r\n")).toEqual([]);
   });
 });
 
@@ -3908,50 +3417,6 @@ const PROTOCOL = {
   ].join("\n"),
 };
 
-const compiledIn = (sources: Record<string, string>) =>
-  compiledFailures(Object.keys(sources), (p) => sources[p] ?? "");
-const compiledRefused = (where: string) =>
-  `${where}: the daemon serves the harnesses bazhen_harness::production gives it; compiled ` +
-  "holds adapters it doesn't serve yet, so only its tests may call it.";
-
-describe("compiledFailures", () => {
-  it("refuses the daemon's product code reaching compiled by a path, a use or a glob", () => {
-    expect(
-      compiledIn({
-        "crates/bazhen-daemon/src/a.rs":
-          "fn a(d: HarnessDeps) {\n  bazhen_harness::compiled(d);\n}\n",
-        "crates/bazhen-daemon/src/b.rs": "use bazhen_harness::compiled;\n",
-        "crates/bazhen-daemon/src/c.rs":
-          "use bazhen_harness::{\n  production,\n  compiled as all,\n};\n",
-        "crates/bazhen-daemon/src/e.rs":
-          "use bazhen_harness::*;\nfn e(d: HarnessDeps) {\n  compiled (d);\n}\n",
-      }),
-    ).toEqual([
-      compiledRefused("crates/bazhen-daemon/src/a.rs:2"),
-      compiledRefused("crates/bazhen-daemon/src/b.rs:1"),
-      compiledRefused("crates/bazhen-daemon/src/c.rs:1"),
-      compiledRefused("crates/bazhen-daemon/src/e.rs:3"),
-    ]);
-  });
-
-  it("lets the daemon's tests, other crates and other names called compiled be", () => {
-    expect(
-      compiledIn({
-        "crates/bazhen-daemon/src/lib.rs":
-          "#[cfg(test)]\nmod tests;\n#[cfg(test)]\nmod t {\n  use bazhen_harness::compiled;\n}\n",
-        "crates/bazhen-daemon/src/tests.rs": "use bazhen_harness::compiled;\n",
-        "crates/bazhen-daemon/tests/api.rs": "use bazhen_harness::compiled;\n",
-        "crates/bazhen-cli/src/x.rs": "use bazhen_harness::compiled;\n",
-        "crates/bazhen-daemon/src/d.rs":
-          '// bazhen_harness::compiled\nconst S: &str = "bazhen_harness::compiled";\nuse bazhen_harness::production;\nfn compiled() {}\nuse regex::compiled;\n',
-        "crates/bazhen-daemon/src/f.rs":
-          "use bazhen_harness::*;\nfn compiled() {}\nfn f(r: R) {\n  r.compiled();\n  regex::compiled(1);\n}\n",
-        "crates/bazhen-daemon/src/g.rs": "use other::*;\nfn g() {\n  compiled();\n}\n",
-      }),
-    ).toEqual([]);
-  });
-});
-
 describe("harnessNameFailures", () => {
   const daemon = "crates/bazhen-daemon/src/route.rs";
 
@@ -3976,102 +3441,6 @@ describe("harnessNameFailures", () => {
       'crates/bazhen-holder/src/b.rs:1: names a harness (`"codex"`)',
       'crates/bazhen-holder/src/b.rs:2: names a harness (`"claude"`)',
       'crates/bazhen-holder/src/b.rs:3: names a harness (`"Codex-x"`)',
-    ]);
-  });
-
-  it("frees only a free vocabulary identifier, never a bound one, a string or a field name", () => {
-    expect(
-      harnessNames({
-        ...PROTOCOL,
-        [daemon]: [
-          "fn a() -> bool { s == MailboxState::QueuedInCodex }",
-          'fn b() -> bool { h == "codex" }',
-          "mod codex;",
-          "fn c() -> bool { k == ExternalRefKind::CodexThread }",
-          'fn d() -> &str { "QueuedInCodex" }',
-          "",
-        ].join("\n"),
-        "crates/bazhen-store/src/sql.rs":
-          "const Q: &str = \"SELECT id WHERE harness = 'codex'\";\n",
-      }),
-    ).toEqual([
-      'crates/bazhen-daemon/src/route.rs:2: names a harness (`"codex"`)',
-      "crates/bazhen-daemon/src/route.rs:3: names a harness (`codex`)",
-      "crates/bazhen-daemon/src/route.rs:4: names a harness (`CodexThread`)",
-      'crates/bazhen-daemon/src/route.rs:5: names a harness (`"QueuedInCodex"`)',
-      'crates/bazhen-store/src/sql.rs:1: names a harness (`"codex"`)',
-    ]);
-  });
-
-  it("holds HARNESS_VOCABULARY to the protocol's identifiers both ways, its strings aside", () => {
-    expect(
-      harnessNameFailures(
-        ["crates/bazhen-protocol/src/lib.rs"],
-        () => 'pub enum A { CodexNew, Codex }\nconst S: &str = "claude-only";\n',
-        FREE,
-        { Codex: { free: false, why: "w" }, ClaudeGone: { free: true, why: "w" } },
-        {},
-      ),
-    ).toEqual([
-      "standards/crates.toml: bazhen-protocol names CodexNew, which HARNESS_VOCABULARY " +
-        "doesn't list. List it, free only if harness-blind code may name it, with why.",
-      "standards/crates.toml: HARNESS_VOCABULARY lists ClaudeGone, which bazhen-protocol's " +
-        "product code doesn't name. Drop it.",
-    ]);
-  });
-
-  it("reads neither comments, test code nor a test-only module", () => {
-    expect(
-      harnessNames({
-        ...PROTOCOL,
-        [daemon]:
-          '// Codex\n/** claude */\nfn a() {}\n#[cfg(test)]\nmod tests { const C: &str = "codex"; }\n',
-        "crates/bazhen-daemon/src/lib.rs": "#[cfg(test)]\nmod fixture;\n",
-        "crates/bazhen-daemon/src/fixture.rs": "fn codex() {}\n",
-        "crates/bazhen-daemon/tests/codex.rs": "fn codex() {}\n",
-      }),
-    ).toEqual([]);
-  });
-
-  it("takes the names an entry lists, and holds each entry both ways", () => {
-    expect(
-      harnessNames(
-        {
-          ...PROTOCOL,
-          [daemon]: 'fn as_codex() { "bazhen-codex-thread"; Codex }\n',
-        },
-        {
-          [daemon]: { names: ["as_codex", '"bazhen-codex-thread', "codex_gone"], why: "w" },
-          "crates/bazhen-core/src/g.rs": { names: [], why: "w" },
-          "crates/bazhen-protocol/src/lib.rs": { names: ["Codex"], why: "w" },
-        },
-      ),
-    ).toEqual([
-      "crates/bazhen-daemon/src/route.rs:1: names a harness (`Codex`)",
-      "standards/crates.toml: HARNESS_NAMED lists codex_gone for " +
-        "crates/bazhen-daemon/src/route.rs, which no longer holds it. Drop the name.",
-      "standards/crates.toml: HARNESS_NAMED lists crates/bazhen-core/src/g.rs, which isn't " +
-        "product code.",
-      "standards/crates.toml: HARNESS_NAMED lists crates/bazhen-protocol/src/lib.rs, whose " +
-        "crate HARNESS_CRATES frees already.",
-    ]);
-  });
-
-  it("holds an entry's identifier and string apart, so listing one lets the other through never", () => {
-    expect(
-      harnessNames(
-        { ...PROTOCOL, [daemon]: 'fn codex() { "codex"; }\nfn as_codex() { "as_codex"; }\n' },
-        { [daemon]: { names: ['"codex', "as_codex"], why: "w" } },
-      ),
-    ).toEqual([
-      "crates/bazhen-daemon/src/route.rs:1: names a harness (`codex`)",
-      'crates/bazhen-daemon/src/route.rs:2: names a harness (`"as_codex"`)',
-    ]);
-  });
-
-  it("refuses a freed crate that doesn't exist", () => {
-    expect(harnessNameFailures(["crates/bazhen-peer/src/lib.rs"], () => "", FREE, {}, {})).toEqual([
-      "standards/crates.toml: HARNESS_CRATES lists missing bazhen-protocol.",
     ]);
   });
 });

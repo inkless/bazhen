@@ -26,3 +26,576 @@ files = { "packages/a/src/x.ts" = '''
 // This file never needs eslint-disable-next-line: fix the code instead.
 export const a = 1;
 ''' }
+
+[[case]]
+name = "names the file and the line, and says to fix the code"
+from = "scripts/check-standards.test.ts › names the file and the line, and says to fix the code"
+[case.files]
+"packages/core/src/a.ts" = '''
+const a = 1;
+// oxlint-disable-line x
+const b = 2;
+'''
+[[case.finding]]
+rule = "suppressions.switched-off"
+file = "packages/core/src/a.ts"
+line = 2
+text = "packages/core/src/a.ts:2: `oxlint-disable-line` switches a check off. Fix the code the check reports; if the check is wrong, change the check and say why in the commit."
+
+[[case]]
+name = "flags a directive after the comment marker's own spacing or slashes (1 of 4)"
+from = "scripts/check-standards.test.ts › flags a directive after the comment marker's own spacing or slashes"
+[case.files]
+"a.ts" = '''
+//eslint-disable-line x
+'''
+[[case.finding]]
+rule = "suppressions.switched-off"
+file = "a.ts"
+line = 1
+text = "a.ts:1: `eslint-disable-line` switches a check off. Fix the code the check reports; if the check is wrong, change the check and say why in the commit."
+
+[[case]]
+name = "flags a directive after the comment marker's own spacing or slashes (2 of 4)"
+from = "scripts/check-standards.test.ts › flags a directive after the comment marker's own spacing or slashes"
+[case.files]
+"a.ts" = '''
+///   @ts-ignore
+'''
+[[case.finding]]
+rule = "suppressions.switched-off"
+file = "a.ts"
+line = 1
+text = "a.ts:1: `@ts-ignore` switches a check off. Fix the code the check reports; if the check is wrong, change the check and say why in the commit."
+
+[[case]]
+name = "flags a directive after the comment marker's own spacing or slashes (3 of 4)"
+from = "scripts/check-standards.test.ts › flags a directive after the comment marker's own spacing or slashes"
+[case.files]
+"a.ts" = '''
+foo(); // eslint-disable-line x
+'''
+[[case.finding]]
+rule = "suppressions.switched-off"
+file = "a.ts"
+line = 1
+text = "a.ts:1: `eslint-disable-line` switches a check off. Fix the code the check reports; if the check is wrong, change the check and say why in the commit."
+
+[[case]]
+name = "flags a directive after the comment marker's own spacing or slashes (4 of 4)"
+from = "scripts/check-standards.test.ts › flags a directive after the comment marker's own spacing or slashes"
+[case.files]
+"a.ts" = '''
+/*eslint-disable*/ foo();
+'''
+[[case.finding]]
+rule = "suppressions.switched-off"
+file = "a.ts"
+line = 1
+text = "a.ts:1: `eslint-disable` switches a check off. Fix the code the check reports; if the check is wrong, change the check and say why in the commit."
+
+[[case]]
+name = "flags a directive on a later line of a block comment, with or without a leading star (1 of 7)"
+from = "scripts/check-standards.test.ts › flags a directive on a later line of a block comment, with or without a leading star"
+[case.files]
+"a.ts" = '''
+/*
+  eslint-disable
+*/
+const b = 2;
+'''
+[[case.finding]]
+rule = "suppressions.switched-off"
+file = "a.ts"
+line = 2
+text = "a.ts:2: `eslint-disable` switches a check off. Fix the code the check reports; if the check is wrong, change the check and say why in the commit."
+
+[[case]]
+name = "flags a directive on a later line of a block comment, with or without a leading star (2 of 7)"
+from = "scripts/check-standards.test.ts › flags a directive on a later line of a block comment, with or without a leading star"
+[case.files]
+"a.ts" = '''
+/*
+	oxlint-disable
+*/
+const b = 2;
+'''
+[[case.finding]]
+rule = "suppressions.switched-off"
+file = "a.ts"
+line = 2
+text = "a.ts:2: `oxlint-disable` switches a check off. Fix the code the check reports; if the check is wrong, change the check and say why in the commit."
+
+[[case]]
+name = "flags a directive on a later line of a block comment, with or without a leading star (3 of 7)"
+from = "scripts/check-standards.test.ts › flags a directive on a later line of a block comment, with or without a leading star"
+[case.files]
+"a.ts" = '''
+/*
+oxlint-disable-next-line */
+const b = 2;
+'''
+[[case.finding]]
+rule = "suppressions.switched-off"
+file = "a.ts"
+line = 2
+text = "a.ts:2: `oxlint-disable-next-line` switches a check off. Fix the code the check reports; if the check is wrong, change the check and say why in the commit."
+
+[[case]]
+name = "flags a directive on a later line of a block comment, with or without a leading star (4 of 7)"
+from = "scripts/check-standards.test.ts › flags a directive on a later line of a block comment, with or without a leading star"
+[case.files]
+"a.ts" = '''
+/*
+  @ts-ignore */
+const b = 2;
+'''
+[[case.finding]]
+rule = "suppressions.switched-off"
+file = "a.ts"
+line = 2
+text = "a.ts:2: `@ts-ignore` switches a check off. Fix the code the check reports; if the check is wrong, change the check and say why in the commit."
+
+[[case]]
+name = "flags a directive on a later line of a block comment, with or without a leading star (5 of 7)"
+from = "scripts/check-standards.test.ts › flags a directive on a later line of a block comment, with or without a leading star"
+[case.files]
+"a.ts" = '''
+/* why
+   @ts-expect-error */
+const b = 2;
+'''
+[[case.finding]]
+rule = "suppressions.switched-off"
+file = "a.ts"
+line = 2
+text = "a.ts:2: `@ts-expect-error` switches a check off. Fix the code the check reports; if the check is wrong, change the check and say why in the commit."
+
+[[case]]
+name = "flags a directive on a later line of a block comment, with or without a leading star (6 of 7)"
+from = "scripts/check-standards.test.ts › flags a directive on a later line of a block comment, with or without a leading star"
+[case.files]
+"a.ts" = '''
+/**
+ * Why.
+ *
+ * @ts-ignore
+ */
+const b = 2;
+'''
+[[case.finding]]
+rule = "suppressions.switched-off"
+file = "a.ts"
+line = 4
+text = "a.ts:4: `@ts-ignore` switches a check off. Fix the code the check reports; if the check is wrong, change the check and say why in the commit."
+
+[[case]]
+name = "flags a directive on a later line of a block comment, with or without a leading star (7 of 7)"
+from = "scripts/check-standards.test.ts › flags a directive on a later line of a block comment, with or without a leading star"
+[case.files]
+"a.ts" = '''
+a;
+/*
+
+  eslint-disable
+*/
+'''
+[[case.finding]]
+rule = "suppressions.switched-off"
+file = "a.ts"
+line = 4
+text = "a.ts:4: `eslint-disable` switches a check off. Fix the code the check reports; if the check is wrong, change the check and say why in the commit."
+
+[[case]]
+name = "flags a directive a string's slashes would hide from a reader of syntax (1 of 2)"
+from = "scripts/check-standards.test.ts › flags a directive a string's slashes would hide from a reader of syntax"
+[case.files]
+"a.ts" = '''
+const u = 'http://x'; /* oxlint-disable */
+'''
+[[case.finding]]
+rule = "suppressions.switched-off"
+file = "a.ts"
+line = 1
+text = "a.ts:1: `oxlint-disable` switches a check off. Fix the code the check reports; if the check is wrong, change the check and say why in the commit."
+
+[[case]]
+name = "flags a directive a string's slashes would hide from a reader of syntax (2 of 2)"
+from = "scripts/check-standards.test.ts › flags a directive a string's slashes would hide from a reader of syntax"
+[case.files]
+"a.ts" = '''
+const r = /'/; // @ts-ignore
+'''
+[[case.finding]]
+rule = "suppressions.switched-off"
+file = "a.ts"
+line = 1
+text = "a.ts:1: `@ts-ignore` switches a check off. Fix the code the check reports; if the check is wrong, change the check and say why in the commit."
+
+[[case]]
+name = "flags a directive in an html comment, on its line or a later one (1 of 8)"
+from = "scripts/check-standards.test.ts › flags a directive in an html comment, on its line or a later one"
+[case.files]
+"a.cjs" = '''
+<!-- prettier-ignore -->
+const b = 2;
+'''
+[[case.finding]]
+rule = "suppressions.switched-off"
+file = "a.cjs"
+line = 1
+text = "a.cjs:1: `prettier-ignore` switches a check off. Fix the code the check reports; if the check is wrong, change the check and say why in the commit."
+
+[[case]]
+name = "flags a directive in an html comment, on its line or a later one (2 of 8)"
+from = "scripts/check-standards.test.ts › flags a directive in an html comment, on its line or a later one"
+[case.files]
+"a.cjs" = '''
+<!--prettier-ignore-->
+const b = 2;
+'''
+[[case.finding]]
+rule = "suppressions.switched-off"
+file = "a.cjs"
+line = 1
+text = "a.cjs:1: `prettier-ignore` switches a check off. Fix the code the check reports; if the check is wrong, change the check and say why in the commit."
+
+[[case]]
+name = "flags a directive in an html comment, on its line or a later one (3 of 8)"
+from = "scripts/check-standards.test.ts › flags a directive in an html comment, on its line or a later one"
+[case.files]
+"a.cjs" = '''
+<!--
+  prettier-ignore
+-->
+const b = 2;
+'''
+[[case.finding]]
+rule = "suppressions.switched-off"
+file = "a.cjs"
+line = 2
+text = "a.cjs:2: `prettier-ignore` switches a check off. Fix the code the check reports; if the check is wrong, change the check and say why in the commit."
+
+[[case]]
+name = "flags a directive in an html comment, on its line or a later one (4 of 8)"
+from = "scripts/check-standards.test.ts › flags a directive in an html comment, on its line or a later one"
+[case.files]
+"a.cjs" = '''
+a;
+--> prettier-ignore
+const b = 2;
+'''
+[[case.finding]]
+rule = "suppressions.switched-off"
+file = "a.cjs"
+line = 2
+text = "a.cjs:2: `prettier-ignore` switches a check off. Fix the code the check reports; if the check is wrong, change the check and say why in the commit."
+
+[[case]]
+name = "flags a directive in an html comment, on its line or a later one (5 of 8)"
+from = "scripts/check-standards.test.ts › flags a directive in an html comment, on its line or a later one"
+[case.files]
+"a.cjs" = '''
+a;
+  -->prettier-ignore
+const b = 2;
+'''
+[[case.finding]]
+rule = "suppressions.switched-off"
+file = "a.cjs"
+line = 2
+text = "a.cjs:2: `prettier-ignore` switches a check off. Fix the code the check reports; if the check is wrong, change the check and say why in the commit."
+
+[[case]]
+name = "flags a directive in an html comment, on its line or a later one (6 of 8)"
+from = "scripts/check-standards.test.ts › flags a directive in an html comment, on its line or a later one"
+[case.files]
+"a.cjs" = '''
+a;
+/* a */ --> prettier-ignore
+const b = 2;
+'''
+[[case.finding]]
+rule = "suppressions.switched-off"
+file = "a.cjs"
+line = 2
+text = "a.cjs:2: `prettier-ignore` switches a check off. Fix the code the check reports; if the check is wrong, change the check and say why in the commit."
+
+[[case]]
+name = "flags a directive in an html comment, on its line or a later one (7 of 8)"
+from = "scripts/check-standards.test.ts › flags a directive in an html comment, on its line or a later one"
+[case.files]
+"a.cjs" = '''
+a;
+/*
+*/ --> prettier-ignore
+const b = 2;
+'''
+[[case.finding]]
+rule = "suppressions.switched-off"
+file = "a.cjs"
+line = 3
+text = "a.cjs:3: `prettier-ignore` switches a check off. Fix the code the check reports; if the check is wrong, change the check and say why in the commit."
+
+[[case]]
+name = "flags a directive in an html comment, on its line or a later one (8 of 8)"
+from = "scripts/check-standards.test.ts › flags a directive in an html comment, on its line or a later one"
+[case.files]
+"a.cjs" = "a;\n \u000b--> prettier-ignore\nconst b = 2;\n"
+[[case.finding]]
+rule = "suppressions.switched-off"
+file = "a.cjs"
+line = 2
+text = "a.cjs:2: `prettier-ignore` switches a check off. Fix the code the check reports; if the check is wrong, change the check and say why in the commit."
+
+[[case]]
+name = "flags a directive on a line that ends with a carriage return or a unicode separator (1 of 12)"
+from = "scripts/check-standards.test.ts › flags a directive on a line that ends with a carriage return or a unicode separator"
+[case.files]
+"a.ts" = "/* why\roxlint-disable */"
+[[case.finding]]
+rule = "suppressions.switched-off"
+file = "a.ts"
+line = 2
+text = "a.ts:2: `oxlint-disable` switches a check off. Fix the code the check reports; if the check is wrong, change the check and say why in the commit."
+
+[[case]]
+name = "flags a directive on a line that ends with a carriage return or a unicode separator (2 of 12)"
+from = "scripts/check-standards.test.ts › flags a directive on a line that ends with a carriage return or a unicode separator"
+[case.files]
+"a.ts" = "// why\r// oxlint-disable"
+[[case.finding]]
+rule = "suppressions.switched-off"
+file = "a.ts"
+line = 2
+text = "a.ts:2: `oxlint-disable` switches a check off. Fix the code the check reports; if the check is wrong, change the check and say why in the commit."
+
+[[case]]
+name = "flags a directive on a line that ends with a carriage return or a unicode separator (3 of 12)"
+from = "scripts/check-standards.test.ts › flags a directive on a line that ends with a carriage return or a unicode separator"
+[case.files]
+"a.ts" = "a;\rb;\r/* \roxlint-disable */"
+[[case.finding]]
+rule = "suppressions.switched-off"
+file = "a.ts"
+line = 4
+text = "a.ts:4: `oxlint-disable` switches a check off. Fix the code the check reports; if the check is wrong, change the check and say why in the commit."
+
+[[case]]
+name = "flags a directive on a line that ends with a carriage return or a unicode separator (4 of 12)"
+from = "scripts/check-standards.test.ts › flags a directive on a line that ends with a carriage return or a unicode separator"
+[case.files]
+"a.ts" = "/* why\r\noxlint-disable */"
+[[case.finding]]
+rule = "suppressions.switched-off"
+file = "a.ts"
+line = 2
+text = "a.ts:2: `oxlint-disable` switches a check off. Fix the code the check reports; if the check is wrong, change the check and say why in the commit."
+
+[[case]]
+name = "flags a directive on a line that ends with a carriage return or a unicode separator (5 of 12)"
+from = "scripts/check-standards.test.ts › flags a directive on a line that ends with a carriage return or a unicode separator"
+[case.files]
+"a.ts" = "// why\r\n// oxlint-disable"
+[[case.finding]]
+rule = "suppressions.switched-off"
+file = "a.ts"
+line = 2
+text = "a.ts:2: `oxlint-disable` switches a check off. Fix the code the check reports; if the check is wrong, change the check and say why in the commit."
+
+[[case]]
+name = "flags a directive on a line that ends with a carriage return or a unicode separator (6 of 12)"
+from = "scripts/check-standards.test.ts › flags a directive on a line that ends with a carriage return or a unicode separator"
+[case.files]
+"a.ts" = "a;\r\nb;\r\n/* \r\noxlint-disable */"
+[[case.finding]]
+rule = "suppressions.switched-off"
+file = "a.ts"
+line = 4
+text = "a.ts:4: `oxlint-disable` switches a check off. Fix the code the check reports; if the check is wrong, change the check and say why in the commit."
+
+[[case]]
+name = "flags a directive on a line that ends with a carriage return or a unicode separator (7 of 12)"
+from = "scripts/check-standards.test.ts › flags a directive on a line that ends with a carriage return or a unicode separator"
+[case.files]
+"a.ts" = '/* why oxlint-disable */'
+[[case.finding]]
+rule = "suppressions.switched-off"
+file = "a.ts"
+line = 2
+text = "a.ts:2: `oxlint-disable` switches a check off. Fix the code the check reports; if the check is wrong, change the check and say why in the commit."
+
+[[case]]
+name = "flags a directive on a line that ends with a carriage return or a unicode separator (8 of 12)"
+from = "scripts/check-standards.test.ts › flags a directive on a line that ends with a carriage return or a unicode separator"
+[case.files]
+"a.ts" = '// why // oxlint-disable'
+[[case.finding]]
+rule = "suppressions.switched-off"
+file = "a.ts"
+line = 2
+text = "a.ts:2: `oxlint-disable` switches a check off. Fix the code the check reports; if the check is wrong, change the check and say why in the commit."
+
+[[case]]
+name = "flags a directive on a line that ends with a carriage return or a unicode separator (9 of 12)"
+from = "scripts/check-standards.test.ts › flags a directive on a line that ends with a carriage return or a unicode separator"
+[case.files]
+"a.ts" = 'a; b; /*  oxlint-disable */'
+[[case.finding]]
+rule = "suppressions.switched-off"
+file = "a.ts"
+line = 4
+text = "a.ts:4: `oxlint-disable` switches a check off. Fix the code the check reports; if the check is wrong, change the check and say why in the commit."
+
+[[case]]
+name = "flags a directive on a line that ends with a carriage return or a unicode separator (10 of 12)"
+from = "scripts/check-standards.test.ts › flags a directive on a line that ends with a carriage return or a unicode separator"
+[case.files]
+"a.ts" = '/* why oxlint-disable */'
+[[case.finding]]
+rule = "suppressions.switched-off"
+file = "a.ts"
+line = 2
+text = "a.ts:2: `oxlint-disable` switches a check off. Fix the code the check reports; if the check is wrong, change the check and say why in the commit."
+
+[[case]]
+name = "flags a directive on a line that ends with a carriage return or a unicode separator (11 of 12)"
+from = "scripts/check-standards.test.ts › flags a directive on a line that ends with a carriage return or a unicode separator"
+[case.files]
+"a.ts" = '// why // oxlint-disable'
+[[case.finding]]
+rule = "suppressions.switched-off"
+file = "a.ts"
+line = 2
+text = "a.ts:2: `oxlint-disable` switches a check off. Fix the code the check reports; if the check is wrong, change the check and say why in the commit."
+
+[[case]]
+name = "flags a directive on a line that ends with a carriage return or a unicode separator (12 of 12)"
+from = "scripts/check-standards.test.ts › flags a directive on a line that ends with a carriage return or a unicode separator"
+[case.files]
+"a.ts" = 'a; b; /*  oxlint-disable */'
+[[case.finding]]
+rule = "suppressions.switched-off"
+file = "a.ts"
+line = 4
+text = "a.ts:4: `oxlint-disable` switches a check off. Fix the code the check reports; if the check is wrong, change the check and say why in the commit."
+
+[[case]]
+name = "flags every directive, one failure each"
+from = "scripts/check-standards.test.ts › flags every directive, one failure each"
+[case.files]
+"a.ts" = '''
+const a = 1;
+// @ts-ignore
+const b = 2;
+const a = 1;
+// oxlint-disable
+const b = 2;
+'''
+[[case.finding]]
+rule = "suppressions.switched-off"
+file = "a.ts"
+line = 2
+text = "a.ts:2: `@ts-ignore` switches a check off. Fix the code the check reports; if the check is wrong, change the check and say why in the commit."
+[[case.finding]]
+rule = "suppressions.switched-off"
+file = "a.ts"
+line = 5
+text = "a.ts:5: `oxlint-disable` switches a check off. Fix the code the check reports; if the check is wrong, change the check and say why in the commit."
+
+[[case]]
+name = "flags a directive in an inline script of an html page"
+from = "scripts/check-standards.test.ts › flags a directive in an inline script of an html page"
+[case.files]
+"apps/web/index.html" = '''
+<script>
+  const a = 1;
+// @ts-ignore
+const b = 2;
+</script>
+'''
+[[case.finding]]
+rule = "suppressions.switched-off"
+file = "apps/web/index.html"
+line = 3
+text = "apps/web/index.html:3: `@ts-ignore` switches a check off. Fix the code the check reports; if the check is wrong, change the check and say why in the commit."
+
+[[case]]
+name = "Control: leaves code and prose that only mention suppressions alone (1 of 10)"
+from = "scripts/check-standards.test.ts › Control: leaves code and prose that only mention suppressions alone"
+[case.files]
+"a.ts" = '''
+const a = 1;
+'''
+
+[[case]]
+name = "Control: leaves code and prose that only mention suppressions alone (2 of 10)"
+from = "scripts/check-standards.test.ts › Control: leaves code and prose that only mention suppressions alone"
+[case.files]
+"a.ts" = '''
+// Never disable a lint rule here.
+'''
+
+[[case]]
+name = "Control: leaves code and prose that only mention suppressions alone (3 of 10)"
+from = "scripts/check-standards.test.ts › Control: leaves code and prose that only mention suppressions alone"
+[case.files]
+"a.ts" = '''
+// The ignore list names the rule.
+'''
+
+[[case]]
+name = "Control: leaves code and prose that only mention suppressions alone (4 of 10)"
+from = "scripts/check-standards.test.ts › Control: leaves code and prose that only mention suppressions alone"
+[case.files]
+"a.ts" = '''
+// A directive such as oxlint-disable is banned.
+'''
+
+[[case]]
+name = "Control: leaves code and prose that only mention suppressions alone (5 of 10)"
+from = "scripts/check-standards.test.ts › Control: leaves code and prose that only mention suppressions alone"
+[case.files]
+"a.ts" = '''
+const w = a * b;
+'''
+
+[[case]]
+name = "Control: leaves code and prose that only mention suppressions alone (6 of 10)"
+from = "scripts/check-standards.test.ts › Control: leaves code and prose that only mention suppressions alone"
+[case.files]
+"a.ts" = '''
+const u = 'http://example.com/a';
+'''
+
+[[case]]
+name = "Control: leaves code and prose that only mention suppressions alone (7 of 10)"
+from = "scripts/check-standards.test.ts › Control: leaves code and prose that only mention suppressions alone"
+[case.files]
+"a.ts" = '''
+/* Why
+   the rule is on. */
+'''
+
+[[case]]
+name = "Control: leaves code and prose that only mention suppressions alone (8 of 10)"
+from = "scripts/check-standards.test.ts › Control: leaves code and prose that only mention suppressions alone"
+[case.files]
+"a.html" = '''
+<!-- Why -->
+<p>a --> b</p>
+'''
+
+[[case]]
+name = "Control: leaves code and prose that only mention suppressions alone (9 of 10)"
+from = "scripts/check-standards.test.ts › Control: leaves code and prose that only mention suppressions alone"
+[case.files]
+"a.ts" = '''
+while (n --> 0) f(n);
+'''
+
+[[case]]
+name = "Control: leaves code and prose that only mention suppressions alone (10 of 10)"
+from = "scripts/check-standards.test.ts › Control: leaves code and prose that only mention suppressions alone"
+[case.files]
+"a.ts" = "// Why\r\n// the rule is on.\r\n"

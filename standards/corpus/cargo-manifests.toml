@@ -1,0 +1,64 @@
+# Cases of the standards check's cargoManifestFailures(paths, read): no manifest takes a signal
+# crate under another name, which the signal scan, reading that crate's kills by its name, wouldn't
+# read, and every package name a manifest gives can be read.
+#
+# The [rules] patterns are the TS check's adapter only: the TS runner (scripts/standards-corpus.ts)
+# derives each finding's rule from its message through them. The Rust check emits the ids itself.
+
+[rules]
+"cargo-manifests.renamed-signal-crate" = "^[^\\s:]+: renames \\S+ to `[^`]+`, a name the signal scan doesn't read"
+
+[[case]]
+name = "fails libc or nix taken under another name, in every table a manifest names them in"
+from = "scripts/check-standards.test.ts › fails libc or nix taken under another name, in every table a manifest names them in"
+[case.files]
+"Cargo.toml" = '''
+[workspace.dependencies]
+lc = { version = "=0.2.191", package = "libc" }
+libc = { version = "=0.2.191" }'''
+"crates/a/Cargo.toml" = '''
+[package]
+name = "a"
+[dependencies]
+l = { package = "libc", workspace = true }
+"q" = { package = 'nix' }
+libc = { workspace = true }
+nix = { package = "nix" }
+[dependencies.n2]
+package = "nix"
+[dev-dependencies]
+n3.package = "libc"
+[target.'cfg(unix)'.dependencies]
+n4 = { package = "nix" }
+[target.'cfg(unix)'.dependencies.n5]
+package = "nix"
+[build-dependencies]
+s = { package = "serde" }'''
+[[case.finding]]
+rule = "cargo-manifests.renamed-signal-crate"
+file = "Cargo.toml"
+text = "Cargo.toml: renames libc to `lc`, a name the signal scan doesn't read libc's kills by; take libc by its own name (docs/standards/rust.md § Signals)."
+[[case.finding]]
+rule = "cargo-manifests.renamed-signal-crate"
+file = "crates/a/Cargo.toml"
+text = "crates/a/Cargo.toml: renames libc to `l`, a name the signal scan doesn't read libc's kills by; take libc by its own name (docs/standards/rust.md § Signals)."
+[[case.finding]]
+rule = "cargo-manifests.renamed-signal-crate"
+file = "crates/a/Cargo.toml"
+text = "crates/a/Cargo.toml: renames nix to `q`, a name the signal scan doesn't read nix's kills by; take nix by its own name (docs/standards/rust.md § Signals)."
+[[case.finding]]
+rule = "cargo-manifests.renamed-signal-crate"
+file = "crates/a/Cargo.toml"
+text = "crates/a/Cargo.toml: renames nix to `n2`, a name the signal scan doesn't read nix's kills by; take nix by its own name (docs/standards/rust.md § Signals)."
+[[case.finding]]
+rule = "cargo-manifests.renamed-signal-crate"
+file = "crates/a/Cargo.toml"
+text = "crates/a/Cargo.toml: renames libc to `n3`, a name the signal scan doesn't read libc's kills by; take libc by its own name (docs/standards/rust.md § Signals)."
+[[case.finding]]
+rule = "cargo-manifests.renamed-signal-crate"
+file = "crates/a/Cargo.toml"
+text = "crates/a/Cargo.toml: renames nix to `n4`, a name the signal scan doesn't read nix's kills by; take nix by its own name (docs/standards/rust.md § Signals)."
+[[case.finding]]
+rule = "cargo-manifests.renamed-signal-crate"
+file = "crates/a/Cargo.toml"
+text = "crates/a/Cargo.toml: renames nix to `n5`, a name the signal scan doesn't read nix's kills by; take nix by its own name (docs/standards/rust.md § Signals)."

@@ -363,7 +363,12 @@ export function makeTargets(span: string): string[] {
 }
 
 // Files that name targets that aren't, to check they are refused.
-const PLANTED_MAKE = new Set(["scripts/check-standards.ts", "scripts/check-standards.test.ts"]);
+const PLANTED_MAKE = new Set([
+  "scripts/check-standards.ts",
+  "scripts/check-standards.test.ts",
+  // The make-names family's cases, which plant names off the menu to show them refused.
+  "standards/corpus/make-names.toml",
+]);
 const NAMES_COMMANDS = /\.(?:md|ts|tsx|rs|sh|ya?ml|toml)$|(?:^|\/)Dockerfile$/;
 const SHELL_TEXT = /\.(?:sh|ya?ml)$|(?:^|\/)Dockerfile$/;
 // Where a shell line starts another command, and the words that run the one after them.

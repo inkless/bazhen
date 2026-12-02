@@ -1,0 +1,119 @@
+# Cases of the standards check's makeNameFailures(file, text, targets): every `make <x>` a file
+# names is a target on `make help`'s menu.
+#
+# The [rules] patterns are the TS check's adapter only: the TS runner (scripts/standards-corpus.ts)
+# derives each finding's rule from its message through them. The Rust check emits the ids itself.
+
+[rules]
+"make-names.not-on-menu" = "^[^\\s:]+: names `make [^`]+`, which is not a target on `make help`'s menu\\.$"
+
+[[case]]
+name = "flags a target off the menu that a doc, script or workflow names, and passes one on it (1 of 7)"
+from = "scripts/check-standards.test.ts › flags a target off the menu that a doc, script or workflow names, and passes one on it"
+[case.args]
+targets = ["check", "test-real", "test-holder"]
+[case.files]
+"docs/x.md" = '''
+Run `make check`, then `make tests`.
+'''
+[[case.finding]]
+rule = "make-names.not-on-menu"
+file = "docs/x.md"
+text = "docs/x.md: names `make tests`, which is not a target on `make help`'s menu."
+
+[[case]]
+name = "flags a target off the menu that a doc, script or workflow names, and passes one on it (2 of 7)"
+from = "scripts/check-standards.test.ts › flags a target off the menu that a doc, script or workflow names, and passes one on it"
+[case.args]
+targets = ["check", "test-real", "test-holder"]
+[case.files]
+"docs/x.md" = '''
+```sh
+make test-real ARGS=rust
+make gone
+```
+'''
+[[case.finding]]
+rule = "make-names.not-on-menu"
+file = "docs/x.md"
+text = "docs/x.md: names `make gone`, which is not a target on `make help`'s menu."
+
+[[case]]
+name = "flags a target off the menu that a doc, script or workflow names, and passes one on it (3 of 7)"
+from = "scripts/check-standards.test.ts › flags a target off the menu that a doc, script or workflow names, and passes one on it"
+[case.args]
+targets = ["check", "test-real", "test-holder"]
+[case.files]
+"docs/x.md" = '''
+To make sure, make gone.
+'''
+
+[[case]]
+name = "flags a target off the menu that a doc, script or workflow names, and passes one on it (4 of 7)"
+from = "scripts/check-standards.test.ts › flags a target off the menu that a doc, script or workflow names, and passes one on it"
+[case.args]
+targets = ["check", "test-real", "test-holder"]
+[case.files]
+"x.yml" = '''
+      - run: make check && make gone
+      # make gone
+'''
+[[case.finding]]
+rule = "make-names.not-on-menu"
+file = "x.yml"
+text = "x.yml: names `make gone`, which is not a target on `make help`'s menu."
+
+[[case]]
+name = "flags a target off the menu that a doc, script or workflow names, and passes one on it (5 of 7)"
+from = "scripts/check-standards.test.ts › flags a target off the menu that a doc, script or workflow names, and passes one on it"
+[case.args]
+targets = ["check", "test-real", "test-holder"]
+[case.files]
+"x.sh" = '''
+if ! FC_SEED="$s" make gone; then
+'''
+[[case.finding]]
+rule = "make-names.not-on-menu"
+file = "x.sh"
+text = "x.sh: names `make gone`, which is not a target on `make help`'s menu."
+
+[[case]]
+name = "flags a target off the menu that a doc, script or workflow names, and passes one on it (6 of 7)"
+from = "scripts/check-standards.test.ts › flags a target off the menu that a doc, script or workflow names, and passes one on it"
+[case.args]
+targets = ["check", "test-real", "test-holder"]
+[case.files]
+"x.ts" = '''
+// `make gone`
+run("make", ["test-holder"]);
+run("make", ["gone"]);
+'''
+[[case.finding]]
+rule = "make-names.not-on-menu"
+file = "x.ts"
+text = "x.ts: names `make gone`, which is not a target on `make help`'s menu."
+
+[[case]]
+name = "flags a target off the menu that a doc, script or workflow names, and passes one on it (7 of 7)"
+from = "scripts/check-standards.test.ts › flags a target off the menu that a doc, script or workflow names, and passes one on it"
+[case.args]
+targets = ["check", "test-real", "test-holder"]
+[case.files]
+"x.ts" = '''
+const why = "make gone";
+'''
+
+[[case]]
+name = "reads a Dockerfile's RUN line, its flags and all, as a command"
+from = "scripts/check-standards.test.ts › reads a Dockerfile's RUN line, its flags and all, as a command"
+[case.args]
+targets = ["check", "test-real", "test-holder"]
+[case.files]
+"y/Dockerfile" = '''
+RUN --mount=type=cache,target=/c make gone
+RUN --network=none make test-real
+'''
+[[case.finding]]
+rule = "make-names.not-on-menu"
+file = "y/Dockerfile"
+text = "y/Dockerfile: names `make gone`, which is not a target on `make help`'s menu."

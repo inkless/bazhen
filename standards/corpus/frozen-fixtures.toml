@@ -1,0 +1,94 @@
+# Cases of the standards check's frozenFixtureFailures(changed, shipped): `changed` is the
+# branch's `git diff --name-status` from the merge base and `shipped` the files under the frozen
+# paths the base has. Nothing under a frozen path changes, and a base without one fails.
+#
+# The [rules] patterns are the TS check's adapter only: the TS runner (scripts/standards-corpus.ts)
+# derives each finding's rule from its message through them. The Rust check emits the ids itself.
+
+[rules]
+"frozen-fixtures.not-on-base" = "^(?<file>[^\\s:]+?)/?: not at the merge base with main, so this check can't hold it there\\.$"
+"frozen-fixtures.changed" = '^[^\s:]+: (?:added under \S+|renamed|removed|edited) after it was on main\. '
+
+[[case]]
+name = "refuses a frozen file edited, removed or renamed, and takes any other path (1 of 2)"
+from = "scripts/check-standards.test.ts › refuses a frozen file edited, removed or renamed, and takes any other path"
+[case.args]
+changed = [
+  { status = "M", path = "packages/protocol/fixtures/store/typescript.json" },
+  { status = "D", path = "packages/protocol/fixtures/store/events.json" },
+  { status = "R100", path = "packages/protocol/fixtures/store/typescript.json" },
+  { status = "M", path = "packages/protocol/fixtures/api/x.json" },
+  { status = "D", path = "packages/protocol/fixtures/store/other.json" },
+]
+shipped = [
+  "packages/protocol/fixtures/store/typescript.json",
+  "packages/protocol/fixtures/store/events.json",
+  "packages/protocol/fixtures/core/cases.json",
+  "packages/protocol/fixtures/agents/cases.json",
+  "packages/protocol/fixtures/codex/cases.json",
+  "packages/protocol/fixtures/details/cases.json",
+  "packages/protocol/fixtures/config/cases.json",
+  "packages/protocol/fixtures/holder/1.0/frames.json",
+  "packages/protocol/fixtures/holder/1.1/frames.json",
+  "packages/protocol/fixtures/holder/1.2/frames.json",
+  "packages/protocol/fixtures/holder/1.3/frames.json",
+]
+[[case.finding]]
+rule = "frozen-fixtures.changed"
+file = "packages/protocol/fixtures/store/typescript.json"
+text = "packages/protocol/fixtures/store/typescript.json: edited after it was on main. It is the TypeScript daemon's recorded history, frozen when the Rust daemon took over, and is never edited: test a new migration in Rust."
+[[case.finding]]
+rule = "frozen-fixtures.changed"
+file = "packages/protocol/fixtures/store/events.json"
+text = "packages/protocol/fixtures/store/events.json: removed after it was on main. It is the TypeScript daemon's recorded history, frozen when the Rust daemon took over, and is never edited: test a new migration in Rust."
+[[case.finding]]
+rule = "frozen-fixtures.changed"
+file = "packages/protocol/fixtures/store/typescript.json"
+text = "packages/protocol/fixtures/store/typescript.json: renamed after it was on main. It is the TypeScript daemon's recorded history, frozen when the Rust daemon took over, and is never edited: test a new migration in Rust."
+
+[[case]]
+name = "refuses a frozen file edited, removed or renamed, and takes any other path (2 of 2)"
+from = "scripts/check-standards.test.ts › refuses a frozen file edited, removed or renamed, and takes any other path"
+[case.args]
+changed = []
+shipped = [
+  "packages/protocol/fixtures/store/typescript.json",
+  "packages/protocol/fixtures/store/events.json",
+  "packages/protocol/fixtures/core/cases.json",
+  "packages/protocol/fixtures/agents/cases.json",
+  "packages/protocol/fixtures/codex/cases.json",
+  "packages/protocol/fixtures/details/cases.json",
+  "packages/protocol/fixtures/config/cases.json",
+  "packages/protocol/fixtures/holder/1.0/frames.json",
+  "packages/protocol/fixtures/holder/1.1/frames.json",
+  "packages/protocol/fixtures/holder/1.2/frames.json",
+  "packages/protocol/fixtures/holder/1.3/frames.json",
+]
+
+[[case]]
+name = "fails, rather than holds nothing, when the base lacks a frozen file or version"
+from = "scripts/check-standards.test.ts › fails, rather than holds nothing, when the base lacks a frozen file or version"
+[case.args]
+changed = [
+  { status = "A", path = "packages/protocol/fixtures/store/events.json" },
+  { status = "A", path = "packages/protocol/fixtures/holder/1.2/frames.json" },
+]
+shipped = [
+  "packages/protocol/fixtures/store/typescript.json",
+  "packages/protocol/fixtures/core/cases.json",
+  "packages/protocol/fixtures/agents/cases.json",
+  "packages/protocol/fixtures/codex/cases.json",
+  "packages/protocol/fixtures/details/cases.json",
+  "packages/protocol/fixtures/config/cases.json",
+  "packages/protocol/fixtures/holder/1.0/frames.json",
+  "packages/protocol/fixtures/holder/1.1/frames.json",
+  "packages/protocol/fixtures/holder/1.3/frames.json",
+]
+[[case.finding]]
+rule = "frozen-fixtures.not-on-base"
+file = "packages/protocol/fixtures/store/events.json"
+text = "packages/protocol/fixtures/store/events.json: not at the merge base with main, so this check can't hold it there."
+[[case.finding]]
+rule = "frozen-fixtures.not-on-base"
+file = "packages/protocol/fixtures/holder/1.2"
+text = "packages/protocol/fixtures/holder/1.2/: not at the merge base with main, so this check can't hold it there."
