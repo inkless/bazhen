@@ -479,6 +479,20 @@ of its own, and a runaway dies alone.
   and a memory kill alone doesn't fail it. `make check` refuses the flag on any target but those
   in `COUNTED_KILLS_TARGETS` (`scripts/check-standards.ts`). A test binary ends as it did, and its
   runner, which reads its status, has the say.
+- **A Linux sandbox run is covered, or its command never starts.** In a sandbox (a root-owned
+  `/etc/bazhen-disposable-host`, without `BZ_CAPPED_TEST_HOST_MODE=1`) a run starts its command
+  only where something will stop what escapes it. Either a systemd scope holds it: its own, by its
+  own probe, or a capped one its cgroup puts it in, as on CI. Or a capped above it owns the PID
+  namespace, as in the test container, where `make test-real` sets
+  `BZ_CAPPED_OWNS_PID_NAMESPACE=1` for each suite's command. That capped claims the namespace only
+  once it has proved it owns it: a PID namespace not the host's, its own `/proc`, a container's
+  init as pid 1 (`INITS`, `crates/bazhen-capped/src/cover.rs`), and no other capped running. It
+  then hands its command `BZ_CAPPED_OWNER`, its pid and start, which covers every capped below it,
+  and no capped passes the claim on. A run with neither fails at once: a watchdog alone stops
+  nothing that escapes. `crates/bazhen-capped/tests/namespace.rs` makes such namespaces, which
+  only CI's Linux runner can, through a copy of `unshare` given the capability, in
+  `make test-capped-namespace`; nextest's `namespace` profile runs it, and every other run leaves
+  it out. The test container can't make one: it may not mount a `/proc`.
 - **A cap is a ceiling, not a budget.** A script's cap is about twice its measured peak, and at
   least 4 GiB. A test that needs more than that is the bug, not the cap.
 - **A control that tests a cap runs under one,** like any other test.

@@ -82,8 +82,11 @@ jobs:
         include:
           - leg: gates
             tool: cargo-deny@0.20.2
+          # One leg with nextest runs the namespace tests too, named so, not by its partition: a
+          # new split can't drop them unseen.
           - leg: tests 1/2
             partition: 1/2
+            namespace: true
             tool: cargo-nextest@0.9.152
           - leg: tests 2/2
             partition: 2/2
@@ -126,6 +129,28 @@ jobs:
         env:
           PARTITION: ${{ matrix.partition }}
         run: make test-rust-all ARGS="--partition $PARTITION"
+      # capped in PID namespaces of its own, as a container's, with tini as pid 1
+      # (crates/bazhen-capped/tests/namespace.rs). Only these tests run the copy of unshare that may
+      # make them, given with no --kill-child: nothing is signalled, and each namespace ends when its
+      # tini does. It refuses anywhere but a GitHub-hosted runner marked disposable.
+      - name: Give the namespace tests an unshare that can make PID namespaces, and tini
+        id: unshare
+        # Not after a setup step failed, but after a red test step all the same, as the steps above.
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.namespace }}
+        run: |
+          if [ "$GITHUB_ACTIONS" != true ] || [ "$CI" != true ] ||
+            [ "$RUNNER_ENVIRONMENT" != github-hosted ] ||
+            [ "$(stat -c %u:%F /etc/bazhen-disposable-host)" != "0:regular empty file" ]; then
+            echo "::error::only a GitHub-hosted runner marked disposable gets this unshare"
+            exit 1
+          fi
+          sudo apt-get install -y tini
+          cp "$(command -v unshare)" "$RUNNER_TEMP/bz-unshare"
+          sudo setcap cap_sys_admin+ep "$RUNNER_TEMP/bz-unshare"
+      - if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.unshare.outcome == 'success' }}
+        env:
+          BZ_CAPPED_TEST_UNSHARE: ${{ runner.temp }}/bz-unshare
+        run: make test-capped-namespace
 
   rust-macos:
     name: rust (macos, ${{ matrix.leg }})
