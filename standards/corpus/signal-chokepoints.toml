@@ -4275,7 +4275,7 @@ line = 2
 text = "packages/host-guard/src/scope.ts:2: sends a signal directly (proc.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
 
 [[case]]
-name = "fails an allowed signal found more or fewer times than it says, a copy or none (1 of 3)"
+name = "fails an allowed signal found more or fewer times than it says, a copy or none (1 of 2)"
 from = "scripts/check-standards.test.ts › fails an allowed signal found more or fewer times than it says, a copy or none"
 uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
 [case.files]
@@ -4288,20 +4288,7 @@ file = "packages/host-guard/src/scope.ts"
 text = "packages/host-guard/src/scope.ts: an allowed signal (each systemd-run and systemctl step it runs, which Node kills through its own handle once it outlives its timeout) is found 2 times, not 1; list each call it allows in standards/signals.toml."
 
 [[case]]
-name = "fails an allowed signal found more or fewer times than it says, a copy or none (2 of 3)"
-from = "scripts/check-standards.test.ts › fails an allowed signal found more or fewer times than it says, a copy or none"
-uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
-[case.files]
-"packages/host-guard/src/scope.ts" = '''
-execFile(file, args, { env, timeout, encoding: "utf8" }, (error, stdout) => {});
-execFile(file, args, { env, timeout, encoding: "utf8" }, (error, stdout) => {});'''
-[[case.finding]]
-rule = "signal-chokepoints.allowed-count"
-file = "packages/host-guard/src/scope.ts"
-text = "packages/host-guard/src/scope.ts: an allowed signal (each systemd-run and systemctl step it runs, which Node kills through its own handle once it outlives its timeout) is found 2 times, not 1; list each call it allows in standards/signals.toml."
-
-[[case]]
-name = "fails an allowed signal found more or fewer times than it says, a copy or none (3 of 3)"
+name = "fails an allowed signal found more or fewer times than it says, a copy or none (2 of 2)"
 from = "scripts/check-standards.test.ts › fails an allowed signal found more or fewer times than it says, a copy or none"
 uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
 [case.files]
@@ -4387,10 +4374,12 @@ name = "allows them in the chokepoints, and leaves installed packages alone"
 from = "scripts/check-standards.test.ts › allows them in the chokepoints, and leaves installed packages alone"
 uses = ["standards/signals.toml:SIGNAL_CHOKEPOINTS", "standards/signals.toml:ALLOWED_SIGNALS"]
 [case.files]
+"packages/host-guard/src/signal.ts" = 'kill_process(pid, Signal::KILL); process.kill(pid);'
 "crates/bazhen-holder/src/guard.rs" = 'kill_process(pid, Signal::KILL); process.kill(pid);'
 "crates/bazhen-holder/src/linux.rs" = 'kill_process(pid, Signal::KILL); process.kill(pid);'
 "crates/bazhen-host-guard/src/lib.rs" = 'kill_process(pid, Signal::KILL); process.kill(pid);'
-"node_modules/x/a.ts" = ''
+"crates/bazhen-test-signal/src/lib.rs" = 'kill_process(pid, Signal::KILL); process.kill(pid);'
+"node_modules/x/a.ts" = 'kill_process(pid, Signal::KILL); process.kill(pid);'
 
 [[case]]
 name = "sends a test module's raw call to the test crate, and product code's to the holder's"
