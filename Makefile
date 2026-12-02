@@ -121,6 +121,10 @@ lint-config-check:
 lint-config: ## Regenerate .oxlintrc.json
 	exec node scripts/lint-config.ts $(value ARGS)
 
+.PHONY: corpus-bases
+corpus-bases: ## Rewrite the standards corpus's bases built from the check's constants
+	exec node scripts/standards-corpus-bases.ts $(value ARGS)
+
 .PHONY: lint-shell
 lint-shell: ## shellcheck over every tracked shell script
 	exec scripts/lint-shell.sh $(value ARGS)
