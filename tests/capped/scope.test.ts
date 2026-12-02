@@ -54,10 +54,10 @@ const ownScope = (script: string) =>
  * A run started outside this one's scope, so that it caps a scope of its own as a make target's
  * does, where the kernel kills only the biggest process and the command can pass regardless.
  */
-const asTask = (flags: string[], script: string) =>
+const asTask = (memory: string, flags: string[], script: string) =>
   spawnSync(
     "systemd-run",
-    ["--user", "--scope", "--quiet", "--collect", "--", ...capped, "--memory", "128M"].concat(
+    ["--user", "--scope", "--quiet", "--collect", "--", ...capped, "--memory", memory].concat(
       ["--time", "1m"],
       flags,
       ["--", "sh", "-c", script],
@@ -74,10 +74,16 @@ const startsSession = (flags: string) =>
   `setsid sleep 30 & until [ "$(ps -o sid= -p $!)" -eq $! ]; do sleep 0.05; done'; exit 0`;
 
 // How often a task's run, whose command starts an inner run with `flags` that starts a session,
-// says a sleep was left running, and how the task's run ends.
+// says a sleep was left running, and how the task's run ends; and all it said, to fail with.
+// The inner run's rail builds capped again inside the task's scope, so the task's cap is the one
+// that build gets in beforeAll: a 128 MiB one sits just above the build's peak, and a memory kill
+// there ends the build before the inner run starts anything.
 const sessionOutcome = (flags: string) => {
-  const task = asTask([], startsSession(flags));
-  return { said: task.stderr.split(LEFT_SLEEP).length - 1, status: task.status };
+  const task = asTask("64M", [], startsSession(flags));
+  return {
+    outcome: { said: task.stderr.split(LEFT_SLEEP).length - 1, status: task.status },
+    stderr: task.stderr,
+  };
 };
 
 /** The capped scopes the user manager still lists, but the one this test runs in. */
@@ -105,7 +111,7 @@ describe("capped in a scope of its own", () => {
   });
 
   it("fails a run whose command passed after a memory kill in its own scope", () => {
-    expect(asTask([], OUTLIVES_RUNAWAY)).toMatchObject({
+    expect(asTask("128M", [], OUTLIVES_RUNAWAY)).toMatchObject({
       status: 1,
       stderr: expect.stringContaining(`${FAILS} its memory cap killed a process in it`),
     });
@@ -114,15 +120,17 @@ describe("capped in a scope of its own", () => {
   // Said once either way: by the task's run, which then fails, or by the inner run that stopped
   // it, so the task's run finds nothing left.
   it("leaves what a run without a scope of its own started to the task's", () => {
-    expect(sessionOutcome("")).toEqual({ said: 1, status: 1 });
+    const { outcome, stderr } = sessionOutcome("");
+    expect(outcome, stderr).toEqual({ said: 1, status: 1 });
   });
 
   it("ends what a run with a scope of its own started", () => {
-    expect(sessionOutcome(OWN_SCOPE_FLAG)).toEqual({ said: 1, status: 0 });
+    const { outcome, stderr } = sessionOutcome(OWN_SCOPE_FLAG);
+    expect(outcome, stderr).toEqual({ said: 1, status: 0 });
   });
 
   it("passes a run that counts its memory kills after one in its own scope", () => {
-    expect(asTask([COUNTED_KILLS_FLAG], OUTLIVES_RUNAWAY)).toMatchObject({
+    expect(asTask("128M", [COUNTED_KILLS_FLAG], OUTLIVES_RUNAWAY)).toMatchObject({
       status: 0,
       stderr: expect.stringContaining("capped: killed 1 process(es) at the 128 MiB memory cap"),
     });
