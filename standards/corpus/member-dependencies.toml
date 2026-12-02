@@ -1,0 +1,42 @@
+# Cases of the standards check's memberDependencyFailures(manifest, text): a member manifest
+# takes each dependency from the root's [workspace.dependencies].
+#
+# The [rules] patterns are the TS check's adapter only: the TS runner (scripts/standards-corpus.ts)
+# derives each finding's rule from its message through them. The Rust check emits the ids itself.
+
+[rules]
+"member-dependencies.entry-table" = '^[^\s:]+: \[[^\]]+\] must be an entry `\{ workspace = true \}` instead\.$'
+"member-dependencies.not-inherited" = '^[^\s:]+: `.*` must be `\{ workspace = true \}`, its version pinned'
+
+[[case]]
+name = "takes only dependencies inherited from the workspace"
+from = "scripts/check-standards.test.ts › takes only dependencies inherited from the workspace"
+[case.files]
+"crates/x/Cargo.toml" = '''
+[dependencies]
+a = { workspace = true }
+b = { workspace = true, features = ["x"] }
+c.workspace = true
+d = "1.0"
+[dev-dependencies]
+e = { version = "=1.0" }
+[target.'cfg(unix)'.dependencies]
+f = { path = "../f" }
+[build-dependencies.g]
+version = "1"'''
+[[case.finding]]
+rule = "member-dependencies.not-inherited"
+file = "crates/x/Cargo.toml"
+text = "crates/x/Cargo.toml: `d = \"1.0\"` must be `{ workspace = true }`, its version pinned in the root Cargo.toml's [workspace.dependencies] (docs/standards/rust.md § Dependencies)."
+[[case.finding]]
+rule = "member-dependencies.not-inherited"
+file = "crates/x/Cargo.toml"
+text = "crates/x/Cargo.toml: `e = { version = \"=1.0\" }` must be `{ workspace = true }`, its version pinned in the root Cargo.toml's [workspace.dependencies] (docs/standards/rust.md § Dependencies)."
+[[case.finding]]
+rule = "member-dependencies.not-inherited"
+file = "crates/x/Cargo.toml"
+text = "crates/x/Cargo.toml: `f = { path = \"../f\" }` must be `{ workspace = true }`, its version pinned in the root Cargo.toml's [workspace.dependencies] (docs/standards/rust.md § Dependencies)."
+[[case.finding]]
+rule = "member-dependencies.entry-table"
+file = "crates/x/Cargo.toml"
+text = "crates/x/Cargo.toml: [build-dependencies.g] must be an entry `{ workspace = true }` instead."

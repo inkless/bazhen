@@ -1,0 +1,35 @@
+# Cases of the standards check's migrationImplFailures(text, others): no other file of the
+# crate implements a type the migrations file defines.
+#
+# The [rules] patterns are the TS check's adapter only: the TS runner (scripts/standards-corpus.ts)
+# derives each finding's rule from its message through them. The Rust check emits the ids itself.
+
+[rules]
+"migration-impl.implements" = '^[^\s:]+: implements \S+, which \S+ defines; a method held migration code calls'
+
+[[case]]
+name = "refuses another file implementing a type the file defines, inherently or by a trait"
+from = "scripts/check-standards.test.ts › refuses another file implementing a type the file defines, inherently or by a trait"
+[case.args]
+text = "use std::collections::BTreeMap;\n\nuse rusqlite::Connection;\n\n#[derive(Debug, Clone, Copy)]\npub struct Migration {\n    pub name: &'static str,\n}\n\npub const NUMBERED_MIGRATIONS: &[&str] = &[\n    \"2026-11-01-first\",\n];\n\n/// A database runs each migration it hasn't recorded, in this order.\npub const MIGRATIONS: &[Migration] = &[\n    sql(\n        \"2026-11-01-first\",\n        include_str!(\"migrations/2026-11-01-first.sql\"),\n    ),\n];\n\nfn f() -> String {\n    format!(\"{}\", include_str!(\"x\"))\n}\n\n#[cfg(test)]\nmod tests;\n"
+[case.files]
+"a.rs" = '''
+impl Other {}
+// impl Migration {}
+'''
+"b.rs" = '''
+impl crate::Migration {
+    fn x(&self) {}
+}
+'''
+"c.rs" = '''
+impl std::ops::Deref for Migration {}
+'''
+[[case.finding]]
+rule = "migration-impl.implements"
+file = "b.rs"
+text = "b.rs: implements Migration, which crates/bazhen-store/src/migrations.rs defines; a method held migration code calls could be one this check doesn't hold, so nothing may."
+[[case.finding]]
+rule = "migration-impl.implements"
+file = "c.rs"
+text = "c.rs: implements Migration, which crates/bazhen-store/src/migrations.rs defines; a method held migration code calls could be one this check doesn't hold, so nothing may."

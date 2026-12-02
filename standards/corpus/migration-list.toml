@@ -1,0 +1,14 @@
+# Cases of the standards check's migrationListFailures(names, files): MIGRATIONS names each
+# migration file once, each name dated.
+#
+# The [rules] patterns are the TS check's adapter only: the TS runner (scripts/standards-corpus.ts)
+# derives each finding's rule from its message through them. The Rust check emits the ids itself.
+
+[rules]
+
+[[case]]
+name = "takes migrations each named once, for a file of that name"
+from = "scripts/check-standards.test.ts › takes migrations each named once, for a file of that name"
+[case.args]
+names = ["2026-11-01-first", "2026-11-02-second"]
+files = ["2026-11-02-second.sql", "2026-11-01-first.sql"]

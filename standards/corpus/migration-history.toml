@@ -1,0 +1,41 @@
+# Cases of the standards check's migrationHistoryFailures(changed, before, now): `changed` is
+# the branch's `git diff --name-status` over the migrations' directory, and `before` and `now`
+# the names MIGRATIONS lists at the merge base and here. A migration is only ever added.
+#
+# The [rules] patterns are the TS check's adapter only: the TS runner (scripts/standards-corpus.ts)
+# derives each finding's rule from its message through them. The Rust check emits the ids itself.
+
+[rules]
+"migration-history.shipped-changed" = '^[^\s:]+: (?:renamed|removed|edited) after it was on main\. A shipped migration'
+
+[[case]]
+name = "takes migrations added after the ones on main"
+from = "scripts/check-standards.test.ts › takes migrations added after the ones on main"
+[case.args]
+changed = [{ status = "A", path = "dir/2026-11-02-third.sql" }]
+before = ["2026-11-01-first", "2026-11-02-second"]
+now = ["2026-11-01-first", "2026-11-02-second", "2026-11-02-third"]
+
+[[case]]
+name = "refuses a migration on main edited, removed or renamed"
+from = "scripts/check-standards.test.ts › refuses a migration on main edited, removed or renamed"
+[case.args]
+changed = [
+  { status = "M", path = "dir/2026-11-01-first.sql" },
+  { status = "D", path = "dir/2026-11-02-second.sql" },
+  { status = "R100", path = "dir/2026-11-02-third.sql" },
+]
+before = []
+now = []
+[[case.finding]]
+rule = "migration-history.shipped-changed"
+file = "dir/2026-11-01-first.sql"
+text = "dir/2026-11-01-first.sql: edited after it was on main. A shipped migration has run on users' databases: add a new one."
+[[case.finding]]
+rule = "migration-history.shipped-changed"
+file = "dir/2026-11-02-second.sql"
+text = "dir/2026-11-02-second.sql: removed after it was on main. A shipped migration has run on users' databases: add a new one."
+[[case.finding]]
+rule = "migration-history.shipped-changed"
+file = "dir/2026-11-02-third.sql"
+text = "dir/2026-11-02-third.sql: renamed after it was on main. A shipped migration has run on users' databases: add a new one."
