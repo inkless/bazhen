@@ -316,6 +316,24 @@ export type TestLiterals = {
   all: Literal[];
 };
 
+/** For each token, the index of the innermost bracket open around it, or -1 when none is. */
+function openers(tokens: Token[], closing: Map<number, number>): Int32Array {
+  const inside = new Int32Array(tokens.length).fill(-1);
+  const open: number[] = [];
+  for (let at = 0; at < tokens.length; at++) {
+    for (
+      let top = open.at(-1);
+      top !== undefined && (closing.get(top) ?? -1) < at;
+      top = open.at(-1)
+    ) {
+      open.pop();
+    }
+    inside[at] = open.at(-1) ?? -1;
+    if (closing.has(at)) open.push(at);
+  }
+  return inside;
+}
+
 /** The literal starting at token `at`, or undefined when none does. */
 function literalAt(tokens: Token[], closing: Map<number, number>, at: number): Literal | undefined {
   const token = tokens[at];
@@ -394,7 +412,8 @@ function declarations(tokens: Token[], closing: Map<number, number>): Declaratio
  * shadows it isn't seen, though an object's key or an annotated parameter isn't a use. A name
  * declared twice there, or declared inside a test call, reaches no helper. A helper every test
  * that reaches any reaches, when two or more do, is setup in all but name, so it isn't counted as
- * reached. A declaration ends at its `;`, which the formatter always writes.
+ * reached. A declaration ends at its `;`, which the formatter always writes. An object's key
+ * written without quotes is a literal of its text, as `{ "Makefile": … }` is once formatted.
  */
 export function testLiterals(source: string, title: string): TestLiterals | string {
   const tokens = tokenize(source);
@@ -465,6 +484,22 @@ export function testLiterals(source: string, title: string): TestLiterals | stri
   const everyone = declared.filter(
     (d) => reaching.length > 1 && reaching.every((set) => set.has(d)),
   );
+  const inside = openers(tokens, closing);
+  /**
+   * An object's key written without quotes (`{ Makefile: … }`) as the string it stands for: the
+   * formatter drops the quotes a key doesn't need, so it is the literal the source held. A
+   * parameter's name before its type (`(name: T)`) isn't one, nor is a key's value.
+   */
+  const keyAt = (at: number): Literal | undefined => {
+    const token = tokens[at];
+    const before = tokens[at - 1]?.kind;
+    return token?.kind === SyntaxKind.Identifier &&
+      tokens[at + 1]?.kind === SyntaxKind.ColonToken &&
+      (before === SyntaxKind.OpenBraceToken || before === SyntaxKind.CommaToken) &&
+      tokens[inside[at] ?? -1]?.kind === SyntaxKind.OpenBraceToken
+      ? [token.text]
+      : undefined;
+  };
   const literalsIn = (ranges: [number, number][], skip: ReadonlySet<number>): Literal[] => {
     const starts = new Set<number>();
     for (const [from, to] of ranges) {
@@ -472,7 +507,7 @@ export function testLiterals(source: string, title: string): TestLiterals | stri
     }
     return [...starts]
       .toSorted((a, b) => a - b)
-      .map((at) => literalAt(tokens, closing, at))
+      .map((at) => literalAt(tokens, closing, at) ?? keyAt(at))
       .filter((literal) => literal !== undefined);
   };
   const titles = new Set(

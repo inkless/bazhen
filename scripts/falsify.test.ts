@@ -2020,6 +2020,29 @@ describe("movedRefusal", () => {
     );
   });
 
+  it("ties a path through an object's key written without quotes, as the formatter writes it", () => {
+    expect([
+      movedRefusal(free("Makefile"), around("", 'check({ Makefile: "" });')),
+      movedRefusal(free("Makefile"), around("", 'check({ "a.rs": "", Makefile: "" });')),
+      movedRefusal(
+        free("Makefile"),
+        around('const plus = () => ({ Makefile: "" });', "check(plus());"),
+      ),
+    ]).toEqual([undefined, undefined, undefined]);
+  });
+
+  it("takes an unquoted key as its own text alone, and no other name as one", () => {
+    expect([
+      movedRefusal(free("files.rs"), around("", 'check({ files: "" });')),
+      movedRefusal(free("Makefile"), around("", "check({ Makefile });")),
+      movedRefusal(free("Makefile"), around("", "check(Makefile);")),
+      movedRefusal(
+        free("Makefile"),
+        around("const read = (Makefile: string) => check(Makefile);", 'read("");'),
+      ),
+    ]).toEqual([untied("files.rs"), untied("Makefile"), untied("Makefile"), untied("Makefile")]);
+  });
+
   it("reaches the helper a name is in the describe the test is in, not a sibling's", () => {
     const sides = fileSides(
       [

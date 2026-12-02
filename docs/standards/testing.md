@@ -326,7 +326,9 @@ Every new test must be shown to fail without the code it covers.
   call inside a helper is that test's alone. A helper that every test reaching any helper reaches,
   when two or more do, is setup in all but name, and isn't counted. A template names a path when
   its `${…}` all fall in the path's file name, each standing for one character or more (`` `crates/h/src/t${n}.rs` ``,
-  not `` `crates/${c}/src/a.rs` ``). A finding in a file the test never names (the
+  not `` `crates/${c}/src/a.rs` ``). An object's key written without quotes (`{ Makefile: … }`)
+  is a string literal of its text, since the formatter drops the quotes a key doesn't need; a
+  parameter's name before its type isn't. A finding in a file the test never names (the
   `standards/signals.toml` a message starts with, say) is tied instead by its whole text as a
   string literal in the test's own call. A string of the case's args (not an arg's own name) in
   the test's own call or a helper it reaches ties it too, so a family that takes no files can
