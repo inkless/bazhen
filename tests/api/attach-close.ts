@@ -1,4 +1,3 @@
-import { StateSnapshot } from "@bazhen/protocol/web";
 import { attachInScript, type Daemon } from "./daemon.ts";
 
 /**
@@ -10,7 +9,7 @@ export async function closeWhileAttached(
   key: string,
 ): Promise<[number, number | null, boolean]> {
   const { agentId } = await daemon.program(["sh", "-c", "printf 'ready\\n'; exec sleep 300"]);
-  const state = async () => StateSnapshot.parse((await daemon.request("/v1/state")).body);
+  const state = async () => await daemon.state();
   const name = String((await state()).agents.find((a) => a.id === agentId)?.name);
   const attached = attachInScript(daemon, name);
   try {

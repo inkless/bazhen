@@ -25,7 +25,7 @@ afterAll(async () => {
   await model?.close();
 });
 
-const state = async () => StateSnapshot.parse((await daemon.request("/v1/state")).body);
+const state = async () => await daemon.state();
 const agentIn = (s: StateSnapshot) => s.agents.find((a) => a.id === agentId);
 const openItems = (s: StateSnapshot) => s.attention.filter((a) => a.state === "open");
 /** The open item whose summary names this tool call, if one is open. */

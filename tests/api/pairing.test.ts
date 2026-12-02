@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { DevicesResponse, PairResponse, StateSnapshot } from "@bazhen/protocol/web";
+import { DevicesResponse, PairResponse } from "@bazhen/protocol/web";
+import { readState } from "../support/read-state.ts";
 import { Daemon, bazhen, overSocket, waitUntil } from "./daemon.ts";
 
 describe("pairing a browser through the CLI", () => {
@@ -77,7 +78,7 @@ describe('web.pairing = "auto" with no external origin', () => {
 
   it("serves an unpaired loopback browser, refuses other hosts and origins, and says so", async () => {
     const state = await daemon.request("/v1/state", { cookie: null });
-    const cursor = StateSnapshot.parse(state.body);
+    const cursor = readState(state);
     const refused = (at: { host?: string; origin?: string }) =>
       daemon.events(cursor, at).then(
         () => "open",
@@ -180,8 +181,7 @@ describe("a daemon that only serves paired browsers", () => {
   });
 
   it("refuses an unpaired browser's event stream", async () => {
-    const { body } = await daemon.request("/v1/state");
-    const cursor = StateSnapshot.parse(body);
+    const cursor = await daemon.state();
     await expect(daemon.events(cursor, { cookie: "bazhen_device=unknown" })).rejects.toThrow(
       "refused: 401",
     );
@@ -189,7 +189,7 @@ describe("a daemon that only serves paired browsers", () => {
 
   it("closes a revoked browser's open event stream, and refuses its requests", async () => {
     const cookie = await daemon.pairBrowser("Phone");
-    const state = StateSnapshot.parse((await daemon.request("/v1/state", { cookie })).body);
+    const state = readState(await daemon.request("/v1/state", { cookie }));
     const stream = await daemon.events(state, { cookie });
     const [phone] = DevicesResponse.parse(
       (await overSocket(daemon.socket, "GET", "/v1/devices")).body,

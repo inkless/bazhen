@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ShellCommandResponse, StateSnapshot } from "@bazhen/protocol/web";
+import { ShellCommandResponse } from "@bazhen/protocol/web";
 import { Daemon, shellWithRc, typesBack, waitUntil, type IntegratedShell } from "./daemon.ts";
 import { closeHoldersUnder } from "../support/holder-close.ts";
 import {
@@ -87,7 +87,7 @@ describe.each<IntegratedShell>(["zsh", "bash", "fish"])(
       await expect.poll(() => daemon.keptShellLine(terminalId), { timeout: 15_000 }).toBe("true");
       const token = String((await daemon.terminalEnv(terminalId)).BAZHEN_SHELL_TOKEN);
 
-      const state = StateSnapshot.parse((await daemon.request("/v1/state")).body);
+      const state = await daemon.state();
       const events = await daemon.events({ epoch: state.epoch, eventId: 0 });
       await daemon.caughtUp(events);
       const seen = {
@@ -128,7 +128,7 @@ describe.each<IntegratedShell>(["zsh", "bash", "fish"])(
         .toBe("echo kept-until-exit");
       view.type("exit\r");
       await waitUntil(async () => {
-        const state = StateSnapshot.parse((await daemon.request("/v1/state")).body);
+        const state = await daemon.state();
         return !state.shells.some((s) => s.id === terminalId);
       }, "the shell closed");
       view.close();
@@ -167,9 +167,7 @@ describe.each<IntegratedShell>(["zsh", "bash", "fish"])(
         await closeHoldersUnder(daemon.home);
         await daemon.restart();
 
-        const lost = StateSnapshot.parse((await daemon.request("/v1/state")).body).shells.find(
-          (s) => s.id === terminalId,
-        );
+        const lost = (await daemon.state()).shells.find((s) => s.id === terminalId);
         expect([lost?.state, lost?.retypeable]).toEqual(["lost", true]);
         const restarted = await daemon.request(`/v1/shells/${terminalId}/restart`, {
           method: "POST",
@@ -185,7 +183,7 @@ describe.each<IntegratedShell>(["zsh", "bash", "fish"])(
           false,
         ]);
 
-        const state = StateSnapshot.parse((await daemon.request("/v1/state")).body);
+        const state = await daemon.state();
         const events = await daemon.events({ epoch: state.epoch, eventId: 0 });
         await daemon.caughtUp(events);
         const seen = { events: JSON.stringify(events.frames), log: daemon.log() };

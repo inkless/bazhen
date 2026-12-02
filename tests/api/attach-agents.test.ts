@@ -1,10 +1,8 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { StateSnapshot } from "@bazhen/protocol/web";
 import { attachInScript, Daemon } from "./daemon.ts";
 import { closeWhileAttached } from "./attach-close.ts";
 
-const state = async (daemon: Daemon) =>
-  StateSnapshot.parse((await daemon.request("/v1/state")).body);
+const state = async (daemon: Daemon) => await daemon.state();
 
 /** What an attach says once an agent's harness exits with code 0, on a thread it resumes. */
 const nextSteps = (name: string) =>

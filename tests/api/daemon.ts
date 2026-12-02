@@ -873,9 +873,7 @@ export class Daemon {
    * stream is never compared with a snapshot at one instant: it is waited for to reach one.
    */
   async caughtUp(stream: EventClient): Promise<void> {
-    const { eventId } = StateSnapshot.parse(
-      (await overSocket(this.socket, "GET", "/v1/state")).body,
-    );
+    const { eventId } = readState(await overSocket(this.socket, "GET", "/v1/state"));
     try {
       await waitUntil(() => stream.last() >= eventId, "the event stream");
     } catch (cause) {

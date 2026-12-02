@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { StateSnapshot, type LaunchAgentResponse } from "@bazhen/protocol/web";
+import { type LaunchAgentResponse } from "@bazhen/protocol/web";
 import { BANNER, Daemon, waitUntil } from "./daemon.ts";
 import { type FakeModel } from "./fake-model.ts";
 import { startFakeResponses } from "./fake-responses.ts";
@@ -17,7 +17,7 @@ afterAll(async () => {
   await responses?.close();
 });
 
-const state = async () => StateSnapshot.parse((await daemon.request("/v1/state")).body);
+const state = async () => await daemon.state();
 const agent = async (agentId: string) => (await state()).agents.find((a) => a.id === agentId);
 
 /** A turn, once the agent's TUI is up, so the model is sent its system prompt. */

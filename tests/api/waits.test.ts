@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { CreateTaskResponse, StateSnapshot, type LaunchAgentResponse } from "@bazhen/protocol/web";
+import { CreateTaskResponse, type LaunchAgentResponse } from "@bazhen/protocol/web";
 import { BANNER, Daemon, bazhen, overSocket, waitUntil } from "./daemon.ts";
 import { startFakeModel, type FakeModel } from "./fake-model.ts";
 
@@ -28,7 +28,7 @@ afterAll(async () => {
   await model?.close();
 });
 
-const state = async () => StateSnapshot.parse((await daemon.request("/v1/state")).body);
+const state = async () => await daemon.state();
 /** `bazhen <args>` as the agent would run it, inside its pane. */
 const asAgent = (agentId: string, args: string[]) =>
   bazhen(args, {

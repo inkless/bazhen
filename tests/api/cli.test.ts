@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { signalOwnChild } from "@bazhen/host-guard";
 import { StateSnapshot } from "@bazhen/protocol/web";
+import { readState } from "../support/read-state.ts";
 import {
   Daemon,
   LOGIN_SHELL,
@@ -29,10 +30,8 @@ describe("the daemon's Unix socket", () => {
   });
 
   it("serves the same commands as HTTP, but for what each caller may do about a notice", async () => {
-    const http = await daemon.request("/v1/state");
-    const socket = await overSocket(daemon.socket, "GET", "/v1/state");
-    const overHttp = StateSnapshot.parse(http.body);
-    const asOwner = StateSnapshot.parse(socket.body);
+    const overHttp = await daemon.state();
+    const asOwner = readState(await overSocket(daemon.socket, "GET", "/v1/state"));
     // The socket's caller is the owner, who alone dismisses a notice; these HTTP requests come
     // from the harness's paired browser, which never may, its own pairing's included.
     expect(shared(asOwner)).toEqual(shared(overHttp));

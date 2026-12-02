@@ -1,4 +1,4 @@
-import { ShellCommandResponse, StateSnapshot } from "@bazhen/protocol/web";
+import { ShellCommandResponse } from "@bazhen/protocol/web";
 import type { Daemon } from "./daemon.ts";
 
 let keys = 0;
@@ -20,4 +20,4 @@ export const close = (on: Daemon, terminalId: string, body: Record<string, unkno
 
 /** The shell as `/v1/state` has it, if it has it. */
 export const shellOf = async (on: Daemon, terminalId: string) =>
-  StateSnapshot.parse((await on.request("/v1/state")).body).shells.find((s) => s.id === terminalId);
+  (await on.state()).shells.find((s) => s.id === terminalId);

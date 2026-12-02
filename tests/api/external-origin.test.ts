@@ -1,5 +1,4 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { StateSnapshot } from "@bazhen/protocol/web";
 import { bazhen, Daemon } from "./daemon.ts";
 
 const external = "https://bazhen.example.com";
@@ -14,7 +13,7 @@ afterAll(async () => {
 
 describe("an external origin the user configured", () => {
   it("opens a stream from a page on it, reached under its name, and refuses near misses", async () => {
-    const cursor = StateSnapshot.parse((await daemon.request("/v1/state")).body);
+    const cursor = await daemon.state();
     // The page on the HTTPS origin paired there, as a phone does through the proxy.
     const cookie = await daemon.pairBrowser("Phone", external);
     const outcomes = await Promise.all(

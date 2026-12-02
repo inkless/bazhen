@@ -10,7 +10,7 @@ let victim: LaunchAgentResponse;
 let quiet: LaunchAgentResponse;
 let held = "";
 
-const state = async () => StateSnapshot.parse((await daemon.request("/v1/state")).body);
+const state = async () => await daemon.state();
 const activityOf = async (agent: LaunchAgentResponse) =>
   (await state()).agents.find((a) => a.id === agent.agentId)?.activity?.value;
 const messageState = async (id: string) => (await state()).messages.find((m) => m.id === id)?.state;

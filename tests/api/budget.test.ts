@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { ErrorResponse, ShellCommandResponse, StateSnapshot } from "@bazhen/protocol/web";
+import { ErrorResponse, ShellCommandResponse } from "@bazhen/protocol/web";
 import { bazhen, Daemon, waitUntil } from "./daemon.ts";
 
 const daemons: Daemon[] = [];
@@ -14,8 +14,7 @@ const open = (on: Daemon) =>
     body: { idempotencyKey: `open-${++keys}`, cwd: on.work },
   });
 const opened = async (on: Daemon) => ShellCommandResponse.parse((await open(on)).body).terminalId;
-const shellStates = async (on: Daemon) =>
-  StateSnapshot.parse((await on.request("/v1/state")).body).shells.map((s) => s.state);
+const shellStates = async (on: Daemon) => (await on.state()).shells.map((s) => s.state);
 
 /** Sets `terminals.max_open`, which the daemon reads when it next starts. */
 const budget = (on: Daemon, max: number) => on.writeConfig(`[terminals]\nmax_open = ${max}\n`);
