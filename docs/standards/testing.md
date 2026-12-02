@@ -162,6 +162,9 @@ Every new test must be shown to fail without the code it covers.
     end of what vitest printed. The run's tests that had finished are judged from what
     falsify's own reporter (`scripts/falsify-reporter.ts`, loaded from beside falsify, not from
     the worktree) recorded as each ended, just as the run's report would have judged them.
+    Every new test of the `soak` project is INVALID too: falsify doesn't run that project,
+    since its runs outlast the 300 s cap, and the timeout ends the run's process group but not
+    the holders, which setsid out of it and would be left running.
     Every test of a brand-new function is INVALID, because the function doesn't exist before
     the change.
 
