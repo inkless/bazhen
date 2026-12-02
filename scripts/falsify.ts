@@ -187,6 +187,13 @@ const VITEST_TIMEOUT_MS = timeoutFrom(
   process.env["FALSIFY_VITEST_TIMEOUT_MS"],
   300_000,
 );
+// The one vitest project falsify doesn't run. The soak's short runs take minutes each (its clean
+// run alone, about 14.5), so a run of it always ends at the cap above. That ends the run's
+// process group, but each holder the soak started is in a session of its own (setsid), so it
+// survives its daemon, and it and the agents under it are left running. Its new tests are INVALID,
+// each needing a control.
+const UNRUN_PROJECT = "soak";
+const UNRUN_WHY = "the soak project, which falsify doesn't run: its runs outlast falsify's cap";
 const CARGO_TIMEOUT_MS = 900_000;
 // The most mutants run for one branch. A count, not a time budget, so a verdict is the same on
 // every machine; a hook-crate mutant builds and runs in under a second.
@@ -2820,6 +2827,13 @@ async function main(args: string[]): Promise<number> {
           const reportFile = join(dir, `falsify-report-${tag}${index}.json`);
           const resultsFile = join(dir, `falsify-results-${tag}${index}.jsonl`);
           const files = counted(inProject.length, "file");
+          if (project === UNRUN_PROJECT) {
+            console.error(
+              `falsify: not running the ${project} project${on} (${files}): ${UNRUN_WHY}`,
+            );
+            for (const file of inProject) unreported.set(file, UNRUN_WHY);
+            continue;
+          }
           console.error(`falsify: running the ${project} project${on} (${files})`);
           const start = performance.now();
           const ran = await logged(

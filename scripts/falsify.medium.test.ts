@@ -86,7 +86,7 @@ case "$1" in
         case "$arg" in
           *.test.ts)
             project=unit
-            case "$arg" in tests/api/*) project=api ;; esac
+            case "$arg" in *.soak.test.ts) project=soak ;; tests/api/*) project=api ;; esac
             printf '%s{"file":"%s/%s","projectName":"%s"}' "$sep" "$(pwd)" "$arg" "$project" >> "$listing"
             sep=","
             # As when two projects' include patterns both match a file.
@@ -2335,6 +2335,40 @@ describe("falsify on a branch with new tests in two vitest projects", () => {
         `VITEST: exec vitest run --project api ${api}`,
       ],
       killed: [TEST, api],
+    });
+  });
+
+  it("doesn't run the soak project, whose runs outlast its cap, and asks a control of its tests", () => {
+    const api = "tests/api/y.test.ts";
+    // The project, not the path, is what falsify keys on; under tests/soak the file would count
+    // as one that signals, which falsify refuses outside a sandbox.
+    const soak = "tests/api/z.soak.test.ts";
+    for (const file of [api, soak]) {
+      write(fx.linked, file, branchTest('import { v } from "../../packages/a/src/x.ts";\n'));
+    }
+    git(fx.linked, "add", api, soak);
+    git(fx.linked, "commit", "--quiet", "-m", "test: api and soak");
+    const result = againstBase({ STUB_EACH: "1" });
+    const why = "the soak project, which falsify doesn't run: its runs outlast falsify's cap";
+    expect({
+      status: result.status,
+      runs: stubLog()
+        .match(/^VITEST: .*$/gm)
+        ?.map((line) => line.replace(/ --reporter=.*$/, "")),
+      said: result.output.includes(`falsify: not running the soak project (1 file): ${why}\n`),
+      soak: result.output.includes(`INVALID  ${soak} › caps (no report from ${why})`),
+      api: result.output.includes(`KILLED   ${api} › caps`),
+      asks: result.output.includes(`Control: ${soak} › caps: <what you broke> -> <how it failed>`),
+    }).toEqual({
+      status: 1,
+      runs: [
+        `VITEST: exec vitest run --project unit ${TEST}`,
+        `VITEST: exec vitest run --project api ${api}`,
+      ],
+      said: true,
+      soak: true,
+      api: true,
+      asks: true,
     });
   });
 
