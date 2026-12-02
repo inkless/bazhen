@@ -45,7 +45,7 @@ Each layer has one job:
   on nothing of Bazhen's, so anything may use it. A child this process spawned and still holds is
   signalled through `signalOwnChild`, which sends through the child's own handle, so it reaches
   nothing once the child is reaped. A start's `timeout` is allowed only where
-  `scripts/signal-paths.ts` lists it. That scan and the import matrix read a start where it is
+  `standards/signals.toml` lists it. That scan and the import matrix read a start where it is
   called, so one from `child_process` or host-guard used other than as a call (`Reflect.apply`, a
   seam object, an export), or either module loaded other than by a static `import` (`require`,
   `import()`, a re-export), is an error. A child's stdio streams are sockets this process holds, and

@@ -400,13 +400,13 @@ the chokepoint for its role, which each failure of `make check` names:
 - the holder's: `crates/bazhen-holder/src/guard.rs`;
 - tests': the `bazhen-test-signal` crate, a dev-dependency only;
 - everything else's: `crates/bazhen-host-guard/src/lib.rs`, listed in `SIGNAL_CHOKEPOINTS` in
-  `scripts/signal-paths.ts`. It checks what `packages/host-guard/src/signal.ts` checks, and more:
+  `standards/signals.toml`. It checks what `packages/host-guard/src/signal.ts` checks, and more:
   never 0, ±1 or any pid ≤ 1, never itself, any of its ancestors or its own group, and a group
   only while the kernel says it holds the leader unreaped. A new way to signal goes into that
   crate, with its rules re-proved there: a holder's, once one is signalled from here, also checks
   that the holder's command and start time match, on Linux on a process a pidfd already holds.
 
-The host-guard crate's file joins `PRODUCT_CHOKEPOINTS` in `scripts/check-standards.ts` too, which
+The host-guard crate's file joins `PRODUCT_CHOKEPOINTS` in `standards/signals.toml` too, which
 `make check` requires of every Rust chokepoint outside the tests' crate: its product code is
 exempt, and its own tests send through `bazhen-test-signal` like any others. A caller names it as
 `bazhen_host_guard`, which `RUST_SENDERS` in `scripts/signal-paths.ts` reads, so falsify changes a

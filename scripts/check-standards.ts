@@ -4767,18 +4767,7 @@ export function withoutHarmlessCloses(code: string): string {
   });
 }
 
-/**
- * Closes the signal scan passes over, by the function they are in (`file::Type::fn`), each with
- * why it signals nothing. The scan matches methods by name, so without this a close that only
- * hangs up a connection reads as a holder's. Only a `close()` with nothing in its parentheses on a
- * path ending in `stream` is passed over, and only in the listed function: any other call there
- * still counts.
- */
-const NON_SIGNALLING_CLOSES: Record<string, string> = {
-  "crates/bazhen-daemon/src/stream/hub.rs::Shared::release":
-    "closes a terminal stream, which hangs up its connections to the holder and never sends it " +
-    "`close` (HolderStream::close); a holder ends only on `close`",
-};
+const NON_SIGNALLING_CLOSES = STANDARDS_LISTS.NON_SIGNALLING_CLOSES;
 
 /**
  * `code` of `file` with the closes `listed` passes over blanked out, to their length. Each entry
@@ -4812,17 +4801,15 @@ function listedCloseFailures(listed: Record<string, string>, seen: Map<string, n
   return Object.entries(listed).flatMap(([key, reason]) => {
     if (!seen.has(key)) {
       return [
-        `scripts/check-standards.ts: ${key} is in NON_SIGNALLING_CLOSES, but no such function exists.`,
+        `standards/signals.toml: ${key} is in NON_SIGNALLING_CLOSES, but no such function exists.`,
       ];
     }
     if (seen.get(key) === 0) {
-      return [
-        `scripts/check-standards.ts: ${key} is in NON_SIGNALLING_CLOSES, but closes no stream.`,
-      ];
+      return [`standards/signals.toml: ${key} is in NON_SIGNALLING_CLOSES, but closes no stream.`];
     }
     if (reason.trim() === "") {
       return [
-        `scripts/check-standards.ts: ${key} is in NON_SIGNALLING_CLOSES with no reason it signals nothing.`,
+        `standards/signals.toml: ${key} is in NON_SIGNALLING_CLOSES with no reason it signals nothing.`,
       ];
     }
     return [];
@@ -4945,12 +4932,7 @@ function testLines(source: string): Set<number> {
 /** A dev-dependencies table, plain or a target's, or a crate's own table inside one. */
 const devTable = (name: string) => /(?:^|\.)dev-dependencies(?:\.|$)/.test(name);
 
-/** The chokepoints that are product code, whose test modules are checked like any test. */
-const PRODUCT_CHOKEPOINTS = new Set([
-  "crates/bazhen-holder/src/guard.rs",
-  "crates/bazhen-host-guard/src/lib.rs",
-  "crates/bazhen-holder/src/linux.rs",
-]);
+const PRODUCT_CHOKEPOINTS = new Set(STANDARDS_LISTS.PRODUCT_CHOKEPOINTS);
 
 const TEST_SIGNAL_MANIFEST = "crates/bazhen-test-signal/Cargo.toml";
 
@@ -4969,14 +4951,13 @@ export function productChokepointFailures(
   return [
     ...unlisted.map(
       (f) =>
-        `scripts/check-standards.ts: ${f} is a Rust chokepoint; list it in PRODUCT_CHOKEPOINTS, ` +
+        `standards/signals.toml: ${f} is a Rust chokepoint; list it in PRODUCT_CHOKEPOINTS, ` +
         "so its tests send through bazhen_test_signal like any others.",
     ),
     ...[...product]
       .filter((f) => !chokepoints.includes(f))
       .map(
-        (f) =>
-          `scripts/check-standards.ts: PRODUCT_CHOKEPOINTS lists ${f}, which is no chokepoint.`,
+        (f) => `standards/signals.toml: PRODUCT_CHOKEPOINTS lists ${f}, which is no chokepoint.`,
       ),
   ];
 }
@@ -4999,7 +4980,7 @@ export function testSignalDependencyFailures(manifest: string, text: string): st
 }
 
 /**
- * A raw signal call anywhere but a chokepoint (scripts/signal-paths.ts), each by file and line,
+ * A raw signal call anywhere but a chokepoint (standards/signals.toml), each by file and line,
  * and a chokepoint that no longer exists. A pid there unchecked can end every process the user
  * owns, so each signal goes through code that checks its target.
  */
@@ -5071,7 +5052,7 @@ export function signalChokepointFailures(
   }
   for (const chokepoint of Object.keys(SIGNAL_CHOKEPOINTS)) {
     if (!files.includes(chokepoint)) {
-      out.push(`scripts/signal-paths.ts: SIGNAL_CHOKEPOINTS lists missing ${chokepoint}.`);
+      out.push(`standards/signals.toml: SIGNAL_CHOKEPOINTS lists missing ${chokepoint}.`);
     }
   }
   return out;
@@ -5081,7 +5062,7 @@ export function signalChokepointFailures(
 export function allowedSignalFileFailures(files: readonly string[]): string[] {
   return Object.keys(ALLOWED_SIGNALS)
     .filter((file) => !files.includes(file))
-    .map((file) => `scripts/signal-paths.ts: ALLOWED_SIGNALS lists missing ${file}.`);
+    .map((file) => `standards/signals.toml: ALLOWED_SIGNALS lists missing ${file}.`);
 }
 
 const readRepoFile = (p: string) => readFileSync(join(root, p), "utf8");

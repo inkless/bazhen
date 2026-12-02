@@ -54,7 +54,7 @@ pub(crate) trait TerminalStream: Send + Sync + 'static {
 
     /// Ends the stream; its events end with a [`StreamEvent::Closed`]. It hangs up only, and
     /// never ends the terminal or its process: the signal scan passes over the hub's closes of a
-    /// stream (`NON_SIGNALLING_CLOSES` in `scripts/check-standards.ts`) on that promise.
+    /// stream (`NON_SIGNALLING_CLOSES` in `standards/signals.toml`) on that promise.
     fn close(&self);
 }
 

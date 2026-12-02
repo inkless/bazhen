@@ -1,0 +1,225 @@
+# What may send a signal, read by scripts/signal-paths.ts and scripts/check-standards.ts (the
+# signal chokepoint rule; docs/standards/rust.md § Signals and docs/standards/testing.md). A
+# change here changes what may signal a process: it is the repository owner's to approve.
+
+# The chokepoints that are product code, whose test modules are checked like any test.
+PRODUCT_CHOKEPOINTS = [
+  "crates/bazhen-holder/src/guard.rs",
+  "crates/bazhen-host-guard/src/lib.rs",
+  "crates/bazhen-holder/src/linux.rs",
+]
+
+# The files allowed a raw signal call, each with what it checks before it sends.
+[SIGNAL_CHOKEPOINTS]
+"packages/host-guard/src/signal.ts" = """\
+  every TypeScript signal: a group this process started, a child it spawned and hasn't reaped, or \
+  a target checked to be one of Bazhen's own, a holder by its command and start time, never 0, ±1, \
+  this process or its parent"""
+"crates/bazhen-holder/src/linux.rs" = """\
+  signal 0, which sends nothing, through the holder's own pidfd, to learn at start whether it may \
+  send through one"""
+"crates/bazhen-holder/src/guard.rs" = """\
+  every holder signal: to its own unreaped child's group, or to a process held and checked to be \
+  in the session that child leads; never ≤ 1, the holder, its group, session or ancestors"""
+"crates/bazhen-host-guard/src/lib.rs" = """\
+  every Rust signal outside the holder and the tests: to a group whose leader this process started \
+  and hasn't reaped; to one process alone, a child it holds unreaped, spawned or adopted, which on \
+  Linux the kernel's wait on a pidfd shows to be its child before the signal goes through that \
+  pidfd, or a bazhen-holder vouched for by its name and start time in the last second, SIGKILL or \
+  SIGUSR1 as the proof was made for, and on Linux shown so again once a pidfd holds it, through \
+  which it is sent; and signal 0, which sends nothing; never init, its ancestors or its own group, \
+  and this process only to die by a signal, its default action restored, unblocked and with no \
+  core"""
+"crates/bazhen-test-signal/src/lib.rs" = """\
+  every Rust test's signals: to a process it started or checked is still the one it started, never \
+  0, ±1, the test, its parent or its own group"""
+
+# The signals allowed outside a chokepoint, each by file, the exact code that sends it, how many
+# times it appears there, and why it may: a signal found anywhere else in the file still counts.
+# A pattern that runs over several lines stops at a `;`, so it can't reach into the next statement.
+#
+# Each entry: `code`, a JavaScript regular expression for the call; `why`; `count`, how many places
+# `code` matches, 1 unless given, any other count failing, 0 included; `at`, the part of each match
+# that is allowed, its first match within it, when not all of it; and `fixture`, for text that names
+# kills or child_process and runs or loads none: it allows only a kill by a command line and
+# child_process named outside an import, and doesn't make its file one that signals.
+#
+# An entry whose `at` is `\btimeout\b` allows a start whose `timeout` Node enforces by killing the
+# child it started, through that child's own handle, which reaches nothing once the child is
+# reaped: what `signalOwnChild` checks. Only the `timeout` key is allowed, so another option at the
+# same call still counts.
+[[ALLOWED_SIGNALS."scripts/signal-paths.ts"]]
+code = '[\s\S]*'
+why = "the patterns that find kills, which start nothing"
+fixture = true
+
+[[ALLOWED_SIGNALS."scripts/signal-paths.test.ts"]]
+code = '[\s\S]*'
+why = "the fixtures those patterns are tested on, which start nothing"
+fixture = true
+
+[[ALLOWED_SIGNALS."scripts/lint-plugin.medium.test.ts"]]
+code = 'const FIXTURE = \[[\s\S]*?\]\.join\("\\n"\)'
+why = "the lint rule's fixture, which oxlint reads and nothing runs"
+fixture = true
+
+[[ALLOWED_SIGNALS."scripts/child-process.ts"]]
+code = '\bCHILD_PROCESS_MODULES = \["child_process", "node:child_process"\]'
+at = '"child_process", "node:child_process"'
+why = "the names the checks know child_process's imports by, which load nothing"
+fixture = true
+
+[[ALLOWED_SIGNALS."scripts/lint-config.ts"]]
+code = '"tls",\s*"child_process",\s*"worker_threads",'
+at = '"child_process"'
+why = "a module a small test may not import, named in its ban, which loads nothing"
+fixture = true
+
+[[ALLOWED_SIGNALS."scripts/lint-config.ts"]]
+code = '\["child_process", "module", "cluster", "worker_threads"\]\.flatMap'
+at = '"child_process"'
+why = "a module that starts processes, named where a wrapper must start them, which loads nothing"
+fixture = true
+
+[[ALLOWED_SIGNALS."scripts/lint-config.test.ts"]]
+code = 'banned\("scripts\/\*\*\/\*\.test\.ts"\)\.includes\("node:child_process"\)'
+at = '"node:child_process"'
+why = "a test that a small test's bans name child_process, which loads nothing"
+fixture = true
+
+# Its strings read as "": the wrapper's own "systemctl", which every call below goes through.
+[[ALLOWED_SIGNALS."crates/bazhen-capped/src/run.rs"]]
+code = 'fn systemctl\(args: &\[&str\], limit: Duration\)[^}]*output\("", &args, limit\)'
+at = 'output\(""'
+why = """\
+  the wrapper through which capped's `systemctl --user kill` and `stop` reach the scope unit it \
+  named and started"""
+
+# Each call's verb, `kill` or `stop`, and the unit, as `systemctl(&["kill", …, unit], …)`:
+# two kills and two stops, one of them on the way out of a run that failed.
+[[ALLOWED_SIGNALS."crates/bazhen-capped/src/run.rs"]]
+code = '\bsystemctl\(&\["",\s*(?:"",\s*|&format!\(""\),\s*)?&?unit\]'
+why = """\
+  `systemctl --user kill` and `stop` of the scope unit this process named and started with \
+  systemd-run, which reach only that scope's processes"""
+count = 4
+
+[[ALLOWED_SIGNALS."packages/host-guard/src/cap.ts"]]
+code = 'execFile\(command, args, \{ timeout \}'
+at = '\btimeout\b'
+why = """\
+  each systemd and cgroup step it runs, which Node kills through its own handle once it outlives \
+  its timeout"""
+count = 1
+
+[[ALLOWED_SIGNALS."packages/host-guard/src/scope.ts"]]
+code = 'execFile\(file, args, \{ env, timeout, encoding: "utf8" \}'
+at = '\btimeout\b'
+why = """\
+  each systemd-run and systemctl step it runs, which Node kills through its own handle once it \
+  outlives its timeout"""
+count = 1
+
+[[ALLOWED_SIGNALS."packages/host-guard/src/cwd.ts"]]
+code = 'run\("lsof", args, \{\s*env: LSOF_ENV,\s*timeout: TIMEOUT_MS,'
+at = '\btimeout\b'
+why = "lsof, which Node kills through its own handle once it outlives its timeout"
+count = 1
+
+[[ALLOWED_SIGNALS."packages/host-guard/src/ptys.ts"]]
+code = 'execFileSync\("\/usr\/sbin\/sysctl", \["-n", "kern\.tty\.ptmx_max"\], \{\s*encoding: "utf8",\s*timeout: 5_000,'
+at = '\btimeout\b'
+why = "sysctl, which Node kills through its own handle once it outlives its timeout"
+count = 1
+
+[[ALLOWED_SIGNALS."packages/host-guard/src/ps.ts"]]
+code = 'run\("ps", args, \{ env: PS_ENV, timeout: TIMEOUT_MS \}\)'
+at = '\btimeout\b'
+why = "ps, reading a holder, which Node kills through its own handle once it outlives its timeout"
+count = 1
+
+[[ALLOWED_SIGNALS."scripts/soak.ts"]]
+code = 'execFileSync\("(?:ps|lsof)", \[[^\]]*\], \{\s*encoding: "utf8",\s*timeout: 5_000,\s*\}\)'
+at = '\btimeout\b'
+why = """\
+  ps and lsof, reading a soak's processes, which Node kills through its own handle once it \
+  outlives its timeout"""
+count = 2
+
+[[ALLOWED_SIGNALS."scripts/soak.ts"]]
+code = 'execFileSync\("ss", \["-xapn"\], \{\s*encoding: "utf8",\s*maxBuffer: SS_MAX_BUFFER,\s*timeout: 5_000,\s*\}\)'
+at = '\btimeout\b'
+why = """\
+  ss, naming the peers of the daemon's sockets, which Node kills through its own handle once it \
+  outlives its timeout, or once its output passes its maxBuffer"""
+count = 1
+
+[[ALLOWED_SIGNALS."scripts/falsify-base.ts"]]
+code = 'spawnSync\("pnpm", installArgs\(mode\), \{[^;]*?timeout: INSTALL_TIMEOUT_MS,'
+at = '\btimeout\b'
+why = "pnpm install, which Node kills through its own handle once it outlives its timeout"
+count = 1
+
+[[ALLOWED_SIGNALS."scripts/falsify-base.medium.test.ts"]]
+code = 'spawnSync\("node", \[SCRIPT, "--base", "main"\], \{[^;]*?timeout: 30_000,'
+at = '\btimeout\b'
+why = """\
+  falsify-base under test, which Node kills through its own handle once it outlives its timeout"""
+count = 1
+
+[[ALLOWED_SIGNALS."scripts/falsify.medium.test.ts"]]
+code = 'spawnSync\("node", \[FALSIFY, [^\]]*\], \{[^;]*?timeout: 30_000,'
+at = '\btimeout\b'
+why = "falsify under test, which Node kills through its own handle once it outlives its timeout"
+count = 4
+
+[[ALLOWED_SIGNALS."tests/api/daemon.ts"]]
+code = 'execFile\(CLI, args, \{ env, timeout: 30_000 \}'
+at = '\btimeout\b'
+why = "the bazhen CLI, which Node kills through its own handle once it outlives its timeout"
+count = 1
+
+[[ALLOWED_SIGNALS."tests/api/daemon.ts"]]
+code = 'execFile\(\s*program,\s*args,\s*\{ env: \{ \.\.\.this\.env, BAZHEN_PORT: String\(this\.port\) \}, timeout: 30_000 \}'
+at = '\btimeout\b'
+why = """\
+  a second daemon, which should refuse to start, which Node kills through its own handle once it \
+  outlives its timeout"""
+count = 1
+
+[[ALLOWED_SIGNALS."tests/api/daemon.ts"]]
+code = 'run\("codex", args, \{ env, timeout: 90_000 \}\)'
+at = '\btimeout\b'
+why = "the codex CLI, which Node kills through its own handle once it outlives its timeout"
+count = 1
+
+[[ALLOWED_SIGNALS."tests/api/daemon.ts"]]
+code = 'run\("codex", \["app-server", "daemon", "stop"\], \{ env: this\.env, timeout: 90_000 \}\)'
+at = '\btimeout\b'
+why = """\
+  codex's own daemon stop, which Node kills through its own handle once it outlives its timeout"""
+count = 1
+
+[[ALLOWED_SIGNALS."tests/cli/cli.ts"]]
+code = 'execFile\(file, args, \{ env, cwd, timeout: RUN_MS \}'
+at = '\btimeout\b'
+why = "the CLI under test, which Node kills through its own handle once it outlives its timeout"
+count = 1
+
+[[ALLOWED_SIGNALS."tests/cli/cli.ts"]]
+code = 'spawn\(file, args, \{ env, cwd, timeout: RUN_MS \}'
+at = '\btimeout\b'
+why = """\
+  the CLI under test, left running, which Node kills through its own handle once it outlives its \
+  timeout"""
+count = 1
+
+# Closes the signal scan passes over, by the function they are in (`file::Type::fn`), each with
+# why it signals nothing. The scan matches methods by name, so without this a close that only
+# hangs up a connection reads as a holder's. Only a `close()` with nothing in its parentheses on a
+# path ending in `stream` is passed over, and only in the listed function: any other call there
+# still counts.
+[NON_SIGNALLING_CLOSES]
+"crates/bazhen-daemon/src/stream/hub.rs::Shared::release" = """\
+  closes a terminal stream, which hangs up its connections to the holder and never sends it \
+  `close` (HolderStream::close); a holder ends only on `close`"""

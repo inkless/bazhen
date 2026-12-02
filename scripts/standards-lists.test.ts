@@ -2,6 +2,21 @@ import { describe, expect, it } from "vitest";
 import { parseLists } from "./standards-lists.ts";
 
 const VALID: Readonly<Record<string, string>> = {
+  "signals.toml": [
+    'PRODUCT_CHOKEPOINTS = ["crates/a/src/guard.rs"]',
+    "[SIGNAL_CHOKEPOINTS]",
+    '"crates/a/src/guard.rs" = "checks the target"',
+    '[[ALLOWED_SIGNALS."scripts/a.ts"]]',
+    "code = 'run\\(\"ps\", \\{ timeout \\}'",
+    "at = '\\btimeout\\b'",
+    'why = "ps, which Node kills"',
+    "count = 2",
+    '[[ALLOWED_SIGNALS."scripts/a.ts"]]',
+    "code = '[\\s\\S]*'",
+    'why = "fixtures"',
+    "fixture = true",
+    "[NON_SIGNALLING_CLOSES]",
+  ].join("\n"),
   "decoders.toml": [
     '[FOREIGN_MACROS."tracing::debug"]',
     'reason = "read it"',
@@ -52,6 +67,15 @@ describe("parseLists", () => {
     expect(Object.keys(lists.NOT_DECODERS)).toEqual([
       "crates/a/src/lib.rs::second",
       "crates/a/src/lib.rs::first",
+    ]);
+    expect(lists.ALLOWED_SIGNALS["scripts/a.ts"]).toEqual([
+      {
+        code: /run\("ps", \{ timeout \}/,
+        at: /\btimeout\b/,
+        why: "ps, which Node kills",
+        count: 2,
+      },
+      { code: /[\s\S]*/, why: "fixtures", fixture: true },
     ]);
     expect(lists.FOREIGN_MACROS).toEqual({
       "tracing::debug": {
@@ -116,6 +140,56 @@ describe("parseLists", () => {
     expect(() =>
       parseLists(withFile("crates.toml", (t) => t.replace('["tokio", "hyper"]', '["tokio", 1]'))),
     ).toThrow("standards/crates.toml: HEAVY_CRATES[1] must be a string.");
+  });
+
+  it("refuses a key an allowed signal doesn't have", () => {
+    expect(() =>
+      parseLists(withFile("signals.toml", (t) => t.replace("count = 2", 'count = 2\nflags = "i"'))),
+    ).toThrow(
+      'standards/signals.toml: ALLOWED_SIGNALS."scripts/a.ts"[0] has flags, which no rule reads.',
+    );
+  });
+
+  it("refuses an allowed signal with no reason", () => {
+    expect(() =>
+      parseLists(withFile("signals.toml", (t) => t.replace('why = "fixtures"\n', ""))),
+    ).toThrow('standards/signals.toml: ALLOWED_SIGNALS."scripts/a.ts"[1] lacks why.');
+  });
+
+  it("refuses an allowed signal whose code isn't a pattern", () => {
+    expect(() =>
+      parseLists(
+        withFile("signals.toml", (t) => t.replace("code = '[\\s\\S]*'", "code = '[\\s\\S'")),
+      ),
+    ).toThrow(
+      /^standards\/signals\.toml: ALLOWED_SIGNALS\."scripts\/a\.ts"\[1\]\.code isn't a pattern: /,
+    );
+  });
+
+  it("refuses an empty pattern, which would match everywhere", () => {
+    expect(() =>
+      parseLists(withFile("signals.toml", (t) => t.replace("at = '\\btimeout\\b'", "at = ''"))),
+    ).toThrow(
+      'standards/signals.toml: ALLOWED_SIGNALS."scripts/a.ts"[0].at must not be empty, which would match everywhere.',
+    );
+  });
+
+  it("refuses a count that isn't a whole number above 0", () => {
+    for (const count of ["0", "1.5", '"2"']) {
+      expect(() =>
+        parseLists(withFile("signals.toml", (t) => t.replace("count = 2", `count = ${count}`))),
+      ).toThrow(
+        'standards/signals.toml: ALLOWED_SIGNALS."scripts/a.ts"[0].count must be a whole number above 0.',
+      );
+    }
+  });
+
+  it("refuses a fixture flag that isn't true or false", () => {
+    expect(() =>
+      parseLists(withFile("signals.toml", (t) => t.replace("fixture = true", 'fixture = "yes"'))),
+    ).toThrow(
+      'standards/signals.toml: ALLOWED_SIGNALS."scripts/a.ts"[1].fixture must be true or false.',
+    );
   });
 
   it("refuses a foreign macro whose crate lacks its checksum", () => {

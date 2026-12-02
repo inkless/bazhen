@@ -1,7 +1,7 @@
 //! The one way Bazhen's Rust tests send a signal. A test's pid can be stale, read back from a
 //! file, or the product of a mutant, and one that names init, the test, what ran it or the
 //! test's own group ends work the test never started. So every target is checked here first,
-//! and nothing else in a test may call `kill` (scripts/signal-paths.ts).
+//! and nothing else in a test may call `kill` (standards/signals.toml).
 //!
 //! It also says whether a test that signals processes it didn't start may run here at all:
 //! `require_sandbox`, which each such test calls first.

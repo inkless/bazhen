@@ -5,6 +5,22 @@
 
 import { parse } from "smol-toml";
 
+/** A signal allowed outside a chokepoint (`ALLOWED_SIGNALS`). */
+export interface AllowedSignal {
+  readonly code: RegExp;
+  readonly why: string;
+  /** How many places `code` matches, 1 unless given: any other count fails, 0 included. */
+  readonly count?: number;
+  /**
+   * Text that names kills or child_process and runs or loads none: it allows only a kill by a
+   * command line and child_process named outside an import, and doesn't make its file one that
+   * signals.
+   */
+  readonly fixture?: boolean;
+  /** The part of each match that is allowed, its first match within it, when not all of it. */
+  readonly at?: RegExp;
+}
+
 /** A macro of another crate whose expansion a review read: the crates read, at their versions. */
 export interface ForeignMacro {
   /** Each crate whose source was read, by name: the version, and its crates.io checksum. */
@@ -15,6 +31,10 @@ export interface ForeignMacro {
 type Reasons = Readonly<Record<string, string>>;
 
 export interface StandardsLists {
+  readonly SIGNAL_CHOKEPOINTS: Reasons;
+  readonly PRODUCT_CHOKEPOINTS: readonly string[];
+  readonly ALLOWED_SIGNALS: Readonly<Record<string, readonly AllowedSignal[]>>;
+  readonly NON_SIGNALLING_CLOSES: Reasons;
   readonly FOREIGN_MACROS: Readonly<Record<string, ForeignMacro>>;
   readonly FUZZED_DECODERS: Reasons;
   readonly NOT_DECODERS: Reasons;
@@ -39,6 +59,12 @@ export interface StandardsLists {
 
 /** Each file under standards/, and the tables it holds, in the order it holds them. */
 export const STANDARDS_FILES = {
+  "signals.toml": [
+    "PRODUCT_CHOKEPOINTS",
+    "SIGNAL_CHOKEPOINTS",
+    "ALLOWED_SIGNALS",
+    "NON_SIGNALLING_CLOSES",
+  ],
   "decoders.toml": ["FOREIGN_MACROS", "FUZZED_DECODERS", "NOT_DECODERS", "PUBLIC_BYTE_FIELDS"],
   "crates.toml": [
     "HEAVY_CRATES",
@@ -107,6 +133,25 @@ class Table {
     return this.value;
   }
 
+  count(): number {
+    const v = this.value;
+    if (typeof v !== "number" || !Number.isSafeInteger(v) || v < 1)
+      this.fail("must be a whole number above 0.");
+    return v;
+  }
+
+  pattern(): RegExp {
+    const source = this.string();
+    if (source === "") this.fail("must not be empty, which would match everywhere.");
+    try {
+      return new RegExp(source);
+    } catch (error) {
+      return this.fail(
+        `isn't a pattern: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+
   strings(): string[] {
     const v = this.value;
     if (!Array.isArray(v)) this.fail("must be a list of strings.");
@@ -120,6 +165,24 @@ class Table {
   reasons(): Record<string, string> {
     return this.map((e) => e.string());
   }
+
+  list(): Table[] {
+    const v = this.value;
+    if (!Array.isArray(v)) this.fail("must be a list of tables.");
+    return v.map((item, i) => new Table(`${this.where}[${i}]`, item));
+  }
+}
+
+function allowedSignal(entry: Table): AllowedSignal {
+  entry.only(["code", "at", "why", "count", "fixture"], ["code", "why"]);
+  const keys = entry.keys();
+  return {
+    code: entry.at("code").pattern(),
+    ...(keys.includes("at") && { at: entry.at("at").pattern() }),
+    why: entry.at("why").string(),
+    ...(keys.includes("count") && { count: entry.at("count").count() }),
+    ...(keys.includes("fixture") && { fixture: entry.at("fixture").boolean() }),
+  };
 }
 
 function foreignMacro(entry: Table): ForeignMacro {
@@ -168,6 +231,10 @@ export function parseLists(texts: Readonly<Record<string, string | undefined>>):
   };
 
   return {
+    SIGNAL_CHOKEPOINTS: table("SIGNAL_CHOKEPOINTS").reasons(),
+    PRODUCT_CHOKEPOINTS: table("PRODUCT_CHOKEPOINTS").strings(),
+    ALLOWED_SIGNALS: table("ALLOWED_SIGNALS").map((file) => file.list().map(allowedSignal)),
+    NON_SIGNALLING_CLOSES: table("NON_SIGNALLING_CLOSES").reasons(),
     FOREIGN_MACROS: table("FOREIGN_MACROS").map(foreignMacro),
     FUZZED_DECODERS: table("FUZZED_DECODERS").reasons(),
     NOT_DECODERS: table("NOT_DECODERS").reasons(),

@@ -5516,7 +5516,7 @@ describe("the signal chokepoints", () => {
 
   it("fails an allowed signal listed for a file that no longer exists", () => {
     expect(allowedSignalFileFailures(["packages/host-guard/src/scope.ts"])).toContainEqual(
-      "scripts/signal-paths.ts: ALLOWED_SIGNALS lists missing packages/host-guard/src/ps.ts.",
+      "standards/signals.toml: ALLOWED_SIGNALS lists missing packages/host-guard/src/ps.ts.",
     );
     expect(allowedSignalFileFailures(Object.keys(ALLOWED_SIGNALS))).toEqual([]);
   });
@@ -5582,9 +5582,9 @@ describe("the signal chokepoints", () => {
         listed,
       ),
     ).toEqual([
-      "scripts/check-standards.ts: crates/bazhen-host-guard/src/signal.rs is a Rust chokepoint; " +
+      "standards/signals.toml: crates/bazhen-host-guard/src/signal.rs is a Rust chokepoint; " +
         "list it in PRODUCT_CHOKEPOINTS, so its tests send through bazhen_test_signal like any others.",
-      "scripts/check-standards.ts: PRODUCT_CHOKEPOINTS lists crates/gone/src/x.rs, which is no chokepoint.",
+      "standards/signals.toml: PRODUCT_CHOKEPOINTS lists crates/gone/src/x.rs, which is no chokepoint.",
     ]);
   });
 
@@ -5727,7 +5727,7 @@ describe("the signal chokepoints", () => {
 
   it("names a chokepoint that no longer exists", () => {
     expect(signalChokepointFailures(CHOKEPOINTS.slice(1), () => "")).toEqual([
-      "scripts/signal-paths.ts: SIGNAL_CHOKEPOINTS lists missing packages/host-guard/src/signal.ts.",
+      "standards/signals.toml: SIGNAL_CHOKEPOINTS lists missing packages/host-guard/src/signal.ts.",
     ]);
   });
 });
@@ -6184,7 +6184,7 @@ describe("tests that signal processes they didn't start", () => {
         listed({ "crates/h/src/hub.rs": releasing("found.watched.stream.close(now);") }).map(
           (f) => f.split(": ")[0],
         ),
-      ).toEqual(["crates/h/src/hub.rs:4", "scripts/check-standards.ts"]);
+      ).toEqual(["crates/h/src/hub.rs:4", "standards/signals.toml"]);
     });
 
     it("passes over a stream's close() in the listed function alone, not in one beside it", () => {
@@ -6212,9 +6212,9 @@ describe("tests that signal processes they didn't start", () => {
           },
         ),
       ).toEqual([
-        "scripts/check-standards.ts: crates/h/src/hub.rs::Shared::release is in NON_SIGNALLING_CLOSES, but closes no stream.",
-        "scripts/check-standards.ts: crates/h/src/hub.rs::Shared::gone is in NON_SIGNALLING_CLOSES, but no such function exists.",
-        "scripts/check-standards.ts: crates/h/src/other.rs::Shared::release is in NON_SIGNALLING_CLOSES, but no such function exists.",
+        "standards/signals.toml: crates/h/src/hub.rs::Shared::release is in NON_SIGNALLING_CLOSES, but closes no stream.",
+        "standards/signals.toml: crates/h/src/hub.rs::Shared::gone is in NON_SIGNALLING_CLOSES, but no such function exists.",
+        "standards/signals.toml: crates/h/src/other.rs::Shared::release is in NON_SIGNALLING_CLOSES, but no such function exists.",
       ]);
       expect(
         listed(
@@ -6222,7 +6222,7 @@ describe("tests that signal processes they didn't start", () => {
           { "crates/h/src/hub.rs::Shared::release": " " },
         ),
       ).toEqual([
-        "scripts/check-standards.ts: crates/h/src/hub.rs::Shared::release is in NON_SIGNALLING_CLOSES with no reason it signals nothing.",
+        "standards/signals.toml: crates/h/src/hub.rs::Shared::release is in NON_SIGNALLING_CLOSES with no reason it signals nothing.",
       ]);
     });
   });
