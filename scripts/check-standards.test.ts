@@ -1449,8 +1449,8 @@ describe("heavyDependencyFailures", () => {
         "tokio",
       ]),
     ).toEqual([
-      "scripts/check-standards.ts: HEAVY_ALLOWED lists client, which reaches none of HEAVY_CRATES; remove it.",
-      "scripts/check-standards.ts: HEAVY_ALLOWED lists missing gone.",
+      "standards/crates.toml: HEAVY_ALLOWED lists client, which reaches none of HEAVY_CRATES; remove it.",
+      "standards/crates.toml: HEAVY_ALLOWED lists missing gone.",
     ]);
   });
 });
@@ -1602,13 +1602,13 @@ describe("rustFailures", () => {
     expect(withMeta.filter((f) => /crates\/a\/|MACRO_MODULES/.test(f))).toEqual([
       expect.stringContaining("target a is built from crates/a/src/lib.txt"),
       expect.stringContaining("crates/a/src/lib.rs: is where Cargo looks for a target"),
-      "scripts/check-standards.ts: MACRO_MODULES lists missing crates/a/src/gone.rs.",
+      "standards/crates.toml: MACRO_MODULES lists missing crates/a/src/gone.rs.",
     ]);
   });
 
   it("names an unsafe module that no longer exists", () => {
-    expect(about("scripts/check-standards.ts").filter((f) => f.includes("UNSAFE"))).toEqual([
-      "scripts/check-standards.ts: UNSAFE_MODULES lists missing crates/a/src/gone.rs.",
+    expect(about("standards/crates.toml").filter((f) => f.includes("UNSAFE"))).toEqual([
+      "standards/crates.toml: UNSAFE_MODULES lists missing crates/a/src/gone.rs.",
     ]);
   });
 
@@ -1841,6 +1841,7 @@ describe("rustFailures on the gates' own configuration", () => {
     "crates/bazhen-xtask/tests/wrapper.rs": "RUSTFLAGS",
     "scripts/check-standards.ts": "RUSTFLAGS",
     "scripts/check-standards.test.ts": "RUSTFLAGS",
+    "standards/crates.toml": "RUSTFLAGS",
     "docs/standards/rust.md": "`RUSTFLAGS` and `--cap-lints` are removed by the gate.",
   };
   const failures = (extra: Record<string, string>, drop: string[] = []) => {
@@ -1881,7 +1882,7 @@ describe("rustFailures on the gates' own configuration", () => {
     expect([failures({ "scripts/xtask.sh": edited }), failures({}, ["scripts/xtask.sh"])]).toEqual([
       ["scripts/xtask.sh: differs from XTASK_WRAPPER in scripts/check-standards.ts."],
       [
-        "scripts/check-standards.ts: RUST_FLAG_EXEMPT lists missing scripts/xtask.sh.",
+        "standards/crates.toml: RUST_FLAG_EXEMPT lists missing scripts/xtask.sh.",
         "scripts/xtask.sh is missing; the Rust gates need it.",
       ],
     ]);
@@ -1900,7 +1901,7 @@ describe("rustFailures on the gates' own configuration", () => {
     ]).toEqual([
       [expect.stringContaining(".cargo/config.toml: differs from CARGO_CONFIG")],
       [
-        "scripts/check-standards.ts: RUST_FLAG_EXEMPT lists missing .cargo/config.toml.",
+        "standards/crates.toml: RUST_FLAG_EXEMPT lists missing .cargo/config.toml.",
         expect.stringContaining(".cargo/config.toml is missing"),
       ],
     ]);
@@ -1961,7 +1962,7 @@ describe("rustFailures on the gates' own configuration", () => {
 
   it("names an exempt file that no longer exists", () => {
     expect(failures({}, ["scripts/rust-gate.test.ts"])).toEqual([
-      "scripts/check-standards.ts: RUST_FLAG_EXEMPT lists missing scripts/rust-gate.test.ts.",
+      "standards/crates.toml: RUST_FLAG_EXEMPT lists missing scripts/rust-gate.test.ts.",
     ]);
   });
 });
@@ -2972,7 +2973,7 @@ const CRATES_IO = "registry+https://github.com/rust-lang/crates.io-index";
 const taken = (from: string) =>
   ["name", "gone"].map(
     (name) =>
-      `scripts/check-standards.ts: FOREIGN_MACROS read ext::${name} in ext 1.0.0 from ` +
+      `standards/decoders.toml: FOREIGN_MACROS read ext::${name} in ext 1.0.0 from ` +
       `crates.io with checksum sum, but Cargo.lock takes it from ${from}: read the ` +
       "expansion of the source it takes, and pin that if it still writes no impl.",
   );
@@ -2994,7 +2995,7 @@ const manifestOf = (deps: string) => ({
 const moved = (locked: string) =>
   ["name", "gone"].map(
     (name) =>
-      `scripts/check-standards.ts: FOREIGN_MACROS read ext::${name} in ext 1.0.0, but ` +
+      `standards/decoders.toml: FOREIGN_MACROS read ext::${name} in ext 1.0.0, but ` +
       `Cargo.lock locks ${locked}: read its expansion at the locked version again, and pin ` +
       "that version if it still writes no impl.",
   );
@@ -4368,7 +4369,7 @@ describe("decoderFailures", () => {
 
   it("holds each foreign macro to the version of its crate a review read", () => {
     const stale =
-      "scripts/check-standards.ts: FOREIGN_MACROS lists ext::gone, which no product code calls.";
+      "standards/decoders.toml: FOREIGN_MACROS lists ext::gone, which no product code calls.";
     expect(readAt([["ext", "1.0.0"]])).toEqual([stale]);
     expect(readAt([["ext", "1.0.1"]])).toEqual([...moved("ext 1.0.1"), stale]);
     expect(
@@ -4379,7 +4380,7 @@ describe("decoderFailures", () => {
     ).toEqual([...moved("ext 1.0.0, 1.0.1"), stale]);
     expect(readAt([])).toEqual([...moved("no ext"), stale]);
     const unsaid =
-      "scripts/check-standards.ts: FOREIGN_MACROS's reason for ext::name doesn't say it read " +
+      "standards/decoders.toml: FOREIGN_MACROS's reason for ext::name doesn't say it read " +
       "ext@1.0.0: write it as `read <crate>@<version> <file>: expansion writes no impl`.";
     expect(
       readAt([["ext", "1.0.0"]], "read ext@0.9.0 src/lib.rs: expansion writes no impl"),
@@ -4389,7 +4390,7 @@ describe("decoderFailures", () => {
 
   it("holds each foreign macro to the crates.io package a review read, under its own name", () => {
     const stale =
-      "scripts/check-standards.ts: FOREIGN_MACROS lists ext::gone, which no product code calls.";
+      "standards/decoders.toml: FOREIGN_MACROS lists ext::gone, which no product code calls.";
     const git = 'source = "git+https://example.com/ext#0a1b"';
     expect(readAt([["ext", "1.0.0", git]])).toEqual([
       ...taken("git+https://example.com/ext#0a1b with checksum none"),
@@ -5515,7 +5516,7 @@ describe("the signal chokepoints", () => {
 
   it("fails an allowed signal listed for a file that no longer exists", () => {
     expect(allowedSignalFileFailures(["packages/host-guard/src/scope.ts"])).toContainEqual(
-      "scripts/signal-paths.ts: ALLOWED_SIGNALS lists missing packages/host-guard/src/ps.ts.",
+      "standards/signals.toml: ALLOWED_SIGNALS lists missing packages/host-guard/src/ps.ts.",
     );
     expect(allowedSignalFileFailures(Object.keys(ALLOWED_SIGNALS))).toEqual([]);
   });
@@ -5581,9 +5582,9 @@ describe("the signal chokepoints", () => {
         listed,
       ),
     ).toEqual([
-      "scripts/check-standards.ts: crates/bazhen-host-guard/src/signal.rs is a Rust chokepoint; " +
+      "standards/signals.toml: crates/bazhen-host-guard/src/signal.rs is a Rust chokepoint; " +
         "list it in PRODUCT_CHOKEPOINTS, so its tests send through bazhen_test_signal like any others.",
-      "scripts/check-standards.ts: PRODUCT_CHOKEPOINTS lists crates/gone/src/x.rs, which is no chokepoint.",
+      "standards/signals.toml: PRODUCT_CHOKEPOINTS lists crates/gone/src/x.rs, which is no chokepoint.",
     ]);
   });
 
@@ -5726,7 +5727,7 @@ describe("the signal chokepoints", () => {
 
   it("names a chokepoint that no longer exists", () => {
     expect(signalChokepointFailures(CHOKEPOINTS.slice(1), () => "")).toEqual([
-      "scripts/signal-paths.ts: SIGNAL_CHOKEPOINTS lists missing packages/host-guard/src/signal.ts.",
+      "standards/signals.toml: SIGNAL_CHOKEPOINTS lists missing packages/host-guard/src/signal.ts.",
     ]);
   });
 });
@@ -6183,7 +6184,7 @@ describe("tests that signal processes they didn't start", () => {
         listed({ "crates/h/src/hub.rs": releasing("found.watched.stream.close(now);") }).map(
           (f) => f.split(": ")[0],
         ),
-      ).toEqual(["crates/h/src/hub.rs:4", "scripts/check-standards.ts"]);
+      ).toEqual(["crates/h/src/hub.rs:4", "standards/signals.toml"]);
     });
 
     it("passes over a stream's close() in the listed function alone, not in one beside it", () => {
@@ -6211,9 +6212,9 @@ describe("tests that signal processes they didn't start", () => {
           },
         ),
       ).toEqual([
-        "scripts/check-standards.ts: crates/h/src/hub.rs::Shared::release is in NON_SIGNALLING_CLOSES, but closes no stream.",
-        "scripts/check-standards.ts: crates/h/src/hub.rs::Shared::gone is in NON_SIGNALLING_CLOSES, but no such function exists.",
-        "scripts/check-standards.ts: crates/h/src/other.rs::Shared::release is in NON_SIGNALLING_CLOSES, but no such function exists.",
+        "standards/signals.toml: crates/h/src/hub.rs::Shared::release is in NON_SIGNALLING_CLOSES, but closes no stream.",
+        "standards/signals.toml: crates/h/src/hub.rs::Shared::gone is in NON_SIGNALLING_CLOSES, but no such function exists.",
+        "standards/signals.toml: crates/h/src/other.rs::Shared::release is in NON_SIGNALLING_CLOSES, but no such function exists.",
       ]);
       expect(
         listed(
@@ -6221,7 +6222,7 @@ describe("tests that signal processes they didn't start", () => {
           { "crates/h/src/hub.rs::Shared::release": " " },
         ),
       ).toEqual([
-        "scripts/check-standards.ts: crates/h/src/hub.rs::Shared::release is in NON_SIGNALLING_CLOSES with no reason it signals nothing.",
+        "standards/signals.toml: crates/h/src/hub.rs::Shared::release is in NON_SIGNALLING_CLOSES with no reason it signals nothing.",
       ]);
     });
   });
@@ -6589,9 +6590,9 @@ describe("harnessNameFailures", () => {
         {},
       ),
     ).toEqual([
-      "scripts/check-standards.ts: bazhen-protocol names CodexNew, which HARNESS_VOCABULARY " +
+      "standards/crates.toml: bazhen-protocol names CodexNew, which HARNESS_VOCABULARY " +
         "doesn't list. List it, free only if harness-blind code may name it, with why.",
-      "scripts/check-standards.ts: HARNESS_VOCABULARY lists ClaudeGone, which bazhen-protocol's " +
+      "standards/crates.toml: HARNESS_VOCABULARY lists ClaudeGone, which bazhen-protocol's " +
         "product code doesn't name. Drop it.",
     ]);
   });
@@ -6624,11 +6625,11 @@ describe("harnessNameFailures", () => {
       ),
     ).toEqual([
       "crates/bazhen-daemon/src/route.rs:1: names a harness (`Codex`)",
-      "scripts/check-standards.ts: HARNESS_NAMED lists codex_gone for " +
+      "standards/crates.toml: HARNESS_NAMED lists codex_gone for " +
         "crates/bazhen-daemon/src/route.rs, which no longer holds it. Drop the name.",
-      "scripts/check-standards.ts: HARNESS_NAMED lists crates/bazhen-core/src/g.rs, which isn't " +
+      "standards/crates.toml: HARNESS_NAMED lists crates/bazhen-core/src/g.rs, which isn't " +
         "product code.",
-      "scripts/check-standards.ts: HARNESS_NAMED lists crates/bazhen-protocol/src/lib.rs, whose " +
+      "standards/crates.toml: HARNESS_NAMED lists crates/bazhen-protocol/src/lib.rs, whose " +
         "crate HARNESS_CRATES frees already.",
     ]);
   });
@@ -6647,7 +6648,7 @@ describe("harnessNameFailures", () => {
 
   it("refuses a freed crate that doesn't exist", () => {
     expect(harnessNameFailures(["crates/bazhen-peer/src/lib.rs"], () => "", FREE, {}, {})).toEqual([
-      "scripts/check-standards.ts: HARNESS_CRATES lists missing bazhen-protocol.",
+      "standards/crates.toml: HARNESS_CRATES lists missing bazhen-protocol.",
     ]);
   });
 });

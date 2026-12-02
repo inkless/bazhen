@@ -39,49 +39,13 @@ import {
   chokepointReaches,
   rawSignalCalls,
 } from "./signal-paths.ts";
+import { STANDARDS_LISTS } from "./standards.ts";
+import type { ForeignMacro } from "./standards-lists.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const failures: string[] = [];
 
-// Source files whose behaviour is covered by a test somewhere other than a sibling file. Each
-// entry names that test, and the check fails if it disappears.
-const COVERED_ELSEWHERE: Record<string, string> = {
-  "packages/protocol/src/gen/constants.ts": "packages/protocol/src/web.test.ts",
-  "packages/protocol/src/gen/id.ts": "scripts/protocol-schema.medium.test.ts",
-  "packages/protocol/src/gen/protocol.ts": "packages/protocol/src/gen-protocol.medium.test.ts",
-  "scripts/child-process.ts": "scripts/signal-paths.test.ts",
-  "packages/runtime-holder/src/testing/fake-holder.ts":
-    "packages/runtime-holder/src/client.test.ts",
-  "packages/protocol/src/holder-fixtures.ts": "scripts/protocol-schema.medium.test.ts",
-  "apps/web/src/App.tsx": "tests/e2e/health.spec.ts",
-  "apps/web/src/main.tsx": "tests/e2e/health.spec.ts",
-  "apps/web/src/api.ts": "tests/e2e/terminal.spec.ts",
-  "apps/web/src/Dashboard.tsx": "tests/e2e/dashboard.spec.ts",
-  "apps/web/src/Pairing.tsx": "tests/e2e/pairing.spec.ts",
-  "apps/web/src/fleet/AttachCommand.tsx": "tests/e2e/dashboard.spec.ts",
-  "apps/web/src/fleet/AgentRename.tsx": "tests/e2e/dashboard.spec.ts",
-  "apps/web/src/fleet/FleetList.tsx": "tests/e2e/dashboard.spec.ts",
-  "apps/web/src/fleet/Messages.tsx": "tests/e2e/dashboard.spec.ts",
-  "apps/web/src/fleet/Workspace.tsx": "tests/e2e/dashboard.spec.ts",
-  "apps/web/src/shells/Dock.tsx": "tests/e2e/shells.spec.ts",
-  "apps/web/src/shells/action.ts": "tests/e2e/shells.spec.ts",
-  "apps/web/src/shells/ShellsRail.tsx": "tests/e2e/shells.spec.ts",
-  "apps/web/src/shells/ShellPane.tsx": "tests/e2e/shells.spec.ts",
-  "apps/web/src/ui/Tabs.tsx": "tests/e2e/shells.spec.ts",
-  "apps/web/src/inbox/Inbox.tsx": "tests/e2e/inbox.spec.ts",
-  "apps/web/src/tasks/Tasks.tsx": "tests/e2e/tasks.spec.ts",
-  "apps/web/src/fleet/ThemeNotice.tsx": "tests/e2e/terminal.spec.ts",
-  "apps/web/src/ui/LiveStatus.tsx": "tests/e2e/keys.spec.ts",
-  "apps/web/src/terminal/TerminalView.tsx": "tests/e2e/keys.spec.ts",
-  "apps/web/src/terminal/scroll-input.ts": "tests/e2e/keys.spec.ts",
-  "apps/web/src/terminal/KeyBar.tsx": "tests/e2e/keys.spec.ts",
-  "apps/web/src/ui/ToggleButton.tsx": "tests/e2e/keys.spec.ts",
-  "apps/web/src/ui/Toolbar.tsx": "tests/e2e/keys.spec.ts",
-  "apps/web/src/ui/Button.tsx": "tests/e2e/dashboard.spec.ts",
-  "apps/web/src/ui/ConfirmDialog.tsx": "tests/e2e/dashboard.spec.ts",
-  "apps/web/src/ui/swatches.tsx": "tests/e2e/swatches.spec.ts",
-  "apps/web/src/ui/ThemeSwitch.tsx": "tests/e2e/health.spec.ts",
-};
+const COVERED_ELSEWHERE = STANDARDS_LISTS.COVERED_ELSEWHERE;
 
 /** Every file under `dir`, recursively, as repository-relative paths. */
 function filesUnder(dir: string): string[] {
@@ -158,13 +122,13 @@ function checkSiblingTests(): void {
       failures.push(
         `${file}: has runtime code but no ${stem}.test.ts or .medium.test.ts beside it ` +
           "(docs/standards/testing.md). If another test covers it, add it to COVERED_ELSEWHERE " +
-          "in scripts/check-standards.ts.",
+          "in standards/tests.toml.",
       );
     }
   }
   for (const file of Object.keys(COVERED_ELSEWHERE)) {
     if (!existsSync(join(root, file))) {
-      failures.push(`scripts/check-standards.ts: COVERED_ELSEWHERE lists missing ${file}.`);
+      failures.push(`standards/tests.toml: COVERED_ELSEWHERE lists missing ${file}.`);
     }
   }
 }
@@ -495,53 +459,7 @@ function checkAgentContext(): void {
   }
 }
 
-// The modules that may hold `unsafe` code, each with why it must (docs/standards/rust.md § Unsafe).
-// Each may set `#![expect(unsafe_code, reason = "...")]`, and nothing else in crates/ may.
-const UNSAFE_MODULES: Record<string, string> = {
-  "crates/bazhen-capped/src/sys.rs":
-    "libc's close, since closing a descriptor by number, the one scripts/capped-runner.sh runs " +
-    "capped through, is unsafe in std and rustix alike; prctl's PR_SET_NAME on Linux, which " +
-    "rustix covers only behind a feature no other crate needs; and Command::pre_exec, to start a " +
-    "group's command with every signal's action at its default, as the TS version's detached " +
-    "spawn did, which std's Command can't",
-  "crates/bazhen-daemon/src/session.rs":
-    "Command::pre_exec, to make the detached daemon a session leader between fork and exec, as " +
-    "Node's detached does, so no signal to the starting terminal reaches it; std's process_group " +
-    "would leave it a group leader, which can't then call setsid",
-  "crates/bazhen-holder/src/linux.rs":
-    "a raw pidfd_send_signal syscall, the one way to send signal 0, which sends nothing, through " +
-    "a pidfd, so the holder learns at start whether it may send through one; rustix's takes " +
-    "only a real signal",
-  "crates/bazhen-holder/src/pty.rs":
-    "Command::pre_exec, to make the child a session leader on its PTY between fork and exec, and " +
-    "libc's sigprocmask and signal there, to give it an empty signal mask and default " +
-    "dispositions; libc's sigprocmask in the holder itself, to unblock the signals its loop " +
-    "wakes on; and libc's fcntl and close, for the fds the holder inherited, which no Rust " +
-    "value owns; rustix covers none of them",
-  "crates/bazhen-holder/src/macos.rs":
-    "libc's sysctl(KERN_PROC_PID), the one call that says when a macOS process started, a zombie " +
-    "included, which ps reads too, sysctl(KERN_PROC_ALL), which lists every process, and " +
-    "sysctl(KERN_PROCARGS2), which names a process's arguments; proc_pidinfo, which names " +
-    "another process's parent and user and lists its descriptors; proc_listpids, which lists a " +
-    "user's processes; proc_pidfdinfo, which describes a socket a process holds; rustix covers " +
-    "none of them. libproc answers 0 for an error, so this thread's errno, which only __error " +
-    "reaches, is written 0 before each call, and a list it wrote is given its length by " +
-    "Vec::set_len. rustix's kevent, which watches a " +
-    "process for its exit before a close signals it, is unsafe",
-  "crates/bazhen-pid/src/sys.rs":
-    "libc's getsid and getpgid, since rustix's getsid, getpgid and getpgrp build a non-zero Pid " +
-    "from the kernel's answer, which is 0 for a leader outside this process's PID namespace; " +
-    "libc's getsockopt(SO_PEERCRED) on Linux, since rustix's socket_peercred builds one from the " +
-    "0 the kernel answers for a peer outside it, and std's peer_cred is unstable; and on macOS " +
-    "getpeereid and getsockopt's LOCAL_PEERPID, which name a socket peer's user and process, " +
-    "which rustix doesn't cover; and libc's sigaction, the one call that gives SIGCHLD its " +
-    "default disposition with no SA_NOCLDWAIT, so the kernel keeps a daemon's exited children " +
-    "for it to wait for, and reads back whether it does, and sets back to its default the action " +
-    "of a signal a process is about to die by; and sigemptyset, sigaddset and pthread_sigmask, " +
-    "which unblock that signal; rustix covers none of them. And on macOS proc_pidinfo, the one " +
-    "call that names another process's parent; and Command::pre_exec, to make a child the leader " +
-    "of a session of its own between fork and exec, which std's process_group can't",
-};
+const UNSAFE_MODULES = STANDARDS_LISTS.UNSAFE_MODULES;
 
 /** The index just past the `]` that closes the `[` at `open`, or the end of `code`. */
 function closingBracket(code: string, open: number): number {
@@ -553,30 +471,9 @@ function closingBracket(code: string, open: number): number {
   return code.length;
 }
 
-// The cfg predicates code may be compiled under, each with why: the gates build every one of
-// them, so no lint or test misses code behind it. A predicate they don't build (release-only,
-// another OS, a feature turned off) hides the code from both, and `not` (as in `not(test)`) hides
-// it from the tests.
-const CFG_ALLOWED: Record<string, string> = {
-  test: "nextest and clippy's --all-targets build the test configuration",
-  feature:
-    "bazhen-holder's sandbox-tripwire, and the protocol crates' schema, are each on in every " +
-    "test build, by the crate's dev-dependency on itself, which the workspace's clippy and " +
-    "nextest build; and off in the crate as it ships, which lint checks too, in each crate's " +
-    "as-shipped pass (`alone_as_shipped` in crates/bazhen-xtask/src/gate.rs). CFG_VALUES holds " +
-    "it to those, and to bazhen-host-guard's holders, which is the other way round: on by " +
-    "default, so every build has it but bazhen-capped's, which takes the crate without it, and " +
-    "bazhen-capped's own two passes lint the crate with it off",
-  target_os:
-    "`rust-linux` builds Linux and `rust-macos` builds macOS, each running clippy and nextest; " +
-    "CFG_VALUES holds it to those two",
-};
+const CFG_ALLOWED = STANDARDS_LISTS.CFG_ALLOWED;
 
-// The values a CFG_ALLOWED key that takes one may be given: only those a gate builds.
-const CFG_VALUES: Record<string, readonly string[]> = {
-  target_os: ["linux", "macos"],
-  feature: ["holders", "sandbox-tripwire", "schema"],
-};
+const CFG_VALUES = STANDARDS_LISTS.CFG_VALUES;
 
 /** The predicate of a cfg or cfg_attr attribute, or undefined for any other attribute. */
 function cfgPredicate(body: string): string | undefined {
@@ -697,7 +594,7 @@ export function attributeFailures(
         out.push(
           `${where}: ${attribute} suppresses a lint. Fix the code instead; the only exceptions are ` +
             "the workspace allow-list in Cargo.toml and an unsafe module's " +
-            "#![expect(unsafe_code)] (UNSAFE_MODULES in scripts/check-standards.ts, " +
+            "#![expect(unsafe_code)] (UNSAFE_MODULES in standards/crates.toml, " +
             "docs/standards/rust.md).",
         );
       }
@@ -705,12 +602,12 @@ export function attributeFailures(
       out.push(
         `${where}: ${attribute} compiles code only under ${cfgOutsideAllowList(body).join(", ")}, ` +
           "which the gates never build, so no lint or test reads it. Use a cfg in CFG_ALLOWED in " +
-          `scripts/check-standards.ts, or add one there with why ${SEE_RUST_MD}`,
+          `standards/crates.toml, or add one there with why ${SEE_RUST_MD}`,
       );
     } else if (values.length > 0) {
       out.push(
         `${where}: ${attribute} compiles code only under ${values.join(", ")}, which no gate ` +
-          "builds. Use a value in CFG_VALUES in scripts/check-standards.ts, or add a gate that " +
+          "builds. Use a value in CFG_VALUES in standards/crates.toml, or add a gate that " +
           `builds it ${SEE_RUST_MD}`,
       );
     } else if (
@@ -750,154 +647,9 @@ export function attributeFailures(
   return out;
 }
 
-// The modules that may define a macro_rules! macro, each with why. Clippy doesn't lint inside a
-// macro's expansion, so a macro of ours wrapping `.unwrap()` hides it from `unwrap_used`; a macro
-// here is one a review has read.
-const MACRO_MODULES: Record<string, string> = {};
+const MACRO_MODULES = STANDARDS_LISTS.MACRO_MODULES;
 
-/** A macro of another crate whose expansion a review read: the crates read, at their versions. */
-export interface ForeignMacro {
-  /** Each crate whose source was read, by name: the version, and its crates.io checksum. */
-  read: Record<string, { version: string; checksum: string }>;
-  reason: string;
-}
-
-// The macros of other crates the decoder rule trusts to write no impl, by path, each held to the
-// versions of the crates whose source was read. Any other macro may write an impl of a trait for a
-// type of ours that wins a call the rule would clear, so it takes every type to answer any name. A
-// version Cargo.lock moves off fails until the expansion is read again at the new one.
-const FOREIGN_MACROS: Record<string, ForeignMacro> = {
-  "tracing::debug": {
-    read: {
-      tracing: {
-        version: "0.1.44",
-        checksum: "63e71662fa4b2a2c3a26f570f037eb95bb1f85397f3cd8076caed2f026a6d100",
-      },
-      "tracing-core": {
-        version: "0.1.36",
-        checksum: "db97caf9d906fbde555dd62fa95ddba9eecfd14cb388e4f491a66d74cd5fb79a",
-      },
-    },
-    reason:
-      "read tracing@0.1.44 src/macros.rs and tracing-core@0.1.36 src/lib.rs (metadata!, " +
-      "identify_callsite!): expansion writes no impl",
-  },
-  "tracing::error": {
-    read: {
-      tracing: {
-        version: "0.1.44",
-        checksum: "63e71662fa4b2a2c3a26f570f037eb95bb1f85397f3cd8076caed2f026a6d100",
-      },
-      "tracing-core": {
-        version: "0.1.36",
-        checksum: "db97caf9d906fbde555dd62fa95ddba9eecfd14cb388e4f491a66d74cd5fb79a",
-      },
-    },
-    reason:
-      "read tracing@0.1.44 src/macros.rs and tracing-core@0.1.36 src/lib.rs (metadata!, " +
-      "identify_callsite!): expansion writes no impl",
-  },
-  "tracing::info": {
-    read: {
-      tracing: {
-        version: "0.1.44",
-        checksum: "63e71662fa4b2a2c3a26f570f037eb95bb1f85397f3cd8076caed2f026a6d100",
-      },
-      "tracing-core": {
-        version: "0.1.36",
-        checksum: "db97caf9d906fbde555dd62fa95ddba9eecfd14cb388e4f491a66d74cd5fb79a",
-      },
-    },
-    reason:
-      "read tracing@0.1.44 src/macros.rs and tracing-core@0.1.36 src/lib.rs (metadata!, " +
-      "identify_callsite!): expansion writes no impl",
-  },
-  "tracing::warn": {
-    read: {
-      tracing: {
-        version: "0.1.44",
-        checksum: "63e71662fa4b2a2c3a26f570f037eb95bb1f85397f3cd8076caed2f026a6d100",
-      },
-      "tracing-core": {
-        version: "0.1.36",
-        checksum: "db97caf9d906fbde555dd62fa95ddba9eecfd14cb388e4f491a66d74cd5fb79a",
-      },
-    },
-    reason:
-      "read tracing@0.1.44 src/macros.rs and tracing-core@0.1.36 src/lib.rs (metadata!, " +
-      "identify_callsite!): expansion writes no impl",
-  },
-  "tokio::join": {
-    read: {
-      tokio: {
-        version: "1.54.1",
-        checksum: "b52fd3255258d26fac7264ab5a76b53c13367136dc011d3d6ad4f8ed070396a3",
-      },
-    },
-    reason:
-      "read tokio@1.54.1 src/macros/join.rs and src/macros/support.rs (calls of maybe_done and " +
-      "poll_fn, and a const in a closure): expansion writes no impl",
-  },
-  "tokio::select": {
-    read: {
-      tokio: {
-        version: "1.54.1",
-        checksum: "b52fd3255258d26fac7264ab5a76b53c13367136dc011d3d6ad4f8ed070396a3",
-      },
-      "tokio-macros": {
-        version: "2.7.2",
-        checksum: "78773a2a397f451582ce068015985c33193cf6dea8b74d2a639fe457b2f07b0e",
-      },
-    },
-    reason:
-      "read tokio@1.54.1 src/macros/select.rs and tokio-macros@2.7.2 src/select.rs (an enum " +
-      "and a type alias): expansion writes no impl",
-  },
-  "serde_json::json": {
-    read: {
-      serde_json: {
-        version: "1.0.154",
-        checksum: "e7e9cc8b1b85264074fbcc02a88680c4096b1e47df8f739dceb03bf482f04bd6",
-      },
-    },
-    reason:
-      "read serde_json@1.0.154 src/macros.rs (json!, json_internal!): expansion writes no impl",
-  },
-  "schemars::json_schema": {
-    read: {
-      schemars: {
-        version: "1.2.3",
-        checksum: "ab508826f74a77ca9d5aba6ff19b522583ee3eaf28a19384ff3d0e5835fadf6e",
-      },
-      serde_json: {
-        version: "1.0.154",
-        checksum: "e7e9cc8b1b85264074fbcc02a88680c4096b1e47df8f739dceb03bf482f04bd6",
-      },
-    },
-    reason:
-      "read schemars@1.2.3 src/macros.rs (json_schema!, whose unwrap can't fire: its `{…}` arm " +
-      "always builds an object, and Schema::try_from in src/schema.rs fails only on a value that " +
-      "is neither an object nor a bool) and serde_json@1.0.154 src/macros.rs (json!, " +
-      "json_internal!, which it calls as schemars::_private::serde_json::json!): expansion " +
-      "writes no impl",
-  },
-  "clap::value_parser": {
-    read: {
-      clap: {
-        version: "4.6.9",
-        checksum: "844c5c0b65be192cb68d570cca1b21a6444431d24e39c084dc0336177015337c",
-      },
-      clap_builder: {
-        version: "4.6.7",
-        checksum: "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d",
-      },
-    },
-    reason:
-      "read clap@4.6.9 src/lib.rs (pub use clap_builder::*) and clap_builder@4.6.7 " +
-      "src/builder/value_parser.rs (value_parser!, a block of a use and a call): expansion " +
-      "writes no impl",
-  },
-};
+const FOREIGN_MACROS = STANDARDS_LISTS.FOREIGN_MACROS;
 
 /** Why a file outside MACRO_MODULES may not define a macro. */
 export function macroFailures(
@@ -913,1199 +665,14 @@ export function macroFailures(
         (m) =>
           `${at(m.index)}: defines a macro, inside which clippy doesn't lint, so a macro can ` +
           "hide what it would flag. Write the code out, or list the module in MACRO_MODULES in " +
-          "scripts/check-standards.ts with why (docs/standards/rust.md § Lints).",
+          "standards/crates.toml with why (docs/standards/rust.md § Lints).",
       );
 }
 
-// Every function in crates/ that takes bytes from outside (a slice, a buffer or a reader), or reads
-// them in its body (from a socket, a file or stdin), is a decoder until it is shown not to be:
-// listed here with the fuzz target that drives it, or in NOT_DECODERS with why it isn't one
-// (docs/standards/rust.md § Tests). A decoder of text from outside is listed here by hand: the
-// rule can't tell such text apart. A target is
-// crates/<crate>/fuzz/fuzz_targets/<target>.rs, and must call the function.
-const FUZZED_DECODERS: Record<string, string> = {
-  "crates/bazhen-client/src/framing.rs::reply_end": "framing",
-  "crates/bazhen-client/src/framing.rs::Framing::end_of": "framing",
-  "crates/bazhen-client/src/framing.rs::is_truncated": "framing",
-  "crates/bazhen-client/src/framing.rs::split_head": "framing",
-  "crates/bazhen-client/src/framing.rs::header": "framing",
-  "crates/bazhen-client/src/framing.rs::headers": "framing",
-  "crates/bazhen-client/src/framing.rs::content_length": "framing",
-  "crates/bazhen-client/src/framing.rs::status": "framing",
-  "crates/bazhen-client/src/framing.rs::body": "framing",
-  "crates/bazhen-core/src/role_file.rs::parse_role": "parse_role",
-  "crates/bazhen-daemon/src/channel/rpc.rs::decode": "rpc_frame",
-  "crates/bazhen-harness/src/claude_code/mod.rs::ClaudeCode::ingest": "ingest",
-  "crates/bazhen-harness/src/codex/mod.rs::Codex::ingest": "codex_ingest",
-  "crates/bazhen-harness/src/codex/mod.rs::Codex::route": "codex_ingest",
-  "crates/bazhen-hook/src/lib.rs::parse_reply": "parse_reply",
-  "crates/bazhen-hook/src/lib.rs::is_late": "parse_reply",
-  "crates/bazhen/src/reply.rs::decode": "reply",
-  "crates/bazhen/src/attach/attachment.rs::Attachment::keys": "attach",
-  "crates/bazhen/src/attach/attachment.rs::Attachment::frame": "attach",
-  "crates/bazhen/src/attach/attachment.rs::DetachScan::new": "attach",
-  "crates/bazhen/src/attach/attachment.rs::DetachScan::scan": "attach",
-  "crates/bazhen/src/attach/attachment.rs::Attachment::new": "attach",
-  "crates/bazhen/src/attach/direct.rs::Direct::new": "attach",
-  "crates/bazhen/src/attach/direct.rs::Direct::keys": "attach",
-  "crates/bazhen-protocol/src/wire.rs::well_formed": "wire",
-  "crates/bazhen-protocol/src/wire.rs::from_slice": "wire",
-  "crates/bazhen-protocol/src/edge.rs::edge": "edge",
-  "crates/bazhen-protocol/src/edge.rs::is_object": "edge",
-  "crates/bazhen-protocol/src/edge.rs::object": "edge",
-  "crates/bazhen-protocol/src/input.rs::has_keystrokes": "input",
-  "crates/bazhen-protocol/src/input.rs::without_replies": "input",
-  "crates/bazhen-protocol/src/detach_keys.rs::DetachKeys::bytes": "detach_keys",
-  "crates/bazhen-store/src/events.rs::StoredEvent::frame": "frame",
-  "crates/bazhen-daemon/src/stream/said.rs::read": "stream_frame",
-  "crates/bazhen-daemon/src/tasks.rs::asked": "tasks",
-  "crates/bazhen-daemon/src/agent_requests.rs::launch_request": "agent_requests",
-  "crates/bazhen-daemon/src/agent_requests.rs::rename_request": "agent_requests",
-  "crates/bazhen-hook/src/shell_report.rs::report_body": "shell_report",
-  "crates/bazhen-hook/src/shell_report.rs::micros": "shell_report",
-  "crates/bazhen-capped/src/cover.rs::children_in": "readers",
-  "crates/bazhen-capped/src/escape.rs::tracer_pid": "readers",
-  "crates/bazhen-capped/src/escape.rs::whole_number": "readers",
-  "crates/bazhen-capped/src/shared.rs::pause_pid": "readers",
-  "crates/bazhen-capped/src/shared.rs::percent_decoded": "readers",
-  "crates/bazhen-capped/src/shared.rs::gpgconf_dirs": "readers",
-  "crates/bazhen-capped/src/shared.rs::homedir_arg": "readers",
-  "crates/bazhen-capped/src/shared.rs::socket_inode": "readers",
-  "crates/bazhen-capped/src/shared.rs::unix_paths": "readers",
-  "crates/bazhen-holder-proto/src/frame.rs::FrameDecoder::push": "frame",
-  "crates/bazhen-holder-proto/src/frame.rs::FrameDecoder::next_frame": "frame",
-  "crates/bazhen-holder-proto/src/lib.rs::decode_spawn_spec": "spawn_spec",
-  "crates/bazhen-holder-engine/src/lib.rs::Engine::advance": "advance",
-  "crates/bazhen-holder-engine/src/replies.rs::replies_are_whole": "advance",
-  "crates/bazhen-holder/src/start_time.rs::epoch_seconds": "proc_stat",
-  "crates/bazhen-pid/src/stat.rs::start_ticks": "proc_stat",
-  "crates/bazhen-holder/src/start_time.rs::boot_time": "proc_stat",
-  "crates/bazhen-holder/src/rss.rs::resident_pages": "proc_stat",
-  "crates/bazhen-pid/src/stat.rs::stat_field": "proc_stat",
-  "crates/bazhen-pid/src/stat.rs::own_pid": "proc_stat",
-  "crates/bazhen-host-guard/src/scope.rs::parse_probe": "containment",
-  "crates/bazhen-host-guard/src/scope.rs::systemd_version": "containment",
-  "crates/bazhen-host-guard/src/scope.rs::cgroup_of": "containment",
-  "crates/bazhen-host-guard/src/scope.rs::mem_total": "containment",
-  "crates/bazhen-host-guard/src/scope.rs::memory_max_refusal": "containment",
-  "crates/bazhen-host-guard/src/scope.rs::swap_max_refusal": "containment",
-  "crates/bazhen-host-guard/src/scope.rs::is_terminal_scope": "containment",
-  "crates/bazhen-pid/src/stat.rs::parent_field": "proc_stat",
-  "crates/bazhen-pid/src/stat.rs::session_field": "proc_stat",
-  "crates/bazhen-pid/src/stat.rs::has_exited": "proc_stat",
-  "crates/bazhen-holder/src/session.rs::member_state": "proc_stat",
-  "crates/bazhen-holder/src/process.rs::status_uid": "proc_args",
-  "crates/bazhen-holder/src/process.rs::status_credentials": "proc_args",
-  "crates/bazhen-holder/src/process.rs::cmdline_args": "proc_args",
-  "crates/bazhen-holder/src/process.rs::procargs2_args": "proc_args",
-  "crates/bazhen-holder/src/process.rs::procargs2_env": "proc_args",
-  "crates/bazhen-daemon/src/config.rs::parse_config": "config",
-  "crates/bazhen-peer/src/tcp.rs::socket_inode": "proc_net_tcp",
-  "crates/bazhen-peer/src/tcp.rs::socket_ends": "socket_fdinfo",
-};
-const NOT_DECODERS: Record<string, string> = {
-  "crates/bazhen-harness/src/js.rs::Js::parse":
-    "scans its text once for escapes and nesting, then hands it to serde_json's parser, whose values its visitor only collects; reached from a hook's payload through ClaudeCode::ingest, which the ingest target fuzzes, and the same way from a Claude Code settings file's text and each transcript line is_conversation_entry reads through scan_transcript",
-  "crates/bazhen-harness/src/lib.rs::ingest":
-    "Harness::ingest's declaration, with no body: each adapter's implementation is listed with its own fuzz target",
-  "crates/bazhen-harness/src/lib.rs::route":
-    "Harness::route's default, which reads nothing and returns None: each adapter's own is listed with its own fuzz target",
-  "crates/bazhen-harness/src/codex/launch.rs::admission":
-    "calls policy::read, which receives Codex's config/read answer already parsed by the channel's frame decoder, which the rpc_frame target fuzzes; reads no bytes",
-  "crates/bazhen-harness/src/codex/session.rs::CodexSession::admission":
-    "calls policy::read, which receives Codex's config/read answer already parsed by the channel's frame decoder, which the rpc_frame target fuzzes; reads no bytes",
-  "crates/bazhen-harness/src/codex/mod.rs::Codex::doctor":
-    "runs `codex --version` through the RunPort and calls policy::read, which receives Codex's config/read answer already parsed by the channel's frame decoder, which the rpc_frame target fuzzes; reads no bytes",
-  "crates/bazhen-daemon/src/doctor.rs::server_marked":
-    "connects to a server and hands the connection to Peers::read, which asks the kernel for the peer; reads no bytes",
-  "crates/bazhen-daemon/src/devices.rs::token_of":
-    "encodes random bytes the daemon read itself as base64url; parses nothing",
-  "crates/bazhen-daemon/src/failure.rs::replace":
-    "matches failure_detail's patterns over the byte-per-UTF-16-unit copy of a &str it is handed, and is reached only through failure_detail, which the failure_detail target fuzzes",
-  "crates/bazhen-daemon/src/paired.rs::dismiss":
-    "reads its body only as serde_json's derive for DismissNoticeRequest, one string field, refusing anything else whole",
-  "crates/bazhen-daemon/src/pairing.rs::code_from":
-    "maps random bytes the daemon read itself to the code's letters; parses nothing",
-  "crates/bazhen-daemon/src/pairing.rs::random_bytes":
-    "reads a fixed count of bytes from /dev/urandom and hands them back; parses nothing",
-  "crates/bazhen-daemon/src/pairing.rs::PairingCodes::issue_from":
-    "hands random bytes the daemon read itself to code_from; parses nothing",
-  "crates/bazhen-daemon/src/agent_routes.rs::launch":
-    "hands its body to agent_requests::launch_request, which its agent_requests target fuzzes; decodes nothing itself",
-  "crates/bazhen-daemon/src/agent_routes.rs::rename":
-    "hands its body to agent_requests::rename_request, which its agent_requests target fuzzes; reads the path only as the agent's id or live name, for the store to resolve",
-  "crates/bazhen-daemon/src/agent_routes.rs::command":
-    "hands its body to bazhen_protocol::edge::edge, which the edge target fuzzes for each request it reads; reads the path only as the agent's id or live name, for the store to resolve",
-  "crates/bazhen-daemon/src/agent_routes.rs::close":
-    "hands its body to command; decodes nothing itself",
-  "crates/bazhen-daemon/src/agent_routes.rs::signal":
-    "hands its body to command; decodes nothing itself",
-  "crates/bazhen-daemon/src/agent_routes.rs::respawn":
-    "hands its body to command; decodes nothing itself",
-  "crates/bazhen-daemon/src/agent_routes.rs::relaunch":
-    "hands its body to command; decodes nothing itself",
-  "crates/bazhen-daemon/src/agents/transcript.rs::TranscriptReader::holds":
-    "splits a file's bytes into lines at each newline, up to a fixed limit, and hands each as lossy UTF-8 to the harness's is_conversation_entry, whose Js::parse is listed; a proptest holds the lines it hands on to a whole split of the same bytes, for any chunk size and limit",
-  "crates/bazhen-daemon/src/mail.rs::send":
-    "hands its body to edge::edge for SendMessageRequest, which the protocol's edge target fuzzes; reads the path only as the agent's id or live name, for the store to resolve",
-  "crates/bazhen-daemon/src/doctor.rs::refresh_env":
-    "hands its body to edge::edge for EnvRefreshRequest, which the protocol's edge target fuzzes; reads no path",
-  "crates/bazhen-daemon/src/notify.rs::page":
-    "reads the log's events on the store's SQLite reader, which holds no bytes from outside, and decodes each stored payload, which the store checked as it recorded it, into the protocol's own types; parses nothing a client sent",
-  "crates/bazhen-daemon/src/waits.rs::messages":
-    "hands its body to edge::edge for WaitMessagesRequest, which the protocol's edge target fuzzes; reads no path",
-  "crates/bazhen-daemon/src/waits/condition.rs::wait":
-    "hands its body to edge::edge for WaitRequest, which the protocol's edge target fuzzes; reads no path",
-  "crates/bazhen-daemon/src/attention.rs::answer":
-    "hands its body to edge::edge for AnswerAttentionRequest, which the protocol's edge target fuzzes; reads the path only as the item's id, for the store to look up",
-  "crates/bazhen-daemon/src/attention.rs::reply":
-    "hands its body to edge::edge for ReplyAttentionRequest, which the protocol's edge target fuzzes; reads the path only as the item's id, for the store to look up",
-  "crates/bazhen-daemon/src/attention.rs::dismiss":
-    "hands its body to edge::edge for DismissAttentionRequest, which the protocol's edge target fuzzes; reads the path only as the item's id, for the store to look up",
-  "crates/bazhen-daemon/src/attention.rs::resend":
-    "hands its body to edge::edge for ResendAttentionRequest, which the protocol's edge target fuzzes; reads the path only as the item's id, for the store to look up",
-  "crates/bazhen-daemon/src/task_verbs.rs::note":
-    "hands its body to edge::edge for AddTaskNoteRequest, which the protocol's edge target fuzzes; reads the path only as the task's id, through TaskId::parse, for the store to look up",
-  "crates/bazhen-daemon/src/task_verbs.rs::assign":
-    "hands its body to edge::edge for AssignTaskRequest, which the protocol's edge target fuzzes; reads the path only as the task's id, through TaskId::parse, for the store to look up",
-  "crates/bazhen-daemon/src/task_verbs.rs::broadcast":
-    "hands its body to edge::edge for BroadcastMessageRequest, which the protocol's edge target fuzzes; reads the path only as the task's id, through TaskId::parse, for the store to look up",
-  "crates/bazhen-daemon/src/task_verbs.rs::unassign":
-    "hands its body to edge::edge for UnassignTaskRequest, which the protocol's edge target fuzzes; reads the path only as the task's id, through TaskId::parse, for the store to look up",
-  "crates/bazhen-daemon/src/task_verbs.rs::finish":
-    "hands its body to edge::edge for FinishTaskRequest, which the protocol's edge target fuzzes; reads the path only as the task's id, through TaskId::parse, for the store to look up",
-  "crates/bazhen-daemon/src/task_verbs/escalate.rs::escalate":
-    "hands its body to edge::edge for EscalateRequest, which the protocol's edge target fuzzes; reads no path",
-  "crates/bazhen-daemon/src/task_verbs/delegate.rs::delegate":
-    "hands its body to edge::edge for DelegateTaskRequest, which the protocol's edge target fuzzes; reads no path",
-  "crates/bazhen-daemon/src/hooks.rs::hook":
-    "hands its body to edge::edge for HookRequest, which the protocol's edge target fuzzes; decodes nothing itself",
-  "crates/bazhen-daemon/src/hooks.rs::ack":
-    "hands its body to edge::edge for HookAck, which the protocol's edge target fuzzes; decodes nothing itself",
-  "crates/bazhen-daemon/src/hooks.rs::peer_of":
-    "reads the peer through Peers::read; parses no bytes",
-  "crates/bazhen-daemon/src/harnesses.rs::served":
-    "hands the environment the daemon captured to production as lookups by name; parses nothing",
-  "crates/bazhen-daemon/src/events.rs::stream":
-    "splits the socket for over; decodes nothing itself. follow reads a client's frames only once tungstenite has bounded them to 1 KiB, and only as serde's derive for a tag and a bool, dropping each either way",
-  "crates/bazhen-daemon/src/routes.rs::create_task":
-    "hands its body to tasks::asked, which its tasks target fuzzes; decodes nothing itself",
-  "crates/bazhen-daemon/src/shell_routes.rs::parsed":
-    "reads a request body only as serde_json's derive for the shell request it names, refusing anything else whole",
-  "crates/bazhen-daemon/src/shell_routes.rs::open_request":
-    "hands its body to parsed, then checks the fields serde_json's derive gave it; reads no bytes itself",
-  "crates/bazhen-daemon/src/shell_routes.rs::close_request":
-    "hands its body to parsed, then checks the fields serde_json's derive gave it; reads no bytes itself",
-  "crates/bazhen-daemon/src/shell_routes.rs::restart_request":
-    "hands its body to parsed, then checks the fields serde_json's derive gave it; reads no bytes itself",
-  "crates/bazhen-daemon/src/shell_routes.rs::unlink_request":
-    "hands its body to parsed, then checks the fields serde_json's derive gave it; reads no bytes itself",
-  "crates/bazhen-daemon/src/shell_routes.rs::rename_request":
-    "hands its body to parsed, then checks the name serde_json's derive gave it; reads no bytes itself",
-  "crates/bazhen-daemon/src/shell_routes.rs::open":
-    "hands its body to open_request; decodes nothing itself",
-  "crates/bazhen-daemon/src/shell_routes.rs::close":
-    "hands its body to close_request; decodes nothing itself",
-  "crates/bazhen-daemon/src/shell_routes.rs::restart":
-    "hands its body to restart_request; decodes nothing itself",
-  "crates/bazhen-daemon/src/shell_routes.rs::unlink":
-    "hands its body to unlink_request; decodes nothing itself",
-  "crates/bazhen-daemon/src/shell_routes.rs::rename":
-    "hands its body to rename_request; decodes nothing itself",
-  "crates/bazhen-daemon/src/shell_routes.rs::reported":
-    "reads a body only as serde_json's derive for the shell report it names, then holds it to its bounds; refuses anything else whole",
-  "crates/bazhen-daemon/src/shell_routes.rs::report":
-    "hands its body to reported; decodes nothing itself",
-  "crates/bazhen-daemon/src/shell_routes.rs::prompt":
-    "hands its body to reported; decodes nothing itself",
-  "crates/bazhen-daemon/src/shell_routes.rs::decline":
-    "hands its body to reported; decodes nothing itself",
-  "crates/bazhen-daemon/src/web.rs::page":
-    "reads only the request's method and path, never its body; the file bytes look hands back go to the response as they are, unparsed",
-  "crates/bazhen-daemon/src/web.rs::bundled":
-    "reads a bundle file whole and hands its bytes back unparsed, as the response body; the path it takes is refused whole if a segment is empty, starts with a dot, or carries a backslash or %, and realpath(3) does the rest, held inside the bundle's own; its tests and a proptest climb out every way web.medium.test.ts does",
-  "crates/bazhen-daemon/src/stream/hub.rs::write":
-    "the trait method a terminal's stream writes the driver's input with, which has no body here; the hub calls it only with what without_replies, which its input target fuzzes, kept",
-  "crates/bazhen-daemon/src/stream/hub.rs::Hub::clone":
-    "clones the Arc of the hub's state; reads no bytes",
-  "crates/bazhen-daemon/src/stream/hub.rs::Hub::join":
-    "hands the view to Shared::join; reads no bytes itself",
-  "crates/bazhen-daemon/src/stream/hub.rs::Hub::write":
-    "hands a view's input to Shared::write; reads no bytes itself",
-  "crates/bazhen-daemon/src/stream/hub.rs::Hub::engage":
-    "holds the hub's state, whose views hold output queued for them; moves the lease, reading none of that output",
-  "crates/bazhen-daemon/src/stream/hub.rs::Hub::declare_epoch":
-    "holds the hub's state, whose views hold output queued for them; sets the view's epoch, reading none of that output",
-  "crates/bazhen-daemon/src/stream/hub.rs::Hub::resize":
-    "holds the hub's state, whose views hold output queued for them; sets the view's size, reading none of that output",
-  "crates/bazhen-daemon/src/stream/hub.rs::Hub::leave":
-    "holds the hub's state, whose views hold output queued for them; ends the view, reading none of that output",
-  "crates/bazhen-daemon/src/stream/hub.rs::Shared::join":
-    "holds the hub's state, whose views hold output queued for them; hands the snapshot's VT to send_snapshot and the held output to pass whole, parsing neither",
-  "crates/bazhen-daemon/src/stream/hub.rs::Shared::begin":
-    "cuts the output held for a view by seam, which slices it only at the offsets its stream gave; parses none of it",
-  "crates/bazhen-daemon/src/stream/hub.rs::Shared::watch":
-    "holds the hub's state, whose views hold output queued for them; opens or finds the terminal's stream, reading none of that output",
-  "crates/bazhen-daemon/src/stream/hub.rs::Shared::open":
-    "keeps the snapshot its stream opened on whole, for a view to replay; parses none of it",
-  "crates/bazhen-daemon/src/stream/hub.rs::Shared::take_events":
-    "hands each event its terminal's stream told to apply; reads no bytes itself",
-  "crates/bazhen-daemon/src/stream/hub.rs::Shared::apply":
-    "moves the stream's position on by the length of each output and hands the output whole to deliver; parses none of it",
-  "crates/bazhen-daemon/src/stream/hub.rs::Shared::deliver":
-    "queues each output whole for a view, or hands it to pass; parses none of it",
-  "crates/bazhen-daemon/src/stream/hub.rs::Shared::closed":
-    "holds the hub's state, whose views hold output queued for them; ends every view with a frame, reading none of that output",
-  "crates/bazhen-daemon/src/stream/hub.rs::Shared::take_snapshot":
-    "asks the stream for a snapshot and hands it back whole, comparing only its position and size; parses none of its VT",
-  "crates/bazhen-daemon/src/stream/hub.rs::Shared::send_snapshot":
-    "cuts a snapshot's VT into pieces of a fixed size and queues each whole for its view; parses none of it",
-  "crates/bazhen-daemon/src/stream/hub.rs::Shared::write":
-    "hands a view's input to input; reads no bytes itself",
-  "crates/bazhen-daemon/src/stream/hub.rs::Shared::input":
-    "hands a view's input to without_replies and has_keystrokes, which its input target fuzzes, and writes what without_replies kept; parses none itself",
-  "crates/bazhen-daemon/src/stream/hub.rs::Shared::engage":
-    "holds the hub's state, whose views hold output queued for them; moves the lease, reading none of that output",
-  "crates/bazhen-daemon/src/stream/hub.rs::Shared::fit_to":
-    "holds the hub's state, whose views hold output queued for them; picks the view whose size the terminal takes, reading none of that output",
-  "crates/bazhen-daemon/src/stream/hub.rs::Shared::apply_size":
-    "holds the hub's state, whose views hold output queued for them; starts a resize, reading none of that output",
-  "crates/bazhen-daemon/src/stream/hub.rs::Shared::resized":
-    "holds the hub's state, whose views hold output queued for them; tells views a resize failed and starts the next, reading none of that output",
-  "crates/bazhen-daemon/src/stream/hub.rs::Shared::evict":
-    "holds the hub's state, whose views hold output queued for them; ends a view with a frame, reading none of that output",
-  "crates/bazhen-daemon/src/stream/hub.rs::Shared::end":
-    "holds the hub's state, whose views hold output queued for them; drops a view, its queue with it, reading none of that output",
-  "crates/bazhen-daemon/src/stream/hub.rs::Shared::make_room":
-    "weighs the sizes of the snapshots being sent against the cap and ends stalled views; reads no bytes",
-  "crates/bazhen-daemon/src/stream/hub.rs::Shared::admit":
-    "weighs the sizes of the snapshots being sent against the cap and picks the stalled views to end; reads no bytes",
-  "crates/bazhen-daemon/src/stream/hub.rs::Shared::end_stalled":
-    "ends the views picked for stalled snapshots that haven't moved on, by id and time; reads no bytes",
-  "crates/bazhen-daemon/src/stream/hub.rs::Shared::unload":
-    "takes a view out of those whose snapshots are being sent, by its id; reads no bytes",
-  "crates/bazhen-daemon/src/stream/hub.rs::Shared::park":
-    "keeps a stream whose last view has left and starts the timer that closes it; reads no bytes",
-  "crates/bazhen-daemon/src/stream/hub.rs::Shared::unpark":
-    "takes a stream out of its terminal's parked ones, by identity; reads no bytes",
-  "crates/bazhen-daemon/src/stream/hub.rs::Shared::release":
-    "closes a parked stream; reads no bytes",
-  "crates/bazhen-daemon/src/stream/hub.rs::Shared::release_all_but":
-    "closes a terminal's other parked streams; reads no bytes",
-  "crates/bazhen-daemon/src/stream/hub.rs::Shared::on":
-    "runs a closure on a terminal's state, which holds output queued for its views; reads none of it itself",
-  "crates/bazhen-daemon/src/stream/hub.rs::Shared::forget":
-    "removes a terminal's entry from the hub's map; reads no bytes",
-  "crates/bazhen-daemon/src/stream/hub.rs::Shared::forget_watched":
-    "removes a terminal's entry from the hub's map; reads no bytes",
-  "crates/bazhen-daemon/src/stream/hub.rs::Joining::drop":
-    "holds the hub's state, whose views hold output queued for them; ends a view whose join was dropped, reading none of that output",
-  "crates/bazhen-daemon/src/stream/hub.rs::Watched::lock":
-    "locks a terminal's state, which holds output queued for its views; reads none of it",
-  "crates/bazhen-daemon/src/stream/hub.rs::Watched::until":
-    "runs a closure on a terminal's state whenever it moves; reads none of the output it holds itself",
-  "crates/bazhen-daemon/src/stream/hub.rs::State::view":
-    "finds a view by its id; reads none of the output it holds",
-  "crates/bazhen-daemon/src/stream/hub.rs::State::view_mut":
-    "finds a view by its id; reads none of the output it holds",
-  "crates/bazhen-daemon/src/stream/hub.rs::announce_lease":
-    "holds the hub's state, whose views hold output queued for them; queues each a lease frame, reading none of that output",
-  "crates/bazhen-daemon/src/stream/hub.rs::lease_frame":
-    "holds the hub's state, whose views hold output queued for them; builds a lease frame from its lease and device names, reading none of that output",
-  "crates/bazhen-daemon/src/stream/hub.rs::pass":
-    "queues output for a view whole, and frames for the rest; parses none of it",
-  "crates/bazhen-daemon/src/stream/screen.rs::Snapshot::new":
-    "keeps a snapshot's VT whole; parses nothing",
-  "crates/bazhen-daemon/src/stream/screen.rs::Snapshot::vt":
-    "hands back a snapshot's VT whole; parses nothing",
-  "crates/bazhen-daemon/src/stream/screen.rs::Snapshot::fmt":
-    "shows only how long a snapshot's VT is; reads none of it",
-  "crates/bazhen-daemon/src/stream/screen.rs::Opening::new":
-    "keeps a snapshot whole beside the size it was drawn at; parses nothing",
-  "crates/bazhen-daemon/src/stream/screen.rs::Opening::usable":
-    "compares a snapshot's position and size, and hands the snapshot back whole; reads none of its VT",
-  "crates/bazhen-daemon/src/stream/seam.rs::held_bytes":
-    "counts the bytes a held item adds; reads none of them",
-  "crates/bazhen-daemon/src/stream/seam.rs::seam":
-    "slices held output only at the offset a snapshot's position gives, which its seam property tests; parses none of it",
-  "crates/bazhen-daemon/src/stream/view.rs::Outbox::send":
-    "hands output whole to queue; reads no bytes itself",
-  "crates/bazhen-daemon/src/stream/view.rs::Outbox::send_piece":
-    "hands a snapshot's piece whole to queue; reads no bytes itself",
-  "crates/bazhen-daemon/src/stream/view.rs::Outbox::queue":
-    "counts output by its length and queues it whole for the view's writer; parses none of it",
-  "crates/bazhen-daemon/src/stream/view.rs::Outbox::notify":
-    "queues a frame the hub built for the view's writer; reads no bytes",
-  "crates/bazhen-daemon/src/stream/view.rs::Inbox::recv":
-    "hands back what the hub queued, whole; parses nothing",
-  "crates/bazhen-daemon/src/stream/view.rs::Inbox::try_recv":
-    "hands back what the hub has queued so far, whole; parses nothing",
-  "crates/bazhen-daemon/src/stream/view.rs::Output::into_parts":
-    "hands back output the hub queued, whole; parses nothing",
-  "crates/bazhen-daemon/src/stream/view.rs::output":
-    "the trait method a view's socket sends output with, which has no body here; it is handed output the hub queued whole, to send as it is",
-  "crates/bazhen-daemon/src/stream/view.rs::write_one":
-    "sends one thing the hub queued to a view's socket whole; parses none of it",
-  "crates/bazhen-daemon/src/serve.rs::listen":
-    "builds and stops what the daemon serves, among it the holder runtime views stream from, and passes that runtime on; reads no bytes",
-  "crates/bazhen-daemon/src/serve.rs::shells":
-    "hands the runner, holder runtime and all, to Shells; reads no bytes",
-  "crates/bazhen-host-guard/src/group.rs::Ran::text":
-    "hands each stream a run kept to std's String::from_utf8_lossy, which takes any bytes; parses nothing of its own",
-  "crates/bazhen-daemon/src/serve.rs::run_on":
-    "hands the runner, holder runtime and all, to shells, and starts the mail drain; reads no bytes",
-  "crates/bazhen-daemon/src/stream.rs::on_holders":
-    "builds the hub over the holder runtime it is given; reads no bytes",
-  "crates/bazhen-daemon/src/stream/holder.rs::HolderStreams::new":
-    "keeps the store and the HolderRuntime it is given; reads no bytes",
-  "crates/bazhen-daemon/src/stream/holder.rs::HolderStreams::attach":
-    "reads the recorded locator through HolderLocator::decode, serde_json of text the daemon wrote, then opens a stream through HolderRuntime::attach, whose frames FrameDecoder::next_frame (the proto crate's frame target fuzzes it) decodes, and hands its snapshot on whole; parses nothing",
-  "crates/bazhen-daemon/src/stream/holder.rs::HolderStream::size":
-    "the HolderStream's own size, which it was told in frames FrameDecoder::next_frame (the proto crate's frame target fuzzes it) decodes; reads no bytes",
-  "crates/bazhen-daemon/src/stream/holder.rs::HolderStream::write":
-    "hands a view's input whole to HolderStream::write; parses none of it",
-  "crates/bazhen-daemon/src/stream/holder.rs::HolderStream::resize":
-    "asks HolderStream::resize, whose answer FrameDecoder::next_frame (the proto crate's frame target fuzzes it) decodes; reads no bytes",
-  "crates/bazhen-daemon/src/stream/holder.rs::HolderStream::snapshot":
-    "takes a snapshot through HolderStream::snapshot, whose frames FrameDecoder::next_frame (the proto crate's frame target fuzzes it) decodes, and hands its bytes on whole; parses none of them",
-  "crates/bazhen-daemon/src/stream/holder.rs::HolderStream::close":
-    "closes the HolderStream; reads no bytes",
-  "crates/bazhen-daemon/src/stream/holder.rs::StreamEvents::recv":
-    "takes the next event StreamEvents decoded from frames FrameDecoder::next_frame (the proto crate's frame target fuzzes it) decodes, and hands it to told; parses nothing",
-  "crates/bazhen-daemon/src/stream/holder.rs::told":
-    "moves a holder stream's event, its output whole, into the hub's; parses none of it",
-  "crates/bazhen-daemon/src/stream/hub.rs::Hub::close":
-    "holds the hub's state, whose views hold output queued for them; closes each stream, reading none of that output",
-  "crates/bazhen-daemon/src/stream/route.rs::join":
-    "the Views trait's join, which has no body here, and the route's join, which asks whether the terminal runs, then hands the view to Views::join; reads no bytes",
-  "crates/bazhen-daemon/src/stream/route.rs::write":
-    "the Views trait's write, which has no body here and is handed a view's input whole, and the socket's writer, which sends what the hub queued and what the route sends itself whole; parses none of it",
-  "crates/bazhen-daemon/src/stream/route.rs::write_queued":
-    "sends what the hub has queued so far to the socket whole, ahead of the route's close; parses none of it",
-  "crates/bazhen-daemon/src/stream/route.rs::Hub::join":
-    "hands the view to Hub::join; reads no bytes",
-  "crates/bazhen-daemon/src/stream/route.rs::Hub::write":
-    "hands a view's input whole to Hub::write; parses none of it",
-  "crates/bazhen-daemon/src/stream/route.rs::Hub::engage":
-    "hands the view to Hub::engage; reads no bytes",
-  "crates/bazhen-daemon/src/stream/route.rs::Hub::declare_epoch":
-    "hands the view's epoch to Hub::declare_epoch; reads no bytes",
-  "crates/bazhen-daemon/src/stream/route.rs::Hub::resize":
-    "hands the view's size to Hub::resize; reads no bytes",
-  "crates/bazhen-daemon/src/stream/route.rs::Hub::leave":
-    "hands the view to Hub::leave; reads no bytes",
-  "crates/bazhen-daemon/src/stream/route.rs::Hub::close": "calls Hub::close; reads no bytes",
-  "crates/bazhen-daemon/src/stream/route.rs::View::heard":
-    "parses a text frame through read, serde_json of a str, and hands a binary frame's input whole to Views::write; parses none of the input",
-  "crates/bazhen-daemon/src/stream/route.rs::View::said":
-    "moves the view as a frame read already parsed says; reads no bytes",
-  "crates/bazhen-daemon/src/stream/route.rs::View::hello":
-    "checks a hello read already parsed and starts the view's join; reads no bytes",
-  "crates/bazhen-daemon/src/stream/route.rs::Socket::output":
-    "sends output the hub queued as one binary frame, whole; parses none of it",
-  "crates/bazhen-host-guard/src/ptys.rs::Machine::read_file":
-    "reads a kernel counter file whole as text for count, which takes it only as a whole number; parses nothing itself",
-  "crates/bazhen-host-guard/src/group.rs::read_out":
-    "copies at most OUTPUT_MAX bytes of a child's pipe into a buffer and drops the rest; parses nothing",
-  "crates/bazhen-host-guard/src/scope/probe.rs::said":
-    "trims a step's stderr, already text, and keeps its first 2000 characters; parses nothing",
-  "crates/bazhen-host-guard/src/scope.rs::in_terminal_scope":
-    "reads /proc/<pid>/cgroup only to hand it to in_terminal_scope_by",
-  "crates/bazhen-host-guard/src/scope.rs::in_terminal_scope_by":
-    "hands a cgroup file to cgroup_of and is_terminal_scope, which its containment target fuzzes",
-  "crates/bazhen-host-guard/src/scope/probe.rs::step_of":
-    "makes a step's stderr text, lossily, and passes its stdout on to parse_probe or systemd_version, which its containment target fuzzes",
-  "crates/bazhen-host-guard/src/scope/probe.rs::Host::total_memory":
-    "reads /proc/meminfo only to hand it to mem_total, which its containment target fuzzes",
-  "crates/bazhen-host-guard/src/scope/probe.rs::Host::random":
-    "writes six random bytes as hex; parses nothing",
-  "crates/bazhen-host-guard/src/holder.rs::start_holder_with":
-    "hands a child's stdout to first_line and its stderr to Run::new, and writes its spec to its stdin; decodes nothing itself",
-  "crates/bazhen-host-guard/src/holder.rs::Run::new":
-    "hands a child's stderr to keep_stderr; reads nothing itself",
-  "crates/bazhen-host-guard/src/holder.rs::Run::said":
-    "makes the stderr keep_stderr kept text through whole_text; parses nothing",
-  "crates/bazhen-host-guard/src/holder.rs::Run::unchecked":
-    "takes a child's stderr only as text, through said; parses nothing",
-  "crates/bazhen-host-guard/src/holder.rs::Run::unlaunched":
-    "takes a child's stderr only as text, through said; parses nothing",
-  "crates/bazhen-host-guard/src/holder.rs::Run::failure":
-    "takes a child's stderr only as text, through said; parses nothing",
-  "crates/bazhen-host-guard/src/holder.rs::Run::end_unready":
-    "reads no bytes: it asks whether the child has exited, and the kernel whether its pid is the holder, through read_process",
-  "crates/bazhen-host-guard/src/holder.rs::execed":
-    "reads no bytes: it asks whether the child has exited, and the kernel whether its pid is the holder, through read_process",
-  "crates/bazhen-host-guard/src/holder.rs::keep_stderr":
-    "copies at most STDERR_MAX bytes of a child's stderr into a buffer and drops the rest; parses nothing",
-  "crates/bazhen-host-guard/src/holder.rs::whole_text":
-    "makes a child's kept stderr text, lossily, less a character its cap cut in two; parses nothing",
-  "crates/bazhen-host-guard/src/holder.rs::first_line":
-    "reads at most 65 bytes of a child's stdout up to its first newline, only to compare them with ready; parses nothing",
-  "crates/bazhen-host-guard/src/holder.rs::quoted":
-    "shows a holder's first line, lossily, as a JSON string in an error; parses nothing",
-  "crates/bazhen-host-guard/src/lib.rs::send_process":
-    "reads its own ancestry only through bazhen_pid::parent, whose parent_field proc_stat fuzzes; parses nothing itself",
-  "crates/bazhen-host-guard/src/lib.rs::send_pinned":
-    "reads its own ancestry only through bazhen_pid::parent, whose parent_field proc_stat fuzzes; parses nothing itself",
-  "crates/bazhen-host-guard/src/lib.rs::signal_child":
-    "reads its own ancestry only through bazhen_pid::parent, whose parent_field proc_stat fuzzes; parses nothing itself",
-  "crates/bazhen-host-guard/src/lib.rs::is_alive":
-    "reads its own ancestry only through bazhen_pid::parent, whose parent_field proc_stat fuzzes; parses nothing itself",
-  "crates/bazhen-holder/src/process.rs::comm":
-    "hands back a process's name from /proc/<pid>/comm or proc_pidinfo less its newline, which is compared whole, never parsed",
-  "crates/bazhen-host-guard/src/lib.rs::send":
-    "reads its own ancestry only through bazhen_pid::parent, whose parent_field proc_stat fuzzes; parses nothing itself",
-  "crates/bazhen-store/src/lib.rs::Reader::reads":
-    "wraps its connection for queries; reads no bytes",
-  "crates/bazhen-daemon/src/config.rs::read_config_file":
-    "reads config.toml only to hand its bytes to parse_config, which its config target fuzzes",
-  "crates/bazhen-xtask/src/cargo_config.rs::config_failures":
-    "finds the keys in a cargo config's text that refuse a gate, building nothing from it; a property drives it with any text",
-  "crates/bazhen-xtask/src/cargo_config.rs::shadow_failure":
-    "asks only whether the repository's .cargo/config is there, never what it says",
-  "crates/bazhen-xtask/src/gate.rs::run":
-    "hands cargo configs' text to config_failures; parses nothing itself",
-  "crates/bazhen-xtask/src/schema/mod.rs::run":
-    "hands cargo configs' text to config_failures, what the protocol crates' own emit_schema example prints to write_schema, and the fixtures to fixtures::write; parses nothing itself",
-  "crates/bazhen-protocol/src/schema.rs::verdict":
-    "hands its bytes to edge, which the edge target fuzzes, and writes back what edge took; built only under the schema feature, for the corpus",
-  "crates/bazhen-xtask/src/schema/mod.rs::write_corpus":
-    "reads the JSON the protocol crates' own emit_schema example prints, through serde_json, and the protocol's schemas and fixtures under packages/protocol; reads nothing from outside the repository",
-  "crates/bazhen-xtask/src/schema/mod.rs::write_schema":
-    "reads the JSON the protocol crates' own emit_schema example prints, through serde_json, the names the repository's checks.ts exports, and with --check the committed zod, compared as text; reads nothing from outside the repository",
-  "crates/bazhen-xtask/src/schema/fixtures.rs::written":
-    "reads the committed fixtures under packages/protocol only to compare them as text with what the Rust crates' own examples print; parses nothing",
-  "crates/bazhen-xtask/src/schema/fixtures.rs::frozen_failures":
-    "reads an older holder version's committed fixtures under packages/protocol only to hash them for their pin; parses nothing",
-  "crates/bazhen-xtask/src/main.rs::Real::read":
-    "reads a cargo config's text for config_failures; parses nothing",
-  "crates/bazhen-tools/src/bin/bench-engine/main.rs::replay":
-    "reads the one report line the replay binary it runs prints, and hands it to replay_report, which reads it through serde_json; reads nothing from outside the repository's own build",
-  "crates/bazhen-tools/src/bin/bench-hook/main.rs::whole":
-    "finds the end of a request's head and its content-length in what the client under test sent the bench's stub, building nothing from it; a property drives it with any bytes",
-  "crates/bazhen-tools/src/bin/bench-hook/main.rs::answer":
-    "hands a connection's bytes to whole and writes a fixed reply; parses nothing itself",
-  "crates/bazhen-tools/src/bin/bench-hook/main.rs::load_average":
-    "reads the host's load average from /proc/loadavg or sysctl and hands the text to first_load, which parses one number from it",
-  "crates/bazhen-tools/src/bin/font-terminal/main.rs::sha256":
-    "hashes its bytes with sha2 and writes the digest as hex; parses nothing",
-  "crates/bazhen-tools/src/bin/font-terminal/main.rs::read":
-    "reads a file's bytes for sha256, or for notice and icon_sets as text, which only split it at fixed markers; parses nothing itself",
-  "crates/bazhen-holder/src/process.rs::procargs2_split":
-    "reached only through procargs2_args and procargs2_env, which proc_args fuzzes",
-  "crates/bazhen-holder/src/engine.rs::advance":
-    "passes the child's output to the engine's Engine::advance, which its advance target fuzzes",
-  "crates/bazhen-holder/src/engine.rs::Engine::advance":
-    "passes the child's output to the engine's Engine::advance, which its advance target fuzzes",
-  "crates/bazhen-holder/src/engine.rs::Walled::advance":
-    "passes the child's output to the engine's Engine::advance, which its advance target fuzzes",
-  "crates/bazhen-holder/src/engine.rs::Screen::write":
-    "copies the child's output into the ring and the engine's Engine::advance, which its advance target fuzzes",
-  "crates/bazhen-holder/src/engine.rs::Screen::new": "keeps a ring and an engine; reads no bytes",
-  "crates/bazhen-holder/src/engine.rs::Screen::ring": "returns a field; reads no bytes",
-  "crates/bazhen-holder/src/holder.rs::Holder::reply":
-    "queues replies the engine wrote itself for the child; reads no bytes",
-  "crates/bazhen-holder/src/input.rs::InputQueue::offer_replies":
-    "queues replies the engine wrote itself, whole; parses nothing",
-  "crates/bazhen-holder/src/server.rs::input":
-    "queues a decoded input request's bytes for the child; parses nothing",
-  "crates/bazhen-holder/src/server.rs::stats":
-    "reads the holder's own counts; no bytes from a peer",
-  "crates/bazhen-holder/src/server.rs::paste":
-    "answers a paste FrameDecoder::next_frame decoded, which the proto crate's frame target fuzzes",
-  "crates/bazhen-holder/src/server.rs::screen":
-    "answers a screen request FrameDecoder::next_frame decoded, which the proto crate's frame target fuzzes",
-  "crates/bazhen-holder/src/server.rs::screen_text":
-    "renders the engine's own grid as text for a decoded request's count; parses nothing",
-  "crates/bazhen-holder/src/holder.rs::Holder::paste":
-    "queues a decoded paste's checked text for the child; parses nothing",
-  "crates/bazhen-holder/src/conn.rs::Connection::hold": "keeps a decoded request; reads no bytes",
-  "crates/bazhen-holder/src/conn.rs::Connection::held_since":
-    "returns when the request it holds was held; reads no bytes",
-  "crates/bazhen-holder/src/conn.rs::Connection::holds_a_snapshot":
-    "says whether it holds a request; reads no bytes",
-  "crates/bazhen-holder/src/conn.rs::Connection::reading":
-    "says whether it waits for a request, from its state; reads no bytes",
-  "crates/bazhen-holder/src/conn.rs::Connection::has_request":
-    "says whether a decoded request waits; reads no bytes",
-  "crates/bazhen-holder/src/conn.rs::Connection::take_next":
-    "takes FrameDecoder::next_frame's result, which the proto crate's frame target fuzzes",
-  "crates/bazhen-holder/src/conn.rs::Connection::next_request":
-    "hands over FrameDecoder::next_frame's result, which the proto crate's frame target fuzzes",
-  "crates/bazhen-holder/src/conn.rs::Connection::queue_subscribed":
-    "queues a frame this holder encoded, with where output then starts; reads nothing",
-  "crates/bazhen-holder/src/conn.rs::Connection::queue_exited":
-    "queues a frame this holder encoded; reads nothing",
-  "crates/bazhen-holder/src/conn.rs::Connection::requeue_exited":
-    "queues a frame this holder encoded in place of one it queued; reads nothing",
-  "crates/bazhen-holder/src/conn.rs::Connection::queue_snapshot":
-    "queues a snapshot this holder encoded; reads nothing",
-  "crates/bazhen-holder/src/conn.rs::Connection::queue_state":
-    "queues a report this holder encoded in place of one it queued; reads nothing",
-  "crates/bazhen-holder/src/server.rs::Server::publish":
-    "reads the engine's title and screen and queues reports it encodes; reads no bytes",
-  "crates/bazhen-holder/src/server.rs::Server::broadcast":
-    "queues a report this holder encodes; reads nothing",
-  "crates/bazhen-holder/src/server.rs::Server::evict_stuck_snapshots":
-    "drops connections by their state; reads no bytes",
-  "crates/bazhen-holder/src/server.rs::evicting_at":
-    "computes a deadline from connections' state; reads no bytes",
-  "crates/bazhen-holder/src/server.rs::snapshot":
-    "answers a decoded snapshot request from the engine; reads no bytes",
-  "crates/bazhen-holder/src/server.rs::owed_snapshots": "sums counts; reads no bytes",
-  "crates/bazhen-holder/src/conn.rs::Connection::next_frame":
-    "chooses and encodes the next frame from the queue and the ring; reads no bytes",
-  "crates/bazhen-holder/src/conn.rs::Connection::flush":
-    "writes frames this holder encoded; reads nothing",
-  "crates/bazhen-holder/src/conn.rs::Connection::lose_peer":
-    "drops the frames this holder encoded for a peer that has gone; reads nothing",
-  "crates/bazhen-holder/src/conn.rs::only_asks":
-    "says whether a decoded request only gets an answer, from its kind; reads no bytes",
-  "crates/bazhen-holder/src/conn.rs::Connection::interest":
-    "says what poll should wait for; reads nothing",
-  "crates/bazhen-holder/src/conn.rs::Connection::is_finished":
-    "returns a field or a state; reads no bytes",
-  "crates/bazhen-holder/src/conn.rs::Connection::queue":
-    "queues a frame this holder encoded; reads nothing",
-  "crates/bazhen-holder/src/conn.rs::Connection::polled":
-    "hands its buffer to receive, or drops the connection on a hang-up; parses nothing itself",
-  "crates/bazhen-holder/src/conn.rs::Connection::subscribed":
-    "reads the connection's own state; reads no bytes",
-  "crates/bazhen-holder/src/conn.rs::Connection::latest_subscription":
-    "finds a position in the connection's queue; reads no bytes",
-  "crates/bazhen-holder/src/server.rs::snapshot_line":
-    "orders connections by their state; reads no bytes",
-  "crates/bazhen-holder/src/conn.rs::Connection::receive":
-    "reads the socket into FrameDecoder::push, which the proto crate's frame target fuzzes; parses nothing itself",
-  "crates/bazhen-holder/src/ring.rs::Ring::capacity": "returns a field or a state; reads no bytes",
-  "crates/bazhen-holder/src/ring.rs::Ring::held": "returns a field or a state; reads no bytes",
-  "crates/bazhen-holder/src/ring.rs::Ring::push":
-    "copies the child's output into the ring as it came; parses nothing",
-  "crates/bazhen-holder/src/ring.rs::Ring::read":
-    "returns a slice of bytes already held; parses nothing",
-  "crates/bazhen-holder/src/ring.rs::Ring::slot": "returns a field or a state; reads no bytes",
-  "crates/bazhen-holder/src/ring.rs::Ring::start": "returns a field or a state; reads no bytes",
-  "crates/bazhen-holder/src/holder.rs::Holder::after_poll":
-    "reads the master into the Output, a sink that parses nothing; reaps the child",
-  "crates/bazhen-holder/src/server.rs::Server::accept": "accepts connections; reads no bytes",
-  "crates/bazhen-holder/src/server.rs::Server::poll_conns": "waits on fds; reads nothing",
-  "crates/bazhen-holder/src/server.rs::Server::wait": "waits on fds; reads nothing",
-  "crates/bazhen-holder/src/server.rs::Server::after_poll":
-    "runs the turn; bytes it reads go to Connection::receive and the ring",
-  "crates/bazhen-holder/src/server.rs::Server::read_and_serve":
-    "serves a connection; bytes it reads go to Connection::receive",
-  "crates/bazhen-holder/src/server.rs::Server::close_done":
-    "checks whether a close is done; reads nothing",
-  "crates/bazhen-holder/src/server.rs::Server::release_writer":
-    "frees the writer slot once no open connection holds it; reads nothing",
-  "crates/bazhen-holder/src/server.rs::Server::deadline":
-    "returns a field or a state; reads no bytes",
-  "crates/bazhen-holder/src/server.rs::Server::poll": "waits on fds; reads nothing",
-  "crates/bazhen-holder/src/server.rs::Server::run":
-    "runs turns; bytes it reads go to Connection::receive and the ring",
-  "crates/bazhen-holder/src/server.rs::Server::turn":
-    "runs the loop; bytes it reads go to Connection::receive and the ring",
-  "crates/bazhen-holder/src/server.rs::Server::victim":
-    "returns a field or a state; reads no bytes",
-  "crates/bazhen-holder/src/server.rs::waiting_now":
-    "asks each connection whether a request waits; reads no bytes",
-  "crates/bazhen-holder/src/server.rs::Server::send_exit":
-    "queues the child's exit, an event this holder encoded; reads nothing",
-  "crates/bazhen-holder/src/server.rs::subscribe": "answers a decoded subscribe; reads no bytes",
-  "crates/bazhen-holder/src/server.rs::answer": "answers one decoded request; reads no bytes",
-  "crates/bazhen-holder/src/server.rs::hello": "answers a decoded hello; reads no bytes",
-  "crates/bazhen-holder/src/server.rs::ok": "queues an ok this holder encodes; reads nothing",
-  "crates/bazhen-holder/src/server.rs::Server::respawn":
-    "starts a decoded process spec on a new PTY and queues events it encodes; reads no bytes",
-  "crates/bazhen-holder/src/server.rs::respawn_refusal":
-    "checks a decoded process spec against the holder's state; reads no bytes",
-  "crates/bazhen-holder/src/conn.rs::Connection::queue_respawned":
-    "queues an event this holder encoded; reads nothing",
-  "crates/bazhen-holder/src/conn.rs::Connection::push_event":
-    "queues an event this holder encoded; reads nothing",
-  "crates/bazhen-holder/src/holder.rs::Holder::respawn":
-    "swaps in a new PTY and child; reads no bytes",
-  "crates/bazhen-holder/src/server.rs::foreground":
-    "reads the foreground group and a start time; no bytes from a peer",
-  "crates/bazhen-holder/src/server.rs::Server::apply_resize":
-    "applies a size from a decoded resize; reads no bytes",
-  "crates/bazhen-holder/src/holder.rs::Holder::master_interest": "returns a state; reads no bytes",
-  "crates/bazhen-holder/src/holder.rs::Holder::offer_input":
-    "queues decoded input for the child, parsing none of it",
-  "crates/bazhen-holder/src/holder.rs::Holder::flush_input":
-    "writes queued input to the master; reads nothing",
-  "crates/bazhen-holder/src/holder.rs::Holder::master_closed":
-    "marks the master's output over and drops queued input; reads nothing",
-  "crates/bazhen-holder/src/input.rs::InputQueue::is_empty":
-    "returns a field or a state; reads no bytes",
-  "crates/bazhen-holder/src/input.rs::InputQueue::len":
-    "returns a field or a state; reads no bytes",
-  "crates/bazhen-holder/src/input.rs::InputQueue::offer":
-    "queues decoded input for the child, parsing none of it",
-  "crates/bazhen-holder/src/input.rs::InputQueue::clear": "drops what is queued; reads nothing",
-  "crates/bazhen-holder/src/input.rs::InputQueue::write_to":
-    "writes queued input to the master; reads nothing",
-  "crates/bazhen-holder/src/server.rs::hello_reply":
-    "builds the hello reply from the holder's state; reads no bytes",
-  "crates/bazhen-holder/src/server.rs::refuse": "queues an error reply; reads no bytes",
-  "crates/bazhen-holder/src/server.rs::send": "encodes and queues a reply; reads no bytes",
-  "crates/bazhen-holder/src/server.rs::serve":
-    "answers requests FrameDecoder decoded, which the proto crate's frame target fuzzes",
-  "crates/bazhen-protocol/src/input.rs::strip":
-    "a step of has_keystrokes, which the input target fuzzes",
-  "crates/bazhen-protocol/src/input.rs::find":
-    "a step of has_keystrokes, which the input target fuzzes",
-  "crates/bazhen-protocol/src/input.rs::At::peek":
-    "a step of has_keystrokes, which the input target fuzzes",
-  "crates/bazhen-protocol/src/input.rs::At::byte":
-    "a step of has_keystrokes, which the input target fuzzes",
-  "crates/bazhen-protocol/src/input.rs::At::one_of":
-    "a step of has_keystrokes, which the input target fuzzes",
-  "crates/bazhen-protocol/src/input.rs::At::many":
-    "a step of has_keystrokes, which the input target fuzzes",
-  "crates/bazhen-protocol/src/input.rs::At::digits":
-    "a step of has_keystrokes, which the input target fuzzes",
-  "crates/bazhen-protocol/src/input.rs::At::any":
-    "a step of has_keystrokes, which the input target fuzzes",
-  "crates/bazhen-protocol/src/input.rs::event_report":
-    "a step of has_keystrokes, which the input target fuzzes",
-  "crates/bazhen-protocol/src/input.rs::reply":
-    "a step of has_keystrokes, which the input target fuzzes",
-  "crates/bazhen/src/attach/direct.rs::Direct::reply":
-    "acts on a decoded Reply, handing its bytes to the screen whole; parses nothing",
-  "crates/bazhen/src/attach/attachment.rs::Attachment::declare":
-    "hands the keys Attachment::keys held over, whole; parses nothing",
-  "crates/bazhen/src/attach/attachment.rs::Attachment::engage":
-    "asks for the lease when keys are held for it; reads no bytes",
-  "crates/bazhen-protocol/src/detach_keys.rs::DetachKeys::fmt":
-    "writes the keys DetachKeys::parse has read as a person reads them; parses nothing",
-  "crates/bazhen/src/attach/keys.rs::detach":
-    "reads config.toml with the toml crate and passes its keys to DetachKeys::parse, which the protocol's detach_keys target fuzzes",
-  "crates/bazhen/src/attach.rs::straight":
-    "takes the keys DetachKeys::parse read, for Direct::new, which the attach target fuzzes",
-  "crates/bazhen/src/attach.rs::starting": "shows the keys DetachKeys::parse read; parses nothing",
-  "crates/bazhen/src/attach/attachment.rs::DetachScan::push":
-    "reached only through DetachScan::scan, which the attach target fuzzes",
-  "crates/bazhen/src/attach/attachment.rs::Attachment::sized":
-    "keeps a size and a sequence DetachKeys::parse has read; reads no bytes",
-  "crates/bazhen/src/attach/link.rs::drain":
-    "reads the daemon's frames through tungstenite, and their text through Attachment::frame, which the attach target fuzzes",
-  "crates/bazhen/src/attach/link.rs::act": "writes frames and keys this build made; reads nothing",
-  "crates/bazhen/src/attach/direct.rs::pump":
-    "moves bytes between a holder's socket and the person's terminal; bazhen-holder-proto's FrameDecoder, which its frame target fuzzes, and Direct::keys, which the attach target fuzzes, read them",
-  "crates/bazhen/src/attach/direct.rs::write_whole":
-    "writes a request this build encoded; reads nothing",
-  "crates/bazhen/src/events.rs::drain":
-    "reads the daemon's frames through tungstenite, and their text through wire::from_slice, which the wire target fuzzes",
-  "crates/bazhen/src/attach/link.rs::pump":
-    "moves bytes between the daemon's socket and the person's terminal; tungstenite frames them, and Attachment::keys and frame, which the attach target fuzzes, read them",
-  "crates/bazhen/src/attach/tty.rs::Wakeups::clear":
-    "discards signal wake-ups, whose bytes the handler wrote and which carry no content",
-  "crates/bazhen-holder/src/signals.rs::Wakeups::clear":
-    "discards signal wake-ups, whose bytes the handler wrote and which carry no content",
-  "crates/bazhen-capped/src/wakeups.rs::Wakeup::clear":
-    "discards signal wake-ups, whose bytes the handler wrote and which carry no content",
-  "crates/bazhen-capped/src/caps.rs::read_file":
-    "reads a file whole as text for a caller to parse; parses nothing itself",
-  "crates/bazhen-capped/src/caps.rs::own_cgroup":
-    "hands /proc/self/cgroup to cgroup_of, which host-guard's containment target fuzzes",
-  "crates/bazhen-capped/src/caps.rs::cgroup_limit":
-    "hands /proc/self/cgroup to cgroup_of, which host-guard's containment target fuzzes, and takes each memory.max only as a whole number",
-  "crates/bazhen-capped/src/caps.rs::capped_scope":
-    "hands /proc/self/cgroup to cgroup_of, which host-guard's containment target fuzzes, and takes memory.max only as a whole number",
-  "crates/bazhen-capped/src/cli.rs::total_memory":
-    "hands /proc/meminfo to mem_total, which host-guard's containment target fuzzes, or takes sysctl's answer only as a whole number",
-  "crates/bazhen-capped/src/helper.rs::read_within":
-    "keeps at most STDOUT_MAX bytes of a helper's or the probe's sh's stdout for its caller to parse; parses nothing itself",
-  "crates/bazhen-capped/src/cover.rs::init_children":
-    "hands pid 1's threads' children files to children_in, which the readers target fuzzes; parses nothing itself",
-  "crates/bazhen-capped/src/escape.rs::children_listed":
-    "hands a process's threads' children files to children_in, which the readers target fuzzes; parses nothing itself",
-  "crates/bazhen-capped/src/escape.rs::stat_of":
-    "reads /proc/<pid>/stat whole for escapees_in, which hands it to has_exited, which bazhen-pid's proc_stat target fuzzes, to stat_comm, and in a group's run to the count's stat_in_group (a scope's run reads the cgroup instead), both of which capped's readers target fuzzes; parses nothing itself",
-  "crates/bazhen-capped/src/cover.rs::namespace_here":
-    "hands /proc's entries and stat files to others_in, its own stat to stat_comm, own_pid and start_ticks, and its mount table to hides_pids, and reads pid 1's children through init_children; others_in and children_in take pids only through whole_number and names through stat_comm, and the readers and proc_stat targets fuzz each of those; parses nothing itself",
-  "crates/bazhen-capped/src/mark.rs::own_mark":
-    "hands /proc/self/stat to start_ticks, which bazhen-pid's proc_stat target fuzzes, and ps's start line to start_token, which only splits it on spaces and colons; parses nothing itself",
-  "crates/bazhen-capped/src/probe.rs::random": "writes six random bytes as hex; parses nothing",
-  "crates/bazhen-capped/src/run.rs::names_of":
-    "takes a process's comm file whole as its name, less one newline; parses nothing",
-  "crates/bazhen-capped/src/run.rs::scope_kills":
-    "hands /proc/self/cgroup to cgroup_of, which host-guard's containment target fuzzes, and memory.events to oom_kills, which the readers target fuzzes",
-  "crates/bazhen-capped/src/run.rs::run_in_scope":
-    "hands a scope's memory.stat and memory.events to stat_anon and oom_kills, which the readers target fuzzes, and its cgroup.procs lines to names_of",
-  "crates/bazhen-holder/src/start_time.rs::decimal":
-    "reached only through boot_time, which proc_stat fuzzes",
-  "crates/bazhen-pid/src/stat.rs::decimal":
-    "reached only through own_pid, parent_field, session_field and start_ticks, which proc_stat fuzzes",
-  "crates/bazhen-holder/src/holder.rs::write":
-    "the Output trait's method: a sink handed the child's bytes in order, to keep",
-  "crates/bazhen-holder/src/holder.rs::Discard::write":
-    "drops the bytes it is handed; parses nothing",
-  "crates/bazhen-holder/src/holder.rs::Holder::read_master":
-    "copies the child's output to the Output in chunks, unparsed",
-  "crates/bazhen-holder/src/holder.rs::Holder::step":
-    "reaps the child and publishes its exit; reads no bytes",
-  "crates/bazhen-holder/src/log.rs::Line::write":
-    "hands the holder's own log line to the log, or drops it; parses nothing",
-  "crates/bazhen-holder/src/log.rs::BoundedLog::line":
-    "an encoder: writes a log line the holder formatted",
-  "crates/bazhen-holder/src/log.rs::BoundedLog::write":
-    "an encoder: hands tracing's formatted line to line",
-  "crates/bazhen-holder/src/start.rs::start": "reads stdin only through read_spec",
-  "crates/bazhen-holder/src/start.rs::start_marked": "reads stdin only through read_spec",
-  "crates/bazhen-holder/src/start.rs::read_spec":
-    "reads at most MAX_REQUEST_BYTES + 1 bytes for decode_spawn_spec, which is fuzzed (spawn_spec), then checks the strings it decoded",
-  "crates/bazhen-hook/src/lib.rs::hook_request": "an encoder: it writes the request",
-  "crates/bazhen/src/call.rs::Daemon::call":
-    "writes a request; the reply goes to reply::decode, fuzzed",
-  "crates/bazhen-client/src/sha256.rs::sha256":
-    "a hash of the run directory's path, which the caller made from its own settings; it reads its input as data only",
-  "crates/bazhen-client/src/sha256.rs::compress":
-    "reached only through sha256, of a path the caller made",
-  "crates/bazhen-client/src/sha256.rs::hex": "an encoder: it writes bytes as hex",
-  "crates/bazhen-protocol/src/wire.rs::hex4": "reached only through well_formed, fuzzed",
-  "crates/bazhen-hook/src/lib.rs::ask": "sends a request; the reply goes to parse_reply",
-  "crates/bazhen-hook/src/lib.rs::post": "writes a request; the reply goes to read_response",
-  "crates/bazhen-hook/src/lib.rs::post_as": "writes a request; the reply goes to read_response",
-  "crates/bazhen-client/src/lib.rs::exchange":
-    "writes a request; the reply goes to read_response, then to the caller's decoder",
-  "crates/bazhen-client/src/lib.rs::send": "writes a request; the reply goes to read_response",
-  "crates/bazhen-client/src/framing.rs::read_response":
-    "reads the socket until Framing::end_of, fuzzed, says where the frame ends",
-  "crates/bazhen-client/src/framing.rs::in_chunks":
-    "reached only through Framing::end_of and body, both fuzzed",
-  "crates/bazhen-client/src/framing.rs::ChunkScan::advance":
-    "reached only through Framing::end_of and body, both fuzzed",
-  "crates/bazhen-client/src/framing.rs::ChunkScan::end":
-    "reached only through Framing::end_of, fuzzed",
-  "crates/bazhen-client/src/framing.rs::end_by_head":
-    "reached only through reply_end and Framing::end_of, both fuzzed",
-  "crates/bazhen-hook/src/statusline.rs::report":
-    "forwards the status line's input to the daemon in a hook request, without parsing it",
-  "crates/bazhen-holder-proto/src/frame.rs::frame":
-    "an encoder: it writes a frame's header before its payload",
-  "crates/bazhen-holder-proto/src/frame.rs::with_json":
-    "an encoder: it appends a body's JSON to a frame's binary prefix",
-  "crates/bazhen-holder-proto/src/frame.rs::with_offset":
-    "an encoder: it appends an offset to a frame's binary prefix",
-  "crates/bazhen-holder-proto/src/frame.rs::Request::name": "names the variant; reads no bytes",
-  "crates/bazhen-holder-proto/src/frame.rs::Request::code":
-    "names the variant's type byte; reads no bytes",
-  "crates/bazhen-holder-proto/src/frame.rs::Request::id":
-    "returns the variant's id; reads no bytes",
-  "crates/bazhen-holder-proto/src/frame.rs::Request::encode": "an encoder: it writes the request",
-  "crates/bazhen-holder-proto/src/frame.rs::Reply::code":
-    "names the variant's type byte; reads no bytes",
-  "crates/bazhen-holder-proto/src/frame.rs::Reply::encode": "an encoder: it writes the reply",
-  "crates/bazhen-holder-proto/src/frame.rs::FrameDecoder::new": "sets a decoder up; reads nothing",
-  "crates/bazhen-holder-proto/src/frame.rs::split_u32":
-    "reached only through FrameDecoder::next_frame, fuzzed",
-  "crates/bazhen-holder-proto/src/frame.rs::split_id":
-    "reached only through FrameDecoder::next_frame, fuzzed",
-  "crates/bazhen-holder-proto/src/frame.rs::split_offset":
-    "reached only through FrameDecoder::next_frame, fuzzed",
-  "crates/bazhen-holder-proto/src/frame.rs::parse":
-    "reached only through FrameDecoder::next_frame, fuzzed",
-  "crates/bazhen-holder-proto/src/frame.rs::body":
-    "reached only through FrameDecoder::next_frame, fuzzed",
-  "crates/bazhen-holder-proto/src/frame.rs::hello_request":
-    "reached only through FrameDecoder::next_frame, fuzzed",
-  "crates/bazhen-holder-proto/src/frame.rs::hello_reply":
-    "reached only through FrameDecoder::next_frame, fuzzed",
-  "crates/bazhen-holder-proto/src/frame.rs::request_body":
-    "reached only through FrameDecoder::next_frame, fuzzed",
-  "crates/bazhen-holder-proto/src/frame.rs::decode_request":
-    "reached only through FrameDecoder::next_frame, fuzzed",
-  "crates/bazhen-holder-proto/src/frame.rs::decode_reply":
-    "reached only through FrameDecoder::next_frame, fuzzed",
-  "crates/bazhen-holder-proto/src/frame.rs::FrameDecoder::take":
-    "reached only through FrameDecoder::next_frame, fuzzed",
-  "crates/bazhen-holder-engine/src/lib.rs::Engine::parse":
-    "reached only through Engine::advance, which is fuzzed",
-  "crates/bazhen-holder-engine/src/lib.rs::whole_chars":
-    "reached only through Engine::advance, which is fuzzed",
-  "crates/bazhen-holder-engine/src/seam.rs::Utf8Seam::finish":
-    "reached only through Engine::advance, which is fuzzed",
-  "crates/bazhen-holder-engine/src/seam.rs::Utf8Seam::note":
-    "reached only through Engine::advance, which is fuzzed",
-  "crates/bazhen-holder-engine/src/budget.rs::Budget::csi_dispatch":
-    "vte's callback with what it parsed; reached only through Engine::advance, which is fuzzed",
-  "crates/bazhen-holder-engine/src/budget.rs::Budget::esc_dispatch":
-    "vte's callback with what it parsed; reached only through Engine::advance, which is fuzzed",
-  "crates/bazhen-holder-engine/src/lib.rs::Engine::advance_passed":
-    "reached only through Engine::advance, which is fuzzed",
-  "crates/bazhen-holder-engine/src/osc.rs::OscCap::split":
-    "reached only through Engine::advance, which is fuzzed",
-  "crates/bazhen-holder-engine/src/capped.rs::Capped::clipboard_store":
-    "vte's callback with what it parsed; reached only through Engine::advance, which is fuzzed",
-  "crates/bazhen-client/src/lib.rs::read_regular":
-    "reads at most max + 1 bytes of a regular file for its caller, parsing none of them",
-  "crates/bazhen-holder-engine/src/bin/replay.rs::replay":
-    "feeds a recording to Engine::advance, which its advance target fuzzes",
-  "crates/bazhen-holder-engine/src/bin/replay.rs::run":
-    "reads stdin only to wait for its end, and discards it",
-  "crates/bazhen-holder/src/process.rs::uid":
-    "reads /proc/<pid>/status for status_uid, which proc_args fuzzes",
-  "crates/bazhen-holder/src/process.rs::credentials":
-    "reads /proc/<pid>/status for status_credentials, which proc_args fuzzes",
-  "crates/bazhen-holder/src/process.rs::status_ids":
-    "reached only through status_uid and status_credentials, which proc_args fuzzes",
-  "crates/bazhen-holder/src/process.rs::args":
-    "reads /proc/<pid>/cmdline for cmdline_args, which proc_args fuzzes",
-  "crates/bazhen-holder/src/process.rs::environ":
-    "reads /proc/<pid>/environ for cmdline_args, which proc_args fuzzes",
-  "crates/bazhen-holder/src/rss.rs::resident_bytes":
-    "reads /proc/self/statm for resident_pages, which proc_stat fuzzes",
-  "crates/bazhen-holder/src/session.rs::visit":
-    "reads /proc/<pid>/stat for member_state, which proc_stat fuzzes",
-  "crates/bazhen-holder/src/session.rs::list": "reads /proc/<pid>/stat for seen",
-  "crates/bazhen-holder/src/session.rs::seen": "passes the line read to listed_session",
-  "crates/bazhen-holder/src/session.rs::listed_session":
-    "reads the line only through session_field and member_state, which proc_stat fuzzes",
-  "crates/bazhen-holder/src/start.rs::run": "reads stdin only through read_spec",
-  "crates/bazhen-holder/src/start_time.rs::read":
-    "reads /proc/stat and /proc/<pid>/stat for epoch_seconds, which proc_stat fuzzes",
-  "crates/bazhen-hook/src/lib.rs::run":
-    "reads stdin for hook_request, which forwards it unparsed; the reply goes to parse_reply, fuzzed",
-  "crates/bazhen-hook/src/shell_report.rs::read_line":
-    "reads at most MAX_LINE + 1 bytes of stdin for the copy to send, parsing none of them",
-  "crates/bazhen-hook/src/shell_report.rs::send_line":
-    "reads stdin for report_body, which shell_report fuzzes",
-  "crates/bazhen-hook/src/shell_report.rs::send_prompt":
-    "posts a body prompt_body wrote, and reads nothing of the reply",
-  "crates/bazhen-hook/src/statusline.rs::run":
-    "reads stdin to hand the user's command and report, parsing none of it",
-  "crates/bazhen-peer/src/main.rs::main":
-    "hands stdin's fd to bazhen_peer::of, which asks the kernel for the peer; reads no bytes",
-  "crates/bazhen-daemon/src/holder.rs::Holder::new":
-    "keeps the HolderRuntime and history depth it is given; reads no bytes",
-  "crates/bazhen-daemon/src/holder.rs::Holder::told":
-    "subscribes to the runtime's events, and keeps a reread that lists the terminals through HolderRuntime::inventory, whose hellos FrameDecoder::next_frame (the proto crate's frame target fuzzes it) decodes; parses nothing",
-  "crates/bazhen-daemon/src/holder.rs::Holder::close":
-    "reads the recorded locator through holder_ref's HolderLocator::decode, serde_json of text the daemon wrote, then closes the terminal through HolderRuntime::close, whose answers FrameDecoder::next_frame (the proto crate's frame target fuzzes it) decodes, and forgets it in what each events receiver keeps; parses nothing",
-  "crates/bazhen-daemon/src/holder.rs::Holder::health":
-    "maps the report HolderRuntime::health reads from hellos, which FrameDecoder::next_frame (the proto crate's frame target fuzzes it) decodes, to the daemon's; parses nothing",
-  "crates/bazhen-daemon/src/holder.rs::Holder::reachable":
-    "reads the recorded locator through holder_ref's HolderLocator::decode, serde_json of text the daemon wrote, then asks HolderRuntime::health, which reads hellos FrameDecoder::next_frame (the proto crate's frame target fuzzes it) decodes, whether the recorded terminals' holders answer; parses nothing",
-  "crates/bazhen-daemon/src/holder.rs::Holder::compatibility":
-    "maps what HolderRuntime::compatibility reads from hellos, which FrameDecoder::next_frame (the proto crate's frame target fuzzes it) decodes, to ids; parses nothing",
-  "crates/bazhen-daemon/src/holder.rs::Holder::holders":
-    "maps the builds HolderRuntime::builds reads, which FrameDecoder::next_frame (the proto crate's frame target fuzzes it) decodes, to running holders; parses nothing",
-  "crates/bazhen-daemon/src/holder.rs::Holder::events":
-    "boxes the HolderTold that told makes; reads no bytes",
-  "crates/bazhen-daemon/src/holder.rs::Holder::runtime":
-    "hands out the HolderRuntime it keeps, for views to stream from; reads no bytes",
-  "crates/bazhen-daemon/src/peer.rs::Peers::read":
-    "hands a connection's fd to bazhen_peer::of, which asks the kernel for the peer; reads no bytes",
-  "crates/bazhen-daemon/src/readiness.rs::StoreSource::read":
-    "opens the store's reader connection and runs the query it is given; reads no bytes",
-  "crates/bazhen-daemon/src/readiness.rs::StoreSource::boot":
-    "queries the store through StoreSource::read for the newest event id and the starts waiting; reads no bytes",
-  "crates/bazhen-daemon/src/readiness.rs::StoreSource::events":
-    "queries the store through StoreSource::read for the events after an id, which the store wrote; reads no bytes",
-  "crates/bazhen-daemon/src/peer.rs::Tcp::read":
-    "finds the caller's end and its holders through bazhen_peer::tcp, whose row and link decoders the proc_net_tcp target fuzzes, and reads each holder by bazhen_peer::of_pid; parses no bytes itself",
-  "crates/bazhen-daemon/src/peer.rs::calling_itself":
-    "calls the daemon's own loopback listener and reads that call through Peers::read, whose row and link decoders the proc_net_tcp target fuzzes; parses no bytes",
-  "crates/bazhen-daemon/src/peer.rs::blocking":
-    "runs a reader closure on a blocking thread while it holds the caller's turn; reads no bytes",
-  "crates/bazhen-peer/src/tcp.rs::Proc::tables":
-    "reads /proc/net/tcp and tcp6 whole and returns their text unparsed; end hands each line to row, which the proc_net_tcp target fuzzes",
-  "crates/bazhen-peer/src/tcp.rs::descriptors_by":
-    "hands each socket's description to socket_ends, which the socket_fdinfo target fuzzes",
-  "crates/bazhen-peer/src/tcp.rs::open_of_link":
-    "compares a link with IO_URING and hands any other to socket_inode, which proc_net_tcp fuzzes",
-  "crates/bazhen-peer/src/tcp.rs::tcp_socket":
-    "reached only through socket_ends, which the socket_fdinfo target fuzzes",
-  "crates/bazhen-peer/src/tcp.rs::bytes_at":
-    "reached only through socket_ends, which the socket_fdinfo target fuzzes",
-  "crates/bazhen-peer/src/tcp.rs::int_at":
-    "reached only through socket_ends, which the socket_fdinfo target fuzzes",
-  "crates/bazhen-peer/src/tcp.rs::peers":
-    "reads a holder's descriptor link only through socket_inode, which the proc_net_tcp target fuzzes, comparing the inode it gives",
-  "crates/bazhen-peer/src/tcp.rs::zombie":
-    "reads a stat line's state only through start_time::stat_field, which the proc_stat target fuzzes, comparing it to Z",
-  "crates/bazhen-peer/src/tcp.rs::lone_zombie":
-    "reads a stat line only through zombie and start_time::stat_field, which the proc_stat target fuzzes, comparing num_threads (field 20) to 1",
-  "crates/bazhen-peer/src/tcp.rs::Proc::stat":
-    "reads /proc/<pid>/stat whole and returns its bytes unparsed; unseen hands them to start_time::start_ticks and stat_field, which the proc_stat target fuzzes",
-  "crates/bazhen-daemon/src/callers.rs::Stored::reads":
-    "opens the store's reader connection for queries; reads no bytes",
-  "crates/bazhen-daemon/src/callers.rs::Stored::agent_of":
-    "looks a token's hash up in the store through tokens::agent_of; parses no bytes",
-  "crates/bazhen-daemon/src/callers.rs::Stored::untokened":
-    "looks an agent id up in the store; parses no bytes",
-  "crates/bazhen-daemon/src/callers.rs::Stored::codex_agent":
-    "looks a thread up in the store and checks the id it names; parses no bytes",
-  "crates/bazhen-daemon/src/callers.rs::who":
-    "reads the peer through Peers::read and the credentials through Stored; parses no bytes",
-  "crates/bazhen/src/attach/direct.rs::open":
-    "reads the holder's socket into FrameDecoder::push, which the proto crate's frame target fuzzes",
-  "crates/bazhen-protocol/src/ids.rs::Id::mint":
-    "writes 16 bytes its caller drew at random as an id's hex; parses nothing",
-  "crates/bazhen-daemon/src/probe.rs::spoken":
-    "reads a health answer only through bazhen-client's split_head, status and body, which its " +
-    "framing fuzz target drives, and serde_json; it decodes nothing of its own",
-  "crates/bazhen-daemon/src/probe.rs::answer_of":
-    "sorts an exchange's outcome by its error variant and hands a reply's bytes to spoken; it " +
-    "reads none of them itself",
-  "crates/bazhen-daemon/src/detach.rs::detach":
-    "reads the daemon's own log only to print its last lines, lossily as text; parses nothing",
-  "crates/bazhen-daemon/src/env.rs::matches":
-    "compares a variable's name with an agents.env rule byte for byte; parses nothing",
-  "crates/bazhen-daemon/src/env.rs::denying":
-    "finds the agents.env rule a variable's name matches, through matches; parses nothing",
-  "crates/bazhen-store/src/lib.rs::urandom":
-    "reads 16 random bytes from /dev/urandom for an id; parses nothing",
-  "crates/bazhen/src/fmt.rs::uuid":
-    "reads 16 random bytes from /dev/urandom and formats them; parses nothing",
-  "crates/bazhen/src/tasks.rs::read_file":
-    "reads stdin or read_regular's bytes as lossy UTF-8 text, parsing none of them",
-  "crates/bazhen-holder/src/guard.rs::parent":
-    "reads /proc/<pid>/stat for parent_field, which proc_stat fuzzes",
-  "crates/bazhen-pid/src/ancestry.rs::parent":
-    "reads /proc/<pid>/stat for has_exited and parent_field, which proc_stat fuzzes",
-  "crates/bazhen-peer/src/lib.rs::step":
-    "reads /proc/<pid>/stat for has_exited, parent_field and start_ticks, which proc_stat fuzzes",
-  "crates/bazhen-holder/src/session.rs::supported":
-    "reads /proc/self/stat for own_pid, which proc_stat fuzzes",
-  "crates/bazhen-runtime-holder/src/client.rs::HolderEvents::recv":
-    "hands on events the reader made of frames from FrameDecoder::next_frame (the proto crate's frame target fuzzes it); parses nothing",
-  "crates/bazhen-runtime-holder/src/client.rs::HolderEvents::try_recv":
-    "hands on events the reader made of frames from FrameDecoder::next_frame (the proto crate's frame target fuzzes it); parses nothing",
-  "crates/bazhen-runtime-holder/src/client.rs::HolderEvents::poll_next":
-    "hands on events the reader made of frames from FrameDecoder::next_frame (the proto crate's frame target fuzzes it); parses nothing",
-  "crates/bazhen-runtime-holder/src/client.rs::Answered::into_hello":
-    "unwraps an answer made of a frame from FrameDecoder::next_frame (the proto crate's frame target fuzzes it); parses nothing",
-  "crates/bazhen-runtime-holder/src/client.rs::Answered::into_snapshot":
-    "unwraps an answer made of a frame from FrameDecoder::next_frame (the proto crate's frame target fuzzes it); parses nothing",
-  "crates/bazhen-runtime-holder/src/client.rs::Answered::into_stats":
-    "unwraps an answer made of a frame from FrameDecoder::next_frame (the proto crate's frame target fuzzes it); parses nothing",
-  "crates/bazhen-runtime-holder/src/client.rs::Answered::into_foreground":
-    "unwraps an answer made of a frame from FrameDecoder::next_frame (the proto crate's frame target fuzzes it); parses nothing",
-  "crates/bazhen-runtime-holder/src/client.rs::Answered::into_screen":
-    "unwraps an answer made of a frame from FrameDecoder::next_frame (the proto crate's frame target fuzzes it); parses nothing",
-  "crates/bazhen-runtime-holder/src/client.rs::Answered::into_ok":
-    "unwraps an answer made of a frame from FrameDecoder::next_frame (the proto crate's frame target fuzzes it); parses nothing",
-  "crates/bazhen-runtime-holder/src/client.rs::Answered::name":
-    "names an answer's kind; reads no bytes",
-  "crates/bazhen-runtime-holder/src/client.rs::offer":
-    "a trait's method with no body: Typed::offer is its one impl",
-  "crates/bazhen-runtime-holder/src/client.rs::Typed::offer":
-    "gives the request waiting an answer made of a frame from FrameDecoder::next_frame (the proto crate's frame target fuzzes it); parses nothing",
-  "crates/bazhen-runtime-holder/src/client.rs::Shared::hang_up":
-    "queues the hang-up; reads nothing",
-  "crates/bazhen-runtime-holder/src/client.rs::Shared::send":
-    "queues frames this client encoded; reads nothing",
-  "crates/bazhen-runtime-holder/src/client.rs::Waiter::drop":
-    "removes a request from those waiting; reads no bytes",
-  "crates/bazhen-runtime-holder/src/client.rs::waiting":
-    "awaits an answer made of a frame from FrameDecoder::next_frame (the proto crate's frame target fuzzes it); parses nothing",
-  "crates/bazhen-runtime-holder/src/client.rs::ask":
-    "encodes a request and queues it; reads nothing",
-  "crates/bazhen-runtime-holder/src/client.rs::dispatch":
-    "routes a frame from FrameDecoder::next_frame (the proto crate's frame target fuzzes it) by its type; parses nothing",
-  "crates/bazhen-runtime-holder/src/client.rs::answer":
-    "gives a request its answer, made of a frame from FrameDecoder::next_frame (the proto crate's frame target fuzzes it); parses nothing",
-  "crates/bazhen-runtime-holder/src/client.rs::take_frames":
-    "takes frames from FrameDecoder::next_frame (the proto crate's frame target fuzzes it) and hands them to dispatch; parses nothing itself",
-  "crates/bazhen-runtime-holder/src/client.rs::read_loop":
-    "reads the socket into FrameDecoder::push, which the proto crate's frame target fuzzes; parses nothing itself",
-  "crates/bazhen-runtime-holder/src/client.rs::drain":
-    "writes frames this client encoded; reads nothing",
-  "crates/bazhen-runtime-holder/src/client.rs::write_loop":
-    "writes frames this client encoded, through drain; reads nothing",
-  "crates/bazhen-runtime-holder/src/client.rs::Owner::drop": "hangs up; reads nothing",
-  "crates/bazhen-runtime-holder/src/client.rs::open":
-    "hands the socket's halves to read_loop and write_loop and says hello through ask; decodes nothing itself",
-  "crates/bazhen-runtime-holder/src/client.rs::HolderClient::shared":
-    "returns a field; reads no bytes",
-  "crates/bazhen-runtime-holder/src/client.rs::HolderClient::is_open":
-    "reads the connection's own state; reads no bytes",
-  "crates/bazhen-runtime-holder/src/client.rs::HolderClient::room":
-    "reads the connection's own state; reads no bytes",
-  "crates/bazhen-runtime-holder/src/client.rs::HolderClient::drained":
-    "reads the connection's own state; reads no bytes",
-  "crates/bazhen-runtime-holder/src/client.rs::HolderClient::generation":
-    "reads the connection's own state; reads no bytes",
-  "crates/bazhen-runtime-holder/src/client.rs::HolderClient::end": "hangs up; reads nothing",
-  "crates/bazhen-runtime-holder/src/client.rs::HolderClient::ended":
-    "reads the connection's own state; reads no bytes",
-  "crates/bazhen-runtime-holder/src/client.rs::HolderClient::closed":
-    "waits for the connection's tasks; reads no bytes",
-  "crates/bazhen-runtime-holder/src/client.rs::HolderClient::snapshot":
-    "encodes a request and queues it through ask; reads nothing",
-  "crates/bazhen-runtime-holder/src/client.rs::HolderClient::attach":
-    "encodes two requests and queues them in one write; reads nothing",
-  "crates/bazhen-runtime-holder/src/client.rs::HolderClient::subscribe":
-    "encodes a request and queues it through ask; reads nothing",
-  "crates/bazhen-runtime-holder/src/client.rs::HolderClient::input":
-    "frames the caller's input for the holder and queues it; parses nothing",
-  "crates/bazhen-runtime-holder/src/client.rs::HolderClient::resize":
-    "encodes a request and queues it through ask; reads nothing",
-  "crates/bazhen-runtime-holder/src/client.rs::HolderClient::signal":
-    "encodes a request and queues it through ask; reads nothing",
-  "crates/bazhen-runtime-holder/src/client.rs::HolderClient::paste":
-    "encodes a request and queues it through ask; reads nothing",
-  "crates/bazhen-runtime-holder/src/client.rs::HolderClient::respawn":
-    "encodes a request and queues it through ask; reads nothing",
-  "crates/bazhen-runtime-holder/src/client.rs::HolderClient::set_tags":
-    "encodes a request and queues it through ask; reads nothing",
-  "crates/bazhen-runtime-holder/src/client.rs::HolderClient::set_theme":
-    "encodes a request and queues it through ask; reads nothing",
-  "crates/bazhen-runtime-holder/src/client.rs::HolderClient::stats":
-    "encodes a request and queues it through ask; reads nothing",
-  "crates/bazhen-runtime-holder/src/client.rs::HolderClient::foreground":
-    "encodes a request and queues it through ask; reads nothing",
-  "crates/bazhen-runtime-holder/src/client.rs::HolderClient::screen":
-    "encodes a request and queues it through ask; reads nothing",
-  "crates/bazhen-runtime-holder/src/client.rs::HolderClient::close":
-    "encodes a request and queues it through ask; reads nothing",
-  "crates/bazhen-runtime-holder/src/install.rs::build_of":
-    "hashes the copy install_holder made of a build; parses nothing",
-  "crates/bazhen-runtime-holder/src/runtime.rs::unit_random":
-    "turns /dev/urandom's bytes into hex for a scope's unit name; parses nothing",
-  "crates/bazhen-runtime-holder/src/runtime.rs::Starting::start":
-    "starts a holder and reads hellos through connect, whose frames FrameDecoder::next_frame decodes, which the proto crate's frame target fuzzes; parses nothing",
-  "crates/bazhen-runtime-holder/src/runtime.rs::Forgetting::drop":
-    "forgets a terminal's control connection through Controls::forget as a close ends; reads no bytes",
-  "crates/bazhen-runtime-holder/src/runtime.rs::HolderRuntime::listed":
-    "lists the holders' directory and reads hellos through connect, whose frames FrameDecoder::next_frame decodes, which the proto crate's frame target fuzzes; parses nothing",
-  "crates/bazhen-runtime-holder/src/runtime.rs::HolderRuntime::health":
-    "reads hellos through connect, whose frames FrameDecoder::next_frame decodes, which the proto crate's frame target fuzzes; parses nothing",
-  "crates/bazhen-runtime-holder/src/runtime.rs::HolderRuntime::compatibility":
-    "reads hellos through connect, whose frames FrameDecoder::next_frame decodes, which the proto crate's frame target fuzzes; parses nothing",
-  "crates/bazhen-runtime-holder/src/runtime.rs::HolderRuntime::builds":
-    "reads hellos through connect, whose frames FrameDecoder::next_frame decodes, which the proto crate's frame target fuzzes, and the stats a holder answers, decoded the same way; parses nothing",
-  "crates/bazhen-runtime-holder/src/runtime.rs::HolderRuntime::attach":
-    "connects a reader through holder_of and hands it, its events and a control guard to stream::attach; parses nothing",
-  "crates/bazhen-runtime-holder/src/runtime.rs::HolderRuntime::control":
-    "returns the guard acquire makes; reads no bytes",
-  "crates/bazhen-runtime-holder/src/runtime.rs::HolderRuntime::acquire":
-    "builds the control connection's Opening from the runtime's options and asks Controls::acquire for a guard; reads no bytes",
-  "crates/bazhen-runtime-holder/src/runtime.rs::HolderRuntime::close":
-    "closes the holder through its client, whose answers FrameDecoder::next_frame (the proto crate's frame target fuzzes it) decodes, forgetting its control connection through Forgetting however it ends; parses nothing",
-  "crates/bazhen-runtime-holder/src/stream.rs::Attached::vt":
-    "returns the VT of the attach's snapshot, which FrameDecoder::next_frame (the proto crate's frame target fuzzes it) decoded, as a slice; reads none of it",
-  "crates/bazhen-runtime-holder/src/stream.rs::StreamEvents::recv":
-    "hands on the StreamEvents a stream's task made of HolderEvents, decoded by FrameDecoder::next_frame (the proto crate's frame target fuzzes it); parses nothing",
-  "crates/bazhen-runtime-holder/src/stream.rs::StreamEvents::try_recv":
-    "hands on a StreamEvent waiting in the channel, made of HolderEvents decoded by FrameDecoder::next_frame (the proto crate's frame target fuzzes it); parses nothing",
-  "crates/bazhen-runtime-holder/src/stream.rs::Writer::close":
-    "drops the writer's events, hangs up its client and awaits its socket closing; reads no bytes",
-  "crates/bazhen-runtime-holder/src/stream.rs::Control::is":
-    "compares two handles' shared state by pointer; reads no bytes",
-  "crates/bazhen-runtime-holder/src/stream.rs::Control::write":
-    "counts the caller's input against the unsent cap and queues it whole, as one command sent under the lock; reads none",
-  "crates/bazhen-runtime-holder/src/stream.rs::Control::resize":
-    "queues a resize for the control task and awaits its reply; reads no bytes",
-  "crates/bazhen-runtime-holder/src/stream.rs::Control::snapshot":
-    "asks the control task for HolderClient::snapshot's answer, which FrameDecoder::next_frame (the proto crate's frame target fuzzes it) decodes, and awaits it; parses nothing",
-  "crates/bazhen-runtime-holder/src/stream.rs::Control::stop":
-    "sends the task its End or Retire, cancelling the token if the task has stopped; reads no bytes",
-  "crates/bazhen-runtime-holder/src/stream.rs::Actor::run":
-    "acts on commands, an ending's deadline and the writer's HolderEvents, decoded by FrameDecoder::next_frame (the proto crate's frame target fuzzes it), by their variant; parses nothing",
-  "crates/bazhen-runtime-holder/src/stream.rs::Actor::end":
-    "drops what is left queued and hangs up, resolving once the connection has closed; reads no bytes",
-  "crates/bazhen-runtime-holder/src/stream.rs::Actor::unsent":
-    "sums the lengths of the queued writes not yet sent; reads none of their bytes",
-  "crates/bazhen-runtime-holder/src/stream.rs::Actor::poll_wake":
-    "polls the task's futures, an ending's deadline, its channel and the writer's HolderEvents for the next thing to act on; parses nothing",
-  "crates/bazhen-runtime-holder/src/stream.rs::Actor::take":
-    "moves a command's write or resize onto the queue, or answers a snapshot from the open connection; reads no bytes",
-  "crates/bazhen-runtime-holder/src/stream.rs::Actor::open":
-    "returns the writer while its client says it is open; reads no bytes",
-  "crates/bazhen-runtime-holder/src/stream.rs::Actor::connected":
-    "keeps the connection connect opened, or fails what waits with its error; reads no bytes",
-  "crates/bazhen-runtime-holder/src/stream.rs::Actor::pump":
-    "compares the length of a queued write's next part with the client's room and hands parts and resizes to the client in order; reads none",
-  "crates/bazhen-runtime-holder/src/stream.rs::Actor::send_head":
-    "hands the next part of the queued write to HolderClient::input and uncounts its length; reads none of it",
-  "crates/bazhen-runtime-holder/src/stream.rs::Actor::drop_queue":
-    "drops the queued input, counting only the length of what is unsent, and fails resizes and snapshots waiting; reads none",
-  "crates/bazhen-runtime-holder/src/stream.rs::Actor::closing":
-    "hangs up the writer and any connection still opening, resolving once their sockets close; reads no bytes",
-  "crates/bazhen-runtime-holder/src/stream.rs::Actor::connect":
-    "opens a connection through connect, whose hello FrameDecoder::next_frame (the proto crate's frame target fuzzes it) decodes, and checks that hello's holder and writer fields; parses nothing",
-  "crates/bazhen-runtime-holder/src/stream.rs::part":
-    "slices the next INPUT_PART bytes of a write, past those already sent; reads none of them",
-  "crates/bazhen-runtime-holder/src/stream.rs::Controls::acquire":
-    "finds or starts a terminal's control connection and registers a user of it; reads no bytes",
-  "crates/bazhen-runtime-holder/src/stream.rs::Controls::release":
-    "unregisters a user and ends the control connection once none is left; reads no bytes",
-  "crates/bazhen-runtime-holder/src/stream.rs::Controls::forget":
-    "removes a terminal's control connection and tells it to retire; reads no bytes",
-  "crates/bazhen-runtime-holder/src/stream.rs::ControlGuard::write":
-    "passes the caller's input to Control::write; reads none of it",
-  "crates/bazhen-runtime-holder/src/stream.rs::ControlGuard::failure":
-    "clones the control connection's last failure; reads no bytes",
-  "crates/bazhen-runtime-holder/src/stream.rs::ControlGuard::drop":
-    "releases the guard's user through Controls::release; reads no bytes",
-  "crates/bazhen-runtime-holder/src/stream.rs::View::release":
-    "drops the stream's control guard, if it still holds one; reads no bytes",
-  "crates/bazhen-runtime-holder/src/stream.rs::HolderStream::size":
-    "reads the size the stream last heard from its own state; reads no bytes",
-  "crates/bazhen-runtime-holder/src/stream.rs::HolderStream::exited":
-    "clones the exit the stream last heard from its own state; reads no bytes",
-  "crates/bazhen-runtime-holder/src/stream.rs::HolderStream::is_closed":
-    "loads the stream's closed flag; reads no bytes",
-  "crates/bazhen-runtime-holder/src/stream.rs::HolderStream::write":
-    "passes the caller's input to Control::write unless the stream has closed; reads none of it",
-  "crates/bazhen-runtime-holder/src/stream.rs::HolderStream::resize":
-    "resizes through Control::resize, then asks the stream's task to confirm the size it heard; reads no bytes",
-  "crates/bazhen-runtime-holder/src/stream.rs::HolderStream::snapshot":
-    "takes Control::snapshot's answer, which FrameDecoder::next_frame (the proto crate's frame target fuzzes it) decodes, and waits for the task to reach its position; parses nothing",
-  "crates/bazhen-runtime-holder/src/stream.rs::HolderStream::close":
-    "drops the stream's control guard and tells its task to close; reads no bytes",
-  "crates/bazhen-runtime-holder/src/stream.rs::HolderStream::drop":
-    "drops the stream's control guard through View::release; reads no bytes",
-  "crates/bazhen-runtime-holder/src/stream.rs::attach":
-    "resizes through the control connection, starts the stream's task on the reader and awaits the snapshot it takes from HolderEvents decoded by FrameDecoder::next_frame (the proto crate's frame target fuzzes it); parses nothing",
-  "crates/bazhen-runtime-holder/src/stream.rs::Pump::run":
-    "acts on the stream's commands, notices and the reader's HolderEvents, decoded by FrameDecoder::next_frame (the proto crate's frame target fuzzes it), by their variant; parses nothing",
-  "crates/bazhen-runtime-holder/src/stream.rs::Pump::poll_wake":
-    "polls the stream's commands, answers, notices and, while its consumer's channel has room, HolderEvents, delivering what waits; parses nothing",
-  "crates/bazhen-runtime-holder/src/stream.rs::Pump::attached":
-    "takes HolderEvents waiting, decoded by FrameDecoder::next_frame (the proto crate's frame target fuzzes it), up to the attach's snapshot and hands that snapshot on; parses nothing",
-  "crates/bazhen-runtime-holder/src/stream.rs::Pump::confirmed":
-    "handles the HolderEvents waiting, decoded by FrameDecoder::next_frame (the proto crate's frame target fuzzes it), then compares the size heard with the one asked; parses nothing",
-  "crates/bazhen-runtime-holder/src/stream.rs::Pump::handle":
-    "turns a HolderEvent, decoded by FrameDecoder::next_frame (the proto crate's frame target fuzzes it), into a StreamEvent, adding a Data's length to the offset and passing its bytes on unread; parses nothing",
-  "crates/bazhen-runtime-holder/src/stream.rs::Pump::before_snapshot":
-    "keeps the attach's snapshot or a resize's size from a HolderEvent decoded by FrameDecoder::next_frame (the proto crate's frame target fuzzes it); parses nothing",
-  "crates/bazhen-runtime-holder/src/stream.rs::Pump::push":
-    "delivers a StreamEvent on the stream's bounded channel, or keeps it in order until there is room; reads no bytes",
-  "crates/bazhen-runtime-holder/src/stream.rs::Pump::close":
-    "hangs up the reader, pushes Closed and fails what waits on the stream; reads no bytes",
-  "crates/bazhen-runtime-holder/src/watch.rs::next":
-    "hands on events HolderEvents::recv gives, made of FrameDecoder::next_frame, which the proto crate's frame target fuzzes; parses nothing",
-  "crates/bazhen-runtime-holder/src/watch.rs::Watches::adopt":
-    "hands a connection and its events to a watch; parses nothing",
-  "crates/bazhen-runtime-holder/src/watch.rs::Watches::run":
-    "acts on events HolderEvents::recv gives, made of FrameDecoder::next_frame, which the proto crate's frame target fuzzes; parses nothing",
-  "crates/bazhen-stand-in-daemon/src/lines.rs::Event::attached":
-    "encodes an attach's snapshot, which FrameDecoder::next_frame (the proto crate's frame target fuzzes it) decoded, as base64 for a line; parses nothing",
-  "crates/bazhen-stand-in-daemon/src/lines.rs::Event::data":
-    "encodes a stream's output, which FrameDecoder::next_frame (the proto crate's frame target fuzzes it) decoded, as base64 for a line; parses nothing",
-  "crates/bazhen-stand-in-daemon/src/main.rs::stand_in":
-    "hands the runtime and the refs to each, and opens /dev/null until no descriptor is left; reads no bytes",
-  "crates/bazhen-stand-in-daemon/src/main.rs::each":
-    "starts attach_once for each ref, on the runtime it shares; reads no bytes",
-  "crates/bazhen-stand-in-daemon/src/main.rs::attach_once":
-    "hands the snapshot and each output StreamEvents::recv gives, made of HolderEvents FrameDecoder::next_frame (the proto crate's frame target fuzzes it) decoded, to Event's encoders; parses nothing",
-};
+const FUZZED_DECODERS = STANDARDS_LISTS.FUZZED_DECODERS;
+const NOT_DECODERS = STANDARDS_LISTS.NOT_DECODERS;
 
-// A carrier's bytes are found by the methods of its own crate that use the field holding them, so
-// a field another crate can read is listed here with why its bytes aren't from outside.
-const PUBLIC_BYTE_FIELDS: Record<string, string> = {
-  "crates/bazhen-runtime-holder/src/client.rs::HolderSnapshot::bytes":
-    "VT a holder sent, which FrameDecoder::next_frame decoded and the proto crate's frame target fuzzes, for a terminal to draw as it does HolderEvent::Data's",
-  "crates/bazhen-holder-proto/src/body.rs::ThemeColours::text":
-    "a built-in theme's RGB, which Theme::colours makes in-process",
-  "crates/bazhen-holder-proto/src/body.rs::ThemeColours::background":
-    "a built-in theme's RGB, which Theme::colours makes in-process",
-};
+const PUBLIC_BYTE_FIELDS = STANDARDS_LISTS.PUBLIC_BYTE_FIELDS;
 
 // Rust's whitespace as a regex class: `\s` has U+00A0 but not the marks U+200E and U+200F.
 const SPACE = `[${[...RUST_WHITESPACE].join("")}]`;
@@ -3787,7 +2354,7 @@ function pinnedMacros(
       if (locked.length !== 1 || locked[0]?.version !== version) {
         held = false;
         out.push(
-          `scripts/check-standards.ts: FOREIGN_MACROS read ${path} in ${name} ${version}, but ` +
+          `standards/decoders.toml: FOREIGN_MACROS read ${path} in ${name} ${version}, but ` +
             `Cargo.lock locks ${locked.length === 0 ? "no " : ""}${name}` +
             `${locked.length === 0 ? "" : ` ${locked.map((l) => l.version).join(", ")}`}: read ` +
             "its expansion at the locked version again, and pin that version if it still writes " +
@@ -3800,7 +2367,7 @@ function pinnedMacros(
       ) {
         held = false;
         out.push(
-          `scripts/check-standards.ts: FOREIGN_MACROS read ${path} in ${name} ${version} from ` +
+          `standards/decoders.toml: FOREIGN_MACROS read ${path} in ${name} ${version} from ` +
             `crates.io with checksum ${checksum}, but Cargo.lock takes it from ` +
             `${locked[0]?.source ?? "no registry"} with checksum ${locked[0]?.checksum ?? "none"}` +
             `${locked[0]?.replace === undefined ? "" : `, replaced by ${locked[0].replace}`}: ` +
@@ -3813,7 +2380,7 @@ function pinnedMacros(
       ) {
         held = false;
         out.push(
-          `scripts/check-standards.ts: FOREIGN_MACROS's reason for ${path} doesn't say it read ` +
+          `standards/decoders.toml: FOREIGN_MACROS's reason for ${path} doesn't say it read ` +
             `${name}@${version}: write it as \`read <crate>@<version> <file>: expansion writes no impl\`.`,
         );
       }
@@ -3974,36 +2541,32 @@ export function decoderFailures(
         out.push(
           `${key}: takes bytes from outside, so it is a decoder: add a cargo-fuzz target that ` +
             "calls it and list it in FUZZED_DECODERS, or list it in NOT_DECODERS with why it " +
-            "isn't one (scripts/check-standards.ts, docs/standards/rust.md § Tests).",
+            "isn't one (standards/decoders.toml, docs/standards/rust.md § Tests).",
         );
       }
     }
   }
   for (const key of Object.keys(foreignMacros).filter((k) => !called.has(k))) {
-    out.push(
-      `scripts/check-standards.ts: FOREIGN_MACROS lists ${key}, which no product code calls.`,
-    );
+    out.push(`standards/decoders.toml: FOREIGN_MACROS lists ${key}, which no product code calls.`);
   }
   for (const [key, reason] of Object.entries(publicByteFields)) {
     if (!publicFound.has(key)) {
-      out.push(`scripts/check-standards.ts: ${key} is listed, but no such pub byte field exists.`);
+      out.push(`standards/decoders.toml: ${key} is listed, but no such pub byte field exists.`);
     } else if (reason.trim() === "") {
       out.push(
-        `scripts/check-standards.ts: ${key} is in PUBLIC_BYTE_FIELDS with no reason its bytes ` +
+        `standards/decoders.toml: ${key} is in PUBLIC_BYTE_FIELDS with no reason its bytes ` +
           "aren't from outside.",
       );
     }
   }
   for (const key of Object.keys(fuzzed).filter((k) => !defined.has(k))) {
-    out.push(`scripts/check-standards.ts: ${key} is listed, but no such function exists.`);
+    out.push(`standards/decoders.toml: ${key} is listed, but no such function exists.`);
   }
   for (const [key, reason] of Object.entries(notDecoders)) {
     if (!found.has(key)) {
-      out.push(`scripts/check-standards.ts: ${key} is listed, but no such function takes bytes.`);
+      out.push(`standards/decoders.toml: ${key} is listed, but no such function takes bytes.`);
     } else if (reason.trim() === "") {
-      out.push(
-        `scripts/check-standards.ts: ${key} is in NOT_DECODERS with no reason it isn't one.`,
-      );
+      out.push(`standards/decoders.toml: ${key} is in NOT_DECODERS with no reason it isn't one.`);
     }
   }
   for (const [key, target] of Object.entries(fuzzed)) {
@@ -4656,14 +3219,9 @@ const CAPPED_STEP = new RegExp(
 );
 export const MAX_CAP = { gib: 24, minutes: 120 };
 
-// The targets whose command counts its tests' memory kills as outcomes, as a mutation run
-// does, and so may pass capped's flag that keeps such a kill from failing the run. Anywhere else a
-// memory kill fails the run that saw it.
-export const COUNTED_KILLS_TARGETS: ReadonlySet<string> = new Set([
-  "test-falsify",
-  "test-falsify-base",
-  "test-mutants-holder",
-]);
+export const COUNTED_KILLS_TARGETS: ReadonlySet<string> = new Set(
+  STANDARDS_LISTS.COUNTED_KILLS_TARGETS,
+);
 
 /**
  * Why a package.json's scripts, or the Makefile's targets as `noun` says, would start tests without a cap,
@@ -4682,7 +3240,7 @@ export function cappedScriptFailures(
       out.push(
         `${file}: the "${name}" ${noun} passes capped \`${COUNTED_KILLS_FLAG}\`, which only a ` +
           "target that counts its tests' memory kills may (COUNTED_KILLS_TARGETS in " +
-          "scripts/check-standards.ts): anywhere else a memory kill fails the run.",
+          "standards/tests.toml): anywhere else a memory kill fails the run.",
       );
     }
     if (!TEST_RUNNER.test(script)) continue;
@@ -4713,25 +3271,7 @@ export function cappedScriptFailures(
   return out;
 }
 
-// Files that may name a flag or variable that can switch lints off, each with why. Anywhere else,
-// naming one is setting it where a gate would run.
-const RUST_FLAG_EXEMPT: Record<string, string> = {
-  ".cargo/config.toml":
-    "overrides a configured wrapper for xtask's own build; CARGO_CONFIG pins it",
-  "scripts/xtask.sh":
-    "builds xtask with no variable from the caller but those it names; XTASK_WRAPPER pins it",
-  "crates/bazhen-xtask/src/gate.rs":
-    "removes them from every gate's environment, and tests it does",
-  "crates/bazhen-xtask/src/cargo_config.rs": "plants them in configs to check they are refused",
-  "crates/bazhen-xtask/tests/wrapper.rs":
-    "sets a host runner, RUSTFLAGS and CARGO_ALIAS_XTASK to show scripts/xtask.sh fails a run xtask never saw",
-  "scripts/rust-gate.ts":
-    "removes them from the environment falsify and holder-mutants run cargo in",
-  "scripts/rust-gate.test.ts": "sets them to check gateEnv removes them",
-  "scripts/xtask-gate.medium.test.ts": "sets them to check the tool never sees them",
-  "scripts/check-standards.ts": "names them to find them",
-  "scripts/check-standards.test.ts": "plants them to check they are found",
-};
+const RUST_FLAG_EXEMPT = STANDARDS_LISTS.RUST_FLAG_EXEMPT;
 const LINT_FLAG =
   /(?:\b|_)rust(?:doc)?flags\b|rustc[-_](?:workspace[-_])?wrapper|\bcargo_alias_|cap-lints/i;
 
@@ -5360,49 +3900,9 @@ export function metadataFailures(meta: CargoMetadata, paths: string[]): string[]
   return out;
 }
 
-/**
- * The crates a short-lived client must never build: an async runtime, the HTTP stack, SQLite. The
- * CLI and the hook start on every call, and a crate both they and the daemon use passes on
- * whatever it takes (docs/standards/rust.md § Crates).
- */
-export const HEAVY_CRATES = [
-  "tokio",
-  "async-std",
-  "smol",
-  "hyper",
-  "axum",
-  "reqwest",
-  "rusqlite",
-  "libsqlite3-sys",
-  "sqlx",
-  "diesel",
-  "ureq",
-  "h2",
-  "tower",
-];
+export const HEAVY_CRATES = STANDARDS_LISTS.HEAVY_CRATES;
 
-// The members that may reach a crate in HEAVY_CRATES, each with why. A member that depends on
-// one of them reaches the heavy crate too, so it needs its own entry.
-const HEAVY_ALLOWED: Record<string, string> = {
-  "bazhen-capped":
-    "builds no runtime: it takes bazhen-host-guard without the holders feature, which alone " +
-    "brings tokio, but Cargo.lock, which this reads, lists an optional dependency all the same",
-  "bazhen-daemon":
-    "the Rust daemon: its async runtime and HTTP stack serve the API, and it opens the store",
-  "bazhen-host-guard":
-    "the daemon's signal chokepoint: its bounded runs wait on a child under tokio, as only the " +
-    "daemon does",
-  "bazhen-runtime-holder":
-    "the daemon's holder runtime: its client talks to each holder's socket under tokio, as only " +
-    "the daemon does",
-  "bazhen-stand-in-daemon":
-    "the chaos tests' stand-in for the daemon's side of holder terminals: it attaches through the " +
-    "daemon's holder runtime, under tokio, and only the holder suite runs it",
-  "bazhen-store": "the daemon's SQLite seam: it builds SQLite, which only the daemon needs",
-  "bazhen-tools":
-    "the bench and build rails, which only make targets run, never an agent's call: bench-hook " +
-    "times each run of a client under tokio, beside the stub daemon it answers from",
-};
+const HEAVY_ALLOWED = STANDARDS_LISTS.HEAVY_ALLOWED;
 
 /** Each package's dependencies, by name, as Cargo.lock records them. */
 export function lockGraph(lock: string): Map<string, string[]> {
@@ -5461,7 +3961,7 @@ export function heavyDependencyFailures(
     if (Object.hasOwn(allowed, name)) {
       if (reached.length === 0) {
         out.push(
-          `scripts/check-standards.ts: HEAVY_ALLOWED lists ${name}, which reaches none of ` +
+          `standards/crates.toml: HEAVY_ALLOWED lists ${name}, which reaches none of ` +
             "HEAVY_CRATES; remove it.",
         );
       }
@@ -5471,12 +3971,12 @@ export function heavyDependencyFailures(
       out.push(
         `${name}: builds ${chain}. The CLI, the hook and the crates they share start on every ` +
           "call, so they take no async runtime, HTTP stack or SQLite; a crate that needs one goes " +
-          "in HEAVY_ALLOWED in scripts/check-standards.ts, with why (docs/standards/rust.md § Crates).",
+          "in HEAVY_ALLOWED in standards/crates.toml, with why (docs/standards/rust.md § Crates).",
       );
     }
   }
   for (const name of Object.keys(allowed).filter((n) => !members.has(n))) {
-    out.push(`scripts/check-standards.ts: HEAVY_ALLOWED lists missing ${name}.`);
+    out.push(`standards/crates.toml: HEAVY_ALLOWED lists missing ${name}.`);
   }
   return out;
 }
@@ -5546,126 +4046,11 @@ export function rootManifestFailures(text: string): string[] {
 
 const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
-/**
- * The crates whose product code may name a harness, each with why. Every other crate's code is
- * harness-blind: it asks the harness's adapter in bazhen-harness, or reads its capabilities, so a
- * harness is added there alone. A new crate is blind until it is listed here.
- */
-const HARNESS_CRATES: Record<string, string> = {
-  "bazhen-harness": "the adapters: where each harness is named and read",
-  "bazhen-peer":
-    "caller identity's process-tree marks, a Codex app-server among them: a security edge",
-  "bazhen-protocol": "the wire, which names each harness and its vocabulary",
-};
+const HARNESS_CRATES = STANDARDS_LISTS.HARNESS_CRATES;
 
-/**
- * Each identifier in bazhen-protocol's product code that holds `codex` or `claude`, and whether
- * harness-blind code may name it freely: a state or sign the daemon records as an adapter gives
- * it, and never branches on. A name that stands in for a harness is bound: each use needs its
- * file's HARNESS_NAMED entry. The list is held to the protocol both ways, so a new name there
- * fails until it is listed.
- */
-const HARNESS_VOCABULARY: Record<string, { free: boolean; why: string }> = {
-  ClaudeCode: { free: false, why: "a HarnessId variant" },
-  ClaudeHook: {
-    free: true,
-    why: "a readiness and compaction sign, recorded as the adapter gives it",
-  },
-  ClaudeSession: { free: false, why: "an ExternalRefKind, which stands in for its harness" },
-  Codex: { free: false, why: "a HarnessId variant" },
-  CodexItem: { free: true, why: "a compaction source, recorded as the adapter gives it" },
-  CodexThread: { free: false, why: "an ExternalRefKind, which stands in for its harness" },
-  CodexTitle: { free: true, why: "a readiness sign, recorded as the adapter gives it" },
-  QueuedInCodex: { free: true, why: "a mailbox state the store passes through" },
-  codex: { free: false, why: "the doctor reply's field for one harness's block" },
-};
+const HARNESS_VOCABULARY = STANDARDS_LISTS.HARNESS_VOCABULARY;
 
-/**
- * The harness names each file of a harness-blind crate may hold, exactly, and why. A name is an
- * identifier, or the word in a string literal that holds `codex` or `claude`, listed with a
- * leading `"` (`"codex`): each kind is held apart, so listing one never lets the other through. A
- * free HARNESS_VOCABULARY identifier needs no entry.
- */
-const HARNESS_NAMED: Record<string, { names: string[]; why: string }> = {
-  "crates/bazhen/src/attach.rs": {
-    names: ['"Codex', "ClaudeCode", '"Claude', "Codex"],
-    why: "names each harness to the person attaching, and a Codex thread apart from a session",
-  },
-  "crates/bazhen/src/doctor.rs": {
-    names: ['"codex', "codex", '"Codex'],
-    why: "renders the doctor reply's Codex block",
-  },
-  "crates/bazhen/src/lib.rs": {
-    names: ['"claude-code', '"codex', '"Codex', '"CODEX_THREAD_ID'],
-    why:
-      "the usage text, which lists the harnesses, and the not-running line a Codex thread's " +
-      "command gets, which Codex's shell_environment_policy may have left without BAZHEN_SOCKET",
-  },
-  "crates/bazhen-client/src/lib.rs": {
-    names: ['"codex_thread', "codex_thread", '"CODEX_THREAD_ID', '"Bazhen-Codex-Thread'],
-    why: "the Codex thread header a call presents, read from the agent's environment",
-  },
-  "crates/bazhen-daemon/src/task_mail.rs": {
-    names: ['"claude-code', '"codex'],
-    why: "the task brief, verbatim as the TypeScript daemon gave it: its delegate line names the harnesses --launch takes",
-  },
-  "crates/bazhen-daemon/src/agents/prompts.rs": {
-    names: ['"claude-code', '"codex'],
-    why: "the fleet prompt, verbatim as the TypeScript daemon gave it: its delegate line names the harnesses --launch takes",
-  },
-  "crates/bazhen-daemon/src/callers.rs": {
-    names: [
-      '"Codex',
-      "codex_agent",
-      "as_codex",
-      "is_codex_thread",
-      '"bazhen-codex-thread',
-      "Codex",
-    ],
-    why:
-      "caller identity, a security edge, read from the kernel-vouched process tree and a " +
-      "header; it must not depend on adapter code that parses untrusted reports. Permanent",
-  },
-  "crates/bazhen-daemon/src/doctor.rs": {
-    names: ["codex", "Codex", "codex_server"],
-    why: "the doctor reply's `codex` block, which the protocol names, the one harness whose doctor fills it, and whether the peer reader's `codex_server` names its app-server",
-  },
-  "crates/bazhen-daemon/src/env.rs": {
-    names: [
-      '"CLAUDECODE',
-      '"CLAUDE_CODE_SESSION_ID',
-      '"CLAUDE_CODE_ENTRYPOINT',
-      '"CLAUDE_CODE_CHILD_SESSION',
-      '"CLAUDE_CODE_MESSAGING_SOCKET',
-      '"CLAUDE_CODE_MESSAGING_TOKEN',
-      '"CLAUDE_PID',
-      '"CLAUDE_CODE_SESSION_ATTENDED',
-      '"CLAUDE_CODE_EXECPATH',
-      '"CLAUDE_ENV_FILE',
-      '"CLAUDE_PROJECT_DIR',
-      '"CODEX_THREAD_ID',
-      '"CODEX_SANDBOX',
-      '"CODEX_SANDBOX_NETWORK_DISABLED',
-    ],
-    why: "each harness's session variables, which no terminal inherits, whatever runs in it",
-  },
-  "crates/bazhen-daemon/src/peer.rs": {
-    names: ["Codex", "codex_server"],
-    why: "caller identity, as callers.rs: a Codex app-server among the caller's ancestors. Permanent",
-  },
-  "crates/bazhen-store/src/agent_events.rs": {
-    names: ['"codex-thread', '"Codex', "CodexThread"],
-    why: "the stored `codex-thread` ref, which one live agent at a time may hold",
-  },
-  "crates/bazhen-store/src/agents.rs": {
-    names: ["codex_agent", '"codex', '"codex-thread'],
-    why: "caller identity's query, for callers.rs: the live agent bound to a Codex thread",
-  },
-  "crates/bazhen-xtask/src/schema/corpus.rs": {
-    names: ['"codex'],
-    why: "a launch agentOrLaunch's cases plant, which must name a harness the protocol's HarnessId holds",
-  },
-};
+const HARNESS_NAMED = STANDARDS_LISTS.HARNESS_NAMED;
 
 /**
  * Where bazhen-daemon's product code reaches `bazhen_harness::compiled`: by its path, a `use`
@@ -5738,7 +4123,7 @@ export function harnessNameFailures(
   read: (path: string) => string,
   crates: Record<string, string>,
   vocabulary: Record<string, { free: boolean; why: string }>,
-  named: Record<string, { names: string[]; why: string }>,
+  named: Record<string, { names: readonly string[]; why: string }>,
 ): string[] {
   const out: string[] = [];
   const sources = paths.filter((p) => /^crates\/[^/]+\/src\/.+\.rs$/.test(p));
@@ -5757,14 +4142,14 @@ export function harnessNameFailures(
   for (const name of protocol) {
     if (!(name in vocabulary)) {
       out.push(
-        `scripts/check-standards.ts: bazhen-protocol names ${name}, which HARNESS_VOCABULARY ` +
+        `standards/crates.toml: bazhen-protocol names ${name}, which HARNESS_VOCABULARY ` +
           "doesn't list. List it, free only if harness-blind code may name it, with why.",
       );
     }
   }
   for (const name of Object.keys(vocabulary).filter((n) => !protocol.has(n))) {
     out.push(
-      `scripts/check-standards.ts: HARNESS_VOCABULARY lists ${name}, which bazhen-protocol's ` +
+      `standards/crates.toml: HARNESS_VOCABULARY lists ${name}, which bazhen-protocol's ` +
         "product code doesn't name. Drop it.",
     );
   }
@@ -5777,13 +4162,13 @@ export function harnessNameFailures(
       out.push(
         `${file}:${line}: names a harness (\`${literal ? `"${name}"` : name}\`). Code outside the crates in ` +
           "HARNESS_CRATES asks the harness's adapter, or reads its capabilities; a name it " +
-          "must hold goes in its file's HARNESS_NAMED entry in scripts/check-standards.ts, with why.",
+          "must hold goes in its file's HARNESS_NAMED entry in standards/crates.toml, with why.",
       );
     }
     for (const name of listed) {
       if (!found.some((n) => entryName(n) === name)) {
         out.push(
-          `scripts/check-standards.ts: HARNESS_NAMED lists ${name} for ${file}, which no longer ` +
+          `standards/crates.toml: HARNESS_NAMED lists ${name} for ${file}, which no longer ` +
             "holds it. Drop the name.",
         );
       }
@@ -5791,17 +4176,15 @@ export function harnessNameFailures(
   }
   for (const crate of Object.keys(crates)) {
     if (!paths.some((p) => p.startsWith(`crates/${crate}/`))) {
-      out.push(`scripts/check-standards.ts: HARNESS_CRATES lists missing ${crate}.`);
+      out.push(`standards/crates.toml: HARNESS_CRATES lists missing ${crate}.`);
     }
   }
   for (const file of Object.keys(named)) {
     if (!product.includes(file)) {
-      out.push(
-        `scripts/check-standards.ts: HARNESS_NAMED lists ${file}, which isn't product code.`,
-      );
+      out.push(`standards/crates.toml: HARNESS_NAMED lists ${file}, which isn't product code.`);
     } else if (free(file)) {
       out.push(
-        `scripts/check-standards.ts: HARNESS_NAMED lists ${file}, whose crate HARNESS_CRATES ` +
+        `standards/crates.toml: HARNESS_NAMED lists ${file}, whose crate HARNESS_CRATES ` +
           "frees already.",
       );
     }
@@ -5829,7 +4212,7 @@ export function rustFailures(
     heavyAllowed?: Record<string, string>;
     harnessCrates?: Record<string, string>;
     harnessVocabulary?: Record<string, { free: boolean; why: string }>;
-    harnessNamed?: Record<string, { names: string[]; why: string }>;
+    harnessNamed?: Record<string, { names: readonly string[]; why: string }>;
   } = {},
 ): string[] {
   const out: string[] = [];
@@ -5866,11 +4249,11 @@ export function rustFailures(
     } else out.push("Cargo.lock is missing; the gates build with --locked.");
   }
   for (const file of Object.keys(options.macroModules ?? {}).filter((f) => !paths.includes(f))) {
-    out.push(`scripts/check-standards.ts: MACRO_MODULES lists missing ${file}.`);
+    out.push(`standards/crates.toml: MACRO_MODULES lists missing ${file}.`);
   }
   for (const file of Object.keys(unsafeModules)) {
     if (paths.includes(file)) out.push(...unsafeModuleFailures(file, read(file)));
-    else out.push(`scripts/check-standards.ts: UNSAFE_MODULES lists missing ${file}.`);
+    else out.push(`standards/crates.toml: UNSAFE_MODULES lists missing ${file}.`);
   }
   for (const file of paths) {
     const base = fileName(file);
@@ -5896,13 +4279,13 @@ export function rustFailures(
         out.push(
           `${file}: names \`${flag[0]}\`, which can switch the Rust lints off. The gates run ` +
             "through `cargo xtask gate`, which removes it; a file that must set it goes in " +
-            "RUST_FLAG_EXEMPT in scripts/check-standards.ts, with why.",
+            "RUST_FLAG_EXEMPT in standards/crates.toml, with why.",
         );
       }
     }
   }
   for (const file of Object.keys(RUST_FLAG_EXEMPT).filter((f) => !paths.includes(f))) {
-    out.push(`scripts/check-standards.ts: RUST_FLAG_EXEMPT lists missing ${file}.`);
+    out.push(`standards/crates.toml: RUST_FLAG_EXEMPT lists missing ${file}.`);
   }
   const pinned = (file: string, lines: string[], name: string) => {
     if (!paths.includes(file)) out.push(`${file} is missing; the Rust gates need it.`);
@@ -6384,18 +4767,7 @@ export function withoutHarmlessCloses(code: string): string {
   });
 }
 
-/**
- * Closes the signal scan passes over, by the function they are in (`file::Type::fn`), each with
- * why it signals nothing. The scan matches methods by name, so without this a close that only
- * hangs up a connection reads as a holder's. Only a `close()` with nothing in its parentheses on a
- * path ending in `stream` is passed over, and only in the listed function: any other call there
- * still counts.
- */
-const NON_SIGNALLING_CLOSES: Record<string, string> = {
-  "crates/bazhen-daemon/src/stream/hub.rs::Shared::release":
-    "closes a terminal stream, which hangs up its connections to the holder and never sends it " +
-    "`close` (HolderStream::close); a holder ends only on `close`",
-};
+const NON_SIGNALLING_CLOSES = STANDARDS_LISTS.NON_SIGNALLING_CLOSES;
 
 /**
  * `code` of `file` with the closes `listed` passes over blanked out, to their length. Each entry
@@ -6429,17 +4801,15 @@ function listedCloseFailures(listed: Record<string, string>, seen: Map<string, n
   return Object.entries(listed).flatMap(([key, reason]) => {
     if (!seen.has(key)) {
       return [
-        `scripts/check-standards.ts: ${key} is in NON_SIGNALLING_CLOSES, but no such function exists.`,
+        `standards/signals.toml: ${key} is in NON_SIGNALLING_CLOSES, but no such function exists.`,
       ];
     }
     if (seen.get(key) === 0) {
-      return [
-        `scripts/check-standards.ts: ${key} is in NON_SIGNALLING_CLOSES, but closes no stream.`,
-      ];
+      return [`standards/signals.toml: ${key} is in NON_SIGNALLING_CLOSES, but closes no stream.`];
     }
     if (reason.trim() === "") {
       return [
-        `scripts/check-standards.ts: ${key} is in NON_SIGNALLING_CLOSES with no reason it signals nothing.`,
+        `standards/signals.toml: ${key} is in NON_SIGNALLING_CLOSES with no reason it signals nothing.`,
       ];
     }
     return [];
@@ -6562,12 +4932,7 @@ function testLines(source: string): Set<number> {
 /** A dev-dependencies table, plain or a target's, or a crate's own table inside one. */
 const devTable = (name: string) => /(?:^|\.)dev-dependencies(?:\.|$)/.test(name);
 
-/** The chokepoints that are product code, whose test modules are checked like any test. */
-const PRODUCT_CHOKEPOINTS = new Set([
-  "crates/bazhen-holder/src/guard.rs",
-  "crates/bazhen-host-guard/src/lib.rs",
-  "crates/bazhen-holder/src/linux.rs",
-]);
+const PRODUCT_CHOKEPOINTS = new Set(STANDARDS_LISTS.PRODUCT_CHOKEPOINTS);
 
 const TEST_SIGNAL_MANIFEST = "crates/bazhen-test-signal/Cargo.toml";
 
@@ -6586,14 +4951,13 @@ export function productChokepointFailures(
   return [
     ...unlisted.map(
       (f) =>
-        `scripts/check-standards.ts: ${f} is a Rust chokepoint; list it in PRODUCT_CHOKEPOINTS, ` +
+        `standards/signals.toml: ${f} is a Rust chokepoint; list it in PRODUCT_CHOKEPOINTS, ` +
         "so its tests send through bazhen_test_signal like any others.",
     ),
     ...[...product]
       .filter((f) => !chokepoints.includes(f))
       .map(
-        (f) =>
-          `scripts/check-standards.ts: PRODUCT_CHOKEPOINTS lists ${f}, which is no chokepoint.`,
+        (f) => `standards/signals.toml: PRODUCT_CHOKEPOINTS lists ${f}, which is no chokepoint.`,
       ),
   ];
 }
@@ -6616,7 +4980,7 @@ export function testSignalDependencyFailures(manifest: string, text: string): st
 }
 
 /**
- * A raw signal call anywhere but a chokepoint (scripts/signal-paths.ts), each by file and line,
+ * A raw signal call anywhere but a chokepoint (standards/signals.toml), each by file and line,
  * and a chokepoint that no longer exists. A pid there unchecked can end every process the user
  * owns, so each signal goes through code that checks its target.
  */
@@ -6688,7 +5052,7 @@ export function signalChokepointFailures(
   }
   for (const chokepoint of Object.keys(SIGNAL_CHOKEPOINTS)) {
     if (!files.includes(chokepoint)) {
-      out.push(`scripts/signal-paths.ts: SIGNAL_CHOKEPOINTS lists missing ${chokepoint}.`);
+      out.push(`standards/signals.toml: SIGNAL_CHOKEPOINTS lists missing ${chokepoint}.`);
     }
   }
   return out;
@@ -6698,7 +5062,7 @@ export function signalChokepointFailures(
 export function allowedSignalFileFailures(files: readonly string[]): string[] {
   return Object.keys(ALLOWED_SIGNALS)
     .filter((file) => !files.includes(file))
-    .map((file) => `scripts/signal-paths.ts: ALLOWED_SIGNALS lists missing ${file}.`);
+    .map((file) => `standards/signals.toml: ALLOWED_SIGNALS lists missing ${file}.`);
 }
 
 const readRepoFile = (p: string) => readFileSync(join(root, p), "utf8");

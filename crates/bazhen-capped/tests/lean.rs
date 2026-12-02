@@ -1,7 +1,7 @@
-//! capped builds no runtime. scripts/check-standards.ts allows it in `HEAVY_ALLOWED` only because
-//! Cargo.lock, which that check reads, lists host-guard's optional tokio whatever features a crate
-//! asks for. This holds the allowance to what cargo resolves for capped alone, so a dependency that
-//! really brings a heavy crate fails here.
+//! capped builds no runtime. standards/crates.toml allows it in `HEAVY_ALLOWED` only because
+//! Cargo.lock, which the standards check reads, lists host-guard's optional tokio whatever features
+//! a crate asks for. This holds the allowance to what cargo resolves for capped alone, so a
+//! dependency that really brings a heavy crate fails here.
 
 use std::error::Error;
 use std::path::Path;
@@ -9,24 +9,20 @@ use std::process::Command;
 
 type Result<T, E = Box<dyn Error>> = std::result::Result<T, E>;
 
-/// `HEAVY_CRATES`, read from scripts/check-standards.ts, which holds the one list.
+/// `HEAVY_CRATES`, read from standards/crates.toml, which holds the one list.
 fn heavy_crates() -> Result<Vec<String>> {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/check-standards.ts");
-    let script = std::fs::read_to_string(path)?;
-    let (_, after) = script
-        .split_once("export const HEAVY_CRATES = [\n")
-        .ok_or("check-standards.ts has no HEAVY_CRATES")?;
-    let (list, _) = after.split_once("];").ok_or("HEAVY_CRATES has no end")?;
-    let names: Vec<String> = list
-        .lines()
-        .map(|line| {
-            line.trim()
-                .trim_end_matches(',')
-                .trim_matches('"')
-                .to_owned()
-        })
-        .filter(|name| !name.is_empty())
-        .collect();
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../standards/crates.toml");
+    let lists: toml::Table = std::fs::read_to_string(path)?.parse()?;
+    let list = lists
+        .get("HEAVY_CRATES")
+        .ok_or("standards/crates.toml has no HEAVY_CRATES")?
+        .as_array()
+        .ok_or("HEAVY_CRATES isn't a list")?;
+    let names = list
+        .iter()
+        .map(|name| name.as_str().map(str::to_owned))
+        .collect::<Option<Vec<String>>>()
+        .ok_or("HEAVY_CRATES holds something other than a name")?;
     if names.is_empty() {
         return Err("HEAVY_CRATES lists nothing".into());
     }

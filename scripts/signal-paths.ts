@@ -1,12 +1,12 @@
 // Where Bazhen sends process signals, and where a test that does may run. A signal sent to the
 // wrong pid ends someone else's work, and one sent to -1 every process the user owns, so:
 //
-// - raw signal calls appear only in the chokepoints below, each of which checks its target;
+// - raw signal calls appear only in the chokepoints standards/signals.toml lists, each of which
+//   checks its target;
 // - a test that may signal processes it didn't start runs only in a sandbox, where the worst a
 //   wrong pid can reach is the sandbox itself.
 //
-// Read by check-standards (the chokepoint rule) and falsify (what it may mutate here). Only Node
-// built-ins, so it loads where node_modules isn't installed.
+// Read by check-standards (the chokepoint rule) and falsify (what it may mutate here).
 
 import {
   DISPOSABLE_HOST_MARKER,
@@ -17,34 +17,11 @@ import {
 } from "../packages/host-guard/src/index.ts";
 import { CHILD_PROCESS_MODULES, CHILD_PROCESS_STARTS } from "./child-process.ts";
 import { rustCode } from "./rust-source.ts";
+import { STANDARDS_LISTS } from "./standards.ts";
 
 export { DISPOSABLE_HOST_MARKER, SANDBOX_RULE, type SandboxHost, inSignalSandbox, thisHost };
 
-/** The files allowed a raw signal call, each with what it checks before it sends. */
-export const SIGNAL_CHOKEPOINTS: Readonly<Record<string, string>> = {
-  "packages/host-guard/src/signal.ts":
-    "every TypeScript signal: a group this process started, a child it spawned and hasn't " +
-    "reaped, or a target checked to be one of Bazhen's own, a holder by its command and start " +
-    "time, never 0, ±1, this process or its parent",
-  "crates/bazhen-holder/src/linux.rs":
-    "signal 0, which sends nothing, through the holder's own pidfd, to learn at start whether " +
-    "it may send through one",
-  "crates/bazhen-holder/src/guard.rs":
-    "every holder signal: to its own unreaped child's group, or to a process held and checked to " +
-    "be in the session that child leads; never ≤ 1, the holder, its group, session or ancestors",
-  "crates/bazhen-host-guard/src/lib.rs":
-    "every Rust signal outside the holder and the tests: to a group whose leader this process " +
-    "started and hasn't reaped; to one process alone, a child it holds unreaped, spawned or " +
-    "adopted, which on Linux the kernel's wait on a pidfd shows to be its child before the " +
-    "signal goes through that pidfd, or a bazhen-holder vouched for by its name and start time " +
-    "in the last second, SIGKILL or SIGUSR1 as the proof was made for, and on Linux shown so " +
-    "again once a pidfd holds it, through which it is sent; and signal 0, which sends nothing; " +
-    "never init, its ancestors or its own group, and this process only to die by a signal, " +
-    "its default action restored, unblocked and with no core",
-  "crates/bazhen-test-signal/src/lib.rs":
-    "every Rust test's signals: to a process it started or checked is still the one it started, " +
-    "never 0, ±1, the test, its parent or its own group",
-};
+export const SIGNAL_CHOKEPOINTS = STANDARDS_LISTS.SIGNAL_CHOKEPOINTS;
 
 /** Where a file that wants to send a signal should send it from. */
 export function chokepointFor(file: string, inTest = false): string {
@@ -992,181 +969,7 @@ function commandKills(words: string[], named: boolean): boolean {
   return false;
 }
 
-interface AllowedSignal {
-  readonly code: RegExp;
-  readonly why: string;
-  /** How many places `code` matches, 1 unless given: any other count fails, 0 included. */
-  readonly count?: number;
-  /**
-   * Text that names kills or child_process and runs or loads none: it allows only a kill by a
-   * command line and child_process named outside an import, and doesn't make its file one that
-   * signals.
-   */
-  readonly fixture?: boolean;
-  /** The part of each match that is allowed, its first match within it, when not all of it. */
-  readonly at?: RegExp;
-}
-
-/**
- * A start whose `timeout` Node enforces by killing the child it started, through that child's own
- * handle, which reaches nothing once the child is reaped: what `signalOwnChild` checks. Only the
- * `timeout` key is allowed, so another option at the same call still counts.
- */
-const timedOut = (code: RegExp, what: string, count = 1): AllowedSignal => ({
-  code,
-  why: `${what}, which Node kills through its own handle once it outlives its timeout`,
-  count,
-  at: /\btimeout\b/,
-});
-
-/**
- * The signals allowed outside a chokepoint, each by file, the exact code that sends it, how many
- * times it appears there, and why it may: a signal found anywhere else in the file still counts.
- * A pattern that runs over several lines stops at a `;`, so it can't reach into the next statement.
- */
-export const ALLOWED_SIGNALS: Readonly<Record<string, readonly AllowedSignal[]>> = {
-  "scripts/signal-paths.ts": [
-    { code: /[\s\S]*/, why: "the patterns that find kills, which start nothing", fixture: true },
-  ],
-  "scripts/signal-paths.test.ts": [
-    {
-      code: /[\s\S]*/,
-      why: "the fixtures those patterns are tested on, which start nothing",
-      fixture: true,
-    },
-  ],
-  "scripts/lint-plugin.medium.test.ts": [
-    {
-      code: /const FIXTURE = \[[\s\S]*?\]\.join\("\\n"\)/,
-      why: "the lint rule's fixture, which oxlint reads and nothing runs",
-      fixture: true,
-    },
-  ],
-  "scripts/child-process.ts": [
-    {
-      code: /\bCHILD_PROCESS_MODULES = \["child_process", "node:child_process"\]/,
-      at: /"child_process", "node:child_process"/,
-      why: "the names the checks know child_process's imports by, which load nothing",
-      fixture: true,
-    },
-  ],
-  "scripts/lint-config.ts": [
-    {
-      code: /"tls",\s*"child_process",\s*"worker_threads",/,
-      at: /"child_process"/,
-      why: "a module a small test may not import, named in its ban, which loads nothing",
-      fixture: true,
-    },
-    {
-      code: /\["child_process", "module", "cluster", "worker_threads"\]\.flatMap/,
-      at: /"child_process"/,
-      why: "a module that starts processes, named where a wrapper must start them, which loads nothing",
-      fixture: true,
-    },
-  ],
-  "scripts/lint-config.test.ts": [
-    {
-      code: /banned\("scripts\/\*\*\/\*\.test\.ts"\)\.includes\("node:child_process"\)/,
-      at: /"node:child_process"/,
-      why: "a test that a small test's bans name child_process, which loads nothing",
-      fixture: true,
-    },
-  ],
-  "crates/bazhen-capped/src/run.rs": [
-    {
-      // Its strings read as "": the wrapper's own "systemctl", which every call below goes through.
-      code: /fn systemctl\(args: &\[&str\], limit: Duration\)[^}]*output\("", &args, limit\)/,
-      at: /output\(""/,
-      why:
-        "the wrapper through which capped's `systemctl --user kill` and `stop` reach the scope " +
-        "unit it named and started",
-    },
-    {
-      // Each call's verb, `kill` or `stop`, and the unit, as `systemctl(&["kill", …, unit], …)`:
-      // two kills and two stops, one of them on the way out of a run that failed.
-      code: /\bsystemctl\(&\["",\s*(?:"",\s*|&format!\(""\),\s*)?&?unit\]/,
-      why:
-        "`systemctl --user kill` and `stop` of the scope unit this process named and started with " +
-        "systemd-run, which reach only that scope's processes",
-      count: 4,
-    },
-  ],
-  "packages/host-guard/src/cap.ts": [
-    timedOut(/execFile\(command, args, \{ timeout \}/, "each systemd and cgroup step it runs"),
-  ],
-  "packages/host-guard/src/scope.ts": [
-    timedOut(
-      /execFile\(file, args, \{ env, timeout, encoding: "utf8" \}/,
-      "each systemd-run and systemctl step it runs",
-    ),
-  ],
-  "packages/host-guard/src/cwd.ts": [
-    timedOut(/run\("lsof", args, \{\s*env: LSOF_ENV,\s*timeout: TIMEOUT_MS,/, "lsof"),
-  ],
-  "packages/host-guard/src/ptys.ts": [
-    timedOut(
-      /execFileSync\("\/usr\/sbin\/sysctl", \["-n", "kern\.tty\.ptmx_max"\], \{\s*encoding: "utf8",\s*timeout: 5_000,/,
-      "sysctl",
-    ),
-  ],
-  "packages/host-guard/src/ps.ts": [
-    timedOut(/run\("ps", args, \{ env: PS_ENV, timeout: TIMEOUT_MS \}\)/, "ps, reading a holder"),
-  ],
-  "scripts/soak.ts": [
-    timedOut(
-      /execFileSync\("(?:ps|lsof)", \[[^\]]*\], \{\s*encoding: "utf8",\s*timeout: 5_000,\s*\}\)/,
-      "ps and lsof, reading a soak's processes",
-      2,
-    ),
-    {
-      ...timedOut(
-        /execFileSync\("ss", \["-xapn"\], \{\s*encoding: "utf8",\s*maxBuffer: SS_MAX_BUFFER,\s*timeout: 5_000,\s*\}\)/,
-        "ss",
-      ),
-      why:
-        "ss, naming the peers of the daemon's sockets, which Node kills through its own handle " +
-        "once it outlives its timeout, or once its output passes its maxBuffer",
-    },
-  ],
-  "scripts/falsify-base.ts": [
-    timedOut(
-      /spawnSync\("pnpm", installArgs\(mode\), \{[^;]*?timeout: INSTALL_TIMEOUT_MS,/,
-      "pnpm install",
-    ),
-  ],
-  "scripts/falsify-base.medium.test.ts": [
-    timedOut(
-      /spawnSync\("node", \[SCRIPT, "--base", "main"\], \{[^;]*?timeout: 30_000,/,
-      "falsify-base under test",
-    ),
-  ],
-  "scripts/falsify.medium.test.ts": [
-    timedOut(
-      /spawnSync\("node", \[FALSIFY, [^\]]*\], \{[^;]*?timeout: 30_000,/,
-      "falsify under test",
-      4,
-    ),
-  ],
-  "tests/api/daemon.ts": [
-    timedOut(/execFile\(CLI, args, \{ env, timeout: 30_000 \}/, "the bazhen CLI"),
-    timedOut(
-      /execFile\(\s*program,\s*args,\s*\{ env: \{ \.\.\.this\.env, BAZHEN_PORT: String\(this\.port\) \}, timeout: 30_000 \}/,
-      "a second daemon, which should refuse to start",
-    ),
-    timedOut(/run\("codex", args, \{ env, timeout: 90_000 \}\)/, "the codex CLI"),
-    timedOut(
-      /run\("codex", \["app-server", "daemon", "stop"\], \{ env: this\.env, timeout: 90_000 \}\)/,
-      "codex's own daemon stop",
-    ),
-  ],
-  "tests/cli/cli.ts": [
-    timedOut(/execFile\(file, args, \{ env, cwd, timeout: RUN_MS \}/, "the CLI under test"),
-    timedOut(
-      /spawn\(file, args, \{ env, cwd, timeout: RUN_MS \}/,
-      "the CLI under test, left running",
-    ),
-  ],
-};
+export const ALLOWED_SIGNALS = STANDARDS_LISTS.ALLOWED_SIGNALS;
 
 /**
  * The literals that start a kill: a program sending one, or a shell or systemctl doing so. One
@@ -1286,7 +1089,7 @@ export function allowedSignalFailures(file: string, text: string): string[] {
       ? []
       : [
           `${file}: an allowed signal (${entry.why}) is found ${spans.length} times, not ` +
-            `${entry.count ?? 1}; list each call it allows in scripts/signal-paths.ts.`,
+            `${entry.count ?? 1}; list each call it allows in standards/signals.toml.`,
         ],
   );
 }

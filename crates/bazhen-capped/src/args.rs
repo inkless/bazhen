@@ -18,7 +18,8 @@ pub const TEST_BINARY_CAP: Cap = Cap {
     time: Duration::from_mins(15),
 };
 
-/// scripts/check-standards.ts allows it only on the targets in `COUNTED_KILLS_TARGETS` there.
+/// The standards check allows it only on the targets in `COUNTED_KILLS_TARGETS` in
+/// standards/tests.toml.
 pub const COUNTED_KILLS_FLAG: &str = "--memory-kills-counted";
 pub const OWN_SCOPE_FLAG: &str = "--own-scope";
 

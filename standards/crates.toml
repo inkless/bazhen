@@ -1,0 +1,244 @@
+# The Rust crates' and modules' allow-lists, read by scripts/check-standards.ts and
+# crates/bazhen-capped/tests/lean.rs (docs/standards/rust.md).
+
+# The crates a short-lived client must never build: an async runtime, the HTTP stack, SQLite. The
+# CLI and the hook start on every call, and a crate both they and the daemon use passes on
+# whatever it takes (docs/standards/rust.md § Crates).
+HEAVY_CRATES = [
+  "tokio",
+  "async-std",
+  "smol",
+  "hyper",
+  "axum",
+  "reqwest",
+  "rusqlite",
+  "libsqlite3-sys",
+  "sqlx",
+  "diesel",
+  "ureq",
+  "h2",
+  "tower",
+]
+
+# The modules that may hold `unsafe` code, each with why it must (docs/standards/rust.md § Unsafe).
+# Each may set `#![expect(unsafe_code, reason = "...")]`, and nothing else in crates/ may.
+[UNSAFE_MODULES]
+"crates/bazhen-capped/src/sys.rs" = """\
+  libc's close, since closing a descriptor by number, the one scripts/capped-runner.sh runs capped \
+  through, is unsafe in std and rustix alike; prctl's PR_SET_NAME on Linux, which rustix covers \
+  only behind a feature no other crate needs; and Command::pre_exec, to start a group's command \
+  with every signal's action at its default, as the TS version's detached spawn did, which std's \
+  Command can't"""
+"crates/bazhen-daemon/src/session.rs" = """\
+  Command::pre_exec, to make the detached daemon a session leader between fork and exec, as Node's \
+  detached does, so no signal to the starting terminal reaches it; std's process_group would leave \
+  it a group leader, which can't then call setsid"""
+"crates/bazhen-holder/src/linux.rs" = """\
+  a raw pidfd_send_signal syscall, the one way to send signal 0, which sends nothing, through a \
+  pidfd, so the holder learns at start whether it may send through one; rustix's takes only a real \
+  signal"""
+"crates/bazhen-holder/src/pty.rs" = """\
+  Command::pre_exec, to make the child a session leader on its PTY between fork and exec, and \
+  libc's sigprocmask and signal there, to give it an empty signal mask and default dispositions; \
+  libc's sigprocmask in the holder itself, to unblock the signals its loop wakes on; and libc's \
+  fcntl and close, for the fds the holder inherited, which no Rust value owns; rustix covers none \
+  of them"""
+"crates/bazhen-holder/src/macos.rs" = """\
+  libc's sysctl(KERN_PROC_PID), the one call that says when a macOS process started, a zombie \
+  included, which ps reads too, sysctl(KERN_PROC_ALL), which lists every process, and \
+  sysctl(KERN_PROCARGS2), which names a process's arguments; proc_pidinfo, which names another \
+  process's parent and user and lists its descriptors; proc_listpids, which lists a user's \
+  processes; proc_pidfdinfo, which describes a socket a process holds; rustix covers none of them. \
+  libproc answers 0 for an error, so this thread's errno, which only __error reaches, is written 0 \
+  before each call, and a list it wrote is given its length by Vec::set_len. rustix's kevent, \
+  which watches a process for its exit before a close signals it, is unsafe"""
+"crates/bazhen-pid/src/sys.rs" = """\
+  libc's getsid and getpgid, since rustix's getsid, getpgid and getpgrp build a non-zero Pid from \
+  the kernel's answer, which is 0 for a leader outside this process's PID namespace; libc's \
+  getsockopt(SO_PEERCRED) on Linux, since rustix's socket_peercred builds one from the 0 the \
+  kernel answers for a peer outside it, and std's peer_cred is unstable; and on macOS getpeereid \
+  and getsockopt's LOCAL_PEERPID, which name a socket peer's user and process, which rustix \
+  doesn't cover; and libc's sigaction, the one call that gives SIGCHLD its default disposition \
+  with no SA_NOCLDWAIT, so the kernel keeps a daemon's exited children for it to wait for, and \
+  reads back whether it does, and sets back to its default the action of a signal a process is \
+  about to die by; and sigemptyset, sigaddset and pthread_sigmask, which unblock that signal; \
+  rustix covers none of them. And on macOS proc_pidinfo, the one call that names another process's \
+  parent; and Command::pre_exec, to make a child the leader of a session of its own between fork \
+  and exec, which std's process_group can't"""
+
+# The cfg predicates code may be compiled under, each with why: the gates build every one of
+# them, so no lint or test misses code behind it. A predicate they don't build (release-only,
+# another OS, a feature turned off) hides the code from both, and `not` (as in `not(test)`) hides
+# it from the tests.
+[CFG_ALLOWED]
+test = "nextest and clippy's --all-targets build the test configuration"
+feature = """\
+  bazhen-holder's sandbox-tripwire, and the protocol crates' schema, are each on in every test \
+  build, by the crate's dev-dependency on itself, which the workspace's clippy and nextest build; \
+  and off in the crate as it ships, which lint checks too, in each crate's as-shipped pass \
+  (`alone_as_shipped` in crates/bazhen-xtask/src/gate.rs). CFG_VALUES holds it to those, and to \
+  bazhen-host-guard's holders, which is the other way round: on by default, so every build has it \
+  but bazhen-capped's, which takes the crate without it, and bazhen-capped's own two passes lint \
+  the crate with it off"""
+target_os = """\
+  `rust-linux` builds Linux and `rust-macos` builds macOS, each running clippy and nextest; \
+  CFG_VALUES holds it to those two"""
+
+# The values a CFG_ALLOWED key that takes one may be given: only those a gate builds.
+[CFG_VALUES]
+target_os = ["linux", "macos"]
+feature = ["holders", "sandbox-tripwire", "schema"]
+
+# The modules that may define a macro_rules! macro, each with why. Clippy doesn't lint inside a
+# macro's expansion, so a macro of ours wrapping `.unwrap()` hides it from `unwrap_used`; a macro
+# here is one a review has read.
+[MACRO_MODULES]
+
+# Files that may name a flag or variable that can switch lints off, each with why. Anywhere else,
+# naming one is setting it where a gate would run.
+[RUST_FLAG_EXEMPT]
+".cargo/config.toml" = "overrides a configured wrapper for xtask's own build; CARGO_CONFIG pins it"
+"scripts/xtask.sh" = """\
+  builds xtask with no variable from the caller but those it names; XTASK_WRAPPER pins it"""
+"crates/bazhen-xtask/src/gate.rs" = "removes them from every gate's environment, and tests it does"
+"crates/bazhen-xtask/src/cargo_config.rs" = "plants them in configs to check they are refused"
+"crates/bazhen-xtask/tests/wrapper.rs" = """\
+  sets a host runner, RUSTFLAGS and CARGO_ALIAS_XTASK to show scripts/xtask.sh fails a run xtask \
+  never saw"""
+"scripts/rust-gate.ts" = "removes them from the environment falsify and holder-mutants run cargo in"
+"scripts/rust-gate.test.ts" = "sets them to check gateEnv removes them"
+"scripts/xtask-gate.medium.test.ts" = "sets them to check the tool never sees them"
+"scripts/check-standards.ts" = "names them to find them"
+"scripts/check-standards.test.ts" = "plants them to check they are found"
+"standards/crates.toml" = "names them in this table's reasons"
+
+# The members that may reach a crate in HEAVY_CRATES, each with why. A member that depends on
+# one of them reaches the heavy crate too, so it needs its own entry.
+[HEAVY_ALLOWED]
+bazhen-capped = """\
+  builds no runtime: it takes bazhen-host-guard without the holders feature, which alone brings \
+  tokio, but Cargo.lock, which this reads, lists an optional dependency all the same"""
+bazhen-daemon = """\
+  the Rust daemon: its async runtime and HTTP stack serve the API, and it opens the store"""
+bazhen-host-guard = """\
+  the daemon's signal chokepoint: its bounded runs wait on a child under tokio, as only the daemon \
+  does"""
+bazhen-runtime-holder = """\
+  the daemon's holder runtime: its client talks to each holder's socket under tokio, as only the \
+  daemon does"""
+bazhen-stand-in-daemon = """\
+  the chaos tests' stand-in for the daemon's side of holder terminals: it attaches through the \
+  daemon's holder runtime, under tokio, and only the holder suite runs it"""
+bazhen-store = "the daemon's SQLite seam: it builds SQLite, which only the daemon needs"
+bazhen-tools = """\
+  the bench and build rails, which only make targets run, never an agent's call: bench-hook times \
+  each run of a client under tokio, beside the stub daemon it answers from"""
+
+# The crates whose product code may name a harness, each with why. Every other crate's code is
+# harness-blind: it asks the harness's adapter in bazhen-harness, or reads its capabilities, so a
+# harness is added there alone. A new crate is blind until it is listed here.
+[HARNESS_CRATES]
+bazhen-harness = "the adapters: where each harness is named and read"
+bazhen-peer = "caller identity's process-tree marks, a Codex app-server among them: a security edge"
+bazhen-protocol = "the wire, which names each harness and its vocabulary"
+
+# Each identifier in bazhen-protocol's product code that holds `codex` or `claude`, and whether
+# harness-blind code may name it freely: a state or sign the daemon records as an adapter gives
+# it, and never branches on. A name that stands in for a harness is bound: each use needs its
+# file's HARNESS_NAMED entry. The list is held to the protocol both ways, so a new name there
+# fails until it is listed.
+[HARNESS_VOCABULARY]
+ClaudeCode.free = false
+ClaudeCode.why = "a HarnessId variant"
+ClaudeHook.free = true
+ClaudeHook.why = "a readiness and compaction sign, recorded as the adapter gives it"
+ClaudeSession.free = false
+ClaudeSession.why = "an ExternalRefKind, which stands in for its harness"
+Codex.free = false
+Codex.why = "a HarnessId variant"
+CodexItem.free = true
+CodexItem.why = "a compaction source, recorded as the adapter gives it"
+CodexThread.free = false
+CodexThread.why = "an ExternalRefKind, which stands in for its harness"
+CodexTitle.free = true
+CodexTitle.why = "a readiness sign, recorded as the adapter gives it"
+QueuedInCodex.free = true
+QueuedInCodex.why = "a mailbox state the store passes through"
+codex.free = false
+codex.why = "the doctor reply's field for one harness's block"
+
+# The harness names each file of a harness-blind crate may hold, exactly, and why. A name is an
+# identifier, or the word in a string literal that holds `codex` or `claude`, listed with a
+# leading `"` (`"codex`): each kind is held apart, so listing one never lets the other through. A
+# free HARNESS_VOCABULARY identifier needs no entry.
+[HARNESS_NAMED]
+"crates/bazhen/src/attach.rs".names = ["\"Codex", "ClaudeCode", "\"Claude", "Codex"]
+"crates/bazhen/src/attach.rs".why = """\
+  names each harness to the person attaching, and a Codex thread apart from a session"""
+"crates/bazhen/src/doctor.rs".names = ["\"codex", "codex", "\"Codex"]
+"crates/bazhen/src/doctor.rs".why = "renders the doctor reply's Codex block"
+"crates/bazhen/src/lib.rs".names = ["\"claude-code", "\"codex", "\"Codex", "\"CODEX_THREAD_ID"]
+"crates/bazhen/src/lib.rs".why = """\
+  the usage text, which lists the harnesses, and the not-running line a Codex thread's command \
+  gets, which Codex's shell_environment_policy may have left without BAZHEN_SOCKET"""
+"crates/bazhen-client/src/lib.rs".names = [
+  "\"codex_thread",
+  "codex_thread",
+  "\"CODEX_THREAD_ID",
+  "\"Bazhen-Codex-Thread",
+]
+"crates/bazhen-client/src/lib.rs".why = """\
+  the Codex thread header a call presents, read from the agent's environment"""
+"crates/bazhen-daemon/src/task_mail.rs".names = ["\"claude-code", "\"codex"]
+"crates/bazhen-daemon/src/task_mail.rs".why = """\
+  the task brief, verbatim as the TypeScript daemon gave it: its delegate line names the harnesses \
+  --launch takes"""
+"crates/bazhen-daemon/src/agents/prompts.rs".names = ["\"claude-code", "\"codex"]
+"crates/bazhen-daemon/src/agents/prompts.rs".why = """\
+  the fleet prompt, verbatim as the TypeScript daemon gave it: its delegate line names the \
+  harnesses --launch takes"""
+"crates/bazhen-daemon/src/callers.rs".names = [
+  "\"Codex",
+  "codex_agent",
+  "as_codex",
+  "is_codex_thread",
+  "\"bazhen-codex-thread",
+  "Codex",
+]
+"crates/bazhen-daemon/src/callers.rs".why = """\
+  caller identity, a security edge, read from the kernel-vouched process tree and a header; it \
+  must not depend on adapter code that parses untrusted reports. Permanent"""
+"crates/bazhen-daemon/src/doctor.rs".names = ["codex", "Codex", "codex_server"]
+"crates/bazhen-daemon/src/doctor.rs".why = """\
+  the doctor reply's `codex` block, which the protocol names, the one harness whose doctor fills \
+  it, and whether the peer reader's `codex_server` names its app-server"""
+"crates/bazhen-daemon/src/env.rs".names = [
+  "\"CLAUDECODE",
+  "\"CLAUDE_CODE_SESSION_ID",
+  "\"CLAUDE_CODE_ENTRYPOINT",
+  "\"CLAUDE_CODE_CHILD_SESSION",
+  "\"CLAUDE_CODE_MESSAGING_SOCKET",
+  "\"CLAUDE_CODE_MESSAGING_TOKEN",
+  "\"CLAUDE_PID",
+  "\"CLAUDE_CODE_SESSION_ATTENDED",
+  "\"CLAUDE_CODE_EXECPATH",
+  "\"CLAUDE_ENV_FILE",
+  "\"CLAUDE_PROJECT_DIR",
+  "\"CODEX_THREAD_ID",
+  "\"CODEX_SANDBOX",
+  "\"CODEX_SANDBOX_NETWORK_DISABLED",
+]
+"crates/bazhen-daemon/src/env.rs".why = """\
+  each harness's session variables, which no terminal inherits, whatever runs in it"""
+"crates/bazhen-daemon/src/peer.rs".names = ["Codex", "codex_server"]
+"crates/bazhen-daemon/src/peer.rs".why = """\
+  caller identity, as callers.rs: a Codex app-server among the caller's ancestors. Permanent"""
+"crates/bazhen-store/src/agent_events.rs".names = ["\"codex-thread", "\"Codex", "CodexThread"]
+"crates/bazhen-store/src/agent_events.rs".why = """\
+  the stored `codex-thread` ref, which one live agent at a time may hold"""
+"crates/bazhen-store/src/agents.rs".names = ["codex_agent", "\"codex", "\"codex-thread"]
+"crates/bazhen-store/src/agents.rs".why = """\
+  caller identity's query, for callers.rs: the live agent bound to a Codex thread"""
+"crates/bazhen-xtask/src/schema/corpus.rs".names = ["\"codex"]
+"crates/bazhen-xtask/src/schema/corpus.rs".why = """\
+  a launch agentOrLaunch's cases plant, which must name a harness the protocol's HarnessId holds"""

@@ -480,7 +480,7 @@ of its own, and a runaway dies alone.
   count no escapee: their orphans go to the scope, the owner or the run around them. A mutation task
   counts its tests' memory kills as outcomes, so it passes `--memory-kills-counted`, and a memory
   kill alone doesn't fail it. `make check` refuses the flag on any target but those in
-  `COUNTED_KILLS_TARGETS` (`scripts/check-standards.ts`). A test binary ends as it did, and its
+  `COUNTED_KILLS_TARGETS` (`standards/tests.toml`). A test binary ends as it did, and its
   runner, which reads its status, has the say.
 - **A Linux sandbox run is covered, or its command never starts.** In a sandbox (a root-owned
   `/etc/bazhen-disposable-host`, without `BZ_CAPPED_TEST_HOST_MODE=1`) a run starts its command only
@@ -559,7 +559,7 @@ A test owns everything it touches and leaves nothing behind.
   send one (`kill`, `pkill`, `killall`, `killall5` or `skill` run directly, through a launcher
   such as `env`, `sudo` or `timeout`, or by a shell, `xargs kill`, `systemctl kill`, `loginctl
   terminate-user` and the like, and `fuser -k`), appear only in the chokepoints
-  `scripts/signal-paths.ts` lists, and `make check` names any other. Every Rust signal outside
+  `standards/signals.toml` lists, and `make check` names any other. Every Rust signal outside
   the holder and the tests goes through `crates/bazhen-host-guard/src/lib.rs`: the daemon's, the
   holder runtime's and the stand-in daemon's (`rust.md` § Signals). For TypeScript that
   is `packages/host-guard/src/signal.ts`, which refuses 0, ±1, this process, its parent and its

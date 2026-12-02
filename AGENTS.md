@@ -18,8 +18,9 @@ TypeScript in a pnpm workspace, and Rust in a Cargo workspace (`crates/`).
   processes they didn't start, so they run only through `make test-real ARGS=holder` and
   `make test-real ARGS=rust`, or CI, never on the host: one wrong pid there ends every process
   you own. They refuse to start anywhere else
-- Nothing sends a signal but the chokepoints listed in `scripts/signal-paths.ts`, which check
-  the target
+- Nothing sends a signal but the chokepoints listed in `standards/signals.toml`, which check the
+  target. A change to what that file or `scripts/signal-paths.ts` allows is the repository
+  owner's to approve
 - With parallel agents: stage files by name, never `git add -A`; don't use `git stash`;
   rebase, don't merge
 
