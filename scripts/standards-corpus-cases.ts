@@ -251,9 +251,10 @@ function readCorpus(corpus: Readonly<Record<string, string>>): {
 
 /**
  * What a case checks, as text that two copies of the case share only when it is the same: its
- * name and `from` don't count; the live lists it names (`uses`) and its rules' patterns do.
+ * name and `from` don't count, and nor do the live lists it names (`uses`), which the runner
+ * checks against its family's but never feeds to the check; its rules' patterns do.
  */
-export function caseContent({ family, uses, args, files, findings, patterns }: CorpusCase): string {
+export function caseContent({ family, args, files, findings, patterns }: CorpusCase): string {
   const sorted = (value: unknown): unknown =>
     Array.isArray(value)
       ? value.map(sorted)
@@ -264,5 +265,5 @@ export function caseContent({ family, uses, args, files, findings, patterns }: C
               .map((key) => [key, sorted(value[key])]),
           )
         : value;
-  return JSON.stringify(sorted({ family, uses: uses.toSorted(), args, files, findings, patterns }));
+  return JSON.stringify(sorted({ family, args, files, findings, patterns }));
 }

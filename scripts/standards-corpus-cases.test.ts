@@ -235,18 +235,18 @@ describe("caseContent", () => {
     );
   });
 
-  it("differs when what the case checks differs: its input, args, lists, findings, rules or family", () => {
+  it("differs when what the case checks differs, which the lists it names in uses aren't", () => {
     const one = firstCase();
     const content = caseContent(one);
     expect(
       [
         { ...one, files: { ...one.files, "crates/p/src/two.rs": "impl B {}" } },
         { ...one, args: {} },
-        { ...one, uses: [] },
         { ...one, patterns: { "decoders.unlisted": "takes bytes" } },
         { ...one, findings: one.findings.map((f) => ({ ...f, item: "decode" })) },
         { ...one, family: "attributes" },
       ].map((changed) => caseContent(changed) === content),
-    ).toEqual([false, false, false, false, false, false]);
+    ).toEqual([false, false, false, false, false]);
+    expect(caseContent({ ...one, uses: ["standards/signals.toml:ALLOWED_SIGNALS"] })).toBe(content);
   });
 });
