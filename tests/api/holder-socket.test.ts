@@ -1,10 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import {
-  ErrorResponse,
-  HealthResponse,
-  ShellCommandResponse,
-  StateSnapshot,
-} from "@bazhen/protocol/web";
+import { ErrorResponse, HealthResponse, ShellCommandResponse } from "@bazhen/protocol/web";
 import { Daemon, waitUntil } from "./daemon.ts";
 import { startFakeModel, type FakeModel } from "./fake-model.ts";
 
@@ -22,7 +17,7 @@ afterAll(async () => {
   await model?.close();
 });
 
-const snapshot = async () => StateSnapshot.parse((await daemon.request("/v1/state")).body);
+const snapshot = async () => await daemon.state();
 
 const holderHealth = async () =>
   HealthResponse.parse((await daemon.request("/v1/health")).body).runtimes.find(

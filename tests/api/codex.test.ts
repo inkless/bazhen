@@ -1,10 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import {
-  DoctorResponse,
-  LaunchAgentResponse,
-  SendMessageResponse,
-  StateSnapshot,
-} from "@bazhen/protocol/web";
+import { DoctorResponse, LaunchAgentResponse, SendMessageResponse } from "@bazhen/protocol/web";
 import { BANNER, Daemon, overSocket, showsThread, waitUntil } from "./daemon.ts";
 import { FAKE_CODEX_QUESTION, startFakeResponses } from "./fake-responses.ts";
 import type { FakeModel } from "./fake-model.ts";
@@ -75,7 +70,7 @@ const offered = () =>
     return (Array.isArray(tools) ? tools : []).map((t) => String(Reflect.get(Object(t), "name")));
   });
 
-const state = async () => StateSnapshot.parse((await daemon.request("/v1/state")).body);
+const state = async () => await daemon.state();
 
 /**
  * What a command sees of two variables: BZ_HIDE, in the app-server's environment, and BZ_SET,

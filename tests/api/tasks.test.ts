@@ -2,7 +2,6 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   CreateTaskResponse,
   SendMessageResponse,
-  StateSnapshot,
   TaskDetail,
   type LaunchAgentResponse,
 } from "@bazhen/protocol/web";
@@ -37,7 +36,7 @@ afterAll(async () => {
   await claudeModel?.close();
 });
 
-const state = async () => StateSnapshot.parse((await daemon.request("/v1/state")).body);
+const state = async () => await daemon.state();
 /** `bazhen <args>` as the agent would run it, inside its terminal. */
 const asAgent = (agentId: string, args: string[]) =>
   bazhen(args, {

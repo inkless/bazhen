@@ -1,7 +1,6 @@
 // The event stream and the state it resumes from as a paired browser reads them, over HTTP.
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { StateSnapshot } from "@bazhen/protocol/web";
 import { Daemon } from "./daemon.ts";
 
 let daemon: Daemon;
@@ -12,7 +11,7 @@ afterAll(async () => {
   await daemon?.stop();
 });
 
-const state = async () => StateSnapshot.parse((await daemon.request("/v1/state")).body);
+const state = async () => await daemon.state();
 const consecutive = (from: number, to: number) =>
   Array.from({ length: to - from }, (_, i) => from + 1 + i);
 

@@ -2,7 +2,7 @@
 // cases where retyping a restarted shell's last line rests on when its prompt comes.
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ShellCommandResponse, StateSnapshot } from "@bazhen/protocol/web";
+import { ShellCommandResponse } from "@bazhen/protocol/web";
 import { Daemon, shellWithRc, typeOnHolder, typesBack, type IntegratedShell } from "./daemon.ts";
 import {
   DECLINED_WITHIN_MS,
@@ -84,9 +84,7 @@ describe.each<IntegratedShell>(["zsh", "bash", "fish"])(
       const holder = daemon.holderAt(next);
       await typeOnHolder(holder, "cat > typed-ahead.out\r");
       const running = async () =>
-        StateSnapshot.parse((await daemon.request("/v1/state")).body).shells.find(
-          (s) => s.id === next,
-        )?.foreground?.command;
+        (await daemon.state()).shells.find((s) => s.id === next)?.foreground?.command;
       await expect.poll(running, { timeout: 20_000 }).toBe("cat");
       await expect.poll(heldBack(daemon, next), { timeout: 20_000 }).toBe(true);
       await typeOnHolder(holder, "\x04");

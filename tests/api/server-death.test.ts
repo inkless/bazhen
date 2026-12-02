@@ -1,18 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import {
-  SendMessageResponse,
-  StateSnapshot,
-  type Agent,
-  type LaunchAgentResponse,
-} from "@bazhen/protocol/web";
+import { SendMessageResponse, type Agent, type LaunchAgentResponse } from "@bazhen/protocol/web";
 import { BANNER, Daemon, waitUntil } from "./daemon.ts";
 import { closeHolderAt } from "../support/holder-close.ts";
 import { startFakeModel, type FakeModel } from "./fake-model.ts";
 
 let model: FakeModel;
 
-const snapshot = async (daemon: Daemon) =>
-  StateSnapshot.parse((await daemon.request("/v1/state")).body);
+const snapshot = async (daemon: Daemon) => await daemon.state();
 const agentOf = async (daemon: Daemon, agentId: string) =>
   (await snapshot(daemon)).agents.find((a) => a.id === agentId);
 const stateOf = async (daemon: Daemon, agentId: string) => (await agentOf(daemon, agentId))?.state;

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { EVENTS, StateSnapshot } from "@bazhen/protocol/web";
+import { EVENTS } from "@bazhen/protocol/web";
 import { Daemon, waitUntil, type EventClient, type View } from "./daemon.ts";
 
 let daemon: Daemon;
@@ -29,7 +29,7 @@ const BIG = { cols: 1000, rows: 500 };
 
 /** The daemon's event stream, from the next event on. */
 async function eventsFromNow(): Promise<EventClient> {
-  const { epoch, eventId } = StateSnapshot.parse((await daemon.request("/v1/state")).body);
+  const { epoch, eventId } = await daemon.state();
   return daemon.events({ epoch, eventId });
 }
 

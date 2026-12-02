@@ -1,7 +1,7 @@
 // The events an agent's launch records, streamed to a paired browser over HTTP.
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { LaunchAgentResponse, StateSnapshot } from "@bazhen/protocol/web";
+import { LaunchAgentResponse } from "@bazhen/protocol/web";
 import { Daemon, waitUntil } from "./daemon.ts";
 
 let daemon: Daemon;
@@ -12,7 +12,7 @@ afterAll(async () => {
   await daemon?.stop();
 });
 
-const state = async () => StateSnapshot.parse((await daemon.request("/v1/state")).body);
+const state = async () => await daemon.state();
 const launch = async (key: string) =>
   LaunchAgentResponse.parse(
     (

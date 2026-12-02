@@ -2,7 +2,7 @@
 // asks nothing and comes up, where Claude Code stops at its trust question (readiness.test.ts).
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { LaunchAgentResponse, StateSnapshot } from "@bazhen/protocol/web";
+import { LaunchAgentResponse } from "@bazhen/protocol/web";
 import { BANNER, Daemon, waitUntil } from "./daemon.ts";
 import { type FakeModel } from "./fake-model.ts";
 import { startFakeResponses } from "./fake-responses.ts";
@@ -32,7 +32,7 @@ async function launchIn(harness: "claude-code" | "codex", dir: string) {
 }
 
 const stuck = async (agentId: string) =>
-  StateSnapshot.parse((await daemon.request("/v1/state")).body).attention.filter(
+  (await daemon.state()).attention.filter(
     (a) => a.agentId === agentId && a.kind === "stuck_starting",
   );
 

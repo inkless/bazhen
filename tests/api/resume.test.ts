@@ -3,7 +3,7 @@
 // can't load; each test waits for the turn on disk before it kills the TUI.
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { AgentCommandResponse, ErrorResponse, StateSnapshot } from "@bazhen/protocol/web";
+import { AgentCommandResponse, ErrorResponse } from "@bazhen/protocol/web";
 import { Daemon, waitUntil } from "./daemon.ts";
 import { startFakeModel, type FakeModel } from "./fake-model.ts";
 
@@ -19,9 +19,7 @@ afterAll(async () => {
 });
 
 const agentOf = async (agentId: string) =>
-  StateSnapshot.parse((await daemon.request("/v1/state")).body).agents.find(
-    (a) => a.id === agentId,
-  );
+  (await daemon.state()).agents.find((a) => a.id === agentId);
 const respawn = (agentId: string, key: string, generation: number) =>
   daemon.request(`/v1/agents/${agentId}/respawn`, {
     method: "POST",

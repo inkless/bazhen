@@ -1,8 +1,7 @@
-import { HealthResponse, ShellCommandResponse, StateSnapshot } from "@bazhen/protocol/web";
+import { HealthResponse, ShellCommandResponse } from "@bazhen/protocol/web";
 import type { Daemon } from "./daemon.ts";
 
-export const snapshot = async (daemon: Daemon) =>
-  StateSnapshot.parse((await daemon.request("/v1/state")).body);
+export const snapshot = async (daemon: Daemon) => await daemon.state();
 
 export async function openShell(daemon: Daemon, key: string): Promise<string> {
   const opened = await daemon.request("/v1/shells", {

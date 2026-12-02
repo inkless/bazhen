@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { AgentCommandResponse, ErrorResponse, StateSnapshot } from "@bazhen/protocol/web";
+import { AgentCommandResponse, ErrorResponse } from "@bazhen/protocol/web";
 import { isAlive } from "@bazhen/host-guard";
 import { Daemon } from "./daemon.ts";
 
@@ -12,9 +12,7 @@ afterAll(async () => {
 });
 
 const agentOf = async (agentId: string) =>
-  StateSnapshot.parse((await daemon.request("/v1/state")).body).agents.find(
-    (a) => a.id === agentId,
-  );
+  (await daemon.state()).agents.find((a) => a.id === agentId);
 
 /** Waits until the daemon shows the agent in `state`. */
 async function becomes(agentId: string, state: string): Promise<void> {

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { SendMessageResponse, StateSnapshot, type LaunchAgentResponse } from "@bazhen/protocol/web";
+import { SendMessageResponse, type LaunchAgentResponse } from "@bazhen/protocol/web";
 import { BANNER, Daemon, promptHolder, showsThread, waitUntil } from "./daemon.ts";
 import { startFakeResponses } from "./fake-responses.ts";
 import type { FakeModel } from "./fake-model.ts";
@@ -11,7 +11,7 @@ let launched: LaunchAgentResponse;
 /** A title naming a thread, as the TUI sets it: an id's first characters, perhaps cut with `...`. */
 const THREAD_TITLE = /^[0-9a-f]{8}-[0-9a-f-]{20,27}(\.\.\.|…)?$/;
 
-const state = async () => StateSnapshot.parse((await daemon.request("/v1/state")).body);
+const state = async () => await daemon.state();
 
 /**
  * Sends the agent `body` as mail and resolves, once the model has been asked with it, with the

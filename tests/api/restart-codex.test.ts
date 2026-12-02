@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { StateSnapshot, type LaunchAgentResponse } from "@bazhen/protocol/web";
+import { type LaunchAgentResponse } from "@bazhen/protocol/web";
 import { BANNER, Daemon, showsThread, waitUntil } from "./daemon.ts";
 import { type FakeModel } from "./fake-model.ts";
 import { startFakeResponses } from "./fake-responses.ts";
@@ -9,7 +9,7 @@ let daemon: Daemon;
 let codex: LaunchAgentResponse;
 let codexThread = "";
 
-const state = async () => StateSnapshot.parse((await daemon.request("/v1/state")).body);
+const state = async () => await daemon.state();
 const launch = async (key: string, harness: "codex") => {
   const launched = await daemon.launch(key, harness);
   await waitUntil(

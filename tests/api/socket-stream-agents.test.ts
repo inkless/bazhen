@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fileURLToPath } from "node:url";
-import { SendMessageResponse, StateSnapshot } from "@bazhen/protocol/web";
+import { SendMessageResponse } from "@bazhen/protocol/web";
 import { Daemon, waitUntil } from "./daemon.ts";
 import { startFakeModel, type FakeModel } from "./fake-model.ts";
 import { outcome } from "./upgrade-outcome.ts";
@@ -10,8 +10,8 @@ const PROBE_OUT = "upgrade-probe.txt";
 const probeOut = (daemon: Daemon) => `${daemon.work}/${PROBE_OUT}`;
 /** The open attention item whose summary names `text`, if one is open. */
 const openItemNaming = async (daemon: Daemon, text: string) =>
-  StateSnapshot.parse((await daemon.request("/v1/state")).body)
-    .attention.filter((a) => a.state === "open")
+  (await daemon.state()).attention
+    .filter((a) => a.state === "open")
     .find((a) => a.summary.includes(text))?.id;
 /** What the probe has received so far, empty until its first chunk. */
 const answered = (daemon: Daemon) => daemon.workFile(PROBE_OUT) ?? "";
@@ -59,7 +59,7 @@ describe.each([
   });
 
   it("opens the human the event stream, and refuses it the terminal's agent", async () => {
-    const { epoch } = StateSnapshot.parse((await daemon.request("/v1/state")).body);
+    const { epoch } = await daemon.state();
     const events = `ws+unix://${daemon.socket}:/v1/events?epoch=${encodeURIComponent(epoch)}&after=0`;
     const token = await daemon.agentToken(ids.agentId);
     expect([await outcome(events), await outcome(events, { "bazhen-agent-token": token })]).toEqual(

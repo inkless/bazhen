@@ -3,7 +3,8 @@
 // records in events-agents.test.ts.
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { CreateTaskResponse, StateSnapshot } from "@bazhen/protocol/web";
+import { CreateTaskResponse } from "@bazhen/protocol/web";
+import { readState } from "../support/read-state.ts";
 import { Daemon, overSocket, waitUntil } from "./daemon.ts";
 
 let daemon: Daemon;
@@ -14,11 +15,7 @@ afterAll(async () => {
   await daemon?.stop();
 });
 
-const state = async () => {
-  const res = await overSocket(daemon.socket, "GET", "/v1/state");
-  expect(res.status).toBe(200);
-  return StateSnapshot.parse(res.body);
-};
+const state = async () => readState(await overSocket(daemon.socket, "GET", "/v1/state"));
 const create = async (key: string) => {
   const body = { idempotencyKey: key, title: `task ${key}`, brief: "the brief" };
   const res = await overSocket(daemon.socket, "POST", "/v1/tasks", { body });

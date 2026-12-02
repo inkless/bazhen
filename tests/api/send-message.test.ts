@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { SendMessageResponse, StateSnapshot, type LaunchAgentResponse } from "@bazhen/protocol/web";
+import { SendMessageResponse, type LaunchAgentResponse } from "@bazhen/protocol/web";
 import { Daemon, waitUntil } from "./daemon.ts";
 import { startFakeModel, type FakeModel } from "./fake-model.ts";
 
@@ -23,7 +23,7 @@ afterAll(async () => {
   await model?.close();
 });
 
-const state = async () => StateSnapshot.parse((await daemon.request("/v1/state")).body);
+const state = async () => await daemon.state();
 const nameOf = async (agentId: string) =>
   String((await state()).agents.find((a) => a.id === agentId)?.name);
 const mail = async (key: string, body: string) =>

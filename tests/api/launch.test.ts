@@ -1,11 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { join, relative } from "node:path";
-import {
-  DoctorResponse,
-  ErrorResponse,
-  LaunchAgentResponse,
-  StateSnapshot,
-} from "@bazhen/protocol/web";
+import { DoctorResponse, ErrorResponse, LaunchAgentResponse } from "@bazhen/protocol/web";
 import { Daemon, HOST, overSocket } from "./daemon.ts";
 import { holderSockets } from "../support/holder-close.ts";
 
@@ -86,10 +81,7 @@ describe("launching an agent", () => {
 
   it("shows a launched agent as running in the state snapshot", async () => {
     const { agentId } = LaunchAgentResponse.parse((await launch("second")).body);
-    const shown = async () =>
-      StateSnapshot.parse((await daemon.request("/v1/state")).body).agents.find(
-        (a) => a.id === agentId,
-      );
+    const shown = async () => (await daemon.state()).agents.find((a) => a.id === agentId);
     await expect.poll(shown, { timeout: 30_000 }).toMatchObject({
       harness: "claude-code",
       state: "running",
@@ -101,7 +93,7 @@ describe("launching an agent", () => {
 
   it("names the host and a pasteable command that attaches to the agent's own terminal", async () => {
     const { agentId, terminalId } = LaunchAgentResponse.parse((await launch("attach")).body);
-    const state = StateSnapshot.parse((await daemon.request("/v1/state")).body);
+    const state = await daemon.state();
     expect([
       state.environments.map((e) => e.host),
       state.agents.find((a) => a.id === agentId)?.attachCommand,
@@ -116,9 +108,9 @@ describe("launching an agent", () => {
   });
 
   it("refuses a launch from a page on another origin, and launches nothing", async () => {
-    const before = StateSnapshot.parse((await daemon.request("/v1/state")).body).agents.length;
+    const before = (await daemon.state()).agents.length;
     const { status } = await launch("cross-site", "https://evil.example");
-    const after = StateSnapshot.parse((await daemon.request("/v1/state")).body).agents.length;
+    const after = (await daemon.state()).agents.length;
     expect([status, after]).toEqual([403, before]);
   });
 });

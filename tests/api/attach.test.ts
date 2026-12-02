@@ -1,9 +1,8 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { ShellCommandResponse, StateSnapshot } from "@bazhen/protocol/web";
+import { ShellCommandResponse } from "@bazhen/protocol/web";
 import { attachInScript, Daemon, DETACH } from "./daemon.ts";
 
-const state = async (daemon: Daemon) =>
-  StateSnapshot.parse((await daemon.request("/v1/state")).body);
+const state = async (daemon: Daemon) => await daemon.state();
 
 describe("bazhen terminals attach, on a holder terminal", () => {
   let daemon: Daemon;
