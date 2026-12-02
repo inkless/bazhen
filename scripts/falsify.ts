@@ -121,6 +121,7 @@ import { inSandbox, judgeableHere, signallingWork } from "./falsify-signals.ts";
 import { isSignallingSource } from "./signal-paths.ts";
 import { RESULTS_FILE_ENV, UNFINISHED, partialReport } from "./falsify-reporter.ts";
 import { codeTokens, testCalls, type TestCall } from "./test-calls.ts";
+import { FROM_FORM, caseContent, parseCorpus, type CorpusCase } from "./standards-corpus-cases.ts";
 import {
   failedOnAssertion,
   inTestCode,
@@ -669,6 +670,152 @@ function leaveOutRenames(
   }
   const left = new Set(renamed.map(({ to }) => keyOf(to)));
   return found.filter((t) => !left.has(keyOf(t)));
+}
+
+/**
+ * The test file whose tests are the standards corpus's cases, each run under its name. A case is
+ * data, not a test call, so falsify reads the cases from both copies of the corpus.
+ */
+export const CORPUS_TESTS = "scripts/standards-corpus.test.ts";
+const CORPUS_FOLDER = "standards/corpus/";
+
+/** A new case the branch moved out of a test it removed: `from` names that test. */
+export type MovedCase = TestRef & { from: TestRef };
+
+/** The cases of the case files in `corpus`, or why they can't be read. */
+function readCorpus(corpus: Readonly<Record<string, string>>): CorpusCase[] | string {
+  try {
+    return parseCorpus(corpus);
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+}
+
+/**
+ * The corpus's cases that are new on the branch: a name the base's corpus doesn't have, or a case
+ * that checks something else than the base's case of its name (`caseContent`), since a changed
+ * input or expected finding is what most needs judging. `base` and `head` hold each side's case
+ * files by path. A copy that can't be read is said, HEAD's first.
+ */
+export function changedCases(
+  base: Readonly<Record<string, string>>,
+  head: Readonly<Record<string, string>>,
+): { cases: CorpusCase[]; unreadable?: { side: "base" | "HEAD"; why: string } } {
+  const after = readCorpus(head);
+  if (typeof after === "string") return { cases: [], unreadable: { side: "HEAD", why: after } };
+  const before = readCorpus(base);
+  if (typeof before === "string") return { cases: [], unreadable: { side: "base", why: before } };
+  const was = new Map(before.map((c) => [c.name, caseContent(c)]));
+  return { cases: after.filter((c) => was.get(c.name) !== caseContent(c)) };
+}
+
+/** How many of `tokens` are a string literal holding exactly `text`. */
+function literalsOf(tokens: readonly string[], text: string): number {
+  return tokens.filter(
+    (token) =>
+      token.length >= 2 &&
+      /^["'`]$/.test(token[0] ?? "") &&
+      token.endsWith(token[0] ?? "") &&
+      token.slice(1, -1) === text,
+  ).length;
+}
+
+/** How many string literals holding exactly `path` the token lists `bodies` hold. */
+function literalCount(bodies: readonly (readonly string[])[], path: string): number {
+  return bodies.reduce((sum, body) => sum + literalsOf(body, path), 0);
+}
+
+/** A test call's tokens, from its body. */
+function callTokens(call: TestCall): string[] {
+  const body: unknown = JSON.parse(call.body);
+  return Array.isArray(body) ? body.filter((t): t is string => typeof t === "string") : [];
+}
+
+/**
+ * The paths of `paths` that the test titled `title` in `source` names as a string literal: in its
+ * own call, or, unless `ownOnly`, in the file's code outside every other test call (its setup,
+ * say), but never one borrowed from another test. Undefined when the file can't be read.
+ */
+function literalPathsIn(
+  source: string,
+  title: string,
+  paths: readonly string[],
+  ownOnly: boolean,
+): string[] | undefined {
+  const tokens = codeTokens(source);
+  const calls = testCalls(source);
+  if (typeof tokens === "string" || typeof calls === "string") return undefined;
+  const own = calls.filter((call) => call.title === title).map(callTokens);
+  const others = calls.filter((call) => call.title !== title).map(callTokens);
+  return paths.filter((path) =>
+    ownOnly ? literalCount(own, path) > 0 : literalsOf(tokens, path) > literalCount(others, path),
+  );
+}
+
+/**
+ * Why a new case's `from` doesn't show it moved out of the test it names, or undefined when it
+ * does: that test is one in its file at the base and none in it at HEAD, in a test file the branch
+ * changed (`olds`, by its exact path at the base). The case must also be tied to that test, so a
+ * case can't claim a removed test it has nothing to do with: the test names, as a string literal
+ * of its own or of its file's setup, one of the case's input paths, and the file of each of its
+ * findings; a case with no findings, one of its input paths in its own call. Several cases may name one test, which made several calls; what proves each is the
+ * base's check passing it.
+ */
+export function movedRefusal(
+  { from, files, findings }: Pick<CorpusCase, "from" | "files" | "findings">,
+  olds: ReadonlyMap<string, FileSides>,
+): string | undefined {
+  if (from === undefined) return "it has no from";
+  const ref = testRef(from);
+  if (ref === undefined) return `it isn't ${FROM_FORM}`;
+  const old = olds.get(ref.file);
+  if (old === undefined) {
+    return `${ref.file} isn't the base path of a .test.ts file the branch changed`;
+  }
+  const atHead = old.counterpart ?? old.file;
+  for (const [text, copy, want] of [
+    [old.base, `the base's copy of ${old.file}`, 1],
+    [old.head, `HEAD's copy of ${atHead}`, 0],
+  ] as const) {
+    const tests = testsIn(text ?? "");
+    if (typeof tests === "string") return `${copy} has ${tests}`;
+    const count = titled(tests, ref.title).length;
+    if (count !== want) {
+      if (want === 0) return `HEAD still has a test "${ref.title}" in ${atHead}`;
+      return count === 0
+        ? `the base has no test "${ref.title}" in ${old.file}`
+        : `the base has ${count} tests "${ref.title}" in ${old.file}`;
+    }
+  }
+  const inputs = Object.keys(files);
+  const wanted = [...new Set([...inputs, ...findings.map((f) => f.file)])];
+  // A case with no findings is tied by its input alone, so only the test's own call can tie it:
+  // a path its file's setup shares with every test would tie it to any of them.
+  const named = literalPathsIn(old.base ?? "", ref.title, wanted, findings.length === 0) ?? [];
+  if (!inputs.some((path) => named.includes(path))) {
+    return inputs.length === 0
+      ? "it has no input to tie it to that test"
+      : `that test names none of its input paths (${inputs.join(", ")}) as a string literal` +
+          (findings.length === 0 ? " in its own call" : "");
+  }
+  const unnamed = findings.map((f) => f.file).filter((file) => !named.includes(file));
+  if (unnamed.length > 0) {
+    return `that test doesn't name ${[...new Set(unnamed)].join(", ")}, where its findings are, as a string literal`;
+  }
+  return undefined;
+}
+
+/**
+ * Every file under standards/corpus/ at `rev`, by path, case file or not: one that isn't makes
+ * the corpus unreadable, so nothing there goes unjudged.
+ */
+function corpusAt(rev: string, read: (rev: string, path: string) => string | undefined) {
+  return Object.fromEntries(
+    git(["ls-tree", "-r", "-z", "--name-only", rev, "--", CORPUS_FOLDER])
+      .split("\0")
+      .filter((path) => path !== "")
+      .map((path) => [path, read(rev, path) ?? ""]),
+  );
 }
 
 /**
@@ -2654,7 +2801,51 @@ async function main(args: string[]): Promise<number> {
     return titles.map((title) => ({ file: t.path, title }));
   });
   const olds = new Map(leavableTestFiles(changes).map((path) => [path, ends.old(path)]));
+  const movedCases: MovedCase[] = [];
+  const corpusChanged = changes.some((c) =>
+    [c.path, c.oldPath].some((p) => p?.startsWith(CORPUS_FOLDER) === true),
+  );
+  if (corpusChanged && textAt(head, CORPUS_TESTS) === undefined) {
+    console.error(
+      `falsify: ${CORPUS_FOLDER} changed, but HEAD has no ${CORPUS_TESTS} to run its cases, so ` +
+        "none of them can be judged. Add the runner with the cases.",
+    );
+    return 1;
+  }
+  if (corpusChanged) {
+    const { cases, unreadable } = changedCases(corpusAt(base, textAt), corpusAt(head, textAt));
+    if (unreadable?.side === "HEAD") {
+      // One stray file would otherwise turn every case into one test, judged or controlled once.
+      console.error(
+        `falsify: HEAD's ${CORPUS_FOLDER} can't be read (${unreadable.why}), so none of its ` +
+          "cases can be judged. Make every file there a case file that parses.",
+      );
+      return 1;
+    }
+    if (unreadable !== undefined) {
+      console.log(
+        `falsify: the base's corpus can't be read (${unreadable.why}), so HEAD's new cases ` +
+          "count as one test whose title couldn't be read",
+      );
+      found.push({ file: CORPUS_TESTS, title: unparsedIn(CORPUS_TESTS) });
+    }
+    for (const c of cases) {
+      const t = { file: CORPUS_TESTS, title: c.name };
+      const why = c.from === undefined ? undefined : movedRefusal(c, olds);
+      const from = c.from === undefined ? undefined : testRef(c.from);
+      if (from !== undefined && why === undefined) movedCases.push({ ...t, from });
+      else {
+        if (why !== undefined) {
+          console.log(
+            `falsify: the case ${c.name} isn't moved from ${c.from} (${why}), so it is judged`,
+          );
+        }
+        if (!found.some((f) => keyOf(f) === keyOf(t))) found.push(t);
+      }
+    }
+  }
   const targets = leaveOutRenames(found, renameTrailers(messages), olds, ends.new);
+  const toRun = [...targets, ...movedCases];
   const renameOf = (t: TestRef) => {
     const from = renamedFrom({ ...ends.new(t.file), title: t.title }, [...olds.values()]);
     return from === undefined ? undefined : renamedLine({ from, to: t });
@@ -2682,7 +2873,7 @@ async function main(args: string[]): Promise<number> {
       .map((path) => ({ dir: posix.dirname(path), text: atHead(path) ?? "{}" })),
   );
   const binaries = new Map(
-    targets.map((t) => {
+    toRun.map((t) => {
       const { direct, reached } = binariesOf(t.file, atHead, exports);
       return [t.file, { direct: direct.filter(isBinary), reached: reached.filter(isBinary) }];
     }),
@@ -2694,6 +2885,9 @@ async function main(args: string[]): Promise<number> {
   const runsBinaries = wanted.length > 0;
   // Before any test runs, Rust's included: the TS side would refuse after the mutants had run.
   const reverts = revertsOf(changes, { rust: runsBinaries });
+  // With nothing to revert, only the moved cases run: they are checked against the base's check,
+  // and every other new test is INVALID unrun.
+  const inWorktree = reverts.length > 0 ? toRun : movedCases;
   const guards = checkedGuards(
     guardsOf(git(["log", "--format=%H%x00%B%x00", `${base}..${head}`])),
     targets,
@@ -2717,10 +2911,10 @@ async function main(args: string[]): Promise<number> {
     );
     return 1;
   }
-  if (targets.length > 0 && reverts.length > 0) {
+  if (inWorktree.length > 0) {
     const work = signallingWork(
       [...reverts.flatMap(pathsOf), ...guards.plans.flatMap((g) => g.paths)],
-      targets.map((t) => t.file),
+      inWorktree.map((t) => t.file),
       [base, head],
       fileAt,
     );
@@ -2752,7 +2946,7 @@ async function main(args: string[]): Promise<number> {
     }
   }
   const rustTests = rust.verdicts;
-  if (targets.length === 0 && rustTests.length === 0) {
+  if (toRun.length === 0 && rustTests.length === 0) {
     console.log(`falsify: no new tests between ${base.slice(0, 12)} and HEAD`);
     if (guards.strays.length === 0) return 0;
     console.error(
@@ -2762,11 +2956,12 @@ async function main(args: string[]): Promise<number> {
   }
 
   const results: Judged[] = [];
+  const unmoved: (MovedCase & { failure: string | undefined })[] = [];
 
   results.push(...rustTests);
-  if (targets.length === 0) {
+  if (toRun.length === 0) {
     // Only Rust tests, judged already.
-  } else if (reverts.length === 0) {
+  } else if (reverts.length === 0 && movedCases.length === 0) {
     for (const t of targets) results.push({ ...t, outcome: "INVALID" });
   } else {
     const dir = mkdtempSync(join(tmpdir(), WORKTREE_PREFIX));
@@ -2816,7 +3011,7 @@ async function main(args: string[]): Promise<number> {
           "list",
           "--filesOnly",
           `--json=${listFile}`,
-          ...new Set(targets.map((t) => t.file)),
+          ...new Set(inWorktree.map((t) => t.file)),
         ],
         dir,
         "falsify-vitest-list.log",
@@ -2947,7 +3142,17 @@ async function main(args: string[]): Promise<number> {
             : undefined;
         return { ...t, outcome, failure, noReport };
       };
-      for (const t of targets) results.push(judge(t));
+      for (const t of targets) {
+        results.push(reverts.length === 0 ? { ...t, outcome: "INVALID" } : judge(t));
+      }
+      // A moved case is the base's test as data: the base's check must pass it as it passed that.
+      for (const m of movedCases) {
+        if (classify(report, m.file, m.title) === "SURVIVED") continue;
+        const failure =
+          failureLine(report, m.file, m.title) ??
+          (finishedIn(report, m.file, m.title) ? undefined : unreported.get(m.file));
+        unmoved.push({ ...m, failure });
+      }
       // A surviving test a guard names: HEAD must pass it, and each break that names it must fail
       // it on an assertion of its own. Each break runs alone, on HEAD reset in between.
       const guardsOn = (t: TestRef) =>
@@ -3055,6 +3260,25 @@ async function main(args: string[]): Promise<number> {
       console.log(`           under the break in ${commit}: ${failure ?? "(no message)"}`);
     }
   }
+  for (const m of movedCases.filter((c) => !unmoved.some((u) => keyOf(u) === keyOf(c)))) {
+    console.log(
+      `  MOVED    ${m.file} › ${m.title} (from ${m.from.file} › ${m.from.title}; the base passes it)`,
+    );
+  }
+  if (unmoved.length > 0) {
+    console.error(
+      "\nThese moved cases don't match their old tests at the base: the base's check doesn't " +
+        "pass them, so each is not the test its from names. Make the case what that test checked, " +
+        "or drop its from and judge it as a new case:\n" +
+        unmoved
+          .map(
+            (m) =>
+              `  ${m.file} › ${m.title} (from ${m.from.file} › ${m.from.title})` +
+              (m.failure === undefined ? "" : `\n           failed: ${m.failure}`),
+          )
+          .join("\n"),
+    );
+  }
   const unguarded = guardErrors(guards, results);
   if (unguarded.length > 0) {
     console.error(
@@ -3145,7 +3369,12 @@ async function main(args: string[]): Promise<number> {
       console.error(`${MOVED_OR_RENAMED}\n${moved.map((line) => `  ${line}`).join("\n")}`);
     }
   }
-  return uncontrolledRust.length > 0 || uncontrolled.length > 0 || unguarded.length > 0 ? 1 : 0;
+  return uncontrolledRust.length > 0 ||
+    uncontrolled.length > 0 ||
+    unguarded.length > 0 ||
+    unmoved.length > 0
+    ? 1
+    : 0;
 }
 
 /**
