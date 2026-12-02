@@ -753,16 +753,32 @@ function literalPathsIn(
 }
 
 /**
+ * Every string in `value`, an arg of a case: its strings, and the keys of its tables but, unless
+ * `keys`, not its own (an args table's keys are the names of its args, not what the test passed).
+ */
+function stringsIn(value: unknown, keys: boolean): string[] {
+  if (typeof value === "string") return [value];
+  if (Array.isArray(value)) return value.flatMap((item) => stringsIn(item, true));
+  if (typeof value !== "object" || value === null || value instanceof Date) return [];
+  return Object.entries(value).flatMap(([key, item]) => [
+    ...(keys ? [key] : []),
+    ...stringsIn(item, true),
+  ]);
+}
+
+/**
  * Why a new case's `from` doesn't show it moved out of the test it names, or undefined when it
  * does: that test is one in its file at the base and none in it at HEAD, in a test file the branch
  * changed (`olds`, by its exact path at the base). The case must also be tied to that test, so a
  * case can't claim a removed test it has nothing to do with: the test names, as a string literal
  * of its own or of its file's setup, one of the case's input paths, and the file of each of its
- * findings; a case with no findings, one of its input paths in its own call. Several cases may name one test, which made several calls; what proves each is the
- * base's check passing it.
+ * findings; a case with no findings, one of its input paths in its own call. A string of the
+ * case's args in the test's own call ties it too, so a family that takes no files can move. Several
+ * cases may name one test, which made several calls; what proves each is the base's check passing
+ * it.
  */
 export function movedRefusal(
-  { from, files, findings }: Pick<CorpusCase, "from" | "files" | "findings">,
+  { from, files, findings, args }: Pick<CorpusCase, "from" | "files" | "findings" | "args">,
   olds: ReadonlyMap<string, FileSides>,
 ): string | undefined {
   if (from === undefined) return "it has no from";
@@ -792,11 +808,24 @@ export function movedRefusal(
   // A case with no findings is tied by its input alone, so only the test's own call can tie it:
   // a path its file's setup shares with every test would tie it to any of them.
   const named = literalPathsIn(old.base ?? "", ref.title, wanted, findings.length === 0) ?? [];
-  if (!inputs.some((path) => named.includes(path))) {
-    return inputs.length === 0
-      ? "it has no input to tie it to that test"
-      : `that test names none of its input paths (${inputs.join(", ")}) as a string literal` +
-          (findings.length === 0 ? " in its own call" : "");
+  // An arg's strings tie only through the test's own call, for the same reason.
+  const argTexts = [...new Set(stringsIn(args, false))].filter((s) => s !== "");
+  const ownArgs = literalPathsIn(old.base ?? "", ref.title, argTexts, true) ?? [];
+  if (!inputs.some((path) => named.includes(path)) && ownArgs.length === 0) {
+    if (inputs.length === 0 && argTexts.length === 0)
+      return "it has no input to tie it to that test";
+    const none = [
+      ...(inputs.length === 0
+        ? []
+        : [
+            `none of its input paths (${inputs.join(", ")}) as a string literal` +
+              (findings.length === 0 ? " in its own call" : ""),
+          ]),
+      ...(argTexts.length === 0
+        ? []
+        : [`none of its args' strings (${argTexts.join(", ")}) in its own call`]),
+    ];
+    return `that test names ${none.join(", and ")}`;
   }
   const unnamed = findings.map((f) => f.file).filter((file) => !named.includes(file));
   if (unnamed.length > 0) {
@@ -2773,7 +2802,11 @@ async function main(args: string[]): Promise<number> {
   const range = [base, head];
 
   const changes = parseNameStatus(git(["diff", "--name-status", "-z", "-M", ...range]));
-  const tests = changes.filter((c) => c.status !== "D" && TEST_FILE.test(c.path));
+  // The corpus runner's tests are the corpus's cases, read from the corpus below; the calls in its
+  // source, such as one it.each titled "%s", are how it runs them, not tests of their own.
+  const tests = changes.filter(
+    (c) => c.status !== "D" && TEST_FILE.test(c.path) && c.path !== CORPUS_TESTS,
+  );
   const { atHead: headPath, atBase: basePath } = counterparts(changes);
   const texts = new Map<string, string | undefined>();
   const textAt = (rev: string, path: string) => {
