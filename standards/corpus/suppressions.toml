@@ -1,0 +1,28 @@
+# Cases of the standards check's suppressionFailures(file, text): a comment that switches a
+# check off. Each case is one file, and its findings are the TS check's messages for it.
+#
+# The [rules] patterns are the TS check's adapter only: the TS runner (scripts/standards-corpus.ts)
+# derives each finding's rule from its message through them. The Rust check emits the ids itself.
+
+[rules]
+"suppressions.switched-off" = '^[^\s:]+:\d+: `[^`]+` switches a check off\.'
+
+[[case]]
+name = "suppressions: a directive that switches a check off for the next line"
+files = { "packages/a/src/x.ts" = '''
+export const a = 1;
+// eslint-disable-next-line no-console
+console.log(a);
+''' }
+[[case.finding]]
+rule = "suppressions.switched-off"
+file = "packages/a/src/x.ts"
+line = 2
+text = "packages/a/src/x.ts:2: `eslint-disable-next-line` switches a check off. Fix the code the check reports; if the check is wrong, change the check and say why in the commit."
+
+[[case]]
+name = "suppressions: a comment that names a directive without being one"
+files = { "packages/a/src/x.ts" = '''
+// This file never needs eslint-disable-next-line: fix the code instead.
+export const a = 1;
+''' }
