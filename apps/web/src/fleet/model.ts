@@ -186,3 +186,26 @@ export function themeRespawn(a: Pick<Agent, "state" | "activity" | "resumable">)
   if (value === "waiting_input") return "Waiting on your answer in its terminal";
   return value === "idle" ? null : "Mid-turn: wait for it to finish";
 }
+
+/** What the URL asks the dashboard to show. */
+export interface Selection {
+  readonly selected: string | null;
+  readonly shell: string | null;
+  readonly inbox: boolean;
+  readonly tasks: boolean;
+  readonly task: string | null;
+}
+
+/**
+ * Whether the dashboard shows one thing, which a narrow screen gives the whole page, or the fleet.
+ * `agents` is null until the daemon's state arrives. An agent's link is taken at its word until
+ * then: a page that waited for the state would draw the fleet first and move every control under a
+ * tap when the agent replaced it.
+ */
+export function dashboardView(
+  s: Selection,
+  agents: readonly Pick<Agent, "id">[] | null,
+): "item" | "fleet" {
+  const agent = s.selected !== null && (agents?.some((a) => a.id === s.selected) ?? true);
+  return s.inbox || s.tasks || s.task !== null || s.shell !== null || agent ? "item" : "fleet";
+}

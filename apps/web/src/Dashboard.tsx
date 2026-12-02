@@ -10,7 +10,7 @@ import { AgentAttention, Inbox } from "./inbox/Inbox.tsx";
 import { openNotices } from "./inbox/model.ts";
 import { pageNotifier } from "./inbox/notify.ts";
 import { FleetList } from "./fleet/FleetList.tsx";
-import { defaultNamePreview, groupFleet } from "./fleet/model.ts";
+import { dashboardView, defaultNamePreview, groupFleet, type Selection } from "./fleet/model.ts";
 import { ThemeNotice } from "./fleet/ThemeNotice.tsx";
 import { Messages } from "./fleet/Messages.tsx";
 import { Workspace } from "./fleet/Workspace.tsx";
@@ -29,7 +29,7 @@ const TASKS_HASH = "#/tasks";
 const TASK_HASH = /^#\/task\/(.+)$/;
 const selectionOf = (hash: string) => AGENT_HASH.exec(hash)?.[1] ?? null;
 
-const viewOf = () => ({
+const viewOf = (): Selection => ({
   selected: selectionOf(location.hash),
   shell: SHELL_HASH.exec(location.hash)?.[1] ?? null,
   inbox: location.hash === INBOX_HASH,
@@ -41,7 +41,7 @@ const viewOf = () => ({
  * The selected agent or shell, the inbox, the tasks or one task, kept in the URL so reload, back and a
  * pasted link keep it.
  */
-function useSelection(): ReturnType<typeof viewOf> {
+function useSelection(): Selection {
   const [view, setView] = useState(viewOf);
   useEffect(() => {
     const changed = () => setView(viewOf());
@@ -64,7 +64,8 @@ const selectShell = (terminalId: string) => (location.hash = `#/shell/${terminal
 /** The fleet in the rail and, in the centre, the selected agent's workspace or the whole fleet. */
 export function Dashboard() {
   const [state, setState] = useState<StateSnapshot | null>(null);
-  const { selected, shell: shellId, inbox, tasks, task } = useSelection();
+  const selection = useSelection();
+  const { selected, shell: shellId, inbox, tasks, task } = selection;
   const [showEnded, setShowEnded] = useState(false);
   const [cwd, setCwd] = useState("");
   const [name, setName] = useState("");
@@ -112,8 +113,6 @@ export function Dashboard() {
       : state.attention.filter((a) => a.state === "open").length + openNotices(state).length;
   const openTasks = state?.tasks.filter((t) => t.state === "open").length ?? 0;
   const opening = { onOpenTask: openTask, onOpenAgent: select, failed };
-  // One thing shown rather than the fleet, which a phone gives the whole screen.
-  const item = inbox || tasks || task !== null || shellId !== null || agent !== undefined;
   const centre = useRef<HTMLElement>(null);
   useFocusKept(centre, location.hash);
 
@@ -167,7 +166,7 @@ export function Dashboard() {
         {streamError !== null && <p role="status">{streamError}</p>}
         {state !== null && <ThemeNotice agents={state.agents} scheme={scheme} failed={failed} />}
       </div>
-      <div className="dashboard" data-view={item ? "item" : "fleet"}>
+      <div className="dashboard" data-view={dashboardView(selection, state?.agents ?? null)}>
         <nav className="rail" aria-label="fleet">
           <div className="rail-links">
             <Button variant="link" onPress={() => select(null)}>
@@ -248,6 +247,8 @@ export function Dashboard() {
               }
               messages={<Messages state={state} agentId={agent.id} />}
             />
+          ) : selected !== null && state === null ? (
+            <p role="status">Reading the agent…</p>
           ) : shell !== undefined ? (
             <ShellPane key={shell.id} shell={shell} onRestarted={selectShell} failed={failed} />
           ) : shellId !== null && state !== null ? (
