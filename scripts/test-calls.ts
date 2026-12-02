@@ -185,22 +185,21 @@ function endOfTypeArguments(
   return undefined;
 }
 
-/**
- * Each test call in `source`: an `it` or `test` that isn't a property or a declaration, then any
- * chain of `.name`, `(...)` and tagged templates, whose last `(...)` takes the title first. So
- * `it.runIf(c)("t", f)`, `it.each(rows)("t %s", f)` and ``it.each`…`("t", f)`` are read in any
- * layout, with type arguments or not. A last call with no arguments, or followed by `{` or `:` (a
- * method named `test`), is no test. A chain that starts as a test's does (`isTestHead`) but reaches
- * no call is a test whose title can't be read, so it is never left out unseen. A string that reads
- * like a test call is a string. Returns why instead when the source can't be read: a literal left
- * open, or brackets that don't balance.
- */
-export function testCalls(source: string): TestCall[] | string {
-  const tokens = tokenize(source);
-  if (typeof tokens === "string") return tokens;
-  const closing = closers(tokens);
-  if (typeof closing === "string") return closing;
-  const calls: TestCall[] = [];
+/** A test call's tokens: from `it`/`test` at `start` to `close`, its title's at `titleAt`. */
+type CallSpan = {
+  start: number;
+  close: number;
+  /** The title's token, when the call's first argument is one string literal. */
+  titleAt: number | undefined;
+  title: string | undefined;
+  titleTokens: string;
+  /** The span holds only a chain that reached no call, so it has no body to read. */
+  chainOnly: boolean;
+};
+
+/** The test calls of `tokens`, as `testCalls` describes them. */
+function callSpans(tokens: Token[], closing: Map<number, number>): CallSpan[] {
+  const spans: CallSpan[] = [];
   for (const [i, token] of tokens.entries()) {
     const before = tokens[i - 1]?.kind;
     if (
@@ -230,7 +229,14 @@ export function testCalls(source: string): TestCall[] | string {
     }
     if (last === undefined && isTestHead(tokens, i)) {
       const chain = JSON.stringify(tokens.slice(i, next).map((t) => t.text));
-      calls.push({ title: undefined, titleTokens: chain, body: chain });
+      spans.push({
+        start: i,
+        close: next - 1,
+        titleAt: undefined,
+        title: undefined,
+        titleTokens: chain,
+        chainOnly: true,
+      });
       continue;
     }
     const after = tokens[next]?.kind;
@@ -253,15 +259,241 @@ export function testCalls(source: string): TestCall[] | string {
       only !== undefined &&
       (only.kind === SyntaxKind.StringLiteral ||
         only.kind === SyntaxKind.NoSubstitutionTemplateLiteral);
-    const texts = tokens
-      .slice(i, last.close + 1)
-      .map((t, at) => (literal && at === last.open + 1 - i ? "\0" : t.text))
-      .filter((text, at, all) => text !== "," || !CLOSES.has(all[at + 1] ?? ""));
-    calls.push({
+    spans.push({
+      start: i,
+      close: last.close,
+      titleAt: literal ? last.open + 1 : undefined,
       title: literal ? only.value : undefined,
       titleTokens: JSON.stringify(first.map((t) => t.text)),
-      body: JSON.stringify(texts),
+      chainOnly: false,
     });
   }
-  return calls;
+  return spans;
+}
+
+/**
+ * Each test call in `source`: an `it` or `test` that isn't a property or a declaration, then any
+ * chain of `.name`, `(...)` and tagged templates, whose last `(...)` takes the title first. So
+ * `it.runIf(c)("t", f)`, `it.each(rows)("t %s", f)` and ``it.each`…`("t", f)`` are read in any
+ * layout, with type arguments or not. A last call with no arguments, or followed by `{` or `:` (a
+ * method named `test`), is no test. A chain that starts as a test's does (`isTestHead`) but reaches
+ * no call is a test whose title can't be read, so it is never left out unseen. A string that reads
+ * like a test call is a string. Returns why instead when the source can't be read: a literal left
+ * open, or brackets that don't balance.
+ */
+export function testCalls(source: string): TestCall[] | string {
+  const tokens = tokenize(source);
+  if (typeof tokens === "string") return tokens;
+  const closing = closers(tokens);
+  if (typeof closing === "string") return closing;
+  return callSpans(tokens, closing).map((span) => {
+    if (span.chainOnly) {
+      return { title: undefined, titleTokens: span.titleTokens, body: span.titleTokens };
+    }
+    const texts = tokens
+      .slice(span.start, span.close + 1)
+      .map((t, at) => (at === (span.titleAt ?? -1) - span.start ? "\0" : t.text))
+      .filter((text, at, all) => text !== "," || !CLOSES.has(all[at + 1] ?? ""));
+    return { title: span.title, titleTokens: span.titleTokens, body: JSON.stringify(texts) };
+  });
+}
+
+/**
+ * A string written in code: a literal's text as one part, or a template's text between its
+ * `${…}`, in order, so `` `a/${n}.rs` `` is `["a/", ".rs"]`.
+ */
+export type Literal = readonly string[];
+
+/** The string literals of a test file, by where they sit for the tests titled `title`. */
+export type TestLiterals = {
+  /** In those tests' own calls, past their titles. */
+  own: Literal[];
+  /** In the helpers those calls reach that not every test of the file reaches (`testLiterals`). */
+  reached: Literal[];
+  /** In every other test call, past its title. */
+  others: Literal[];
+  /** Everywhere in the file. */
+  all: Literal[];
+};
+
+/** The literal starting at token `at`, or undefined when none does. */
+function literalAt(tokens: Token[], closing: Map<number, number>, at: number): Literal | undefined {
+  const token = tokens[at];
+  if (
+    token?.kind === SyntaxKind.StringLiteral ||
+    token?.kind === SyntaxKind.NoSubstitutionTemplateLiteral
+  ) {
+    return [token.value];
+  }
+  if (token?.kind !== SyntaxKind.TemplateHead) return undefined;
+  const parts = [token.value];
+  const tail = closing.get(at) ?? at;
+  for (let next = at + 1; next <= tail; next++) {
+    const kind = tokens[next]?.kind;
+    if (kind === SyntaxKind.TemplateMiddle || next === tail) parts.push(tokens[next]?.value ?? "");
+    else if (closing.has(next)) next = closing.get(next) ?? next;
+  }
+  return parts;
+}
+
+const DECLARES = new Set([
+  SyntaxKind.ConstKeyword,
+  SyntaxKind.LetKeyword,
+  SyntaxKind.VarKeyword,
+  SyntaxKind.FunctionKeyword,
+]);
+
+/** A name declared by `const`, `let`, `var` or `function`, the tokens of its declaration, and the `{…}` it is declared in. */
+type Declaration = { name: string; start: number; end: number; scope: [number, number] };
+
+/**
+ * The declarations of `tokens`. A `function`'s runs to the `}` closing its body; a variable's to
+ * the `;` ending it, or the bracket closing what it is declared in.
+ */
+function declarations(tokens: Token[], closing: Map<number, number>): Declaration[] {
+  const found: Declaration[] = [];
+  const blocks: number[] = [];
+  for (const [i, token] of tokens.entries()) {
+    if (token.kind === SyntaxKind.OpenBraceToken) blocks.push(i);
+    else if (token.kind === SyntaxKind.CloseBraceToken) blocks.pop();
+    const named = tokens[i + 1];
+    if (!DECLARES.has(token.kind) || named?.kind !== SyntaxKind.Identifier) continue;
+    const open = blocks.at(-1);
+    const scope: [number, number] =
+      open === undefined ? [-1, tokens.length] : [open, closing.get(open) ?? tokens.length];
+    let end = i + 2;
+    for (; end < tokens.length; end++) {
+      const kind = tokens[end]?.kind;
+      if (token.kind === SyntaxKind.FunctionKeyword && kind === SyntaxKind.OpenBraceToken) {
+        end = closing.get(end) ?? end;
+        break;
+      }
+      if (token.kind !== SyntaxKind.FunctionKeyword && kind === SyntaxKind.SemicolonToken) break;
+      if (closing.has(end)) end = closing.get(end) ?? end;
+      else if (
+        kind === SyntaxKind.CloseBraceToken ||
+        kind === SyntaxKind.CloseParenToken ||
+        kind === SyntaxKind.CloseBracketToken
+      ) {
+        end -= 1;
+        break;
+      }
+    }
+    found.push({ name: named.text, start: i, end: Math.min(end, tokens.length - 1), scope });
+  }
+  return found;
+}
+
+/**
+ * The string literals of `source` by where they sit for the tests titled `title`, or why the
+ * source can't be read. A test reaches a helper (a `const`, `let`, `var` or `function` declared
+ * outside every test call) when its call names it, or a helper it reaches does; a test call inside
+ * a helper is that test's, and neither reaches through it nor counts as the helper's. A name is
+ * looked up by its text, not its binding: the declaration of that text in the innermost `{…}`
+ * holding the use, the file's when none does, so a parameter or a local of the same name that
+ * shadows it isn't seen, though an object's key or an annotated parameter isn't a use. A name
+ * declared twice there, or declared inside a test call, reaches no helper. A helper every test
+ * that reaches any reaches, when two or more do, is setup in all but name, so it isn't counted as
+ * reached. A declaration ends at its `;`, which the formatter always writes.
+ */
+export function testLiterals(source: string, title: string): TestLiterals | string {
+  const tokens = tokenize(source);
+  if (typeof tokens === "string") return tokens;
+  const closing = closers(tokens);
+  if (typeof closing === "string") return closing;
+  const spans = callSpans(tokens, closing);
+  const called = new Uint8Array(tokens.length);
+  for (const span of spans) called.fill(1, span.start, span.close + 1);
+  const inCalls = new Set<number>();
+  for (const span of spans) for (let at = span.start; at <= span.close; at++) inCalls.add(at);
+  const declared = declarations(tokens, closing);
+  const byName = new Map<string, Declaration[]>();
+  for (const d of declared) byName.set(d.name, [...(byName.get(d.name) ?? []), d]);
+
+  /** The helper the name at `at` is, if it is one. */
+  const helperAt = (at: number): Declaration | undefined => {
+    const token = tokens[at];
+    const before = tokens[at - 1]?.kind;
+    if (
+      token?.kind !== SyntaxKind.Identifier ||
+      before === SyntaxKind.DotToken ||
+      before === SyntaxKind.QuestionDotToken ||
+      DECLARES.has(before ?? SyntaxKind.Unknown) ||
+      // An object's key, or a parameter's name before its type: `{ name: …}`, `(name: T)`.
+      ((before === SyntaxKind.OpenBraceToken ||
+        before === SyntaxKind.CommaToken ||
+        before === SyntaxKind.OpenParenToken) &&
+        tokens[at + 1]?.kind === SyntaxKind.ColonToken)
+    ) {
+      return undefined;
+    }
+    const seen = (byName.get(token.text) ?? []).filter((d) => d.scope[0] < at && at < d.scope[1]);
+    const inner = Math.max(...seen.map((d) => d.scope[0]));
+    const nearest = seen.filter((d) => d.scope[0] === inner);
+    const [only] = nearest;
+    return nearest.length === 1 && only !== undefined && called[only.start] === 0
+      ? only
+      : undefined;
+  };
+
+  /**
+   * The helpers the tokens from `start` to `end` reach, transitively. A test call inside a
+   * helper's tokens is that test's, so a helper reaches nothing through it.
+   */
+  const reach = (start: number, end: number): Set<Declaration> => {
+    const found = new Set<Declaration>();
+    const ranges: [number, number][] = [[start, end]];
+    for (let range = ranges.pop(); range !== undefined; range = ranges.pop()) {
+      const own = range[0] === start;
+      for (let at = range[0]; at <= range[1]; at++) {
+        if (!own && called[at] === 1) continue;
+        const helper = helperAt(at);
+        if (helper === undefined || found.has(helper)) continue;
+        found.add(helper);
+        ranges.push([helper.start, helper.end]);
+      }
+    }
+    return found;
+  };
+
+  const reaches = spans.map((span) =>
+    span.chainOnly ? new Set<Declaration>() : reach(span.start, span.close),
+  );
+  // A test that reaches no helper (an empty one, an it.todo, a chain read no further) says
+  // nothing of which helpers are shared, and one test alone shares nothing.
+  const reaching = reaches.filter((set) => set.size > 0);
+  const everyone = declared.filter(
+    (d) => reaching.length > 1 && reaching.every((set) => set.has(d)),
+  );
+  const literalsIn = (ranges: [number, number][], skip: ReadonlySet<number>): Literal[] => {
+    const starts = new Set<number>();
+    for (const [from, to] of ranges) {
+      for (let at = from; at <= to; at++) if (!skip.has(at)) starts.add(at);
+    }
+    return [...starts]
+      .toSorted((a, b) => a - b)
+      .map((at) => literalAt(tokens, closing, at))
+      .filter((literal) => literal !== undefined);
+  };
+  const titles = new Set(
+    spans.flatMap((span) => (span.titleAt === undefined ? [] : [span.titleAt])),
+  );
+  const own = spans.filter((span) => span.title === title);
+  const ownReach = new Set(own.flatMap((span) => [...(reaches[spans.indexOf(span)] ?? [])]));
+  for (const helper of everyone) ownReach.delete(helper);
+  return {
+    own: literalsIn(
+      own.map((span) => [span.start, span.close]),
+      titles,
+    ),
+    reached: literalsIn(
+      [...ownReach].map((d) => [d.start, d.end]),
+      inCalls,
+    ),
+    others: literalsIn(
+      spans.filter((span) => span.title !== title).map((span) => [span.start, span.close]),
+      titles,
+    ),
+    all: literalsIn([[0, tokens.length - 1]], new Set()),
+  };
 }

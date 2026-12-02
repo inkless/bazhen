@@ -120,7 +120,14 @@ import { isMain } from "./is-main.ts";
 import { inSandbox, judgeableHere, signallingWork } from "./falsify-signals.ts";
 import { isSignallingSource } from "./signal-paths.ts";
 import { RESULTS_FILE_ENV, UNFINISHED, partialReport } from "./falsify-reporter.ts";
-import { codeTokens, testCalls, type TestCall } from "./test-calls.ts";
+import {
+  codeTokens,
+  testCalls,
+  testLiterals,
+  type Literal,
+  type TestCall,
+  type TestLiterals,
+} from "./test-calls.ts";
 import { FROM_FORM, caseContent, parseCorpus, type CorpusCase } from "./standards-corpus-cases.ts";
 import {
   failedOnAssertion,
@@ -709,46 +716,34 @@ export function changedCases(
   return { cases: after.filter((c) => was.get(c.name) !== caseContent(c)) };
 }
 
-/** How many of `tokens` are a string literal holding exactly `text`. */
-function literalsOf(tokens: readonly string[], text: string): number {
-  return tokens.filter(
-    (token) =>
-      token.length >= 2 &&
-      /^["'`]$/.test(token[0] ?? "") &&
-      token.endsWith(token[0] ?? "") &&
-      token.slice(1, -1) === text,
-  ).length;
+/**
+ * Whether `literal` holds exactly `text`: as one string, or as a template whose `${…}` all fall in
+ * the last segment of `text`, a path, each standing for one character or more, once its fixed
+ * text names a directory. So
+ * `` `crates/h/src/t${n}.rs` `` holds `crates/h/src/t0.rs`, while `` `${dir}/a.rs` `` holds nothing.
+ */
+function holds(literal: Literal, text: string): boolean {
+  const [head = "", ...rest] = literal;
+  if (rest.length === 0) return head === text;
+  if (!head.includes("/") || text.lastIndexOf("/") >= head.length) return false;
+  const pattern = [head, ...rest].map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  return new RegExp(`^${pattern.join("[^/]+")}$`, "u").test(text);
 }
 
-/** How many string literals holding exactly `path` the token lists `bodies` hold. */
-function literalCount(bodies: readonly (readonly string[])[], path: string): number {
-  return bodies.reduce((sum, body) => sum + literalsOf(body, path), 0);
-}
-
-/** A test call's tokens, from its body. */
-function callTokens(call: TestCall): string[] {
-  const body: unknown = JSON.parse(call.body);
-  return Array.isArray(body) ? body.filter((t): t is string => typeof t === "string") : [];
-}
+/** How many of `literals` hold `text`. */
+const holding = (literals: readonly Literal[], text: string): number =>
+  literals.filter((literal) => holds(literal, text)).length;
 
 /**
- * The paths of `paths` that the test titled `title` in `source` names as a string literal: in its
- * own call, or, unless `ownOnly`, in the file's code outside every other test call (its setup,
- * say), but never one borrowed from another test. Undefined when the file can't be read.
+ * The texts of `texts` that the test whose literals are `found` names as a string literal: in its
+ * own call or a helper it reaches (`testLiterals`), or, unless `ownOnly`, in the file's code outside
+ * every other test call (its setup, say), but never one borrowed from another test.
  */
-function literalPathsIn(
-  source: string,
-  title: string,
-  paths: readonly string[],
-  ownOnly: boolean,
-): string[] | undefined {
-  const tokens = codeTokens(source);
-  const calls = testCalls(source);
-  if (typeof tokens === "string" || typeof calls === "string") return undefined;
-  const own = calls.filter((call) => call.title === title).map(callTokens);
-  const others = calls.filter((call) => call.title !== title).map(callTokens);
-  return paths.filter((path) =>
-    ownOnly ? literalCount(own, path) > 0 : literalsOf(tokens, path) > literalCount(others, path),
+function namedIn(found: TestLiterals, texts: readonly string[], ownOnly: boolean): string[] {
+  return texts.filter((text) =>
+    ownOnly
+      ? holding(found.own, text) + holding(found.reached, text) > 0
+      : holding(found.all, text) > holding(found.others, text),
   );
 }
 
@@ -770,12 +765,16 @@ function stringsIn(value: unknown, keys: boolean): string[] {
  * Why a new case's `from` doesn't show it moved out of the test it names, or undefined when it
  * does: that test is one in its file at the base and none in it at HEAD, in a test file the branch
  * changed (`olds`, by its exact path at the base). The case must also be tied to that test, so a
- * case can't claim a removed test it has nothing to do with: the test names, as a string literal
- * of its own or of its file's setup, one of the case's input paths, and the file of each of its
- * findings; a case with no findings, one of its input paths in its own call. A string of the
- * case's args in the test's own call ties it too, so a family that takes no files can move. Several
- * cases may name one test, which made several calls; what proves each is the base's check passing
- * it.
+ * case can't claim a removed test it has nothing to do with. The test names, as a string literal
+ * (`holds`) of its own call, of a helper it reaches (`testLiterals`) or of its file's setup, one of
+ * the case's input paths; a case with no findings, one in its own call or a helper it reaches. A
+ * string of the case's args there ties it too, so a family that takes no files can move. Each
+ * finding's file must be named the same way, or the test's own call must hold the finding's whole
+ * text, as for a finding in a file the check names but the test never builds
+ * (`standards/signals.toml`). Several cases may name one test, which made several calls; what
+ * proves each is the base's check passing it. The tie is a heuristic: a helper many tests reach
+ * lets a case claim any of them, so a branch that moves cases also shows each equals a recorded
+ * call of its test (docs/standards/testing.md).
  */
 export function movedRefusal(
   { from, files, findings, args }: Pick<CorpusCase, "from" | "files" | "findings" | "args">,
@@ -803,14 +802,18 @@ export function movedRefusal(
         : `the base has ${count} tests "${ref.title}" in ${old.file}`;
     }
   }
+  const found = testLiterals(old.base ?? "", ref.title);
+  if (typeof found === "string") return `the base's copy of ${old.file} has ${found}`;
   const inputs = Object.keys(files);
   const wanted = [...new Set([...inputs, ...findings.map((f) => f.file)])];
-  // A case with no findings is tied by its input alone, so only the test's own call can tie it:
-  // a path its file's setup shares with every test would tie it to any of them.
-  const named = literalPathsIn(old.base ?? "", ref.title, wanted, findings.length === 0) ?? [];
-  // An arg's strings tie only through the test's own call, for the same reason.
+  // A case with no findings is tied by its input alone, so only the test's own call and the
+  // helpers it reaches can tie it: a path its file's setup shares with every test would tie it to
+  // any of them.
+  const named = namedIn(found, wanted, findings.length === 0);
+  // An arg's strings tie only through the test's own call and its helpers, for the same reason.
   const argTexts = [...new Set(stringsIn(args, false))].filter((s) => s !== "");
-  const ownArgs = literalPathsIn(old.base ?? "", ref.title, argTexts, true) ?? [];
+  const ownArgs = namedIn(found, argTexts, true);
+  const own = "in its own call or a helper it reaches";
   if (!inputs.some((path) => named.includes(path)) && ownArgs.length === 0) {
     if (inputs.length === 0 && argTexts.length === 0)
       return "it has no input to tie it to that test";
@@ -819,17 +822,23 @@ export function movedRefusal(
         ? []
         : [
             `none of its input paths (${inputs.join(", ")}) as a string literal` +
-              (findings.length === 0 ? " in its own call" : ""),
+              (findings.length === 0 ? ` ${own}` : ""),
           ]),
       ...(argTexts.length === 0
         ? []
-        : [`none of its args' strings (${argTexts.join(", ")}) in its own call`]),
+        : [`none of its args' strings (${argTexts.join(", ")}) ${own}`]),
     ];
     return `that test names ${none.join(", and ")}`;
   }
-  const unnamed = findings.map((f) => f.file).filter((file) => !named.includes(file));
+  // A finding's whole text ties it only through the test's own call: a helper's or setup's text
+  // asserted for one test says nothing of another's.
+  const unnamed = findings
+    .filter(
+      (f) => !named.includes(f.file) && !found.own.some((l) => l.length === 1 && l[0] === f.text),
+    )
+    .map((f) => f.file);
   if (unnamed.length > 0) {
-    return `that test doesn't name ${[...new Set(unnamed)].join(", ")}, where its findings are, as a string literal`;
+    return `that test doesn't name ${[...new Set(unnamed)].join(", ")}, where its findings are, as a string literal, nor hold their text in its own call`;
   }
   return undefined;
 }
