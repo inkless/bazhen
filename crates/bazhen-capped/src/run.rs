@@ -19,7 +19,7 @@ use bazhen_host_guard::{Leads, SpawnedGroup};
 use crate::args::Cap;
 use crate::caps::{CAPPED_ENV, Read, SLICE, capped_scope, read_file, scope_argv};
 use crate::cover::OWNS_ENV;
-use crate::escape::{Escapee, Subreaper, children_of};
+use crate::escape::{Escapee, Subreaper, children_listed};
 use crate::helper::output;
 use crate::probe::unit_name;
 use crate::read::{
@@ -122,24 +122,51 @@ fn earliest(times: impl IntoIterator<Item = Option<Instant>>) -> Option<Instant>
     times.into_iter().flatten().min()
 }
 
+/// A read of what is still running, which may have found nothing.
+trait Found {
+    fn none(&self) -> bool;
+}
+
+impl<T> Found for Option<Vec<T>> {
+    fn none(&self) -> bool {
+        self.as_ref().is_some_and(Vec::is_empty)
+    }
+}
+
+impl<T, E> Found for Result<Vec<T>, E> {
+    fn none(&self) -> bool {
+        self.as_ref().is_ok_and(Vec::is_empty)
+    }
+}
+
 /// What `list` finds once the end of the command has settled: a second read, after the settle.
-fn settled<T>(list: impl Fn() -> Option<Vec<T>>) -> Option<Vec<T>> {
+fn settled<R: Found>(list: impl Fn() -> R) -> R {
     let first = list();
-    if first.as_ref().is_some_and(Vec::is_empty) {
+    if first.none() {
         return first;
     }
     std::thread::sleep(LEFTOVER_SETTLE);
     list()
 }
 
-/// What escaped a run once its command has gone: listed after the settle when something has, as
-/// what ends with the command is gone by then. Called once the command has been reaped, so the
-/// exited children reaped first and last are all adopted ones.
-fn escaped_from(reaper: &Subreaper, counted: impl Fn(u32, &str) -> bool) -> Vec<Escapee> {
+/// What escaped a run once its command has gone, where its `reaper` counts it, or why it can't
+/// see what did: listed after the settle when something has, as what ends with the command is gone
+/// by then. Called once the command has been reaped, so the exited children reaped first and last
+/// are all adopted ones.
+fn escaped_from(
+    reaper: Option<&Subreaper>,
+    counted: impl Fn(u32, &str) -> bool,
+) -> (Option<Vec<Escapee>>, Option<String>) {
+    let Some(reaper) = reaper else {
+        return (None, None);
+    };
     reaper.sweep(&[]);
-    let escaped = settled(|| Some(reaper.escaped(&counted))).unwrap_or_default();
+    let escaped = settled(|| reaper.escaped(&counted));
     reaper.sweep(&[]);
-    escaped
+    match escaped {
+        Ok(escaped) => (Some(escaped), None),
+        Err(why) => (None, Some(why)),
+    }
 }
 
 /// The names of `pids`' processes, leaving out only one gone before its name could be read: one
@@ -346,7 +373,7 @@ pub fn run_in_scope(
             })
             .is_some_and(|path| path.ends_with(&format!("/{unit}")))
     };
-    let escaped = reaper.map(|reaper| escaped_from(reaper, in_scope));
+    let (escaped, unseen) = escaped_from(reaper, in_scope);
     let (memory_kills, uncounted) =
         if kills == 0 && (as_run || status == Status::Signal(libc::SIGKILL)) {
             journaled_kills(&unit, since)?
@@ -363,7 +390,7 @@ pub fn run_in_scope(
         uncounted,
         escaped,
         stopping: None,
-        unseen: None,
+        unseen,
     })
 }
 
@@ -396,7 +423,9 @@ fn linux_tree(root: u32) -> Vec<u32> {
             continue;
         }
         tree.push(pid);
-        stack.extend(children_of(pid));
+        // A list it can't read counts as no children: the sample is short and the cap late, where
+        // the escape count, which reads the same list, fails the run.
+        stack.extend(children_listed(pid).ok().flatten().unwrap_or_default());
     }
     tree
 }
@@ -565,8 +594,7 @@ pub fn run_group(
     }
     // Its end was peeked at already; this reaps it.
     let _ = spawned.reap();
-    let escaped =
-        reaper.map(|reaper| escaped_from(reaper, |_, stat: &str| stat_in_group(stat, raw)));
+    let (escaped, unseen) = escaped_from(reaper, |_, stat: &str| stat_in_group(stat, raw));
     // A run through dies of the enclosing scope's cap: one that died by SIGKILL while the scope
     // counted an OOM kill is taken as that kill.
     if watching == Watch::None
@@ -585,7 +613,7 @@ pub fn run_group(
         uncounted: None,
         escaped,
         stopping: None,
-        unseen: None,
+        unseen,
     })
 }
 

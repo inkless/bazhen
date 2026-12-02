@@ -52,6 +52,17 @@ pub struct Ended {
     pub unseen: Option<String>,
 }
 
+impl Ended {
+    /// This end, unseen for `why` as well: the reason it already has, if any, is the one kept.
+    #[must_use]
+    pub fn unseen_for(self, why: Option<String>) -> Self {
+        Self {
+            unseen: self.unseen.or(why),
+            ..self
+        }
+    }
+}
+
 /// `n / unit`, rounded half up, in tenths: as JavaScript's `toFixed(1)` rounds a positive number.
 fn tenths(n: u64, unit: u64) -> u128 {
     (u128::from(n) * 20 + u128::from(unit)) / (u128::from(unit) * 2)
@@ -302,6 +313,28 @@ mod tests {
             stopping: None,
             unseen: None,
         }
+    }
+
+    #[test]
+    fn keeps_why_its_count_couldnt_see_when_it_started_as_a_subreaper() {
+        let uncounted = Ended {
+            unseen: Some("it can't list its own children: denied".to_owned()),
+            ..ended()
+        };
+        assert_eq!(
+            [
+                uncounted.unseen_for(None).unseen,
+                ended()
+                    .unseen_for(Some("process 7 traces it".to_owned()))
+                    .unseen,
+                ended().unseen_for(None).unseen,
+            ],
+            [
+                Some("it can't list its own children: denied".to_owned()),
+                Some("process 7 traces it".to_owned()),
+                None,
+            ]
+        );
     }
 
     fn names(words: &[&str]) -> Vec<String> {

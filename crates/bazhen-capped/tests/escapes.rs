@@ -255,6 +255,45 @@ fn signals_neither_an_escapee_nor_a_process_outside_its_run() {
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn fails_a_run_that_cant_list_its_own_children_and_says_why() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let scratch = Scratch::new("unread").unwrap();
+    // A helper outside the command's group leaves the run no file it can open once the run has
+    // reaped the command: before that, the stop of the command's group would be refused, as it
+    // can't read the run's ancestors. The helper is the escapee the count's first read finds, so
+    // the count reads again after the settle, with the limit set, and can't list the run's own
+    // children. The command's own exit is 0.
+    let script = format!(
+        r#"setsid python3 -c '
+import os, resource, sys, time
+run, command, ready = int(sys.argv[1]), sys.argv[2], sys.argv[3]
+assert open(f"/proc/{{run}}/comm").read().strip() == "bazhen-capped"
+open(ready, "w").close()
+deadline = time.monotonic() + 10
+while os.path.exists(f"/proc/{{command}}") and time.monotonic() < deadline:
+    time.sleep(0.001)
+hard = resource.prlimit(run, resource.RLIMIT_NOFILE)[1]
+resource.prlimit(run, resource.RLIMIT_NOFILE, (0, hard))
+' "$PPID" "$$" {ready} </dev/null >/dev/null 2>&1 &
+while [ ! -e {ready} ]; do sleep 0.01; done"#,
+        ready = scratch.path("ready").display()
+    );
+    let (code, stderr) = run(&script, true, &[]).unwrap();
+    assert!(
+        code == Some(1)
+            && stderr.contains(
+                "capped: can't see the processes that leave its run here: it can't list its own \
+                 children: it can't list its threads: Too many open files"
+            )
+            && stderr.contains(&format!(
+                "{FAILS} it can't see the processes that leave its run here"
+            )),
+        "{stderr}"
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn a_sandbox_run_not_asked_to_act_as_the_host_counts_no_escapee_yet() {
     bazhen_test_signal::require_sandbox().unwrap();
     let scratch = Scratch::new("sandboxed").unwrap();

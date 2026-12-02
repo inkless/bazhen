@@ -305,7 +305,7 @@ fn others_in(
 }
 
 /// Whether an error reading a process's `/proc` files says the process is gone.
-fn gone(e: &io::Error) -> bool {
+pub(crate) fn gone(e: &io::Error) -> bool {
     e.kind() == io::ErrorKind::NotFound || e.raw_os_error() == Some(3)
 }
 
