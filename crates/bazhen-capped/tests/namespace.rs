@@ -8,14 +8,16 @@
 //! selects them, and every other run leaves them out. The cgroup namespace hides the runner's
 //! systemd scope, as a container's does, so capped sees none around it, and no session bus is
 //! handed in, with a runtime directory of the test's own, so nothing in the namespace reaches the
-//! user's systemd. A command proves it ran by the file it leaves. Nothing here is
-//! signalled: each namespace ends when its `tini` does, once its command has.
+//! user's systemd. A command proves it ran by the file it leaves. The test signals nothing: what
+//! escapes a run is killed by the capped that owns the namespace, through its chokepoint, or ends
+//! with the namespace when its `tini` does, once its command has.
 
 #![cfg(target_os = "linux")]
 
 use std::error::Error;
 use std::path::PathBuf;
 use std::process::{Command, Output};
+use std::time::{Duration, Instant};
 
 use bazhen_capped::{CAPPED_ENV, OWNER_ENV, OWNS_ENV, RUN_ENV, TEST_HOST_MODE_ENV};
 
@@ -23,6 +25,8 @@ type Result<T, E = Box<dyn Error>> = std::result::Result<T, E>;
 
 const UNSHARE_ENV: &str = "BZ_CAPPED_TEST_UNSHARE";
 const CAPPED: &str = env!("CARGO_BIN_EXE_bazhen-capped");
+/// Far below the 600 s each escapee would sleep: a namespace that ends within it ended them.
+const ENDED_WITHIN: Duration = Duration::from_secs(60);
 const UNCOVERED: &str = "capped: a run in a sandbox needs a scope of its own or a capped that owns \
                          its PID namespace above it, and has neither: ";
 
@@ -187,5 +191,83 @@ fn refuses_an_owner_variable_that_names_no_capped_above() -> Result<()> {
         "{err}"
     );
     assert!(!ran.exists(), "{err}");
+    Ok(())
+}
+
+#[test]
+fn an_owner_kills_what_escapes_its_run_and_what_that_started_and_fails_it() -> Result<()> {
+    let scratch = Scratch::new("reap-down")?;
+    let dir = scratch.0.to_str().ok_or("path")?;
+    // A sleep in a session of its own, which started another: two escapees, the second orphaned
+    // to the owner only once the first is killed. The command ends once both are sleeps.
+    let script = r#"
+        setsid sh -c 'sleep 600 & echo $! > "$0/inner"; exec sleep 600' "$1" &
+        echo $! > "$1/outer"
+        until [ -s "$1/inner" ] &&
+            [ "$(cat "/proc/$(cat "$1/outer")/comm" 2>/dev/null)" = sleep ] &&
+            [ "$(cat "/proc/$(cat "$1/inner")/comm" 2>/dev/null)" = sleep ]; do :; done
+    "#;
+    let argv = capped(&["sh", "-c", script, "sh", dir]);
+    let started = Instant::now();
+    let out = in_namespace(&scratch, &under_tini(&argv), true)?;
+    let took = started.elapsed();
+    let err = stderr(&out);
+    let pid = |name: &str| -> Result<String> {
+        Ok(std::fs::read_to_string(scratch.0.join(name))?
+            .trim()
+            .to_owned())
+    };
+    let (outer, inner) = (pid("outer")?, pid("inner")?);
+    assert_eq!(out.status.code(), Some(1), "{err}");
+    assert!(
+        err.contains(&format!(
+            "capped: 2 process(es) its command started escaped its run, and it killed them: \
+             sleep (pid {outer}), sleep (pid {inner})"
+        )),
+        "{err}"
+    );
+    assert!(!err.contains("still run, not stopped"), "{err}");
+    assert!(took < ENDED_WITHIN, "{took:?}: {err}");
+    Ok(())
+}
+
+#[test]
+fn what_an_owner_leaves_running_ends_with_its_namespace() -> Result<()> {
+    let scratch = Scratch::new("backstop")?;
+    let dir = scratch.0.to_str().ok_or("path")?;
+    // podman's pause process, as the run reads it from the runtime directory's pause.pid, is a
+    // daemon the user shares: the owner neither counts nor kills it. It holds the command's
+    // stdout and stderr, so the test's read of them ends only once the namespace has ended it.
+    // It is a copy of sh, which runs as whatever it is named, unlike a multi-call binary, and the
+    // command ends only once it runs and has started its sleep: a pause process that never ran
+    // would hold nothing, and the test would pass for nothing.
+    let pause_dir = scratch.runtime()?.join("libpod/tmp");
+    // The planted pause.pid is the test's own, never a real runtime directory's.
+    assert!(pause_dir.starts_with(&scratch.0), "{}", pause_dir.display());
+    std::fs::create_dir_all(&pause_dir)?;
+    std::fs::copy("/bin/sh", scratch.0.join("catatonit"))?;
+    let script = r#"
+        setsid "$1/catatonit" -c 'sleep 600; :' &
+        daemon=$!
+        echo "$daemon" > "$1/run/libpod/tmp/pause.pid"
+        until [ "$(cat "/proc/$daemon/comm" 2>/dev/null)" = catatonit ] &&
+            child=$(cat "/proc/$daemon/task/$daemon/children" 2>/dev/null) &&
+            [ -n "$child" ] &&
+            [ "$(cat "/proc/${child% }/comm" 2>/dev/null)" = sleep ]; do :; done
+    "#;
+    let argv = capped(&["sh", "-c", script, "sh", dir]);
+    let started = Instant::now();
+    let out = in_namespace(&scratch, &under_tini(&argv), true)?;
+    let took = started.elapsed();
+    let err = stderr(&out);
+    assert_eq!(out.status.code(), Some(0), "{err}");
+    assert!(!err.contains("escaped its run"), "{err}");
+    let planted = pause_dir.join("pause.pid").canonicalize()?;
+    assert!(
+        planted.starts_with(scratch.0.canonicalize()?),
+        "{}: {err}",
+        planted.display()
+    );
+    assert!(took < ENDED_WITHIN, "{took:?}: {err}");
     Ok(())
 }

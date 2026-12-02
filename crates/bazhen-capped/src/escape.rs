@@ -5,8 +5,10 @@
 //! It reaps each adopted child that exits, so none is left a zombie, but never the command, whose
 //! group's number has to stay its own until the group's stop is done. At the command's end, its
 //! live descendants that the run's own count didn't hold, less the daemons the user shares, have
-//! escaped: each is named with its pid and fails the run. None is signalled: on the host nothing
-//! proves a pid still names what the run started once the run has let it go.
+//! escaped: each is named with its pid and fails the run. On the host none is signalled: nothing
+//! proves a pid still names what the run started once the run has let it go. A run that owns its
+//! sandbox's PID namespace kills each through the chokepoint, which signals only a child it hasn't
+//! reaped, so one that can't be another process.
 
 use std::io;
 use std::os::unix::fs::MetadataExt as _;
@@ -17,6 +19,7 @@ use std::time::{Duration, Instant};
 use rustix::process::{Pid, WaitId, WaitIdOptions, waitid};
 
 use crate::caps::read_file;
+use crate::cover::Owns;
 use crate::read::stat_comm;
 use crate::shared::Shared;
 
@@ -37,6 +40,51 @@ const SWEEP_PASSES: usize = 64;
 /// its pipe closes. Past it the `sh` is stopped through the helper's chokepoint, the orphan is left
 /// to the run's sweeps, and the probe fails.
 const PROBE_LIMIT: Duration = Duration::from_secs(10);
+
+/// How many times a run that owns its namespace lists its children again as it kills them: each
+/// pass kills what the last one orphaned to it.
+const STOP_PASSES: usize = 64;
+
+/// How long that run may spend killing what escaped it. Past it, what still runs is named.
+const STOP_LIMIT: Duration = Duration::from_secs(10);
+
+/// What a run that owns its namespace did about what escaped it, as far as it knows.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Stopping {
+    /// The escapees it sent a kill, which no longer run.
+    pub killed: Vec<Escapee>,
+    /// The escapees it sent no kill, which ended before it could.
+    pub ended: Vec<Escapee>,
+    /// Why it couldn't stop each it couldn't: a kill the chokepoint or the system refused, or a
+    /// list of its children it couldn't read, behind which an escapee may still run.
+    pub failed: Vec<String>,
+}
+
+/// What a run that owns its namespace did about what escaped it, and what still runs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stopped {
+    pub stopping: Stopping,
+    /// What escaped it and still runs.
+    pub left: Vec<Escapee>,
+}
+
+/// What a kill of one child came to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Kill {
+    /// The signal went to it.
+    Sent,
+    /// It had already exited, so nothing was sent.
+    Gone,
+    /// Nothing was sent, and why: the target was refused, or the system refused the send.
+    Refused(String),
+}
+
+/// What `stop_with` did: the children it sent a kill, and why it couldn't stop the rest.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Stop {
+    sent: Vec<u32>,
+    failed: Vec<String>,
+}
 
 /// A process the command started that outlived it outside its group or scope.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -69,6 +117,18 @@ pub fn counts_escapes_here() -> bool {
             marker_at(Path::new(DISPOSABLE_HOST_MARKER)),
             std::env::var_os(TEST_HOST_MODE_ENV).is_some_and(|v| v == "1"),
         )
+}
+
+/// The children of `pid`, from each of its threads' `children` file, or why it can't read them
+/// all (`children_in`).
+fn children_listed(pid: u32) -> Result<Vec<u32>, String> {
+    let tasks = std::fs::read_dir(format!("/proc/{pid}/task")).and_then(|dir| {
+        dir.map(|task| task.map(|t| t.file_name().to_string_lossy().into_owned()))
+            .collect()
+    });
+    crate::cover::children_in(tasks, |task| {
+        std::fs::read_to_string(format!("/proc/{pid}/task/{task}/children"))
+    })
 }
 
 /// The children of `pid`, from each of its threads' `children` file.
@@ -105,6 +165,91 @@ fn sweep_with(list: impl Fn() -> Vec<u32>, keep: &[u32], mut reap: impl FnMut(u3
             return;
         }
     }
+}
+
+/// Kills each child `list` names but a daemon `shared` says the user shares, through `kill`, and
+/// waits for `reap` to say each is gone; what that orphans comes to the run, so it lists again,
+/// until a pass finds none, `STOP_PASSES` have run, or `deadline` has passed. A child whose kill
+/// was refused isn't waited for, nor sent another. A list it can't read ends it, said in `failed`.
+fn stop_with(
+    list: impl Fn() -> Result<Vec<u32>, String>,
+    shared: impl Fn(u32) -> bool,
+    mut kill: impl FnMut(u32) -> Kill,
+    mut reap: impl FnMut(u32) -> bool,
+    deadline: Instant,
+) -> Stop {
+    let mut stop = Stop::default();
+    let mut refused: Vec<u32> = Vec::new();
+    for _ in 0..STOP_PASSES {
+        if Instant::now() >= deadline {
+            return stop;
+        }
+        let listed = match list() {
+            Ok(listed) => listed,
+            Err(why) => {
+                stop.failed.push(why);
+                return stop;
+            }
+        };
+        let mut waiting: Vec<u32> = listed
+            .into_iter()
+            .filter(|&pid| !shared(pid) && !refused.contains(&pid))
+            .collect();
+        if waiting.is_empty() {
+            return stop;
+        }
+        for &pid in &waiting {
+            match kill(pid) {
+                Kill::Sent => stop.sent.push(pid),
+                Kill::Gone => {}
+                Kill::Refused(why) => {
+                    stop.failed.push(why);
+                    refused.push(pid);
+                }
+            }
+        }
+        waiting.retain(|pid| !refused.contains(pid));
+        while !waiting.is_empty() && Instant::now() < deadline {
+            waiting.retain(|&pid| !reap(pid));
+            if !waiting.is_empty() {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        }
+    }
+    stop
+}
+
+/// Kills the child `pid` through the chokepoint, which checks it is one this process hasn't
+/// reaped. One it refuses is said to be, never waited for.
+fn kill_child(pid: u32) -> Kill {
+    let Some(target) = i32::try_from(pid).ok().and_then(Pid::from_raw) else {
+        return Kill::Refused(format!(
+            "refusing to signal process {pid}: it is no process's"
+        ));
+    };
+    killed(bazhen_host_guard::signal_child(
+        target,
+        rustix::process::Signal::KILL,
+    ))
+}
+
+/// What the chokepoint's answer to a kill says.
+fn killed(answer: Result<bool, bazhen_host_guard::Error>) -> Kill {
+    match answer {
+        Ok(true) => Kill::Sent,
+        Ok(false) => Kill::Gone,
+        Err(refused) => Kill::Refused(refused.to_string()),
+    }
+}
+
+/// Reaps `pid` if it has exited, without waiting: whether it is gone, reaped now or no child of
+/// this process's.
+fn reap_gone(pid: u32) -> bool {
+    let Some(pid) = i32::try_from(pid).ok().and_then(Pid::from_raw) else {
+        return true;
+    };
+    let exited = WaitIdOptions::EXITED | WaitIdOptions::NOHANG;
+    matches!(waitid(WaitId::Pid(pid), exited), Ok(Some(_)) | Err(_))
 }
 
 /// Reaps `pid` if it has exited, without waiting: whether it was.
@@ -292,6 +437,60 @@ impl Subreaper {
     }
 }
 
+impl Subreaper {
+    /// Kills what escaped a run that `owns` its PID namespace: each child it adopted but a daemon
+    /// the user shares, and what each orphans in turn, within `STOP_LIMIT`. Then names which of
+    /// `escaped` it killed and what escaped it and still runs.
+    #[must_use]
+    pub fn stop(&self, _owns: &Owns, escaped: Vec<Escapee>) -> Stopped {
+        let shared = Shared::new(
+            &read_file,
+            &crate::shared::fd_links,
+            &crate::shared::list_gpg_dirs,
+            crate::shared::runtime_dir(),
+        );
+        let is_shared = |pid: u32| {
+            read_file(&format!("/proc/{pid}/stat"))
+                .is_some_and(|text| shared.is_shared(pid, &stat_comm(&text)))
+        };
+        let deadline = Instant::now() + STOP_LIMIT;
+        let stop = stop_with(
+            || children_listed(self.own),
+            is_shared,
+            kill_child,
+            reap_gone,
+            deadline,
+        );
+        let left = self.escaped(|_, _| false);
+        stopped(stop, escaped, left, children_listed(self.own).err())
+    }
+}
+
+/// What a stop of `escaped` came to, with `left` still running after it and `unread`, if set, why
+/// its children couldn't be listed once it was done: then what it names as still running may be
+/// short.
+fn stopped(
+    stop: Stop,
+    escaped: Vec<Escapee>,
+    left: Vec<Escapee>,
+    unread: Option<String>,
+) -> Stopped {
+    let (killed, ended) = escaped
+        .into_iter()
+        .filter(|e| !left.iter().any(|l| l.pid == e.pid))
+        .partition(|e| stop.sent.contains(&e.pid));
+    let mut failed = stop.failed;
+    failed.extend(unread.map(|why| format!("{why}, so what still runs may be more")));
+    Stopped {
+        stopping: Stopping {
+            killed,
+            ended,
+            failed,
+        },
+        left,
+    }
+}
+
 /// Makes this process a child subreaper, then has `proved` check, for its own pid, that it adopts.
 /// One that fails leaves it no subreaper, so what it couldn't count goes on to init, reaped there,
 /// not kept here a zombie for the rest of the run.
@@ -324,7 +523,7 @@ fn set_subreaper(on: bool) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use std::cell::RefCell;
+    use std::cell::{Cell, RefCell};
     use std::collections::HashMap;
 
     use super::*;
@@ -412,6 +611,249 @@ mod tests {
         );
         assert_eq!(*tried.borrow(), [5, 9, 5]);
         assert_eq!(*listed.borrow(), [3]);
+    }
+
+    /// A process tree under pid 1, the run: each pid's parent, and whether it has died unreaped.
+    /// A kill orphans the killed one's children to the run.
+    struct Orphans(RefCell<HashMap<u32, (u32, bool)>>);
+
+    impl Orphans {
+        fn new(parents: &[(u32, u32)]) -> Self {
+            Self(RefCell::new(
+                parents
+                    .iter()
+                    .map(|&(pid, parent)| (pid, (parent, false)))
+                    .collect(),
+            ))
+        }
+
+        fn children(&self) -> Vec<u32> {
+            let mut kids: Vec<u32> = self
+                .0
+                .borrow()
+                .iter()
+                .filter(|(_, (parent, _))| *parent == 1)
+                .map(|(&p, _)| p)
+                .collect();
+            kids.sort_unstable();
+            kids
+        }
+
+        fn kill(&self, pid: u32) {
+            let mut tree = self.0.borrow_mut();
+            if let Some(entry) = tree.get_mut(&pid) {
+                entry.1 = true;
+            }
+            for (parent, _) in tree.values_mut() {
+                if *parent == pid {
+                    *parent = 1;
+                }
+            }
+        }
+
+        fn reap(&self, pid: u32) -> bool {
+            let mut tree = self.0.borrow_mut();
+            if tree.get(&pid).is_some_and(|&(_, dead)| dead) {
+                tree.remove(&pid);
+                true
+            } else {
+                false
+            }
+        }
+    }
+
+    #[test]
+    fn kills_each_child_and_what_each_orphans_but_never_a_shared_daemon_or_its_children() {
+        // 10 started 11, which started 12; 20 is a daemon the user shares, which started 21.
+        let tree = Orphans::new(&[(10, 1), (11, 10), (12, 11), (20, 1), (21, 20)]);
+        let stop = stop_with(
+            || Ok(tree.children()),
+            |pid| pid == 20,
+            |pid| {
+                tree.kill(pid);
+                Kill::Sent
+            },
+            |pid| tree.reap(pid),
+            Instant::now() + Duration::from_secs(60),
+        );
+        assert_eq!(
+            (stop.sent, stop.failed, tree.children()),
+            (vec![10, 11, 12], Vec::<String>::new(), vec![20])
+        );
+    }
+
+    #[test]
+    fn kills_for_its_passes_at_most_and_nothing_once_its_time_is_up() {
+        let next = Cell::new(100);
+        let passes = Cell::new(0);
+        stop_with(
+            || Ok(vec![next.get()]),
+            |_| false,
+            |_| {
+                passes.set(passes.get() + 1);
+                Kill::Sent
+            },
+            |_| {
+                next.set(next.get() + 1);
+                true
+            },
+            Instant::now() + Duration::from_secs(60),
+        );
+        let late = Cell::new(0);
+        stop_with(
+            || Ok(vec![7]),
+            |_| false,
+            |_| {
+                late.set(late.get() + 1);
+                Kill::Sent
+            },
+            |_| true,
+            Instant::now(),
+        );
+        assert_eq!((passes.get(), late.get()), (STOP_PASSES, 0));
+    }
+
+    #[test]
+    fn stops_waiting_for_a_child_that_never_dies_once_its_time_is_up() {
+        // 7 is sent a kill and is never reaped. The wait ends at the deadline: a reap asked for
+        // well past it is one the wait should never have made.
+        let deadline = Instant::now() + Duration::from_millis(20);
+        let stop = stop_with(
+            || Ok(vec![7]),
+            |_| false,
+            |_| Kill::Sent,
+            |_| {
+                assert!(
+                    Instant::now() < deadline + Duration::from_secs(1),
+                    "it waited past its deadline"
+                );
+                false
+            },
+            deadline,
+        );
+        assert_eq!(stop.sent, vec![7]);
+    }
+
+    #[test]
+    fn says_why_a_kill_was_refused_and_neither_waits_for_nor_kills_that_child_again() {
+        // 7's kill is refused, and 7 stays listed; 8's is sent, and 8 ends.
+        let tree = Orphans::new(&[(7, 1), (8, 1)]);
+        let kills = RefCell::new(Vec::new());
+        let stop = stop_with(
+            || Ok(tree.children()),
+            |_| false,
+            |pid| {
+                kills.borrow_mut().push(pid);
+                if pid == 7 {
+                    return Kill::Refused("refusing to signal process 7: why".to_owned());
+                }
+                tree.kill(pid);
+                Kill::Sent
+            },
+            |pid| {
+                assert_ne!(pid, 7, "it waited for a child whose kill was refused");
+                tree.reap(pid)
+            },
+            Instant::now() + Duration::from_secs(60),
+        );
+        assert_eq!(
+            (stop, kills.into_inner()),
+            (
+                Stop {
+                    sent: vec![8],
+                    failed: vec!["refusing to signal process 7: why".to_owned()],
+                },
+                vec![7, 8]
+            )
+        );
+    }
+
+    #[test]
+    fn ends_on_a_list_of_its_children_it_cant_read_and_says_why() {
+        let stop = stop_with(
+            || Err("it can't list its threads: denied".to_owned()),
+            |_| false,
+            |_| Kill::Sent,
+            |_| true,
+            Instant::now() + Duration::from_secs(60),
+        );
+        assert_eq!(
+            stop,
+            Stop {
+                sent: vec![],
+                failed: vec!["it can't list its threads: denied".to_owned()],
+            }
+        );
+    }
+
+    #[test]
+    fn reads_the_chokepoints_answer_as_sent_gone_or_refused() {
+        let target = bazhen_host_guard::Target::Process(Pid::from_raw(7).unwrap());
+        let refused = bazhen_host_guard::Error::Unsafe {
+            target,
+            why: bazhen_host_guard::Unsafe::Reaped,
+        };
+        let failed = bazhen_host_guard::Error::Os {
+            target,
+            source: rustix::io::Errno::PERM,
+        };
+        assert_eq!(
+            [Ok(true), Ok(false), Err(refused), Err(failed)].map(killed),
+            [
+                Kill::Sent,
+                Kill::Gone,
+                Kill::Refused(refused.to_string()),
+                Kill::Refused(failed.to_string()),
+            ]
+        );
+    }
+
+    #[test]
+    fn names_as_killed_only_an_escapee_it_sent_a_kill_and_one_that_ended_apart() {
+        let escaped = vec![
+            Escapee {
+                pid: 10,
+                name: "sleep".to_owned(),
+            },
+            Escapee {
+                pid: 11,
+                name: "own".to_owned(),
+            },
+            Escapee {
+                pid: 12,
+                name: "stuck".to_owned(),
+            },
+        ];
+        let stop = Stop {
+            sent: vec![10, 12],
+            failed: vec!["refused".to_owned()],
+        };
+        let left = vec![Escapee {
+            pid: 12,
+            name: "stuck".to_owned(),
+        }];
+        let unread = Some("it can't list its threads: denied".to_owned());
+        assert_eq!(
+            stopped(stop, escaped, left.clone(), unread),
+            Stopped {
+                stopping: Stopping {
+                    killed: vec![Escapee {
+                        pid: 10,
+                        name: "sleep".to_owned()
+                    }],
+                    ended: vec![Escapee {
+                        pid: 11,
+                        name: "own".to_owned()
+                    }],
+                    failed: vec![
+                        "refused".to_owned(),
+                        "it can't list its threads: denied, so what still runs may be more"
+                            .to_owned(),
+                    ],
+                },
+                left,
+            }
+        );
     }
 
     #[test]

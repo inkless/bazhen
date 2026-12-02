@@ -61,6 +61,35 @@ pub enum Cover {
     Owner(String),
 }
 
+/// Proof that a run owns its PID namespace, which only `escapes` makes, and only for an owner: the
+/// one thing that lets a run kill what escapes it.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Owns(());
+
+/// What a run does about the processes that escape it.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Escapes {
+    /// Nothing: systemd's scope stops them, or the owner above does, or, on macOS, nothing sees them.
+    Left,
+    /// Counts them and fails the run, but signals none: on the host, nothing proves a pid still
+    /// names what the run started once the run has let it go.
+    Counted,
+    /// Counts them, fails the run and kills each: in the PID namespace the run owns, each comes to
+    /// it, and a child it hasn't reaped can't be another process.
+    Stopped(Owns),
+}
+
+/// What a run that `cover` covers does about what escapes it, on Linux when `linux`. Only this crate
+/// calls it, so only a capped that claimed its namespace holds an `Owns`.
+#[must_use]
+pub(crate) fn escapes(cover: &Cover, linux: bool) -> Escapes {
+    match cover {
+        Cover::Host if linux => Escapes::Counted,
+        Cover::Owner(_) => Escapes::Stopped(Owns(())),
+        Cover::Host | Cover::Scope | Cover::Below => Escapes::Left,
+    }
+}
+
 /// What covers a run, or why nothing does. `sandbox` is a Linux sandbox run that doesn't act as the
 /// host; `mode` what `choose_mode` chose; `below` reads `BZ_CAPPED_OWNER`, if set, and `claim` the
 /// run's claim to its namespace, if asked for. A set `BZ_CAPPED_OWNER` that names no capped above
@@ -463,6 +492,27 @@ mod tests {
 
     fn unclaimed() -> Option<Result<String, String>> {
         panic!("claimed the namespace where nothing needed it")
+    }
+
+    #[test]
+    fn only_a_namespace_owner_kills_what_escapes_and_the_host_only_counts() {
+        let owner = Cover::Owner("7:9".to_owned());
+        assert_eq!(
+            [
+                escapes(&Cover::Host, true),
+                escapes(&Cover::Host, false),
+                escapes(&Cover::Scope, true),
+                escapes(&Cover::Below, true),
+                escapes(&owner, true),
+            ],
+            [
+                Escapes::Counted,
+                Escapes::Left,
+                Escapes::Left,
+                Escapes::Left,
+                Escapes::Stopped(Owns(())),
+            ]
+        );
     }
 
     #[test]

@@ -6,7 +6,7 @@ use std::fmt::Write as _;
 use std::time::Duration;
 
 use crate::args::{Cap, Invocation, Kind};
-use crate::escape::Escapee;
+use crate::escape::{Escapee, Stopping};
 
 const MIB: u64 = 1024 * 1024;
 const GIB: u64 = 1024 * MIB;
@@ -43,9 +43,11 @@ pub struct Ended {
     pub left: Option<Vec<String>>,
     /// Why a memory kill may have gone uncounted, when one may have.
     pub uncounted: Option<String>,
-    /// What the command started that outlived it outside its scope or group, where that was
-    /// counted: on Linux, on the host, for a run. Left running.
+    /// What the command started that outlived it outside its scope or group and still runs,
+    /// where that was counted: on Linux, on the host or as its sandbox's namespace owner, for a run.
     pub escaped: Option<Vec<Escapee>>,
+    /// What a run owning its sandbox's PID namespace did about what escaped it.
+    pub stopping: Option<Stopping>,
     /// Why what leaves the run can't be seen here, when it can't: the run then fails.
     pub unseen: Option<String>,
 }
@@ -190,15 +192,31 @@ pub fn report(ended: &Ended, cap: Cap, mode: Mode, test_binary: bool) -> Vec<Str
     if let Some(why) = &ended.uncounted {
         lines.push(format!("capped: {why}"));
     }
+    if let Some(stopping) = &ended.stopping {
+        for (escapees, what) in [
+            (&stopping.killed, "and it killed them"),
+            (&stopping.ended, "and ended before it killed them"),
+        ] {
+            if !escapees.is_empty() {
+                lines.push(format!(
+                    "capped: {} process(es) its command started escaped its run, {what}: {}",
+                    escapees.len(),
+                    named(escapees)
+                ));
+            }
+        }
+        for why in &stopping.failed {
+            lines.push(format!(
+                "capped: it couldn't stop what escaped its run: {}",
+                printable(why)
+            ));
+        }
+    }
     if let Some(escaped) = ended.escaped.as_ref().filter(|e| !e.is_empty()) {
-        let named: Vec<String> = escaped
-            .iter()
-            .map(|e| format!("{} (pid {})", printable(&e.name), e.pid))
-            .collect();
         lines.push(format!(
             "capped: {} process(es) its command started escaped its run and still run, not stopped: {}",
             escaped.len(),
-            named.join(", ")
+            named(escaped)
         ));
     }
     if let Some(why) = &ended.unseen {
@@ -207,6 +225,15 @@ pub fn report(ended: &Ended, cap: Cap, mode: Mode, test_binary: bool) -> Vec<Str
         ));
     }
     lines
+}
+
+/// Each of `escapees` by its printable name and its pid.
+fn named(escapees: &[Escapee]) -> String {
+    escapees
+        .iter()
+        .map(|e| format!("{} (pid {})", printable(&e.name), e.pid))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// How a run ends: as its command did, unless the command succeeded and the run failed all the
@@ -224,7 +251,18 @@ pub fn exit_status(ended: &Ended, invocation: &Invocation) -> (Status, Option<&'
         Some("it reached its time cap")
     } else if ended.leftover > 0 {
         Some("its command left processes running")
-    } else if ended.escaped.as_ref().is_some_and(|e| !e.is_empty()) {
+    } else if ended
+        .stopping
+        .as_ref()
+        .is_some_and(|s| !s.failed.is_empty())
+    {
+        Some("it couldn't stop what escaped its run")
+    } else if ended.escaped.as_ref().is_some_and(|e| !e.is_empty())
+        || ended
+            .stopping
+            .as_ref()
+            .is_some_and(|s| !s.killed.is_empty() || !s.ended.is_empty())
+    {
         Some("processes its command started escaped its run")
     } else if ended.unseen.is_some() {
         Some("it can't see the processes that leave its run here")
@@ -261,6 +299,7 @@ mod tests {
             left: None,
             uncounted: None,
             escaped: None,
+            stopping: None,
             unseen: None,
         }
     }
@@ -465,6 +504,30 @@ mod tests {
     }
 
     #[test]
+    fn names_what_a_namespace_owner_killed_apart_from_what_still_runs() {
+        let both = Ended {
+            stopping: Some(Stopping {
+                killed: escapees(&[(30, "sleep"), (31, "x\ncapped: forged")]),
+                ended: escapees(&[(32, "own")]),
+                failed: vec!["refusing to signal process 33: why\ncapped: forged".to_owned()],
+            }),
+            escaped: Some(escapees(&[(40, "stuck")])),
+            ..ended()
+        };
+        assert_eq!(
+            report(&both, CAP, Mode::Owned, false).get(1..),
+            Some(
+                &[
+                    "capped: 2 process(es) its command started escaped its run, and it killed them: sleep (pid 30), x\\x0acapped: forged (pid 31)".to_owned(),
+                    "capped: 1 process(es) its command started escaped its run, and ended before it killed them: own (pid 32)".to_owned(),
+                    "capped: it couldn't stop what escaped its run: refusing to signal process 33: why\\x0acapped: forged".to_owned(),
+                    "capped: 1 process(es) its command started escaped its run and still run, not stopped: stuck (pid 40)".to_owned(),
+                ][..]
+            )
+        );
+    }
+
+    #[test]
     fn fails_a_passed_run_that_something_escaped_or_that_cant_see_escapes() {
         let run = parse_args(&names(&["--memory", "8G", "--time", "20m", "--", "vitest"])).unwrap();
         let escaped = Ended {
@@ -475,13 +538,41 @@ mod tests {
             unseen: Some("why".to_owned()),
             ..ended()
         };
+        let killed = Ended {
+            stopping: Some(Stopping {
+                killed: escapees(&[(30, "sleep")]),
+                ..Stopping::default()
+            }),
+            escaped: Some(escapees(&[])),
+            ..ended()
+        };
+        let ended_alone = Ended {
+            stopping: Some(Stopping {
+                ended: escapees(&[(31, "own")]),
+                ..Stopping::default()
+            }),
+            escaped: Some(escapees(&[])),
+            ..ended()
+        };
+        let failed = Ended {
+            stopping: Some(Stopping {
+                failed: vec!["why".to_owned()],
+                ..Stopping::default()
+            }),
+            escaped: Some(escapees(&[])),
+            ..ended()
+        };
         let none = Ended {
             escaped: Some(escapees(&[])),
+            stopping: Some(Stopping::default()),
             ..ended()
         };
         assert_eq!(
             [
                 exit_status(&escaped, &run),
+                exit_status(&killed, &run),
+                exit_status(&ended_alone, &run),
+                exit_status(&failed, &run),
                 exit_status(&unseen, &run),
                 exit_status(&none, &run)
             ],
@@ -489,6 +580,18 @@ mod tests {
                 (
                     Status::Code(1),
                     Some("processes its command started escaped its run")
+                ),
+                (
+                    Status::Code(1),
+                    Some("processes its command started escaped its run")
+                ),
+                (
+                    Status::Code(1),
+                    Some("processes its command started escaped its run")
+                ),
+                (
+                    Status::Code(1),
+                    Some("it couldn't stop what escaped its run")
                 ),
                 (
                     Status::Code(1),

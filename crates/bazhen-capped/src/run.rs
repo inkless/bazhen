@@ -362,6 +362,7 @@ pub fn run_in_scope(
         left,
         uncounted,
         escaped,
+        stopping: None,
         unseen: None,
     })
 }
@@ -502,6 +503,7 @@ pub fn run_group(
             left: None,
             uncounted: None,
             escaped: None,
+            stopping: None,
             unseen: None,
         });
     };
@@ -582,6 +584,7 @@ pub fn run_group(
         left,
         uncounted: None,
         escaped,
+        stopping: None,
         unseen: None,
     })
 }
