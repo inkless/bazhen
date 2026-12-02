@@ -53,7 +53,7 @@ import { agentHomes, codexDaemonStarted, loginEnv } from "../support/agent-env.t
 import { closeHolderAt, closeHoldersUnder, leftBehind } from "../support/holder-close.ts";
 import { giveTranscript } from "../support/transcript.ts";
 import { LogTail } from "../support/log-tail.ts";
-import { StampedLines } from "../support/stamped-lines.ts";
+import { readText, StampedLines } from "../support/stamped-lines.ts";
 import {
   programShell,
   programsOnPath,
@@ -716,12 +716,14 @@ export class Daemon {
     this.#log = log;
     for (const stream of [child.stdout, child.stderr]) {
       const lines = this.#logLines === undefined ? undefined : new StampedLines(this.#logLines);
-      stream.setEncoding("utf8");
-      stream.on("data", (text: string) => {
-        log.append(text);
-        lines?.append(text);
-      });
-      stream.on("end", () => lines?.end());
+      readText(
+        stream,
+        (text) => {
+          log.append(text);
+          lines?.append(text);
+        },
+        () => lines?.end(),
+      );
     }
   }
 

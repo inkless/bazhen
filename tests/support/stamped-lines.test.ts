@@ -1,5 +1,7 @@
+import { once } from "node:events";
+import { PassThrough } from "node:stream";
 import { describe, expect, it } from "vitest";
-import { StampedLines } from "./stamped-lines.ts";
+import { readText, StampedLines } from "./stamped-lines.ts";
 
 /** A splitter whose clock reads `t0`, `t1`, … in turn, and what it has written. */
 function stamped() {
@@ -40,5 +42,25 @@ describe("StampedLines", () => {
     const { lines, written } = stamped();
     lines.append("a\n\nb\n");
     expect(written.join("")).toBe("t0 a\nt0 \nt0 b\n");
+  });
+});
+
+describe("readText", () => {
+  it("decodes a character cut between two chunks whole, and says when the stream ends", async () => {
+    const stream = new PassThrough();
+    const read: string[] = [];
+    let ended = 0;
+    readText(
+      stream,
+      (text) => read.push(text),
+      () => (ended += 1),
+    );
+    const bytes = Buffer.from("café\n", "utf8");
+    const cut = bytes.indexOf(0xc3) + 1;
+    stream.write(bytes.subarray(0, cut));
+    stream.end(bytes.subarray(cut));
+    await once(stream, "end");
+    expect(read.join("")).toBe("café\n");
+    expect(ended).toBe(1);
   });
 });

@@ -1,3 +1,15 @@
+import type { Readable } from "node:stream";
+
+/**
+ * Hands `take` a stream's text as it arrives, decoded across chunks: a character cut between two
+ * reads would otherwise come out as two replacement characters. Calls `ended` once it ends.
+ */
+export function readText(stream: Readable, take: (text: string) => void, ended: () => void): void {
+  stream.setEncoding("utf8");
+  stream.on("data", (text: string) => take(text));
+  stream.on("end", ended);
+}
+
 /**
  * Whole lines out of a stream that arrives in chunks cut anywhere, each written after the time
  * its end arrived. The daemon stamps none of its own, and a soak matches its lines to a sample's

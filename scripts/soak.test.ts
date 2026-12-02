@@ -28,6 +28,7 @@ import {
   ssPeers,
   tcpSockets,
   unixSockets,
+  unsettled,
   type Viewing,
   watch,
 } from "./soak.ts";
@@ -785,5 +786,28 @@ describe("readState", () => {
     })();
     expect(thrown).toContain('GET /v1/state answered 500: "xxx');
     expect(thrown.length).toBeLessThan(2_200);
+  });
+});
+
+/** A state with a shell in each of `states`, as much of it as `unsettled` reads. */
+const shellsIn = (states: readonly string[]) => ({
+  shells: states.map((state) => ({ state })),
+  agents: [],
+});
+
+describe("unsettled", () => {
+  it("names what ended the wait, a refused state included, beside the terminals' states", async () => {
+    const refused = new Error('GET /v1/state answered 503: {"error":{"code":"unavailable"}}');
+    expect(await unsettled(refused, async () => shellsIn(["running", "starting"]))).toBe(
+      `no settled sample: ${String(refused)} (running starting)`,
+    );
+  });
+
+  it("names a state that is refused again, rather than losing the first", async () => {
+    const refused = new Error("GET /v1/state answered 503: {}");
+    const again = new Error("GET /v1/state answered 503: {}");
+    expect(await unsettled(refused, () => Promise.reject(again))).toBe(
+      `no settled sample: ${String(refused)} (unread: ${String(again)})`,
+    );
   });
 });

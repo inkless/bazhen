@@ -570,6 +570,24 @@ async function waitFor<T>(
   }
 }
 
+/**
+ * Why a settled sample wasn't taken: what ended the wait, a `/v1/state` that wasn't 200 among
+ * them, and the terminals' states if the daemon answers them now.
+ */
+export async function unsettled(
+  ended: unknown,
+  state: () => Promise<{
+    readonly shells: readonly { readonly state: string }[];
+    readonly agents: readonly { readonly state: string }[];
+  }>,
+): Promise<string> {
+  const states = await state().then(
+    (now) => [...now.shells, ...now.agents].map((t) => t.state).join(" "),
+    (error: unknown) => `unread: ${String(error)}`,
+  );
+  return `no settled sample: ${String(ended)} (${states})`;
+}
+
 /** What `watch` reads of a view. */
 export interface Viewing {
   hasSnapshot(): boolean;
@@ -1359,10 +1377,8 @@ class Soak {
       const held = (id: string) => existsSync(join(this.live.home, "run", "holders", `${id}.sock`));
       const ours = shown.filter(([id]) => this.byTerminal(id) !== undefined && held(id));
       return ours.length > 0 && ours.every(([, st]) => st === "running") ? true : undefined;
-    }).catch(async () => {
-      const state = await this.live.state();
-      const states = [...state.shells, ...state.agents].map((t) => t.state).join(" ");
-      this.log(`no settled sample: not every terminal ran in 20 s (${states})`);
+    }).catch(async (error: unknown) => {
+      this.log(await unsettled(error, () => this.live.state()));
       return false;
     });
     // Past the daemon's HTTP keep-alive, so no connection of the driver's is counted as its.
