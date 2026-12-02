@@ -11,7 +11,7 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, onTestFailed } from "vitest";
 import { CAPPED_ENV, cappedScope } from "@bazhen/host-guard";
 import { CAPPED_RAIL, COUNTED_KILLS_FLAG, OWN_SCOPE_FLAG } from "../../scripts/capped-contract.ts";
 
@@ -24,6 +24,9 @@ const RUNAWAY =
 const FAILS = "capped: the run fails, though its command passed:";
 const LEFT_SLEEP = "capped: stopped 1 process(es) its command left running: sleep ×1";
 const OUTLIVES_RUNAWAY = `"${process.execPath}" -e '${RUNAWAY}'; exit 0`;
+// What a run that builds capped through its rail is capped at. That build peaks near 128 MiB, so a
+// run capped there can lose it to a memory kill before its command starts anything.
+const BUILDS = "1G";
 
 let dir: string;
 
@@ -34,9 +37,13 @@ beforeAll(() => {
   dir = mkdtempSync(join(tmpdir(), "bz-capped-scope-"));
   // Each run cleans capped's own crates and builds them again; this first one builds what they
   // build on, so a run below takes seconds, not minutes.
-  const built = spawnSync(capped[0], [capped[1], "--memory", "1G", "--time", "1m", "--", "true"], {
-    encoding: "utf8",
-  });
+  const built = spawnSync(
+    capped[0],
+    [capped[1], "--memory", BUILDS, "--time", "1m", "--", "true"],
+    {
+      encoding: "utf8",
+    },
+  );
   if (built.status !== 0) throw new Error(`capped wouldn't build or run: ${built.stderr}`);
 }, 300_000);
 
@@ -74,16 +81,12 @@ const startsSession = (flags: string) =>
   `setsid sleep 30 & until [ "$(ps -o sid= -p $!)" -eq $! ]; do sleep 0.05; done'; exit 0`;
 
 // How often a task's run, whose command starts an inner run with `flags` that starts a session,
-// says a sleep was left running, and how the task's run ends; and all it said, to fail with.
-// The inner run's rail builds capped again inside the task's scope, so the task's cap is the one
-// that build gets in beforeAll: a 128 MiB one sits just above the build's peak, and a memory kill
-// there ends the build before the inner run starts anything.
+// says a sleep was left running, and how the task's run ends. A test that fails on it prints all
+// the task's run said. The inner run's rail builds capped inside the task's run.
 const sessionOutcome = (flags: string) => {
-  const task = asTask("64M", [], startsSession(flags));
-  return {
-    outcome: { said: task.stderr.split(LEFT_SLEEP).length - 1, status: task.status },
-    stderr: task.stderr,
-  };
+  const task = asTask(BUILDS, [], startsSession(flags));
+  onTestFailed(() => console.error(`the task's run said:\n${task.stderr}`));
+  return { said: task.stderr.split(LEFT_SLEEP).length - 1, status: task.status };
 };
 
 /** The capped scopes the user manager still lists, but the one this test runs in. */
@@ -120,13 +123,11 @@ describe("capped in a scope of its own", () => {
   // Said once either way: by the task's run, which then fails, or by the inner run that stopped
   // it, so the task's run finds nothing left.
   it("leaves what a run without a scope of its own started to the task's", () => {
-    const { outcome, stderr } = sessionOutcome("");
-    expect(outcome, stderr).toEqual({ said: 1, status: 1 });
+    expect(sessionOutcome("")).toEqual({ said: 1, status: 1 });
   });
 
   it("ends what a run with a scope of its own started", () => {
-    const { outcome, stderr } = sessionOutcome(OWN_SCOPE_FLAG);
-    expect(outcome, stderr).toEqual({ said: 1, status: 0 });
+    expect(sessionOutcome(OWN_SCOPE_FLAG)).toEqual({ said: 1, status: 0 });
   });
 
   it("passes a run that counts its memory kills after one in its own scope", () => {
