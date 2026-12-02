@@ -1,0 +1,1655 @@
+# Cases of the standards check's unmarkedSignallingTests(paths, read, nonSignallingCloses,
+# holderCrates): a Rust test that signals processes it didn't start must be ignored as signalling
+# and start in the sandbox.
+#
+# The [rules] patterns are the TS check's adapter only: the TS runner (scripts/standards-corpus.ts)
+# derives each finding's rule from its message through them. The Rust check emits the ids itself.
+
+[rules]
+"unmarked-signalling-tests.unmarked" = "^\\S+:\\d+: this test signals processes it didn't start \\("
+"unmarked-signalling-tests.close-missing" = '^standards/signals\.toml: (?<file>[^\s:]+)::(?<item>\S+) is in NON_SIGNALLING_CLOSES, but no such function exists\.$'
+"unmarked-signalling-tests.close-signals" = '^standards/signals\.toml: (?<file>[^\s:]+)::(?<item>\S+) is in NON_SIGNALLING_CLOSES, but closes no stream\.$'
+"unmarked-signalling-tests.close-unexplained" = '^standards/signals\.toml: (?<file>[^\s:]+)::(?<item>\S+) is in NON_SIGNALLING_CLOSES with no reason it signals nothing\.$'
+
+[[case]]
+name = "must be marked in a binary that runs the holder, in any of its files"
+from = "scripts/check-standards.test.ts › must be marked in a binary that runs the holder, in any of its files"
+[case.args]
+nonSignallingCloses = {}
+[case.files]
+"crates/h/tests/binary/main.rs" = '''
+const BIN: &str = env!("CARGO_BIN_EXE_bazhen-holder");
+#[test]
+fn a() {}'''
+"crates/h/tests/binary/socket.rs" = '''
+#[test]
+fn b() {}
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn m() {
+    bazhen_test_signal::require_sandbox().unwrap();
+}'''
+"crates/h/tests/other.rs" = '''
+#[test]
+fn c() {}'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/tests/binary/main.rs"
+line = 2
+text = "crates/h/tests/binary/main.rs:2: this test signals processes it didn't start (its binary runs the holder), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/tests/binary/socket.rs"
+line = 1
+text = "crates/h/tests/binary/socket.rs:1: this test signals processes it didn't start (its binary runs the holder), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked when its body sweeps a session, ends one, retires one or respawns"
+from = "scripts/check-standards.test.ts › must be marked when its body sweeps a session, ends one, retires one or respawns"
+[case.args]
+nonSignallingCloses = {}
+[case.files]
+"crates/h/src/session.rs" = '''
+#[test]
+fn t0() { leader.session().count(); }
+#[test]
+fn t1() { session.pass_among([pid], None); }
+#[test]
+fn t2() { holder.retire(child); }
+#[test]
+fn t3() { let e = Ending::start(session, now); }
+#[test]
+fn t4() { let s = Session::led_by(pid); }
+#[test]
+fn t5() { holder.respawn(pty, child, generation); }
+#[test]
+fn t6() { signal_group(pid, Signal::CONT); }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/session.rs"
+line = 1
+text = "crates/h/src/session.rs:1: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/session.rs"
+line = 3
+text = "crates/h/src/session.rs:3: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/session.rs"
+line = 5
+text = "crates/h/src/session.rs:5: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/session.rs"
+line = 7
+text = "crates/h/src/session.rs:7: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/session.rs"
+line = 9
+text = "crates/h/src/session.rs:9: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/session.rs"
+line = 11
+text = "crates/h/src/session.rs:11: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "takes a Session that a type names, as an enum's variant, for none of the holder's"
+from = "scripts/check-standards.test.ts › takes a Session that a type names, as an enum's variant, for none of the holder's"
+[case.args]
+nonSignallingCloses = {}
+[case.files]
+"crates/h/src/t.rs" = '''
+#[test]
+fn t0() { assert_eq!(k, Key::Session(s)); }
+#[test]
+fn t1() { let k = harness :: Key :: Session(s); }
+#[test]
+fn t2() { let s = session::Session::led_by(pid); }
+#[test]
+fn t3() { let s = bazhen_holder::Session::led_by(pid); }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/t.rs"
+line = 5
+text = "crates/h/src/t.rs:5: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/t.rs"
+line = 7
+text = "crates/h/src/t.rs:7: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked when an ending is given a real session, and needn't when given a stand-in"
+from = "scripts/check-standards.test.ts › must be marked when an ending is given a real session, and needn't when given a stand-in"
+[case.args]
+nonSignallingCloses = {}
+[case.files]
+"crates/h/src/session.rs" = '''
+#[test]
+fn a() { let e = Ending::new(Session(pid), now); }
+#[test]
+fn b() { let e = Ending::new(Session::led_by(pid).unwrap(), now); }
+#[test]
+fn c() { let e = Ending::new(Scripted::default(), now); e.step(true, now); }
+#[test]
+fn d() { let e = Ending::new(Session { 0: pid }, now); }
+#[test]
+fn e() { let e = Ending::new(pid.map(Session).unwrap(), now); }
+#[test]
+fn f() { let e = Ending::<Session>::new(made(), now); }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/session.rs"
+line = 1
+text = "crates/h/src/session.rs:1: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/session.rs"
+line = 3
+text = "crates/h/src/session.rs:3: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/session.rs"
+line = 7
+text = "crates/h/src/session.rs:7: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/session.rs"
+line = 9
+text = "crates/h/src/session.rs:9: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/session.rs"
+line = 11
+text = "crates/h/src/session.rs:11: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked when a test's helper, however deep, or a const it names makes a real session"
+from = "scripts/check-standards.test.ts › must be marked when a test's helper, however deep, or a const it names makes a real session"
+[case.args]
+nonSignallingCloses = {}
+[case.files]
+"crates/h/src/session.rs" = '''
+fn step(&mut self) { self.pass(); }
+fn pass(&mut self) -> Sweep { self.sweeper.sweep(None) }
+#[cfg(test)]
+mod tests {
+fn leader(pid: Pid) -> Pid { session_of(pid) }
+fn session_of(pid: Pid) -> Pid { inner(pid) }
+fn inner(pid: Pid) -> Pid { Session::led_by(pid).unwrap().0 }
+const LEADER: Session = Session(PID);
+#[test]
+fn a() { let e = Ending::new(leader(pid), now); }
+#[test]
+fn b() { let e = Ending::new(LEADER, now); }
+#[test]
+fn c() { let mut e = Ending::new(Scripted::default(), now); e.step(); }
+}'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/session.rs"
+line = 9
+text = "crates/h/src/session.rs:9: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/session.rs"
+line = 11
+text = "crates/h/src/session.rs:11: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked anywhere when its own body closes a child or sweeps the ledger"
+from = "scripts/check-standards.test.ts › must be marked anywhere when its own body closes a child or sweeps the ledger"
+[case.args]
+nonSignallingCloses = {}
+[case.files]
+"crates/h/src/child.rs" = '''
+#[test]
+fn a() { running.child.close(group, now); }
+#[test]
+fn b() { child.close_step(group, now); }
+#[test]
+fn c() { sweep().unwrap(); }
+#[test]
+fn d() { let x = 1; }
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn e() {
+    child.close(group, now);
+    bazhen_test_signal::require_sandbox().unwrap();
+}'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/child.rs"
+line = 1
+text = "crates/h/src/child.rs:1: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/child.rs"
+line = 3
+text = "crates/h/src/child.rs:3: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/child.rs"
+line = 5
+text = "crates/h/src/child.rs:5: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked when an astral char literal comes before its close"
+from = "scripts/check-standards.test.ts › must be marked when an astral char literal comes before its close"
+[case.args]
+nonSignallingCloses = {}
+[case.files]
+"crates/h/src/child.rs" = '''
+#[test]
+fn a() { let _ = vec!{'😀','"', child.close(group, now), '"'}; }
+#[test]
+fn b() { let _ = vec!{'é','"', child.close(group, now), '"'}; }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/child.rs"
+line = 1
+text = "crates/h/src/child.rs:1: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/child.rs"
+line = 3
+text = "crates/h/src/child.rs:3: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "needn't be marked for a task tracker's own close(), and must be for any other call"
+from = "scripts/check-standards.test.ts › needn't be marked for a task tracker's own close(), and must be for any other call"
+[case.args]
+nonSignallingCloses = {}
+[case.files]
+"crates/h/src/serve.rs" = '''
+use tokio_util::task::TaskTracker;
+struct Pool { tracker: TaskTracker }
+impl Pool { fn end(&self) { self.tracker
+.close( ); } }
+fn drained(tracker: &TaskTracker) { tracker.close(); }
+async fn serving() -> (u16, TaskTracker) { (0, TaskTracker::new()) }
+#[test]
+fn a() { drained(&tracker); pool.end(); }
+#[test]
+fn b() { let t = TaskTracker::new();
+ t.close(); }
+#[test]
+fn c() { let (stop, t) = (Token::new(), TaskTracker::new());
+ t.close(); }
+#[test]
+fn d() { let (_, t) = serving().await;
+ t.close(); }
+#[test]
+fn e() { let t = TaskTracker::new(); t.close(now); }
+#[test]
+fn f() { let t = TaskTracker::new(); t.signal(9); }
+#[test]
+fn g() { let t = TaskTracker::new(); t.respawn(x); }
+#[test]
+fn h() { let t = TaskTracker::new(); t.close_step(); }
+#[test]
+fn i() { holder.tracker.close(); }
+#[test]
+fn j() { child.close(); }'''
+"crates/h/src/x.rs" = '''
+#[test]
+fn a() { tracker.close(); }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/serve.rs"
+line = 18
+text = "crates/h/src/serve.rs:18: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/serve.rs"
+line = 20
+text = "crates/h/src/serve.rs:20: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/serve.rs"
+line = 22
+text = "crates/h/src/serve.rs:22: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/serve.rs"
+line = 24
+text = "crates/h/src/serve.rs:24: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/serve.rs"
+line = 26
+text = "crates/h/src/serve.rs:26: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/serve.rs"
+line = 28
+text = "crates/h/src/serve.rs:28: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 1
+text = "crates/h/src/x.rs:1: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "needn't be marked for a close of a field that is surely one, on a binding of a struct (1 of 2)"
+from = "scripts/check-standards.test.ts › needn't be marked for a close of a field that is surely one, on a binding of a struct"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio::sync::Semaphore;
+struct Rig { tasks: Semaphore, child: Child }
+struct Other { tasks: Child }
+fn rig() -> Rig { todo!() }
+#[test]
+fn a() { let rig = rig(); rig.tasks.close(); }
+#[test]
+fn b(r: &Rig) { r.tasks.close(); }
+#[test]
+fn c() { let rig = other(); rig.tasks.close(); }
+#[test]
+fn d() { let rig = rig(); rig.child.close(); }
+#[test]
+fn e(rig: &Other) { rig.tasks.close(); }
+#[test]
+fn f() { let rig = rig(); let rig = other(); rig.tasks.close(); }
+#[test]
+fn g() { let rig = rig(); rig.tasks.close(now); }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 9
+text = "crates/h/src/x.rs:9: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 11
+text = "crates/h/src/x.rs:11: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 13
+text = "crates/h/src/x.rs:13: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 15
+text = "crates/h/src/x.rs:15: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 17
+text = "crates/h/src/x.rs:17: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "needn't be marked for a close of a field that is surely one, on a binding of a struct (2 of 2)"
+from = "scripts/check-standards.test.ts › needn't be marked for a close of a field that is surely one, on a binding of a struct"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+struct Rig { tasks: TaskTracker, child: Child }
+struct Other { tasks: Child }
+fn rig() -> Rig { todo!() }
+#[test]
+fn a() { let rig = rig(); rig.tasks.close(); }
+#[test]
+fn b(r: &Rig) { r.tasks.close(); }
+#[test]
+fn c() { let rig = other(); rig.tasks.close(); }
+#[test]
+fn d() { let rig = rig(); rig.child.close(); }
+#[test]
+fn e(rig: &Other) { rig.tasks.close(); }
+#[test]
+fn f() { let rig = rig(); let rig = other(); rig.tasks.close(); }
+#[test]
+fn g() { let rig = rig(); rig.tasks.close(now); }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 9
+text = "crates/h/src/x.rs:9: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 11
+text = "crates/h/src/x.rs:11: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 13
+text = "crates/h/src/x.rs:13: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 15
+text = "crates/h/src/x.rs:15: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 17
+text = "crates/h/src/x.rs:17: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "needn't be marked for a semaphore's own close(), and must be for any other call"
+from = "scripts/check-standards.test.ts › needn't be marked for a semaphore's own close(), and must be for any other call"
+[case.args]
+nonSignallingCloses = {}
+[case.files]
+"crates/h/src/hub.rs" = '''
+use tokio::sync::{Semaphore, mpsc};
+struct Slow { gate: Arc<Semaphore> }
+impl Slow { fn disconnect(&self) { self.gate.close(); } }
+fn shut(gate: &Arc<tokio::sync::Semaphore>) { gate.close(); }
+#[test]
+fn a() { shut(&gate); slow.disconnect(); }
+#[test]
+fn b() { let g = Arc::new(Semaphore::new(0));
+ g.close(); }
+#[test]
+fn c() { let g = ::tokio::sync::Semaphore::new(1);
+ g.close(); }
+#[test]
+fn d() { let g = Semaphore::new(1); g.close(now); }
+#[test]
+fn e() { let g = Semaphore::new(1); g.close_step(); }
+#[test]
+fn f() { child.close(); }'''
+"crates/h/src/x.rs" = '''
+#[test]
+fn a() { gate.close(); }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/hub.rs"
+line = 13
+text = "crates/h/src/hub.rs:13: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/hub.rs"
+line = 15
+text = "crates/h/src/hub.rs:15: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/hub.rs"
+line = 17
+text = "crates/h/src/hub.rs:17: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 1
+text = "crates/h/src/x.rs:1: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked when the file never brings the type in from tokio (1 of 4)"
+from = "scripts/check-standards.test.ts › must be marked when the file never brings the type in from tokio"
+[case.files]
+"crates/h/src/x.rs" = '''
+fn f(holder: Arc<Semaphore>) { holder.close(); }
+#[test]
+fn a() { f(h); }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 2
+text = "crates/h/src/x.rs:2: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked when the file never brings the type in from tokio (2 of 4)"
+from = "scripts/check-standards.test.ts › must be marked when the file never brings the type in from tokio"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio::sync::Semaphore;
+fn f(holder: Arc<Semaphore>) { holder.close(); }
+#[test]
+fn a() { f(h); }'''
+
+[[case]]
+name = "must be marked when the file never brings the type in from tokio (3 of 4)"
+from = "scripts/check-standards.test.ts › must be marked when the file never brings the type in from tokio"
+[case.files]
+"crates/h/src/x.rs" = '''
+fn f(holder: Arc<TaskTracker>) { holder.close(); }
+#[test]
+fn a() { f(h); }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 2
+text = "crates/h/src/x.rs:2: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked when the file never brings the type in from tokio (4 of 4)"
+from = "scripts/check-standards.test.ts › must be marked when the file never brings the type in from tokio"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+fn f(holder: Arc<TaskTracker>) { holder.close(); }
+#[test]
+fn a() { f(h); }'''
+
+[[case]]
+name = "must be marked when only a struct literal's field of that name is made as one (1 of 4)"
+from = "scripts/check-standards.test.ts › must be marked when only a struct literal's field of that name is made as one"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio::sync::Semaphore;
+#[test]
+fn a() { let x = X { child: Semaphore::new(0) };
+ child.close(); }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 2
+text = "crates/h/src/x.rs:2: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked when only a struct literal's field of that name is made as one (2 of 4)"
+from = "scripts/check-standards.test.ts › must be marked when only a struct literal's field of that name is made as one"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio::sync::Semaphore;
+#[test]
+fn a() { let child = Semaphore::new(0);
+ child.close(); }'''
+
+[[case]]
+name = "must be marked when only a struct literal's field of that name is made as one (3 of 4)"
+from = "scripts/check-standards.test.ts › must be marked when only a struct literal's field of that name is made as one"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+#[test]
+fn a() { let x = X { child: TaskTracker::new(0) };
+ child.close(); }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 2
+text = "crates/h/src/x.rs:2: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked when only a struct literal's field of that name is made as one (4 of 4)"
+from = "scripts/check-standards.test.ts › must be marked when only a struct literal's field of that name is made as one"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+#[test]
+fn a() { let child = TaskTracker::new(0);
+ child.close(); }'''
+
+[[case]]
+name = "must be marked when a type of that name may come from elsewhere (1 of 10)"
+from = "scripts/check-standards.test.ts › must be marked when a type of that name may come from elsewhere"
+[case.files]
+"crates/h/src/x.rs" = '''
+use crate::holder::Semaphore;
+fn f(gate: Semaphore) { gate.close(); }
+#[test]
+fn a() { f(g); }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 3
+text = "crates/h/src/x.rs:3: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked when a type of that name may come from elsewhere (2 of 10)"
+from = "scripts/check-standards.test.ts › must be marked when a type of that name may come from elsewhere"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio::sync::Semaphore;
+use crate::holder::*;
+fn f(gate: Semaphore) { gate.close(); }
+#[test]
+fn a() { f(g); }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 4
+text = "crates/h/src/x.rs:4: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked when a type of that name may come from elsewhere (3 of 10)"
+from = "scripts/check-standards.test.ts › must be marked when a type of that name may come from elsewhere"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio::sync::Semaphore;
+use crate::holder::{Other as Semaphore};
+fn f(gate: Semaphore) { gate.close(); }
+#[test]
+fn a() { f(g); }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 4
+text = "crates/h/src/x.rs:4: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked when a type of that name may come from elsewhere (4 of 10)"
+from = "scripts/check-standards.test.ts › must be marked when a type of that name may come from elsewhere"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio::sync::Semaphore;
+struct Semaphore;
+fn f(gate: Semaphore) { gate.close(); }
+#[test]
+fn a() { f(g); }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 4
+text = "crates/h/src/x.rs:4: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked when a type of that name may come from elsewhere (5 of 10)"
+from = "scripts/check-standards.test.ts › must be marked when a type of that name may come from elsewhere"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio::sync::Semaphore;
+use super::*;
+fn f(gate: Semaphore) { gate.close(); }
+#[test]
+fn a() { f(g); }'''
+
+[[case]]
+name = "must be marked when a type of that name may come from elsewhere (6 of 10)"
+from = "scripts/check-standards.test.ts › must be marked when a type of that name may come from elsewhere"
+[case.files]
+"crates/h/src/x.rs" = '''
+use crate::holder::TaskTracker;
+fn f(gate: TaskTracker) { gate.close(); }
+#[test]
+fn a() { f(g); }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 3
+text = "crates/h/src/x.rs:3: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked when a type of that name may come from elsewhere (7 of 10)"
+from = "scripts/check-standards.test.ts › must be marked when a type of that name may come from elsewhere"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+use crate::holder::*;
+fn f(gate: TaskTracker) { gate.close(); }
+#[test]
+fn a() { f(g); }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 4
+text = "crates/h/src/x.rs:4: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked when a type of that name may come from elsewhere (8 of 10)"
+from = "scripts/check-standards.test.ts › must be marked when a type of that name may come from elsewhere"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+use crate::holder::{Other as TaskTracker};
+fn f(gate: TaskTracker) { gate.close(); }
+#[test]
+fn a() { f(g); }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 4
+text = "crates/h/src/x.rs:4: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked when a type of that name may come from elsewhere (9 of 10)"
+from = "scripts/check-standards.test.ts › must be marked when a type of that name may come from elsewhere"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+struct TaskTracker;
+fn f(gate: TaskTracker) { gate.close(); }
+#[test]
+fn a() { f(g); }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 4
+text = "crates/h/src/x.rs:4: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked when a type of that name may come from elsewhere (10 of 10)"
+from = "scripts/check-standards.test.ts › must be marked when a type of that name may come from elsewhere"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+use super::*;
+fn f(gate: TaskTracker) { gate.close(); }
+#[test]
+fn a() { f(g); }'''
+
+[[case]]
+name = "must be marked when its field is one only on a type other than its impl's (1 of 6)"
+from = "scripts/check-standards.test.ts › must be marked when its field is one only on a type other than its impl's"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio::sync::Semaphore;
+struct A { holder: Semaphore }
+struct B { holder: Client }
+impl B { fn end(&self) { self.holder.close(); } }
+#[test]
+fn a() { b.end(); }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 5
+text = "crates/h/src/x.rs:5: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked when its field is one only on a type other than its impl's (2 of 6)"
+from = "scripts/check-standards.test.ts › must be marked when its field is one only on a type other than its impl's"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio::sync::Semaphore;
+struct A { holder: Semaphore }
+struct B { holder: Client }
+impl C { fn end(&self) { self.holder.close(); } }
+#[test]
+fn a() { b.end(); }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 5
+text = "crates/h/src/x.rs:5: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked when its field is one only on a type other than its impl's (3 of 6)"
+from = "scripts/check-standards.test.ts › must be marked when its field is one only on a type other than its impl's"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio::sync::Semaphore;
+struct A { holder: Semaphore }
+struct B { holder: Client }
+impl A { fn end(&self) { self.holder.close(); } }
+#[test]
+fn a() { b.end(); }'''
+
+[[case]]
+name = "must be marked when its field is one only on a type other than its impl's (4 of 6)"
+from = "scripts/check-standards.test.ts › must be marked when its field is one only on a type other than its impl's"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+struct A { holder: TaskTracker }
+struct B { holder: Client }
+impl B { fn end(&self) { self.holder.close(); } }
+#[test]
+fn a() { b.end(); }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 5
+text = "crates/h/src/x.rs:5: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked when its field is one only on a type other than its impl's (5 of 6)"
+from = "scripts/check-standards.test.ts › must be marked when its field is one only on a type other than its impl's"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+struct A { holder: TaskTracker }
+struct B { holder: Client }
+impl C { fn end(&self) { self.holder.close(); } }
+#[test]
+fn a() { b.end(); }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 5
+text = "crates/h/src/x.rs:5: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked when its field is one only on a type other than its impl's (6 of 6)"
+from = "scripts/check-standards.test.ts › must be marked when its field is one only on a type other than its impl's"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+struct A { holder: TaskTracker }
+struct B { holder: Client }
+impl A { fn end(&self) { self.holder.close(); } }
+#[test]
+fn a() { b.end(); }'''
+
+[[case]]
+name = "must be marked when a closure's parameter binds its name again after another pipe (1 of 8)"
+from = "scripts/check-standards.test.ts › must be marked when a closure's parameter binds its name again after another pipe"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio::sync::Semaphore;
+macro_rules! bind { ($n:ident) => { let $n = connect_holder(); }; }
+#[test]
+fn a() { let client = Semaphore::new(0); let f = || go(); g(|client| client.close()); }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 3
+text = "crates/h/src/x.rs:3: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked when a closure's parameter binds its name again after another pipe (2 of 8)"
+from = "scripts/check-standards.test.ts › must be marked when a closure's parameter binds its name again after another pipe"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio::sync::Semaphore;
+macro_rules! bind { ($n:ident) => { let $n = connect_holder(); }; }
+#[test]
+fn a() { let client = Semaphore::new(0); let n = a | b; let f = |client| client.close(); }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 3
+text = "crates/h/src/x.rs:3: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked when a closure's parameter binds its name again after another pipe (3 of 8)"
+from = "scripts/check-standards.test.ts › must be marked when a closure's parameter binds its name again after another pipe"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio::sync::Semaphore;
+macro_rules! bind { ($n:ident) => { let $n = connect_holder(); }; }
+#[test]
+fn a() { let client = Semaphore::new(0); let f = |x| x; let n = a | b; g(|client| client.close()); }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 3
+text = "crates/h/src/x.rs:3: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked when a closure's parameter binds its name again after another pipe (4 of 8)"
+from = "scripts/check-standards.test.ts › must be marked when a closure's parameter binds its name again after another pipe"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio::sync::Semaphore;
+macro_rules! bind { ($n:ident) => { let $n = connect_holder(); }; }
+#[test]
+fn a() { let client = Semaphore::new(0); let f = || go(); let n = a | b; g(|other| client.close()); }'''
+
+[[case]]
+name = "must be marked when a closure's parameter binds its name again after another pipe (5 of 8)"
+from = "scripts/check-standards.test.ts › must be marked when a closure's parameter binds its name again after another pipe"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+macro_rules! bind { ($n:ident) => { let $n = connect_holder(); }; }
+#[test]
+fn a() { let client = TaskTracker::new(0); let f = || go(); g(|client| client.close()); }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 3
+text = "crates/h/src/x.rs:3: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked when a closure's parameter binds its name again after another pipe (6 of 8)"
+from = "scripts/check-standards.test.ts › must be marked when a closure's parameter binds its name again after another pipe"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+macro_rules! bind { ($n:ident) => { let $n = connect_holder(); }; }
+#[test]
+fn a() { let client = TaskTracker::new(0); let n = a | b; let f = |client| client.close(); }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 3
+text = "crates/h/src/x.rs:3: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked when a closure's parameter binds its name again after another pipe (7 of 8)"
+from = "scripts/check-standards.test.ts › must be marked when a closure's parameter binds its name again after another pipe"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+macro_rules! bind { ($n:ident) => { let $n = connect_holder(); }; }
+#[test]
+fn a() { let client = TaskTracker::new(0); let f = |x| x; let n = a | b; g(|client| client.close()); }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 3
+text = "crates/h/src/x.rs:3: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked when a closure's parameter binds its name again after another pipe (8 of 8)"
+from = "scripts/check-standards.test.ts › must be marked when a closure's parameter binds its name again after another pipe"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+macro_rules! bind { ($n:ident) => { let $n = connect_holder(); }; }
+#[test]
+fn a() { let client = TaskTracker::new(0); let f = || go(); let n = a | b; g(|other| client.close()); }'''
+
+[[case]]
+name = "must be marked when a struct pattern binds its name again (1 of 6)"
+from = "scripts/check-standards.test.ts › must be marked when a struct pattern binds its name again"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio::sync::Semaphore;
+macro_rules! bind { ($n:ident) => { let $n = connect_holder(); }; }
+#[test]
+fn a() { let client = Semaphore::new(0); let Conn { client, .. } = conn(); client.close(); }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 3
+text = "crates/h/src/x.rs:3: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked when a struct pattern binds its name again (2 of 6)"
+from = "scripts/check-standards.test.ts › must be marked when a struct pattern binds its name again"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio::sync::Semaphore;
+macro_rules! bind { ($n:ident) => { let $n = connect_holder(); }; }
+#[test]
+fn a() { let client = Semaphore::new(0); for Conn { client } in conns { client.close(); } }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 3
+text = "crates/h/src/x.rs:3: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked when a struct pattern binds its name again (3 of 6)"
+from = "scripts/check-standards.test.ts › must be marked when a struct pattern binds its name again"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio::sync::Semaphore;
+macro_rules! bind { ($n:ident) => { let $n = connect_holder(); }; }
+#[test]
+fn a() { let client = Semaphore::new(0); let Conn { other, .. } = conn(); client.close(); }'''
+
+[[case]]
+name = "must be marked when a struct pattern binds its name again (4 of 6)"
+from = "scripts/check-standards.test.ts › must be marked when a struct pattern binds its name again"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+macro_rules! bind { ($n:ident) => { let $n = connect_holder(); }; }
+#[test]
+fn a() { let client = TaskTracker::new(0); let Conn { client, .. } = conn(); client.close(); }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 3
+text = "crates/h/src/x.rs:3: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked when a struct pattern binds its name again (5 of 6)"
+from = "scripts/check-standards.test.ts › must be marked when a struct pattern binds its name again"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+macro_rules! bind { ($n:ident) => { let $n = connect_holder(); }; }
+#[test]
+fn a() { let client = TaskTracker::new(0); for Conn { client } in conns { client.close(); } }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 3
+text = "crates/h/src/x.rs:3: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked when a struct pattern binds its name again (6 of 6)"
+from = "scripts/check-standards.test.ts › must be marked when a struct pattern binds its name again"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+macro_rules! bind { ($n:ident) => { let $n = connect_holder(); }; }
+#[test]
+fn a() { let client = TaskTracker::new(0); let Conn { other, .. } = conn(); client.close(); }'''
+
+[[case]]
+name = "must be marked when a struct pattern's field binds its name again (1 of 4)"
+from = "scripts/check-standards.test.ts › must be marked when a struct pattern's field binds its name again"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio::sync::Semaphore;
+macro_rules! bind { ($n:ident) => { let $n = connect_holder(); }; }
+#[test]
+fn a() { let client = Semaphore::new(0); let Conn { holder: client } = conn(); client.close(); }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 3
+text = "crates/h/src/x.rs:3: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked when a struct pattern's field binds its name again (2 of 4)"
+from = "scripts/check-standards.test.ts › must be marked when a struct pattern's field binds its name again"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio::sync::Semaphore;
+macro_rules! bind { ($n:ident) => { let $n = connect_holder(); }; }
+#[test]
+fn a() { let client = Semaphore::new(0); let Conn { holder: other } = conn(); client.close(); }'''
+
+[[case]]
+name = "must be marked when a struct pattern's field binds its name again (3 of 4)"
+from = "scripts/check-standards.test.ts › must be marked when a struct pattern's field binds its name again"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+macro_rules! bind { ($n:ident) => { let $n = connect_holder(); }; }
+#[test]
+fn a() { let client = TaskTracker::new(0); let Conn { holder: client } = conn(); client.close(); }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 3
+text = "crates/h/src/x.rs:3: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked when a struct pattern's field binds its name again (4 of 4)"
+from = "scripts/check-standards.test.ts › must be marked when a struct pattern's field binds its name again"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+macro_rules! bind { ($n:ident) => { let $n = connect_holder(); }; }
+#[test]
+fn a() { let client = TaskTracker::new(0); let Conn { holder: other } = conn(); client.close(); }'''
+
+[[case]]
+name = "must be marked when an if let's struct pattern binds its name again (1 of 4)"
+from = "scripts/check-standards.test.ts › must be marked when an if let's struct pattern binds its name again"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio::sync::Semaphore;
+macro_rules! bind { ($n:ident) => { let $n = connect_holder(); }; }
+#[test]
+fn a() { let client = Semaphore::new(0); if let Conn { client } = conn() { client.close(); } }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 3
+text = "crates/h/src/x.rs:3: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked when an if let's struct pattern binds its name again (2 of 4)"
+from = "scripts/check-standards.test.ts › must be marked when an if let's struct pattern binds its name again"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio::sync::Semaphore;
+macro_rules! bind { ($n:ident) => { let $n = connect_holder(); }; }
+#[test]
+fn a() { let client = Semaphore::new(0); if let Conn { other } = conn() { client.close(); } }'''
+
+[[case]]
+name = "must be marked when an if let's struct pattern binds its name again (3 of 4)"
+from = "scripts/check-standards.test.ts › must be marked when an if let's struct pattern binds its name again"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+macro_rules! bind { ($n:ident) => { let $n = connect_holder(); }; }
+#[test]
+fn a() { let client = TaskTracker::new(0); if let Conn { client } = conn() { client.close(); } }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 3
+text = "crates/h/src/x.rs:3: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked when an if let's struct pattern binds its name again (4 of 4)"
+from = "scripts/check-standards.test.ts › must be marked when an if let's struct pattern binds its name again"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+macro_rules! bind { ($n:ident) => { let $n = connect_holder(); }; }
+#[test]
+fn a() { let client = TaskTracker::new(0); if let Conn { other } = conn() { client.close(); } }'''
+
+[[case]]
+name = "must be marked when a macro's argument may bind its name again (1 of 4)"
+from = "scripts/check-standards.test.ts › must be marked when a macro's argument may bind its name again"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio::sync::Semaphore;
+macro_rules! bind { ($n:ident) => { let $n = connect_holder(); }; }
+#[test]
+fn a() { let client = Semaphore::new(0); bind!(client); client.close(); }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 3
+text = "crates/h/src/x.rs:3: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked when a macro's argument may bind its name again (2 of 4)"
+from = "scripts/check-standards.test.ts › must be marked when a macro's argument may bind its name again"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio::sync::Semaphore;
+macro_rules! bind { ($n:ident) => { let $n = connect_holder(); }; }
+#[test]
+fn a() { let client = Semaphore::new(0); bind!(other); client.close(); }'''
+
+[[case]]
+name = "must be marked when a macro's argument may bind its name again (3 of 4)"
+from = "scripts/check-standards.test.ts › must be marked when a macro's argument may bind its name again"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+macro_rules! bind { ($n:ident) => { let $n = connect_holder(); }; }
+#[test]
+fn a() { let client = TaskTracker::new(0); bind!(client); client.close(); }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 3
+text = "crates/h/src/x.rs:3: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked when a macro's argument may bind its name again (4 of 4)"
+from = "scripts/check-standards.test.ts › must be marked when a macro's argument may bind its name again"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+macro_rules! bind { ($n:ident) => { let $n = connect_holder(); }; }
+#[test]
+fn a() { let client = TaskTracker::new(0); bind!(other); client.close(); }'''
+
+[[case]]
+name = "must be marked when its name is bound more than once in its function (1 of 10)"
+from = "scripts/check-standards.test.ts › must be marked when its name is bound more than once in its function"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio::sync::Semaphore;
+#[test]
+fn a() { let holder = Semaphore::new(); let holder = spawn_holder(); holder.close(); }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 2
+text = "crates/h/src/x.rs:2: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked when its name is bound more than once in its function (2 of 10)"
+from = "scripts/check-standards.test.ts › must be marked when its name is bound more than once in its function"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio::sync::Semaphore;
+#[test]
+fn a() { let holder = Semaphore::new(); run(|holder| holder.close()); }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 2
+text = "crates/h/src/x.rs:2: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked when its name is bound more than once in its function (3 of 10)"
+from = "scripts/check-standards.test.ts › must be marked when its name is bound more than once in its function"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio::sync::Semaphore;
+#[test]
+fn a() { let holder = Semaphore::new(); for holder in holders { holder.close(); } }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 2
+text = "crates/h/src/x.rs:2: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked when its name is bound more than once in its function (4 of 10)"
+from = "scripts/check-standards.test.ts › must be marked when its name is bound more than once in its function"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio::sync::Semaphore;
+#[test]
+fn a() { let holder = Semaphore::new(); match x { Some(holder) => holder.close(), None => {} } }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 2
+text = "crates/h/src/x.rs:2: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked when its name is bound more than once in its function (5 of 10)"
+from = "scripts/check-standards.test.ts › must be marked when its name is bound more than once in its function"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio::sync::Semaphore;
+#[test]
+fn a() { let holder = Semaphore::new(); holder.close(); }'''
+
+[[case]]
+name = "must be marked when its name is bound more than once in its function (6 of 10)"
+from = "scripts/check-standards.test.ts › must be marked when its name is bound more than once in its function"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+#[test]
+fn a() { let holder = TaskTracker::new(); let holder = spawn_holder(); holder.close(); }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 2
+text = "crates/h/src/x.rs:2: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked when its name is bound more than once in its function (7 of 10)"
+from = "scripts/check-standards.test.ts › must be marked when its name is bound more than once in its function"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+#[test]
+fn a() { let holder = TaskTracker::new(); run(|holder| holder.close()); }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 2
+text = "crates/h/src/x.rs:2: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked when its name is bound more than once in its function (8 of 10)"
+from = "scripts/check-standards.test.ts › must be marked when its name is bound more than once in its function"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+#[test]
+fn a() { let holder = TaskTracker::new(); for holder in holders { holder.close(); } }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 2
+text = "crates/h/src/x.rs:2: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked when its name is bound more than once in its function (9 of 10)"
+from = "scripts/check-standards.test.ts › must be marked when its name is bound more than once in its function"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+#[test]
+fn a() { let holder = TaskTracker::new(); match x { Some(holder) => holder.close(), None => {} } }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/x.rs"
+line = 2
+text = "crates/h/src/x.rs:2: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked when its name is bound more than once in its function (10 of 10)"
+from = "scripts/check-standards.test.ts › must be marked when its name is bound more than once in its function"
+[case.files]
+"crates/h/src/x.rs" = '''
+use tokio_util::task::TaskTracker;
+#[test]
+fn a() { let holder = TaskTracker::new(); holder.close(); }'''
+
+[[case]]
+name = "needn't be marked for a stream's close() in the listed function"
+from = "scripts/check-standards.test.ts › needn't be marked for a stream's close() in the listed function"
+[case.args]
+nonSignallingCloses = { "crates/h/src/hub.rs::Shared::release" = "hangs up a stream's connections; signals nothing" }
+[case.files]
+"crates/h/src/hub.rs" = '''
+impl<R> Shared<R> {
+    fn release(&self) { found.watched.stream.close(); }
+}
+#[test]
+fn a() { h.rt.release(); }'''
+
+[[case]]
+name = "must be marked for any other signalling call in the listed function (1 of 3)"
+from = "scripts/check-standards.test.ts › must be marked for any other signalling call in the listed function"
+[case.args]
+nonSignallingCloses = { "crates/h/src/hub.rs::Shared::release" = "hangs up a stream's connections; signals nothing" }
+[case.files]
+"crates/h/src/hub.rs" = '''
+impl<R> Shared<R> {
+    fn release(&self) { found.watched.stream.close(); child.signal(9); }
+}
+#[test]
+fn a() { h.rt.release(); }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/hub.rs"
+line = 4
+text = "crates/h/src/hub.rs:4: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked for any other signalling call in the listed function (2 of 3)"
+from = "scripts/check-standards.test.ts › must be marked for any other signalling call in the listed function"
+[case.args]
+nonSignallingCloses = { "crates/h/src/hub.rs::Shared::release" = "hangs up a stream's connections; signals nothing" }
+[case.files]
+"crates/h/src/hub.rs" = '''
+impl<R> Shared<R> {
+    fn release(&self) { found.watched.stream.close(); child.close(); }
+}
+#[test]
+fn a() { h.rt.release(); }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/hub.rs"
+line = 4
+text = "crates/h/src/hub.rs:4: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked for any other signalling call in the listed function (3 of 3)"
+from = "scripts/check-standards.test.ts › must be marked for any other signalling call in the listed function"
+[case.args]
+nonSignallingCloses = { "crates/h/src/hub.rs::Shared::release" = "hangs up a stream's connections; signals nothing" }
+[case.files]
+"crates/h/src/hub.rs" = '''
+impl<R> Shared<R> {
+    fn release(&self) { found.watched.stream.close(now); }
+}
+#[test]
+fn a() { h.rt.release(); }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/hub.rs"
+line = 4
+text = "crates/h/src/hub.rs:4: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+[[case.finding]]
+rule = "unmarked-signalling-tests.close-signals"
+file = "crates/h/src/hub.rs"
+item = "Shared::release"
+text = "standards/signals.toml: crates/h/src/hub.rs::Shared::release is in NON_SIGNALLING_CLOSES, but closes no stream."
+
+[[case]]
+name = "passes over a stream's close() in the listed function alone, not in one beside it"
+from = "scripts/check-standards.test.ts › passes over a stream's close() in the listed function alone, not in one beside it"
+[case.args]
+nonSignallingCloses = { "crates/h/src/hub.rs::Shared::release" = "hangs up a stream's connections; signals nothing" }
+[case.files]
+"crates/h/src/hub.rs" = '''
+impl<R> Shared<R> {
+    fn release(&self) { found.watched.stream.close(); }
+    fn release_all(&self) { found.watched.stream.close(); }
+}
+#[test]
+fn a() { h.release(); }
+#[test]
+fn b() { h.release_all(); }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/hub.rs"
+line = 7
+text = "crates/h/src/hub.rs:7: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "refuses an entry whose function is gone, closes no stream, or gives no reason (1 of 2)"
+from = "scripts/check-standards.test.ts › refuses an entry whose function is gone, closes no stream, or gives no reason"
+[case.args]
+nonSignallingCloses = { "crates/h/src/hub.rs::Shared::release" = "hangs up a stream's connections; signals nothing", "crates/h/src/hub.rs::Shared::gone" = "signals nothing", "crates/h/src/other.rs::Shared::release" = "signals nothing" }
+[case.files]
+"crates/h/src/hub.rs" = '''
+impl<R> Shared<R> {
+    fn release(&self) { found.timer.abort(); }
+}
+#[test]
+fn a() { h.rt.release(); }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.close-signals"
+file = "crates/h/src/hub.rs"
+item = "Shared::release"
+text = "standards/signals.toml: crates/h/src/hub.rs::Shared::release is in NON_SIGNALLING_CLOSES, but closes no stream."
+[[case.finding]]
+rule = "unmarked-signalling-tests.close-missing"
+file = "crates/h/src/hub.rs"
+item = "Shared::gone"
+text = "standards/signals.toml: crates/h/src/hub.rs::Shared::gone is in NON_SIGNALLING_CLOSES, but no such function exists."
+[[case.finding]]
+rule = "unmarked-signalling-tests.close-missing"
+file = "crates/h/src/other.rs"
+item = "Shared::release"
+text = "standards/signals.toml: crates/h/src/other.rs::Shared::release is in NON_SIGNALLING_CLOSES, but no such function exists."
+
+[[case]]
+name = "refuses an entry whose function is gone, closes no stream, or gives no reason (2 of 2)"
+from = "scripts/check-standards.test.ts › refuses an entry whose function is gone, closes no stream, or gives no reason"
+[case.args]
+nonSignallingCloses = { "crates/h/src/hub.rs::Shared::release" = " " }
+[case.files]
+"crates/h/src/hub.rs" = '''
+impl<R> Shared<R> {
+    fn release(&self) { found.watched.stream.close(); }
+}
+#[test]
+fn a() { h.rt.release(); }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.close-unexplained"
+file = "crates/h/src/hub.rs"
+item = "Shared::release"
+text = "standards/signals.toml: crates/h/src/hub.rs::Shared::release is in NON_SIGNALLING_CLOSES with no reason it signals nothing."
+
+[[case]]
+name = "must be marked when a lifetime or a literal's suffix named r comes before its close"
+from = "scripts/check-standards.test.ts › must be marked when a lifetime or a literal's suffix named r comes before its close"
+[case.args]
+nonSignallingCloses = {}
+[case.files]
+"crates/h/src/t0.rs" = '''
+#[test]
+fn a() { let _ = stringify!('r"\" "); child.close(group, now); let _ = stringify!('r"\" "); }'''
+"crates/h/src/t1.rs" = '''
+#[test]
+fn a() { let _ = stringify!('a'r"\" "); child.close(group, now); let _ = stringify!('a'r"\" "); }'''
+"crates/h/src/t2.rs" = '''
+#[test]
+fn a() { let _ = stringify!("a"r"\" "); child.close(group, now); let _ = stringify!("a"r"\" "); }'''
+"crates/h/src/t3.rs" = '''
+#[test]
+fn a() { let _ = stringify!('ér"\" "); child.close(group, now); let _ = stringify!('ér"\" "); }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/t0.rs"
+line = 1
+text = "crates/h/src/t0.rs:1: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/t1.rs"
+line = 1
+text = "crates/h/src/t1.rs:1: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/t2.rs"
+line = 1
+text = "crates/h/src/t2.rs:1: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/t3.rs"
+line = 1
+text = "crates/h/src/t3.rs:1: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked when a shebang line rustc drops opens a string before its close"
+from = "scripts/check-standards.test.ts › must be marked when a shebang line rustc drops opens a string before its close"
+[case.args]
+nonSignallingCloses = {}
+[case.files]
+"crates/h/src/t0.rs" = '''
+#!/** x */[] "
+#[test]
+fn a() { child.close(group, now); }
+// "
+'''
+"crates/h/src/t1.rs" = '''
+﻿#!/** x */[] "
+#[test]
+fn a() { child.close(group, now); }
+// "
+'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/t0.rs"
+line = 2
+text = "crates/h/src/t0.rs:2: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/t1.rs"
+line = 2
+text = "crates/h/src/t1.rs:2: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked for requests on a fake holder's client, as on any other"
+from = "scripts/check-standards.test.ts › must be marked for requests on a fake holder's client, as on any other"
+[case.args]
+nonSignallingCloses = {}
+[case.files]
+"crates/bazhen-runtime-holder/src/fake_holder.rs" = '''
+pub(crate) struct FakeHolder { stream: UnixStream }
+impl FakeHolder {
+    pub(crate) async fn client() -> Connected {
+        let (near, far) = UnixStream::pair().unwrap();
+        open(near, &ClientOptions::default()).await
+    }
+}'''
+"crates/bazhen-runtime-holder/src/client.rs" = '''
+use crate::fake_holder::{Connected, FakeHolder};
+#[test]
+fn a() { let Connected { client, .. } = FakeHolder::client().await; client.close().await; }
+#[test]
+fn b() { let Connected { client, .. } = FakeHolder::client().await; client.signal(Signal::Sigint).await; }
+#[test]
+fn c() { let Connected { client, .. } = FakeHolder::client().await; client.respawn(spec).await; }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/bazhen-runtime-holder/src/client.rs"
+line = 2
+text = "crates/bazhen-runtime-holder/src/client.rs:2: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/bazhen-runtime-holder/src/client.rs"
+line = 4
+text = "crates/bazhen-runtime-holder/src/client.rs:4: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/bazhen-runtime-holder/src/client.rs"
+line = 6
+text = "crates/bazhen-runtime-holder/src/client.rs:6: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked when it calls a same-file helper that closes or sweeps"
+from = "scripts/check-standards.test.ts › must be marked when it calls a same-file helper that closes or sweeps"
+[case.args]
+nonSignallingCloses = {}
+[case.files]
+"crates/h/tests/x.rs" = '''
+fn end(r: &mut Running) { r.child.close(group, now); }
+#[test]
+fn a() { end(&mut running); }
+#[test]
+fn b() { let x = 1; }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/tests/x.rs"
+line = 2
+text = "crates/h/tests/x.rs:2: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked inside a macro that generates tests that close or sweep"
+from = "scripts/check-standards.test.ts › must be marked inside a macro that generates tests that close or sweep"
+[case.args]
+nonSignallingCloses = {}
+[case.files]
+"crates/h/tests/x.rs" = '''
+macro_rules! closes {
+    ($name:ident, $body:expr) => {
+        #[test]
+        fn $name() { $body; }
+    };
+}
+closes!(a, running.child.close(group, now));'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/tests/x.rs"
+line = 3
+text = "crates/h/tests/x.rs:3: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked when it names a type whose Drop closes, or signals a child itself"
+from = "scripts/check-standards.test.ts › must be marked when it names a type whose Drop closes, or signals a child itself"
+[case.args]
+nonSignallingCloses = {}
+[case.files]
+"crates/h/src/server.rs" = '''
+struct Failing;
+impl Drop for Failing {
+    fn drop(&mut self) { self.holder.close(now); }
+}
+#[test]
+fn a() { let f = Failing::start(); }
+#[test]
+fn b() { child.signal(Sigint).unwrap(); }
+#[test]
+fn c() { let x = 1; }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/server.rs"
+line = 5
+text = "crates/h/src/server.rs:5: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/server.rs"
+line = 7
+text = "crates/h/src/server.rs:7: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "must be marked when it names a type whose Drop only calls a helper that closes"
+from = "scripts/check-standards.test.ts › must be marked when it names a type whose Drop only calls a helper that closes"
+[case.args]
+nonSignallingCloses = {}
+[case.files]
+"crates/h/src/server.rs" = '''
+struct Guard;
+fn end(h: &mut Holder) { h.close(now); }
+impl Drop for Guard {
+    fn drop(&mut self) { end(&mut self.holder); }
+}
+#[test]
+fn a() { let g = Guard; }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/src/server.rs"
+line = 6
+text = "crates/h/src/server.rs:6: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+
+[[case]]
+name = "doesn't take a bodyless function for one with the next function's body"
+from = "scripts/check-standards.test.ts › doesn't take a bodyless function for one with the next function's body"
+[case.args]
+nonSignallingCloses = {}
+[case.files]
+"crates/h/tests/x.rs" = '''
+trait Tidy { fn tidy(&self); }
+fn other() { x.close(now); }
+#[test]
+fn a() { t.tidy(); }'''
+
+[[case]]
+name = "isn't marked by another ignore, or by the reason in a string"
+from = "scripts/check-standards.test.ts › isn't marked by another ignore, or by the reason in a string"
+[case.args]
+nonSignallingCloses = {}
+[case.files]
+"crates/h/tests/x.rs" = '''
+#[test]
+#[ignore = "slow"]
+fn a() { sweep(); }
+#[test]
+fn b() { let s = "#[ignore = \"signals processes; runs in make test-real ARGS=rust\"]"; sweep(); }'''
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/tests/x.rs"
+line = 1
+text = "crates/h/tests/x.rs:1: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
+[[case.finding]]
+rule = "unmarked-signalling-tests.unmarked"
+file = "crates/h/tests/x.rs"
+line = 4
+text = "crates/h/tests/x.rs:4: this test signals processes it didn't start (it closes a child or sweeps the ledger), so it carries #[ignore = \"signals processes; runs in make test-real ARGS=rust\"] and starts with `bazhen_test_signal::require_sandbox().unwrap();` (docs/standards/testing.md)."
