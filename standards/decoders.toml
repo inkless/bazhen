@@ -193,6 +193,7 @@ checksum = "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d"
 "crates/bazhen-pid/src/stat.rs::parent_field" = "proc_stat"
 "crates/bazhen-pid/src/stat.rs::session_field" = "proc_stat"
 "crates/bazhen-pid/src/stat.rs::has_exited" = "proc_stat"
+"crates/bazhen-pid/src/stat.rs::has_ended" = "proc_stat"
 "crates/bazhen-holder/src/session.rs::member_state" = "proc_stat"
 "crates/bazhen-holder/src/process.rs::status_uid" = "proc_args"
 "crates/bazhen-holder/src/process.rs::status_credentials" = "proc_args"
@@ -953,7 +954,7 @@ checksum = "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d"
   hands a process's threads' children files to children_in, which the readers target fuzzes; \
   parses nothing itself"""
 "crates/bazhen-capped/src/escape.rs::stat_of" = """\
-  reads /proc/<pid>/stat whole for escapees_in, which hands it to has_exited, which bazhen-pid's \
+  reads /proc/<pid>/stat whole for escapees_in, which hands it to has_ended, which bazhen-pid's \
   proc_stat target fuzzes, to stat_comm, and in a group's run to the count's stat_in_group (a \
   scope's run reads the cgroup instead), both of which capped's readers target fuzzes; parses \
   nothing itself"""

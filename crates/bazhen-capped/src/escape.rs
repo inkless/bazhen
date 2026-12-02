@@ -41,6 +41,10 @@ const SWEEP_PASSES: usize = 64;
 /// to the run's sweeps, and the probe fails.
 const PROBE_LIMIT: Duration = Duration::from_secs(10);
 
+/// How many times the count walks the run's descendants, at most, for two walks in a row to list
+/// the same processes.
+const WALK_PASSES: usize = 8;
+
 /// How many times a run that owns its namespace lists its children again as it kills them: each
 /// pass kills what the last one orphaned to it.
 const STOP_PASSES: usize = 64;
@@ -268,15 +272,29 @@ fn reap_exited(pid: u32) -> bool {
     matches!(waitid(WaitId::Pid(pid), exited), Ok(Some(_)))
 }
 
+/// What one walk of the run's descendants found: its escapees, and every pid a list it read
+/// named, sorted, whether it read as running, exited, gone or shared.
+struct Walk {
+    escaped: Vec<Escapee>,
+    listed: Vec<u32>,
+}
+
 /// The live descendants of `own` that `counted` says the run's own count didn't hold, each named
 /// from its `stat` as `stat` reads it, in the tree's order, each before what it started. A process
-/// gone or exited is skipped, and so is a daemon `shared` says the user shares, with everything
+/// gone or ended is skipped, and so is a daemon `shared` says the user shares, with everything
 /// below it. A process `counted` holds isn't one, but what it started may be.
+///
+/// A process that exits as the walk goes hands its children to the nearest subreaper, or to a
+/// sibling thread, whose list may already have been read. So the walk is run again until two in a
+/// row list the same pids, at most `WALK_PASSES` times. The run reaps nothing as it counts, so
+/// each exited process stays listed, and a chain of exits keeps the lists apart until its end is
+/// found.
 ///
 /// # Errors
 ///
-/// Why it can't read a list of children or a `stat` of a process that isn't gone: an escapee may
-/// be behind it.
+/// Why it can't read a list of children or a `stat` of a process that isn't gone, or that what
+/// it lists kept changing through every walk, with what the last walk named: an escapee may be
+/// behind either.
 fn escapees_in(
     own: u32,
     children: impl Fn(u32) -> Listing,
@@ -284,17 +302,44 @@ fn escapees_in(
     counted: impl Fn(u32, &str) -> bool,
     mut shared: impl FnMut(u32, &str) -> bool,
 ) -> Result<Vec<Escapee>, String> {
+    let mut last: Option<Walk> = None;
+    for _ in 0..WALK_PASSES {
+        let walk = walk(own, &children, &stat, &counted, &mut shared)?;
+        if last.as_ref().is_some_and(|last| last.listed == walk.listed) {
+            return Ok(walk.escaped);
+        }
+        last = Some(walk);
+    }
+    let named = last
+        .map(|last| last.escaped)
+        .filter(|escaped| !escaped.is_empty())
+        .map_or_else(String::new, |escaped| {
+            format!("; its last walk named {}", crate::report::named(&escaped))
+        });
+    Err(format!(
+        "what it started kept changing through {WALK_PASSES} walks of it{named}"
+    ))
+}
+
+/// One walk of `escapees_in`.
+fn walk(
+    own: u32,
+    children: &impl Fn(u32) -> Listing,
+    stat: &impl Fn(u32) -> Result<Option<String>, String>,
+    counted: &impl Fn(u32, &str) -> bool,
+    shared: &mut impl FnMut(u32, &str) -> bool,
+) -> Result<Walk, String> {
     let mut escaped = Vec::new();
-    let mut seen = vec![own];
+    let mut listed = Vec::new();
     let mut next = own_children(own, children(own))?;
     next.reverse();
     while let Some(pid) = next.pop() {
-        if seen.contains(&pid) {
+        if pid == own || listed.contains(&pid) {
             continue;
         }
-        seen.push(pid);
+        listed.push(pid);
         let Some(text) = stat(pid)? else { continue };
-        if bazhen_pid::stat::has_exited(text.as_bytes()) {
+        if bazhen_pid::stat::has_ended(text.as_bytes()) {
             continue;
         }
         let name = stat_comm(&text);
@@ -310,7 +355,8 @@ fn escapees_in(
         below.reverse();
         next.extend(below);
     }
-    Ok(escaped)
+    listed.sort_unstable();
+    Ok(Walk { escaped, listed })
 }
 
 /// `TracerPid` in a `/proc/<pid>/status`.
@@ -910,14 +956,40 @@ mod tests {
             })
         }
 
+        /// A process's `stat`, of one thread, `None` when it isn't in the tree, as one gone.
         fn stat(&self, pid: u32) -> Option<String> {
-            self.0.iter().find(|row| row.0 == pid).map(|row| {
-                format!(
-                    "{} ({}) {} {} {} {} 0",
-                    row.0, row.3, row.2, row.1, row.4, row.4
-                )
-            })
+            self.0
+                .iter()
+                .find(|row| row.0 == pid)
+                .map(|row| stat_line(row.0, row.3, row.2, row.1, row.4, 1))
         }
+
+        /// `pid` exits: it reads `Z`, and its children go to `reaper`.
+        fn exit(&mut self, pid: u32, reaper: u32) {
+            for row in &mut self.0 {
+                if row.0 == pid {
+                    row.2 = "Z";
+                }
+                if row.1 == pid {
+                    row.1 = reaper;
+                }
+            }
+        }
+    }
+
+    /// A `stat` line of `pid`, named `name`, in `state` under `parent`, its group and session
+    /// `group`, with `threads` threads.
+    fn stat_line(
+        pid: u32,
+        name: &str,
+        state: &str,
+        parent: u32,
+        group: u32,
+        threads: u32,
+    ) -> String {
+        format!(
+            "{pid} ({name}) {state} {parent} {group} {group} 0 -1 0 0 0 0 0 0 0 0 0 20 0 {threads} 0 0"
+        )
     }
 
     fn escapee(pid: u32, name: &str) -> Escapee {
@@ -1091,6 +1163,162 @@ mod tests {
                 Err("it can't read thread 2's children: permission denied".to_owned()),
             ]
         );
+    }
+
+    #[test]
+    fn names_a_zombie_whose_other_threads_run_and_what_it_started() {
+        let tree = Tree(vec![
+            (100, 1, "S", "capped", 100),
+            (400, 100, "Z", "java", 400),
+            (401, 400, "S", "sleep", 401),
+            (402, 100, "Z", "sh", 402),
+            (403, 402, "S", "sleep", 403),
+        ]);
+        let found = escapees_in(
+            100,
+            |p| Ok(tree.children(p)),
+            |p| {
+                Ok(if p == 400 {
+                    Some(stat_line(400, "java", "Z", 100, 400, 3))
+                } else {
+                    tree.stat(p)
+                })
+            },
+            |_, _| false,
+            |_, _| false,
+        );
+        assert_eq!(found, Ok(vec![escapee(400, "java"), escapee(401, "sleep")]));
+    }
+
+    #[test]
+    fn names_what_an_escapee_handed_the_run_as_it_exited_mid_count() {
+        let tree = RefCell::new(Tree(vec![
+            (100, 1, "S", "capped", 100),
+            (400, 100, "S", "sh", 400),
+            (401, 400, "S", "sleep", 401),
+        ]));
+        let found = escapees_in(
+            100,
+            |p| Ok(tree.borrow().children(p)),
+            |p| {
+                if p == 400 && tree.borrow().stat(400).is_some_and(|s| s.contains(" S ")) {
+                    tree.borrow_mut().exit(400, 100);
+                }
+                Ok(tree.borrow().stat(p))
+            },
+            |_, _| false,
+            |_, _| false,
+        );
+        assert_eq!(found, Ok(vec![escapee(401, "sleep")]));
+    }
+
+    #[test]
+    fn names_a_child_moved_to_a_thread_whose_list_it_had_read() {
+        let tree = Tree(vec![
+            (100, 1, "S", "capped", 100),
+            (400, 100, "S", "node", 400),
+            (401, 400, "S", "sleep", 401),
+        ]);
+        let reads = RefCell::new(0);
+        let found = escapees_in(
+            100,
+            |p| {
+                if p == 400 {
+                    *reads.borrow_mut() += 1;
+                    if *reads.borrow() == 1 {
+                        return Ok(Some(Vec::new()));
+                    }
+                }
+                Ok(tree.children(p))
+            },
+            |p| Ok(tree.stat(p)),
+            |_, _| false,
+            |_, _| false,
+        );
+        assert_eq!(found, Ok(vec![escapee(400, "node"), escapee(401, "sleep")]));
+    }
+
+    #[test]
+    fn names_the_end_of_a_chain_whose_links_exit_one_walk_at_a_time() {
+        // A double fork: each link exits as the walk after the last link's exit reaches it, once
+        // the run's own list is read, and reads `Z` there.
+        let tree = RefCell::new(Tree(vec![
+            (100, 1, "S", "capped", 100),
+            (400, 100, "S", "sh", 400),
+            (401, 400, "S", "sh", 401),
+            (402, 401, "S", "daemon", 402),
+        ]));
+        let found = escapees_in(
+            100,
+            |p| Ok(tree.borrow().children(p)),
+            |p| {
+                let running = tree.borrow().stat(p).is_some_and(|s| s.contains(" S "));
+                if running && (p == 400 || p == 401) {
+                    tree.borrow_mut().exit(p, 100);
+                }
+                Ok(tree.borrow().stat(p))
+            },
+            |_, _| false,
+            |_, _| false,
+        );
+        assert_eq!(found, Ok(vec![escapee(402, "daemon")]));
+    }
+
+    #[test]
+    fn fails_once_what_it_started_kept_changing_through_every_walk() {
+        let walks = RefCell::new(0_u32);
+        let found = escapees_in(
+            100,
+            |p| {
+                if p != 100 {
+                    return Ok(Some(Vec::new()));
+                }
+                *walks.borrow_mut() += 1;
+                Ok(Some((1..=*walks.borrow()).map(|n| 400 + n).collect()))
+            },
+            |p| {
+                Ok(Some(if p == 401 {
+                    stat_line(p, "ma\nke", "S", 100, p, 1)
+                } else {
+                    stat_line(p, "sleep", "Z", 100, p, 1)
+                }))
+            },
+            |_, _| false,
+            |_, _| false,
+        );
+        assert_eq!(
+            found,
+            Err(format!(
+                "what it started kept changing through {WALK_PASSES} walks of it; its last walk \
+                 named ma\\x0ake (pid 401)"
+            ))
+        );
+        assert_eq!(*walks.borrow() as usize, WALK_PASSES);
+    }
+
+    #[test]
+    fn lists_nothing_below_a_shared_daemon_so_what_it_starts_never_unsettles_the_count() {
+        let tree = Tree(vec![
+            (100, 1, "S", "capped", 100),
+            (500, 100, "S", "gradle", 500),
+            (600, 100, "S", "sleep", 600),
+        ]);
+        let below_shared = RefCell::new(0_u32);
+        let found = escapees_in(
+            100,
+            |p| {
+                if p == 500 {
+                    *below_shared.borrow_mut() += 1;
+                    return Ok(Some(vec![900 + *below_shared.borrow()]));
+                }
+                Ok(tree.children(p))
+            },
+            |p| Ok(tree.stat(p)),
+            |_, _| false,
+            |pid, _| pid == 500,
+        );
+        assert_eq!(found, Ok(vec![escapee(600, "sleep")]));
+        assert_eq!(*below_shared.borrow(), 0);
     }
 
     #[test]

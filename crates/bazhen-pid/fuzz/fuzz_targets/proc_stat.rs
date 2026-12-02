@@ -1,6 +1,8 @@
 #![no_main]
 
-use bazhen_pid::stat::{has_exited, own_pid, parent_field, session_field, start_ticks, stat_field};
+use bazhen_pid::stat::{
+    has_ended, has_exited, own_pid, parent_field, session_field, start_ticks, stat_field,
+};
 use libfuzzer_sys::fuzz_target;
 
 // Any bytes, as `/proc/<pid>/stat` could hold them once a program names itself: no reader may
@@ -18,15 +20,18 @@ fuzz_target!(|data: &[u8]| {
             assert_eq!(stat_field(&named, n), field);
         }
     }
-    let (parent, session, exited) = (parent_field(data), session_field(data), has_exited(data));
+    let (parent, session) = (parent_field(data), session_field(data));
+    let (exited, ended) = (has_exited(data), has_ended(data));
+    assert!(!ended || exited);
     if data.contains(&b')') {
         assert_eq!(
             (
                 parent_field(&named),
                 session_field(&named),
-                has_exited(&named)
+                has_exited(&named),
+                has_ended(&named)
             ),
-            (parent, session, exited)
+            (parent, session, exited, ended)
         );
     }
     assert_eq!(own_pid(&[b"7 ".as_slice(), data].concat()), Some(7));
