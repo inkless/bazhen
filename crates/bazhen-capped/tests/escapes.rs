@@ -294,6 +294,49 @@ while [ ! -e {ready} ] && [ $tries -lt 500 ]; do sleep 0.01; tries=$((tries + 1)
     );
 }
 
+/// A perl that writes its pid to the file it is given, then ends its first thread while another
+/// sleeps out `LIVES`: `/proc` shows it `Z` until that one ends.
+const FIRST_THREAD_EXITS: &str = r#"use threads; require "syscall.ph";
+threads->create(sub { sleep $ARGV[1] });
+open my $f, ">", $ARGV[0] or die "open: $!"; print $f "$$\n"; close $f;
+syscall(SYS_exit(), 0); die "exit: $!";"#;
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn names_an_escapee_whose_first_thread_has_exited_while_another_runs() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let scratch = Scratch::new("first-thread").unwrap();
+    let file = scratch.path("pid");
+    // The command ends only once the escapee reads `Z` with more than one thread, so the count
+    // sees it so from its first read.
+    let script = format!(
+        r#"setsid perl -e "$1" {file} {LIVES} </dev/null >/dev/null 2>&1 &
+tries=0
+until [ -s {file} ] && set -- $(sed 's/.*) //' /proc/$(cat {file})/stat) && [ "$1" = Z ] && [ "${{18}}" -gt 1 ]; do
+  [ $tries -lt 500 ] || exit 3
+  sleep 0.01; tries=$((tries + 1))
+done"#,
+        file = file.display()
+    );
+    let (code, stderr) = run(
+        &format!("set -- '{FIRST_THREAD_EXITS}'; {script}"),
+        true,
+        &[],
+    )
+    .unwrap();
+    let perls = pids_named(&stderr, "perl");
+    let started = std::fs::read_to_string(&file).unwrap_or_default();
+    assert!(
+        code == Some(1)
+            && perls.len() == 1
+            && started.trim() == perls[0].as_raw_nonzero().to_string()
+            && stderr.contains(&format!("{FAILS} {ESCAPED}"))
+            && escape_line(&stderr).is_some_and(|l| l.contains("capped: 1 process(es)")),
+        "exit {code:?}, 3 if the escapee never read Z with a thread running: {stderr}"
+    );
+    assert!(left_running_until_it_ends(&perls), "{stderr}");
+}
+
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn a_sandbox_run_not_asked_to_act_as_the_host_counts_no_escapee_yet() {
