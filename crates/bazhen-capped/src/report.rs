@@ -239,7 +239,7 @@ pub fn report(ended: &Ended, cap: Cap, mode: Mode, test_binary: bool) -> Vec<Str
 }
 
 /// Each of `escapees` by its printable name and its pid.
-fn named(escapees: &[Escapee]) -> String {
+pub(crate) fn named(escapees: &[Escapee]) -> String {
     escapees
         .iter()
         .map(|e| format!("{} (pid {})", printable(&e.name), e.pid))

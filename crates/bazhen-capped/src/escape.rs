@@ -293,7 +293,8 @@ struct Walk {
 /// # Errors
 ///
 /// Why it can't read a list of children or a `stat` of a process that isn't gone, or that what
-/// it lists kept changing through every walk: an escapee may be behind either.
+/// it lists kept changing through every walk, with what the last walk named: an escapee may be
+/// behind either.
 fn escapees_in(
     own: u32,
     children: impl Fn(u32) -> Listing,
@@ -301,16 +302,22 @@ fn escapees_in(
     counted: impl Fn(u32, &str) -> bool,
     mut shared: impl FnMut(u32, &str) -> bool,
 ) -> Result<Vec<Escapee>, String> {
-    let mut last: Option<Vec<u32>> = None;
+    let mut last: Option<Walk> = None;
     for _ in 0..WALK_PASSES {
         let walk = walk(own, &children, &stat, &counted, &mut shared)?;
-        if last.as_ref() == Some(&walk.listed) {
+        if last.as_ref().is_some_and(|last| last.listed == walk.listed) {
             return Ok(walk.escaped);
         }
-        last = Some(walk.listed);
+        last = Some(walk);
     }
+    let named = last
+        .map(|last| last.escaped)
+        .filter(|escaped| !escaped.is_empty())
+        .map_or_else(String::new, |escaped| {
+            format!("; its last walk named {}", crate::report::named(&escaped))
+        });
     Err(format!(
-        "what it started kept changing through {WALK_PASSES} walks of it"
+        "what it started kept changing through {WALK_PASSES} walks of it{named}"
     ))
 }
 
@@ -1269,14 +1276,21 @@ mod tests {
                 *walks.borrow_mut() += 1;
                 Ok(Some((1..=*walks.borrow()).map(|n| 400 + n).collect()))
             },
-            |p| Ok(Some(stat_line(p, "sleep", "Z", 100, p, 1))),
+            |p| {
+                Ok(Some(if p == 401 {
+                    stat_line(p, "ma\nke", "S", 100, p, 1)
+                } else {
+                    stat_line(p, "sleep", "Z", 100, p, 1)
+                }))
+            },
             |_, _| false,
             |_, _| false,
         );
         assert_eq!(
             found,
             Err(format!(
-                "what it started kept changing through {WALK_PASSES} walks of it"
+                "what it started kept changing through {WALK_PASSES} walks of it; its last walk \
+                 named ma\\x0ake (pid 401)"
             ))
         );
         assert_eq!(*walks.borrow() as usize, WALK_PASSES);
