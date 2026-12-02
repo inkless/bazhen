@@ -196,10 +196,12 @@ exit 1
 const LIB = "crates/x/src/lib.rs";
 
 // falsify runs each mutant's tests in a capped scope of their own, at half a second a run, which
-// these tests skip but for those of the containment itself and of stopping a run, which it changes.
-// Those few reach outside the fixture: the capped rail builds the real capped, in this worktree's
-// target/xtask, with the real cargo (see STUB_CARGO) and the cargo home it is given, whose
-// downloads it links into its own, so they get the real one: the fixture's has no downloads.
+// these tests skip but for those of the containment itself and of stopping a run on a signal, which
+// it changes. Those few reach outside the fixture: the capped rail builds the real capped, in this
+// worktree's target/xtask, with the real cargo (see STUB_CARGO) and the cargo home it is given,
+// whose downloads it links into its own, so they get the real one: the fixture's has no downloads.
+// A run's time cap is tested uncontained: contained, the cap would also time the rail's rebuild of
+// capped before each run, which takes seconds on a busy runner and no short cap bounds.
 const CONTAINED = {
   BZ_FALSIFY_UNCONTAINED: "0",
   CARGO_HOME: process.env["CARGO_HOME"] ?? join(homedir(), ".cargo"),
@@ -1720,7 +1722,7 @@ describe("falsify judging new Rust tests by mutating the change", () => {
 
   it("says a mutant's run timed out, and judges the test by the others", () => {
     mutatedBranch(["tests::b_is_two"], [mutantOfB("replace b -> u8 with 0")]);
-    const result = againstBase({ ...CONTAINED, STUB_HANG: "1", FALSIFY_RUST_TIMEOUT_MS: "2000" });
+    const result = againstBase({ STUB_HANG: "1", FALSIFY_RUST_TIMEOUT_MS: "2000" });
     expect({
       status: result.status,
       timedOut: result.output.includes(
