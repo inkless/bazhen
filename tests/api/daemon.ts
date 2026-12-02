@@ -53,6 +53,7 @@ import { agentHomes, codexDaemonStarted, loginEnv } from "../support/agent-env.t
 import { closeHolderAt, closeHoldersUnder, leftBehind } from "../support/holder-close.ts";
 import { giveTranscript } from "../support/transcript.ts";
 import { LogTail } from "../support/log-tail.ts";
+import { readState } from "../support/read-state.ts";
 import { readText, StampedLines } from "../support/stamped-lines.ts";
 import {
   programShell,
@@ -104,21 +105,6 @@ const loginShell = () => {
   const shell = loginEnv()["SHELL"];
   return shell?.startsWith("/") === true ? shell : "/bin/sh";
 };
-
-/** How much of a refused `/v1/state`'s body its error quotes. */
-const REFUSAL_QUOTED = 2048;
-
-/**
- * The state a `/v1/state` answer carries. One that isn't 200 throws with its status and body:
- * parsed as a snapshot, an error body would only say which fields it lacks.
- */
-export function readState(answer: { status: number; body: unknown }): StateSnapshot {
-  if (answer.status !== 200) {
-    const body = JSON.stringify(answer.body) ?? String(answer.body);
-    throw new Error(`GET /v1/state answered ${answer.status}: ${body.slice(0, REFUSAL_QUOTED)}`);
-  }
-  return StateSnapshot.parse(answer.body);
-}
 
 /** One HTTP request over a daemon's Unix socket, as the CLI and the hook client make them. */
 export function overSocket(
