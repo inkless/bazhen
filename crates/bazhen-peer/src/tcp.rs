@@ -197,6 +197,8 @@ const INI_IPV4: u8 = 0x1;
 const INI_IPV6: u8 = 0x2;
 /// XNU's `TSI_S_TIME_WAIT`, the last state before `TSI_S_RESERVED`.
 pub const MAC_TIME_WAIT: u8 = 10;
+/// XNU's `TSI_S_CLOSED`.
+const MAC_CLOSED: i32 = 0;
 
 /// A `socket_fdinfo` that can't be the layout `socket_ends` reads, or says what no TCP socket's
 /// does: the process it came from can't be read for sure.
@@ -205,16 +207,18 @@ pub const MAC_TIME_WAIT: u8 = 10;
 pub struct Malformed;
 
 /// The TCP socket a `socket_fdinfo` describes, `None` for a socket that isn't TCP, as one whose
-/// control block has gone no longer is. Ports are in network order, each in an `int`; the rest in
-/// the host's. A socket flagged both IPv4 and IPv6, as XNU flags a dual-stack one connected to an
-/// IPv4 address, is read as IPv4.
+/// control block has gone no longer is. A TCP socket closing as it is read, its control block torn
+/// down while a descriptor still names it, holds no connection either: libproc describes it as TCP
+/// of either family with no family flag and state `CLOSED`. Ports are in network order, each in an
+/// `int`; the rest in the host's. A socket flagged both IPv4 and IPv6, as XNU flags a dual-stack
+/// one connected to an IPv4 address, is read as IPv4.
 ///
 /// # Errors
 ///
 /// `Malformed` for another size; for a TCP socket of a family other than IPv4 or IPv6, a protocol
-/// other than TCP, a flag naming neither family or IPv6 alone for an IPv4 socket, a state past
-/// `MAC_TIME_WAIT`, a port past 16 bits, or a generation count of 0, which no control block is
-/// given.
+/// other than TCP, no family flag with a state other than `CLOSED`, a flag of other bits alone,
+/// IPv6 alone for an IPv4 socket, a state past `MAC_TIME_WAIT`, a port past 16 bits, or a
+/// generation count of 0, which no control block is given.
 pub fn socket_ends(info: &[u8]) -> Result<Option<TcpSocket>, Malformed> {
     if info.len() != SOCKET_FDINFO_SIZE {
         return Err(Malformed);
@@ -222,7 +226,14 @@ pub fn socket_ends(info: &[u8]) -> Result<Option<TcpSocket>, Malformed> {
     if int_at(info, KIND_AT) != Some(SOCKINFO_TCP) {
         return Ok(None);
     }
-    tcp_socket(info).map(Some).ok_or(Malformed)
+    if let Some(socket) = tcp_socket(info) {
+        return Ok(Some(socket));
+    }
+    let torn_down = int_at(info, PROTOCOL_AT) == Some(IPPROTO_TCP)
+        && matches!(int_at(info, FAMILY_AT), Some(AF_INET | AF_INET6))
+        && info.get(VFLAG_AT) == Some(&0)
+        && int_at(info, STATE_AT) == Some(MAC_CLOSED);
+    if torn_down { Ok(None) } else { Err(Malformed) }
 }
 
 /// The TCP socket `info` describes, of the right size and kind, or `None` where it says what none
@@ -769,8 +780,8 @@ pub const MAX_SOCKETS: usize = 4096;
 const PROX_FDTYPE_SOCKET: u32 = 2;
 
 /// A process's descriptors, `listed` with their libproc types, each socket among them as `info`
-/// describes it. A descriptor closed since the list, or no longer a socket, holds nothing; `ESRCH`,
-/// for a process gone since, is the pass's to read as gone.
+/// describes it. A descriptor closed since the list, or closing as it is read, or no longer a
+/// socket, holds nothing; `ESRCH`, for a process gone since, is the pass's to read as gone.
 ///
 /// # Errors
 ///
@@ -1785,7 +1796,7 @@ mod tests {
         const NOTHING: [u8; SOCKET_FDINFO_SIZE] = [0; SOCKET_FDINFO_SIZE];
         const NOISE: [u8; SOCKET_FDINFO_SIZE] = [0xA5; SOCKET_FDINFO_SIZE];
 
-        fn with(
+        pub(super) fn with(
             info: &[u8; SOCKET_FDINFO_SIZE],
             at: usize,
             bytes: &[u8],
@@ -1888,13 +1899,51 @@ mod tests {
                 Ok(Some(MAC_TIME_WAIT))
             );
         }
+
+        /// What libproc answers for a TCP socket whose control block is torn down as it closes,
+        /// while a descriptor still names it: TCP kind, protocol and family, no family flag and
+        /// state 0, whatever its other fields hold. It holds no connection, as a socket whose kind
+        /// has gone no longer does. With a family flag it is the closed socket it says; with any
+        /// other state, flag bits, family or protocol it stays unreadable.
+        #[test]
+        fn reads_a_tcp_socket_torn_down_as_it_closes_as_none() {
+            let int = i32::to_ne_bytes;
+            let v4 = socket("127.0.0.1:52000", "127.0.0.1:7900");
+            let v6 = socket("[::1]:52000", "[::1]:7900");
+            for background in [NOTHING, NOISE] {
+                for (socket, vflag) in [(v4, INI_IPV4), (v6, INI_IPV6)] {
+                    let live = image(socket, vflag, &background);
+                    let closed = with(&with(&live, VFLAG_AT, &[0]), STATE_AT, &int(0));
+                    assert_eq!(socket_ends(&closed), Ok(None));
+                    assert_eq!(
+                        socket_ends(&with(&live, STATE_AT, &int(0))).map(|s| s.map(|s| s.state)),
+                        Ok(Some(0))
+                    );
+                    let unlike = (1..=MAC_TIME_WAIT)
+                        .map(|state| with(&closed, STATE_AT, &int(state.into())))
+                        .chain([
+                            with(&closed, VFLAG_AT, &[0x4]),
+                            with(&closed, VFLAG_AT, &[0x80]),
+                            with(&closed, FAMILY_AT, &int(1)),
+                            with(&closed, PROTOCOL_AT, &int(17)),
+                        ]);
+                    for malformed in unlike {
+                        assert_eq!(socket_ends(&malformed), Err(Malformed));
+                    }
+                    assert_eq!(
+                        socket_ends(&closed[..SOCKET_FDINFO_SIZE - 1]),
+                        Err(Malformed)
+                    );
+                }
+            }
+        }
     }
 
     mod libproc_descriptors {
         use std::cell::Cell;
 
         use super::super::*;
-        use super::at;
+        use super::{at, mac_socket};
 
         const SOCKET: u32 = 2;
         const VNODE: u32 = 1;
@@ -1929,7 +1978,7 @@ mod tests {
             let found = descriptors_by(&listed, |fd| {
                 asked.set([asked.take(), vec![fd]].concat());
                 match fd {
-                    3 => Ok(super::mac_socket::image(described(40), 1, &[0; 792]).to_vec()),
+                    3 => Ok(mac_socket::image(described(40), 1, &[0; 792]).to_vec()),
                     4 => Err(errno(rustix::io::Errno::BADF)),
                     5 => Err(errno(rustix::io::Errno::NOTSOCK)),
                     _ => Ok(vec![0; SOCKET_FDINFO_SIZE]),
@@ -1966,6 +2015,32 @@ mod tests {
             assert_eq!(
                 grown.map_err(|e| e.to_string()),
                 Err("descriptor 3's socket_fdinfo of 800 bytes can't be read".to_owned())
+            );
+        }
+
+        /// A socket closing while the pass reads it, its control block torn down, holds nothing,
+        /// as one closed since the list does: the process's other sockets are read. One with a
+        /// live state and no family flag still can't be read for sure.
+        #[test]
+        fn reads_a_process_past_a_socket_torn_down_as_it_closes() {
+            let live = mac_socket::image(described(40), INI_IPV4, &[0; SOCKET_FDINFO_SIZE]);
+            let read = |state: i32| {
+                let sibling = mac_socket::with(
+                    &mac_socket::with(&live, VFLAG_AT, &[0]),
+                    STATE_AT,
+                    &state.to_ne_bytes(),
+                );
+                descriptors_by(&[(3, SOCKET), (4, SOCKET)], |fd| {
+                    Ok(if fd == 3 { live } else { sibling }.to_vec())
+                })
+                .map_err(|e| e.to_string())
+            };
+            assert_eq!(
+                [read(0), read(4)],
+                [
+                    Ok(vec![(3, Open::Tcp(described(40))), (4, Open::Other)]),
+                    Err("descriptor 4's socket_fdinfo of 792 bytes can't be read".to_owned()),
+                ]
             );
         }
 
