@@ -145,7 +145,8 @@ const TEST_FILE = /(^|\/)[^/]+\.test\.tsx?$/;
 // hide or fake a test call.
 const readsAsTypeScript = (path: string) => /\.[cm]?ts$/.test(path);
 const ONLY_TYPESCRIPT = "falsify reads tests only from .ts, .mts and .cts files";
-const REVERTIBLE = /^(?:(?:apps|packages)\/[^/]+\/src\/|scripts\/.+\.tsx?$)/;
+const REVERTIBLE =
+  /^(?:(?:apps|packages)\/[^/]+\/src\/|scripts\/.+\.tsx?$|standards\/[^/]+\.toml$)/;
 // What can change the set of Rust tests, or what a Rust binary does: a crate's files, or the
 // workspace's manifest and lockfile.
 const RUST_INPUT = /^(?:crates\/|Cargo\.(?:toml|lock)$)/;
@@ -285,7 +286,9 @@ function fileAt(rev: string, path: string): string | undefined {
 /**
  * Whether a changed path is source the revert check puts back as the base had it: anything under
  * an app's or package's `src/`, and TypeScript under `scripts/`, but never a test. These are the
- * folders the sibling-test rule in check-standards.ts reads source from.
+ * folders the sibling-test rule in check-standards.ts reads source from. The standards lists under
+ * `standards/` are source too: the scripts that read them are reverted with them, so the base's
+ * reader never meets the branch's lists, and a branch that changes only a list changes source.
  */
 export const isRevertible = (path: string): boolean =>
   REVERTIBLE.test(path) && !TEST_FILE.test(path);
@@ -1304,6 +1307,29 @@ export function harnessFiles(
 
 const HARNESS = "scripts/falsify.ts";
 
+// A script that reads the standards lists itself, opening a file under standards/ by its URL.
+const OPENS_STANDARDS = /\bnew\s+URL\(\s*[`"']\.\.\/standards\//;
+const STANDARDS_LIST = /^standards\/[^/]+\.toml$/;
+
+/**
+ * The scripts that read the lists under standards/, of `paths` at HEAD as `read` gives them: each
+ * script that opens one, and each that imports such a script directly. A list is their data, as
+ * a script's own constants are, so a test that imports one of them is related to a reverted list.
+ */
+export function standardsReaders(
+  paths: readonly string[],
+  read: (path: string) => string | undefined,
+): string[] {
+  const scripts = paths.filter((p) => isRevertible(p) && p.startsWith("scripts/"));
+  const loaders = scripts.filter((p) => OPENS_STANDARDS.test(read(p) ?? ""));
+  const importers = scripts.filter((p) =>
+    runtimeSpecifiers(read(p) ?? "").some(
+      (s) => s.startsWith(".") && namedPaths(p, s).some((named) => loaders.includes(named)),
+    ),
+  );
+  return [...new Set([...loaders, ...importers])].toSorted();
+}
+
 /** The reverted paths among `ranFrom`, what the binaries a test runs were built from. */
 export const builtFromReverts = (revertedPaths: string[], ranFrom: readonly string[]): string[] =>
   revertedPaths.filter((r) => ranFrom.includes(r));
@@ -1314,8 +1340,9 @@ export const builtFromReverts = (revertedPaths: string[], ranFrom: readonly stri
  * workspace package (`@bazhen/x`, `@bazhen/x/sub`), which counts every reverted path under that
  * package's folder. A `new URL("<path>", import.meta.url)` naming a reverted file counts too, so
  * a test that runs a script instead of importing it is related to it, and so does any of
- * `ranFrom`, what the binaries the test names were built from. `packages` maps package
- * names to folders, e.g. `@bazhen/core` → `packages/core`.
+ * `ranFrom`, what the binaries the test names were built from. A test that imports one of
+ * `readers` (`standardsReaders`) is related to every reverted list under standards/. `packages`
+ * maps package names to folders, e.g. `@bazhen/core` → `packages/core`.
  */
 export function relatedReverts(
   testPath: string,
@@ -1323,8 +1350,10 @@ export function relatedReverts(
   revertedPaths: string[],
   packages: Record<string, string>,
   ranFrom: readonly string[] = [],
+  readers: readonly string[] = [],
 ): string[] {
   const related = new Set<string>(builtFromReverts(revertedPaths, ranFrom));
+  const lists = revertedPaths.filter((r) => STANDARDS_LIST.test(r));
   for (const [, url = ""] of testSource.matchAll(FILE_URL)) {
     const path = posix.join(posix.dirname(testPath), url);
     if (revertedPaths.includes(path)) related.add(path);
@@ -1333,6 +1362,7 @@ export function relatedReverts(
     if (specifier.startsWith(".")) {
       const named = namedPaths(testPath, specifier);
       for (const r of revertedPaths) if (named.includes(r)) related.add(r);
+      if (named.some((n) => readers.includes(n))) for (const list of lists) related.add(list);
     } else {
       const dir = packages[WORKSPACE.exec(specifier)?.[1] ?? ""];
       if (dir === undefined) continue;
@@ -2639,6 +2669,7 @@ async function main(args: string[]): Promise<number> {
     blobs.set(path, text);
     return text;
   };
+  const readers = standardsReaders([...headFiles], atHead);
   const crateNames = new Set(
     [...headFiles]
       .filter((path) => /^crates\/[^/]+\/Cargo\.toml$/.test(path))
@@ -2673,6 +2704,8 @@ async function main(args: string[]): Promise<number> {
         atHead(t.file) ?? "",
         reverts.flatMap(pathsOf),
         workspacePackages(top),
+        [],
+        readers,
       ),
     atHead,
   );
@@ -2900,7 +2933,7 @@ async function main(args: string[]): Promise<number> {
         const unbuilt = reached.filter((b) => !built.has(b));
         if (
           outcome === "SURVIVED" &&
-          relatedReverts(t.file, source, revertedPaths, packages, inputs).length === 0
+          relatedReverts(t.file, source, revertedPaths, packages, inputs, readers).length === 0
         ) {
           return { ...t, outcome: "INVALID", unrelated: true };
         }
