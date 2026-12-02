@@ -515,6 +515,27 @@ test("keeps focus on the page when a phone swaps the fleet for the agent opened 
   await page.context().close();
 });
 
+test("draws an agent's link on a phone as the agent's page before the state arrives, so nothing moves under a tap", async ({
+  browser,
+}) => {
+  const page = await (await browser.newContext(phone(390, 844))).newPage();
+  const { promise: released, resolve: release } = Promise.withResolvers<void>();
+  await page.route("**/v1/state", async (route) => {
+    await released;
+    await route.fallback();
+  });
+  await page.goto(`/#/agent/${agentId}`);
+  const fleet = page.getByRole("button", { name: "Fleet", exact: true });
+  await expect(fleet).toBeVisible();
+  const reading = page.getByRole("status").filter({ hasText: "Reading the agent…" });
+  const held = { fleet: await fleet.boundingBox(), reading: await reading.isVisible() };
+  release();
+  await expect(page.getByRole("article", { name: "agent" })).toBeVisible();
+  await expect(reading).toHaveCount(0);
+  expect(held).toEqual({ fleet: await fleet.boundingBox(), reading: true });
+  await page.context().close();
+});
+
 /** Whether the second terminal, the dock's shell, sits wholly to the right of the TUI. */
 async function dockBeside(page: Page): Promise<boolean> {
   const [tui, shell] = await terminalBoxes(page);

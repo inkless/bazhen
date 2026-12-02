@@ -4,6 +4,7 @@ import {
   agentActions,
   agentLabel,
   agentLabelOf,
+  dashboardView,
   defaultNamePreview,
   groupFleet,
   observedRows,
@@ -282,5 +283,41 @@ describe("themeRespawn", () => {
       themeRespawn({ state: "exited", resumable: false }),
       themeRespawn({ state: "running", resumable: false, activity: activity("idle") }),
     ]).toEqual(["No conversation to resume yet", "No conversation to resume yet"]);
+  });
+});
+
+describe("dashboardView", () => {
+  const nothing = { selected: null, shell: null, inbox: false, tasks: false, task: null };
+  const agent = agentIn("bazhen");
+
+  it("shows an agent its link names as one thing before the state has said what agents there are", () => {
+    expect(dashboardView({ ...nothing, selected: agent.id }, null)).toBe("item");
+  });
+
+  it("shows the agent once the state lists it, and the fleet once the state doesn't", () => {
+    const linked = { ...nothing, selected: agent.id };
+    expect([dashboardView(linked, [agent]), dashboardView(linked, [agentIn("other")])]).toEqual([
+      "item",
+      "fleet",
+    ]);
+  });
+
+  it("shows the inbox, the tasks, a task and a shell as one thing whether or not the state is in", () => {
+    const linked = [
+      { ...nothing, inbox: true },
+      { ...nothing, tasks: true },
+      { ...nothing, task: newId("task") },
+      { ...nothing, shell: newId("term") },
+    ];
+    expect(linked.flatMap((s) => [dashboardView(s, null), dashboardView(s, [])])).toEqual(
+      Array.from({ length: 8 }, () => "item"),
+    );
+  });
+
+  it("shows the fleet for a link that names nothing", () => {
+    expect([dashboardView(nothing, null), dashboardView(nothing, [agent])]).toEqual([
+      "fleet",
+      "fleet",
+    ]);
   });
 });
