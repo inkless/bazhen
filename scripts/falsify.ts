@@ -2494,6 +2494,7 @@ async function judgeRustTests(
   rustFiles: string[],
   changes: Change[],
 ) {
+  if (process.env[RUST_HALF_ENV] === "rail") return railRustHalf(top, base, head);
   const dir = mkdtempSync(join(tmpdir(), WORKTREE_PREFIX));
   cleanup = () => {
     cleanup = undefined;
@@ -2545,6 +2546,53 @@ async function judgeRustTests(
   } finally {
     cleanup?.();
   }
+}
+
+// Hands the Rust half to the falsify rail's Rust port instead, for the cases that hold the two to
+// the same verdicts. The rail judges only in a sandbox.
+const RUST_HALF_ENV = "BZ_FALSIFY_RUST_HALF";
+
+/** The Rust half's judgement from the rail, or undefined when it couldn't judge; it said why. */
+function railRustHalf(top: string, base: string, head: string): RustJudgement | undefined {
+  try {
+    const out = execFileSync(RAIL, ["falsify", "--rust-half", "--base", base, "--head", head], {
+      cwd: top,
+      env: isolatedEnv(),
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+      stdio: ["ignore", "pipe", "inherit"],
+    });
+    const judged: unknown = JSON.parse(out);
+    if (isRustJudgement(judged)) return judged;
+    console.error("falsify: the rail's Rust half printed no judgement it could read");
+    return undefined;
+  } catch (error) {
+    if (signalExitCode(error) !== undefined) throw error;
+    return undefined;
+  }
+}
+
+const strings = (value: unknown) =>
+  Array.isArray(value) && value.every((item) => typeof item === "string");
+
+/** Whether `value` is a judgement as the rail prints one. */
+function isRustJudgement(value: unknown): value is RustJudgement {
+  if (typeof value !== "object" || value === null) return false;
+  const field = (name: string): unknown => Reflect.get(value, name);
+  const verdicts = field("verdicts");
+  return (
+    Array.isArray(verdicts) &&
+    verdicts.every(
+      (v: unknown) =>
+        typeof v === "object" &&
+        v !== null &&
+        ["file", "title", "note"].every((k) => typeof Reflect.get(v, k) === "string") &&
+        ["KILLED", "INVALID"].includes(String(Reflect.get(v, "outcome"))),
+    ) &&
+    ["unapplied", "timedOut", "memoryKilled", "leaked"].every((k) => strings(field(k))) &&
+    Number.isInteger(field("ran")) &&
+    Number.isInteger(field("total"))
+  );
 }
 
 const USAGE = "usage: node scripts/falsify.ts [--base <ref> | --harness]";

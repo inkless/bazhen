@@ -3,6 +3,7 @@
 
 pub mod mutants;
 pub mod nextest;
+pub mod rust_half;
 pub mod rust_source;
 pub mod test_code;
 
