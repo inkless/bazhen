@@ -32,46 +32,83 @@ pub fn output(
     args: &[String],
     limit: Duration,
 ) -> Result<Option<String>, bazhen_host_guard::Error> {
+    Ok(answer(command, args, limit)?.ok())
+}
+
+/// `command`'s stdout, when it exits 0 within `limit`, or why there is none: it can't start, it
+/// fails, it writes more than `STDOUT_MAX`, or it runs past `limit`, which then ends it.
+///
+/// # Errors
+///
+/// The chokepoint's, when it refuses to stop a helper past its limit: the helper may still run.
+pub(crate) fn answer(
+    command: &str,
+    args: &[String],
+    limit: Duration,
+) -> Result<Result<String, String>, bazhen_host_guard::Error> {
     let deadline = Instant::now() + limit;
-    let Ok(mut child) = Command::new(command)
+    let mut child = match Command::new(command)
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
-    else {
-        return Ok(None);
+    {
+        Ok(child) => child,
+        Err(e) => return Ok(Err(format!("{command} can't start: {e}"))),
     };
     let pid = Pid::from_child(&child);
-    let kept = child
-        .stdout
-        .take()
-        .and_then(|mut pipe| read_within(&mut pipe, deadline));
-    if let Some(kept) = kept {
-        loop {
+    let kept = child.stdout.take().map_or_else(
+        || Err(Cut::Unread("no pipe".to_owned())),
+        |mut pipe| read_up_to(&mut pipe, deadline),
+    );
+    let why = match kept {
+        Ok(kept) => loop {
             match child.try_wait() {
-                Ok(Some(status)) => return Ok(status.success().then_some(kept)),
+                Ok(Some(status)) if status.success() => return Ok(Ok(kept)),
+                Ok(Some(status)) => return Ok(Err(format!("{command} failed: {status}"))),
                 Ok(None) if Instant::now() < deadline => std::thread::sleep(EXIT_POLL),
-                _ => break,
+                Ok(None) => break Cut::Late,
+                Err(e) => break Cut::Unread(e.to_string()),
             }
-        }
-    }
+        },
+        Err(cut) => cut,
+    };
     kill_and_reap(&mut child, pid)?;
-    Ok(None)
+    Ok(Err(match why {
+        Cut::Late => format!("{command} ran past {limit:?}"),
+        Cut::Long => format!("{command} wrote more than {STDOUT_MAX} bytes"),
+        Cut::Unread(e) => format!("{command}'s answer can't be read: {e}"),
+    }))
+}
+
+/// Why a helper's stdout was cut short.
+enum Cut {
+    /// It didn't end by its deadline.
+    Late,
+    /// It passed `STDOUT_MAX`.
+    Long,
+    /// It couldn't be waited on: why.
+    Unread(String),
 }
 
 /// What `pipe` holds up to its end, when it ends by `deadline` within `STDOUT_MAX` bytes; none
 /// past either. It sends nothing: a caller that gets none stops the writer if it must.
 pub(crate) fn read_within(pipe: &mut (impl Read + AsFd), deadline: Instant) -> Option<String> {
+    read_up_to(pipe, deadline).ok()
+}
+
+/// What `pipe` holds up to its end, or why it was cut short: as `read_within`.
+fn read_up_to(pipe: &mut (impl Read + AsFd), deadline: Instant) -> Result<String, Cut> {
     let mut kept = Vec::new();
     loop {
-        let wait = left(deadline)?;
+        let wait = left(deadline).ok_or(Cut::Late)?;
         let fd = pipe.as_fd();
         let mut fds = [PollFd::new(&fd, PollFlags::IN)];
         match poll(&mut fds, Some(&wait)) {
             Ok(0) | Err(rustix::io::Errno::INTR) => continue,
             Ok(_) => {}
-            Err(_) => return None,
+            Err(e) => return Err(Cut::Unread(e.to_string())),
         }
         let mut chunk = [0u8; 8192];
         match pipe.read(&mut chunk) {
@@ -79,14 +116,14 @@ pub(crate) fn read_within(pipe: &mut (impl Read + AsFd), deadline: Instant) -> O
             Ok(n) => {
                 kept.extend_from_slice(chunk.get(..n).unwrap_or_default());
                 if kept.len() > STDOUT_MAX {
-                    return None;
+                    return Err(Cut::Long);
                 }
             }
             Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
             Err(_) => break,
         }
     }
-    Some(String::from_utf8_lossy(&kept).into_owned())
+    Ok(String::from_utf8_lossy(&kept).into_owned())
 }
 
 /// Kills `child`, `pid`, through the chokepoint, and reaps it: killed, or already exited.
@@ -141,16 +178,32 @@ mod tests {
     }
 
     #[test]
+    fn says_whether_a_helper_couldnt_start_or_failed() {
+        let failed = answer("/bin/sh", &sh("exit 3"), Duration::from_secs(10));
+        let missing = answer("/nonexistent/helper", &[], Duration::from_secs(10));
+        assert_eq!(
+            (failed.ok(), missing.ok()),
+            (
+                Some(Err("/bin/sh failed: exit status: 3".to_owned())),
+                Some(Err(format!(
+                    "/nonexistent/helper can't start: {}",
+                    std::io::Error::from(rustix::io::Errno::NOENT)
+                )))
+            )
+        );
+    }
+
+    #[test]
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
     fn ends_a_helper_past_its_limit_and_answers_nothing() {
         bazhen_test_signal::require_sandbox().unwrap();
         let started = Instant::now();
-        let hung = output(
+        let hung = answer(
             "/bin/sh",
             &sh("echo x; exec sleep 30"),
             Duration::from_millis(200),
         );
-        assert_eq!(hung.ok(), Some(None));
+        assert_eq!(hung.ok(), Some(Err("/bin/sh ran past 200ms".to_owned())));
         assert!(
             started.elapsed() < Duration::from_secs(10),
             "{:?}",

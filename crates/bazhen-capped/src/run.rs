@@ -18,9 +18,9 @@ use bazhen_host_guard::{Leads, SpawnedGroup};
 
 use crate::args::Cap;
 use crate::caps::{CAPPED_ENV, Read, SLICE, capped_scope, read_file, scope_argv};
-use crate::cover::OWNS_ENV;
-use crate::escape::{Escapee, Subreaper, children_listed};
-use crate::helper::output;
+use crate::cover::{OWNS_ENV, gone};
+use crate::escape::{Escapee, Listing, Subreaper, children_listed, gone_from, read_proc};
+use crate::helper::{answer, output};
 use crate::probe::unit_name;
 use crate::read::{
     UNNAMED, journal_args, journal_kills, oom_kills, parse_ps, ps_group_names, smaps_shmem,
@@ -391,6 +391,7 @@ pub fn run_in_scope(
         escaped,
         stopping: None,
         unseen,
+        unweighed: None,
     })
 }
 
@@ -402,32 +403,111 @@ pub enum Watch {
     None,
 }
 
-/// A process's memory: its own anonymous memory, and its proportional share of what it shares.
-fn process_memory(pid: u32) -> u64 {
-    let status = read_file(&format!("/proc/{pid}/status")).unwrap_or_default();
-    // smaps_rollup walks the process's page tables, so it is read only where there is shmem.
-    let shared = if status_shmem(&status) {
-        smaps_shmem(&read_file(&format!("/proc/{pid}/smaps_rollup")).unwrap_or_default())
-    } else {
-        0
+/// The memory of process `pid`: its own anonymous memory, and its proportional share of what it
+/// shares, from its `/proc` files as `read` reads each. `None` when its `status` reads it gone.
+///
+/// Its share is read from `smaps_rollup`, which the kernel lets only a process that may ptrace it
+/// read. For one it may not, such as another user's or one that isn't dumpable, it counts all the
+/// shared memory its `status` maps, which is at least its share, so the cap fires no later. An
+/// `smaps_rollup` that reads gone is a process exiting, whose memory the kernel released before
+/// its `/proc` entry goes (`show_smaps_rollup`, `fs/proc/task_mmu.c`): it holds its own memory, as
+/// its `status` read it, and no share.
+///
+/// # Errors
+///
+/// Why a file it needs can't be read.
+fn memory_of(
+    pid: u32,
+    read: impl Fn(&str) -> std::io::Result<String>,
+) -> Result<Option<u64>, String> {
+    let unread = |file: &str, e: std::io::Error| format!("it can't read /proc/{pid}/{file}: {e}");
+    let status = match read("status") {
+        Ok(status) => status,
+        Err(e) if gone(&e) => return Ok(None),
+        Err(e) => return Err(unread("status", e)),
     };
-    status_anon(&status).saturating_add(shared)
+    let mapped = status_shmem(&status);
+    // smaps_rollup walks the process's page tables, so it is read only where there is shmem.
+    let shared = if mapped == 0 {
+        0
+    } else {
+        match read("smaps_rollup") {
+            Ok(rollup) => smaps_shmem(&rollup),
+            Err(e) if gone(&e) => 0,
+            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => mapped,
+            Err(e) => return Err(unread("smaps_rollup", e)),
+        }
+    };
+    Ok(Some(status_anon(&status).saturating_add(shared)))
 }
 
-/// `root` and its descendants, from each thread's `children` file: no scan of all of `/proc`.
-fn linux_tree(root: u32) -> Vec<u32> {
-    let mut tree = Vec::new();
-    let mut stack = vec![root];
-    while let Some(pid) = stack.pop() {
-        if tree.contains(&pid) {
+/// What one sample of a tree's memory read: its bytes, and why it couldn't read them all, when it
+/// couldn't. The bytes are then fewer than the tree holds.
+#[derive(Debug, PartialEq, Eq)]
+struct Sample {
+    bytes: u64,
+    unread: Option<String>,
+}
+
+/// What a run's watchdog has read of its memory: its peak, and why it couldn't read all of it,
+/// from the first sample that couldn't.
+#[derive(Debug, Default)]
+struct Weighed {
+    peak: u64,
+    unread: Option<String>,
+}
+
+impl Weighed {
+    /// Takes in `sample`, and returns its bytes.
+    fn took(&mut self, sample: Sample) -> u64 {
+        self.peak = self.peak.max(sample.bytes);
+        self.unread = self.unread.take().or(sample.unread);
+        sample.bytes
+    }
+}
+
+/// The memory of `root`, a child of `own`, and its descendants, from each process's `children`
+/// list and its memory as `memory` reads it: no scan of all of `/proc`. A process gone, as
+/// `gone_from` tells, holds none. What can't be read is left out of the bytes and said in
+/// `unread`, and the walk goes on.
+fn tree_memory(
+    own: u32,
+    root: u32,
+    children: impl Fn(u32) -> Listing,
+    memory: impl Fn(u32) -> Result<Option<u64>, String>,
+) -> Sample {
+    let mut sample = Sample {
+        bytes: 0,
+        unread: None,
+    };
+    let mut seen = Vec::new();
+    let mut stack = vec![(root, own)];
+    while let Some((pid, parent)) = stack.pop() {
+        if seen.contains(&pid) {
             continue;
         }
-        tree.push(pid);
-        // A list it can't read counts as no children: the sample is short and the cap late, where
-        // the escape count, which reads the same list, fails the run.
-        stack.extend(children_listed(pid).ok().flatten().unwrap_or_default());
+        seen.push(pid);
+        let read = memory(pid).and_then(|bytes| match bytes {
+            None => gone_from(pid, parent, &children).map(|()| None),
+            bytes => Ok(bytes),
+        });
+        match read {
+            Ok(Some(bytes)) => sample.bytes = sample.bytes.saturating_add(bytes),
+            Ok(None) => continue,
+            Err(why) => {
+                sample.unread.get_or_insert(why);
+            }
+        }
+        match children(pid) {
+            Ok(listed) => stack.extend(listed.unwrap_or_default().into_iter().map(|c| (c, pid))),
+            Err(why) => {
+                sample.unread.get_or_insert_with(|| {
+                    format!("it can't list process {pid}'s children: {why}")
+                });
+            }
+        }
     }
-    tree
+    sample
 }
 
 /// What a send to the group means for the run. A group the kernel won't signal has gone, or holds
@@ -441,7 +521,7 @@ fn sent(sending: Result<bool, bazhen_host_guard::Error>) -> Result<(), RunError>
 }
 
 /// The memory of `root` and its tree, but for macOS's `only_root`: `/proc`, or `ps` on macOS.
-fn sample_tree(root: u32, only_root: bool) -> Result<u64, RunError> {
+fn sample_tree(root: u32, only_root: bool) -> Result<Sample, RunError> {
     if cfg!(target_os = "macos") {
         let which = if only_root {
             vec!["-p".to_owned(), root.to_string()]
@@ -452,16 +532,27 @@ fn sample_tree(root: u32, only_root: bool) -> Result<u64, RunError> {
             .into_iter()
             .chain(["-o".to_owned(), "pid=,ppid=,rss=".to_owned()])
             .collect();
-        let ps = output("ps", &args, STEP_TIMEOUT)?.unwrap_or_default();
-        return Ok(tree_rows(&parse_ps(&ps), root)
-            .iter()
-            .fold(0, |sum, r| sum.saturating_add(r.bytes)));
+        return Ok(match answer("ps", &args, STEP_TIMEOUT)? {
+            Ok(ps) => Sample {
+                bytes: tree_rows(&parse_ps(&ps), root)
+                    .iter()
+                    .fold(0, |sum, r| sum.saturating_add(r.bytes)),
+                unread: None,
+            },
+            Err(why) => Sample {
+                bytes: 0,
+                unread: Some(why),
+            },
+        });
     }
     // Linux reads each process's own memory, so it sums the whole tree whatever `only_root` says:
     // a test binary's runaway child counts against its cap.
-    Ok(linux_tree(root)
-        .into_iter()
-        .fold(0, |sum, pid| sum.saturating_add(process_memory(pid))))
+    Ok(tree_memory(
+        std::process::id(),
+        root,
+        children_listed,
+        |pid| memory_of(pid, |file| read_proc(pid, file)),
+    ))
 }
 
 /// The names of the live processes in group `pgid`: a read of `/proc` or `ps`, no signal. Each
@@ -489,6 +580,23 @@ fn group_members(pgid: u32) -> Option<Vec<String>> {
         }
     }
     Some(names)
+}
+
+/// The end of a command that couldn't be started.
+fn not_started() -> Ended {
+    Ended {
+        status: Status::Code(NOT_STARTED),
+        peak: 0,
+        memory_kills: 0,
+        timed_out: false,
+        leftover: 0,
+        left: None,
+        uncounted: None,
+        escaped: None,
+        stopping: None,
+        unseen: None,
+        unweighed: None,
+    }
 }
 
 /// Runs `bin` in a session, and so a group, of its own, out of reach of a terminal's job control,
@@ -523,24 +631,14 @@ pub fn run_group(
         command.env(CAPPED_ENV, format!("fallback:{}", std::process::id()));
     }
     let Ok(spawned) = SpawnedGroup::spawn(&mut command, Leads::Session) else {
-        return Ok(Ended {
-            status: Status::Code(NOT_STARTED),
-            peak: 0,
-            memory_kills: 0,
-            timed_out: false,
-            leftover: 0,
-            left: None,
-            uncounted: None,
-            escaped: None,
-            stopping: None,
-            unseen: None,
-        });
+        return Ok(not_started());
     };
     let raw = spawned.leader().as_raw_pid().unsigned_abs();
     let stop = |signal: c_int| sent(spawned.signal(signal_of(signal)));
     let started = Instant::now();
     let deadline = started + cap.time;
-    let (mut peak, mut kills, mut timed_out) = (0u64, 0u32, false);
+    let (mut kills, mut timed_out) = (0u32, false);
+    let mut weighed = Weighed::default();
     let mut escalation: Option<Instant> = None;
     let mut escalated = false;
     // The first sample comes one interval in, as the TS watchdog's first tick did.
@@ -552,8 +650,7 @@ pub fn run_group(
         }
         let now = Instant::now();
         if let Some(at) = next_sample.filter(|&at| now >= at) {
-            let bytes = sample_tree(raw, watching == Watch::Root)?;
-            peak = peak.max(bytes);
+            let bytes = weighed.took(sample_tree(raw, watching == Watch::Root)?);
             if bytes > cap.memory && kills == 0 {
                 kills = 1;
                 stop(libc::SIGKILL)?;
@@ -605,7 +702,7 @@ pub fn run_group(
     }
     Ok(Ended {
         status,
-        peak,
+        peak: weighed.peak,
         memory_kills: kills,
         timed_out,
         leftover: left.as_ref().map_or(0, Vec::len),
@@ -614,6 +711,7 @@ pub fn run_group(
         escaped,
         stopping: None,
         unseen,
+        unweighed: weighed.unread,
     })
 }
 
@@ -729,6 +827,190 @@ mod tests {
         assert_eq!(
             [sent(Ok(true)), sent(Err(os)), sent(Err(floor))].map(|s| s.is_ok()),
             [true, true, false]
+        );
+    }
+
+    /// Reads each `/proc` file `files` names its answer for, an `errno` where it names one, and
+    /// finds no other: `ENOENT`, as one gone.
+    fn proc_files(
+        files: &[(&'static str, Result<&'static str, rustix::io::Errno>)],
+    ) -> impl Fn(&str) -> std::io::Result<String> {
+        move |file| match files.iter().find(|(f, _)| *f == file) {
+            Some((_, Ok(text))) => Ok((*text).to_owned()),
+            Some((_, Err(errno))) => Err((*errno).into()),
+            None => Err(rustix::io::Errno::NOENT.into()),
+        }
+    }
+
+    const PLAIN: &str = "RssAnon:\t 2 kB\nRssShmem:\t 0 kB\n";
+    const SHARES: &str = "RssAnon:\t 2 kB\nRssShmem:\t 8 kB\n";
+
+    #[test]
+    fn reads_a_processs_memory_as_gone_or_unread_but_never_as_none_held() {
+        let rollup = "Pss_Shmem:\t 4 kB\n";
+        let emfile = rustix::io::Errno::MFILE;
+        assert_eq!(
+            [
+                memory_of(7, proc_files(&[("status", Ok(PLAIN))])),
+                memory_of(
+                    7,
+                    proc_files(&[("status", Ok(SHARES)), ("smaps_rollup", Ok(rollup))])
+                ),
+                memory_of(7, proc_files(&[])),
+                memory_of(7, proc_files(&[("status", Err(emfile))])),
+                memory_of(
+                    7,
+                    proc_files(&[("status", Ok(SHARES)), ("smaps_rollup", Err(emfile))])
+                ),
+            ],
+            [
+                Ok(Some(2048)),
+                Ok(Some(6144)),
+                Ok(None),
+                Err(format!(
+                    "it can't read /proc/7/status: {}",
+                    std::io::Error::from(emfile)
+                )),
+                Err(format!(
+                    "it can't read /proc/7/smaps_rollup: {}",
+                    std::io::Error::from(emfile)
+                )),
+            ]
+        );
+    }
+
+    /// One whose share it may not read counts all the shared memory it maps; one whose memory is
+    /// released as it exits, between its two reads, holds what its `status` read, as it was then.
+    #[test]
+    fn counts_all_a_processs_shared_memory_where_it_cant_read_its_share_and_none_once_released() {
+        use rustix::io::Errno;
+        let counts = |rollup: Errno| {
+            memory_of(
+                7,
+                proc_files(&[("status", Ok(SHARES)), ("smaps_rollup", Err(rollup))]),
+            )
+        };
+        assert_eq!(
+            [
+                counts(Errno::ACCESS),
+                counts(Errno::PERM),
+                counts(Errno::SRCH),
+                counts(Errno::NOENT),
+            ],
+            [
+                Ok(Some(10 * 1024)),
+                Ok(Some(10 * 1024)),
+                Ok(Some(2048)),
+                Ok(Some(2048))
+            ]
+        );
+    }
+
+    /// A tree of `(pid, parent)`: 1, the run, and the command 10 under it, each holding its pid in
+    /// bytes.
+    const TREE: [(u32, u32); 5] = [(1, 0), (10, 1), (11, 10), (12, 11), (13, 10)];
+
+    /// `pid`'s children in `TREE`, `None` when it isn't in it, as one gone.
+    fn kids(pid: u32) -> Option<Vec<u32>> {
+        TREE.iter().any(|row| row.0 == pid).then(|| {
+            TREE.iter()
+                .filter(|row| row.1 == pid)
+                .map(|row| row.0)
+                .collect()
+        })
+    }
+
+    #[test]
+    fn sums_a_trees_memory_and_says_why_when_it_couldnt_read_a_process_or_a_list() {
+        let held = |pid: u32| Ok(Some(u64::from(pid)));
+        let unread = |bad: u32| {
+            move |pid: u32| {
+                if pid == bad {
+                    Err("emfile".to_owned())
+                } else {
+                    held(pid)
+                }
+            }
+        };
+        assert_eq!(
+            [
+                tree_memory(1, 10, |p| Ok(kids(p)), held),
+                tree_memory(1, 10, |p| Ok(kids(p)), unread(11)),
+                tree_memory(
+                    1,
+                    10,
+                    |p| if p == 11 {
+                        Err("denied".to_owned())
+                    } else {
+                        Ok(kids(p))
+                    },
+                    held
+                ),
+            ],
+            [
+                Sample {
+                    bytes: 46,
+                    unread: None
+                },
+                Sample {
+                    bytes: 35,
+                    unread: Some("emfile".to_owned())
+                },
+                Sample {
+                    bytes: 34,
+                    unread: Some("it can't list process 11's children: denied".to_owned())
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn says_a_process_proc_hides_from_it_is_unread_but_one_reaped_as_it_sampled_holds_none() {
+        let hidden = |pid: u32| Ok((pid != 11).then_some(u64::from(pid)));
+        let reaped = std::cell::Cell::new(false);
+        assert_eq!(
+            [
+                tree_memory(1, 10, |p| Ok(kids(p)), hidden),
+                tree_memory(
+                    1,
+                    10,
+                    |p| Ok(kids(p)),
+                    |pid| { Ok((pid != 10).then_some(u64::from(pid))) }
+                ),
+                tree_memory(
+                    1,
+                    10,
+                    |p| if p == 10 && reaped.get() {
+                        Ok(Some(vec![13]))
+                    } else {
+                        Ok(kids(p))
+                    },
+                    |pid| {
+                        reaped.set(reaped.get() || pid == 11);
+                        hidden(pid)
+                    }
+                ),
+            ],
+            [
+                Sample {
+                    bytes: 35,
+                    unread: Some(
+                        "/proc hides process 11, which process 10 still lists, from it (hidepid)"
+                            .to_owned()
+                    )
+                },
+                Sample {
+                    bytes: 36,
+                    unread: Some(
+                        "/proc hides process 10, which process 1 still lists, from it (hidepid)"
+                            .to_owned()
+                    )
+                },
+                Sample {
+                    bytes: 23,
+                    unread: None
+                },
+            ]
         );
     }
 

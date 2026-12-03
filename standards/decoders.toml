@@ -947,17 +947,24 @@ checksum = "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d"
 "crates/bazhen-capped/src/helper.rs::read_within" = """\
   keeps at most STDOUT_MAX bytes of a helper's or the probe's sh's stdout for its caller to parse; \
   parses nothing itself"""
+"crates/bazhen-capped/src/helper.rs::read_up_to" = """\
+  read_within's reader, which keeps at most STDOUT_MAX bytes of a stdout for its caller to parse \
+  or says why it was cut short; parses nothing itself"""
 "crates/bazhen-capped/src/cover.rs::init_children" = """\
   hands pid 1's threads' children files to children_in, which the readers target fuzzes; parses \
   nothing itself"""
 "crates/bazhen-capped/src/escape.rs::children_listed" = """\
   hands a process's threads' children files to children_in, which the readers target fuzzes; \
   parses nothing itself"""
-"crates/bazhen-capped/src/escape.rs::stat_of" = """\
-  reads /proc/<pid>/stat whole for escapees_in, which hands it to has_ended, which bazhen-pid's \
-  proc_stat target fuzzes, to stat_comm, and in a group's run to the count's stat_in_group (a \
-  scope's run reads the cgroup instead), both of which capped's readers target fuzzes; parses \
-  nothing itself"""
+"crates/bazhen-capped/src/escape.rs::read_proc" = """\
+  reads a /proc/<pid> file whole for its caller to parse: a stat through proc_file for \
+  escapees_in, which hands it to has_ended, which bazhen-pid's proc_stat target fuzzes, to \
+  stat_comm, and in a group's run to the count's stat_in_group (a scope's run reads the cgroup \
+  instead), both of which capped's readers target fuzzes; a status or smaps_rollup for memory_of; \
+  parses nothing itself"""
+"crates/bazhen-capped/src/run.rs::memory_of" = """\
+  hands a process's status and smaps_rollup to status_shmem, status_anon and smaps_shmem, which \
+  capped's readers target fuzzes; parses nothing itself"""
 "crates/bazhen-capped/src/cover.rs::namespace_here" = """\
   hands /proc's entries and stat files to others_in, its own stat to stat_comm, own_pid and \
   start_ticks, and its mount table to hides_pids, and reads pid 1's children through \
