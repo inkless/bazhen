@@ -1,12 +1,12 @@
 // Reads crates/bazhen-capped's sources: the names a script or the falsify rail passes the capped
-// rail are the ones the Rust capped reads, and the check vitest makes before it starts (host-guard's cap.ts) reads a
-// run's scope, its variable and its systemd as capped makes them, so a change on either side fails
-// here rather than at a run.
+// rail are the ones the Rust capped reads, and the check vitest makes before it starts
+// (host-guard's cap.ts) reads a run's scope, its variable and its systemd as capped makes them, so
+// a change on either side fails here rather than at a run.
 
 import { readFileSync } from "node:fs";
 import { CAPPED_ENV, CAPPED_MIN_SYSTEMD, CAPPED_UNIT_PREFIX, SLICE } from "@bazhen/host-guard";
 import { describe, expect, it } from "vitest";
-import { CAPPED_RAIL, COUNTED_KILLS_FLAG } from "./capped-contract.ts";
+import { CAPPED_RAIL, COUNTED_KILLS_FLAG, OWN_SCOPE_FLAG } from "./capped-contract.ts";
 
 /** The falsify rail's Rust half, which runs each of a branch's Rust test runs under capped. */
 const RAIL_RUST_HALF = "crates/bazhen-falsify/src/rust_half.rs";
@@ -34,8 +34,8 @@ describe("the capped contract", () => {
       rustConst(args, "COUNTED_KILLS_FLAG"),
       rustConst(args, "OWN_SCOPE_FLAG"),
       rustConst(rail, "KILLS_ENV"),
-    ]).toEqual([COUNTED_KILLS_FLAG, "--own-scope", rustConst(cli, "KILLS_ENV")]);
-    expect(rail).toContain('"--own-scope"');
+    ]).toEqual([COUNTED_KILLS_FLAG, OWN_SCOPE_FLAG, rustConst(cli, "KILLS_ENV")]);
+    expect(rail).toContain(`"${OWN_SCOPE_FLAG}"`);
   });
 
   it("reads a run's scope, its variable and its oldest systemd as bazhen-capped makes them", () => {

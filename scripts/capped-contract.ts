@@ -10,3 +10,6 @@ export const CAPPED_RAIL = ["scripts/xtask.sh", "capped"] as const;
  * standards/tests.toml.
  */
 export const COUNTED_KILLS_FLAG = "--memory-kills-counted";
+
+/** Gives a run a scope of its own even inside a capped scope (`args.rs`). */
+export const OWN_SCOPE_FLAG = "--own-scope";
