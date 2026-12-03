@@ -15,6 +15,8 @@ use crate::private_dir::ensure_private_dir;
 use crate::serve::{Startup, serve};
 use crate::session::leads_own_session;
 
+// glibc's malloc settings: macOS has no glibc and nothing to pin.
+#[cfg(target_os = "linux")]
 mod malloc;
 
 const USAGE: &str = "usage: bazhen-daemon [start]";
@@ -46,6 +48,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
     // Before any thread starts or any big buffer is freed: glibc raises its trim threshold with the
     // first big free, and pinning the mmap threshold after that would leave the trim threshold
     // raised, so the arenas would still keep what they once held.
+    #[cfg(target_os = "linux")]
     if !malloc::pin_mmap_threshold() {
         tracing::warn!(
             "bazhen: glibc refused the mmap threshold, so the daemon may hold more memory each day it runs"
