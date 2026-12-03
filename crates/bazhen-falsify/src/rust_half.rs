@@ -593,8 +593,9 @@ pub fn judge(branch: &Branch) -> Result<Judgement, Unjudged> {
     };
     let Some(before) = before else {
         return Err(Unjudged::Refused(format!(
-            "falsify: `cargo-nextest nextest list` failed at the base, {base_short}; the branch \
-             did not qualify for the field-repair fallback"
+            "falsify: `cargo-nextest nextest list` failed at the base, {base_short}, so the tests \
+             the branch adds can't be told from those it keeps. Run `make test-rust` there to see \
+             why"
         )));
     };
     let at_base = rust_test_ids(&before).map_err(|e| Unjudged::Refused(e.to_string()))?;
