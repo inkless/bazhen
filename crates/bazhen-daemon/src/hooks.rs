@@ -26,7 +26,7 @@ use axum::http::{HeaderMap, header};
 use axum::response::{IntoResponse, Response};
 use bazhen_harness::{
     Gate, HarnessActivity, HarnessId, Harnesses, Held, IngestContext, Key, Observed, Origin, Reply,
-    Report, SessionRef, Settled, ToolKey,
+    Report, SessionRef, Settled, ToolKey, UNTRACKED,
 };
 use bazhen_peer::Peer;
 use bazhen_protocol::agent_events::{CompactedHook, ReadySign};
@@ -728,6 +728,8 @@ impl Hooks {
         };
         let (limits, agent, limit) = (Arc::clone(&self.limits), agent.clone(), doing.limit);
         write(&shared.store, move |w| {
+            let latest = w.reads().latest_activity(agent.as_str())?;
+            let activity = restated(latest.as_ref(), activity);
             limits.record(w, &agent, activity, limit, now)
         })
         .await
@@ -1194,6 +1196,25 @@ pub(crate) fn replaced(
 ) -> impl std::future::Future<Output = ()> + Send + 'static {
     let (shared, agent) = (shared.clone(), agent.clone());
     async move { shared.hooks.replaced(&shared, &agent).await }
+}
+
+/// `activity` as recorded over `latest`. One that says the agent does what it already did, with no
+/// detail of its own, as a pickup says again of a thread, keeps showing that its moves aren't
+/// followed: only its follow clears that.
+fn restated(latest: Option<&Activity>, activity: Activity) -> Activity {
+    match latest {
+        Some(latest)
+            if latest.value == activity.value
+                && activity.detail.is_none()
+                && latest.detail.as_deref() == Some(UNTRACKED) =>
+        {
+            Activity {
+                detail: latest.detail.clone(),
+                ..activity
+            }
+        }
+        _ => activity,
+    }
 }
 
 #[cfg(test)]
