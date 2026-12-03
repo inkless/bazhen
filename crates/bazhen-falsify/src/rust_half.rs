@@ -25,6 +25,7 @@ use crate::nextest::{
     rust_test_ids, test_events,
 };
 use crate::test_code::{TestCode, failed_on_assertion};
+use crate::worktrees::Worktree;
 
 /// The most mutants run for one branch. A count, not a time budget, so a verdict is the same on
 /// every machine.
@@ -183,7 +184,7 @@ fn isolated(env: &Env) -> Env {
         .collect()
 }
 
-fn git(args: &[&str], dir: &Path, env: &Env) -> Result<String, Unjudged> {
+pub(crate) fn git(args: &[&str], dir: &Path, env: &Env) -> Result<String, Unjudged> {
     let out = Command::new("git")
         .args(args)
         .current_dir(dir)
@@ -281,29 +282,6 @@ fn left_running(report: &str) -> Option<String> {
             _ => format!("{n} process(es)"),
         })
     })
-}
-
-/// A worktree of the base, then HEAD, removed however judging ends but by a signal.
-struct Worktree<'a> {
-    dir: PathBuf,
-    branch: &'a Branch,
-}
-
-impl Drop for Worktree<'_> {
-    fn drop(&mut self) {
-        let dir = self.dir.to_string_lossy().into_owned();
-        // Already unlocked or gone; what is left, the next run's sweep removes.
-        let quiet = |args: &[&str]| git(args, &self.branch.top, &self.branch.env).ok();
-        quiet(&["worktree", "unlock", &dir]);
-        quiet(&["worktree", "remove", "--force", &dir]);
-        if self.dir.exists() {
-            // `worktree remove` refused, a file it couldn't delete: delete the folder, then drop
-            // the registration, which `prune` does for a missing folder.
-            // A folder it can't delete is left for the sweep, as a run a signal ended leaves one.
-            let _ = fs::remove_dir_all(&self.dir);
-            quiet(&["worktree", "prune"]);
-        }
-    }
 }
 
 /// Runs the branch's tests and mutants in its worktree.
@@ -549,27 +527,8 @@ pub fn judge(branch: &Branch) -> Result<Judgement, Unjudged> {
             unsafe_config.join("\n")
         )));
     }
-    let lock = format!("bz-falsify pid={}", std::process::id());
-    let dir_text = dir.to_string_lossy().into_owned();
-    git(
-        &[
-            "worktree",
-            "add",
-            "--quiet",
-            "--detach",
-            "--lock",
-            "--reason",
-            &lock,
-            &dir_text,
-            &branch.base,
-        ],
-        &branch.top,
-        &branch.env,
-    )?;
-    let worktree = Worktree {
-        dir: dir.clone(),
-        branch,
-    };
+    // A worktree of the base, then HEAD.
+    let worktree = Worktree::add(&branch.top, &branch.env, &dir, &branch.base)?;
     let runner = Runner {
         branch,
         dir: worktree.dir.clone(),

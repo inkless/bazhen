@@ -126,6 +126,9 @@ bazhen-capped = """\
   tokio, but Cargo.lock, which this reads, lists an optional dependency all the same"""
 bazhen-daemon = """\
   the Rust daemon: its async runtime and HTTP stack serve the API, and it opens the store"""
+bazhen-falsify = """\
+  builds no runtime: it takes bazhen-host-guard without the holders feature, for its liveness \
+  check alone, but Cargo.lock, which this reads, lists an optional dependency all the same"""
 bazhen-host-guard = """\
   the daemon's signal chokepoint: its bounded runs wait on a child under tokio, as only the daemon \
   does"""
