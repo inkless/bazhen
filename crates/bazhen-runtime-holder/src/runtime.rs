@@ -381,6 +381,23 @@ impl From<ConnectError> for Unreached {
     }
 }
 
+/// Connects to `socket`, a second time if the holder hung up on `hello`: a closing holder removes
+/// its socket before it exits, and its exit hangs up on a connection it never accepted, so the
+/// second finds no holder, where a holder still running answers it or hangs up again.
+async fn hello_at(
+    socket: &Path,
+    options: &ClientOptions,
+) -> Result<(HolderClient, HolderEvents), ConnectError> {
+    match connect(socket, options).await {
+        Err(ConnectError::Hello { source, .. })
+            if matches!(*source, RequestError::Disconnected(_)) =>
+        {
+            connect(socket, options).await
+        }
+        reached => reached,
+    }
+}
+
 /// Says `hello` at `socket`, and asks for `stats` too `with_stats`, bounded by `bound`.
 async fn reach(
     socket: PathBuf,
@@ -388,7 +405,7 @@ async fn reach(
     with_stats: bool,
     bound: Duration,
 ) -> (PathBuf, Reached) {
-    let reached = match connect(&socket, &options).await {
+    let reached = match hello_at(&socket, &options).await {
         Ok((client, events)) => {
             // A holder that won't say still answered: it is listed, without its memory.
             let stats = if with_stats {
@@ -1749,6 +1766,10 @@ mod tests {
         Silent,
         /// Never on the first connection, as `Hello` on each after.
         Late(Box<HelloReply>),
+        /// Hangs up on it, its socket left in place.
+        HangsUp,
+        /// Removes its socket at this path and hangs up on it, as a holder that is closing.
+        Closing(PathBuf),
     }
 
     /// Each connection at `listener`, its hello answered as `answering` says, and each request
@@ -1783,6 +1804,15 @@ mod tests {
                         holder.send(&[Reply::Error { id, body }]).await;
                     }
                     Answering::Silent | Answering::Late(_) => drop(holder.until_eof().await),
+                    Answering::HangsUp => {
+                        holder.request().await;
+                        return;
+                    }
+                    Answering::Closing(socket) => {
+                        holder.request().await;
+                        std::fs::remove_file(socket).unwrap();
+                        return;
+                    }
                 }
                 while let Some(request) = holder.next().await {
                     let replies = answer(&request);
@@ -2387,6 +2417,42 @@ mod tests {
             assert_eq!(
                 told.recv().await.unwrap(),
                 RuntimeEvent::Title { terminal_id: id(1) }
+            );
+            fixture.runtime.shutdown().await;
+        });
+    }
+
+    #[test]
+    fn reads_a_holder_that_hangs_up_on_hello_once_its_socket_is_gone_as_no_holder() {
+        let (mut fixture, _) = Fixture::new(FakeHost::default(), |_| {});
+        let listed = block_on(async {
+            fixture.serve(&id(1), Answering::Hello(Box::new(hello_of(&id(1)))));
+            fixture.serve(&id(2), Answering::Closing(fixture.socket(&id(2))));
+            let listed = fixture.runtime.inventory().await;
+            fixture.runtime.shutdown().await;
+            listed
+        });
+        let ids = listed
+            .map(|entries| {
+                entries
+                    .into_iter()
+                    .map(|e| e.terminal.terminal_id)
+                    .collect()
+            })
+            .map_err(|e| e.to_string());
+        assert_eq!(ids, Ok(vec![id(1)]));
+    }
+
+    #[test]
+    fn refuses_an_inventory_while_a_holder_whose_socket_stays_hangs_up_on_hello() {
+        let (mut fixture, _) = Fixture::new(FakeHost::default(), |_| {});
+        block_on(async {
+            fixture.serve(&id(1), Answering::HangsUp);
+            let listed = fixture.runtime.inventory().await;
+            let want = vec![fixture.socket(&id(1))];
+            assert!(
+                matches!(&listed, Err(RuntimeError::Unreadable { sockets }) if *sockets == want),
+                "{listed:?}"
             );
             fixture.runtime.shutdown().await;
         });
