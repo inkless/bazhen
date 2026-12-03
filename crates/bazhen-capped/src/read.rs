@@ -66,10 +66,11 @@ pub fn status_anon(text: &str) -> u64 {
         .saturating_mul(1024)
 }
 
-/// Whether a `/proc/<pid>/status` maps any shared memory, which only `smaps_rollup` apportions.
+/// The shared memory a `/proc/<pid>/status` maps, resident, in bytes: all of it, which only
+/// `smaps_rollup` apportions among the processes that map it.
 #[must_use]
-pub fn status_shmem(text: &str) -> bool {
-    kib(text, "RssShmem") > 0
+pub fn status_shmem(text: &str) -> u64 {
+    kib(text, "RssShmem").saturating_mul(1024)
 }
 
 /// A `/proc/<pid>/smaps_rollup`'s share of the shared memory it maps, in bytes.
@@ -322,7 +323,7 @@ mod tests {
     fn reads_a_processs_own_anonymous_memory_and_its_share_of_shared_memory() {
         let status = "VmRSS:\t 900 kB\nRssAnon:\t 300 kB\nRssFile:\t 600 kB\nRssShmem:\t 20 kB\nVmSwap:\t 5 kB\n";
         assert_eq!(status_anon(status), 305 * 1024);
-        assert!(status_shmem(status));
+        assert_eq!(status_shmem(status), 20 * 1024);
         let rollup = "Rss:\t 1000 kB\nPss:\t 400 kB\nPss_Anon:\t 100 kB\nPss_Shmem:\t 75 kB\n";
         assert_eq!(smaps_shmem(rollup), 75 * 1024);
     }

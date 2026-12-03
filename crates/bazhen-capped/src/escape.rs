@@ -124,7 +124,7 @@ pub fn counts_escapes_here() -> bool {
 }
 
 /// A process's children, `None` when the process is gone, or why they can't be read.
-type Listing = Result<Option<Vec<u32>>, String>;
+pub(crate) type Listing = Result<Option<Vec<u32>>, String>;
 
 /// The children a process's threads, `tasks`, list, as `read` reads each (`children_in`), or
 /// `None` when its threads can't be listed because it is gone.
@@ -154,12 +154,48 @@ fn own_children(own: u32, listed: Listing) -> Result<Vec<u32>, String> {
         .map_err(|why| format!("it can't list its own children: {why}"))
 }
 
-/// `pid`'s `stat`, `None` when the process is gone, or why it can't be read.
-fn stat_of(pid: u32) -> Result<Option<String>, String> {
-    match std::fs::read(format!("/proc/{pid}/stat")) {
-        Ok(bytes) => Ok(Some(String::from_utf8_lossy(&bytes).into_owned())),
+/// `pid`'s `/proc/<pid>/<file>`, read whole.
+pub(crate) fn read_proc(pid: u32, file: &str) -> std::io::Result<String> {
+    std::fs::read(format!("/proc/{pid}/{file}"))
+        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// `pid`'s `/proc/<pid>/<file>`, `None` when the process is gone, or why it can't be read.
+pub(crate) fn proc_file(pid: u32, file: &str) -> Result<Option<String>, String> {
+    match read_proc(pid, file) {
+        Ok(text) => Ok(Some(text)),
         Err(e) if crate::cover::gone(&e) => Ok(None),
-        Err(e) => Err(format!("it can't read /proc/{pid}/stat: {e}")),
+        Err(e) => Err(format!("it can't read /proc/{pid}/{file}: {e}")),
+    }
+}
+
+/// Checks that `pid`, which `parent`'s list of children named and whose `/proc` entry then read as
+/// gone, has gone: `parent` no longer lists it. One still listed is alive, and `/proc` hides it
+/// from this user (hidepid), as it hides a process this user can't ptrace, such as sudo's.
+///
+/// The kernel takes a process out of its parent's children and out of `/proc` together, in
+/// `__unhash_process` (`kernel/exit.c`), which `release_task` calls with `tasklist_lock` held for
+/// write. `get_children_pid` (`fs/proc/array.c`) reads a children list under the same lock, so a
+/// list read after the entry was found gone no longer names a process that has gone.
+///
+/// A hidden process whose parent exits between the two reads is re-parented, so the second list
+/// no longer names it and it reads as gone. The escape count's next walk finds it under its new
+/// parent. The memory watchdog walks only down from its command, so it misses it.
+///
+/// # Errors
+///
+/// That `pid` is hidden, or why `parent`'s children can't be listed again.
+pub(crate) fn gone_from(
+    pid: u32,
+    parent: u32,
+    children: impl Fn(u32) -> Listing,
+) -> Result<(), String> {
+    match children(parent) {
+        Ok(Some(listed)) if listed.contains(&pid) => Err(format!(
+            "/proc hides process {pid}, which process {parent} still lists, from it (hidepid)"
+        )),
+        Ok(_) => Ok(()),
+        Err(why) => Err(format!("it can't list process {parent}'s children: {why}")),
     }
 }
 
@@ -281,8 +317,8 @@ struct Walk {
 
 /// The live descendants of `own` that `counted` says the run's own count didn't hold, each named
 /// from its `stat` as `stat` reads it, in the tree's order, each before what it started. A process
-/// gone or ended is skipped, and so is a daemon `shared` says the user shares, with everything
-/// below it. A process `counted` holds isn't one, but what it started may be.
+/// gone (`gone_from`) or ended is skipped, and so is a daemon `shared` says the user shares, with
+/// everything below it. A process `counted` holds isn't one, but what it started may be.
 ///
 /// A process that exits as the walk goes hands its children to the nearest subreaper, or to a
 /// sibling thread, whose list may already have been read. So the walk is run again until two in a
@@ -292,7 +328,8 @@ struct Walk {
 ///
 /// # Errors
 ///
-/// Why it can't read a list of children or a `stat` of a process that isn't gone, or that what
+/// Why it can't read a list of children or a `stat` of a process that isn't gone, that `/proc`
+/// hides a process its parent still lists, or that what
 /// it lists kept changing through every walk, with what the last walk named: an escapee may be
 /// behind either.
 fn escapees_in(
@@ -331,14 +368,20 @@ fn walk(
 ) -> Result<Walk, String> {
     let mut escaped = Vec::new();
     let mut listed = Vec::new();
-    let mut next = own_children(own, children(own))?;
-    next.reverse();
-    while let Some(pid) = next.pop() {
+    let mut next: Vec<(u32, u32)> = own_children(own, children(own))?
+        .into_iter()
+        .rev()
+        .map(|pid| (pid, own))
+        .collect();
+    while let Some((pid, parent)) = next.pop() {
         if pid == own || listed.contains(&pid) {
             continue;
         }
         listed.push(pid);
-        let Some(text) = stat(pid)? else { continue };
+        let Some(text) = stat(pid)? else {
+            gone_from(pid, parent, children)?;
+            continue;
+        };
         if bazhen_pid::stat::has_ended(text.as_bytes()) {
             continue;
         }
@@ -349,11 +392,10 @@ fn walk(
         if !counted(pid, &text) {
             escaped.push(Escapee { pid, name });
         }
-        let mut below = children(pid)
+        let below = children(pid)
             .map_err(|why| format!("it can't list process {pid}'s children: {why}"))?
             .unwrap_or_default();
-        below.reverse();
-        next.extend(below);
+        next.extend(below.into_iter().rev().map(|child| (child, pid)));
     }
     listed.sort_unstable();
     Ok(Walk { escaped, listed })
@@ -499,9 +541,13 @@ impl Subreaper {
             &crate::shared::list_gpg_dirs,
             runtime,
         );
-        escapees_in(self.own, children_listed, stat_of, counted, |pid, name| {
-            shared.is_shared(pid, name)
-        })
+        escapees_in(
+            self.own,
+            children_listed,
+            |pid| proc_file(pid, "stat"),
+            counted,
+            |pid, name| shared.is_shared(pid, name),
+        )
     }
 }
 
@@ -1041,20 +1087,26 @@ mod tests {
             (501, 500, "S", "scdaemon", 500),
             (600, 100, "S", "gpg-agent", 600),
         ]);
+        // 700 is listed, then reaped before its `stat` is read: no list names it after that.
         let gone = 700;
+        let reaped = Cell::new(false);
         let shared_asked = RefCell::new(HashMap::new());
         let found = escapees_in(
             100,
             |p| {
                 let mut c = tree.children(p);
                 if p == 100
+                    && !reaped.get()
                     && let Some(c) = &mut c
                 {
                     c.push(gone);
                 }
                 Ok(c)
             },
-            |p| Ok(tree.stat(p)),
+            |p| {
+                reaped.set(reaped.get() || p == gone);
+                Ok(tree.stat(p))
+            },
             |_, _| false,
             |pid, name| {
                 shared_asked.borrow_mut().insert(pid, name.to_owned());
@@ -1128,14 +1180,68 @@ mod tests {
                     Some(Err("it can't read /proc/401/stat: denied".to_owned()))
                 ),
                 count(Some(Ok(None)), None),
-                count(None, Some(Ok(None))),
             ],
             [
                 Ok(vec![escapee(400, "sh"), escapee(401, "sleep")]),
                 Err("it can't list process 400's children: denied".to_owned()),
                 Err("it can't read /proc/401/stat: denied".to_owned()),
                 Ok(vec![escapee(400, "sh")]),
+            ]
+        );
+    }
+
+    #[test]
+    fn fails_on_a_process_proc_hides_that_its_parent_still_lists_but_skips_one_reaped() {
+        let count = |hidden: u32, reaped: bool| {
+            let tree = RefCell::new(Tree(vec![
+                (100, 1, "S", "capped", 100),
+                (400, 100, "S", "sh", 400),
+                (401, 400, "S", "sudo", 401),
+            ]));
+            escapees_in(
+                100,
+                |p| Ok(tree.borrow().children(p)),
+                |p| {
+                    if p != hidden {
+                        return Ok(tree.borrow().stat(p));
+                    }
+                    if reaped {
+                        tree.borrow_mut().0.retain(|row| row.0 != p);
+                    }
+                    Ok(None)
+                },
+                |_, _| false,
+                |_, _| false,
+            )
+        };
+        assert_eq!(
+            [count(401, false), count(400, false), count(401, true)],
+            [
+                Err(
+                    "/proc hides process 401, which process 400 still lists, from it (hidepid)"
+                        .to_owned()
+                ),
+                Err(
+                    "/proc hides process 400, which process 100 still lists, from it (hidepid)"
+                        .to_owned()
+                ),
                 Ok(vec![escapee(400, "sh")]),
+            ]
+        );
+    }
+
+    #[test]
+    fn takes_a_process_read_as_gone_as_gone_only_once_its_parent_is_listed_again_without_it() {
+        assert_eq!(
+            [
+                gone_from(401, 400, |_| Ok(Some(vec![402]))),
+                gone_from(401, 400, |_| Ok(None)),
+                gone_from(401, 400, |_| Err("denied".to_owned())),
+            ],
+            [
+                Ok(()),
+                Ok(()),
+                Err("it can't list process 400's children: denied".to_owned()),
             ]
         );
     }

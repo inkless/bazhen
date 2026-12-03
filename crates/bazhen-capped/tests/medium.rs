@@ -282,6 +282,55 @@ fn fails_a_run_whose_command_passed_but_left_a_process_running_and_names_it() {
     );
 }
 
+/// Sets this process's file limit back to what it held, as it drops.
+#[cfg(target_os = "linux")]
+struct NofileRestored(rustix::process::Rlimit);
+
+#[cfg(target_os = "linux")]
+impl Drop for NofileRestored {
+    fn drop(&mut self) {
+        let _ = rustix::process::setrlimit(rustix::process::Resource::Nofile, self.0);
+    }
+}
+
+// Linux only: macOS's watchdog reads `ps`, and only Linux lets a process set another's limits.
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn says_why_a_watched_run_whose_command_passed_had_memory_its_watchdog_couldnt_read() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    // The library's watchdog, which watches inside a capped scope too, where the binary would run
+    // its command through. The command leaves this process, the watchdog's, no file it can open
+    // for half a second, five of its samples, then gives its limit back. That is safe only because
+    // nextest runs each test in a process of its own, and the guard gives the limit back however
+    // the test ends.
+    let _restores = NofileRestored(rustix::process::getrlimit(
+        rustix::process::Resource::Nofile,
+    ));
+    let script = format!(
+        r"python3 -c '
+import resource, sys, time
+run = int(sys.argv[1])
+was = resource.prlimit(run, resource.RLIMIT_NOFILE)
+resource.prlimit(run, resource.RLIMIT_NOFILE, (0, was[1]))
+time.sleep(0.5)
+resource.prlimit(run, resource.RLIMIT_NOFILE, was)
+' {}",
+        std::process::id()
+    );
+    let ended = watched("sh", &["-c", &script], CAP).unwrap();
+    assert!(
+        ended.status == Status::Code(0)
+            && ended
+                .unweighed
+                .as_deref()
+                .is_some_and(|why| why.contains("Too many open files")),
+        "{:?} {:?}",
+        ended.status,
+        ended.unweighed
+    );
+}
+
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn counts_a_process_left_running_whose_name_the_kernel_cut_mid_character() {

@@ -50,6 +50,9 @@ pub struct Ended {
     pub stopping: Option<Stopping>,
     /// Why what leaves the run can't be seen here, when it can't: the run then fails.
     pub unseen: Option<String>,
+    /// Why its watchdog couldn't read all the run's memory, when it couldn't: its cap may then have
+    /// fired late, and the run, a test binary's too, fails.
+    pub unweighed: Option<String>,
 }
 
 impl Ended {
@@ -163,7 +166,8 @@ const fn killed(mode: Mode) -> &'static str {
     }
 }
 
-/// What a run's end says about its caps; a test binary says nothing unless a cap fired. A run
+/// What a run's end says about its caps; a test binary says nothing unless a cap fired, a kill went
+/// uncounted, or its watchdog couldn't read all its memory. A run
 /// through has the enclosing run's memory cap, which `cap.memory` then is, and its own time cap.
 #[must_use]
 pub fn report(ended: &Ended, cap: Cap, mode: Mode, test_binary: bool) -> Vec<String> {
@@ -235,6 +239,11 @@ pub fn report(ended: &Ended, cap: Cap, mode: Mode, test_binary: bool) -> Vec<Str
             "capped: can't see the processes that leave its run here: {why}"
         ));
     }
+    if let Some(why) = &ended.unweighed {
+        lines.push(format!(
+            "capped: its watchdog couldn't read all the run's memory, so its cap may have fired late: {why}"
+        ));
+    }
     lines
 }
 
@@ -248,15 +257,17 @@ pub(crate) fn named(escapees: &[Escapee]) -> String {
 }
 
 /// How a run ends: as its command did, unless the command succeeded and the run failed all the
-/// same, which the reason then says. A test binary ends as it did: a cap that fires on one kills
-/// it.
+/// same, which the reason then says. A test binary ends as it did, a cap that fires on one kills
+/// it, unless it passed while its memory went partly unread.
 #[must_use]
 pub fn exit_status(ended: &Ended, invocation: &Invocation) -> (Status, Option<&'static str>) {
     let status = ended.status;
-    if status != Status::Code(0) || invocation.kind == Kind::TestBinary {
+    if status != Status::Code(0) {
         return (status, None);
     }
-    let why = if ended.memory_kills > 0 && !invocation.memory_kills_counted {
+    let why = if invocation.kind == Kind::TestBinary {
+        None
+    } else if ended.memory_kills > 0 && !invocation.memory_kills_counted {
         Some("its memory cap killed a process in it")
     } else if ended.timed_out {
         Some("it reached its time cap")
@@ -279,7 +290,13 @@ pub fn exit_status(ended: &Ended, invocation: &Invocation) -> (Status, Option<&'
         Some("it can't see the processes that leave its run here")
     } else {
         None
-    };
+    }
+    .or_else(|| {
+        ended
+            .unweighed
+            .is_some()
+            .then_some("its watchdog couldn't read all its memory")
+    });
     (
         if why.is_some() {
             Status::Code(1)
@@ -312,6 +329,7 @@ mod tests {
             escaped: None,
             stopping: None,
             unseen: None,
+            unweighed: None,
         }
     }
 
@@ -533,6 +551,57 @@ mod tests {
                 .get(1)
                 .map(String::as_str),
             Some("capped: can't see the processes that leave its run here: process 7 traces it")
+        );
+    }
+
+    #[test]
+    fn says_why_its_watchdog_couldnt_read_all_a_runs_memory_for_a_test_binary_too() {
+        let unweighed = Ended {
+            unweighed: Some("it can't read /proc/7/status: denied".to_owned()),
+            ..ended()
+        };
+        let line = "capped: its watchdog couldn't read all the run's memory, so its cap may have \
+                    fired late: it can't read /proc/7/status: denied";
+        assert_eq!(
+            [
+                report(&unweighed, CAP, Mode::Watched, false)
+                    .get(1)
+                    .cloned(),
+                report(&unweighed, CAP, Mode::Owned, true).first().cloned(),
+                report(&ended(), CAP, Mode::Owned, true).first().cloned(),
+            ],
+            [Some(line.to_owned()), Some(line.to_owned()), None]
+        );
+    }
+
+    #[test]
+    fn fails_a_passed_run_or_test_binary_whose_memory_its_watchdog_couldnt_all_read() {
+        let run = parse_args(&names(&["--memory", "8G", "--time", "20m", "--", "vitest"])).unwrap();
+        let binary = parse_args(&names(&["--test-binary", "--", "/t/a"])).unwrap();
+        let unweighed = Ended {
+            unweighed: Some("why".to_owned()),
+            ..ended()
+        };
+        let failed = Ended {
+            status: Status::Code(3),
+            ..unweighed.clone()
+        };
+        let why = Some("its watchdog couldn't read all its memory");
+        assert_eq!(
+            [
+                exit_status(&unweighed, &run),
+                exit_status(&unweighed, &binary),
+                exit_status(&failed, &run),
+                exit_status(&failed, &binary),
+                exit_status(&ended(), &binary),
+            ],
+            [
+                (Status::Code(1), why),
+                (Status::Code(1), why),
+                (Status::Code(3), None),
+                (Status::Code(3), None),
+                (Status::Code(0), None),
+            ]
         );
     }
 
