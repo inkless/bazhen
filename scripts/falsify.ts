@@ -2,7 +2,8 @@
 // branch adds: would they fail if the branch's source change were not there?
 //
 // It runs the branch's new tests against the base's version of the source (anything under an
-// app's or package's src/ and TypeScript under scripts/, tests aside), in a throwaway worktree,
+// app's or package's src/, TypeScript under scripts/, the standards lists and the root Makefile,
+// tests aside), in a throwaway worktree,
 // and classifies each new test:
 //   KILLED    it failed: the test depends on the change. Good.
 //   SURVIVED  it passed without the change: it cannot detect the change. Not allowed. Only a test
@@ -154,7 +155,9 @@ const TEST_FILE = /(^|\/)[^/]+\.test\.tsx?$/;
 const readsAsTypeScript = (path: string) => /\.[cm]?ts$/.test(path);
 const ONLY_TYPESCRIPT = "falsify reads tests only from .ts, .mts and .cts files";
 const REVERTIBLE =
-  /^(?:(?:apps|packages)\/[^/]+\/src\/|scripts\/.+\.tsx?$|standards\/[^/]+\.toml$)/;
+  /^(?:(?:apps|packages)\/[^/]+\/src\/|scripts\/.+\.tsx?$|standards\/[^/]+\.toml$|Makefile$)/;
+// A test that names the root Makefile, as one that reads it with `join(root, "Makefile")` does.
+const NAMES_MAKEFILE = /["'`]Makefile["'`]/;
 // What can change the set of Rust tests, or what a Rust binary does: a crate's files, or the
 // workspace's manifest and lockfile.
 const RUST_INPUT = /^(?:crates\/|Cargo\.(?:toml|lock)$)/;
@@ -297,6 +300,7 @@ function fileAt(rev: string, path: string): string | undefined {
  * folders the sibling-test rule in check-standards.ts reads source from. The standards lists under
  * `standards/` are source too: the scripts that read them are reverted with them, so the base's
  * reader never meets the branch's lists, and a branch that changes only a list changes source.
+ * So is the root Makefile, which its tests read.
  */
 export const isRevertible = (path: string): boolean =>
   REVERTIBLE.test(path) && !TEST_FILE.test(path);
@@ -1526,7 +1530,8 @@ export const builtFromReverts = (revertedPaths: string[], ranFrom: readonly stri
  * package's folder. A `new URL("<path>", import.meta.url)` naming a reverted file counts too, so
  * a test that runs a script instead of importing it is related to it, and so does any of
  * `ranFrom`, what the binaries the test names were built from. A test that imports one of
- * `readers` (`standardsReaders`) is related to every reverted list under standards/. `packages`
+ * `readers` (`standardsReaders`) is related to every reverted list under standards/, and one that
+ * names `"Makefile"` to a reverted root Makefile. `packages`
  * maps package names to folders, e.g. `@bazhen/core` → `packages/core`.
  */
 export function relatedReverts(
@@ -1538,6 +1543,8 @@ export function relatedReverts(
   readers: readonly string[] = [],
 ): string[] {
   const related = new Set<string>(builtFromReverts(revertedPaths, ranFrom));
+  if (revertedPaths.includes("Makefile") && NAMES_MAKEFILE.test(testSource))
+    related.add("Makefile");
   const lists = revertedPaths.filter((r) => STANDARDS_LIST.test(r));
   for (const [, url = ""] of testSource.matchAll(FILE_URL)) {
     const path = posix.join(posix.dirname(testPath), url);

@@ -123,7 +123,8 @@ Every new test must be shown to fail without the code it covers.
   pushing. It takes the branch's new tests and runs them against the source as it was at the
   branch's merge base with main (origin/main when there is a remote), in a throwaway
   worktree (`scripts/falsify.ts`). The source is every file the branch changed under `apps/*/src`
-  or `packages/*/src`, and its TypeScript under `scripts/`, tests aside. `scripts/falsify.ts`
+  or `packages/*/src`, its TypeScript under `scripts/`, the lists under `standards/` and the root
+  `Makefile`, tests aside; a test that names `"Makefile"` is related to it. `scripts/falsify.ts`
   is reverted like any other script: the copy that runs is your checkout's, so only the tests
   see the base's. A script's committed output is reverted with it (`.oxlintrc.json` with
   `scripts/lint-config.ts`; the protocol's schema and fixtures with their sources), listed in
@@ -140,7 +141,9 @@ Every new test must be shown to fail without the code it covers.
   or to that binary's crates' manifests; a change to the workspace's manifest or lockfile alone
   needs a control. A test that fails while it reaches a binary the base doesn't build is INVALID.
   Binaries that won't build fail the check, naming cargo's error. A new helper that names a binary
-  goes in `RUNS_BINARIES` in `scripts/falsify.medium.test.ts`, which fails until it does. The
+  goes in `RUNS_BINARIES` in `scripts/falsify.medium.test.ts`, which fails until it does. A rail
+  run through `scripts/xtask.sh` isn't followed to the binaries it runs, so a TypeScript test that
+  runs one (`bench-hook`, `bench-engine`) needs a control. The
   judged tests run once per vitest project, as each project's make target runs them. A branch
   that changes falsify,
   anything it imports, or how it is run is judged by the base's falsify too, in CI and in

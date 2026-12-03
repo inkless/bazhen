@@ -1220,6 +1220,29 @@ describe("falsify on a branch that changes a script", () => {
   });
 });
 
+const makefileTest = () => ({
+  path: "scripts/m.test.ts",
+  text: branchTest('const MAKEFILE = join(repo, "Makefile");\n'),
+});
+
+describe("falsify on a branch that changes the Makefile", () => {
+  it("runs a new test that names the Makefile against the base's Makefile", () => {
+    const result = changeScript("Makefile", makefileTest());
+    expect({
+      status: result.status,
+      killed: result.output.includes("KILLED   scripts/m.test.ts › caps"),
+      sawOldMakefile: stubLog().includes("SOURCE: export const s = 1;"),
+    }).toEqual({ status: 0, killed: true, sawOldMakefile: true });
+  });
+
+  it("fails when that test passes without the change, rather than asking a control", () => {
+    expect(changeScript("Makefile", makefileTest(), { STUB_STATUS: "passed" })).toEqual({
+      status: 1,
+      output: expect.stringContaining("SURVIVED scripts/m.test.ts › caps"),
+    });
+  });
+});
+
 const CORPUS_RUNNER = "scripts/standards-corpus.test.ts";
 const CORPUS = "standards/corpus/x.toml";
 const MOVED_CASE = `[[case]]\nname = "w as data"\nfrom = "${TEST} › w"\nfiles = { "w.rs" = "" }\n`;
@@ -2770,7 +2793,9 @@ describe("falsify on a branch with a new test that runs a binary", () => {
 });
 
 // Every file that names a binary in the repository's target/, and what it names: the binaries
-// falsify builds the base's of for a test that reaches one.
+// falsify builds the base's of for a test that reaches one. Only TypeScript is read: a rail
+// (crates/bazhen-tools) that runs target/release binaries isn't followed, so a test that runs one
+// through scripts/xtask.sh needs a control.
 const RUNS_BINARIES: Record<string, string[]> = {
   "scripts/engine-snapshot.medium.test.ts": ["release/bazhen-holder-replay"],
   "tests/api/daemon.ts": [

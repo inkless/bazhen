@@ -645,6 +645,14 @@ describe("isRevertible", () => {
     ).toEqual([true, true, false, false, false]);
   });
 
+  it("reverts the root Makefile, and no other", () => {
+    expect(["Makefile", "apps/web/Makefile", "Makefile.bak"].map(isRevertible)).toEqual([
+      true,
+      false,
+      false,
+    ]);
+  });
+
   it("reverts a list under standards/, but nothing else there", () => {
     expect(
       [
@@ -1048,6 +1056,15 @@ describe("relatedReverts", () => {
       of('import { rustFailures } from "./check-standards.ts";'),
       of('import { inSandbox } from "./falsify-signals.ts";'),
     ]).toEqual([["standards/decoders.toml", "standards/signals.toml"], []]);
+  });
+
+  it("counts a reverted root Makefile for a test that names it, and for no other", () => {
+    const reverted = ["Makefile", "scripts/x.ts"];
+    expect([
+      related('const MAKEFILE = join(repo, "Makefile");', reverted),
+      related('const README = join(repo, "README.md");', reverted),
+      related('const MAKEFILE = join(repo, "Makefile");', ["scripts/x.ts"]),
+    ]).toEqual([["Makefile"], [], []]);
   });
 
   it("ignores a type-only import", () => {
