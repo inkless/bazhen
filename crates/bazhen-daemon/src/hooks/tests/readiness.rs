@@ -121,7 +121,7 @@ impl Fixture {
     }
 
     /// Runs `sql` in one job on the writer, so the follower hears of what it commits.
-    async fn exec(&self, sql: String) {
+    pub(super) async fn exec(&self, sql: String) {
         write(&self.shared.store, move |w| {
             w.connection().execute_batch(&sql)?;
             Ok(())
@@ -145,7 +145,7 @@ impl Fixture {
     }
 
     /// Sets the agent's terminal's state, as its row records it.
-    fn terminal(&self, state: &str) -> String {
+    pub(super) fn terminal(&self, state: &str) -> String {
         format!(
             "UPDATE terminals SET state = '{state}'
                WHERE id = (SELECT terminal_id FROM agent_sessions WHERE id = '{}');",
@@ -154,14 +154,14 @@ impl Fixture {
     }
 
     /// The agent's process exited, and a respawn of it was asked for.
-    async fn respawn_asked(&self) {
+    pub(super) async fn respawn_asked(&self) {
         let exit = ExitStatus::Unknown;
         self.append(AgentChange::Exited(AgentExited { exit })).await;
         self.append(AgentChange::RespawnRequested).await;
     }
 
     /// The respawn's terminal runs: its start is recorded.
-    async fn respawned(&self) {
+    pub(super) async fn respawned(&self) {
         let start = raw(self.agent.as_str(), "agent.respawned", &now());
         self.exec(format!("{start} {}", self.terminal("running")))
             .await;
@@ -191,14 +191,14 @@ impl Fixture {
 }
 
 /// Records the event `kind` of `entity`, as the log holds one, at `ts`.
-fn raw(entity: &str, kind: &str, ts: &str) -> String {
+pub(super) fn raw(entity: &str, kind: &str, ts: &str) -> String {
     format!(
         "INSERT INTO events (host_id, ts, type, entity_type, entity_id, actor, payload)
            SELECT id, '{ts}', '{kind}', 'agent', '{entity}', 'system', '{{}}' FROM host;"
     )
 }
 
-fn now() -> String {
+pub(super) fn now() -> String {
     format!("{:.3}", jiff::Timestamp::now())
 }
 
