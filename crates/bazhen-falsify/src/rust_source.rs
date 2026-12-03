@@ -407,6 +407,121 @@ mod tests {
     }
 
     #[test]
+    fn empties_a_char_literal_whatever_its_char_so_no_quote_after_it_opens_a_string() {
+        let source = [
+            r#"let a = vec!{'😀','"', close(1), '"'};"#,
+            r#"assert!{['𝔸','"'] != [close(2), '"'], "{}"};"#,
+            r#"m!{'😀''"' close(3) '"'};"#,
+            r#"let c = ['é', b'x', b'"', b'\'', '"']; close(4);"#,
+            r#"let d = ['\'', '\\', '\u{1F600}', '\x41', '\n', '"']; close(5);"#,
+            "fn f<'a,'b>(x: &'a str, y: &'static str, z: &'r#a u8) { 'outer: loop { break 'outer; } close(6); }",
+            "let e = (\"q\\\"t\", b\"\\\"\", c\"x\", r\"a\\\", r#\"a\"b\"#, br##\"x\"#\"##, cr\"y\"); close(7);",
+        ]
+        .join("\n");
+        assert_eq!(
+            rust_code(&source).split('\n').collect::<Vec<_>>(),
+            [
+                "let a = vec!{' ',' ', close(1), ' '};",
+                r#"assert!{[' ',' '] != [close(2), ' '], ""};"#,
+                "m!{' '' ' close(3) ' '};",
+                "let c = [' ', b' ', b' ', b' ', ' ']; close(4);",
+                "let d = [' ', ' ', ' ', ' ', ' ', ' ']; close(5);",
+                "fn f<'a,'b>(x: &'a str, y: &'static str, z: &'r#a u8) { 'outer: loop { break 'outer; } close(6); }",
+                r#"let e = ("", b"", c"", "", "", b"", c""); close(7);"#,
+            ]
+        );
+    }
+
+    #[test]
+    fn starts_a_raw_string_only_where_a_token_starts_never_in_a_lifetime_a_suffix_or_an_identifier()
+    {
+        let cases = [
+            (r#"'r"\" ""#, r#"'r"""#),
+            (r#"'br"\" ""#, r#"'br"""#),
+            (r#"'cr"\" ""#, r#"'cr"""#),
+            (r#"'r#r"\" ""#, r#"'r#r"""#),
+            (r#"'ér"\" ""#, r#"'ér"""#),
+            (r#"'a'r"\" ""#, r#"' 'r"""#),
+            (r#"b'a'r"\" ""#, r#"b' 'r"""#),
+            (r#""a"r"\" ""#, r#"""r"""#),
+            (r#"b"a"r"\" ""#, r#"b""r"""#),
+            (r#"c"a"r"\" ""#, r#"c""r"""#),
+            (r#"r"a"r"\" ""#, r#"""r"""#),
+            (r##"r#"a"#r"\" ""##, r#"""r"""#),
+            (r#""a"ér"\" ""#, r#"""ér"""#),
+            (r#"r#r"\" ""#, r#"r#r"""#),
+            (r#"1r"\" ""#, r#"1r"""#),
+            (r#"0xbr"\" ""#, r#"0xbr"""#),
+            ("'r: loop", "'r: loop"),
+            ("'r#a", "'r#a"),
+            (r##"r#"a"b"#"##, r#""""#),
+            ("br##\"x\"#\"##", r#"b"""#),
+            (r#"cr"y""#, r#"c"""#),
+        ];
+        let line = |body: &str, n: usize| format!("m!({body}); close({n});");
+        let source: Vec<String> = cases
+            .iter()
+            .enumerate()
+            .map(|(n, (form, _))| line(form, n))
+            .collect();
+        let want: Vec<String> = cases
+            .iter()
+            .enumerate()
+            .map(|(n, (_, code))| line(code, n))
+            .collect();
+        assert_eq!(
+            rust_code(&source.join("\n"))
+                .split('\n')
+                .collect::<Vec<_>>(),
+            want
+        );
+    }
+
+    #[test]
+    fn drops_a_first_line_rustc_reads_as_a_shebang_and_keeps_one_it_reads_as_an_inner_attribute() {
+        let cases = [
+            // Stripped.
+            ("#!/** x */[] \"", ""),
+            ("#!/usr/bin/env run-cargo-script", ""),
+            ("#!", ""),
+            ("#! /// d\n[a]", "\n[a]"),
+            ("#! //! d\n[a]", "\n[a]"),
+            ("#!/*! d */[a]", ""),
+            ("#! /* unterminated", ""),
+            ("#!\u{a0}[a]", ""),
+            ("#!\u{3000}[a]", ""),
+            ("#!x\r", "\r"),
+            ("\u{feff}#!/** x */[] \"", ""),
+            // Kept.
+            ("#![a]", "#![a]"),
+            ("#! [a]", "#! [a]"),
+            ("#!\n[a]", "#!\n[a]"),
+            ("#! /* c */ [a]", "#!   [a]"),
+            ("#! // c\n[a]", "#! \n[a]"),
+            ("#! //// c\n[a]", "#! \n[a]"),
+            ("#!/**/[a]", "#! [a]"),
+            ("#!/***/[a]", "#! [a]"),
+            ("#!/* /** */ */[a]", "#! [a]"),
+            ("#!\u{200e}[a]", "#!\u{200e}[a]"),
+            ("#!\u{85}[a]", "#!\u{85}[a]"),
+            ("\u{feff}#![a]", "#![a]"),
+            (" #!/** x */[]", " #! []"),
+            ("\n#!/** x */[]", "\n#! []"),
+        ];
+        let got: Vec<String> = cases
+            .iter()
+            .enumerate()
+            .map(|(n, (form, _))| rust_code(&format!("{form}\nclose({n});")))
+            .collect();
+        let want: Vec<String> = cases
+            .iter()
+            .enumerate()
+            .map(|(n, (_, code))| format!("{code}\nclose({n});"))
+            .collect();
+        assert_eq!(got, want);
+    }
+
+    #[test]
     fn ends_an_item_at_its_body_or_its_semicolon() {
         let code: Vec<char> = "mod a { fn b() { } } mod c; struct D([u8; 2]);"
             .chars()
