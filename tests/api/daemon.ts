@@ -303,13 +303,17 @@ let fishVersion: string | undefined;
  * A `$SHELL` that starts `kind` with an rc file holding only `rcLine`, in a directory of its own
  * that `cleanup` removes: these tests keep the real HOME, and its rc files with it. Given a
  * function, the rc is what it makes of the path `mark` creates, so a shell started after `mark`
- * can be told from one started before.
+ * can be told from one started before, and of the path `hold` creates and `release` removes.
  */
-export function shellWithRc(kind: IntegratedShell, rcLine: string | ((marked: string) => string)) {
+export function shellWithRc(
+  kind: IntegratedShell,
+  rcLine: string | ((marked: string, held: string) => string),
+) {
   const dir = mkdtempSync("/tmp/bz-rc-");
   const marked = join(dir, "marked");
+  const held = join(dir, "held");
   const rc = join(dir, kind === "zsh" ? ".zshrc" : `${kind}rc`);
-  writeFileSync(rc, `${typeof rcLine === "string" ? rcLine : rcLine(marked)}\n`);
+  writeFileSync(rc, `${typeof rcLine === "string" ? rcLine : rcLine(marked, held)}\n`);
   // As bash's --rcfile does, zsh skips the host's global rc files, which can stop a shell to ask
   // something first: a CI runner's runs compinit, which asks about insecure directories and takes
   // the first keys typed as the answer.
@@ -333,6 +337,8 @@ export function shellWithRc(kind: IntegratedShell, rcLine: string | ((marked: st
     shell,
     mark: () => writeFileSync(marked, ""),
     unmark: () => rmSync(marked, { force: true }),
+    hold: () => writeFileSync(held, ""),
+    release: () => rmSync(held, { force: true }),
     cleanup: () => rmSync(dir, { recursive: true, force: true }),
   };
 }
