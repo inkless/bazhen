@@ -222,6 +222,8 @@ name = "bazhen-falsify"
 version = "0.1.0"
 dependencies = [
  "bazhen-rails",
+ "serde_json",
+ "thiserror",
 ]
 
 [[package]]
