@@ -14,7 +14,6 @@ import {
   harnessFiles,
   indentedTail,
   controlLine,
-  addedRustTests,
   appliedRenames,
   binaryInputs,
   cargoErrors,
@@ -32,7 +31,6 @@ import {
   counterparts,
   noOutputReason,
   timeoutFrom,
-  leftRunning,
   parseArgs,
   parseNameStatus,
   projectsOf,
@@ -42,7 +40,6 @@ import {
   renameRefusal,
   renameTrailers,
   revertsOf,
-  rustTestIds,
   signalExitCode,
   staleWorktrees,
   uncontrolledRustTests,
@@ -159,56 +156,6 @@ describe("changedTests", () => {
       { titles: [UNPARSED], unreadable: "the base's copy has brackets left open at its end" },
       { titles: [UNPARSED], unreadable: expect.stringMatching(/^HEAD's copy has an unterminated/) },
     ]);
-  });
-});
-
-const nextestList = (suites: Record<string, string[]>) => ({
-  "rust-suites": Object.fromEntries(
-    Object.entries(suites).map(([binary, names]) => [
-      binary,
-      { testcases: Object.fromEntries(names.map((n) => [n, { "filter-match": {} }])) },
-    ]),
-  ),
-});
-
-describe("rustTestIds", () => {
-  it("names each test by its target and full path, a crate's lib and bins sharing one", () => {
-    expect(
-      rustTestIds(
-        nextestList({
-          "bazhen-hook::bin/bazhen-hook": ["tests::reads_a_frame"],
-          "bazhen-hook": ["properties::round_trips"],
-          "holder-proto::contract": ["decodes"],
-        }),
-      ),
-    ).toEqual([
-      "bazhen-hook tests::reads_a_frame",
-      "bazhen-hook properties::round_trips",
-      "holder-proto::contract decodes",
-    ]);
-  });
-
-  it("refuses anything that isn't a list report, rather than read it as no tests", () => {
-    for (const listed of [null, {}, { "rust-suites": { x: {} } }, "[]"]) {
-      expect(() => rustTestIds(listed)).toThrow(/not a nextest list report/);
-    }
-  });
-});
-
-describe("addedRustTests", () => {
-  it("is the tests HEAD lists that the base didn't, however they were declared", () => {
-    const base = ["hook tests::kept", "hook tests::old_name"];
-    const head = ["hook tests::kept", "hook tests::new_name", "proto frame::cases::macro_made"];
-    expect(addedRustTests(base, head)).toEqual([
-      { file: "hook", title: "tests::new_name" },
-      { file: "proto", title: "frame::cases::macro_made" },
-    ]);
-  });
-
-  it("counts a new test with the same path as one the base has elsewhere in the crate", () => {
-    const base = ["hook tests::reads"];
-    const head = ["hook tests::reads", "hook tests::reads"];
-    expect(addedRustTests(base, head)).toEqual([{ file: "hook", title: "tests::reads" }]);
   });
 });
 
@@ -352,31 +299,6 @@ describe("noOutputReason", () => {
       "it wrote no listing",
       "its report couldn't be read (EISDIR)",
     ]);
-  });
-});
-
-// capped's report on a run, its leftover line as crates/bazhen-capped/src/report.rs words it;
-// scripts/capped-contract.medium.test.ts holds that wording, so a change to it fails there rather
-// than letting a leak by.
-const reported = (leftover: number, names?: string) =>
-  [
-    "capped: peak 1.0 GiB of 8.0 GiB",
-    ...(leftover > 0
-      ? [
-          `capped: stopped ${leftover} process(es) its command left running` +
-            (names === undefined ? "" : `: ${names}`),
-        ]
-      : []),
-    "",
-  ].join("\n");
-
-describe("leftRunning", () => {
-  it("reads what capped's report says a run left running, by name or by count", () => {
-    expect([
-      leftRunning(reported(4, "bazhen-holder ×2, cat ×2")),
-      leftRunning(reported(3)),
-      leftRunning(reported(0)),
-    ]).toEqual(["bazhen-holder ×2, cat ×2", "3 process(es)", undefined]);
   });
 });
 

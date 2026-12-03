@@ -28,7 +28,6 @@ import { join } from "node:path";
 import { gateEnv } from "./rust-gate.ts";
 import { isolatedEnv } from "./falsify.ts";
 import { isMain } from "./is-main.ts";
-import { patchOf } from "./rust-mutants.ts";
 import { DISPOSABLE_HOST_MARKER, inSignalSandbox } from "./signal-paths.ts";
 
 const CRATE = "bazhen-holder";
@@ -583,6 +582,16 @@ export function withoutMake(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const out = { ...env };
   for (const name of ["MAKEFLAGS", "MFLAGS", "MAKELEVEL", "MAKEOVERRIDES"]) delete out[name];
   return out;
+}
+
+/**
+ * A patch `git apply` takes from a diff cargo-mutants wrote of the mutant `name` of `file`, or
+ * null for one that isn't such a diff: cargo-mutants names the mutant where a file name belongs.
+ */
+export function patchOf(file: string, diff: unknown): string | null {
+  const body =
+    typeof diff === "string" ? /^--- [^\n]*\n\+\+\+ [^\n]*\n(@@[\s\S]*)$/.exec(diff) : null;
+  return body?.[1] === undefined ? null : `--- a/${file}\n+++ b/${file}\n${body[1]}`;
 }
 
 /**

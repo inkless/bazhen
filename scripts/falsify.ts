@@ -38,12 +38,13 @@
 // projects' global setups in one process clash.
 //
 // A Rust test under crates/ lives in the file it tests, so reverting the source would revert the
-// test with it. When the branch touches the Rust workspace, nextest lists the tests at the base and
-// at HEAD, so a test is found however it is declared (`#[test]`, proptest, a macro of the crate's
-// own). If only the base fails to list, compare field initializers in unannotated top-level
-// functions, outside macro inputs. Each new test runs against the mutants cargo-mutants lists
-// in the changed code, one at a time in a throwaway worktree: KILLED by the first mutant it fails
-// under twice with a panic in test code, else INVALID, needing a Control trailer naming its full path,
+// test with it. When the branch touches the Rust workspace, the falsify rail judges its Rust tests
+// (`scripts/xtask.sh falsify --rust-half`, crates/bazhen-falsify/src/rust_half.rs), in a sandbox
+// only: nextest lists the tests at the base and at HEAD, so a test is found however it is declared
+// (`#[test]`, proptest, a macro of the crate's own), and a base that can't list them is refused.
+// Each new test runs against the mutants cargo-mutants lists in the changed code, one at a time in
+// a throwaway worktree: KILLED by the first mutant it fails under twice with a panic in test code,
+// else INVALID, needing a Control trailer naming its full path,
 // `Control: tests::name: <what you broke> -> <how the test failed>`
 // (docs/standards/rust.md § Tests).
 //
@@ -101,24 +102,16 @@ import {
   realpathSync,
   rmSync,
   statSync,
-  writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parse as parseToml } from "smol-toml";
 import { stripVTControlCharacters } from "node:util";
 import { isAlive, rethrowUnsafe, signalGroup, spawnGroup } from "@bazhen/host-guard";
-import { CAPPED_RAIL, KILLS_ENV, OWN_SCOPE_FLAG } from "./capped-contract.ts";
-import {
-  TEST_BUILD,
-  configFailures,
-  gateEnv,
-  installCommand,
-  outsideConfigs,
-} from "./rust-gate.ts";
+import { CAPPED_RAIL } from "./capped-contract.ts";
+import { configFailures, gateEnv, outsideConfigs } from "./rust-gate.ts";
 import { isMain } from "./is-main.ts";
-import { inSandbox, judgeableHere, signallingWork } from "./falsify-signals.ts";
+import { judgeableHere, signallingWork } from "./falsify-signals.ts";
 import { isSignallingSource } from "./signal-paths.ts";
 import { RESULTS_FILE_ENV, UNFINISHED, partialReport } from "./falsify-reporter.ts";
 import {
@@ -130,20 +123,6 @@ import {
   type TestLiterals,
 } from "./test-calls.ts";
 import { FROM_FORM, caseContent, parseCorpus, type CorpusCase } from "./standards-corpus-cases.ts";
-import {
-  failedOnAssertion,
-  inTestCode,
-  filterable,
-  unmutate,
-  libtestTargets,
-  nextestFilter,
-  mutantListing,
-  parseMutants,
-  testEvents,
-  type Mutant,
-  type TestEvent,
-  type RustTest,
-} from "./rust-mutants.ts";
 
 export type Outcome = "KILLED" | "SURVIVED" | "INVALID" | "GUARDED";
 export type Change = { status: string; path: string; oldPath?: string };
@@ -216,30 +195,18 @@ const MUTANT_TIMEOUT_MS = timeoutFrom(
   process.env["FALSIFY_RUST_TIMEOUT_MS"],
   300_000,
 );
-// nextest's libtest JSON is experimental; the version pins its shape.
-const LIBTEST_JSON_VERSION = "0.1";
 const KILL_GRACE_MS = 2000;
 // A mutant's nextest run runs under capped in a scope of its own. Stopped, capped passes SIGTERM to
 // its scope, kills what is left 10 s later, and stops the scope; killed before that, it leaves the
 // scope, and what a hung test started in it, running to the scope's time cap.
 const CAPPED_STOP_GRACE_MS = 30_000;
-// The falsify task's own cap: inside its scope, capped holds a run of its own to 90% of that. The
-// run's scope is beside the task's, which meanwhile holds only falsify and capped, waiting on it.
-const MUTANT_RUN_MEMORY = "8G";
-// Runs the Rust tests without a capped scope of their own, saving its half a second, for tests of
-// falsify's judging. It can't hide a leftover from the falsify task's run: what an uncontained
-// run leaves stays where that run counts, as far as it can count (its scope under systemd, only its
-// process group elsewhere, which a process in a session of its own escapes either way).
-const UNCONTAINED_ENV = "BZ_FALSIFY_UNCONTAINED";
-// The most a mutant's run's time cap may be: a watchdog's timer holds no more.
-const MAX_BACKSTOP_S = Math.floor(TIMER_MAX_MS / 1000);
 
 const counted = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 const secondsSince = (start: number) => Math.round((performance.now() - start) / 1000);
 
 // Beside this file, never the worktree's copy, which the branch's revert may have changed or removed.
 const REPORTER = fileURLToPath(new URL("falsify-reporter.ts", import.meta.url));
-const [RAIL_SCRIPT, CAPPED] = CAPPED_RAIL;
+const [RAIL_SCRIPT] = CAPPED_RAIL;
 const RAIL = fileURLToPath(new URL(`../${RAIL_SCRIPT}`, import.meta.url));
 const JUDGING = "BZ_FALSIFY_JUDGING";
 
@@ -860,192 +827,6 @@ function corpusAt(rev: string, read: (rev: string, path: string) => string | und
   );
 }
 
-/**
- * Each test in a `cargo nextest list --message-format json` report, as `<target> <test name>`.
- * A crate's library and binaries share one target, its name, so a unit test moved between them
- * is the same test; an integration test's target is its own binary (`crate::file`). Throws on
- * anything that isn't such a report, so a list that went wrong is never read as empty.
- */
-export function rustTestIds(report: unknown): string[] {
-  const suites =
-    typeof report === "object" && report !== null && "rust-suites" in report
-      ? report["rust-suites"]
-      : undefined;
-  if (typeof suites !== "object" || suites === null) {
-    throw new Error("not a nextest list report: no rust-suites");
-  }
-  return Object.entries(suites).flatMap(([binary, suite]: [string, unknown]) => {
-    const cases =
-      typeof suite === "object" && suite !== null && "testcases" in suite
-        ? suite.testcases
-        : undefined;
-    if (typeof cases !== "object" || cases === null) {
-      throw new Error(`not a nextest list report: ${binary} has no testcases`);
-    }
-    const target = binary.replace(/::bin\/.*$/, "");
-    return Object.keys(cases).map((name) => `${target} ${name}`);
-  });
-}
-
-/**
- * The tests listed at HEAD that weren't at the base, as `{ file: target, title: path }`. Counted,
- * not compared as sets: a crate's library and binaries share a target, so a new test with the
- * same path as one the base has elsewhere in the crate is still new.
- */
-export function addedRustTests(base: string[], head: string[]): { file: string; title: string }[] {
-  const before = new Map<string, number>();
-  for (const id of base) before.set(id, (before.get(id) ?? 0) + 1);
-  return head
-    .filter((id) => {
-      const left = before.get(id) ?? 0;
-      before.set(id, left - 1);
-      return left <= 0;
-    })
-    .map((id) => {
-      const space = id.indexOf(" ");
-      return { file: id.slice(0, space), title: id.slice(space + 1) };
-    });
-}
-
-type SyntaxNode = {
-  kind: string;
-  start: [number, number, number];
-  text?: string;
-  children?: SyntaxNode[];
-};
-
-type ShapeToken = { kind: string; text: string; line: number };
-
-/**
- * The complete source, with simple field initializers in top-level, unannotated functions
- * represented by their field name. Keep boundaries as separate array entries: identical text
- * inside a comment, attribute, macro input or literal must never compare as a field.
- */
-function fieldRepairShape(source: string, dir: string): ShapeToken[] {
-  const tree: SyntaxNode = JSON.parse(
-    execFileSync("rust-analyzer", ["parse", "--json"], {
-      cwd: dir,
-      input: source,
-      encoding: "utf8",
-      maxBuffer: 64 * 1024 * 1024,
-    }),
-  );
-  let original = "";
-  const parts: ShapeToken[] = [];
-  function visit(node: SyntaxNode, inBody: boolean): void {
-    const children = node.children ?? [];
-    if (node.kind === "ERROR") throw new Error(`line ${node.start[1] + 1}: ERROR node`);
-    if (node.text !== undefined) {
-      original += node.text;
-      parts.push({ kind: node.kind, text: node.text, line: node.start[1] + 1 });
-      return;
-    }
-    const start = original.length;
-    const part = parts.length;
-    for (const child of children) {
-      const body =
-        node.kind === "FN" &&
-        tree.children?.includes(node) === true &&
-        !children.some((c) => c.kind === "ATTR") &&
-        child.kind === "BLOCK_EXPR";
-      visit(
-        child,
-        body ||
-          (inBody &&
-            [
-              "BLOCK_EXPR",
-              "STMT_LIST",
-              "LET_STMT",
-              "EXPR_STMT",
-              "CALL_EXPR",
-              "ARG_LIST",
-              "RECORD_EXPR",
-              "RECORD_EXPR_FIELD_LIST",
-            ].includes(node.kind) &&
-            !children.some((c) => c.kind === "ATTR")),
-      );
-    }
-    if (!inBody || node.kind !== "RECORD_EXPR_FIELD") return;
-    const field =
-      /^([A-Za-z_][A-Za-z_0-9]*)(?::[ \t]*(?:[A-Za-z_][A-Za-z_0-9]*::)*[A-Za-z_][A-Za-z_0-9]*\(\1\))?$/.exec(
-        original.slice(start),
-      );
-    if (field) {
-      parts.length = part;
-      parts.push({ kind: node.kind, text: field[1] ?? "", line: node.start[1] + 1 });
-    }
-  }
-  visit(tree, false);
-  if (tree.kind !== "SOURCE_FILE" || original !== source || source.includes("\uFFFD"))
-    throw new Error("incomplete Rust syntax tree");
-  return parts;
-}
-
-/**
- * Workspace generators can inspect any source as data. The pinned dependency macros and
- * build scripts are assumed not to read workspace sources to generate tests.
- */
-function ordinaryRustWorkspace(dir: string, head: string): boolean {
-  const inputs = git(["ls-tree", "-rz", "--name-only", head], dir);
-  for (const path of inputs
-    .split("\0")
-    .filter((p) => /(?:^|\/)(?:build\.rs|Cargo\.toml)$/.test(p))) {
-    if (path.endsWith("build.rs")) {
-      console.error(`falsify: ${path} can generate tests`);
-      return false;
-    }
-    const manifest = parseToml(git(["cat-file", "blob", `${head}:${path}`], dir));
-    const lib = asTable(manifest["lib"]);
-    const targets = ["bin", "test", "example", "bench"].flatMap((key) => manifest[key] ?? []);
-    if (
-      asTable(manifest["package"])?.["build"] !== undefined ||
-      lib?.["proc-macro"] ||
-      lib?.["proc_macro"] ||
-      [lib?.["crate-type"], lib?.["crate_type"]].some(
-        (types) => Array.isArray(types) && types.includes("proc-macro"),
-      ) ||
-      [lib, ...targets].some((target) => asTable(target)?.["harness"] === false)
-    ) {
-      console.error(`falsify: ${path} configures code generation or a custom harness`);
-      return false;
-    }
-  }
-  return true;
-}
-
-function onlyFieldRepairs(dir: string, base: string, head: string, changes: Change[]): boolean {
-  for (const { status, path } of changes) {
-    if (status !== "M" || !/^crates\/[^/]+\/src\/.+\.rs$/.test(path)) {
-      console.error(`falsify: ${status} ${path} is outside a Rust field repair`);
-      return false;
-    }
-    try {
-      const read = (rev: string) => {
-        const treeEntry = git(["ls-tree", "-z", rev, "--", path], dir);
-        if (!treeEntry.startsWith("100644 blob "))
-          throw new Error("expected a regular source file");
-        return fieldRepairShape(git(["cat-file", "blob", `${rev}:${path}`], dir), dir);
-      };
-      const old = read(base);
-      const next = read(head);
-      const changed =
-        next.find((token, i) => token.text !== old[i]?.text || token.kind !== old[i]?.kind) ??
-        old[next.length];
-      if (changed) {
-        console.error(
-          `falsify: ${path}:${changed.line} (${changed.kind}) changes more than a simple field initializer`,
-        );
-        return false;
-      }
-    } catch (error) {
-      if (signalExitCode(error) !== undefined) throw error;
-      console.error(`falsify: cannot compare field initializers in ${path}: ${String(error)}`);
-      return false;
-    }
-  }
-  return ordinaryRustWorkspace(dir, head);
-}
-
 const CONTROL_SUBJECT = /^Control: (.+) -> .+$/gm;
 const escapeRegExp = (text: string) => text.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const controlSubjects = (messages: string) =>
@@ -1588,10 +1369,6 @@ export function namedBinaries(path: string, source: string): string[] {
 export const manifestNames = (manifest: string): string[] =>
   [...manifest.matchAll(/^name\s*=\s*"([^"]+)"/gm)].map(([, name = ""]) => name);
 
-const isTable = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-const asTable = (value: unknown) => (isTable(value) ? value : undefined);
-
 /**
  * The file each workspace package specifier names, from each package's `exports` map, as
  * `@bazhen/protocol/id` → `packages/protocol/src/id.ts`. `manifests` are the packages' folders
@@ -2116,148 +1893,21 @@ async function capture(
   args: string[],
   dir: string,
   file: string,
-  options: { env: NodeJS.ProcessEnv; timeoutMs: number; killGraceMs?: number; errFile?: string },
-): Promise<{ ok: boolean; out: string; err: string; timedOut: boolean }> {
+  options: { env: NodeJS.ProcessEnv; timeoutMs: number },
+): Promise<{ ok: boolean; out: string }> {
   const path = join(dir, file);
-  const errPath = options.errFile === undefined ? undefined : join(dir, options.errFile);
   const fd = openSync(path, "w");
-  const errFd = errPath === undefined ? undefined : openSync(errPath, "w");
   let ran: Ran;
   try {
-    ran = await run(cmd, args, dir, options.timeoutMs, {
-      env: options.env,
-      stdout: fd,
-      ...(errFd === undefined ? {} : { stderr: errFd }),
-      ...(options.killGraceMs === undefined ? {} : { killGraceMs: options.killGraceMs }),
-    });
+    ran = await run(cmd, args, dir, options.timeoutMs, { env: options.env, stdout: fd });
   } finally {
     closeSync(fd);
-    if (errFd !== undefined) closeSync(errFd);
   }
-  const err = errPath === undefined ? "" : readFileSync(errPath, "utf8");
-  return { ok: ran.ok, out: readFileSync(path, "utf8"), err, timedOut: ran.timedOut };
+  return { ok: ran.ok, out: readFileSync(path, "utf8") };
 }
 
-const LEFT_RUNNING = /^capped: stopped (\d+) process\(es\) its command left running(?:: (.+))?$/m;
-
-/**
- * What capped's report on a run says its command left running, as "N process(es)" or the names
- * it counted, or undefined when it says nothing was.
- */
-export function leftRunning(report: string): string | undefined {
-  const match = LEFT_RUNNING.exec(report);
-  if (match === null) return undefined;
-  return match[2] ?? `${match[1]} process(es)`;
-}
-
-/**
- * The nextest list report for `dir`, through the Rust gates' clean environment, or undefined when
- * it couldn't list the tests. A tree with no Cargo workspace has none.
- */
-async function listRustTests(dir: string, top: string): Promise<unknown> {
-  if (!existsSync(join(dir, "Cargo.toml"))) return { "rust-suites": {} };
-  const args = ["nextest", "list", ...TEST_BUILD, "--message-format", "json"];
-  const { ok, out } = await capture("cargo-nextest", args, dir, "falsify-nextest.json", {
-    env: rustEnv(top),
-    timeoutMs: CARGO_TIMEOUT_MS,
-  });
-  if (!ok) return undefined;
-  try {
-    const report: unknown = JSON.parse(out);
-    rustTestIds(report);
-    return report;
-  } catch {
-    return undefined;
-  }
-}
-
-const MUTANTS_HINT = `if cargo-mutants is missing, install it: ${installCommand("cargo-mutants")}`;
-
-/** The mutants cargo-mutants lists in `dir` in the code the diff in the file `diff` touches. */
-async function listMutants(dir: string, top: string, diff: string): Promise<unknown> {
-  const { ok, out } = await capture(
-    "cargo-mutants",
-    ["mutants", "--list", "--json", "--no-config", "--workspace", "--diff", "--in-diff", diff],
-    dir,
-    "falsify-mutants.json",
-    { env: rustEnv(top), timeoutMs: CARGO_TIMEOUT_MS },
-  );
-  if (!ok) throw new Error("cargo-mutants failed");
-  return mutantListing(out);
-}
-
-// Each test's own timeout, so a mutant that loops ends that test, not the whole run.
-const NEXTEST_PROFILE = `[profile.falsify]
-slow-timeout = { period = "5s", terminate-after = 2 }
-fail-fast = false
-`;
-
-/**
- * Runs `tests` once in `dir` and returns nextest's libtest-json-plus output, however it exited,
- * whether it ran out of time, and what it left running.
- */
-async function runRustTests(dir: string, top: string, tests: RustTest[]): Promise<NextestRun> {
-  const kills = join(dir, "falsify-memory-kills");
-  rmSync(kills, { force: true });
-  const env: NodeJS.ProcessEnv = {
-    ...rustEnv(top),
-    NEXTEST_EXPERIMENTAL_LIBTEST_JSON: "1",
-    [KILLS_ENV]: kills,
-  };
-  // A backtrace names product code, which would read as a crash rather than an assertion.
-  delete env["RUST_BACKTRACE"];
-  delete env["RUST_LIB_BACKTRACE"];
-  const args = [
-    "nextest",
-    "run",
-    ...TEST_BUILD,
-    "--tool-config-file",
-    `falsify:${join(dir, "falsify-nextest.toml")}`,
-    "--profile",
-    "falsify",
-    "--message-format",
-    "libtest-json-plus",
-    "--message-format-version",
-    LIBTEST_JSON_VERSION,
-    // A test that signals processes is ignored outside a sandbox; inside one it is judged. The
-    // filter names only the branch's new tests, but every one of them runs, whatever it is
-    // ignored for.
-    ...(inSandbox() ? ["--run-ignored", "all"] : []),
-    "-E",
-    nextestFilter(tests),
-  ];
-  // A test ended at its time limit, by a mutant or not, dies before its Drop stops what it
-  // started, and a holder it started is in a session of its own, out of every process group's
-  // reach: only stopping a scope the run had to itself ends it, before the next run. Capped's
-  // report on that scope says what it stopped, for the caller to judge. The time cap only backs up
-  // falsify's own timeout. Each test process's runner names the test in `kills` when a memory cap
-  // killed it.
-  const backstopS = Math.min(Math.ceil(MUTANT_TIMEOUT_MS / 1000) + 60, MAX_BACKSTOP_S);
-  const caps = ["--memory", MUTANT_RUN_MEMORY, "--time", `${backstopS}s`];
-  const contained = [CAPPED, OWN_SCOPE_FLAG, ...caps, "--", "cargo-nextest", ...args];
-  const { out, err, timedOut } =
-    process.env[UNCONTAINED_ENV] === "1"
-      ? await capture("cargo-nextest", args, dir, "falsify-results.json", {
-          env,
-          timeoutMs: MUTANT_TIMEOUT_MS,
-        })
-      : await capture(RAIL, contained, dir, "falsify-results.json", {
-          env,
-          timeoutMs: MUTANT_TIMEOUT_MS,
-          killGraceMs: CAPPED_STOP_GRACE_MS,
-          errFile: "falsify-capped.log",
-        });
-  const left = leftRunning(err);
-  return {
-    out,
-    timedOut,
-    memoryKilled: existsSync(kills),
-    ...(left === undefined ? {} : { left }),
-  };
-}
-
-type NextestRun = { out: string; timedOut: boolean; memoryKilled: boolean; left?: string };
-
+/** A Rust test, as `<target> <test path>`: the target is `file`, the path its title. */
+type RustTest = { file: string; title: string };
 export type RustVerdict = RustTest & { outcome: Outcome; note: string };
 type RustJudgement = {
   verdicts: RustVerdict[];
@@ -2269,288 +1919,6 @@ type RustJudgement = {
   ran: number;
   total: number;
 };
-
-const TIME_LIMIT = "time limit exceeded";
-
-const key = (t: RustTest) => `${t.file} ${t.title}`;
-
-/** Which tests a run's results show passing: an `ok`, and nothing else for the same test. */
-function passing(events: TestEvent[]): (t: RustTest) => boolean {
-  const ok = new Set(events.filter((e) => e.event === "ok").map((e) => e.test));
-  const not = new Set(
-    events.filter((e) => e.event !== "ok" && e.event !== "started").map((e) => e.test),
-  );
-  return (t) => ok.has(key(t)) && !not.has(key(t));
-}
-
-const invalidRust = (t: RustTest, why: string): RustVerdict => ({
-  ...t,
-  outcome: "INVALID",
-  note: ` (Rust: ${why}; needs a control)`,
-});
-
-/**
- * Applies `mutant` in the worktree `dir` and, only if its file really changed, runs `body`; then
- * undoes it, whatever happened. False when the patch left the file as it was, so nothing ran.
- */
-async function withMutant(dir: string, mutant: Mutant, body: () => Promise<void>) {
-  const path = join(dir, mutant.file);
-  if (!existsSync(path)) return false;
-  const original = readFileSync(path, "utf8");
-  const patch = join(dir, "falsify-mutant.patch");
-  writeFileSync(patch, mutant.patch);
-  let applied = false;
-  try {
-    try {
-      git(["apply", patch], dir);
-    } catch {
-      // Not applied: the file is unchanged, which is what decides.
-    }
-    applied = readFileSync(path, "utf8") !== original;
-    if (applied) await body();
-  } finally {
-    git(["checkout", "--quiet", "--", mutant.file], dir);
-  }
-  if (readFileSync(path, "utf8") !== original) {
-    throw new Error(`falsify: couldn't undo the mutant ${mutant.name}`);
-  }
-  return applied;
-}
-
-/**
- * Judges each new test by the mutants of the code the branch changed, in the worktree `dir`, at
- * HEAD: KILLED by the first mutant it fails on with a panic of its own, else INVALID. Each mutant
- * is applied, proved to have changed its file, run against the tests not yet killed, and undone,
- * and the run stops once every test is killed or MAX_MUTANTS have run.
- */
-async function mutateRustTests(
-  dir: string,
-  top: string,
-  range: string[],
-  report: unknown,
-  added: RustTest[],
-  atBase: Set<string>,
-): Promise<RustJudgement | undefined> {
-  const diff = git(["diff", "-M", ...range, "--", "*.rs"], dir);
-  if (diff === "") {
-    const verdicts = added.map((t) => invalidRust(t, "no Rust source changed"));
-    return {
-      verdicts,
-      unapplied: [],
-      timedOut: [],
-      memoryKilled: [],
-      leaked: [],
-      ran: 0,
-      total: 0,
-    };
-  }
-  const diffFile = join(dir, "falsify-rust.diff");
-  writeFileSync(diffFile, diff);
-  let mutants: Mutant[];
-  try {
-    mutants = parseMutants(await listMutants(dir, top, diffFile));
-  } catch (error) {
-    const why = error instanceof Error ? error.message : String(error);
-    console.error(
-      `falsify: \`cargo-mutants mutants --list\` failed (${why}), so the new Rust tests can't be ` +
-        `judged. Run it in the repository to see why; ${MUTANTS_HINT}`,
-    );
-    return undefined;
-  }
-  const targets = libtestTargets(report);
-  writeFileSync(join(dir, "falsify-nextest.toml"), NEXTEST_PROFILE);
-  // Read before any mutant is applied: where a failure points is judged against the source as
-  // the branch has it.
-  const sources = new Map(
-    git(["ls-files", "--", "crates/*.rs"], dir)
-      .split("\n")
-      .filter(Boolean)
-      .map((file) => [file, readFileSync(join(dir, file), "utf8")]),
-  );
-  const isTestCode = inTestCode(sources);
-
-  // A crate's library and binaries share a target, so a new test named as one the base already
-  // has there would be credited with the old test's failures.
-  const counts = new Map<string, number>();
-  for (const t of added) counts.set(key(t), (counts.get(key(t)) ?? 0) + 1);
-  const shared = (t: RustTest) => (counts.get(key(t)) ?? 0) > 1;
-  const runnable = added.filter((t) => filterable(t) && !atBase.has(key(t)) && !shared(t));
-  const unmutatedStart = performance.now();
-  const unmutated =
-    runnable.length > 0 && mutants.length > 0
-      ? await runRustTests(dir, top, runnable)
-      : { out: "", timedOut: false, memoryKilled: false };
-  const leaked: string[] = [];
-  // A run without a mutant that leaves processes running shows a test's own leak, which fails
-  // falsify, as it would any run around it; unless a test of it was ended at a time limit, since
-  // that test died before it could stop what it started, and it is judged invalid already.
-  const judgeLeftovers = (tried: NextestRun, tests: RustTest[], which: string) => {
-    if (tried.left === undefined) return;
-    const ended =
-      tried.timedOut || testEvents(tried.out, targets).some((e) => e.reason === TIME_LIMIT);
-    const what = `the ${which} run of ${tests.map(key).join(", ")} left ${tried.left} running`;
-    if (!ended) leaked.push(what);
-    else
-      console.error(`falsify: ${what}, stopped with it, after a test was ended at its time limit`);
-  };
-  judgeLeftovers(unmutated, runnable, "unmutated");
-  const passedUnmutated = passing(testEvents(unmutated.out, targets));
-  let pending = runnable.filter(passedUnmutated);
-  if (runnable.length > 0 && mutants.length > 0) {
-    console.error(
-      `falsify: ${counted(runnable.length, "new Rust test")} run unmutated in ` +
-        `${secondsSince(unmutatedStart)} s, ${pending.length} passing`,
-    );
-  }
-  const killedBy = new Map<string, string>();
-  const unapplied: string[] = [];
-  const timedOut: string[] = [];
-  const memoryKilled: string[] = [];
-  let ran = 0;
-  for (const mutant of mutants) {
-    if (pending.length === 0 || ran === MAX_MUTANTS) break;
-    const isTest = isTestCode(unmutate(mutant.patch, mutant.file));
-    let ranOutOfTime = false;
-    let ranOutOfMemory = false;
-    const failedUnder = async (tests: RustTest[]) => {
-      const tried = await runRustTests(dir, top, tests);
-      ranOutOfTime ||= tried.timedOut;
-      ranOutOfMemory ||= tried.memoryKilled;
-      const failed = new Set(
-        testEvents(tried.out, targets)
-          .filter((r) => failedOnAssertion(r, isTest))
-          .map((r) => r.test),
-      );
-      return tests.filter((t) => failed.has(key(t)));
-    };
-    let confirmed: RustTest[] = [];
-    const against = pending.length;
-    const start = performance.now();
-    const applied = await withMutant(dir, mutant, async () => {
-      ran += 1;
-      const candidates = await failedUnder(pending);
-      // Run once more, so a test that fails now and then isn't credited to whichever mutant it
-      // happened to fail under.
-      confirmed = candidates.length > 0 ? await failedUnder(candidates) : [];
-    });
-    if (!applied) unapplied.push(mutant.name);
-    if (ranOutOfTime) timedOut.push(mutant.name);
-    if (ranOutOfMemory) memoryKilled.push(mutant.name);
-    if (confirmed.length > 0) {
-      // And once with the mutant undone: a test that fails without it too, from state an earlier
-      // run left behind, failed for some other reason than the mutant.
-      const recheck = await runRustTests(dir, top, confirmed);
-      judgeLeftovers(recheck, confirmed, "recheck");
-      const passesAgain = passing(testEvents(recheck.out, targets));
-      for (const t of confirmed.filter(passesAgain)) killedBy.set(key(t), mutant.name);
-      pending = pending.filter((t) => !killedBy.has(key(t)));
-    }
-    if (applied) {
-      const stopped = [ranOutOfTime && " (timed out)", ranOutOfMemory && " (memory-killed)"];
-      console.error(
-        `falsify: mutant ${ran} of at most ${MAX_MUTANTS} (${mutants.length} listed), against ` +
-          `${counted(against, "test")}, killed ${against - pending.length} in ` +
-          `${secondsSince(start)} s${stopped.filter(Boolean).join("")}: ${mutant.name}`,
-      );
-    }
-  }
-  const capped =
-    pending.length > 0 && ran === MAX_MUTANTS && ran + unapplied.length < mutants.length;
-  const verdicts = added.map((t): RustVerdict => {
-    const by = killedBy.get(key(t));
-    if (by !== undefined) return { ...t, outcome: "KILLED", note: ` (by ${by})` };
-    if (atBase.has(key(t))) return invalidRust(t, "the base has a test of that name in its crate");
-    if (shared(t)) return invalidRust(t, "another new test in its crate has that name");
-    if (!filterable(t)) return invalidRust(t, "its name can't be selected to run alone");
-    if (mutants.length === 0) return invalidRust(t, "the change has no code to mutate");
-    if (unmutated.timedOut && !passedUnmutated(t)) {
-      return invalidRust(t, `the unmutated run timed out after ${MUTANT_TIMEOUT_MS / 1000} s`);
-    }
-    if (unmutated.memoryKilled && !passedUnmutated(t)) {
-      return invalidRust(t, "a test process was killed at the memory cap unmutated");
-    }
-    if (!passedUnmutated(t)) return invalidRust(t, "fails or doesn't run unmutated");
-    return invalidRust(
-      t,
-      capped
-        ? `no mutant failed it on an assertion within the first ${MAX_MUTANTS}`
-        : "no mutant of the change failed it on an assertion",
-    );
-  });
-  return { verdicts, unapplied, timedOut, memoryKilled, leaked, ran, total: mutants.length };
-}
-
-/**
- * The Rust tests HEAD has and the base hasn't, listed by nextest in a temporary worktree, each
- * judged by mutating the code the branch changed; or undefined, with the reason printed, when
- * they couldn't be listed or judged. Listing sees every test however it is declared: by
- * `#[test]`, proptest, or a macro of the crate's own. Mutants are applied only in that worktree,
- * which is removed on every way out, a signal included.
- */
-async function judgeRustTests(
-  top: string,
-  base: string,
-  head: string,
-  rustFiles: string[],
-  changes: Change[],
-) {
-  if (process.env[RUST_HALF_ENV] === "rail") return railRustHalf(top, base, head);
-  const dir = mkdtempSync(join(tmpdir(), WORKTREE_PREFIX));
-  cleanup = () => {
-    cleanup = undefined;
-    removeWorktree(dir, top);
-  };
-  try {
-    if (refusesCargoConfig(dir, "runs the Rust tests")) return undefined;
-    addWorktree(dir, base, top);
-    const before = await listRustTests(dir, top);
-    git(["checkout", "--quiet", "--detach", head], dir);
-    const after = await listRustTests(dir, top);
-    const fieldRepair =
-      before === undefined && after !== undefined && onlyFieldRepairs(dir, base, head, changes);
-    if (fieldRepair)
-      console.log(
-        `falsify: base listing failed; only Rust field initializers changed (files checked: ${changes.length})`,
-      );
-    if (!fieldRepair && before === undefined && after !== undefined) {
-      console.error(
-        `falsify: \`cargo-nextest nextest list\` failed at the base, ${base.slice(0, 12)}; the branch did not qualify for the field-repair fallback`,
-      );
-      return undefined;
-    }
-    if (after === undefined) {
-      console.error(
-        `falsify: \`cargo-nextest nextest list\` failed at HEAD, so the Rust tests the ` +
-          "branch adds are unknown. Run `make test-rust` there to see why; if cargo-nextest is " +
-          `missing, install it: ${installCommand("cargo-nextest")}`,
-      );
-      return undefined;
-    }
-    const atBase = before === undefined ? [] : rustTestIds(before);
-    const added = fieldRepair ? [] : addedRustTests(atBase, rustTestIds(after));
-    if (added.length === 0)
-      return {
-        verdicts: [],
-        unapplied: [],
-        timedOut: [],
-        memoryKilled: [],
-        leaked: [],
-        ran: 0,
-        total: 0,
-      };
-    // Mutants are made only in the changed files, and the new tests live in them.
-    if (!judgeableHere(signallingWork(rustFiles, rustFiles, [base, head], fileAt))) {
-      return undefined;
-    }
-    return await mutateRustTests(dir, top, [base, head], after, added, new Set(atBase));
-  } finally {
-    cleanup?.();
-  }
-}
-
-// Hands the Rust half to the falsify rail's Rust port instead, for the cases that hold the two to
-// the same verdicts. The rail judges only in a sandbox.
-const RUST_HALF_ENV = "BZ_FALSIFY_RUST_HALF";
 
 /**
  * The Rust half's judgement from the rail, or undefined when it couldn't judge; it said why. Run
@@ -3063,8 +2431,7 @@ async function main(args: string[]): Promise<number> {
     process.on("SIGTERM", handleSignal);
     process.on("SIGHUP", handleSignal);
     try {
-      const rustFiles = changes.flatMap(pathsOf).filter((path) => path.endsWith(".rs"));
-      const judged = await judgeRustTests(top, base, head, rustFiles, changes);
+      const judged = await railRustHalf(top, base, head);
       if (judged === undefined) return 1;
       rust = judged;
     } finally {

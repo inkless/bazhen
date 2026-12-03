@@ -1,12 +1,15 @@
-// Reads crates/bazhen-capped's sources: the names a script passes the capped rail are the ones
-// the Rust capped reads, and the check vitest makes before it starts (host-guard's cap.ts) reads a
+// Reads crates/bazhen-capped's sources: the names a script or the falsify rail passes the capped
+// rail are the ones the Rust capped reads, and the check vitest makes before it starts (host-guard's cap.ts) reads a
 // run's scope, its variable and its systemd as capped makes them, so a change on either side fails
 // here rather than at a run.
 
 import { readFileSync } from "node:fs";
 import { CAPPED_ENV, CAPPED_MIN_SYSTEMD, CAPPED_UNIT_PREFIX, SLICE } from "@bazhen/host-guard";
 import { describe, expect, it } from "vitest";
-import { CAPPED_RAIL, COUNTED_KILLS_FLAG, KILLS_ENV, OWN_SCOPE_FLAG } from "./capped-contract.ts";
+import { CAPPED_RAIL, COUNTED_KILLS_FLAG } from "./capped-contract.ts";
+
+/** The falsify rail's Rust half, which runs each of a branch's Rust test runs under capped. */
+const RAIL_RUST_HALF = "crates/bazhen-falsify/src/rust_half.rs";
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
@@ -26,11 +29,13 @@ describe("the capped contract", () => {
   it("names the flags and the kills variable as bazhen-capped does", () => {
     const args = read("crates/bazhen-capped/src/args.rs");
     const cli = read("crates/bazhen-capped/src/cli.rs");
+    const rail = read(RAIL_RUST_HALF);
     expect([
       rustConst(args, "COUNTED_KILLS_FLAG"),
       rustConst(args, "OWN_SCOPE_FLAG"),
-      rustConst(cli, "KILLS_ENV"),
-    ]).toEqual([COUNTED_KILLS_FLAG, OWN_SCOPE_FLAG, KILLS_ENV]);
+      rustConst(rail, "KILLS_ENV"),
+    ]).toEqual([COUNTED_KILLS_FLAG, "--own-scope", rustConst(cli, "KILLS_ENV")]);
+    expect(rail).toContain('"--own-scope"');
   });
 
   it("reads a run's scope, its variable and its oldest systemd as bazhen-capped makes them", () => {
@@ -46,9 +51,11 @@ describe("the capped contract", () => {
     expect(probe).toContain(`format!("${CAPPED_UNIT_PREFIX}{}-{}.scope"`);
   });
 
-  it("words the line falsify reads what a run left running from as falsify.test.ts does", () => {
+  it("words the line falsify reads what a run left running from as the falsify rail reads it", () => {
+    const leftRunning = " process(es) its command left running";
+    expect(rustConst(read(RAIL_RUST_HALF), "LEFT_RUNNING")).toBe(leftRunning);
     expect(read("crates/bazhen-capped/src/report.rs")).toContain(
-      '"capped: stopped {n} process(es) its command left running{names}"',
+      `"capped: stopped {n}${leftRunning}{names}"`,
     );
   });
 
