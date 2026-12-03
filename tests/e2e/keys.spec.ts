@@ -115,40 +115,83 @@ const hex = (text: string) => Buffer.from(text, "latin1").toString("hex");
  * Passes every terminal stream the page opens through the test. `silenceNewest` cuts the latest
  * both ways, as a laptop's socket is after it sleeps: open as far as the page can tell, reaching
  * nothing. `endNewest` ends the latest as the daemon does when it loses the terminal's stream
- * while the terminal lives on: an `ended` frame, `disconnected`, then the close.
+ * while the terminal lives on: an `ended` frame, `disconnected`, then the close. `holdNewest`
+ * keeps what the daemon sends on the latest from the page, as a slow link would, and `holdNew`
+ * does so on each stream opened from then on, until the newest's `release` lets it through in
+ * order, all of it or up to and including its first frame of a type. `saidOnNewest` and
+ * `heldOnNewest` are the types of the frames the page sent on the latest, and of those held on it.
  */
 async function routeStreams(page: Page) {
-  const streams: { silent: boolean; end: () => Promise<void> }[] = [];
+  type Message = string | Buffer;
+  const typeOf = (message: Message) =>
+    typeof message === "string" ? String(Reflect.get(Object(JSON.parse(message)), "type")) : "";
+  const streams: {
+    silent: boolean;
+    held: Message[] | undefined;
+    said: string[];
+    end: () => Promise<void>;
+    release: (through?: string) => void;
+  }[] = [];
+  let holdingNew = false;
   await page.routeWebSocket(/\/v1\/terminals\//, (ws) => {
     const server = ws.connectToServer();
     const stream = {
       silent: false,
+      held: holdingNew ? ([] as Message[]) : undefined,
+      said: [] as string[],
       end: async () => {
         stream.silent = true;
         ws.send(JSON.stringify({ type: "ended", reason: "disconnected" }));
         await Promise.all([ws.close(), server.close()]);
       },
+      release: (through?: string) => {
+        const held = stream.held ?? [];
+        const upTo = through === undefined ? -1 : held.findIndex((m) => typeOf(m) === through);
+        if (through !== undefined && upTo < 0) throw new Error(`no ${through} frame is held`);
+        const passed = upTo < 0 ? held.splice(0) : held.splice(0, upTo + 1);
+        if (upTo < 0) stream.held = undefined;
+        for (const message of passed) ws.send(message);
+      },
     };
     streams.push(stream);
-    ws.onMessage((message) => stream.silent || server.send(message));
-    server.onMessage((message) => stream.silent || ws.send(message));
+    ws.onMessage((message) => {
+      stream.said.push(typeOf(message));
+      return stream.silent || server.send(message);
+    });
+    server.onMessage((message) => {
+      if (stream.silent) return;
+      if (stream.held === undefined) ws.send(message);
+      else stream.held.push(message);
+    });
     // A dead socket's close never reaches the daemon either: it keeps the attachment, whose
     // pings the test's own connection goes on answering.
     ws.onClose(() => stream.silent || server.close());
     server.onClose(() => ws.close());
   });
+  const newest = () => {
+    const stream = streams.at(-1);
+    if (stream === undefined) throw new Error("the page opened no terminal stream");
+    return stream;
+  };
   return {
     count: () => streams.length,
     silenceNewest: () => {
-      const newest = streams.at(-1);
-      if (newest === undefined) throw new Error("the page opened no terminal stream");
-      newest.silent = true;
+      newest().silent = true;
     },
-    endNewest: async () => {
-      const newest = streams.at(-1);
-      if (newest === undefined) throw new Error("the page opened no terminal stream");
-      await newest.end();
+    endNewest: () => newest().end(),
+    holdNewest: () => {
+      newest().held = [];
+      return newest().release;
     },
+    holdNew: () => {
+      holdingNew = true;
+      return (through?: string) => {
+        if (through === undefined) holdingNew = false;
+        newest().release(through);
+      };
+    },
+    saidOnNewest: () => (streams.length === 0 ? [] : newest().said),
+    heldOnNewest: () => (newest().held ?? []).map(typeOf),
   };
 }
 
@@ -377,6 +420,44 @@ test("moves the lease to the view clicked on another device, and its first key a
   await phone.keyboard.type("x");
   await expect.poll(() => program.received(since)).toContain(hex("x"));
   await phone.context().close();
+});
+
+test("sends the keys typed after a focus, before the lease it asked for comes back", async ({
+  page,
+}) => {
+  const streams = await routeStreams(page);
+  const program = await launchProbe(page);
+  await expect(status(page)).toHaveText("Viewing — click to type");
+  const release = streams.holdNewest();
+  const since = Date.now();
+  // Focused as Tab or a script does it, with no click: the focus alone engages the view.
+  await page.getByRole("textbox", { name: "Terminal input" }).focus();
+  await page.keyboard.type("ab");
+  release();
+  await expect(status(page)).toHaveText("Driving");
+  await expect.poll(() => program.received(since)).toContain(hex("ab"));
+});
+
+test("sends the keys typed once a view focused while it opened has attached, before its lease comes back", async ({
+  page,
+}) => {
+  const streams = await routeStreams(page);
+  const program = await launchProbe(page);
+  const release = streams.holdNew();
+  await page.reload();
+  await page.getByRole("button", { name: "Fleet", exact: true }).click();
+  await page.getByRole("list", { name: "agents" }).getByRole("button").last().click();
+  await expect.poll(() => streams.saidOnNewest()).toContain("hello");
+  await page.getByRole("textbox", { name: "Terminal input" }).focus();
+  await expect.poll(() => streams.heldOnNewest()).toContain("attached");
+  release("attached");
+  // Its claim on attaching, which the focus asked for before there was a socket to ask on.
+  await expect.poll(() => streams.saidOnNewest()).toContain("engage");
+  const since = Date.now();
+  await page.keyboard.type("ab");
+  release();
+  await expect(status(page)).toHaveText("Driving");
+  await expect.poll(() => program.received(since)).toContain(hex("ab"));
 });
 
 test("leaves the lease where it is when a view that isn't driving loses focus", async ({

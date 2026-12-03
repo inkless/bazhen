@@ -167,6 +167,12 @@ function connect(
   let ws: WebSocket | undefined;
   let attached = false;
   let driving = false;
+  /**
+   * Whether the user engaged this view and its lease is on its way: what it types meanwhile is
+   * sent, and the daemon applies it under the epoch the engage is granted, since frames on one
+   * socket are applied in order.
+   */
+  let claiming = false;
   /** Whether another view drives, and the name of the device it is on, when it is on one. */
   let driven = false;
   let driverDevice: string | undefined;
@@ -189,20 +195,25 @@ function connect(
   const declare = () => {
     if (attached && epoch !== undefined) send({ type: "epoch", epoch });
   };
-  const engage = () => {
+  const askForLease = () => {
     if (attached) send({ type: "engage" });
     else wantsToDrive = true;
   };
+  const engage = () => {
+    askForLease();
+    if (attached) claiming = true;
+  };
   /**
-   * Input goes only from the driver. Anything else is dropped; a keystroke also asks for the
-   * lease, a focus or mouse report or a scroll never does (§4.3).
+   * Input goes only from the driver, or from a view the user engaged while its lease is on its
+   * way. Anything else is dropped; a keystroke also asks for the lease, but what is typed until
+   * it comes is still dropped, and a focus or mouse report or a scroll never asks (§4.3).
    */
   const input = (bytes: Uint8Array<ArrayBuffer>, keystroke: boolean): boolean => {
-    if (driving && ws?.readyState === WebSocket.OPEN) {
+    if ((driving || claiming) && ws?.readyState === WebSocket.OPEN) {
       ws.send(bytes);
       return true;
     }
-    if (keystroke) engage();
+    if (keystroke) askForLease();
     return false;
   };
   const leaseStatus = (): Status => {
@@ -220,7 +231,7 @@ function connect(
     if (ws !== socket || over) return;
     scroll.stopGlide();
     ws = undefined;
-    attached = driving = driven = false;
+    attached = driving = driven = claiming = false;
     returning = true;
     report({ status: { kind: "reconnecting" }, notice: null });
     retry = setTimeout(open, backoff.next());
@@ -281,6 +292,7 @@ function connect(
         epoch = f.epoch;
         declare();
         driving = f.driver;
+        claiming = false;
         driven = f.driven === true;
         driverDevice = f.driverDevice;
         report({ status: leaseStatus() });
