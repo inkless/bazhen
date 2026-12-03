@@ -1,6 +1,5 @@
 //! The repository's own commands, run as `cargo xtask <command>`.
 
-mod cargo_config;
 mod cli;
 mod gate;
 mod schema;

@@ -8,6 +8,9 @@ use std::fs;
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Component, Path, PathBuf};
 
+pub mod cargo_config;
+pub mod gate_env;
+
 /// A program's environment, by name.
 pub type Env = BTreeMap<OsString, OsString>;
 

@@ -21,9 +21,9 @@ pub(crate) use fixtures::FROZEN_HOLDER_FIXTURES;
 use std::collections::BTreeSet;
 use std::io::Write;
 
-use crate::cargo_config;
 use crate::cli::Exit;
 use crate::gate::{self, Env, Host, Places};
+use bazhen_rails::cargo_config;
 
 /// The example that prints the schema, as cargo runs it.
 const EMIT: &[&str] = &[

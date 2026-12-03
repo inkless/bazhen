@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 
 /// The cargo configs cargo would read for a run in `dir` from outside the repository: one in each
 /// parent directory, and one in `cargo_home`.
-pub(crate) fn outside_configs(dir: &Path, cargo_home: &Path) -> Vec<PathBuf> {
+pub fn outside_configs(dir: &Path, cargo_home: &Path) -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = dir.ancestors().skip(1).map(|d| d.join(".cargo")).collect();
     dirs.push(cargo_home.to_path_buf());
     let mut seen = Vec::new();
@@ -32,7 +32,7 @@ pub(crate) fn outside_configs(dir: &Path, cargo_home: &Path) -> Vec<PathBuf> {
 /// Why the repository's `.cargo/config` would change what a gate runs, if there is one: cargo
 /// reads it in place of the pinned `.cargo/config.toml`, and only warns. Tracked or not, and
 /// whatever it sets.
-pub(crate) fn shadow_failure(root: &Path, read: Read<'_>) -> Option<String> {
+pub fn shadow_failure(root: &Path, read: Read<'_>) -> Option<String> {
     let path = root.join(".cargo").join("config");
     match read(&path) {
         Ok(None) => None,
@@ -44,11 +44,11 @@ pub(crate) fn shadow_failure(root: &Path, read: Read<'_>) -> Option<String> {
 }
 
 /// A config's text, or why it couldn't be read; `None` when there is none.
-pub(crate) type Read<'a> = &'a dyn Fn(&Path) -> Result<Option<String>, String>;
+pub type Read<'a> = &'a dyn Fn(&Path) -> Result<Option<String>, String>;
 
 /// Why each config in `paths` could change what a gate runs. One that is there but can't be read
 /// is refused too: a check that can't see a file can't vouch for it.
-pub(crate) fn config_failures(paths: &[PathBuf], read: Read<'_>) -> Vec<String> {
+pub fn config_failures(paths: &[PathBuf], read: Read<'_>) -> Vec<String> {
     paths
         .iter()
         .filter_map(|path| match read(path) {

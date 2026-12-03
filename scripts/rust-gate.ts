@@ -1,8 +1,8 @@
 // What the TypeScript rails share with the Rust gates (`cargo xtask gate`,
-// crates/bazhen-xtask/src/gate.rs): the environment a gate cleans, the cargo configs it refuses,
-// the test gate's build options, and the cargo tools' pinned versions. falsify, holder-mutants and
-// check-standards run cargo as a gate does, and scripts/xtask-gate.medium.test.ts holds each of
-// these to the Rust gate's own.
+// crates/bazhen-xtask/src/gate.rs, and what it takes from crates/bazhen-rails): the environment a
+// gate cleans, the cargo configs it refuses, the test gate's build options, and the cargo tools'
+// pinned versions. falsify, holder-mutants and check-standards run cargo as a gate does, and
+// scripts/xtask-gate.medium.test.ts holds each of these to the Rust gate's own.
 
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

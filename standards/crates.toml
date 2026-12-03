@@ -104,8 +104,9 @@ feature = ["holders", "sandbox-tripwire", "schema"]
 ".cargo/config.toml" = "overrides a configured wrapper for xtask's own build; CARGO_CONFIG pins it"
 "scripts/xtask.sh" = """\
   builds xtask with no variable from the caller but those it names; XTASK_WRAPPER pins it"""
-"crates/bazhen-xtask/src/gate.rs" = "removes them from every gate's environment, and tests it does"
-"crates/bazhen-xtask/src/cargo_config.rs" = "plants them in configs to check they are refused"
+"crates/bazhen-xtask/src/gate.rs" = "overrides the wrappers in each gate's command, and tests a gate takes no flags"
+"crates/bazhen-rails/src/gate_env.rs" = "removes them from every gate's environment, and tests it does"
+"crates/bazhen-rails/src/cargo_config.rs" = "plants them in configs to check they are refused"
 "crates/bazhen-xtask/tests/wrapper.rs" = """\
   sets a host runner, RUSTFLAGS and CARGO_ALIAS_XTASK to show scripts/xtask.sh fails a run xtask \
   never saw"""
