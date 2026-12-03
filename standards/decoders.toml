@@ -670,6 +670,18 @@ checksum = "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d"
 "crates/bazhen-store/src/lib.rs::Reader::reads" = "wraps its connection for queries; reads no bytes"
 "crates/bazhen-daemon/src/config.rs::read_config_file" = """\
   reads config.toml only to hand its bytes to parse_config, which its config target fuzzes"""
+"crates/bazhen-falsify/src/rust_half.rs::judge" = """\
+  reads cargo configs only to hand their text to config_failures, and nextest's list report to \
+  serde_json; parses nothing itself"""
+"crates/bazhen-falsify/src/rust_half.rs::mutate" = """\
+  reads the branch's own Rust sources to hand them to TestCode, and nextest's and cargo-mutants' \
+  output to the nextest and mutants parsers; parses nothing itself"""
+"crates/bazhen-falsify/src/rust_half.rs::install_command" = """\
+  reads the repository's own rust-tools.json for the pinned versions, through serde_json"""
+"crates/bazhen-falsify/src/rust_half.rs::Runner::capture" = """\
+  reads back what a command it ran wrote to a file, as text for its caller; parses nothing"""
+"crates/bazhen-falsify/src/rust_half.rs::Runner::with_mutant" = """\
+  reads the mutated file only to compare its bytes before and after the patch; parses nothing"""
 "crates/bazhen-rails/src/cargo_config.rs::config_failures" = """\
   finds the keys in a cargo config's text that refuse a gate, building nothing from it; a property \
   drives it with any text"""

@@ -1369,6 +1369,7 @@ describe("rustFailures on the gates' own configuration", () => {
     "crates/bazhen-xtask/src/gate.rs": "RUSTFLAGS",
     "crates/bazhen-rails/src/gate_env.rs": "RUSTFLAGS",
     "crates/bazhen-rails/src/cargo_config.rs": "RUSTFLAGS",
+    "crates/bazhen-falsify/src/rust_half.rs": "RUSTFLAGS",
     "crates/bazhen-xtask/tests/wrapper.rs": "RUSTFLAGS",
     "scripts/check-standards.ts": "RUSTFLAGS",
     "scripts/check-standards.test.ts": "RUSTFLAGS",

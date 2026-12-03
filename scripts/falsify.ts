@@ -2494,6 +2494,7 @@ async function judgeRustTests(
   rustFiles: string[],
   changes: Change[],
 ) {
+  if (process.env[RUST_HALF_ENV] === "rail") return railRustHalf(top, base, head);
   const dir = mkdtempSync(join(tmpdir(), WORKTREE_PREFIX));
   cleanup = () => {
     cleanup = undefined;
@@ -2545,6 +2546,84 @@ async function judgeRustTests(
   } finally {
     cleanup?.();
   }
+}
+
+// Hands the Rust half to the falsify rail's Rust port instead, for the cases that hold the two to
+// the same verdicts. The rail judges only in a sandbox.
+const RUST_HALF_ENV = "BZ_FALSIFY_RUST_HALF";
+
+/**
+ * The Rust half's judgement from the rail, or undefined when it couldn't judge; it said why. Run
+ * as falsify runs each long step, so a signal stops it: the rail stops once the command it runs
+ * has, and removes its worktree, which the sweep does instead if it had to be killed.
+ */
+async function railRustHalf(
+  top: string,
+  base: string,
+  head: string,
+): Promise<RustJudgement | undefined> {
+  const dir = mkdtempSync(join(tmpdir(), `${WORKTREE_PREFIX}rail-`));
+  cleanup = () => {
+    cleanup = undefined;
+    sweepStale(top);
+    rmSync(dir, { recursive: true, force: true });
+  };
+  try {
+    const path = join(dir, "judgement.json");
+    const fd = openSync(path, "w");
+    let ran: Ran;
+    try {
+      // Each command the rail runs is capped, so the rail needs no limit of its own.
+      ran = await run(
+        RAIL,
+        ["falsify", "--rust-half", "--base", base, "--head", head],
+        top,
+        TIMER_MAX_MS,
+        {
+          stdout: fd,
+          stderr: process.stderr.fd,
+          killGraceMs: CAPPED_STOP_GRACE_MS,
+        },
+      );
+    } finally {
+      closeSync(fd);
+    }
+    if (!ran.ok) return undefined;
+    let judged: unknown;
+    try {
+      judged = JSON.parse(readFileSync(path, "utf8"));
+    } catch {
+      judged = undefined;
+    }
+    if (isRustJudgement(judged)) return judged;
+    console.error("falsify: the rail's Rust half printed no judgement it could read");
+    return undefined;
+  } finally {
+    cleanup?.();
+  }
+}
+
+const strings = (value: unknown) =>
+  Array.isArray(value) && value.every((item) => typeof item === "string");
+
+/** Whether `value` is a judgement as the rail prints one. */
+function isRustJudgement(value: unknown): value is RustJudgement {
+  if (typeof value !== "object" || value === null) return false;
+  const field = (name: string): unknown => Reflect.get(value, name);
+  const verdicts = field("verdicts");
+  return (
+    Array.isArray(verdicts) &&
+    verdicts.every(
+      (v: unknown) =>
+        typeof v === "object" &&
+        v !== null &&
+        ["file", "title", "note"].every((k) => typeof Reflect.get(v, k) === "string") &&
+        ["KILLED", "INVALID"].includes(String(Reflect.get(v, "outcome"))),
+    ) &&
+    ["unapplied", "timedOut", "memoryKilled", "leaked"].every((k) => strings(field(k))) &&
+    Number.isInteger(field("ran")) &&
+    Number.isInteger(field("total"))
+  );
 }
 
 const USAGE = "usage: node scripts/falsify.ts [--base <ref> | --harness]";

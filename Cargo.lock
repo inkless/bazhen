@@ -222,7 +222,9 @@ name = "bazhen-falsify"
 version = "0.1.0"
 dependencies = [
  "bazhen-rails",
+ "bazhen-test-signal",
  "serde_json",
+ "signal-hook",
  "thiserror",
 ]
 

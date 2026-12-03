@@ -1,0 +1,963 @@
+//! The Rust half: a branch that adds Rust tests, one of a tree that already has Rust, and the
+//! judging of new Rust tests by mutating the change.
+
+use std::fs;
+use std::time::Duration;
+
+use bazhen_test_signal::{Signal, signal, signal_group};
+
+use crate::fixture::{
+    ASSERTION, CONTAINED, CONTROL, Fx, Half, IN_PRODUCT, IN_UNCHANGED_PRODUCT, LIB, Result, dual,
+    lib_after, mutant_of_b, mutant_of_b_as, stops_within, write,
+};
+
+const ZERO: &str = "replace b -> u8 with 0";
+
+/// A kill of `test` by the mutant that holds `marker`, failing at `at`.
+fn kill(marker: &str, test: &str, at: &str) -> String {
+    format!("{marker}|{test}|{at}")
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn lists_no_rust_tests_on_a_branch_that_changes_no_rust() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    dual(|fx| {
+        let result = fx.against_base(&[])?;
+        let listed = fx.stub_log().contains("NEXTEST:");
+        assert_eq!(
+            (result.status, listed),
+            (Some(0), false),
+            "{:?}: {}",
+            fx.half,
+            result.output
+        );
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn fails_on_a_new_rust_test_until_a_trailer_names_it_by_its_full_path() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    dual(|fx| {
+        fx.add_rust_tests(&["tests::reads_a_frame"])?;
+        let before = fx.against_base(&[])?;
+        fx.commit(&[
+            "--allow-empty",
+            "-m",
+            "test: x",
+            "-m",
+            "Control: reads_a_frame: x -> y",
+        ])?;
+        let bare_name = fx.against_base(&[])?.status;
+        fx.commit(&[
+            "--allow-empty",
+            "-m",
+            "test: y",
+            "-m",
+            "Control: tests::reads_a_frame: x -> y",
+        ])?;
+        let named = fx.against_base(&[])?.status;
+        assert_eq!(
+            (
+                before.status,
+                before.output.contains("Control: tests::reads_a_frame:"),
+                bare_name,
+                named
+            ),
+            (Some(1), true, Some(1), Some(0)),
+            "{:?}: {}",
+            fx.half,
+            before.output
+        );
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn fails_and_leaves_nothing_behind_when_nextest_cant_list_the_tests() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    dual(|fx| {
+        fx.add_rust_tests(&["tests::reads_a_frame"])?;
+        let result = fx.against_base(&[("STUB_NEXTEST_FAIL", "1")])?;
+        assert_eq!(
+            (
+                result.status,
+                result.output.contains("nextest list` failed at HEAD"),
+                fx.leftovers()?
+            ),
+            (Some(1), true, vec![]),
+            "{:?}: {}",
+            fx.half,
+            result.output
+        );
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn lists_nothing_for_a_branch_of_a_rust_tree_that_changes_no_rust() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    dual(|fx| {
+        fx.rust_on_main(&["tests::kept"], &[])?;
+        let result = fx.against_base(&[])?;
+        let listed = fx.stub_log().contains("NEXTEST:");
+        assert_eq!(
+            (result.status, listed),
+            (Some(0), false),
+            "{:?}: {}",
+            fx.half,
+            result.output
+        );
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn lists_the_base_and_head_and_asks_a_control_only_for_the_test_head_adds() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    dual(|fx| {
+        fx.rust_on_main(&["tests::kept"], &[])?;
+        let linked = fx.linked.clone();
+        write(&linked, "rust-tests.txt", "tests::kept\ntests::added\n")?;
+        write(&linked, LIB, "// a test\n")?;
+        fx.git(&linked, &["add", "rust-tests.txt", LIB])?;
+        fx.commit(&["-m", "test: rust", "-m", CONTROL])?;
+        let result = fx.against_base(&[])?;
+        let listings = fx
+            .stub_log()
+            .lines()
+            .filter(|l| l.starts_with("NEXTEST: nextest list ") && l.contains("--all-features"))
+            .count();
+        assert_eq!(
+            (
+                result.status,
+                result.output.contains("Control: tests::added:"),
+                result.output.contains("Control: tests::kept:"),
+                listings
+            ),
+            (Some(1), true, false, 2),
+            "{:?}: {}",
+            fx.half,
+            result.output
+        );
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn fails_and_leaves_nothing_behind_when_the_bases_tests_cant_be_listed() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    dual(|fx| {
+        fx.rust_on_main(&["tests::kept"], &[("nextest-fails", "")])?;
+        let linked = fx.linked.clone();
+        fx.git(&linked, &["rm", "--quiet", "nextest-fails"])?;
+        write(&linked, LIB, "// a change\n")?;
+        fx.git(&linked, &["add", LIB])?;
+        fx.commit(&["-m", "build: fix", "-m", CONTROL])?;
+        let result = fx.against_base(&[])?;
+        assert_eq!(
+            (
+                result.status,
+                result.output.contains("nextest list` failed at the base"),
+                fx.leftovers()?
+            ),
+            (Some(1), true, vec![]),
+            "{:?}: {}",
+            fx.half,
+            result.output
+        );
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn needs_no_trailer_for_a_test_a_mutant_fails_on_its_assertion_and_names_the_mutant() -> Result<()>
+{
+    bazhen_test_signal::require_sandbox().unwrap();
+    dual(|fx| {
+        let killing = kill("MUTATED", "tests::b_is_two", ASSERTION);
+        fx.mutated_branch(&["tests::b_is_two"], &[mutant_of_b(ZERO)], &[&killing], &[])?;
+        let result = fx.against_base(&[])?;
+        let log = fx.stub_log();
+        let first_run = log.find("RUN: ");
+        assert_eq!(
+            (
+                result.status,
+                result.output.contains(&format!(
+                    "KILLED   hook › tests::b_is_two (by {LIB}:5:5: {ZERO})"
+                )),
+                log.contains("RUN: fn a() -> u8 {     1 } fn b() -> u8 {     0 /*"),
+                log.find("RUN: fn a() -> u8 {     1 } fn b() -> u8 {     2"),
+                log.contains("test(=tests::kept)"),
+            ),
+            (Some(0), true, true, first_run, false),
+            "{:?}: {}",
+            fx.half,
+            result.output
+        );
+        let linked = fx.linked.clone();
+        let status = fx.git(&linked, &["status", "--porcelain"])?;
+        assert_eq!(
+            (status, fx.leftovers()?),
+            (String::new(), vec![]),
+            "{:?}",
+            fx.half
+        );
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn keeps_the_callers_rust_backtrace_out_of_the_run_whose_frames_would_read_as_a_crash() -> Result<()>
+{
+    bazhen_test_signal::require_sandbox().unwrap();
+    dual(|fx| {
+        let killing = kill("MUTATED", "tests::b_is_two", ASSERTION);
+        fx.mutated_branch(&["tests::b_is_two"], &[mutant_of_b(ZERO)], &[&killing], &[])?;
+        let result = fx.against_base(&[("RUST_BACKTRACE", "1")])?;
+        assert_eq!(
+            (
+                result.status,
+                result.output.contains("KILLED   hook › tests::b_is_two")
+            ),
+            (Some(0), true),
+            "{:?}: {}",
+            fx.half,
+            result.output
+        );
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn still_asks_a_trailer_naming_a_test_no_mutant_fails() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    dual(|fx| {
+        let killing = kill("MUTATED", "tests::b_is_two", ASSERTION);
+        let tests = ["tests::b_is_two", "tests::weak"];
+        fx.mutated_branch(&tests, &[mutant_of_b(ZERO)], &[&killing], &[])?;
+        let result = fx.against_base(&[])?;
+        assert_eq!(
+            (
+                result.status,
+                result.output.contains("Control: tests::weak:"),
+                result.output.contains("Control: tests::b_is_two:")
+            ),
+            (Some(1), true, false),
+            "{:?}: {}",
+            fx.half,
+            result.output
+        );
+        Ok(())
+    })
+}
+
+/// A case whose only new test fails under the mutant at `at`, which isn't the test's own line.
+fn doesnt_count_a_panic_at(at: &str) -> Result<()> {
+    dual(|fx| {
+        let killing = kill("MUTATED", "tests::b_is_two", at);
+        fx.mutated_branch(&["tests::b_is_two"], &[mutant_of_b(ZERO)], &[&killing], &[])?;
+        let result = fx.against_base(&[])?;
+        assert_eq!(
+            (
+                result.status,
+                result.output.contains(
+                    "tests::b_is_two (Rust: no mutant of the change failed it on an assertion"
+                ),
+                fx.runs()
+            ),
+            (Some(1), true, 2),
+            "{:?}: {}",
+            fx.half,
+            result.output
+        );
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn doesnt_count_a_failure_whose_panic_is_in_product_code() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    doesnt_count_a_panic_at(IN_PRODUCT)
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn doesnt_count_a_panic_in_product_code_the_branch_didnt_change() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    doesnt_count_a_panic_at(IN_UNCHANGED_PRODUCT)
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn doesnt_credit_a_test_that_fails_from_what_an_earlier_run_left_mutant_or_not() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    // Like `File::create_new(temp_dir().join(..)).unwrap()`: it passes once, then fails on its
+    // own leftover, asserting nothing about the code.
+    dual(|fx| {
+        fx.mutated_branch(&["tests::b_is_two"], &[mutant_of_b(ZERO)], &[], &[])?;
+        let result = fx.against_base(&[("STUB_LEFTOVER", "1")])?;
+        assert_eq!(
+            (
+                result.status,
+                result.output.contains("Control: tests::b_is_two:"),
+                fx.runs()
+            ),
+            (Some(1), true, 4),
+            "{:?}: {}",
+            fx.half,
+            result.output
+        );
+        Ok(())
+    })
+}
+
+/// Whether `text` is a whole number, then `tail`, then anything.
+fn number_then(text: &str, tail: &str) -> bool {
+    let digits = text
+        .find(|c: char| !c.is_ascii_digit())
+        .unwrap_or(text.len());
+    digits > 0
+        && text
+            .get(digits..)
+            .is_some_and(|rest| rest.starts_with(tail))
+}
+
+/// Whether a line of `output` is `start`, a whole number, then `tail`.
+fn has_progress(output: &str, start: &str, tail: &str) -> bool {
+    output.lines().any(|l| {
+        l.strip_prefix(start)
+            .is_some_and(|rest| number_then(rest, tail))
+    })
+}
+
+/// A progress line's time, ` in <n> s`, is followed by `tail`.
+fn timed(line: &str, tail: &str) -> bool {
+    line.split_once(" in ")
+        .is_some_and(|(_, rest)| number_then(rest, tail))
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn says_a_mutants_run_timed_out_and_judges_the_test_by_the_others() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    dual(|fx| {
+        fx.mutated_branch(&["tests::b_is_two"], &[mutant_of_b(ZERO)], &[], &[])?;
+        let result = fx.against_base(&[("STUB_HANG", "1"), ("FALSIFY_RUST_TIMEOUT_MS", "2000")])?;
+        let progress = result
+            .output
+            .lines()
+            .any(|l| l.starts_with("falsify: mutant 1 of ") && timed(l, " s (timed out): "));
+        assert_eq!(
+            (
+                result.status,
+                result.output.contains(&format!(
+                    "INVALID  mutant {LIB}:5:5: {ZERO} (its run timed out after 2 s)"
+                )),
+                result.output.contains("Control: tests::b_is_two:"),
+                progress
+            ),
+            (Some(1), true, true, true),
+            "{:?}: {}",
+            fx.half,
+            result.output
+        );
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn says_as_it_goes_that_a_mutants_run_had_a_test_process_killed_at_the_memory_cap() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    dual(|fx| {
+        fx.mutated_branch(&["tests::b_is_two"], &[mutant_of_b(ZERO)], &[], &[])?;
+        let result = fx.against_base(&[("STUB_MEMORY_KILL", "1")])?;
+        let progress: Vec<&str> = result
+            .output
+            .lines()
+            .filter(|l| l.starts_with("falsify: mutant 1 of "))
+            .collect();
+        assert!(
+            progress.len() == 1
+                && progress.iter().all(|l| {
+                    timed(l, " s (memory-killed): ") && l.ends_with(&format!("{LIB}:5:5: {ZERO}"))
+                }),
+            "{:?}: {}",
+            fx.half,
+            result.output
+        );
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn says_the_unmutated_run_timed_out_rather_than_that_the_test_fails() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    dual(|fx| {
+        fx.mutated_branch(&["tests::b_is_two"], &[mutant_of_b(ZERO)], &[], &[])?;
+        let result = fx.against_base(&[
+            ("STUB_HANG_UNMUTATED", "1"),
+            ("FALSIFY_RUST_TIMEOUT_MS", "2000"),
+        ])?;
+        assert_eq!(
+            (
+                result.status,
+                result
+                    .output
+                    .contains("tests::b_is_two (Rust: the unmutated run timed out after 2 s")
+            ),
+            (Some(1), true),
+            "{:?}: {}",
+            fx.half,
+            result.output
+        );
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn doesnt_credit_a_test_that_fails_under_a_mutant_only_once() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    dual(|fx| {
+        let killing = kill("MUTATED", "tests::b_is_two", ASSERTION);
+        fx.mutated_branch(&["tests::b_is_two"], &[mutant_of_b(ZERO)], &[&killing], &[])?;
+        let result = fx.against_base(&[("STUB_FLAKY", "1")])?;
+        assert_eq!(
+            (
+                result.status,
+                result.output.contains("Control: tests::b_is_two:"),
+                fx.runs()
+            ),
+            (Some(1), true, 3),
+            "{:?}: {}",
+            fx.half,
+            result.output
+        );
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn credits_each_test_to_the_first_mutant_that_fails_it_and_stops_running_it() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    dual(|fx| {
+        let kills = [
+            kill("ZERO", "tests::t1", ASSERTION),
+            kill("ONE", "tests::t1", ASSERTION),
+            kill("ONE", "tests::t2", ASSERTION),
+        ];
+        let kills: Vec<&str> = kills.iter().map(String::as_str).collect();
+        let mutants = [
+            mutant_of_b_as(ZERO, "    2", "    0 /* ZERO */"),
+            mutant_of_b_as("replace b -> u8 with 1", "    2", "    1 /* ONE */"),
+        ];
+        fx.mutated_branch(&["tests::t1", "tests::t2"], &mutants, &kills, &[])?;
+        let result = fx.against_base(&[])?;
+        let runs_of_t1 = fx
+            .stub_log()
+            .lines()
+            .filter(|l| l.starts_with("NEXTEST: nextest run ") && l.contains("test(=tests::t1)"))
+            .count();
+        assert_eq!(
+            (
+                result.status,
+                result
+                    .output
+                    .contains(&format!("tests::t1 (by {LIB}:5:5: {ZERO})")),
+                result
+                    .output
+                    .contains(&format!("tests::t2 (by {LIB}:5:5: replace b -> u8 with 1)")),
+                runs_of_t1
+            ),
+            (Some(0), true, true, 4),
+            "{:?}: {}",
+            fx.half,
+            result.output
+        );
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn doesnt_judge_a_test_whose_name_cant_be_selected_alone() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    dual(|fx| {
+        fx.mutated_branch(&["tests::case(1)"], &[mutant_of_b(ZERO)], &[], &[])?;
+        let result = fx.against_base(&[])?;
+        assert_eq!(
+            (
+                result.status,
+                result
+                    .output
+                    .contains("tests::case(1) (Rust: its name can't be selected to run alone")
+            ),
+            (Some(1), true),
+            "{:?}: {}",
+            fx.half,
+            result.output
+        );
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn doesnt_judge_two_new_tests_that_share_a_name_in_their_crate() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    dual(|fx| {
+        let killing = kill("MUTATED", "tests::dup", ASSERTION);
+        let bin = [("bin-tests.txt", "tests::dup\n")];
+        fx.mutated_branch(&["tests::dup"], &[mutant_of_b(ZERO)], &[&killing], &bin)?;
+        let result = fx.against_base(&[])?;
+        let shared = result
+            .output
+            .matches("tests::dup (Rust: another new test in its crate has that name")
+            .count();
+        assert_eq!(
+            (result.status, shared),
+            (Some(1), 2),
+            "{:?}: {}",
+            fx.half,
+            result.output
+        );
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn doesnt_judge_a_new_test_named_as_one_the_base_has_elsewhere_in_its_crate() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    dual(|fx| {
+        let killing = kill("MUTATED", "tests::kept", ASSERTION);
+        let bin = [("bin-tests.txt", "tests::kept\n")];
+        fx.mutated_branch(&[], &[mutant_of_b(ZERO)], &[&killing], &bin)?;
+        let result = fx.against_base(&[])?;
+        assert_eq!(
+            (
+                result.status,
+                result
+                    .output
+                    .contains("tests::kept (Rust: the base has a test of that name in its crate")
+            ),
+            (Some(1), true),
+            "{:?}: {}",
+            fx.half,
+            result.output
+        );
+        Ok(())
+    })
+}
+
+/// A case with a cargo config in `dir`, relative to the fixture's root, that sets `[env]`.
+fn refuses_a_cargo_config_in(dir: &str) -> Result<()> {
+    dual(|fx| {
+        fx.mutated_branch(&["tests::b_is_two"], &[mutant_of_b(ZERO)], &[], &[])?;
+        let config = fx.root.join(dir).join("config.toml");
+        write(
+            &fx.root,
+            &format!("{dir}/config.toml"),
+            "[env]\nFALSIFY_FIXTURE = \"1\"\n",
+        )?;
+        let result = fx.against_base(&[])?;
+        let mut tmp = Vec::new();
+        for entry in fs::read_dir(&fx.tmp)? {
+            let name = entry?.file_name().to_string_lossy().into_owned();
+            if name != ".cargo" {
+                tmp.push(name);
+            }
+        }
+        assert_eq!(
+            (
+                result.status,
+                result
+                    .output
+                    .contains(&format!("{} sets", config.display())),
+                fx.stub_log().contains("NEXTEST:"),
+                fx.falsify_worktrees()?,
+                tmp
+            ),
+            (Some(1), true, false, vec![], vec![]),
+            "{:?}: {}",
+            fx.half,
+            result.output
+        );
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn refuses_a_cargo_config_above_its_worktree_which_could_change_what_the_tests_run() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    refuses_a_cargo_config_in("tmp/.cargo")
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn refuses_a_cargo_config_in_cargo_home_which_could_change_what_the_tests_run() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    refuses_a_cargo_config_in("cargo-home")
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn doesnt_judge_a_test_that_fails_without_a_mutant() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    dual(|fx| {
+        let failing = kill("fn b", "tests::b_is_two", ASSERTION);
+        fx.mutated_branch(&["tests::b_is_two"], &[mutant_of_b(ZERO)], &[&failing], &[])?;
+        let result = fx.against_base(&[])?;
+        assert_eq!(
+            (
+                result.status,
+                result
+                    .output
+                    .contains("tests::b_is_two (Rust: fails or doesn't run unmutated")
+            ),
+            (Some(1), true),
+            "{:?}: {}",
+            fx.half,
+            result.output
+        );
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn reports_a_mutant_whose_patch_leaves_the_file_unchanged_and_never_runs_it() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    dual(|fx| {
+        let killing = kill("MUTATED", "tests::b_is_two", ASSERTION);
+        let mutants = [
+            mutant_of_b_as("stale context", "    3", "    0 /* MUTATED */"),
+            mutant_of_b_as("no-op", "    2", "    2"),
+            mutant_of_b(ZERO),
+        ];
+        fx.mutated_branch(&["tests::b_is_two"], &mutants, &[&killing], &[])?;
+        let result = fx.against_base(&[])?;
+        assert_eq!(
+            (
+                result.status,
+                result.output.contains(&format!(
+                    "INVALID  mutant {LIB}:5:5: stale context (its patch left"
+                )),
+                result
+                    .output
+                    .contains(&format!("INVALID  mutant {LIB}:5:5: no-op (its patch left")),
+                result.output.contains(&format!("(by {LIB}:5:5: {ZERO})")),
+                fx.runs(),
+                result
+                    .output
+                    .contains("1 of the change's 3 Rust mutants run"),
+            ),
+            (Some(0), true, true, true, 4, true),
+            "{:?}: {}",
+            fx.half,
+            result.output
+        );
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn says_as_it_goes_how_long_each_mutant_it_ran_took_against_how_many_tests_and_killing_how_many()
+-> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    dual(|fx| {
+        let kills = [
+            kill("MUTATED", "tests::b_is_two", ASSERTION),
+            kill("MUTATED ONE", "tests::b_is_not_one", ASSERTION),
+            kill("fn b", "tests::b_is_broken", ASSERTION),
+        ];
+        let kills: Vec<&str> = kills.iter().map(String::as_str).collect();
+        let mutants = [
+            mutant_of_b_as("stale context", "    3", "    0 /* MUTATED */"),
+            mutant_of_b(ZERO),
+            mutant_of_b_as("replace b -> u8 with 1", "    2", "    1 /* MUTATED ONE */"),
+        ];
+        let tests = [
+            "tests::b_is_two",
+            "tests::b_is_not_one",
+            "tests::b_is_broken",
+        ];
+        fx.mutated_branch(&tests, &mutants, &kills, &[])?;
+        let result = fx.against_base(&[])?;
+        let unmutated = has_progress(
+            &result.output,
+            "falsify: 3 new Rust tests run unmutated in ",
+            " s, 2 passing",
+        );
+        // Each mutant's line, less its time.
+        let mutants: Vec<String> = result
+            .output
+            .lines()
+            .filter(|l| l.starts_with("falsify: mutant "))
+            .map(|l| match l.split_once(" in ") {
+                Some((head, rest)) => {
+                    format!(
+                        "{head}{}",
+                        rest.split_once(" s").map_or("", |(_, tail)| tail)
+                    )
+                }
+                None => l.to_owned(),
+            })
+            .collect();
+        assert_eq!(
+            (result.status, unmutated, mutants),
+            (
+                Some(1),
+                true,
+                vec![
+                    format!(
+                        "falsify: mutant 1 of at most 100 (3 listed), against 2 tests, killed 1: \
+                         {LIB}:5:5: {ZERO}"
+                    ),
+                    format!(
+                        "falsify: mutant 2 of at most 100 (3 listed), against 1 test, killed 1: \
+                         {LIB}:5:5: replace b -> u8 with 1"
+                    ),
+                ]
+            ),
+            "{:?}: {}",
+            fx.half,
+            result.output
+        );
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn stops_once_every_new_test_is_killed() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    dual(|fx| {
+        let killing = kill("MUTATED", "tests::b_is_two", ASSERTION);
+        let mutants = [
+            mutant_of_b(ZERO),
+            mutant_of_b_as("replace b -> u8 with 1", "    2", "    1 /* MUTATED */"),
+        ];
+        fx.mutated_branch(&["tests::b_is_two"], &mutants, &[&killing], &[])?;
+        let status = fx.against_base(&[])?.status;
+        assert_eq!((status, fx.runs()), (Some(0), 4), "{:?}", fx.half);
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn runs_at_most_100_mutants_and_says_so_of_a_test_none_of_them_failed() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    dual(|fx| {
+        let mutants: Vec<_> = (0..101)
+            .map(|i| mutant_of_b(&format!("mutant {i}")))
+            .collect();
+        fx.mutated_branch(&["tests::b_is_two"], &mutants, &[], &[])?;
+        let result = fx.against_base(&[])?;
+        assert_eq!(
+            (
+                result.status,
+                result
+                    .output
+                    .contains("no mutant failed it on an assertion within the first 100"),
+                result
+                    .output
+                    .contains("100 of the change's 101 Rust mutants run"),
+                fx.runs()
+            ),
+            (Some(1), true, true, 101),
+            "{:?}: {}",
+            fx.half,
+            result.output
+        );
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn doesnt_say_it_stopped_early_when_it_ran_every_mutant() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    dual(|fx| {
+        // One that doesn't apply, so 101 are listed and every one that applies runs.
+        let mut mutants = vec![mutant_of_b_as(
+            "stale context",
+            "    3",
+            "    0 /* MUTATED */",
+        )];
+        mutants.extend((0..100).map(|i| mutant_of_b(&format!("mutant {i}"))));
+        fx.mutated_branch(&["tests::b_is_two"], &mutants, &[], &[])?;
+        let result = fx.against_base(&[])?;
+        assert_eq!(
+            (
+                result.output.contains("within the first 100"),
+                result
+                    .output
+                    .contains("no mutant of the change failed it on an assertion")
+            ),
+            (false, true),
+            "{:?}: {}",
+            fx.half,
+            result.output
+        );
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn fails_with_the_install_command_and_leaves_nothing_behind_when_cargo_mutants_cant_list()
+-> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    dual(|fx| {
+        fx.mutated_branch(&["tests::b_is_two"], &[mutant_of_b(ZERO)], &[], &[])?;
+        let result = fx.against_base(&[("STUB_MUTANTS_FAIL", "1")])?;
+        assert_eq!(
+            (
+                result.status,
+                result
+                    .output
+                    .contains("cargo install --locked cargo-mutants@"),
+                result.output.contains("falsify: new tests run"),
+                fx.leftovers()?
+            ),
+            (Some(1), true, false, vec![]),
+            "{:?}: {}",
+            fx.half,
+            result.output
+        );
+        Ok(())
+    })
+}
+
+/// How long a run's tests take to reach the mutant that hangs, the rail's builds included.
+const REACHES_THE_MUTANT: Duration = Duration::from_secs(120);
+
+/// A case that sends falsify `sig` while a mutant's run hangs, and expects it to exit `code`.
+fn stops_mid_mutant_on(sig: Signal, code: i32) -> Result<()> {
+    dual(|fx| {
+        fx.mutated_branch(&["tests::b_is_two"], &[mutant_of_b(ZERO)], &[], &[])?;
+        let mut child = fx.start(&[CONTAINED, ("STUB_HANG", "1")])?;
+        let nextest = fx
+            .logged_pid("HANGING", REACHES_THE_MUTANT)
+            .ok_or("no run hung")?;
+        signal(child.id(), sig)?;
+        let status = child.wait()?.code();
+        assert!(
+            stops_within(nextest, Duration::from_secs(5)),
+            "{:?}",
+            fx.half
+        );
+        let linked = fx.linked.clone();
+        assert_eq!(
+            (
+                status,
+                fx.git(&linked, &["status", "--porcelain"])?,
+                fs::read_to_string(linked.join(LIB))?,
+                fx.leftovers()?
+            ),
+            (Some(code), String::new(), lib_after(), vec![]),
+            "{:?}",
+            fx.half
+        );
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn on_sigint_mid_mutant_stops_the_run_and_leaves_the_checkout_clean_and_no_worktree_behind()
+-> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    stops_mid_mutant_on(Signal::INT, 130)
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn on_sigterm_mid_mutant_stops_the_run_and_leaves_the_checkout_clean_and_no_worktree_behind()
+-> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    stops_mid_mutant_on(Signal::TERM, 143)
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn the_rail_alone_on_sigterm_mid_mutant_exits_143_and_leaves_the_checkout_clean_and_nothing_behind()
+-> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    // scripts/falsify.ts sweeps what the rail leaves and SIGKILLs it after a grace, which would
+    // hide a rail that ignored the signal, so this runs the rail with nothing around it.
+    let mut fx = Fx::new(Half::Rail)?;
+    fx.mutated_branch(&["tests::b_is_two"], &[mutant_of_b(ZERO)], &[], &[])?;
+    let mut child = fx.start_rail(&[CONTAINED, ("STUB_HANG", "1")])?;
+    let nextest = fx
+        .logged_pid("HANGING", REACHES_THE_MUTANT)
+        .ok_or("no run hung")?;
+    signal_group(child.id(), Signal::TERM)?;
+    let status = child.wait()?.code();
+    assert!(stops_within(nextest, Duration::from_secs(5)));
+    let linked = fx.linked.clone();
+    assert_eq!(
+        (
+            status,
+            fx.git(&linked, &["status", "--porcelain"])?,
+            fs::read_to_string(linked.join(LIB))?,
+            fx.leftovers()?
+        ),
+        (Some(143), String::new(), lib_after(), vec![])
+    );
+    Ok(())
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn on_a_second_ctrl_c_while_it_stops_the_rust_run_still_stops_it_and_removes_its_worktree()
+-> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    dual(|fx| {
+        fx.mutated_branch(&["tests::b_is_two"], &[mutant_of_b(ZERO)], &[], &[])?;
+        let mut child = fx.start(&[
+            ("STUB_HANG", "1"),
+            ("STUB_HANG_VITEST", "1"),
+            ("STUB_STUBBORN", "1"),
+        ])?;
+        let stub = fx
+            .logged_pid("HANGING", REACHES_THE_MUTANT)
+            .ok_or("no run hung")?;
+        signal(child.id(), Signal::INT)?;
+        let termed = (0..50).any(|_| {
+            std::thread::sleep(Duration::from_millis(100));
+            fx.stub_log().contains("TERMED")
+        });
+        // Still waiting out the grace, so the second Ctrl-C lands while it stops.
+        let waiting = child.try_wait()?.is_none();
+        assert_eq!((termed, waiting), (true, true), "{:?}", fx.half);
+        signal(child.id(), Signal::INT)?;
+        let status = child.wait()?.code();
+        assert!(stops_within(stub, Duration::from_secs(5)), "{:?}", fx.half);
+        assert_eq!(
+            (status, fx.leftovers()?),
+            (Some(130), vec![]),
+            "{:?}",
+            fx.half
+        );
+        Ok(())
+    })
+}

@@ -6,9 +6,10 @@
 use std::ffi::OsString;
 use std::io::Write as _;
 use std::os::unix::process::CommandExt as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
+use bazhen_falsify::rust_half::{Branch, judge, stopped_by};
 use bazhen_rails::{Env, remove_own_link, root_of, sandboxed};
 
 /// falsify's files beyond those `falsify.ts --harness` lists: a branch that changes one is judged
@@ -26,6 +27,9 @@ enum Entry {
     Harness,
     /// Judges the branch.
     Judge,
+    /// Judges only the Rust tests the commits `head` adds over `base`, for `scripts/falsify.ts`:
+    /// the judgement as JSON.
+    RustHalf { base: String, head: String },
     /// Refuses to judge outside a sandbox.
     Refuse,
 }
@@ -33,10 +37,19 @@ enum Entry {
 fn entry(args: &[OsString], sandboxed: bool) -> Entry {
     if matches!(args, [only] if only == "--harness") {
         Entry::Harness
-    } else if sandboxed {
-        Entry::Judge
-    } else {
+    } else if !sandboxed {
         Entry::Refuse
+    } else if let [flag, base_flag, base, head_flag, head] = args
+        && flag == "--rust-half"
+        && base_flag == "--base"
+        && head_flag == "--head"
+    {
+        Entry::RustHalf {
+            base: base.to_string_lossy().into_owned(),
+            head: head.to_string_lossy().into_owned(),
+        }
+    } else {
+        Entry::Judge
     }
 }
 
@@ -75,6 +88,47 @@ fn main() -> ExitCode {
             hand_off(&falsify, &args)
         }
         Entry::Judge => hand_off(&falsify, &args),
+        Entry::RustHalf { base, head } => {
+            // The repository judged is the one it is run in, which may not be falsify's own.
+            let top = Command::new("git")
+                .args(["rev-parse", "--show-toplevel"])
+                .output()
+                .ok()
+                .filter(|out| out.status.success())
+                .map(|out| PathBuf::from(String::from_utf8_lossy(&out.stdout).trim_end()));
+            let Some(top) = top else {
+                say("falsify: --rust-half runs in the repository it judges, which isn't here.");
+                return ExitCode::from(1);
+            };
+            let branch = Branch {
+                top,
+                rail_root: root,
+                base,
+                head,
+                env,
+            };
+            let judged = judge(&branch);
+            // However it surfaced, a run a signal stopped exits as that signal would have ended it.
+            if let Some(signal) = stopped_by() {
+                return ExitCode::from(u8::try_from(128 + signal).unwrap_or(1));
+            }
+            match judged {
+                Ok(judgement) => {
+                    let mut out = std::io::stdout().lock();
+                    if writeln!(out, "{}", judgement.to_json())
+                        .and_then(|()| out.flush())
+                        .is_err()
+                    {
+                        return ExitCode::from(1);
+                    }
+                    ExitCode::SUCCESS
+                }
+                Err(why) => {
+                    say(&why.to_string());
+                    ExitCode::from(1)
+                }
+            }
+        }
     }
 }
 
@@ -103,6 +157,9 @@ mod tests {
             (args(&["--harness", "--base", "main"]), false),
             (args(&[]), true),
             (args(&["--base", "main"]), true),
+            (args(&["--rust-half", "--base", "a", "--head", "b"]), true),
+            (args(&["--rust-half", "--base", "a", "--head", "b"]), false),
+            (args(&["--rust-half", "--base", "a"]), true),
         ];
         assert_eq!(
             runs.map(|(args, sandboxed)| entry(&args, sandboxed)),
@@ -113,6 +170,12 @@ mod tests {
                 Entry::Refuse,
                 Entry::Refuse,
                 Entry::Judge,
+                Entry::Judge,
+                Entry::RustHalf {
+                    base: "a".to_owned(),
+                    head: "b".to_owned(),
+                },
+                Entry::Refuse,
                 Entry::Judge,
             ]
         );

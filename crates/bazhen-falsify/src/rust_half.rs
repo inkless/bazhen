@@ -1,0 +1,885 @@
+//! falsify's Rust half: it judges each Rust test a branch adds by the mutants of the code the
+//! branch changed, a port of `judgeRustTests` in `scripts/falsify.ts`. It runs only in a sandbox,
+//! and every run of cargo it starts goes through `scripts/xtask.sh capped`, whose time cap is the
+//! run's limit: it sends no signal itself. A SIGINT, SIGTERM or SIGHUP stops it once the command it
+//! is running ends, and it removes its worktree; a SIGKILL leaves the worktree locked under its pid,
+//! for the next run's sweep.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::ffi::OsString;
+use std::fs;
+use std::io::{self, Write as _};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
+
+use bazhen_rails::cargo_config::{self, Read};
+use bazhen_rails::{Env, gate_env::gate_env};
+use serde_json::{Value, json};
+use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
+
+use crate::mutants::{Mutant, mutant_listing, parse_mutants, unmutate};
+use crate::nextest::{
+    RustTest, TestEvent, added_rust_tests, filterable, libtest_targets, nextest_filter,
+    rust_test_ids, test_events,
+};
+use crate::test_code::{TestCode, failed_on_assertion};
+
+/// The most mutants run for one branch. A count, not a time budget, so a verdict is the same on
+/// every machine.
+pub const MAX_MUTANTS: usize = 100;
+/// The folder name every falsify worktree starts with, which the sweep looks for.
+pub const WORKTREE_PREFIX: &str = "bz-falsify-";
+/// Each Rust test run's limit, build included, unless `FALSIFY_RUST_TIMEOUT_MS` sets one.
+const RUN_TIMEOUT_MS: u64 = 300_000;
+const TIMEOUT_VAR: &str = "FALSIFY_RUST_TIMEOUT_MS";
+/// The limit on listing tests or mutants.
+const LIST_TIME: &str = "900s";
+/// The memory cap on each run, inside the falsify task's own.
+const RUN_MEMORY: &str = "8G";
+/// nextest's libtest JSON is experimental; the version pins its shape.
+const LIBTEST_JSON_VERSION: &str = "0.1";
+const TIME_LIMIT: &str = "time limit exceeded";
+// Each test's own timeout, so a mutant that loops ends that test, not the whole run.
+const NEXTEST_PROFILE: &str = "[profile.falsify]\nslow-timeout = { period = \"5s\", terminate-after = 2 }\nfail-fast = false\n";
+/// The test gate's build options, so the tests falsify lists are the ones the gate runs.
+const TEST_BUILD: [&str; 9] = [
+    "--workspace",
+    "--all-features",
+    "--locked",
+    "--config",
+    "build.rustc-wrapper=\"\"",
+    "--config",
+    "build.rustc-workspace-wrapper=\"\"",
+    "--config",
+    "build.rustc=\"rustc\"",
+];
+/// git's location variables, which would point git elsewhere.
+const GIT_LOCATION_VARS: [&str; 6] = [
+    "GIT_DIR",
+    "GIT_INDEX_FILE",
+    "GIT_WORK_TREE",
+    "GIT_PREFIX",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_COMMON_DIR",
+];
+const KILLS_ENV: &str = "BZ_CAPPED_KILLS";
+const LEFT_RUNNING: &str = " process(es) its command left running";
+
+/// What a test's judging came to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Outcome {
+    Killed,
+    Invalid,
+}
+
+/// A new test's verdict, with the note falsify prints after its name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Verdict {
+    pub test: RustTest,
+    pub outcome: Outcome,
+    pub note: String,
+}
+
+/// What judging the branch's Rust tests came to.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Judgement {
+    pub verdicts: Vec<Verdict>,
+    /// Mutants whose patch left their file as it was, so they never ran.
+    pub unapplied: Vec<String>,
+    pub timed_out: Vec<String>,
+    pub memory_killed: Vec<String>,
+    /// Each run without a mutant that left processes running, with no test ended to explain it.
+    pub leaked: Vec<String>,
+    pub ran: usize,
+    pub total: usize,
+}
+
+impl Judgement {
+    /// The judgement as `scripts/falsify.ts` reads it.
+    #[must_use]
+    pub fn to_json(&self) -> Value {
+        let verdicts: Vec<Value> = self
+            .verdicts
+            .iter()
+            .map(|v| {
+                json!({
+                    "file": v.test.target,
+                    "title": v.test.path,
+                    "outcome": match v.outcome { Outcome::Killed => "KILLED", Outcome::Invalid => "INVALID" },
+                    "note": v.note,
+                })
+            })
+            .collect();
+        json!({
+            "verdicts": verdicts,
+            "unapplied": self.unapplied,
+            "timedOut": self.timed_out,
+            "memoryKilled": self.memory_killed,
+            "leaked": self.leaked,
+            "ran": self.ran,
+            "total": self.total,
+        })
+    }
+}
+
+/// Why the branch's Rust tests weren't judged.
+#[derive(Debug, thiserror::Error)]
+pub enum Unjudged {
+    /// They can't be, for the reason it says to the person running falsify.
+    #[error("{0}")]
+    Refused(String),
+    /// A file couldn't be read or written, or a command started.
+    #[error("falsify: {0}")]
+    Io(#[from] io::Error),
+    /// A SIGINT, SIGTERM or SIGHUP, whose number it holds, stopped the run.
+    #[error("falsify: stopped by signal {0}")]
+    Stopped(i32),
+}
+
+/// The signal that asked the run to stop, or 0. Set from a handler that does nothing else.
+static STOP: AtomicUsize = AtomicUsize::new(0);
+
+/// Has a SIGINT, SIGTERM or SIGHUP stop the run where its current command ends, rather than
+/// end the process: the same signal, sent to the process group, reaches that command, and capped
+/// stops what it ran before it exits. The run then removes its worktree.
+fn stop_on_signals() -> Result<(), Unjudged> {
+    for signal in [SIGINT, SIGTERM, SIGHUP] {
+        signal_hook::flag::register_usize(signal, &STOP, signal.unsigned_abs() as usize)?;
+    }
+    Ok(())
+}
+
+/// The signal that stopped the run, if one did.
+#[must_use]
+pub fn stopped_by() -> Option<i32> {
+    i32::try_from(STOP.load(Ordering::SeqCst))
+        .ok()
+        .filter(|signal| *signal != 0)
+}
+
+fn unless_stopped() -> Result<(), Unjudged> {
+    stopped_by().map_or(Ok(()), |signal| Err(Unjudged::Stopped(signal)))
+}
+
+/// Where a judgement runs: the repository judged, falsify's own tree, the base and HEAD, and the
+/// caller's environment.
+#[derive(Debug)]
+pub struct Branch {
+    pub top: PathBuf,
+    /// The tree falsify was built from, whose `scripts/xtask.sh` runs capped.
+    pub rail_root: PathBuf,
+    pub base: String,
+    pub head: String,
+    pub env: Env,
+}
+
+/// The caller's environment less git's location variables.
+fn isolated(env: &Env) -> Env {
+    env.iter()
+        .filter(|(name, _)| !GIT_LOCATION_VARS.iter().any(|v| name.as_os_str() == *v))
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect()
+}
+
+fn git(args: &[&str], dir: &Path, env: &Env) -> Result<String, Unjudged> {
+    let out = Command::new("git")
+        .args(args)
+        .current_dir(dir)
+        .env_clear()
+        .envs(isolated(env))
+        .stdin(Stdio::null())
+        .output()?;
+    if !out.status.success() {
+        return Err(Unjudged::Refused(format!(
+            "falsify: git {} failed: {}",
+            args.join(" "),
+            String::from_utf8_lossy(&out.stderr).trim()
+        )));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// The milliseconds `FALSIFY_RUST_TIMEOUT_MS` gives, from 1 to 2^31 - 1, or the default.
+fn run_timeout_ms(env: &Env) -> Result<u64, Unjudged> {
+    let Some(value) = env.get(&OsString::from(TIMEOUT_VAR)) else {
+        return Ok(RUN_TIMEOUT_MS);
+    };
+    let value = value.to_string_lossy();
+    if value.is_empty() {
+        return Ok(RUN_TIMEOUT_MS);
+    }
+    let max = (1_u64 << 31) - 1;
+    value
+        .parse::<u64>()
+        .ok()
+        .filter(|ms| value.bytes().all(|b| b.is_ascii_digit()) && (1..=max).contains(ms))
+        .ok_or_else(|| {
+            Unjudged::Refused(format!(
+                "{TIMEOUT_VAR} is a whole number of ms from 1 to {max}, not \"{value}\""
+            ))
+        })
+}
+
+/// `ms` in seconds, as falsify says them: `300`, or `1.5`.
+fn seconds(ms: u64) -> String {
+    if ms.is_multiple_of(1000) {
+        (ms / 1000).to_string()
+    } else {
+        format!(
+            "{}.{}",
+            ms / 1000,
+            format!("{:03}", ms % 1000).trim_end_matches('0')
+        )
+    }
+}
+
+/// Says `line` on stderr, as falsify tells of its progress.
+fn say(line: &str) {
+    // Nothing is left to tell of a stderr that can't be written.
+    let _ = writeln!(io::stderr(), "{line}");
+}
+
+fn counted(n: usize, noun: &str) -> String {
+    format!("{n} {noun}{}", if n == 1 { "" } else { "s" })
+}
+
+/// The command that installs `tool` at the version `rust-tools.json` pins.
+fn install_command(top: &Path, tool: &str) -> String {
+    let pins: BTreeMap<String, String> =
+        fs::read_to_string(top.join("crates/bazhen-xtask/rust-tools.json"))
+            .ok()
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .unwrap_or_default();
+    format!(
+        "cargo install --locked {tool}@{}",
+        pins.get(tool).map_or("", String::as_str)
+    )
+}
+
+/// A run's output and what capped said of it.
+#[derive(Debug, Default)]
+struct Ran {
+    out: String,
+    timed_out: bool,
+    memory_killed: bool,
+    left: Option<String>,
+}
+
+/// What capped's report says its command left running, as "N process(es)" or the names it
+/// counted, or `None` when it says nothing was.
+fn left_running(report: &str) -> Option<String> {
+    report.lines().find_map(|line| {
+        let rest = line.strip_prefix("capped: stopped ")?;
+        let (n, names) = rest.split_once(LEFT_RUNNING)?;
+        if n.is_empty() || !n.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        Some(match names.strip_prefix(": ") {
+            Some(names) if !names.is_empty() => names.to_owned(),
+            _ => format!("{n} process(es)"),
+        })
+    })
+}
+
+/// A worktree of the base, then HEAD, removed however judging ends but by a signal.
+struct Worktree<'a> {
+    dir: PathBuf,
+    branch: &'a Branch,
+}
+
+impl Drop for Worktree<'_> {
+    fn drop(&mut self) {
+        let dir = self.dir.to_string_lossy().into_owned();
+        // Already unlocked or gone; what is left, the next run's sweep removes.
+        let quiet = |args: &[&str]| git(args, &self.branch.top, &self.branch.env).ok();
+        quiet(&["worktree", "unlock", &dir]);
+        quiet(&["worktree", "remove", "--force", &dir]);
+        if self.dir.exists() {
+            // `worktree remove` refused, a file it couldn't delete: delete the folder, then drop
+            // the registration, which `prune` does for a missing folder.
+            // A folder it can't delete is left for the sweep, as a run a signal ended leaves one.
+            let _ = fs::remove_dir_all(&self.dir);
+            quiet(&["worktree", "prune"]);
+        }
+    }
+}
+
+/// Runs the branch's tests and mutants in its worktree.
+struct Runner<'a> {
+    branch: &'a Branch,
+    dir: PathBuf,
+    timeout_ms: u64,
+}
+
+impl Runner<'_> {
+    /// The gates' environment for cargo, building into falsify's own target folder.
+    fn rust_env(&self) -> Env {
+        let mut env = gate_env(isolated(&self.branch.env));
+        env.insert(
+            "CARGO_TARGET_DIR".into(),
+            self.branch.top.join("target/falsify").into_os_string(),
+        );
+        env
+    }
+
+    /// `capped`'s rail, from the tree falsify was built from.
+    fn capped(&self) -> Command {
+        let mut command = Command::new(self.branch.rail_root.join("scripts/xtask.sh"));
+        command.arg("capped");
+        command
+    }
+
+    /// Runs `command` in the worktree, its output to `file`, its stderr to `err_file` if given.
+    fn capture(
+        &self,
+        mut command: Command,
+        env: Env,
+        file: &str,
+        err_file: Option<&str>,
+    ) -> Result<(bool, String, String), Unjudged> {
+        let out_path = self.dir.join(file);
+        command
+            .current_dir(&self.dir)
+            .env_clear()
+            .envs(env)
+            .stdin(Stdio::null())
+            .stdout(fs::File::create(&out_path)?);
+        if let Some(err) = err_file {
+            command.stderr(fs::File::create(self.dir.join(err))?);
+        }
+        unless_stopped()?;
+        let status = command.status()?;
+        unless_stopped()?;
+        let err = err_file.map_or(Ok(String::new()), |e| fs::read_to_string(self.dir.join(e)))?;
+        Ok((status.success(), fs::read_to_string(out_path)?, err))
+    }
+
+    /// The nextest list report for the worktree as it stands, or `None` when it couldn't list
+    /// the tests. A tree with no Cargo workspace has none.
+    fn list_tests(&self) -> Result<Option<Value>, Unjudged> {
+        if !self.dir.join("Cargo.toml").exists() {
+            return Ok(Some(json!({ "rust-suites": {} })));
+        }
+        let mut command = self.capped();
+        command.args(["--memory", RUN_MEMORY, "--time", LIST_TIME, "--"]);
+        command.args(["cargo-nextest", "nextest", "list"]);
+        command.args(TEST_BUILD);
+        command.args(["--message-format", "json"]);
+        let (ok, out, _) = self.capture(command, self.rust_env(), "falsify-nextest.json", None)?;
+        let report = serde_json::from_str::<Value>(&out).ok();
+        Ok(report.filter(|r| ok && rust_test_ids(r).is_ok()))
+    }
+
+    /// The mutants cargo-mutants lists in the code the diff in `diff` touches.
+    fn list_mutants(&self, diff: &Path) -> Result<Vec<Mutant>, String> {
+        let mut command = self.capped();
+        command.args(["--memory", RUN_MEMORY, "--time", LIST_TIME, "--"]);
+        command.args([
+            "cargo-mutants",
+            "mutants",
+            "--list",
+            "--json",
+            "--no-config",
+        ]);
+        command.args(["--workspace", "--diff", "--in-diff"]);
+        command.arg(diff);
+        let (ok, out, _) = self
+            .capture(command, self.rust_env(), "falsify-mutants.json", None)
+            .map_err(|e| e.to_string())?;
+        if !ok {
+            return Err("cargo-mutants failed".to_owned());
+        }
+        let listing = mutant_listing(&out).map_err(|e| match std::error::Error::source(&e) {
+            Some(cause) => format!("{e}: {cause}"),
+            None => e.to_string(),
+        })?;
+        parse_mutants(&listing).map_err(|e| e.to_string())
+    }
+
+    /// Runs `tests` once, in a capped scope of their own, and returns nextest's libtest-json-plus
+    /// output, however it exited, and what capped said of it.
+    fn run_tests(&self, tests: &[RustTest]) -> Result<Ran, Unjudged> {
+        let kills = self.dir.join("falsify-memory-kills");
+        if kills.exists() {
+            fs::remove_file(&kills)?;
+        }
+        let mut env = self.rust_env();
+        env.insert("NEXTEST_EXPERIMENTAL_LIBTEST_JSON".into(), "1".into());
+        env.insert(KILLS_ENV.into(), kills.clone().into_os_string());
+        // A backtrace names product code, which would read as a crash rather than an assertion.
+        env.remove(&OsString::from("RUST_BACKTRACE"));
+        env.remove(&OsString::from("RUST_LIB_BACKTRACE"));
+        let time = format!("{}s", self.timeout_ms.div_ceil(1000));
+        let mut command = self.capped();
+        command.args(["--own-scope", "--memory", RUN_MEMORY, "--time", &time, "--"]);
+        command.args(["cargo-nextest", "nextest", "run"]);
+        command.args(TEST_BUILD);
+        command.arg("--tool-config-file");
+        let mut profile = OsString::from("falsify:");
+        profile.push(self.dir.join("falsify-nextest.toml"));
+        command.arg(profile);
+        command.args([
+            "--profile",
+            "falsify",
+            "--message-format",
+            "libtest-json-plus",
+        ]);
+        command.args(["--message-format-version", LIBTEST_JSON_VERSION]);
+        // Only a sandbox runs this half, so a test ignored as signalling processes is judged too.
+        command.args(["--run-ignored", "all", "-E", &nextest_filter(tests)]);
+        let (_, out, err) = self.capture(
+            command,
+            env,
+            "falsify-results.json",
+            Some("falsify-capped.log"),
+        )?;
+        Ok(Ran {
+            out,
+            timed_out: err
+                .lines()
+                .any(|l| l.starts_with("capped: stopped at the ") && l.ends_with(" time cap")),
+            memory_killed: kills.exists(),
+            left: left_running(&err),
+        })
+    }
+
+    /// Applies `mutant` and, only if its file really changed, runs `body`; then undoes it,
+    /// whatever happened. False when the patch left the file as it was, so nothing ran.
+    fn with_mutant(
+        &self,
+        mutant: &Mutant,
+        body: impl FnOnce() -> Result<(), Unjudged>,
+    ) -> Result<bool, Unjudged> {
+        let path = self.dir.join(&mutant.file);
+        if !path.exists() {
+            return Ok(false);
+        }
+        let original = fs::read(&path)?;
+        let patch_file = self.dir.join("falsify-mutant.patch");
+        fs::write(&patch_file, &mutant.patch)?;
+        let env = &self.branch.env;
+        // Not applied, the file is unchanged, which is what decides.
+        let _ = git(&["apply", &patch_file.to_string_lossy()], &self.dir, env);
+        let applied = fs::read(&path)? != original;
+        let ran = if applied { body() } else { Ok(()) };
+        let undone = git(&["checkout", "--quiet", "--", &mutant.file], &self.dir, env);
+        ran?;
+        undone?;
+        if fs::read(&path)? != original {
+            return Err(Unjudged::Refused(format!(
+                "falsify: couldn't undo the mutant {}",
+                mutant.name
+            )));
+        }
+        Ok(applied)
+    }
+}
+
+/// Which tests a run's results show passing: an `ok`, and nothing else for the same test.
+fn passing(events: &[TestEvent]) -> impl Fn(&RustTest) -> bool + use<> {
+    let ok: BTreeSet<String> = events
+        .iter()
+        .filter(|e| e.event == "ok")
+        .map(|e| e.test.clone())
+        .collect();
+    let not: BTreeSet<String> = events
+        .iter()
+        .filter(|e| e.event != "ok" && e.event != "started")
+        .map(|e| e.test.clone())
+        .collect();
+    move |t| ok.contains(&t.key()) && !not.contains(&t.key())
+}
+
+fn invalid(test: &RustTest, why: &str) -> Verdict {
+    Verdict {
+        test: test.clone(),
+        outcome: Outcome::Invalid,
+        note: format!(" (Rust: {why}; needs a control)"),
+    }
+}
+
+/// Judges each new Rust test of `branch` in a worktree of its own: listed at the base and at
+/// HEAD, the new ones are the difference, each judged by the mutants of the changed code.
+///
+/// # Errors
+///
+/// What kept the tests from being listed or judged, said as falsify says it.
+pub fn judge(branch: &Branch) -> Result<Judgement, Unjudged> {
+    stop_on_signals()?;
+    let timeout_ms = run_timeout_ms(&branch.env)?;
+    let tmp = branch
+        .env
+        .get(&OsString::from("TMPDIR"))
+        .filter(|t| !t.is_empty())
+        .map_or_else(std::env::temp_dir, PathBuf::from);
+    let dir = tmp.join(format!(
+        "{WORKTREE_PREFIX}{}-{}",
+        std::process::id(),
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.subsec_nanos())
+    ));
+    let cargo_home = branch.env.get(&OsString::from("CARGO_HOME")).map_or_else(
+        || {
+            PathBuf::from(
+                branch
+                    .env
+                    .get(&OsString::from("HOME"))
+                    .cloned()
+                    .unwrap_or_default(),
+            )
+            .join(".cargo")
+        },
+        PathBuf::from,
+    );
+    let read: Read<'_> = &|path| match fs::read_to_string(path) {
+        Ok(text) => Ok(Some(text)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e.to_string()),
+    };
+    let unsafe_config =
+        cargo_config::config_failures(&cargo_config::outside_configs(&dir, &cargo_home), read);
+    if !unsafe_config.is_empty() {
+        return Err(Unjudged::Refused(format!(
+            "falsify: cargo would read this config while it runs the Rust tests in a temporary \
+             worktree under {}:\n{}",
+            tmp.display(),
+            unsafe_config.join("\n")
+        )));
+    }
+    let lock = format!("bz-falsify pid={}", std::process::id());
+    let dir_text = dir.to_string_lossy().into_owned();
+    git(
+        &[
+            "worktree",
+            "add",
+            "--quiet",
+            "--detach",
+            "--lock",
+            "--reason",
+            &lock,
+            &dir_text,
+            &branch.base,
+        ],
+        &branch.top,
+        &branch.env,
+    )?;
+    let worktree = Worktree {
+        dir: dir.clone(),
+        branch,
+    };
+    let runner = Runner {
+        branch,
+        dir: worktree.dir.clone(),
+        timeout_ms,
+    };
+    let before = runner.list_tests()?;
+    git(
+        &["checkout", "--quiet", "--detach", &branch.head],
+        &dir,
+        &branch.env,
+    )?;
+    let after = runner.list_tests()?;
+    let base_short: String = branch.base.chars().take(12).collect();
+    let Some(after) = after else {
+        return Err(Unjudged::Refused(format!(
+            "falsify: `cargo-nextest nextest list` failed at HEAD, so the Rust tests the branch \
+             adds are unknown. Run `make test-rust` there to see why; if cargo-nextest is \
+             missing, install it: {}",
+            install_command(&branch.rail_root, "cargo-nextest")
+        )));
+    };
+    let Some(before) = before else {
+        return Err(Unjudged::Refused(format!(
+            "falsify: `cargo-nextest nextest list` failed at the base, {base_short}, so the tests \
+             the branch adds can't be told from those it keeps. Run `make test-rust` there to see \
+             why"
+        )));
+    };
+    let at_base = rust_test_ids(&before).map_err(|e| Unjudged::Refused(e.to_string()))?;
+    let at_head = rust_test_ids(&after).map_err(|e| Unjudged::Refused(e.to_string()))?;
+    let added = added_rust_tests(&at_base, &at_head);
+    if added.is_empty() {
+        return Ok(Judgement::default());
+    }
+    let judged = mutate(&runner, &after, &added, &at_base.into_iter().collect());
+    drop(worktree);
+    judged
+}
+
+/// Judges each new test by the mutants of the code the branch changed, in the worktree at HEAD:
+/// KILLED by the first mutant it fails on with a panic of its own, else INVALID. Each mutant is
+/// applied, proved to have changed its file, run against the tests not yet killed, and undone,
+/// and the run stops once every test is killed or `MAX_MUTANTS` have run.
+fn mutate(
+    runner: &Runner<'_>,
+    report: &Value,
+    added: &[RustTest],
+    at_base: &BTreeSet<String>,
+) -> Result<Judgement, Unjudged> {
+    let branch = runner.branch;
+    let dir = &runner.dir;
+    let range = [branch.base.as_str(), branch.head.as_str()];
+    let diff = git(
+        &["diff", "-M", range[0], range[1], "--", "*.rs"],
+        dir,
+        &branch.env,
+    )?;
+    if diff.is_empty() {
+        return Ok(Judgement {
+            verdicts: added
+                .iter()
+                .map(|t| invalid(t, "no Rust source changed"))
+                .collect(),
+            ..Judgement::default()
+        });
+    }
+    let diff_file = dir.join("falsify-rust.diff");
+    fs::write(&diff_file, &diff)?;
+    let mutants = runner.list_mutants(&diff_file).map_err(|why| {
+        Unjudged::Refused(format!(
+            "falsify: `cargo-mutants mutants --list` failed ({why}), so the new Rust tests can't \
+             be judged. Run it in the repository to see why; if cargo-mutants is missing, \
+             install it: {}",
+            install_command(&branch.rail_root, "cargo-mutants")
+        ))
+    })?;
+    let targets = libtest_targets(report).map_err(|e| Unjudged::Refused(e.to_string()))?;
+    fs::write(dir.join("falsify-nextest.toml"), NEXTEST_PROFILE)?;
+    // Read before any mutant is applied: where a failure points is judged against the source as
+    // the branch has it.
+    let mut sources = BTreeMap::new();
+    for file in git(&["ls-files", "--", "crates/*.rs"], dir, &branch.env)?.lines() {
+        if !file.is_empty() {
+            sources.insert(file.to_owned(), fs::read_to_string(dir.join(file))?);
+        }
+    }
+    let test_code = TestCode::new(&sources);
+
+    // A crate's library and binaries share a target, so a new test named as one the base already
+    // has there would be credited with the old test's failures.
+    let mut counts: BTreeMap<String, usize> = BTreeMap::new();
+    for t in added {
+        *counts.entry(t.key()).or_default() += 1;
+    }
+    let shared = |t: &RustTest| counts.get(&t.key()).copied().unwrap_or_default() > 1;
+    let runnable: Vec<RustTest> = added
+        .iter()
+        .filter(|t| filterable(t) && !at_base.contains(&t.key()) && !shared(t))
+        .cloned()
+        .collect();
+    let unmutated_start = Instant::now();
+    let unmutated = if !runnable.is_empty() && !mutants.is_empty() {
+        runner.run_tests(&runnable)?
+    } else {
+        Ran::default()
+    };
+    let mut leaked = Vec::new();
+    // A run without a mutant that leaves processes running shows a test's own leak, which fails
+    // falsify, as it would any run around it; unless a test of it was ended at a time limit, since
+    // that test died before it could stop what it started, and it is judged invalid already.
+    let mut judge_leftovers = |tried: &Ran, tests: &[RustTest], which: &str| {
+        let Some(left) = &tried.left else { return };
+        let ended = tried.timed_out
+            || test_events(&tried.out, &targets)
+                .iter()
+                .any(|e| e.reason.as_deref() == Some(TIME_LIMIT));
+        let names: Vec<String> = tests.iter().map(RustTest::key).collect();
+        let what = format!(
+            "the {which} run of {} left {left} running",
+            names.join(", ")
+        );
+        if ended {
+            say(&format!(
+                "falsify: {what}, stopped with it, after a test was ended at its time limit"
+            ));
+        } else {
+            leaked.push(what);
+        }
+    };
+    judge_leftovers(&unmutated, &runnable, "unmutated");
+    let passed_unmutated = passing(&test_events(&unmutated.out, &targets));
+    let mut pending: Vec<RustTest> = runnable
+        .iter()
+        .filter(|t| passed_unmutated(t))
+        .cloned()
+        .collect();
+    if !runnable.is_empty() && !mutants.is_empty() {
+        say(&format!(
+            "falsify: {} run unmutated in {} s, {} passing",
+            counted(runnable.len(), "new Rust test"),
+            unmutated_start.elapsed().as_secs_f64().round(),
+            pending.len()
+        ));
+    }
+    let mut killed_by: BTreeMap<String, String> = BTreeMap::new();
+    let mut judgement = Judgement {
+        total: mutants.len(),
+        ..Judgement::default()
+    };
+    for mutant in &mutants {
+        if pending.is_empty() || judgement.ran == MAX_MUTANTS {
+            break;
+        }
+        let original = unmutate(&mutant.patch, &mutant.file);
+        let mut out_of_time = false;
+        let mut out_of_memory = false;
+        let mut failed_under = |tests: &[RustTest]| -> Result<Vec<RustTest>, Unjudged> {
+            let tried = runner.run_tests(tests)?;
+            out_of_time |= tried.timed_out;
+            out_of_memory |= tried.memory_killed;
+            let failed: BTreeSet<String> = test_events(&tried.out, &targets)
+                .iter()
+                .filter(|r| failed_on_assertion(r, |f, l| test_code.holds(&original, f, l)))
+                .map(|r| r.test.clone())
+                .collect();
+            Ok(tests
+                .iter()
+                .filter(|t| failed.contains(&t.key()))
+                .cloned()
+                .collect())
+        };
+        let mut confirmed = Vec::new();
+        let against = pending.len();
+        let start = Instant::now();
+        let applied = runner.with_mutant(mutant, || {
+            judgement.ran += 1;
+            let candidates = failed_under(&pending)?;
+            // Run once more, so a test that fails now and then isn't credited to whichever mutant
+            // it happened to fail under.
+            if !candidates.is_empty() {
+                confirmed = failed_under(&candidates)?;
+            }
+            Ok(())
+        })?;
+        if !applied {
+            judgement.unapplied.push(mutant.name.clone());
+        }
+        if out_of_time {
+            judgement.timed_out.push(mutant.name.clone());
+        }
+        if out_of_memory {
+            judgement.memory_killed.push(mutant.name.clone());
+        }
+        if !confirmed.is_empty() {
+            // And once with the mutant undone: a test that fails without it too, from state an
+            // earlier run left behind, failed for some other reason than the mutant.
+            let recheck = runner.run_tests(&confirmed)?;
+            judge_leftovers(&recheck, &confirmed, "recheck");
+            let passes_again = passing(&test_events(&recheck.out, &targets));
+            for t in confirmed.iter().filter(|t| passes_again(t)) {
+                killed_by.insert(t.key(), mutant.name.clone());
+            }
+            pending.retain(|t| !killed_by.contains_key(&t.key()));
+        }
+        if applied {
+            let stopped = [
+                (out_of_time, " (timed out)"),
+                (out_of_memory, " (memory-killed)"),
+            ]
+            .iter()
+            .filter(|(on, _)| *on)
+            .map(|(_, what)| *what)
+            .collect::<String>();
+            say(&format!(
+                "falsify: mutant {} of at most {MAX_MUTANTS} ({} listed), against {}, killed {} \
+                 in {} s{stopped}: {}",
+                judgement.ran,
+                mutants.len(),
+                counted(against, "test"),
+                against - pending.len(),
+                start.elapsed().as_secs_f64().round(),
+                mutant.name
+            ));
+        }
+    }
+    let capped = !pending.is_empty()
+        && judgement.ran == MAX_MUTANTS
+        && judgement.ran + judgement.unapplied.len() < mutants.len();
+    let timeout = seconds(runner.timeout_ms);
+    judgement.verdicts = added
+        .iter()
+        .map(|t| {
+            if let Some(by) = killed_by.get(&t.key()) {
+                return Verdict {
+                    test: t.clone(),
+                    outcome: Outcome::Killed,
+                    note: format!(" (by {by})"),
+                };
+            }
+            let why = if at_base.contains(&t.key()) {
+                "the base has a test of that name in its crate".to_owned()
+            } else if shared(t) {
+                "another new test in its crate has that name".to_owned()
+            } else if !filterable(t) {
+                "its name can't be selected to run alone".to_owned()
+            } else if mutants.is_empty() {
+                "the change has no code to mutate".to_owned()
+            } else if unmutated.timed_out && !passed_unmutated(t) {
+                format!("the unmutated run timed out after {timeout} s")
+            } else if unmutated.memory_killed && !passed_unmutated(t) {
+                "a test process was killed at the memory cap unmutated".to_owned()
+            } else if !passed_unmutated(t) {
+                "fails or doesn't run unmutated".to_owned()
+            } else if capped {
+                format!("no mutant failed it on an assertion within the first {MAX_MUTANTS}")
+            } else {
+                "no mutant of the change failed it on an assertion".to_owned()
+            };
+            invalid(t, &why)
+        })
+        .collect();
+    judgement.leaked = leaked;
+    Ok(judgement)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_what_capped_says_its_command_left_running() {
+        let report = |line: &str| left_running(&format!("capped: peak 1 MiB of 8.0 GiB\n{line}\n"));
+        assert_eq!(
+            [
+                report("capped: stopped 2 process(es) its command left running"),
+                report("capped: stopped 3 process(es) its command left running: tmux ×2, sleep ×1"),
+                report("capped: stopped at the 5 min time cap"),
+            ],
+            [
+                Some("2 process(es)".to_owned()),
+                Some("tmux ×2, sleep ×1".to_owned()),
+                None
+            ]
+        );
+    }
+
+    #[test]
+    fn says_a_limit_in_seconds_as_falsify_does() {
+        assert_eq!(
+            [seconds(300_000), seconds(1500), seconds(1), seconds(2050)],
+            ["300", "1.5", "0.001", "2.05"]
+        );
+    }
+
+    #[test]
+    fn takes_the_run_limit_from_its_variable_or_refuses_one_it_cant_read() {
+        let with = |value: &str| {
+            run_timeout_ms(&Env::from([(TIMEOUT_VAR.into(), value.into())]))
+                .map_err(|e| e.to_string())
+        };
+        assert_eq!(
+            (
+                run_timeout_ms(&Env::new()).ok(),
+                with("").ok(),
+                with("1500").ok(),
+                with("0").is_err(),
+                with("+5").is_err(),
+                with("2147483648").is_err(),
+            ),
+            (Some(300_000), Some(300_000), Some(1500), true, true, true)
+        );
+    }
+}
