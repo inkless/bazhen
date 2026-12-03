@@ -26,7 +26,6 @@ use bazhen_store::Store;
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
-use super::quiet;
 use crate::channel::rpc::{RequestId, Rpc};
 use crate::writer::Writer;
 
@@ -163,6 +162,13 @@ impl Approvals {
             .get(id)
             .and_then(|entry| entry.responder.as_ref())
             .is_some_and(Responder::reachable)
+    }
+
+    /// Whether one of `agent`'s open items holds a hook for the inbox's answer.
+    pub(crate) fn hook_held(&self, agent: &AgentId) -> bool {
+        self.registry().open.values().any(|entry| {
+            &entry.agent == agent && matches!(entry.responder, Some(Responder::Hook(_)))
+        })
     }
 
     /// Whether the item `id` is open holding a server's request, on a connection open or not.
@@ -368,8 +374,8 @@ pub(crate) struct Holding {
 }
 
 impl Holding {
-    /// The reply the hook gives: the human's answer, or quiet once the item ends some other way.
-    pub(crate) async fn answered(mut self) -> HookReply {
+    /// The human's answer for the hook, or none once the item ends some other way.
+    pub(crate) async fn answered(mut self) -> Option<HookReply> {
         let reply = match self.wait {
             None => (&mut self.answered).await.ok(),
             Some(wait) => match tokio::time::timeout(wait, &mut self.answered).await {
@@ -380,7 +386,7 @@ impl Holding {
             },
         };
         self.guard.id = None;
-        reply.unwrap_or_else(quiet)
+        reply
     }
 }
 

@@ -321,7 +321,8 @@ fn failure(error: Option<&str>) -> HarnessActivity {
 
 /// What a hook says the agent is doing (foundation-design §4.6), or none for one that says
 /// nothing: a prompt or a tool call means working, a permission request needs the human, a
-/// turn's end leaves it idle, and an API error that ends the turn is a failure.
+/// turn's end leaves it idle, and an API error that ends the turn is a failure. A "No" at Claude
+/// Code's own dialog fires no hook, so until the next turn the agent still needs approval.
 pub(super) fn activity_of(hook: &Hook) -> Option<HarnessActivity> {
     let of = |value| Some(HarnessActivity::of(value));
     match hook {

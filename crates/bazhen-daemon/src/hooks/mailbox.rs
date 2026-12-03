@@ -329,6 +329,13 @@ impl Mailbox {
         if !self.waiters.holds(agent) {
             return Ok(());
         }
+        // While the inbox can still answer an approval, mail waits to fold into its turn. Asked
+        // on the writer, so a hold that has just ended unanswered is read closed.
+        let (approvals, id) = (Arc::clone(&shared.hooks.approvals), agent.clone());
+        let approval_held = shared.store.run(move |_| approvals.hook_held(&id));
+        if approval_held.await.map_err(|err| err.to_string())? {
+            return Ok(());
+        }
         if let Some(reply) = self.hand(shared, agent, mail, None).await? {
             // A waiter gone since leaves the offer unwritten, and its deadline requeues it.
             self.waiters.answer(agent, reply);
