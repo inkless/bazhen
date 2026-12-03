@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answer, codeTokens, testCalls, type TestCall } from "./test-calls.ts";
+import { answer, codeTokens, READERS, serve, testCalls, type TestCall } from "./test-calls.ts";
 
 const lines = (...text: string[]) => `${text.join("\n")}\n`;
 
@@ -246,5 +246,40 @@ describe("answer", () => {
     expect(asked({ literals: "it('a', () => {})" })).toHaveProperty("refused");
     expect(asked({ calls: 1 })).toHaveProperty("refused");
     expect(JSON.parse(answer("{"))).toHaveProperty("refused");
+  });
+
+  it("answers a request whose reader throws as refused, rather than throwing", () => {
+    const throwing = {
+      ...READERS,
+      testCalls: () => {
+        throw new RangeError("Maximum call stack size exceeded");
+      },
+    };
+    expect(JSON.parse(answer(JSON.stringify({ calls: "x" }), throwing))).toEqual({
+      refused: "reading it threw: RangeError: Maximum call stack size exceeded",
+    });
+  });
+});
+
+describe("serve", () => {
+  it("ends a request only at a newline, across chunks, U+2028 and U+2029 included", async () => {
+    const source = 'it("a\u2028b\u2029c", () => {});\n';
+    const request = JSON.stringify({ calls: source });
+    async function* chunks() {
+      yield request.slice(0, 10);
+      yield `${request.slice(10)}\n{`;
+      yield "\n";
+    }
+    const written: string[] = [];
+    await serve(chunks(), (line) => written.push(line));
+    expect(written.map((line) => JSON.parse(line))).toEqual([
+      { ok: testCalls(source) },
+      { refused: "the request isn't JSON" },
+    ]);
+    // Each answer is one line, ending at its one newline.
+    expect(written.map((line) => line.split("\n"))).toEqual([
+      [expect.any(String), ""],
+      [expect.any(String), ""],
+    ]);
   });
 });
