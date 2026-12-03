@@ -5,9 +5,12 @@ on:
   push:
     branches: [main]
 
+# A newer push supersedes a pull request's older run, never main's: every commit on main keeps its
+# own run, because a cancelled run reports no verdict and a red main can hide behind the next push.
+# A group per sha, not per ref, since a group also drops all but the newest waiting run.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
