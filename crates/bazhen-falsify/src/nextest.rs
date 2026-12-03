@@ -27,7 +27,7 @@ fn suites(report: &Value) -> Result<&Map<String, Value>, Unreadable> {
     report
         .get("rust-suites")
         .and_then(Value::as_object)
-        .ok_or_else(|| Unreadable("not a nextest list report: no rust-suites".to_owned()))
+        .ok_or_else(|| Unreadable::NotListReport("no rust-suites".to_owned()))
 }
 
 /// The target a binary's tests are named by: its id less any `::bin/<name>`.
@@ -48,11 +48,7 @@ pub fn rust_test_ids(report: &Value) -> Result<Vec<String>, Unreadable> {
         let cases = suite
             .get("testcases")
             .and_then(Value::as_object)
-            .ok_or_else(|| {
-                Unreadable(format!(
-                    "not a nextest list report: {binary} has no testcases"
-                ))
-            })?;
+            .ok_or_else(|| Unreadable::NotListReport(format!("{binary} has no testcases")))?;
         let target = target_of(binary);
         ids.extend(cases.keys().map(|name| format!("{target} {name}")));
     }
@@ -96,8 +92,8 @@ pub fn libtest_targets(report: &Value) -> Result<BTreeMap<String, String>, Unrea
     for (binary, suite) in suites(report)? {
         let field = |key: &str| suite.get(key).and_then(Value::as_str);
         let (Some(package), Some(name)) = (field("package-name"), field("binary-name")) else {
-            return Err(Unreadable(format!(
-                "not a nextest list report: {binary} has no package or binary name"
+            return Err(Unreadable::NotListReport(format!(
+                "{binary} has no package or binary name"
             )));
         };
         let target = target_of(binary).to_owned();

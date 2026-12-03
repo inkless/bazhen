@@ -23,8 +23,7 @@ pub fn mutant_listing(stdout: &str) -> Result<Value, Unreadable> {
     if stdout.trim().is_empty() {
         return Ok(Value::Array(Vec::new()));
     }
-    serde_json::from_str(stdout)
-        .map_err(|error| Unreadable(format!("not a cargo-mutants listing: {error}")))
+    serde_json::from_str(stdout).map_err(Unreadable::ListingNotJson)
 }
 
 /// A patch `git apply` takes from a diff cargo-mutants wrote of a mutant of `file`, or `None` for
@@ -45,7 +44,7 @@ pub fn patch_of(file: &str, diff: &Value) -> Option<String> {
 ///
 /// A listing that isn't an array, or a mutant with no name, file or diff.
 pub fn parse_mutants(listing: &Value) -> Result<Vec<Mutant>, Unreadable> {
-    let not = |why: &str| Unreadable(format!("not a cargo-mutants listing: {why}"));
+    let not = |why: &str| Unreadable::NotMutants(why.to_owned());
     let entries = listing.as_array().ok_or_else(|| not("not an array"))?;
     entries
         .iter()
@@ -184,7 +183,10 @@ mod tests {
                 mutant_listing("").ok(),
                 mutant_listing("\n").ok(),
                 mutant_listing("[{\"name\":\"x\"}]\n").ok(),
-                mutant_listing("warning: x").is_err(),
+                matches!(
+                    mutant_listing("warning: x"),
+                    Err(Unreadable::ListingNotJson(_))
+                ),
             ),
             (
                 Some(json!([])),

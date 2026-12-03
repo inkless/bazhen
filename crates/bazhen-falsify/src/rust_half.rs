@@ -261,12 +261,14 @@ struct Worktree<'a> {
 impl Drop for Worktree<'_> {
     fn drop(&mut self) {
         let dir = self.dir.to_string_lossy().into_owned();
+        // Already unlocked or gone; what is left, the next run's sweep removes.
         let quiet = |args: &[&str]| git(args, &self.branch.top, &self.branch.env).ok();
         quiet(&["worktree", "unlock", &dir]);
         quiet(&["worktree", "remove", "--force", &dir]);
         if self.dir.exists() {
             // `worktree remove` refused, a file it couldn't delete: delete the folder, then drop
             // the registration, which `prune` does for a missing folder.
+            // A folder it can't delete is left for the sweep, as a run a signal ended leaves one.
             let _ = fs::remove_dir_all(&self.dir);
             quiet(&["worktree", "prune"]);
         }
@@ -356,7 +358,10 @@ impl Runner<'_> {
         if !ok {
             return Err("cargo-mutants failed".to_owned());
         }
-        let listing = mutant_listing(&out).map_err(|e| e.to_string())?;
+        let listing = mutant_listing(&out).map_err(|e| match std::error::Error::source(&e) {
+            Some(cause) => format!("{e}: {cause}"),
+            None => e.to_string(),
+        })?;
         parse_mutants(&listing).map_err(|e| e.to_string())
     }
 
