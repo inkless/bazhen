@@ -310,7 +310,7 @@ describe("mail to a Claude Code agent", () => {
     const next = await send("after-deny", "Are you still there?");
     await expect
       .poll(async () => (await state()).messages.find((m) => m.id === next.messageId)?.state, {
-        timeout: 60_000,
+        timeout: 30_000,
       })
       .toBe("delivered");
     // The denied message, requeued by the turn that took the next, asks again.
