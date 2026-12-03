@@ -149,8 +149,10 @@ for attempt in 1 2 3; do
     refuse "cargo named no single executable for $bin this can run."
   exe=$exes
   ln -P -- "$exe" "$link" 2>/dev/null && break
+  # Another run's clean can remove the file just before this link and its build make it again
+  # before this looks, so a failed link builds again; only the last says why it failed.
+  [ "$attempt" = 3 ] || continue
   if [ ! -e "$exe" ] && [ ! -L "$exe" ]; then
-    [ "$attempt" = 3 ] || continue
     refuse "couldn't link $exe, which cargo named for $bin: other runs' cleans removed it, three times."
   fi
   refuse "couldn't hard-link $exe, which cargo named for $bin, into $run." \

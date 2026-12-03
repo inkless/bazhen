@@ -1190,6 +1190,10 @@ fn await_mark(mark: &Path, run: &mut Child) -> Result<()> {
 enum Hold<'a> {
     After(&'a str),
     Before(usize),
+    /// Before the first run whose first argument is this.
+    BeforeFirst(&'a str),
+    /// After the first run whose first argument is this that fails.
+    AfterFailed(&'a str),
 }
 
 /// `program` first on PATH, running the real one, logging each run's first argument to
@@ -1222,6 +1226,12 @@ fn holding(
             Hold::Before(call) => {
                 before.push(format!("if [ $call = {call} ]; then\n  {wait}fi\n"));
             }
+            Hold::BeforeFirst(first) => before.push(format!(
+                "if [ \"$1\" = {first} ] && [ ! -e {mark} ]; then\n  {wait}fi\n"
+            )),
+            Hold::AfterFailed(first) => after.push(format!(
+                "if [ \"$1\" = {first} ] && [ $status != 0 ] && [ ! -e {mark} ]; then\n  {wait}fi\n"
+            )),
         }
     }
     let (before, after) = (before.concat(), after.concat());
@@ -1369,7 +1379,8 @@ fn the_wrapper_builds_again_at_most_twice_when_what_cargo_named_is_gone() {
 }
 
 // A folder stands in for a file on another filesystem: it is there, and no hard link to it can be
-// made. Running cargo's path instead would bring the race back.
+// made. Running cargo's path instead would bring the race back. It is built three times, as a link
+// another run's clean and build raced would be, before it is refused.
 #[test]
 fn the_wrapper_refuses_what_it_cannot_link_rather_than_run_cargo_s_path() {
     let dir = Scratch::new("bz-cargo-config-").unwrap();
@@ -1382,7 +1393,7 @@ fn the_wrapper_refuses_what_it_cannot_link_rather_than_run_cargo_s_path() {
             said.contains("a filesystem that allows hard links"),
             builds
         ),
-        (Some(1), true, 1),
+        (Some(1), true, 3),
         "{said}"
     );
 }
@@ -1552,6 +1563,37 @@ fn the_wrapper_leaves_no_run_folder_once_xtask_starts_or_it_refuses() {
         (Some(0), Some(1), vec![]),
         "{}",
         stderr(&started)
+    );
+}
+
+// B's clean removes what A built just before A links it, so A's link fails; then B builds it again
+// before A looks whether it is there. A failed link with the file there is no proof the filesystem
+// refuses hard links, so A builds again rather than refusing.
+#[test]
+fn a_run_whose_link_fails_to_another_runs_clean_builds_again_though_the_file_is_back() {
+    let dir = Scratch::new("bz-cargo-config-").unwrap();
+    let copy = workspace(dir.path()).unwrap();
+    let marks = dir.path().join("marks");
+    fs::create_dir(&marks).unwrap();
+    let a_holds = [Hold::BeforeFirst("-P"), Hold::AfterFailed("-P")];
+    let a_path = holding(dir.path(), "ln", "a", &a_holds, &marks).unwrap();
+    let b_path = holding(dir.path(), "cargo", "b", &[Hold::After("clean")], &marks).unwrap();
+    let mut a = spawn_in(&copy, &a_path).unwrap();
+    await_mark(&marks.join("a-held-0"), &mut a).unwrap();
+    let mut b = spawn_in(&copy, &b_path).unwrap();
+    await_mark(&marks.join("b-held-0"), &mut b).unwrap();
+    fs::write(marks.join("a-go-0"), "").unwrap();
+    let failed = await_mark(&marks.join("a-held-1"), &mut a).map_err(|e| e.to_string());
+    fs::write(marks.join("b-go-0"), "").unwrap();
+    let b = b.wait_with_output().unwrap();
+    fs::write(marks.join("a-go-1"), "").unwrap();
+    let a = a.wait_with_output().unwrap();
+    assert_eq!(
+        (failed, b.status.code(), a.status.code()),
+        (Ok(()), Some(0), Some(0)),
+        "{}{}",
+        stderr(&a),
+        stderr(&b)
     );
 }
 
