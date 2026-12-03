@@ -11,7 +11,7 @@ use bazhen_harness::{
     SessionRef,
 };
 use bazhen_protocol::agents::HarnessId;
-use bazhen_protocol::ids::{AgentId, AttentionId};
+use bazhen_protocol::ids::AgentId;
 use bazhen_store::Reads;
 use serde_json::Value;
 use tokio::sync::mpsc;
@@ -21,7 +21,7 @@ use tokio_util::task::TaskTracker;
 use crate::channel::reconnect::{Channel, Event, FIRST_RETRY, Options};
 use crate::channel::rpc::{Inbound, Rpc};
 use crate::commands::Commands;
-use crate::hooks::approvals::{Responder, ServerHold};
+use crate::hooks::approvals::{Hold, ServerHold};
 use crate::hooks::channel::served_on;
 use crate::routes::Shared;
 use crate::writer::Writer;
@@ -186,7 +186,10 @@ async fn heard(shared: &Shared, clocks: &Arc<Clocks>, event: Event) -> Result<()
                 })
                 .collect();
             let swept = shared.hooks.connected(shared, harness).await;
-            let applied = shared.hooks.channel(shared, harness, observed, None).await;
+            let applied = shared
+                .hooks
+                .channel(shared, harness, observed, None, None)
+                .await;
             // A follow that waited for a connection tries again on this one.
             shared.hooks.follows.connected(harness);
             // The turns that take a resumed session's mail will be seen now: what is still queued
@@ -204,12 +207,18 @@ async fn heard(shared: &Shared, clocks: &Arc<Clocks>, event: Event) -> Result<()
             swept.and(applied.map(drop))
         }
         Event::Reloaded(observed) => {
-            let applied = shared.hooks.channel(shared, harness, observed, None).await;
+            let applied = shared
+                .hooks
+                .channel(shared, harness, observed, None, None)
+                .await;
             applied.map(drop)
         }
         Event::Disconnected(observed) => {
             shared.hooks.approvals.disconnected(harness);
-            let applied = shared.hooks.channel(shared, harness, observed, None).await;
+            let applied = shared
+                .hooks
+                .channel(shared, harness, observed, None, None)
+                .await;
             applied.map(drop)
         }
     }
@@ -234,36 +243,19 @@ async fn recorded(shared: &Shared, harness: HarnessId, mut version: String) -> R
 
 /// Reads what the server sent on `on` through its harness, for the agent served on the session
 /// the harness routes it to, and applies what it says; a session it unloaded is picked up again
-/// on `clocks`. A request the inbox can answer is held, to be answered on the connection `on` it
-/// came on; the harness's own TUI, which the server asks it of too, may answer it first.
+/// on `clocks`. A request the inbox can answer is held by the item it opens, or asks again, to
+/// be answered on the connection `on` it came on; the harness's own TUI, which the server asks it
+/// of too, may answer it first. A request asked again replaces the one held, which came on a
+/// connection gone, or which the server no longer waits on.
 async fn inbound(
     shared: &Shared,
     clocks: &Arc<Clocks>,
     message: Inbound,
     on: Rpc,
 ) -> Result<(), String> {
-    if let Some((opened, hold)) = asked(shared, clocks, message, on).await? {
-        // A request asked again replaces the one held, which came on a connection gone, or which
-        // the server no longer waits on.
-        shared
-            .hooks
-            .approvals
-            .hold(&opened, Responder::Server(hold));
-    }
-    Ok(())
-}
-
-/// The same, but for the hold: the item a request the inbox can answer opened or was asked
-/// again of, and the request to hold for it.
-async fn asked(
-    shared: &Shared,
-    clocks: &Arc<Clocks>,
-    message: Inbound,
-    on: Rpc,
-) -> Result<Option<(AttentionId, ServerHold)>, String> {
     let id = clocks.harness();
     let Some(harness) = shared.agents.as_ref().and_then(|a| a.harnesses().get(id)) else {
-        return Ok(None);
+        return Ok(());
     };
     let (method, params, request) = match message {
         Inbound::Notification { method, params } => (method, params, None),
@@ -313,24 +305,23 @@ async fn asked(
     }
     let routed = session.as_ref().map(|session| (session, agent.as_ref()));
     let holds = matches!(ingested.reply, Reply::Hold(Held::Approval { .. }));
-    let opened = shared
+    let held = request.filter(|_| holds).map(|request| {
+        Hold::Server(ServerHold {
+            on: on.clone(),
+            id: request,
+            method,
+        })
+    });
+    shared
         .hooks
-        .channel(shared, id, ingested.observed, routed)
+        .channel(shared, id, ingested.observed, routed, held)
         .await?;
     for session in unloaded {
         if let Some(agent) = served_on(shared, id, &session).await? {
             clocks.unloaded(shared, agent, session, on.clone());
         }
     }
-    let (Some(opened), Some(request), true) = (opened, request, holds) else {
-        return Ok(None);
-    };
-    let hold = ServerHold {
-        on,
-        id: request,
-        method,
-    };
-    Ok(Some((opened, hold)))
+    Ok(())
 }
 
 /// The session `agent` is bound to, as its stored external ref names it.

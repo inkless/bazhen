@@ -52,6 +52,18 @@ impl Responder {
     }
 }
 
+/// What the item a report opens holds for the human's answer, its responder made in the job on the
+/// writer that opens it, so no reader sees the item open with nothing to answer it.
+pub(crate) enum Hold {
+    Server(ServerHold),
+    /// The report's hook, held until `wait` passes, the answer comes, or it goes.
+    Hook {
+        wait: Option<Duration>,
+        store: Writer,
+        stop: CancellationToken,
+    },
+}
+
 /// A server's request, by the connection it came on and its id there.
 #[derive(Debug)]
 pub(crate) struct ServerHold {
@@ -144,6 +156,7 @@ impl Approvals {
     }
 
     /// Holds `responder` for the open item `id`; false when it isn't open.
+    #[cfg(test)]
     pub(crate) fn hold(&self, id: &AttentionId, responder: Responder) -> bool {
         match self.registry().open.get_mut(id) {
             Some(entry) => {
@@ -181,10 +194,15 @@ impl Approvals {
         )
     }
 
-    /// The open item `harness`'s server asked under `key`, marked asked again; none when there is
-    /// none, and the request is new. It holds nothing until the request asked again is held: the
-    /// one it held may be one the server no longer waits on.
-    pub(crate) fn asked_again(&self, harness: HarnessId, key: &ToolKey) -> Option<AttentionId> {
+    /// The open item `harness`'s server asked under `key`, marked asked again and holding what
+    /// `hold`, taken, makes, in place of what it held, which the server may no longer wait on; and
+    /// the hook's holding where `hold` is one. None when there is none, and the request is new.
+    pub(crate) fn asked_again(
+        self: &Arc<Self>,
+        harness: HarnessId,
+        key: &ToolKey,
+        hold: &mut Option<Hold>,
+    ) -> Option<(AttentionId, Option<Holding>)> {
         let mut registry = self.registry();
         let (id, entry) = registry
             .open
@@ -194,8 +212,9 @@ impl Approvals {
             harness,
             asked_since: true,
         });
-        entry.responder = None;
-        Some(id.clone())
+        let (responder, holding) = hold.take().map(|hold| self.holder(id, hold)).unzip();
+        entry.responder = responder;
+        Some((id.clone(), holding.flatten()))
     }
 
     /// Drops the requests held for the open items `harness`'s server asked under `key`, which it
@@ -335,29 +354,30 @@ impl Approvals {
         Ok(())
     }
 
-    /// Holds the open item `id` for `responder`'s answer, until `wait` passes, the answer comes, or
-    /// whatever holds it is dropped.
-    pub(crate) fn holding(
+    /// The responder `hold` makes for the item `id`, and a hook's holding, which ends the item
+    /// once it is dropped unanswered.
+    pub(crate) fn holder(
         self: &Arc<Self>,
         id: &AttentionId,
-        wait: Option<Duration>,
-        store: &Writer,
-        stop: &CancellationToken,
-    ) -> Option<Holding> {
-        let (answer, answered) = oneshot::channel();
-        if !self.hold(id, Responder::Hook(answer)) {
-            return None;
+        hold: Hold,
+    ) -> (Responder, Option<Holding>) {
+        match hold {
+            Hold::Server(request) => (Responder::Server(request), None),
+            Hold::Hook { wait, store, stop } => {
+                let (answer, answered) = oneshot::channel();
+                let holding = Holding {
+                    answered,
+                    wait,
+                    guard: Guard {
+                        approvals: Arc::clone(self),
+                        id: Some(id.clone()),
+                        store,
+                        stop,
+                    },
+                };
+                (Responder::Hook(answer), Some(holding))
+            }
         }
-        Some(Holding {
-            answered,
-            wait,
-            guard: Guard {
-                approvals: Arc::clone(self),
-                id: Some(id.clone()),
-                store: store.clone(),
-                stop: stop.clone(),
-            },
-        })
     }
 }
 
