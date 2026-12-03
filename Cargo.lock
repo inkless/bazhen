@@ -221,7 +221,6 @@ dependencies = [
 name = "bazhen-falsify"
 version = "0.1.0"
 dependencies = [
- "bazhen-capped",
  "bazhen-rails",
  "bazhen-test-signal",
  "serde_json",

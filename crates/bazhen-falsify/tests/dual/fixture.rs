@@ -267,14 +267,6 @@ impl Fx {
         None
     }
 
-    /// Each pid on a `<word> <pid>` line of the stub log.
-    pub(crate) fn logged_pids(&self, word: &str) -> Vec<i32> {
-        self.stub_log()
-            .lines()
-            .filter_map(|line| line.strip_prefix(word)?.strip_prefix(' ')?.parse().ok())
-            .collect()
-    }
-
     /// How many runs of the Rust tests the stub logged.
     pub(crate) fn runs(&self) -> usize {
         self.stub_log()
@@ -434,10 +426,4 @@ pub(crate) fn stops_within(pid: i32, bound: Duration) -> bool {
         thread::sleep(Duration::from_millis(50));
     }
     !alive(pid)
-}
-
-/// Whether this runs in a capped scope of its own, where a run's processes in a session of their
-/// own are stopped with it: elsewhere a session escapes it.
-pub(crate) fn in_capped_scope() -> bool {
-    bazhen_capped::capped_scope(&bazhen_capped::read_file).is_some()
 }

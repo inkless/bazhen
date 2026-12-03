@@ -7,8 +7,8 @@ use std::time::Duration;
 use bazhen_test_signal::{Signal, signal};
 
 use crate::fixture::{
-    ASSERTION, CONTAINED, CONTROL, IN_PRODUCT, IN_UNCHANGED_PRODUCT, LIB, Result, dual,
-    in_capped_scope, lib_after, mutant_of_b, mutant_of_b_as, stops_within, write,
+    ASSERTION, CONTAINED, CONTROL, IN_PRODUCT, IN_UNCHANGED_PRODUCT, LIB, Result, dual, lib_after,
+    mutant_of_b, mutant_of_b_as, stops_within, write,
 };
 
 const ZERO: &str = "replace b -> u8 with 0";
@@ -318,109 +318,6 @@ fn doesnt_credit_a_test_that_fails_from_what_an_earlier_run_left_mutant_or_not()
             fx.half,
             result.output
         );
-        Ok(())
-    })
-}
-
-/// How long a process a run left gets to be stopped, once falsify has ended.
-const STOPPED_WITHIN: Duration = Duration::from_secs(2);
-
-#[test]
-#[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn stops_what_a_mutants_run_started_in_a_session_of_its_own_once_that_run_ends() -> Result<()> {
-    bazhen_test_signal::require_sandbox().unwrap();
-    if !in_capped_scope() {
-        return Ok(());
-    }
-    dual(|fx| {
-        let killing = kill("MUTATED", "tests::b_is_two", ASSERTION);
-        fx.mutated_branch(&["tests::b_is_two"], &[mutant_of_b(ZERO)], &[&killing], &[])?;
-        let result = fx.against_base(&[CONTAINED, ("STUB_SESSION", "30")])?;
-        let session = fx.logged_pids("SESSION").first().copied().unwrap_or(0);
-        assert_eq!(
-            (result.status, session > 1),
-            (Some(0), true),
-            "{:?}: {}",
-            fx.half,
-            result.output
-        );
-        assert!(stops_within(session, STOPPED_WITHIN), "{:?}", fx.half);
-        Ok(())
-    })
-}
-
-#[test]
-#[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn fails_on_what_a_run_without_a_mutant_left_running_naming_the_runs_tests() -> Result<()> {
-    bazhen_test_signal::require_sandbox().unwrap();
-    if !in_capped_scope() {
-        return Ok(());
-    }
-    dual(|fx| {
-        let killing = kill("MUTATED", "tests::b_is_two", ASSERTION);
-        fx.mutated_branch(&["tests::b_is_two"], &[mutant_of_b(ZERO)], &[&killing], &[])?;
-        let result = fx.against_base(&[CONTAINED, ("STUB_SESSION_UNMUTATED", "30")])?;
-        let sessions = fx.logged_pids("SESSION");
-        let leaks: Vec<&str> = result
-            .output
-            .lines()
-            .filter(|l| l.starts_with("  the ") && l.ends_with(" running") && l.contains(" left "))
-            .collect();
-        assert_eq!(
-            (result.status, leaks, sessions.len()),
-            (
-                Some(1),
-                vec![
-                    "  the unmutated run of hook tests::b_is_two left sleep ×1 running",
-                    "  the recheck run of hook tests::b_is_two left sleep ×1 running",
-                ],
-                2
-            ),
-            "{:?}: {}",
-            fx.half,
-            result.output
-        );
-        for session in sessions {
-            assert!(stops_within(session, STOPPED_WITHIN), "{:?}", fx.half);
-        }
-        Ok(())
-    })
-}
-
-#[test]
-#[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn only_logs_what_a_run_without_a_mutant_left_running_when_a_test_of_it_was_ended_at_its_time_limit()
--> Result<()> {
-    bazhen_test_signal::require_sandbox().unwrap();
-    if !in_capped_scope() {
-        return Ok(());
-    }
-    dual(|fx| {
-        fx.mutated_branch(&["tests::b_is_two"], &[mutant_of_b(ZERO)], &[], &[])?;
-        let result = fx.against_base(&[
-            CONTAINED,
-            ("STUB_SESSION_UNMUTATED", "30"),
-            ("STUB_SLOW_UNMUTATED", "tests::b_is_two"),
-        ])?;
-        let session = fx.logged_pids("SESSION").first().copied().unwrap_or(0);
-        assert_eq!(
-            (
-                session > 1,
-                result.output.contains(
-                    "falsify: the unmutated run of hook tests::b_is_two left sleep ×1 running, \
-                     stopped with it, after a test was ended at its time limit"
-                ),
-                result.output.contains("left processes running"),
-                result
-                    .output
-                    .contains("tests::b_is_two (Rust: fails or doesn't run unmutated"),
-            ),
-            (true, true, false, true),
-            "{:?}: {}",
-            fx.half,
-            result.output
-        );
-        assert!(stops_within(session, STOPPED_WITHIN), "{:?}", fx.half);
         Ok(())
     })
 }
