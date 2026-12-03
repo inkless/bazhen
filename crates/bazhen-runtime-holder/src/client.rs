@@ -194,6 +194,11 @@ pub enum RequestError {
     /// The request can't be framed: a body over the cap.
     #[error("the request can't be sent")]
     Unsendable(#[source] EncodeError),
+    #[error("the holder didn't answer {request} within {after:?}")]
+    Unanswered {
+        request: &'static str,
+        after: Duration,
+    },
 }
 
 /// Why input wasn't sent.
@@ -254,6 +259,15 @@ impl<T> Future for Answer<T> {
 impl<T: Send + 'static> Answer<T> {
     fn failed(error: RequestError) -> Self {
         Self(Box::pin(async move { Err(error) }))
+    }
+
+    /// This answer, given up as `Unanswered` once `after` has passed, which abandons the request.
+    pub fn within(self, request: &'static str, after: Duration) -> Self {
+        Self(Box::pin(async move {
+            tokio::time::timeout(after, self)
+                .await
+                .unwrap_or(Err(RequestError::Unanswered { request, after }))
+        }))
     }
 }
 
@@ -2023,6 +2037,46 @@ mod tests {
             holder.request().await;
             drop(answer);
             assert!(client.is_open());
+        });
+    }
+
+    #[test]
+    fn gives_up_on_an_answer_at_its_bound_keeping_the_connection_and_dropping_the_late_reply() {
+        block_on(async {
+            let Connected {
+                client, mut holder, ..
+            } = FakeHolder::client().await;
+            tokio::time::pause();
+            let mut answer = client.stats().within("stats", Duration::from_secs(10));
+            let late = holder.request().await;
+            assert!((&mut answer).now_or_never().is_none());
+            tokio::time::advance(Duration::from_millis(9_999)).await;
+            assert!((&mut answer).now_or_never().is_none());
+            tokio::time::advance(Duration::from_millis(1)).await;
+            let given_up = answer.await.unwrap_err();
+            assert_eq!(
+                given_up.to_string(),
+                "the holder didn't answer stats within 10s"
+            );
+            let next = client.stats();
+            let request = holder.request().await;
+            let other = Stats {
+                ring_bytes: n(999),
+                ..stats()
+            };
+            holder
+                .send(&[
+                    Reply::Stats {
+                        id: late.id(),
+                        body: other,
+                    },
+                    Reply::Stats {
+                        id: request.id(),
+                        body: stats(),
+                    },
+                ])
+                .await;
+            assert_eq!((next.await.unwrap(), client.is_open()), (stats(), true));
         });
     }
 

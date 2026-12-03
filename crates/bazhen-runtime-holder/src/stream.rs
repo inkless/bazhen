@@ -240,6 +240,8 @@ pub(crate) struct Opening {
     /// The holder every connection must reach: another at the terminal's socket is refused.
     pub(crate) locator: HolderLocator,
     pub(crate) options: ClientOptions,
+    /// How long the holder has to answer a resize or a snapshot.
+    pub(crate) request: Duration,
     pub(crate) drain: Duration,
     pub(crate) writer_retry: Vec<Duration>,
 }
@@ -567,11 +569,18 @@ impl Actor {
             Command::Input(bytes) => self.queue.push_back(Op::Input { bytes, sent: 0 }),
             Command::Resize { size, reply } => self.queue.push_back(Op::Resize { size, reply }),
             Command::Snapshot(reply) => match self.open() {
-                Some(writer) => drop(reply.send(Ok(writer.client.snapshot()))),
+                Some(writer) => drop(reply.send(Ok(self.snapshot(writer)))),
                 None => self.waiting.push(reply),
             },
             Command::End(closed) | Command::Retire(closed) => closed.cancel(),
         }
+    }
+
+    fn snapshot(&self, writer: &Writer) -> Answer<HolderSnapshot> {
+        writer
+            .client
+            .snapshot()
+            .within("snapshot", self.opening.request)
     }
 
     /// The connection, while it is open.
@@ -584,8 +593,8 @@ impl Actor {
     fn connected(&mut self, connected: Result<Writer, ControlError>) {
         match connected {
             Ok(writer) => {
-                for reply in self.waiting.drain(..) {
-                    let _ = reply.send(Ok(writer.client.snapshot()));
+                for reply in std::mem::take(&mut self.waiting) {
+                    let _ = reply.send(Ok(self.snapshot(&writer)));
                 }
                 self.writer = Some(writer);
             }
@@ -624,7 +633,10 @@ impl Actor {
                 }
                 Some(Op::Input { .. }) => self.send_head(),
                 Some(Op::Resize { size, .. }) => {
-                    let answer = writer.client.resize(*size);
+                    let answer = writer
+                        .client
+                        .resize(*size)
+                        .within("resize", self.opening.request);
                     let Some(Op::Resize { reply, .. }) = self.queue.pop_front() else {
                         return;
                     };
@@ -1024,12 +1036,14 @@ impl Drop for HolderStream {
 }
 
 /// Attaches a stream on `reader`, resized first to `size` through the control connection, if
-/// given. Its task runs in `tasks` until it closes, or `cancel` is cancelled.
+/// given, its holder given `request` to answer each of the reader's requests. Its task runs in
+/// `tasks` until it closes, or `cancel` is cancelled.
 pub(crate) async fn attach(
     reader: HolderClient,
     events: HolderEvents,
     (guard, notices): (ControlGuard, mpsc::UnboundedReceiver<Notice>),
     size: Option<Size>,
+    request: Duration,
     tasks: &TaskTracker,
     cancel: &CancellationToken,
 ) -> Result<Attached, StreamError> {
@@ -1050,9 +1064,10 @@ pub(crate) async fn attach(
     let (attached, snapshot) = oneshot::channel();
     let pump = Pump {
         attaching: Some(Attaching {
-            subscribed: reader.attach(),
+            subscribed: reader.attach().within("attach", request),
             reply: attached,
         }),
+        request,
         reader,
         events,
         out: PollSender::new(out),
@@ -1111,6 +1126,8 @@ enum Woke {
 /// The task of a stream.
 struct Pump {
     reader: HolderClient,
+    /// How long the holder has to answer each of the reader's requests.
+    request: Duration,
     events: HolderEvents,
     out: PollSender<StreamEvent>,
     /// Events made while `out` was full, in order; the reader's are read only once it is empty.
@@ -1160,7 +1177,7 @@ impl Pump {
                     }
                 }
                 Woke::Command(Some(StreamCommand::Confirm { asked, reply })) => {
-                    let answer = self.reader.stats();
+                    let answer = self.reader.stats().within("stats", self.request);
                     self.confirms.push(Confirming {
                         answer,
                         asked,
@@ -1454,7 +1471,7 @@ mod tests {
     use crate::fake_holder::{FakeHolder, fake_hello};
     use crate::fake_host::{FakeHost, START};
     use crate::locator::HolderRef;
-    use crate::runtime::{HolderRuntime, RuntimeOptions};
+    use crate::runtime::{HolderRuntime, RuntimeError, RuntimeOptions};
     use crate::sockets::HolderRoot;
     use crate::test_support::{TempDir, block_on, me};
 
@@ -1497,9 +1514,15 @@ mod tests {
         after: Vec<Reply>,
         /// Whether it hangs up the reader once it has subscribed.
         hang_up: bool,
-        hold_stats: bool,
-        /// Whether it leaves a `close` unanswered.
-        hold_close: bool,
+        /// The requests it leaves unanswered, by name and the connection they come on.
+        held: Vec<(On, &'static str)>,
+    }
+
+    /// A connection to a fake holder, by the slot it asked for.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum On {
+        Writer,
+        Reader,
     }
 
     impl Answers {
@@ -1516,9 +1539,12 @@ mod tests {
                 before_snapshot: Vec::new(),
                 after: Vec::new(),
                 hang_up: false,
-                hold_stats: false,
-                hold_close: false,
+                held: Vec::new(),
             }
+        }
+
+        fn holds(&self, on: On, request: &Request) -> bool {
+            self.held.contains(&(on, &*request.name()))
         }
     }
 
@@ -1626,8 +1652,11 @@ mod tests {
         Reply::Stats { id, body }
     }
 
-    fn answer(request: &Request, answers: &Answers, seen: &Seen) -> Vec<Reply> {
+    fn answer(request: &Request, on: On, answers: &Answers, seen: &Seen) -> Vec<Reply> {
         let id = request.id();
+        if answers.holds(on, request) {
+            return Vec::new();
+        }
         match request {
             Request::Snapshot { .. } => {
                 let first = seen.snapshots.fetch_add(1, Ordering::Relaxed) == 0;
@@ -1650,9 +1679,7 @@ mod tests {
                 replies.extend(answers.after.iter().cloned());
                 replies
             }
-            Request::Stats { .. } if answers.hold_stats => Vec::new(),
             Request::Stats { .. } => vec![stats(id)],
-            Request::Close { .. } if answers.hold_close => Vec::new(),
             Request::Input { .. } => Vec::new(),
             _ => vec![ok(id, &request.name())],
         }
@@ -1669,6 +1696,7 @@ mod tests {
             return;
         };
         let asked = body.writer == Some(true);
+        let on = if asked { On::Writer } else { On::Reader };
         let mut hello = answers.hello.clone();
         hello.writer = asked && answers.grants;
         let (outbox, mut outgoing) = mpsc::unbounded_channel();
@@ -1723,13 +1751,14 @@ mod tests {
                     return;
                 }
                 Woke::Request(Some(request)) => {
-                    let replies = answer(&request, &answers, &seen);
+                    let replies = answer(&request, on, &answers, &seen);
                     let subscribed = matches!(request, Request::Subscribe { .. });
                     // A holder told to close ends, hanging up every connection.
-                    let closed = matches!(request, Request::Close { .. });
+                    let closed =
+                        matches!(request, Request::Close { .. }) && !answers.holds(on, &request);
                     conn.requests.lock().unwrap().push(request);
                     holder.send(&replies).await;
-                    if (closed && !answers.hold_close) || (subscribed && answers.hang_up) {
+                    if closed || (subscribed && answers.hang_up) {
                         return;
                     }
                 }
@@ -1981,7 +2010,7 @@ mod tests {
     fn waits_for_the_reader_to_report_the_applied_size_after_the_writer_accepts_a_resize() {
         bazhen_test_signal::require_sandbox().unwrap();
         run(async {
-            let fixture = Fixture::attachable(|a| a.hold_stats = true);
+            let fixture = Fixture::attachable(|a| a.held = vec![(On::Reader, "stats")]);
             let mut attached = fixture.attach(None).await;
             let stream = Arc::new(attached.stream);
             let reader = fixture.seen.reader();
@@ -2028,6 +2057,86 @@ mod tests {
                 "holder reports 80x24 after resize to 90x35"
             );
             assert_eq!(attached.stream.size(), before);
+        });
+    }
+
+    /// A fixture whose runtime gives a holder a second to answer, leaving `held` unanswered.
+    fn holding(held: Vec<(On, &'static str)>) -> Fixture {
+        Fixture::with(|o| o.request = Duration::from_secs(1), |a| a.held = held)
+    }
+
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn fails_a_resize_the_writer_leaves_unanswered_and_sends_the_input_queued_behind_it() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        run(async {
+            let fixture = holding(vec![(On::Writer, "resize")]);
+            let attached = fixture.attach(None).await;
+            let stream = Arc::new(attached.stream);
+            let mut tasks = JoinSet::new();
+            let resizing = Arc::clone(&stream);
+            tasks.spawn(async move { resizing.resize(size(90, 35)).await });
+            until(|| fixture.seen.requests().iter().any(|r| r == "resize")).await;
+            stream.write(b"x");
+            let failed = tasks.join_next().await.unwrap().unwrap().unwrap_err();
+            assert_eq!(
+                failed.to_string(),
+                "the holder didn't answer resize within 1s"
+            );
+            until(|| !fixture.seen.inputs().is_empty()).await;
+            assert_eq!(fixture.seen.inputs(), [b"x"]);
+        });
+    }
+
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn fails_a_snapshot_the_writer_leaves_unanswered() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        run(async {
+            let fixture = holding(vec![(On::Writer, "snapshot")]);
+            let attached = fixture.attach(None).await;
+            let failed = attached.stream.snapshot().await.unwrap_err();
+            assert_eq!(
+                failed.to_string(),
+                "the holder didn't answer snapshot within 1s"
+            );
+        });
+    }
+
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn fails_a_resize_whose_size_the_reader_never_confirms() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        run(async {
+            let fixture = holding(vec![(On::Reader, "stats")]);
+            let attached = fixture.attach(None).await;
+            let failed = attached.stream.resize(size(90, 35)).await.unwrap_err();
+            assert_eq!(
+                failed.to_string(),
+                "the holder didn't answer stats within 1s"
+            );
+        });
+    }
+
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn fails_an_attach_whose_subscription_goes_unanswered_hanging_up_its_reader() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        run(async {
+            let fixture = holding(vec![(On::Reader, "subscribe")]);
+            let failed = fixture
+                .runtime
+                .attach(&fixture.terminal, None)
+                .await
+                .unwrap_err();
+            let RuntimeError::Stream { source, .. } = failed else {
+                panic!("not a stream's failure: {failed}");
+            };
+            assert_eq!(
+                source.to_string(),
+                "the holder didn't answer attach within 1s"
+            );
+            until(|| fixture.seen.reader().hung_up.is_cancelled()).await;
         });
     }
 
@@ -2607,7 +2716,7 @@ mod tests {
     fn hangs_up_the_control_connection_of_a_terminal_whose_close_was_dropped_part_way() {
         bazhen_test_signal::require_sandbox().unwrap();
         run(async {
-            let fixture = Fixture::attachable(|a| a.hold_close = true);
+            let fixture = Fixture::attachable(|a| a.held = vec![(On::Reader, "close")]);
             let guard = fixture.runtime.control(&fixture.terminal).unwrap();
             guard.write(b"a");
             until(|| !fixture.seen.inputs().is_empty()).await;
