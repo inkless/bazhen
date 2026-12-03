@@ -51,11 +51,9 @@ describe("the capped contract", () => {
     expect(probe).toContain(`format!("${CAPPED_UNIT_PREFIX}{}-{}.scope"`);
   });
 
-  it("words the line falsify reads what a run left running from as the falsify rail reads it", () => {
-    const leftRunning = " process(es) its command left running";
-    expect(rustConst(read(RAIL_RUST_HALF), "LEFT_RUNNING")).toBe(leftRunning);
+  it("words the line falsify reads what a run left running from as the rail's tests do", () => {
     expect(read("crates/bazhen-capped/src/report.rs")).toContain(
-      `"capped: stopped {n}${leftRunning}{names}"`,
+      '"capped: stopped {n} process(es) its command left running{names}"',
     );
   });
 

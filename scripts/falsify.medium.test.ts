@@ -1542,31 +1542,37 @@ describe("falsify judging new Rust tests by mutating the change", () => {
 });
 
 describe("falsify stopped on a signal", () => {
-  it("on a second Ctrl-C while it stops the TypeScript run, still stops it and removes its worktree", async () => {
-    const child = spawn("node", [FALSIFY, "--base", fx.base], {
-      cwd: fx.linked,
-      env: env({ STUB_HANG: "1", STUB_HANG_VITEST: "1", STUB_STUBBORN: "1" }),
-      stdio: "ignore",
-    });
-    const exited = once(child, "exit");
-    await expect.poll(() => stubLog().includes("HANGING"), { timeout: 20_000 }).toBe(true);
-    const stub = Number(/^HANGING (\d+)$/m.exec(stubLog())?.[1]);
-    signalOwnChild(child, "SIGINT");
-    await expect.poll(() => stubLog().includes("TERMED"), { timeout: 5000 }).toBe(true);
-    // Still waiting out the grace, so the second Ctrl-C lands while it stops.
-    expect({ exitCode: child.exitCode, signalCode: child.signalCode }).toEqual({
-      exitCode: null,
-      signalCode: null,
-    });
-    signalOwnChild(child, "SIGINT");
-    const [status, signal] = await exited;
-    await expect.poll(() => isAlive(stub), { timeout: 5000 }).toBe(false);
-    expect({ status, signal, leftovers: leftovers() }).toEqual({
-      status: 130,
-      signal: null,
-      leftovers: [],
-    });
-  }, 30_000);
+  // Its Rust run is the rail's: crates/bazhen-falsify/tests/rail holds that case.
+  it.each([["TypeScript", (): void => undefined]] as const)(
+    "on a second Ctrl-C while it stops the %s run, still stops it and removes its worktree",
+    async (_path, branch) => {
+      branch();
+      const child = spawn("node", [FALSIFY, "--base", fx.base], {
+        cwd: fx.linked,
+        env: env({ STUB_HANG: "1", STUB_HANG_VITEST: "1", STUB_STUBBORN: "1" }),
+        stdio: "ignore",
+      });
+      const exited = once(child, "exit");
+      await expect.poll(() => stubLog().includes("HANGING"), { timeout: 20_000 }).toBe(true);
+      const stub = Number(/^HANGING (\d+)$/m.exec(stubLog())?.[1]);
+      signalOwnChild(child, "SIGINT");
+      await expect.poll(() => stubLog().includes("TERMED"), { timeout: 5000 }).toBe(true);
+      // Still waiting out the grace, so the second Ctrl-C lands while it stops.
+      expect({ exitCode: child.exitCode, signalCode: child.signalCode }).toEqual({
+        exitCode: null,
+        signalCode: null,
+      });
+      signalOwnChild(child, "SIGINT");
+      const [status, signal] = await exited;
+      await expect.poll(() => isAlive(stub), { timeout: 5000 }).toBe(false);
+      expect({ status, signal, leftovers: leftovers() }).toEqual({
+        status: 130,
+        signal: null,
+        leftovers: [],
+      });
+    },
+    30_000,
+  );
 });
 
 /** A branch commit whose source sends a signal through the TypeScript chokepoint. */
