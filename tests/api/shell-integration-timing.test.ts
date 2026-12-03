@@ -22,10 +22,14 @@ import {
  * exists, a Z is a Z. bash's case tells only whether the wait for the editor works, not whether
  * the paste is marked: readline asks for bracketed paste as it leaves canonical mode, so a paste
  * typed after that is marked either way.
+ *
+ * Before any of it, the shell waits while `held` exists, for at most 5 s, so a test can type ahead
+ * of it.
  */
-const SLOW_RC: Record<IntegratedShell, (marker: string) => string> = {
-  zsh: (marker) =>
+const SLOW_RC: Record<IntegratedShell, (marker: string, held: string) => string> = {
+  zsh: (marker, held) =>
     [
+      `for __bz_i in {1..100}; do [[ -e '${held}' ]] || break; sleep 0.05; done`,
       RC_LINE.zsh,
       "setopt PROMPT_SUBST",
       "PS1='$(sleep 0.3)[st=%?] '",
@@ -35,12 +39,16 @@ const SLOW_RC: Record<IntegratedShell, (marker: string) => string> = {
       "zle -N zle-line-init",
       `if [[ -e '${marker}' ]]; then __bz_z() { LBUFFER+=X }; zle -N __bz_z; bindkey Z __bz_z; fi`,
     ].join("\n"),
-  bash: (marker) =>
-    [RC_LINE.bash, "PS1='$(sleep 0.3)[st=0] '", `[[ -e '${marker}' ]] && bind '"Z": "X"'`].join(
-      "\n",
-    ),
-  fish: (marker) =>
+  bash: (marker, held) =>
     [
+      `for __bz_i in {1..100}; do [[ -e '${held}' ]] || break; sleep 0.05; done`,
+      RC_LINE.bash,
+      "PS1='$(sleep 0.3)[st=0] '",
+      `[[ -e '${marker}' ]] && bind '"Z": "X"'`,
+    ].join("\n"),
+  fish: (marker, held) =>
+    [
+      `for __bz_i in (seq 100); test -e '${held}'; or break; sleep 0.05; end`,
       RC_LINE.fish,
       'function fish_prompt; sleep 0.3; echo -n "[st=0] "; end',
       "function fish_right_prompt; sleep 0.3; end",
@@ -78,11 +86,20 @@ describe.each<IntegratedShell>(["zsh", "bash", "fish"])(
 
     it("types nothing behind a line typed ahead as the shell starts, which what it runs would read", async () => {
       shell?.unmark();
-      const next = await retypedAfterReboot(daemon, "echo typed-back");
-      // Typed straight into the new terminal as its shell starts, well before its slow prompt is
-      // drawn, so it is read before anything pasted could be.
-      const holder = daemon.holderAt(next);
-      await typeOnHolder(holder, "cat > typed-ahead.out\r");
+      let holder: string;
+      let next: string;
+      try {
+        next = await retypedAfterReboot(daemon, "echo typed-back", () => shell?.hold());
+        holder = daemon.holderAt(next);
+        await typeOnHolder(holder, "cat > typed-ahead.out\r");
+        // The terminal echoes the line as it takes it, so the shell, held in its rc until now,
+        // starts with the line typed ahead of anything pasted.
+        await expect
+          .poll(() => daemon.terminalScreen(next), { timeout: 5_000 })
+          .toContain("cat > typed-ahead.out");
+      } finally {
+        shell?.release();
+      }
       const running = async () =>
         (await daemon.state()).shells.find((s) => s.id === next)?.foreground?.command;
       await expect.poll(running, { timeout: 20_000 }).toBe("cat");
