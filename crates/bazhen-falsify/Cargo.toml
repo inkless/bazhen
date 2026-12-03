@@ -11,5 +11,9 @@ serde_json = { workspace = true }
 signal-hook = { workspace = true }
 thiserror = { workspace = true }
 
+[dev-dependencies]
+bazhen-capped = { workspace = true }
+bazhen-test-signal = { workspace = true }
+
 [lints]
 workspace = true

@@ -1,0 +1,321 @@
+//! The stub tools on a fixture's PATH, as `scripts/falsify.medium.test.ts` has them.
+
+/// `pnpm`: install, and vitest's listing and run, each logging what it saw.
+pub(crate) const STUB_PNPM: &str = r#"#!/bin/sh
+{
+  echo "ARGS: $*"
+  env | grep '^GIT_'
+  echo "PWD: $(pwd)"
+  echo "SOURCE: $(cat "${STUB_SOURCE:-packages/a/src/x.ts}")"
+  echo "TEST: $(cat "${STUB_TEST:-packages/a/src/x.test.ts}")"
+  for also in ${STUB_ALSO:-}; do echo "ALSO $also: $(cat "$also")"; done
+} >> "$STUB_LOG"
+case "$1" in
+  install)
+    if [ "${STUB_FAIL_INSTALL:-}" = 1 ]; then
+      for arg in "$@"; do mode="$arg"; done
+      i=1
+      while [ $i -le 25 ]; do echo "pnpm $mode line $i" >&2; i=$((i + 1)); done
+      exit 1
+    fi
+    if [ "${STUB_FAIL_OFFLINE:-}" = 1 ]; then
+      for arg in "$@"; do [ "$arg" = --offline ] && exit 1; done
+    fi
+    # As pnpm does: the dependencies' builds run with the install unless scripts are ignored.
+    case " $* " in *" --ignore-scripts "*) ;; *) : > .stub-deps-built ;; esac
+    exit 0
+    ;;
+  rebuild)
+    if [ "${STUB_FAIL_REBUILD:-}" = 1 ]; then
+      echo "ERR_PNPM_IGNORED_BUILDS Ignored build scripts: stub-dep@1.0.0"
+      exit 1
+    fi
+    : > .stub-deps-built
+    exit 0
+    ;;
+  exec)
+    if [ "$3" = list ]; then
+      if [ "${STUB_FAIL_LIST:-}" = 1 ]; then
+        echo "Error: stub config failed to load" >&2
+        exit 1
+      fi
+      for arg in "$@"; do
+        case "$arg" in --json=*) listing="${arg#--json=}" ;; esac
+      done
+      printf '[' > "$listing"
+      sep=""
+      for arg in "$@"; do
+        case "$arg" in
+          *.test.ts)
+            project=unit
+            case "$arg" in *.soak.test.ts) project=soak ;; tests/api/*) project=api ;; esac
+            printf '%s{"file":"%s/%s","projectName":"%s"}' "$sep" "$(pwd)" "$arg" "$project" >> "$listing"
+            sep=","
+            # As when two projects' include patterns both match a file.
+            if [ -n "${STUB_ALSO_PROJECT:-}" ]; then
+              printf ',{"file":"%s/%s","projectName":"%s"}' "$(pwd)" "$arg" "$STUB_ALSO_PROJECT" >> "$listing"
+            fi
+            ;;
+        esac
+      done
+      printf ']' >> "$listing"
+      exit 0
+    fi
+    echo "VITEST: $*" >> "$STUB_LOG"
+    for bin in target/*/*; do
+      [ -f "$bin" ] && echo "RAN $bin: $("$bin")" >> "$STUB_LOG"
+    done
+    if [ -n "${BAZHEN_CLI:-}" ]; then
+      echo "CLI: $BAZHEN_CLI" >> "$STUB_LOG"
+      "$BAZHEN_CLI" >> "$STUB_LOG"
+    fi
+    if [ "${STUB_HANG_VITEST:-}" = 1 ]; then
+      # What falsify's reporter records of a run stopped while its second test ran, mid-write.
+      if [ "${STUB_RECORD:-}" = 1 ]; then
+        file="$(pwd)/packages/a/src/x.test.ts"
+        printf '{"kind":"collected","file":"%s","tests":[{"id":"c","title":"caps"},{"id":"h","title":"hangs"}]}\n' "$file" >> "$BZ_FALSIFY_RESULTS_FILE"
+        printf '{"kind":"result","file":"%s","id":"c","status":"failed","failureMessages":["AssertionError: expected 1 to be 2"]}\n' "$file" >> "$BZ_FALSIFY_RESULTS_FILE"
+        printf '{"kind":"result","file":"%s","id":"h","status":"pass' "$file" >> "$BZ_FALSIFY_RESULTS_FILE"
+      fi
+      trap 'echo TERMED >> "$STUB_LOG"' TERM
+      echo "HANGING $$" >> "$STUB_LOG"
+      echo "stub vitest: still running" >&2
+      i=0
+      while [ $i -lt 20 ]; do sleep 1; i=$((i + 1)); done
+    fi
+    # A test that starts falsify again, in the worktree falsify is running it in.
+    if [ "${STUB_NEST:-0}" -gt 0 ]; then
+      STUB_NEST=$((STUB_NEST - 1)) node "$STUB_FALSIFY" --base "$STUB_BASE" >> "$STUB_LOG" 2>&1
+      echo "NESTED EXIT $?" >> "$STUB_LOG"
+    fi
+    for arg in "$@"; do
+      case "$arg" in --outputFile=*) out="${arg#--outputFile=}" ;; esac
+    done
+    if [ -n "${STUB_VITEST_EXIT:-}" ]; then
+      i=1
+      while [ $i -le 25 ]; do echo "stub vitest line $i" >&2; i=$((i + 1)); done
+      echo "stub vitest: 1 project failed to start"
+      printf 'Error: \033[31mglobal setup failed\033[39m\r\n' >&2
+      exit "$STUB_VITEST_EXIT"
+    fi
+    if [ -n "${STUB_ALSO_PROJECT:-}" ]; then
+      case " $* " in *" --project $STUB_ALSO_PROJECT "*) echo "stub vitest: done"; exit 0 ;; esac
+    fi
+    case "${STUB_VITEST_REPORT:-}" in
+      none) echo "stub vitest: done"; exit 0 ;;
+      garbage) echo "not json" > "$out"; exit 0 ;;
+      wrong) echo '{"results":[]}' > "$out"; exit 0 ;;
+      dir) mkdir "$out"; exit 0 ;;
+    esac
+    # Each file the run names, with STUB_EACH; else only the one test file the case judges.
+    files="${STUB_TEST:-packages/a/src/x.test.ts}"
+    if [ "${STUB_EACH:-}" = 1 ]; then
+      files=""
+      for arg in "$@"; do
+        case "$arg" in *.test.ts) files="$files $arg" ;; esac
+      done
+    fi
+    # A test fails, whatever the source, while a dependency's build it needs hasn't run.
+    status="$STUB_STATUS"
+    failure="${STUB_FAILURE:-}"
+    if [ ! -e .stub-deps-built ]; then
+      status=failed
+      failure="Error: stub-dep is not built"
+    fi
+    messages=""
+    [ -n "$failure" ] && messages="\"$failure\""
+    printf '{"testResults":[' > "$out"
+    sep=""
+    for file in $files; do
+      st="$status"
+      msg="$messages"
+      # A break: while a file under packages/ holds STUB_FAIL_IF, each of STUB_FAIL_FILES (else
+      # each file run) fails, on an assertion at its own frame or with STUB_FAIL_AS, or, with
+      # STUB_FAIL_LOAD, by a throw as it loads.
+      if [ -n "${STUB_FAIL_IF:-}" ] && grep -rqsF -- "$STUB_FAIL_IF" packages; then
+        case " ${STUB_FAIL_FILES:-$file} " in
+          *" $file "*)
+            if [ "${STUB_FAIL_LOAD:-}" = 1 ]; then
+              printf '%s{"name":"%s/%s","status":"failed","message":"Error: boom as it loaded","assertionResults":[]}' "$sep" "$(pwd)" "$file" >> "$out"
+              sep=","
+              continue
+            fi
+            st=failed
+            msg="\"${STUB_FAIL_AS:-AssertionError: expected 2 to be 3\n    at $file:3:5}\""
+            ;;
+        esac
+      fi
+      printf '%s{"name":"%s/%s","status":"failed","assertionResults":[{"title":"%s","status":"%s","failureMessages":[%s]}]}' "$sep" "$(pwd)" "$file" "${STUB_TITLE:-caps}" "$st" "$msg" >> "$out"
+      sep=","
+    done
+    printf ']}' >> "$out"
+    exit 0
+    ;;
+esac
+exit 1
+"#;
+
+/// `cargo-nextest`: lists the tests in the tree's rust-tests.txt (and bin-tests.txt) and runs
+/// them, failing each on the line of kills.txt whose marker the Rust source holds.
+pub(crate) const STUB_NEXTEST: &str = r#"#!/bin/sh
+echo "NEXTEST: $*" >> "$STUB_LOG"
+[ "${STUB_NEXTEST_FAIL:-}" = 1 ] && exit 1
+[ -e nextest-fails ] && exit 1
+if [ -f crates/x/src/lib.rs ] && grep -Fq "harnesses, // broken" crates/x/src/lib.rs; then exit 1; fi
+if [ "$2" = run ]; then
+  [ "${NEXTEST_EXPERIMENTAL_LIBTEST_JSON:-}" = 1 ] || exit 101
+  echo "RUN: $(tr '\n' ' ' < crates/x/src/lib.rs)" >> "$STUB_LOG"
+  hang=""
+  if grep -q MUTATED crates/x/src/lib.rs; then hang="${STUB_HANG:-}"; else hang="${STUB_HANG_UNMUTATED:-}"; fi
+  # As capped's runner names a test process a memory cap killed.
+  if grep -q MUTATED crates/x/src/lib.rs && [ "${STUB_MEMORY_KILL:-}" = 1 ]; then echo hook >> "$BZ_CAPPED_KILLS"; fi
+  # As a test's holder does: a process in a session of its own, which outlives the test, under a
+  # mutant or, as a leak of the test's own, without one. Without job control it leads no group, so
+  # setsid keeps its pid and $! names it.
+  if grep -q MUTATED crates/x/src/lib.rs; then session="${STUB_SESSION:-}"; else session="${STUB_SESSION_UNMUTATED:-}"; fi
+  if [ -n "$session" ]; then
+    setsid sleep "$session" > /dev/null 2>&1 &
+    echo "SESSION $!" >> "$STUB_LOG"
+  fi
+  if [ "$hang" = 1 ]; then
+    # Trapped before HANGING is logged: a test signals as soon as it reads HANGING, and a SIGTERM
+    # that lands first would end the stub without TERMED.
+    [ "${STUB_STUBBORN:-}" = 1 ] && trap 'echo TERMED >> "$STUB_LOG"' TERM
+    echo "HANGING $$" >> "$STUB_LOG"
+    if [ "${STUB_STUBBORN:-}" = 1 ]; then
+      # Outlasts SIGTERM, so falsify waits out its grace before SIGKILL.
+      i=0
+      while [ $i -lt 20 ]; do sleep 1; i=$((i + 1)); done
+    fi
+    sleep 60
+  fi
+  while read -r name; do
+    case "$*" in *"test(=$name)"*) ;; *) continue ;; esac
+    at=""
+    if [ -e kills.txt ]; then
+      while IFS='|' read -r marker test location; do
+        if [ "$test" = "$name" ] && grep -q "$marker" crates/x/src/lib.rs; then at="$location"; fi
+      done < kills.txt
+    fi
+    printf '{"type":"test","event":"started","name":"hook::hook$%s"}\n' "$name"
+    # A backtrace lists the product frames a panic passed through.
+    if [ -n "$at" ] && [ -n "${RUST_BACKTRACE:-}" ]; then at="$at, at crates/x/src/lib.rs:5:5"; fi
+    # A test that leaves state behind passes once, then fails on what it left.
+    if [ "${STUB_LEFTOVER:-}" = 1 ]; then
+      if [ -e "$STUB_LOG.state" ]; then at="crates/x/src/lib.rs:13:9"; else : > "$STUB_LOG.state"; fi
+    fi
+    # A flaky test fails once, then passes.
+    if [ -n "$at" ] && [ "${STUB_FLAKY:-}" = 1 ]; then
+      if [ -e "$STUB_LOG.flaked" ]; then at=""; else : > "$STUB_LOG.flaked"; fi
+    fi
+    # As nextest reports a test it ended at its time limit.
+    if [ "$name" = "${STUB_SLOW_UNMUTATED:-}" ] && ! grep -q MUTATED crates/x/src/lib.rs; then
+      printf '{"type":"test","event":"failed","name":"hook::hook$%s","reason":"time limit exceeded"}\n' "$name"
+    elif [ -n "$at" ]; then
+      printf '{"type":"test","event":"failed","name":"hook::hook$%s","stdout":"panicked at %s: assertion failed"}\n' "$name" "$at"
+    else
+      printf '{"type":"test","event":"ok","name":"hook::hook$%s"}\n' "$name"
+    fi
+  done < rust-tests.txt
+  exit 0
+fi
+suite() {
+  printf '"%s":{"package-name":"hook","binary-name":"hook","testcases":{' "$1"
+  sep=""
+  while read -r name; do
+    printf '%s"%s":{}' "$sep" "$name"
+    sep=","
+  done < "$2"
+  printf '}}'
+}
+printf '{"rust-suites":{'
+suite hook rust-tests.txt
+# The crate's binary, whose tests share the library's target.
+if [ -e bin-tests.txt ]; then printf ','; suite hook::bin/hook bin-tests.txt; fi
+printf '}}'
+"#;
+
+/// `cargo`: the binaries' build and `cargo metadata`; from `/`, as the capped rail runs it to
+/// build capped, the real cargo.
+pub(crate) const STUB_CARGO: &str = r#"#!/bin/sh
+# Only the capped rail runs cargo from `/`: it builds the real capped, so the stub hands it the
+# first cargo on PATH but its own, found here since the rail passes no variable of the test's on.
+if [ "$(pwd)" = / ]; then
+  self=$(cd "$(dirname "$0")" && pwd)
+  IFS=:
+  for dir in $PATH; do
+    [ "$dir" != "$self" ] && [ -x "$dir/cargo" ] && exec "$dir/cargo" "$@"
+  done
+  echo "stub cargo: no cargo on PATH but this one" >&2
+  exit 127
+fi
+echo "CARGO: $*" >> "$STUB_LOG"
+if [ "$1" = build ]; then
+  echo "BUILD: $* in $(pwd) to $CARGO_TARGET_DIR" >> "$STUB_LOG"
+  if [ "${STUB_FAIL_BUILD:-}" = 1 ]; then
+    echo "   Compiling bazhen v0.1.0" >&2
+    echo "error[E0425]: cannot find value \`x\` in this scope" >&2
+    i=1
+    while [ $i -le 25 ]; do echo "  context line $i" >&2; i=$((i + 1)); done
+    exit 101
+  fi
+  # Cargo takes every folder under crates/ for a workspace member, and needs its manifest.
+  for member in crates/*/; do
+    [ -d "$member" ] || continue
+    if [ ! -e "${member}Cargo.toml" ]; then
+      echo "error: failed to load manifest for workspace member $member" >&2
+      exit 101
+    fi
+  done
+  folder=""
+  previous=""
+  for arg in "$@"; do
+    [ "$previous" = --profile ] && folder="$arg"
+    previous="$arg"
+  done
+  [ "$folder" = dev ] && folder=debug
+  mkdir -p "$CARGO_TARGET_DIR/$folder"
+  names=""
+  previous=""
+  for arg in "$@"; do
+    [ "$previous" = --bin ] && names="$names $arg"
+    previous="$arg"
+  done
+  for name in $names; do
+    main="crates/$name/src/main.rs"
+    bin="$CARGO_TARGET_DIR/$folder/$name"
+    printf '#!/bin/sh\necho "BUILT FROM: %s"\n' "$(cat "$main")" > "$bin"
+    chmod +x "$bin"
+    if [ "${STUB_RELATIVE_DEPINFO:-}" = 1 ]; then
+      printf '%s: %s\n' "$bin" "$main" > "$bin.d"
+    elif [ "${STUB_NO_DEPINFO:-}" != 1 ]; then
+      printf '%s: %s/%s\n' "$bin" "$(pwd)" "$main" > "$bin.d"
+    fi
+  done
+  exit 0
+fi
+[ "$1" = metadata ] || exit 1
+[ "${STUB_FAIL_METADATA:-}" = 1 ] && exit 101
+printf '{"packages":['
+sep=""
+for manifest in crates/*/Cargo.toml; do
+  [ -e "$manifest" ] || continue
+  crate="${manifest#crates/}"
+  crate="${crate%%/*}"
+  kind=lib
+  [ -e "crates/$crate/src/main.rs" ] && kind=bin
+  printf '%s{"name":"%s","targets":[{"name":"%s","kind":["%s"]}]}' "$sep" "$crate" "$crate" "$kind"
+  sep=","
+done
+printf ']}'
+"#;
+
+/// `cargo-mutants`: lists mutants.json, only when given the branch's diff of its Rust source.
+pub(crate) const STUB_MUTANTS: &str = r#"#!/bin/sh
+echo "MUTANTS: $*" >> "$STUB_LOG"
+[ "${STUB_MUTANTS_FAIL:-}" = 1 ] && exit 1
+case "$*" in *--in-diff*) ;; *) exit 1 ;; esac
+# Only the mutants of the change, and only when given the branch's diff of its Rust source.
+for diff in "$@"; do :; done
+if [ -e mutants.json ] && grep -q '^+fn b' "$diff"; then cat mutants.json; else echo "[]"; fi
+"#;
