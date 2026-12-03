@@ -97,8 +97,8 @@ The crates this gives, by what builds them:
 - **Tests and tooling.** `bazhen-test-signal`, the one way the Rust tests send a signal.
   `bazhen-stand-in-daemon`, the daemon's holder side as a process a chaos test can kill.
   `bazhen-xtask`, the repository's own commands: the gates and the schema. `bazhen-falsify`, the
-  falsify rail, which hands each run to `scripts/falsify.ts` until its halves move to Rust: its own
-  crate, so the gates' xtask doesn't build what falsify will. `bazhen-rails`, what
+  falsify rail, which judges a branch's Rust tests itself and hands the rest of each run to
+  `scripts/falsify.ts` until that moves to Rust too: its own crate, so the gates' xtask doesn't build what falsify will. `bazhen-rails`, what
   every program `scripts/xtask.sh` builds shares. `bazhen-tools`, the bench, notify and font
   rails: one package with four bins (`bench-engine`, `bench-hook`, `build-notify`,
   `font-terminal`) that `scripts/xtask.sh` builds and runs. The checks and scripts in `scripts/`
@@ -727,14 +727,9 @@ What differs:
     -max_total_time=600`. `make capped` can't take its place: it runs from the root, where
     cargo-fuzz finds no `fuzz` directory. cargo-fuzz starts its target without cargo's test
     runner, so the cap and libFuzzer's own limits are given by hand.
-- **Repairing a base whose Rust tests cannot be listed.** HEAD must still list successfully.
-  Keep the repair in its own PR. Falsify accepts only changes to existing regular Rust files
-  in a workspace crate's `src` directory when their syntax matches after treating a shorthand field `x` and
-  `x: path(x)` as equivalent. This applies inside an unannotated top-level function on simple
-  expression paths such as a struct passed to a call. Macro inputs, inline modules, methods
-  and annotated statements are outside that rule. Workspace build scripts, procedural macros
-  and custom harnesses disable the fallback. It assumes pinned dependency macros and build
-  scripts do not read workspace sources to generate tests. Other changes require a working base.
+- **A base whose Rust tests cannot be listed is refused.** Falsify lists the tests at the base
+  and at HEAD, and has no fallback when the base fails: repair the base first, in a PR of its own,
+  then judge the branch against the repaired base.
 - **Falsify judges Rust tests by mutating the change, not by reverting it.** A Rust unit test
   lives in the file it tests, so reverting the source would revert the test, and a test of a new
   function wouldn't compile without it. When a branch touches `crates/` or the Cargo files,

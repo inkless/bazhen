@@ -1,7 +1,8 @@
 //! The falsify rail, `scripts/xtask.sh falsify [--base <ref> | --harness]`: it judges a branch's
 //! new tests against its base (docs/standards/testing.md § Falsification). It reverts and mutates
-//! code that may signal processes, so it judges only in a sandbox. For now it hands each run to
-//! `scripts/falsify.ts` in the tree it was built from.
+//! code that may signal processes, so it judges only in a sandbox. It hands each run to
+//! `scripts/falsify.ts` in the tree it was built from, which hands the branch's Rust tests back to
+//! it (`--rust-half`).
 
 use std::ffi::OsString;
 use std::io::Write as _;
