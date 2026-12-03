@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 use std::time::Instant;
 
 use bazhen_holder_proto::body::{
-    Cols, Count, ErrorBody, Foreground, Rows, Screen, ScreenRequest, SetTagsRequest, Signal,
-    SignalRequest, Size, TagName, TagValue, Tags,
+    Cols, Count, ErrorBody, Foreground, Generation, Rows, Screen, ScreenRequest, SetTagsRequest,
+    Signal, SignalRequest, Size, TagName, TagValue, Tags,
 };
 use bazhen_holder_proto::{Reply, Request};
 
@@ -71,11 +71,13 @@ impl Client {
         })
     }
 
-    fn signal(&mut self, signal: Signal) -> Request {
-        Request::Signal {
+    /// `signal`, for the child of `generation`, or for whichever child runs with none.
+    pub(super) fn signal(&mut self, generation: Option<u64>, signal: Signal) -> Result<Request> {
+        let generation = generation.map(Generation::new).transpose()?;
+        Ok(Request::Signal {
             id: self.id(),
-            body: SignalRequest { signal },
-        }
+            body: SignalRequest { signal, generation },
+        })
     }
 
     fn foreground(&mut self) -> Result<std::result::Result<Foreground, ErrorBody>> {
@@ -300,7 +302,7 @@ fn input_signals_and_foreground_after_the_childs_exit_are_refused_exited() {
         bytes: b"x".to_vec(),
     };
     assert_eq!(writer.refused(&input).unwrap().code, "exited");
-    let signal = writer.signal(Signal::Sigkill);
+    let signal = writer.signal(None, Signal::Sigkill).unwrap();
     assert_eq!(writer.refused(&signal).unwrap().code, "exited");
     assert_eq!(writer.foreground().unwrap().unwrap_err().code, "exited");
 }
@@ -370,7 +372,7 @@ fn each_signal_reaches_the_child_and_ends_it_by_that_signal() {
         let mut client = Client::connect(&socket).unwrap();
         client.hello(false).unwrap();
         assert!(is_ok(&client.subscribe(None).unwrap()));
-        let request = client.signal(signal);
+        let request = client.signal(Some(0), signal).unwrap();
         let answer = client.ask(&request, &mut Vec::new()).unwrap();
         assert!(code(&answer).is_none(), "{answer:?}");
         match client.reply().unwrap() {

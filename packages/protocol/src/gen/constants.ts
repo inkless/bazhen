@@ -17,7 +17,7 @@ export const HOLDER_MAX_REPLY_BYTES = 67108864;
 
 export const HOLDER_MAX_REQUEST_BYTES = 1048576;
 
-export const HOLDER_PROTOCOL_VERSION = "1.4";
+export const HOLDER_PROTOCOL_VERSION = "1.5";
 
 export const HOOK_PROTOCOL_VERSION = "1.0";
 

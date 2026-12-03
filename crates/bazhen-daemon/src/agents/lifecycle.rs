@@ -311,6 +311,10 @@ pub(crate) fn from_runtime(id: &str, doing: Doing, cause: TerminalError) -> Agen
                 doing.after(),
             ))
         }
+        TerminalError::Predates { what } => AgentError::NeedsRestart(format!(
+            "agent {id}'s terminal runs on a holder that predates {what}, so it can't be {} until it is relaunched",
+            doing.done()
+        )),
         TerminalError::Unconfirmed(_) => AgentError::ServerUnconfirmed(match doing {
             Doing::Close => format!(
                 "agent {id}'s terminal is no longer where it ran, but what ran it may still be running it; close it with force to record it closed anyway"
@@ -325,7 +329,6 @@ pub(crate) fn from_runtime(id: &str, doing: Doing, cause: TerminalError) -> Agen
         )),
         other @ (TerminalError::Other(_)
         | TerminalError::Unreachable(_)
-        | TerminalError::Predates { .. }
         | TerminalError::Unreadable { .. }) => AgentError::Unavailable(format!(
             "could not reach the environment running agent {id}: {other}"
         )),
@@ -1026,6 +1029,16 @@ mod tests {
             let unconfirmed = TerminalError::Unconfirmed("gone".to_owned());
             [unservable, unconfirmed].map(|cause| from_runtime("agent_x", doing, cause).to_string())
         });
+        let predates = TerminalError::Predates {
+            what: "generation-checked signals".to_owned(),
+        };
+        assert_eq!(
+            from_runtime("agent_x", Doing::Signal, predates),
+            AgentError::NeedsRestart(
+                "agent agent_x's terminal runs on a holder that predates generation-checked signals, so it can't be signalled until it is relaunched"
+                    .to_owned()
+            )
+        );
         let unservable = |done: &str, after: &str| {
             format!(
                 "agent agent_x's terminal runs on a holder that speaks only holder/2.0, which this version of Bazhen doesn't, so it can't be {done} from here: its holder, pid 42, keeps running until its process is ended. Once it has, {after}."

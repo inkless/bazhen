@@ -36,7 +36,7 @@ import { ProtocolVersion } from "./version.ts";
  * This is the version this codec implements, and the one its `hello` claims: a test holds it to
  * bazhen-holder-proto's, so a bump there fails until the codec speaks what the bump adds.
  */
-export const HOLDER_PROTOCOL_VERSION = "1.4";
+export const HOLDER_PROTOCOL_VERSION = "1.5";
 
 /**
  * The frame limits, the most history lines and the error codes `error` carries are
@@ -318,8 +318,12 @@ export const HolderSubscribeRequest = z.object({
 });
 export type HolderSubscribeRequest = z.infer<typeof HolderSubscribeRequest>;
 
-/** Sent to the child's process group, which the child leads, not to the PTY's foreground group. */
-export const HolderSignalRequest = z.object({ signal: HolderSignal });
+/**
+ * Sent to the child's process group, which the child leads, not to the PTY's foreground group.
+ * With `generation` (since 1.5), refused `stale-generation` once a respawn has replaced that
+ * child; without it, sent to whichever child runs.
+ */
+export const HolderSignalRequest = z.object({ signal: HolderSignal, generation: Count.optional() });
 export type HolderSignalRequest = z.infer<typeof HolderSignalRequest>;
 
 export const HolderSetTagsRequest = z.object({ tags: HolderTags });

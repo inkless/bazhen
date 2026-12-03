@@ -6160,7 +6160,7 @@ const FROZEN_HOLDER_WHY =
  * The holder protocol versions whose fixtures are frozen, as `FROZEN_HOLDER_FIXTURES` in
  * `HOLDER_FIXTURES_FILE` pins them by hash. The two lists must agree.
  */
-export const FROZEN_HOLDER_VERSIONS = ["1.0", "1.1", "1.2", "1.3"] as const;
+export const FROZEN_HOLDER_VERSIONS = ["1.0", "1.1", "1.2", "1.3", "1.4"] as const;
 
 const HOLDER_FIXTURES_FILE = "crates/bazhen-xtask/src/schema/fixtures.rs";
 

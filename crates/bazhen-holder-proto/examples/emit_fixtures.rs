@@ -138,6 +138,11 @@ const REQUESTS: &[Entry] = &[
         Id(req::SIGNAL, 15, r#"{"signal":"SIGKILL"}"#),
     ),
     One(
+        "signal for a generation",
+        Valid,
+        Id(req::SIGNAL, 89, r#"{"signal":"SIGKILL","generation":3}"#),
+    ),
+    One(
         "respawn",
         Valid,
         Respawn(16, &[("theme", Some(r#""light""#))]),
@@ -343,6 +348,16 @@ const REQUESTS: &[Entry] = &[
         "signal not in holder/1",
         Refused,
         Id(req::SIGNAL, 50, r#"{"signal":"SIGUSR1"}"#),
+    ),
+    One(
+        "signal generation null, as optional is never null",
+        Refused,
+        Id(req::SIGNAL, 90, r#"{"signal":"SIGKILL","generation":null}"#),
+    ),
+    One(
+        "signal generation negative",
+        Refused,
+        Id(req::SIGNAL, 91, r#"{"signal":"SIGKILL","generation":-1}"#),
     ),
     One(
         "respawn with no argv",

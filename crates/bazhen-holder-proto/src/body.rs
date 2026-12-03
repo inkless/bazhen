@@ -715,6 +715,15 @@ pub struct SubscribeRequest {
 )]
 pub struct SignalRequest {
     pub signal: Signal,
+    /// The generation the signal is for, refused `stale-generation` once a respawn has replaced
+    /// it. Since 1.5; without it, the signal goes to whichever child runs.
+    #[serde(
+        default,
+        deserialize_with = "json::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "Generation"))]
+    pub generation: Option<Generation>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1309,6 +1318,30 @@ mod tests {
         );
         assert!(read::<SignalRequest>(json!({ "signal": { "SIGHUP": null } })).is_err());
         assert!(read::<SetThemeRequest>(json!({ "theme": { "dark": null } })).is_err());
+    }
+
+    #[test]
+    fn a_signal_names_its_generation_or_leaves_it_out_but_never_sends_it_null() {
+        let numbered = read::<SignalRequest>(json!({ "signal": "SIGKILL", "generation": 2 }));
+        assert_eq!(
+            numbered.unwrap().generation,
+            Some(Generation::new(2).unwrap())
+        );
+        let unnumbered = read::<SignalRequest>(json!({ "signal": "SIGKILL" })).unwrap();
+        assert_eq!(unnumbered.generation, None);
+        assert_eq!(
+            serde_json::to_value(unnumbered).unwrap(),
+            json!({ "signal": "SIGKILL" })
+        );
+        for generation in [
+            json!(null),
+            json!(-1),
+            json!(MAX_SAFE_INTEGER + 1),
+            json!("2"),
+        ] {
+            let body = json!({ "signal": "SIGKILL", "generation": generation });
+            assert!(read::<SignalRequest>(body).is_err(), "{generation}");
+        }
     }
 
     #[test]

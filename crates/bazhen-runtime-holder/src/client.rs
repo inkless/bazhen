@@ -1147,12 +1147,17 @@ impl HolderClient {
         )
     }
 
-    pub fn signal(&self, signal: Signal) -> Answer<()> {
+    /// `signal` for the child of `generation`, refused `stale-generation` once a respawn has
+    /// replaced it.
+    pub fn signal(&self, generation: Generation, signal: Signal) -> Answer<()> {
         ask(
             self.shared(),
             |id| Request::Signal {
                 id,
-                body: SignalRequest { signal },
+                body: SignalRequest {
+                    signal,
+                    generation: Some(generation),
+                },
             },
             Answered::into_ok,
             None,
@@ -1450,11 +1455,12 @@ mod tests {
                 ),
                 (
                     "signal",
-                    Box::new(|| client.signal(Signal::Sigint)),
+                    Box::new(|| client.signal(n(3), Signal::Sigint)),
                     Box::new(|id| Request::Signal {
                         id,
                         body: SignalRequest {
                             signal: Signal::Sigint,
+                            generation: Some(n(3)),
                         },
                     }),
                 ),

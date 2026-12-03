@@ -1013,11 +1013,12 @@ mod tests {
             }),
             (
                 id(),
-                prop::sample::select(vec![Signal::Sigint, Signal::Sigkill])
+                prop::sample::select(vec![Signal::Sigint, Signal::Sigkill]),
+                prop::option::of(count())
             )
-                .prop_map(|(id, signal)| Request::Signal {
+                .prop_map(|(id, signal, generation)| Request::Signal {
                     id,
-                    body: SignalRequest { signal }
+                    body: SignalRequest { signal, generation }
                 }),
             (id(), tags()).prop_map(|(id, tags)| Request::SetTags {
                 id,
