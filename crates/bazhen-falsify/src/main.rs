@@ -9,7 +9,7 @@ use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
-use bazhen_falsify::rust_half::{Branch, judge};
+use bazhen_falsify::rust_half::{Branch, judge, stopped_by};
 use bazhen_rails::{Env, remove_own_link, root_of, sandboxed};
 
 /// falsify's files beyond those `falsify.ts --harness` lists: a branch that changes one is judged
@@ -107,7 +107,12 @@ fn main() -> ExitCode {
                 head,
                 env,
             };
-            match judge(&branch) {
+            let judged = judge(&branch);
+            // However it surfaced, a run a signal stopped exits as that signal would have ended it.
+            if let Some(signal) = stopped_by() {
+                return ExitCode::from(u8::try_from(128 + signal).unwrap_or(1));
+            }
+            match judged {
                 Ok(judgement) => {
                     let mut out = std::io::stdout().lock();
                     if writeln!(out, "{}", judgement.to_json())

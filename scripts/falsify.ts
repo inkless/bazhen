@@ -2552,23 +2552,54 @@ async function judgeRustTests(
 // the same verdicts. The rail judges only in a sandbox.
 const RUST_HALF_ENV = "BZ_FALSIFY_RUST_HALF";
 
-/** The Rust half's judgement from the rail, or undefined when it couldn't judge; it said why. */
-function railRustHalf(top: string, base: string, head: string): RustJudgement | undefined {
+/**
+ * The Rust half's judgement from the rail, or undefined when it couldn't judge; it said why. Run
+ * as falsify runs each long step, so a signal stops it: the rail stops once the command it runs
+ * has, and removes its worktree, which the sweep does instead if it had to be killed.
+ */
+async function railRustHalf(
+  top: string,
+  base: string,
+  head: string,
+): Promise<RustJudgement | undefined> {
+  const dir = mkdtempSync(join(tmpdir(), `${WORKTREE_PREFIX}rail-`));
+  cleanup = () => {
+    cleanup = undefined;
+    sweepStale(top);
+    rmSync(dir, { recursive: true, force: true });
+  };
   try {
-    const out = execFileSync(RAIL, ["falsify", "--rust-half", "--base", base, "--head", head], {
-      cwd: top,
-      env: isolatedEnv(),
-      encoding: "utf8",
-      maxBuffer: 64 * 1024 * 1024,
-      stdio: ["ignore", "pipe", "inherit"],
-    });
-    const judged: unknown = JSON.parse(out);
+    const path = join(dir, "judgement.json");
+    const fd = openSync(path, "w");
+    let ran: Ran;
+    try {
+      // Each command the rail runs is capped, so the rail needs no limit of its own.
+      ran = await run(
+        RAIL,
+        ["falsify", "--rust-half", "--base", base, "--head", head],
+        top,
+        TIMER_MAX_MS,
+        {
+          stdout: fd,
+          stderr: process.stderr.fd,
+          killGraceMs: CAPPED_STOP_GRACE_MS,
+        },
+      );
+    } finally {
+      closeSync(fd);
+    }
+    if (!ran.ok) return undefined;
+    let judged: unknown;
+    try {
+      judged = JSON.parse(readFileSync(path, "utf8"));
+    } catch {
+      judged = undefined;
+    }
     if (isRustJudgement(judged)) return judged;
     console.error("falsify: the rail's Rust half printed no judgement it could read");
     return undefined;
-  } catch (error) {
-    if (signalExitCode(error) !== undefined) throw error;
-    return undefined;
+  } finally {
+    cleanup?.();
   }
 }
 

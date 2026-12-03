@@ -1,8 +1,9 @@
 //! falsify's Rust half: it judges each Rust test a branch adds by the mutants of the code the
 //! branch changed, a port of `judgeRustTests` in `scripts/falsify.ts`. It runs only in a sandbox,
 //! and every run of cargo it starts goes through `scripts/xtask.sh capped`, whose time cap is the
-//! run's limit: it sends no signal itself. A run ended by a signal leaves its worktree locked under
-//! its pid, for the next run's sweep.
+//! run's limit: it sends no signal itself. A SIGINT, SIGTERM or SIGHUP stops it once the command it
+//! is running ends, and it removes its worktree; a SIGKILL leaves the worktree locked under its pid,
+//! for the next run's sweep.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
@@ -10,11 +11,13 @@ use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use bazhen_rails::cargo_config::{self, Read};
 use bazhen_rails::{Env, gate_env::gate_env};
 use serde_json::{Value, json};
+use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 
 use crate::mutants::{Mutant, mutant_listing, parse_mutants, unmutate};
 use crate::nextest::{
@@ -121,15 +124,43 @@ impl Judgement {
     }
 }
 
-/// Why the branch's Rust tests couldn't be judged, said to the person running falsify.
+/// Why the branch's Rust tests weren't judged.
 #[derive(Debug, thiserror::Error)]
-#[error("{0}")]
-pub struct Unjudged(String);
+pub enum Unjudged {
+    /// They can't be, for the reason it says to the person running falsify.
+    #[error("{0}")]
+    Refused(String),
+    /// A file couldn't be read or written, or a command started.
+    #[error("falsify: {0}")]
+    Io(#[from] io::Error),
+    /// A SIGINT, SIGTERM or SIGHUP, whose number it holds, stopped the run.
+    #[error("falsify: stopped by signal {0}")]
+    Stopped(i32),
+}
 
-impl From<io::Error> for Unjudged {
-    fn from(error: io::Error) -> Self {
-        Self(format!("falsify: {error}"))
+/// The signal that asked the run to stop, or 0. Set from a handler that does nothing else.
+static STOP: AtomicUsize = AtomicUsize::new(0);
+
+/// Has a SIGINT, SIGTERM or SIGHUP stop the run where its current command ends, rather than
+/// end the process: the same signal, sent to the process group, reaches that command, and capped
+/// stops what it ran before it exits. The run then removes its worktree.
+fn stop_on_signals() -> Result<(), Unjudged> {
+    for signal in [SIGINT, SIGTERM, SIGHUP] {
+        signal_hook::flag::register_usize(signal, &STOP, signal.unsigned_abs() as usize)?;
     }
+    Ok(())
+}
+
+/// The signal that stopped the run, if one did.
+#[must_use]
+pub fn stopped_by() -> Option<i32> {
+    i32::try_from(STOP.load(Ordering::SeqCst))
+        .ok()
+        .filter(|signal| *signal != 0)
+}
+
+fn unless_stopped() -> Result<(), Unjudged> {
+    stopped_by().map_or(Ok(()), |signal| Err(Unjudged::Stopped(signal)))
 }
 
 /// Where a judgement runs: the repository judged, falsify's own tree, the base and HEAD, and the
@@ -161,7 +192,7 @@ fn git(args: &[&str], dir: &Path, env: &Env) -> Result<String, Unjudged> {
         .stdin(Stdio::null())
         .output()?;
     if !out.status.success() {
-        return Err(Unjudged(format!(
+        return Err(Unjudged::Refused(format!(
             "falsify: git {} failed: {}",
             args.join(" "),
             String::from_utf8_lossy(&out.stderr).trim()
@@ -185,7 +216,7 @@ fn run_timeout_ms(env: &Env) -> Result<u64, Unjudged> {
         .ok()
         .filter(|ms| value.bytes().all(|b| b.is_ascii_digit()) && (1..=max).contains(ms))
         .ok_or_else(|| {
-            Unjudged(format!(
+            Unjudged::Refused(format!(
                 "{TIMEOUT_VAR} is a whole number of ms from 1 to {max}, not \"{value}\""
             ))
         })
@@ -318,7 +349,9 @@ impl Runner<'_> {
         if let Some(err) = err_file {
             command.stderr(fs::File::create(self.dir.join(err))?);
         }
+        unless_stopped()?;
         let status = command.status()?;
+        unless_stopped()?;
         let err = err_file.map_or(Ok(String::new()), |e| fs::read_to_string(self.dir.join(e)))?;
         Ok((status.success(), fs::read_to_string(out_path)?, err))
     }
@@ -435,7 +468,7 @@ impl Runner<'_> {
         ran?;
         undone?;
         if fs::read(&path)? != original {
-            return Err(Unjudged(format!(
+            return Err(Unjudged::Refused(format!(
                 "falsify: couldn't undo the mutant {}",
                 mutant.name
             )));
@@ -474,6 +507,7 @@ fn invalid(test: &RustTest, why: &str) -> Verdict {
 ///
 /// What kept the tests from being listed or judged, said as falsify says it.
 pub fn judge(branch: &Branch) -> Result<Judgement, Unjudged> {
+    stop_on_signals()?;
     let timeout_ms = run_timeout_ms(&branch.env)?;
     let tmp = branch
         .env
@@ -508,7 +542,7 @@ pub fn judge(branch: &Branch) -> Result<Judgement, Unjudged> {
     let unsafe_config =
         cargo_config::config_failures(&cargo_config::outside_configs(&dir, &cargo_home), read);
     if !unsafe_config.is_empty() {
-        return Err(Unjudged(format!(
+        return Err(Unjudged::Refused(format!(
             "falsify: cargo would read this config while it runs the Rust tests in a temporary \
              worktree under {}:\n{}",
             tmp.display(),
@@ -550,7 +584,7 @@ pub fn judge(branch: &Branch) -> Result<Judgement, Unjudged> {
     let after = runner.list_tests()?;
     let base_short: String = branch.base.chars().take(12).collect();
     let Some(after) = after else {
-        return Err(Unjudged(format!(
+        return Err(Unjudged::Refused(format!(
             "falsify: `cargo-nextest nextest list` failed at HEAD, so the Rust tests the branch \
              adds are unknown. Run `make test-rust` there to see why; if cargo-nextest is \
              missing, install it: {}",
@@ -558,13 +592,13 @@ pub fn judge(branch: &Branch) -> Result<Judgement, Unjudged> {
         )));
     };
     let Some(before) = before else {
-        return Err(Unjudged(format!(
+        return Err(Unjudged::Refused(format!(
             "falsify: `cargo-nextest nextest list` failed at the base, {base_short}; the branch \
              did not qualify for the field-repair fallback"
         )));
     };
-    let at_base = rust_test_ids(&before).map_err(|e| Unjudged(e.to_string()))?;
-    let at_head = rust_test_ids(&after).map_err(|e| Unjudged(e.to_string()))?;
+    let at_base = rust_test_ids(&before).map_err(|e| Unjudged::Refused(e.to_string()))?;
+    let at_head = rust_test_ids(&after).map_err(|e| Unjudged::Refused(e.to_string()))?;
     let added = added_rust_tests(&at_base, &at_head);
     if added.is_empty() {
         return Ok(Judgement::default());
@@ -604,14 +638,14 @@ fn mutate(
     let diff_file = dir.join("falsify-rust.diff");
     fs::write(&diff_file, &diff)?;
     let mutants = runner.list_mutants(&diff_file).map_err(|why| {
-        Unjudged(format!(
+        Unjudged::Refused(format!(
             "falsify: `cargo-mutants mutants --list` failed ({why}), so the new Rust tests can't \
              be judged. Run it in the repository to see why; if cargo-mutants is missing, \
              install it: {}",
             install_command(&branch.rail_root, "cargo-mutants")
         ))
     })?;
-    let targets = libtest_targets(report).map_err(|e| Unjudged(e.to_string()))?;
+    let targets = libtest_targets(report).map_err(|e| Unjudged::Refused(e.to_string()))?;
     fs::write(dir.join("falsify-nextest.toml"), NEXTEST_PROFILE)?;
     // Read before any mutant is applied: where a failure points is judged against the source as
     // the branch has it.
