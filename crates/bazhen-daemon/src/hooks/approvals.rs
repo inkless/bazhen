@@ -2,10 +2,11 @@
 //! the hook each approval holds, and the claim that ends one.
 //!
 //! Every path that ends an item claims its entry and closes the item in one job on the store's
-//! writer: an answer, the hold's deadline, its client going, a fact that settles it, and the
-//! agent closing. The writer runs one job at a time, so one path wins, and closes the item; the
-//! others find nothing to claim. Dropping a claimed hook's sender answers its hook quiet, so the
-//! harness goes on as it would alone.
+//! writer: an answer, its client going, a fact that settles it, and the agent closing. The writer
+//! runs one job at a time, so one path wins, and closes the item; the others find nothing to
+//! claim. Dropping a claimed hook's sender answers its hook quiet, so the harness goes on as it
+//! would alone. The hold's deadline ends only the hold, in a job on the writer too: the item stays
+//! open, answered only in the TUI, as a question is, until a fact settles it.
 //!
 //! An item a harness's server asked holds that request, answered on the connection it came on
 //! while that connection is open. The server asks its pending requests again on each new
@@ -88,7 +89,8 @@ pub(crate) struct Entry {
     /// The session whose hook asked it, whose turn or next prompt settles it.
     pub(crate) session: Option<String>,
     pub(crate) use_id: Option<String>,
-    /// The held request it answers; none for a question only the TUI takes.
+    /// The held request it answers; none for a question only the TUI takes, or an approval whose
+    /// hold ran out.
     pub(crate) responder: Option<Responder>,
     /// The server that asked it, none for a hook's.
     pub(crate) served: Option<Served>,
@@ -226,6 +228,15 @@ impl Approvals {
                 entry.responder = None;
             }
         }
+    }
+
+    /// Drops what the open item `id` holds for its answer; whether it is open.
+    fn unhold_item(&self, id: &AttentionId) -> bool {
+        self.registry()
+            .open
+            .get_mut(id)
+            .map(|entry| entry.responder = None)
+            .is_some()
     }
 
     /// The open items `harness`'s server asked under `key`, whichever agent each is of.
@@ -400,7 +411,7 @@ impl Holding {
             None => (&mut self.answered).await.ok(),
             Some(wait) => match tokio::time::timeout(wait, &mut self.answered).await {
                 Ok(answered) => answered.ok(),
-                Err(_) if self.guard.timed_out().await => None,
+                Err(_) if self.guard.left_to_the_tui().await => None,
                 // An answer claimed it first, and its send comes in the job that claimed it.
                 Err(_) => (&mut self.answered).await.ok(),
             },
@@ -422,27 +433,16 @@ struct Guard {
 }
 
 impl Guard {
-    /// Claims the item and closes it timed out, in one job; whether it was still there to claim.
-    async fn timed_out(&mut self) -> bool {
+    /// Drops what the item holds for the inbox's answer, leaving it open to the TUI's, in one job;
+    /// whether it was still there.
+    async fn left_to_the_tui(&mut self) -> bool {
         let Some(id) = self.id.take() else {
             return false;
         };
         let approvals = Arc::clone(&self.approvals);
-        let closed = self
-            .store
-            .run(move |store| {
-                let entry = approvals.claim(&id)?;
-                let closed = approvals.close(store, vec![(id, entry)], |_| {
-                    AttentionClosedReason::TimedOut
-                });
-                if let Err(err) = closed {
-                    tracing::warn!("bazhen: an approval that timed out stays open: {err}");
-                }
-                Some(())
-            })
-            .await;
+        let left = self.store.run(move |_| approvals.unhold_item(&id)).await;
         // A store that closed has nothing to answer: the daemon is stopping.
-        !matches!(closed, Ok(None))
+        !matches!(left, Ok(false))
     }
 }
 

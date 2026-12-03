@@ -99,6 +99,26 @@ test("answers what needs the human from the inbox, the most urgent first, each a
   await expect(page.getByRole("list", { name: "needs you" }).getByRole("listitem")).toHaveCount(3);
 });
 
+test("leaves an approval the daemon no longer holds to the terminal, with no answer to give", async ({
+  page,
+}) => {
+  const agentId = await launch(page);
+  await injectItems(page, [item(agentId, "approval", "Bash: make release", [])]);
+  await page.reload();
+
+  await page.getByRole("button", { name: "Inbox (1)" }).click();
+  const left = page
+    .getByRole("list", { name: "open items" })
+    .getByRole("listitem", { name: /Approval/ });
+  await expect(left).toContainText("Answer in the terminal.");
+  expect(await left.getByRole("button").allTextContents()).toEqual([
+    expect.any(String),
+    "Open terminal",
+  ]);
+  await left.getByRole("button", { name: "Open terminal" }).click();
+  await expect(page).toHaveURL(new RegExp(`#/agent/${agentId}$`));
+});
+
 test("holds a row's actions while its answer is on its way, and gives them back after a refusal", async ({
   page,
 }) => {

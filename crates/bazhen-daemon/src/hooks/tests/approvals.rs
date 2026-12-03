@@ -288,21 +288,31 @@ fn answers_a_held_approval_with_the_humans_decision_once_per_key() {
 }
 
 #[test]
-fn closes_an_approval_whose_wait_ran_out_and_answers_its_hook_quiet() {
+fn leaves_an_approval_whose_wait_ran_out_open_to_the_tui_and_answers_its_hook_quiet() {
     let f = fixture();
-    let (reply_of_hook, late) = paused().block_on(async {
+    let (id, reply_of_hook, still, late, left, settled) = paused().block_on(async {
+        let started = event(call("ls", None), "PreToolUse", Some("toolu_1"));
+        posted(&f, "PreToolUse", &started).await;
         let (held, id) = asked(&f, event(call("ls", None), "PermissionRequest", None)).await;
         tokio::time::sleep(Duration::from_secs(51)).await;
         let reply_of_hook = reply(held).await;
+        let still = (open_items(&f), f.shared.hooks.approvals.held(&id));
         let late = answered(&f, id.as_str(), "k", "allow").await.0;
-        (reply_of_hook, late)
+        let left = reasons(&f);
+        let ran = event(call("ls", None), "PostToolUse", Some("toolu_1"));
+        posted(&f, "PostToolUse", &ran).await;
+        flushed(&f).await;
+        let settled = (open_items(&f), reasons(&f));
+        (id, reply_of_hook, still, late, left, settled)
     });
     assert_eq!(
-        (reply_of_hook, late, reasons(&f)),
+        (reply_of_hook, still, late, left, settled),
         (
             Some(("0".to_owned(), String::new())),
+            (vec![id], false),
             409,
-            vec!["timed_out".to_owned()]
+            vec![],
+            (vec![], vec!["answered_in_tui".to_owned()])
         )
     );
 }

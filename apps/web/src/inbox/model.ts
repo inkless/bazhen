@@ -45,6 +45,13 @@ const rowOf = (state: StateSnapshot) => (item: Attention) => ({
 
 const newestFirst = (x: Attention, y: Attention) => y.openedAt.localeCompare(x.openedAt);
 
+/**
+ * Whether only the agent's terminal can answer the item: an approval or a question the daemon
+ * holds no request for, as when the inbox's wait for an answer has run out.
+ */
+export const answersInTerminal = (item: Attention) =>
+  (item.kind === "approval" || item.kind === "question") && item.actions.length === 0;
+
 /** The open items, the most urgent kind first, and the newest first within a kind. */
 export function openRows(state: StateSnapshot, agentId?: string): InboxRow[] {
   return state.attention

@@ -10,6 +10,7 @@ import { Button } from "../ui/Button.tsx";
 import {
   CLOSED,
   KINDS,
+  answersInTerminal,
   closedNotices,
   closedRows,
   noticeClosed,
@@ -148,7 +149,7 @@ function ItemRow({
             Dismiss
           </Button>
         )}
-        {item.kind === "question" && !offers("reply") && (
+        {answersInTerminal(item) && (
           <>
             <span>Answer in the terminal.</span>
             <Button variant="link" onPress={() => onOpen(item.agentId)}>
