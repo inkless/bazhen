@@ -19,6 +19,7 @@ pub mod served;
 pub mod test_code;
 pub mod text;
 pub mod verdicts;
+pub mod vitest_half;
 pub mod worktrees;
 
 /// Output falsify can't read as what it should be. It fails on it rather than read it as no
