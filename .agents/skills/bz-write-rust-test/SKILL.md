@@ -29,7 +29,7 @@ KILLED by one of those mutants or named by a `Control:` trailer you recorded by 
 4. **Run it and watch it fail:** `make test-rust ARGS='<name>'`. It must fail on an
    assertion. A compile error proves nothing.
 5. Implement until it passes, then run `make check`.
-6. **Commit, then run `make test-falsify`.** Each new test it reports KILLED has its control:
+6. **Commit, then run `make test-real ARGS=falsify`.** Each new test it reports KILLED has its control:
    the mutant printed beside it. For each one it reports INVALID, break the code the test names
    (swap a comparison, drop a check, return a constant), run the test, see it fail on its assertion,
    and restore the code. Add a trailer to a commit on the branch naming the test by the path nextest

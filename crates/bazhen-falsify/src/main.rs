@@ -1,0 +1,120 @@
+//! The falsify rail, `scripts/xtask.sh falsify [--base <ref> | --harness]`: it judges a branch's
+//! new tests against its base (docs/standards/testing.md § Falsification). It reverts and mutates
+//! code that may signal processes, so it judges only in a sandbox. For now it hands each run to
+//! `scripts/falsify.ts` in the tree it was built from.
+
+use std::ffi::OsString;
+use std::io::Write as _;
+use std::os::unix::process::CommandExt as _;
+use std::path::Path;
+use std::process::{Command, ExitCode};
+
+use bazhen_rails::{Env, remove_own_link, root_of, sandboxed};
+
+/// falsify's files beyond those `falsify.ts --harness` lists: a branch that changes one is judged
+/// by the base's falsify too.
+const OWN_FILES: [&str; 3] = [
+    "crates/bazhen-falsify/",
+    "crates/bazhen-rails/",
+    "scripts/xtask.sh",
+];
+
+/// What a run does with its arguments.
+#[derive(Debug, PartialEq, Eq)]
+enum Entry {
+    /// Lists falsify's own files, anywhere: they are read, not run.
+    Harness,
+    /// Judges the branch.
+    Judge,
+    /// Refuses to judge outside a sandbox.
+    Refuse,
+}
+
+fn entry(args: &[OsString], sandboxed: bool) -> Entry {
+    if matches!(args, [only] if only == "--harness") {
+        Entry::Harness
+    } else if sandboxed {
+        Entry::Judge
+    } else {
+        Entry::Refuse
+    }
+}
+
+fn say(line: &str) {
+    // Nothing is left to tell of a stderr that can't be written.
+    let _ = writeln!(std::io::stderr(), "{line}");
+}
+
+fn main() -> ExitCode {
+    let env: Env = std::env::vars_os().collect();
+    let Some(root) = root_of(&env) else {
+        say("falsify: run it as `scripts/xtask.sh falsify`, which names the repository.");
+        return ExitCode::from(1);
+    };
+    // A link it can't remove is left for the script's sweep.
+    let _ = remove_own_link(&env, &root);
+    let args: Vec<OsString> = std::env::args_os().skip(1).collect();
+    let falsify = root.join("scripts").join("falsify.ts");
+    match entry(&args, sandboxed()) {
+        Entry::Refuse => {
+            say(
+                "falsify: it reverts and mutates code that may signal processes, so it runs only \
+                 in a sandbox: CI, or `make test-real ARGS=falsify`.",
+            );
+            ExitCode::from(1)
+        }
+        Entry::Harness => {
+            let mut out = std::io::stdout().lock();
+            let listed = OWN_FILES
+                .iter()
+                .try_for_each(|file| writeln!(out, "{file}"))
+                .and_then(|()| out.flush());
+            if listed.is_err() {
+                return ExitCode::from(1);
+            }
+            hand_off(&falsify, &args)
+        }
+        Entry::Judge => hand_off(&falsify, &args),
+    }
+}
+
+/// Runs `node <falsify> <args>` in this process's place, so its exit is the run's.
+fn hand_off(falsify: &Path, args: &[OsString]) -> ExitCode {
+    let error = Command::new("node").arg(falsify).args(args).exec();
+    say(&format!(
+        "falsify: couldn't run node {}: {error}",
+        falsify.display()
+    ));
+    ExitCode::from(1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lists_its_files_anywhere_and_judges_only_in_a_sandbox() {
+        let args = |words: &[&str]| words.iter().map(OsString::from).collect::<Vec<_>>();
+        let runs = [
+            (args(&["--harness"]), false),
+            (args(&["--harness"]), true),
+            (args(&[]), false),
+            (args(&["--base", "main"]), false),
+            (args(&["--harness", "--base", "main"]), false),
+            (args(&[]), true),
+            (args(&["--base", "main"]), true),
+        ];
+        assert_eq!(
+            runs.map(|(args, sandboxed)| entry(&args, sandboxed)),
+            [
+                Entry::Harness,
+                Entry::Harness,
+                Entry::Refuse,
+                Entry::Refuse,
+                Entry::Refuse,
+                Entry::Judge,
+                Entry::Judge,
+            ]
+        );
+    }
+}

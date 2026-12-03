@@ -35,6 +35,14 @@ appendFileSync(process.env.STUB_LOG, \`FALSIFY \${import.meta.url} IN \${process
 process.exit(Number(process.env.STUB_EXIT ?? "0"));
 `;
 
+// A base's falsify rail: with --harness it prints its tree's harness.txt; otherwise it logs where it
+// ran from and exits STUB_EXIT.
+const STUB_RAIL = `#!/bin/sh
+if [ "$2" = --harness ]; then cat "$(dirname "$0")/../harness.txt"; exit 0; fi
+echo "RAIL $0 IN $(pwd) $*" >> "$STUB_LOG"
+exit "\${STUB_EXIT:-0}"
+`;
+
 const STUB_PNPM = `#!/bin/sh
 echo "PNPM: $*" >> "$STUB_LOG"
 [ "\${STUB_INSTALL_FAIL:-}" = 1 ] && exit 1
@@ -193,6 +201,25 @@ describe.runIf(inSignalSandbox())("in a sandbox", () => {
       "list head-only",
     );
     expect(falsifyBase().ran).toHaveLength(1);
+  });
+
+  it("judges with the base's rail when the base has one", () => {
+    git("checkout", "--quiet", "main");
+    write("crates/bazhen-falsify/Cargo.toml", "");
+    write("scripts/xtask.sh", STUB_RAIL);
+    chmodSync(join(repo, "scripts/xtask.sh"), 0o755);
+    git("add", "crates", "scripts/xtask.sh");
+    git("commit", "--quiet", "-m", "add the rail");
+    git("checkout", "--quiet", "work");
+    git("rebase", "--quiet", "main");
+    commit({ "scripts/falsify.ts": `${STUB_FALSIFY}// weakened\n` }, "change falsify");
+    const { status, ran } = falsifyBase({ STUB_EXIT: "3" });
+    const rail = readFileSync(log, "utf8")
+      .split("\n")
+      .filter((line) => line.startsWith("RAIL "));
+    expect({ status, ran, rail: rail.length }).toEqual({ status: 3, ran: [], rail: 1 });
+    expect(rail[0]).toMatch(/^RAIL \/.*\/bz-falsify-[^/]+\/scripts\/xtask\.sh IN /);
+    expect(rail[0]?.endsWith(` IN ${repo} falsify --base main`)).toBe(true);
   });
 
   it("goes on with the branch's list when the base's --harness fails", () => {

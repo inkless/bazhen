@@ -3071,7 +3071,7 @@ export const XTASK_WRAPPER = [
   '  echo "scripts/xtask.sh: $*" >&2',
   "  exit 1",
   "}",
-  '[ "$#" -gt 0 ] || refuse "name a rail. The rails: bench-engine, bench-hook, build-notify, capped, font-terminal, xtask."',
+  '[ "$#" -gt 0 ] || refuse "name a rail. The rails: bench-engine, bench-hook, build-notify, capped, falsify, font-terminal, xtask."',
   "case $1 in",
   "  bench-engine)",
   "    package=bazhen-tools",
@@ -3093,6 +3093,11 @@ export const XTASK_WRAPPER = [
   "    bin=bazhen-capped",
   '    members="bazhen-capped bazhen-holder bazhen-holder-engine bazhen-holder-proto bazhen-host-guard bazhen-pid bazhen-rails"',
   "    ;;",
+  "  falsify)",
+  "    package=bazhen-falsify",
+  "    bin=bazhen-falsify",
+  '    members="bazhen-falsify bazhen-rails"',
+  "    ;;",
   "  font-terminal)",
   "    package=bazhen-tools",
   '    bin="font-terminal"',
@@ -3103,7 +3108,7 @@ export const XTASK_WRAPPER = [
   "    bin=bazhen-xtask",
   '    members="bazhen-xtask bazhen-rails"',
   "    ;;",
-  '  *) refuse "$1 is no rail. The rails: bench-engine, bench-hook, build-notify, capped, font-terminal, xtask." ;;',
+  '  *) refuse "$1 is no rail. The rails: bench-engine, bench-hook, build-notify, capped, falsify, font-terminal, xtask." ;;',
   "esac",
   "shift",
   'root=$(cd -- "$(dirname -- "$0")/.." && pwd -P) || exit 1',
@@ -3217,7 +3222,7 @@ export const NEXTEST_CONFIG = [
 // and the scripts that run one of those. A script step that does runs under the capped rail, at
 // most at these caps.
 const TEST_RUNNER =
-  /\b(?:vitest|playwright|cargo-(?:nextest|mutants|fuzz)|cargo\s+(?:\+\S+\s+)?(?:test|bench|nextest|mutants|fuzz)|(?:cargo|xtask\.sh) xtask gate test|xtask\.sh (?:bench-hook|bench-engine)|falsify\.ts|test-real\.ts)\b/;
+  /\b(?:vitest|playwright|cargo-(?:nextest|mutants|fuzz)|cargo\s+(?:\+\S+\s+)?(?:test|bench|nextest|mutants|fuzz)|(?:cargo|xtask\.sh) xtask gate test|xtask\.sh (?:bench-hook|bench-engine|falsify)|falsify\.ts|test-real\.ts)\b/;
 const CAPPED_STEP = new RegExp(
   "^(?:\\.\\./)*scripts/xtask\\.sh capped --memory (\\d+)G --time (\\d+)m" +
     `(?: ${COUNTED_KILLS_FLAG})? -- \\S`,

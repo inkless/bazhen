@@ -222,8 +222,8 @@ test-real: ## The sandbox suites in a throwaway container: ARGS='[suite...] [--b
 # Their 120m is the budget CI's falsify-half job timeout is derived from (.github/workflows/ci.yml):
 # change them together.
 .PHONY: test-falsify
-test-falsify: ## Judge the branch's new tests against its base: ARGS='--base <ref>'
-	exec scripts/xtask.sh capped --memory 8G --time 120m --memory-kills-counted -- node scripts/falsify.ts $(value ARGS)
+test-falsify: ## Judge the branch's new tests against its base, in a sandbox only: ARGS='--base <ref>'
+	exec scripts/xtask.sh capped --memory 8G --time 120m --memory-kills-counted -- scripts/xtask.sh falsify $(value ARGS)
 
 .PHONY: test-falsify-base
 test-falsify-base: ## Judge a branch that changes falsify with the base's falsify: a sandbox only

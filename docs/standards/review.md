@@ -66,7 +66,8 @@ A guard's break and its `Guard:` line go in a commit of their own.
   (`ARGS='--partition 1/2'` and `ARGS='--partition 2/2'`); the checks `rust (linux)` and
   `rust (macos)` pass when all of an OS's did. A change to the holder or its tests is checked
   with `make test-real ARGS=holder` and `make test-real ARGS=rust`. On a pull request it also
-  runs `make test-falsify` against the target branch; run it yourself before pushing.
+  runs `make test-falsify` against the target branch; run `make test-real ARGS=falsify` before
+  pushing.
 - **`make check`'s Rust gates** run rustfmt's check, clippy with pedantic and the restriction
   lints, cargo-deny and nextest on the whole workspace, and the standards check rejects lint
   suppressions in `crates/`, a lint configuration other than the standard's, and a dependency
