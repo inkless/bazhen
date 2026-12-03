@@ -82,8 +82,42 @@ pub(crate) struct Hooks {
     /// The running agents followed as their TUIs move between sessions, and whose mail is held.
     pub(crate) follows: Arc<crate::channels::follow::Follows>,
     /// One hook of an agent at a time, from its binding's read to its last fact.
-    order: StdMutex<HashMap<AgentId, Arc<tokio::sync::Mutex<()>>>>,
+    order: StdMutex<HashMap<AgentId, Claimed>>,
     start_wait: Duration,
+}
+
+/// An agent's turn, and how many hold it or wait on it.
+#[derive(Debug, Default)]
+struct Claimed {
+    turn: Arc<tokio::sync::Mutex<()>>,
+    claims: usize,
+}
+
+/// A hold on, or a wait for, an agent's turn: the turn is forgotten once the last claim on it
+/// goes, however the hook that made it ends.
+#[derive(Debug)]
+struct Claim<'a> {
+    hooks: &'a Hooks,
+    agent: AgentId,
+}
+
+impl Drop for Claim<'_> {
+    fn drop(&mut self) {
+        let mut order = self.hooks.order();
+        if let Some(claimed) = order.get_mut(&self.agent) {
+            claimed.claims = claimed.claims.saturating_sub(1);
+            if claimed.claims == 0 {
+                order.remove(&self.agent);
+            }
+        }
+    }
+}
+
+/// An agent's turn, held until it is dropped.
+#[derive(Debug)]
+struct Turn<'a> {
+    _held: tokio::sync::OwnedMutexGuard<()>,
+    _claim: Claim<'a>,
 }
 
 impl Default for Hooks {
@@ -527,49 +561,34 @@ impl Hooks {
         if rebinds || readies {
             self.started(&shared.store, agent).await?;
         }
-        let turn = self.turn_of(agent);
-        let applied = {
-            let _held = turn.lock().await;
-            let passes = self
-                .passes(shared, agent, &origin, peer, may_own, rebinds)
-                .await?;
-            if owned(ingested.reply_gate) && !passes.owner {
-                let why = match &origin.session {
-                    _ if origin.subagent.is_some() => "it ran in a subagent".to_owned(),
-                    Some(session) => format!("session {} isn't the agent's", quoted(&session.id)),
-                    None => "session none isn't the agent's".to_owned(),
-                };
-                Err(why)
-            } else {
-                let mut held = match ingested.reply {
-                    Reply::Hold(Held::Approval { wait_ms, .. }) => Some(Hold::Hook {
-                        wait: wait_ms.map(Duration::from_millis),
-                        store: shared.store.clone(),
-                        stop: shared.stop.token().clone(),
-                    }),
-                    _ => None,
-                };
-                match self
-                    .apply(
-                        shared,
-                        agent,
-                        Source::Hook {
-                            pid: hook.pid,
-                            waiter: matches!(ingested.reply, Reply::Hold(Held::Waiter)),
-                        },
-                        &origin,
-                        (passes, peer),
-                        (&ingested.observed, &mut held),
-                    )
-                    .await
-                {
-                    Ok(holding) => self.reply(shared, agent, &ingested.reply, holding).await,
-                    Err(why) => Err(why),
-                }
-            }
+        let _turn = self.turn(agent).await;
+        let passes = self
+            .passes(shared, agent, &origin, peer, may_own, rebinds)
+            .await?;
+        if owned(ingested.reply_gate) && !passes.owner {
+            return Err(match &origin.session {
+                _ if origin.subagent.is_some() => "it ran in a subagent".to_owned(),
+                Some(session) => format!("session {} isn't the agent's", quoted(&session.id)),
+                None => "session none isn't the agent's".to_owned(),
+            });
+        }
+        let mut held = match ingested.reply {
+            Reply::Hold(Held::Approval { wait_ms, .. }) => Some(Hold::Hook {
+                wait: wait_ms.map(Duration::from_millis),
+                store: shared.store.clone(),
+                stop: shared.stop.token().clone(),
+            }),
+            _ => None,
         };
-        self.release(agent, turn);
-        applied
+        let source = Source::Hook {
+            pid: hook.pid,
+            waiter: matches!(ingested.reply, Reply::Hold(Held::Waiter)),
+        };
+        let observed = (&ingested.observed[..], &mut held);
+        let holding = self
+            .apply(shared, agent, source, &origin, (passes, peer), observed)
+            .await?;
+        self.reply(shared, agent, &ingested.reply, holding).await
     }
 
     /// What the report passes, once a report that started a session the agent's terminal runs
@@ -948,30 +967,26 @@ impl Hooks {
     /// before the close registers its waiter first, to be answered here, and one after reads it
     /// closed and holds none.
     pub(crate) async fn closed(&self, store: &Writer, agent: &AgentId) {
-        let turn = self.turn_of(agent);
-        {
-            let _held = turn.lock().await;
-            match binding_of(store, agent).await {
-                Ok(binding)
-                    if binding
-                        .as_ref()
-                        .is_none_or(|binding| binding.state == "closed") =>
-                {
-                    self.waiters.release(agent);
-                    let ids = self.approvals.matching(agent, |_| true);
-                    let closed = AttentionClosedReason::AgentClosed;
-                    if let Err(why) = self.approvals.settle(store, ids, closed).await {
-                        tracing::warn!("bazhen: agent {agent}'s approvals stay open: {why}");
-                    }
-                    self.approvals.forget_tools(agent);
+        let _turn = self.turn(agent).await;
+        match binding_of(store, agent).await {
+            Ok(binding)
+                if binding
+                    .as_ref()
+                    .is_none_or(|binding| binding.state == "closed") =>
+            {
+                self.waiters.release(agent);
+                let ids = self.approvals.matching(agent, |_| true);
+                let closed = AttentionClosedReason::AgentClosed;
+                if let Err(why) = self.approvals.settle(store, ids, closed).await {
+                    tracing::warn!("bazhen: agent {agent}'s approvals stay open: {why}");
                 }
-                Ok(_) => {}
-                Err(why) => tracing::warn!(
-                    "bazhen: agent {agent}'s waiter is kept: whether it closed can't be read: {why}"
-                ),
+                self.approvals.forget_tools(agent);
             }
+            Ok(_) => {}
+            Err(why) => tracing::warn!(
+                "bazhen: agent {agent}'s waiter is kept: whether it closed can't be read: {why}"
+            ),
         }
-        self.release(agent, turn);
     }
 
     /// The daemon started with each agent running or starting on a harness its hooks report for
@@ -1042,19 +1057,15 @@ impl Hooks {
     /// queued again, as a new session's start does, and the requests it asked can't be answered
     /// there now. Taken in its turn, as `closed` is.
     async fn replaced(&self, shared: &Shared, agent: &AgentId) {
-        let turn = self.turn_of(agent);
-        {
-            let _held = turn.lock().await;
-            self.tracker().replaced(agent);
-            if let Err(why) = self.mailbox.session_started(shared, agent, false).await {
-                tracing::warn!("bazhen: agent {agent}'s mail in flight stays as it was: {why}");
-            }
-            let superseded = AttentionClosedReason::Superseded;
-            if let Err(why) = self.settle(shared, agent, |_| true, superseded).await {
-                tracing::warn!("bazhen: agent {agent}'s approvals stay open: {why}");
-            }
+        let _turn = self.turn(agent).await;
+        self.tracker().replaced(agent);
+        if let Err(why) = self.mailbox.session_started(shared, agent, false).await {
+            tracing::warn!("bazhen: agent {agent}'s mail in flight stays as it was: {why}");
         }
-        self.release(agent, turn);
+        let superseded = AttentionClosedReason::Superseded;
+        if let Err(why) = self.settle(shared, agent, |_| true, superseded).await {
+            tracing::warn!("bazhen: agent {agent}'s approvals stay open: {why}");
+        }
     }
 
     /// Answers, as `closed` does, the waiter of each agent that holds one and reads closed or
@@ -1077,27 +1088,33 @@ impl Hooks {
         self.waiters.holds(agent)
     }
 
-    /// `agent`'s turn, which a hook holds from its binding's read to its last fact.
-    fn turn_of(&self, agent: &AgentId) -> Arc<tokio::sync::Mutex<()>> {
-        let mut order = self
-            .order
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        order.entry(agent.clone()).or_default().clone()
+    /// How many hold or wait on `agent`'s turn, while it is kept.
+    #[cfg(test)]
+    pub(crate) fn turn_claims(&self, agent: &AgentId) -> Option<usize> {
+        self.order().get(agent).map(|claimed| claimed.claims)
     }
 
-    /// Forgets `agent`'s turn once no hook holds or waits on it.
-    fn release(&self, agent: &AgentId, turn: Arc<tokio::sync::Mutex<()>>) {
-        let mut order = self
-            .order
+    fn order(&self) -> std::sync::MutexGuard<'_, HashMap<AgentId, Claimed>> {
+        self.order
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        drop(turn);
-        if order
-            .get(agent)
-            .is_some_and(|turn| Arc::strong_count(turn) == 1)
-        {
-            order.remove(agent);
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Takes `agent`'s turn, which a hook holds from its binding's read to its last fact.
+    async fn turn(&self, agent: &AgentId) -> Turn<'_> {
+        let (claim, turn) = {
+            let mut order = self.order();
+            let claimed = order.entry(agent.clone()).or_default();
+            claimed.claims += 1;
+            let claim = Claim {
+                hooks: self,
+                agent: agent.clone(),
+            };
+            (claim, Arc::clone(&claimed.turn))
+        };
+        Turn {
+            _held: turn.lock_owned().await,
+            _claim: claim,
         }
     }
 
