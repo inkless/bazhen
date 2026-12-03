@@ -225,7 +225,14 @@ mod tests {
     fn counts_a_title_it_can_t_read_by_its_tokens_and_names_each_new_one_unparsed()
     -> Result<(), Unreadable> {
         let reader = Fake::default()
-            .with_calls("base", Ok(vec![call(None, "name")]))
+            .with_calls(
+                "base",
+                Ok(vec![
+                    call(None, "name"),
+                    call(None, "gone"),
+                    call(None, "left"),
+                ]),
+            )
             .with_calls(
                 "head",
                 Ok(vec![
