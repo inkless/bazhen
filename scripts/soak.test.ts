@@ -280,11 +280,12 @@ function arrivingView(clock: { now: number }): Viewing {
 }
 
 describe("watch", () => {
-  it("times an attach when its snapshot had arrived, not when it began or ended", async () => {
+  it("times an attach when its snapshot had arrived, and its end when its stream was read", async () => {
     const clock = { now: 1_000 };
     const watched = await watch(arrivingView(clock), 10, () => clock.now);
     expect(watched).toEqual({
       t: 5_000,
+      until: 9_000,
       snapshot: Buffer.from("snap"),
       stream: Buffer.from("stream"),
     });

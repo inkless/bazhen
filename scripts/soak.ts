@@ -296,7 +296,8 @@ const isMarkerRuns = (value: unknown) =>
 /**
  * Every record of a run's directory, the driver's, the echo timer's and each worker's, read a line
  * at a time, so a run is held as its records and never also as its text. An attach whose markers
- * aren't runs would be judged wrong, not torn, so it stops the read.
+ * aren't runs, or that doesn't say when it was last read, would be judged wrong, not torn, so it
+ * stops the read.
  */
 export async function readRun(dir: string): Promise<SoakEvent[]> {
   const workers = join(dir, "workers");
@@ -324,6 +325,9 @@ export async function readRun(dir: string): Promise<SoakEvent[]> {
         !(isMarkerRuns(event.snapshot) && isMarkerRuns(event.stream))
       ) {
         throw new Error(`${file}:${number} is an attach whose markers aren't runs`);
+      }
+      if (event.kind === "attach" && typeof event.until !== "number") {
+        throw new Error(`${file}:${number} is an attach that doesn't say when it was last read`);
       }
       events.push(event);
     }
@@ -596,20 +600,21 @@ export interface Viewing {
 }
 
 /**
- * A view's snapshot and the stream after it, read for `holdMs` once the snapshot has arrived, and
- * the attach's time: when it had, read on `now`. Every marker written a second before that time
- * is in the snapshot or, written after the snapshot was taken, in the stream read for seconds more.
+ * A view's snapshot and the stream after it, read for `holdMs` once the snapshot has arrived, with
+ * the attach's time, when it had, and when the stream was last read, both read on `now`. Every
+ * marker written a second before the stream was last read is in the snapshot or the stream.
  */
 export async function watch(
   view: Viewing,
   holdMs: number,
   now: () => number = Date.now,
-): Promise<{ t: number; snapshot: Buffer; stream: Buffer }> {
+): Promise<{ t: number; until: number; snapshot: Buffer; stream: Buffer }> {
   await waitFor("a view's snapshot", 10 * SEC, () => (view.hasSnapshot() ? true : undefined), 10);
   const t = now();
   await sleep(holdMs);
   const snapshot = view.snapshot();
-  return { t, snapshot, stream: view.received().subarray(snapshot.length) };
+  const stream = view.received().subarray(snapshot.length);
+  return { t, until: now(), snapshot, stream };
 }
 
 /**
@@ -1261,12 +1266,13 @@ class Soak {
     const viewed = this.viewed;
     this.viewed = [];
     for (const { name, view, at } of viewed) {
+      const until = Date.now();
       view.close();
-      await this.recordAttach(name, view, at);
+      await this.recordAttach(name, view, at, until);
     }
   }
 
-  private async recordAttach(name: string, view: View, t: number): Promise<void> {
+  private async recordAttach(name: string, view: View, t: number, until: number): Promise<void> {
     const snapshot = view.snapshot();
     const seen = await attachMarkers(
       name,
@@ -1274,7 +1280,7 @@ class Soak {
       view.received().subarray(snapshot.length),
       SIZE,
     );
-    this.record({ kind: "attach", t, name, ...seen });
+    this.record({ kind: "attach", t, until, name, ...seen });
   }
 
   /**
@@ -1286,10 +1292,11 @@ class Soak {
     if (terminal === undefined || !this.daemonUp) return false;
     const view = await this.live.view(terminal.terminalId, "observe", undefined, SIZE);
     try {
-      const { t, snapshot, stream } = await watch(view, this.profile.attachHoldMs);
+      const { t, until, snapshot, stream } = await watch(view, this.profile.attachHoldMs);
       this.record({
         kind: "attach",
         t,
+        until,
         name,
         ...(await attachMarkers(name, snapshot, stream, SIZE)),
       });

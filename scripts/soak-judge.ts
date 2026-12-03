@@ -11,8 +11,8 @@
 // fails the gate and not the smoke run.
 //
 // Loss is judged on what each attach saw against what the worker had written by then: an attach
-// must see every marker written a moment before it, in order, and every worker terminal is
-// attached at least twice over its life. Lines that scroll out of a holder's history between two
+// must see every marker written a moment before it last read, in order, and every worker terminal
+// is attached at least twice over its life. Lines that scroll out of a holder's history between two
 // attaches are gone by design, and no attach is asked for them.
 //
 // What the driver must hold to for this to be sound: a terminal's name is never reused, its
@@ -116,10 +116,15 @@ export type SoakEvent =
   | { readonly kind: "close"; readonly t: number; readonly name: string }
   /** The daemon went down or came back up; `why` says why a daemon no one killed went down. */
   | { readonly kind: "daemon"; readonly t: number; readonly up: boolean; readonly why?: string }
-  /** The marker numbers one attach saw, in its snapshot and then in its stream, as runs. */
+  /**
+   * The marker numbers one attach saw, in its snapshot and then in its stream, as runs: `t` when
+   * its snapshot had arrived, `until` when its stream was last read, which for a view kept open a
+   * whole daemon life is that life's end.
+   */
   | {
       readonly kind: "attach";
       readonly t: number;
+      readonly until: number;
       readonly name: string;
       readonly snapshot: readonly MarkerRun[];
       readonly stream: readonly MarkerRun[];
@@ -496,9 +501,10 @@ const howMany = (runs: readonly MarkerRun[]) =>
 
 /**
  * Every attach whole and in order, and holding every marker its worker had written a moment
- * before it; and every worker terminal open long enough attached at least twice over its life,
- * its markers moving on between: a terminal whose output stopped, or that no attach saw, proves
- * nothing about loss. One closed sooner than it could be checked is a fault of the run's.
+ * before its stream was last read; and every worker terminal open long enough attached at least
+ * twice over its life, its markers moving on from the attach that ended first to the one that
+ * ended last: a terminal whose output stopped, or that no attach saw, proves nothing about loss.
+ * One closed sooner than it could be checked is a fault of the run's.
  */
 function outputLoss(run: Run) {
   const seen = ofKind(run.events, "attach").map((a) => ({
@@ -508,7 +514,7 @@ function outputLoss(run: Run) {
   const faults = seen.flatMap((a) => breaks(a.runs).map((b) => `${a.name} at ${a.t}: ${b}`));
   const written = Map.groupBy(ofKind(run.events, "marker"), (m) => m.name);
   for (const a of seen) {
-    const before = written.get(a.name)?.findLast((m) => m.t <= a.t - WRITE_LAG_MS);
+    const before = written.get(a.name)?.findLast((m) => m.t <= a.until - WRITE_LAG_MS);
     const upTo = newest(a.runs);
     if (before !== undefined && upTo < before.n) {
       faults.push(`${a.name} at ${a.t} saw up to ${upTo}, of ${before.n} written`);
@@ -522,7 +528,7 @@ function outputLoss(run: Run) {
   const workers = run.opens.filter((o) => o.load !== "agent");
   if (workers.length === 0) faults.push("no worker terminal was opened");
   const checkable = Map.groupBy(
-    seen.filter((a) => howMany(a.runs) >= 2),
+    seen.filter((a) => howMany(a.runs) >= 2).toSorted((a, b) => a.until - b.until),
     (a) => a.name,
   );
   let watched = 0;

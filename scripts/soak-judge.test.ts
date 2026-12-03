@@ -85,6 +85,7 @@ function attachAt(t: number, name: string): SoakEvent {
   return {
     kind: "attach",
     t,
+    until: t + 3 * SEC,
     name,
     snapshot: markerRuns([n + 1, n + 2, n + 3]),
     stream: markerRuns([n + 4, n + 5]),
@@ -253,6 +254,22 @@ const stuckMarkers = (e: SoakEvent): SoakEvent =>
   e.kind === "attach" && e.name === "r1"
     ? { ...e, snapshot: markerRuns([1, 2, 3]), stream: markerRuns([4, 5]) }
     : e;
+/** r1's attaches but those its kept view opens before, as the soak opens that view first. */
+const notFirstAttachOfR1 = (e: SoakEvent) => e.kind !== "attach" || e.name !== "r1" || e.t >= MIN;
+/**
+ * The view the soak keeps open on r1 for a daemon's whole life, as it records it once closed:
+ * dated when it opened, a second in, its markers read in order up to `upTo` until `until`.
+ */
+const keptView = (until: number, upTo: number): SoakEvent => ({
+  kind: "attach",
+  t: SEC,
+  until,
+  name: "r1",
+  snapshot: markerRuns([1, 2, 3]),
+  stream: [[4, upTo]],
+});
+/** When the soak closes the views it kept, after the window's last attach. */
+const TEARDOWN = END + 10 * SEC;
 /** Each attach's markers as one run, all in its snapshot and none left for its stream. */
 const allInSnapshot = (e: SoakEvent): SoakEvent =>
   e.kind === "attach"
@@ -439,6 +456,7 @@ describe("judge", () => {
         {
           kind: "attach",
           t: HOUR,
+          until: HOUR + 3 * SEC,
           name: "r1",
           snapshot: markerRuns([1, 2, 3]),
           stream: markerRuns([5, 6]),
@@ -453,6 +471,7 @@ describe("judge", () => {
         {
           kind: "attach",
           t: HOUR,
+          until: HOUR + 3 * SEC,
           name: "r1",
           snapshot: markerRuns([1, 2, 3]),
           stream: markerRuns([3, 4]),
@@ -467,11 +486,17 @@ describe("judge", () => {
         {
           kind: "attach",
           t: HOUR,
+          until: HOUR + 3 * SEC,
           name: "r1",
           snapshot: markerRuns([1, 3]),
           stream: markerRuns([]),
         },
       ],
+    ],
+    [
+      "a kept view whose stream went quiet an hour into its life, with no gap in what it saw",
+      "output-loss",
+      (events) => [...events.filter(notFirstAttachOfR1), keptView(TEARDOWN, 605)],
     ],
     [
       "a terminal whose markers stop moving on",
@@ -708,8 +733,8 @@ describe("judge", () => {
     ],
     ["a worker opened in the window and attached twice", (events) => withLateWorker(events, true)],
     [
-      "a marker written too late before an attach for it to be seen",
-      (events) => [...events, { kind: "marker", t: HOUR - 500, name: "r1", n: 10_000 }],
+      "a marker written too late before an attach's stream was last read for it to be seen",
+      (events) => [...events, { kind: "marker", t: HOUR + 3 * SEC - 500, name: "r1", n: 10_000 }],
     ],
     [
       "a worker opened as the run ends, closed by its teardown seconds later",
@@ -809,6 +834,10 @@ describe("judge", () => {
     [
       "an attach whose newest marker, the last of a run of several, is the one written just before",
       (events) => [...events, { kind: "marker", t: HOUR - 2 * SEC, name: "r1", n: 605 }],
+    ],
+    [
+      "a view kept open the whole run, dated when it opened, that saw every marker to its close",
+      (events) => [...events.filter(notFirstAttachOfR1), keptView(TEARDOWN, 1310)],
     ],
   ];
 
