@@ -19,7 +19,14 @@ function runDir(name: string, files: Record<string, readonly string[]>): string 
 
 describe("readRun", () => {
   it("reads the driver's, echo timer's and workers' records, and stops at an attach not in runs", async () => {
-    const attach = { kind: "attach", t: 3, name: "f1", snapshot: [[1, 900_000]], stream: [] };
+    const attach = {
+      kind: "attach",
+      t: 3,
+      until: 6,
+      name: "f1",
+      snapshot: [[1, 900_000]],
+      stream: [],
+    };
     const dir = runDir("whole", {
       "events.jsonl": [
         JSON.stringify({ kind: "open", t: 1, name: "f1", load: "flood" }),
@@ -52,11 +59,29 @@ describe("readRun", () => {
   it("refuses an attach whose runs aren't whole marker numbers", async () => {
     const dir = runDir("fractions", {
       "events.jsonl": [
-        JSON.stringify({ kind: "attach", t: 3, name: "f1", snapshot: [[1.5, 3]], stream: [] }),
+        JSON.stringify({
+          kind: "attach",
+          t: 3,
+          until: 6,
+          name: "f1",
+          snapshot: [[1.5, 3]],
+          stream: [],
+        }),
       ],
     });
     await expect(readRun(dir)).rejects.toThrow(
       `${join(dir, "events.jsonl")}:1 is an attach whose markers aren't runs`,
+    );
+  });
+
+  it("refuses an attach that doesn't say when it was last read, as runs before that recorded", async () => {
+    const dir = runDir("no-until", {
+      "events.jsonl": [
+        JSON.stringify({ kind: "attach", t: 3, name: "f1", snapshot: [[1, 3]], stream: [] }),
+      ],
+    });
+    await expect(readRun(dir)).rejects.toThrow(
+      `${join(dir, "events.jsonl")}:1 is an attach that doesn't say when it was last read`,
     );
   });
 });
