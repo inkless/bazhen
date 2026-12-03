@@ -1439,6 +1439,9 @@ checksum = "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d"
 "crates/bazhen-runtime-holder/src/stream.rs::Actor::take" = """\
   moves a command's write or resize onto the queue, or answers a snapshot from the open \
   connection; reads no bytes"""
+"crates/bazhen-runtime-holder/src/stream.rs::Actor::snapshot" = """\
+  asks the writer for HolderClient::snapshot's answer, which FrameDecoder::next_frame (the proto \
+  crate's frame target fuzzes it) decodes, bounded by the request deadline; parses nothing"""
 "crates/bazhen-runtime-holder/src/stream.rs::Actor::open" = """\
   returns the writer while its client says it is open; reads no bytes"""
 "crates/bazhen-runtime-holder/src/stream.rs::Actor::connected" = """\

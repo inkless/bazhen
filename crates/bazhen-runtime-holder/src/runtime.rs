@@ -1196,6 +1196,7 @@ impl HolderRuntime {
             events,
             control,
             size,
+            self.options.request,
             &watches.tasks,
             &watches.token,
         )
@@ -1224,6 +1225,7 @@ impl HolderRuntime {
             socket: self.socket_of(&terminal.terminal_id)?,
             locator: terminal.locator.clone(),
             options: self.client_options(),
+            request: self.options.request,
             drain: self.options.drain,
             writer_retry: self.options.writer_retry.clone(),
         };

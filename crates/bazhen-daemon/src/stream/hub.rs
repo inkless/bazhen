@@ -3136,6 +3136,33 @@ pub(crate) mod tests {
         }
 
         #[test]
+        fn applies_the_size_wanted_meanwhile_once_a_resize_in_flight_fails() {
+            runtime().block_on(async {
+                let h = H::new();
+                let a = h.interactive().await;
+                h.engage(&a).await;
+                let gate = h.rt.hold_resizes();
+                h.rt.refuse_resizes("the holder didn't answer resize within 10s");
+                h.resize(&a, size(90, 30)).await;
+                h.resize(&a, size(100, 40)).await;
+                gate.add_permits(1);
+                settle().await;
+                h.rt.terminal().refuse_resizes = None;
+                gate.add_permits(1);
+                settle().await;
+                assert_eq!(
+                    (a.seen.notices(), h.rt.resizes()),
+                    (
+                        vec![notice(
+                            "resize failed: the holder didn't answer resize within 10s"
+                        )],
+                        vec![size(100, 40)]
+                    )
+                );
+            });
+        }
+
+        #[test]
         fn never_sizes_the_terminal_from_an_observer_even_the_first_one_to_open_it() {
             runtime().block_on(async {
                 let h = H::new();
