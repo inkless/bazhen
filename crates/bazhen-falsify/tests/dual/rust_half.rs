@@ -859,7 +859,7 @@ fn stops_mid_mutant_on(sig: Signal, code: i32) -> Result<()> {
             .logged_pid("HANGING", REACHES_THE_MUTANT)
             .ok_or("no run hung")?;
         signal(child.id(), sig)?;
-        let status = child.wait()?.code();
+        let status = child.wait()?;
         assert!(
             stops_within(nextest, Duration::from_secs(5)),
             "{:?}",
@@ -911,7 +911,7 @@ fn the_rail_alone_on_sigterm_mid_mutant_exits_143_and_leaves_the_checkout_clean_
         .logged_pid("HANGING", REACHES_THE_MUTANT)
         .ok_or("no run hung")?;
     signal_group(child.id(), Signal::TERM)?;
-    let status = child.wait()?.code();
+    let status = child.wait()?;
     assert!(stops_within(nextest, Duration::from_secs(5)));
     let linked = fx.linked.clone();
     assert_eq!(
@@ -947,10 +947,10 @@ fn on_a_second_ctrl_c_while_it_stops_the_rust_run_still_stops_it_and_removes_its
             fx.stub_log().contains("TERMED")
         });
         // Still waiting out the grace, so the second Ctrl-C lands while it stops.
-        let waiting = child.try_wait()?.is_none();
+        let waiting = !child.has_ended()?;
         assert_eq!((termed, waiting), (true, true), "{:?}", fx.half);
         signal(child.id(), Signal::INT)?;
-        let status = child.wait()?.code();
+        let status = child.wait()?;
         assert!(stops_within(stub, Duration::from_secs(5)), "{:?}", fx.half);
         assert_eq!(
             (status, fx.leftovers()?),

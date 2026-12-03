@@ -13,6 +13,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use bazhen_test_signal::{Signal, signal_group};
 use serde_json::{Value, json};
 
 use crate::stubs::{STUB_CARGO, STUB_MUTANTS, STUB_NEXTEST, STUB_PNPM};
@@ -71,6 +72,50 @@ impl Drop for Fx {
     fn drop(&mut self) {
         // A fixture left behind is only space in the temporary folder.
         let _ = fs::remove_dir_all(&self.root);
+    }
+}
+
+/// A run a case started in a process group of its own. A case that ends before it is reaped, at a
+/// failed assertion or `?`, kills its group and reaps it, so nothing it started outlives the case.
+pub(crate) struct Running {
+    child: Child,
+    reaped: bool,
+}
+
+impl Running {
+    fn new(child: Child) -> Self {
+        Self {
+            child,
+            reaped: false,
+        }
+    }
+
+    pub(crate) fn id(&self) -> u32 {
+        self.child.id()
+    }
+
+    /// Whether it has ended, without waiting.
+    pub(crate) fn has_ended(&mut self) -> Result<bool> {
+        let ended = self.child.try_wait()?.is_some();
+        self.reaped |= ended;
+        Ok(ended)
+    }
+
+    /// Waits for it to end, and its exit code: none when a signal ended it.
+    pub(crate) fn wait(&mut self) -> Result<Option<i32>> {
+        let status = self.child.wait()?;
+        self.reaped = true;
+        Ok(status.code())
+    }
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        if !self.reaped {
+            // Its group may be gone already; either way it is reaped.
+            let _ = signal_group(self.child.id(), Signal::KILL);
+            let _ = self.child.wait();
+        }
     }
 }
 
@@ -240,20 +285,22 @@ impl Fx {
         })
     }
 
-    /// Starts falsify against the base, its output discarded.
-    pub(crate) fn start(&self, extra: &[(&str, &str)]) -> Result<Child> {
-        Ok(self
+    /// Starts falsify against the base in a process group of its own, its output discarded.
+    pub(crate) fn start(&self, extra: &[(&str, &str)]) -> Result<Running> {
+        let child = self
             .falsify_command(extra)
+            .process_group(0)
             .stdout(Stdio::null())
             .stderr(Stdio::null())
-            .spawn()?)
+            .spawn()?;
+        Ok(Running::new(child))
     }
 
     /// Starts the rail's Rust half on the branch against the base, with no `scripts/falsify.ts`
     /// around it, in a process group of its own, its output discarded.
-    pub(crate) fn start_rail(&self, extra: &[(&str, &str)]) -> Result<Child> {
+    pub(crate) fn start_rail(&self, extra: &[(&str, &str)]) -> Result<Running> {
         let head = self.git(&self.linked, &["rev-parse", "HEAD"])?;
-        Ok(Command::new(RAIL)
+        let child = Command::new(RAIL)
             .args([
                 "falsify",
                 "--rust-half",
@@ -269,7 +316,8 @@ impl Fx {
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
-            .spawn()?)
+            .spawn()?;
+        Ok(Running::new(child))
     }
 
     pub(crate) fn stub_log(&self) -> String {
