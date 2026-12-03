@@ -3,7 +3,6 @@
 mod cargo_config;
 mod cli;
 mod gate;
-mod sandbox;
 mod schema;
 mod tools;
 
@@ -23,7 +22,7 @@ struct Real {
 
 impl Host for Real {
     fn sandboxed(&self) -> bool {
-        sandbox::sandboxed()
+        bazhen_rails::sandboxed()
     }
 
     fn read(&self, path: &Path) -> Result<Option<String>, String> {

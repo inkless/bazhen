@@ -78,7 +78,7 @@ Never rename, remove or tighten anything that has shipped: every client on `/v1`
    `make test-real ARGS=api`, never on the host. The example's rename route has none yet: its cover
    is the Rust tests of step 8. If the web client calls the route, it imports the type from
    `@bazhen/protocol/web`, and an e2e test in `tests/e2e` covers it (`make test-real ARGS=e2e`).
-10. Run `make check`. Before pushing, run `make test-falsify` and handle what it reports as in
+10. Run `make check`. Before pushing, run `make test-real ARGS=falsify` and handle what it reports as in
     `bz-write-rust-test` step 6.
 
 ## Checklist

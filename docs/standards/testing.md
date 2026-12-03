@@ -119,8 +119,8 @@ suite holds the daemon to its behaviour whatever language either is written in.
 
 Every new test must be shown to fail without the code it covers.
 
-- **Revert check.** CI runs it on every pull request, and you run `make test-falsify` before
-  pushing. It takes the branch's new tests and runs them against the source as it was at the
+- **Revert check.** CI runs it on every pull request, and you run `make test-real ARGS=falsify`
+  before pushing. It takes the branch's new tests and runs them against the source as it was at the
   branch's merge base with main (origin/main when there is a remote), in a throwaway
   worktree (`scripts/falsify.ts`). The source is every file the branch changed under `apps/*/src`
   or `packages/*/src`, its TypeScript under `scripts/`, the lists under `standards/` and the root
@@ -367,19 +367,18 @@ Every new test must be shown to fail without the code it covers.
 **A test that fails only by timing out is weak.** Assert the thing you care about first, then
 wait, so a failure prints the value you expected.
 
-`make test-falsify ARGS='--base <ref>'` judges the branch against another base. On the host, a new
-test that runs only on a disposable host comes out INVALID, because its setup refuses;
-`make test-real ARGS=falsify` judges it in the container. Hand-made mutants of such a test run
-there too. The image carries cargo-nextest and cargo-mutants at the versions
+`make test-falsify ARGS='--base <ref>'` judges the branch against another base. It runs the falsify
+rail, `scripts/xtask.sh falsify` (`crates/bazhen-falsify`), which judges only in a sandbox: CI, or
+`make test-real ARGS=falsify`. Elsewhere it refuses before it reads the branch. Hand-made mutants
+of a test that runs only on a disposable host run in the container too. The image carries cargo-nextest and cargo-mutants at the versions
 `crates/bazhen-xtask/rust-tools.json` pins, and fetches what the base's lockfiles name as well as
 HEAD's, so a branch touching the Rust workspace is judged there with no network, the base's falsify
 included. When falsify can't install a worktree's dependencies, it prints the end of what pnpm said.
 
-Falsify reverts and mutates code that signals processes only in a sandbox, as
-`scripts/signal-paths.ts` defines one. Outside it, a branch that would revert or mutate such code
-(`isSignallingSource`), or run a test that signals (`isSignallingTest`), is refused before any of
-its tests run. Falsify names the files and points at `make test-real ARGS=falsify`, and judges
-none of the branch, since a partial verdict would read as a pass. Inside the sandbox it also runs
+Falsify reverts and mutates code that signals processes, which is why the rail judges only in a
+sandbox. `scripts/falsify.ts` run by hand outside one still refuses a branch that would revert or
+mutate such code (`isSignallingSource`), or run a test that signals (`isSignallingTest`), and
+judges none of it. Inside the sandbox it also runs
 the Rust tests ignored as signalling, which a plain nextest run skips. Stryker-style mutation scores
 are not a gate, because their cost and equivalent mutants make the number meaningless.
 

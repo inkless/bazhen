@@ -3,7 +3,8 @@
 // judges the branch with the base's falsify as well (docs/standards/testing.md § Falsification).
 // The files are the base's list and the branch's together, so a branch can't shorten the list to
 // skip this. A base whose falsify has no --harness lists nothing, and the branch's list stands
-// alone. CI runs it in a job of its own, beside `make test-falsify`, and
+// alone. A base with the falsify rail is run through it (`scripts/xtask.sh falsify`), and an older
+// one through its `scripts/falsify.ts`. CI runs it in a job of its own, beside `make test-falsify`, and
 // `make test-real ARGS=falsify` runs it after `make test-falsify`.
 //
 // The base's falsify runs from a worktree of the base, locked as falsify locks its own, so a run
@@ -13,7 +14,7 @@
 // Usage: node scripts/falsify-base.ts --base <ref>
 
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { inSandbox } from "./falsify-signals.ts";
@@ -33,9 +34,12 @@ import { isMain } from "./is-main.ts";
 const RUNNERS = [
   ".github/workflows/ci.yml",
   "Makefile",
+  "crates/bazhen-falsify/",
+  "crates/bazhen-rails/",
   "package.json",
   "scripts/falsify-base.ts",
   "scripts/test-real.ts",
+  "scripts/xtask.sh",
   "tests/real/Dockerfile",
 ];
 
@@ -56,9 +60,20 @@ const git = (...args: string[]) =>
     stdio: ["ignore", "pipe", "inherit"],
   }).trim();
 
+/**
+ * The command that runs the falsify of the tree at `dir`: its rail, or, in a tree from before the
+ * rail, its script.
+ */
+export function falsifyIn(dir: string): [string, ...string[]] {
+  return existsSync(join(dir, "crates/bazhen-falsify/Cargo.toml"))
+    ? [join(dir, "scripts/xtask.sh"), "falsify"]
+    : ["node", join(dir, "scripts/falsify.ts")];
+}
+
 /** The files a `--harness` run printed, one per line, or none when it failed. */
-function harness(falsify: string, cwd: string): string[] {
-  const listed = spawnSync("node", [falsify, "--harness"], {
+function harness(dir: string, cwd: string): string[] {
+  const [command, ...args] = falsifyIn(dir);
+  const listed = spawnSync(command, [...args, "--harness"], {
     cwd,
     env: isolatedEnv(),
     encoding: "utf8",
@@ -100,13 +115,7 @@ function main(args: readonly string[]): number {
       console.error("falsify-base: couldn't install the base's dependencies in its worktree");
       return 1;
     }
-    const files = [
-      ...new Set([
-        ...harness(join(dir, "scripts/falsify.ts"), dir),
-        ...harness(join(top, "scripts/falsify.ts"), top),
-        ...RUNNERS,
-      ]),
-    ];
+    const files = [...new Set([...harness(dir, dir), ...harness(top, top), ...RUNNERS])];
     const unchanged =
       spawnSync("git", ["diff", "--quiet", base, "HEAD", "--", ...files], {
         cwd: top,
@@ -117,7 +126,8 @@ function main(args: readonly string[]): number {
       return 0;
     }
     console.log(`falsify-base: the branch changes falsify, so the base's judges it too.`);
-    const judged = spawnSync("node", [join(dir, "scripts/falsify.ts"), "--base", ref], {
+    const [command, ...words] = falsifyIn(dir);
+    const judged = spawnSync(command, [...words, "--base", ref], {
       cwd: top,
       env: isolatedEnv(),
       stdio: "inherit",

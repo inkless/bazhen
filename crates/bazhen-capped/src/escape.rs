@@ -11,8 +11,6 @@
 //! reaped, so one that can't be another process.
 
 use std::io;
-use std::os::unix::fs::MetadataExt as _;
-use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -26,11 +24,6 @@ use crate::shared::Shared;
 /// Set to 1 in a sandbox, for tests only, so a run there counts what escapes it as a run on the
 /// host does. A host counts anyway, and ignores it.
 pub const TEST_HOST_MODE_ENV: &str = "BZ_CAPPED_TEST_HOST_MODE";
-
-/// Marks a host that exists to be thrown away, as `bazhen_test_signal::require_sandbox` reads it:
-/// that crate signals whatever a test names, so this one can't depend on it, and a test holds the
-/// two to one rule.
-const DISPOSABLE_HOST_MARKER: &str = "/etc/bazhen-disposable-host";
 
 /// How many times a sweep lists the run's children again: each pass reaps at least one, and a
 /// child that exits after the last is reaped at the next SIGCHLD.
@@ -98,27 +91,18 @@ pub struct Escapee {
 }
 
 /// Whether a run here counts what escapes it: on the host, or in a sandbox asked to act as one.
-/// The sandbox is the marker, as whether it is a plain file and who owns it: one root owns.
 #[must_use]
-pub fn counts_escapes(marker: Option<(bool, u32)>, test_host_mode: bool) -> bool {
-    marker != Some((true, 0)) || test_host_mode
+pub fn counts_escapes(sandboxed: bool, test_host_mode: bool) -> bool {
+    !sandboxed || test_host_mode
 }
 
-/// The marker at `path`, read without following a link, so a link anyone made to a file root owns
-/// doesn't pass for root's marker.
-fn marker_at(path: &Path) -> Option<(bool, u32)> {
-    std::fs::symlink_metadata(path)
-        .ok()
-        .map(|m| (m.is_file(), m.uid()))
-}
-
-/// Whether a run here counts what escapes it (`counts_escapes`), with this host's marker and this
-/// process's own `BZ_CAPPED_TEST_HOST_MODE`.
+/// Whether a run here counts what escapes it (`counts_escapes`), with this host's sandbox marker
+/// (`bazhen_rails::sandboxed`) and this process's own `BZ_CAPPED_TEST_HOST_MODE`.
 #[must_use]
 pub fn counts_escapes_here() -> bool {
     cfg!(target_os = "linux")
         && counts_escapes(
-            marker_at(Path::new(DISPOSABLE_HOST_MARKER)),
+            bazhen_rails::sandboxed(),
             std::env::var_os(TEST_HOST_MODE_ENV).is_some_and(|v| v == "1"),
         )
 }
@@ -679,28 +663,25 @@ mod tests {
 
     #[test]
     fn counts_on_the_host_and_in_a_sandbox_only_when_asked_to_act_as_one() {
-        let root_file = Some((true, 0));
         assert_eq!(
             [
-                counts_escapes(None, false),
-                counts_escapes(Some((true, 1000)), false),
-                counts_escapes(Some((false, 0)), false),
-                counts_escapes(root_file, false),
-                counts_escapes(root_file, true),
-                counts_escapes(None, true),
+                counts_escapes(false, false),
+                counts_escapes(true, false),
+                counts_escapes(true, true),
+                counts_escapes(false, true),
             ],
-            [true, true, true, false, true, true]
+            [true, false, true, true]
         );
     }
 
     #[test]
     fn reads_the_sandbox_marker_the_test_crate_reads() {
         assert_eq!(
-            DISPOSABLE_HOST_MARKER,
+            bazhen_rails::DISPOSABLE_HOST_MARKER,
             bazhen_test_signal::DISPOSABLE_HOST_MARKER
         );
         assert_eq!(
-            marker_at(Path::new(DISPOSABLE_HOST_MARKER)) == Some((true, 0)),
+            bazhen_rails::sandboxed(),
             bazhen_test_signal::require_sandbox().is_ok()
         );
     }

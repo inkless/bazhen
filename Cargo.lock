@@ -218,6 +218,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "bazhen-falsify"
+version = "0.1.0"
+dependencies = [
+ "bazhen-rails",
+]
+
+[[package]]
 name = "bazhen-fs-trust"
 version = "0.1.0"
 dependencies = [

@@ -1539,10 +1539,11 @@ describe("cappedScriptFailures", () => {
         "node scripts/falsify.ts",
         "scripts/xtask.sh bench-hook --check",
         "scripts/xtask.sh bench-engine",
+        "scripts/xtask.sh falsify --base main",
         "node scripts/test-real.ts",
         `vitest run && ${cap} vitest run`,
       ].map((t) => cappedScriptFailures("package.json", { t }).length),
-    ).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]);
+    ).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]);
   });
 
   it("refuses a capped step joined by anything but && to one that could run round it", () => {

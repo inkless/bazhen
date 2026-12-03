@@ -22,7 +22,7 @@ check rejects a pull request whose new test passes without your change.
 4. **Run it and watch it fail:** `make test-file ARGS='<path> -t "<name>"'`. It must fail on an
    assertion. A failure to import or compile proves nothing.
 5. Implement until it passes, then run `make check`.
-6. **Commit, then run `make test-falsify` before pushing.** It reruns the branch's new tests
+6. **Commit, then run `make test-real ARGS=falsify` before pushing.** It reruns the branch's new tests
    against the source at the branch's base, as CI does on the pull request:
    - **SURVIVED** — the test doesn't depend on your change. Fix the assertion. If it guards
      behaviour the base already has, keep it with a checked break instead
