@@ -37,6 +37,11 @@ impl Drop for Fixture {
 }
 
 fn fixture() -> Fixture {
+    fixture_waiting(Duration::from_millis(50))
+}
+
+/// The fixture, its hooks waiting at most `start_wait` on a start still being recorded.
+fn fixture_waiting(start_wait: Duration) -> Fixture {
     let dir = TempDir::new("hooks");
     let path = dir.path().join("bazhen.db");
     let (store, thread) =
@@ -50,7 +55,7 @@ fn fixture() -> Fixture {
         Arc::new(Machine(StdMutex::new(roomy()))),
         Box::new(|_| {}),
     );
-    let hooks = Arc::new(Hooks::waiting(Duration::from_millis(50)));
+    let hooks = Arc::new(Hooks::waiting(start_wait));
     let agents = Arc::new(Agents::new(AgentsDeps {
         store: store.clone(),
         terminals: Arc::new(Fake::default()),
@@ -656,19 +661,19 @@ fn answers_the_waiter_a_hook_registers_after_the_close_it_read_the_agent_open_be
     assert_eq!(answered, Some(quiet()));
 }
 
-/// Polls `ingesting` until it waits on `agent`'s turn beside the test's own hold.
+/// Polls `ingesting` a while, and finds it still waiting.
+async fn still_waiting<F: Future + Unpin>(ingesting: &mut F) {
+    let ended = tokio::time::timeout(Duration::from_millis(100), ingesting)
+        .await
+        .is_ok();
+    assert!(!ended, "the hook ended while it had to wait");
+}
+
+/// Polls `ingesting` a while, and finds it waiting on `agent`'s turn beside the test's own hold:
+/// in the line too, it claims nothing else.
 async fn until_waiting<F: Future + Unpin>(hooks: &Hooks, agent: &AgentId, ingesting: &mut F) {
-    tokio::time::timeout(Duration::from_secs(5), async {
-        while hooks.turn_claims(agent) < Some(2) {
-            tokio::select! {
-                biased;
-                _ = &mut *ingesting => panic!("the hook ended without waiting for the turn"),
-                () = tokio::time::sleep(Duration::from_millis(1)) => {}
-            }
-        }
-    })
-    .await
-    .expect("the hook never waited for the agent's turn");
+    still_waiting(ingesting).await;
+    assert_eq!(hooks.turn_claims(agent), Some(2));
 }
 
 #[test]
@@ -720,6 +725,121 @@ fn forgets_the_agents_turn_when_a_hook_waiting_on_it_is_dropped() {
         drop(ingesting);
     });
     assert_eq!(hooks.turn_claims(&agent), None);
+}
+
+#[test]
+fn moves_the_agent_to_the_sessions_its_tui_started_in_the_order_their_hooks_came_while_it_started()
+{
+    let f = fixture_waiting(DEADLINE);
+    let (hooks, agent) = (&f.shared.hooks, f.agent.clone());
+    let (first, second) = (
+        f.session_started("session-2"),
+        f.session_started("session-3"),
+    );
+    let peer = peer_on(&[(ROOT, "claude")]);
+    let ingested = runtime().block_on(async {
+        f.starting().await;
+        let mut first = std::pin::pin!(hooks.ingest(&f.shared, &agent, &first, Some(&peer)));
+        let mut second = std::pin::pin!(hooks.ingest(&f.shared, &agent, &second, Some(&peer)));
+        still_waiting(&mut first).await;
+        still_waiting(&mut second).await;
+        f.respawned().await;
+        // The later hook is woken first, and runs until it ends or waits behind the earlier.
+        let alone = tokio::time::timeout(DEADLINE, async {
+            loop {
+                if hooks.turn_claims(&agent) >= Some(2) {
+                    return None;
+                }
+                tokio::select! {
+                    biased;
+                    ingested = &mut second => return Some(ingested),
+                    () = tokio::time::sleep(Duration::from_millis(1)) => {}
+                }
+            }
+        })
+        .await
+        .expect("the later hook neither ended nor waited behind the earlier");
+        let (first, second) = if let Some(second) = alone {
+            (first.await, second)
+        } else {
+            tokio::join!(first, second)
+        };
+        (first.is_ok(), second.is_ok())
+    });
+    let moved: Vec<Value> = f
+        .of("agent.external_ref_updated")
+        .into_iter()
+        .map(|updated| updated["externalRef"]["id"].clone())
+        .collect();
+    assert_eq!(
+        (ingested, moved),
+        ((true, true), vec![json!("session-2"), json!("session-3")])
+    );
+}
+
+impl Fixture {
+    /// The agent's start is asked for, and is being recorded until [`Fixture::respawned`].
+    async fn starting(&self) {
+        self.respawn_asked().await;
+        self.exec(self.terminal("exited")).await;
+    }
+
+    /// The agent's own TUI starting `session`.
+    fn session_started(&self, session: &str) -> HookRequest {
+        let payload = session_start(session, "clear");
+        self.request(HOOK_PROTOCOL_VERSION, "wait", &payload)
+    }
+}
+
+#[test]
+fn forgets_the_agents_line_when_a_hook_waiting_on_its_start_fails() {
+    let f = fixture_waiting(DEADLINE);
+    let (hooks, agent) = (&f.shared.hooks, f.agent.clone());
+    let hook = f.session_started("session-2");
+    let peer = peer_on(&[(ROOT, "claude")]);
+    let failed = runtime().block_on(async {
+        f.starting().await;
+        let mut ingesting = std::pin::pin!(hooks.ingest(&f.shared, &agent, &hook, Some(&peer)));
+        still_waiting(&mut ingesting).await;
+        // Read again once something commits, the agent's binding can't be read.
+        let gone = "ALTER TABLE agent_sessions RENAME TO agent_sessions_gone;";
+        f.exec(gone.to_owned()).await;
+        f.exec(readiness::raw(
+            agent.as_str(),
+            "agent.respawned",
+            &readiness::now(),
+        ))
+        .await;
+        ingesting.await.is_err()
+    });
+    assert_eq!((failed, hooks.turn_claims(&agent)), (true, None));
+}
+
+#[test]
+fn forgets_the_agents_line_when_a_hook_waiting_in_it_is_dropped() {
+    let f = fixture_waiting(DEADLINE);
+    let (hooks, agent) = (&f.shared.hooks, f.agent.clone());
+    let (first, second) = (
+        f.session_started("session-2"),
+        f.session_started("session-3"),
+    );
+    let peer = peer_on(&[(ROOT, "claude")]);
+    let (claims, ingested) = runtime().block_on(async {
+        f.starting().await;
+        let mut first = std::pin::pin!(hooks.ingest(&f.shared, &agent, &first, Some(&peer)));
+        still_waiting(&mut first).await;
+        let mut second = Box::pin(hooks.ingest(&f.shared, &agent, &second, Some(&peer)));
+        still_waiting(&mut second).await;
+        let claims = hooks.turn_claims(&agent);
+        // Its client gone, the hook is dropped from the line behind the one waiting on the start.
+        drop(second);
+        f.respawned().await;
+        (claims, first.await.is_ok())
+    });
+    assert_eq!(
+        (claims, ingested, hooks.turn_claims(&agent)),
+        (Some(2), true, None)
+    );
 }
 
 /// The agent's own `SendMessage` to `to`, by the tool call `use_id`.
