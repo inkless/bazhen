@@ -27,6 +27,9 @@ async function opened(
 const FLOOD = ["sh", "-c", "while :; do seq -f '%0990g' 1 100000; done"];
 const BIG = { cols: 1000, rows: 500 };
 
+/** `MAX_CONNECTIONS` in bazhen-holder's server.rs: how many connections a holder serves at once. */
+const HOLDER_MAX_CONNECTIONS = 16;
+
 /** The daemon's event stream, from the next event on. */
 async function eventsFromNow(): Promise<EventClient> {
   const { epoch, eventId } = await daemon.state();
@@ -39,6 +42,18 @@ async function eventsFromNow(): Promise<EventClient> {
  */
 const PAST_ANY_BUFFER = 256 * 1024 * 1024;
 
+/** Whether `events` has the daemon's word that it ended `view` for `reason`. */
+function endedFor(events: EventClient, view: View, reason: string): boolean {
+  const id = view.attachmentId();
+  return events.frames.some(
+    (f) =>
+      f.type === "event" &&
+      f.event.type === "attachment.ended" &&
+      f.event.entityId === id &&
+      EVENTS[f.event.type].payload.parse(f.event.payload).reason === reason,
+  );
+}
+
 /**
  * Resolves once the daemon has published that it ended `stalled` for falling behind. Output on
  * `live` doesn't prove that by any fixed amount, since how far behind a stalled view falls for it
@@ -46,15 +61,7 @@ const PAST_ANY_BUFFER = 256 * 1024 * 1024;
  * otherwise fill this process with `live`'s output.
  */
 async function evicted(events: EventClient, stalled: View, live: View): Promise<void> {
-  const id = stalled.attachmentId();
-  const published = () =>
-    events.frames.some(
-      (f) =>
-        f.type === "event" &&
-        f.event.type === "attachment.ended" &&
-        f.event.entityId === id &&
-        EVENTS[f.event.type].payload.parse(f.event.payload).reason === "evicted_slow",
-    );
+  const published = () => endedFor(events, stalled, "evicted_slow");
   await waitUntil(
     () => published() || live.receivedBytes() > PAST_ANY_BUFFER,
     "the daemon to publish the stalled view's eviction",
@@ -121,6 +128,28 @@ describe("a view's stream over time", () => {
         message: "the daemon published the eviction, but the stalled view was never told why",
       })
       .toEqual({ type: "ended", reason: "evicted_slow" });
+  });
+
+  it("ends a view as disconnected when its holder drops the daemon's stream, and serves the next", async () => {
+    const { terminalId } = await daemon.shellProgram(["sleep", "600"]);
+    const lost = await opened(terminalId, "observe");
+    let gone = false;
+    void lost.closed().then(() => (gone = true));
+    const events = await eventsFromNow();
+    try {
+      await daemon.crowdHolder(terminalId, () => gone, 2 * HOLDER_MAX_CONNECTIONS);
+      expect(lost.frames.at(-1)).toEqual({ type: "ended", reason: "disconnected" });
+      await waitUntil(
+        () => endedFor(events, lost, "disconnected"),
+        "the daemon to publish the view's end as disconnected",
+      );
+    } finally {
+      events.close();
+    }
+    expect((await daemon.state()).shells.find((s) => s.id === terminalId)?.state).toBe("running");
+    const next = await opened(terminalId, "observe");
+    await waitUntil(() => next.hasSnapshot(), "a snapshot for the next view");
+    next.close();
   });
 
   it("refuses a view of a terminal whose program's session is gone", async () => {
