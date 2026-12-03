@@ -337,6 +337,43 @@ done"#,
     assert!(left_running_until_it_ends(&perls), "{stderr}");
 }
 
+/// The same process left in the run's group is no escapee: it is left running, and the group's
+/// SIGKILL ends it long before its other thread would.
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn stops_a_member_of_its_group_whose_first_thread_has_exited_while_another_runs() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let scratch = Scratch::new("member-first-thread").unwrap();
+    let file = scratch.path("pid");
+    let script = format!(
+        r#"perl -e "$1" {file} 30 </dev/null >/dev/null 2>&1 &
+tries=0
+until [ -s {file} ] && set -- $(sed 's/.*) //' /proc/$(cat {file})/stat) && [ "$1" = Z ] && [ "${{18}}" -gt 1 ]; do
+  [ $tries -lt 500 ] || exit 3
+  sleep 0.01; tries=$((tries + 1))
+done"#,
+        file = file.display()
+    );
+    let (code, stderr) = run(
+        &format!("set -- '{FIRST_THREAD_EXITS}'; {script}"),
+        true,
+        &[],
+    )
+    .unwrap();
+    let started = std::fs::read_to_string(&file).unwrap_or_default();
+    let perl = started.trim().parse().ok().and_then(Pid::from_raw);
+    assert!(
+        code == Some(1)
+            && stderr.contains("capped: stopped 1 process(es) its command left running: perl")
+            && escape_line(&stderr).is_none(),
+        "exit {code:?}, 3 if the member never read Z with a thread running: {stderr}"
+    );
+    assert!(
+        perl.is_some_and(|pid| within(Duration::from_secs(5), || gone(pid))),
+        "{started:?} {stderr}"
+    );
+}
+
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn a_sandbox_run_not_asked_to_act_as_the_host_counts_no_escapee_yet() {
