@@ -41,6 +41,8 @@ export default defineConfig({
           exclude: ["**/node_modules/**"],
           globalSetup: [CAPPED, "tests/support/medium-setup.ts"],
           setupFiles: [SEEDED],
+          // Cases spawn processes and git; a loaded CI runner stretches one past vitest's 5 s.
+          testTimeout: 30_000,
         },
       },
       {

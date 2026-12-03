@@ -233,7 +233,7 @@ Every new test must be shown to fail without the code it covers.
   outside node_modules is in the test file. A pass, a timeout, a missing result, a throw as the file
   loads, a `TypeError`, or an assertion a helper throws leaves it SURVIVED, printed with the reason.
   So a break must fail the test well inside the project's `testTimeout` (vitest's 5 s default for
-  the unit and medium projects): a guard on a scan's time bound needs an input that breaks the bound
+  the unit project, 30 s for the medium one): a guard on a scan's time bound needs an input that breaks the bound
   in seconds, not one that makes the backtracking scan run out the clock. A GUARDED test is printed
   with each break's commit and the first line of the assertion that failed, which the reviewer reads
   with the break (`review.md` § Tests). A test that runs a Rust binary, as every api test does,
