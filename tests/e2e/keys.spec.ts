@@ -118,8 +118,8 @@ const hex = (text: string) => Buffer.from(text, "latin1").toString("hex");
  * while the terminal lives on: an `ended` frame, `disconnected`, then the close. `holdNewest`
  * keeps what the daemon sends on the latest from the page, as a slow link would, and `holdNew`
  * does so on each stream opened from then on, until the newest's `release` lets it through in
- * order, all of it or up to and including its first frame of a type. `saidOnNewest` is the
- * types of the frames the page sent on the latest.
+ * order, all of it or up to and including its first frame of a type. `saidOnNewest` and
+ * `heldOnNewest` are the types of the frames the page sent on the latest, and of those held on it.
  */
 async function routeStreams(page: Page) {
   type Message = string | Buffer;
@@ -191,6 +191,7 @@ async function routeStreams(page: Page) {
       };
     },
     saidOnNewest: () => (streams.length === 0 ? [] : newest().said),
+    heldOnNewest: () => (newest().held ?? []).map(typeOf),
   };
 }
 
@@ -448,6 +449,7 @@ test("sends the keys typed once a view focused while it opened has attached, bef
   await page.getByRole("list", { name: "agents" }).getByRole("button").last().click();
   await expect.poll(() => streams.saidOnNewest()).toContain("hello");
   await page.getByRole("textbox", { name: "Terminal input" }).focus();
+  await expect.poll(() => streams.heldOnNewest()).toContain("attached");
   release("attached");
   // Its claim on attaching, which the focus asked for before there was a socket to ask on.
   await expect.poll(() => streams.saidOnNewest()).toContain("engage");
