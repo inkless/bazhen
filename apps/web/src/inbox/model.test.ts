@@ -8,6 +8,7 @@ import type {
   StateSnapshot,
 } from "@bazhen/protocol/web";
 import {
+  answersInTerminal,
   closedNotices,
   closedRows,
   noticeClosed,
@@ -129,6 +130,19 @@ describe("inbox rows", () => {
       1,
     );
     expect(rows.map((r) => r.item.openedAt)).toEqual(["2026-11-12T09:00:00.000Z"]);
+  });
+
+  it("leaves to the terminal an approval or question the daemon offers no answer for", () => {
+    const at = "2026-01-01T00:00:00Z";
+    expect(
+      [
+        item("approval", at, { actions: ["allow", "deny"] }),
+        item("approval", at),
+        item("question", at, { actions: ["reply"] }),
+        item("question", at),
+        item("failed", at),
+      ].map(answersInTerminal),
+    ).toEqual([false, true, false, true, false]);
   });
 
   it("says how long an item has waited in the largest unit that fits", () => {
