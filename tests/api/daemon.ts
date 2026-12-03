@@ -24,7 +24,7 @@ import {
 } from "node:fs";
 import { request, type IncomingMessage } from "node:http";
 import { DatabaseSync } from "node:sqlite";
-import { createConnection, createServer } from "node:net";
+import { createConnection, createServer, type Socket } from "node:net";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -36,6 +36,7 @@ import {
   holderReplyDecoder,
   type HolderReply,
   type HolderRequest,
+  type UnknownHolderReply,
 } from "@bazhen/protocol/holder";
 import {
   EventFrame,
@@ -1291,6 +1292,29 @@ export class Daemon {
   }
 
   /**
+   * Crowds the terminal's holder with idle connections, as other clients of it would, until
+   * `until` holds, opening at most `most`. A full holder drops its oldest connection that doesn't
+   * hold the writer slot for each one that comes, never one younger than its grace for newcomers,
+   * so each waits out that grace before the next: the daemon's own connections, older than any of
+   * these, go first. Hangs up every connection it opened before it returns or throws.
+   */
+  async crowdHolder(terminalId: string, until: () => boolean, most: number): Promise<void> {
+    const holder = this.holderAt(terminalId);
+    const crowd: Socket[] = [];
+    try {
+      while (!until()) {
+        if (crowd.length === most) {
+          throw new Error(`${most} connections to ${holder}, and still not what was waited for`);
+        }
+        crowd.push((await greetHolder(holder)).connection);
+        await new Promise((wait) => setTimeout(wait, PAST_HOLDER_NEW_GRACE_MS));
+      }
+    } finally {
+      for (const connection of crowd) connection.destroy();
+    }
+  }
+
+  /**
    * Ends the terminal from outside the daemon, as a user would by hand: its holder closed by its
    * own protocol.
    */
@@ -1500,6 +1524,60 @@ type HolderHello = Extract<HolderReply, { type: "hello" }>["body"];
 /** The id `askHolder` gives the one request it sends after `hello`. */
 const ASKED = 2;
 
+/** Past `NEW_GRACE` in bazhen-holder's server.rs, under which a holder drops no connection. */
+const PAST_HOLDER_NEW_GRACE_MS = 400;
+
+/** How long a holder has to answer one of these helpers. */
+const HOLDER_ANSWERS_WITHIN_MS = 5_000;
+
+/**
+ * Connects to the holder at `socket` and says `hello`, asking for the writer slot if `writer`, and
+ * resolves once it answers, the connection left open and read on. Each frame after its hello goes
+ * to `onFrame`, and `closed` resolves with why the connection ended. Rejects with the connection's
+ * own error when nothing listens there, and leaves no connection behind when it rejects.
+ */
+async function greetHolder(
+  socket: string,
+  {
+    writer = false,
+    onFrame = () => {},
+  }: { writer?: boolean; onFrame?: (frame: HolderReply | UnknownHolderReply) => void } = {},
+): Promise<{ connection: Socket; hello: HolderHello; closed: Promise<Error> }> {
+  const connection = createConnection(socket);
+  const decoder = holderReplyDecoder();
+  let failure: Error | undefined;
+  connection.on("error", (error) => (failure = error));
+  const closed = new Promise<Error>((resolve) =>
+    connection.on("close", () => resolve(failure ?? new Error(`${socket} hung up`))),
+  );
+  const greeted = new Promise<HolderHello>((resolve, reject) => {
+    let hello: HolderHello | undefined;
+    connection.on("data", (chunk: Buffer) => {
+      const { frames, malformed } = decoder.push(new Uint8Array(chunk));
+      for (const frame of frames) {
+        if (hello !== undefined) onFrame(frame);
+        else if (frame.type === "hello") resolve((hello = frame.body));
+      }
+      if (malformed !== null) connection.destroy(new Error(`${socket} sent ${malformed}`));
+    });
+    void closed.then(reject);
+  });
+  const body = { protocol: [HOLDER_PROTOCOL_VERSION], ...(writer ? { writer } : {}) };
+  connection.write(encodeHolderRequest({ type: "hello", id: 1, body }));
+  const timer = setTimeout(
+    () => connection.destroy(new Error(`${socket} didn't answer`)),
+    HOLDER_ANSWERS_WITHIN_MS,
+  );
+  try {
+    return { connection, hello: await greeted, closed };
+  } catch (error) {
+    connection.destroy();
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Says `hello` to the holder at `socket`, without asking for the writer slot, then sends the
  * request `ask` makes of the hello, if any, and resolves with the holder's answer to it. A
@@ -1509,46 +1587,40 @@ async function askHolder(
   socket: string,
   ask?: (hello: HolderHello, id: number) => HolderRequest,
 ): Promise<{ hello: HolderHello; answer: HolderReply | undefined }> {
-  const connection = createConnection(socket);
-  const decoder = holderReplyDecoder();
-  let hello: HolderHello | undefined;
-  let answer: HolderReply | undefined;
-  let failure: Error | undefined;
-  const answered = new Promise<void>((resolve, reject) => {
-    connection.on("error", (error) => (failure = error));
-    connection.on("data", (chunk: Buffer) => {
-      const { frames, malformed } = decoder.push(new Uint8Array(chunk));
-      for (const frame of frames) {
-        if (frame.type === "hello" && hello === undefined) {
-          hello = frame.body;
-          if (ask === undefined) resolve();
-          else connection.write(encodeHolderRequest(ask(hello, ASKED)));
-        } else if (frame.type !== "unknown" && "id" in frame && frame.id === ASKED) {
-          answer = frame.type === "snapshot" ? { ...frame, bytes: frame.bytes.slice() } : frame;
-          resolve();
-        }
-      }
-      if (malformed !== null) reject(new Error(`${socket} sent ${malformed}`));
-    });
-    connection.on("close", () => reject(failure ?? new Error(`${socket} hung up unanswered`)));
+  const answer = Promise.withResolvers<HolderReply>();
+  const { connection, hello, closed } = await greetHolder(socket, {
+    onFrame: (frame) => {
+      if (frame.type === "unknown" || !("id" in frame) || frame.id !== ASKED) return;
+      answer.resolve(frame.type === "snapshot" ? { ...frame, bytes: frame.bytes.slice() } : frame);
+    },
   });
-  connection.write(
-    encodeHolderRequest({ type: "hello", id: 1, body: { protocol: [HOLDER_PROTOCOL_VERSION] } }),
+  if (ask === undefined) {
+    connection.end();
+    return { hello, answer: undefined };
+  }
+  connection.write(encodeHolderRequest(ask(hello, ASKED)));
+  const timer = setTimeout(
+    () => connection.destroy(new Error(`${socket} didn't answer`)),
+    HOLDER_ANSWERS_WITHIN_MS,
   );
-  const timer = setTimeout(() => connection.destroy(new Error(`${socket} didn't answer`)), 5_000);
+  let reply: HolderReply;
   try {
-    await answered;
+    reply = await Promise.race([
+      answer.promise,
+      closed.then((why) =>
+        Promise.reject(new Error(`${socket} hung up unanswered: ${why.message}`)),
+      ),
+    ]);
   } finally {
     clearTimeout(timer);
     connection.end();
   }
-  if (hello === undefined) throw new Error(`${socket} said no hello`);
-  if (answer?.type === "error") {
+  if (reply.type === "error") {
     throw new Error(
-      `${socket} refused ${answer.body.request}: ${answer.body.code} ${answer.body.message}`,
+      `${socket} refused ${reply.body.request}: ${reply.body.code} ${reply.body.message}`,
     );
   }
-  return { hello, answer };
+  return { hello, answer: reply };
 }
 
 /**
@@ -1575,27 +1647,10 @@ export const HOST = hostname();
  * slot: `type` sends input to its program as keys would, `end` resolves once the holder has it.
  */
 async function holderWriter(socket: string) {
-  const connection = createConnection(socket);
-  let failure: Error | undefined;
-  connection.on("error", (error) => (failure = error));
-  const decoder = holderReplyDecoder();
-  const writer = new Promise<boolean>((resolve, reject) => {
-    connection.on("data", (chunk: Buffer) => {
-      for (const frame of decoder.push(new Uint8Array(chunk)).frames)
-        if (frame.type === "hello") resolve(frame.body.writer);
-    });
-    connection.on("close", () => reject(failure ?? new Error(`${socket} hung up before hello`)));
-  });
-  const hello = { protocol: [HOLDER_PROTOCOL_VERSION], writer: true };
-  connection.write(encodeHolderRequest({ type: "hello", id: 1, body: hello }));
-  const timer = setTimeout(() => connection.destroy(new Error(`${socket} didn't answer`)), 5_000);
-  try {
-    if (!(await writer)) throw new Error(`${socket} gave its writer slot to another connection`);
-  } catch (error) {
+  const { connection, hello } = await greetHolder(socket, { writer: true });
+  if (!hello.writer) {
     connection.destroy();
-    throw error;
-  } finally {
-    clearTimeout(timer);
+    throw new Error(`${socket} gave its writer slot to another connection`);
   }
   let id = 1;
   return {
