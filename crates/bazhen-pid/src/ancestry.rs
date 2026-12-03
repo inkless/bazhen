@@ -23,18 +23,15 @@ pub enum Unwalked {
 ///
 /// # Errors
 ///
-/// When `pid` has gone or exited, a zombie included, or its record can't be read: which parent it
-/// had is then unknown, or no longer its.
+/// When `pid` has gone, or every thread of it has exited, or its record can't be read: which parent
+/// it had is then unknown, or no longer its.
 pub fn parent(pid: Pid) -> io::Result<Option<Pid>> {
     #[cfg(target_os = "linux")]
     {
-        let stat = std::fs::read(format!("/proc/{}/stat", pid.as_raw_pid()))?;
-        if crate::stat::has_exited(&stat) {
-            return Err(io::Error::other(format!("process {pid:?} has exited")));
-        }
-        let raw = crate::stat::parent_field(&stat)
-            .ok_or_else(|| io::Error::other(format!("process {pid:?} names no parent")))?;
-        Ok(Pid::from_raw(raw))
+        parent_in(
+            pid,
+            &std::fs::read(format!("/proc/{}/stat", pid.as_raw_pid()))?,
+        )
     }
     #[cfg(target_os = "macos")]
     {
@@ -47,6 +44,17 @@ pub fn parent(pid: Pid) -> io::Result<Option<Pid>> {
             .map(Some)
             .ok_or_else(|| io::Error::other(format!("process {pid:?} can't be read")))
     }
+}
+
+/// `pid`'s parent as `stat`, its `/proc/<pid>/stat` line, names it.
+#[cfg(target_os = "linux")]
+fn parent_in(pid: Pid, stat: &[u8]) -> io::Result<Option<Pid>> {
+    if crate::stat::has_ended(stat) {
+        return Err(io::Error::other(format!("process {pid:?} has ended")));
+    }
+    let raw = crate::stat::parent_field(stat)
+        .ok_or_else(|| io::Error::other(format!("process {pid:?} names no parent")))?;
+    Ok(Pid::from_raw(raw))
 }
 
 /// `pid` and its ancestors as `step` reads each, nearest first, through init or a process with no
@@ -179,6 +187,27 @@ mod tests {
                 "a process on the way can't be read: no process 4242".to_owned(),
                 format!("the ancestors go past {MAX_ANCESTORS} processes"),
             ]
+        );
+    }
+
+    /// A first thread's state shows for the whole process, so a `Z` whose other threads run is
+    /// alive, with its parent, and only one whose every thread has exited has none.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn reads_the_parent_of_a_process_whose_first_thread_has_exited_while_others_run() {
+        let read = |state: &str, threads: &str| {
+            let line =
+                format!("50 (a) Z) {state} 40 50 50 0 -1 0 0 0 0 0 0 0 0 0 20 0 {threads} 0 7\n");
+            super::parent_in(pid(50), line.as_bytes()).ok()
+        };
+        assert_eq!(
+            [
+                read("Z", "3"),
+                read("Z", "1"),
+                read("X", "3"),
+                read("S", "1")
+            ],
+            [Some(Some(pid(40))), None, None, Some(Some(pid(40)))]
         );
     }
 

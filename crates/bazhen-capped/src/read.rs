@@ -88,13 +88,12 @@ fn stat_fields(text: &str) -> impl Iterator<Item = &str> {
     after.split(' ')
 }
 
-/// Whether a `/proc/<pid>/stat` is a live process in group `pgid`; a zombie holds nothing.
+/// Whether a `/proc/<pid>/stat` is a live process in group `pgid`; one whose every thread has
+/// exited holds nothing.
 #[must_use]
 pub fn stat_in_group(text: &str, pgid: u32) -> bool {
-    let mut fields = stat_fields(text);
-    let state = fields.next().unwrap_or_default();
-    let group = fields.nth(1).and_then(|g| g.parse::<u32>().ok());
-    group == Some(pgid) && state != "Z" && state != "X"
+    let group = stat_fields(text).nth(2).and_then(|g| g.parse::<u32>().ok());
+    group == Some(pgid) && !bazhen_pid::stat::has_ended(text.as_bytes())
 }
 
 /// A `/proc/<pid>/stat`'s command name: what lies between its first paren and its last.
@@ -301,8 +300,29 @@ mod tests {
     #[test]
     fn counts_a_live_process_in_a_group_past_a_command_with_parens_and_no_zombie_or_other_group() {
         assert!(stat_in_group("10 (a (b) 42) S 1 42 42 0 -1", 42));
-        assert!(!stat_in_group("11 (sh) Z 1 42 42 0 -1", 42));
+        assert!(!stat_in_group(
+            "11 (sh) Z 1 42 42 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 7",
+            42
+        ));
         assert!(!stat_in_group("12 (sh) S 42 43 43 0 -1", 42));
+    }
+
+    /// A first thread's state shows for the whole process: a `Z` whose other threads run, or whose
+    /// count can't be read, is still in its group and takes the group's SIGKILL.
+    #[test]
+    fn counts_a_member_whose_first_thread_has_exited_while_others_run() {
+        let line = |state: &str, threads: &str| {
+            format!("11 (sh) {state} 1 42 42 0 -1 0 0 0 0 0 0 0 0 0 20 0 {threads} 0 7")
+        };
+        assert_eq!(
+            [
+                stat_in_group(&line("Z", "3"), 42),
+                stat_in_group(&line("Z", "1"), 42),
+                stat_in_group(&line("X", "3"), 42),
+                stat_in_group("11 (sh) Z 1 42 42 0 -1", 42),
+            ],
+            [true, false, false, true]
+        );
     }
 
     #[test]

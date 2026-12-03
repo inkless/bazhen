@@ -1236,7 +1236,10 @@ checksum = "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d"
 "crates/bazhen-holder/src/guard.rs::parent" = """\
   reads /proc/<pid>/stat for parent_field, which proc_stat fuzzes"""
 "crates/bazhen-pid/src/ancestry.rs::parent" = """\
-  reads /proc/<pid>/stat for has_exited and parent_field, which proc_stat fuzzes"""
+  reads /proc/<pid>/stat for parent_in; parses nothing itself"""
+"crates/bazhen-pid/src/ancestry.rs::parent_in" = """\
+  hands a /proc/<pid>/stat to has_ended and parent_field, which proc_stat fuzzes; parses nothing \
+  itself"""
 "crates/bazhen-peer/src/lib.rs::step" = """\
   reads /proc/<pid>/stat for has_exited, parent_field and start_ticks, which proc_stat fuzzes"""
 "crates/bazhen-holder/src/session.rs::supported" = """\
