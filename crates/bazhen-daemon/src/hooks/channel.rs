@@ -105,16 +105,11 @@ impl Hooks {
                 key: Key::Agent(agent.clone()),
                 ..keyed
             };
-            let turn = self.turn_of(&agent);
-            let applied = {
-                let _held = turn.lock().await;
-                let source = Source::Server(harness);
-                let observed = (&[one][..], &mut held);
-                self.apply(shared, &agent, source, &origin, (SERVED, None), observed)
-                    .await
-            };
-            self.release(&agent, turn);
-            applied?;
+            let _turn = self.turn(&agent).await;
+            let source = Source::Server(harness);
+            let observed = (&[one][..], &mut held);
+            self.apply(shared, &agent, source, &origin, (SERVED, None), observed)
+                .await?;
         }
         Ok(())
     }

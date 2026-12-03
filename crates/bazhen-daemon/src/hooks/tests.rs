@@ -628,8 +628,7 @@ fn answers_the_waiter_a_hook_registers_after_the_close_it_read_the_agent_open_be
     let (hooks, store, agent) = (&f.shared.hooks, &f.shared.store, f.agent.clone());
     let answered = runtime().block_on(async {
         // A hook has read the agent open, and holds its turn.
-        let turn = hooks.turn_of(&agent);
-        let held = turn.lock().await;
+        let held = hooks.turn(&agent).await;
         let closing = agent.clone();
         write(store, move |w| {
             w.connection().execute(
@@ -655,6 +654,72 @@ fn answers_the_waiter_a_hook_registers_after_the_close_it_read_the_agent_open_be
             .ok()
     });
     assert_eq!(answered, Some(quiet()));
+}
+
+/// Polls `ingesting` until it waits on `agent`'s turn beside the test's own hold.
+async fn until_waiting<F: Future + Unpin>(hooks: &Hooks, agent: &AgentId, ingesting: &mut F) {
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while hooks.turn_claims(agent) < Some(2) {
+            tokio::select! {
+                biased;
+                _ = &mut *ingesting => panic!("the hook ended without waiting for the turn"),
+                () = tokio::time::sleep(Duration::from_millis(1)) => {}
+            }
+        }
+    })
+    .await
+    .expect("the hook never waited for the agent's turn");
+}
+
+#[test]
+fn forgets_the_agents_turn_when_its_hook_fails_inside_it() {
+    let f = fixture();
+    let (hooks, agent) = (&f.shared.hooks, f.agent.clone());
+    let hook = f.request(
+        HOOK_PROTOCOL_VERSION,
+        "UserPromptSubmit",
+        &prompt("session-1"),
+    );
+    let peer = peer_on(&[(ROOT, "claude")]);
+    let failed = runtime().block_on(async {
+        let held = hooks.turn(&agent).await;
+        let mut ingesting = std::pin::pin!(hooks.ingest(&f.shared, &agent, &hook, Some(&peer)));
+        until_waiting(hooks, &agent, &mut ingesting).await;
+        // Read once it has the turn, the agent's binding can't be read.
+        write(&f.shared.store, |w| {
+            w.connection().execute(
+                "ALTER TABLE agent_sessions RENAME TO agent_sessions_gone",
+                [],
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+        drop(held);
+        ingesting.await.is_err()
+    });
+    assert_eq!((failed, hooks.turn_claims(&agent)), (true, None));
+}
+
+#[test]
+fn forgets_the_agents_turn_when_a_hook_waiting_on_it_is_dropped() {
+    let f = fixture();
+    let (hooks, agent) = (&f.shared.hooks, f.agent.clone());
+    let hook = f.request(
+        HOOK_PROTOCOL_VERSION,
+        "UserPromptSubmit",
+        &prompt("session-1"),
+    );
+    let peer = peer_on(&[(ROOT, "claude")]);
+    runtime().block_on(async {
+        let held = hooks.turn(&agent).await;
+        let mut ingesting = Box::pin(hooks.ingest(&f.shared, &agent, &hook, Some(&peer)));
+        until_waiting(hooks, &agent, &mut ingesting).await;
+        drop(held);
+        // Its client gone, the hook is dropped before it takes the turn it was given.
+        drop(ingesting);
+    });
+    assert_eq!(hooks.turn_claims(&agent), None);
 }
 
 /// The agent's own `SendMessage` to `to`, by the tool call `use_id`.
