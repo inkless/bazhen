@@ -359,7 +359,8 @@ struct View {
     /// The sha256 of the token that lets this view end this attachment when it comes back.
     resume_digest: String,
     size: Size,
-    /// The epoch the view says its input is typed under; a grant never changes it.
+    /// The epoch the view says its input is typed under. Its own engage's grant sets it, since
+    /// what it sends after engaging is for the lease it asked for; no other grant changes it.
     declared: Option<Epoch>,
     /// Live output held while the view's snapshot is on its way.
     queue: Option<Vec<Held>>,
@@ -1107,9 +1108,10 @@ impl<R: Runtime, L: AttachmentLog> Shared<R, L> {
     /// queued: an interactive view's keystroke takes the lease instead, and an observer is told
     /// once per lease. Terminal replies never reach the program, and neither replies nor focus
     /// and mouse reports count as keystrokes: an old driver's blur must not take the lease back.
-    /// Input is applied only under the epoch the view declared, and only a keystroke typed under
-    /// the current epoch takes the lease over: a key typed before its view learnt of a takeover
-    /// was typed for another screen.
+    /// Input is applied only under the epoch the view declared or its own engage was granted, so
+    /// a key sent right after an engage counts. Only a keystroke typed under the current epoch
+    /// takes the lease over: a key typed before its view learnt of a takeover was typed for
+    /// another screen.
     fn input(
         self: &Arc<Self>,
         watched: &Arc<Watched<R::Stream>>,
@@ -1156,6 +1158,9 @@ impl<R: Runtime, L: AttachmentLog> Shared<R, L> {
         let next = state.lease.engage(id, view.mode);
         if next == state.lease {
             return;
+        }
+        if let Some(view) = state.view_mut(id) {
+            view.declared = Some(next.epoch());
         }
         self.log.granted(&watched.terminal, id, next.epoch());
         state.lease = next;
@@ -2857,15 +2862,13 @@ pub(crate) mod tests {
         }
 
         #[test]
-        fn drops_a_view_s_input_until_it_declares_its_epoch() {
+        fn takes_input_sent_after_an_engage_under_the_epoch_it_granted() {
             runtime().block_on(async {
                 let h = H::new();
                 let declaring = h.view(Ask::interactive().declaring_by_hand()).await;
                 h.engage(&declaring).await;
                 h.input(&declaring, "x").await;
-                h.declare(&declaring, 5).await;
-                h.input(&declaring, "y").await;
-                assert_eq!(h.rt.written(), ["y"]);
+                assert_eq!(h.rt.written(), ["x"]);
             });
         }
 

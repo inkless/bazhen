@@ -115,23 +115,40 @@ const hex = (text: string) => Buffer.from(text, "latin1").toString("hex");
  * Passes every terminal stream the page opens through the test. `silenceNewest` cuts the latest
  * both ways, as a laptop's socket is after it sleeps: open as far as the page can tell, reaching
  * nothing. `endNewest` ends the latest as the daemon does when it loses the terminal's stream
- * while the terminal lives on: an `ended` frame, `disconnected`, then the close.
+ * while the terminal lives on: an `ended` frame, `disconnected`, then the close. `holdNewest`
+ * keeps what the daemon sends on the latest from the page, as a slow link would, until the
+ * function it returns lets it all through in order.
  */
 async function routeStreams(page: Page) {
-  const streams: { silent: boolean; end: () => Promise<void> }[] = [];
+  const streams: {
+    silent: boolean;
+    held: (string | Buffer)[] | undefined;
+    end: () => Promise<void>;
+    release: () => void;
+  }[] = [];
   await page.routeWebSocket(/\/v1\/terminals\//, (ws) => {
     const server = ws.connectToServer();
     const stream = {
       silent: false,
+      held: undefined as (string | Buffer)[] | undefined,
       end: async () => {
         stream.silent = true;
         ws.send(JSON.stringify({ type: "ended", reason: "disconnected" }));
         await Promise.all([ws.close(), server.close()]);
       },
+      release: () => {
+        const held = stream.held ?? [];
+        stream.held = undefined;
+        for (const message of held) ws.send(message);
+      },
     };
     streams.push(stream);
     ws.onMessage((message) => stream.silent || server.send(message));
-    server.onMessage((message) => stream.silent || ws.send(message));
+    server.onMessage((message) => {
+      if (stream.silent) return;
+      if (stream.held === undefined) ws.send(message);
+      else stream.held.push(message);
+    });
     // A dead socket's close never reaches the daemon either: it keeps the attachment, whose
     // pings the test's own connection goes on answering.
     ws.onClose(() => stream.silent || server.close());
@@ -148,6 +165,12 @@ async function routeStreams(page: Page) {
       const newest = streams.at(-1);
       if (newest === undefined) throw new Error("the page opened no terminal stream");
       await newest.end();
+    },
+    holdNewest: () => {
+      const newest = streams.at(-1);
+      if (newest === undefined) throw new Error("the page opened no terminal stream");
+      newest.held = [];
+      return newest.release;
     },
   };
 }
@@ -377,6 +400,22 @@ test("moves the lease to the view clicked on another device, and its first key a
   await phone.keyboard.type("x");
   await expect.poll(() => program.received(since)).toContain(hex("x"));
   await phone.context().close();
+});
+
+test("sends the keys typed after a focus, before the lease it asked for comes back", async ({
+  page,
+}) => {
+  const streams = await routeStreams(page);
+  const program = await launchProbe(page);
+  await expect(status(page)).toHaveText("Viewing — click to type");
+  const release = streams.holdNewest();
+  const since = Date.now();
+  // Focused as Tab or a script does it, with no click: the focus alone engages the view.
+  await page.getByRole("textbox", { name: "Terminal input" }).focus();
+  await page.keyboard.type("ab");
+  release();
+  await expect(status(page)).toHaveText("Driving");
+  await expect.poll(() => program.received(since)).toContain(hex("ab"));
 });
 
 test("leaves the lease where it is when a view that isn't driving loses focus", async ({

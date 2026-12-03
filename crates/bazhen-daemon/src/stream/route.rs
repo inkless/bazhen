@@ -1100,6 +1100,23 @@ mod tests {
     // signal scan can't tell from a holder stream's close; over the fake runtime it signals nothing.
     #[test]
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn types_what_a_view_sends_right_after_it_engages_before_it_hears_its_lease() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        runtime().block_on(async {
+            let served = Served::running();
+            let mut client = served.open(terminal().as_str(), quiet());
+            client.attached("interactive").await;
+            client.say(r#"{"type":"engage"}"#);
+            client.send(Message::Binary(Bytes::from_static(b"ls\r")));
+            let written = once(|| served.fake.written(), |written| !written.is_empty()).await;
+            assert_eq!(written, vec!["ls\r".to_owned()]);
+        });
+    }
+
+    // Sandbox-only by name alone: it serves a view through serve, whose closes of the socket the
+    // signal scan can't tell from a holder stream's close; over the fake runtime it signals nothing.
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
     fn leaves_the_terminal_once_the_client_closes() {
         bazhen_test_signal::require_sandbox().unwrap();
         runtime().block_on(async {
