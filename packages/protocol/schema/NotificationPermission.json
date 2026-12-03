@@ -1,0 +1,17 @@
+{
+  "$id": "NotificationPermission",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "enum": [
+        "allowed",
+        "denied"
+      ],
+      "type": "string"
+    },
+    {
+      "const": "notDetermined",
+      "type": "string"
+    }
+  ]
+}

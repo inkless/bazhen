@@ -486,11 +486,34 @@
             "string",
             "null"
           ]
+        },
+        "permission": {
+          "anyOf": [
+            {
+              "oneOf": [
+                {
+                  "enum": [
+                    "allowed",
+                    "denied"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "const": "notDetermined",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
         "desktop",
-        "notifier"
+        "notifier",
+        "permission"
       ],
       "type": "object"
     },

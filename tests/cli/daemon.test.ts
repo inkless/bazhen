@@ -194,7 +194,7 @@ describe("bazhen doctor", () => {
         runtimes: HOLDER,
         agents: { shell: "login", loginShell: "/bin/zsh" },
         codex: { daemon: null, cli: "0.166.0" },
-        notifications: { desktop: true, notifier: "notify-send" },
+        notifications: { desktop: true, notifier: "notify-send", permission: null },
       }),
     );
     const ran = await s.bazhen(["doctor"]);

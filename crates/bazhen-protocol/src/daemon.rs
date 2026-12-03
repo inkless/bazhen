@@ -220,6 +220,23 @@ pub struct Notifications {
     pub desktop: bool,
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
     pub notifier: Option<String>,
+    /// What macOS lets Bazhen.app do; null off macOS, and where it couldn't be read.
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "crate::schema::Required<NotificationPermission>")
+    )]
+    pub permission: Option<NotificationPermission>,
+}
+
+/// Whether macOS lets Bazhen.app show notifications.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub enum NotificationPermission {
+    Allowed,
+    Denied,
+    /// Never asked: the first notification asks.
+    NotDetermined,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

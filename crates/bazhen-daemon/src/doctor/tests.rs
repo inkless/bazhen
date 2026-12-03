@@ -244,15 +244,53 @@ fn says_in_its_codex_block_which_app_server_shook_hands_and_which_cli_the_agents
 fn says_notifications_are_on_only_where_asked_for_and_a_notifier_was_found_naming_it_either_way() {
     let found = Some(Path::new("/usr/bin/notify-send"));
     let said = |asked, notifier| {
-        let Notifications { desktop, notifier } = notifications(asked, notifier);
-        (desktop, notifier)
+        let Notifications {
+            desktop,
+            notifier,
+            permission,
+        } = notifications(asked, notifier);
+        (desktop, notifier, permission)
     };
     assert_eq!(
         [said(true, found), said(false, found), said(true, None)],
         [
-            (true, Some("/usr/bin/notify-send".to_owned())),
-            (false, Some("/usr/bin/notify-send".to_owned())),
-            (false, None),
+            (true, Some("/usr/bin/notify-send".to_owned()), None),
+            (false, Some("/usr/bin/notify-send".to_owned()), None),
+            (false, None, None),
+        ]
+    );
+}
+
+#[test]
+fn says_notifications_are_off_where_macos_denies_them_and_what_macos_said_either_way() {
+    let app = Some(Path::new("/r/apps/notify-mac/dist/Bazhen.app"));
+    let said = |asked, permission| {
+        let Notifications {
+            desktop,
+            permission,
+            ..
+        } = permitted(notifications(asked, app), permission);
+        (desktop, permission)
+    };
+    let (allowed, denied, unasked) = (
+        Some(NotificationPermission::Allowed),
+        Some(NotificationPermission::Denied),
+        Some(NotificationPermission::NotDetermined),
+    );
+    assert_eq!(
+        [
+            said(true, allowed),
+            said(true, denied),
+            said(true, unasked),
+            said(true, None),
+            said(false, allowed),
+        ],
+        [
+            (true, allowed),
+            (false, denied),
+            (true, unasked),
+            (true, None),
+            (false, allowed),
         ]
     );
 }
@@ -549,5 +587,51 @@ fn reads_the_server_again_for_an_agent_after_a_reading_that_couldn_t_tell() {
     assert_eq!(
         (said, reads.load(Ordering::Relaxed)),
         (ToolCalls::Marked, 2)
+    );
+}
+
+/// A notifier that says `said`, counting how often it was asked.
+#[derive(Debug)]
+struct CountedNotifier {
+    said: Option<NotificationPermission>,
+    asked: AtomicU64,
+}
+
+impl AsksPermission for CountedNotifier {
+    fn permission(&self) -> BoxFuture<'_, Option<NotificationPermission>> {
+        self.asked.fetch_add(1, Ordering::Relaxed);
+        Box::pin(std::future::ready(self.said))
+    }
+}
+
+#[test]
+fn gives_an_agent_the_permission_read_last_and_the_human_a_reading_of_their_own() {
+    let asked = |said, who: &[bool]| {
+        let counted = Arc::new(CountedNotifier {
+            said,
+            asked: AtomicU64::new(0),
+        });
+        let permissions = Permissions::new(Arc::clone(&counted) as Arc<dyn AsksPermission>);
+        let read = runtime().block_on(async {
+            let mut read = Vec::new();
+            for &agent in who {
+                read.push(permissions.ask(agent).await);
+            }
+            read
+        });
+        (read, counted.asked.load(Ordering::Relaxed))
+    };
+    let denied = Some(NotificationPermission::Denied);
+    assert_eq!(
+        [
+            asked(denied, &[true, true]),
+            asked(denied, &[false, false, true]),
+            asked(None, &[true, true]),
+        ],
+        [
+            (vec![denied; 2], 1),
+            (vec![denied; 3], 2),
+            (vec![None; 2], 2),
+        ]
     );
 }

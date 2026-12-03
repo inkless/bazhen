@@ -249,8 +249,8 @@ export type NoticeDevice = z.infer<typeof NoticeDevice>;
 export const NoticeState = z.enum(["open", "closed"]);
 export type NoticeState = z.infer<typeof NoticeState>;
 
-export const Notifications = z.object({ desktop: z.boolean(), notifier: z.string().nullable() });
-export type Notifications = z.infer<typeof Notifications>;
+export const NotificationPermission = z.enum(["allowed", "denied", "notDetermined"]);
+export type NotificationPermission = z.infer<typeof NotificationPermission>;
 
 export const OfferToken = z.string().regex(new RegExp("^msg_[0-9a-f]{32}-[0-9a-z]{1,32}$"));
 export type OfferToken = z.infer<typeof OfferToken>;
@@ -554,6 +554,9 @@ export type Message = z.infer<typeof Message>;
 
 export const Notice = z.object({ actions: z.array(z.string()), closeReason: z.string().nullable(), closedBy: z.string().nullable(), closedFrom: ClosedFrom.nullable(), device: NoticeDevice.nullable(), id: z.string().regex(new RegExp("^ntc_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), kind: z.string(), openedAt: Timestamp, state: NoticeState, summary: z.string() });
 export type Notice = z.infer<typeof Notice>;
+
+export const Notifications = z.object({ desktop: z.boolean(), notifier: z.string().nullable(), permission: NotificationPermission.nullable() });
+export type Notifications = z.infer<typeof Notifications>;
 
 export const ObservedMessage = z.object({ accepted: z.boolean(), at: Timestamp, from: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), id: z.string().regex(new RegExp("^obs_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), summary: z.string(), to: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")) });
 export type ObservedMessage = z.infer<typeof ObservedMessage>;

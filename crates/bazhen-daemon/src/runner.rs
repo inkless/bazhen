@@ -89,7 +89,13 @@ pub(crate) async fn holders(startup: &Startup) -> Result<Runner, Refused> {
     let hook = hook_link::built_beside(&exe)
         .map(|built| hook_link::install_hook_client(&built, &state.join("hook"), startup.uid));
     // Found once, at start: a notifier installed or built later is picked up by a restart.
-    let notifier = crate::notifier::found(std::env::consts::OS, &exe, startup.uid, startup.port);
+    let notifier = crate::notifier::found(
+        std::env::consts::OS,
+        &exe,
+        startup.uid,
+        startup.port,
+        &state.join("notify"),
+    );
     let doctor = Settled::of(doctor::Settings {
         exe: &exe,
         config: settings,
