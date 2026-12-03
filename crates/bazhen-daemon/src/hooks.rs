@@ -102,6 +102,8 @@ struct Claimed {
     claims: usize,
     /// The claims waiting on the turn or holding it.
     at_turn: usize,
+    /// The claims of hooks waiting on the agent's start.
+    on_start: usize,
     /// The number the next hook to come takes.
     next: u64,
     /// The number of the latest hook that came from the session the agent is moved to, once one
@@ -137,6 +139,14 @@ impl Drop for Claim<'_> {
 }
 
 impl<'a> Claim<'a> {
+    /// Counts the hook as waiting on the agent's start, until what it gives is dropped.
+    fn waiting_on_start(&self) -> OnStart<'_, 'a> {
+        if let Some(claimed) = self.hooks.order().get_mut(&self.agent) {
+            claimed.on_start += 1;
+        }
+        OnStart(self)
+    }
+
     /// Waits for the agent's turn, and holds it until the turn is dropped.
     async fn into_turn(mut self) -> Turn<'a> {
         if let Some(claimed) = self.hooks.order().get_mut(&self.agent) {
@@ -146,6 +156,18 @@ impl<'a> Claim<'a> {
         Turn {
             _held: Arc::clone(&self.turn).lock_owned().await,
             claim: self,
+        }
+    }
+}
+
+/// A hook counted as waiting on its agent's start, until it is dropped.
+#[derive(Debug)]
+struct OnStart<'c, 'a>(&'c Claim<'a>);
+
+impl Drop for OnStart<'_, '_> {
+    fn drop(&mut self) {
+        if let Some(claimed) = self.0.hooks.order().get_mut(&self.0.agent) {
+            claimed.on_start = claimed.on_start.saturating_sub(1);
         }
     }
 }
@@ -608,18 +630,21 @@ impl Hooks {
         });
         // Only the agent's own session, and no subagent of it, can own the agent.
         let may_own = asks_owner && origin.subagent.is_none() && origin.session.is_some();
-        let rebinds = may_own && starts && !binding::in_session(&binding, &origin);
+        // Read before the start is recorded, this says only whether to wait on it: whether the
+        // hook moves the agent is decided in its turn.
+        let moves = may_own && starts && !binding::in_session(&binding, &origin);
         let readies = may_own
             && binding.state == "starting"
             && ingested
                 .observed
                 .iter()
                 .any(|keyed| owned(keyed.gate) && matches!(keyed.fact, Observed::Ready { .. }));
-        if rebinds || readies {
+        if moves || readies {
+            let _waiting = came.waiting_on_start();
             self.started(&shared.store, agent).await?;
         }
         let turn = came.into_turn().await;
-        let rebinds = rebinds && !turn.overtaken();
+        let rebinds = may_own && starts && !turn.overtaken();
         let passes = self
             .passes(shared, agent, &origin, peer, may_own, rebinds)
             .await?;
@@ -1147,6 +1172,12 @@ impl Hooks {
     #[cfg(test)]
     pub(crate) fn holds_waiter(&self, agent: &AgentId) -> bool {
         self.waiters.holds(agent)
+    }
+
+    /// How many of `agent`'s hooks wait on its start; none once its entry is forgotten.
+    #[cfg(test)]
+    pub(crate) fn start_waits(&self, agent: &AgentId) -> Option<usize> {
+        self.order().get(agent).map(|claimed| claimed.on_start)
     }
 
     /// How many hold or wait on `agent`'s turn; none once its entry is forgotten.

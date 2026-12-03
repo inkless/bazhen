@@ -661,12 +661,24 @@ fn answers_the_waiter_a_hook_registers_after_the_close_it_read_the_agent_open_be
     assert_eq!(answered, Some(quiet()));
 }
 
-/// Polls `ingesting` a while, and finds it still waiting.
-async fn still_waiting<F: Future + Unpin>(ingesting: &mut F) {
-    let ended = tokio::time::timeout(Duration::from_millis(100), ingesting)
-        .await
-        .is_ok();
-    assert!(!ended, "the hook ended while it had to wait");
+/// Polls `ingesting` until `n` of `agent`'s hooks wait on its start.
+async fn until_on_start<F: Future + Unpin>(
+    hooks: &Hooks,
+    agent: &AgentId,
+    n: usize,
+    ingesting: &mut F,
+) {
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while hooks.start_waits(agent) < Some(n) {
+            tokio::select! {
+                biased;
+                _ = &mut *ingesting => panic!("the hook ended without waiting on the start"),
+                () = tokio::time::sleep(Duration::from_millis(1)) => {}
+            }
+        }
+    })
+    .await
+    .expect("the hook never waited on the agent's start");
 }
 
 /// Polls `ingesting` until it waits on `agent`'s turn beside the test's own hold.
@@ -771,8 +783,8 @@ fn keeps_the_agent_on_the_session_its_tui_started_last_when_an_earlier_start_is_
         f.starting().await;
         let mut first = std::pin::pin!(hooks.ingest(&f.shared, &agent, &first, Some(&peer)));
         let mut second = std::pin::pin!(hooks.ingest(&f.shared, &agent, &second, Some(&peer)));
-        still_waiting(&mut first).await;
-        still_waiting(&mut second).await;
+        until_on_start(hooks, &agent, 1, &mut first).await;
+        until_on_start(hooks, &agent, 2, &mut second).await;
         f.respawned().await;
         // Both wake once the start is recorded, and the later is taken first.
         let second = second.await;
@@ -794,6 +806,41 @@ fn keeps_the_agent_on_the_session_its_tui_started_last_when_an_earlier_start_is_
 }
 
 #[test]
+fn moves_the_agent_back_to_the_session_its_tui_resumed_after_an_earlier_start_moved_it_away() {
+    let f = fixture_waiting(DEADLINE);
+    let (hooks, agent) = (&f.shared.hooks, f.agent.clone());
+    let (away, back) = (
+        f.session_started("session-2"),
+        f.session_started("session-1"),
+    );
+    let peer = peer_on(&[(ROOT, "claude")]);
+    let ingested = runtime().block_on(async {
+        f.starting().await;
+        let mut away = std::pin::pin!(hooks.ingest(&f.shared, &agent, &away, Some(&peer)));
+        // The agent is on session-1 when the resume is read: only its sign of life waits.
+        let mut back = std::pin::pin!(hooks.ingest(&f.shared, &agent, &back, Some(&peer)));
+        until_on_start(hooks, &agent, 1, &mut away).await;
+        until_on_start(hooks, &agent, 2, &mut back).await;
+        f.respawned().await;
+        let away = away.await;
+        (away.is_ok(), back.await.is_ok())
+    });
+    let moved: Vec<Value> = f
+        .of("agent.external_ref_updated")
+        .into_iter()
+        .map(|updated| updated["externalRef"]["id"].clone())
+        .collect();
+    assert_eq!(
+        (ingested, moved, f.session()),
+        (
+            (true, true),
+            vec![json!("session-2"), json!("session-1")],
+            Some("session-1".to_owned())
+        )
+    );
+}
+
+#[test]
 fn takes_another_hook_of_the_agent_while_a_session_start_waits_on_its_start() {
     let f = fixture_waiting(DEADLINE);
     let (hooks, agent) = (&f.shared.hooks, f.agent.clone());
@@ -807,7 +854,7 @@ fn takes_another_hook_of_the_agent_while_a_session_start_waits_on_its_start() {
     let taken = runtime().block_on(async {
         f.starting().await;
         let mut starting = std::pin::pin!(hooks.ingest(&f.shared, &agent, &start, Some(&peer)));
-        still_waiting(&mut starting).await;
+        until_on_start(hooks, &agent, 1, &mut starting).await;
         let using = hooks.ingest(&f.shared, &agent, &tool, Some(&peer));
         tokio::select! {
             biased;
@@ -828,12 +875,10 @@ fn forgets_the_agent_once_a_hook_waiting_on_its_start_fails() {
     let (kept, failed) = runtime().block_on(async {
         f.starting().await;
         let mut ingesting = std::pin::pin!(hooks.ingest(&f.shared, &agent, &hook, Some(&peer)));
-        still_waiting(&mut ingesting).await;
+        until_on_start(hooks, &agent, 1, &mut ingesting).await;
         let kept = hooks.turn_claims(&agent);
         let gone = "ALTER TABLE agent_sessions RENAME TO agent_sessions_gone;";
         f.exec(gone.to_owned()).await;
-        // Past its reads, it reads the binding again only once something commits.
-        still_waiting(&mut ingesting).await;
         f.exec(readiness::raw(
             agent.as_str(),
             "agent.respawned",
@@ -857,7 +902,7 @@ fn forgets_the_agent_once_a_hook_waiting_on_its_start_is_dropped() {
     let kept = runtime().block_on(async {
         f.starting().await;
         let mut ingesting = Box::pin(hooks.ingest(&f.shared, &agent, &hook, Some(&peer)));
-        still_waiting(&mut ingesting).await;
+        until_on_start(hooks, &agent, 1, &mut ingesting).await;
         let kept = hooks.turn_claims(&agent);
         // Its client gone, the hook is dropped while it waits on the start.
         drop(ingesting);
