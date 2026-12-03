@@ -4,11 +4,11 @@
 use std::fs;
 use std::time::Duration;
 
-use bazhen_test_signal::{Signal, signal};
+use bazhen_test_signal::{Signal, signal, signal_group};
 
 use crate::fixture::{
-    ASSERTION, CONTAINED, CONTROL, IN_PRODUCT, IN_UNCHANGED_PRODUCT, LIB, Result, dual, lib_after,
-    mutant_of_b, mutant_of_b_as, stops_within, write,
+    ASSERTION, CONTAINED, CONTROL, Fx, Half, IN_PRODUCT, IN_UNCHANGED_PRODUCT, LIB, Result, dual,
+    lib_after, mutant_of_b, mutant_of_b_as, stops_within, write,
 };
 
 const ZERO: &str = "replace b -> u8 with 0";
@@ -895,6 +895,35 @@ fn on_sigterm_mid_mutant_stops_the_run_and_leaves_the_checkout_clean_and_no_work
 -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
     stops_mid_mutant_on(Signal::TERM, 143)
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn the_rail_alone_on_sigterm_mid_mutant_exits_143_and_leaves_the_checkout_clean_and_nothing_behind()
+-> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    // scripts/falsify.ts sweeps what the rail leaves and SIGKILLs it after a grace, which would
+    // hide a rail that ignored the signal, so this runs the rail with nothing around it.
+    let mut fx = Fx::new(Half::Rail)?;
+    fx.mutated_branch(&["tests::b_is_two"], &[mutant_of_b(ZERO)], &[], &[])?;
+    let mut child = fx.start_rail(&[CONTAINED, ("STUB_HANG", "1")])?;
+    let nextest = fx
+        .logged_pid("HANGING", REACHES_THE_MUTANT)
+        .ok_or("no run hung")?;
+    signal_group(child.id(), Signal::TERM)?;
+    let status = child.wait()?.code();
+    assert!(stops_within(nextest, Duration::from_secs(5)));
+    let linked = fx.linked.clone();
+    assert_eq!(
+        (
+            status,
+            fx.git(&linked, &["status", "--porcelain"])?,
+            fs::read_to_string(linked.join(LIB))?,
+            fx.leftovers()?
+        ),
+        (Some(143), String::new(), lib_after(), vec![])
+    );
+    Ok(())
 }
 
 #[test]

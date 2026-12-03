@@ -6,6 +6,7 @@ use std::error::Error;
 use std::ffi::OsString;
 use std::fs;
 use std::os::unix::fs::{PermissionsExt as _, symlink};
+use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -28,6 +29,7 @@ pub(crate) const CONTROL: &str =
 pub(crate) const CONTAINED: (&str, &str) = ("BZ_FALSIFY_UNCONTAINED", "0");
 
 const FALSIFY: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/falsify.ts");
+const RAIL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/xtask.sh");
 
 /// Which implementation judges the branch's Rust tests.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -91,7 +93,7 @@ fn real_cargo_home() -> PathBuf {
 }
 
 impl Fx {
-    fn new(half: Half) -> Result<Self> {
+    pub(crate) fn new(half: Half) -> Result<Self> {
         static FIXTURES: AtomicUsize = AtomicUsize::new(0);
         let nanos = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
         let name = format!(
@@ -242,6 +244,29 @@ impl Fx {
     pub(crate) fn start(&self, extra: &[(&str, &str)]) -> Result<Child> {
         Ok(self
             .falsify_command(extra)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()?)
+    }
+
+    /// Starts the rail's Rust half on the branch against the base, with no `scripts/falsify.ts`
+    /// around it, in a process group of its own, its output discarded.
+    pub(crate) fn start_rail(&self, extra: &[(&str, &str)]) -> Result<Child> {
+        let head = self.git(&self.linked, &["rev-parse", "HEAD"])?;
+        Ok(Command::new(RAIL)
+            .args([
+                "falsify",
+                "--rust-half",
+                "--base",
+                &self.base,
+                "--head",
+                head.trim(),
+            ])
+            .current_dir(&self.linked)
+            .env_clear()
+            .envs(self.env(extra))
+            .process_group(0)
+            .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()?)
