@@ -377,11 +377,12 @@ is judged there with no network, the base's falsify included. When falsify can't
 worktree's dependencies, it prints the end of what pnpm said.
 
 Falsify reverts and mutates code that signals processes, which is why the rail judges only in a
-sandbox. `scripts/falsify.ts` run by hand outside one still refuses a branch that would revert or
-mutate such code (`isSignallingSource`), or run a test that signals (`isSignallingTest`), and
-judges none of it. Inside the sandbox it also runs
-the Rust tests ignored as signalling, which a plain nextest run skips. Stryker-style mutation scores
-are not a gate, because their cost and equivalent mutants make the number meaningless.
+sandbox. `scripts/falsify.ts` run by hand outside one still refuses a branch that would revert
+such code (`isSignallingSource`), or run a test that signals (`isSignallingTest`), and judges none
+of it; a branch that touches the Rust workspace it hands to the rail, which refuses it there. The
+rail also runs the Rust tests ignored as signalling, which a plain nextest run skips.
+Stryker-style mutation scores are not a gate, because their cost and equivalent mutants make the
+number meaningless.
 
 The holder's whole crate is swept by `make test-real ARGS='mutants --group <signal|lifecycle|rest>
 [--shard k/n]'` (`scripts/holder-mutants.ts`), a tool for finding untested code, not a check. The

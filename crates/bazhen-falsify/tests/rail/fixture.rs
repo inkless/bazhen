@@ -13,6 +13,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use bazhen_test_signal::{Signal, signal_group};
 use serde_json::{Value, json};
 
 use crate::stubs::{STUB_CARGO, STUB_MUTANTS, STUB_NEXTEST, STUB_PNPM};
@@ -25,29 +26,13 @@ const TEST: &str = "packages/a/src/x.test.ts";
 /// A trailer that answers the branch's TypeScript test, and names no Rust test.
 pub(crate) const CONTROL: &str =
     "Control: packages/a/src/x.test.ts › caps: return v = 1 -> expected 2, got 1";
-/// A run of the branch's Rust tests contained, as falsify runs them outside its own tests.
-pub(crate) const CONTAINED: (&str, &str) = ("BZ_FALSIFY_UNCONTAINED", "0");
 
 const FALSIFY: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/falsify.ts");
 const RAIL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/xtask.sh");
 
-/// Which implementation judges the branch's Rust tests.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Half {
-    /// `scripts/falsify.ts`'s own.
-    TypeScript,
-    /// The rail's, which `scripts/falsify.ts` hands the half to.
-    Rail,
-}
-
-/// Runs `case` once for each half, each on a fixture of its own. A case's assertions name the
-/// half they failed under.
-pub(crate) fn dual(case: impl Fn(&mut Fx) -> Result<()>) -> Result<()> {
-    for half in [Half::TypeScript, Half::Rail] {
-        let mut fx = Fx::new(half)?;
-        case(&mut fx).map_err(|e| format!("{half:?}: {e}"))?;
-    }
-    Ok(())
+/// Runs `case` on a fixture of its own.
+pub(crate) fn with_fixture(case: impl FnOnce(&mut Fx) -> Result<()>) -> Result<()> {
+    case(&mut Fx::new()?)
 }
 
 /// How a run of falsify ended, and what it said on stdout, then stderr.
@@ -58,7 +43,6 @@ pub(crate) struct Outcome {
 }
 
 pub(crate) struct Fx {
-    pub(crate) half: Half,
     pub(crate) root: PathBuf,
     pub(crate) repo: PathBuf,
     pub(crate) linked: PathBuf,
@@ -71,6 +55,50 @@ impl Drop for Fx {
     fn drop(&mut self) {
         // A fixture left behind is only space in the temporary folder.
         let _ = fs::remove_dir_all(&self.root);
+    }
+}
+
+/// A run a case started in a process group of its own. A case that ends before it is reaped, at a
+/// failed assertion or `?`, kills its group and reaps it, so nothing it started outlives the case.
+pub(crate) struct Running {
+    child: Child,
+    reaped: bool,
+}
+
+impl Running {
+    fn new(child: Child) -> Self {
+        Self {
+            child,
+            reaped: false,
+        }
+    }
+
+    pub(crate) fn id(&self) -> u32 {
+        self.child.id()
+    }
+
+    /// Whether it has ended, without waiting.
+    pub(crate) fn has_ended(&mut self) -> Result<bool> {
+        let ended = self.child.try_wait()?.is_some();
+        self.reaped |= ended;
+        Ok(ended)
+    }
+
+    /// Waits for it to end, and its exit code: none when a signal ended it.
+    pub(crate) fn wait(&mut self) -> Result<Option<i32>> {
+        let status = self.child.wait()?;
+        self.reaped = true;
+        Ok(status.code())
+    }
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        if !self.reaped {
+            // Its group may be gone already; either way it is reaped.
+            let _ = signal_group(self.child.id(), Signal::KILL);
+            let _ = self.child.wait();
+        }
     }
 }
 
@@ -93,7 +121,7 @@ fn real_cargo_home() -> PathBuf {
 }
 
 impl Fx {
-    pub(crate) fn new(half: Half) -> Result<Self> {
+    pub(crate) fn new() -> Result<Self> {
         static FIXTURES: AtomicUsize = AtomicUsize::new(0);
         let nanos = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
         let name = format!(
@@ -105,7 +133,6 @@ impl Fx {
         fs::create_dir(&made)?;
         let root = made.canonicalize()?;
         let mut fx = Self {
-            half,
             repo: root.join("repo"),
             linked: root.join("linked"),
             tmp: root.join("tmp"),
@@ -175,7 +202,7 @@ impl Fx {
         let mut path = OsString::from(self.root.join("bin"));
         path.push(":");
         path.push(std::env::var_os("PATH").unwrap_or_default());
-        let set: [(&str, OsString); 8] = [
+        let set: [(&str, OsString); 7] = [
             ("GIT_CONFIG_GLOBAL", "/dev/null".into()),
             ("GIT_CONFIG_NOSYSTEM", "1".into()),
             ("PATH", path),
@@ -183,11 +210,9 @@ impl Fx {
             ("STUB_LOG", self.log.clone().into()),
             ("STUB_STATUS", "failed".into()),
             ("CARGO_HOME", self.root.join("cargo-home").into()),
-            ("BZ_FALSIFY_UNCONTAINED", "1".into()),
         ];
-        let rail = (self.half == Half::Rail).then(|| ("BZ_FALSIFY_RUST_HALF", "rail".into()));
         let extra = extra.iter().map(|(k, v)| (*k, OsString::from(v)));
-        for (name, value) in set.into_iter().chain(rail).chain(extra) {
+        for (name, value) in set.into_iter().chain(extra) {
             env.retain(|(n, _)| n != name);
             env.push((name.into(), value));
         }
@@ -240,20 +265,22 @@ impl Fx {
         })
     }
 
-    /// Starts falsify against the base, its output discarded.
-    pub(crate) fn start(&self, extra: &[(&str, &str)]) -> Result<Child> {
-        Ok(self
+    /// Starts falsify against the base in a process group of its own, its output discarded.
+    pub(crate) fn start(&self, extra: &[(&str, &str)]) -> Result<Running> {
+        let child = self
             .falsify_command(extra)
+            .process_group(0)
             .stdout(Stdio::null())
             .stderr(Stdio::null())
-            .spawn()?)
+            .spawn()?;
+        Ok(Running::new(child))
     }
 
     /// Starts the rail's Rust half on the branch against the base, with no `scripts/falsify.ts`
     /// around it, in a process group of its own, its output discarded.
-    pub(crate) fn start_rail(&self, extra: &[(&str, &str)]) -> Result<Child> {
+    pub(crate) fn start_rail(&self, extra: &[(&str, &str)]) -> Result<Running> {
         let head = self.git(&self.linked, &["rev-parse", "HEAD"])?;
-        Ok(Command::new(RAIL)
+        let child = Command::new(RAIL)
             .args([
                 "falsify",
                 "--rust-half",
@@ -269,7 +296,8 @@ impl Fx {
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
-            .spawn()?)
+            .spawn()?;
+        Ok(Running::new(child))
     }
 
     pub(crate) fn stub_log(&self) -> String {

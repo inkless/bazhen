@@ -1,5 +1,5 @@
 //! falsify's Rust half: it judges each Rust test a branch adds by the mutants of the code the
-//! branch changed, a port of `judgeRustTests` in `scripts/falsify.ts`. It runs only in a sandbox,
+//! branch changed, for `scripts/falsify.ts`, which hands it the half. It runs only in a sandbox,
 //! and every run of cargo it starts goes through `scripts/xtask.sh capped`, whose time cap is the
 //! run's limit: it sends no signal itself. A SIGINT, SIGTERM or SIGHUP stops it once the command it
 //! is running ends, and it removes its worktree; a SIGKILL leaves the worktree locked under its pid,

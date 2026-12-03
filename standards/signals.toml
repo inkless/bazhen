@@ -171,7 +171,7 @@ count = 1
 code = 'spawnSync\("node", \[FALSIFY, [^\]]*\], \{[^;]*?timeout: 30_000,'
 at = '\btimeout\b'
 why = "falsify under test, which Node kills through its own handle once it outlives its timeout"
-count = 4
+count = 3
 
 [[ALLOWED_SIGNALS."tests/api/daemon.ts"]]
 code = 'execFile\(CLI, args, \{ env, timeout: 30_000 \}'

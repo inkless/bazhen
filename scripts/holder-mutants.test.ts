@@ -15,6 +15,7 @@ import {
   nextestSummary,
   parseArgs,
   parseOutcomes,
+  patchOf,
   partitionFaults,
   refusalUnderTest,
   report,
@@ -600,5 +601,23 @@ describe("withoutMake", () => {
       PATH: "/bin",
     };
     expect(withoutMake(outer)).toEqual({ PATH: "/bin" });
+  });
+});
+
+describe("patchOf", () => {
+  const LIB = "crates/bazhen-holder/src/lib.rs";
+  // As `cargo mutants --list --json --diff` writes a mutant's diff (cargo-mutants 27.1.0).
+  const DIFF =
+    `--- ${LIB}\n+++ replace is_token -> bool with true\n` +
+    "@@ -85,9 +85,7 @@\n fn is_token(id: &str) -> bool {\n-    !id.is_empty()\n+    true\n }\n";
+
+  it("names the mutated file in the patch's headers, where the diff names the mutant", () => {
+    expect(patchOf(LIB, DIFF)).toBe(
+      `--- a/${LIB}\n+++ b/${LIB}\n@@ -85,9 +85,7 @@\n fn is_token(id: &str) -> bool {\n-    !id.is_empty()\n+    true\n }\n`,
+    );
+  });
+
+  it("is null for anything that isn't such a diff", () => {
+    expect([patchOf(LIB, undefined), patchOf(LIB, "@@ -1 +1 @@\n-a\n+b\n")]).toEqual([null, null]);
   });
 });

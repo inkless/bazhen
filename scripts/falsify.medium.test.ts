@@ -17,6 +17,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -24,7 +25,6 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { cappedScope, isAlive, signalOwnChild } from "@bazhen/host-guard";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { installCommand } from "./rust-gate.ts";
 import { binariesOf, manifestNames, namedBinaries } from "./falsify.ts";
 import { inSignalSandbox } from "./signal-paths.ts";
 
@@ -195,21 +195,18 @@ exit 1
 
 const LIB = "crates/x/src/lib.rs";
 
-// falsify runs each mutant's tests in a capped scope of their own, at half a second a run, which
-// these tests skip but for those of the containment itself and of stopping a run on a signal, which
-// it changes. Those few reach outside the fixture: the capped rail builds the real capped, in this
-// worktree's target/xtask, with the real cargo (see STUB_CARGO) and the cargo home it is given,
-// whose downloads it links into its own, so they get the real one: the fixture's has no downloads.
-// A run's time cap is tested uncontained: contained, the cap would also time the rail's rebuild of
-// capped before each run, which takes seconds on a busy runner and no short cap bounds.
-const CONTAINED = {
-  BZ_FALSIFY_UNCONTAINED: "0",
-  CARGO_HOME: process.env["CARGO_HOME"] ?? join(homedir(), ".cargo"),
-};
+// A branch that changes the Rust workspace has its Rust tests judged by the falsify rail, which
+// judges only in a sandbox, so a test of such a branch runs only there. The rail builds itself and
+// the real capped, in this worktree's target/xtask, with the real cargo (see STUB_CARGO), and each
+// mutant's tests run in a capped scope of their own: the fixture's cargo home links the caller's
+// downloads, which it builds from.
+const judgesRust = inSignalSandbox();
 // A test whose runs are each contained: a capped scope costs seconds a run on CI.
 const CONTAINED_TIMEOUT_MS = 20_000;
 // A capped scope's run of its own is one systemd stops: elsewhere a session escapes it.
-const inCappedScope = cappedScope() !== undefined;
+const inCappedScope = judgesRust && cappedScope() !== undefined;
+/** The cargo home the caller builds with, whose downloads the fixture's links. */
+const REAL_CARGO_HOME = process.env["CARGO_HOME"] ?? join(homedir(), ".cargo");
 
 const STUB_NEXTEST = `#!/bin/sh
 echo "NEXTEST: $*" >> "$STUB_LOG"
@@ -398,7 +395,6 @@ function env(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
     STUB_LOG: fx.log,
     STUB_STATUS: "failed",
     CARGO_HOME: join(fx.root, "cargo-home"),
-    BZ_FALSIFY_UNCONTAINED: "1",
     ...extra,
   };
 }
@@ -430,6 +426,10 @@ beforeEach(() => {
   chmodSync(join(root, "bin/cargo-mutants"), 0o755);
   write(root, "bin/cargo", STUB_CARGO);
   chmodSync(join(root, "bin/cargo"), 0o755);
+  mkdirSync(join(root, "cargo-home"));
+  for (const downloads of ["registry", "git"]) {
+    symlinkSync(join(REAL_CARGO_HOME, downloads), join(root, "cargo-home", downloads));
+  }
   writeFileSync(fx.log, "");
 
   mkdirSync(fx.repo);
@@ -1418,61 +1418,6 @@ describe("falsify on a branch that changes the standards corpus", () => {
   });
 });
 
-/** Commits a Cargo workspace whose tests are `names`, on the branch. */
-function addRustTests(...names: string[]): void {
-  write(fx.linked, "Cargo.toml", "[workspace]\n");
-  write(fx.linked, "rust-tests.txt", names.map((n) => `${n}\n`).join(""));
-  git(fx.linked, "add", "Cargo.toml", "rust-tests.txt");
-  git(fx.linked, "commit", "--quiet", "-m", "test: rust", "-m", CONTROL);
-}
-
-describe("falsify on a branch that adds Rust tests", () => {
-  it("lists no Rust tests on a branch that changes no Rust", () => {
-    expect(againstBase().status).toBe(0);
-    expect(stubLog()).not.toContain("NEXTEST:");
-  });
-
-  it("fails on a new Rust test until a trailer names it by its full path", () => {
-    addRustTests("tests::reads_a_frame");
-    const before = againstBase();
-    git(
-      fx.linked,
-      "commit",
-      "--quiet",
-      "--allow-empty",
-      "-m",
-      "test: x",
-      "-m",
-      "Control: reads_a_frame: x -> y",
-    );
-    const bareName = againstBase().status;
-    git(
-      fx.linked,
-      "commit",
-      "--quiet",
-      "--allow-empty",
-      "-m",
-      "test: y",
-      "-m",
-      "Control: tests::reads_a_frame: x -> y",
-    );
-    expect({ before, bareName, named: againstBase().status }).toEqual({
-      before: { status: 1, output: expect.stringContaining("Control: tests::reads_a_frame:") },
-      bareName: 1,
-      named: 0,
-    });
-  });
-
-  it("fails, and leaves nothing behind, when nextest can't list the tests", () => {
-    addRustTests("tests::reads_a_frame");
-    expect(againstBase({ STUB_NEXTEST_FAIL: "1" })).toEqual({
-      status: 1,
-      output: expect.stringContaining("nextest list` failed at HEAD"),
-    });
-    expect(leftovers()).toEqual([]);
-  });
-});
-
 /** Gives main a Cargo workspace whose tests are `names`, and rebases the branch onto it. */
 function rustOnMain(names: string[], extra: Record<string, string> = {}): void {
   write(fx.repo, "Cargo.toml", "[workspace]\n");
@@ -1483,226 +1428,6 @@ function rustOnMain(names: string[], extra: Record<string, string> = {}): void {
   fx.base = git(fx.repo, "rev-parse", "HEAD").trim();
   git(fx.linked, "rebase", "--quiet", "main");
 }
-
-const repairedLibrary = (field: string, suffix: string) =>
-  `fn fixture(){ consume(S { ${field}, // broken\n }); }\n${suffix}\n`;
-
-function runRepair({
-  old = "",
-  next = "",
-  files = {},
-  edits = {},
-  executable = false,
-}: {
-  old?: string;
-  next?: string;
-  files?: Record<string, string>;
-  edits?: Record<string, string>;
-  executable?: boolean;
-} = {}) {
-  rustOnMain(["tests::kept"], {
-    ...files,
-    [LIB]: repairedLibrary("harnesses", old),
-    "rust-toolchain.toml": readFileSync(new URL("../rust-toolchain.toml", import.meta.url), "utf8"),
-  });
-  git(fx.linked, "checkout", fx.base, "--", SOURCE, TEST);
-  write(fx.linked, LIB, repairedLibrary("harnesses: Arc::new(harnesses)", next));
-  for (const [path, contents] of Object.entries(edits)) write(fx.linked, path, contents);
-  git(fx.linked, "add", LIB, ...Object.keys(edits));
-  if (executable) git(fx.linked, "update-index", "--chmod=+x", LIB);
-  git(fx.linked, "commit", "--quiet", "-m", "repair fixture");
-  return againstBase();
-}
-
-describe("falsify on a branch of a tree that already has Rust", () => {
-  it("lists nothing for a branch that changes no Rust", () => {
-    rustOnMain(["tests::kept"]);
-    expect(againstBase().status).toBe(0);
-    expect(stubLog()).not.toContain("NEXTEST:");
-  });
-
-  it("lists the base and HEAD, and asks a control only for the test HEAD adds", () => {
-    rustOnMain(["tests::kept"]);
-    write(fx.linked, "rust-tests.txt", "tests::kept\ntests::added\n");
-    write(fx.linked, "crates/x/src/lib.rs", "// a test\n");
-    git(fx.linked, "add", "rust-tests.txt", "crates/x/src/lib.rs");
-    git(fx.linked, "commit", "--quiet", "-m", "test: rust", "-m", CONTROL);
-    const result = againstBase();
-    expect({
-      status: result.status,
-      asksAdded: result.output.includes("Control: tests::added:"),
-      asksKept: result.output.includes("Control: tests::kept:"),
-      listings: stubLog()
-        .split("\n")
-        .filter((l) => /^NEXTEST: nextest list .*--all-features/.test(l)).length,
-    }).toEqual({ status: 1, asksAdded: true, asksKept: false, listings: 2 });
-  });
-
-  const refused = "changes more than a simple field initializer";
-  it("broken base accepts a field wrapper inside a call", () => {
-    expect(runRepair()).toEqual({
-      status: 0,
-      output: expect.stringContaining("only Rust field initializers changed"),
-    });
-  });
-  it("broken base refuses an added test declaration", () => {
-    expect(runRepair({ next: "#[test] fn added() {}" })).toEqual({
-      status: 1,
-      output: expect.stringContaining(refused),
-    });
-  });
-  it("broken base refuses a multiline cfg edit", () => {
-    expect(
-      runRepair({
-        old: "#[cfg(\nany()\n)] fn f() {}",
-        next: "#[cfg(\nall()\n)] fn f() {}",
-      }),
-    ).toEqual({ status: 1, output: expect.stringContaining(refused) });
-  });
-  it("broken base refuses an edit inside macro input", () => {
-    expect(runRepair({ old: "make!(S{x});", next: "make!(S{x: wrap(x)});" })).toEqual({
-      status: 1,
-      output: expect.stringContaining(refused),
-    });
-  });
-  it("broken base refuses an annotated function", () => {
-    expect(
-      runRepair({ old: "#[make] fn f(){S{x}}", next: "#[make] fn f(){S{x: wrap(x)}}" }),
-    ).toEqual({ status: 1, output: expect.stringContaining(refused) });
-  });
-  it("broken base refuses an inline module", () => {
-    expect(
-      runRepair({ old: "mod m {fn f(){S{x}}}", next: "mod m {fn f(){S{x: wrap(x)}}}" }),
-    ).toEqual({ status: 1, output: expect.stringContaining(refused) });
-  });
-  it("broken base refuses an impl method", () => {
-    expect(
-      runRepair({ old: "impl T {fn f(){S{x}}}", next: "impl T {fn f(){S{x: wrap(x)}}}" }),
-    ).toEqual({ status: 1, output: expect.stringContaining(refused) });
-  });
-  it("broken base refuses an annotated statement", () => {
-    expect(
-      runRepair({
-        old: "fn f(){#[a] let _ = S{x};}",
-        next: "fn f(){#[a] let _ = S{x: wrap(x)};}",
-      }),
-    ).toEqual({ status: 1, output: expect.stringContaining(refused) });
-  });
-  it("broken base refuses a closure body", () => {
-    expect(
-      runRepair({
-        old: "fn f(){let _ = || S{x};}",
-        next: "fn f(){let _ = || S{x: wrap(x)};}",
-      }),
-    ).toEqual({ status: 1, output: expect.stringContaining(refused) });
-  });
-  it("broken base refuses a wrapper around a different binding", () => {
-    expect(runRepair({ old: "fn f(){S{x}}", next: "fn f(){S{x: wrap(y)}}" })).toEqual({
-      status: 1,
-      output: expect.stringContaining(refused),
-    });
-  });
-  it("broken base refuses an added Rust file", () => {
-    expect(runRepair({ edits: { "crates/x/src/z.rs": "fn f() {}" } })).toEqual({
-      status: 1,
-      output: expect.stringContaining("outside a Rust field repair"),
-    });
-  });
-  it("broken base refuses deleting a trailing macro", () => {
-    const prefix = "fn kept() {}\n";
-    expect(
-      runRepair({
-        files: { "crates/x/src/z.rs": prefix + "macro_rules! collect { () => {} }\n" },
-        edits: { "crates/x/src/z.rs": prefix },
-      }),
-    ).toEqual({ status: 1, output: expect.stringContaining("crates/x/src/z.rs:2") });
-  });
-  it("broken base checks the second changed source", () => {
-    expect(
-      runRepair({
-        files: { "crates/x/src/z.rs": "" },
-        edits: { "crates/x/src/z.rs": "fn f() {}" },
-      }),
-    ).toEqual({ status: 1, output: expect.stringContaining("crates/x/src/z.rs:1 (FN_KW)") });
-  });
-  it("broken base refuses a workspace build script", () => {
-    expect(runRepair({ files: { "crates/x/build.rs": "fn main() {}" } })).toEqual({
-      status: 1,
-      output: expect.stringContaining("can generate tests"),
-    });
-  });
-  it("broken base refuses custom harnesses", () => {
-    expect(
-      runRepair({
-        files: { "crates/x/Cargo.toml": "[[test]]\nharness = false" },
-      }),
-    ).toEqual({ status: 1, output: expect.stringContaining("custom harness") });
-  });
-  it("broken base refuses procedural macro crates", () => {
-    expect(runRepair({ files: { "crates/x/Cargo.toml": "[lib]\nproc-macro = true" } })).toEqual({
-      status: 1,
-      output: expect.stringContaining("custom harness"),
-    });
-  });
-  it("broken base refuses the legacy proc_macro spelling", () => {
-    expect(runRepair({ files: { "crates/x/Cargo.toml": "[lib]\nproc_macro = true" } })).toEqual({
-      status: 1,
-      output: expect.stringContaining("custom harness"),
-    });
-  });
-  it("broken base refuses a procedural library crate type", () => {
-    expect(
-      runRepair({ files: { "crates/x/Cargo.toml": '[lib]\ncrate-type = ["proc-macro"]' } }),
-    ).toEqual({
-      status: 1,
-      output: expect.stringContaining("custom harness"),
-    });
-  });
-  it("broken base refuses explicit build scripts", () => {
-    expect(
-      runRepair({
-        files: { "crates/x/Cargo.toml": '[package]\nbuild = "generate.rs"' },
-      }),
-    ).toEqual({ status: 1, output: expect.stringContaining("custom harness") });
-  });
-  it("broken base requires HEAD to list", () => {
-    expect(runRepair({ files: { "nextest-fails": "" } })).toEqual({
-      status: 1,
-      output: expect.stringContaining("nextest list` failed at HEAD"),
-    });
-  });
-  it("broken base refuses a changed file mode", () => {
-    expect(runRepair({ executable: true })).toEqual({
-      status: 1,
-      output: expect.stringContaining("expected a regular source file"),
-    });
-  });
-  it("broken base refuses a syntax error", () => {
-    expect(runRepair({ next: "}" })).toEqual({
-      status: 1,
-      output: expect.stringContaining("ERROR node"),
-    });
-  });
-  it("broken base refuses lossy text", () => {
-    expect(runRepair({ next: "// \ufffd" })).toEqual({
-      status: 1,
-      output: expect.stringContaining("incomplete Rust syntax tree"),
-    });
-  });
-
-  it("fails, and leaves nothing behind, when the base's tests can't be listed", () => {
-    rustOnMain(["tests::kept"], { "nextest-fails": "" });
-    git(fx.linked, "rm", "--quiet", "nextest-fails");
-    write(fx.linked, "crates/x/src/lib.rs", "// a change\n");
-    git(fx.linked, "add", "crates/x/src/lib.rs");
-    git(fx.linked, "commit", "--quiet", "-m", "build: fix", "-m", CONTROL);
-    expect(againstBase()).toEqual({
-      status: 1,
-      output: expect.stringContaining("nextest list` failed at the base"),
-    });
-    expect(leftovers()).toEqual([]);
-  });
-});
 
 const LIB_BEFORE = "fn a() -> u8 {\n    1\n}\n";
 // `b`, then its tests, as rustfmt writes them; the tests' lines are 8 to 15.
@@ -1725,8 +1450,6 @@ function mutantOfB(name: string, from = "    2", to = "    0 /* MUTATED */") {
 }
 
 const ASSERTION = `${LIB}:13:9`;
-const IN_PRODUCT = `${LIB}:5:5`;
-const IN_UNCHANGED_PRODUCT = `${LIB}:2:5`;
 
 /**
  * Main has a crate whose test is tests::kept; the branch adds `b` and `tests`, with these mutants
@@ -1749,107 +1472,7 @@ function mutatedBranch(
   git(fx.linked, "commit", "--quiet", "-m", "feat: b", "-m", CONTROL);
 }
 
-const runs = () => stubLog().match(/^RUN: /gm)?.length ?? 0;
-
 describe("falsify judging new Rust tests by mutating the change", () => {
-  it("needs no trailer for a test a mutant fails on its assertion, and names the mutant", () => {
-    mutatedBranch(
-      ["tests::b_is_two"],
-      [mutantOfB("replace b -> u8 with 0")],
-      [`MUTATED|tests::b_is_two|${ASSERTION}`],
-    );
-    const result = againstBase();
-    expect({
-      status: result.status,
-      killed: result.output.includes(
-        `KILLED   hook › tests::b_is_two (by ${LIB}:5:5: replace b -> u8 with 0)`,
-      ),
-      ranMutated: stubLog().includes("RUN: fn a() -> u8 {     1 } fn b() -> u8 {     0 /*"),
-      ranUnmutatedFirst: stubLog().indexOf("RUN: fn a() -> u8 {     1 } fn b() -> u8 {     2"),
-      ranKept: stubLog().includes("test(=tests::kept)"),
-    }).toEqual({
-      status: 0,
-      killed: true,
-      ranMutated: true,
-      ranUnmutatedFirst: stubLog().indexOf("RUN: "),
-      ranKept: false,
-    });
-    expect({ status: git(fx.linked, "status", "--porcelain"), leftovers: leftovers() }).toEqual({
-      status: "",
-      leftovers: [],
-    });
-  });
-
-  it("keeps the caller's RUST_BACKTRACE out of the run, whose frames would read as a crash", () => {
-    mutatedBranch(
-      ["tests::b_is_two"],
-      [mutantOfB("replace b -> u8 with 0")],
-      [`MUTATED|tests::b_is_two|${ASSERTION}`],
-    );
-    expect(againstBase({ RUST_BACKTRACE: "1" })).toEqual({
-      status: 0,
-      output: expect.stringContaining("KILLED   hook › tests::b_is_two"),
-    });
-  });
-
-  it("still asks a trailer naming a test no mutant fails", () => {
-    mutatedBranch(
-      ["tests::b_is_two", "tests::weak"],
-      [mutantOfB("replace b -> u8 with 0")],
-      [`MUTATED|tests::b_is_two|${ASSERTION}`],
-    );
-    const result = againstBase();
-    expect({
-      status: result.status,
-      asksWeak: result.output.includes("Control: tests::weak:"),
-      asksKilled: result.output.includes("Control: tests::b_is_two:"),
-    }).toEqual({ status: 1, asksWeak: true, asksKilled: false });
-  });
-
-  it("doesn't count a failure whose panic is in product code", () => {
-    mutatedBranch(
-      ["tests::b_is_two"],
-      [mutantOfB("replace b -> u8 with 0")],
-      [`MUTATED|tests::b_is_two|${IN_PRODUCT}`],
-    );
-    const result = againstBase();
-    expect({
-      status: result.status,
-      unkilled: result.output.includes(
-        "tests::b_is_two (Rust: no mutant of the change failed it on an assertion",
-      ),
-      runs: runs(),
-    }).toEqual({ status: 1, unkilled: true, runs: 2 });
-  });
-
-  it("doesn't count a panic in product code the branch didn't change", () => {
-    mutatedBranch(
-      ["tests::b_is_two"],
-      [mutantOfB("replace b -> u8 with 0")],
-      [`MUTATED|tests::b_is_two|${IN_UNCHANGED_PRODUCT}`],
-    );
-    const result = againstBase();
-    expect({
-      status: result.status,
-      unkilled: result.output.includes(
-        "tests::b_is_two (Rust: no mutant of the change failed it on an assertion",
-      ),
-      runs: runs(),
-    }).toEqual({ status: 1, unkilled: true, runs: 2 });
-  });
-
-  it("doesn't credit a test that fails from what an earlier run left, mutant or not", () => {
-    // Like `File::create_new(temp_dir().join(..)).unwrap()`: it passes once, then fails on its
-    // own leftover, asserting nothing about the code.
-    mutatedBranch(["tests::b_is_two"], [mutantOfB("replace b -> u8 with 0")]);
-    const result = againstBase({ STUB_LEFTOVER: "1" });
-    expect({
-      status: result.status,
-      asks: result.output.includes("Control: tests::b_is_two:"),
-      runs: runs(),
-    }).toEqual({ status: 1, asks: true, runs: 4 });
-  });
-
   it.runIf(inCappedScope)(
     "stops what a mutant's run started in a session of its own once that run ends",
     async () => {
@@ -1858,7 +1481,7 @@ describe("falsify judging new Rust tests by mutating the change", () => {
         [mutantOfB("replace b -> u8 with 0")],
         [`MUTATED|tests::b_is_two|${ASSERTION}`],
       );
-      const result = againstBase({ ...CONTAINED, STUB_SESSION: "30" });
+      const result = againstBase({ STUB_SESSION: "30" });
       const session = Number(/^SESSION (\d+)$/m.exec(stubLog())?.[1]);
       expect({ status: result.status, started: session > 1 }).toEqual({ status: 0, started: true });
       // Stopped, though perhaps not yet reaped.
@@ -1875,7 +1498,7 @@ describe("falsify judging new Rust tests by mutating the change", () => {
         [mutantOfB("replace b -> u8 with 0")],
         [`MUTATED|tests::b_is_two|${ASSERTION}`],
       );
-      const result = againstBase({ ...CONTAINED, STUB_SESSION_UNMUTATED: "30" });
+      const result = againstBase({ STUB_SESSION_UNMUTATED: "30" });
       const sessions = [...stubLog().matchAll(/^SESSION (\d+)$/gm)].map(([, pid]) => Number(pid));
       expect({
         status: result.status,
@@ -1899,7 +1522,6 @@ describe("falsify judging new Rust tests by mutating the change", () => {
     async () => {
       mutatedBranch(["tests::b_is_two"], [mutantOfB("replace b -> u8 with 0")]);
       const result = againstBase({
-        ...CONTAINED,
         STUB_SESSION_UNMUTATED: "30",
         STUB_SLOW_UNMUTATED: "tests::b_is_two",
       });
@@ -1917,272 +1539,11 @@ describe("falsify judging new Rust tests by mutating the change", () => {
     },
     CONTAINED_TIMEOUT_MS,
   );
+});
 
-  it("says a mutant's run timed out, and judges the test by the others", () => {
-    mutatedBranch(["tests::b_is_two"], [mutantOfB("replace b -> u8 with 0")]);
-    const result = againstBase({ STUB_HANG: "1", FALSIFY_RUST_TIMEOUT_MS: "2000" });
-    expect({
-      status: result.status,
-      timedOut: result.output.includes(
-        `INVALID  mutant ${LIB}:5:5: replace b -> u8 with 0 (its run timed out after 2 s)`,
-      ),
-      asks: result.output.includes("Control: tests::b_is_two:"),
-      progress: /^falsify: mutant 1 of .* in \d+ s \(timed out\): /m.test(result.output),
-    }).toEqual({ status: 1, timedOut: true, asks: true, progress: true });
-  }, 20_000);
-
-  it("says as it goes that a mutant's run had a test process killed at the memory cap", () => {
-    mutatedBranch(["tests::b_is_two"], [mutantOfB("replace b -> u8 with 0")]);
-    const result = againstBase({ STUB_MEMORY_KILL: "1" });
-    expect(result.output.match(/^falsify: mutant 1 of .*$/gm)).toEqual([
-      expect.stringMatching(/ in \d+ s \(memory-killed\): .*replace b -> u8 with 0$/),
-    ]);
-  });
-
-  it("says the unmutated run timed out, rather than that the test fails", () => {
-    mutatedBranch(["tests::b_is_two"], [mutantOfB("replace b -> u8 with 0")]);
-    const result = againstBase({ STUB_HANG_UNMUTATED: "1", FALSIFY_RUST_TIMEOUT_MS: "2000" });
-    expect({
-      status: result.status,
-      timedOut: result.output.includes(
-        "tests::b_is_two (Rust: the unmutated run timed out after 2 s",
-      ),
-    }).toEqual({ status: 1, timedOut: true });
-  }, 20_000);
-
-  it("doesn't credit a test that fails under a mutant only once", () => {
-    mutatedBranch(
-      ["tests::b_is_two"],
-      [mutantOfB("replace b -> u8 with 0")],
-      [`MUTATED|tests::b_is_two|${ASSERTION}`],
-    );
-    const result = againstBase({ STUB_FLAKY: "1" });
-    expect({
-      status: result.status,
-      asks: result.output.includes("Control: tests::b_is_two:"),
-      runs: runs(),
-    }).toEqual({ status: 1, asks: true, runs: 3 });
-  });
-
-  it("credits each test to the first mutant that fails it, and stops running it", () => {
-    mutatedBranch(
-      ["tests::t1", "tests::t2"],
-      [
-        mutantOfB("replace b -> u8 with 0", "    2", "    0 /* ZERO */"),
-        mutantOfB("replace b -> u8 with 1", "    2", "    1 /* ONE */"),
-      ],
-      [`ZERO|tests::t1|${ASSERTION}`, `ONE|tests::t1|${ASSERTION}`, `ONE|tests::t2|${ASSERTION}`],
-    );
-    const result = againstBase();
-    expect({
-      status: result.status,
-      t1: result.output.includes("tests::t1 (by crates/x/src/lib.rs:5:5: replace b -> u8 with 0)"),
-      t2: result.output.includes("tests::t2 (by crates/x/src/lib.rs:5:5: replace b -> u8 with 1)"),
-      runsOfT1: stubLog().match(/^NEXTEST: nextest run .*test\(=tests::t1\)/gm)?.length,
-    }).toEqual({ status: 0, t1: true, t2: true, runsOfT1: 4 });
-  });
-
-  it("doesn't judge a test whose name can't be selected alone", () => {
-    mutatedBranch(["tests::case(1)"], [mutantOfB("replace b -> u8 with 0")]);
-    expect(againstBase()).toEqual({
-      status: 1,
-      output: expect.stringContaining(
-        "tests::case(1) (Rust: its name can't be selected to run alone",
-      ),
-    });
-  });
-
-  it("doesn't judge two new tests that share a name in their crate", () => {
-    mutatedBranch(
-      ["tests::dup"],
-      [mutantOfB("replace b -> u8 with 0")],
-      [`MUTATED|tests::dup|${ASSERTION}`],
-      { "bin-tests.txt": "tests::dup\n" },
-    );
-    const result = againstBase();
-    expect({
-      status: result.status,
-      shared: result.output.match(/tests::dup \(Rust: another new test in its crate has that name/g)
-        ?.length,
-    }).toEqual({ status: 1, shared: 2 });
-  });
-
-  it("doesn't judge a new test named as one the base has elsewhere in its crate", () => {
-    mutatedBranch([], [mutantOfB("replace b -> u8 with 0")], [`MUTATED|tests::kept|${ASSERTION}`], {
-      "bin-tests.txt": "tests::kept\n",
-    });
-    expect(againstBase()).toEqual({
-      status: 1,
-      output: expect.stringContaining(
-        "tests::kept (Rust: the base has a test of that name in its crate",
-      ),
-    });
-  });
-
-  it.each([
-    ["above its worktree", () => join(fx.tmp, ".cargo")],
-    ["in CARGO_HOME", () => join(fx.root, "cargo-home")],
-  ] as const)("refuses a cargo config %s, which could change what the tests run", (_where, dir) => {
-    mutatedBranch(["tests::b_is_two"], [mutantOfB("replace b -> u8 with 0")]);
-    const config = join(dir(), "config.toml");
-    write("/", config, '[env]\nFALSIFY_FIXTURE = "1"\n');
-    const result = againstBase();
-    expect({
-      status: result.status,
-      refused: result.output.includes(`${config} sets`),
-      ran: stubLog().includes("NEXTEST:"),
-      worktrees: falsifyWorktrees(fx.repo),
-      tmp: readdirSync(fx.tmp).filter((name) => name !== ".cargo"),
-    }).toEqual({ status: 1, refused: true, ran: false, worktrees: [], tmp: [] });
-  });
-
-  it("doesn't judge a test that fails without a mutant", () => {
-    mutatedBranch(
-      ["tests::b_is_two"],
-      [mutantOfB("replace b -> u8 with 0")],
-      [`fn b|tests::b_is_two|${ASSERTION}`],
-    );
-    expect(againstBase()).toEqual({
-      status: 1,
-      output: expect.stringContaining("tests::b_is_two (Rust: fails or doesn't run unmutated"),
-    });
-  });
-
-  it("reports a mutant whose patch leaves the file unchanged, and never runs it", () => {
-    mutatedBranch(
-      ["tests::b_is_two"],
-      [
-        mutantOfB("stale context", "    3", "    0 /* MUTATED */"),
-        mutantOfB("no-op", "    2", "    2"),
-        mutantOfB("replace b -> u8 with 0"),
-      ],
-      [`MUTATED|tests::b_is_two|${ASSERTION}`],
-    );
-    const result = againstBase();
-    expect({
-      status: result.status,
-      stale: result.output.includes(`INVALID  mutant ${LIB}:5:5: stale context (its patch left`),
-      noOp: result.output.includes(`INVALID  mutant ${LIB}:5:5: no-op (its patch left`),
-      killedBy: result.output.includes("(by crates/x/src/lib.rs:5:5: replace b -> u8 with 0)"),
-      runs: runs(),
-      summary: result.output.includes("1 of the change's 3 Rust mutants run"),
-    }).toEqual({ status: 0, stale: true, noOp: true, killedBy: true, runs: 4, summary: true });
-  });
-
-  it("says as it goes how long each mutant it ran took, against how many tests and killing how many", () => {
-    mutatedBranch(
-      ["tests::b_is_two", "tests::b_is_not_one", "tests::b_is_broken"],
-      [
-        mutantOfB("stale context", "    3", "    0 /* MUTATED */"),
-        mutantOfB("replace b -> u8 with 0"),
-        mutantOfB("replace b -> u8 with 1", "    2", "    1 /* MUTATED ONE */"),
-      ],
-      [
-        `MUTATED|tests::b_is_two|${ASSERTION}`,
-        `MUTATED ONE|tests::b_is_not_one|${ASSERTION}`,
-        `fn b|tests::b_is_broken|${ASSERTION}`,
-      ],
-    );
-    const result = againstBase();
-    expect({
-      status: result.status,
-      unmutated: /^falsify: 3 new Rust tests run unmutated in \d+ s, 2 passing$/m.test(
-        result.output,
-      ),
-      mutants: result.output
-        .match(/^falsify: mutant \d+ of .*$/gm)
-        ?.map((l) => l.replace(/ in \d+ s/, "")),
-    }).toEqual({
-      status: 1,
-      unmutated: true,
-      mutants: [
-        `falsify: mutant 1 of at most 100 (3 listed), against 2 tests, killed 1: ${LIB}:5:5: replace b -> u8 with 0`,
-        `falsify: mutant 2 of at most 100 (3 listed), against 1 test, killed 1: ${LIB}:5:5: replace b -> u8 with 1`,
-      ],
-    });
-  });
-
-  it("stops once every new test is killed", () => {
-    mutatedBranch(
-      ["tests::b_is_two"],
-      [
-        mutantOfB("replace b -> u8 with 0"),
-        mutantOfB("replace b -> u8 with 1", "    2", "    1 /* MUTATED */"),
-      ],
-      [`MUTATED|tests::b_is_two|${ASSERTION}`],
-    );
-    expect({ status: againstBase().status, runs: runs() }).toEqual({ status: 0, runs: 4 });
-  });
-
-  it("runs at most 100 mutants, and says so of a test none of them failed", () => {
-    const mutants = Array.from({ length: 101 }, (_, i) => mutantOfB(`mutant ${i}`));
-    mutatedBranch(["tests::b_is_two"], mutants);
-    const result = againstBase();
-    expect({
-      status: result.status,
-      capped: result.output.includes("no mutant failed it on an assertion within the first 100"),
-      summary: result.output.includes("100 of the change's 101 Rust mutants run"),
-      runs: runs(),
-    }).toEqual({ status: 1, capped: true, summary: true, runs: 101 });
-  }, 60_000);
-
-  it("doesn't say it stopped early when it ran every mutant", () => {
-    // One that doesn't apply, so 101 are listed and every one that applies runs.
-    const mutants = [
-      mutantOfB("stale context", "    3", "    0 /* MUTATED */"),
-      ...Array.from({ length: 100 }, (_, i) => mutantOfB(`mutant ${i}`)),
-    ];
-    mutatedBranch(["tests::b_is_two"], mutants);
-    const result = againstBase();
-    expect({
-      capped: result.output.includes("within the first 100"),
-      unkilled: result.output.includes("no mutant of the change failed it on an assertion"),
-    }).toEqual({ capped: false, unkilled: true });
-  }, 60_000);
-
-  it("fails with the install command, and leaves nothing behind, when cargo-mutants can't list", () => {
-    mutatedBranch(["tests::b_is_two"], [mutantOfB("replace b -> u8 with 0")]);
-    const result = againstBase({ STUB_MUTANTS_FAIL: "1" });
-    expect({
-      status: result.status,
-      hint: result.output.includes(installCommand("cargo-mutants")),
-      judged: result.output.includes("falsify: new tests run"),
-    }).toEqual({ status: 1, hint: true, judged: false });
-    expect(leftovers()).toEqual([]);
-  });
-
-  it.each([
-    ["SIGINT", 130],
-    ["SIGTERM", 143],
-  ] as const)(
-    "on %s mid-mutant, stops the run and leaves the checkout clean and no worktree behind",
-    async (signal, code) => {
-      mutatedBranch(["tests::b_is_two"], [mutantOfB("replace b -> u8 with 0")]);
-      const child = spawn("node", [FALSIFY, "--base", fx.base], {
-        cwd: fx.linked,
-        env: env({ ...CONTAINED, STUB_HANG: "1" }),
-        stdio: "ignore",
-      });
-      const exited = once(child, "exit");
-      await expect.poll(() => stubLog().includes("HANGING"), { timeout: 20_000 }).toBe(true);
-      const nextest = Number(/^HANGING (\d+)$/m.exec(stubLog())?.[1]);
-      signalOwnChild(child, signal);
-      const [status] = await exited;
-      await expect.poll(() => isAlive(nextest), { timeout: 5000 }).toBe(false);
-      expect({
-        status,
-        checkout: git(fx.linked, "status", "--porcelain"),
-        source: readFileSync(join(fx.linked, LIB), "utf8"),
-        leftovers: leftovers(),
-      }).toEqual({ status: code, checkout: "", source: LIB_AFTER, leftovers: [] });
-    },
-    30_000,
-  );
-
-  it.each([
-    ["Rust", (): void => mutatedBranch(["tests::b_is_two"], [mutantOfB("replace b -> u8 with 0")])],
-    ["TypeScript", (): void => undefined],
-  ] as const)(
+describe("falsify stopped on a signal", () => {
+  // Its Rust run is the rail's: crates/bazhen-falsify/tests/rail holds that case.
+  it.each([["TypeScript", (): void => undefined]] as const)(
     "on a second Ctrl-C while it stops the %s run, still stops it and removes its worktree",
     async (_path, branch) => {
       branch();
@@ -2271,49 +1632,6 @@ describe("falsify outside a sandbox", () => {
     }).toEqual({ status: 1, named: true, nextest: false });
   });
 
-  it("refuses to mutate Rust that signals processes, before any mutant runs", () => {
-    mutatedBranch(
-      ["tests::b_is_two"],
-      [mutantOfB("replace b -> u8 with 0")],
-      [`MUTATED|tests::b_is_two|${ASSERTION}`],
-      {
-        "crates/x/src/sweep.rs":
-          "pub fn sweep(pid: i32) {\n    unsafe { libc::kill(pid, 9) };\n}\n",
-      },
-    );
-    const result = againstBase(AS_HOST);
-    expect({
-      status: result.status,
-      named: result.output.includes("  crates/x/src/sweep.rs"),
-      runs: runs(),
-      leftovers: leftovers(),
-    }).toEqual({ status: 1, named: true, runs: 0, leftovers: [] });
-  });
-
-  it("refuses signalling Rust however deep in the repository it is run from", () => {
-    mutatedBranch(
-      ["tests::b_is_two"],
-      [mutantOfB("replace b -> u8 with 0")],
-      [`MUTATED|tests::b_is_two|${ASSERTION}`],
-      {
-        "crates/x/src/sweep.rs":
-          "pub fn sweep(pid: i32) {\n    unsafe { libc::kill(pid, 9) };\n}\n",
-      },
-    );
-    const result = spawnSync("node", [FALSIFY, "--base", fx.base], {
-      cwd: join(fx.linked, "crates/x/src"),
-      env: env(AS_HOST),
-      encoding: "utf8",
-      timeout: 30_000,
-    });
-    expect({
-      status: result.status,
-      named: result.stderr.includes("  crates/x/src/sweep.rs"),
-      runs: runs(),
-      leftovers: leftovers(),
-    }).toEqual({ status: 1, named: true, runs: 0, leftovers: [] });
-  });
-
   it("refuses signalling TypeScript however deep in the repository it is run from", () => {
     signallingSource();
     const result = spawnSync("node", [FALSIFY, "--base", fx.base], {
@@ -2342,22 +1660,6 @@ describe("falsify outside a sandbox", () => {
       status: result.status,
       inTmp: stubLog().includes(`PWD: ${fx.tmp}/bz-falsify-`),
     }).toEqual({ status: 0, inTmp: true });
-  });
-
-  it("judges the tests ignored as signalling only in a sandbox", () => {
-    mutatedBranch(
-      ["tests::b_is_two"],
-      [mutantOfB("replace b -> u8 with 0")],
-      [`MUTATED|tests::b_is_two|${ASSERTION}`],
-    );
-    expect(againstBase(AS_HOST).status).toBe(0);
-    const asHost = stubLog().includes("--run-ignored all");
-    writeFileSync(fx.log, "");
-    expect(againstBase().status).toBe(0);
-    expect({ asHost, here: stubLog().includes("--run-ignored all") }).toEqual({
-      asHost: false,
-      here: inSignalSandbox(),
-    });
   });
 });
 
@@ -2393,7 +1695,7 @@ function changeCli(
   return falsify(["--base", base], { STUB_SOURCE: CLI_MAIN, STUB_TEST: CLI_TEST, ...extra });
 }
 
-describe("falsify on a branch with a new CLI test", () => {
+describe.runIf(judgesRust)("falsify on a branch with a new CLI test", () => {
   it("runs it against the CLI built from the base's Rust, whatever BAZHEN_CLI the caller set", () => {
     const result = changeCli(CLI_MAIN, { BAZHEN_CLI: "/usr/local/bin/bazhen" });
     const worktree = `${fx.tmp}/bz-falsify-[^/\n]+`;
@@ -2634,7 +1936,7 @@ function changeHook(
   return falsify(["--base", base], { STUB_SOURCE: HOOK_MAIN, STUB_TEST: HOOK_TEST, ...extra });
 }
 
-describe("falsify on a branch with a new test that runs a binary", () => {
+describe.runIf(judgesRust)("falsify on a branch with a new test that runs a binary", () => {
   it("runs it with the base's binary where the test looks for it, and kills it on a failure", () => {
     const result = changeHook(HOOK_MAIN);
     expect({
@@ -3474,7 +2776,7 @@ describe("falsify on a branch that guards a test of behaviour the base already h
     });
   });
 
-  it("leaves SURVIVED a guarded test that runs a Rust binary", () => {
+  it.runIf(judgesRust)("leaves SURVIVED a guarded test that runs a Rust binary", () => {
     amendBranch({
       "crates/bazhen/src/main.rs": "fn main() {}\n",
       "crates/bazhen/Cargo.toml": '[package]\nname = "bazhen"\n',
