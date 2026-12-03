@@ -42,7 +42,7 @@ use bazhen_store::{AgentBinding, Store};
 
 pub(crate) use self::activity::RESTARTED;
 use self::activity::{Change, Tracker};
-use self::approvals::{Approvals, Entry, Holding};
+use self::approvals::{Approvals, Entry, Hold, Holding};
 use self::limits::Limits;
 use self::mailbox::{Deadlines, Mailbox};
 use self::waiters::{Waiters, Waiting};
@@ -357,6 +357,8 @@ struct Asking<'a> {
     session: Option<&'a str>,
     /// The server that asks it, none for a hook.
     served: Option<HarnessId>,
+    /// What it holds for the human's answer, made as it opens.
+    hold: Option<Hold>,
 }
 
 /// Where a report came from: the hook whose process is `pid`, a `waiter`'s or not, as its
@@ -539,6 +541,14 @@ impl Hooks {
                 };
                 Err(why)
             } else {
+                let mut held = match ingested.reply {
+                    Reply::Hold(Held::Approval { wait_ms, .. }) => Some(Hold::Hook {
+                        wait: wait_ms.map(Duration::from_millis),
+                        store: shared.store.clone(),
+                        stop: shared.stop.token().clone(),
+                    }),
+                    _ => None,
+                };
                 match self
                     .apply(
                         shared,
@@ -549,11 +559,11 @@ impl Hooks {
                         },
                         &origin,
                         (passes, peer),
-                        &ingested.observed,
+                        (&ingested.observed, &mut held),
                     )
                     .await
                 {
-                    Ok(asked) => self.reply(shared, agent, &ingested.reply, asked).await,
+                    Ok(holding) => self.reply(shared, agent, &ingested.reply, holding).await,
                     Err(why) => Err(why),
                 }
             }
@@ -596,7 +606,8 @@ impl Hooks {
     }
 
     /// Applies each fact for `agent` that its gate passes, in order, from `source`. The facts not
-    /// applied here land with the mailbox, readiness, approvals and turns.
+    /// applied here land with the mailbox, readiness, approvals and turns. The first item a fact
+    /// opens, or asks again, takes `held`, the report's request; answers its hook's holding.
     async fn apply(
         &self,
         shared: &Shared,
@@ -604,8 +615,8 @@ impl Hooks {
         source: Source,
         origin: &Origin,
         (passes, peer): (Passes, Option<&Peer>),
-        observed: &[bazhen_harness::Keyed],
-    ) -> Result<Option<AttentionId>, String> {
+        (observed, held): (&[bazhen_harness::Keyed], &mut Option<Hold>),
+    ) -> Result<Option<Holding>, String> {
         let subagent = origin.subagent.as_deref();
         let session = origin.session.as_ref().map(|session| session.id.as_str());
         let mut asked = None;
@@ -615,8 +626,8 @@ impl Hooks {
                 continue;
             }
             let request = (&keyed.fact, session, source.server());
-            if let Some(opened) = self.requests(shared, agent, request).await? {
-                asked = opened.or(asked);
+            if let Some(opened) = self.requests(shared, agent, request, held).await? {
+                asked = asked.or(opened);
                 continue;
             }
             let change = match &keyed.fact {
@@ -726,14 +737,16 @@ impl Hooks {
     /// Applies a fact about the requests `agent`'s harness asks, from `session`: a call started or
     /// settled, a request asked, and what ends the requests asked before it. None for a fact about
     /// something else, which a new prompt and a new session also are, once their requests are
-    /// settled; else the approval it opened, which its hook holds. An item a server asks (one
-    /// `served` names) holds a question too, which the server takes the human's text for.
+    /// settled; else the holding of the hook its item holds, where it opened one taking `held`.
+    /// An item a server asks (one `served` names) holds a question too, which the server takes the
+    /// human's text for.
     async fn requests(
         &self,
         shared: &Shared,
         agent: &AgentId,
         (fact, session, served): (&Observed, Option<&str>, Option<HarnessId>),
-    ) -> Result<Option<Option<AttentionId>>, String> {
+        held: &mut Option<Hold>,
+    ) -> Result<Option<Option<Holding>>, String> {
         let answered = AttentionClosedReason::AnsweredInTui;
         match fact {
             Observed::ToolStarted { key, use_id } => {
@@ -762,15 +775,21 @@ impl Hooks {
                 } else {
                     AttentionKind::Approval
                 };
+                let taken = if *question && served.is_none() {
+                    None
+                } else {
+                    held.take()
+                };
                 let asking = Asking {
                     key,
                     summary,
                     kind,
                     session,
                     served,
+                    hold: taken,
                 };
                 let opened = self.ask(shared, agent, asking).await?;
-                return Ok(Some(opened.filter(|_| !*question || served.is_some())));
+                return Ok(Some(opened.and_then(|(_, holding)| holding)));
             }
             Observed::QuestionAsked { key, summary } => {
                 let asking = Asking {
@@ -779,6 +798,7 @@ impl Hooks {
                     kind: AttentionKind::Question,
                     session,
                     served,
+                    hold: None,
                 };
                 self.ask(shared, agent, asking).await?;
             }
@@ -811,16 +831,17 @@ impl Hooks {
     }
 
     /// Opens the item `agent`'s harness asks under `key`, about the earliest call started under
-    /// it that no request has taken; none for an agent gone or going. One its server asks again
-    /// opens nothing: the item it opened before is marked asked again and answered.
+    /// it that no request has taken, holding what its hold makes; none for an agent gone or going.
+    /// One its server asks again opens nothing: the item it opened before is marked asked again
+    /// and holds the new request. Answers the item, and its hook's holding where it holds one.
     async fn ask(
         &self,
         shared: &Shared,
         agent: &AgentId,
         asking: Asking<'_>,
-    ) -> Result<Option<AttentionId>, String> {
+    ) -> Result<Option<(AttentionId, Option<Holding>)>, String> {
         let use_id = self.approvals.take_use_id(agent, asking.key);
-        let entry = Entry {
+        let mut entry = Entry {
             agent: agent.clone(),
             key: asking.key.clone(),
             session: asking.session.map(str::to_owned),
@@ -832,24 +853,29 @@ impl Hooks {
             }),
         };
         let (asker, kind, summary) = (agent.clone(), asking.kind, asking.summary.to_owned());
-        let (approvals, served) = (Arc::clone(&self.approvals), asking.served);
+        let (approvals, served, mut hold) =
+            (Arc::clone(&self.approvals), asking.served, asking.hold);
         let main_agent = entry.key.main_agent();
         // In one job on the writer, so that no claim comes between finding an item asked before
-        // and marking it, nor between opening one and registering it.
+        // and marking it, nor between opening one and registering it, and no reader sees an item
+        // open before what answers it is held.
         shared
             .store
             .run(move |store: &mut Store| {
                 if let Some(again) =
-                    served.and_then(|harness| approvals.asked_again(harness, &entry.key))
+                    served.and_then(|harness| approvals.asked_again(harness, &entry.key, &mut hold))
                 {
                     return Ok(Some(again));
                 }
                 let opened =
                     store.write(|w| w.ask_attention(&asker, kind, &summary, use_id, main_agent))?;
-                if let Some(id) = &opened {
-                    approvals.opened(id.clone(), entry);
-                }
-                Ok(opened)
+                let Some(id) = opened else {
+                    return Ok(None);
+                };
+                let (responder, holding) = hold.map(|hold| approvals.holder(&id, hold)).unzip();
+                entry.responder = responder;
+                approvals.opened(id.clone(), entry);
+                Ok(Some((id, holding.flatten())))
             })
             .await
             .map_err(|err| err.to_string())?
@@ -884,13 +910,14 @@ impl Hooks {
     }
 
     /// How the report's hook is answered, once its facts are applied: a waiter is held, with any
-    /// queued mail offered to it, and a fold takes the mail that fits.
+    /// queued mail offered to it, a fold takes the mail that fits, and an approval waits on the
+    /// `holding` of the hook its item holds.
     async fn reply(
         &self,
         shared: &Shared,
         agent: &AgentId,
         reply: &Reply,
-        asked: Option<AttentionId>,
+        holding: Option<Holding>,
     ) -> Result<Answering, String> {
         match reply {
             Reply::Hold(Held::Waiter) => Ok(match self.waits(shared, agent).await? {
@@ -901,12 +928,8 @@ impl Hooks {
                 let folded = self.mailbox.fold(shared, agent, prompt_id).await?;
                 Ok(Answering::Now(folded))
             }
-            Reply::Hold(Held::Approval { wait_ms, .. }) => {
-                let wait = wait_ms.map(Duration::from_millis);
-                let stop = shared.stop.token();
-                let held =
-                    asked.and_then(|id| self.approvals.holding(&id, wait, &shared.store, stop));
-                Ok(held.map_or(Answering::Quiet, Answering::Approval))
+            Reply::Hold(Held::Approval { .. }) => {
+                Ok(holding.map_or(Answering::Quiet, Answering::Approval))
             }
             Reply::Now(_) | Reply::Quiet => Ok(Answering::Quiet),
         }

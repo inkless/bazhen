@@ -235,3 +235,39 @@ impl Drop for Opens {
         self.0.open();
     }
 }
+
+/// The open items of `agent` that a reader could see before `approvals` held what answers them,
+/// while `done` is false: after each step a task on this current-thread runtime takes, a job on
+/// the writer, queued behind the one that step waits on, reads them. Waiting on that job blocks
+/// the runtime's one thread, so no task takes its next step until the job has read.
+pub(crate) async fn seen_unheld(
+    store: &crate::writer::Writer,
+    approvals: &std::sync::Arc<crate::hooks::approvals::Approvals>,
+    agent: &bazhen_protocol::ids::AgentId,
+    mut done: impl FnMut() -> bool,
+) -> Vec<bazhen_protocol::ids::AttentionId> {
+    let start = std::time::Instant::now();
+    let mut seen = Vec::new();
+    while !done() {
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "not done by the deadline"
+        );
+        tokio::task::yield_now().await;
+        let (read, unheld) = std::sync::mpsc::channel();
+        let (approvals, agent) = (std::sync::Arc::clone(approvals), agent.clone());
+        store
+            .queue(move |store| {
+                let open = store.reads().open_attention(agent.as_str()).unwrap();
+                let ids = open.into_iter().map(|item| item.id);
+                drop(read.send(ids.filter(|id| !approvals.held(id)).collect::<Vec<_>>()));
+            })
+            .unwrap();
+        for id in unheld.recv().unwrap() {
+            if !seen.contains(&id) {
+                seen.push(id);
+            }
+        }
+    }
+    seen
+}

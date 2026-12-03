@@ -6,12 +6,12 @@ use std::sync::Arc;
 
 use bazhen_harness::{HarnessId, Key, Keyed, Observed, Origin, SessionKey};
 use bazhen_protocol::agents::UsageLimit;
-use bazhen_protocol::ids::{AgentId, AttentionId, MessageId};
+use bazhen_protocol::ids::{AgentId, MessageId};
 use bazhen_protocol::mail::MailboxState;
 use bazhen_protocol::mail_events::AttentionClosedReason;
 use bazhen_store::MailChange;
 
-use super::{Hooks, Passes, Source, settled_for, write};
+use super::{Hold, Hooks, Passes, Source, settled_for, write};
 use crate::routes::Shared;
 
 /// What a server's report passes: none of a hook's gates, which tell an agent's own session from
@@ -49,7 +49,8 @@ impl Hooks {
     /// routed to and the agent found served on it, which its facts of that session go to, so that
     /// one report is never split between two agents by a binding moved meanwhile. A request the
     /// server settled closes the item it asked, by the request, whichever agent the item is of.
-    /// Answers the item a request in the report opened, or asked again, for its request to be held.
+    /// The item a request in the report opens, or asks again, holds `held`, the request, from the
+    /// job that opens it.
     ///
     /// # Errors
     ///
@@ -60,8 +61,8 @@ impl Hooks {
         harness: HarnessId,
         observed: Vec<Keyed>,
         routed: Option<(&SessionKey, Option<&AgentId>)>,
-    ) -> Result<Option<AttentionId>, String> {
-        let mut asked = None;
+        mut held: Option<Hold>,
+    ) -> Result<(), String> {
         let origin = Origin {
             session: None,
             transcript: None,
@@ -108,13 +109,14 @@ impl Hooks {
             let applied = {
                 let _held = turn.lock().await;
                 let source = Source::Server(harness);
-                self.apply(shared, &agent, source, &origin, (SERVED, None), &[one])
+                let observed = (&[one][..], &mut held);
+                self.apply(shared, &agent, source, &origin, (SERVED, None), observed)
                     .await
             };
             self.release(&agent, turn);
-            asked = applied?.or(asked);
+            applied?;
         }
-        Ok(asked)
+        Ok(())
     }
 
     /// `harness`'s server is connected again, and has asked again each request it still holds:

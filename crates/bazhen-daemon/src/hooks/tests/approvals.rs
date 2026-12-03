@@ -186,6 +186,34 @@ fn writer_held(
     (at, go)
 }
 
+/// An approval's item holds its hook from the job that opens it: no reader sees it open with
+/// nothing to answer, and the human's answer reaches the hook.
+#[test]
+fn holds_an_approvals_hook_as_its_item_opens() {
+    let f = fixture();
+    let (unheld, allowed) = runtime().block_on(async {
+        let (shared, hook) = (
+            f.shared.clone(),
+            f.request(
+                HOOK_PROTOCOL_VERSION,
+                "PermissionRequest",
+                &event(call("ls", None), "PermissionRequest", None),
+            ),
+        );
+        let held = TaskTracker::new()
+            .spawn(async move { taken(&shared, &hook, None, Some(its_tui()), None).await });
+        let approvals = &f.shared.hooks.approvals;
+        let unheld = crate::testing::seen_unheld(&f.shared.store, approvals, &f.agent, || {
+            open_items(&f).iter().any(|id| approvals.held(id))
+        })
+        .await;
+        let id = open_items(&f).remove(0);
+        answered(&f, id.as_str(), "k", "allow").await;
+        (unheld, behavior(reply(held).await))
+    });
+    assert_eq!((unheld, allowed), (vec![], Some("allow".to_owned())));
+}
+
 #[test]
 fn answers_a_held_approval_with_the_humans_decision_once_per_key() {
     let f = fixture();

@@ -13,7 +13,7 @@ use bazhen_protocol::agents::{
     ActivityValue, ExitStatus, LaunchAgentRequest, LaunchAgentResponse, RelaunchAgentRequest,
     RespawnAgentRequest, UsageLimit,
 };
-use bazhen_protocol::ids::{MessageId, TerminalId};
+use bazhen_protocol::ids::{AttentionId, MessageId, TerminalId};
 use bazhen_protocol::mail::MailboxState;
 use bazhen_protocol::mail_events::MailAccepted;
 use bazhen_store::{AgentChange, AppendError, MailChange, NewEvent};
@@ -29,6 +29,7 @@ use crate::budget::Budget;
 use crate::budget::tests::{Machine, roomy};
 use crate::channel::rpc::RequestId;
 use crate::hooks::Hooks;
+use crate::hooks::approvals::Responder;
 use crate::roles::Roles;
 use crate::routes::Stop;
 use crate::terminals::fake::Fake;
@@ -280,7 +281,7 @@ impl Fixture {
             .block_on(
                 self.shared
                     .hooks
-                    .channel(&self.shared, HarnessId::Codex, told, routed),
+                    .channel(&self.shared, HarnessId::Codex, told, routed, None),
             )
             .map(drop)
     }
@@ -697,39 +698,69 @@ fn answers_an_approval_its_server_asks_on_the_connection_it_came_on() {
     );
 }
 
-/// A request its server asks again holds nothing of the one it held until it is held itself: an
-/// answer in between is refused, never sent for a request the server may no longer wait on.
+/// The server's request `id` to approve the call `call`, as the connection `on` hands it in, read
+/// on a task of its own; the open items a reader could see before they were held meanwhile.
+async fn asked_on(f: &Fixture, id: u64, call: &str, on: Rpc) -> Vec<AttentionId> {
+    let request = approval(id, call);
+    let message = Inbound::Request {
+        id: RequestId::Number(id.into()),
+        method: request["method"].as_str().unwrap().to_owned(),
+        params: Some(request["params"].clone()),
+    };
+    let (shared, clocks) = (f.shared.clone(), f.clocks());
+    let task = TaskTracker::new()
+        .spawn(async move { super::inbound(&shared, &clocks, message, on).await });
+    let approvals = &f.shared.hooks.approvals;
+    let unheld =
+        crate::testing::seen_unheld(&f.shared.store, approvals, &f.agent, || task.is_finished())
+            .await;
+    task.await.unwrap().unwrap();
+    unheld
+}
+
+/// The item a request opens holds it from the job that opens it: no reader sees it open with
+/// nothing to answer, and the human's answer goes to the request.
 #[test]
-fn answers_nothing_between_a_request_asked_again_and_its_hold() {
+fn holds_the_request_an_approval_opens_on_as_it_opens() {
     let f = fixture();
-    let (answered, sent) = runtime().block_on(async {
+    let (unheld, offered, answered, sent) = runtime().block_on(async {
+        let (_first, _) = f.picked_up().await;
+        let (on, _inbox, mut server, _dir) = connection(&f).await;
+        let unheld = asked_on(&f, 7, "call-1", on).await;
+        let offered = actions(&f).await;
+        let answered = decide(&f, &f.items()[0], "answer-1", "allow").await;
+        (unheld, offered, answered, frame(&mut server).await)
+    });
+    assert_eq!(
+        (unheld, offered, answered, sent),
+        (
+            vec![],
+            vec![json!(["allow", "deny"])],
+            200,
+            decided(7, "accept")
+        )
+    );
+}
+
+/// A request its server asks again replaces the one held, in the job that marks its item asked
+/// again: no reader sees the item with nothing to answer, nor answers the one it held, which the
+/// server may no longer wait on.
+#[test]
+fn holds_a_request_asked_again_as_its_item_is_marked_asked_again() {
+    let f = fixture();
+    let (unheld, answered, sent) = runtime().block_on(async {
         let (mut first, _) = f.picked_up().await;
         say(&mut first, approval(7, "call-1")).await;
         offering(&f, &[json!(["allow", "deny"])]).await;
         let (on, _inbox, mut second, _dir) = connection(&f).await;
-        let asked_again = approval(8, "call-1");
-        let message = Inbound::Request {
-            id: RequestId::Number(8.into()),
-            method: asked_again["method"].as_str().unwrap().to_owned(),
-            params: Some(asked_again["params"].clone()),
-        };
-        let (opened, hold) = super::asked(&f.shared, &f.clocks(), message, on)
-            .await
-            .unwrap()
-            .unwrap();
-        let between = (
-            actions(&f).await,
-            decide(&f, opened.as_str(), "answer-1", "allow").await,
-        );
-        assert_eq!(between, (vec![json!([])], 409));
-        f.shared
-            .hooks
-            .approvals
-            .hold(&opened, Responder::Server(hold));
-        let answered = decide(&f, opened.as_str(), "answer-2", "allow").await;
-        (answered, frame(&mut second).await)
+        let unheld = asked_on(&f, 8, "call-1", on).await;
+        let answered = decide(&f, &f.items()[0], "answer-1", "allow").await;
+        (unheld, answered, frame(&mut second).await)
     });
-    assert_eq!((answered, sent), (200, decided(8, "accept")));
+    assert_eq!(
+        (unheld, answered, sent),
+        (vec![], 200, decided(8, "accept"))
+    );
 }
 
 /// Each request is answered once: by the first key that answers its item, again by that key
@@ -1021,7 +1052,7 @@ fn keeps_a_question_open_and_sends_nothing_when_its_harness_cant_answer_it() {
             method: "turn/started".to_owned(),
             params: Some(json!({ "threadId": STUB_SESSION, "turn": { "id": "u-1" } })),
         };
-        super::asked(&f.shared, &f.clocks(), turn, on)
+        super::inbound(&f.shared, &f.clocks(), turn, on)
             .await
             .unwrap();
         f.moved_to(STUB_SESSION).await;
@@ -1090,7 +1121,7 @@ fn closes_an_approval_its_server_settled_for_the_reason_it_gives() {
             let told = vec![on_session(asked), on_session(settled)];
             f.shared
                 .hooks
-                .channel(&f.shared, HarnessId::Codex, told, None)
+                .channel(&f.shared, HarnessId::Codex, told, None, None)
                 .await
                 .unwrap();
         }
