@@ -4,8 +4,8 @@
 // The files are the base's list and the branch's together, so a branch can't shorten the list to
 // skip this. A base whose falsify has no --harness lists nothing, and the branch's list stands
 // alone. A base with the falsify rail is run through it (`scripts/xtask.sh falsify`), and an older
-// one through its `scripts/falsify.ts`. CI runs it in a job of its own, beside `make test-falsify`, and
-// `make test-real ARGS=falsify` runs it after `make test-falsify`.
+// one through its `scripts/falsify.ts`. CI runs it in a job of its own, beside
+// `make test-falsify`, and `make test-real ARGS=falsify` runs it after `make test-falsify`.
 //
 // The base's falsify runs from a worktree of the base, locked as falsify locks its own, so a run
 // killed before it could clean up is swept by the next falsify. It runs only in a sandbox: a base
