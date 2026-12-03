@@ -65,7 +65,11 @@ const OK_VERBS: [string, (client: HolderClient) => Promise<void>, object][] = [
     { body: { from: { generation: 0, offset: 5 } } },
   ],
   ["resize", (c) => c.resize({ cols: 90, rows: 20 }), { body: { cols: 90, rows: 20 } }],
-  ["signal", (c) => c.signal("SIGINT"), { body: { signal: "SIGINT" } }],
+  [
+    "signal",
+    (c) => c.signal({ signal: "SIGINT", generation: 3 }),
+    { body: { signal: "SIGINT", generation: 3 } },
+  ],
   [
     "paste",
     (c) => c.paste({ generation: 2, text: "ls", brackets: false }),

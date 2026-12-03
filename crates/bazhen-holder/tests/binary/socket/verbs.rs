@@ -361,18 +361,22 @@ fn a_storm_of_resizes_costs_one_sigwinch_and_a_zero_size_is_clamped() {
     writer.input(b"q").unwrap();
 }
 
+/// Each named for the running generation, and each naming none, as a 1.4 peer sends it.
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn each_signal_reaches_the_child_and_ends_it_by_that_signal() {
     bazhen_test_signal::require_sandbox().unwrap();
-    for signal in Signal::ALL {
+    let sent = Signal::ALL
+        .into_iter()
+        .flat_map(|signal| [(signal, Some(0)), (signal, None)]);
+    for (signal, generation) in sent {
         sweep().unwrap();
         let home = home("signal").unwrap();
         let (_holder, socket) = serving(&home, &["sleep", "30"]).unwrap();
         let mut client = Client::connect(&socket).unwrap();
         client.hello(false).unwrap();
         assert!(is_ok(&client.subscribe(None).unwrap()));
-        let request = client.signal(Some(0), signal).unwrap();
+        let request = client.signal(generation, signal).unwrap();
         let answer = client.ask(&request, &mut Vec::new()).unwrap();
         assert!(code(&answer).is_none(), "{answer:?}");
         match client.reply().unwrap() {
@@ -382,7 +386,7 @@ fn each_signal_reaches_the_child_and_ends_it_by_that_signal() {
                     signal: signal.as_str().to_owned()
                 }
             ),
-            other => panic!("sent {other:?}"),
+            other => panic!("sent {other:?} for generation {generation:?}"),
         }
     }
 }

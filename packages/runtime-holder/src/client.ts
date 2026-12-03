@@ -12,7 +12,7 @@ import {
   type HolderProcessSpec,
   type HolderReply,
   type HolderRequest,
-  type HolderSignal,
+  type HolderSignalRequest,
   type HolderSize,
   type HolderSubscribeRequest,
   type HolderTags,
@@ -583,8 +583,13 @@ export class HolderClient {
     await this.connection.ask((id) => ({ type: "resize", id, body: size }), "ok", options);
   }
 
-  async signal(signal: HolderSignal, options?: RequestOptions): Promise<void> {
-    await this.connection.ask((id) => ({ type: "signal", id, body: { signal } }), "ok", options);
+  /**
+   * Signals the child's group. A request naming a generation reaches only that child: the holder
+   * refuses it with `stale-generation` once a respawn has replaced it. One naming none reaches
+   * whichever child runs. Generations since holder/1.5.
+   */
+  async signal(request: HolderSignalRequest, options?: RequestOptions): Promise<void> {
+    await this.connection.ask((id) => ({ type: "signal", id, body: request }), "ok", options);
   }
 
   /**

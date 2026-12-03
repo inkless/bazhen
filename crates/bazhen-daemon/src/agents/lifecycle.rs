@@ -311,10 +311,12 @@ pub(crate) fn from_runtime(id: &str, doing: Doing, cause: TerminalError) -> Agen
                 doing.after(),
             ))
         }
-        TerminalError::Predates { what } => AgentError::NeedsRestart(format!(
-            "agent {id}'s terminal runs on a holder that predates {what}, so it can't be {} until it is relaunched",
-            doing.done()
-        )),
+        TerminalError::Predates { what } if matches!(doing, Doing::Signal) => {
+            AgentError::NeedsRestart(format!(
+                "agent {id}'s terminal runs on a holder that predates {what}, so it can't be {} until it is relaunched",
+                doing.done()
+            ))
+        }
         TerminalError::Unconfirmed(_) => AgentError::ServerUnconfirmed(match doing {
             Doing::Close => format!(
                 "agent {id}'s terminal is no longer where it ran, but what ran it may still be running it; close it with force to record it closed anyway"
@@ -328,6 +330,7 @@ pub(crate) fn from_runtime(id: &str, doing: Doing, cause: TerminalError) -> Agen
             "agent {id}'s start may have happened; the daemon settles it, and the agent's state says which"
         )),
         other @ (TerminalError::Other(_)
+        | TerminalError::Predates { .. }
         | TerminalError::Unreachable(_)
         | TerminalError::Unreadable { .. }) => AgentError::Unavailable(format!(
             "could not reach the environment running agent {id}: {other}"
@@ -1029,15 +1032,25 @@ mod tests {
             let unconfirmed = TerminalError::Unconfirmed("gone".to_owned());
             [unservable, unconfirmed].map(|cause| from_runtime("agent_x", doing, cause).to_string())
         });
-        let predates = TerminalError::Predates {
-            what: "generation-checked signals".to_owned(),
+        let predates = |doing: Doing| {
+            let cause = TerminalError::Predates {
+                what: "generation-checked signals".to_owned(),
+            };
+            from_runtime("agent_x", doing, cause)
         };
         assert_eq!(
-            from_runtime("agent_x", Doing::Signal, predates),
+            predates(Doing::Signal),
             AgentError::NeedsRestart(
                 "agent agent_x's terminal runs on a holder that predates generation-checked signals, so it can't be signalled until it is relaunched"
                     .to_owned()
             )
+        );
+        assert!(
+            [Doing::Close, Doing::Start]
+                .map(predates)
+                .iter()
+                .all(|answer| matches!(answer, AgentError::Unavailable(_))),
+            "only a signal asks for a relaunch when its holder predates what it needs"
         );
         let unservable = |done: &str, after: &str| {
             format!(

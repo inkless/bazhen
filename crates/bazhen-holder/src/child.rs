@@ -37,7 +37,7 @@ impl Reaper {
     }
 }
 
-/// Why a signal was sent nothing.
+/// Why a signal was not sent.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SignalRefused {
     /// It named a generation a respawn has replaced (`Holder::signal`).

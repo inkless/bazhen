@@ -271,13 +271,13 @@ describe("a holder", () => {
     const holder = await started("signal", ["sleep", "30"]);
     const { client, events, exit } = await listen(holder);
     await client.subscribe();
-    await client.signal("SIGTERM");
+    await client.signal({ signal: "SIGTERM" });
     await exit;
     expect(events.at(-1)).toEqual({
       type: "exited",
       body: { generation: 0, status: { type: "signalled", signal: "SIGTERM" } },
     });
-    await expect(client.signal("SIGKILL")).rejects.toMatchObject({ code: "exited" });
+    await expect(client.signal({ signal: "SIGKILL" })).rejects.toMatchObject({ code: "exited" });
   });
 
   it("respawns only an exited child, as its next generation counting from 0", async () => {
