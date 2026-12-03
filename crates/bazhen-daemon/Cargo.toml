@@ -21,6 +21,7 @@ futures-util = { workspace = true }
 hyper = { workspace = true }
 hyper-util = { workspace = true }
 jiff = { workspace = true }
+libc = { workspace = true }
 regex-automata = { workspace = true }
 rusqlite = { workspace = true }
 rustix = { workspace = true }
