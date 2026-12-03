@@ -29,6 +29,10 @@ HEAVY_CRATES = [
   only behind a feature no other crate needs; and Command::pre_exec, to start a group's command \
   with every signal's action at its default, as the TS version's detached spawn did, which std's \
   Command can't"""
+"crates/bazhen-daemon/src/run/malloc.rs" = """\
+  glibc's mallopt, to pin malloc's mmap threshold before the daemon starts a thread, so freed \
+  buffers go back to the kernel and arenas don't keep their high-water mark; unlike \
+  GLIBC_TUNABLES, it reaches no child; neither std nor rustix covers it"""
 "crates/bazhen-daemon/src/session.rs" = """\
   Command::pre_exec, to make the detached daemon a session leader between fork and exec, as Node's \
   detached does, so no signal to the starting terminal reaches it; std's process_group would leave \

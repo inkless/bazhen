@@ -196,6 +196,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "jiff",
+ "libc",
  "proptest",
  "regex-automata",
  "rusqlite",
