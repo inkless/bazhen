@@ -354,6 +354,10 @@ dependencies = [
 [[package]]
 name = "bazhen-rails"
 version = "0.1.0"
+dependencies = [
+ "proptest",
+ "toml",
+]
 
 [[package]]
 name = "bazhen-runtime-holder"
@@ -439,10 +443,8 @@ version = "0.1.0"
 dependencies = [
  "bazhen-rails",
  "clap",
- "proptest",
  "serde_json",
  "sha2",
- "toml",
 ]
 
 [[package]]
