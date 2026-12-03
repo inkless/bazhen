@@ -223,9 +223,12 @@ version = "0.1.0"
 dependencies = [
  "bazhen-rails",
  "bazhen-test-signal",
+ "regex-automata",
  "serde_json",
  "signal-hook",
  "thiserror",
+ "toml",
+ "unicode-segmentation",
 ]
 
 [[package]]

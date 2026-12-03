@@ -1,11 +1,21 @@
-//! falsify's Rust half, which the rail's `main` and its tests call: what it reads from nextest
-//! and cargo-mutants, and where in the source a test's failure may point.
+//! falsify, which the rail's `main` and its tests call. Its Rust half reads nextest and
+//! cargo-mutants, and where in the source a test's failure may point; its vitest half reads the
+//! branch's changes, its new TypeScript tests and corpus cases, and vitest's reports.
 
+pub mod calls;
+pub mod changes;
+pub mod controls;
+pub mod corpus;
 pub mod mutants;
+pub mod new_tests;
 pub mod nextest;
+pub mod related;
+pub mod renames;
+pub mod report;
 pub mod rust_half;
 pub mod rust_source;
 pub mod test_code;
+pub mod text;
 
 /// Output falsify can't read as what it should be. It fails on it rather than read it as no
 /// tests or no mutants.
@@ -20,4 +30,7 @@ pub enum Unreadable {
     /// A nextest list report without the suites, test cases or names it has.
     #[error("not a nextest list report: {0}")]
     NotListReport(String),
+    /// `scripts/test-calls.ts --serve` answered something that isn't an answer.
+    #[error("not an answer of scripts/test-calls.ts: {0}")]
+    NotTestCalls(String),
 }
