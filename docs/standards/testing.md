@@ -370,10 +370,11 @@ wait, so a failure prints the value you expected.
 `make test-falsify ARGS='--base <ref>'` judges the branch against another base. It runs the falsify
 rail, `scripts/xtask.sh falsify` (`crates/bazhen-falsify`), which judges only in a sandbox: CI, or
 `make test-real ARGS=falsify`. Elsewhere it refuses before it reads the branch. Hand-made mutants
-of a test that runs only on a disposable host run in the container too. The image carries cargo-nextest and cargo-mutants at the versions
-`crates/bazhen-xtask/rust-tools.json` pins, and fetches what the base's lockfiles name as well as
-HEAD's, so a branch touching the Rust workspace is judged there with no network, the base's falsify
-included. When falsify can't install a worktree's dependencies, it prints the end of what pnpm said.
+of a test that runs only on a disposable host run in the container too. The image carries
+cargo-nextest and cargo-mutants at the versions `crates/bazhen-xtask/rust-tools.json` pins, and
+fetches what the base's lockfiles name as well as HEAD's, so a branch touching the Rust workspace
+is judged there with no network, the base's falsify included. When falsify can't install a
+worktree's dependencies, it prints the end of what pnpm said.
 
 Falsify reverts and mutates code that signals processes, which is why the rail judges only in a
 sandbox. `scripts/falsify.ts` run by hand outside one still refuses a branch that would revert or
