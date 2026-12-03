@@ -6,6 +6,7 @@ use axum::extract::{Path, State};
 use axum::response::Response;
 use bazhen_protocol::agents::{HarnessId, LaunchAgentRequest};
 use bazhen_protocol::edge::edge;
+use bazhen_protocol::ids::AttentionId;
 use bazhen_protocol::mail::{HOOK_PROTOCOL_VERSION, HookAck, HookRequest};
 use serde_json::{Value, json};
 use tokio::task::JoinHandle;
@@ -22,7 +23,7 @@ use crate::roles::Roles;
 use crate::routes::Stop;
 use crate::terminals::fake::Fake;
 use crate::testing::stub_harness::production_for_test;
-use crate::testing::{TempDir, runtime};
+use crate::testing::{TempDir, paused, runtime};
 use crate::tokens::AgentTokens;
 use crate::writer::Thread;
 use bazhen_harness::Waiting;
@@ -64,6 +65,10 @@ impl Drop for Fixture {
 }
 
 fn fixture(deadlines: Deadlines) -> Fixture {
+    fixture_on(deadlines, runtime())
+}
+
+fn fixture_on(deadlines: Deadlines, runtime: tokio::runtime::Runtime) -> Fixture {
     let dir = TempDir::new("mailbox");
     let path = dir.path().join("bazhen.db");
     let (store, thread) =
@@ -97,7 +102,6 @@ fn fixture(deadlines: Deadlines) -> Fixture {
         handing,
         launch_limits: crate::config::LaunchLimits::default(),
     }));
-    let runtime = runtime();
     let launched = runtime
         .block_on(agents.launch(&LaunchAgentRequest {
             idempotency_key: "launch-1".to_owned(),
@@ -650,6 +654,106 @@ fn says_a_held_waiter_takes_an_agents_mail_whatever_its_turn() {
     f.post("UserPromptSubmit", &prompt("go", "p-1"));
     let _held = f.hold(&idle());
     assert!(f.until(|| mailbox.listening(&f.agent) == Waiting::Waiter));
+}
+
+/// A permission request to run `ls`, as its hook and the waiter beside it both report it.
+fn asking() -> Value {
+    json!({
+        "hook_event_name": "PermissionRequest", "session_id": "session-1",
+        "tool_name": "Bash", "tool_input": { "command": "ls" },
+    })
+}
+
+impl Fixture {
+    /// Posts the permission request's hook, and comes back once the inbox holds it.
+    fn ask(&self) -> (JoinHandle<Response>, AttentionId) {
+        let (shared, hook) = (
+            self.shared.clone(),
+            self.hook_of("PermissionRequest", &asking()),
+        );
+        let held = self
+            .runtime
+            .spawn(async move { taken(&shared, &hook, None, Some(its_tui()), None).await });
+        let approvals = &self.shared.hooks.approvals;
+        let item = || {
+            approvals
+                .matching(&self.agent, |_| true)
+                .into_iter()
+                .find(|id| approvals.held(id))
+        };
+        assert!(
+            self.until(|| item().is_some()),
+            "the approval was never held"
+        );
+        (held, item().unwrap())
+    }
+
+    /// The human's `decision` on the item `id`, from the inbox.
+    fn decide(&self, id: &AttentionId, decision: &str) {
+        let body = json!({ "idempotencyKey": "decide", "decision": decision }).to_string();
+        let response = self.runtime.block_on(crate::attention::answer(
+            State(self.shared.clone()),
+            Path(id.as_str().to_owned()),
+            Some(axum::Extension(Caller(None))),
+            Bytes::from(body),
+        ));
+        assert_eq!(response.status().as_u16(), 200);
+    }
+}
+
+#[test]
+fn keeps_mail_from_the_waiter_while_the_inbox_can_answer_an_approval_and_offers_it_once_tui_decides()
+ {
+    let f = fixture(long());
+    let (approval, _) = f.ask();
+    let waiter = f.hold(&asking());
+    let id = f.send("hello");
+    let while_held = f.steps();
+    // Its client goes, as when the human answers in the TUI or the hook gives up.
+    approval.abort();
+    let offered = f.answered(waiter).map(|reply| reply.offered);
+    assert_eq!(
+        (
+            while_held,
+            offered.is_some_and(|o| o.len() == 1 && o[0].starts_with(&format!("{id}-")))
+        ),
+        (vec!["queued".to_owned()], true)
+    );
+}
+
+#[test]
+fn offers_mail_once_an_approval_runs_out_unanswered_to_the_waiter_beside_it() {
+    let f = fixture_on(long(), paused());
+    let id = f.send("hello");
+    let (approval, _) = f.ask();
+    let waiter = f.hold(&asking());
+    let while_held = f.steps();
+    f.sleep(Duration::from_secs(51));
+    let ran_out = f.until(|| approval.is_finished() && waiter.is_finished());
+    let offered = f.answered(waiter).map(|reply| reply.offered);
+    assert_eq!(
+        (
+            while_held,
+            ran_out,
+            offered.is_some_and(|o| o.len() == 1 && o[0].starts_with(&format!("{id}-")))
+        ),
+        (vec!["queued".to_owned()], true, true)
+    );
+}
+
+#[test]
+fn leaves_mail_sent_while_an_approval_is_held_to_fold_into_the_turn_the_inbox_lets_go_on() {
+    let f = fixture(long());
+    let (approval, item) = f.ask();
+    let _waiter = f.hold(&asking());
+    f.send("hello");
+    f.decide(&item, "allow");
+    let answered = f.until(|| approval.is_finished());
+    f.sleep(Duration::from_millis(100));
+    assert_eq!(
+        (answered, f.steps(), f.shared.hooks.waiters.holds(&f.agent)),
+        (true, vec!["queued".to_owned()], true)
+    );
 }
 
 #[test]

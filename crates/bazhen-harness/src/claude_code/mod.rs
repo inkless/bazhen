@@ -287,9 +287,9 @@ fn wrapped_status_line(hook: &str, user: Option<&UserStatusLine>) -> Js {
     Js::Object(line)
 }
 
-/// The hooks a launch installs. The waiter runs asynchronously after every turn and at start,
-/// and wakes an idle session when mail arrives (`asyncRewake`); Claude Code kills it at its
-/// timeout, so that is a day and the waiter gives up first.
+/// The hooks a launch installs. The waiter runs asynchronously after every turn, at start and
+/// beside each permission request, and wakes an idle session when mail arrives (`asyncRewake`);
+/// Claude Code kills it at its timeout, so that is a day and the waiter gives up first.
 fn hooks(hook: &str) -> Js {
     let run = |event: &str, timeout: u32| {
         vec![
@@ -321,16 +321,24 @@ fn hooks(hook: &str) -> Js {
         // Not async: a turn's end must reach the daemon before the next turn's prompt does.
         ("Stop", group(vec![waiter.clone(), run("Stop", 10)])),
         // An API error ends the turn with StopFailure instead of Stop, idle all the same.
-        ("StopFailure", group(vec![waiter, run("StopFailure", 10)])),
+        (
+            "StopFailure",
+            group(vec![waiter.clone(), run("StopFailure", 10)]),
+        ),
         ("UserPromptSubmit", group(vec![run("UserPromptSubmit", 10)])),
         // Not async: a permission request that follows must find the call it is about.
         ("PreToolUse", matched(vec![run("PreToolUse", 10)])),
+        // A "No" at Claude Code's own dialog interrupts the turn, which then runs no Stop: the
+        // waiter beside the request is what wakes the session for mail after it.
         (
             "PermissionRequest",
-            matched(vec![run(
-                "PermissionRequest",
-                u32::try_from(APPROVAL_WAIT_MS / 1000 + 10).unwrap_or(u32::MAX),
-            )]),
+            matched(vec![
+                run(
+                    "PermissionRequest",
+                    u32::try_from(APPROVAL_WAIT_MS / 1000 + 10).unwrap_or(u32::MAX),
+                ),
+                waiter,
+            ]),
         ),
         // Not async: its reply can fold mail into the running turn, so each tool call waits on it.
         (

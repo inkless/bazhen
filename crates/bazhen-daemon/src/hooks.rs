@@ -250,7 +250,15 @@ async fn taken(
         }
         Ok(Answering::Approval(holding)) => {
             let _holding = holdable.map(Holdable::hold);
-            framed(&holding.answered().await)
+            let mut unanswered = Unanswered {
+                shared: shared.clone(),
+                agent: Some(agent.clone()),
+            };
+            let reply = holding.answered().await;
+            if reply.is_some() {
+                unanswered.agent = None;
+            }
+            framed(&reply.unwrap_or_else(quiet))
         }
         Ok(Answering::Now(reply)) => framed(&reply),
         Ok(Answering::Quiet) => framed(&quiet()),
@@ -258,6 +266,27 @@ async fn taken(
             dropped(event, said, &why);
             framed(&quiet())
         }
+    }
+}
+
+/// Offers an agent's mail once the hold on its approval ends without the inbox's answer, run out
+/// or its client gone: Claude Code's own dialog decides it, and the waiter beside it takes mail.
+struct Unanswered {
+    shared: Shared,
+    agent: Option<AgentId>,
+}
+
+impl Drop for Unanswered {
+    fn drop(&mut self) {
+        let (Some(agent), Some(agents)) = (self.agent.take(), self.shared.agents.clone()) else {
+            return;
+        };
+        let shared = self.shared.clone();
+        agents.spawn(async move {
+            if let Err(err) = shared.hooks.mailbox.offer(&shared, &agent).await {
+                tracing::warn!("bazhen: couldn't offer mail to {agent}: {err}");
+            }
+        });
     }
 }
 

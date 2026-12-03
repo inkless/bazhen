@@ -53,6 +53,15 @@ const interrupt = async (view: { type(text: string): void }) => {
   if (still) view.type("\x1b");
   return still;
 };
+/**
+ * Picks "No" in Claude Code's permission dialog while it shows, and says whether it did: polled,
+ * so a keystroke a slow runner lost is sent again, and none once the dialog has gone.
+ */
+const sayNo = async (view: { type(text: string): void }) => {
+  const no = /(\d)\.\s+No\b/.exec(await daemon.screen(agentId))?.[1];
+  if (no !== undefined) view.type(no);
+  return no !== undefined;
+};
 /** The model the agent runs and its context use, as its status line reported them. */
 const usage = async () => agentIn(await state())?.usage;
 /**
@@ -284,6 +293,40 @@ describe("mail to a Claude Code agent", () => {
       .toBe("delivered");
     await daemon.caughtUp(stream);
     const story = eventsAbout(stream, messageId);
+    stream.close();
+    expect(requeueReasons(story)).toEqual(["interrupted"]);
+  });
+
+  it("delivers mail after the human says No at Claude Code's own dialog, then asks again", async () => {
+    const now = await state();
+    const stream = await daemon.events({ epoch: now.epoch, eventId: now.eventId });
+    const first = await send("denied", "[[fake:bash:touch denied-tool]]");
+    await expect.poll(() => openItemFor("touch denied-tool"), { timeout: 30_000 }).toBeDefined();
+    const view = await daemon.view(String(terminalId), "interactive");
+    await view.drive();
+    await expect.poll(() => sayNo(view), { timeout: 20_000, interval: 1_000 }).toBe(false);
+    view.close();
+    // No hook follows the No: the waiter beside the request is what takes this.
+    const next = await send("after-deny", "Are you still there?");
+    await expect
+      .poll(async () => (await state()).messages.find((m) => m.id === next.messageId)?.state, {
+        timeout: 60_000,
+      })
+      .toBe("delivered");
+    // The denied message, requeued by the turn that took the next, asks again.
+    await expect.poll(() => openItemFor("touch denied-tool"), { timeout: 30_000 }).toBeDefined();
+    await daemon.request(`/v1/attention/${String(await openItemFor("touch denied-tool"))}/answer`, {
+      method: "POST",
+      body: { idempotencyKey: "denied-allow", decision: "allow" },
+    });
+    await expect
+      .poll(async () => (await state()).messages.find((m) => m.id === first.messageId)?.state, {
+        timeout: 30_000,
+      })
+      .toBe("delivered");
+    await expect.poll(doing, { timeout: 10_000 }).toBe("idle");
+    await daemon.caughtUp(stream);
+    const story = eventsAbout(stream, first.messageId);
     stream.close();
     expect(requeueReasons(story)).toEqual(["interrupted"]);
   });
