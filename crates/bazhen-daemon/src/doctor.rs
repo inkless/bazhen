@@ -16,8 +16,8 @@ use bazhen_harness::{BoxFuture, ChannelPort, Harness, Output, RunError, RunPort}
 use bazhen_protocol::agents::HarnessId;
 use bazhen_protocol::daemon::{
     AgentShell, AgentsSettings, CapturedEnv, Codex, ConfigFile, DoctorResponse, EnvRefreshRequest,
-    EnvRefreshResponse, EnvSource, ErrorCode, HookClient, Notifications, OriginsFrom, Pairing,
-    PairingMode, SocketConnections, ToolCalls, Web,
+    EnvRefreshResponse, EnvSource, ErrorCode, HookClient, NotificationPermission, Notifications,
+    OriginsFrom, Pairing, PairingMode, SocketConnections, ToolCalls, Web,
 };
 use bazhen_protocol::edge::edge;
 use bazhen_protocol::ids::AgentId;
@@ -142,12 +142,25 @@ pub(crate) struct Refresh {
     pub(crate) refused: Vec<String>,
 }
 
+/// `notifications`, with what macOS lets Bazhen.app do: off where it doesn't allow them.
+fn permitted(
+    notifications: Notifications,
+    permission: Option<NotificationPermission>,
+) -> Notifications {
+    Notifications {
+        desktop: notifications.desktop && permission != Some(NotificationPermission::Denied),
+        permission,
+        ..notifications
+    }
+}
+
 /// What doctor says of desktop notifications: on where the settings ask for them and a notifier was
 /// found, and the notifier found, whether they are on or not.
 fn notifications(asked: bool, notifier: Option<&Path>) -> Notifications {
     Notifications {
         desktop: asked && notifier.is_some(),
         notifier: notifier.map(|notifier| notifier.to_string_lossy().into_owned()),
+        permission: None,
     }
 }
 
@@ -503,6 +516,10 @@ pub(crate) async fn doctor(
     };
     (settled.web.app, settled.web.app_refused) = app;
     let codex = codex(&shared, caller_of(caller).is_some()).await;
+    let permission = match &shared.permission {
+        Some(asks) => asks.permission().await,
+        None => None,
+    };
     let answer = DoctorResponse {
         app_version: shared.health.app_version.clone(),
         protocol_id: shared.health.protocol_id.clone(),
@@ -516,7 +533,7 @@ pub(crate) async fn doctor(
         agents: settled.agents,
         codex,
         web: Some(settled.web),
-        notifications: Some(settled.notifications),
+        notifications: Some(permitted(settled.notifications, permission)),
         terminals: Some(shells.budget().report(counts)),
         holder: Some(holder_doctor(&settled.install, holders)),
         containment: Some(terminals.containment()),

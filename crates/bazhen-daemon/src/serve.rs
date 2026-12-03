@@ -564,13 +564,14 @@ async fn run_on(
     shared: Shared,
 ) -> Result<(Shared, Watched, Arc<Commands>), Refused> {
     // Before anything the start writes, so what it opens is told.
-    if let Some(notifier) = runner
+    let notifier = runner
         .notifier
         .take()
         .filter(|_| startup.settings.config.desktop_notifications)
-    {
+        .map(Arc::new);
+    if let Some(notifier) = &notifier {
         let on = crate::notify::start(
-            Arc::new(notifier),
+            Arc::clone(notifier) as Arc<dyn crate::notify::Show>,
             store,
             Arc::clone(&shared.presence),
             tracker,
@@ -595,6 +596,9 @@ async fn run_on(
             Arc::clone(&commands) as Arc<dyn bazhen_harness::RunPort>
         ))
         .with_web(bundle);
+    if let Some(notifier) = notifier {
+        shared = shared.with_permission(notifier);
+    }
     shared.streams = crate::stream::on_holders(store, streaming, &watched.shells, tracker, stop);
     // A harness that takes mail by push runs a command of its own to hand it over.
     shared.push = Some(crate::mail::PushTo(
@@ -1653,6 +1657,49 @@ mod tests {
         (bin, cli)
     }
 
+    /// A notifier macOS says it doesn't allow.
+    #[derive(Debug)]
+    struct Denied;
+
+    impl crate::notifier::AsksPermission for Denied {
+        fn permission(
+            &self,
+        ) -> bazhen_harness::BoxFuture<'_, Option<bazhen_protocol::daemon::NotificationPermission>>
+        {
+            Box::pin(std::future::ready(Some(
+                bazhen_protocol::daemon::NotificationPermission::Denied,
+            )))
+        }
+    }
+
+    #[test]
+    fn says_notifications_are_off_where_the_notifier_says_macos_denies_them() {
+        let home = TempDir::new("doctor-denied");
+        let startup = startup(home.path());
+        let path = home.path().join("bazhen.db");
+        let (store, thread) =
+            crate::writer::start(bazhen_store::Store::open(&path).unwrap(), &path).unwrap();
+        let fake = crate::terminals::fake::Fake::default();
+        let shared = doctored(&startup, &store, &fake).with_permission(Arc::new(Denied));
+        let (status, doctor) = runtime().block_on(answered(crate::doctor::doctor(
+            axum::extract::State(shared),
+            None,
+        )));
+        thread.finish();
+        assert_eq!(
+            (status, &doctor["notifications"]),
+            (
+                200,
+                &serde_json::json!({
+                    "desktop": false,
+                    "notifier": "/usr/bin/notify-send",
+                    "permission": "denied",
+                })
+            ),
+            "{doctor}"
+        );
+    }
+
     #[test]
     fn refreshes_what_new_terminals_and_doctor_start_from_and_names_the_agents_that_keep_theirs() {
         let home = TempDir::new("refresh");
@@ -1966,7 +2013,7 @@ mod tests {
                     &serde_json::json!("auto"),
                     Some(&serde_json::Value::Null),
                     &serde_json::json!({"serves": 128, "most": 1024, "openFiles": 640}),
-                    &serde_json::json!({"desktop": true, "notifier": "/usr/bin/notify-send"}),
+                    &serde_json::json!({"desktop": true, "notifier": "/usr/bin/notify-send", "permission": null}),
                 ),
                 "{doctor}"
             );

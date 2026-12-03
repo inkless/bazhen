@@ -8,9 +8,12 @@ use std::path::{Path, PathBuf};
 use std::pin::Pin;
 
 use bazhen_fs_trust::{Writers, ancestry_refusal};
-use bazhen_host_guard::notify::{Notification, Notifier, find_notify_send};
+use bazhen_harness::BoxFuture;
+use bazhen_host_guard::notify::{Notification, Notifier, Permission, find_notify_send};
+use bazhen_protocol::daemon::NotificationPermission;
 
 use crate::notify::{Show, Shown};
+use crate::private_dir::ensure_private_dir;
 
 /// host-guard's outcome, as the desktop reads it.
 impl Show for Notifier {
@@ -29,6 +32,25 @@ impl Show for Notifier {
     }
 }
 
+/// What reads whether macOS lets Bazhen.app show notifications, for doctor to say.
+pub(crate) trait AsksPermission: std::fmt::Debug + Send + Sync {
+    fn permission(&self) -> BoxFuture<'_, Option<NotificationPermission>>;
+}
+
+impl AsksPermission for Notifier {
+    fn permission(&self) -> BoxFuture<'_, Option<NotificationPermission>> {
+        Box::pin(async move {
+            Notifier::permission(self)
+                .await
+                .map(|permission| match permission {
+                    Permission::Allowed => NotificationPermission::Allowed,
+                    Permission::Denied => NotificationPermission::Denied,
+                    Permission::NotDetermined => NotificationPermission::NotDetermined,
+                })
+        })
+    }
+}
+
 /// Where `make build-notify` builds Bazhen.app, in the checkout.
 const MAC_APP: &str = "apps/notify-mac/dist/Bazhen.app";
 
@@ -41,9 +63,10 @@ const BUNDLE_FILES: [&str; 2] = ["Contents/MacOS/bazhen-notify", "Contents/Info.
 const STICKY: u32 = 0o1000;
 
 /// The notifier for `os` (as `std::env::consts::OS` names it), for the daemon at `exe`, run as
-/// `uid`, whose inbox a click on macOS opens on `port`; none where Bazhen has none.
-pub(crate) fn found(os: &str, exe: &Path, uid: u32, port: u16) -> Option<Notifier> {
-    found_where(os, exe, uid, port, Path::is_file)
+/// `uid`, whose inbox a click on macOS opens on `port`, and which on macOS says what came of each
+/// run in `told`, made a directory only `uid` can reach; none where Bazhen has none.
+pub(crate) fn found(os: &str, exe: &Path, uid: u32, port: u16, told: &Path) -> Option<Notifier> {
+    found_where(os, exe, uid, port, told, Path::is_file)
 }
 
 /// [`found`], with notify-send looked for where `is_file` says a file is.
@@ -52,11 +75,19 @@ fn found_where(
     exe: &Path,
     uid: u32,
     port: u16,
+    told: &Path,
     is_file: impl Fn(&Path) -> bool,
 ) -> Option<Notifier> {
     match os {
         "linux" => find_notify_send(is_file).and_then(|binary| Notifier::notify_send(binary).ok()),
-        "macos" => Notifier::mac(mac_app(exe, uid)?, NonZeroU16::new(port)?).ok(),
+        "macos" => {
+            let (app, port) = (mac_app(exe, uid)?, NonZeroU16::new(port)?);
+            if let Err(err) = ensure_private_dir(told, uid) {
+                tracing::warn!("bazhen: desktop notifications won't use Bazhen.app: {err}");
+                return None;
+            }
+            Notifier::mac(app, port, told.to_path_buf()).ok()
+        }
         _ => None,
     }
 }
@@ -265,7 +296,8 @@ mod tests {
         let home = TempDir::new("notifier-linux");
         let exe = checkout(&root(&home), true);
         let at = |is_file: fn(&Path) -> bool| {
-            found_where("linux", &exe, uid(), 7900, is_file).map(|n| n.path().to_path_buf())
+            found_where("linux", &exe, uid(), 7900, Path::new("/nowhere"), is_file)
+                .map(|n| n.path().to_path_buf())
         };
         assert_eq!(
             [
@@ -343,18 +375,30 @@ mod tests {
     }
 
     #[test]
-    fn finds_bazhen_app_only_on_macos_with_a_port_to_open_its_inbox_on() {
+    fn finds_bazhen_app_only_on_macos_with_a_port_for_its_inbox_and_a_private_dir_to_answer_in() {
+        use std::os::unix::fs::PermissionsExt as _;
+
         let home = TempDir::new("notifier-os");
         let dir = root(&home);
         let exe = checkout(&dir, true);
-        let app = |port| found("macos", &exe, uid(), port).map(|n| n.path().to_path_buf());
+        let told = home.path().join("state/notify");
+        let app = |port, told: &Path| {
+            found("macos", &exe, uid(), port, told).map(|n| n.path().to_path_buf())
+        };
+        let mode = |path: &Path| std::fs::metadata(path).map(|m| m.permissions().mode() & 0o777);
+        let refused = home.path().join("link");
+        std::os::unix::fs::symlink(home.path(), &refused).unwrap();
         assert_eq!(
-            [
-                app(7900),
-                app(0),
-                found("freebsd", &exe, uid(), 7900).map(|_| PathBuf::new())
-            ],
-            [Some(dir.join(MAC_APP)), None, None]
+            (
+                [
+                    app(7900, &told),
+                    app(0, &told),
+                    app(7900, &refused),
+                    found("freebsd", &exe, uid(), 7900, &told).map(|_| PathBuf::new())
+                ],
+                mode(&told).ok()
+            ),
+            ([Some(dir.join(MAC_APP)), None, None, None], Some(0o700))
         );
     }
 }

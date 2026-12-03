@@ -100,6 +100,8 @@ pub(crate) struct Shared {
     pub(crate) doctor: Option<Arc<crate::doctor::Settled>>,
     /// What runs the harnesses' commands doctor asks of them.
     pub(crate) runs: Option<Arc<crate::doctor::Runs>>,
+    /// What reads macOS's permission for the desktop notifier, where one shows them.
+    pub(crate) permission: Option<Arc<dyn crate::notifier::AsksPermission>>,
     /// This machine's name, as the state names its environment's host.
     pub(crate) host: Arc<str>,
     /// Where the web client's build is, which loopback HTTP serves off the API.
@@ -138,6 +140,7 @@ impl Shared {
             agents: None,
             doctor: None,
             runs: None,
+            permission: None,
             host: Arc::from(hostname()),
             web: None,
             streams: None,
@@ -179,6 +182,15 @@ impl Shared {
     /// The same, running the harnesses' commands doctor asks of them as `runs` does.
     pub(crate) fn with_runs(mut self, runs: crate::doctor::Runs) -> Self {
         self.runs = Some(Arc::new(runs));
+        self
+    }
+
+    /// The same, with doctor reading macOS's permission for the desktop notifier from `asks`.
+    pub(crate) fn with_permission(
+        mut self,
+        asks: Arc<dyn crate::notifier::AsksPermission>,
+    ) -> Self {
+        self.permission = Some(asks);
         self
     }
 

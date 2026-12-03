@@ -6,10 +6,15 @@
 // the user for it. It is an NSApplication because LaunchServices sends a launched app Apple
 // Events; an app with no run loop to answer them is reported "not responding".
 //
-// Post mode (`--title`): posts, then stays `--timeout` seconds to take a click.
-// Response mode (no `--title`): macOS relaunches the bundle when a notification is clicked after
-// the instance that posted it has exited; the click is handled the same way.
+// Post mode (`--title`): posts, says on stdout what came of it, then stays `--timeout` seconds to
+// take a click.
+// Status mode (`--status`): says on stdout whether macOS lets it notify, without asking, and exits.
+// Response mode (neither): macOS relaunches the bundle when a notification is clicked after the
+// instance that posted it has exited; the click is handled the same way.
 // `--self-test`: checks the parser and the inbox URL, prints what failed, and exits.
+//
+// What it says is one line, which the daemon reads from the file `open --stdout` gives it: its
+// exit, through `open`, says nothing of it.
 //
 // A click opens the daemon's inbox on this machine, built here from the daemon's port: a
 // notification carries only that port, so nothing in one can make the app open anything else.
@@ -22,6 +27,7 @@ struct Options: Equatable {
     var body = ""
     var port: Int?
     var timeout: TimeInterval = 5
+    var status = false
     var selfTest = false
 }
 
@@ -44,6 +50,10 @@ func parseOptions(_ argv: [String]) -> Options {
         case ("--timeout", let v?): options.timeout = TimeInterval(v) ?? options.timeout
         case ("--self-test", _):
             options.selfTest = true
+            i += 1
+            continue
+        case ("--status", _):
+            options.status = true
             i += 1
             continue
         default:
@@ -80,8 +90,27 @@ func selfTest() -> [String] {
          inboxURL(7900)?.absoluteString == "http://127.0.0.1:7900/#/inbox"),
         ("no URL for port 0", inboxURL(0) == nil),
         ("self-test is read", argv(["--self-test"]).selfTest),
+        ("status is read on its own",
+         argv(["--status", "--title", "t"]).status && argv(["--status", "--title", "t"]).title == "t"),
+        ("each permission is named", [
+            said(.authorized), said(.provisional), said(.denied), said(.notDetermined),
+        ] == ["allowed", "allowed", "denied", "not-determined"]),
     ]
     return checks.filter { !$0.1 }.map { $0.0 }
+}
+
+/** What the daemon reads `status` as. */
+func said(_ status: UNAuthorizationStatus) -> String {
+    switch status {
+    case .denied: return "denied"
+    case .notDetermined: return "not-determined"
+    default: return "allowed"
+    }
+}
+
+/** Says `line` to the daemon, on stdout, which `open --stdout` sends to a file it reads. */
+func say(_ line: String) {
+    FileHandle.standardOutput.write(Data("\(line)\n".utf8))
 }
 
 final class Delegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
@@ -95,6 +124,13 @@ final class Delegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterD
     func applicationDidFinishLaunching(_ notification: Notification) {
         let center = UNUserNotificationCenter.current()
         center.delegate = self
+        if options.status {
+            center.getNotificationSettings { settings in
+                say(said(settings.authorizationStatus))
+                DispatchQueue.main.async { NSApp.terminate(nil) }
+            }
+            return
+        }
         if let title = options.title { post(title, center) }
         DispatchQueue.main.asyncAfter(deadline: .now() + options.timeout) { NSApp.terminate(nil) }
     }
@@ -123,7 +159,7 @@ final class Delegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterD
     private func post(_ title: String, _ center: UNUserNotificationCenter) {
         center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
             guard granted else {
-                FileHandle.standardError.write(Data("bazhen-notify: notifications are not allowed\n".utf8))
+                say("not-allowed")
                 return
             }
             let content = UNMutableNotificationContent()
@@ -133,7 +169,9 @@ final class Delegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterD
             let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
             center.add(request) { error in
                 if let error = error {
-                    FileHandle.standardError.write(Data("bazhen-notify: \(error.localizedDescription)\n".utf8))
+                    say("failed \(error.localizedDescription.replacingOccurrences(of: "\n", with: " "))")
+                } else {
+                    say("shown")
                 }
             }
         }

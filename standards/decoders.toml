@@ -603,6 +603,10 @@ checksum = "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d"
 "crates/bazhen-host-guard/src/group.rs::read_out" = """\
   copies at most OUTPUT_MAX bytes of a child's pipe into a buffer and drops the rest; parses \
   nothing"""
+"crates/bazhen-host-guard/src/notify.rs::Told::read" = """\
+  reads at most TOLD_MAX bytes of Bazhen.app's stdout file and hands them to std's \
+  String::from_utf8_lossy, which takes any bytes; said and permitted only compare its first line \
+  to fixed words; parses nothing"""
 "crates/bazhen-host-guard/src/scope/probe.rs::said" = """\
   trims a step's stderr, already text, and keeps its first 2000 characters; parses nothing"""
 "crates/bazhen-host-guard/src/scope.rs::in_terminal_scope" = """\

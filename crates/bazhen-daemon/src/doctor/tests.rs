@@ -244,15 +244,53 @@ fn says_in_its_codex_block_which_app_server_shook_hands_and_which_cli_the_agents
 fn says_notifications_are_on_only_where_asked_for_and_a_notifier_was_found_naming_it_either_way() {
     let found = Some(Path::new("/usr/bin/notify-send"));
     let said = |asked, notifier| {
-        let Notifications { desktop, notifier } = notifications(asked, notifier);
-        (desktop, notifier)
+        let Notifications {
+            desktop,
+            notifier,
+            permission,
+        } = notifications(asked, notifier);
+        (desktop, notifier, permission)
     };
     assert_eq!(
         [said(true, found), said(false, found), said(true, None)],
         [
-            (true, Some("/usr/bin/notify-send".to_owned())),
-            (false, Some("/usr/bin/notify-send".to_owned())),
-            (false, None),
+            (true, Some("/usr/bin/notify-send".to_owned()), None),
+            (false, Some("/usr/bin/notify-send".to_owned()), None),
+            (false, None, None),
+        ]
+    );
+}
+
+#[test]
+fn says_notifications_are_off_where_macos_denies_them_and_what_macos_said_either_way() {
+    let app = Some(Path::new("/r/apps/notify-mac/dist/Bazhen.app"));
+    let said = |asked, permission| {
+        let Notifications {
+            desktop,
+            permission,
+            ..
+        } = permitted(notifications(asked, app), permission);
+        (desktop, permission)
+    };
+    let (allowed, denied, unasked) = (
+        Some(NotificationPermission::Allowed),
+        Some(NotificationPermission::Denied),
+        Some(NotificationPermission::NotDetermined),
+    );
+    assert_eq!(
+        [
+            said(true, allowed),
+            said(true, denied),
+            said(true, unasked),
+            said(true, None),
+            said(false, allowed),
+        ],
+        [
+            (true, allowed),
+            (false, denied),
+            (true, unasked),
+            (true, None),
+            (false, allowed),
         ]
     );
 }
