@@ -1,5 +1,12 @@
 //! `Control: <test>: <what you broke> -> <how it failed>`: a test falsify can't judge is kept only
 //! once a commit on the branch records a control naming it.
+//!
+//! Known limits, against `scripts/falsify.ts`'s regexes, on lines no real trailer has:
+//! - Arrows are found without overlap, so in ` -> -> ` only the first is one.
+//! - A line ends only at `\n` (or `\r\n`), where JavaScript's multiline `$` also ends one at a lone
+//!   `\r`, U+2028 or U+2029.
+//! - `fits_title` recurses once per ` › ` in a subject, so a trailer of many thousands of them could
+//!   exhaust the stack.
 
 use std::collections::BTreeSet;
 
@@ -97,7 +104,7 @@ fn named_by<'a>(subject: &str, tests: &'a [TestRef]) -> Option<&'a TestRef> {
     })
 }
 
-/// Of `tests`, the branch's new TypeScript tests, those no `Control:` trailer names. Each trailer
+/// Of `tests`, the branch's new TypeScript tests, those a `Control:` trailer names. Each trailer
 /// names at most one test (`named_by`).
 #[must_use]
 pub fn controlled(tests: &[TestRef], messages: &str) -> BTreeSet<TestRef> {

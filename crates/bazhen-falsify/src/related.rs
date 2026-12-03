@@ -8,6 +8,7 @@ use std::sync::LazyLock;
 use regex_automata::meta::Regex;
 
 use crate::changes::is_revertible;
+use crate::text::{BadPattern, pattern};
 
 /// JavaScript's `\s`.
 const S: &str = r"[\t\n\x{b}\x{c}\r \x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}\x{feff}]";
@@ -28,10 +29,10 @@ struct Patterns {
 }
 
 impl Patterns {
-    fn new() -> Option<Self> {
+    fn new() -> Result<Self, BadPattern> {
         let b = r"(?-u:\b)";
-        let compile = |pattern: String| Regex::new(&pattern).ok();
-        Some(Self {
+        let compile = |source: String| pattern(&source);
+        Ok(Self {
             static_import: compile(format!(
                 r#"{b}(?:import|export){S}+(type{S}+)?[^;'"]*?{b}from{S}*["']([^"']+)["']"#
             ))?,
@@ -45,11 +46,11 @@ impl Patterns {
     }
 }
 
-static PATTERNS: LazyLock<Option<Patterns>> = LazyLock::new(Patterns::new);
+static PATTERNS: LazyLock<Result<Patterns, BadPattern>> = LazyLock::new(Patterns::new);
 
-/// The patterns, or `None` if one didn't build, which a test of this module rules out.
-fn patterns() -> Option<&'static Patterns> {
-    PATTERNS.as_ref()
+/// The patterns, or why one didn't build, which a test of this module rules out.
+fn patterns() -> Result<&'static Patterns, BadPattern> {
+    PATTERNS.as_ref().map_err(Clone::clone)
 }
 
 /// Group `group` of each match of `regex` in `source`, with whether group `unless` matched.
@@ -65,17 +66,21 @@ fn groups<'a>(regex: &Regex, source: &'a str, group: usize, unless: Option<usize
 /// The specifiers a source imports at run time: `import … from`, `export … from` (not
 /// `import type`), `import "…"` and `import("…")`. A type-only import can't change what a test
 /// does at run time.
-fn runtime_specifiers(source: &str) -> Vec<&str> {
-    let Some(p) = patterns() else {
-        return Vec::new();
-    };
+fn runtime_specifiers(source: &str) -> Result<Vec<&str>, BadPattern> {
+    let p = patterns()?;
     let mut found = groups(&p.static_import, source, 2, Some(1));
     found.extend(groups(&p.bare_import, source, 1, None));
-    found
+    Ok(found)
 }
 
-/// `a/b/../c` as `a/c`: node's `posix.join` of the parts, which drops `.` and empty segments.
+/// `a/b/../c` as `a/c`: node's `posix.join` of the parts, which drops `.` and empty segments and
+/// keeps a trailing `/`.
 fn joined(dir: &str, path: &str) -> String {
+    let trailing = if path.is_empty() {
+        dir.ends_with('/')
+    } else {
+        path.ends_with('/')
+    };
     let mut parts: Vec<&str> = Vec::new();
     let mut ups = 0;
     for part in dir.split('/').chain(path.split('/')) {
@@ -91,10 +96,15 @@ fn joined(dir: &str, path: &str) -> String {
     }
     let mut all: Vec<&str> = std::iter::repeat_n("..", ups).collect();
     all.extend(parts);
-    if all.is_empty() {
+    let joined = if all.is_empty() {
         ".".to_owned()
     } else {
         all.join("/")
+    };
+    if trailing {
+        format!("{joined}/")
+    } else {
+        joined
     }
 }
 
@@ -144,12 +154,15 @@ fn workspace_of(specifier: &str) -> Option<&str> {
 /// falsify's own TypeScript files: `harness` and everything it imports at run time, followed
 /// through its relative imports, with each workspace package it imports as that package's folder,
 /// sorted. `read` returns a file's text, or `None` when there is no such file.
-#[must_use]
+///
+/// # Errors
+///
+/// A pattern didn't build.
 pub fn harness_files(
     harness: &str,
     read: &dyn Fn(&str) -> Option<String>,
     packages: &BTreeMap<String, String>,
-) -> Vec<String> {
+) -> Result<Vec<String>, BadPattern> {
     let mut files: Vec<String> = Vec::new();
     let mut folders: Vec<String> = Vec::new();
     let mut queue = vec![harness.to_owned()];
@@ -162,7 +175,7 @@ pub fn harness_files(
             continue;
         };
         files.push(path.clone());
-        for specifier in runtime_specifiers(&source) {
+        for specifier in runtime_specifiers(&source)? {
             if specifier.starts_with('.') {
                 if let Some(found) = named_paths(&path, specifier)
                     .into_iter()
@@ -180,16 +193,20 @@ pub fn harness_files(
     }
     files.extend(folders);
     files.sort();
-    files
+    Ok(files)
 }
 
 /// The scripts that read the lists under `standards/`, of `paths` at HEAD as `read` gives them:
 /// each script that opens one, and each that imports such a script directly, sorted.
-#[must_use]
-pub fn standards_readers(paths: &[String], read: &dyn Fn(&str) -> Option<String>) -> Vec<String> {
-    let Some(p) = patterns() else {
-        return Vec::new();
-    };
+///
+/// # Errors
+///
+/// A pattern didn't build.
+pub fn standards_readers(
+    paths: &[String],
+    read: &dyn Fn(&str) -> Option<String>,
+) -> Result<Vec<String>, BadPattern> {
+    let p = patterns()?;
     let scripts: Vec<&String> = paths
         .iter()
         .filter(|path| is_revertible(path) && path.starts_with("scripts/"))
@@ -205,7 +222,7 @@ pub fn standards_readers(paths: &[String], read: &dyn Fn(&str) -> Option<String>
     let mut readers: Vec<String> = loaders.iter().map(|l| (*l).clone()).collect();
     for path in &scripts {
         let source = read(path).unwrap_or_default();
-        let imports_loader = runtime_specifiers(&source).into_iter().any(|s| {
+        let imports_loader = runtime_specifiers(&source)?.into_iter().any(|s| {
             s.starts_with('.')
                 && named_paths(path, s)
                     .iter()
@@ -216,7 +233,7 @@ pub fn standards_readers(paths: &[String], read: &dyn Fn(&str) -> Option<String>
         }
     }
     readers.sort();
-    readers
+    Ok(readers)
 }
 
 /// Whether `path` is a list under `standards/`.
@@ -233,7 +250,10 @@ fn is_standards_list(path: &str) -> bool {
 /// any of `ran_from`, what the binaries the test names were built from. A test that imports one of
 /// `readers` ([`standards_readers`]) is related to every reverted list under `standards/`, and one
 /// that names `"Makefile"` to a reverted root Makefile. `packages` maps package names to folders.
-#[must_use]
+///
+/// # Errors
+///
+/// A pattern didn't build.
 pub fn related_reverts(
     test_path: &str,
     test_source: &str,
@@ -241,10 +261,8 @@ pub fn related_reverts(
     packages: &BTreeMap<String, String>,
     ran_from: &[String],
     readers: &[String],
-) -> Vec<String> {
-    let Some(p) = patterns() else {
-        return Vec::new();
-    };
+) -> Result<Vec<String>, BadPattern> {
+    let p = patterns()?;
     let mut related: Vec<String> = Vec::new();
     let mut add = |path: &String| {
         if !related.contains(path) {
@@ -264,7 +282,7 @@ pub fn related_reverts(
             add(&path);
         }
     }
-    for specifier in runtime_specifiers(test_source) {
+    for specifier in runtime_specifiers(test_source)? {
         if specifier.starts_with('.') {
             let named = named_paths(test_path, specifier);
             for r in reverted.iter().filter(|r| named.contains(r)) {
@@ -284,7 +302,7 @@ pub fn related_reverts(
             }
         }
     }
-    related
+    Ok(related)
 }
 
 #[cfg(test)]
@@ -307,13 +325,29 @@ mod tests {
         list.iter().map(|p| (*p).to_owned()).collect()
     }
 
-    fn related(source: &str, reverted: &[&str]) -> Vec<String> {
+    fn related(source: &str, reverted: &[&str]) -> Result<Vec<String>, BadPattern> {
         related_reverts(TEST, source, &paths(reverted), &packages(), &[], &[])
     }
 
     #[test]
     fn builds_every_pattern() {
-        assert!(patterns().is_some());
+        assert_eq!(patterns().err(), None);
+    }
+
+    #[test]
+    fn joins_a_specifier_as_posix_join_does_keeping_a_trailing_slash() {
+        // Each as node's posix.join gives it.
+        assert_eq!(
+            [
+                joined("a", "./lib/"),
+                joined("a", "../"),
+                joined("a/b", ".."),
+                joined("a", "b//"),
+                joined("scripts", "./"),
+                joined("a", "../../x"),
+            ],
+            ["a/lib/", "./", "a", "a/b/", "scripts/", "../x"]
+        );
     }
 
     #[test]
@@ -362,15 +396,18 @@ mod tests {
                 ),
             ],
             [
-                paths(&["packages/core/src/terminal.ts"]),
-                vec![],
-                paths(&["packages/protocol/src/x.ts"]),
-                paths(&["packages/protocol/src/x.ts"]),
-                paths(&["packages/core/src/util.ts"]),
-                paths(&["packages/core/src/lib/index.ts"]),
-                paths(&["packages/protocol/src/x.ts", "packages/core/src/setup.ts"]),
-                vec![],
-                paths(&["scripts/falsify.ts"]),
+                Ok(paths(&["packages/core/src/terminal.ts"])),
+                Ok(vec![]),
+                Ok(paths(&["packages/protocol/src/x.ts"])),
+                Ok(paths(&["packages/protocol/src/x.ts"])),
+                Ok(paths(&["packages/core/src/util.ts"])),
+                Ok(paths(&["packages/core/src/lib/index.ts"])),
+                Ok(paths(&[
+                    "packages/protocol/src/x.ts",
+                    "packages/core/src/setup.ts"
+                ])),
+                Ok(vec![]),
+                Ok(paths(&["scripts/falsify.ts"])),
             ]
         );
     }
@@ -431,18 +468,22 @@ mod tests {
                 ),
             ],
             [
-                paths(&["crates/bazhen-hook/src/main.rs"]),
-                paths(&["standards/decoders.toml", "standards/signals.toml"]),
-                vec![],
-                paths(&["Makefile"]),
-                vec![],
-                vec![],
+                Ok(paths(&["crates/bazhen-hook/src/main.rs"])),
+                Ok(paths(&[
+                    "standards/decoders.toml",
+                    "standards/signals.toml"
+                ])),
+                Ok(vec![]),
+                Ok(paths(&["Makefile"])),
+                Ok(vec![]),
+                Ok(vec![]),
             ]
         );
     }
 
     #[test]
-    fn finds_each_script_that_opens_a_list_and_each_that_imports_one_but_no_test() {
+    fn finds_each_script_that_opens_a_list_and_each_that_imports_one_but_no_test()
+    -> Result<(), BadPattern> {
         let tree = BTreeMap::from([
             (
                 "scripts/standards.ts",
@@ -476,17 +517,19 @@ mod tests {
         let read = |path: &str| tree.get(path).map(|s| (*s).to_owned());
         let all: Vec<String> = tree.keys().map(|p| (*p).to_owned()).collect();
         assert_eq!(
-            standards_readers(&all, &read),
+            standards_readers(&all, &read)?,
             [
                 "scripts/check-standards.ts",
                 "scripts/signal-paths.ts",
                 "scripts/standards.ts"
             ]
         );
+        Ok(())
     }
 
     #[test]
-    fn follows_the_harness_s_runtime_imports_listing_a_package_as_a_folder() {
+    fn follows_the_harness_s_runtime_imports_listing_a_package_as_a_folder()
+    -> Result<(), BadPattern> {
         let tree = BTreeMap::from([
             (
                 "scripts/falsify.ts",
@@ -503,7 +546,7 @@ mod tests {
             "packages/host-guard".to_owned(),
         )]);
         assert_eq!(
-            harness_files("scripts/falsify.ts", &read, &packages),
+            harness_files("scripts/falsify.ts", &read, &packages)?,
             [
                 "packages/host-guard/",
                 "scripts/a.ts",
@@ -511,5 +554,6 @@ mod tests {
                 "scripts/lib/b.ts"
             ]
         );
+        Ok(())
     }
 }

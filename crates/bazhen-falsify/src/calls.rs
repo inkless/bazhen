@@ -5,6 +5,7 @@
 use serde_json::{Value, json};
 
 use crate::Unreadable;
+use crate::text::lone_surrogates_replaced;
 
 /// One `it`/`test` call.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -75,7 +76,7 @@ fn not_answer(why: &str) -> Unreadable {
 /// The `ok` of an answer line, or the source's `unreadable`.
 fn answered(line: &str) -> Result<Read<Value>, Unreadable> {
     let value: Value =
-        serde_json::from_str(line).map_err(|_| not_answer("an answer that isn't JSON"))?;
+        serde_json::from_str(&lone_surrogates_replaced(line)).map_err(Unreadable::AnswerNotJson)?;
     if let Some(ok) = value.get("ok") {
         return Ok(Ok(ok.clone()));
     }
@@ -171,7 +172,7 @@ mod tests {
 
     #[test]
     fn reads_the_calls_an_answer_gives_one_with_an_unreadable_title_titled_none() {
-        let line = r#"{"ok":[{"title":"a","titleTokens":"[\"\\\"a\\\"\"]","body":"[\"it\"]"},{"titleTokens":"[\"name\"]","body":"[]"}]}"#;
+        let line = r#"{"ok":[{"title":"a","titleTokens":"[\"\\\"a\\\"\"]","body":"[\"it\"]"},{"titleTokens":"[\"name\"]","body":"[]"},{"title":"\ud800x","titleTokens":"[]","body":"[]"}]}"#;
         assert_eq!(
             calls_answer(line).ok(),
             Some(Ok(vec![
@@ -183,6 +184,12 @@ mod tests {
                 TestCall {
                     title: None,
                     title_tokens: r#"["name"]"#.to_owned(),
+                    body: "[]".to_owned(),
+                },
+                // JSON.stringify writes a lone surrogate as an escape, which reads as U+FFFD.
+                TestCall {
+                    title: Some("\u{fffd}x".to_owned()),
+                    title_tokens: "[]".to_owned(),
                     body: "[]".to_owned(),
                 },
             ]))
@@ -213,6 +220,9 @@ mod tests {
                 literals_answer(r#"{"ok":{"own":[[1]],"reached":[],"others":[],"all":[]}}"#)
                     .is_err(),
                 literals_answer(r#"{"ok":{"own":[]}}"#).is_err(),
+                calls_answer("{")
+                    .err()
+                    .and_then(|e| std::error::Error::source(&e).map(ToString::to_string)),
             ),
             (
                 Some(Err("an unterminated literal at offset 3".to_owned())),
@@ -224,6 +234,7 @@ mod tests {
                 })),
                 true,
                 true,
+                Some("EOF while parsing an object at line 1 column 1".to_owned()),
             )
         );
     }

@@ -2,6 +2,10 @@
 //! case is a test of `scripts/standards-corpus.test.ts`, run under its name. This reads the case
 //! files as `scripts/standards-corpus-cases.ts` does, and refuses what it refuses, but for a rule's
 //! pattern, which is a JavaScript regex only the TypeScript runner compiles.
+//!
+//! A rule's pattern counts in what a case checks as its text, where the TypeScript takes the
+//! compiled regex's `source`, which escapes a `/` and a line end: so `a/b` and `a\/b` are one
+//! pattern there and two here, and changing one to the other makes the case new here only.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -192,6 +196,7 @@ fn resolved(
         Some(Value::Table(args)) => args.clone(),
         Some(_) => return Err(format!("{at}.args isn't a table")),
     };
+    texts(table.get("uses"), &format!("{at}.uses"))?;
     let mut files = base.clone();
     files.extend(tree(table.get("files"), &format!("{at}.files"))?);
     for (i, path) in texts(table.get("drop"), &format!("{at}.drop"))?
@@ -348,7 +353,15 @@ fn json_of(value: &Value) -> Json {
     match value {
         Value::String(s) => Json::String(s.clone()),
         Value::Integer(n) => Json::from(*n),
-        Value::Float(f) => serde_json::Number::from_f64(*f).map_or(Json::Null, Json::Number),
+        // JavaScript has one number type, so a whole float reads as the integer it equals: Rust
+        // prints a whole float with no fraction, which parses as that integer.
+        Value::Float(f) => f
+            .to_string()
+            .parse::<i64>()
+            .map(Json::from)
+            .ok()
+            .or_else(|| serde_json::Number::from_f64(*f).map(Json::Number))
+            .unwrap_or(Json::Null),
         Value::Boolean(b) => Json::Bool(*b),
         Value::Datetime(d) => Json::String(d.to_string()),
         Value::Array(items) => Json::Array(items.iter().map(json_of).collect()),
@@ -677,6 +690,8 @@ edit = [{ file = "a.rs", old = "ba", new = "ca" }]
                 one("[[case]]\nname = \" \""),
                 case("from = \"no arrow\""),
                 case("args = 1"),
+                case("uses = [1]"),
+                case("uses = \"x\""),
                 case("files = { \"../a\" = \"x\" }"),
                 case("drop = [\"a\"]"),
                 case("edit = [{ file = \"a\", old = \"x\", new = \"y\" }]"),
@@ -695,6 +710,8 @@ edit = [{ file = "a.rs", old = "ba", new = "ca" }]
                 "standards/corpus/m.toml: case[0].name is empty",
                 "standards/corpus/m.toml: case[0] (\"c\").from isn't <test file> › <test title>",
                 "standards/corpus/m.toml: case[0] (\"c\").args isn't a table",
+                "standards/corpus/m.toml: case[0] (\"c\").uses[0] isn't a string",
+                "standards/corpus/m.toml: case[0] (\"c\").uses isn't a list of strings",
                 "standards/corpus/m.toml: case[0] (\"c\").files key isn't a relative path with no . or .. parts: \"../a\"",
                 "standards/corpus/m.toml: case[0] (\"c\").drop names a, which it doesn't have",
                 "standards/corpus/m.toml: case[0] (\"c\").edit[0] edits a, which it doesn't have",
@@ -726,6 +743,7 @@ edit = [{ file = "a.rs", old = "ba", new = "ca" }]
                 names(&moved),
                 names(&changed),
                 names(&renamed),
+                names(&MACROS.replace("line = 1", "line = 1.0")),
                 names("x ="),
                 changed_cases(&corpus(&[("x", "")]), &base)
                     .map(|c| c.len())
@@ -736,6 +754,7 @@ edit = [{ file = "a.rs", old = "ba", new = "ca" }]
                 Ok(vec![]),
                 Ok(vec!["flags a macro".to_owned()]),
                 Ok(vec!["edits it".to_owned()]),
+                Ok(vec![]),
                 Err(Side::Head),
                 Err(Side::Base),
             ]

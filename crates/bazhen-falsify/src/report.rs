@@ -7,7 +7,9 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use crate::text::{clipped, is_js_space, js_trim, printable_lines};
+use crate::text::{
+    BadPattern, clipped, is_js_space, js_trim, lone_surrogates_replaced, printable_lines,
+};
 
 /// A judged test's verdict.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -119,7 +121,7 @@ enum Line {
 }
 
 fn line_of(text: &str) -> Option<Line> {
-    let value: Value = serde_json::from_str(text).ok()?;
+    let value: Value = serde_json::from_str(&lone_surrogates_replaced(text)).ok()?;
     let text = |key: &str| value.get(key).and_then(Value::as_str).map(str::to_owned);
     let file = text("file")?;
     match value.get("kind").and_then(Value::as_str)? {
@@ -225,17 +227,21 @@ pub enum Written {
     NotJson,
 }
 
-/// What the JSON file at `path` holds.
+/// What the JSON file at `path` holds. A file that isn't UTF-8 isn't JSON here, where node would
+/// read it with U+FFFD in place of each bad byte; vitest writes UTF-8.
 #[must_use]
 pub fn read_written(path: &Path) -> Written {
     match std::fs::read(path) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Written::Missing,
         Err(error) => Written::Unreadable(error.to_string()),
-        Ok(bytes) => match String::from_utf8(bytes) {
-            Err(_) => Written::NotJson,
-            Ok(text) => serde_json::from_str(&text).map_or(Written::NotJson, Written::Json),
-        },
+        Ok(bytes) => String::from_utf8(bytes).map_or(Written::NotJson, |text| written_of(&text)),
     }
+}
+
+/// What the text of a JSON file holds, a lone surrogate JavaScript wrote read as U+FFFD
+/// ([`lone_surrogates_replaced`]).
+fn written_of(text: &str) -> Written {
+    serde_json::from_str(&lone_surrogates_replaced(text)).map_or(Written::NotJson, Written::Json)
 }
 
 /// How a vitest run, or its listing, ended.
@@ -346,19 +352,22 @@ impl Report {
 
     /// The first line of what failed the test: its first failure message's, or, where it has
     /// none, its file's, as a file that fails to load has. `None` when neither says anything.
-    #[must_use]
-    pub fn failure_line(&self, file: &str, title: &str) -> Option<String> {
+    ///
+    /// # Errors
+    ///
+    /// The terminal escapes' pattern didn't build.
+    pub fn failure_line(&self, file: &str, title: &str) -> Result<Option<String>, BadPattern> {
         let first = self
             .result_of(file, title)
             .and_then(|t| t.failure_messages.first());
         let loaded = self.suite(file).and_then(|s| s.message.as_ref());
-        [first, loaded].into_iter().find_map(|message| {
-            printable_lines(message.map_or("", String::as_str))
-                .iter()
-                .map(|l| js_trim(l))
-                .find(|l| !l.is_empty())
-                .map(clipped)
-        })
+        for message in [first, loaded] {
+            let lines = printable_lines(message.map_or("", String::as_str))?;
+            if let Some(line) = lines.iter().map(|l| js_trim(l)).find(|l| !l.is_empty()) {
+                return Ok(Some(clipped(line)));
+            }
+        }
+        Ok(None)
     }
 
     /// The results of the runs one after the other, the earlier's suites first.
@@ -489,7 +498,41 @@ mod tests {
     }
 
     #[test]
-    fn gives_the_first_line_of_what_failed_a_test_or_its_file() {
+    fn reads_a_lone_surrogate_javascript_wrote_as_a_replacement_character() {
+        let written = |text: &str| match written_of(text) {
+            Written::Json(value) => report_of(&value),
+            _ => None,
+        };
+        let title = |found: Option<Report>| {
+            found.and_then(|r| {
+                r.suites
+                    .first()
+                    .and_then(|s| s.tests.first())
+                    .map(|t| (t.title.clone(), t.failure_messages.clone()))
+            })
+        };
+        let line = concat!(
+            r#"{"kind":"collected","file":"/w/a.test.ts","tests":[{"id":"1","title":"t\ud800"}]}"#,
+            "\n",
+            r#"{"kind":"result","file":"/w/a.test.ts","id":"1","status":"failed","failureMessages":["\udc00 no"]}"#,
+            "\n",
+        );
+        assert_eq!(
+            [
+                title(written(
+                    r#"{"testResults":[{"name":"/w/a.test.ts","assertionResults":[{"title":"t\ud800","status":"failed","failureMessages":["\udc00 no"]}]}]}"#
+                )),
+                title(Some(partial_report(line))),
+            ],
+            [
+                Some(("t\u{fffd}".to_owned(), vec!["\u{fffd} no".to_owned()])),
+                Some(("t\u{fffd}".to_owned(), vec!["\u{fffd} no".to_owned()])),
+            ]
+        );
+    }
+
+    #[test]
+    fn gives_the_first_line_of_what_failed_a_test_or_its_file() -> Result<(), BadPattern> {
         let found = report(&json!({ "testResults": [
             suite("/w/a.test.ts", &[
                 ("fails", "failed", &["\n  \u{1b}[31mAssertionError: expected 1 to be 2\u{1b}[39m\r\n    at a.test.ts:3:5"]),
@@ -499,10 +542,10 @@ mod tests {
         ]}));
         assert_eq!(
             [
-                found.failure_line("a.test.ts", "fails"),
-                found.failure_line("a.test.ts", "bare"),
-                found.failure_line("b.test.ts", "loads"),
-                found.failure_line("c.test.ts", "absent"),
+                found.failure_line("a.test.ts", "fails")?,
+                found.failure_line("a.test.ts", "bare")?,
+                found.failure_line("b.test.ts", "loads")?,
+                found.failure_line("c.test.ts", "absent")?,
             ],
             [
                 Some("AssertionError: expected 1 to be 2".to_owned()),
@@ -511,6 +554,7 @@ mod tests {
                 None,
             ]
         );
+        Ok(())
     }
 
     #[test]

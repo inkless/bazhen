@@ -1,5 +1,10 @@
 //! `Renamed: <old file> › <old title> -> <new file> › <new title>`: a test the base has, moved to
 //! another file or given a new title, and otherwise unchanged, isn't new.
+//!
+//! Known limits, against `scripts/falsify.ts`, on lines no real trailer has: arrows are found
+//! without overlap, so in ` -> -> ` only the first is one; a line ends only at `\n` (or `\r\n`), not
+//! at a lone `\r`, U+2028 or U+2029 as JavaScript's multiline `$` does; and a trailer's end is
+//! trimmed of Rust's whitespace, which isn't JavaScript's `trimEnd` (U+0085 is one, U+FEFF isn't).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 

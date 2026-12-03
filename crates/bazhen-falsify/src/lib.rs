@@ -30,6 +30,9 @@ pub enum Unreadable {
     /// A nextest list report without the suites, test cases or names it has.
     #[error("not a nextest list report: {0}")]
     NotListReport(String),
+    /// `scripts/test-calls.ts --serve` answered with a line that isn't JSON.
+    #[error("an answer of scripts/test-calls.ts that isn't JSON")]
+    AnswerNotJson(#[source] serde_json::Error),
     /// `scripts/test-calls.ts --serve` answered something that isn't an answer.
     #[error("not an answer of scripts/test-calls.ts: {0}")]
     NotTestCalls(String),
