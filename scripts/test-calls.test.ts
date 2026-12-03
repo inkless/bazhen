@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { codeTokens, testCalls, type TestCall } from "./test-calls.ts";
+import { answer, codeTokens, testCalls, type TestCall } from "./test-calls.ts";
 
 const lines = (...text: string[]) => `${text.join("\n")}\n`;
 
@@ -228,5 +228,23 @@ describe("codeTokens", () => {
 
   it("says why it can't read a source with an unterminated literal", () => {
     expect(codeTokens('const v = "a;')).toBe("an unterminated literal at offset 10");
+  });
+});
+
+const asked = (request: unknown) => JSON.parse(answer(JSON.stringify(request))) as unknown;
+
+describe("answer", () => {
+  it("answers a request for calls, tokens or literals with what each reads", () => {
+    const source = lines('it("a", () => expect(f("x.ts")).toBe(1));');
+    expect(asked({ calls: source })).toEqual({ ok: testCalls(source) });
+    expect(asked({ tokens: source })).toEqual({ ok: codeTokens(source) });
+    expect(asked({ literals: source, title: "a" })).toMatchObject({ ok: { own: [["x.ts"]] } });
+  });
+
+  it("answers a source it can't read with why, and a request of no such shape as refused", () => {
+    expect(asked({ calls: "it(`a" })).toEqual({ unreadable: testCalls("it(`a") });
+    expect(asked({ literals: "it('a', () => {})" })).toHaveProperty("refused");
+    expect(asked({ calls: 1 })).toHaveProperty("refused");
+    expect(JSON.parse(answer("{"))).toHaveProperty("refused");
   });
 });
