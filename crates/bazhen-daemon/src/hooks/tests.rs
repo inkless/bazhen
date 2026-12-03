@@ -765,6 +765,44 @@ fn opens_one_item_while_the_agents_own_turns_fail_and_closes_it_when_it_starts_a
     );
 }
 
+fn activity(value: ActivityValue, detail: Option<&str>) -> Activity {
+    Activity {
+        value,
+        source: ActivitySource::Native,
+        confidence: 1.0,
+        observed_at: "2026-12-03T00:00:00.000Z".to_owned(),
+        detail: detail.map(str::to_owned),
+        resets_at: None,
+    }
+}
+
+#[test]
+fn keeps_an_untracked_agent_untracked_over_an_activity_that_says_only_what_it_already_does() {
+    let untracked = activity(ActivityValue::Idle, Some(UNTRACKED));
+    let shown =
+        |latest: Option<&Activity>, value, detail| restated(latest, activity(value, detail)).detail;
+    assert_eq!(
+        [
+            shown(Some(&untracked), ActivityValue::Idle, None),
+            shown(Some(&untracked), ActivityValue::Working, None),
+            shown(Some(&untracked), ActivityValue::Idle, Some("interrupted")),
+            shown(
+                Some(&activity(ActivityValue::Idle, Some("other"))),
+                ActivityValue::Idle,
+                None
+            ),
+            shown(None, ActivityValue::Idle, None),
+        ],
+        [
+            Some(UNTRACKED.to_owned()),
+            None,
+            Some("interrupted".to_owned()),
+            None,
+            None,
+        ]
+    );
+}
+
 mod approvals;
 mod limits;
 mod readiness;

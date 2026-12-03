@@ -1838,11 +1838,19 @@ async fn rest_picked_up(f: &Fixture, server: &mut Server) {
 /// what it is told in order, so the account's limits sent now are applied after what `Connected`
 /// applies on the channel's task: what the pickup found recorded, and each follow woken.
 async fn applied_so_far(f: &Fixture, server: &mut Server) {
-    let limits =
-        json!({ "rateLimits": { "primary": { "usedPercent": 1, "resetsAt": 1_763_003_600 } } });
+    let held = f.limits_of(&f.agent);
+    let used = held
+        .iter()
+        .flatten()
+        .map(|window| window.used_percent)
+        .fold(0.0, f64::max)
+        + 1.0;
+    let primary = json!({ "usedPercent": used, "resetsAt": 1_763_003_600 });
+    let limits = json!({ "rateLimits": { "primary": primary } });
     say(server, notification("account/rateLimits/updated", &limits)).await;
     until("the account's limits were never applied", || {
-        f.limits_of(&f.agent).is_some()
+        f.limits_of(&f.agent)
+            .is_some_and(|now| Some(&now) != held.as_ref())
     })
     .await;
 }
@@ -1851,6 +1859,16 @@ async fn applied_so_far(f: &Fixture, server: &mut Server) {
 /// up, all of it applied, and running in a terminal of the fake runtime whose title names its
 /// thread: the server's side, the terminal, and its process's generation.
 async fn up_on_thread(f: &Fixture) -> (Server, TerminalId, u64) {
+    let (_listener, up) = up_on_thread_retrying(f, FIRST_RETRY).await;
+    up
+}
+
+/// The same, the channel first waiting `first_retry` to connect again once a connection ends, and
+/// the listener it connects to.
+async fn up_on_thread_retrying(
+    f: &Fixture,
+    first_retry: Duration,
+) -> (UnixListener, (Server, TerminalId, u64)) {
     let (agent, thread) = (f.agent.clone(), THREAD.to_owned());
     f.shared
         .store
@@ -1867,7 +1885,8 @@ async fn up_on_thread(f: &Fixture) -> (Server, TerminalId, u64) {
         .await
         .unwrap()
         .unwrap();
-    let (mut server, _) = f.picked_up().await;
+    let listener = f.started_retrying(first_retry);
+    let (mut server, _) = f.pickup(&listener, &[]).await;
     rest_picked_up(f, &mut server).await;
     applied_so_far(f, &mut server).await;
     let found = f
@@ -1882,7 +1901,7 @@ async fn up_on_thread(f: &Fixture) -> (Server, TerminalId, u64) {
     let (terminal, generation) = (found.terminal_id.unwrap(), found.generation.unwrap());
     f.fake.start_unseen(terminal.as_str(), &f.agent, generation);
     f.fake.title_unseen(terminal.as_str(), THREAD);
-    (server, terminal, generation)
+    (listener, (server, terminal, generation))
 }
 
 /// The agent's TUI titles its terminal `title`, and the runtime tells it.
@@ -2390,6 +2409,24 @@ fn lets_the_mail_held_for_a_title_it_cant_read_go_once_nothing_runs_in_its_termi
         queues.threads()
     });
     assert_eq!(pushed, vec![THREAD.to_owned()]);
+}
+
+#[test]
+fn keeps_an_agent_untracked_when_a_new_connection_picks_its_thread_up_again() {
+    let (f, _queues) = quick(100, 500);
+    let shown = runtime().block_on(async {
+        let first_retry = Duration::from_millis(100);
+        let (listener, (mut server, terminal, generation)) =
+            up_on_thread_retrying(&f, first_retry).await;
+        given_up_on_other(&f, &mut server, &terminal, generation).await;
+        let untracked = detail(&f);
+        drop(server);
+        let (mut again, _) = f.pickup(&listener, &[]).await;
+        applied_so_far(&f, &mut again).await;
+        (untracked, detail(&f))
+    });
+    let untracked = Some(bazhen_harness::UNTRACKED.to_owned());
+    assert_eq!(shown, (untracked.clone(), untracked));
 }
 
 #[test]
