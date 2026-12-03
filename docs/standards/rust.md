@@ -98,11 +98,12 @@ The crates this gives, by what builds them:
   `bazhen-stand-in-daemon`, the daemon's holder side as a process a chaos test can kill.
   `bazhen-xtask`, the repository's own commands: the gates and the schema. `bazhen-falsify`, the
   falsify rail, which judges a branch's Rust tests itself and hands the rest of each run to
-  `scripts/falsify.ts` until that moves to Rust too: its own crate, so the gates' xtask doesn't build what falsify will. `bazhen-rails`, what
-  every program `scripts/xtask.sh` builds shares. `bazhen-tools`, the bench, notify and font
-  rails: one package with four bins (`bench-engine`, `bench-hook`, `build-notify`,
-  `font-terminal`) that `scripts/xtask.sh` builds and runs. The checks and scripts in `scripts/`
-  are moving into these rails one by one; until each moves, the TypeScript one is the check.
+  `scripts/falsify.ts` until that moves to Rust too: its own crate, so the gates' xtask doesn't
+  build what falsify will. `bazhen-rails`, what every program `scripts/xtask.sh` builds shares.
+  `bazhen-tools`, the bench, notify and font rails: one package with four bins (`bench-engine`,
+  `bench-hook`, `build-notify`, `font-terminal`) that `scripts/xtask.sh` builds and runs. The
+  checks and scripts in `scripts/` are moving into these rails one by one; until each moves, the
+  TypeScript one is the check.
 
 `HEAVY_ALLOWED` lists the daemon, the store, the host guard, the holder runtime, the stand-in
 daemon and `bazhen-tools`.

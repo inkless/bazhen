@@ -380,8 +380,9 @@ Falsify reverts and mutates code that signals processes, which is why the rail j
 sandbox. `scripts/falsify.ts` run by hand outside one still refuses a branch that would revert
 such code (`isSignallingSource`), or run a test that signals (`isSignallingTest`), and judges none
 of it; a branch that touches the Rust workspace it hands to the rail, which refuses it there. The
-rail also runs the Rust tests ignored as signalling, which a plain nextest run skips. Stryker-style mutation scores
-are not a gate, because their cost and equivalent mutants make the number meaningless.
+rail also runs the Rust tests ignored as signalling, which a plain nextest run skips.
+Stryker-style mutation scores are not a gate, because their cost and equivalent mutants make the
+number meaningless.
 
 The holder's whole crate is swept by `make test-real ARGS='mutants --group <signal|lifecycle|rest>
 [--shard k/n]'` (`scripts/holder-mutants.ts`), a tool for finding untested code, not a check. The
