@@ -22,9 +22,10 @@ fn notification_lines(n: &Notifications, macos: bool) -> Vec<String> {
         return out;
     }
     let warning = match (&n.notifier, n.permission) {
-        (None, _) => {
-            Some("Bazhen.app is not built; run `make build-notify` for macOS notifications")
-        }
+        (None, _) => Some(
+            "Bazhen.app is not built; run `make build-notify`, then restart the daemon, for \
+             macOS notifications",
+        ),
         (Some(_), Some(NotificationPermission::Denied)) => Some(
             "macOS doesn't allow them; turn on Allow notifications in System Settings → \
              Notifications → Bazhen",
@@ -618,8 +619,8 @@ mod tests {
             said(false, None, None, true),
             [
                 "desktop notifications: off",
-                "  warning: Bazhen.app is not built; run `make build-notify` for macOS \
-                 notifications"
+                "  warning: Bazhen.app is not built; run `make build-notify`, then restart the \
+                 daemon, for macOS notifications"
             ]
         );
     }
