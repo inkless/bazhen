@@ -682,6 +682,32 @@ checksum = "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d"
   reads back what a command it ran wrote to a file, as text for its caller; parses nothing"""
 "crates/bazhen-falsify/src/rust_half.rs::Runner::with_mutant" = """\
   reads the mutated file only to compare its bytes before and after the patch; parses nothing"""
+"crates/bazhen-falsify/src/new_tests.rs::changed_tests" = """\
+  hands the branch's own test files to the Reader, scripts/test-calls.ts, which parses them; \
+  compares the titles it gives back"""
+"crates/bazhen-falsify/src/renames.rs::tests_in" = """\
+  hands the branch's own test file to the Reader, scripts/test-calls.ts, which parses it; parses \
+  nothing itself"""
+"crates/bazhen-falsify/src/renames.rs::rename_refusal" = """\
+  hands the branch's own test files to the Reader, scripts/test-calls.ts, which parses them; \
+  compares the calls it gives back"""
+"crates/bazhen-falsify/src/renames.rs::renamed_from" = """\
+  hands the branch's own test files to the Reader, scripts/test-calls.ts, which parses them; \
+  compares the calls it gives back"""
+"crates/bazhen-falsify/src/renames.rs::applied_renames" = """\
+  hands the branch's own test files to the Reader, scripts/test-calls.ts, which parses them; \
+  compares the calls it gives back"""
+"crates/bazhen-falsify/src/corpus.rs::moved_refusal" = """\
+  hands the branch's own test files to the Reader, scripts/test-calls.ts, which parses them; \
+  compares the strings it gives back"""
+"crates/bazhen-falsify/src/related.rs::harness_files" = """\
+  reads the repository's own scripts only to match import specifiers in them with fixed patterns; \
+  builds nothing from them but paths it looks up"""
+"crates/bazhen-falsify/src/related.rs::standards_readers" = """\
+  reads the branch's own scripts only to match import specifiers and standards URLs in them with \
+  fixed patterns; builds nothing from them but paths it compares"""
+"crates/bazhen-falsify/src/report.rs::read_written" = """\
+  reads back the JSON report vitest wrote for falsify's own run, through serde_json"""
 "crates/bazhen-rails/src/cargo_config.rs::config_failures" = """\
   finds the keys in a cargo config's text that refuse a gate, building nothing from it; a property \
   drives it with any text"""

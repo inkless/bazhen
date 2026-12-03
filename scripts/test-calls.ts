@@ -4,8 +4,12 @@
 // TypeScript 7 ships no parser that runs in JavaScript, only this scanner, under an unstable
 // path. `typescript` is pinned exactly in package.json, so an upgrade that moves the path fails
 // here at load rather than reading no tests.
+//
+// Run as `node scripts/test-calls.ts --serve`, it answers the Rust falsify: one JSON request a
+// line on stdin, one answer a line on stdout (`answer`).
 import { LanguageVariant, SyntaxKind } from "typescript/unstable/ast";
 import { createScanner } from "typescript/unstable/ast/scanner";
+import { isMain } from "./is-main.ts";
 
 export type TestCall = {
   /** The title, when the call's first argument is a string or a template without `${}`. */
@@ -531,4 +535,65 @@ export function testLiterals(source: string, title: string): TestLiterals | stri
     ),
     all: literalsIn([[0, tokens.length - 1]], new Set()),
   };
+}
+
+/** What `answer` reads a request with. */
+export const READERS = { testCalls, codeTokens, testLiterals };
+
+/**
+ * The answer to one request of `--serve`: `{"calls": source}`, `{"tokens": source}` or
+ * `{"literals": source, "title": title}`, answered `{"ok": …}` with what `testCalls`, `codeTokens`
+ * or `testLiterals` read, or `{"unreadable": why}`. A request of no such shape, or one whose reader
+ * throws, is answered `{"refused": why}`, so the caller fails rather than reading it as a file with
+ * no tests, and the server goes on to the next request.
+ */
+export function answer(line: string, read: typeof READERS = READERS): string {
+  let request: unknown;
+  try {
+    request = JSON.parse(line);
+  } catch {
+    return JSON.stringify({ refused: "the request isn't JSON" });
+  }
+  const field = (key: string): unknown =>
+    typeof request === "object" && request !== null ? Reflect.get(request, key) : undefined;
+  const [calls, tokens, literals, title] = ["calls", "tokens", "literals", "title"].map(field);
+  let found: unknown;
+  try {
+    if (typeof calls === "string") found = read.testCalls(calls);
+    else if (typeof tokens === "string") found = read.codeTokens(tokens);
+    else if (typeof literals === "string" && typeof title === "string") {
+      found = read.testLiterals(literals, title);
+    } else {
+      return JSON.stringify({ refused: "the request is none of calls, tokens or literals" });
+    }
+  } catch (error) {
+    return JSON.stringify({ refused: `reading it threw: ${String(error)}` });
+  }
+  return JSON.stringify(typeof found === "string" ? { unreadable: found } : { ok: found });
+}
+
+/**
+ * Answers each request line of `input` through `write`, a line each. A line ends only at `\n`:
+ * JSON may hold U+2028 and U+2029 unescaped, which readline would take for line ends.
+ */
+export async function serve(
+  input: AsyncIterable<string>,
+  write: (line: string) => void,
+): Promise<void> {
+  let pending = "";
+  for await (const chunk of input) {
+    pending += chunk;
+    let end = pending.indexOf("\n");
+    while (end !== -1) {
+      write(`${answer(pending.slice(0, end))}\n`);
+      pending = pending.slice(end + 1);
+      end = pending.indexOf("\n");
+    }
+  }
+  if (pending !== "") write(`${answer(pending)}\n`);
+}
+
+if (isMain(import.meta) && process.argv.slice(2).join(" ") === "--serve") {
+  process.stdin.setEncoding("utf8");
+  await serve(process.stdin, (line) => process.stdout.write(line));
 }

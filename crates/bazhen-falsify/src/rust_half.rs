@@ -223,7 +223,7 @@ fn run_timeout_ms(env: &Env) -> Result<u64, Unjudged> {
 }
 
 /// `ms` in seconds, as falsify says them: `300`, or `1.5`.
-fn seconds(ms: u64) -> String {
+pub(crate) fn seconds(ms: u64) -> String {
     if ms.is_multiple_of(1000) {
         (ms / 1000).to_string()
     } else {
