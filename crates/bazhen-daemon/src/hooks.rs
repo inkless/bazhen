@@ -81,33 +81,44 @@ pub(crate) struct Hooks {
     pub(crate) pushers: Arc<crate::mail::Pushers>,
     /// The running agents followed as their TUIs move between sessions, and whose mail is held.
     pub(crate) follows: Arc<crate::channels::follow::Follows>,
-    /// Each agent's line and turn: see [`Claimed`].
+    /// Each agent's turn, and the order its hooks came in: see [`Claimed`].
     order: StdMutex<HashMap<AgentId, Claimed>>,
     start_wait: Duration,
 }
 
-/// An agent's line and turn, and how many hold or wait on either.
+/// An agent's turn, which one hook at a time holds from its binding's check to its last fact, as
+/// do a close, a respawn and a server's facts; and the order the agent's hooks came in.
 ///
-/// A hook takes the line before it reads anything and keeps it to its last fact, so the agent's
-/// hooks apply one at a time in the order they came, a wait on the agent's start included. The
-/// turn is what a close, a respawn and a server's facts take too, and a hook takes it only once
-/// that wait is over: a hook waiting on a start must not hold up the respawn that records it.
-/// Always the line, then the turn: nothing takes the line while it holds the turn.
+/// A hook waiting on the agent's start waits outside the turn, so as not to hold up the respawn
+/// that records that start; so hooks may take the turn out of the order they came in. A hook is
+/// numbered as it comes, before it waits on anything, and a `SessionStart` that a later one has
+/// overtaken doesn't move the agent: the agent stays on the session started last. Came means
+/// reached [`Hooks::ingest`]: two hooks that reach the daemon within the moment it takes to
+/// read who sent each may still be numbered out of the order they were sent in.
 #[derive(Debug, Default)]
 struct Claimed {
-    line: Arc<tokio::sync::Mutex<()>>,
     turn: Arc<tokio::sync::Mutex<()>>,
+    /// The claims made on the agent and not yet given up, whether at its turn or not.
     claims: usize,
+    /// The claims waiting on the turn or holding it.
+    at_turn: usize,
+    /// The number the next hook to come takes.
+    next: u64,
+    /// The number of the latest hook that came from the session the agent is moved to, once one
+    /// has: a `SessionStart` from the agent's own TUI.
+    started: Option<u64>,
 }
 
-/// A hold on, or a wait for, an agent's line or turn: both are forgotten once the last claim on
-/// them goes, however the hook that made it ends.
+/// A claim on an agent's entry, for a hook that came or for a wait on its turn: the entry is
+/// forgotten once the last claim on it goes, however the hook that made it ends.
 #[derive(Debug)]
 struct Claim<'a> {
     hooks: &'a Hooks,
     agent: AgentId,
-    line: Arc<tokio::sync::Mutex<()>>,
     turn: Arc<tokio::sync::Mutex<()>>,
+    /// The hook's number, for a hook.
+    came: Option<u64>,
+    at_turn: bool,
 }
 
 impl Drop for Claim<'_> {
@@ -115,9 +126,26 @@ impl Drop for Claim<'_> {
         let mut order = self.hooks.order();
         if let Some(claimed) = order.get_mut(&self.agent) {
             claimed.claims = claimed.claims.saturating_sub(1);
+            if self.at_turn {
+                claimed.at_turn = claimed.at_turn.saturating_sub(1);
+            }
             if claimed.claims == 0 {
                 order.remove(&self.agent);
             }
+        }
+    }
+}
+
+impl<'a> Claim<'a> {
+    /// Waits for the agent's turn, and holds it until the turn is dropped.
+    async fn into_turn(mut self) -> Turn<'a> {
+        if let Some(claimed) = self.hooks.order().get_mut(&self.agent) {
+            claimed.at_turn += 1;
+        }
+        self.at_turn = true;
+        Turn {
+            _held: Arc::clone(&self.turn).lock_owned().await,
+            claim: self,
         }
     }
 }
@@ -126,20 +154,25 @@ impl Drop for Claim<'_> {
 #[derive(Debug)]
 struct Turn<'a> {
     _held: tokio::sync::OwnedMutexGuard<()>,
-    _claim: Claim<'a>,
-}
-
-/// A hook's place at the head of its agent's line, held until it is dropped.
-#[derive(Debug)]
-struct Line<'a> {
-    _held: tokio::sync::OwnedMutexGuard<()>,
     claim: Claim<'a>,
 }
 
-impl Line<'_> {
-    /// Takes the agent's turn, which goes no later than the line does.
-    async fn turn(&self) -> tokio::sync::MutexGuard<'_, ()> {
-        self.claim.turn.lock().await
+impl Turn<'_> {
+    /// Whether a hook that came after this one came from the session the agent is moved to.
+    fn overtaken(&self) -> bool {
+        let order = self.claim.hooks.order();
+        let started = order.get(&self.claim.agent).and_then(|c| c.started);
+        started
+            .zip(self.claim.came)
+            .is_some_and(|(started, came)| started > came)
+    }
+
+    /// This hook came from the session the agent is moved to.
+    fn started(&self) {
+        let mut order = self.claim.hooks.order();
+        if let (Some(claimed), Some(came)) = (order.get_mut(&self.claim.agent), self.claim.came) {
+            claimed.started = claimed.started.max(Some(came));
+        }
     }
 }
 
@@ -525,9 +558,9 @@ impl Hooks {
         }
     }
 
-    /// Reads `hook` for `agent` through its harness, and applies what it says, in the agent's
-    /// line. A waiter its gate passes is registered, and comes back to be held; a fold is
-    /// answered with the mail it takes.
+    /// Reads `hook` for `agent` through its harness, and applies what it says. A waiter its gate
+    /// passes is registered, and comes back to be held; a fold is answered with the mail it
+    /// takes.
     async fn ingest(
         &self,
         shared: &Shared,
@@ -535,7 +568,7 @@ impl Hooks {
         hook: &HookRequest,
         peer: Option<&Peer>,
     ) -> Result<Answering, String> {
-        let line = self.line(agent).await;
+        let came = self.claim(agent, true);
         let binding = binding_of(&shared.store, agent)
             .await?
             .ok_or(NO_SUCH_AGENT)?;
@@ -585,10 +618,14 @@ impl Hooks {
         if rebinds || readies {
             self.started(&shared.store, agent).await?;
         }
-        let _turn = line.turn().await;
+        let turn = came.into_turn().await;
+        let rebinds = rebinds && !turn.overtaken();
         let passes = self
             .passes(shared, agent, &origin, peer, may_own, rebinds)
             .await?;
+        if may_own && starts && passes.owner {
+            turn.started();
+        }
         if owned(ingested.reply_gate) && !passes.owner {
             return Err(match &origin.session {
                 _ if origin.subagent.is_some() => "it ran in a subagent".to_owned(),
@@ -1112,10 +1149,10 @@ impl Hooks {
         self.waiters.holds(agent)
     }
 
-    /// How many hold or wait on `agent`'s turn, while it is kept.
+    /// How many hold or wait on `agent`'s turn; none once its entry is forgotten.
     #[cfg(test)]
     pub(crate) fn turn_claims(&self, agent: &AgentId) -> Option<usize> {
-        self.order().get(agent).map(|claimed| claimed.claims)
+        self.order().get(agent).map(|claimed| claimed.at_turn)
     }
 
     fn order(&self) -> std::sync::MutexGuard<'_, HashMap<AgentId, Claimed>> {
@@ -1124,35 +1161,27 @@ impl Hooks {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// Claims `agent`'s line and turn, before anything waits on them.
-    fn claim(&self, agent: &AgentId) -> Claim<'_> {
+    /// Claims `agent`'s entry, numbered when it is for a hook that came.
+    fn claim(&self, agent: &AgentId, hook: bool) -> Claim<'_> {
         let mut order = self.order();
         let claimed = order.entry(agent.clone()).or_default();
         claimed.claims += 1;
+        let came = hook.then(|| {
+            claimed.next += 1;
+            claimed.next - 1
+        });
         Claim {
             hooks: self,
             agent: agent.clone(),
-            line: Arc::clone(&claimed.line),
             turn: Arc::clone(&claimed.turn),
+            came,
+            at_turn: false,
         }
     }
 
-    /// Takes `agent`'s turn, for what isn't a hook: a hook takes it from its [`Line`].
+    /// Takes `agent`'s turn.
     async fn turn(&self, agent: &AgentId) -> Turn<'_> {
-        let claim = self.claim(agent);
-        Turn {
-            _held: Arc::clone(&claim.turn).lock_owned().await,
-            _claim: claim,
-        }
-    }
-
-    /// Takes the head of `agent`'s line, for a hook.
-    async fn line(&self, agent: &AgentId) -> Line<'_> {
-        let claim = self.claim(agent);
-        Line {
-            _held: Arc::clone(&claim.line).lock_owned().await,
-            claim,
-        }
+        self.claim(agent, false).into_turn().await
     }
 
     /// The agent's harness gave a sign of life. From the TUI its terminal started, while the agent
