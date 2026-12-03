@@ -463,6 +463,11 @@ as you, the same user, so an agent that does any of these looks like you to Bazh
 - leaves its terminal's process tree
   (`setsid -f env -u BAZHEN_AGENT_ID -u BAZHEN_AGENT_AUTH_FILE bazhen devices pair`, `systemd-run --user`,
   `at`), or, from Codex, leaves the app-server's tree with `CODEX_THREAD_ID` unset;
+- makes itself unreadable to the daemon (non-dumpable on Linux, or holding more than 4,096
+  sockets on macOS) and hands its HTTP connection to a process of yours that can be read, so the
+  call reads as that process's. The daemon can't tell which unreadable processes hold a socket,
+  and some of yours always are (`ssh-agent`, `sshd`), so refusing whenever one exists would refuse
+  your own calls;
 - types into one of your shells through its holder's socket;
 - reaches the daemon's web port through a forwarder you started, such as the web client's dev
   server, or by driving your browser;
