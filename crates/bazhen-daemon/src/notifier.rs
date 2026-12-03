@@ -86,9 +86,25 @@ fn found_where(
                 tracing::warn!("bazhen: desktop notifications won't use Bazhen.app: {err}");
                 return None;
             }
+            clear_told(told);
             Notifier::mac(app, port, told.to_path_buf()).ok()
         }
         _ => None,
+    }
+}
+
+/// Removes the files in `told` that runs of Bazhen.app said what came of them in, left by a daemon
+/// that ended before it removed them.
+fn clear_told(told: &Path) {
+    let Ok(entries) = std::fs::read_dir(told) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let left = entry.file_name().to_string_lossy().starts_with("told-")
+            && entry.file_type().is_ok_and(|kind| kind.is_file());
+        if left {
+            let _ = std::fs::remove_file(entry.path());
+        }
     }
 }
 
@@ -388,6 +404,10 @@ mod tests {
         let mode = |path: &Path| std::fs::metadata(path).map(|m| m.permissions().mode() & 0o777);
         let refused = home.path().join("link");
         std::os::unix::fs::symlink(home.path(), &refused).unwrap();
+        std::fs::create_dir_all(&told).unwrap();
+        for file in ["told-1-0", "other"] {
+            std::fs::write(told.join(file), "shown\n").unwrap();
+        }
         assert_eq!(
             (
                 [
@@ -396,9 +416,14 @@ mod tests {
                     app(7900, &refused),
                     found("freebsd", &exe, uid(), 7900, &told).map(|_| PathBuf::new())
                 ],
-                mode(&told).ok()
+                mode(&told).ok(),
+                [told.join("told-1-0").exists(), told.join("other").exists()]
             ),
-            ([Some(dir.join(MAC_APP)), None, None, None], Some(0o700))
+            (
+                [Some(dir.join(MAC_APP)), None, None, None],
+                Some(0o700),
+                [false, true]
+            )
         );
     }
 }

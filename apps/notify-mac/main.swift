@@ -132,7 +132,11 @@ final class Delegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterD
             return
         }
         if let title = options.title { post(title, center) }
-        DispatchQueue.main.asyncAfter(deadline: .now() + options.timeout) { NSApp.terminate(nil) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + options.timeout) {
+            // Still unsaid here, a first post waits on a prompt no one answered in time.
+            if self.options.title != nil { self.report("failed no answer to macOS's permission prompt") }
+            NSApp.terminate(nil)
+        }
     }
 
     func userNotificationCenter(
@@ -156,10 +160,24 @@ final class Delegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterD
         completionHandler()
     }
 
+    private var reported = false
+
+    /** Says `line` once: what came of a post is one line, the first. On the main thread only. */
+    private func report(_ line: String) {
+        guard !reported else { return }
+        reported = true
+        say(line)
+    }
+
+    /** `report`, from a callback on another thread. */
+    private func reportFromCallback(_ line: String) {
+        DispatchQueue.main.async { self.report(line) }
+    }
+
     private func post(_ title: String, _ center: UNUserNotificationCenter) {
         center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
             guard granted else {
-                say("not-allowed")
+                self.reportFromCallback("not-allowed")
                 return
             }
             let content = UNMutableNotificationContent()
@@ -169,9 +187,10 @@ final class Delegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterD
             let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
             center.add(request) { error in
                 if let error = error {
-                    say("failed \(error.localizedDescription.replacingOccurrences(of: "\n", with: " "))")
+                    let why = error.localizedDescription.replacingOccurrences(of: "\n", with: " ")
+                    self.reportFromCallback("failed \(why)")
                 } else {
-                    say("shown")
+                    self.reportFromCallback("shown")
                 }
             }
         }

@@ -101,7 +101,7 @@ pub(crate) struct Shared {
     /// What runs the harnesses' commands doctor asks of them.
     pub(crate) runs: Option<Arc<crate::doctor::Runs>>,
     /// What reads macOS's permission for the desktop notifier, where one shows them.
-    pub(crate) permission: Option<Arc<dyn crate::notifier::AsksPermission>>,
+    pub(crate) permission: Option<Arc<crate::doctor::Permissions>>,
     /// This machine's name, as the state names its environment's host.
     pub(crate) host: Arc<str>,
     /// Where the web client's build is, which loopback HTTP serves off the API.
@@ -190,7 +190,7 @@ impl Shared {
         mut self,
         asks: Arc<dyn crate::notifier::AsksPermission>,
     ) -> Self {
-        self.permission = Some(asks);
+        self.permission = Some(Arc::new(crate::doctor::Permissions::new(asks)));
         self
     }
 

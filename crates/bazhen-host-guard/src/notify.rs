@@ -73,7 +73,9 @@ const MAC_STAYS_S: u64 = 5;
 const MAC_LIMIT: Duration = Duration::from_secs(MAC_STAYS_S + 10);
 
 /// How long `open` may take to have Bazhen.app read its permission, which it does and then quits.
-const STATUS_LIMIT: Duration = Duration::from_secs(5);
+/// Well under the CLI's 5 s for a call: an app built before `--status` stays its whole timeout,
+/// and doctor must still answer in time to say so.
+const STATUS_LIMIT: Duration = Duration::from_secs(2);
 
 /// The most of what Bazhen.app says that is read: one word, or a failure's message.
 const TOLD_MAX: u64 = 1024;

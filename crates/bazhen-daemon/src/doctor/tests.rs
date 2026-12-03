@@ -589,3 +589,49 @@ fn reads_the_server_again_for_an_agent_after_a_reading_that_couldn_t_tell() {
         (ToolCalls::Marked, 2)
     );
 }
+
+/// A notifier that says `said`, counting how often it was asked.
+#[derive(Debug)]
+struct CountedNotifier {
+    said: Option<NotificationPermission>,
+    asked: AtomicU64,
+}
+
+impl AsksPermission for CountedNotifier {
+    fn permission(&self) -> BoxFuture<'_, Option<NotificationPermission>> {
+        self.asked.fetch_add(1, Ordering::Relaxed);
+        Box::pin(std::future::ready(self.said))
+    }
+}
+
+#[test]
+fn gives_an_agent_the_permission_read_last_and_the_human_a_reading_of_their_own() {
+    let asked = |said, who: &[bool]| {
+        let counted = Arc::new(CountedNotifier {
+            said,
+            asked: AtomicU64::new(0),
+        });
+        let permissions = Permissions::new(Arc::clone(&counted) as Arc<dyn AsksPermission>);
+        let read = runtime().block_on(async {
+            let mut read = Vec::new();
+            for &agent in who {
+                read.push(permissions.ask(agent).await);
+            }
+            read
+        });
+        (read, counted.asked.load(Ordering::Relaxed))
+    };
+    let denied = Some(NotificationPermission::Denied);
+    assert_eq!(
+        [
+            asked(denied, &[true, true]),
+            asked(denied, &[false, false, true]),
+            asked(None, &[true, true]),
+        ],
+        [
+            (vec![denied; 2], 1),
+            (vec![denied; 3], 2),
+            (vec![None; 2], 2),
+        ]
+    );
+}

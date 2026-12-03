@@ -125,7 +125,7 @@ fn opens_a_fresh_bazhen_app_with_its_stdout_where_it_says_what_came_of_it_and_no
             Some((
                 "/usr/bin/open".to_owned(),
                 opening(&["--status"]),
-                Duration::from_secs(5)
+                Duration::from_secs(2)
             )),
             Path::new("/r/apps/notify-mac/dist/Bazhen.app")
         )

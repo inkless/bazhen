@@ -29,6 +29,7 @@ use crate::callers::{Caller, caller_of};
 use crate::env::{Capture, EnvRules};
 use crate::holder::{Install, holder_doctor};
 use crate::hook_link::InstalledHook;
+use crate::notifier::AsksPermission;
 use crate::peer::{PeerRead, PeerSocket, Peers};
 use crate::routes::{Shared, fail, internal};
 use crate::terminals::Terminals;
@@ -247,6 +248,37 @@ impl Settled {
 /// How long an agent's doctor is given the answer a harness's command gave last, rather than
 /// running it again.
 const REUSED_FOR: Duration = Duration::from_secs(60);
+
+/// What macOS lets the desktop notifier do, read through `asks` one reading at a time: Bazhen.app
+/// is launched for each. An agent is given the last reading in [`REUSED_FOR`] that could tell; the
+/// human is always given one of their own, so a change in System Settings shows at once.
+#[derive(Debug)]
+pub(crate) struct Permissions {
+    asks: Arc<dyn AsksPermission>,
+    last: tokio::sync::Mutex<Option<(tokio::time::Instant, NotificationPermission)>>,
+}
+
+impl Permissions {
+    pub(crate) fn new(asks: Arc<dyn AsksPermission>) -> Self {
+        Self {
+            asks,
+            last: tokio::sync::Mutex::default(),
+        }
+    }
+
+    async fn ask(&self, agent: bool) -> Option<NotificationPermission> {
+        let mut last = self.last.lock().await;
+        if let Some((at, said)) = *last
+            && agent
+            && at.elapsed() < REUSED_FOR
+        {
+            return Some(said);
+        }
+        let said = self.asks.permission().await;
+        *last = said.map(|said| (tokio::time::Instant::now(), said));
+        said
+    }
+}
 
 /// What a harness's command answered last: when, and its run's number among the command's.
 struct Last {
@@ -515,11 +547,14 @@ pub(crate) async fn doctor(
         Err(err) => return internal(&err),
     };
     (settled.web.app, settled.web.app_refused) = app;
-    let codex = codex(&shared, caller_of(caller).is_some()).await;
-    let permission = match &shared.permission {
-        Some(asks) => asks.permission().await,
-        None => None,
-    };
+    let agent = caller_of(caller).is_some();
+    let (codex, permission) = futures_util::future::join(codex(&shared, agent), async {
+        match &shared.permission {
+            Some(permissions) => permissions.ask(agent).await,
+            None => None,
+        }
+    })
+    .await;
     let answer = DoctorResponse {
         app_version: shared.health.app_version.clone(),
         protocol_id: shared.health.protocol_id.clone(),
