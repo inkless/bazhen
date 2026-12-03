@@ -11,6 +11,7 @@ import {
   openSecondView,
   screen,
   status,
+  terminalGrid,
   test,
   viewportTop,
 } from "./page.ts";
@@ -321,6 +322,18 @@ async function swiped(page: Page, cdp: CDPSession, how: "flick" | "drag"): Promi
   return before - (await settled(page));
 }
 
+/**
+ * The rows a drag and then a flick moved the view, with the height of a row, so a failed
+ * assertion on them says what the page did.
+ */
+async function swipes(page: Page, cdp: CDPSession) {
+  const dragged = await swiped(page, cdp, "drag");
+  const flicked = await swiped(page, cdp, "flick");
+  const rows = Number((await terminalGrid(page))?.split("x")[1]);
+  const rowHeight = (await terminalBox(page)).height / rows;
+  return { dragged, flicked, rows, rowHeight };
+}
+
 /** A page on a touch screen showing a program with `lines` of scrollback, at the bottom of it. */
 async function touchPage(browser: Browser, options: BrowserContextOptions = {}, lines = 400) {
   const context = await browser.newContext({ hasTouch: true, ...options });
@@ -334,11 +347,13 @@ test("carries a quick swipe on after the finger lifts, and stops a slow one wher
   browser,
 }) => {
   const { context, page, cdp } = await touchPage(browser);
-  const dragged = await swiped(page, cdp, "drag");
-  const flicked = await swiped(page, cdp, "flick");
+  const rows = await swipes(page, cdp);
+  const { dragged, flicked } = rows;
   // A glide at the flick's 3 px/ms adds several times the drag's 300 px; 1.5 times leaves room
   // for a runner too loaded to draw every frame.
-  expect([dragged > 0, flicked >= dragged * 1.5]).toEqual([true, true]);
+  expect({ ...rows, moved: [dragged > 0, flicked >= dragged * 1.5] }).toMatchObject({
+    moved: [true, true],
+  });
   await context.close();
 });
 
@@ -346,9 +361,11 @@ test("stops a quick swipe where the finger lifts when the system asks for less m
   browser,
 }) => {
   const { context, page, cdp } = await touchPage(browser, { reducedMotion: "reduce" });
-  const dragged = await swiped(page, cdp, "drag");
-  const flicked = await swiped(page, cdp, "flick");
-  expect([dragged > 0, Math.abs(flicked - dragged) <= 1]).toEqual([true, true]);
+  const rows = await swipes(page, cdp);
+  const { dragged, flicked } = rows;
+  expect({ ...rows, moved: [dragged > 0, Math.abs(flicked - dragged) <= 1] }).toMatchObject({
+    moved: [true, true],
+  });
   await context.close();
 });
 
