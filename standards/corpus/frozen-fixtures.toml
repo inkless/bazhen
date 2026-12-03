@@ -10,7 +10,7 @@
 "frozen-fixtures.changed" = '^[^\s:]+: (?:added under \S+|renamed|removed|edited) after it was on main\. '
 
 [[case]]
-name = "refuses a frozen file edited, removed or renamed, and takes any other path (1 of 2)"
+name = "refuses a frozen file edited, removed or renamed, and takes any other path"
 from = "scripts/check-standards.test.ts › refuses a frozen file edited, removed or renamed, and takes any other path"
 [case.args]
 changed = [
@@ -19,6 +19,7 @@ changed = [
   { status = "R100", path = "packages/protocol/fixtures/store/typescript.json" },
   { status = "M", path = "packages/protocol/fixtures/api/x.json" },
   { status = "D", path = "packages/protocol/fixtures/store/other.json" },
+  { status = "M", path = "packages/protocol/fixtures/holder/1.4/frames.json" },
 ]
 shipped = [
   "packages/protocol/fixtures/store/typescript.json",
@@ -46,26 +47,10 @@ text = "packages/protocol/fixtures/store/events.json: removed after it was on ma
 rule = "frozen-fixtures.changed"
 file = "packages/protocol/fixtures/store/typescript.json"
 text = "packages/protocol/fixtures/store/typescript.json: renamed after it was on main. It is the TypeScript daemon's recorded history, frozen when the Rust daemon took over, and is never edited: test a new migration in Rust."
-
-[[case]]
-name = "refuses a frozen file edited, removed or renamed, and takes any other path (2 of 2)"
-from = "scripts/check-standards.test.ts › refuses a frozen file edited, removed or renamed, and takes any other path"
-[case.args]
-changed = []
-shipped = [
-  "packages/protocol/fixtures/store/typescript.json",
-  "packages/protocol/fixtures/store/events.json",
-  "packages/protocol/fixtures/core/cases.json",
-  "packages/protocol/fixtures/agents/cases.json",
-  "packages/protocol/fixtures/codex/cases.json",
-  "packages/protocol/fixtures/details/cases.json",
-  "packages/protocol/fixtures/config/cases.json",
-  "packages/protocol/fixtures/holder/1.0/frames.json",
-  "packages/protocol/fixtures/holder/1.1/frames.json",
-  "packages/protocol/fixtures/holder/1.2/frames.json",
-  "packages/protocol/fixtures/holder/1.3/frames.json",
-  "packages/protocol/fixtures/holder/1.4/frames.json",
-]
+[[case.finding]]
+rule = "frozen-fixtures.changed"
+file = "packages/protocol/fixtures/holder/1.4/frames.json"
+text = "packages/protocol/fixtures/holder/1.4/frames.json: edited after it was on main. It is what that holder protocol version's peers really sent, frozen when the next version shipped, and is never edited: change the current version's fixtures instead."
 
 [[case]]
 name = "fails, rather than holds nothing, when the base lacks a frozen file or version"
@@ -85,7 +70,6 @@ shipped = [
   "packages/protocol/fixtures/holder/1.0/frames.json",
   "packages/protocol/fixtures/holder/1.1/frames.json",
   "packages/protocol/fixtures/holder/1.3/frames.json",
-  "packages/protocol/fixtures/holder/1.4/frames.json",
 ]
 [[case.finding]]
 rule = "frozen-fixtures.not-on-base"
@@ -95,3 +79,7 @@ text = "packages/protocol/fixtures/store/events.json: not at the merge base with
 rule = "frozen-fixtures.not-on-base"
 file = "packages/protocol/fixtures/holder/1.2"
 text = "packages/protocol/fixtures/holder/1.2/: not at the merge base with main, so this check can't hold it there."
+[[case.finding]]
+rule = "frozen-fixtures.not-on-base"
+file = "packages/protocol/fixtures/holder/1.4"
+text = "packages/protocol/fixtures/holder/1.4/: not at the merge base with main, so this check can't hold it there."
