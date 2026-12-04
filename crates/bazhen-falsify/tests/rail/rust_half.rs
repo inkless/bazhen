@@ -4,6 +4,7 @@
 use std::fs;
 use std::time::Duration;
 
+use bazhen_falsify::rust_half::Judgement;
 use bazhen_test_signal::{Signal, signal, signal_group};
 
 use crate::fixture::{
@@ -730,28 +731,24 @@ fn stops_once_every_new_test_is_killed() -> Result<()> {
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn runs_at_most_100_mutants_and_says_so_of_a_test_none_of_them_failed() -> Result<()> {
+fn runs_no_more_mutants_than_its_cap_and_says_so_of_a_test_none_of_them_failed() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
     with_fixture(|fx| {
-        let mutants: Vec<_> = (0..101)
+        let mutants: Vec<_> = (0..4)
             .map(|i| mutant_of_b(&format!("mutant {i}")))
             .collect();
         fx.mutated_branch(&["tests::b_is_two"], &mutants, &[], &[])?;
-        let result = fx.against_base(&[])?;
+        let judgement = fx.judge_at_most(3)?;
         assert_eq!(
+            (judgement.ran, judgement.total, notes(&judgement), fx.runs()),
             (
-                result.status,
-                result
-                    .output
-                    .contains("no mutant failed it on an assertion within the first 100"),
-                result
-                    .output
-                    .contains("100 of the change's 101 Rust mutants run"),
-                fx.runs()
+                3,
+                4,
+                vec![
+                    " (Rust: no mutant failed it on an assertion within the first 3; needs a control)"
+                ],
+                4
             ),
-            (Some(1), true, true, 101),
-            "{}",
-            result.output
         );
         Ok(())
     })
@@ -762,28 +759,29 @@ fn runs_at_most_100_mutants_and_says_so_of_a_test_none_of_them_failed() -> Resul
 fn doesnt_say_it_stopped_early_when_it_ran_every_mutant() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
     with_fixture(|fx| {
-        // One that doesn't apply, so 101 are listed and every one that applies runs.
+        // One that doesn't apply, so 4 are listed and every one that applies runs.
         let mut mutants = vec![mutant_of_b_as(
             "stale context",
             "    3",
             "    0 /* MUTATED */",
         )];
-        mutants.extend((0..100).map(|i| mutant_of_b(&format!("mutant {i}"))));
+        mutants.extend((0..3).map(|i| mutant_of_b(&format!("mutant {i}"))));
         fx.mutated_branch(&["tests::b_is_two"], &mutants, &[], &[])?;
-        let result = fx.against_base(&[])?;
+        let judgement = fx.judge_at_most(3)?;
         assert_eq!(
+            (judgement.ran, judgement.unapplied.len(), notes(&judgement)),
             (
-                result.output.contains("within the first 100"),
-                result
-                    .output
-                    .contains("no mutant of the change failed it on an assertion")
+                3,
+                1,
+                vec![" (Rust: no mutant of the change failed it on an assertion; needs a control)"]
             ),
-            (false, true),
-            "{}",
-            result.output
         );
         Ok(())
     })
+}
+
+fn notes(judgement: &Judgement) -> Vec<&str> {
+    judgement.verdicts.iter().map(|v| v.note.as_str()).collect()
 }
 
 #[test]
