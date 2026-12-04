@@ -201,8 +201,10 @@ const LIB = "crates/x/src/lib.rs";
 // mutant's tests run in a capped scope of their own: the fixture's cargo home links the caller's
 // downloads, which it builds from.
 const judgesRust = inSignalSandbox();
-// A test whose runs are each contained: a capped scope costs seconds a run on CI.
-const CONTAINED_TIMEOUT_MS = 20_000;
+// A test whose runs are each contained, twice what one costs on CI: 10 s to 21 s. Every call of
+// scripts/xtask.sh cleans and builds its rail again, a second or two on CI, and each of the
+// rail's listings and runs is one, as is the rail itself; each run's capped scope costs seconds.
+const CONTAINED_TIMEOUT_MS = 40_000;
 // A capped scope's run of its own is one systemd stops: elsewhere a session escapes it.
 const inCappedScope = judgesRust && cappedScope() !== undefined;
 /** The cargo home the caller builds with, whose downloads the fixture's links. */
