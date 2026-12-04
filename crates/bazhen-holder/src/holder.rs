@@ -617,33 +617,45 @@ mod tests {
 
     /// Linux, as the drain test above: macOS revokes the terminal when its leader exits. Output
     /// still to read holds the exit back past the drain's deadline, as the child's own does when a
-    /// slow holder reads it past the deadline. The terminal is filled again before every turn, so
-    /// it is never found with nothing to read until its writer is done.
+    /// slow holder reads it past the deadline, though the master was found with nothing to read
+    /// earlier in the drain; once it has all been read, the exit is published while the terminal
+    /// is still held. The terminal is filled again before every turn, so it is never found with
+    /// nothing to read until its writer is done.
     #[cfg(target_os = "linux")]
     #[test]
     fn the_exit_waits_for_output_still_to_read_past_the_drains_deadline() {
         let (mut holder, held) = exited_with_its_terminal_held();
-        let mut left: usize = 512 << 10;
-        left -= fill(&held, left);
         holder.after_poll(true, Instant::now());
         let until = holder.draining_until.expect("the exit wasn't seen");
+        loop {
+            let read = holder.output().bytes;
+            holder.after_poll(true, Instant::now());
+            if holder.output().bytes == read {
+                break;
+            }
+        }
+        assert!(
+            Instant::now() < until,
+            "the master was found with nothing to read only past the deadline"
+        );
+        let mut left: usize = 512 << 10;
         let give_up = Instant::now() + DEADLINE;
         while left > 0 {
             assert!(Instant::now() < give_up, "the output was never read");
+            left -= fill(&held, left);
             turn(&mut holder, give_up);
             assert!(
                 holder.exit().is_none(),
                 "the exit was published with output still to read"
             );
-            left -= fill(&held, left);
         }
         assert!(
             Instant::now() >= until,
             "all of it was read before the deadline"
         );
-        drop(held);
         turn_until(&mut holder, "the exit", |h| h.exit().is_some());
         let at_exit = holder.output().bytes;
+        drop(held);
         turn_until(&mut holder, "the end of the output", |h| !h.master_open);
         assert_eq!(
             holder.output().bytes - at_exit,
