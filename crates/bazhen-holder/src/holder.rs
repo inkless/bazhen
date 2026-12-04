@@ -20,6 +20,12 @@ use crate::session::{self, Listed, Listing};
 /// the exit is published. Reading the end of the output (EIO or 0) publishes it sooner.
 pub const EXIT_DRAIN: Duration = Duration::from_millis(100);
 
+/// The most a drain reads before it publishes the exit, though the master has more to read. The
+/// child's own output still unread at its exit is no more than its PTY buffers, tens of KiB at
+/// most, and comes first, so past this much the rest is another process's, which holds the
+/// terminal and writes on: the exit doesn't wait for that to stop.
+pub const EXIT_DRAIN_MOST: usize = 1 << 20;
+
 /// What a read of the master is cut into, and the most read in one turn: enough that a flood
 /// moves, little enough that one flooding child can't hold the loop, and a quarter of the ring,
 /// so a turn's reading can't lap a subscriber that the turn before left caught up.
@@ -453,11 +459,15 @@ mod tests {
     }
 
     fn holder(argv: &[&str]) -> Holder<Discard> {
+        holder_with(argv, Discard)
+    }
+
+    fn holder_with<O: Output>(argv: &[&str], output: O) -> Holder<O> {
         let process = spec(argv);
         let reaper = Reaper::new().unwrap();
         let (pty, slave) = Pty::open(WindowSize::clamped(80, 24)).unwrap();
         let child = pty::spawn(slave, &process, &reaper).unwrap();
-        Holder::new(pty, reaper, child, process.generation, Discard)
+        Holder::new(pty, reaper, child, process.generation, output)
     }
 
     /// Waits for the next thing to do, but no later than `until`, and does it, with nothing but
@@ -520,6 +530,111 @@ mod tests {
             );
         }
         assert_eq!(describe(&holder.exit().unwrap().status), "exited 0");
+    }
+
+    /// An `Output` that counts what it is written, and takes a turn's whole reading time over each
+    /// write: a turn reads one chunk of the master and leaves the rest, however fast the host.
+    #[derive(Debug, Default)]
+    struct Slow {
+        bytes: usize,
+    }
+
+    impl Output for Slow {
+        fn write(&mut self, bytes: &[u8]) {
+            self.bytes += bytes.len();
+            std::thread::sleep(READ_FOR);
+        }
+    }
+
+    /// Writes zeros to `held`, a terminal's slave, `most` bytes at most, while `writing`, then
+    /// closes it.
+    fn write_on(
+        held: rustix::fd::OwnedFd,
+        most: usize,
+        writing: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    ) -> std::thread::JoinHandle<()> {
+        std::thread::spawn(move || {
+            let chunk = [0; 4096];
+            let mut written = 0;
+            while written < most && writing.load(std::sync::atomic::Ordering::Relaxed) {
+                match rustix::io::write(&held, chunk.get(..most - written).unwrap_or(&chunk)) {
+                    Ok(n) => written += n,
+                    Err(_) => return,
+                }
+            }
+        })
+    }
+
+    /// A child that exits on a newline, with its terminal held open by a writer writing `most`
+    /// bytes, or until `writing` is cleared, and the child seen to have exited.
+    fn exited_under_a_writer(
+        most: usize,
+        writing: &std::sync::Arc<std::sync::atomic::AtomicBool>,
+    ) -> (Holder<Slow>, std::thread::JoinHandle<()>) {
+        let holder = holder_with(&["sh", "-c", "read _"], Slow::default());
+        let name = rustix::pty::ptsname(holder.pty.master(), Vec::new()).unwrap();
+        let held = pty::open_terminal(&name).unwrap();
+        let writer = write_on(held.into(), most, std::sync::Arc::clone(writing));
+        rustix::io::write(holder.pty.master(), b"\n").unwrap();
+        let give_up = Instant::now() + DEADLINE;
+        while rustix::process::waitid(
+            rustix::process::WaitId::Pid(holder.child_pid()),
+            rustix::process::WaitIdOptions::EXITED
+                | rustix::process::WaitIdOptions::NOHANG
+                | rustix::process::WaitIdOptions::NOWAIT,
+        )
+        .unwrap()
+        .is_none()
+        {
+            assert!(Instant::now() < give_up, "the child never exited");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        (holder, writer)
+    }
+
+    /// Linux, as the drain test above: macOS revokes the terminal when its leader exits. Whoever
+    /// wrote it, output still to read when the drain's deadline passes is read before the exit
+    /// is published, as the child's own is once a slow holder reads it past the deadline.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_exit_waits_for_output_still_to_read_past_the_drains_deadline() {
+        let writing = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let (mut holder, writer) = exited_under_a_writer(512 << 10, &writing);
+        holder.after_poll(true, Instant::now());
+        let until = holder.draining_until.expect("the exit wasn't seen");
+        turn_until(&mut holder, "the exit", |h| h.exit().is_some());
+        assert!(
+            Instant::now() >= until,
+            "all of it was read before the deadline"
+        );
+        let at_exit = holder.output().bytes;
+        turn_until(&mut holder, "the end of the output", |h| !h.master_open);
+        writer.join().unwrap();
+        assert_eq!(
+            holder.output().bytes - at_exit,
+            0,
+            "bytes read after the exit was published"
+        );
+    }
+
+    /// Linux, as the drain test above: macOS revokes the terminal when its leader exits.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_exit_is_published_once_the_drain_has_read_its_most_while_another_writes_on() {
+        let writing = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let (mut holder, writer) = exited_under_a_writer(usize::MAX, &writing);
+        holder.after_poll(true, Instant::now());
+        let began = holder.output().bytes;
+        assert!(holder.draining_until.is_some(), "the exit wasn't seen");
+        turn_until(&mut holder, "the exit", |h| h.exit().is_some());
+        let drained = holder.output().bytes - began;
+        writing.store(false, std::sync::atomic::Ordering::Relaxed);
+        turn_until(&mut holder, "the end of the output", |h| !h.master_open);
+        writer.join().unwrap();
+        assert!(
+            (EXIT_DRAIN_MOST..EXIT_DRAIN_MOST + READ_CHUNK).contains(&drained),
+            "{drained} read in the drain"
+        );
     }
 
     /// Turns until `done`, failing past the deadline.
