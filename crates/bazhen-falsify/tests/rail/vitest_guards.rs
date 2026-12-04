@@ -630,6 +630,28 @@ fn fails_on_a_guard_naming_a_test_that_didn_t_survive_or_no_new_typescript_test(
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn fails_on_a_guard_line_of_a_branch_with_no_new_tests() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    alike(&(Some(1), true, true), |leg| {
+        let base = leg.head("HEAD")?;
+        leg.guarded(&[breaks_v()])?;
+        let result = leg.falsify(&["--base", &base], &[])?;
+        let short: String = base.chars().take(12).collect();
+        Ok((
+            result.status,
+            result
+                .output
+                .contains(&format!("falsify: no new tests between {short} and HEAD")),
+            result.output.contains(&format!(
+                "These Guard: lines name no new TypeScript test:\n  {}",
+                guard_line()
+            )),
+        ))
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn refuses_a_break_that_changes_only_comments_or_layout() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
     alike(
