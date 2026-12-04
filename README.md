@@ -454,8 +454,9 @@ such as a proxy's, is refused. So is one forwarded by `ssh -L`, whose `sshd` can
 the browser is paired through that forward once: then a request through it that carries the
 paired browser's cookie is yours, as long as every process of yours that may hold its socket
 unseen reads as yours (docs/remote.md, Pairing). `hidepid` hides only other users' processes, so
-it leaves this working. Where `/proc` doesn't say who holds a socket (`/proc` mounted with
-`subset=pid`, which hides `/proc/net`; a daemon in another PID namespace; or macOS), every API
+it leaves this working. Where the daemon can't tell who holds a socket (`/proc` mounted with
+`subset=pid`, which hides `/proc/net`; a daemon in another PID namespace; or, on macOS, libproc
+describing sockets in a layout it doesn't read), every API
 request over HTTP is refused: the daemon warns at start, and `bazhen doctor` shows
 `HTTP callers: unidentified`.
 
@@ -470,6 +471,11 @@ as you, the same user, so an agent that does any of these looks like you to Bazh
   call reads as that process's. The daemon can't tell which unreadable processes hold a socket,
   and some of yours always are (`ssh-agent`, `sshd`), so refusing whenever one exists would refuse
   your own calls;
+- on macOS, has a system helper make its call: a background `URLSession` (`nsurlsessiond` sends
+  it, POST included), `open <url>`, or a script that tells Safari to open it. The helper's process
+  is outside the agent's tree, so the call reads as yours; `open` and Safari send only GETs, but
+  a script can read the page back from the browser if it allows. Bazhen can't refuse these without
+  refusing your own browser and apps, whose calls look the same;
 - types into one of your shells through its holder's socket;
 - reaches the daemon's web port through a forwarder you started, such as the web client's dev
   server, or by driving your browser;
