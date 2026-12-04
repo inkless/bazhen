@@ -372,7 +372,7 @@ fn fails_on_a_control_naming_a_rust_test_the_base_already_has() -> Result<()> {
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn asks_a_test_that_runs_a_rust_binary_for_a_control_line_alone_and_takes_one() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    judged(&(Some(1), true, Some(0)), |leg| {
+    judged(&(Some(1), true, Some(0), true), |leg| {
         let before = leg.change_cli(OTHER_CRATE, &[("STUB_STATUS", "passed")], &[])?;
         let control = format!("Control: {CLI_TEST} › caps: x -> y");
         leg.fx
@@ -392,6 +392,109 @@ fn asks_a_test_that_runs_a_rust_binary_for_a_control_line_alone_and_takes_one() 
                 .output
                 .contains("These run a Rust binary, so each needs a control of its own."),
             after.status,
+            after.output.contains(&format!(
+                "  INVALID  {CLI_TEST} › caps (passed; unrelated to the source change) \
+                 (controlled by name: runs target/release/bazhen)\n"
+            )),
         ))
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn takes_a_line_alone_for_a_test_vitest_titles_each_case_of_and_runs_no_break_of_it() -> Result<()>
+{
+    bazhen_test_signal::require_sandbox().unwrap();
+    let title = "caps %s";
+    judged(&(Some(1), true, Some(0), true, 0_usize), |leg| {
+        leg.amend_branch(&[(
+            TEST,
+            &format!("{IMPORTS}it(\"v\", () => {{}});\nit.each([1])(\"{title}\", () => {{}});\n"),
+        )])?;
+        let before = leg.against_base(&[])?;
+        leg.guard_commit(
+            &[breaks_v()],
+            &[&format!(
+                "Control: {TEST} › {title}: marks v broken -> it fails"
+            )],
+            "verbatim",
+        )?;
+        let after = leg.against_base(&[])?;
+        Ok((
+            before.status,
+            before.output.contains(&format!(
+                "(.each, .for), so falsify can't find their results to run a break, and each \
+                 needs a control of its own. Break the code by hand, confirm the test fails on \
+                 its assertion, and record it in a commit message on the branch, naming the test \
+                 by its file and its title as written:\n  Control: {TEST} › {title}: <what you \
+                 broke> -> <how it failed>\n"
+            )),
+            after.status,
+            after.output.contains(&format!(
+                "  INVALID  {TEST} › {title} (controlled by name: vitest titles each case from its \
+                 title)\n"
+            )),
+            leg.sources_under_breaks().len(),
+        ))
+    })
+}
+
+/// Rewrites the branch so it adds the CLI's crate, and `files`, and its test file has `head` above
+/// the `caps` test; commits the bare control of `caps`, and gives falsify's run against the base
+/// with `caps` `CONTROLLABLE`: its status, and whether its control doesn't hold for want of a
+/// break.
+fn bare_control_of_a_test_beside_a_binary(
+    leg: &mut Leg,
+    head: &str,
+    files: &[(&str, &str)],
+) -> Result<(Option<i32>, bool)> {
+    let test = leg.branch_test(head)?;
+    let mut amended = vec![
+        (CLI_MAIN, "fn main() {}\n"),
+        ("crates/bazhen/Cargo.toml", "[package]\nname = \"bazhen\"\n"),
+        (TEST, test.as_str()),
+    ];
+    amended.extend(files);
+    leg.amend_branch(&amended)?;
+    let bare = leg.controlled(&[])?;
+    let result = leg.against_base(&CONTROLLABLE)?;
+    Ok((
+        result.status,
+        result.output.contains(&format!(
+            "(its control doesn't hold: commit {bare} holds no ```diff block)\n"
+        )),
+    ))
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn asks_a_break_of_a_test_whose_file_names_a_binary_only_in_a_comment() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    judged(&(Some(1), true), |leg| {
+        let head = format!("{IMPORTS}// as \"target/release/bazhen\" would\n");
+        bare_control_of_a_test_beside_a_binary(leg, &head, &[])
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn asks_a_break_of_a_test_that_reaches_a_binary_only_through_an_import_s_import() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    judged(&(Some(1), true), |leg| {
+        let head = format!("{IMPORTS}import {{ cli }} from \"./via.ts\";\n");
+        bare_control_of_a_test_beside_a_binary(
+            leg,
+            &head,
+            &[
+                (
+                    "packages/a/src/via.ts",
+                    "export { cli } from \"./cli.ts\";\n",
+                ),
+                (
+                    "packages/a/src/cli.ts",
+                    "export const cli = \"target/release/bazhen\";\n",
+                ),
+            ],
+        )
     })
 }
