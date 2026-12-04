@@ -184,11 +184,12 @@ Every new test must be shown to fail without the code it covers.
   and how the formatter lays a call out don't matter: `it.runIf(c)(` with its title on the next
   line is read like `it(`. A string that reads like a test call isn't one. A test that moved, or
   became `async`, isn't new. A test whose body changes under its title is not read as new either,
-  so a rewritten test gets its control by hand. A test whose title isn't a literal is counted by
-  the expression that makes it, and a file either copy of which can't be read counts as having a
-  new test whose title couldn't be read. So does every changed test file whose path at the base
-  or at HEAD isn't `.ts`, `.mts` or `.cts`, as when git pairs a `.tsx` or `.jsx` base with it:
-  falsify can't read JSX, which would otherwise read as regexes and strings that could hide or
+  so a rewritten test gets its control by hand, in prose in the commit body: a `Control:` line
+  naming it would name no new test, and fail falsify. A test whose title isn't a literal is
+  counted by the expression that makes it, and a file either copy of which can't be read counts as
+  having a new test whose title couldn't be read. So does every changed test file whose path at
+  the base or at HEAD isn't `.ts`, `.mts` or `.cts`, as when git pairs a `.tsx` or `.jsx` base with
+  it: falsify can't read JSX, which would otherwise read as regexes and strings that could hide or
   fake a test call. Falsify doesn't see a test called through another name
   (`const t = test.extend(…)`), a computed member (`it["skip"]`), a ternary (`c ? it(…) : …`) or
   an empty last call (`it.each(rows)()`), so a test written that way gets its control by hand.
