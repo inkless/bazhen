@@ -236,6 +236,35 @@ mod tests {
         port
     }
 
+    /// CI's port-cover job skips a branch whose messages hold no line `grep '^Ported: '` matches
+    /// (.github/workflows/ci.yml), so a trailer read from any other line would leave its pair
+    /// unchecked while falsify takes its Rust test as ported.
+    #[test]
+    fn reads_a_trailer_only_from_a_line_that_starts_as_ci_s_skip_grep_matches() {
+        let pair = "a.test.ts › t -> c › m::t";
+        let lines = [
+            (format!("Ported: {pair}"), true),
+            (format!("Ported: {pair}\r"), true),
+            (format!("Ported:  {pair}"), true),
+            (format!(" Ported: {pair}"), false),
+            (format!("\tPorted: {pair}"), false),
+            (format!("ported: {pair}"), false),
+            (format!("PORTED: {pair}"), false),
+            (format!("Ported:{pair}"), false),
+            (format!("Ported:\t{pair}"), false),
+            (format!("> Ported: {pair}"), false),
+            (format!("Co-Authored-By: x Ported: {pair}"), false),
+        ];
+        let read = |line: &str| !ported_trailers(&format!("x\n\n{line}\n")).is_empty();
+        let grep_matches = |line: &str| line.starts_with("Ported: ");
+        assert_eq!(
+            lines
+                .clone()
+                .map(|(line, _)| (read(&line), grep_matches(&line))),
+            lines.map(|(_, read)| (read, read))
+        );
+    }
+
     #[test]
     fn reads_each_trailer_once_split_at_its_last_arrow_and_refuses_one_of_another_form() {
         let messages = "x\n\nPorted: a.test.ts › says a -> b -> bazhen-x::t › m::says_a  \n\
