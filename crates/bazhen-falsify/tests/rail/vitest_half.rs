@@ -783,11 +783,23 @@ fn fails_on_a_new_rust_test_until_a_control_names_it_by_its_full_path() -> Resul
 const PORTED_FROM: &str = "packages/a/src/gone.test.ts";
 
 impl Leg {
-    /// Gives main a Cargo workspace with no tests and `PORTED_FROM`, then has the branch delete
-    /// `PORTED_FROM` and add the Rust test `tests::reads_a_frame`.
+    /// Gives main `PORTED_FROM`, then has the branch delete it and add the Rust test
+    /// `tests::reads_a_frame`, with the Cargo workspace it lists in, so the branch changes Rust.
     fn ported_branch(&mut self) -> Result<()> {
-        let gone = format!("{IMPORTS}it(\"gone\", () => {{ v; }});\n");
-        self.fx.rust_on_main(&[], &[(PORTED_FROM, &gone)])?;
+        let repo = self.fx.repo.clone();
+        write(
+            &repo,
+            PORTED_FROM,
+            &format!("{IMPORTS}it(\"gone\", () => {{ v; }});\n"),
+        )?;
+        self.fx.git(&repo, &["add", PORTED_FROM])?;
+        self.fx
+            .git(&repo, &["commit", "--quiet", "-m", "test: gone"])?;
+        self.fx
+            .git(&repo, &["rev-parse", "HEAD"])?
+            .trim()
+            .clone_into(&mut self.fx.base);
+        self.git(&["rebase", "--quiet", "main"])?;
         self.git(&["rm", "--quiet", PORTED_FROM])?;
         self.fx.commit(&["-m", "test: drop gone"])?;
         self.fx.add_rust_tests(&["tests::reads_a_frame"])
