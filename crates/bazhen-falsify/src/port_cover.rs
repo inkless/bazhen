@@ -24,7 +24,7 @@ use serde_json::Value;
 
 use crate::build_scope::Scope;
 use crate::controls::uncontrolled_rust_tests;
-use crate::mutants::{Mutant, mutant_listing, parse_mutants};
+use crate::mutants::{Mutant, mutant_listing, parse_mutants, unmutate};
 use crate::nextest::{RustTest, libtest_targets, rust_test_ids, test_events};
 use crate::ported::{Port, ported_trailers};
 use crate::rust_half::{
@@ -32,6 +32,7 @@ use crate::rust_half::{
     cargo_config_refused, git, install_command, mutant_run_ms, passing, run_timeout_ms,
     stop_on_signals, timeout_from,
 };
+use crate::test_code::{TestCode, failed_on_assertion};
 use crate::vitest_half::{
     Repo, VITEST_TIMEOUT_MS, VITEST_TIMEOUT_VAR, branch_messages, branch_ports, fresh_dir,
     from_root, install, merge_base, serve_reader, step_env, tell,
@@ -316,6 +317,8 @@ pub enum Cover {
     /// The TypeScript test failed under none, so the pair holds only with a `Control:` showing
     /// the Rust test can fail; whether the branch has one.
     KillsNone { controlled: bool },
+    /// No viable mutant was on the TypeScript test's lines, so nothing checked the pair.
+    NoMutants,
 }
 
 impl Cover {
@@ -334,7 +337,11 @@ pub fn cover(
     ts_kills: &BTreeSet<String>,
     rust_kills: &BTreeSet<String>,
     controlled: bool,
+    on_lines: usize,
 ) -> Cover {
+    if on_lines == 0 {
+        return Cover::NoMutants;
+    }
     if ts_kills.is_empty() {
         return Cover::KillsNone { controlled };
     }
@@ -372,6 +379,10 @@ pub fn cover_line(port: &Port, verdict: &Cover, on_lines: usize) -> String {
              the {on_lines} mutant(s) on its lines, so add a Control: trailer for {}, showing it \
              fails on a hand-made break",
             port.to.path
+        ),
+        Cover::NoMutants => format!(
+            "port-cover: refused: {rust} (from {ts}): no viable mutant was on the lines the \
+             TypeScript test ran, so nothing checked the port"
         ),
     }
 }
@@ -627,13 +638,14 @@ impl<'a> Checked<'a> {
         let listing = self.mutants(&covered)?;
         let (mutants, on_lines) = on_lines(&listing, &covered);
         let chosen = sampled(&on_lines, self.ports.len(), MUTANTS_PER_PAIR, MAX_MUTANTS);
+        let test_code = self.test_code()?;
         let mut tallies = vec![Tally::default(); self.ports.len()];
         for (n, name) in chosen.iter().enumerate() {
             let (Some(mutant), Some(on)) = (mutants.get(name), on_lines.get(name)) else {
                 continue;
             };
             let start = Instant::now();
-            let ran = self.under(mutant, &targets, &limits)?;
+            let ran = self.under(mutant, (&targets, &limits), &test_code)?;
             tell(&format!(
                 "port-cover: mutant {}/{} ({name}) took {} s{}",
                 n + 1,
@@ -660,7 +672,7 @@ impl<'a> Checked<'a> {
         for (port, tally) in self.ports.iter().zip(&tallies) {
             let controlled =
                 uncontrolled_rust_tests(&[port.to.path.as_str()], &self.messages).is_empty();
-            let verdict = cover(&tally.ts, &tally.rust, controlled);
+            let verdict = cover(&tally.ts, &tally.rust, controlled, tally.on);
             held &= verdict.holds();
             tell(&cover_line(port, &verdict, tally.on));
         }
@@ -758,7 +770,12 @@ impl<'a> Checked<'a> {
             .join(if cover { COVER_TARGET } else { "target" });
         env.insert("CARGO_TARGET_DIR".into(), target.into_os_string());
         if cover {
+            // Cargo reads CARGO_ENCODED_RUSTFLAGS before RUSTFLAGS, so a caller's would win.
             env.insert("RUSTFLAGS".into(), COVER_FLAGS.into());
+            env.insert(
+                "CARGO_ENCODED_RUSTFLAGS".into(),
+                COVER_FLAGS.replace(' ', "\x1f").into(),
+            );
         }
         let mut args: Vec<&OsStr> = ["cargo", "build", "--quiet", "--locked"]
             .iter()
@@ -952,41 +969,70 @@ impl<'a> Checked<'a> {
                 ));
                 return Ok(None);
             }
-            let written: Vec<PathBuf> = fs::read_dir(&profiles)?
-                .map(|e| e.map(|e| e.path()))
-                .collect::<Result<_, _>>()?;
-            if written.is_empty() {
-                all.push(BTreeMap::new());
-                continue;
-            }
-            let merged = profiles.join("merged.profdata");
-            let ok = Command::new(&profdata)
-                .args(["merge", "-sparse", "-o"])
-                .arg(&merged)
-                .args(&written)
-                .status()?
-                .success();
-            let lcov = Command::new(&llvm_cov)
-                .args(["export", "-format=lcov", "-instr-profile"])
-                .arg(&merged)
-                .arg(&cover)
-                .output()?;
-            if !ok || !lcov.status.success() {
-                return Err(Unjudged::Refused(format!(
-                    "port-cover: couldn't read the profiles of {} › {}",
-                    port.from.file, port.from.title
-                )));
-            }
-            let lcov = String::from_utf8_lossy(&lcov.stdout);
-            let mut lines: BTreeMap<String, BTreeSet<u32>> = BTreeMap::new();
-            for root in self.base_roots() {
-                for (file, covered) in covered_lines(&lcov, &root) {
-                    lines.entry(file).or_default().extend(covered);
-                }
-            }
+            let Some(lines) =
+                self.profile_lines(port, &profiles, &cover, (&profdata, &llvm_cov))?
+            else {
+                return Ok(None);
+            };
             all.push(lines);
         }
         Ok(Some(all))
+    }
+
+    /// The lines `port`'s TypeScript test ran, from the profiles it left in `profiles`, of the
+    /// coverage build `cover`; `None`, said, when it left none or ran no line of the code.
+    fn profile_lines(
+        &self,
+        port: &Port,
+        profiles: &Path,
+        cover: &Path,
+        (profdata, llvm_cov): (&Path, &Path),
+    ) -> Result<Option<Lines>, Unjudged> {
+        let written: Vec<PathBuf> = fs::read_dir(profiles)?
+            .map(|e| e.map(|e| e.path()))
+            .collect::<Result<_, _>>()?;
+        if written.is_empty() {
+            tell(&format!(
+                "port-cover: refused: {} › {} left no coverage profile, so the lines it runs \
+                 are unknown.",
+                port.from.file, port.from.title
+            ));
+            return Ok(None);
+        }
+        let merged = profiles.join("merged.profdata");
+        let ok = Command::new(profdata)
+            .args(["merge", "-sparse", "-o"])
+            .arg(&merged)
+            .args(&written)
+            .status()?
+            .success();
+        let lcov = Command::new(llvm_cov)
+            .args(["export", "-format=lcov", "-instr-profile"])
+            .arg(&merged)
+            .arg(cover)
+            .output()?;
+        if !ok || !lcov.status.success() {
+            return Err(Unjudged::Refused(format!(
+                "port-cover: couldn't read the profiles of {} › {}",
+                port.from.file, port.from.title
+            )));
+        }
+        let lcov = String::from_utf8_lossy(&lcov.stdout);
+        let mut lines: BTreeMap<String, BTreeSet<u32>> = BTreeMap::new();
+        for root in self.base_roots() {
+            for (file, covered) in covered_lines(&lcov, &root) {
+                lines.entry(file).or_default().extend(covered);
+            }
+        }
+        if lines.values().all(BTreeSet::is_empty) {
+            tell(&format!(
+                "port-cover: refused: {} › {} ran no line of the code it ports, so there is \
+                 nothing to mutate.",
+                port.from.file, port.from.title
+            ));
+            return Ok(None);
+        }
+        Ok(Some(lines))
     }
 
     /// The mutants cargo-mutants lists in the files the TypeScript tests ran, at HEAD.
@@ -1026,13 +1072,11 @@ impl<'a> Checked<'a> {
 
     /// Both runs as the worktrees stand, the Rust one within `limits`; `None`, said, when either
     /// couldn't be read.
-    fn both_runs(
-        &self,
-        targets: &BTreeMap<String, String>,
-        limits: &Limits,
-    ) -> Result<Option<Both>, Unjudged> {
+    /// Each test's status in a run of the pairs' TypeScript files at the base, as it stands;
+    /// `None`, said, when vitest wrote no report.
+    fn ts_statuses(&self) -> Result<Option<Statuses>, Unjudged> {
         let cli = self.run_at(Shape::Cli);
-        let mut ts: BTreeMap<(String, String), String> = BTreeMap::new();
+        let mut ts = Statuses::new();
         for shape in &self.shapes {
             let files: BTreeSet<&str> = self
                 .ports
@@ -1047,6 +1091,56 @@ impl<'a> Checked<'a> {
             };
             ts.extend(statuses);
         }
+        Ok(Some(ts))
+    }
+
+    /// The pairs' Rust tests that failed on an assertion of their own in a run at HEAD as it
+    /// stands, by key, as falsify counts a kill; `None`, said, when the run can't say: it was
+    /// ended at its time or memory limit, or a test has no result or was ended at its own limit.
+    fn rust_failures(
+        &self,
+        tests: &[RustTest],
+        (targets, limits): (&BTreeMap<String, String>, &Limits),
+        is_test: &dyn Fn(&str, usize) -> bool,
+    ) -> Result<Option<BTreeSet<String>>, Unjudged> {
+        let ran = self.rust.run_tests(&Scope::Workspace, tests, limits)?;
+        let events = test_events(&ran.out, targets);
+        let unsure = if ran.timed_out {
+            Some("was ended at its time limit".to_owned())
+        } else if ran.memory_killed {
+            Some("was ended at its memory limit".to_owned())
+        } else {
+            tests
+                .iter()
+                .find_map(|t| match events.iter().find(|e| e.test == t.key()) {
+                    None => Some(format!("left no result for {}", t.key())),
+                    Some(e) if e.timed_out() => Some(format!("ended {} at its limit", t.key())),
+                    Some(_) => None,
+                })
+        };
+        if let Some(why) = unsure {
+            tell(&format!(
+                "port-cover: the Rust run {why}, so it can't say what failed."
+            ));
+            return Ok(None);
+        }
+        Ok(Some(
+            events
+                .iter()
+                .filter(|e| failed_on_assertion(e, is_test))
+                .map(|e| e.test.clone())
+                .collect(),
+        ))
+    }
+
+    fn both_runs(
+        &self,
+        targets: &BTreeMap<String, String>,
+        limits: &Limits,
+    ) -> Result<Option<Both>, Unjudged> {
+        let Some(ts) = self.ts_statuses()? else {
+            return Ok(None);
+        };
         let tests: Vec<RustTest> = self.ports.iter().map(|p| p.to.clone()).collect();
         let started = Instant::now();
         let ran = self.rust.run_tests(&Scope::Workspace, &tests, limits)?;
@@ -1113,23 +1207,89 @@ impl<'a> Checked<'a> {
 
     /// Both runs under `mutant`, applied at the base and at HEAD; `None` when it doesn't build at
     /// the base, or didn't apply.
+    ///
+    /// The Rust side is judged as falsify judges a kill: a test failed under the mutant only when
+    /// it failed on an assertion in test code, again in a second run, and passes once the mutant
+    /// is undone. A run that can't say what failed leaves the mutant unviable.
     fn under(
         &self,
         mutant: &Mutant,
-        targets: &BTreeMap<String, String>,
-        limits: &Limits,
+        (targets, limits): (&BTreeMap<String, String>, &Limits),
+        test_code: &TestCode,
     ) -> Result<Option<Vec<(bool, bool)>>, Unjudged> {
+        let original = unmutate(&mutant.patch, &mutant.file);
+        let is_test = |f: &str, l: usize| test_code.holds(&original, f, l);
+        let tests: Vec<RustTest> = self.ports.iter().map(|p| p.to.clone()).collect();
         let mut ran = None;
         let applied = self.rust.with_mutant(mutant, || {
             self.base.with_mutant(mutant, || {
-                if self.built(false)?.is_ok() {
-                    ran = self.both_runs(targets, limits)?.map(|both| both.passed);
+                if self.built(false)?.is_err() {
+                    return Ok(());
                 }
+                let Some(ts) = self.ts_statuses()? else {
+                    return Ok(());
+                };
+                let Some(first) = self.rust_failures(&tests, (targets, limits), &is_test)? else {
+                    return Ok(());
+                };
+                // Once more, so a test that fails now and then isn't credited to this mutant.
+                let again: Vec<RustTest> = tests
+                    .iter()
+                    .filter(|t| first.contains(&t.key()))
+                    .cloned()
+                    .collect();
+                let confirmed = if again.is_empty() {
+                    first
+                } else {
+                    let Some(second) = self.rust_failures(&again, (targets, limits), &is_test)?
+                    else {
+                        return Ok(());
+                    };
+                    second
+                };
+                ran = Some((ts, confirmed));
                 Ok(())
             })?;
             Ok(())
         })?;
-        Ok(ran.filter(|_| applied))
+        let Some((ts, mut killed)) = ran.filter(|_| applied) else {
+            return Ok(None);
+        };
+        if !killed.is_empty() {
+            // And with the mutant undone: a test that fails then too failed for another reason.
+            let undone: Vec<RustTest> = tests
+                .iter()
+                .filter(|t| killed.contains(&t.key()))
+                .cloned()
+                .collect();
+            let recheck = self.rust.run_tests(&Scope::Workspace, &undone, limits)?;
+            let passes = passing(&test_events(&recheck.out, targets));
+            killed.retain(|key| undone.iter().any(|t| t.key() == *key && passes(t)));
+        }
+        Ok(Some(
+            self.ports
+                .iter()
+                .map(|p| {
+                    let key = (p.from.file.clone(), p.from.title.clone());
+                    (
+                        ts.get(&key).map(String::as_str) == Some("passed"),
+                        !killed.contains(&p.to.key()),
+                    )
+                })
+                .collect(),
+        ))
+    }
+
+    /// The Rust sources at HEAD, as falsify reads them to tell test code from the rest.
+    fn test_code(&self) -> Result<TestCode, Unjudged> {
+        let mut sources = BTreeMap::new();
+        let dir = &self.rust.dir;
+        for file in git(&["ls-files", "--", "crates/*.rs"], dir, &self.repo.env)?.lines() {
+            if !file.is_empty() {
+                sources.insert(file.to_owned(), fs::read_to_string(dir.join(file))?);
+            }
+        }
+        Ok(TestCode::new(&sources))
     }
 }
 
@@ -1307,10 +1467,12 @@ mod tests {
         };
         assert_eq!(
             [
-                cover(&set(&["a", "b"]), &set(&["a", "b", "c"]), false),
-                cover(&set(&["a", "b"]), &set(&["a"]), true),
-                cover(&set(&[]), &set(&["a"]), false),
-                cover(&set(&[]), &set(&[]), true),
+                cover(&set(&["a", "b"]), &set(&["a", "b", "c"]), false, 3),
+                cover(&set(&["a", "b"]), &set(&["a"]), true, 3),
+                cover(&set(&[]), &set(&["a"]), false, 3),
+                cover(&set(&[]), &set(&[]), true, 3),
+                cover(&set(&[]), &set(&[]), true, 0),
+                cover(&set(&["a"]), &set(&["a"]), true, 0),
             ]
             .map(|c| (c.holds(), c)),
             [
@@ -1318,6 +1480,8 @@ mod tests {
                 (false, Cover::Missed(set(&["b"]))),
                 (false, Cover::KillsNone { controlled: false }),
                 (true, Cover::KillsNone { controlled: true }),
+                (false, Cover::NoMutants),
+                (false, Cover::NoMutants),
             ]
         );
     }
