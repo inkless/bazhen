@@ -16,8 +16,10 @@ use crate::paste::{self, PasteRefused, Readings};
 use crate::pty::{Pty, WindowSize};
 use crate::session::{self, Listed, Listing};
 
-/// How long, after the child's exit is seen, output it wrote before exiting may still arrive before
-/// the exit is published. Reading the end of the output (EIO or 0) publishes it sooner.
+/// How long, after the child's exit is seen, the holder waits for the end of the output (EIO or 0)
+/// before it publishes the exit without it, as it must while another process holds the terminal
+/// open. Output still to read holds the exit back past it, up to `EXIT_DRAIN_MOST`: the child's
+/// output is read before its exit however slowly the holder reads.
 pub const EXIT_DRAIN: Duration = Duration::from_millis(100);
 
 /// The most a drain reads before it publishes the exit, though the master has more to read. The
@@ -84,6 +86,10 @@ pub struct Holder<O: Output> {
     chunk: Box<[u8]>,
     master_open: bool,
     draining_until: Option<Instant>,
+    /// Whether the last read of the master found nothing to read.
+    master_quiet: bool,
+    /// What the drain has read since the child's exit was seen.
+    drained: usize,
     exit: Option<Exit>,
     input: InputQueue,
     /// What lists the processes, once in a step for all its sessions' passes.
@@ -117,6 +123,8 @@ impl<O: Output> Holder<O> {
             chunk: vec![0; READ_CHUNK].into_boxed_slice(),
             master_open: true,
             draining_until: None,
+            master_quiet: false,
+            drained: 0,
             exit: None,
             input: InputQueue::default(),
             list: session::list,
@@ -162,6 +170,8 @@ impl<O: Output> Holder<O> {
         self.generation = generation;
         self.master_open = true;
         self.draining_until = None;
+        self.master_quiet = false;
+        self.drained = 0;
         self.exit = None;
         self.input.clear();
         self.step(now);
@@ -309,10 +319,11 @@ impl<O: Output> Holder<O> {
         self.child.close(now);
     }
 
-    /// Does what a `poll` found to do: reads the master if it was ready, reaps, and publishes.
+    /// Does what a `poll` found to do: reads the master if it was ready, or while a drain must know
+    /// whether any output is left, reaps, and publishes.
     pub fn after_poll(&mut self, master_ready: bool, now: Instant) {
         self.reaper.clear();
-        if master_ready {
+        if self.master_open && (master_ready || self.draining_until.is_some()) {
             self.read_master(now);
         }
         self.step(now);
@@ -341,6 +352,10 @@ impl<O: Output> Holder<O> {
                 }
                 Ok(n) => {
                     read += n;
+                    self.master_quiet = false;
+                    if self.draining_until.is_some() {
+                        self.drained = self.drained.saturating_add(n);
+                    }
                     self.output.write(self.chunk.get(..n).unwrap_or_default());
                     self.reply();
                     if Instant::now() >= until {
@@ -348,7 +363,10 @@ impl<O: Output> Holder<O> {
                     }
                 }
                 Err(rustix::io::Errno::INTR) => {}
-                Err(rustix::io::Errno::AGAIN) => return,
+                Err(rustix::io::Errno::AGAIN) => {
+                    self.master_quiet = true;
+                    return;
+                }
                 // EIO once nothing holds the slave open (Linux): the output is over, the
                 // terminal isn't.
                 Err(_) => {
@@ -382,8 +400,8 @@ impl<O: Output> Holder<O> {
         self.input.clear();
     }
 
-    /// Sees the child's exit, starts its drain, publishes the exit once the output has ended or
-    /// the drain is over, and moves on the sessions being ended.
+    /// Sees the child's exit, starts its drain, publishes the exit once the drain is over, and
+    /// moves on the sessions being ended.
     fn step(&mut self, now: Instant) {
         if self.exit.is_none()
             && self.draining_until.is_none()
@@ -391,9 +409,10 @@ impl<O: Output> Holder<O> {
         {
             tracing::info!(status, "child exit seen");
             self.draining_until = Some(now + EXIT_DRAIN);
+            self.drained = 0;
         }
         if let Some(until) = self.draining_until
-            && (!self.master_open || now >= until)
+            && self.drain_over(until, now)
             && let Some(status) = self.child.exit()
         {
             tracing::info!(status = %describe(status), "child exited");
@@ -411,6 +430,13 @@ impl<O: Output> Holder<O> {
             old.close_step(now, &mut listing);
         }
         self.retiring.retain(|old| !old.ended());
+    }
+
+    /// Whether the drain ending at `until` has read what the child wrote before it exited: the
+    /// output has ended; the deadline has passed and the master has nothing to read; or the drain
+    /// has read more than the PTY could have held when the child exited.
+    fn drain_over(&self, until: Instant, now: Instant) -> bool {
+        !self.master_open || (now >= until && self.master_quiet) || self.drained >= EXIT_DRAIN_MOST
     }
 }
 
