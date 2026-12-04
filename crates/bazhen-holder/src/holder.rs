@@ -16,9 +16,18 @@ use crate::paste::{self, PasteRefused, Readings};
 use crate::pty::{Pty, WindowSize};
 use crate::session::{self, Listed, Listing};
 
-/// How long, after the child's exit is seen, output it wrote before exiting may still arrive before
-/// the exit is published. Reading the end of the output (EIO or 0) publishes it sooner.
+/// How long, after the child's exit is seen, the holder waits for the end of the output (EIO or 0)
+/// before it publishes the exit without it, as it must while another process holds the terminal
+/// open. Output still to read holds the exit back past it, up to `EXIT_DRAIN_MOST`: the child's
+/// output is read before its exit however slowly the holder reads.
 pub const EXIT_DRAIN: Duration = Duration::from_millis(100);
+
+/// The most a drain reads before it publishes the exit, though the master has more to read. The
+/// child's own output still unread at its exit is no more than its PTY buffers (12 KiB on Linux: 8
+/// KiB queued and 4 KiB in the line discipline) and comes first, so past this much the rest is
+/// another process's, which holds the terminal and writes on: the exit doesn't wait for that to
+/// stop.
+pub const EXIT_DRAIN_MOST: usize = 1 << 20;
 
 /// What a read of the master is cut into, and the most read in one turn: enough that a flood
 /// moves, little enough that one flooding child can't hold the loop, and a quarter of the ring,
@@ -78,6 +87,10 @@ pub struct Holder<O: Output> {
     chunk: Box<[u8]>,
     master_open: bool,
     draining_until: Option<Instant>,
+    /// Whether the last read of the master found nothing to read.
+    master_quiet: bool,
+    /// What the drain has read since the child's exit was seen.
+    drained: usize,
     exit: Option<Exit>,
     input: InputQueue,
     /// What lists the processes, once in a step for all its sessions' passes.
@@ -111,6 +124,8 @@ impl<O: Output> Holder<O> {
             chunk: vec![0; READ_CHUNK].into_boxed_slice(),
             master_open: true,
             draining_until: None,
+            master_quiet: false,
+            drained: 0,
             exit: None,
             input: InputQueue::default(),
             list: session::list,
@@ -156,6 +171,8 @@ impl<O: Output> Holder<O> {
         self.generation = generation;
         self.master_open = true;
         self.draining_until = None;
+        self.master_quiet = false;
+        self.drained = 0;
         self.exit = None;
         self.input.clear();
         self.step(now);
@@ -303,10 +320,11 @@ impl<O: Output> Holder<O> {
         self.child.close(now);
     }
 
-    /// Does what a `poll` found to do: reads the master if it was ready, reaps, and publishes.
+    /// Does what a `poll` found to do: reads the master if it was ready, or while a drain must know
+    /// whether any output is left, reaps, and publishes.
     pub fn after_poll(&mut self, master_ready: bool, now: Instant) {
         self.reaper.clear();
-        if master_ready {
+        if self.master_open && (master_ready || self.draining_until.is_some()) {
             self.read_master(now);
         }
         self.step(now);
@@ -335,6 +353,10 @@ impl<O: Output> Holder<O> {
                 }
                 Ok(n) => {
                     read += n;
+                    self.master_quiet = false;
+                    if self.draining_until.is_some() {
+                        self.drained = self.drained.saturating_add(n);
+                    }
                     self.output.write(self.chunk.get(..n).unwrap_or_default());
                     self.reply();
                     if Instant::now() >= until {
@@ -342,7 +364,10 @@ impl<O: Output> Holder<O> {
                     }
                 }
                 Err(rustix::io::Errno::INTR) => {}
-                Err(rustix::io::Errno::AGAIN) => return,
+                Err(rustix::io::Errno::AGAIN) => {
+                    self.master_quiet = true;
+                    return;
+                }
                 // EIO once nothing holds the slave open (Linux): the output is over, the
                 // terminal isn't.
                 Err(_) => {
@@ -376,8 +401,8 @@ impl<O: Output> Holder<O> {
         self.input.clear();
     }
 
-    /// Sees the child's exit, starts its drain, publishes the exit once the output has ended or
-    /// the drain is over, and moves on the sessions being ended.
+    /// Sees the child's exit, starts its drain, publishes the exit once the drain is over, and
+    /// moves on the sessions being ended.
     fn step(&mut self, now: Instant) {
         if self.exit.is_none()
             && self.draining_until.is_none()
@@ -385,9 +410,10 @@ impl<O: Output> Holder<O> {
         {
             tracing::info!(status, "child exit seen");
             self.draining_until = Some(now + EXIT_DRAIN);
+            self.drained = 0;
         }
         if let Some(until) = self.draining_until
-            && (!self.master_open || now >= until)
+            && self.drain_over(until, now)
             && let Some(status) = self.child.exit()
         {
             tracing::info!(status = %describe(status), "child exited");
@@ -405,6 +431,13 @@ impl<O: Output> Holder<O> {
             old.close_step(now, &mut listing);
         }
         self.retiring.retain(|old| !old.ended());
+    }
+
+    /// Whether the drain ending at `until` has read what the child wrote before it exited: the
+    /// output has ended; the deadline has passed and the master has nothing to read; or the drain
+    /// has read more than the PTY could have held when the child exited.
+    fn drain_over(&self, until: Instant, now: Instant) -> bool {
+        !self.master_open || (now >= until && self.master_quiet) || self.drained >= EXIT_DRAIN_MOST
     }
 }
 
@@ -453,11 +486,15 @@ mod tests {
     }
 
     fn holder(argv: &[&str]) -> Holder<Discard> {
+        holder_with(argv, Discard)
+    }
+
+    fn holder_with<O: Output>(argv: &[&str], output: O) -> Holder<O> {
         let process = spec(argv);
         let reaper = Reaper::new().unwrap();
         let (pty, slave) = Pty::open(WindowSize::clamped(80, 24)).unwrap();
         let child = pty::spawn(slave, &process, &reaper).unwrap();
-        Holder::new(pty, reaper, child, process.generation, Discard)
+        Holder::new(pty, reaper, child, process.generation, output)
     }
 
     /// Waits for the next thing to do, but no later than `until`, and does it, with nothing but
@@ -520,6 +557,134 @@ mod tests {
             );
         }
         assert_eq!(describe(&holder.exit().unwrap().status), "exited 0");
+    }
+
+    /// An `Output` that counts what it is written, and takes a turn's whole reading time over each
+    /// write: a turn reads one chunk of the master and leaves the rest, however fast the host.
+    #[cfg(target_os = "linux")]
+    #[derive(Debug, Default)]
+    struct Slow {
+        bytes: usize,
+    }
+
+    #[cfg(target_os = "linux")]
+    impl Output for Slow {
+        fn write(&mut self, bytes: &[u8]) {
+            self.bytes += bytes.len();
+            std::thread::sleep(READ_FOR);
+        }
+    }
+
+    /// A child that exits on a newline, seen to have exited, and its terminal's slave, which the
+    /// test holds open, not blocking.
+    #[cfg(target_os = "linux")]
+    fn exited_with_its_terminal_held() -> (Holder<Slow>, std::fs::File) {
+        let holder = holder_with(&["sh", "-c", "read _"], Slow::default());
+        let name = rustix::pty::ptsname(holder.pty.master(), Vec::new()).unwrap();
+        let held = pty::open_terminal(&name).unwrap();
+        rustix::fs::fcntl_setfl(&held, rustix::fs::OFlags::NONBLOCK).unwrap();
+        rustix::io::write(holder.pty.master(), b"\n").unwrap();
+        let give_up = Instant::now() + DEADLINE;
+        while rustix::process::waitid(
+            rustix::process::WaitId::Pid(holder.child_pid()),
+            rustix::process::WaitIdOptions::EXITED
+                | rustix::process::WaitIdOptions::NOHANG
+                | rustix::process::WaitIdOptions::NOWAIT,
+        )
+        .unwrap()
+        .is_none()
+        {
+            assert!(Instant::now() < give_up, "the child never exited");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        (holder, held)
+    }
+
+    /// Writes zeros to `held` until the terminal has no room or `most` are written: how many.
+    #[cfg(target_os = "linux")]
+    fn fill(held: &std::fs::File, most: usize) -> usize {
+        let chunk = [0; 4096];
+        let mut written = 0;
+        while written < most {
+            match rustix::io::write(held, chunk.get(..most - written).unwrap_or(&chunk)) {
+                Ok(n) => written += n,
+                Err(rustix::io::Errno::AGAIN) => break,
+                Err(e) => panic!("writing the terminal: {e}"),
+            }
+        }
+        written
+    }
+
+    /// Linux, as the drain test above: macOS revokes the terminal when its leader exits. Output
+    /// still to read holds the exit back past the drain's deadline, as the child's own does when a
+    /// slow holder reads it past the deadline, though the master was found with nothing to read
+    /// earlier in the drain; once it has all been read, the exit is published while the terminal
+    /// is still held. The terminal is filled again before every turn, so it is never found with
+    /// nothing to read until its writer is done.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_exit_waits_for_output_still_to_read_past_the_drains_deadline() {
+        let (mut holder, held) = exited_with_its_terminal_held();
+        holder.after_poll(true, Instant::now());
+        let until = holder.draining_until.expect("the exit wasn't seen");
+        loop {
+            let read = holder.output().bytes;
+            holder.after_poll(true, Instant::now());
+            if holder.output().bytes == read {
+                break;
+            }
+        }
+        assert!(
+            Instant::now() < until,
+            "the master was found with nothing to read only past the deadline"
+        );
+        let mut left: usize = 512 << 10;
+        let give_up = Instant::now() + DEADLINE;
+        while left > 0 {
+            assert!(Instant::now() < give_up, "the output was never read");
+            left -= fill(&held, left);
+            turn(&mut holder, give_up);
+            assert!(
+                holder.exit().is_none(),
+                "the exit was published with output still to read"
+            );
+        }
+        assert!(
+            Instant::now() >= until,
+            "all of it was read before the deadline"
+        );
+        turn_until(&mut holder, "the exit", |h| h.exit().is_some());
+        let at_exit = holder.output().bytes;
+        drop(held);
+        turn_until(&mut holder, "the end of the output", |h| !h.master_open);
+        assert_eq!(
+            holder.output().bytes - at_exit,
+            0,
+            "bytes read after the exit was published"
+        );
+    }
+
+    /// Linux, as the drain test above: macOS revokes the terminal when its leader exits.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_exit_is_published_once_the_drain_has_read_its_most_while_another_writes_on() {
+        let (mut holder, held) = exited_with_its_terminal_held();
+        fill(&held, usize::MAX);
+        holder.after_poll(true, Instant::now());
+        let began = holder.output().bytes;
+        assert!(holder.draining_until.is_some(), "the exit wasn't seen");
+        // A chunk a turn, and a turn at least `READ_FOR`: a few seconds, more on a loaded host.
+        let give_up = Instant::now() + DEADLINE * 6;
+        while holder.exit().is_none() {
+            assert!(Instant::now() < give_up, "the exit was never published");
+            fill(&held, usize::MAX);
+            turn(&mut holder, give_up);
+        }
+        let drained = holder.output().bytes - began;
+        assert!(
+            (EXIT_DRAIN_MOST..EXIT_DRAIN_MOST + READ_CHUNK).contains(&drained),
+            "{drained} read in the drain"
+        );
     }
 
     /// Turns until `done`, failing past the deadline.
