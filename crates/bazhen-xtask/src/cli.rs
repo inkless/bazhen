@@ -357,7 +357,7 @@ mod tests {
             ),
             (
                 &["gate", "test-all", "--partition=2/2", "a_test"],
-                " --partition count:2/2 a_test",
+                " --partition count:2/2 --no-fail-fast a_test",
             ),
         ] {
             let mut host = Passing::default();
