@@ -10,9 +10,9 @@ filter = "binary_id(bazhen-xtask::wrapper)"
 test-group = "xtask-builds"
 
 # Each case in crates/bazhen-falsify/tests/rail runs falsify through scripts/xtask.sh, which runs
-# each of its steps through `scripts/xtask.sh capped`. Each of those cleans capped before it
-# builds it, and with a case per core at once, other cases' cleans removed capped three times
-# between one run's build and its link, so that run refused. They share the group's limit.
+# each of its steps through `scripts/xtask.sh capped`, so each case builds capped again and again,
+# and runs vitest and node besides. With a case per core at once the run came within 0.8G of make
+# test-rust's 4G cap, and the builds queued at xtask.sh's lock. They share the group's limit.
 [[profile.default.overrides]]
 filter = "binary_id(bazhen-falsify::rail)"
 test-group = "xtask-builds"

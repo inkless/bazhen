@@ -3307,8 +3307,8 @@ export const MUTANTS_CONFIG = ['test_tool = "nextest"'];
 
 // nextest's one config: a test group that caps how many of xtask's wrapper tests build xtask at
 // once, so their rustc processes fit under make test-rust's memory cap, and how many of falsify's
-// rail cases run scripts/xtask.sh at once, so no case's capped is cleaned between its build and
-// its link. It sets no profile key, so nextest's defaults choose which tests run, as everywhere
+// rail cases, which build capped through scripts/xtask.sh at each step, run at once, for the same
+// cap. It sets no profile key, so nextest's defaults choose which tests run, as everywhere
 // else.
 export const NEXTEST_CONFIG = [
   "[test-groups]",
