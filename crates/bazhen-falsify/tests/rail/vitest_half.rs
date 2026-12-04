@@ -12,9 +12,11 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use bazhen_test_signal::{Signal, signal};
+use serde_json::Value;
 
 use crate::fixture::{
-    CONTROL, FALSIFY, Fx, Half, Outcome, RAIL, Result, SOURCE, TEST, lines, stops_within, write,
+    CONTROL, FALSIFY, Fx, Half, IN_PRODUCT, LIB, Outcome, RAIL, Result, SOURCE, TEST, lib_after,
+    lines, mutant_of_b, stops_within, write,
 };
 
 const IMPORTS: &str = "import { v } from \"./x.ts\";\n";
@@ -830,7 +832,100 @@ impl Leg {
         self.fx
             .commit(&["--allow-empty", "-m", "test: port", "-m", line])
     }
+
+    /// Gives main the holder's crate, `crates/x`, whose `b` the holder test `gone` runs, and
+    /// `PORTED_FROM` holding `ts`, its tests; then has the branch port `gone` to `to`, with the Rust
+    /// test `PORTED_TO` in a test file of the crate's own, the mutant `ZERO` of `b` and these
+    /// `marker|test|panic location` kills, changing tests only.
+    fn cover_branch(&mut self, ts: &str, to: &str, kills: &[&str]) -> Result<()> {
+        let repo = self.fx.repo.clone();
+        let on_main = [
+            ("Cargo.toml", "[workspace]\n".to_owned()),
+            (
+                "crates/x/Cargo.toml",
+                format!("[package]\nname = \"{HOLDER}\"\n"),
+            ),
+            (LIB, lib_after()),
+            ("metadata.json", HOLDER_METADATA.to_owned()),
+            ("covered.txt", format!("{LIB}:{B_LINE}\n")),
+            (PORTED_FROM, format!("{IMPORTS}{ts}")),
+        ];
+        for (file, text) in &on_main {
+            write(&repo, file, text)?;
+            self.fx.git(&repo, &["add", file])?;
+        }
+        self.fx
+            .git(&repo, &["commit", "--quiet", "-m", "build: holder"])?;
+        self.fx
+            .git(&repo, &["rev-parse", "HEAD"])?
+            .trim()
+            .clone_into(&mut self.fx.base);
+        self.git(&["rebase", "--quiet", "main"])?;
+        self.git(&["rm", "--quiet", PORTED_FROM])?;
+        let on_branch = [
+            (
+                PORTED_RUST,
+                "#[test]\nfn reads_a_frame() {\n    assert_eq!(2, 2);\n}\n".to_owned(),
+            ),
+            ("rust-tests.txt", lines(&[PORTED_TO])),
+            ("rust-package.txt", HOLDER.to_owned()),
+            (
+                "mutants.json",
+                Value::from(vec![mutant_of_b(ZERO)]).to_string(),
+            ),
+            ("kills.txt", lines(kills)),
+        ];
+        for (file, text) in &on_branch {
+            self.write(file, text)?;
+            self.git(&["add", file])?;
+        }
+        self.fx.commit(&[
+            "-m",
+            "test: port gone",
+            "-m",
+            &format!("Ported: {PORTED_FROM} › gone -> {HOLDER} › {to}"),
+        ])
+    }
+
+    /// Runs port-cover on the branch against the base, with the toolchain of stubs, its holder
+    /// test `gone` passing, but failing where a file under crates/ holds what `STUB_FAIL_IF` in
+    /// `extra` names, and `extra` after.
+    fn port_cover_with(&mut self, extra: &[(&str, &str)]) -> Result<Outcome> {
+        let base = self.fx.base.clone();
+        let toolchain = self.fx.cover_toolchain()?;
+        let mut env: Vec<(&str, &str)> = toolchain.iter().map(|(k, v)| (*k, v.as_str())).collect();
+        env.extend([
+            ("STUB_EACH", "1"),
+            ("STUB_TITLE", "gone"),
+            ("STUB_STATUS", "passed"),
+            ("STUB_FAIL_IN", "crates"),
+        ]);
+        env.extend(extra);
+        self.falsify(&["--port-cover", "--base", &base], &env)
+    }
 }
+
+/// The base's holder tests in the cases that take port-cover past its first checks: one, `gone`,
+/// that runs `b`.
+const GONE: &str = "it(\"gone\", () => { v; });\n";
+/// The Rust test those cases port it to, and the file at HEAD it is in, all of it test code.
+const PORTED_TO: &str = "tests::reads_a_frame";
+const PORTED_RUST: &str = "crates/x/tests/ported.rs";
+/// A panic on the Rust test's own assertion.
+const PORTED_ASSERTION: &str = "crates/x/tests/ported.rs:3:5";
+/// The mutant of `b` those cases have, and the line of `b` it is on, which `gone` runs.
+const ZERO: &str = "replace b -> u8 with 0";
+const B_LINE: u32 = 5;
+/// `cargo metadata --no-deps` of the holder's crate, `crates/x`, built from nothing else.
+const HOLDER_METADATA: &str = r#"{"packages":[{"name":"bazhen-holder","manifest_path":"@ROOT@/crates/x/Cargo.toml","dependencies":[],"targets":[{"name":"bazhen-holder","kind":["bin"]}]}]}"#;
+
+/// A kill of the Rust test by the mutant `ZERO`, failing at `at`.
+fn zero_kills_at(at: &str) -> String {
+    format!("MUTATED|{PORTED_TO}|{at}")
+}
+
+/// The pair those cases make, as port-cover's line of its verdict names it.
+const PAIR: &str = "bazhen-holder › tests::reads_a_frame (from tests/holder/gone.test.ts › gone)";
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
@@ -2080,6 +2175,204 @@ fn port_cover_refuses_an_api_port_until_api_ports_are_supported_and_a_port_to_an
                  holder test goes to bazhen-holder",
             ),
             leg.fx.falsify_worktrees()?.is_empty(),
+        ))
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn port_cover_holds_a_port_whose_rust_test_fails_on_its_own_assertion_where_the_typescript_one_did()
+-> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    rail_only(&(Some(0), true), |leg| {
+        leg.cover_branch(GONE, PORTED_TO, &[&zero_kills_at(PORTED_ASSERTION)])?;
+        let ran = leg.port_cover_with(&[("STUB_FAIL_IF", "MUTATED")])?;
+        Ok((
+            ran.status,
+            ran.output.contains(&format!(
+                "port-cover: COVERED {PAIR}: it fails under each of the 1 mutant(s) the \
+                 TypeScript test failed under, of 1 on that test's lines\n"
+            )),
+        ))
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn port_cover_fails_a_port_whose_rust_test_passes_under_a_mutant_the_typescript_one_failed_under()
+-> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    rail_only(&(Some(1), true), |leg| {
+        leg.cover_branch(GONE, PORTED_TO, &[])?;
+        let ran = leg.port_cover_with(&[("STUB_FAIL_IF", "MUTATED")])?;
+        Ok((
+            ran.status,
+            ran.output.contains(&format!(
+                "port-cover: MISSED {PAIR}: the TypeScript test failed under {LIB}:{B_LINE}:5: {ZERO}, \
+                 and the Rust test passed\n"
+            )),
+        ))
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn port_cover_doesn_t_count_a_rust_test_that_fails_under_a_mutant_in_product_code_not_its_own()
+-> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    rail_only(&(Some(1), true), |leg| {
+        leg.cover_branch(GONE, PORTED_TO, &[&zero_kills_at(IN_PRODUCT)])?;
+        let ran = leg.port_cover_with(&[("STUB_FAIL_IF", "MUTATED")])?;
+        Ok((
+            ran.status,
+            ran.output.contains(&format!(
+                "port-cover: MISSED {PAIR}: the TypeScript test failed under {LIB}:{B_LINE}:5: {ZERO}, \
+                 and the Rust test passed\n"
+            )),
+        ))
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn port_cover_leaves_a_port_whose_typescript_test_fails_under_no_mutant_unchecked_until_a_control()
+-> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    rail_only(&(Some(1), true, Some(0), true), |leg| {
+        leg.cover_branch(GONE, PORTED_TO, &[&zero_kills_at(PORTED_ASSERTION)])?;
+        let unchecked = leg.port_cover_with(&[])?;
+        leg.trailer(&format!(
+            "Control: {PORTED_TO}: return 0 from b -> assertion failed"
+        ))?;
+        let controlled = leg.port_cover_with(&[])?;
+        Ok((
+            unchecked.status,
+            unchecked.output.contains(&format!(
+                "port-cover: UNCHECKED {PAIR}: the TypeScript test failed under none of the 1 \
+                 mutant(s) on its lines, so add a Control: trailer for {PORTED_TO}, showing it \
+                 fails on a hand-made break\n"
+            )),
+            controlled.status,
+            controlled.output.contains(&format!(
+                "port-cover: COVERED {PAIR}: the TypeScript test failed under none of the 1 \
+                 mutant(s) on its lines, and a Control: trailer shows the Rust test can fail\n"
+            )),
+        ))
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn port_cover_refuses_a_port_to_a_rust_test_head_doesn_t_have_before_it_builds_anything()
+-> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    rail_only(&(Some(1), true, false), |leg| {
+        leg.cover_branch(GONE, "tests::missing", &[])?;
+        let ran = leg.port_cover_with(&[])?;
+        Ok((
+            ran.status,
+            ran.output.contains(
+                "port-cover: refused: bazhen-holder › tests::missing isn't a Rust test at HEAD.\n",
+            ),
+            leg.log().contains("BUILD: "),
+        ))
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn port_cover_refuses_a_branch_that_changes_a_source_the_ported_binary_is_built_from() -> Result<()>
+{
+    bazhen_test_signal::require_sandbox().unwrap();
+    rail_only(&(Some(1), true, false), |leg| {
+        leg.cover_branch(GONE, PORTED_TO, &[])?;
+        leg.write(LIB, &format!("{}// changed\n", lib_after()))?;
+        leg.git(&["add", LIB])?;
+        leg.fx.commit(&["-m", "fix: b"])?;
+        let ran = leg.port_cover_with(&[])?;
+        Ok((
+            ran.status,
+            ran.output.contains(&format!(
+                "port-cover: refused: the branch changes {LIB}, which a ported test's binary is \
+                 built from, so the base and HEAD don't build the same code: a port changes \
+                 tests only.\n"
+            )),
+            leg.log().contains("BUILD: "),
+        ))
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn port_cover_refuses_a_pair_whose_typescript_or_rust_test_fails_with_no_mutant_and_tries_none()
+-> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    rail_only(&(Some(1), true, 1, Some(1), true, false), |leg| {
+        // The Rust test fails on its own assertion whatever b holds.
+        leg.cover_branch(
+            GONE,
+            PORTED_TO,
+            &[&format!("fn b|{PORTED_TO}|{PORTED_ASSERTION}")],
+        )?;
+        let ts_fails = leg.port_cover_with(&[("STUB_STATUS", "failed")])?;
+        let ts_runs = leg.log().matches("VITEST: ").count();
+        let rust_fails = leg.port_cover_with(&[])?;
+        Ok((
+            ts_fails.status,
+            ts_fails.output.contains(
+                "port-cover: refused: tests/holder/gone.test.ts › gone didn't pass against the \
+                 coverage build at the base (failed), so the lines it runs are unknown.\n",
+            ),
+            ts_runs,
+            rust_fails.status,
+            rust_fails.output.contains(&format!(
+                "port-cover: refused: the Rust test {HOLDER} › {PORTED_TO} fails with no mutant \
+                 applied.\n"
+            )),
+            leg.log().contains("MUTANTS: "),
+        ))
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn port_cover_refuses_a_pair_whose_unmutated_rust_run_ends_at_its_limit_naming_the_limit()
+-> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    rail_only(&(Some(1), true, false, false), |leg| {
+        leg.cover_branch(GONE, PORTED_TO, &[&zero_kills_at(PORTED_ASSERTION)])?;
+        let ran = leg.port_cover_with(&[
+            ("STUB_HANG_UNMUTATED", "1"),
+            ("FALSIFY_RUST_TIMEOUT_MS", "2000"),
+        ])?;
+        Ok((
+            ran.status,
+            ran.output.contains(
+                "port-cover: refused: the Rust run with no mutant applied was ended at its time \
+                 limit, so whether the ported tests pass is unknown.\n",
+            ),
+            ran.output.contains("fails with no mutant applied"),
+            leg.log().contains("MUTANTS: "),
+        ))
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn port_cover_refuses_a_port_whose_coverage_run_ran_another_test_whose_name_ends_as_its_does()
+-> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    rail_only(&(Some(1), true, false), |leg| {
+        let also = format!("{GONE}it(\"is gone\", () => {{}});\n");
+        leg.cover_branch(&also, PORTED_TO, &[&zero_kills_at(PORTED_ASSERTION)])?;
+        let ran = leg.port_cover_with(&[("STUB_ALSO_TITLE", "is gone")])?;
+        Ok((
+            ran.status,
+            ran.output.contains(
+                "port-cover: refused: 1 other tests ran with tests/holder/gone.test.ts › gone, \
+                 whose names end as its does, so the lines it runs alone are unknown.\n",
+            ),
+            leg.log().contains("MUTANTS: "),
         ))
     })
 }

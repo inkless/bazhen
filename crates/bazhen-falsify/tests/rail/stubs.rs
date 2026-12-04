@@ -1,6 +1,8 @@
 //! The stub tools on a fixture's PATH, as `scripts/falsify.medium.test.ts` has them.
 
-/// `pnpm`: install, and vitest's listing and run, each logging what it saw.
+/// `pnpm`: install, and vitest's listing and run, each logging what it saw. A run's report has
+/// the test `STUB_TITLE` names in each file, and with `STUB_ALSO_TITLE` a second, of that title,
+/// that passed.
 pub(crate) const STUB_PNPM: &str = r#"#!/bin/sh
 {
   echo "ARGS: $*"
@@ -131,10 +133,10 @@ case "$1" in
     for file in $files; do
       st="$status"
       msg="$messages"
-      # A break: while a file under packages/ holds STUB_FAIL_IF, each of STUB_FAIL_FILES (else
-      # each file run) fails, on an assertion at its own frame or with STUB_FAIL_AS, or, with
-      # STUB_FAIL_LOAD, by a throw as it loads.
-      if [ -n "${STUB_FAIL_IF:-}" ] && grep -rqsF -- "$STUB_FAIL_IF" packages; then
+      # A break: while a file under STUB_FAIL_IN (else packages/) holds STUB_FAIL_IF, each of
+      # STUB_FAIL_FILES (else each file run) fails, on an assertion at its own frame or with
+      # STUB_FAIL_AS, or, with STUB_FAIL_LOAD, by a throw as it loads.
+      if [ -n "${STUB_FAIL_IF:-}" ] && grep -rqsF -- "$STUB_FAIL_IF" "${STUB_FAIL_IN:-packages}"; then
         case " ${STUB_FAIL_FILES:-$file} " in
           *" $file "*)
             if [ "${STUB_FAIL_LOAD:-}" = 1 ]; then
@@ -147,7 +149,9 @@ case "$1" in
             ;;
         esac
       fi
-      printf '%s{"name":"%s/%s","status":"failed","assertionResults":[{"title":"%s","status":"%s","failureMessages":[%s]}]}' "$sep" "$(pwd)" "$file" "${STUB_TITLE:-caps}" "$st" "$msg" >> "$out"
+      also=""
+      [ -n "${STUB_ALSO_TITLE:-}" ] && also=",{\"title\":\"$STUB_ALSO_TITLE\",\"status\":\"passed\",\"failureMessages\":[]}"
+      printf '%s{"name":"%s/%s","status":"failed","assertionResults":[{"title":"%s","status":"%s","failureMessages":[%s]}%s]}' "$sep" "$(pwd)" "$file" "${STUB_TITLE:-caps}" "$st" "$msg" "$also" >> "$out"
       sep=","
     done
     printf ']}' >> "$out"
@@ -253,7 +257,10 @@ printf '}}'
 "#;
 
 /// `cargo`: the binaries' build and `cargo metadata`; from `/`, as the capped rail runs it to
-/// build capped, the real cargo.
+/// build capped, the real cargo. A build that names packages but no binary, as port-cover's does,
+/// makes each package's binary; one built for coverage leaves the `<file>:<line>`s of the tree's
+/// covered.txt as its profile where `LLVM_PROFILE_FILE` points. A tree's metadata.json is its
+/// report, with `@ROOT@` for the folder it is run in.
 pub(crate) const STUB_CARGO: &str = r#"#!/bin/sh
 # Only the capped rail runs cargo from `/`: it builds the real capped, so the stub hands it the
 # first cargo on PATH but its own, found here since the rail passes no variable of the test's on.
@@ -298,6 +305,24 @@ if [ "$1" = build ]; then
     [ "$previous" = --bin ] && names="$names $arg"
     previous="$arg"
   done
+  if [ -z "$names" ]; then
+    previous=""
+    for arg in "$@"; do
+      [ "$previous" = -p ] && names="$names $arg"
+      previous="$arg"
+    done
+    for name in $names; do
+      bin="$CARGO_TARGET_DIR/${folder:-debug}/$name"
+      mkdir -p "${bin%/*}"
+      printf '#!/bin/sh\necho "BUILT PACKAGE: %s"\n' "$name" > "$bin"
+      # Built for coverage: the flags cargo is given ask for it.
+      if env | grep -q -- '-C instrument-coverage'; then
+        printf 'if [ -n "${LLVM_PROFILE_FILE:-}" ]; then cat "%s/covered.txt" > "${LLVM_PROFILE_FILE%%/*}/$$.profraw"; fi\n' "$(pwd)" >> "$bin"
+      fi
+      chmod +x "$bin"
+    done
+    exit 0
+  fi
   for name in $names; do
     main="crates/$name/src/main.rs"
     bin="$CARGO_TARGET_DIR/$folder/$name"
@@ -318,7 +343,7 @@ case "$*" in *--all-features*)
   if [ "${STUB_HANG_METADATA:-}" = 1 ]; then echo "HANGING $$" >> "$STUB_LOG"; sleep 60; fi ;;
 esac
 # A branch's own report, with the members and resolve graph the Rust half's build scope reads.
-if [ -e metadata.json ]; then cat metadata.json; exit 0; fi
+if [ -e metadata.json ]; then sed "s|@ROOT@|$(pwd)|g" metadata.json; exit 0; fi
 printf '{"packages":['
 sep=""
 for manifest in crates/*/Cargo.toml; do
@@ -333,12 +358,60 @@ done
 printf ']}'
 "#;
 
-/// `cargo-mutants`: lists mutants.json, only when given the branch's diff of its Rust source.
+/// `cargo-mutants`: lists mutants.json, only when given the branch's diff of its Rust source, or,
+/// as port-cover asks, files to list the mutants of.
 pub(crate) const STUB_MUTANTS: &str = r#"#!/bin/sh
 echo "MUTANTS: $*" >> "$STUB_LOG"
 [ "${STUB_MUTANTS_FAIL:-}" = 1 ] && exit 1
-case "$*" in *--in-diff*) ;; *) exit 1 ;; esac
+case "$*" in
+  *--in-diff*) ;;
+  *" --file "*)
+    if [ -e mutants.json ]; then cat mutants.json; else echo "[]"; fi
+    exit 0
+    ;;
+  *) exit 1 ;;
+esac
 # Only the mutants of the change, and only when given the branch's diff of its Rust source.
 for diff in "$@"; do :; done
 if [ -e mutants.json ] && grep -q '^+fn b' "$diff"; then cat mutants.json; else echo "[]"; fi
+"#;
+
+/// `rustc`: with `STUB_SYSROOT`, which no build is given, the toolchain port-cover takes its LLVM
+/// tools from, under that sysroot for the host `stub-host`; else the real rustc, the first on PATH
+/// but this one, for the builds of the rails.
+pub(crate) const STUB_RUSTC: &str = r#"#!/bin/sh
+if [ -n "${STUB_SYSROOT:-}" ]; then
+  echo "RUSTC: $*" >> "$STUB_LOG"
+  case "$*" in
+    "--print sysroot") echo "$STUB_SYSROOT"; exit 0 ;;
+    -vV) printf 'rustc 0.0.0-stub\nhost: stub-host\n'; exit 0 ;;
+  esac
+fi
+self=$(cd "$(dirname "$0")" && pwd)
+IFS=:
+for dir in $PATH; do
+  [ "$dir" != "$self" ] && [ -x "$dir/rustc" ] && exec "$dir/rustc" "$@"
+done
+echo "stub rustc: no rustc on PATH but this one" >&2
+exit 127
+"#;
+
+/// `llvm-profdata merge -sparse -o <merged> <profiles>`: the profiles put together.
+pub(crate) const STUB_LLVM_PROFDATA: &str = r#"#!/bin/sh
+echo "LLVM-PROFDATA: $*" >> "$STUB_LOG"
+[ "$1" = merge ] && [ "$2" = -sparse ] && [ "$3" = -o ] || exit 1
+merged="$4"
+shift 4
+cat "$@" > "$merged"
+"#;
+
+/// `llvm-cov export -format=lcov -instr-profile <merged> <binary>`: each `<file>:<line>` the
+/// profile holds as a line run, in lcov, the file in the worktree the binary was built in.
+pub(crate) const STUB_LLVM_COV: &str = r#"#!/bin/sh
+echo "LLVM-COV: $*" >> "$STUB_LOG"
+[ "$1" = export ] && [ "$2" = -format=lcov ] && [ "$3" = -instr-profile ] || exit 1
+root="${5%/target/port-cover/*}"
+while IFS=: read -r file line; do
+  printf 'SF:%s/%s\nDA:%s,1\nend_of_record\n' "$root" "$file" "$line"
+done < "$4"
 "#;

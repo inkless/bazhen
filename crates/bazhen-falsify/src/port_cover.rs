@@ -977,8 +977,6 @@ impl<'a> Checked<'a> {
         Ok(listing)
     }
 
-    /// Both runs as the worktrees stand, the Rust one within `limits`; `None`, said, when either
-    /// couldn't be read.
     /// Each test's status in a run of the pairs' TypeScript files at the base, as it stands;
     /// `None`, said, when vitest wrote no report.
     fn ts_statuses(&self) -> Result<Option<Statuses>, Unjudged> {
@@ -1040,6 +1038,8 @@ impl<'a> Checked<'a> {
         ))
     }
 
+    /// Both runs as the worktrees stand, the Rust one within `limits`; `None`, said, when either
+    /// couldn't be read.
     fn both_runs(
         &self,
         targets: &BTreeMap<String, String>,
@@ -1052,6 +1052,14 @@ impl<'a> Checked<'a> {
         let started = Instant::now();
         let ran = self.rust.run_tests(&Scope::Workspace, &tests, limits)?;
         let rust_took = started.elapsed();
+        if ran.timed_out || ran.memory_killed {
+            tell(&format!(
+                "port-cover: refused: the Rust run with no mutant applied was ended at its {} \
+                 limit, so whether the ported tests pass is unknown.",
+                if ran.timed_out { "time" } else { "memory" }
+            ));
+            return Ok(None);
+        }
         let events = test_events(&ran.out, targets);
         let passed = passing(&events);
         Ok(Some(Both {

@@ -17,7 +17,10 @@ use bazhen_falsify::rust_half::{Branch, Judgement, RUST_DEADLINE, judge_within};
 use bazhen_test_signal::{Signal, signal_group};
 use serde_json::{Value, json};
 
-use crate::stubs::{STUB_CARGO, STUB_MUTANTS, STUB_NEXTEST, STUB_PNPM};
+use crate::stubs::{
+    STUB_CARGO, STUB_LLVM_COV, STUB_LLVM_PROFDATA, STUB_MUTANTS, STUB_NEXTEST, STUB_PNPM,
+    STUB_RUSTC,
+};
 
 pub(crate) type Result<T, E = Box<dyn Error>> = std::result::Result<T, E>;
 
@@ -430,6 +433,34 @@ impl Fx {
             left.push(entry?.file_name().to_string_lossy().into_owned());
         }
         Ok(left)
+    }
+
+    /// The environment that gives port-cover a toolchain of stubs, made here: a `rustc` first on
+    /// PATH, in a folder of its own, that names a sysroot holding `llvm-profdata` and `llvm-cov`.
+    pub(crate) fn cover_toolchain(&self) -> Result<[(&'static str, String); 2]> {
+        let bin = "lib/rustlib/stub-host/bin";
+        for (file, text) in [
+            ("cover-bin/rustc".to_owned(), STUB_RUSTC),
+            (format!("sysroot/{bin}/llvm-profdata"), STUB_LLVM_PROFDATA),
+            (format!("sysroot/{bin}/llvm-cov"), STUB_LLVM_COV),
+        ] {
+            write(&self.root, &file, text)?;
+            fs::set_permissions(self.root.join(file), fs::Permissions::from_mode(0o755))?;
+        }
+        let path = std::env::join_paths(
+            [self.root.join("cover-bin"), self.root.join("bin")]
+                .into_iter()
+                .chain(std::env::split_paths(
+                    &std::env::var_os("PATH").unwrap_or_default(),
+                )),
+        )?;
+        Ok([
+            ("PATH", path.into_string().map_err(|_| "PATH isn't UTF-8")?),
+            (
+                "STUB_SYSROOT",
+                self.root.join("sysroot").to_string_lossy().into_owned(),
+            ),
+        ])
     }
 
     /// Commits a Cargo workspace whose tests are `names`, on the branch.
