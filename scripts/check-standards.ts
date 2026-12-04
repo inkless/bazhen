@@ -12,6 +12,7 @@ import { gateEnv } from "./rust-gate.ts";
 import { COUNTED_KILLS_FLAG } from "./capped-contract.ts";
 import { mergeBase } from "./falsify.ts";
 import { isMain } from "./is-main.ts";
+import { workflowJobs } from "./workflow-jobs.ts";
 import {
   type Item,
   type Module,
@@ -5253,26 +5254,6 @@ function checkSignalChokepoints(): void {
     ...unmarkedSignallingTests(repoFiles(), readRepoFile, NON_SIGNALLING_CLOSES, holderCrates),
   );
   failures.push(...cargoManifestFailures(repoFiles(), readRepoFile));
-}
-
-/** A workflow's jobs, by name: each `jobs:` entry's lines, up to the next. */
-function workflowJobs(text: string): Map<string, string[]> {
-  const jobs = new Map<string, string[]>();
-  let inJobs = false;
-  let current: string[] | undefined;
-  for (const line of text.split("\n")) {
-    if (/^[^\s#]/.test(line)) {
-      inJobs = line.trimEnd() === "jobs:";
-      current = undefined;
-      continue;
-    }
-    const job = inJobs ? /^ {2}([\w-]+):\s*$/.exec(line) : null;
-    if (job?.[1] !== undefined) {
-      current = [];
-      jobs.set(job[1], current);
-    } else current?.push(line);
-  }
-  return jobs;
 }
 
 /**

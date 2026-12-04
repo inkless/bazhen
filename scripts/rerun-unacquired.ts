@@ -1,0 +1,274 @@
+// Reruns a CI run's failed jobs when one of them never got a runner
+// (.github/workflows/rerun-unacquired.yml), but only when nothing else failed except the gates
+// reporting it: rerunning failed jobs retries every one of them, and a failure on a runner must
+// stay red until a push fixes it.
+//
+// Usage: node scripts/rerun-unacquired.ts [--dry-run] <run-id>
+// Reads GH_TOKEN and GITHUB_REPOSITORY, and GITHUB_API_URL if set.
+
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { isMain } from "./is-main.ts";
+import { workflowJobs } from "./workflow-jobs.ts";
+
+export const UNACQUIRED = "The job was not acquired by Runner";
+
+const CI_PATH = ".github/workflows/ci.yml";
+const FAILED = new Set(["failure", "cancelled", "timed_out"]);
+const API_ATTEMPTS = 4;
+const API_RETRY_MS = 5000;
+
+export interface JobFacts {
+  name: string;
+  conclusion: string | null;
+  notAcquired: boolean;
+}
+
+export interface RunFacts {
+  conclusion: string | null;
+  attempt: number;
+  superseded: boolean;
+  jobs: JobFacts[];
+}
+
+export interface Verdict {
+  rerun: boolean;
+  why: string;
+}
+
+/**
+ * The checks of a workflow that only report other jobs' results: those that need another job and
+ * run whatever became of it (`if: always()`), by the name GitHub shows, `name:` or else the key.
+ */
+export function gateNames(workflow: string): Set<string> {
+  const names = new Set<string>();
+  for (const [key, lines] of workflowJobs(workflow)) {
+    const own = (field: string) =>
+      lines
+        .find((line) => line.startsWith(`    ${field}:`))
+        ?.slice(field.length + 5)
+        .trim();
+    if (own("needs") === undefined || !own("if")?.startsWith("always()")) continue;
+    names.add(own("name") ?? key);
+  }
+  return names;
+}
+
+const quoted = (jobs: JobFacts[]) => jobs.map((job) => JSON.stringify(job.name)).join(", ");
+
+export function decide(run: RunFacts, gates: Set<string>): Verdict {
+  if (run.conclusion !== "failure") {
+    return {
+      rerun: false,
+      why: `it ended ${run.conclusion ?? "without a conclusion"}, not failed.`,
+    };
+  }
+  if (run.attempt !== 1) {
+    return { rerun: false, why: `attempt ${run.attempt}: only a run's first attempt is rerun.` };
+  }
+  if (run.superseded) {
+    return { rerun: false, why: "a newer run of its branch supersedes it." };
+  }
+  const failed = run.jobs.filter((job) => job.conclusion !== null && FAILED.has(job.conclusion));
+  const unacquired = failed.filter((job) => job.notAcquired);
+  if (unacquired.length === 0) {
+    return { rerun: false, why: "no job failed for want of a runner." };
+  }
+  const own = failed.filter((job) => !job.notAcquired && !gates.has(job.name));
+  if (own.length > 0) {
+    return {
+      rerun: false,
+      why:
+        `${quoted(own)} failed on a runner, and a rerun of the failed jobs would retry it too; ` +
+        `${quoted(unacquired)} never got a runner, and the next push runs it.`,
+    };
+  }
+  return { rerun: true, why: `${quoted(unacquired)} never got a runner.` };
+}
+
+interface ApiRun {
+  path: string;
+  status: string;
+  conclusion: string | null;
+  event: string;
+  attempt: number;
+  workflow: number;
+  branch: string | null;
+  headSha: string;
+  pull: number | undefined;
+}
+
+export interface ApiJob {
+  id: number;
+  name: string;
+  conclusion: string | null;
+  runner: string | null;
+}
+
+const at = (value: unknown, key: string | number): unknown =>
+  typeof value === "object" && value !== null ? Reflect.get(value, key) : undefined;
+
+function text(value: unknown, what: string): string {
+  if (typeof value !== "string") throw new Error(`GitHub gave no ${what}`);
+  return value;
+}
+
+function textOrNull(value: unknown, what: string): string | null {
+  return value === null || value === undefined ? null : text(value, what);
+}
+
+function count(value: unknown, what: string): number {
+  if (typeof value !== "number") throw new Error(`GitHub gave no ${what}`);
+  return value;
+}
+
+function list(value: unknown, what: string): unknown[] {
+  if (!Array.isArray(value)) throw new Error(`GitHub gave no ${what}`);
+  return value;
+}
+
+function github(token: string, repo: string) {
+  const base = `${process.env.GITHUB_API_URL ?? "https://api.github.com"}/repos/${repo}`;
+  return async (path: string, method = "GET"): Promise<unknown> => {
+    let response: Response;
+    for (let attempt = 1; ; attempt++) {
+      response = await fetch(`${base}/${path}`, {
+        method,
+        headers: {
+          accept: "application/vnd.github+json",
+          authorization: `Bearer ${token}`,
+          "x-github-api-version": "2022-11-28",
+        },
+      });
+      if (response.status < 500 || attempt === API_ATTEMPTS) break;
+      await new Promise((resolve) => setTimeout(resolve, API_RETRY_MS * attempt));
+    }
+    if (!response.ok) {
+      throw new Error(`${method} ${path}: ${response.status} ${await response.text()}`);
+    }
+    return response.status === 204 ? undefined : await response.json();
+  };
+}
+
+type Api = ReturnType<typeof github>;
+
+async function readRun(api: Api, id: string): Promise<ApiRun> {
+  const run = await api(`actions/runs/${id}`);
+  return {
+    path: text(at(run, "path"), "run path"),
+    status: text(at(run, "status"), "run status"),
+    conclusion: textOrNull(at(run, "conclusion"), "run conclusion"),
+    event: text(at(run, "event"), "run event"),
+    attempt: count(at(run, "run_attempt"), "run attempt"),
+    workflow: count(at(run, "workflow_id"), "run workflow"),
+    branch: textOrNull(at(run, "head_branch"), "run branch"),
+    headSha: text(at(run, "head_sha"), "run head"),
+    pull: pullNumber(at(at(run, "pull_requests"), 0)),
+  };
+}
+
+async function readJobs(api: Api, id: string, attempt: number): Promise<ApiJob[]> {
+  const jobs: ApiJob[] = [];
+  for (let page = 1; ; page++) {
+    const batch = await api(
+      `actions/runs/${id}/attempts/${attempt}/jobs?per_page=100&page=${page}`,
+    );
+    const listed = list(at(batch, "jobs"), "jobs");
+    for (const job of listed) {
+      jobs.push({
+        id: count(at(job, "id"), "job id"),
+        name: text(at(job, "name"), "job name"),
+        conclusion: textOrNull(at(job, "conclusion"), "job conclusion"),
+        runner: textOrNull(at(job, "runner_name"), "job runner"),
+      });
+    }
+    if (listed.length === 0 || jobs.length >= count(at(batch, "total_count"), "job count")) {
+      return jobs;
+    }
+  }
+}
+
+function pullNumber(pull: unknown): number | undefined {
+  const number = at(pull, "number");
+  return typeof number === "number" ? number : undefined;
+}
+
+/** Whether a job might be one GitHub never served, which only its annotations can tell. */
+export function mayBeUnacquired(job: Pick<ApiJob, "conclusion" | "runner">): boolean {
+  return !job.runner && job.conclusion !== null && FAILED.has(job.conclusion);
+}
+
+/** Whether a job's check-run annotations, as the API lists them, say it never got a runner. */
+export function saysUnacquired(annotations: unknown): boolean {
+  return list(annotations, "annotations").some(
+    (note) =>
+      at(note, "annotation_level") === "failure" &&
+      String(at(note, "message")).includes(UNACQUIRED),
+  );
+}
+
+/** Whether a pull request, as the API gives it, has moved on from the run of `headSha`. */
+export function pullMovedOn(headSha: string, pull: unknown): boolean {
+  return at(pull, "state") !== "open" || at(at(pull, "head"), "sha") !== headSha;
+}
+
+/** Whether the newest of a branch's runs, as the API lists them, is another run than `id`. */
+export function newerRunListed(id: string, runs: unknown): boolean {
+  return String(at(at(at(runs, "workflow_runs"), 0), "id")) !== id;
+}
+
+async function superseded(api: Api, id: string, run: ApiRun): Promise<boolean> {
+  if (run.event !== "pull_request") return false;
+  if (run.pull !== undefined) return pullMovedOn(run.headSha, await api(`pulls/${run.pull}`));
+  // A fork's pull request is missing from its run, so the run is found by its branch's name.
+  if (run.branch === null) return true;
+  const query = new URLSearchParams({ branch: run.branch, event: "pull_request", per_page: "1" });
+  return newerRunListed(id, await api(`actions/workflows/${run.workflow}/runs?${query}`));
+}
+
+async function notAcquired(api: Api, job: ApiJob): Promise<boolean> {
+  return mayBeUnacquired(job) && saysUnacquired(await api(`check-runs/${job.id}/annotations`));
+}
+
+async function facts(api: Api, id: string, run: ApiRun): Promise<RunFacts> {
+  const jobs = await readJobs(api, id, run.attempt);
+  return {
+    conclusion: run.conclusion,
+    attempt: run.attempt,
+    superseded: await superseded(api, id, run),
+    jobs: await Promise.all(
+      jobs.map(async (job) => ({
+        name: job.name,
+        conclusion: job.conclusion,
+        notAcquired: await notAcquired(api, job),
+      })),
+    ),
+  };
+}
+
+async function main(args: string[]): Promise<number> {
+  const dryRun = args[0] === "--dry-run";
+  const id = dryRun ? args[1] : args[0];
+  const token = process.env.GH_TOKEN;
+  const repo = process.env.GITHUB_REPOSITORY;
+  if (id === undefined || !/^\d+$/.test(id) || !token || !repo) {
+    console.error(
+      "usage: node scripts/rerun-unacquired.ts [--dry-run] <run-id>, " +
+        "with GH_TOKEN and GITHUB_REPOSITORY set",
+    );
+    return 2;
+  }
+  const api = github(token, repo);
+  const run = await readRun(api, id);
+  if (run.path !== CI_PATH || run.status !== "completed") {
+    console.log(`run ${id}: not a completed run of ${CI_PATH}; nothing to do.`);
+    return 0;
+  }
+  const ci = readFileSync(fileURLToPath(new URL(`../${CI_PATH}`, import.meta.url)), "utf8");
+  const verdict = decide(await facts(api, id, run), gateNames(ci));
+  console.log(`run ${id}: ${verdict.rerun ? "rerun" : "leave"}: ${verdict.why}`);
+  if (verdict.rerun && !dryRun) await api(`actions/runs/${id}/rerun-failed-jobs`, "POST");
+  return 0;
+}
+
+if (isMain(import.meta)) process.exit(await main(process.argv.slice(2)));
