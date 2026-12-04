@@ -255,7 +255,11 @@ mod tests {
     fn an_exit_watch_sees_its_process_exit_and_refuses_one_already_reaped() {
         use crate::macos::ExitWatch;
 
-        let mut child = Command::new("sleep").arg("30").spawn().unwrap();
+        let mut child = Command::new("sh")
+            .args(["-c", "read _"])
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap();
         let pid = Pid::from_child(&child);
         let watch = ExitWatch::new(pid).unwrap();
         let before = watch.exited().unwrap();
@@ -440,7 +444,11 @@ mod tests {
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
     fn a_stranger_vouched_for_as_a_member_is_sent_nothing() {
         bazhen_test_signal::require_sandbox().unwrap();
-        let mut leader = Command::new("sleep").arg("30").spawn().unwrap();
+        let mut leader = Command::new("sh")
+            .args(["-c", "read _"])
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap();
         let mut stranger = Command::new("sh")
             .args(["-c", "trap 'echo hup' HUP; echo armed; read _; echo done"])
             .stdin(Stdio::piped())

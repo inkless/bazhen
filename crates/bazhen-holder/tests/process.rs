@@ -292,6 +292,11 @@ fn wait_gone(pid: Pid) -> Result<()> {
     Ok(())
 }
 
+/// Sleeps in steps of 0.1 s until the file named by `$1` is gone, or for 30 s: what a process a
+/// test leaves out of the hangup's reach runs, so it ends once the test lets its `Scratch` go.
+const WHILE_HELD: &str =
+    r#"i=0; while [ -e "$1" ] && [ $i -lt 300 ]; do sleep 0.1; i=$((i+1)); done"#;
+
 /// Starts a grandchild that ignores `SIGHUP` and writes its own pid to the file named by `$0` once
 /// it does, so a test that reads the pid knows the grandchild can no longer be hung up. It runs
 /// until that file is gone, or for 30 s, so a test ends what it left by letting its `Scratch` go
@@ -665,9 +670,11 @@ fn pids_in(path: &Path) -> Result<Vec<Pid>> {
 fn a_close_ends_background_jobs_in_groups_of_their_own_a_nohup_one_included() {
     bazhen_test_signal::require_sandbox().unwrap();
     let file = scratch("jobs").unwrap();
-    let script = r#"set -m; sleep 30 & echo $! >> "$0"
-        nohup sleep 30 > /dev/null 2>&1 & echo $! >> "$0"; wait"#;
-    let mut running = start(&["sh", "-c", script, file.arg()]).unwrap();
+    let script = format!(
+        r#"set -m; : >> "$0"; sh -c '{WHILE_HELD}' sh "$0" & echo $! >> "$0"
+        nohup sh -c '{WHILE_HELD}' sh "$0" > /dev/null 2>&1 & echo $! >> "$0"; wait"#
+    );
+    let mut running = start(&["sh", "-c", &script, file.arg()]).unwrap();
     wait_for(&mut running, |_| {
         read_text(file.path()).lines().count() == 2
     })
@@ -687,11 +694,12 @@ fn a_close_ends_background_jobs_in_groups_of_their_own_a_nohup_one_included() {
 fn a_background_job_that_traps_the_hangup_is_sent_it() {
     bazhen_test_signal::require_sandbox().unwrap();
     let file = scratch("trapping-job").unwrap();
-    let script = r#"set -m
-        (trap 'echo hup >> "$0"; exit 0' HUP; echo armed >> "$0"
-         i=0; while [ $i -lt 30 ]; do sleep 1; i=$((i+1)); done) &
-        wait"#;
-    let mut running = start(&["sh", "-c", script, file.arg()]).unwrap();
+    let script = format!(
+        r#"set -m
+        (trap 'echo hup >> "$0"; exit 0' HUP; echo armed >> "$0"; set -- "$0"; {WHILE_HELD}) &
+        wait"#
+    );
+    let mut running = start(&["sh", "-c", &script, file.arg()]).unwrap();
     wait_for(&mut running, |_| read_text(file.path()) == "armed\n").unwrap();
     close_until_ended(&mut running).unwrap();
     assert_eq!(read_text(file.path()), "armed\nhup\n");
@@ -755,14 +763,14 @@ fn an_exited_child_is_left_unreaped_until_its_session_has_ended() {
     wait_gone(straggler).unwrap();
 }
 
-/// Starts a second thread that sleeps 30 s, writes the process's pid to the file named by
-/// `$ARGV[0]`, then ends its first thread by the raw `exit` syscall, which ends only the calling
-/// thread where `exit_group` would end them all. Until the second thread is done, `/proc` shows
-/// the process as `Z` though it lives.
+/// Writes the process's pid to the file named by `$ARGV[0]`, starts a second thread that runs
+/// while that file exists, for 30 s at most, then ends its first thread by the raw `exit` syscall,
+/// which ends only the calling thread where `exit_group` would end them all. Until the second
+/// thread is done, `/proc` shows the process as `Z` though it lives.
 #[cfg(target_os = "linux")]
 const FIRST_THREAD_EXITS: &str = r#"use threads; require "syscall.ph";
-threads->create(sub { sleep 30 });
 open my $f, ">", $ARGV[0] or die "open: $!"; print $f "$$\n"; close $f;
+threads->create(sub { for (1..300) { last unless -e $ARGV[0]; select(undef, undef, undef, 0.1) } });
 syscall(SYS_exit(), 0); die "exit: $!";"#;
 
 /// Whether `/proc` shows `pid` as `Z` with a thread besides its exited first one: read here,

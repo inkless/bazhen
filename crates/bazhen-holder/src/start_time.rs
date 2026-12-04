@@ -173,9 +173,9 @@ mod tests {
 
     #[test]
     fn says_what_ps_says_of_a_running_process() {
-        let mut child = Command::new("sleep")
-            .arg("30")
-            .stdin(Stdio::null())
+        let mut child = Command::new("sh")
+            .args(["-c", "read _"])
+            .stdin(Stdio::piped())
             .spawn()
             .unwrap();
         let ours = of(pid_of(&child)).unwrap().get();

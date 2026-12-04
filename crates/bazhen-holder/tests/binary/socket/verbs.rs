@@ -476,13 +476,18 @@ fn the_foreground_is_a_jobs_group_with_when_its_leader_started() {
 /// A job that takes the terminal's foreground, puts a helper in a group of its own, then joins that
 /// group: the terminal still names the job's old group, which has no member left, while the job's
 /// pid, the old group's number, is alive and in another group.
-const STALE: &str = r#"use POSIX; $| = 1; alarm 20;
+///
+/// Out of the foreground, neither gets the hangup when the holder dies, so each lasts only while the
+/// file it is given exists, which the test's `Home` holds, or for 20 s.
+const STALE: &str = r#"use POSIX; $| = 1; alarm 20; my $held = shift;
+open my $f, ">", $held or die "open: $!"; close $f;
+sub hold { for (1..200) { last unless -e $held; select(undef, undef, undef, 0.1) } POSIX::_exit(0) }
 my $job = fork // die; if (!$job) { setpgid(0, 0); $SIG{TTOU} = "IGNORE";
   tcsetpgrp(0, $$) or die "tcsetpgrp: $!";
-  my $helper = fork // die; if (!$helper) { sleep 20; POSIX::_exit(0) }
+  my $helper = fork // die; if (!$helper) { hold() }
   setpgid($helper, $helper) or die "setpgid helper: $!";
   setpgid(0, $helper) or die "setpgid: $!";
-  print "moved $$;\n"; sleep 20; POSIX::_exit(0) }
+  print "moved $$;\n"; hold() }
 sleep 20;"#;
 
 #[test]
@@ -491,7 +496,8 @@ fn a_foreground_group_with_no_member_left_is_refused_failed_though_its_number_is
     bazhen_test_signal::require_sandbox().unwrap();
     sweep().unwrap();
     let home = home("fgstale").unwrap();
-    let (_holder, socket) = serving(&home, &["perl", "-e", STALE]).unwrap();
+    let held = home.join("held");
+    let (_holder, socket) = serving(&home, &["perl", "-e", STALE, held.to_str().unwrap()]).unwrap();
     let mut client = Client::connect(&socket).unwrap();
     client.hello(false).unwrap();
     assert!(is_ok(&client.subscribe(Some((0, 0))).unwrap()));

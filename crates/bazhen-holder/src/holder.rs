@@ -657,8 +657,9 @@ mod tests {
     fn a_step_lists_the_processes_once_for_every_session_it_ends() {
         bazhen_test_signal::require_sandbox().unwrap();
         // A hangup that lands before the trap is set ends the shell, and the ending of a session
-        // whose leader has exited looks every `SWEEP_EVERY`, listing each time.
-        let ignores_the_hangup = ["sh", "-c", "trap '' HUP; echo armed; exec sleep 30"];
+        // whose leader has exited looks every `SWEEP_EVERY`, listing each time. Each reads its
+        // terminal, so one a failing test leaves ends as the holder's drop closes its master.
+        let ignores_the_hangup = ["sh", "-c", "trap '' HUP; echo armed; read _"];
         let mut holder = holder(&ignores_the_hangup);
         holder.list = counted;
         let mut ptys = Vec::new();
