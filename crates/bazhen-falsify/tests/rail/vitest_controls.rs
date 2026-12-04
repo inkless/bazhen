@@ -259,6 +259,46 @@ fn controls_a_test_on_a_branch_with_no_source_change_by_a_break_of_code_the_test
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn runs_the_break_of_an_each_test_whose_results_keep_its_title_on_a_branch_with_no_source_change()
+-> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let expected = ((Some(1), true), (Some(0), true, true));
+    judged(&expected, |leg| {
+        leg.amend_branch(&[
+            (SOURCE, &format!("{V1}\n")),
+            (
+                TEST,
+                &format!("{IMPORTS}it(\"v\", () => {{}});\nit.each([0])(\"caps\", () => {{}});\n"),
+            ),
+        ])?;
+        let bare = leg.controlled(&[])?;
+        let unbroken = leg.surviving(&[])?;
+        leg.git(&["reset", "--quiet", "--hard", "HEAD~1"])?;
+        let commit = leg.controlled(&[break_of(SOURCE, V1, &marked(V1))])?;
+        let after = leg.surviving(&[])?;
+        Ok((
+            (
+                unbroken.status,
+                unbroken.output.contains(&format!(
+                    "  INVALID  {TEST} › caps (its control doesn't hold: commit {bare} holds no \
+                     ```diff block)\n"
+                )),
+            ),
+            (
+                after.status,
+                after
+                    .output
+                    .contains(&format!("  CONTROLLED {TEST} › caps\n")),
+                after
+                    .output
+                    .contains(&format!("under the break in {commit}: AssertionError")),
+            ),
+        ))
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn refuses_a_commit_carrying_both_guard_and_control_lines_before_it_installs_anything() -> Result<()>
 {
     bazhen_test_signal::require_sandbox().unwrap();
