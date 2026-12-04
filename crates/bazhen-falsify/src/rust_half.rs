@@ -372,11 +372,15 @@ fn indented_tail(text: &str) -> String {
         .join("\n")
 }
 
-/// A capped command's output less capped's own report, but for what it says of stopping the
-/// command, which is why the command ended.
+/// A capped command's output less the lines of capped's report that say how much memory it used,
+/// which crowd out what the command said. Any other line of capped's, such as one saying it
+/// stopped or killed the command and why, stays.
 fn without_capped_report(said: &str) -> String {
     said.lines()
-        .filter(|line| !line.starts_with("capped: ") || line.starts_with("capped: stopped "))
+        .filter(|line| {
+            !line.starts_with("capped: peak ")
+                && !line.starts_with("capped: under the enclosing run's ")
+        })
         .collect::<Vec<_>>()
         .join("\n")
 }
@@ -1370,15 +1374,20 @@ mod tests {
     }
 
     #[test]
-    fn keeps_of_capped_report_only_what_it_says_of_stopping_the_command() {
+    fn leaves_out_of_capped_report_only_what_it_says_of_memory_used() {
         assert_eq!(
             without_capped_report(
                 "capped: systemd-run is missing, so a watchdog checks memory instead\n\
                  ERR_PNPM_NO_OFFLINE_TARBALL\n\
                  capped: stopped at the 2m time cap\n\
-                 capped: peak 0 MiB of 8.0 GiB\n"
+                 capped: killed 1 process(es) at the 8.0 GiB memory cap\n\
+                 capped: peak 0 MiB of 8.0 GiB\n\
+                 capped: under the enclosing run's 8.0 GiB memory cap\n"
             ),
-            "ERR_PNPM_NO_OFFLINE_TARBALL\ncapped: stopped at the 2m time cap"
+            "capped: systemd-run is missing, so a watchdog checks memory instead\n\
+             ERR_PNPM_NO_OFFLINE_TARBALL\n\
+             capped: stopped at the 2m time cap\n\
+             capped: killed 1 process(es) at the 8.0 GiB memory cap"
         );
     }
 
