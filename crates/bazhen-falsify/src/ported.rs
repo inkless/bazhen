@@ -349,9 +349,10 @@ mod tests {
         );
     }
 
-    /// CI's port-cover job skips a branch whose messages hold no line `grep '^Ported: '` matches
-    /// (.github/workflows/ci.yml), so a trailer read from any other line would leave its pair
-    /// unchecked while falsify takes its Rust test as ported.
+    /// CI's port-cover job skips a branch whose messages hold no line
+    /// `git log --grep='^Ported: '` matches (.github/workflows/ci.yml), so a trailer read from any
+    /// other line would leave its pair unchecked while falsify takes its Rust test as ported.
+    /// `--grep` matches each line of a message, so it matches a line that starts `Ported: `.
     #[test]
     fn reads_a_trailer_only_from_a_line_that_starts_as_ci_s_skip_grep_matches() {
         let pair = "a.test.ts › t -> c › m::t";

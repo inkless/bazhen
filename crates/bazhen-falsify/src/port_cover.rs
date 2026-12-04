@@ -59,8 +59,9 @@ struct Tally {
 pub const MUTANTS_PER_PAIR: usize = 3;
 /// The most mutants one run tries: each costs a build at the base and runs of both files.
 pub const MAX_MUTANTS: usize = 30;
-/// The seed mutants are sampled with, so a branch is always given the same ones.
-const SEED: u64 = 0x0484_c0de;
+/// The seed mutants are sampled with, so a branch is always given the same ones: the 64-bit
+/// golden ratio, an arbitrary constant with its bits spread.
+const SEED: u64 = 0x9e37_79b9_7f4a_7c15;
 /// Where the coverage build goes, inside the base worktree's target folder.
 const COVER_TARGET: &str = "target/port-cover";
 /// Each build's limit.

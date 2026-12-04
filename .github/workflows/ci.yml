@@ -416,8 +416,9 @@ jobs:
           # The merge base with the target branch, and every commit message on the branch.
           fetch-depth: 0
       # The same commits falsify reads trailers from: its merge base with the target branch, to
-      # HEAD. The rail reads a trailer only from a line that starts `Ported: `, which this grep
-      # matches; ported::tests::reads_a_trailer_only_from_a_line_that_starts_as_ci_s_skip_grep_matches
+      # HEAD. The rail reads a trailer only from a line that starts `Ported: `, which git log's
+      # --grep, matching each line of a message, finds;
+      # ported::tests::reads_a_trailer_only_from_a_line_that_starts_as_ci_s_skip_grep_matches
       # holds the two to the same lines.
       - name: Does the branch carry a Ported trailer
         id: ported
@@ -425,7 +426,7 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
         run: |
           base=$(git merge-base "origin/$BASE_REF" HEAD)
-          if git log --format=%B "$base..HEAD" | grep -q '^Ported: '; then
+          if [ -n "$(git log --format=%H --grep='^Ported: ' "$base..HEAD")" ]; then
             echo "any=true" >> "$GITHUB_OUTPUT"
           else
             echo "No Ported: trailer on the branch, so nothing to check."
