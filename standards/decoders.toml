@@ -1620,7 +1620,7 @@ checksum = "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d"
   reads a file of the repository's own whole as text for pins, which hands it to serde_json"""
 "crates/bazhen-test-real/src/docker.rs::drain" = """\
   keeps what a docker command printed as text for its caller; slice::landing then reads a pid and \
-  a container id from it, and sweep::owner_labels an owner's pid and a container id, each through \
+  a container id from it, and sweep::owner_labels an owner's pid and a host, each through \
   str::parse and str::split_once, which take any text"""
 "crates/bazhen-test-real/src/host.rs::Machine::total_memory" = """\
   hands /proc/meminfo to mem_total, which host-guard's containment target fuzzes"""

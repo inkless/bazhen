@@ -80,6 +80,21 @@ mod tests {
     }
 
     #[test]
+    fn kills_a_command_its_own_grace_after_the_first_stop() {
+        let grace = Duration::from_secs(1);
+        let mut stopper = Stopper::new(grace);
+        stopper.stop(Stop::Int, START, false);
+        let before = stopper.due(
+            START + grace.saturating_sub(Duration::from_millis(1)),
+            false,
+        );
+        assert_eq!(
+            (before, stopper.due(START + grace, false)),
+            (None, Some(Stop::Kill))
+        );
+    }
+
+    #[test]
     fn never_signals_a_command_that_has_exited() {
         let mut stopper = Stopper::default();
         let mut sent = vec![];
