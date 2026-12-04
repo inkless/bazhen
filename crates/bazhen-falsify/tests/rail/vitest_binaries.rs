@@ -9,9 +9,9 @@ use std::os::unix::fs::PermissionsExt as _;
 use crate::fixture::{Outcome, Result};
 use crate::vitest_half::{Leg, in_order, judged, leftovers_of};
 
-const CLI_MAIN: &str = "crates/bazhen/src/main.rs";
-const CLI_TEST: &str = "tests/cli/x.test.ts";
-const OTHER_CRATE: &str = "crates/holder/src/lib.rs";
+pub(crate) const CLI_MAIN: &str = "crates/bazhen/src/main.rs";
+pub(crate) const CLI_TEST: &str = "tests/cli/x.test.ts";
+pub(crate) const OTHER_CRATE: &str = "crates/holder/src/lib.rs";
 const HOOK_MAIN: &str = "crates/bazhen-hook/src/main.rs";
 const HOOK_HELPER: &str = "apps/daemon/src/mailbox/hook-command.ts";
 const HOOK_TEST: &str = "apps/daemon/src/mailbox/hook.medium.test.ts";
@@ -69,7 +69,7 @@ impl Leg {
 
     /// Commits the CLI's crate, another crate and a lockfile, then a change to `changed` and the
     /// files `added` with a new CLI test, and runs falsify against the first commit.
-    fn change_cli(
+    pub(crate) fn change_cli(
         &mut self,
         changed: &str,
         extra: &[(&str, &str)],

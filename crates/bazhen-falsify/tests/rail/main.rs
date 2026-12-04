@@ -10,6 +10,8 @@ mod stubs;
 #[cfg(target_os = "linux")]
 mod vitest_binaries;
 #[cfg(target_os = "linux")]
+mod vitest_controls;
+#[cfg(target_os = "linux")]
 mod vitest_guards;
 #[cfg(target_os = "linux")]
 mod vitest_half;

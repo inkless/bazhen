@@ -131,6 +131,13 @@ case "$1" in
     for file in $files; do
       st="$status"
       msg="$messages"
+      # A test of a symbol the source lacks: while a file under packages/ holds STUB_LOAD_IF, each
+      # file run throws as it loads.
+      if [ -n "${STUB_LOAD_IF:-}" ] && grep -rqsF -- "$STUB_LOAD_IF" packages; then
+        printf '%s{"name":"%s/%s","status":"failed","message":"SyntaxError: no export named w","assertionResults":[]}' "$sep" "$(pwd)" "$file" >> "$out"
+        sep=","
+        continue
+      fi
       # A break: while a file under packages/ holds STUB_FAIL_IF, each of STUB_FAIL_FILES (else
       # each file run) fails, on an assertion at its own frame or with STUB_FAIL_AS, or, with
       # STUB_FAIL_LOAD, by a throw as it loads.

@@ -54,10 +54,12 @@ fn fails_on_a_new_rust_test_until_a_trailer_names_it_by_its_full_path() -> Resul
             "Control: reads_a_frame: x -> y",
         ])?;
         let bare_name = fx.against_base(&[])?.status;
+        // In place of the bare name, which the rail would still take for a line naming no test.
         fx.commit(&[
+            "--amend",
             "--allow-empty",
             "-m",
-            "test: y",
+            "test: x",
             "-m",
             "Control: tests::reads_a_frame: x -> y",
         ])?;
