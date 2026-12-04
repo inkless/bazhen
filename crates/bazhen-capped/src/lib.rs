@@ -25,8 +25,8 @@ pub use args::{
     parse_duration, parse_size,
 };
 pub use caps::{
-    CAPPED_ENV, Read, SLICE, capped_scope, cgroup_limit, clamp_memory, fallback_watchdog,
-    is_ancestor, read_file, scope_argv, slice_memory,
+    CAPPED_ENV, Read, capped_scope, cgroup_limit, clamp_memory, fallback_watchdog, is_ancestor,
+    read_file, scope_argv, slice_memory,
 };
 pub use cli::{KILLS_ENV, run};
 pub use cover::{

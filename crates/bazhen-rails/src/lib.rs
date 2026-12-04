@@ -65,6 +65,10 @@ fn own_link(env: &Env, root: &Path) -> Option<(PathBuf, PathBuf)> {
     (is_dir(&runs) && is_dir(&folder) && same).then_some((folder, link))
 }
 
+/// The systemd slice, under the user's `bazhen.slice`, that holds every capped run and the test
+/// containers `make test-real` starts, so one memory cap holds them all together.
+pub const SLICE: &str = "bazhen-tests.slice";
+
 /// Marks a host that exists to be thrown away: the test container, or a CI runner. The same path
 /// `bazhen_test_signal` reads, which a test in capped holds it to.
 pub const DISPOSABLE_HOST_MARKER: &str = "/etc/bazhen-disposable-host";

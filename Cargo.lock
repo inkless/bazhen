@@ -424,6 +424,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "bazhen-test-real"
+version = "0.1.0"
+dependencies = [
+ "bazhen-host-guard",
+ "bazhen-rails",
+ "bazhen-test-signal",
+ "regex-automata",
+ "rustix",
+ "serde_json",
+ "signal-hook",
+ "thiserror",
+ "toml",
+]
+
+[[package]]
 name = "bazhen-test-signal"
 version = "0.1.0"
 dependencies = [

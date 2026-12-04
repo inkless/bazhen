@@ -106,6 +106,8 @@ function regexError(text: string): string | undefined {
 }
 
 const OPTIONS = ["--base", "--group", "--shard", "--only"] as const;
+/** Prints the docker commands a run would start, and starts none. */
+const DRY_RUN = "--dry-run";
 
 /**
  * The suites named on the command line, in order, or the default set; falsify's base; and, for
@@ -115,11 +117,17 @@ export function parseArgs(args: readonly string[]): {
   suites: Suite[];
   base: string;
   mutants?: MutantsPart;
+  dryRun?: true;
 } {
   const values = new Map<string, string | undefined>();
   const names: string[] = [];
+  let dryRunAsked = false;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i] ?? "";
+    if (arg === DRY_RUN) {
+      dryRunAsked = true;
+      continue;
+    }
     if (!(OPTIONS as readonly string[]).includes(arg)) {
       names.push(arg);
       continue;
@@ -144,7 +152,8 @@ export function parseArgs(args: readonly string[]): {
       `--group, --shard and --only go with the mutants suite, which needs a group; ${USAGE}`,
     );
   }
-  if (group === undefined) return { suites, base };
+  const dry = dryRunAsked ? { dryRun: true as const } : {};
+  if (group === undefined) return { suites, base, ...dry };
   // Refused here, before an image is built for a run that would refuse it.
   if (!MUTANT_GROUPS.includes(group)) {
     throw new Error(`no mutant group ${group}; it is one of ${MUTANT_GROUPS.join(", ")}`);
@@ -154,6 +163,7 @@ export function parseArgs(args: readonly string[]): {
   return {
     suites,
     base,
+    ...dry,
     mutants: {
       group,
       ...(shard === undefined ? {} : { shard }),
@@ -587,6 +597,111 @@ export async function sweep(host: Host, quiet: Quiet = bounded(host)): Promise<v
   }
 }
 
+/** The image's build. */
+function buildCommand(
+  image: string,
+  labels: readonly string[],
+  buildArgs: Record<string, string>,
+  dir: string,
+): string[] {
+  return [
+    "build",
+    "--tag",
+    image,
+    ...labels,
+    ...Object.entries(buildArgs).flatMap(([k, v]) => ["--build-arg", `${k}=${v}`]),
+    "-f",
+    join(dir, "tests/real/Dockerfile"),
+    dir,
+  ];
+}
+
+/** A suite's container, with the CPUs and memory it may use and the flags that place it. */
+function suiteRun(
+  suite: Suite,
+  mutants: MutantsPart | undefined,
+  container: string,
+  labels: readonly string[],
+  image: string,
+  limits: { cpus: string; memory: string; parent: readonly string[] },
+): string[] {
+  return [
+    "run",
+    "--rm",
+    "--init",
+    // The init passes a forwarded signal to the suite's whole process group, not to make
+    // alone, or to falsify's shell alone: each waits out a SIGINT for the child it is
+    // running, so the suite would never get it. So a stop reaches the suite, which prints
+    // what it ran, before the client's grace runs out.
+    "--env",
+    "TINI_KILL_PROCESS_GROUP=1",
+    // The suite's outermost capped claims the container's PID namespace, which covers every
+    // capped below it: the container has no systemd to give one a scope.
+    "--env",
+    "BZ_CAPPED_OWNS_PID_NAMESPACE=1",
+    "--name",
+    container,
+    ...labels,
+    "--network",
+    "none",
+    // Chromium needs more shared memory than a container's default 64 MB.
+    "--shm-size",
+    "1g",
+    // A suite may start a busy process per core; the quota keeps the machine usable for the
+    // agents working on it while the run goes on.
+    "--cpus",
+    limits.cpus,
+    ...limits.parent,
+    // The same for memory and memory plus swap: no swap, so a runaway meets the cap at once.
+    "--memory",
+    limits.memory,
+    "--memory-swap",
+    limits.memory,
+    image,
+    ...suiteCommand(suite, mutants),
+  ];
+}
+
+/** The labels on everything a run makes: its own, its owner pid and its host. */
+const labelsOf = (pid: number, id: string) => [
+  "--label",
+  `${LABEL}=1`,
+  "--label",
+  `${OWNER_LABEL}=${pid}`,
+  "--label",
+  `${HOST_LABEL}=${id}`,
+];
+
+/** The name a dry run gives its run, its owner pid 0, which no sweep reads as an owner. */
+const DRY_RUN_NAME = "bz-real-0-dry-run";
+
+/**
+ * The docker commands a run would start, one a line with its words as a shell reads them: the
+ * build, its pins read with `read` from the worktree, and each suite's container, in the slice.
+ * It sweeps nothing, makes no context, and starts nothing.
+ */
+export function dryRun(
+  args: readonly string[],
+  machine: { id: string; cores: number; totalMemory: number },
+  read: (path: string) => string,
+): string[] {
+  const { suites, mutants } = parseArgs(args);
+  const image = `${REPOSITORY}:${DRY_RUN_NAME}`;
+  const labels = labelsOf(0, machine.id);
+  const limits = {
+    cpus: cpuBudget(process.env, machine.cores),
+    memory: memoryBudget(process.env, machine.totalMemory, true),
+    parent: ["--cgroup-parent", SLICE],
+  };
+  const commands = [
+    buildCommand(image, labels, { ...pins(read), BASE_REF }, "<context>"),
+    ...suites.map((suite) =>
+      suiteRun(suite, mutants, `${DRY_RUN_NAME}-${suite}`, labels, image, limits),
+    ),
+  ];
+  return commands.map((command) => `docker ${command.map(shellWord).join(" ")}`);
+}
+
 const exitCodeFor = (signal: NodeJS.Signals) => 128 + constants.signals[signal];
 
 /**
@@ -647,24 +762,8 @@ export async function run(args: readonly string[], host: Host): Promise<number> 
       dir = prepared.dir;
       const name = basename(dir);
       image = `${REPOSITORY}:${name}`;
-      const labels = [
-        "--label",
-        `${LABEL}=1`,
-        "--label",
-        `${OWNER_LABEL}=${host.pid}`,
-        "--label",
-        `${HOST_LABEL}=${host.id}`,
-      ];
-      const built = await step([
-        "build",
-        "--tag",
-        image,
-        ...labels,
-        ...Object.entries(prepared.buildArgs).flatMap(([k, v]) => ["--build-arg", `${k}=${v}`]),
-        "-f",
-        join(dir, "tests/real/Dockerfile"),
-        dir,
-      ]);
+      const labels = labelsOf(host.pid, host.id);
+      const built = await step(buildCommand(image, labels, prepared.buildArgs, dir));
       if (!built) return 1;
       const probes = [`${name}-slice-probe-0`, `${name}-slice-probe-1`];
       // A probe whose stop timed out may outlive the run, but for the removal on the way out.
@@ -699,41 +798,13 @@ export async function run(args: readonly string[], host: Host): Promise<number> 
       for (const suite of suites) {
         const container = `${name}-${suite}`;
         containers.push(container);
-        const passed = await step([
-          "run",
-          "--rm",
-          "--init",
-          // The init passes a forwarded signal to the suite's whole process group, not to make
-          // alone, or to falsify's shell alone: each waits out a SIGINT for the child it is
-          // running, so the suite would never get it. So a stop reaches the suite, which prints
-          // what it ran, before the client's grace runs out.
-          "--env",
-          "TINI_KILL_PROCESS_GROUP=1",
-          // The suite's outermost capped claims the container's PID namespace, which covers every
-          // capped below it: the container has no systemd to give one a scope.
-          "--env",
-          "BZ_CAPPED_OWNS_PID_NAMESPACE=1",
-          "--name",
-          container,
-          ...labels,
-          "--network",
-          "none",
-          // Chromium needs more shared memory than a container's default 64 MB.
-          "--shm-size",
-          "1g",
-          // A suite may start a busy process per core; the quota keeps the machine usable for the
-          // agents working on it while the run goes on.
-          "--cpus",
-          cpuBudget(process.env, availableParallelism()),
-          ...parent,
-          // The same for memory and memory plus swap: no swap, so a runaway meets the cap at once.
-          "--memory",
-          memory,
-          "--memory-swap",
-          memory,
-          image,
-          ...suiteCommand(suite, mutants),
-        ]);
+        const passed = await step(
+          suiteRun(suite, mutants, container, labels, image, {
+            cpus: cpuBudget(process.env, availableParallelism()),
+            memory,
+            parent,
+          }),
+        );
         if (interrupted !== undefined) return 1;
         if (!passed) failedSuites.push(suite);
       }
@@ -856,7 +927,19 @@ const host: Host = {
   },
 };
 
-if (isMain(import.meta)) {
+if (isMain(import.meta) && process.argv.includes(DRY_RUN)) {
+  try {
+    const top = git(process.cwd(), "rev-parse", "--show-toplevel");
+    const machine = { id: hostname(), cores: availableParallelism(), totalMemory: totalmem() };
+    const commands = dryRun(process.argv.slice(2), machine, (p) =>
+      readFileSync(join(top, p), "utf8"),
+    );
+    for (const command of commands) console.log(command);
+  } catch (error: unknown) {
+    console.error(`test-real: ${error instanceof Error ? error.message : String(error)}`);
+    process.exitCode = 1;
+  }
+} else if (isMain(import.meta)) {
   run(process.argv.slice(2), host).then(
     (code) => (process.exitCode = code),
     (error: unknown) => {

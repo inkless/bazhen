@@ -1611,6 +1611,20 @@ checksum = "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d"
   hands the snapshot and each output StreamEvents::recv gives, made of HolderEvents \
   FrameDecoder::next_frame (the proto crate's frame target fuzzes it) decoded, to Event's \
   encoders; parses nothing"""
+"crates/bazhen-test-real/src/budget.rs::read_memory_max" = """\
+  takes a cgroup's memory.max only as a whole number, through str::parse"""
+"crates/bazhen-test-real/src/context.rs::pins" = """\
+  reads the repository's own package.json, tests/e2e/package.json and rust-tools.json through \
+  serde_json, and .nvmrc only as text it trims"""
+"crates/bazhen-test-real/src/context.rs::read_in" = """\
+  reads a file of the repository's own whole as text for pins, which hands it to serde_json"""
+"crates/bazhen-test-real/src/docker.rs::drain" = """\
+  keeps what a docker command printed as text for its caller, which matches lines in it; parses \
+  nothing"""
+"crates/bazhen-test-real/src/host.rs::Machine::total_memory" = """\
+  hands /proc/meminfo to mem_total, which host-guard's containment target fuzzes"""
+"crates/bazhen-test-real/src/host.rs::Machine::cgroup_of" = """\
+  hands /proc/<pid>/cgroup to cgroup_of, which host-guard's containment target fuzzes"""
 
 # A carrier's bytes are found by the methods of its own crate that use the field holding them, so
 # a field another crate can read is listed here with why its bytes aren't from outside.

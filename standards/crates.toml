@@ -139,6 +139,10 @@ bazhen-stand-in-daemon = """\
   the chaos tests' stand-in for the daemon's side of holder terminals: it attaches through the \
   daemon's holder runtime, under tokio, and only the holder suite runs it"""
 bazhen-store = "the daemon's SQLite seam: it builds SQLite, which only the daemon needs"
+bazhen-test-real = """\
+  builds no runtime: it takes bazhen-host-guard without the holders feature, which alone brings \
+  tokio, but Cargo.lock, which this reads, lists an optional dependency all the same; \
+  crates/bazhen-test-real/tests/lean.rs holds it to that"""
 bazhen-tools = """\
   the bench and build rails, which only make targets run, never an agent's call: bench-hook times \
   each run of a client under tokio, beside the stub daemon it answers from"""
