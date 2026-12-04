@@ -558,6 +558,66 @@ mod tests {
         );
     }
 
+    /// Appends `change` of the agent, as the daemon records it.
+    fn append(store: &mut Store, change: crate::AgentChange) {
+        let event = crate::NewEvent::Agent {
+            agent: agent(),
+            actor: "system".to_owned(),
+            change,
+        };
+        store.write(|w| w.append(&event)).unwrap();
+    }
+
+    /// The agent's process exits and is respawned on its session, its new TUI saying it is
+    /// `said` once the respawn is asked for, and the old one `before` it exited.
+    fn respawned_saying(before: Option<Activity>, said: Option<Activity>) -> Option<Activity> {
+        use crate::AgentChange::{Exited, RespawnRequested, Respawned};
+        use bazhen_protocol::agent_events::{AgentExited, AgentRestarted};
+        use bazhen_protocol::agents::ExitStatus;
+        use bazhen_protocol::events::RuntimeRefPayload;
+        let dir = TempDir::new("respawned");
+        let mut store = store(&dir, Some(BOUND));
+        let said_by = |store: &mut Store, activity: Option<Activity>| {
+            if let Some(activity) = activity {
+                let recorded = store.write(|w| w.record_activity(&agent(), &activity));
+                assert!(recorded.unwrap().is_some());
+            }
+        };
+        said_by(&mut store, before);
+        let exit = ExitStatus::Unknown;
+        append(&mut store, Exited(AgentExited { exit }));
+        append(&mut store, RespawnRequested);
+        said_by(&mut store, said);
+        let locator = serde_json::from_str(r#"{"childPid":"41"}"#).unwrap();
+        let respawned = AgentRestarted {
+            external_ref: Some(session("s-1")),
+            runtime_ref: RuntimeRefPayload {
+                runtime: "holder".to_owned(),
+                locator,
+            },
+            theme: None,
+            harness_name: None,
+            prompt_hash: None,
+        };
+        append(&mut store, Respawned(respawned));
+        store.reads().latest_activity(AGENT).unwrap()
+    }
+
+    #[test]
+    fn keeps_at_a_respawn_what_the_new_tui_said_since_it_was_asked_for_and_not_the_old_ones() {
+        let (working, idle) = (
+            activity(ActivityValue::Working, "10", 1.0),
+            activity(ActivityValue::Idle, "20", 1.0),
+        );
+        assert_eq!(
+            [
+                respawned_saying(Some(working.clone()), None),
+                respawned_saying(Some(working), Some(idle.clone())),
+            ],
+            [None, Some(idle)]
+        );
+    }
+
     #[test]
     fn records_no_activity_or_compaction_for_an_agent_in_a_state_that_doesnt_report() {
         let dir = TempDir::new("exited");

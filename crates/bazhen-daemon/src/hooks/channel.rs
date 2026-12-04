@@ -19,7 +19,6 @@ use crate::routes::Shared;
 const SERVED: Passes = Passes {
     in_session: false,
     owner: false,
-    started_here: false,
 };
 
 /// The one agent `harness`'s server serves on `session`, none where there is none or two.

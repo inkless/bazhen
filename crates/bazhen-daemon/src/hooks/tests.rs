@@ -683,8 +683,18 @@ async fn until_on_start<F: Future + Unpin>(
 
 /// Polls `ingesting` until it waits on `agent`'s turn beside the test's own hold.
 async fn until_waiting<F: Future + Unpin>(hooks: &Hooks, agent: &AgentId, ingesting: &mut F) {
+    until_at_turn(hooks, agent, 2, ingesting).await;
+}
+
+/// Polls `ingesting` until `n` claims hold or wait on `agent`'s turn.
+async fn until_at_turn<F: Future + Unpin>(
+    hooks: &Hooks,
+    agent: &AgentId,
+    n: usize,
+    ingesting: &mut F,
+) {
     tokio::time::timeout(Duration::from_secs(5), async {
-        while hooks.turn_claims(agent) < Some(2) {
+        while hooks.turn_claims(agent) < Some(n) {
             tokio::select! {
                 biased;
                 _ = &mut *ingesting => panic!("the hook ended without waiting for the turn"),
@@ -815,13 +825,13 @@ fn moves_the_agent_back_to_the_session_its_tui_resumed_after_an_earlier_start_mo
     );
     let peer = peer_on(&[(ROOT, "claude")]);
     let ingested = runtime().block_on(async {
-        f.starting().await;
+        let held = hooks.turn(&agent).await;
         let mut away = std::pin::pin!(hooks.ingest(&f.shared, &agent, &away, Some(&peer)));
-        // The agent is on session-1 when the resume is read: only its sign of life waits.
+        until_at_turn(hooks, &agent, 2, &mut away).await;
+        // The agent is on session-1 when the resume is read, so nothing but its turn holds it.
         let mut back = std::pin::pin!(hooks.ingest(&f.shared, &agent, &back, Some(&peer)));
-        until_on_start(hooks, &agent, 1, &mut away).await;
-        until_on_start(hooks, &agent, 2, &mut back).await;
-        f.respawned().await;
+        until_at_turn(hooks, &agent, 3, &mut back).await;
+        drop(held);
         let away = away.await;
         (away.is_ok(), back.await.is_ok())
     });
@@ -837,6 +847,33 @@ fn moves_the_agent_back_to_the_session_its_tui_resumed_after_an_earlier_start_mo
             vec![json!("session-2"), json!("session-1")],
             Some("session-1".to_owned())
         )
+    );
+}
+
+#[test]
+fn keeps_the_agent_on_the_session_its_tui_resumed_while_an_earlier_start_waits_on_its_start() {
+    let f = fixture_waiting(DEADLINE * 60);
+    let (hooks, agent) = (&f.shared.hooks, f.agent.clone());
+    let (away, back) = (
+        f.session_started("session-2"),
+        f.session_started("session-1"),
+    );
+    let peer = peer_on(&[(ROOT, "claude")]);
+    let ingested = runtime().block_on(async {
+        f.starting().await;
+        let mut away = std::pin::pin!(hooks.ingest(&f.shared, &agent, &away, Some(&peer)));
+        until_on_start(hooks, &agent, 1, &mut away).await;
+        // The resume of the session the agent is on is taken while the start is still pending.
+        let back = hooks.ingest(&f.shared, &agent, &back, Some(&peer));
+        let back = tokio::time::timeout(DEADLINE, back).await;
+        f.respawned().await;
+        let away = away.await;
+        (away.is_ok(), back.is_ok_and(|back| back.is_ok()))
+    });
+    let moved = f.of("agent.external_ref_updated");
+    assert_eq!(
+        (ingested, moved, f.session()),
+        ((false, true), vec![], Some("session-1".to_owned()))
     );
 }
 
@@ -909,6 +946,28 @@ fn forgets_the_agent_once_a_hook_waiting_on_its_start_is_dropped() {
         kept
     });
     assert_eq!((kept, hooks.turn_claims(&agent)), (Some(0), None));
+}
+
+#[test]
+fn answers_a_fold_from_the_agents_own_tui_while_its_start_is_being_recorded() {
+    let f = fixture_waiting(DEADLINE * 60);
+    let (hooks, agent) = (&f.shared.hooks, f.agent.clone());
+    let fold = json!({
+        "hook_event_name": "PostToolUse", "session_id": "session-1", "tool_use_id": "toolu_1",
+        "prompt_id": "prompt-1", "tool_name": "Bash", "tool_input": { "command": "ls" },
+        "tool_response": { "stdout": "" },
+    });
+    let fold = f.request(HOOK_PROTOCOL_VERSION, "PostToolUse", &fold);
+    let peer = peer_on(&[(ROOT, "claude")]);
+    let answered = runtime().block_on(async {
+        f.starting().await;
+        let folding = hooks.ingest(&f.shared, &agent, &fold, Some(&peer));
+        tokio::time::timeout(DEADLINE, folding)
+            .await
+            .is_ok_and(|folded| folded.is_ok())
+    });
+    let working = json!(["working", "native", 1, null]);
+    assert_eq!((answered, f.doing()), (true, vec![working]));
 }
 
 /// The agent's own `SendMessage` to `to`, by the tool call `use_id`.
