@@ -125,7 +125,7 @@ export const EQUIVALENTS: readonly Equivalent[] = [
     why: "a gone process fails the open with `ENOENT`, already `Absent`; `ESRCH` comes only from an exit between the open and the read, and untestable without injecting the read",
   },
   {
-    re: `^${SRC}/start_time\\.rs:60:5: replace read -> Result<u64, StartTimeError> with Ok\\([01]\\)$`,
+    re: `^${SRC}/start_time\\.rs:76:5: replace read -> Result<u64, StartTimeError> with Ok\\([01]\\)$`,
     count: 2,
     on: "crate::macos::start_seconds(pid)",
     why: "the macOS `read`, which Linux doesn't compile, so here the mutant changes nothing; `says_what_ps_says_…` kills it on `rust (macos)`",
