@@ -277,7 +277,8 @@ named_exe() {
 # What the rail is built from: each file of its members, the workspace's manifest and lock, the
 # toolchain's pin, the checkout's cargo config and this script, by CRC and size, and the toolchain
 # as cargo and rustc name it. Nothing when any of it can't be read. A member's build reads no file
-# outside its own folder; a test holds each to that.
+# outside its own folder, nor any a fuzzer writes there, which this leaves out; a test holds each
+# to that.
 inputs() {
   set --
   for member in $members; do
@@ -289,28 +290,33 @@ inputs() {
     fi
   done
   files=$(cd -- "$root" &&
-    find "$@" Cargo.toml Cargo.lock rust-toolchain.toml scripts/xtask.sh ! -type d -exec cksum {} +) ||
-    return 1
+    find "$@" Cargo.toml Cargo.lock rust-toolchain.toml scripts/xtask.sh \( -path 'crates/*/fuzz/target' \
+      -o -path 'crates/*/fuzz/corpus' -o -path 'crates/*/fuzz/artifacts' -o -path 'crates/*/fuzz/coverage' \) \
+      -prune -o ! -type d -exec cksum {} +) || return 1
   versions=$(bare cargo -V && bare rustc -vV) || return 1
   printf '%s\n' "$files" | LC_ALL=C sort
   printf '%s\n' "$versions"
 }
 # The last run that cleaned and built under the lock leaves a copy of what it ran, and the inputs it
-# was built from. A run whose inputs are those runs what cargo builds without a clean only if it is
-# that copy byte for byte: then it is a build made after a clean, of these inputs, whatever cargo's
-# own records claim. The copy is no link, which a file written in cargo's path would change too.
-# Anything else makes the run clean: a copy or record missing or torn, inputs that can't be read, or
-# a build that fails, as one linking a library written in cargo's path does. Such a build says
-# nothing: the clean build after it says it again if it still holds. A run that cleans removes both
-# first, so one ended before it records its own leaves nothing to build on.
+# was built from, read before its build and again once it has linked, so a source edited in between
+# leaves no record. A run whose inputs are those builds without a clean and runs the copy, linked to
+# it, only if what cargo built is that copy byte for byte: then it is a build made after a clean, of
+# these inputs, whatever cargo's own records claim. The copy is no link, which a file written in
+# cargo's path would change too. Anything else makes the run clean, even after a clean a run ahead
+# of it made: a copy or record missing or torn, inputs that can't be read, or a build that fails,
+# as one linking a library written in cargo's path does. Such a build says nothing: the clean build
+# after it says it again if it still holds. A run that cleans removes both first, so one ended
+# before it records its own leaves nothing to build on.
 trusted=$build/trusted-$bin
 inputs=$(inputs) || inputs=
 reused=0
+tried=0
 if [ -n "$inputs" ] && [ "$(cat -- "$trusted.inputs" 2>/dev/null)" = "$inputs" ]; then
-  if built=$(cargo_build 2>/dev/null) && named_exe && ln -P -- "$exe" "$link" 2>/dev/null &&
-    cmp -s "$link" "$trusted"; then
+  if built=$(cargo_build 2>/dev/null) && named_exe && ln -P -- "$trusted" "$link" 2>/dev/null &&
+    cmp -s "$exe" "$link"; then
     reused=1
   else
+    tried=1
     rm -f -- "$link" || refuse "couldn't remove $link to build $bin after a clean."
   fi
 fi
@@ -323,7 +329,7 @@ if [ "$reused" = 0 ]; then
   # take that run's build in turn.
   started=$(cleans_so_far started)
   ended=$(cleans_so_far ended)
-  if [ -n "$began" ] && [ -n "$started" ] && [ -n "$ended" ] &&
+  if [ "$tried" = 0 ] && [ -n "$began" ] && [ -n "$started" ] && [ -n "$ended" ] &&
     [ "$ended" -gt "$began" ] && [ "$ended" -le "$started" ]; then
     : # Built on the clean a run ahead of this one made, which that run records.
   else
@@ -351,7 +357,7 @@ if [ "$reused" = 0 ]; then
       "Runs need target/ on a filesystem that allows hard links."
   done
 fi
-if [ "$cleaned" = 1 ] && [ -n "$inputs" ]; then
+if [ "$cleaned" = 1 ] && [ -n "$inputs" ] && [ "$(inputs)" = "$inputs" ]; then
   if ! { cp -- "$link" "$trusted.new.$$" && mv -f -- "$trusted.new.$$" "$trusted" &&
     printf '%s\n' "$inputs" >"$trusted.inputs.new.$$" &&
     mv -f -- "$trusted.inputs.new.$$" "$trusted.inputs"; }; then

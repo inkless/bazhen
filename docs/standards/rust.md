@@ -273,13 +273,15 @@ the build of each workspace crate the rail links before it builds (for xtask, `b
 `bazhen-rails`), so no binary or library put in their place is taken for a built one; that costs
 about a second. A test holds each rail's list to the workspace members cargo says it depends on.
 The run that cleans keeps a copy of the binary it built and a record of what it built it from:
-each file in the members' folders, the workspace's manifest and lock, the toolchain's pin, the
-checkout's cargo config, the script, and the toolchain as `cargo -V` and `rustc -vV` name it. A
-later run with the same inputs builds without a clean, and runs what cargo names only if it is
-that copy byte for byte. Anything else, or a build that fails, cleans as before. The copy is the
-gate: what runs is a build made after a clean. The record keeps it from being one of other
-sources, and a test holds each member's build to reading files only from its own folder, so the
-record sees every change. It takes no shared compiler cache, so its first build
+each file in the members' folders but what a fuzzer writes there, the workspace's manifest and
+lock, the toolchain's pin, the checkout's cargo config, the script, and the toolchain as `cargo -V`
+and `rustc -vV` name it. It reads them before its build and again once it has linked, and keeps
+nothing if they changed. A later run with the same inputs builds without a clean, and runs the
+copy only if what cargo built is that copy byte for byte. Anything else, or a build that fails,
+cleans as before, even after a clean a run ahead of it made. The copy is the gate: what runs is a
+build made after a clean. The record keeps it from being one of other sources, and a test holds
+each member's build to reading files only from its own folder, fuzzer output aside, so the record
+sees every change. It takes no shared compiler cache, so its first build
 in a checkout costs a few seconds. The registry dependencies it built stay built: a library forged
 in that folder by something else that builds there would outlive the run, and `cargo clean`
 removes it.
