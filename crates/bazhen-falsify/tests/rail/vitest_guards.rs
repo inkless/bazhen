@@ -205,6 +205,12 @@ impl Leg {
 
     /// The source each vitest run under a guard's or a control's break saw, in order.
     pub(crate) fn sources_under_breaks(&self) -> Vec<Option<String>> {
+        self.logged_under_breaks("SOURCE: ")
+    }
+
+    /// What follows `prefix` on the first line starting so that each vitest run under a guard's or
+    /// a control's break logged, in order.
+    pub(crate) fn logged_under_breaks(&self, prefix: &str) -> Vec<Option<String>> {
         let log = self.log();
         log.split("\nARGS: ")
             .filter(|run| {
@@ -216,7 +222,7 @@ impl Leg {
             })
             .map(|run| {
                 run.lines()
-                    .find_map(|l| l.strip_prefix("SOURCE: "))
+                    .find_map(|l| l.strip_prefix(prefix))
                     .map(str::to_owned)
             })
             .collect()
@@ -779,21 +785,23 @@ fn leaves_the_checkout_s_staged_and_unstaged_changes_as_they_were() -> Result<()
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn leaves_survived_a_guarded_test_that_runs_a_rust_binary() -> Result<()> {
+fn guards_a_test_that_runs_a_rust_binary_by_a_break_of_the_rust_it_is_built_from() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    judged(&true, |leg| {
+    let main = "fn main() {}";
+    judged(&(guarded_verdict(), vec![Some(marked(main))]), |leg| {
         let test = leg.branch_test(&format!(
             "{IMPORTS}const cli = \"target/release/bazhen\";\nit(\"v\", () => {{}});\n"
         ))?;
+        let crate_main = "crates/bazhen/src/main.rs";
         leg.amend_branch(&[
-            ("crates/bazhen/src/main.rs", "fn main() {}\n"),
+            (crate_main, &format!("{main}\n")),
             ("crates/bazhen/Cargo.toml", "[package]\nname = \"bazhen\"\n"),
             (TEST, &test),
         ])?;
-        leg.guarded(&[breaks_v()])?;
-        Ok(leg
-            .guard_verdict(&[], &[])?
-            .line
-            .contains("it runs a Rust binary, which a guard's run can't build"))
+        let commit = leg.guarded(&[break_of(crate_main, main, &marked(main))])?;
+        Ok((
+            leg.guard_verdict(&[("STUB_FAIL_IF_CLI", MARK)], &[commit])?,
+            leg.logged_under_breaks("BUILT FROM: "),
+        ))
     })
 }
