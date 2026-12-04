@@ -296,16 +296,17 @@ Every new test must be shown to fail without the code it covers.
   base's falsify reads the trailer as the base spells it, so a renamed or moved test there may
   also need a real control.
 
-- **A TypeScript test ported to Rust.** A Rust test that replaces a TypeScript test the branch
-  deletes isn't judged by mutants once a commit message on the branch pairs them:
-  `Ported: <ts file> › <ts title> -> <rust target> › <rust test>`, the Rust side as falsify
-  prints a Rust test (`bazhen-holder::binary › socket::streams_every_byte`). It applies when the
-  TypeScript test is one test in a test file the branch changed or deleted at the base, and none
-  in it at HEAD; when the Rust test is one the branch adds; and when no other `Ported:` trailer
-  names either. Falsify prints `PORTED` for each pair it takes; one that doesn't apply is printed
-  with why, and its Rust test is judged as any new test is. The `port-cover` check then requires
-  the Rust test to fail under every mutant the TypeScript test failed under. Only the rail reads
-  the trailer: `BZ_FALSIFY_VITEST_HALF=node` judges the Rust test as new.
+- **A TypeScript test ported to Rust.** A commit message on the branch pairs a TypeScript test
+  the branch deletes with the Rust test that replaces it, one the branch adds or one it already
+  had: `Ported: <ts file> › <ts title> -> <rust target> › <rust test>`, the Rust side as falsify
+  prints a Rust test (`bazhen-holder::binary › socket::streams_every_byte`). Falsify checks the
+  TypeScript side: the pair applies when that test is one test in a test file the branch changed
+  or deleted at the base, and none in it at HEAD, and when no other `Ported:` trailer names either
+  side. It prints `PORTED` for each pair it takes, and doesn't judge the Rust test if it is new;
+  one that doesn't apply is printed with why, and its Rust test, if new, is judged as any new test
+  is. The `port-cover` check then requires the Rust test to be at HEAD and to fail under every
+  mutant the TypeScript test failed under. Only the rail reads the trailer:
+  `BZ_FALSIFY_VITEST_HALF=node` judges the Rust test as new.
 
 - **The standards corpus's cases.** The standards check's cases are data:
   `standards/corpus/<family>.toml`, each case an input tree and the findings the check gives for

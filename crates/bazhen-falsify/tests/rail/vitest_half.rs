@@ -839,23 +839,17 @@ fn leaves_a_rust_test_unjudged_once_a_ported_trailer_names_the_typescript_test_i
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn judges_the_rust_test_of_a_ported_trailer_that_doesn_t_apply_and_says_why() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    rail_only(&(Some(1), true, true, true), |leg| {
+    rail_only(&(Some(1), true, true), |leg| {
         leg.ported_branch()?;
         let no_such_test = format!("{PORTED_FROM} › missing -> hook › tests::reads_a_frame");
-        let no_such_rust = format!("{PORTED_FROM} › gone -> hook › tests::other");
         leg.trailer(&format!("Ported: {no_such_test}"))?;
-        leg.trailer(&format!("Ported: {no_such_rust}"))?;
         let result = leg.against_base(&[])?;
         Ok((
             result.status,
             result.output.contains("Control: tests::reads_a_frame:"),
             result.output.contains(&format!(
                 "falsify: Ported: {no_such_test} doesn't apply (the base has no test \"missing\" \
-                 in {PORTED_FROM}), so its Rust test is judged\n"
-            )),
-            result.output.contains(&format!(
-                "falsify: Ported: {no_such_rust} doesn't apply (the branch adds no Rust test hook \
-                 › tests::other), so its Rust test is judged\n"
+                 in {PORTED_FROM}), so its Rust test, if new, is judged\n"
             )),
         ))
     })

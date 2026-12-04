@@ -1,11 +1,13 @@
 //! `Ported: <ts file> › <ts title> -> <rust target> › <rust test>`: a TypeScript test the base has
-//! and HEAD doesn't, ported to a Rust test the branch adds. Falsify doesn't judge the Rust test;
-//! port-cover checks that it fails wherever the TypeScript test did.
+//! and HEAD doesn't, ported to a Rust test at HEAD, one the branch adds or one it already had.
+//! Falsify doesn't judge the Rust test when it is new; port-cover checks that it is at HEAD and
+//! fails wherever the TypeScript test did, and the two merge only together, so no pair is left
+//! unchecked.
 //!
-//! A trailer applies when the TypeScript test is one test in a test file the branch changed or
-//! deleted, at the base, and none in it at HEAD; when the Rust test is one the branch adds; and
-//! when neither is named by another `Ported:` trailer. One that doesn't apply says why, and its
-//! Rust test is judged as any new test is.
+//! Falsify checks the TypeScript side: a trailer applies when that test is one test in a test file
+//! the branch changed or deleted, at the base, and none in it at HEAD, and when neither side is
+//! named by another `Ported:` trailer. One that doesn't apply says why, and its Rust test, if new,
+//! is judged as any new test is.
 
 use std::collections::BTreeMap;
 
@@ -133,7 +135,7 @@ fn ts_refusal(
 
 /// The ports whose TypeScript side is a test the base has and HEAD doesn't, each test named by no
 /// other trailer, and why each other trailer doesn't apply, in the trailers' order. Whether the
-/// Rust side is a test the branch adds is [`judged_after`]'s to say.
+/// Rust side is at HEAD is port-cover's to say.
 ///
 /// # Errors
 ///
@@ -184,30 +186,14 @@ pub fn ts_sides_applied(
     Ok(ports)
 }
 
-/// Of `added`, the Rust tests the branch adds, those left to judge once `ports` take theirs, and
-/// the ports that took one; a port whose Rust test the branch doesn't add is refused.
+/// Of `added`, the Rust tests the branch adds, those left to judge once `ports` take theirs.
 #[must_use]
-pub fn judged_after(added: &[RustTest], ports: &[Port]) -> (Vec<RustTest>, Ports) {
-    let mut taken = Ports::default();
-    for port in ports {
-        if added.contains(&port.to) {
-            taken.ports.push(port.clone());
-        } else {
-            taken.refused.push((
-                port.trailer.clone(),
-                format!(
-                    "the branch adds no Rust test {} › {}",
-                    port.to.target, port.to.path
-                ),
-            ));
-        }
-    }
-    let left = added
+pub fn judged_after(added: &[RustTest], ports: &[Port]) -> Vec<RustTest> {
+    added
         .iter()
-        .filter(|t| !taken.ports.iter().any(|p| p.to == **t))
+        .filter(|t| !ports.iter().any(|p| p.to == **t))
         .cloned()
-        .collect();
-    (left, taken)
+        .collect()
 }
 
 /// The lines falsify prints of the ports that apply and the trailers that don't.
@@ -224,7 +210,9 @@ pub fn ported_lines(ports: &Ports) -> Vec<String> {
         })
         .collect();
     lines.extend(ports.refused.iter().map(|(trailer, why)| {
-        format!("falsify: Ported: {trailer} doesn't apply ({why}), so its Rust test is judged")
+        format!(
+            "falsify: Ported: {trailer} doesn't apply ({why}), so its Rust test, if new, is judged"
+        )
     }));
     lines
 }
@@ -380,27 +368,27 @@ mod tests {
     }
 
     #[test]
-    fn leaves_a_ported_rust_test_unjudged_only_when_the_branch_adds_it() {
+    fn leaves_the_rust_test_of_each_port_unjudged_and_prints_each_port_and_refusal() {
         let added = [rust("c::t", "m::ported"), rust("c::t", "m::other")];
-        let ports = [
-            port("a.test.ts › p -> c::t › m::ported"),
-            port("a.test.ts › q -> c::t › m::kept_at_base"),
-            port("a.test.ts › r -> c::other › m::ported"),
-        ];
-        let (left, taken) = judged_after(&added, &ports);
+        let ports = Ports {
+            ports: vec![
+                port("a.test.ts › p -> c::t › m::ported"),
+                port("a.test.ts › q -> c::t › m::kept_at_base"),
+            ],
+            refused: vec![("x".to_owned(), "why".to_owned())],
+        };
         assert_eq!(
-            (left, ported_lines(&taken)),
+            (judged_after(&added, &ports.ports), ported_lines(&ports)),
             (
                 vec![rust("c::t", "m::other")],
                 vec![
                     "falsify: PORTED c::t › m::ported (from a.test.ts › p), not judged: \
                      port-cover checks it"
                         .to_owned(),
-                    "falsify: Ported: a.test.ts › q -> c::t › m::kept_at_base doesn't apply (the \
-                     branch adds no Rust test c::t › m::kept_at_base), so its Rust test is judged"
+                    "falsify: PORTED c::t › m::kept_at_base (from a.test.ts › q), not judged: \
+                     port-cover checks it"
                         .to_owned(),
-                    "falsify: Ported: a.test.ts › r -> c::other › m::ported doesn't apply (the \
-                     branch adds no Rust test c::other › m::ported), so its Rust test is judged"
+                    "falsify: Ported: x doesn't apply (why), so its Rust test, if new, is judged"
                         .to_owned(),
                 ]
             )
