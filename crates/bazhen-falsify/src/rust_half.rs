@@ -497,6 +497,17 @@ fn invalid(test: &RustTest, why: &str) -> Verdict {
 ///
 /// What kept the tests from being listed or judged, said as falsify says it.
 pub fn judge(branch: &Branch) -> Result<Judgement, Unjudged> {
+    judge_at_most(branch, MAX_MUTANTS)
+}
+
+/// [`judge`], running at most `max_mutants` mutants: for tests, which cross the cap with a few
+/// mutants rather than [`MAX_MUTANTS`]. A real run always judges by [`MAX_MUTANTS`], which
+/// nothing it is given can lower.
+///
+/// # Errors
+///
+/// What kept the tests from being listed or judged, said as falsify says it.
+pub fn judge_at_most(branch: &Branch, max_mutants: usize) -> Result<Judgement, Unjudged> {
     stop_on_signals()?;
     let timeout_ms = run_timeout_ms(&branch.env)?;
     let tmp = branch
@@ -575,7 +586,13 @@ pub fn judge(branch: &Branch) -> Result<Judgement, Unjudged> {
     if added.is_empty() {
         return Ok(Judgement::default());
     }
-    let judged = mutate(&runner, &after, &added, &at_base.into_iter().collect());
+    let judged = mutate(
+        &runner,
+        &after,
+        &added,
+        &at_base.into_iter().collect(),
+        max_mutants,
+    );
     drop(worktree);
     judged
 }
@@ -583,12 +600,13 @@ pub fn judge(branch: &Branch) -> Result<Judgement, Unjudged> {
 /// Judges each new test by the mutants of the code the branch changed, in the worktree at HEAD:
 /// KILLED by the first mutant it fails on with a panic of its own, else INVALID. Each mutant is
 /// applied, proved to have changed its file, run against the tests not yet killed, and undone,
-/// and the run stops once every test is killed or `MAX_MUTANTS` have run.
+/// and the run stops once every test is killed or `max_mutants` have run.
 fn mutate(
     runner: &Runner<'_>,
     report: &Value,
     added: &[RustTest],
     at_base: &BTreeSet<String>,
+    max_mutants: usize,
 ) -> Result<Judgement, Unjudged> {
     let branch = runner.branch;
     let dir = &runner.dir;
@@ -691,7 +709,7 @@ fn mutate(
         ..Judgement::default()
     };
     for mutant in &mutants {
-        if pending.is_empty() || judgement.ran == MAX_MUTANTS {
+        if pending.is_empty() || judgement.ran == max_mutants {
             break;
         }
         let original = unmutate(&mutant.patch, &mutant.file);
@@ -755,7 +773,7 @@ fn mutate(
             .map(|(_, what)| *what)
             .collect::<String>();
             say(&format!(
-                "falsify: mutant {} of at most {MAX_MUTANTS} ({} listed), against {}, killed {} \
+                "falsify: mutant {} of at most {max_mutants} ({} listed), against {}, killed {} \
                  in {} s{stopped}: {}",
                 judgement.ran,
                 mutants.len(),
@@ -767,7 +785,7 @@ fn mutate(
         }
     }
     let capped = !pending.is_empty()
-        && judgement.ran == MAX_MUTANTS
+        && judgement.ran == max_mutants
         && judgement.ran + judgement.unapplied.len() < mutants.len();
     let timeout = seconds(runner.timeout_ms);
     judgement.verdicts = added
@@ -795,7 +813,7 @@ fn mutate(
             } else if !passed_unmutated(t) {
                 "fails or doesn't run unmutated".to_owned()
             } else if capped {
-                format!("no mutant failed it on an assertion within the first {MAX_MUTANTS}")
+                format!("no mutant failed it on an assertion within the first {max_mutants}")
             } else {
                 "no mutant of the change failed it on an assertion".to_owned()
             };

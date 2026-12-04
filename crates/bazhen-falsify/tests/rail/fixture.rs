@@ -13,6 +13,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use bazhen_falsify::rust_half::{Branch, Judgement, judge_at_most};
 use bazhen_test_signal::{Signal, signal_group};
 use serde_json::{Value, json};
 
@@ -29,6 +30,7 @@ pub(crate) const CONTROL: &str =
 
 pub(crate) const FALSIFY: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/falsify.ts");
 pub(crate) const RAIL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/xtask.sh");
+const RAIL_ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
 
 /// Which falsify judges a branch's TypeScript tests: `scripts/falsify.ts`, or the rail itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -340,6 +342,20 @@ impl Fx {
             .stderr(Stdio::null())
             .spawn()?;
         Ok(Running::new(child))
+    }
+
+    /// The rail's Rust half on the branch against the base, in this process rather than through
+    /// `scripts/falsify.ts`, so a case can give it a cap of a few mutants.
+    pub(crate) fn judge_at_most(&self, max_mutants: usize) -> Result<Judgement> {
+        let head = self.git(&self.linked, &["rev-parse", "HEAD"])?;
+        let branch = Branch {
+            top: self.linked.clone(),
+            rail_root: Path::new(RAIL_ROOT).canonicalize()?,
+            base: self.base.clone(),
+            head: head.trim().to_owned(),
+            env: self.env(&[]).into_iter().collect(),
+        };
+        Ok(judge_at_most(&branch, max_mutants)?)
     }
 
     pub(crate) fn stub_log(&self) -> String {
