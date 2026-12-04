@@ -40,6 +40,9 @@ use crate::worktrees::{Worktree, sweep_stale};
 
 /// Each test's status in a vitest report, by its file and title.
 type Statuses = BTreeMap<(String, String), String>;
+
+/// The statuses vitest's JSON report gives a test it didn't run.
+const SKIPPED: [&str; 3] = ["skipped", "pending", "todo"];
 /// The lines run in each file, by its path in the worktree.
 type Lines = BTreeMap<String, BTreeSet<u32>>;
 
@@ -398,32 +401,34 @@ pub fn vitest_statuses(report: &Value, root: &str) -> BTreeMap<(String, String),
             .into_iter()
             .flatten()
         {
-            let mut title: Vec<&str> = t
-                .get("ancestorTitles")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str)
-                .collect();
-            let (Some(name), Some(status)) = (
+            let (Some(title), Some(status)) = (
                 t.get("title").and_then(Value::as_str),
                 t.get("status").and_then(Value::as_str),
             ) else {
                 continue;
             };
-            title.push(name);
-            statuses.insert((path.to_owned(), title.join(" › ")), status.to_owned());
+            statuses.insert((path.to_owned(), title.to_owned()), status.to_owned());
         }
     }
     statuses
 }
 
-/// vitest's `-t` pattern for exactly the test titled `title`, its parts joined by ` › `: vitest
-/// matches it against the parts joined by a space.
+/// How many tests but `key` a run's `statuses` say ran.
+#[must_use]
+pub fn others_run(statuses: &Statuses, key: &(String, String)) -> usize {
+    statuses
+        .iter()
+        .filter(|(k, v)| *k != key && !SKIPPED.contains(&v.as_str()))
+        .count()
+}
+
+/// vitest's `-t` pattern for the test titled `title`, as falsify names one: its own title, not
+/// its describes'. vitest matches it against the describes' titles and its own joined, so it
+/// matches any test whose name ends in `title`; the coverage run checks that only one ran.
 #[must_use]
 pub fn name_pattern(title: &str) -> String {
-    let mut pattern = String::from("^");
-    for c in title.replace(" › ", " ").chars() {
+    let mut pattern = String::from("(^| )");
+    for c in title.chars() {
         if "\\^$.|?*+()[]{}/".contains(c) {
             pattern.push('\\');
         }
@@ -951,10 +956,17 @@ impl<'a> Checked<'a> {
             if shape == Shape::Holder {
                 fs::rename(&aside, &real)?;
             }
-            let status = ran?.and_then(|s| {
-                s.get(&(port.from.file.clone(), port.from.title.clone()))
-                    .cloned()
-            });
+            let key = (port.from.file.clone(), port.from.title.clone());
+            let ran = ran?;
+            let others = ran.as_ref().map_or(0, |s| others_run(s, &key));
+            if others > 0 {
+                tell(&format!(
+                    "port-cover: refused: {} other tests ran with {} › {}, whose names end as                      its does, so the lines it runs alone are unknown.",
+                    others, port.from.file, port.from.title
+                ));
+                return Ok(None);
+            }
+            let status = ran.and_then(|s| s.get(&key).cloned());
             if status.as_deref() != Some("passed") {
                 tell(&format!(
                     "port-cover: refused: {} › {} didn't pass against the coverage build at the \
@@ -1311,7 +1323,7 @@ mod tests {
                 (
                     (
                         "tests/holder/a.test.ts".to_owned(),
-                        "holder › streams › keeps (all) bytes".to_owned()
+                        "keeps (all) bytes".to_owned()
                     ),
                     "passed".to_owned()
                 ),
@@ -1322,8 +1334,31 @@ mod tests {
             ])
         );
         assert_eq!(
-            name_pattern("holder › streams › keeps (all) bytes"),
-            r"^holder streams keeps \(all\) bytes$"
+            name_pattern("keeps (all) bytes"),
+            r"(^| )keeps \(all\) bytes$"
+        );
+    }
+
+    #[test]
+    fn counts_the_tests_but_one_that_a_run_ran_whatever_became_of_them() {
+        let key = |t: &str| ("a.test.ts".to_owned(), t.to_owned());
+        let statuses: Statuses = [
+            ("ported", "passed"),
+            ("same end", "failed"),
+            ("also", "passed"),
+            ("filtered", "skipped"),
+            ("later", "todo"),
+            ("waiting", "pending"),
+        ]
+        .into_iter()
+        .map(|(t, s)| (key(t), s.to_owned()))
+        .collect();
+        assert_eq!(
+            (
+                others_run(&statuses, &key("ported")),
+                others_run(&statuses, &key("filtered"))
+            ),
+            (2, 3)
         );
     }
 
