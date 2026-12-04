@@ -260,7 +260,7 @@ fn respawned(moving: &Moving<'_, '_>, payload: &AgentRestarted) -> Result<(), Ap
         agent,
         terminal,
     )?;
-    forget_activity(tx, id)
+    forget_activity_asked_before(tx, id)
 }
 
 fn relaunched(moving: &Moving<'_, '_>, payload: &AgentRestarted) -> Result<(), AppendError> {
@@ -691,6 +691,20 @@ fn forget_activity(tx: &Transaction<'_>, id: &str) -> Result<(), AppendError> {
     tx.execute(
         "DELETE FROM activity_latest WHERE agent_session_id = ?",
         [id],
+    )?;
+    Ok(())
+}
+
+/// The last process's signal goes as its respawn is recorded, but what the new process said once
+/// the respawn was asked for stays: its TUI can report before its start is recorded.
+fn forget_activity_asked_before(tx: &Transaction<'_>, id: &str) -> Result<(), AppendError> {
+    tx.execute(
+        "DELETE FROM activity_latest WHERE agent_session_id = ?1
+           AND updated_event_id < coalesce(
+             (SELECT max(id) FROM events
+                WHERE entity_type = 'agent' AND entity_id = ?1 AND type = ?2),
+             updated_event_id + 1)",
+        (id, AgentChange::RespawnRequested.name()),
     )?;
     Ok(())
 }
