@@ -376,6 +376,7 @@ impl Fx {
             base: self.base.clone(),
             head: head.trim().to_owned(),
             env: self.env(&[]).into_iter().collect(),
+            ports: Vec::new(),
         };
         Ok(judge_within(&branch, max_mutants, deadline, elapsed)?)
     }

@@ -117,6 +117,8 @@ fn main() -> ExitCode {
                 base,
                 head,
                 env,
+                // scripts/falsify.ts, which asks for this half, reads no `Ported:`.
+                ports: Vec::new(),
             };
             let judged = judge(&branch);
             // However it surfaced, a run a signal stopped exits as that signal would have ended it.

@@ -25,6 +25,7 @@ use crate::nextest::{
     RustTest, TestEvent, added_rust_tests, filterable, libtest_targets, nextest_filter,
     packages_of, rust_test_ids, test_events, test_filter,
 };
+use crate::ported::{Port, Ports, judged_after};
 use crate::test_code::{TestCode, failed_on_assertion};
 use crate::worktrees::Worktree;
 
@@ -114,6 +115,9 @@ pub struct Judgement {
     pub total: usize,
     /// The limit on each run under a mutant, build included, in ms.
     pub mutant_run_ms: u64,
+    /// The `Ported:` pairs whose Rust test the branch adds, which aren't judged, and those whose
+    /// Rust test it doesn't.
+    pub ported: Ports,
 }
 
 impl Judgement {
@@ -200,6 +204,8 @@ pub struct Branch {
     pub base: String,
     pub head: String,
     pub env: Env,
+    /// The `Ported:` pairs whose TypeScript side applies: their Rust tests aren't judged.
+    pub ports: Vec<Port>,
 }
 
 /// The caller's environment less git's location variables.
@@ -774,9 +780,12 @@ pub fn judge_within(
     };
     let at_base = rust_test_ids(&before).map_err(|e| Unjudged::Refused(e.to_string()))?;
     let at_head = rust_test_ids(&after).map_err(|e| Unjudged::Refused(e.to_string()))?;
-    let added = added_rust_tests(&at_base, &at_head);
+    let (added, ported) = judged_after(&added_rust_tests(&at_base, &at_head), &branch.ports);
     if added.is_empty() {
-        return Ok(Judgement::default());
+        return Ok(Judgement {
+            ported,
+            ..Judgement::default()
+        });
     }
     let judged = mutate(
         &runner,
@@ -786,7 +795,10 @@ pub fn judge_within(
         (max_mutants, deadline, elapsed),
     );
     drop(worktree);
-    judged
+    judged.map(|judgement| Judgement {
+        ported,
+        ..judgement
+    })
 }
 
 /// Judges each new test by the mutants of the code the branch changed, in the worktree at HEAD:

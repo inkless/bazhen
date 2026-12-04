@@ -36,6 +36,7 @@ use crate::changes::{
 use crate::corpus::{CORPUS_FOLDER, CORPUS_TESTS, Side, changed_cases, moved_refusal};
 use crate::guards::{GuardPlan, MAX_GUARD_BREAKS, guard_errors, guards_of, planned};
 use crate::new_tests::{FileSides, TestRef, changed_tests, unparsed_in};
+use crate::ported::{Ports, judged_after, ported_lines, ts_sides_applied};
 use crate::related::{related_reverts, standards_readers};
 use crate::renames::{
     Reading, applied_renames, left_after, rename_trailers, renamed_from, renamed_line, test_ref,
@@ -362,6 +363,8 @@ struct Targets {
     moved: Vec<MovedCase>,
     /// The base's test files a new test can have moved out of, by path.
     olds: BTreeMap<String, FileSides>,
+    /// The `Ported:` pairs whose TypeScript side applies, and the trailers that don't.
+    ports: Ports,
 }
 
 /// Judges the branch checked out where it runs, against `base` or its merge base with origin/main
@@ -524,6 +527,8 @@ fn targets(repo: &Repo<'_>, reader: &dyn Reader) -> Result<Option<Targets>, Unju
     for line in lines {
         tell(&line);
     }
+    let ports = ts_sides_applied(&messages, &olds, reader)?;
+    let ports = repo.checked(ports)?;
     Ok(Some(Targets {
         changes,
         counterparts,
@@ -531,6 +536,7 @@ fn targets(repo: &Repo<'_>, reader: &dyn Reader) -> Result<Option<Targets>, Unju
         tests: targets,
         moved,
         olds,
+        ports,
     }))
 }
 
@@ -695,6 +701,38 @@ fn no_new_tests(base: &str, strays: &[String]) -> u8 {
     1
 }
 
+/// The Rust half's judgement of the branch, when it changed Rust, having said what came of its
+/// `Ported:` trailers.
+fn rust_judgement(repo: &Repo<'_>, found: &Targets) -> Result<Judgement, Unjudged> {
+    let rust = if found
+        .changes
+        .iter()
+        .any(|c| is_rust_input(&c.path) || c.old_path.as_deref().is_some_and(is_rust_input))
+    {
+        rust_half::judge(&Branch {
+            top: repo.top.clone(),
+            rail_root: repo.rail_root.to_owned(),
+            base: repo.base.clone(),
+            head: repo.head.clone(),
+            env: repo.env.clone(),
+            ports: found.ports.ports.clone(),
+        })?
+    } else {
+        Judgement {
+            ported: judged_after(&[], &found.ports.ports).1,
+            ..Judgement::default()
+        }
+    };
+    let ported = Ports {
+        ports: rust.ported.ports.clone(),
+        refused: [&found.ports.refused[..], &rust.ported.refused[..]].concat(),
+    };
+    for line in ported_lines(&ported) {
+        tell(&line);
+    }
+    Ok(rust)
+}
+
 /// Judges what `found` holds, and says what it came to: the code falsify exits with.
 fn judged(repo: &Repo<'_>, reader: &dyn Reader, found: &Targets) -> Result<u8, Unjudged> {
     let to_run: Vec<&TestRef> = found
@@ -720,21 +758,7 @@ fn judged(repo: &Repo<'_>, reader: &dyn Reader, found: &Targets) -> Result<u8, U
         ));
         return Ok(1);
     }
-    let rust = if found
-        .changes
-        .iter()
-        .any(|c| is_rust_input(&c.path) || c.old_path.as_deref().is_some_and(is_rust_input))
-    {
-        rust_half::judge(&Branch {
-            top: repo.top.clone(),
-            rail_root: repo.rail_root.to_owned(),
-            base: repo.base.clone(),
-            head: repo.head.clone(),
-            env: repo.env.clone(),
-        })?
-    } else {
-        Judgement::default()
-    };
+    let rust = rust_judgement(repo, found)?;
     let rust_timeout_ms = run_timeout_ms(&repo.env)?;
     if to_run.is_empty() && rust.verdicts.is_empty() {
         return Ok(no_new_tests(&repo.base, &strays));
