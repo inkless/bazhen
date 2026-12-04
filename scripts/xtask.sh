@@ -138,13 +138,149 @@ find -P "$runs" -mindepth 1 -maxdepth 1 -type d -name "$bin.*" -mmin +1440 -exec
   done' sh "$bin" {} + || echo "scripts/xtask.sh: couldn't sweep $runs." >&2
 run=$(mktemp -d "$runs/$bin.XXXXXX") || refuse "couldn't make a folder in $runs."
 link=$run/$bin
+# One run at a time cleans, builds and links in $build. A clean waits for cargo's lock, but not
+# for the link the run that held it makes next, so a clean queued behind a build landed between
+# that build and its link, at every handoff, and a run with others starting behind it lost its
+# build three times. The lock is a symlink naming its holder's pid, made in one step, so it never
+# names no one. A holder ended by any signal, SIGKILL too, leaves it; a run that finds its pid
+# gone (`ps -p`, which sends no signal) takes it over. A pid in another PID namespace looks gone
+# from here, so the lock is only for runs in the same one; the builds again below still cover the
+# rest. A run waits $lock_wait seconds at most for each holder in turn, set by
+# BAZHEN_XTASK_LOCK_WAIT, without a word, so what a rail's steps print stays theirs. Two limits are
+# left as they are. A gone holder's pid that a long-lived process now has keeps its lock alive: the
+# runs waiting on it refuse in time, naming the files to remove. And a holder that ends just as a
+# run finds it gone can have its pid taken by a new run that makes the lock before the first run
+# takes the old one over, which then removes the new run's lock: a span of a few milliseconds that
+# needs the pid reused within it.
+lock=$build/lock
+lock_wait=${BAZHEN_XTASK_LOCK_WAIT:-600}
+case $lock_wait in '' | *[!0-9]*) refuse "BAZHEN_XTASK_LOCK_WAIT names no whole number of seconds." ;; esac
+holds_lock=0
+# Whether pid $1 is a process here: ps exits 1 when it isn't, and anything else is no answer.
+alive() {
+  ps -p "$1" >/dev/null 2>&1
+  case $? in
+    0) return 0 ;;
+    1) return 1 ;;
+    *) refuse "couldn't ask ps whether pid $1, which holds $lock, is running." ;;
+  esac
+}
+# Takes over the lock of $1, whose pid is gone. Two runs that both found it gone take turns under
+# a second lock, and each removes the lock only if it still names $1, so the second can't remove
+# the lock a third run made after the first took $1's over. A run ended in that short span leaves
+# the second lock, and the runs waiting refuse in time, naming both.
+take_over() {
+  ln -sn -- "$$" "$lock.taking" 2>/dev/null || return 1
+  # A folder in its place holds the link instead, and the turn is no one's.
+  if [ "$(readlink -- "$lock.taking" 2>/dev/null)" != "$$" ]; then
+    rm -f -- "$lock.taking/$$"
+    return 1
+  fi
+  [ "$(readlink -- "$lock" 2>/dev/null)" = "$1" ] && rm -f -- "$lock"
+  rm -f -- "$lock.taking"
+}
+release() {
+  [ "$holds_lock" = 1 ] || return 0
+  holds_lock=0
+  [ "$(readlink -- "$lock" 2>/dev/null)" = "$$" ] && rm -f -- "$lock"
+}
+# Anything but a symlink in the lock's place is no run's lock, and `ln -sn` would make its link
+# inside a folder there and take that for the lock.
+not_a_lock() {
+  refuse "$lock is no symlink, so no run's lock. Remove it."
+}
+acquire() {
+  ticks=0
+  last=
+  misses=0
+  while :; do
+    if [ -e "$lock" ] && [ ! -L "$lock" ]; then
+      not_a_lock
+    fi
+    if made=$(ln -sn -- "$$" "$lock" 2>&1); then
+      # A folder made in its place since it looked holds the link instead.
+      [ "$(readlink -- "$lock" 2>/dev/null)" = "$$" ] && break
+      rm -f -- "$lock/$$"
+      not_a_lock
+    fi
+    # No lock is there: its holder let go since ln looked, or ln failed for a reason of its own,
+    # which trying again a few times at once tells apart.
+    if ! holder=$(readlink -- "$lock" 2>/dev/null); then
+      misses=$((misses + 1))
+      [ "$misses" -lt 3 ] || refuse "couldn't make $lock: $made"
+      continue
+    fi
+    misses=0
+    case $holder in
+      '' | *[!0-9]*) refuse "$lock names no pid but \"$holder\". Remove it." ;;
+    esac
+    # A lock naming this run's own pid is a gone run's whose pid this run now has.
+    if { [ "$holder" = "$$" ] || ! alive "$holder"; } && take_over "$holder"; then
+      continue
+    fi
+    # Each holder in turn has the whole wait: a run queued behind others waits for each.
+    if [ "$holder" != "$last" ]; then
+      last=$holder
+      ticks=0
+    fi
+    if [ "$ticks" -ge $((lock_wait * 5)) ]; then
+      refuse "waited $lock_wait s for pid $holder to build in $build and let go of $lock." \
+        "If no scripts/xtask.sh run is building there, remove $lock and $lock.taking."
+    fi
+    sleep 0.2
+    ticks=$((ticks + 1))
+  done
+  holds_lock=1
+}
+# The cleans of this rail's members, counted under the lock as each starts and as each ends. A
+# run that holds the lock and finds a clean ended that started after it began builds on that one,
+# as it would on its own: what it links is still built after a clean that started after it did.
+# So runs queued at the lock together share one clean and one build, as they did before it, and
+# a clean ended early, by a signal or a failure, is counted as none. Only counts that make sense
+# skip a clean: each read as 1 to 9 digits, and no more cleans ended than started. A count file
+# that is anything else, planted or torn, makes the run clean. Across PID namespaces the lock
+# orders nothing, so runs there can lose each other's counts, and one could build on a clean
+# that started before it began.
+cleans=$build/cleans-$bin
+# The count in $cleans.$1: 0 when there is no file, nothing when it holds no count of 1 to 9
+# digits, without a leading 0, which the shell's arithmetic would read as octal.
+cleans_so_far() {
+  if [ ! -e "$cleans.$1" ] && [ ! -L "$cleans.$1" ]; then
+    echo 0
+    return
+  fi
+  n=$(cat -- "$cleans.$1" 2>/dev/null) || n=
+  case $n in '' | *[!0-9]* | ??????????* | 0?*) n= ;; esac
+  echo "$n"
+}
+count_clean() {
+  if ! { printf '%s\n' "$2" >"$cleans.$1.$$" && mv -f -- "$cleans.$1.$$" "$cleans.$1"; }; then
+    refuse "couldn't count a clean in $cleans.$1."
+  fi
+}
+began=$(cleans_so_far started)
 # A run refused here leaves nothing; exec runs no trap.
-trap 'rm -f -- "$link"; rmdir -- "$run"' EXIT
-# Each run cleans once, before it first builds, so what it links was built after that clean. A
-# clean waits for cargo's lock, so it removes no build mid-way, but another run's can land before
-# this run's link is made. Then this builds again, twice at most, and without a clean, which would
-# take that run's build in turn.
-clean || refuse "cargo couldn't remove the $bin it built before."
+trap 'release; rm -f -- "$link"; rmdir -- "$run"' EXIT
+acquire
+# Each run builds after a clean that started after it did, its own or one a run ahead of it made
+# while it waited, so what it links was built after that clean. A clean outside the lock, from a
+# run in another PID namespace or a `cargo clean` by hand, can still land before this run's link
+# is made. Then this builds again, twice at most, and without a clean, which would take that
+# run's build in turn.
+started=$(cleans_so_far started)
+ended=$(cleans_so_far ended)
+if [ -n "$began" ] && [ -n "$started" ] && [ -n "$ended" ] &&
+  [ "$ended" -gt "$began" ] && [ "$ended" -le "$started" ]; then
+  : # Built on the clean a run ahead of this one made.
+else
+  # A count only the lock's holder writes: any half-written one is a run's ended mid-way.
+  rm -f -- "$cleans.started."* "$cleans.ended."*
+  case $started in '' | 999999999) started=0 ;; esac
+  next=$((started + 1))
+  count_clean started "$next"
+  clean || refuse "cargo couldn't remove the $bin it built before."
+  count_clean ended "$next"
+fi
 for attempt in 1 2 3; do
   built=$(isolated build --package "$package" --bin "$bin" --message-format=json-render-diagnostics) ||
     refuse "cargo couldn't build $bin."
@@ -163,6 +299,7 @@ for attempt in 1 2 3; do
   refuse "couldn't hard-link $exe, which cargo named for $bin, into $run." \
     "Runs need target/ on a filesystem that allows hard links."
 done
+release
 [ -x "$link" ] || refuse "cargo named $exe for $bin, which isn't an executable."
 unset CARGO_MANIFEST_DIR
 BAZHEN_RAIL_ROOT=$root
