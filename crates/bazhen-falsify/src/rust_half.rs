@@ -441,21 +441,31 @@ impl Runner<'_> {
 
     /// The crates a run of `tests` builds, from `report`, HEAD's list report, and cargo's
     /// metadata; or why it is the workspace.
-    fn scope(&self, report: &Value, tests: &[RustTest]) -> Result<Scope, String> {
-        let owners = packages_of(report, tests).map_err(|e| e.to_string())?;
+    ///
+    /// # Errors
+    ///
+    /// A stop that came while `cargo metadata` ran.
+    fn scope(&self, report: &Value, tests: &[RustTest]) -> Result<Result<Scope, String>, Unjudged> {
+        let owners = match packages_of(report, tests) {
+            Ok(owners) => owners,
+            Err(e) => return Ok(Err(e.to_string())),
+        };
         let mut command = self.capped();
         command.args(["--memory", RUN_MEMORY, "--time", LIST_TIME, "--"]);
         command.args(["cargo", "metadata", "--format-version", "1"]);
         command.args(TEST_BUILD);
-        let (ok, out, _) = self
-            .capture(command, self.rust_env(), "falsify-metadata.json", None)
-            .map_err(|e| e.to_string())?;
+        let (ok, out, _) =
+            match self.capture(command, self.rust_env(), "falsify-metadata.json", None) {
+                Ok(captured) => captured,
+                Err(stop @ Unjudged::Stopped(_)) => return Err(stop),
+                Err(e) => return Ok(Err(e.to_string())),
+            };
         if !ok {
-            return Err("`cargo metadata` failed".to_owned());
+            return Ok(Err("`cargo metadata` failed".to_owned()));
         }
-        let metadata: Value =
-            serde_json::from_str(&out).map_err(|e| format!("`cargo metadata` printed {e}"))?;
-        scope_of(&metadata, &owners).map_err(|e| e.to_string())
+        Ok(serde_json::from_str(&out)
+            .map_err(|e| format!("`cargo metadata` printed {e}"))
+            .and_then(|metadata: Value| scope_of(&metadata, &owners).map_err(|e| e.to_string())))
     }
 
     /// Runs `tests` once, in a capped scope of their own, and returns nextest's libtest-json-plus
@@ -709,7 +719,7 @@ fn mutate(
     let judging = !runnable.is_empty() && !mutants.is_empty();
     let mut scope = Scope::Workspace;
     if judging {
-        match runner.scope(report, &runnable) {
+        match runner.scope(report, &runnable)? {
             Ok(Scope::Packages(names)) => {
                 say(&format!(
                     "falsify: the Rust runs build only the crates the new tests' crates need: {}",
@@ -760,7 +770,8 @@ fn mutate(
     // Every verdict compares two builds of one scope, and a test the narrower build fails isn't
     // judged by it: a crate unified with fewer features there than in the gate's build. A test
     // that doesn't pass in the workspace's build either, such as one ignored outside a sandbox,
-    // keeps the narrower build.
+    // keeps the narrower build, and then a test is judged only if it passed in both builds.
+    let mut passed_wide: Option<BTreeSet<String>> = None;
     if matches!(scope, Scope::Packages(_)) {
         let narrow = passing(&test_events(&unmutated.out, &targets));
         if !runnable.iter().all(&narrow) {
@@ -779,6 +790,13 @@ fn mutate(
                     "falsify: the new Rust tests that didn't pass unmutated built with only the \
                      crates they need didn't pass built with the whole workspace either",
                 );
+                passed_wide = Some(
+                    runnable
+                        .iter()
+                        .filter(|t| wide(t))
+                        .map(RustTest::key)
+                        .collect(),
+                );
             }
         }
     }
@@ -786,6 +804,11 @@ fn mutate(
     let mut pending: Vec<RustTest> = runnable
         .iter()
         .filter(|t| passed_unmutated(t))
+        .filter(|t| {
+            passed_wide
+                .as_ref()
+                .is_none_or(|wide| wide.contains(&t.key()))
+        })
         .cloned()
         .collect();
     if judging {

@@ -319,6 +319,18 @@ impl Fx {
         self.start_half(Half::Node, extra)
     }
 
+    /// Starts falsify against the base in a process group of its own, its output written to `to`.
+    pub(crate) fn start_writing(&self, extra: &[(&str, &str)], to: &Path) -> Result<Running> {
+        let out = fs::File::create(to)?;
+        let child = self
+            .half_command(Half::Node, &["--base", &self.base], extra)
+            .process_group(0)
+            .stdout(out.try_clone()?)
+            .stderr(out)
+            .spawn()?;
+        Ok(Running::new(child))
+    }
+
     /// Starts the rail's Rust half on the branch against the base, with no `scripts/falsify.ts`
     /// around it, in a process group of its own, its output discarded.
     pub(crate) fn start_rail(&self, extra: &[(&str, &str)]) -> Result<Running> {

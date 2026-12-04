@@ -201,6 +201,8 @@ if [ "$2" = run ]; then
         if [ "$test" = "$name" ] && grep -q "$marker" crates/x/src/lib.rs; then at="$location"; fi
       done < kills.txt
     fi
+    # A test that fails only in the workspace's build, as one a crate's narrower features pass.
+    case "$*" in *--workspace*) [ "$name" = "${STUB_WIDE_FAILS:-}" ] && at="crates/x/src/lib.rs:13:9" ;; esac
     printf '{"type":"test","event":"started","name":"hook::hook$%s"}\n' "$name"
     # A backtrace lists the product frames a panic passed through.
     if [ -n "$at" ] && [ -n "${RUST_BACKTRACE:-}" ]; then at="$at, at crates/x/src/lib.rs:5:5"; fi
@@ -300,6 +302,10 @@ if [ "$1" = build ]; then
 fi
 [ "$1" = metadata ] || exit 1
 [ "${STUB_FAIL_METADATA:-}" = 1 ] && exit 101
+# The Rust half's call, the one with every feature, hangs until it is stopped.
+case "$*" in *--all-features*)
+  if [ "${STUB_HANG_METADATA:-}" = 1 ]; then echo "HANGING $$" >> "$STUB_LOG"; sleep 60; fi ;;
+esac
 # A branch's own report, with the members and resolve graph the Rust half's build scope reads.
 if [ -e metadata.json ]; then cat metadata.json; exit 0; fi
 printf '{"packages":['

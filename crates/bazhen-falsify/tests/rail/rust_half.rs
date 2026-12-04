@@ -1087,3 +1087,67 @@ fn keeps_building_only_the_crates_the_new_tests_need_when_a_test_fails_with_the_
         Ok(())
     })
 }
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn judges_no_test_the_whole_workspace_fails_unmutated_while_it_keeps_the_narrower_build()
+-> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    with_fixture(|fx| {
+        let killing = kill("MUTATED", "tests::b_is_two", ASSERTION);
+        let failing = kill("fn b", "tests::b_fails", ASSERTION);
+        let metadata = hook_and_another();
+        fx.mutated_branch(
+            &["tests::b_is_two", "tests::b_fails"],
+            &[mutant_of_b(ZERO)],
+            &[&killing, &failing],
+            &[("metadata.json", &metadata)],
+        )?;
+        let result = fx.against_base(&[("STUB_WIDE_FAILS", "tests::b_is_two")])?;
+        assert_eq!(
+            (
+                result.output.contains("INVALID  hook › tests::b_is_two"),
+                result.output.contains("KILLED   hook › tests::b_is_two"),
+                scopes(&fx.stub_log(), "run"),
+            ),
+            (
+                true,
+                false,
+                vec!["hook".to_owned(), "--workspace".to_owned()]
+            ),
+            "{}",
+            result.output
+        );
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn stops_on_sigterm_while_cargo_metadata_runs_rather_than_build_the_whole_workspace() -> Result<()>
+{
+    bazhen_test_signal::require_sandbox().unwrap();
+    with_fixture(|fx| {
+        let killing = kill("MUTATED", "tests::b_is_two", ASSERTION);
+        fx.mutated_branch(&["tests::b_is_two"], &[mutant_of_b(ZERO)], &[&killing], &[])?;
+        let written = fx.repo.with_file_name("falsify.out");
+        let mut child = fx.start_writing(&[("STUB_HANG_METADATA", "1")], &written)?;
+        let metadata = fx
+            .logged_pid("HANGING", REACHES_THE_MUTANT)
+            .ok_or("cargo metadata never ran")?;
+        signal(child.id(), Signal::TERM)?;
+        let status = child.wait()?;
+        assert!(stops_within(metadata, Duration::from_secs(5)));
+        let output = fs::read_to_string(&written)?;
+        assert_eq!(
+            (
+                status,
+                output.contains("the Rust runs build the whole workspace"),
+                fx.leftovers()?
+            ),
+            (Some(143), false, vec![]),
+            "{output}"
+        );
+        Ok(())
+    })
+}
