@@ -13,18 +13,21 @@ use std::collections::BTreeSet;
 
 use crate::new_tests::{TestRef, unparsed_in};
 
-/// What each `Control:` trailer in the branch's messages names: the part before its last ` -> `
-/// that has something after it.
+/// What a `Control:` trailer's text after `Control: ` names: the part before its last ` -> ` that
+/// has something after it.
+pub(crate) fn control_subject(rest: &str) -> Option<&str> {
+    rest.rmatch_indices(" -> ").find_map(|(at, arrow)| {
+        let (subject, how) = rest.split_at(at);
+        (!subject.is_empty() && how.len() > arrow.len()).then_some(subject)
+    })
+}
+
+/// What each `Control:` trailer in the branch's messages names (`control_subject`).
 fn control_subjects(messages: &str) -> Vec<&str> {
     messages
         .lines()
         .filter_map(|line| line.strip_prefix("Control: "))
-        .filter_map(|rest| {
-            rest.rmatch_indices(" -> ").find_map(|(at, arrow)| {
-                let (subject, how) = rest.split_at(at);
-                (!subject.is_empty() && how.len() > arrow.len()).then_some(subject)
-            })
-        })
+        .filter_map(control_subject)
         .collect()
 }
 
@@ -34,7 +37,7 @@ fn is_word(c: char) -> bool {
 
 /// Whether `subject` holds `name` as a whole path: neither a word character nor `::` on either
 /// side of it.
-fn holds_path(subject: &str, name: &str) -> bool {
+pub(crate) fn holds_path(subject: &str, name: &str) -> bool {
     !name.is_empty()
         && subject.match_indices(name).any(|(at, _)| {
             let (before, rest) = subject.split_at(at);
@@ -145,6 +148,20 @@ mod tests {
                 messages
             ),
             ["caps", "tests::b", "c::d", "d::e", "e"]
+        );
+    }
+
+    #[test]
+    fn finds_a_test_s_full_path_in_a_subject_as_a_whole_word_only() {
+        assert_eq!(
+            [
+                "tests::one: x",
+                "a::tests::one: x",
+                "tests::one_more: x",
+                "one: x"
+            ]
+            .map(|subject| holds_path(subject, "tests::one")),
+            [true, false, false, false]
         );
     }
 

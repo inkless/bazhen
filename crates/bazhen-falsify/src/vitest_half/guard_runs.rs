@@ -1,5 +1,6 @@
-//! The branch's guards: each break checked before any test runs, then,
-//! for the surviving tests it names, applied alone in the worktree on HEAD, reset in between.
+//! The branch's guards and controls: each break checked before any test runs, then, for the
+//! surviving tests a guard names and the INVALID ones a control names, applied alone in the
+//! worktree on HEAD, reset in between.
 //!
 //! The files a break leaves signalling don't join a check of whether the run may judge here,
 //! since the rail runs only in the sandbox, where it always may.
@@ -15,14 +16,17 @@ use std::thread;
 use bazhen_rails::Env;
 
 use super::workspace_packages;
-use super::{Reached, Repo, Runs, fresh_name, head_readers, refused, reverted_paths, tmp_dir};
-use crate::calls::Reader;
-use crate::changes::Change;
-use crate::guards::{
-    GuardPlan, broken_path_refusal, changes_code, failed_on_own_assertion, is_fails_test,
-    numstat_paths, reshapes,
+use super::{
+    Reached, Repo, Runs, fresh_name, head_files, head_readers, in_projects, refused,
+    reverted_paths, tmp_dir,
 };
-use crate::new_tests::TestRef;
+use crate::calls::Reader;
+use crate::changes::{Change, is_revertible};
+use crate::guards::{
+    BreakKind, BreakPlan, broken_path_refusal, changes_code, failed_on_own_assertion,
+    is_fails_test, numstat_paths, reshapes,
+};
+use crate::new_tests::unparsed_in;
 use crate::related::related_reverts;
 use crate::report::{Outcome, Report};
 use crate::rust_half::{Unjudged, WORKTREE_PREFIX, git, isolated};
@@ -189,19 +193,29 @@ fn break_paths(repo: &Repo<'_>, patch: &str) -> Result<Result<Vec<String>, Strin
     })
 }
 
-/// Checks each guard's break before anything runs: it must modify text only, of files each test
-/// it names is related to and not its support, apply to HEAD and change code, and its test must
-/// not be written with `.fails`. Each test it can't run for is refused, with the first reason.
+/// Checks each break before anything runs: it must modify text only, of files each test it names
+/// may have broken for its kind and not its support or a test file, apply to HEAD and change code,
+/// and its test must not be written with `.fails`. A guard may break the reverted source the test
+/// imports directly, a control any source it imports directly at HEAD. Each test it can't run for
+/// is refused, with the first reason.
 pub(super) fn check_plans(
     repo: &Repo<'_>,
     reader: &dyn Reader,
-    plans: &mut [GuardPlan],
+    plans: &mut [BreakPlan],
     reverts: &[Change],
 ) -> Result<(), Unjudged> {
     if plans.is_empty() {
         return Ok(());
     }
     let reverted = reverted_paths(reverts);
+    let source_at_head: Vec<String> = if plans.iter().any(|p| p.kind == BreakKind::Control) {
+        head_files(repo)?
+            .into_iter()
+            .filter(|p| is_revertible(p))
+            .collect()
+    } else {
+        Vec::new()
+    };
     let packages = workspace_packages(&repo.top);
     let readers = head_readers(repo)?;
     let at_head = |path: &str| repo.text_at(&repo.head, path).unwrap_or_default();
@@ -219,10 +233,15 @@ pub(super) fn check_plans(
             }
         };
         plan.paths.clone_from(&paths);
+        let breakable = match plan.kind {
+            BreakKind::Guard => &reverted,
+            BreakKind::Control => &source_at_head,
+        };
         for t in plan.tests.clone() {
             let source = at_head(&t.file);
-            let related = related_reverts(&t.file, &source, &reverted, &packages, &[], &readers)?;
-            if let Some(why) = paths.iter().find_map(|p| broken_path_refusal(p, &related)) {
+            let related = related_reverts(&t.file, &source, breakable, &packages, &[], &readers)?;
+            let refusal = |p: &String| broken_path_refusal(p, &related, plan.kind);
+            if let Some(why) = paths.iter().find_map(refusal) {
                 plan.refuse(&t, format!("the break in {short}: {why}"));
             } else if is_fails_test(&source, &t.title, reader)? {
                 plan.refuse(
@@ -262,23 +281,33 @@ pub(super) fn check_plans(
 }
 
 /// The breaks a test failed under, each by its commit with what failed it: `Some` for a test
-/// whose guards run, beside it in `results`.
+/// whose breaks run, beside it in `results`.
 type Under = Option<Vec<(String, Option<String>)>>;
 
-/// Whether `r`'s guards run: it survived and a plan names it. One that can't is told why.
-fn runs_guards(r: &mut Judged, plans: &[GuardPlan], reached: &Reached) -> bool {
-    let on: Vec<&GuardPlan> = plans.iter().filter(|p| p.tests.contains(&r.test)).collect();
-    if r.outcome != Outcome::Survived || on.is_empty() {
+/// Whether `r`'s breaks run: it survived and a guard names it, or it is INVALID and a control
+/// names it. A test that runs a binary is controlled by name, and its control doesn't run. One
+/// whose breaks can't run is told why.
+fn runs_breaks(r: &mut Judged, plans: &[BreakPlan], reached: &Reached) -> bool {
+    let kind = match r.outcome {
+        Outcome::Survived => BreakKind::Guard,
+        Outcome::Invalid => BreakKind::Control,
+        Outcome::Killed | Outcome::Guarded | Outcome::Ported | Outcome::Controlled => return false,
+    };
+    let on: Vec<&BreakPlan> = plans
+        .iter()
+        .filter(|p| p.kind == kind && p.tests.contains(&r.test))
+        .collect();
+    let runs_binary = reached.runs_binary(&r.test.file);
+    if on.is_empty() || (kind == BreakKind::Control && runs_binary) {
         return false;
     }
+    r.break_kind = Some(kind);
     if let Some(why) = on.iter().find_map(|p| p.refusals.get(&r.test)) {
-        r.guard = Some(why.clone());
-    } else if reached
-        .by_file
-        .get(&r.test.file)
-        .is_some_and(|b| !b.reached.is_empty())
-    {
-        r.guard = Some("it runs a Rust binary, which a guard's run can't build".to_owned());
+        r.unheld = Some(why.clone());
+    } else if kind == BreakKind::Control && r.test.title == unparsed_in(&r.test.file) {
+        r.unheld = Some("falsify couldn't read its title, so it can't find its result".to_owned());
+    } else if runs_binary {
+        r.unheld = Some("it runs a Rust binary, which a guard's run can't build".to_owned());
     } else {
         return true;
     }
@@ -286,7 +315,7 @@ fn runs_guards(r: &mut Judged, plans: &[GuardPlan], reached: &Reached) -> bool {
 }
 
 /// What `broken`, the report of a run under the break in `short`, says of `r`: a failure on an
-/// assertion of its own joins `under`, and anything else is why its guard doesn't hold.
+/// assertion of its own joins `under`, and anything else is why its break doesn't hold.
 fn under_break(
     broken: &Report,
     short: &str,
@@ -307,20 +336,21 @@ fn under_break(
         Outcome::Killed => {
             format!("it fails under the break in {short}, but not on an assertion of its own")
         }
-        Outcome::Invalid | Outcome::Guarded | Outcome::Ported => {
+        Outcome::Invalid | Outcome::Guarded | Outcome::Ported | Outcome::Controlled => {
             format!("it has no pass or fail under the break in {short} (a timeout, or no result)")
         }
     };
-    r.guard.get_or_insert(why);
+    r.unheld.get_or_insert(why);
     Ok(())
 }
 
-/// Runs the guards of each surviving test of `results` some plan names: HEAD must pass it, and
-/// each break that names it must fail it on an assertion of its own, each break alone on HEAD,
-/// reset in between. A test that holds is GUARDED; one that doesn't is told why.
-pub(super) fn run_guards(
+/// Runs the breaks of each test of `results` that `runs_breaks` takes: HEAD must pass it, and each
+/// break of its kind that names it must fail it on an assertion of its own, each break alone on
+/// HEAD, reset in between. A test that holds is GUARDED, or CONTROLLED; one that doesn't is told
+/// why. The files the runs leave are tagged `guard-head-` and `guard-<n>-` for both kinds.
+pub(super) fn run_breaks(
     runs: &Runs<'_>,
-    plans: &[GuardPlan],
+    plans: &[BreakPlan],
     results: &mut [Judged],
     reached: &Reached,
     projects: &[(String, Vec<String>)],
@@ -328,29 +358,20 @@ pub(super) fn run_guards(
     let (repo, dir) = (runs.repo, runs.dir);
     let mut unders: Vec<Under> = results
         .iter_mut()
-        .map(|r| runs_guards(r, plans, reached).then(Vec::new))
+        .map(|r| runs_breaks(r, plans, reached).then(Vec::new))
         .collect();
-    // The projects each of the tests `pick` takes runs in, as `vitest list` named them.
-    let in_projects = |results: &[Judged], unders: &[Under], pick: &dyn Fn(&TestRef) -> bool| {
+    // The projects each of the tests whose breaks run that `pick` takes runs in, as `vitest list`
+    // named them.
+    let runs_of = |results: &[Judged], unders: &[Under], pick: &dyn Fn(&Judged) -> bool| {
         let files: BTreeSet<&str> = results
             .iter()
             .zip(unders)
-            .filter(|(r, u)| u.is_some() && pick(&r.test))
+            .filter(|(r, u)| u.is_some() && pick(r))
             .map(|(r, _)| r.test.file.as_str())
             .collect();
-        projects
-            .iter()
-            .filter_map(|(project, in_project)| {
-                let these: Vec<String> = in_project
-                    .iter()
-                    .filter(|f| files.contains(f.as_str()))
-                    .cloned()
-                    .collect();
-                (!these.is_empty()).then(|| (project.clone(), these))
-            })
-            .collect::<Vec<_>>()
+        in_projects(projects, &|file| files.contains(file))
     };
-    let control_runs = in_projects(results, &unders, &|_| true);
+    let head_runs = runs_of(results, &unders, &|_| true);
     if unders.iter().all(Option::is_none) {
         return Ok(());
     }
@@ -362,14 +383,13 @@ pub(super) fn run_guards(
         )
     };
     reset()?;
-    let (control, _) =
-        runs.run_projects(&control_runs, "guard-head-", " at HEAD, for its guards")?;
+    let (at_head, _) = runs.run_projects(&head_runs, "guard-head-", " at HEAD, for its breaks")?;
     for (r, u) in results.iter_mut().zip(unders.iter_mut()) {
-        let passed = control
+        let passed = at_head
             .result_of(&r.test.file, &r.test.title)
             .is_some_and(|a| a.status == "passed");
         if u.is_some() && !passed {
-            r.guard = Some(
+            r.unheld = Some(
                 "it doesn't pass at HEAD without a break, so a break failing it shows nothing"
                     .to_owned(),
             );
@@ -377,21 +397,21 @@ pub(super) fn run_guards(
         }
     }
     for (index, plan) in plans.iter().enumerate() {
-        let names = |t: &TestRef| plan.tests.contains(t);
-        let broken_runs = in_projects(results, &unders, &names);
+        let of_plan = |r: &Judged| r.break_kind == Some(plan.kind) && plan.tests.contains(&r.test);
+        let broken_runs = runs_of(results, &unders, &of_plan);
         if broken_runs.is_empty() {
             continue;
         }
         let short = plan.short();
-        let guarded = results
+        let named = results
             .iter_mut()
             .zip(unders.iter_mut())
             .filter_map(|(r, u)| Some((r, u.as_mut()?)))
-            .filter(|(r, _)| names(&r.test));
+            .filter(|(r, _)| of_plan(r));
         let apply = ["apply", "--recount", "-"];
         if worktree_git(dir, &repo.env, &apply, Some(&plan.patch))?.is_err() {
-            for (r, _) in guarded {
-                r.guard.get_or_insert_with(|| {
+            for (r, _) in named {
+                r.unheld.get_or_insert_with(|| {
                     format!("the break in {short} doesn't apply in the worktree")
                 });
             }
@@ -404,16 +424,19 @@ pub(super) fn run_guards(
         );
         reset()?;
         let (broken, _) = ran?;
-        for (r, under) in guarded {
+        for (r, under) in named {
             under_break(&broken, short, r, under)?;
         }
     }
     for (r, u) in results.iter_mut().zip(unders) {
         if let Some(by) = u.filter(|by| !by.is_empty())
-            && r.guard.is_none()
+            && r.unheld.is_none()
         {
-            r.outcome = Outcome::Guarded;
-            r.guarded_by = by;
+            r.outcome = match r.break_kind {
+                Some(BreakKind::Control) => Outcome::Controlled,
+                _ => Outcome::Guarded,
+            };
+            r.broken_by = by;
         }
     }
     Ok(())

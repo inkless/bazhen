@@ -28,7 +28,9 @@ use crate::changes::{
     reverts_of,
 };
 use crate::corpus::{CORPUS_FOLDER, CORPUS_TESTS, Side, changed_cases, moved_refusal};
-use crate::guards::{GuardPlan, MAX_GUARD_BREAKS, guard_errors, guards_of, planned};
+use crate::guards::{
+    BreakKind, BreakPlan, Planned, breaks_of, guard_errors, planned, unused_controls,
+};
 use crate::new_tests::{FileSides, TestRef, changed_tests, unparsed_in};
 use crate::related::{related_reverts, standards_readers};
 use crate::renames::{
@@ -44,7 +46,7 @@ use crate::rust_half::{
 };
 use crate::served::{ANSWER_WAIT, Served};
 use crate::text::{BadPattern, clipped, printable_lines};
-use crate::verdicts::{Found, Judged, MovedCase, told};
+use crate::verdicts::{Found, Judged, MovedCase, strays_error, told};
 use crate::worktrees::{Worktree, sweep_stale};
 
 mod guard_runs;
@@ -609,6 +611,15 @@ struct Reached {
     wanted: Vec<String>,
 }
 
+impl Reached {
+    /// Whether the tests in `file` run a Rust binary.
+    fn runs_binary(&self, file: &str) -> bool {
+        self.by_file
+            .get(file)
+            .is_some_and(|b| !b.reached.is_empty())
+    }
+}
+
 /// The binaries each of `to_run` names or reaches at HEAD.
 fn reached_binaries(repo: &Repo<'_>, to_run: &[&TestRef]) -> Result<Reached, Unjudged> {
     let listed = repo.git(&[
@@ -669,20 +680,66 @@ fn reached_binaries(repo: &Repo<'_>, to_run: &[&TestRef]) -> Result<Reached, Unj
     repo.checked(reached)
 }
 
-/// Says the branch has no new tests to judge, and the `Guard:` lines that name none: the code
-/// falsify exits with, 1 when there are any.
+/// Says the branch has no new tests to judge, and the `Guard:` and `Control:` lines that name
+/// none: the code falsify exits with, 1 when there are any.
 fn no_new_tests(base: &str, strays: &[String]) -> u8 {
     let base: String = base.chars().take(12).collect();
     tell(&format!("falsify: no new tests between {base} and HEAD"));
-    if strays.is_empty() {
-        return 0;
+    match strays_error(strays) {
+        None => 0,
+        Some(error) => {
+            say(&error);
+            1
+        }
     }
-    let strays: Vec<String> = strays.iter().map(|line| format!("  {line}")).collect();
-    say(&format!(
-        "\nThese Guard: lines name no new TypeScript test:\n{}",
-        strays.join("\n")
-    ));
-    1
+}
+
+/// The branch's breaks, each checked before anything runs, or `None` when falsify refuses them,
+/// which it says: a commit carries both kinds of line, or more commits carry a kind's break than
+/// falsify runs.
+fn checked_breaks(
+    repo: &Repo<'_>,
+    reader: &dyn Reader,
+    found: &Targets,
+    reverts: &[Change],
+) -> Result<Option<Planned>, Unjudged> {
+    let log = repo.git(&[
+        "log",
+        "--format=%H%x00%B%x00",
+        &format!("{}..{}", repo.base, repo.head),
+    ])?;
+    let mut planned = planned(&breaks_of(&log), &found.tests);
+    if !planned.mixed.is_empty() {
+        let mixed: Vec<String> = planned
+            .mixed
+            .iter()
+            .map(|c| format!("  {}", c.get(..12).unwrap_or(c)))
+            .collect();
+        say(&format!(
+            "falsify: a commit's break is a guard's or a control's, which may break different \
+             files, and these commits carry both Guard: and Control: lines. Give each kind a \
+             commit of its own:\n{}",
+            mixed.join("\n")
+        ));
+        return Ok(None);
+    }
+    guard_runs::check_plans(repo, reader, &mut planned.plans, reverts)?;
+    for kind in [BreakKind::Guard, BreakKind::Control] {
+        let breaks = planned
+            .plans
+            .iter()
+            .filter(|p| p.kind == kind && !p.patch.is_empty())
+            .count();
+        if breaks > kind.cap() {
+            let (word, cap) = (kind.word(), kind.cap());
+            say(&format!(
+                "falsify: {breaks} commits carry a {word}'s break, and falsify runs at most {cap}. \
+                 Give the {word}s of tests that break the same code one commit."
+            ));
+            return Ok(None);
+        }
+    }
+    Ok(Some(planned))
 }
 
 /// Judges what `found` holds, and says what it came to: the code falsify exits with.
@@ -695,21 +752,15 @@ fn judged(repo: &Repo<'_>, reader: &dyn Reader, found: &Targets) -> Result<u8, U
     let reached = reached_binaries(repo, &to_run)?;
     // Before any test runs, Rust's included: the TS side would refuse after the mutants had run.
     let reverts = reverts_of(&found.changes, !reached.wanted.is_empty());
-    let log = repo.git(&[
-        "log",
-        "--format=%H%x00%B%x00",
-        &format!("{}..{}", repo.base, repo.head),
-    ])?;
-    let (mut plans, strays) = planned(&guards_of(&log), &found.tests);
-    guard_runs::check_plans(repo, reader, &mut plans, &reverts)?;
-    let breaks = plans.iter().filter(|p| !p.patch.is_empty()).count();
-    if breaks > MAX_GUARD_BREAKS {
-        say(&format!(
-            "falsify: {breaks} commits carry a guard's break, and falsify runs at most \
-             {MAX_GUARD_BREAKS}. Give guards that break the same code one commit."
-        ));
+    let Some(planned) = checked_breaks(repo, reader, found, &reverts)? else {
         return Ok(1);
-    }
+    };
+    let plans = &planned.plans;
+    // A control of a test that runs a binary is matched by name only: its run here would see the
+    // base's binaries.
+    let controls_run = plans.iter().any(|p| {
+        p.kind == BreakKind::Control && p.tests.iter().any(|t| !reached.runs_binary(&t.file))
+    });
     let rust = if found
         .changes
         .iter()
@@ -726,6 +777,8 @@ fn judged(repo: &Repo<'_>, reader: &dyn Reader, found: &Targets) -> Result<u8, U
         Judgement::default()
     };
     let rust_timeout_ms = run_timeout_ms(&repo.env)?;
+    let rust_paths: Vec<&str> = rust.verdicts.iter().map(|v| v.test.path.as_str()).collect();
+    let strays = planned.strays(&rust_paths);
     if to_run.is_empty() && rust.verdicts.is_empty() {
         return Ok(no_new_tests(&repo.base, &strays));
     }
@@ -733,7 +786,7 @@ fn judged(repo: &Repo<'_>, reader: &dyn Reader, found: &Targets) -> Result<u8, U
     let mut unmoved = Vec::new();
     if to_run.is_empty() {
         // Only Rust tests, judged already.
-    } else if reverts.is_empty() && found.moved.is_empty() {
+    } else if reverts.is_empty() && found.moved.is_empty() && !controls_run {
         results.extend(
             found
                 .tests
@@ -741,9 +794,12 @@ fn judged(repo: &Repo<'_>, reader: &dyn Reader, found: &Targets) -> Result<u8, U
                 .map(|t| Judged::new(t.clone(), Outcome::Invalid)),
         );
     } else {
-        let ran = in_worktree(repo, found, &reverts, &reached, &plans)?;
+        let ran = in_worktree(repo, found, &reverts, &reached, plans)?;
         results.extend(ran.results);
         unmoved = ran.unmoved;
+    }
+    for r in results.iter_mut().filter(|r| !r.rust) {
+        r.runs_binary = reached.runs_binary(&r.test.file);
     }
     let mut renames = BTreeMap::new();
     let olds: Vec<&FileSides> = found.olds.values().collect();
@@ -763,7 +819,8 @@ fn judged(repo: &Repo<'_>, reader: &dyn Reader, found: &Targets) -> Result<u8, U
         }
     }
     let renames = repo.checked(renames)?;
-    let unguarded = guard_errors(&plans, &strays, &results);
+    let unguarded = guard_errors(plans, &results);
+    let unused = unused_controls(plans, &results);
     let told = told(&Found {
         base: &repo.base,
         results: &results,
@@ -775,6 +832,8 @@ fn judged(repo: &Repo<'_>, reader: &dyn Reader, found: &Targets) -> Result<u8, U
         reverted: !reverts.is_empty(),
         renames: &renames,
         unguarded: &unguarded,
+        strays: &strays,
+        unused: &unused,
     });
     for line in &told.out {
         tell(line);
@@ -822,8 +881,8 @@ fn reverted_paths(reverts: &[Change]) -> Vec<String> {
         .collect()
 }
 
-/// The standards files at HEAD that read a test's files, as `related_reverts` takes them.
-fn head_readers(repo: &Repo<'_>) -> Result<Vec<String>, Unjudged> {
+/// Every file at HEAD.
+fn head_files(repo: &Repo<'_>) -> Result<Vec<String>, Unjudged> {
     let listed = repo.git(&[
         "ls-tree",
         "-r",
@@ -832,23 +891,29 @@ fn head_readers(repo: &Repo<'_>) -> Result<Vec<String>, Unjudged> {
         "--full-tree",
         &repo.head,
     ])?;
-    let head_files: Vec<String> = listed
+    Ok(listed
         .split('\0')
         .filter(|p| !p.is_empty())
         .map(str::to_owned)
-        .collect();
-    let readers = standards_readers(&head_files, &|path| repo.text_at(&repo.head, path))?;
+        .collect())
+}
+
+/// The standards files at HEAD that read a test's files, as `related_reverts` takes them.
+fn head_readers(repo: &Repo<'_>) -> Result<Vec<String>, Unjudged> {
+    let readers = standards_readers(&head_files(repo)?, &|path| repo.text_at(&repo.head, path))?;
     repo.checked(readers)
 }
 
 /// Runs the new tests in a worktree of HEAD with `reverts` put back as the base has them, and the
-/// base's build of each binary `reached` wants, and judges each.
+/// base's build of each binary `reached` wants, and judges each, then runs the breaks of `plans`
+/// on HEAD. With nothing to revert, the worktree stays at HEAD and only the moved cases and the
+/// breaks run there.
 fn in_worktree(
     repo: &Repo<'_>,
     found: &Targets,
     reverts: &[Change],
     reached: &Reached,
-    plans: &[GuardPlan],
+    plans: &[BreakPlan],
 ) -> Result<Ran, Unjudged> {
     let worktree = Worktree::add(&repo.top, &repo.env, &fresh_dir(&repo.env), &repo.head)?;
     let dir = worktree.dir.clone();
@@ -870,7 +935,8 @@ fn in_worktree(
         }
     }
     install(repo, &dir)?;
-    let built = if reached.wanted.is_empty() {
+    // With nothing reverted, a binary built here would be HEAD's, and no test that runs one runs.
+    let built = if reached.wanted.is_empty() || reverts.is_empty() {
         Built::new()
     } else {
         build_binaries(repo, &dir, &reached.wanted)?
@@ -885,15 +951,18 @@ fn in_worktree(
         );
     }
     let cap_ms = timeout_from(&repo.env, VITEST_TIMEOUT_VAR, VITEST_TIMEOUT_MS)?;
-    let in_worktree: Vec<&TestRef> = if reverts.is_empty() {
-        found.moved.iter().map(|m| &m.test).collect()
-    } else {
-        found
-            .tests
+    let controlled = |t: &TestRef| {
+        plans
             .iter()
-            .chain(found.moved.iter().map(|m| &m.test))
-            .collect()
+            .any(|p| p.kind == BreakKind::Control && p.tests.contains(t))
     };
+    let moved: Vec<&TestRef> = found.moved.iter().map(|m| &m.test).collect();
+    let in_worktree: Vec<&TestRef> = found
+        .tests
+        .iter()
+        .filter(|t| !reverts.is_empty() || controlled(t))
+        .chain(moved.iter().copied())
+        .collect();
     let projects = listed_projects(repo, &dir, &in_worktree, cap_ms, &run_env)?;
     let runs = Runs {
         repo,
@@ -901,7 +970,13 @@ fn in_worktree(
         env: &run_env,
         cap_ms,
     };
-    let (report, unreported) = runs.run_projects(&projects, "", "")?;
+    // With nothing reverted, a new test run here would only repeat HEAD, and each is INVALID.
+    let judged_runs = if reverts.is_empty() {
+        in_projects(&projects, &|file| moved.iter().any(|t| t.file == file))
+    } else {
+        projects.clone()
+    };
+    let (report, unreported) = runs.run_projects(&judged_runs, "", "")?;
     let mut ran = verdicts_of(
         repo,
         found,
@@ -914,9 +989,23 @@ fn in_worktree(
         &report,
         &unreported,
     )?;
-    guard_runs::run_guards(&runs, plans, &mut ran.results, reached, &projects)?;
+    guard_runs::run_breaks(&runs, plans, &mut ran.results, reached, &projects)?;
     drop(worktree);
     Ok(ran)
+}
+
+/// Of `projects`, each project's files that `pick` takes, and only the projects left with some.
+fn in_projects(
+    projects: &[(String, Vec<String>)],
+    pick: &dyn Fn(&str) -> bool,
+) -> Vec<(String, Vec<String>)> {
+    projects
+        .iter()
+        .filter_map(|(project, in_project)| {
+            let these: Vec<String> = in_project.iter().filter(|f| pick(f)).cloned().collect();
+            (!these.is_empty()).then(|| (project.clone(), these))
+        })
+        .collect()
 }
 
 /// Each binary a build made, as `<profile>/<name>`, and the files it was built from.

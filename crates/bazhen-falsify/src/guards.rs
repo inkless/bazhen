@@ -1,5 +1,6 @@
-//! `Guard:` lines: a commit naming new tests that pass on the base, with a break in its message
-//! that falsify applies, and sees each test fail under on an assertion of its own.
+//! `Guard:` and `Control:` lines: a commit naming new tests, with a break in its message that
+//! falsify applies, and sees each test fail under on an assertion of its own. A guard is for a
+//! test that passes on the base, a control for one falsify couldn't judge.
 
 use std::collections::BTreeMap;
 
@@ -7,56 +8,66 @@ use serde_json::Value;
 
 use crate::Unreadable;
 use crate::calls::Reader;
-use crate::controls::named_by;
+use crate::changes::is_test_file;
+use crate::controls::{control_subject, holds_path, named_by};
 use crate::new_tests::TestRef;
 use crate::report::{Outcome, failed_in_test};
 use crate::verdicts::Judged;
 
-/// The most commits with a break falsify runs, each a vitest run of its own.
+/// The most commits with a guard's break falsify runs, each a vitest run of its own.
 pub const MAX_GUARD_BREAKS: usize = 10;
+/// The most commits with a control's break falsify runs.
+pub const MAX_CONTROL_BREAKS: usize = 30;
 
 const GUARD_PREFIX: &str = "Guard: ";
+const CONTROL_PREFIX: &str = "Control: ";
 const FENCE_OPEN: &str = "```diff";
 const FENCE_CLOSE: &str = "```";
 
-/// A commit's guards: the subjects of its `Guard:` lines, and the break they share.
+/// A commit's breaks: the subjects of its `Guard:` lines and of its `Control:` lines, each up to
+/// the line's last ` -> `, and the break they all share.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Guard {
+pub struct Break {
     pub commit: String,
-    pub subjects: Vec<String>,
+    pub guards: Vec<String>,
+    pub controls: Vec<String>,
     /// Every fenced block of its message, in order, as one patch; empty when it has none.
     pub patch: String,
 }
 
-/// Each commit's guards, from `git log --format=%H%x00%B%x00`. A commit's break is every fenced
+/// Each commit's breaks, from `git log --format=%H%x00%B%x00`. A commit's break is every fenced
 /// ```` ```diff ```` block of its message, in order (`closed_block`); one left open is no block,
 /// and its lines are the message's again.
 #[must_use]
-pub fn guards_of(log: &str) -> Vec<Guard> {
+pub fn breaks_of(log: &str) -> Vec<Break> {
     let fields: Vec<&str> = log.split('\0').collect();
-    let mut guards = Vec::new();
+    let mut breaks = Vec::new();
     for pair in fields.chunks(2) {
         let [commit, body] = pair else { continue };
         let commit = commit.trim();
         if commit.is_empty() {
             continue;
         }
-        let mut subjects = Vec::new();
+        let (mut guards, mut controls) = (Vec::new(), Vec::new());
         let mut blocks: Vec<String> = Vec::new();
         let mut block: Option<Vec<&str>> = None;
         // As `/^Guard: (.+)$/` reads a line: `.` takes no line terminator.
-        let subject_of = |line: &str, subjects: &mut Vec<String>| {
-            if let Some(subject) = line
-                .strip_prefix(GUARD_PREFIX)
-                .filter(|s| !s.is_empty() && !s.contains(['\r', '\u{2028}', '\u{2029}']))
-            {
-                subjects.push(subject.to_owned());
+        let mut take = |line: &str| {
+            let after = |prefix: &str| {
+                line.strip_prefix(prefix)
+                    .filter(|s| !s.is_empty() && !s.contains(['\r', '\u{2028}', '\u{2029}']))
+            };
+            if let Some(subject) = after(GUARD_PREFIX) {
+                guards.push(subject.to_owned());
+            }
+            if let Some(subject) = after(CONTROL_PREFIX).and_then(control_subject) {
+                controls.push(subject.to_owned());
             }
         };
         for line in body.split('\n') {
             match block.as_mut() {
                 None if line == FENCE_OPEN => block = Some(Vec::new()),
-                None => subject_of(line, &mut subjects),
+                None => take(line),
                 Some(lines) if line == FENCE_CLOSE => {
                     blocks.extend(closed_block(lines));
                     block = None;
@@ -65,9 +76,9 @@ pub fn guards_of(log: &str) -> Vec<Guard> {
             }
         }
         for line in block.unwrap_or_default() {
-            subject_of(line, &mut subjects);
+            take(line);
         }
-        if subjects.is_empty() {
+        if guards.is_empty() && controls.is_empty() {
             continue;
         }
         let patch = if blocks.is_empty() {
@@ -75,13 +86,43 @@ pub fn guards_of(log: &str) -> Vec<Guard> {
         } else {
             format!("{}\n", blocks.join("\n"))
         };
-        guards.push(Guard {
+        breaks.push(Break {
             commit: commit.to_owned(),
-            subjects,
+            guards,
+            controls,
             patch,
         });
     }
-    guards
+    breaks
+}
+
+/// Which line names a test a break is for: a guard of a SURVIVED test, or a control of an INVALID
+/// one.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum BreakKind {
+    #[default]
+    Guard,
+    Control,
+}
+
+impl BreakKind {
+    /// As falsify names it.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Guard => "guard",
+            Self::Control => "control",
+        }
+    }
+
+    /// The most commits carrying a break of this kind that falsify runs.
+    #[must_use]
+    pub fn cap(self) -> usize {
+        match self {
+            Self::Guard => MAX_GUARD_BREAKS,
+            Self::Control => MAX_CONTROL_BREAKS,
+        }
+    }
 }
 
 /// The old and new line counts a hunk header `@@ -a[,b] +c[,d] @@` gives, each 1 when omitted. A
@@ -135,11 +176,12 @@ pub fn closed_block(lines: &[&str]) -> Vec<String> {
     out
 }
 
-/// Why a break may not change `path`, for a test whose related reverts are `related`; `None` when
-/// it may. A break of anything but the change the test was judged against, or of what the test
-/// feeds itself through, could fail it without the guarded code being touched.
+/// Why a break may not change `path`, for a test whose breakable files are `related`; `None` when
+/// it may. A guard's are the reverted source the test imports directly, a control's any source it
+/// imports directly. A break of anything else, or of what the test feeds itself through, could
+/// fail it without the code it names being touched.
 #[must_use]
-pub fn broken_path_refusal(path: &str, related: &[String]) -> Option<String> {
+pub fn broken_path_refusal(path: &str, related: &[String], kind: BreakKind) -> Option<String> {
     let name = path.rsplit('/').next().unwrap_or(path);
     if path.starts_with("testing/")
         || path.contains("/testing/")
@@ -147,8 +189,13 @@ pub fn broken_path_refusal(path: &str, related: &[String]) -> Option<String> {
     {
         return Some(format!("{path} is test support"));
     }
-    (!related.iter().any(|r| r == path))
-        .then(|| format!("{path} isn't source the branch changed that the test imports"))
+    if is_test_file(path) {
+        return Some(format!("{path} is a test file"));
+    }
+    (!related.iter().any(|r| r == path)).then(|| match kind {
+        BreakKind::Guard => format!("{path} isn't source the branch changed that the test imports"),
+        BreakKind::Control => format!("{path} isn't source the test imports"),
+    })
 }
 
 /// Whether `git apply --summary` says a patch does more than modify files' text.
@@ -227,30 +274,31 @@ pub fn failed_on_own_assertion(messages: &[String], file: &str) -> bool {
     })
 }
 
-/// A guard's break, the tests it names, and why it can't run for each test it can't.
+/// A commit's break, the tests its lines name, and why it can't run for each test it can't.
 #[derive(Debug, Clone, Default)]
-pub struct GuardPlan {
+pub struct BreakPlan {
     pub commit: String,
+    pub kind: BreakKind,
     pub patch: String,
     pub tests: Vec<TestRef>,
     pub paths: Vec<String>,
-    /// The first reason each test's guard can't run, by test: the one it is told.
+    /// The first reason each test's break can't run, by test: the one it is told.
     pub refusals: BTreeMap<TestRef, String>,
 }
 
-impl GuardPlan {
+impl BreakPlan {
     /// The commit as falsify names it.
     #[must_use]
     pub fn short(&self) -> &str {
         self.commit.get(..12).unwrap_or(&self.commit)
     }
 
-    /// Refuses `test`'s guard for `why`, unless an earlier reason was given.
+    /// Refuses `test`'s break for `why`, unless an earlier reason was given.
     pub fn refuse(&mut self, test: &TestRef, why: String) {
         self.refusals.entry(test.clone()).or_insert(why);
     }
 
-    /// Refuses every test's guard for `why`.
+    /// Refuses every test's break for `why`.
     pub fn refuse_all(&mut self, why: &str) {
         for t in self.tests.clone() {
             self.refuse(&t, why.to_owned());
@@ -258,56 +306,124 @@ impl GuardPlan {
     }
 }
 
-/// The plans of `guards` for the tests their subjects name, of `targets`, and the `Guard:` lines
-/// that name none.
+/// What the branch's breaks name, before any is checked.
+#[derive(Debug, Default)]
+pub struct Planned {
+    /// A plan for each commit whose lines name new TypeScript tests.
+    pub plans: Vec<BreakPlan>,
+    /// The `Guard:` lines that name no new TypeScript test.
+    strays: Vec<String>,
+    /// The `Control:` subjects that name no new TypeScript test, which may name a Rust one.
+    pub unmatched: Vec<String>,
+    /// The commits that carry both `Guard:` and `Control:` lines.
+    pub mixed: Vec<String>,
+}
+
+impl Planned {
+    /// The lines that name no new test: each `Guard:` line that names no new TypeScript test, and
+    /// each `Control:` line that names neither one nor a Rust test of `rust_paths`.
+    #[must_use]
+    pub fn strays(&self, rust_paths: &[&str]) -> Vec<String> {
+        let controls = self
+            .unmatched
+            .iter()
+            .filter(|subject| !rust_paths.iter().any(|path| holds_path(subject, path)))
+            .map(|subject| format!("{CONTROL_PREFIX}{subject}"));
+        self.strays.iter().cloned().chain(controls).collect()
+    }
+}
+
+/// The plans of `breaks` for the tests their lines name, of `targets`. A commit's break is its
+/// guards' when it has any, else its controls'.
 #[must_use]
-pub fn planned(guards: &[Guard], targets: &[TestRef]) -> (Vec<GuardPlan>, Vec<String>) {
-    let mut strays = Vec::new();
-    let mut plans = Vec::new();
-    for guard in guards {
+pub fn planned(breaks: &[Break], targets: &[TestRef]) -> Planned {
+    let mut planned = Planned::default();
+    for b in breaks {
+        if !b.guards.is_empty() && !b.controls.is_empty() {
+            planned.mixed.push(b.commit.clone());
+        }
+        let (kind, subjects) = if b.guards.is_empty() {
+            (BreakKind::Control, &b.controls)
+        } else {
+            (BreakKind::Guard, &b.guards)
+        };
         let mut tests: Vec<TestRef> = Vec::new();
-        for subject in &guard.subjects {
-            match named_by(subject, targets) {
-                None => strays.push(format!("{GUARD_PREFIX}{subject}")),
-                Some(test) if !tests.contains(test) => tests.push(test.clone()),
-                Some(_) => {}
+        for subject in subjects {
+            match (named_by(subject, targets), kind) {
+                (None, BreakKind::Guard) => planned.strays.push(format!("{GUARD_PREFIX}{subject}")),
+                (None, BreakKind::Control) => planned.unmatched.push(subject.clone()),
+                (Some(test), _) if !tests.contains(test) => tests.push(test.clone()),
+                (Some(_), _) => {}
             }
         }
         if !tests.is_empty() {
-            plans.push(GuardPlan {
-                commit: guard.commit.clone(),
-                patch: guard.patch.clone(),
+            planned.plans.push(BreakPlan {
+                commit: b.commit.clone(),
+                kind,
+                patch: b.patch.clone(),
                 tests,
-                ..GuardPlan::default()
+                ..BreakPlan::default()
             });
         }
     }
-    (plans, strays)
+    planned
 }
 
-/// The `Guard:` lines that name no new TypeScript test, or a test that didn't survive, so its
-/// guard shows nothing: each as written, or with the test it names and its verdict.
-#[must_use]
-pub fn guard_errors(plans: &[GuardPlan], strays: &[String], results: &[Judged]) -> Vec<String> {
-    let mut errors: Vec<String> = strays
-        .iter()
-        .map(|line| format!("{line} (it names no new TypeScript test)"))
-        .collect();
+/// Each test the plans of `kind` name, once, with its verdict, or `None` for one not judged.
+fn named_of(
+    plans: &[BreakPlan],
+    kind: BreakKind,
+    results: &[Judged],
+) -> Vec<(TestRef, Option<Outcome>)> {
     let mut named: Vec<&TestRef> = Vec::new();
-    for t in plans.iter().flat_map(|p| &p.tests) {
+    for t in plans
+        .iter()
+        .filter(|p| p.kind == kind)
+        .flat_map(|p| &p.tests)
+    {
         if !named.contains(&t) {
             named.push(t);
         }
     }
-    for t in named {
-        let outcome = results.iter().find(|r| &r.test == t).map(|r| r.outcome);
-        if matches!(outcome, Some(Outcome::Survived | Outcome::Guarded)) {
-            continue;
-        }
-        let verdict = outcome.map_or("not judged", Outcome::word);
-        errors.push(format!("{} › {} ({verdict})", t.file, t.title));
-    }
-    errors
+    named
+        .into_iter()
+        .map(|t| {
+            (
+                t.clone(),
+                results.iter().find(|r| &r.test == t).map(|r| r.outcome),
+            )
+        })
+        .collect()
+}
+
+/// The tests `Guard:` lines name that didn't survive, so their guards show nothing, each with its
+/// verdict.
+#[must_use]
+pub fn guard_errors(plans: &[BreakPlan], results: &[Judged]) -> Vec<String> {
+    named_of(plans, BreakKind::Guard, results)
+        .into_iter()
+        .filter(|(_, outcome)| !matches!(outcome, Some(Outcome::Survived | Outcome::Guarded)))
+        .map(|(t, outcome)| {
+            let verdict = outcome.map_or("not judged", Outcome::word);
+            format!("{} › {} ({verdict})", t.file, t.title)
+        })
+        .collect()
+}
+
+/// The tests `Control:` lines name that were judged without one (KILLED, SURVIVED or GUARDED),
+/// each with its verdict. A branch that changes falsify may need such a line for the base's
+/// falsify.
+#[must_use]
+pub fn unused_controls(plans: &[BreakPlan], results: &[Judged]) -> Vec<String> {
+    named_of(plans, BreakKind::Control, results)
+        .into_iter()
+        .filter_map(|(t, outcome)| match outcome {
+            Some(o @ (Outcome::Killed | Outcome::Survived | Outcome::Guarded)) => {
+                Some(format!("{} › {} ({})", t.file, t.title, o.word()))
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -347,17 +463,49 @@ mod tests {
             ],
         );
         assert_eq!(
-            guards_of(&log),
-            [Guard {
+            breaks_of(&log),
+            [Break {
                 commit: "c1".to_owned(),
-                subjects: vec![
+                guards: vec![
                     "x.test.ts › one: swaps a".to_owned(),
                     "x.test.ts › two: swaps a".to_owned()
                 ],
+                controls: vec![],
                 patch:
                     "--- a/x.ts\n+++ b/x.ts\n@@ -1 +1 @@\n-a\n+b\n--- a/y.ts\n+++ b/y.ts\n@@ -1 \
                         +1 @@\n-c\n+d\n"
                         .to_owned(),
+            }]
+        );
+    }
+
+    #[test]
+    fn gives_a_commit_s_control_subjects_each_up_to_its_last_arrow_the_break_they_share() {
+        let log = commit(
+            "c1",
+            &[
+                FENCE_OPEN,
+                "--- a/x.ts",
+                "+++ b/x.ts",
+                "@@ -1 +1 @@",
+                "-a",
+                "+b",
+                FENCE_CLOSE,
+                "Control: x.test.ts › maps a -> b: swaps a -> expected a, got b",
+                "Control: tests::one: swaps a -> left 1, right 2",
+                "Control: x.test.ts › no arrow",
+            ],
+        );
+        assert_eq!(
+            breaks_of(&log),
+            [Break {
+                commit: "c1".to_owned(),
+                guards: vec![],
+                controls: vec![
+                    "x.test.ts › maps a -> b: swaps a".to_owned(),
+                    "tests::one: swaps a".to_owned()
+                ],
+                patch: "--- a/x.ts\n+++ b/x.ts\n@@ -1 +1 @@\n-a\n+b\n".to_owned(),
             }]
         );
     }
@@ -382,32 +530,46 @@ mod tests {
             ],
         );
         assert_eq!(
-            guards_of(&log).first().map(|g| g.patch.as_str()),
+            breaks_of(&log).first().map(|b| b.patch.as_str()),
             Some("--- a/x.ts\n+++ b/x.ts\n@@ -1,3 +1,3 @@\n a\n\n-b\n+c\n")
         );
     }
 
     #[test]
-    fn gives_a_guard_whose_commit_has_no_block_or_only_one_left_open_no_break() {
+    fn gives_a_line_whose_commit_has_no_block_or_only_one_left_open_no_break() {
         let log = commit("c1", &["Guard: x.test.ts › one"])
-            + &commit("c2", &[FENCE_OPEN, "--- a/x.ts", "Guard: x.test.ts › two"]);
-        let seen: Vec<(String, String)> = guards_of(&log)
+            + &commit(
+                "c2",
+                &[FENCE_OPEN, "--- a/x.ts", "Control: x.test.ts › two: x -> y"],
+            );
+        let seen: Vec<(String, String, Vec<String>)> = breaks_of(&log)
             .into_iter()
-            .map(|g| (g.commit, g.patch))
+            .map(|b| (b.commit, b.patch, b.controls))
             .collect();
         assert_eq!(
             seen,
             [
-                ("c1".to_owned(), String::new()),
-                ("c2".to_owned(), String::new())
+                ("c1".to_owned(), String::new(), vec![]),
+                (
+                    "c2".to_owned(),
+                    String::new(),
+                    vec!["x.test.ts › two: x".to_owned()]
+                )
             ]
         );
     }
 
     #[test]
-    fn reads_no_guard_subject_that_holds_a_line_terminator() {
-        let log = commit("c1", &["Guard: x.test.ts › one\r", "Guard: x\u{2028}y"]);
-        assert_eq!(guards_of(&log), []);
+    fn reads_no_subject_that_holds_a_line_terminator() {
+        let log = commit(
+            "c1",
+            &[
+                "Guard: x.test.ts › one\r",
+                "Guard: x\u{2028}y",
+                "Control: x.test.ts › one: x -> y\r",
+            ],
+        );
+        assert_eq!(breaks_of(&log), []);
     }
 
     #[test]
@@ -428,16 +590,23 @@ mod tests {
     }
 
     #[test]
-    fn reads_no_guard_in_a_commit_without_a_guard_line_nor_one_a_block_holds() {
-        let log = commit("c1", &[FENCE_OPEN, "Guard: x.test.ts › one", FENCE_CLOSE])
-            + &commit(
-                "c2",
-                &[
-                    "Control: x.test.ts › one: broke it -> failed",
-                    " Guard: x.test.ts › one",
-                ],
-            );
-        assert_eq!(guards_of(&log), []);
+    fn reads_nothing_in_a_commit_without_a_guard_or_control_line_nor_one_a_block_holds() {
+        let log = commit(
+            "c1",
+            &[
+                FENCE_OPEN,
+                "Guard: x.test.ts › one",
+                "Control: x.test.ts › one: x -> y",
+                FENCE_CLOSE,
+            ],
+        ) + &commit(
+            "c2",
+            &[
+                " Control: x.test.ts › one: broke it -> failed",
+                " Guard: x.test.ts › one",
+            ],
+        );
+        assert_eq!(breaks_of(&log), []);
     }
 
     fn related() -> Vec<String> {
@@ -453,7 +622,10 @@ mod tests {
 
     #[test]
     fn lets_a_break_change_source_the_test_imports_that_the_branch_changed() {
-        assert_eq!(broken_path_refusal("packages/a/src/x.ts", &related()), None);
+        assert_eq!(
+            broken_path_refusal("packages/a/src/x.ts", &related(), BreakKind::Guard),
+            None
+        );
     }
 
     #[test]
@@ -463,7 +635,7 @@ mod tests {
             "packages/c/src/testing/fake.ts",
             "packages/p/src/api-Fixtures.ts",
         ]
-        .map(|path| broken_path_refusal(path, &related()));
+        .map(|path| broken_path_refusal(path, &related(), BreakKind::Guard));
         assert_eq!(
             refused,
             [
@@ -475,12 +647,36 @@ mod tests {
     }
 
     #[test]
-    fn refuses_a_file_the_test_isn_t_related_to() {
+    fn refuses_a_test_file_even_one_it_is_given_as_related() {
+        let test = "packages/a/src/y.test.ts";
         assert_eq!(
-            broken_path_refusal("packages/a/src/y.ts", &related()),
-            Some(
-                "packages/a/src/y.ts isn't source the branch changed that the test imports".into()
-            )
+            [BreakKind::Guard, BreakKind::Control].map(|kind| broken_path_refusal(
+                test,
+                &[test.to_owned()],
+                kind
+            )),
+            [
+                Some(format!("{test} is a test file")),
+                Some(format!("{test} is a test file"))
+            ]
+        );
+    }
+
+    #[test]
+    fn refuses_a_file_the_test_isn_t_related_to_saying_what_a_guard_s_or_a_control_s_may_be() {
+        assert_eq!(
+            [BreakKind::Guard, BreakKind::Control].map(|kind| broken_path_refusal(
+                "packages/a/src/y.ts",
+                &related(),
+                kind
+            )),
+            [
+                Some(
+                    "packages/a/src/y.ts isn't source the branch changed that the test imports"
+                        .to_owned()
+                ),
+                Some("packages/a/src/y.ts isn't source the test imports".to_owned())
+            ]
         );
     }
 
@@ -620,34 +816,75 @@ mod tests {
         Judged::new(TestRef::new(FILE, title), outcome)
     }
 
+    fn plan(kind: BreakKind, titles: &[&str]) -> BreakPlan {
+        BreakPlan {
+            kind,
+            tests: titles
+                .iter()
+                .map(|title| TestRef::new(FILE, title))
+                .collect(),
+            ..BreakPlan::default()
+        }
+    }
+
     #[test]
-    fn names_a_guard_that_names_no_new_test_and_a_named_test_that_didn_t_survive() {
-        let plans = [GuardPlan {
-            tests: vec![TestRef::new(FILE, "t"), TestRef::new(FILE, "u")],
-            ..GuardPlan::default()
-        }];
+    fn names_each_test_a_guard_names_that_didn_t_survive_once_with_its_verdict() {
+        let plans = [
+            plan(BreakKind::Guard, &["t", "u"]),
+            plan(BreakKind::Guard, &["t"]),
+            plan(BreakKind::Control, &["v"]),
+        ];
         assert_eq!(
             guard_errors(
                 &plans,
-                &["Guard: nothing".to_owned()],
-                &[judged("t", Outcome::Killed), judged("u", Outcome::Guarded)]
+                &[
+                    judged("t", Outcome::Killed),
+                    judged("u", Outcome::Guarded),
+                    judged("v", Outcome::Killed)
+                ]
             ),
-            [
-                "Guard: nothing (it names no new TypeScript test)".to_owned(),
-                format!("{FILE} › t (KILLED)"),
-            ]
+            [format!("{FILE} › t (KILLED)")]
         );
     }
 
     #[test]
     fn names_nothing_for_a_guard_of_a_surviving_test() {
-        let plans = [GuardPlan {
-            tests: vec![TestRef::new(FILE, "t")],
-            ..GuardPlan::default()
-        }];
         assert_eq!(
-            guard_errors(&plans, &[], &[judged("t", Outcome::Survived)]),
+            guard_errors(
+                &[plan(BreakKind::Guard, &["t"])],
+                &[judged("t", Outcome::Survived)]
+            ),
             Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn names_each_test_a_control_names_that_was_judged_without_one_once_with_its_verdict() {
+        let outcomes = [
+            Outcome::Killed,
+            Outcome::Survived,
+            Outcome::Guarded,
+            Outcome::Invalid,
+            Outcome::Controlled,
+        ];
+        let titles = ["t0", "t1", "t2", "t3", "t4"];
+        let results: Vec<Judged> = titles
+            .iter()
+            .zip(outcomes)
+            .map(|(title, outcome)| judged(title, outcome))
+            .collect();
+        let plans = [
+            plan(BreakKind::Control, &titles),
+            plan(BreakKind::Control, &["t0", "t"]),
+            plan(BreakKind::Guard, &["t1"]),
+        ];
+        assert_eq!(
+            unused_controls(&plans, &results),
+            [
+                format!("{FILE} › t0 (KILLED)"),
+                format!("{FILE} › t1 (SURVIVED)"),
+                format!("{FILE} › t2 (GUARDED)"),
+            ]
         );
     }
 
