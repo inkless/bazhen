@@ -353,11 +353,11 @@ mod tests {
         for (args, want) in [
             (
                 &["gate", "test", "--partition", "1/2"][..],
-                " --partition count:1/2",
+                " --partition slice:1/2",
             ),
             (
                 &["gate", "test-all", "--partition=2/2", "a_test"],
-                " --partition count:2/2 --no-fail-fast a_test",
+                " --partition slice:2/2 --no-fail-fast a_test",
             ),
         ] {
             let mut host = Passing::default();

@@ -102,8 +102,10 @@ const TEST: &[&str] = &[
     "build.rustc=\"rustc\"",
     "--status-level",
     "fail",
+    // Names each test that outran nextest's slow timeout, with its time, at the end of the run: CI
+    // splits the run into slices of even counts, and a few slow tests are what make one take longer.
     "--final-status-level",
-    "fail",
+    "slow",
 ];
 const TEST_ALL: &[&str] = &[
     "cargo-nextest",
@@ -122,8 +124,10 @@ const TEST_ALL: &[&str] = &[
     "all",
     "--status-level",
     "fail",
+    // Names each test that outran nextest's slow timeout, with its time, at the end of the run: CI
+    // splits the run into slices of even counts, and a few slow tests are what make one take longer.
     "--final-status-level",
-    "fail",
+    "slow",
 ];
 
 /// What `test-namespace` adds to `test`: the profile `.config/nextest.toml` gives the namespace tests.
@@ -214,9 +218,9 @@ pub(crate) fn parse(name: &str, tests: &[OsString]) -> Result<(Gate, Vec<String>
     names.map(|names| (gate, names)).ok_or_else(usage)
 }
 
-/// The `index`th of `count` slices of a test gate's run: nextest runs every `count`th test of each
-/// test binary, from its `index`th. CI spreads one run over runners side by side with it, a slice
-/// each, which between them run every test once.
+/// The `index`th of `count` slices of a test gate's run: nextest lists every test of the run, across
+/// all its binaries, and runs every `count`th, from its `index`th. CI spreads one run over runners
+/// side by side with it, a slice each, which between them run every test once.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Partition {
     index: u32,
@@ -224,9 +228,11 @@ pub(crate) struct Partition {
 }
 
 impl Partition {
-    /// What nextest's `--partition` takes for this slice.
+    /// What nextest's `--partition` takes for this slice. Not `count:`, which deals each binary's
+    /// tests out afresh from slice 1, so the same slices take every binary's first tests and one
+    /// slice runs minutes longer than the others.
     fn arg(self) -> String {
-        format!("count:{}/{}", self.index, self.count)
+        format!("slice:{}/{}", self.index, self.count)
     }
 }
 
@@ -864,11 +870,11 @@ mod tests {
         for gate in ["test", "test-all"] {
             assert_eq!(
                 given(gate, "2/3").unwrap().map(Partition::arg).as_deref(),
-                Some("count:2/3")
+                Some("slice:2/3")
             );
             assert_eq!(
                 given(gate, "1/1").unwrap().map(Partition::arg).as_deref(),
-                Some("count:1/1")
+                Some("slice:1/1")
             );
             assert_eq!(partition(Gate::named(gate).unwrap(), None), Ok(None));
             for bad in [
@@ -910,7 +916,7 @@ mod tests {
         for (name, command) in [("test", TEST), ("test-all", TEST_ALL)] {
             let gate = Gate::named(name).unwrap();
             let sliced = partition(gate, Some("2/3".as_ref())).unwrap();
-            for (slice, want) in [(sliced, &["--partition", "count:2/3"][..]), (None, &[])] {
+            for (slice, want) in [(sliced, &["--partition", "slice:2/3"][..]), (None, &[])] {
                 let mut host = Fake::new(true);
                 let tests = ["a".to_owned()];
                 let exit = run(
