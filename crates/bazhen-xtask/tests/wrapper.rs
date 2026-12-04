@@ -13,8 +13,9 @@ use std::env;
 use std::error::Error;
 use std::ffi::{OsStr, OsString};
 use std::fs;
+use std::io::Write as _;
 use std::os::unix::fs::{PermissionsExt as _, symlink};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::{self, Child, Command, Output, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -356,7 +357,8 @@ fn target_of(copy: &Path) -> Result<PathBuf> {
 /// as the programs it builds do.
 const PASSES: &str = "rm -f -- \"$BAZHEN_RAIL_LINK\"\nrmdir -- \"${BAZHEN_RAIL_LINK%/*}\"\nexit 0";
 
-/// A `cargo` first on PATH that removes nothing and builds nothing, but prints `executables`.
+/// A `cargo` first on PATH that removes nothing, builds nothing and names no version, but prints
+/// `executables`.
 fn fake_cargo(dir: &Path, executables: &[&str]) -> Result<OsString> {
     let folder = dir.join("fake-cargo");
     fs::create_dir(&folder)?;
@@ -367,7 +369,7 @@ fn fake_cargo(dir: &Path, executables: &[&str]) -> Result<OsString> {
     }
     fs::write(folder.join("printed"), printed)?;
     let body = format!(
-        "[ \"$1\" = clean ] && exit 0\necho build >> \"{}\"\ncat \"{}\"",
+        "case $1 in clean | -V) exit 0 ;; esac\necho build >> \"{}\"\ncat \"{}\"",
         folder.join("builds").display(),
         folder.join("printed").display()
     );
@@ -1200,7 +1202,7 @@ enum Hold<'a> {
 }
 
 /// `program` first on PATH, running the real one, logging each run's first argument to
-/// `<marks>/<name>-calls`. At the `i`th of `holds` it marks `<marks>/<name>-held-<i>` and holds
+/// `<marks>/<name>-calls`, but `-V`'s: asking for the version is no step of a build. At the `i`th of `holds` it marks `<marks>/<name>-held-<i>` and holds
 /// until `<marks>/<name>-go-<i>` exists.
 fn holding(
     dir: &Path,
@@ -1239,7 +1241,8 @@ fn holding(
     }
     let (before, after) = (before.concat(), after.concat());
     let body = format!(
-        "call=$(($(cat {calls} 2>/dev/null | wc -l) + 1))\nprintf '%s\\n' \"$1\" >> {calls}\n\
+        "[ \"$1\" = -V ] && PATH=${{PATH#*:}} exec {program} \"$@\"\n\
+         call=$(($(cat {calls} 2>/dev/null | wc -l) + 1))\nprintf '%s\\n' \"$1\" >> {calls}\n\
          {before}PATH=${{PATH#*:}} {program} \"$@\"\nstatus=$?\n{after}exit $status"
     );
     runner(&folder, program, &body)?;
@@ -1646,7 +1649,7 @@ fn a_run_whose_build_another_run_cleans_after_it_links_it_still_runs_xtask() {
 
 // B starts while A is between its build and its link, where a clean queued at cargo's lock landed
 // before the wrapper had a lock of its own. B cleans only once A has linked, so A builds once, and
-// both link what they built.
+// both link what they built. A source changes while A builds, so B can't build on A's build.
 #[test]
 fn a_run_started_while_another_builds_cleans_only_once_that_one_has_linked() {
     let dir = Scratch::new("bz-cargo-config-").unwrap();
@@ -1657,6 +1660,11 @@ fn a_run_started_while_another_builds_cleans_only_once_that_one_has_linked() {
     let b_path = holding(dir.path(), "cargo", "b", &[], &marks).unwrap();
     let mut a = spawn_in(&copy, &a_path).unwrap();
     await_mark(&marks.join("a-held-0"), &mut a).unwrap();
+    append(
+        &copy.join("crates/bazhen-rails/src/lib.rs"),
+        "\n// changed\n",
+    )
+    .unwrap();
     let b = spawn_in(&copy, &b_path).unwrap();
     thread::sleep(Duration::from_secs(2));
     let during = calls(&marks, "b");
@@ -2151,5 +2159,421 @@ fn a_run_counts_its_clean_as_started_before_it_and_ended_only_once_it_succeeds()
         "{}{}",
         stderr(&passed),
         stderr(&refused)
+    );
+}
+
+fn append(path: &Path, text: &str) -> Result<()> {
+    fs::OpenOptions::new()
+        .append(true)
+        .open(path)?
+        .write_all(text.as_bytes())?;
+    Ok(())
+}
+
+/// The record a cleaned build of xtask in `copy` leaves: the inputs it was built from, and the
+/// run's copy of what it built.
+fn trusted_in(copy: &Path) -> (PathBuf, PathBuf) {
+    let build = copy.join("target").join("xtask");
+    (
+        build.join("trusted-bazhen-xtask.inputs"),
+        build.join("trusted-bazhen-xtask"),
+    )
+}
+
+/// A run of the wrapper in `copy` on `help`, under a `cargo` logging as `name`: its exit, and the
+/// first arguments of its cargo calls.
+fn run_logged(dir: &Path, copy: &Path, name: &str) -> Result<(Option<i32>, Vec<String>)> {
+    let marks = dir.join("marks");
+    fs::create_dir_all(&marks)?;
+    let path = holding(dir, "cargo", name, &[], &marks)?;
+    let run = start(&wrapped_in(copy, &["help"])?, &root()?, &[("PATH", &path)])?;
+    Ok((run.status.code(), calls(&marks, name)))
+}
+
+// A run whose inputs are those of the last run that cleaned and built builds on that build, so
+// cargo has nothing to do and nothing is removed. A change to any input since makes it clean: a
+// member's source, the script, the checkout's cargo config, or the toolchain cargo names.
+#[test]
+fn a_run_cleans_only_when_an_input_has_changed_since_the_last_cleaned_build() {
+    let dir = Scratch::new("bz-cargo-config-").unwrap();
+    let copy = workspace(dir.path()).unwrap();
+    let run = |name: &str| run_logged(dir.path(), &copy, name).unwrap();
+    let mut runs = vec![run("first"), run("same")];
+    append(
+        &copy.join("crates/bazhen-rails/src/lib.rs"),
+        "\n// changed\n",
+    )
+    .unwrap();
+    runs.extend([run("source"), run("same-again")]);
+    append(&copy.join("scripts/xtask.sh"), "\n# changed\n").unwrap();
+    runs.push(run("script"));
+    append(&copy.join(".cargo/config.toml"), "\n# changed\n").unwrap();
+    runs.push(run("config"));
+    let marks = dir.path().join("marks");
+    let calls_file = quoted(marks.join("toolchain-calls")).unwrap();
+    let folder = dir.path().join("toolchain-cargo");
+    fs::create_dir(&folder).unwrap();
+    let body = format!(
+        "PATH=${{PATH#*:}}\n[ \"$1\" = -V ] && {{ cargo -V; echo another; exit; }}\n\
+         printf '%s\\n' \"$1\" >> {calls_file}\nexec cargo \"$@\""
+    );
+    runner(&folder, "cargo", &body).unwrap();
+    let other = start(
+        &wrapped_in(&copy, &["help"]).unwrap(),
+        &root().unwrap(),
+        &[("PATH", &first_on_path(&folder))],
+    )
+    .unwrap();
+    runs.push((other.status.code(), calls(&marks, "toolchain")));
+    let (cleaned, built) = (ran(&["clean", "build"]), ran(&["build"]));
+    assert_eq!(
+        runs,
+        vec![
+            cleaned.clone(),
+            built.clone(),
+            cleaned.clone(),
+            built,
+            cleaned.clone(),
+            cleaned.clone(),
+            cleaned
+        ]
+    );
+}
+
+// What a run execs is byte for byte the copy a cleaned build of the same inputs left, or the run
+// cleans: a copy that differs from what cargo built, or is missing, with the inputs unchanged,
+// makes it clean and build again, as does a record of the inputs that is missing or torn.
+#[test]
+fn a_run_cleans_unless_what_cargo_built_is_the_copy_the_last_cleaned_build_left() {
+    let dir = Scratch::new("bz-cargo-config-").unwrap();
+    let copy = workspace(dir.path()).unwrap();
+    let run = |name: &str| run_logged(dir.path(), &copy, name).unwrap();
+    let (inputs, trusted) = trusted_in(&copy);
+    let mut runs = vec![run("first")];
+    append(&trusted, "x").unwrap();
+    runs.push(run("differs"));
+    fs::remove_file(&trusted).unwrap();
+    runs.push(run("no-copy"));
+    let text = fs::read(&inputs).unwrap();
+    fs::write(&inputs, &text[..text.len() / 2]).unwrap();
+    runs.push(run("torn"));
+    fs::remove_file(&inputs).unwrap();
+    runs.push(run("no-record"));
+    let (cleaned, differs) = (ran(&["clean", "build"]), ran(&["build", "clean", "build"]));
+    assert_eq!(
+        runs,
+        vec![
+            cleaned.clone(),
+            differs.clone(),
+            differs,
+            cleaned.clone(),
+            cleaned
+        ]
+    );
+}
+
+// A run that cleans removes the last cleaned build's record before it cleans, so one ended before
+// it records its own leaves nothing a later run could build on.
+#[test]
+fn a_run_refused_after_its_clean_leaves_no_record_to_build_on() {
+    let dir = Scratch::new("bz-cargo-config-").unwrap();
+    let copy = workspace(dir.path()).unwrap();
+    let first = run_logged(dir.path(), &copy, "first").unwrap();
+    let (inputs, trusted) = trusted_in(&copy);
+    let recorded = (inputs.exists(), trusted.exists());
+    append(
+        &copy.join("crates/bazhen-rails/src/lib.rs"),
+        "\n// changed\n",
+    )
+    .unwrap();
+    let folder = dir.path().join("failing-cargo");
+    fs::create_dir(&folder).unwrap();
+    runner(
+        &folder,
+        "cargo",
+        "[ \"$1\" = build ] && exit 1\nPATH=${PATH#*:} exec cargo \"$@\"",
+    )
+    .unwrap();
+    let refused = start(
+        &wrapped_in(&copy, &["help"]).unwrap(),
+        &root().unwrap(),
+        &[("PATH", &first_on_path(&folder))],
+    )
+    .unwrap();
+    assert_eq!(
+        (
+            first,
+            recorded,
+            refused.status.code(),
+            inputs.exists(),
+            trusted.exists()
+        ),
+        (
+            ran(&["clean", "build"]),
+            (true, true),
+            Some(1),
+            false,
+            false
+        ),
+        "{}",
+        stderr(&refused)
+    );
+}
+
+// B begins before A cleans, so the counts would let B build on A's clean. Something writes an
+// exe in cargo's path after A has linked, so what B's cargo builds is not the copy A left: B
+// cleans and builds again, rather than run what it has just found differs.
+#[test]
+fn a_run_cleans_after_a_build_that_differs_from_the_copy_though_a_run_ahead_of_it_cleaned() {
+    let dir = Scratch::new("bz-cargo-config-").unwrap();
+    let copy = workspace(dir.path()).unwrap();
+    let first = run_logged(dir.path(), &copy, "first").unwrap();
+    let marks = dir.path().join("marks");
+    let a_path = holding(
+        dir.path(),
+        "cargo",
+        "a",
+        &[Hold::BeforeFirst("build")],
+        &marks,
+    )
+    .unwrap();
+    let folder = dir.path().join("b-cargo");
+    fs::create_dir(&folder).unwrap();
+    let (calls_file, forged) = (
+        quoted(marks.join("b-calls")).unwrap(),
+        quoted(marks.join("b-forged")).unwrap(),
+    );
+    let body = format!(
+        "PATH=${{PATH#*:}}\n[ \"$1\" = -V ] && exec cargo \"$@\"\n\
+         printf '%s\\n' \"$1\" >> {calls_file}\ncargo \"$@\" || exit\n\
+         [ \"$1\" = build ] && [ ! -e {forged} ] || exit 0\n: > {forged}\n\
+         exe=$CARGO_TARGET_DIR/debug/bazhen-xtask\n\
+         {{ cat \"$exe\"; echo x; }} > \"$exe.forged\" && chmod +x \"$exe.forged\" && \
+         mv \"$exe.forged\" \"$exe\""
+    );
+    runner(&folder, "cargo", &body).unwrap();
+    let mut a = spawn_in(&copy, &a_path).unwrap();
+    await_mark(&marks.join("a-held-0"), &mut a).unwrap();
+    append(&trusted_in(&copy).1, "x").unwrap();
+    let b = spawn_in(&copy, &first_on_path(&folder)).unwrap();
+    thread::sleep(Duration::from_secs(2));
+    let during = calls(&marks, "b");
+    fs::write(marks.join("a-go-0"), "").unwrap();
+    let a = a.wait_with_output().unwrap();
+    let b = b.wait_with_output().unwrap();
+    let differs = ran(&["build", "clean", "build"]).1;
+    assert_eq!(
+        (
+            first,
+            during,
+            a.status.code(),
+            b.status.code(),
+            calls(&marks, "a"),
+            calls(&marks, "b")
+        ),
+        (
+            ran(&["clean", "build"]),
+            vec![],
+            Some(0),
+            Some(0),
+            differs.clone(),
+            differs
+        ),
+        "{}{}",
+        stderr(&a),
+        stderr(&b)
+    );
+}
+
+// A source edited after a run read its inputs, while it builds, and put back afterwards with its
+// old time, as `cp -p` or `rsync -a` would, leaves cargo calling the build of the edit fresh. The
+// run reads its inputs again once it has linked, and records nothing when they changed, so the
+// next run cleans rather than build on bytes made from other sources.
+#[test]
+fn a_run_whose_inputs_change_while_it_builds_leaves_no_record_to_build_on() {
+    let dir = Scratch::new("bz-cargo-config-").unwrap();
+    let copy = workspace(dir.path()).unwrap();
+    let marks = dir.path().join("marks");
+    fs::create_dir(&marks).unwrap();
+    let path = holding(
+        dir.path(),
+        "cargo",
+        "a",
+        &[Hold::BeforeFirst("build")],
+        &marks,
+    )
+    .unwrap();
+    let source = copy.join("crates/bazhen-xtask/src/main.rs");
+    let (text, time) = (
+        fs::read(&source).unwrap(),
+        fs::metadata(&source).unwrap().modified().unwrap(),
+    );
+    let mut a = spawn_in(&copy, &path).unwrap();
+    await_mark(&marks.join("a-held-0"), &mut a).unwrap();
+    append(&source, "\nconst _EDITED: u8 = 0;\n").unwrap();
+    fs::write(marks.join("a-go-0"), "").unwrap();
+    let a = a.wait_with_output().unwrap();
+    let (inputs, trusted) = trusted_in(&copy);
+    let recorded = (inputs.exists(), trusted.exists());
+    fs::write(&source, &text).unwrap();
+    fs::File::options()
+        .write(true)
+        .open(&source)
+        .unwrap()
+        .set_modified(time)
+        .unwrap();
+    let next = run_logged(dir.path(), &copy, "next").unwrap();
+    assert_eq!(
+        (a.status.code(), calls(&marks, "a"), recorded, next),
+        (
+            Some(0),
+            ran(&["clean", "build"]).1,
+            (false, false),
+            ran(&["clean", "build"])
+        ),
+        "{}",
+        stderr(&a)
+    );
+}
+
+// What a fuzzer writes beside a member, its target, corpus, artifacts and coverage, is no input
+// of the rail's build, so a run left beside a running fuzzer still builds on the last cleaned
+// build; a fuzz target's own source still is one.
+#[test]
+fn a_run_takes_no_fuzzer_output_for_an_input() {
+    let dir = Scratch::new("bz-cargo-config-").unwrap();
+    let copy = workspace(dir.path()).unwrap();
+    let run = |name: &str| run_logged(dir.path(), &copy, name).unwrap();
+    let fuzz = copy.join("crates/bazhen-xtask/fuzz");
+    let mut runs = vec![run("first")];
+    for output in ["target", "corpus", "artifacts", "coverage"] {
+        fs::create_dir_all(fuzz.join(output).join("x")).unwrap();
+        fs::write(fuzz.join(output).join("x").join("y"), "found").unwrap();
+    }
+    runs.push(run("outputs"));
+    fs::create_dir_all(fuzz.join("fuzz_targets")).unwrap();
+    fs::write(fuzz.join("fuzz_targets").join("y.rs"), "").unwrap();
+    runs.push(run("source"));
+    assert_eq!(
+        runs,
+        vec![
+            ran(&["clean", "build"]),
+            ran(&["build"]),
+            ran(&["clean", "build"])
+        ]
+    );
+}
+
+/// `path` with each `..` taking off the folder before it: rustc names a file `include_str!` reads
+/// as the source's folder joined to the path the source gave.
+fn folded(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for part in path.components() {
+        match part {
+            Component::ParentDir => {
+                out.pop();
+            }
+            Component::CurDir => {}
+            other => out.push(other),
+        }
+    }
+    out
+}
+
+/// The files `dep_info`, a dep-info file rustc wrote, names as read, wherever they are, relative
+/// ones taken from `root`: each rule's prerequisites, and the targets of the rules that have none.
+fn read_from(dep_info: &Path, root: &Path) -> Result<Vec<PathBuf>> {
+    let text = fs::read_to_string(dep_info)?.replace("\\ ", "\0");
+    let mut read = Vec::new();
+    for line in text.lines().filter(|line| !line.starts_with('#')) {
+        let words = match line.split_once(": ") {
+            Some((_, prerequisites)) => prerequisites,
+            None => line.trim_end().trim_end_matches(':'),
+        };
+        for word in words.split_whitespace() {
+            read.push(folded(&root.join(word.replace('\0', " "))));
+        }
+    }
+    Ok(read)
+}
+
+/// Whether `path`, under a member's `folder`, is one a fuzzer writes, which a run's inputs leave
+/// out.
+fn fuzzer_output(folder: &Path, path: &Path) -> bool {
+    path.strip_prefix(folder.join("fuzz")).is_ok_and(|inner| {
+        ["target", "corpus", "artifacts", "coverage"]
+            .iter()
+            .any(|output| inner.starts_with(output))
+    })
+}
+
+// A run builds on the last cleaned build only while no file under its members' folders, or the few
+// root files the script names, has changed. A member that read a file from anywhere else, by
+// `include_str!` or `#[path]`, inside the checkout or out of it, or one a fuzzer writes in its
+// folder, which the inputs leave out, would leave a change to that file unseen and its build stale.
+#[test]
+fn each_workspace_crate_a_rail_builds_reads_files_only_from_its_own_folder() {
+    let dir = Scratch::new("bz-dep-info-").unwrap();
+    let root = root().unwrap();
+    let script = fs::read_to_string(wrapper().unwrap().0).unwrap();
+    let rails = rails(&script).unwrap();
+    let mut command = Command::new("cargo");
+    command
+        .args([
+            "check",
+            "--quiet",
+            "--locked",
+            "--bins",
+            "--message-format=json",
+        ])
+        .current_dir(&root);
+    for (_, package, _) in &rails {
+        command.args(["--package", package]);
+    }
+    for (name, _) in env::vars_os() {
+        if added_for_a_test(&name) {
+            command.env_remove(name);
+        }
+    }
+    let out = command
+        .env("CARGO_TARGET_DIR", dir.path())
+        .output()
+        .unwrap();
+    let mut checked = BTreeSet::new();
+    let mut elsewhere = Vec::new();
+    for line in String::from_utf8_lossy(&out.stdout).lines() {
+        let message: Value = serde_json::from_str(line).unwrap();
+        let folder = message
+            .get("package_id")
+            .and_then(Value::as_str)
+            .and_then(|id| id.strip_prefix("path+file://"))
+            .and_then(|id| id.split('#').next());
+        let Some(folder) = folder.map(PathBuf::from) else {
+            continue;
+        };
+        let rmetas = message.get("filenames").and_then(Value::as_array);
+        for rmeta in rmetas.into_iter().flatten().filter_map(Value::as_str) {
+            let rmeta = Path::new(rmeta);
+            let stem = rmeta.file_stem().unwrap().to_string_lossy();
+            let dep_info =
+                rmeta.with_file_name(format!("{}.d", stem.strip_prefix("lib").unwrap_or(&stem)));
+            for path in read_from(&dep_info, &root).unwrap() {
+                if !path.starts_with(&folder) || fuzzer_output(&folder, &path) {
+                    elsewhere.push((folder.clone(), path));
+                }
+            }
+            checked.insert(folder.file_name().unwrap().to_string_lossy().into_owned());
+        }
+    }
+    let unchecked: BTreeSet<_> = rails
+        .iter()
+        .map(|(_, package, _)| package.clone())
+        .filter(|package| !checked.contains(package))
+        .collect();
+    assert_eq!(
+        (out.status.code(), unchecked, elsewhere),
+        (Some(0), BTreeSet::new(), vec![]),
+        "{}",
+        stderr(&out)
     );
 }

@@ -101,11 +101,14 @@ for name in config config.toml; do
     refuse "the build's own cargo home has a $name."
   fi
 done
-# cargo, from `/`, with no variable from the caller but these, and with Cargo.lock as it is.
-isolated() {
+# A command from `/`, with no variable from the caller but these.
+bare() {
   (cd / && env -i PATH="${PATH:-}" HOME="$home" RUSTUP_HOME="$rustup_home" \
-    RUSTUP_TOOLCHAIN="$toolchain" CARGO_HOME="$own_home" CARGO_TARGET_DIR="$build" \
-    cargo "$@" --quiet --locked --manifest-path "$root/Cargo.toml")
+    RUSTUP_TOOLCHAIN="$toolchain" CARGO_HOME="$own_home" CARGO_TARGET_DIR="$build" "$@")
+}
+# cargo, run so, with Cargo.lock as it is.
+isolated() {
+  bare cargo "$@" --quiet --locked --manifest-path "$root/Cargo.toml"
 }
 clean() {
   set --
@@ -262,43 +265,112 @@ began=$(cleans_so_far started)
 # A run refused here leaves nothing; exec runs no trap.
 trap 'release; rm -f -- "$link"; rmdir -- "$run"' EXIT
 acquire
-# Each run builds after a clean that started after it did, its own or one a run ahead of it made
-# while it waited, so what it links was built after that clean. A clean outside the lock, from a
-# run in another PID namespace or a `cargo clean` by hand, can still land before this run's link
-# is made. Then this builds again, twice at most, and without a clean, which would take that
-# run's build in turn.
-started=$(cleans_so_far started)
-ended=$(cleans_so_far ended)
-if [ -n "$began" ] && [ -n "$started" ] && [ -n "$ended" ] &&
-  [ "$ended" -gt "$began" ] && [ "$ended" -le "$started" ]; then
-  : # Built on the clean a run ahead of this one made.
-else
-  # A count only the lock's holder writes: any half-written one is a run's ended mid-way.
-  rm -f -- "$cleans.started."* "$cleans.ended."*
-  case $started in '' | 999999999) started=0 ;; esac
-  next=$((started + 1))
-  count_clean started "$next"
-  clean || refuse "cargo couldn't remove the $bin it built before."
-  count_clean ended "$next"
-fi
-for attempt in 1 2 3; do
-  built=$(isolated build --package "$package" --bin "$bin" --message-format=json-render-diagnostics) ||
-    refuse "cargo couldn't build $bin."
-  # The one executable the build made; a path JSON would escape isn't taken.
+cargo_build() {
+  isolated build --package "$package" --bin "$bin" --message-format=json-render-diagnostics
+}
+# The one executable the build in $built made; a path JSON would escape isn't taken.
+named_exe() {
   exes=$(printf '%s\n' "$built" | sed -n 's/.*"executable":"\([^"\\]*\)".*/\1/p')
-  [ "$(printf '%s\n' "$exes" | grep -c .)" = 1 ] ||
-    refuse "cargo named no single executable for $bin this can run."
+  [ "$(printf '%s\n' "$exes" | grep -c .)" = 1 ] || return 1
   exe=$exes
-  ln -P -- "$exe" "$link" 2>/dev/null && break
-  # Another run's clean can remove the file just before this link and its build make it again
-  # before this looks, so a failed link builds again; only the last says why it failed.
-  [ "$attempt" = 3 ] || continue
-  if [ ! -e "$exe" ] && [ ! -L "$exe" ]; then
-    refuse "couldn't link $exe, which cargo named for $bin: other runs' cleans removed it, three times."
+}
+# What the rail is built from: each file of its members, the workspace's manifest and lock, the
+# toolchain's pin, the checkout's cargo config and this script, by CRC and size, and the toolchain
+# as cargo and rustc name it. Nothing when any of it can't be read. A member's build reads no file
+# outside its own folder, nor any a fuzzer writes there, which this leaves out; a test holds each
+# to that.
+inputs() {
+  set --
+  for member in $members; do
+    set -- "$@" "crates/$member"
+  done
+  for name in config config.toml; do
+    if [ -e "$root/.cargo/$name" ] || [ -L "$root/.cargo/$name" ]; then
+      set -- "$@" ".cargo/$name"
+    fi
+  done
+  set -- "$@" Cargo.toml Cargo.lock rust-toolchain.toml scripts/xtask.sh \(
+  or=
+  for member in $members; do
+    for output in target corpus artifacts coverage; do
+      set -- "$@" ${or:+"$or"} -path "crates/$member/fuzz/$output"
+      or=-o
+    done
+  done
+  files=$(cd -- "$root" && find "$@" \) -prune -o ! -type d -exec cksum {} +) || return 1
+  versions=$(bare cargo -V && bare rustc -vV) || return 1
+  printf '%s\n' "$files" | LC_ALL=C sort
+  printf '%s\n' "$versions"
+}
+# The last run that cleaned and built under the lock leaves a copy of what it ran, and the inputs it
+# was built from, read before its build and again once it has linked, so a source edited in between
+# leaves no record. A run whose inputs are those builds without a clean and runs the copy, linked to
+# it, only if what cargo built is that copy byte for byte: then it is a build made after a clean, of
+# these inputs, whatever cargo's own records claim. The copy is no link, which a file written in
+# cargo's path would change too. Anything else makes the run clean, even after a clean a run ahead
+# of it made: a copy or record missing or torn, inputs that can't be read, or a build that fails,
+# as one linking a library written in cargo's path does. Such a build says nothing: the clean build
+# after it says it again if it still holds. A run that cleans removes both first, so one ended
+# before it records its own leaves nothing to build on.
+trusted=$build/trusted-$bin
+inputs=$(inputs) || inputs=
+reused=0
+tried=0
+if [ -n "$inputs" ] && [ "$(cat -- "$trusted.inputs" 2>/dev/null)" = "$inputs" ]; then
+  if built=$(cargo_build 2>/dev/null) && named_exe && ln -P -- "$trusted" "$link" 2>/dev/null &&
+    cmp -s "$exe" "$link"; then
+    reused=1
+  else
+    tried=1
+    rm -f -- "$link" || refuse "couldn't remove $link to build $bin after a clean."
   fi
-  refuse "couldn't hard-link $exe, which cargo named for $bin, into $run." \
-    "Runs need target/ on a filesystem that allows hard links."
-done
+fi
+cleaned=0
+if [ "$reused" = 0 ]; then
+  # Any other run builds after a clean that started after it did, its own or one a run ahead of it
+  # made while it waited, so what it links was built after that clean. A clean outside the lock,
+  # from a run in another PID namespace or a `cargo clean` by hand, can still land before this
+  # run's link is made. Then this builds again, twice at most, and without a clean, which would
+  # take that run's build in turn.
+  started=$(cleans_so_far started)
+  ended=$(cleans_so_far ended)
+  if [ "$tried" = 0 ] && [ -n "$began" ] && [ -n "$started" ] && [ -n "$ended" ] &&
+    [ "$ended" -gt "$began" ] && [ "$ended" -le "$started" ]; then
+    : # Built on the clean a run ahead of this one made, which that run records.
+  else
+    rm -f -- "$trusted" "$trusted".* || refuse "couldn't remove $trusted, the last cleaned build's copy."
+    # A count only the lock's holder writes: any half-written one is a run's ended mid-way.
+    rm -f -- "$cleans.started."* "$cleans.ended."*
+    case $started in '' | 999999999) started=0 ;; esac
+    next=$((started + 1))
+    count_clean started "$next"
+    clean || refuse "cargo couldn't remove the $bin it built before."
+    count_clean ended "$next"
+    cleaned=1
+  fi
+  for attempt in 1 2 3; do
+    built=$(cargo_build) || refuse "cargo couldn't build $bin."
+    named_exe || refuse "cargo named no single executable for $bin this can run."
+    ln -P -- "$exe" "$link" 2>/dev/null && break
+    # Another run's clean can remove the file just before this link and its build make it again
+    # before this looks, so a failed link builds again; only the last says why it failed.
+    [ "$attempt" = 3 ] || continue
+    if [ ! -e "$exe" ] && [ ! -L "$exe" ]; then
+      refuse "couldn't link $exe, which cargo named for $bin: other runs' cleans removed it, three times."
+    fi
+    refuse "couldn't hard-link $exe, which cargo named for $bin, into $run." \
+      "Runs need target/ on a filesystem that allows hard links."
+  done
+fi
+if [ "$cleaned" = 1 ] && [ -n "$inputs" ] && [ "$(inputs)" = "$inputs" ]; then
+  # Each written under a name of its own, which runs in other PID namespaces can't share.
+  if ! { new=$(mktemp "$trusted.new.XXXXXX") && cp -p -- "$link" "$new" && mv -f -- "$new" "$trusted" &&
+    new=$(mktemp "$trusted.inputs.new.XXXXXX") && printf '%s\n' "$inputs" >"$new" &&
+    mv -f -- "$new" "$trusted.inputs"; }; then
+    rm -f -- "$trusted" "$trusted".*
+    refuse "couldn't keep a copy of the $bin it built, and its inputs, in $trusted."
+  fi
+fi
 release
 [ -x "$link" ] || refuse "cargo named $exe for $bin, which isn't an executable."
 unset CARGO_MANIFEST_DIR
