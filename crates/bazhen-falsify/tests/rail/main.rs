@@ -8,4 +8,6 @@ mod rust_half;
 mod stubs;
 // Falsify judges only on Linux, in CI and test-real: node and the rail are compared there alone.
 #[cfg(target_os = "linux")]
+mod vitest_binaries;
+#[cfg(target_os = "linux")]
 mod vitest_half;

@@ -39,15 +39,15 @@ fn asks_control() -> String {
 }
 
 /// One half's fixture, and what each of its runs said, for a failure to show.
-struct Leg {
-    fx: Fx,
+pub(crate) struct Leg {
+    pub(crate) fx: Fx,
     half: Half,
     said: Vec<String>,
 }
 
 impl Leg {
     /// Runs falsify with `args` through this leg's half.
-    fn falsify(&mut self, args: &[&str], extra: &[(&str, &str)]) -> Result<Outcome> {
+    pub(crate) fn falsify(&mut self, args: &[&str], extra: &[(&str, &str)]) -> Result<Outcome> {
         let outcome = self.fx.falsify(self.half, args, extra)?;
         self.said.push(outcome.output.clone());
         Ok(outcome)
@@ -58,21 +58,21 @@ impl Leg {
         self.falsify(&["--base", &base], extra)
     }
 
-    fn log(&self) -> String {
+    pub(crate) fn log(&self) -> String {
         self.fx.stub_log()
     }
 
     /// git in the branch's worktree.
-    fn git(&self, args: &[&str]) -> Result<String> {
+    pub(crate) fn git(&self, args: &[&str]) -> Result<String> {
         self.fx.git(&self.fx.linked, args)
     }
 
     /// Writes `text` to `file` in the branch's worktree.
-    fn write(&self, file: &str, text: &str) -> Result<()> {
+    pub(crate) fn write(&self, file: &str, text: &str) -> Result<()> {
         write(&self.fx.linked, file, text)
     }
 
-    fn head(&self, rev: &str) -> Result<String> {
+    pub(crate) fn head(&self, rev: &str) -> Result<String> {
         Ok(self.git(&["rev-parse", rev])?.trim().to_owned())
     }
 
@@ -124,7 +124,7 @@ impl Leg {
     }
 
     /// `head`, then the `caps` test the branch adds to packages/a, which the stub reports.
-    fn branch_test(&self, head: &str) -> Result<String> {
+    pub(crate) fn branch_test(&self, head: &str) -> Result<String> {
         let test = fs::read_to_string(self.fx.linked.join(TEST))?;
         let caps: Vec<&str> = test.lines().filter(|l| l.contains("\"caps\"")).collect();
         Ok(format!("{head}{}\n", caps.join("\n")))
@@ -189,7 +189,10 @@ impl Leg {
 }
 
 /// Runs `case` on a fixture of each half's own, and requires both to see `expected`.
-fn alike<T: PartialEq + Debug>(expected: &T, case: impl Fn(&mut Leg) -> Result<T>) -> Result<()> {
+pub(crate) fn alike<T: PartialEq + Debug>(
+    expected: &T,
+    case: impl Fn(&mut Leg) -> Result<T>,
+) -> Result<()> {
     each(&[(Half::Node, expected), (Half::Rail, expected)], case)
 }
 
@@ -244,7 +247,7 @@ fn vitest_runs(log: &str) -> Vec<String> {
         .collect()
 }
 
-fn leftovers_of(leg: &Leg) -> Result<Vec<String>> {
+pub(crate) fn leftovers_of(leg: &Leg) -> Result<Vec<String>> {
     leg.fx.leftovers()
 }
 
