@@ -718,6 +718,15 @@ A test owns everything it touches and leaves nothing behind.
   Flatpak terminals, devcontainers, LXD and WSL2 are workstations in one. A test of a guard asserts
   on what the guard returns, sends `SIGCONT`, or signals only a child it started, so a guard a
   mutant breaks still harms nothing.
+- **What a test starts ends with it, whether it passes or panics.** A sandbox run fails on any
+  process its command left running (§ Memory and time caps), and a mutant run's tests fail by
+  design, so a helper a failing test leaves fails the run though the mutant was caught. A kill at
+  the test's end doesn't do it: a panic skips it. A
+  child the test holds blocks on a piped stdin (`sh -c 'read _'`), which closes as the test drops
+  the `Child`. In a holder's terminal, a process the hangup can't end, one in a group of its own,
+  out of the foreground, or ignoring `SIGHUP`, reads the terminal, which ends with it, or loops
+  while a file in the test's `Scratch` or `Home` exists (`HUP_IGNORING_GRANDCHILD` in
+  `crates/bazhen-holder/tests/process.rs`), at most 30 s either way.
 - **PTYs are a machine-wide resource.** macOS has 511, and a leak starves every terminal on the
   machine. The setup refuses to run above 420 in use (`requirePtyHeadroom()` in
   `tests/support/ptys.ts`).

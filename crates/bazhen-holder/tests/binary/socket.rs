@@ -469,7 +469,7 @@ fn a_closing_holder_binds_no_socket_again_though_told_to() {
     sweep().unwrap();
     let home = home("closing-rebind").unwrap();
     // A child that ignores the hang-up keeps the close going until its kill, a grace later.
-    let (mut holder, socket) = serving(&home, &["sh", "-c", "trap '' HUP; exec sleep 30"]).unwrap();
+    let (mut holder, socket) = serving(&home, &["sh", "-c", IGNORES_THE_HANGUP]).unwrap();
     let mut client = Client::connect(&socket).unwrap();
     client.hello(false).unwrap();
     client.send(&Request::Close { id: RequestId(3) }).unwrap();
@@ -488,6 +488,10 @@ fn a_closing_holder_binds_no_socket_again_though_told_to() {
         "the socket was bound again while the holder closed"
     );
 }
+
+/// A child that ignores `SIGHUP`, says `armed`, then reads its terminal, which ends once the
+/// terminal is gone: so a holder killed before its close kills the child still ends it.
+const IGNORES_THE_HANGUP: &str = "trap '' HUP; echo armed; read _";
 
 /// A child that leaves a job behind in a group of its own, which ignores `SIGHUP` and writes its
 /// pid to the file named by `$0`, then exits. The job runs until that file is gone, or for 30 s,
@@ -905,7 +909,7 @@ fn a_closing_holder_keeps_the_terminal_until_its_child_has_ended() {
     bazhen_test_signal::require_sandbox().unwrap();
     sweep().unwrap();
     let home = home("closing").unwrap();
-    let argv = ["sh", "-c", "trap '' HUP; echo armed; exec sleep 30"];
+    let argv = ["sh", "-c", IGNORES_THE_HANGUP];
     let (mut holder, socket) = serving(&home, &argv).unwrap();
     // The child's output says its trap is set; a close before that would end it at once.
     let deadline = Instant::now() + DEADLINE;
@@ -964,11 +968,16 @@ fn hears_its_signals_though_the_spawner_blocked_them() {
     };
     // It exits once the holder is idle in its loop, not before `Holder::new` can reap it, and
     // leaves behind a process that survives its hang-up and keeps the terminal open (on Linux;
-    // macOS revokes the terminal as its leader exits, which wakes the holder anyway).
+    // macOS revokes the terminal as its leader exits, which wakes the holder anyway), for 3 s at
+    // most, and only while `held` exists.
+    let held = home.join("held");
     let argv = [
         "sh",
         "-c",
-        "(trap '' HUP; exec sleep 3) & sleep 0.3; exit 0",
+        r#"(trap '' HUP; : > "$0"; i=0
+            while [ -e "$0" ] && [ $i -lt 30 ]; do sleep 0.1; i=$((i+1)); done) &
+        sleep 0.3; exit 0"#,
+        held.to_str().unwrap(),
     ];
     let mut holder = spawn(&spec(&home, &argv, |_| {}), &how).unwrap();
     assert_eq!(holder.first_line().unwrap(), "ready\n");
