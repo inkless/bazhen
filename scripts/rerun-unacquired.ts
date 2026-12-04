@@ -54,6 +54,8 @@ export function gateNames(workflow: string): Set<string> {
   return names;
 }
 
+const quoted = (jobs: JobFacts[]) => jobs.map((job) => JSON.stringify(job.name)).join(", ");
+
 export function decide(run: RunFacts, gates: Set<string>): Verdict {
   if (run.conclusion !== "failure") {
     return {
@@ -68,20 +70,20 @@ export function decide(run: RunFacts, gates: Set<string>): Verdict {
     return { rerun: false, why: "a newer run of its branch supersedes it." };
   }
   const failed = run.jobs.filter((job) => job.conclusion !== null && FAILED.has(job.conclusion));
-  const unacquired = failed.filter((job) => job.notAcquired).map((job) => job.name);
+  const unacquired = failed.filter((job) => job.notAcquired);
   if (unacquired.length === 0) {
     return { rerun: false, why: "no job failed for want of a runner." };
   }
-  const own = failed.filter((job) => !job.notAcquired && !gates.has(job.name)).map((j) => j.name);
+  const own = failed.filter((job) => !job.notAcquired && !gates.has(job.name));
   if (own.length > 0) {
     return {
       rerun: false,
       why:
-        `${own.join(", ")} failed on a runner, and a rerun of the failed jobs would retry it too; ` +
-        `${unacquired.join(", ")} never got a runner, and the next push runs it.`,
+        `${quoted(own)} failed on a runner, and a rerun of the failed jobs would retry it too; ` +
+        `${quoted(unacquired)} never got a runner, and the next push runs it.`,
     };
   }
-  return { rerun: true, why: `${unacquired.join(", ")} never got a runner.` };
+  return { rerun: true, why: `${quoted(unacquired)} never got a runner.` };
 }
 
 interface ApiRun {
@@ -92,9 +94,11 @@ interface ApiRun {
   attempt: number;
   workflow: number;
   branch: string | null;
+  headSha: string;
+  pull: number | undefined;
 }
 
-interface ApiJob {
+export interface ApiJob {
   id: number;
   name: string;
   conclusion: string | null;
@@ -158,6 +162,8 @@ async function readRun(api: Api, id: string): Promise<ApiRun> {
     attempt: count(at(run, "run_attempt"), "run attempt"),
     workflow: count(at(run, "workflow_id"), "run workflow"),
     branch: textOrNull(at(run, "head_branch"), "run branch"),
+    headSha: text(at(run, "head_sha"), "run head"),
+    pull: pullNumber(at(at(run, "pull_requests"), 0)),
   };
 }
 
@@ -182,21 +188,46 @@ async function readJobs(api: Api, id: string, attempt: number): Promise<ApiJob[]
   }
 }
 
-async function superseded(api: Api, id: string, run: ApiRun): Promise<boolean> {
-  if (run.event !== "pull_request" || run.branch === null) return false;
-  const query = new URLSearchParams({ branch: run.branch, event: "pull_request", per_page: "1" });
-  const newest = await api(`actions/workflows/${run.workflow}/runs?${query}`);
-  return String(at(at(at(newest, "workflow_runs"), 0), "id")) !== id;
+function pullNumber(pull: unknown): number | undefined {
+  const number = at(pull, "number");
+  return typeof number === "number" ? number : undefined;
 }
 
-async function notAcquired(api: Api, job: ApiJob): Promise<boolean> {
-  if (job.runner || job.conclusion === null || !FAILED.has(job.conclusion)) return false;
-  const notes = list(await api(`check-runs/${job.id}/annotations`), "annotations");
-  return notes.some(
+/** Whether a job might be one GitHub never served, which only its annotations can tell. */
+export function mayBeUnacquired(job: Pick<ApiJob, "conclusion" | "runner">): boolean {
+  return !job.runner && job.conclusion !== null && FAILED.has(job.conclusion);
+}
+
+/** Whether a job's check-run annotations, as the API lists them, say it never got a runner. */
+export function saysUnacquired(annotations: unknown): boolean {
+  return list(annotations, "annotations").some(
     (note) =>
       at(note, "annotation_level") === "failure" &&
       String(at(note, "message")).includes(UNACQUIRED),
   );
+}
+
+/** Whether a pull request, as the API gives it, has moved on from the run of `headSha`. */
+export function pullMovedOn(headSha: string, pull: unknown): boolean {
+  return at(pull, "state") !== "open" || at(at(pull, "head"), "sha") !== headSha;
+}
+
+/** Whether the newest of a branch's runs, as the API lists them, is another run than `id`. */
+export function newerRunListed(id: string, runs: unknown): boolean {
+  return String(at(at(at(runs, "workflow_runs"), 0), "id")) !== id;
+}
+
+async function superseded(api: Api, id: string, run: ApiRun): Promise<boolean> {
+  if (run.event !== "pull_request") return false;
+  if (run.pull !== undefined) return pullMovedOn(run.headSha, await api(`pulls/${run.pull}`));
+  // A fork's pull request is missing from its run, so the run is found by its branch's name.
+  if (run.branch === null) return true;
+  const query = new URLSearchParams({ branch: run.branch, event: "pull_request", per_page: "1" });
+  return newerRunListed(id, await api(`actions/workflows/${run.workflow}/runs?${query}`));
+}
+
+async function notAcquired(api: Api, job: ApiJob): Promise<boolean> {
+  return mayBeUnacquired(job) && saysUnacquired(await api(`check-runs/${job.id}/annotations`));
 }
 
 async function facts(api: Api, id: string, run: ApiRun): Promise<RunFacts> {
