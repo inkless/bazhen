@@ -404,8 +404,11 @@ saying why it changes nothing. `--only <regex>` narrows a group to the mutants w
 matches, to see new tests kill them: each one caught is printed with the tests that failed on it and
 where they panicked, what the tests' `Control:` trailers name. It refuses a narrowed run that would
 list a mutant it doesn't name, as cargo-mutants does a struct-field deletion whatever its `--re`
-says. Through `make test-real` the regex is read as Rust's too, before an image is built, so it
-can use neither lookaround nor backreferences: that run refuses either. The script refuses to start before it lists anything anywhere but a sandbox, since a mutant of
+says. Through `make test-real` the regex is checked first, before an image is built, as Rust's
+regex syntax, while the script reads it as JavaScript's. So lookaround and backreferences are
+refused there, and some regexes pass the check that the script then refuses or matches otherwise:
+`(?i)`, `\A`, `\z` and `[[:alpha:]]` are Rust's, not JavaScript's. The script refuses to start
+before it lists anything anywhere but a sandbox, since a mutant of
 the holder can signal any pid it computes, and refuses a run whose groups don't partition the
 crate's mutants. CI's `Holder mutants` workflow runs a group by hand, never on a push.
 

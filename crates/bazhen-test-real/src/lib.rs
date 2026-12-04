@@ -44,6 +44,8 @@ pub enum Refused {
     Cpus(String),
     #[error("{var} must be a number of GiB, at least 1, got \"{0}\"", var = budget::MEMORY_VAR)]
     Memory(String),
+    #[error("this machine's memory couldn't be read, so {var} must say how many GiB a suite may use", var = budget::MEMORY_VAR)]
+    NoMemory,
 }
 
 /// How one docker command ended.
@@ -99,8 +101,8 @@ pub trait Host {
     /// Whether this host exists to be thrown away, a CI runner: no other run shares its memory,
     /// so containers may run outside the shared slice there, and nowhere else.
     fn disposable(&self) -> bool;
-    /// This machine's memory, in bytes.
-    fn total_memory(&self) -> u64;
+    /// This machine's memory, in bytes, or nothing where it can't be read.
+    fn total_memory(&self) -> Option<u64>;
     /// The CPUs this process may use.
     fn cores(&self) -> usize;
     /// A variable of the run's environment, as text.

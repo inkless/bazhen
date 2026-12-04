@@ -81,6 +81,7 @@ pub(crate) struct Fake {
     signal_on: RefCell<Vec<(String, i32)>>,
     arrived: RefCell<Vec<i32>>,
     clock: Cell<Duration>,
+    total_memory: Option<u64>,
 }
 
 impl std::fmt::Debug for Fake {
@@ -114,6 +115,7 @@ impl Fake {
             signal_on: RefCell::default(),
             arrived: RefCell::default(),
             clock: Cell::new(START),
+            total_memory: Some(64 * GIB),
         }
     }
 
@@ -124,6 +126,12 @@ impl Fake {
 
     pub(crate) fn dirs(mut self, dirs: &[String]) -> Self {
         self.dirs = dirs.iter().map(PathBuf::from).collect();
+        self
+    }
+
+    /// A machine whose memory can't be read.
+    pub(crate) fn unknown_memory(mut self) -> Self {
+        self.total_memory = None;
         self
     }
 
@@ -149,8 +157,8 @@ impl Fake {
         self
     }
 
-    /// Sends `signal` once a command of the kind `verb` is left waiting, or, for `prepare`, once
-    /// the run makes its context.
+    /// Sends `signal` once a command of the kind `verb` is left waiting, or, for `prepare` and
+    /// `remove_dir`, once the run makes or removes a context.
     pub(crate) fn signal_when(self, verb: &str, signal: i32) -> Self {
         self.signal_on.borrow_mut().push((verb.to_owned(), signal));
         self
@@ -244,8 +252,8 @@ impl Host for Fake {
         self.disposable
     }
 
-    fn total_memory(&self) -> u64 {
-        64 * GIB
+    fn total_memory(&self) -> Option<u64> {
+        self.total_memory
     }
 
     fn cores(&self) -> usize {
@@ -274,6 +282,7 @@ impl Host for Fake {
     }
 
     fn remove_dir(&self, dir: &Path) {
+        self.arrive("remove_dir");
         self.removed.borrow_mut().push(dir.to_path_buf());
     }
 

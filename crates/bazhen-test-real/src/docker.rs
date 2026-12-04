@@ -9,7 +9,7 @@ use bazhen_host_guard::{Leads, SpawnedGroup};
 use bazhen_rails::Env;
 use rustix::process::Signal;
 
-use crate::stop::Stopper;
+use crate::stop::{STOP_GRACE, Stopper};
 use crate::{Call, DockerResult, Stop};
 
 /// What docker is given of the caller's environment: all of it but a default platform, which a
@@ -34,15 +34,21 @@ struct Running {
 }
 
 /// Starts `docker <args>` with `env` as the leader of a group of its own; a quiet one's output is
-/// captured, a loud one's shown. Its stdin is closed, so it never reads the terminal.
+/// captured, a loud one's shown. Its stdin is closed, so it never reads the terminal. A stop
+/// gives it [`STOP_GRACE`] before it is killed.
 pub(crate) fn start(args: &[String], quiet: bool, env: &Env) -> Box<dyn Call> {
+    start_with_grace(args, quiet, env, STOP_GRACE)
+}
+
+/// [`start`], with `grace` between a stop and the kill.
+fn start_with_grace(args: &[String], quiet: bool, env: &Env, grace: Duration) -> Box<dyn Call> {
     let (group, readers) = match spawn(args, quiet, env) {
         Ok(started) => started,
         Err(error) => {
             return Box::new(Running {
                 group: None,
                 readers: None,
-                stopper: Stopper::default(),
+                stopper: Stopper::new(grace),
                 origin: Instant::now(),
                 result: Some(DockerResult::failed(&format!(
                     "docker couldn't start: {error}"
@@ -53,7 +59,7 @@ pub(crate) fn start(args: &[String], quiet: bool, env: &Env) -> Box<dyn Call> {
     Box::new(Running {
         group: Some(group),
         readers,
-        stopper: Stopper::default(),
+        stopper: Stopper::new(grace),
         origin: Instant::now(),
         result: None,
     })
@@ -188,7 +194,6 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
-    use crate::stop::STOP_GRACE;
 
     /// An environment whose `docker` is a shell script running `body`, in a dir of `name`'s.
     fn docker_running(name: &str, body: &str) -> (PathBuf, Env) {
@@ -244,10 +249,12 @@ mod tests {
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
     fn passes_a_stop_on_to_the_commands_whole_group() {
         bazhen_test_signal::require_sandbox().unwrap();
-        // The script's child, not the script, says it was stopped.
+        // The script's child, not the script, says it was stopped. The script catches the
+        // SIGINT its group gets too, as dash would otherwise end on it once the child has, and a
+        // caught signal is the default again in the child, which can catch it in turn.
         let (dir, env) = docker_running(
             "stop",
-            "sh -c 'trap \"echo stopped; exit 0\" INT; while :; do sleep 0.05; done'; exit 7",
+            "trap true INT; sh -c 'trap \"echo stopped; exit 0\" INT; while :; do sleep 0.05; done'; exit 7",
         );
         let mut call = start(&[], true, &env);
         std::thread::sleep(Duration::from_millis(300));
@@ -265,7 +272,8 @@ mod tests {
     fn kills_a_command_that_outlasts_its_grace_and_whatever_holds_its_output() {
         bazhen_test_signal::require_sandbox().unwrap();
         let (dir, env) = docker_running("grace", "trap '' INT; sleep 60 & exit 0");
-        let mut call = start(&[], true, &env);
+        let grace = Duration::from_secs(1);
+        let mut call = start_with_grace(&[], true, &env, grace);
         std::thread::sleep(Duration::from_millis(300));
         let stopped = Instant::now();
         call.stop(Stop::Int);
@@ -274,7 +282,7 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
         // The script has long exited; its sleep held the pipes until the grace ran out.
         assert_eq!(result.map(|r| r.code), Some(Some(0)));
-        assert!(took >= STOP_GRACE && took < STOP_GRACE * 3, "{took:?}");
+        assert!(took >= grace && took < grace * 3, "{took:?}");
     }
 
     #[test]

@@ -95,9 +95,8 @@ impl Host for Machine {
         sandboxed()
     }
 
-    fn total_memory(&self) -> u64 {
-        let meminfo = fs::read("/proc/meminfo").unwrap_or_default();
-        mem_total(&meminfo).unwrap_or(0)
+    fn total_memory(&self) -> Option<u64> {
+        mem_total(&fs::read("/proc/meminfo").ok()?)
     }
 
     fn cores(&self) -> usize {

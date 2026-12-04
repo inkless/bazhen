@@ -267,35 +267,46 @@ fn fill(git: &Git, dir: &Path, top: &Path, base: &str) -> Result<Vec<PathBuf>, E
         }
     }
     for file in copy {
-        copy_entry(&top.join(&file), &dir.join(&file))?;
+        copy_entry(&top.join(&file), dir, &file)?;
     }
     Ok(skipped)
 }
 
 /// Copies a file, or a symlink as the same link, never what it points at.
-fn copy_entry(from: &Path, to: &Path) -> Result<(), Error> {
+fn copy_entry(from: &Path, root: &Path, file: &Path) -> Result<(), Error> {
     let what = || from.display().to_string();
-    if let Some(parent) = to.parent() {
-        fs::create_dir_all(parent).map_err(io_error(what()))?;
+    let to = root.join(file);
+    // Every write lands in the context: what HEAD had there, a link to anywhere among it, is
+    // replaced, never followed. An ancestor that isn't a directory becomes one, and whatever is
+    // at the destination is removed before the worktree's entry takes its place.
+    let mut at = root.to_path_buf();
+    for part in file.parent().into_iter().flat_map(Path::components) {
+        at.push(part);
+        match fs::symlink_metadata(&at) {
+            Ok(meta) if meta.is_dir() => continue,
+            Ok(_) => fs::remove_file(&at).map_err(io_error(what()))?,
+            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            Err(error) => return Err(io_error(what())(error)),
+        }
+        fs::create_dir(&at).map_err(io_error(what()))?;
     }
-    let is_link = fs::symlink_metadata(from)
-        .map_err(io_error(what()))?
-        .file_type()
-        .is_symlink();
-    if !is_link {
-        fs::copy(from, to).map_err(io_error(what()))?;
-        return Ok(());
-    }
-    // A link may replace a directory HEAD has.
-    let removed = match fs::symlink_metadata(to) {
-        Ok(meta) if meta.is_dir() => fs::remove_dir_all(to),
-        Ok(_) => fs::remove_file(to),
+    let removed = match fs::symlink_metadata(&to) {
+        Ok(meta) if meta.is_dir() => fs::remove_dir_all(&to),
+        Ok(_) => fs::remove_file(&to),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
         Err(error) => Err(error),
     };
     removed.map_err(io_error(what()))?;
-    let target = fs::read_link(from).map_err(io_error(what()))?;
-    std::os::unix::fs::symlink(target, to).map_err(io_error(what()))
+    let is_link = fs::symlink_metadata(from)
+        .map_err(io_error(what()))?
+        .file_type()
+        .is_symlink();
+    if is_link {
+        let target = fs::read_link(from).map_err(io_error(what()))?;
+        std::os::unix::fs::symlink(target, &to).map_err(io_error(what()))
+    } else {
+        fs::copy(from, &to).map(drop).map_err(io_error(what()))
+    }
 }
 
 /// Where the cargo tools' pins live, which CI, the container and xtask's gates read.
@@ -360,6 +371,31 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::*;
+
+    #[test]
+    fn writes_through_no_link_the_context_has_where_the_worktree_has_a_directory() {
+        let scratch = std::env::temp_dir().join(format!("bz-copy-entry-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&scratch);
+        let (outside, root, top) = (
+            scratch.join("outside"),
+            scratch.join("ctx"),
+            scratch.join("top"),
+        );
+        for dir in [&outside, &root, &top.join("d")] {
+            fs::create_dir_all(dir).unwrap();
+        }
+        std::os::unix::fs::symlink(&outside, root.join("d")).unwrap();
+        fs::write(top.join("d/x.ts"), "the worktree's\n").unwrap();
+        let copied = copy_entry(&top.join("d/x.ts"), &root, Path::new("d/x.ts"));
+        let leaked = fs::read_dir(&outside).unwrap().count();
+        let written = fs::read_to_string(root.join("d/x.ts")).ok();
+        let linked = fs::symlink_metadata(root.join("d")).unwrap().is_symlink();
+        fs::remove_dir_all(&scratch).unwrap();
+        copied.unwrap();
+        assert_eq!(leaked, 0);
+        assert_eq!(written.as_deref(), Some("the worktree's\n"));
+        assert!(!linked);
+    }
 
     #[test]
     fn keeps_a_file_that_looks_like_a_secret_out_of_the_image_and_every_other_file_in() {

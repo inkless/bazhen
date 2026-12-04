@@ -224,6 +224,11 @@ fn exit_for(signal: i32) -> i32 {
 /// abandons the cleanup, so a wedged docker can't hold the run, and the next run's sweep removes
 /// what was left.
 ///
+/// Two limits: a signal in the moment between the last look for one and the exit is lost, and
+/// the run exits as it would have; and a panic, which the workspace's lints leave little room
+/// for, aborts the run without its cleanup, as a SIGKILL does, leaving what it made to the next
+/// run's sweep.
+///
 /// # Errors
 ///
 /// What the command line or the budgets' variables refuse, before anything is done, and a build
@@ -243,6 +248,8 @@ pub fn run(args: &[String], host: &dyn Host) -> Result<i32, Error> {
     let mut made = Made::default();
     let outcome = suites(&request, &runner, &mut made);
     clean_up(&runner, &made);
+    // A signal during the last of the cleanup, after its last command, still sets the exit code.
+    runner.observe(None);
     let code = outcome?;
     Ok(runner.interrupted.get().map_or(code, exit_for))
 }
@@ -808,6 +815,12 @@ mod tests {
     }
 
     #[test]
+    fn exits_128_and_the_signals_number_when_it_arrives_after_the_cleanups_last_command() {
+        let fake = Fake::new(passing).signal_when("remove_dir", SIGTERM);
+        assert_eq!(ran(&fake, &["api"]), 143);
+    }
+
+    #[test]
     fn abandons_the_rest_of_its_cleanup_on_a_second_signal_and_says_what_it_left() {
         let hangs_then_wedged = |args: &[String]| {
             if args.first().is_some_and(|w| w == "rm") {
@@ -954,6 +967,18 @@ mod tests {
             ));
             assert_eq!(fake.calls(), [] as [Vec<String>; 0]);
         }
+    }
+
+    #[test]
+    fn refuses_before_it_sweeps_or_builds_on_a_machine_whose_memory_it_cant_read() {
+        let fake = Fake::new(passing).unknown_memory();
+        assert!(matches!(
+            run(&words(&["api"]), &fake),
+            Err(Error::Refused(Refused::NoMemory))
+        ));
+        assert_eq!(fake.calls(), [] as [Vec<String>; 0]);
+        let set = Fake::new(passing).unknown_memory().var(MEMORY_VAR, "2");
+        assert!(matches!(run(&words(&["api"]), &set), Ok(0)));
     }
 
     #[test]

@@ -117,7 +117,7 @@ fn landing(host: &dyn Host, inspected: &str, ours: &str) -> Option<Placement> {
     let slice = cgroup.get(..at + ours.len()).unwrap_or(&cgroup);
     // A cap of the whole machine holds nothing together.
     Some(match host.memory_max(slice) {
-        Some(cap) if cap < host.total_memory() => Placement::InSlice,
+        Some(cap) if host.total_memory().is_some_and(|total| cap < total) => Placement::InSlice,
         _ => Placement::Outside(format!("{SLICE} has no memory cap")),
     })
 }

@@ -221,6 +221,43 @@ fn removes_a_tracked_directorys_files_when_a_symlink_replaced_it_and_copies_link
 }
 
 #[test]
+fn replaces_a_link_head_has_with_the_worktrees_file_and_writes_nothing_where_it_pointed() {
+    let repo = Repo::new().unwrap();
+    let outside = Scratch::new("overlay-outside-target").unwrap();
+    fs::write(outside.0.join("x.ts"), "outside\n").unwrap();
+    symlink(outside.0.join("x.ts"), repo.top().join("f.ts")).unwrap();
+    symlink(&outside.0, repo.top().join("d")).unwrap();
+    repo.run(&["add", "f.ts", "d"]).unwrap();
+    repo.run(&["commit", "--quiet", "--message", "links"])
+        .unwrap();
+    fs::remove_file(repo.top().join("f.ts")).unwrap();
+    repo.write("f.ts", "the worktree's\n").unwrap();
+    fs::remove_file(repo.top().join("d")).unwrap();
+    repo.write("d/x.ts", "the worktree's too\n").unwrap();
+    let (_parent, context) = repo.context().unwrap();
+    assert_eq!(
+        contents(&outside.0, &["x.ts"]),
+        [Some("outside\n".to_owned())]
+    );
+    assert_eq!(fs::read_dir(&outside.0).unwrap().count(), 1);
+    assert_eq!(
+        contents(&context, &["f.ts", "d/x.ts"]),
+        [
+            Some("the worktree's\n".to_owned()),
+            Some("the worktree's too\n".to_owned())
+        ]
+    );
+    let is_link = |file: &str| {
+        fs::symlink_metadata(context.join(file))
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    };
+    assert!(!is_link("f.ts"));
+    assert!(!is_link("d"));
+}
+
+#[test]
 fn tells_a_file_whose_directory_resolves_outside_the_repository_from_one_inside() {
     let repo = Repo::new().unwrap();
     let outside = Scratch::new("overlay-outside-dir").unwrap();

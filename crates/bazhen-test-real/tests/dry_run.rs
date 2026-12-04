@@ -12,8 +12,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 type Result<T, E = Box<dyn Error>> = std::result::Result<T, E>;
 
-/// How a run ended: its exit code and what it printed on stdout.
-type Ended = (Option<i32>, String);
+/// How a run ended: its exit code, and what it printed on stdout and on stderr.
+type Ended = (Option<i32>, String, String);
 
 /// Files, or variables, a case sets, by name.
 type Set = &'static [(&'static str, &'static str)];
@@ -112,7 +112,11 @@ fn ran((args, files, vars): &Case) -> Result<Ended> {
         .envs(base_env())
         .envs(vars.iter().copied())
         .output()?;
-    Ok((out.status.code(), String::from_utf8(out.stdout)?))
+    Ok((
+        out.status.code(),
+        String::from_utf8(out.stdout)?,
+        String::from_utf8(out.stderr)?,
+    ))
 }
 
 /// This machine's name, as the run labels what it makes with it.
@@ -225,57 +229,110 @@ fn prints_the_docker_commands_a_run_would_start() {
         ),
     ];
     for (case, suites) in cases {
+        let (code, out, err) = ran(&case).unwrap();
         assert_eq!(
-            ran(&case).unwrap(),
+            (code, out),
             (Some(0), printed(suites).unwrap()),
-            "{:?}",
+            "{:?}: {err}",
             case.0
         );
     }
 }
 
+const USAGE: &str = "test-real: usage: make test-real ARGS=";
+const MUTANTS_ONLY: &str = "test-real: --group, --shard and --only go with the mutants suite";
+const NO_REGEX: &str = "test-real: --only takes a regex, without lookaround or backreferences: ";
+const UNPINNED: &str =
+    "test-real: package.json's packageManager or tests/e2e's @playwright/test is not pinned\n";
+
 #[test]
-fn refuses_bad_command_lines_and_settings_before_anything_is_built() {
+fn refuses_bad_command_lines_and_settings_before_anything_is_built_and_says_why() {
     const NO_MANAGER: Set = &[("package.json", "{}")];
     const NO_PLAYWRIGHT: Set = &[("tests/e2e/package.json", r#"{"devDependencies":{}}"#)];
-    let cases: [Case; 17] = [
-        (&["api", "lint", "--dry-run"], &[], &[]),
-        (&["falsify", "--base", "--dry-run"], &[], &[]),
-        (&["falsify", "--base", "--group", "--dry-run"], &[], &[]),
-        (&["api", "--group", "signal", "--dry-run"], &[], &[]),
-        (&["mutants", "--dry-run"], &[], &[]),
-        (&["api", "--shard", "1/2", "--dry-run"], &[], &[]),
-        (&["api", "--only", "x", "--dry-run"], &[], &[]),
-        (&["mutants", "--group", "everything", "--dry-run"], &[], &[]),
-        (&["mutants", "--group", "macos", "--dry-run"], &[], &[]),
+    let cases: [(Case, &str); 17] = [
         (
-            &["mutants", "--group", "rest", "--only", "", "--dry-run"],
-            &[],
-            &[],
+            (&["api", "lint", "--dry-run"], &[], &[]),
+            "test-real: unknown suite lint; usage: ",
+        ),
+        ((&["falsify", "--base", "--dry-run"], &[], &[]), USAGE),
+        (
+            (&["falsify", "--base", "--group", "--dry-run"], &[], &[]),
+            USAGE,
         ),
         (
-            &["mutants", "--group", "rest", "--only", "(", "--dry-run"],
-            &[],
-            &[],
+            (&["api", "--group", "signal", "--dry-run"], &[], &[]),
+            MUTANTS_ONLY,
+        ),
+        ((&["mutants", "--dry-run"], &[], &[]), MUTANTS_ONLY),
+        (
+            (&["api", "--shard", "1/2", "--dry-run"], &[], &[]),
+            MUTANTS_ONLY,
         ),
         (
-            &["mutants", "--group", "rest", "--only", "[", "--dry-run"],
-            &[],
-            &[],
+            (&["api", "--only", "x", "--dry-run"], &[], &[]),
+            MUTANTS_ONLY,
         ),
-        (&["api", "--dry-run"], &[], &[("BZ_TEST_CPUS", "0.05")]),
-        (&["api", "--dry-run"], &[], &[("BZ_TEST_CPUS", "abc")]),
-        (&["api", "--dry-run"], &[], &[("BZ_TEST_MEMORY", "0.5")]),
-        (&["api", "--dry-run"], NO_MANAGER, &[]),
-        (&["api", "--dry-run"], NO_PLAYWRIGHT, &[]),
+        (
+            (&["mutants", "--group", "everything", "--dry-run"], &[], &[]),
+            "test-real: no mutant group everything; it is one of signal, lifecycle, rest\n",
+        ),
+        (
+            (&["mutants", "--group", "macos", "--dry-run"], &[], &[]),
+            "test-real: no mutant group macos; it is one of signal, lifecycle, rest\n",
+        ),
+        (
+            (
+                &["mutants", "--group", "rest", "--only", "", "--dry-run"],
+                &[],
+                &[],
+            ),
+            "test-real: --only takes a regex, without lookaround or backreferences: it is empty\n",
+        ),
+        (
+            (
+                &["mutants", "--group", "rest", "--only", "(", "--dry-run"],
+                &[],
+                &[],
+            ),
+            NO_REGEX,
+        ),
+        (
+            (
+                &["mutants", "--group", "rest", "--only", "[", "--dry-run"],
+                &[],
+                &[],
+            ),
+            NO_REGEX,
+        ),
+        (
+            (&["api", "--dry-run"], &[], &[("BZ_TEST_CPUS", "0.05")]),
+            "test-real: BZ_TEST_CPUS must be a number of CPUs, at least 0.1, got \"0.05\"\n",
+        ),
+        (
+            (&["api", "--dry-run"], &[], &[("BZ_TEST_CPUS", "abc")]),
+            "test-real: BZ_TEST_CPUS must be a number of CPUs, at least 0.1, got \"abc\"\n",
+        ),
+        (
+            (&["api", "--dry-run"], &[], &[("BZ_TEST_MEMORY", "0.5")]),
+            "test-real: BZ_TEST_MEMORY must be a number of GiB, at least 1, got \"0.5\"\n",
+        ),
+        ((&["api", "--dry-run"], NO_MANAGER, &[]), UNPINNED),
+        ((&["api", "--dry-run"], NO_PLAYWRIGHT, &[]), UNPINNED),
     ];
-    for case in &cases {
+    for (case, why) in &cases {
+        let (code, out, err) = ran(case).unwrap();
         assert_eq!(
-            ran(case).unwrap(),
-            (Some(1), String::new()),
+            (code, out.as_str()),
+            (Some(1), ""),
             "{:?} {:?}",
             case.0,
             case.2
         );
+        // A whole reason is matched whole; a usage or a regex's error, by how it begins.
+        if why.ends_with('\n') {
+            assert_eq!(&err, why, "{:?} {:?}", case.0, case.2);
+        } else {
+            assert!(err.starts_with(why), "{:?} {:?}: {err}", case.0, case.2);
+        }
     }
 }

@@ -46,14 +46,23 @@ pub fn cpu_budget(set: Option<&str>, cores: usize) -> Result<String, Refused> {
 ///
 /// # Errors
 ///
-/// A set [`MEMORY_VAR`] that is no number of GiB, at least 1.
-pub fn memory_budget(set: Option<&str>, total: u64, in_slice: bool) -> Result<String, Refused> {
+/// A set [`MEMORY_VAR`] that is no number of GiB, at least 1; or none set on a machine whose
+/// memory is unknown, which would leave the container no cap at all.
+pub fn memory_budget(
+    set: Option<&str>,
+    total: Option<u64>,
+    in_slice: bool,
+) -> Result<String, Refused> {
     match set.filter(|text| !text.is_empty()) {
         Some(text) => number(text)
             .filter(|gib| *gib >= 1.0)
             .map(|gib| whole(gib * GIB))
             .ok_or_else(|| Refused::Memory(text.to_owned())),
-        None => Ok((total / if in_slice { 2 } else { 4 }).to_string()),
+        None => total
+            .map(|total| total / if in_slice { 2 } else { 4 })
+            .filter(|share| *share > 0)
+            .map(|share| share.to_string())
+            .ok_or(Refused::NoMemory),
     }
 }
 
@@ -103,27 +112,44 @@ mod tests {
 
     #[test]
     fn gives_a_suite_half_the_machines_memory_in_the_shared_slice_a_quarter_outside_it() {
-        assert_eq!(memory_budget(None, 64, true).unwrap(), "32");
-        assert_eq!(memory_budget(None, 64, false).unwrap(), "16");
-        assert_eq!(memory_budget(None, 7, true).unwrap(), "3");
+        assert_eq!(memory_budget(None, Some(64), true).unwrap(), "32");
+        assert_eq!(memory_budget(None, Some(64), false).unwrap(), "16");
+        assert_eq!(memory_budget(None, Some(7), true).unwrap(), "3");
     }
 
     #[test]
     fn takes_the_memory_it_is_set_to_in_whole_bytes_of_gib() {
-        assert_eq!(memory_budget(Some("5"), 64, true).unwrap(), "5368709120");
-        assert_eq!(memory_budget(Some("1.5"), 64, false).unwrap(), "1610612736");
-        assert_eq!(memory_budget(Some("1"), 64, true).unwrap(), "1073741824");
         assert_eq!(
-            memory_budget(Some("1.0000000009"), 64, true).unwrap(),
+            memory_budget(Some("5"), Some(64), true).unwrap(),
+            "5368709120"
+        );
+        assert_eq!(
+            memory_budget(Some("1.5"), Some(64), false).unwrap(),
+            "1610612736"
+        );
+        assert_eq!(
+            memory_budget(Some("1"), Some(64), true).unwrap(),
             "1073741824"
         );
+        assert_eq!(
+            memory_budget(Some("1.0000000009"), Some(64), true).unwrap(),
+            "1073741824"
+        );
+    }
+
+    #[test]
+    fn refuses_to_guess_a_cap_on_a_machine_whose_memory_it_cant_read() {
+        assert_eq!(memory_budget(None, None, true), Err(Refused::NoMemory));
+        assert_eq!(memory_budget(None, None, false), Err(Refused::NoMemory));
+        assert_eq!(memory_budget(None, Some(3), false), Err(Refused::NoMemory));
+        assert_eq!(memory_budget(Some("2"), None, false).unwrap(), "2147483648");
     }
 
     #[test]
     fn refuses_memory_under_a_gib_or_no_number() {
         for set in ["0.5", "abc", "0"] {
             assert_eq!(
-                memory_budget(Some(set), 64, true),
+                memory_budget(Some(set), Some(64), true),
                 Err(Refused::Memory(set.to_owned())),
                 "{set}"
             );

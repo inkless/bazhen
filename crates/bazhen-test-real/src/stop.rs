@@ -8,14 +8,31 @@ use crate::Stop;
 pub const STOP_GRACE: Duration = Duration::from_secs(10);
 
 /// A command's stops, as what to send it and when.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Stopper {
+    /// How long a stopped command gets before it is killed.
+    grace: Duration,
     /// When the command is killed if still running, once a stop has started its grace.
     kill_at: Option<Duration>,
     escalated: bool,
 }
 
+impl Default for Stopper {
+    fn default() -> Self {
+        Self::new(STOP_GRACE)
+    }
+}
+
 impl Stopper {
+    /// A command's stops, killing it `grace` after the first.
+    pub fn new(grace: Duration) -> Self {
+        Self {
+            grace,
+            kill_at: None,
+            escalated: false,
+        }
+    }
+
     /// What to send for a stop asked at `now`: the stop itself, unless the command has exited,
     /// which is never signalled again. The first stop short of a kill starts the grace period.
     pub fn stop(&mut self, stop: Stop, now: Duration, exited: bool) -> Option<Stop> {
@@ -23,7 +40,7 @@ impl Stopper {
             return None;
         }
         if stop != Stop::Kill && self.kill_at.is_none() && !self.escalated {
-            self.kill_at = Some(now + STOP_GRACE);
+            self.kill_at = Some(now + self.grace);
         }
         Some(stop)
     }
