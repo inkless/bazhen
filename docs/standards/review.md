@@ -64,7 +64,9 @@ A guard's break and its `Guard:` line go in a commit of their own.
   Rust gates (`make lint-rust`, `make test-rust-all`) and the holder suite. On each OS the Rust gates and the holder suite run
   in one job, beside Linux's `make check-ts`, and `make test-rust-all` in slices beside them, two
   on Linux and three on macOS (`ARGS='--partition 1/3'` and so on); the checks `rust (linux)` and
-  `rust (macos)` pass when all of an OS's did. A change to the holder or its tests is checked
+  `rust (macos)` pass when all of an OS's did. A leg GitHub never gives a runner is cancelled
+  with "The job was not acquired by Runner"; `.github/workflows/rerun-unacquired.yml` reruns its
+  run's failed jobs once, unless another job also failed on a runner. A change to the holder or its tests is checked
   with `make test-real ARGS=holder` and `make test-real ARGS=rust`. On a pull request it also
   runs `make test-falsify` against the target branch; run `make test-real ARGS=falsify` before
   pushing.
