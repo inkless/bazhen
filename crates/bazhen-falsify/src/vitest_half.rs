@@ -20,7 +20,7 @@ use bazhen_rails::Env;
 
 use crate::binaries::{
     Binaries, PROFILES, binaries_of, binary_inputs, cargo_errors, dep_info_sources, manifest_names,
-    profile_of, workspace_bins, workspace_exports,
+    named_binaries, named_in_code, own_files, profile_of, workspace_bins, workspace_exports,
 };
 use crate::calls::Reader;
 use crate::changes::{
@@ -46,7 +46,7 @@ use crate::rust_half::{
 };
 use crate::served::{ANSWER_WAIT, Served};
 use crate::text::{BadPattern, clipped, printable_lines};
-use crate::verdicts::{Found, Judged, MovedCase, strays_error, told};
+use crate::verdicts::{ByName, Found, Judged, MovedCase, strays_error, told};
 use crate::worktrees::{Worktree, sweep_stale};
 
 mod guard_runs;
@@ -351,6 +351,9 @@ struct Targets {
     messages: String,
     /// The new tests to judge.
     tests: Vec<TestRef>,
+    /// Those of `tests` whose `Control:` line is matched by name for what they are, not what they
+    /// run: a title vitest formats, or the corpus's that can't be read.
+    by_name: BTreeMap<TestRef, ByName>,
     moved: Vec<MovedCase>,
     /// The base's test files a new test can have moved out of, by path.
     olds: BTreeMap<String, FileSides>,
@@ -482,6 +485,7 @@ fn targets(repo: &Repo<'_>, reader: &dyn Reader) -> Result<Option<Targets>, Unju
     ])?);
     let counterparts = Counterparts::of(&changes);
     let mut found: Vec<TestRef> = Vec::new();
+    let mut by_name = BTreeMap::new();
     // The corpus runner's tests are the corpus's cases; the calls in its source are how it runs
     // them, not tests of their own.
     let tests = changes
@@ -497,6 +501,9 @@ fn targets(repo: &Repo<'_>, reader: &dyn Reader) -> Result<Option<Targets>, Unju
             ));
         }
         found.extend(new.titles.iter().map(|title| TestRef::new(&t.path, title)));
+        for title in &new.formatted {
+            by_name.insert(TestRef::new(&t.path, title), ByName::Formatted);
+        }
     }
     let olds: BTreeMap<String, FileSides> = leavable_test_files(&changes)
         .into_iter()
@@ -509,6 +516,10 @@ fn targets(repo: &Repo<'_>, reader: &dyn Reader) -> Result<Option<Targets>, Unju
     let Some(moved) = corpus_cases(repo, reader, &changes, &olds, &mut found)? else {
         return Ok(None);
     };
+    let unread_corpus = TestRef::new(CORPUS_TESTS, &unparsed_in(CORPUS_TESTS));
+    if found.contains(&unread_corpus) {
+        by_name.insert(unread_corpus, ByName::UnreadCorpus);
+    }
     let news = |file: &str| repo.new_sides(&counterparts, file);
     let applied = applied_renames(&found, &rename_trailers(&messages), &olds, &news, reader)?;
     let applied = repo.checked(applied)?;
@@ -521,6 +532,7 @@ fn targets(repo: &Repo<'_>, reader: &dyn Reader) -> Result<Option<Targets>, Unju
         counterparts,
         messages,
         tests: targets,
+        by_name,
         moved,
         olds,
     }))
@@ -609,19 +621,57 @@ struct Reached {
     by_file: BTreeMap<String, Binaries>,
     /// Every binary a test to run reaches in a folder a profile fills, first reached first.
     wanted: Vec<String>,
+    /// The tests whose `Control:` line is matched by name, and why: each that runs a binary named
+    /// in the code of its file or of a file it imports, and those `Targets::by_name` holds.
+    by_name: BTreeMap<TestRef, ByName>,
 }
 
 impl Reached {
-    /// Whether the tests in `file` run a Rust binary.
-    fn runs_binary(&self, file: &str) -> bool {
+    /// Whether the tests in `file` reach a Rust binary.
+    fn reaches_binary(&self, file: &str) -> bool {
         self.by_file
             .get(file)
             .is_some_and(|b| !b.reached.is_empty())
     }
+
+    /// Why a control of `t` is matched by name, if it is.
+    fn by_name(&self, t: &TestRef) -> Option<&ByName> {
+        self.by_name.get(t)
+    }
 }
 
-/// The binaries each of `to_run` names or reaches at HEAD.
-fn reached_binaries(repo: &Repo<'_>, to_run: &[&TestRef]) -> Result<Reached, Unjudged> {
+/// The binaries `file` and each file it imports name in their code, at HEAD: as `reader` reads a
+/// file's tokens, or, for one it can't, as its text names them.
+fn named_in_own_code(
+    reader: &dyn Reader,
+    file: &str,
+    at_head: &dyn Fn(&str) -> Option<String>,
+    exports: &BTreeMap<String, String>,
+) -> Result<Vec<String>, Unjudged> {
+    let mut named = Vec::new();
+    for own in own_files(file, at_head, exports)? {
+        let Some(text) = at_head(&own) else { continue };
+        let found = match reader.tokens(&text)? {
+            Ok(tokens) => named_in_code(&own, &tokens)?,
+            Err(_) => named_binaries(&own, &text)?,
+        };
+        for binary in found {
+            if !named.contains(&binary) {
+                named.push(binary);
+            }
+        }
+    }
+    Ok(named)
+}
+
+/// The binaries each of `to_run` names or reaches at HEAD, and the tests matched by name,
+/// `matched` with each that runs a binary its code names.
+fn reached_binaries(
+    repo: &Repo<'_>,
+    reader: &dyn Reader,
+    to_run: &[&TestRef],
+    matched: &BTreeMap<TestRef, ByName>,
+) -> Result<Reached, Unjudged> {
     let listed = repo.git(&[
         "ls-tree",
         "-r",
@@ -662,8 +712,23 @@ fn reached_binaries(repo: &Repo<'_>, to_run: &[&TestRef]) -> Result<Reached, Unj
             .split_once('/')
             .is_some_and(|(_, name)| crates.contains(name))
     };
-    let mut reached = Reached::default();
+    let mut reached = Reached {
+        by_name: matched.clone(),
+        ..Reached::default()
+    };
+    let mut in_code: BTreeMap<&str, Vec<String>> = BTreeMap::new();
     for t in to_run {
+        if !in_code.contains_key(t.file.as_str()) {
+            let named = named_in_own_code(reader, &t.file, &at_head, &exports)?;
+            in_code.insert(&t.file, named.into_iter().filter(is_binary).collect());
+        }
+        if let Some(binaries) = in_code.get(t.file.as_str())
+            && !binaries.is_empty()
+        {
+            reached
+                .by_name
+                .insert((*t).clone(), ByName::Binaries(binaries.clone()));
+        }
         let found = binaries_of(&t.file, &at_head, &exports)?;
         let binaries = Binaries {
             direct: found.direct.into_iter().filter(is_binary).collect(),
@@ -696,12 +761,14 @@ fn no_new_tests(base: &str, strays: &[String]) -> u8 {
 
 /// The branch's breaks, each checked before anything runs, or `None` when falsify refuses them,
 /// which it says: a commit carries both kinds of line, or more commits carry a kind's break than
-/// falsify runs.
+/// falsify runs. A control's break that names only tests matched by name doesn't run, so it
+/// doesn't count.
 fn checked_breaks(
     repo: &Repo<'_>,
     reader: &dyn Reader,
     found: &Targets,
     reverts: &[Change],
+    reached: &Reached,
 ) -> Result<Option<Planned>, Unjudged> {
     let log = repo.git(&[
         "log",
@@ -729,6 +796,11 @@ fn checked_breaks(
             .plans
             .iter()
             .filter(|p| p.kind == kind && !p.patch.is_empty())
+            .filter(|p| {
+                kind == BreakKind::Guard
+                    || p.tests.is_empty()
+                    || p.tests.iter().any(|t| reached.by_name(t).is_none())
+            })
             .count();
         if breaks > kind.cap() {
             let (word, cap) = (kind.word(), kind.cap());
@@ -749,17 +821,17 @@ fn judged(repo: &Repo<'_>, reader: &dyn Reader, found: &Targets) -> Result<u8, U
         .iter()
         .chain(found.moved.iter().map(|m| &m.test))
         .collect();
-    let reached = reached_binaries(repo, &to_run)?;
+    let reached = reached_binaries(repo, reader, &to_run, &found.by_name)?;
     // Before any test runs, Rust's included: the TS side would refuse after the mutants had run.
     let reverts = reverts_of(&found.changes, !reached.wanted.is_empty());
-    let Some(planned) = checked_breaks(repo, reader, found, &reverts)? else {
+    let Some(planned) = checked_breaks(repo, reader, found, &reverts, &reached)? else {
         return Ok(1);
     };
     let plans = &planned.plans;
-    // A control of a test that runs a binary is matched by name only: its run here would see the
-    // base's binaries.
+    // A control of a test matched by name doesn't run: a run here would see the base's binaries,
+    // or find no result under its title.
     let controls_run = plans.iter().any(|p| {
-        p.kind == BreakKind::Control && p.tests.iter().any(|t| !reached.runs_binary(&t.file))
+        p.kind == BreakKind::Control && p.tests.iter().any(|t| reached.by_name(t).is_none())
     });
     let rust = if found
         .changes
@@ -799,7 +871,7 @@ fn judged(repo: &Repo<'_>, reader: &dyn Reader, found: &Targets) -> Result<u8, U
         unmoved = ran.unmoved;
     }
     for r in results.iter_mut().filter(|r| !r.rust) {
-        r.runs_binary = reached.runs_binary(&r.test.file);
+        r.by_name = reached.by_name(&r.test).cloned();
     }
     let mut renames = BTreeMap::new();
     let olds: Vec<&FileSides> = found.olds.values().collect();

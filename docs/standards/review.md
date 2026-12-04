@@ -14,8 +14,9 @@ already checked (listed at the end).
 4. **Tests.** For each new test, ask _what change to the source would make this fail?_ Then check
    the falsify result says the same. For a CONTROLLED test, does its `Control:` commit's break undo
    the behaviour the test names, and does the assertion line falsify prints under it fail on that
-   behaviour? For a test a `Control:` names by name alone (one that runs a Rust binary, a Rust
-   test), would the break the line records fail that test on its assertion? For a GUARDED test,
+   behaviour? For a test a `Control:` names by name alone (one that runs a Rust binary, one
+   written with `.each` or `.for`, a Rust test), would the break the line records fail that test
+   on its assertion? For a GUARDED test,
    does its `Guard:` commit's break undo the behaviour the test names, in the code under test and
    not in support code that only feeds the test, and does the assertion line falsify prints under
    it fail on that behaviour? Falsify checks the break's paths by name only (`testing.md`

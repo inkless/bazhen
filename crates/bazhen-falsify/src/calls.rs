@@ -19,6 +19,31 @@ pub struct TestCall {
     pub body: String,
 }
 
+impl TestCall {
+    /// Whether vitest titles each of the call's cases from its title: its chain, before the call
+    /// that takes the title, has an `.each` or a `.for` outside any brackets, as
+    /// `it.concurrent.each(rows)("t %s", f)` has. No result of the run then has the title as
+    /// written, so the test is found by none. A body that isn't a JSON list of tokens has neither.
+    #[must_use]
+    pub fn titles_each_case(&self) -> bool {
+        let Ok(tokens) = serde_json::from_str::<Vec<String>>(&self.body) else {
+            return false;
+        };
+        let mut depth = 0_usize;
+        let mut member = false;
+        for token in tokens.iter().take_while(|t| *t != "\0") {
+            match token.as_str() {
+                "(" | "[" | "{" => depth += 1,
+                ")" | "]" | "}" => depth = depth.saturating_sub(1),
+                "each" | "for" if member && depth == 0 => return true,
+                _ => {}
+            }
+            member = depth == 0 && matches!(token.as_str(), "." | "?.");
+        }
+        false
+    }
+}
+
 /// A string written in code: a literal's text as one part, or a template's text between its
 /// `${…}`, in order.
 pub type Literal = Vec<String>;
@@ -230,6 +255,45 @@ mod tests {
                     body: "[]".to_owned(),
                 },
             ]))
+        );
+    }
+
+    #[test]
+    fn tells_a_call_whose_chain_titles_each_case_from_one_whose_title_is_its_own() {
+        let titled = |body: &[&str]| TestCall {
+            title: Some("t %s".to_owned()),
+            title_tokens: "[]".to_owned(),
+            body: serde_json::to_string(body).unwrap_or_default(),
+        };
+        let calls = [
+            titled(&["it", ".", "each", "(", "rows", ")", "(", "\0", ")"]),
+            titled(&[
+                "test",
+                ".",
+                "concurrent",
+                ".",
+                "for",
+                "(",
+                "rows",
+                ")",
+                "(",
+                "\0",
+                ")",
+            ]),
+            titled(&["it", ".", "each", "`a`", "(", "\0", ")"]),
+            titled(&["it", "(", "\0", ",", "(", ")", "=>", "x", ".", "each", ")"]),
+            titled(&[
+                "it", ".", "runIf", "(", "x", ".", "for", ")", "(", "\0", ")",
+            ]),
+            titled(&["it", "(", "\0", ")"]),
+            TestCall {
+                body: "it.each(rows)".to_owned(),
+                ..titled(&[])
+            },
+        ];
+        assert_eq!(
+            calls.map(|c| c.titles_each_case()),
+            [true, true, true, false, false, false, false]
         );
     }
 

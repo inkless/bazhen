@@ -285,8 +285,8 @@ pub(super) fn check_plans(
 type Under = Option<Vec<(String, Option<String>)>>;
 
 /// Whether `r`'s breaks run: it survived and a guard names it, or it is INVALID and a control
-/// names it. A test that runs a binary is controlled by name, and its control doesn't run. One
-/// whose breaks can't run is told why.
+/// names it. A test matched by name (`ByName`) is controlled by a line naming it, and its control
+/// doesn't run. One whose breaks can't run is told why.
 fn runs_breaks(r: &mut Judged, plans: &[BreakPlan], reached: &Reached) -> bool {
     let kind = match r.outcome {
         Outcome::Survived => BreakKind::Guard,
@@ -297,8 +297,7 @@ fn runs_breaks(r: &mut Judged, plans: &[BreakPlan], reached: &Reached) -> bool {
         .iter()
         .filter(|p| p.kind == kind && p.tests.contains(&r.test))
         .collect();
-    let runs_binary = reached.runs_binary(&r.test.file);
-    if on.is_empty() || (kind == BreakKind::Control && runs_binary) {
+    if on.is_empty() || (kind == BreakKind::Control && reached.by_name(&r.test).is_some()) {
         return false;
     }
     r.break_kind = Some(kind);
@@ -306,7 +305,7 @@ fn runs_breaks(r: &mut Judged, plans: &[BreakPlan], reached: &Reached) -> bool {
         r.unheld = Some(why.clone());
     } else if kind == BreakKind::Control && r.test.title == unparsed_in(&r.test.file) {
         r.unheld = Some("falsify couldn't read its title, so it can't find its result".to_owned());
-    } else if runs_binary {
+    } else if kind == BreakKind::Guard && reached.reaches_binary(&r.test.file) {
         r.unheld = Some("it runs a Rust binary, which a guard's run can't build".to_owned());
     } else {
         return true;
@@ -384,6 +383,8 @@ pub(super) fn run_breaks(
     };
     reset()?;
     let (at_head, _) = runs.run_projects(&head_runs, "guard-head-", " at HEAD, for its breaks")?;
+    // What HEAD's run left in the worktree mustn't be under the first break.
+    reset()?;
     for (r, u) in results.iter_mut().zip(unders.iter_mut()) {
         let passed = at_head
             .result_of(&r.test.file, &r.test.title)

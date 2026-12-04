@@ -62,6 +62,8 @@ fn counted_by(call: &TestCall) -> String {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewTitles {
     pub titles: Vec<String>,
+    /// Those of `titles` a new call titles each case from ([`TestCall::titles_each_case`]).
+    pub formatted: Vec<String>,
     pub unreadable: Option<String>,
 }
 
@@ -69,7 +71,8 @@ pub struct NewTitles {
 /// sides' test calls, so a test that only moved, or whose body or layout changed under its
 /// title, isn't new. A test whose title can't be read counts by its title's tokens, and each new
 /// one adds an [`unparsed_in`] marker. So does a side that can't be read at all, with why, and a
-/// file whose path on either side isn't plain TypeScript. `sides.file` is the path at HEAD.
+/// file whose path on either side isn't plain TypeScript. A new title a new call titles each case
+/// from is `formatted` too. `sides.file` is the path at HEAD.
 ///
 /// # Errors
 ///
@@ -78,6 +81,7 @@ pub fn changed_tests(sides: &FileSides, reader: &dyn Reader) -> Result<NewTitles
     let file = &sides.file;
     let unparsed = |why: String| NewTitles {
         titles: vec![unparsed_in(file)],
+        formatted: Vec::new(),
         unreadable: Some(why),
     };
     let counterpart = sides.other_path();
@@ -105,10 +109,14 @@ pub fn changed_tests(sides: &FileSides, reader: &dyn Reader) -> Result<NewTitles
         *left.entry(counted_by(call)).or_default() += 1;
     }
     let mut titles: Vec<String> = Vec::new();
+    let mut formatted: Vec<String> = Vec::new();
     for call in &after {
         let count = left.entry(counted_by(call)).or_default();
         if *count <= 0 {
             let title = call.title.clone().unwrap_or_else(|| unparsed_in(file));
+            if call.title.is_some() && call.titles_each_case() && !formatted.contains(&title) {
+                formatted.push(title.clone());
+            }
             if !titles.contains(&title) {
                 titles.push(title);
             }
@@ -117,6 +125,7 @@ pub fn changed_tests(sides: &FileSides, reader: &dyn Reader) -> Result<NewTitles
     }
     Ok(NewTitles {
         titles,
+        formatted,
         unreadable: None,
     })
 }
@@ -252,6 +261,35 @@ mod tests {
             );
         let found = changed_tests(&sides("x.test.ts", Some("base"), "head", None), &reader)?;
         assert_eq!(found.titles, [unparsed_in("x.test.ts")]);
+        Ok(())
+    }
+
+    #[test]
+    fn marks_a_new_title_formatted_when_a_new_call_of_it_titles_each_case() -> Result<(), Unreadable>
+    {
+        let each = |title: &str| TestCall {
+            body: serde_json::json!(["it", ".", "each", "(", "rows", ")", "(", "\0", ")"])
+                .to_string(),
+            ..call(Some(title), "")
+        };
+        let reader = Fake::default()
+            .with_calls("base", Ok(vec![each("old %s")]))
+            .with_calls(
+                "head",
+                Ok(vec![
+                    each("old %s"),
+                    each("new %s"),
+                    call(Some("plain"), "plain()"),
+                ]),
+            );
+        let found = changed_tests(&sides("x.test.ts", Some("base"), "head", None), &reader)?;
+        assert_eq!(
+            (found.titles, found.formatted),
+            (
+                vec!["new %s".to_owned(), "plain".to_owned()],
+                vec!["new %s".to_owned()]
+            )
+        );
         Ok(())
     }
 
