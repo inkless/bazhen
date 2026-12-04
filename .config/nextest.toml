@@ -9,6 +9,14 @@ xtask-builds = { max-threads = 4 }
 filter = "binary_id(bazhen-xtask::wrapper)"
 test-group = "xtask-builds"
 
+# Each case in crates/bazhen-falsify/tests/rail runs falsify through scripts/xtask.sh, which runs
+# each of its steps through `scripts/xtask.sh capped`. Each of those cleans capped before it
+# builds it, and with a case per core at once, other cases' cleans removed capped three times
+# between one run's build and its link, so that run refused. They share the group's limit.
+[[profile.default.overrides]]
+filter = "binary_id(bazhen-falsify::rail)"
+test-group = "xtask-builds"
+
 # crates/bazhen-capped/tests/namespace.rs runs capped in PID namespaces of its own, which only CI's
 # Linux runner makes (`make test-capped-namespace`), so every other run leaves it out, and its
 # profile runs it alone.
