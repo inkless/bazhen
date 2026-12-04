@@ -58,7 +58,7 @@ pub fn parse_role(key: &str, bytes: &[u8], source: RoleSource) -> Result<RoleDef
             format!("front matter {}: {}", issue.path, issue.message)
         }
     })?;
-    let prompt = js_trim(body);
+    let prompt = trim(body);
     if prompt.is_empty() {
         return Err("it has no prompt after its front matter".to_owned());
     }
@@ -100,29 +100,6 @@ fn split(text: &str) -> Option<(&str, &str)> {
         };
         Some((front.strip_suffix('\r').unwrap_or(front), body))
     })
-}
-
-/// Whether JavaScript's `trim` takes `c`: its white space and line terminators, which aren't
-/// Rust's (U+FEFF is one, U+0085 isn't).
-fn js_space(c: char) -> bool {
-    matches!(
-        c,
-        '\u{9}'..='\u{d}'
-            | ' '
-            | '\u{a0}'
-            | '\u{1680}'
-            | '\u{2000}'..='\u{200a}'
-            | '\u{2028}'
-            | '\u{2029}'
-            | '\u{202f}'
-            | '\u{205f}'
-            | '\u{3000}'
-            | '\u{feff}'
-    )
-}
-
-fn js_trim(text: &str) -> &str {
-    text.trim_matches(js_space)
 }
 
 /// The first problem zod finds, and where.
@@ -238,7 +215,7 @@ fn text(value: Option<&Value>, path: &str, min: usize, max: usize) -> Result<Str
     let Some(Value::String(s)) = value else {
         return Err(Issue::expected(path, "string", value));
     };
-    let trimmed = js_trim(s);
+    let trimmed = trim(s);
     let length = trimmed.chars().count();
     if length < min {
         return Err(Issue::at(

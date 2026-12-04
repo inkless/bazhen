@@ -3,6 +3,7 @@
 
 use super::wire::{field, nullish_bool, nullish_string, string};
 use crate::js::Js;
+use bazhen_protocol::text::trim;
 use std::fmt::Write as _;
 
 /// A started or listed thread's id, when it is one a human could be shown: not one Codex makes to
@@ -60,16 +61,11 @@ pub(super) fn matching<'a>(prefix: &str, ids: impl IntoIterator<Item = &'a str>)
     out
 }
 
-/// Whitespace as JavaScript's `trim` takes it: Unicode's, but U+0085, and the byte-order mark.
-pub(super) fn js_space(c: char) -> bool {
-    (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}'
-}
-
 /// The thread id a TUI's terminal title names, as the prefix every id it could be starts with:
 /// the id whole, or cut short with `...` or `…`. None for a title that isn't one, as the user's
 /// own title config makes (foundation-design §5.8).
 pub(super) fn title_prefix(title: &str) -> Option<&str> {
-    let title = title.trim_matches(js_space);
+    let title = trim(title);
     let (head, rest) = title.split_at_checked(9)?;
     let (hex, dash) = head.split_at_checked(8)?;
     if dash != "-" || !hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {

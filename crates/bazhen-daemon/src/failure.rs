@@ -17,6 +17,7 @@
 use std::borrow::Cow;
 use std::sync::LazyLock;
 
+use bazhen_protocol::text::is_js_space;
 use regex_automata::meta::Regex;
 use regex_automata::util::captures::Captures;
 use regex_automata::util::syntax;
@@ -83,21 +84,6 @@ fn cut(text: String) -> String {
     format!("{}…", text.get(..kept).unwrap_or_default())
 }
 
-/// JavaScript's `\s`: U+FEFF is in it, and U+0085 is not.
-fn js_space(c: char) -> bool {
-    matches!(
-        c,
-        '\t' | '\n' | '\u{B}' | '\u{C}' | '\r' | ' ' | '\u{A0}' | '\u{1680}' | '\u{2000}'
-            ..='\u{200A}'
-                | '\u{2028}'
-                | '\u{2029}'
-                | '\u{202F}'
-                | '\u{205F}'
-                | '\u{3000}'
-                | '\u{FEFF}'
-    )
-}
-
 /// A text as the patterns read it, one byte for each UTF-16 unit: ASCII as itself, lowercase where
 /// the pattern ignores case, and anything else as [`LINE_END`], [`OTHER_SPACE`] or [`OTHER`].
 /// Offsets into it map back to the text's.
@@ -124,7 +110,7 @@ impl<'a> Units<'a> {
                     }
                 }
                 _ if matches!(c, '\u{2028}' | '\u{2029}') => LINE_END,
-                _ if js_space(c) => OTHER_SPACE,
+                _ if is_js_space(c) => OTHER_SPACE,
                 _ => OTHER,
             };
             hay.push(unit);
@@ -213,7 +199,7 @@ const PROSE_NAMES: [&str; 3] = ["key", "token", "auth"];
 /// A value that starts with a plain word: letters, then white space or the end.
 fn plain_word(value: &str) -> bool {
     let rest = value.trim_start_matches(|c: char| c.is_ascii_alphabetic());
-    rest.len() < value.len() && rest.chars().next().is_none_or(js_space)
+    rest.len() < value.len() && rest.chars().next().is_none_or(is_js_space)
 }
 
 /// Credentials looks encoded; prose after `basic` or `bearer` is lowercase letters.
