@@ -117,6 +117,7 @@ function cleanRun(): SoakEvent[] {
     events.push({
       kind: "sample",
       t,
+      listed: t,
       settled: true,
       daemon: { pid: 1000 + life, rss: 100 * MiB, fds: 40, ageMs: t - life * LIFE },
       holders: HOLDERS,
@@ -130,6 +131,7 @@ function cleanRun(): SoakEvent[] {
       {
         kind: "sample",
         t: start - SEC,
+        listed: start - SEC,
         settled: false,
         daemon: null,
         holders: HOLDERS,
@@ -195,6 +197,19 @@ function sampleAt(events: readonly SoakEvent[], t: number): Sample {
   if (found === undefined) throw new Error(`no sample at ${t}`);
   return found;
 }
+
+/**
+ * A clean run whose last sample was listed 5 s before it was stamped, the one before it dropped
+ * so the last is the only sample that can see i2, opened at `t` and closed after the end.
+ */
+const openedNearLastSample = (t: number): SoakEvent[] => [
+  ...mapSamples(
+    cleanRun(),
+    onlyAt(END, (s) => ({ ...s, listed: END - 5 * SEC })),
+  ).filter((e) => e.kind !== "sample" || e.t !== END - SEC),
+  { kind: "open", t, name: "i2", load: "idle" },
+  { kind: "close", t: END + SEC, name: "i2" },
+];
 
 const notPassing = (events: readonly SoakEvent[], options = OPTIONS) =>
   judge(events, options)
@@ -924,6 +939,17 @@ describe("judge", () => {
     expect(notPassing(events)).toEqual(["holder-deaths: fail"]);
   });
 
+  it("passes a terminal opened while the run's last sample was taken, after its listing", () => {
+    expect(notPassing(openedNearLastSample(END - 2 * SEC))).toEqual([]);
+  });
+
+  it("fails a terminal opened just before the run's last sample was listed, and missing from it", () => {
+    expect(notPassing(openedNearLastSample(END - 6 * SEC))).toEqual([
+      "holder-deaths: fail",
+      "terminal-states: fail",
+    ]);
+  });
+
   it("fails a worker the soak opened that never started", () => {
     const events = cleanRun().filter(notStartOf("i1"));
     const children = judge(events, OPTIONS).criteria.find((c) => c.name === "children");
@@ -1010,6 +1036,7 @@ function daemonOver(hours: number, rss: (hour: number) => number): SoakEvent[] {
     events.push({
       kind: "sample",
       t,
+      listed: t,
       settled: false,
       daemon: { pid: DAEMON_PID, rss: rss((t - HOUR) / HOUR) * MiB, fds: 36, ageMs: t },
       holders: HOLDERS,

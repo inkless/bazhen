@@ -329,6 +329,12 @@ export async function readRun(dir: string): Promise<SoakEvent[]> {
       if (event.kind === "attach" && typeof event.until !== "number") {
         throw new Error(`${file}:${number} is an attach that doesn't say when it was last read`);
       }
+      if (event.kind === "sample" && typeof event.listed !== "number") {
+        throw new Error(
+          `${file}:${number} is a sample that doesn't say when it was listed, ` +
+            "as runs recorded before samples did: run the soak again to judge it",
+        );
+      }
       events.push(event);
     }
   }
@@ -1613,6 +1619,9 @@ class Soak {
     const home = this.live.home;
     const daemonPid = this.daemonUp ? this.daemon?.pid : undefined;
     const read = await this.holders.hold(async () => {
+      // Before the listing: the judge takes a terminal opened before `listed` as one this sample
+      // could see, holder and daemon state both.
+      const listed = Date.now();
       const answered: {
         terminal: Terminal;
         pid: number;
@@ -1646,6 +1655,7 @@ class Soak {
         return settled && reads !== undefined ? { fdReads: reads } : {};
       };
       return {
+        listed,
         daemonFds: daemonPid === undefined ? null : (fds.get(daemonPid)?.fds ?? null),
         daemonFdReads: daemonPid === undefined ? {} : fdReads(daemonPid),
         daemonPidfds: daemonPid === undefined ? {} : pidfdsOf(fds.get(daemonPid)),
@@ -1700,6 +1710,7 @@ class Soak {
     this.record({
       kind: "sample",
       t: Date.now(),
+      listed: read.listed,
       settled: settled && daemon !== null,
       daemon,
       holders: read.holders,
