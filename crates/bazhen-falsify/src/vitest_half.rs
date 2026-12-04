@@ -531,8 +531,8 @@ fn targets(repo: &Repo<'_>, reader: &dyn Reader) -> Result<Option<Targets>, Unju
     for line in lines {
         tell(&line);
     }
-    let ports = ts_sides_applied(&messages, &olds, reader)?;
-    let ports = repo.checked(ports)?;
+    // The pairs port-cover reads, by the same function, so the two never take different ones.
+    let ports = branch_ports(repo, reader)?;
     for line in ported_lines(&ports) {
         tell(&line);
     }

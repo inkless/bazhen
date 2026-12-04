@@ -213,6 +213,18 @@ pub(crate) fn isolated(env: &Env) -> Env {
         .collect()
 }
 
+/// What of the Rust sources in `dir`'s tree is test code, read from the files as they are, as
+/// `mutate` reads them.
+pub(crate) fn test_code_at(dir: &Path, env: &Env) -> Result<TestCode, Unjudged> {
+    let mut sources = BTreeMap::new();
+    for file in git(&["ls-files", "--", "crates/*.rs"], dir, env)?.lines() {
+        if !file.is_empty() {
+            sources.insert(file.to_owned(), fs::read_to_string(dir.join(file))?);
+        }
+    }
+    Ok(TestCode::new(&sources))
+}
+
 pub(crate) fn git(args: &[&str], dir: &Path, env: &Env) -> Result<String, Unjudged> {
     let out = Command::new("git")
         .args(args)

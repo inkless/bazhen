@@ -174,7 +174,7 @@ pub fn ts_sides_applied(
                 continue;
             }
         };
-        let why = match named_twice(&port) {
+        let why = match named_twice(&port).or_else(|| pair_refusal(&port)) {
             Some(why) => Some(why),
             None => ts_refusal(&port, olds, reader)?,
         };
@@ -217,6 +217,93 @@ pub fn ported_lines(ports: &Ports) -> Vec<String> {
     lines
 }
 
+/// A TypeScript suite whose tests port-cover checks ports of, by the binary it runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Shape {
+    /// tests/holder, which runs `target/debug/bazhen-holder`.
+    Holder,
+    /// tests/cli, which runs the CLI `BAZHEN_CLI` names.
+    Cli,
+}
+
+impl Shape {
+    /// The package whose binary the suite runs, and so whose crate the Rust test is in.
+    #[must_use]
+    pub fn package(self) -> &'static str {
+        match self {
+            Self::Holder => "bazhen-holder",
+            Self::Cli => "bazhen",
+        }
+    }
+
+    pub(crate) fn project(self) -> &'static str {
+        match self {
+            Self::Holder => "holder",
+            Self::Cli => "cli",
+        }
+    }
+
+    /// The packages the suite's runs need built: the binary and those it starts.
+    pub(crate) fn built(self) -> &'static [&'static str] {
+        match self {
+            Self::Holder => &[
+                "bazhen-holder",
+                "bazhen-holder-engine",
+                "bazhen-stand-in-daemon",
+            ],
+            Self::Cli => &["bazhen", "bazhen-hook", "bazhen-holder-engine"],
+        }
+    }
+}
+
+/// The suite a TypeScript test is in, or why port-cover doesn't check a port of it.
+///
+/// # Errors
+///
+/// A test of tests/api, which port-cover doesn't check yet, or of any other suite.
+pub fn shape_of(file: &str) -> Result<Shape, String> {
+    if file.starts_with("tests/holder/") {
+        Ok(Shape::Holder)
+    } else if file.starts_with("tests/cli/") {
+        Ok(Shape::Cli)
+    } else if file.starts_with("tests/api/") {
+        Err(format!(
+            "{file} is an api test, and port-cover doesn't check api ports until they are \
+             supported: they run the real agents, which its budget can't fit"
+        ))
+    } else {
+        Err(format!(
+            "{file} isn't a tests/holder or tests/cli test, the suites port-cover checks ports of"
+        ))
+    }
+}
+
+/// The package a Rust test's target is in: `bazhen-holder::holder` is in `bazhen-holder`.
+#[must_use]
+pub fn crate_of(target: &str) -> &str {
+    target.split("::").next().unwrap_or(target)
+}
+
+/// Why port-cover won't check `port`, if it won't.
+#[must_use]
+pub fn pair_refusal(port: &Port) -> Option<String> {
+    let shape = match shape_of(&port.from.file) {
+        Ok(shape) => shape,
+        Err(why) => return Some(why),
+    };
+    let package = crate_of(&port.to.target);
+    (package != shape.package()).then(|| {
+        format!(
+            "{} › {} is in {package}, and a port of a {} test goes to {}, the crate whose binary \
+             it ran",
+            port.to.target,
+            port.to.path,
+            shape.project(),
+            shape.package()
+        )
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -234,6 +321,32 @@ mod tests {
             panic!("{trailer} doesn't read");
         };
         port
+    }
+
+    #[test]
+    fn takes_holder_and_cli_ports_to_their_crate_and_refuses_api_ports_until_supported() {
+        let refusals = [
+            "tests/holder/a.test.ts › t -> bazhen-holder::holder › m::t",
+            "tests/cli/a.test.ts › t -> bazhen › m::t",
+            "tests/cli/a.test.ts › t -> bazhen::bin/bazhen › m::t",
+            "tests/holder/a.test.ts › t -> bazhen › m::t",
+            "tests/api/a.test.ts › t -> bazhen-daemon › m::t",
+            "packages/x/src/a.test.ts › t -> bazhen › m::t",
+        ]
+        .map(|p| {
+            pair_refusal(&port(p)).map(|why| why.split(',').next().unwrap_or_default().to_owned())
+        });
+        assert_eq!(
+            refusals,
+            [
+                None,
+                None,
+                None,
+                Some("bazhen › m::t is in bazhen".to_owned()),
+                Some("tests/api/a.test.ts is an api test".to_owned()),
+                Some("packages/x/src/a.test.ts isn't a tests/holder or tests/cli test".to_owned()),
+            ]
+        );
     }
 
     /// CI's port-cover job skips a branch whose messages hold no line `grep '^Ported: '` matches
@@ -312,66 +425,81 @@ mod tests {
             .with("twice", &["t", "t"])
             .with_calls("broken", Err("an unterminated literal".to_owned()));
         let olds: BTreeMap<String, FileSides> = [
-            sides("a.test.ts", Some("kept+gone"), Some("kept")),
-            sides("d.test.ts", Some("kept+gone"), None),
-            sides("t.test.ts", Some("twice"), None),
-            sides("u.test.ts", Some("broken"), None),
-            sides("x.test.tsx", Some("kept"), None),
+            sides("tests/holder/a.test.ts", Some("kept+gone"), Some("kept")),
+            sides("tests/holder/d.test.ts", Some("kept+gone"), None),
+            sides("tests/holder/t.test.ts", Some("twice"), None),
+            sides("tests/holder/u.test.ts", Some("broken"), None),
+            sides("tests/holder/x.test.tsx", Some("kept"), None),
+            sides("tests/api/p.test.ts", Some("kept+gone"), None),
+            sides("tests/holder/c.test.ts", Some("kept+gone"), None),
         ]
         .into_iter()
         .collect();
-        let messages = "Ported: a.test.ts › gone -> c::t › m::gone\n\
-                        Ported: d.test.ts › gone -> c::t › m::deleted\n\
-                        Ported: a.test.ts › kept -> c::t › m::kept\n\
-                        Ported: a.test.ts › none -> c::t › m::none\n\
-                        Ported: t.test.ts › t -> c::t › m::t\n\
-                        Ported: u.test.ts › u -> c::t › m::u\n\
-                        Ported: x.test.tsx › kept -> c::t › m::x\n\
-                        Ported: o.test.ts › o -> c::t › m::o\n\
-                        Ported: d.test.ts › kept -> c::t › m::twin\n\
-                        Ported: a.test.ts › kept -> c::t › m::twin\n\
+        let messages = "Ported: tests/holder/a.test.ts › gone -> bazhen-holder::t › m::gone\n\
+                        Ported: tests/holder/d.test.ts › gone -> bazhen-holder::t › m::deleted\n\
+                        Ported: tests/holder/a.test.ts › kept -> bazhen-holder::t › m::kept\n\
+                        Ported: tests/holder/a.test.ts › none -> bazhen-holder::t › m::none\n\
+                        Ported: tests/holder/t.test.ts › t -> bazhen-holder::t › m::t\n\
+                        Ported: tests/holder/u.test.ts › u -> bazhen-holder::t › m::u\n\
+                        Ported: tests/holder/x.test.tsx › kept -> bazhen-holder::t › m::x\n\
+                        Ported: tests/holder/o.test.ts › o -> bazhen-holder::t › m::o\n\
+                        Ported: tests/holder/d.test.ts › kept -> bazhen-holder::t › m::twin\n\
+                        Ported: tests/holder/a.test.ts › kept -> bazhen-holder::t › m::twin\n\
+                        Ported: tests/api/p.test.ts › gone -> bazhen-holder::t › m::p\n\
+                        Ported: tests/holder/c.test.ts › gone -> bazhen › m::c\n\
                         Ported: nothing\n";
         let refused = |trailer: &str, why: &str| (trailer.to_owned(), why.to_owned());
         assert_eq!(
             ts_sides_applied(messages, &olds, &reader).ok(),
             Some(Ports {
                 ports: vec![
-                    port("a.test.ts › gone -> c::t › m::gone"),
-                    port("d.test.ts › gone -> c::t › m::deleted"),
+                    port("tests/holder/a.test.ts › gone -> bazhen-holder::t › m::gone"),
+                    port("tests/holder/d.test.ts › gone -> bazhen-holder::t › m::deleted"),
                 ],
                 refused: vec![
                     refused(
-                        "a.test.ts › kept -> c::t › m::kept",
-                        "a.test.ts › kept is named by more than one Ported: trailer"
+                        "tests/holder/a.test.ts › kept -> bazhen-holder::t › m::kept",
+                        "tests/holder/a.test.ts › kept is named by more than one Ported: trailer"
                     ),
                     refused(
-                        "a.test.ts › none -> c::t › m::none",
-                        "the base has no test \"none\" in a.test.ts"
+                        "tests/holder/a.test.ts › none -> bazhen-holder::t › m::none",
+                        "the base has no test \"none\" in tests/holder/a.test.ts"
                     ),
                     refused(
-                        "t.test.ts › t -> c::t › m::t",
-                        "the base has 2 tests \"t\" in t.test.ts"
+                        "tests/holder/t.test.ts › t -> bazhen-holder::t › m::t",
+                        "the base has 2 tests \"t\" in tests/holder/t.test.ts"
                     ),
                     refused(
-                        "u.test.ts › u -> c::t › m::u",
-                        "the base's copy of u.test.ts has an unterminated literal"
+                        "tests/holder/u.test.ts › u -> bazhen-holder::t › m::u",
+                        "the base's copy of tests/holder/u.test.ts has an unterminated literal"
                     ),
                     refused(
-                        "x.test.tsx › kept -> c::t › m::x",
-                        &format!("x.test.tsx: {ONLY_TYPESCRIPT}")
+                        "tests/holder/x.test.tsx › kept -> bazhen-holder::t › m::x",
+                        &format!("tests/holder/x.test.tsx: {ONLY_TYPESCRIPT}")
                     ),
                     refused(
-                        "o.test.ts › o -> c::t › m::o",
-                        "o.test.ts isn't the base path of a test file the branch changed or \
+                        "tests/holder/o.test.ts › o -> bazhen-holder::t › m::o",
+                        "tests/holder/o.test.ts isn't the base path of a test file the branch changed or \
                          deleted"
                     ),
                     refused(
-                        "d.test.ts › kept -> c::t › m::twin",
-                        "c::t › m::twin is named by more than one Ported: trailer"
+                        "tests/holder/d.test.ts › kept -> bazhen-holder::t › m::twin",
+                        "bazhen-holder::t › m::twin is named by more than one Ported: trailer"
                     ),
                     refused(
-                        "a.test.ts › kept -> c::t › m::twin",
-                        "a.test.ts › kept is named by more than one Ported: trailer"
+                        "tests/holder/a.test.ts › kept -> bazhen-holder::t › m::twin",
+                        "tests/holder/a.test.ts › kept is named by more than one Ported: trailer"
+                    ),
+                    refused(
+                        "tests/api/p.test.ts › gone -> bazhen-holder::t › m::p",
+                        "tests/api/p.test.ts is an api test, and port-cover doesn't check api \
+                         ports until they are supported: they run the real agents, which its \
+                         budget can't fit"
+                    ),
+                    refused(
+                        "tests/holder/c.test.ts › gone -> bazhen › m::c",
+                        "bazhen › m::c is in bazhen, and a port of a holder test goes to \
+                         bazhen-holder, the crate whose binary it ran"
                     ),
                     refused("nothing", &format!("it isn't written as {PORTED_FORM}")),
                 ],
@@ -382,16 +510,20 @@ mod tests {
     #[test]
     fn refuses_a_port_of_a_test_head_still_has() {
         let reader = Fake::default().with("kept", &["kept"]);
-        let olds = [sides("a.test.ts", Some("kept"), Some("kept"))]
+        let olds = [sides("tests/holder/a.test.ts", Some("kept"), Some("kept"))]
             .into_iter()
             .collect();
         assert_eq!(
-            ts_sides_applied("Ported: a.test.ts › kept -> c::t › m::k\n", &olds, &reader)
-                .ok()
-                .map(|p| p.refused),
+            ts_sides_applied(
+                "Ported: tests/holder/a.test.ts › kept -> bazhen-holder::t › m::k\n",
+                &olds,
+                &reader
+            )
+            .ok()
+            .map(|p| p.refused),
             Some(vec![(
-                "a.test.ts › kept -> c::t › m::k".to_owned(),
-                "HEAD still has a test \"kept\" in a.test.ts".to_owned()
+                "tests/holder/a.test.ts › kept -> bazhen-holder::t › m::k".to_owned(),
+                "HEAD still has a test \"kept\" in tests/holder/a.test.ts".to_owned()
             )])
         );
     }

@@ -26,11 +26,11 @@ use crate::build_scope::Scope;
 use crate::controls::uncontrolled_rust_tests;
 use crate::mutants::{Mutant, mutant_listing, parse_mutants, unmutate};
 use crate::nextest::{RustTest, libtest_targets, rust_test_ids, test_events};
-use crate::ported::{Port, ported_trailers};
+use crate::ported::{Port, Shape, ported_trailers, shape_of};
 use crate::rust_half::{
     Branch, LIST_TIME, Limits, RUN_MEMORY, Runner, TIMEOUT_VAR, UNMUTATED_RUN_SCALE, Unjudged,
     cargo_config_refused, git, install_command, mutant_run_ms, passing, run_timeout_ms,
-    stop_on_signals, timeout_from,
+    stop_on_signals, test_code_at, timeout_from,
 };
 use crate::test_code::{TestCode, failed_on_assertion};
 use crate::vitest_half::{
@@ -67,93 +67,6 @@ const COVER_TARGET: &str = "target/port-cover";
 const BUILD_TIMEOUT_MS: u64 = 900_000;
 /// Builds the profile from the counters as the program runs, so a killed process keeps them.
 const COVER_FLAGS: &str = "-C instrument-coverage -C llvm-args=-runtime-counter-relocation";
-
-/// A TypeScript suite whose tests port-cover checks ports of, by the binary it runs.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Shape {
-    /// tests/holder, which runs `target/debug/bazhen-holder`.
-    Holder,
-    /// tests/cli, which runs the CLI `BAZHEN_CLI` names.
-    Cli,
-}
-
-impl Shape {
-    /// The package whose binary the suite runs, and so whose crate the Rust test is in.
-    #[must_use]
-    pub fn package(self) -> &'static str {
-        match self {
-            Self::Holder => "bazhen-holder",
-            Self::Cli => "bazhen",
-        }
-    }
-
-    fn project(self) -> &'static str {
-        match self {
-            Self::Holder => "holder",
-            Self::Cli => "cli",
-        }
-    }
-
-    /// The packages the suite's runs need built: the binary and those it starts.
-    fn built(self) -> &'static [&'static str] {
-        match self {
-            Self::Holder => &[
-                "bazhen-holder",
-                "bazhen-holder-engine",
-                "bazhen-stand-in-daemon",
-            ],
-            Self::Cli => &["bazhen", "bazhen-hook", "bazhen-holder-engine"],
-        }
-    }
-}
-
-/// The suite a TypeScript test is in, or why port-cover doesn't check a port of it.
-///
-/// # Errors
-///
-/// A test of tests/api, which waits for R10, or of any other suite.
-pub fn shape_of(file: &str) -> Result<Shape, String> {
-    if file.starts_with("tests/holder/") {
-        Ok(Shape::Holder)
-    } else if file.starts_with("tests/cli/") {
-        Ok(Shape::Cli)
-    } else if file.starts_with("tests/api/") {
-        Err(format!(
-            "{file} is an api test, and port-cover doesn't check api ports yet: they run the \
-             real agents, which its budget can't fit until the api suite's own port (R10)"
-        ))
-    } else {
-        Err(format!(
-            "{file} isn't a tests/holder or tests/cli test, the suites port-cover checks ports of"
-        ))
-    }
-}
-
-/// The package a Rust test's target is in: `bazhen-holder::holder` is in `bazhen-holder`.
-#[must_use]
-pub fn crate_of(target: &str) -> &str {
-    target.split("::").next().unwrap_or(target)
-}
-
-/// Why port-cover won't check `port`, if it won't.
-#[must_use]
-pub fn pair_refusal(port: &Port) -> Option<String> {
-    let shape = match shape_of(&port.from.file) {
-        Ok(shape) => shape,
-        Err(why) => return Some(why),
-    };
-    let package = crate_of(&port.to.target);
-    (package != shape.package()).then(|| {
-        format!(
-            "{} › {} is in {package}, and a port of a {} test goes to {}, the crate whose binary \
-             it ran",
-            port.to.target,
-            port.to.path,
-            shape.project(),
-            shape.package()
-        )
-    })
-}
 
 /// The folders, relative to `root`, of `package` and each workspace member it is built from, by
 /// its normal and build dependencies, from `cargo metadata --no-deps`.
@@ -520,13 +433,6 @@ pub fn check_branch(rail_root: &Path, env: &Env, base: Option<&str>) -> Result<u
         tell("port-cover: refused: no Ported: trailer on the branch reads as a pair.");
         return Ok(1);
     }
-    let refusals: Vec<String> = ports.ports.iter().filter_map(pair_refusal).collect();
-    if !refusals.is_empty() {
-        for why in refusals {
-            tell(&format!("port-cover: refused: {why}."));
-        }
-        return Ok(1);
-    }
     let branch = Branch {
         top,
         rail_root: rail_root.to_owned(),
@@ -638,7 +544,7 @@ impl<'a> Checked<'a> {
         let listing = self.mutants(&covered)?;
         let (mutants, on_lines) = on_lines(&listing, &covered);
         let chosen = sampled(&on_lines, self.ports.len(), MUTANTS_PER_PAIR, MAX_MUTANTS);
-        let test_code = self.test_code()?;
+        let test_code = test_code_at(&self.rust.dir, &self.repo.env)?;
         let mut tallies = vec![Tally::default(); self.ports.len()];
         for (n, name) in chosen.iter().enumerate() {
             let (Some(mutant), Some(on)) = (mutants.get(name), on_lines.get(name)) else {
@@ -1279,18 +1185,6 @@ impl<'a> Checked<'a> {
                 .collect(),
         ))
     }
-
-    /// The Rust sources at HEAD, as falsify reads them to tell test code from the rest.
-    fn test_code(&self) -> Result<TestCode, Unjudged> {
-        let mut sources = BTreeMap::new();
-        let dir = &self.rust.dir;
-        for file in git(&["ls-files", "--", "crates/*.rs"], dir, &self.repo.env)?.lines() {
-            if !file.is_empty() {
-                sources.insert(file.to_owned(), fs::read_to_string(dir.join(file))?);
-            }
-        }
-        Ok(TestCode::new(&sources))
-    }
 }
 
 /// What one pass of both runs found.
@@ -1338,47 +1232,6 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::new_tests::TestRef;
-
-    fn port(file: &str, title: &str, target: &str, path: &str) -> Port {
-        Port {
-            trailer: String::new(),
-            from: TestRef::new(file, title),
-            to: RustTest {
-                target: target.to_owned(),
-                path: path.to_owned(),
-            },
-        }
-    }
-
-    #[test]
-    fn checks_holder_and_cli_ports_against_their_crate_and_refuses_api_ports_until_r10() {
-        let refusals = [
-            port(
-                "tests/holder/a.test.ts",
-                "t",
-                "bazhen-holder::holder",
-                "m::t",
-            ),
-            port("tests/cli/a.test.ts", "t", "bazhen", "m::t"),
-            port("tests/cli/a.test.ts", "t", "bazhen::bin/bazhen", "m::t"),
-            port("tests/holder/a.test.ts", "t", "bazhen", "m::t"),
-            port("tests/api/a.test.ts", "t", "bazhen-daemon", "m::t"),
-            port("packages/x/src/a.test.ts", "t", "bazhen", "m::t"),
-        ]
-        .map(|p| pair_refusal(&p).map(|why| why.split(',').next().unwrap_or_default().to_owned()));
-        assert_eq!(
-            refusals,
-            [
-                None,
-                None,
-                None,
-                Some("bazhen › m::t is in bazhen".to_owned()),
-                Some("tests/api/a.test.ts is an api test".to_owned()),
-                Some("packages/x/src/a.test.ts isn't a tests/holder or tests/cli test".to_owned()),
-            ]
-        );
-    }
 
     #[test]
     fn takes_a_branch_as_a_port_only_when_it_changes_no_source_the_binary_is_built_from() {

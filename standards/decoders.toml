@@ -675,6 +675,8 @@ checksum = "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d"
 "crates/bazhen-falsify/src/rust_half.rs::mutate" = """\
   reads the branch's own Rust sources to hand them to TestCode, and nextest's and cargo-mutants' \
   output to the nextest and mutants parsers; parses nothing itself"""
+"crates/bazhen-falsify/src/rust_half.rs::test_code_at" = """\
+  reads the branch's own Rust sources to hand them to TestCode; parses nothing itself"""
 "crates/bazhen-falsify/src/rust_half.rs::install_command" = """\
   reads the repository's own rust-tools.json for the pinned versions, through serde_json"""
 "crates/bazhen-falsify/src/rust_half.rs::Runner::capture" = """\

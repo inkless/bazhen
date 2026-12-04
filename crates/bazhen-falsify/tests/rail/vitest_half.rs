@@ -780,17 +780,20 @@ fn fails_on_a_new_rust_test_until_a_control_names_it_by_its_full_path() -> Resul
 }
 
 /// A test file main has and the branch deletes, whose test `gone` a `Ported:` trailer can name.
-const PORTED_FROM: &str = "packages/a/src/gone.test.ts";
+const PORTED_FROM: &str = "tests/holder/gone.test.ts";
+/// The package a holder test's port goes to.
+const HOLDER: &str = "bazhen-holder";
 
 impl Leg {
     /// Gives main `PORTED_FROM`, then has the branch delete it and add the Rust test
-    /// `tests::reads_a_frame`, with the Cargo workspace it lists in, so the branch changes Rust.
+    /// `tests::reads_a_frame` in `HOLDER`, with the Cargo workspace it lists in, so the branch
+    /// changes Rust.
     fn ported_branch(&mut self) -> Result<()> {
         self.ported_branch_of(&[PORTED_FROM], &["tests::reads_a_frame"])
     }
 
     /// Gives main each of `files`, each with one test, `gone`, then has the branch delete them
-    /// and add the Rust tests `rust`.
+    /// and add the Rust tests `rust`, in `HOLDER`.
     fn ported_branch_of(&mut self, files: &[&str], rust: &[&str]) -> Result<()> {
         let repo = self.fx.repo.clone();
         for file in files {
@@ -812,6 +815,8 @@ impl Leg {
             self.git(&["rm", "--quiet", file])?;
         }
         self.fx.commit(&["-m", "test: drop gone"])?;
+        write(&self.fx.linked, "rust-package.txt", HOLDER)?;
+        self.git(&["add", "rust-package.txt"])?;
         self.fx.add_rust_tests(rust)
     }
 
@@ -836,7 +841,7 @@ fn leaves_a_rust_test_unjudged_once_a_ported_trailer_names_the_typescript_test_i
         leg.ported_branch()?;
         let before = leg.against_base(&[])?;
         leg.trailer(&format!(
-            "Ported: {PORTED_FROM} › gone -> hook › tests::reads_a_frame"
+            "Ported: {PORTED_FROM} › gone -> {HOLDER} › tests::reads_a_frame"
         ))?;
         let after = leg.against_base(&[])?;
         Ok((
@@ -844,7 +849,7 @@ fn leaves_a_rust_test_unjudged_once_a_ported_trailer_names_the_typescript_test_i
             before.output.contains("Control: tests::reads_a_frame:"),
             after.status,
             after.output.contains(&format!(
-                "falsify: PORTED hook › tests::reads_a_frame (from {PORTED_FROM} › gone), not \
+                "falsify: PORTED {HOLDER} › tests::reads_a_frame (from {PORTED_FROM} › gone), not \
                  judged: port-cover checks it\n"
             )),
         ))
@@ -857,7 +862,7 @@ fn judges_the_rust_test_of_a_ported_trailer_that_doesn_t_apply_and_says_why() ->
     bazhen_test_signal::require_sandbox().unwrap();
     rail_only(&(Some(1), true, true), |leg| {
         leg.ported_branch()?;
-        let no_such_test = format!("{PORTED_FROM} › missing -> hook › tests::reads_a_frame");
+        let no_such_test = format!("{PORTED_FROM} › missing -> {HOLDER} › tests::reads_a_frame");
         leg.trailer(&format!("Ported: {no_such_test}"))?;
         let result = leg.against_base(&[])?;
         Ok((
@@ -2029,13 +2034,13 @@ fn port_cover_fails_a_ported_trailer_that_doesn_t_apply_naming_it_and_why() -> R
     bazhen_test_signal::require_sandbox().unwrap();
     rail_only(&(Some(1), true, true), |leg| {
         leg.ported_branch_of(&["tests/holder/gone.test.ts"], &["tests::holds"])?;
-        leg.trailer("Ported: tests/holder/gone.test.ts › missing -> hook › tests::holds")?;
+        leg.trailer("Ported: tests/holder/gone.test.ts › missing -> bazhen-holder › tests::holds")?;
         let ran = leg.port_cover()?;
         Ok((
             ran.status,
             ran.output.contains(
-                "port-cover: refused: Ported: tests/holder/gone.test.ts › missing -> hook › \
-                 tests::holds doesn't apply (the base has no test \"missing\" in \
+                "port-cover: refused: Ported: tests/holder/gone.test.ts › missing -> bazhen-holder \
+                 › tests::holds doesn't apply (the base has no test \"missing\" in \
                  tests/holder/gone.test.ts), so the port it claims is unchecked.",
             ),
             leg.fx.falsify_worktrees()?.is_empty(),
@@ -2045,10 +2050,10 @@ fn port_cover_fails_a_ported_trailer_that_doesn_t_apply_naming_it_and_why() -> R
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn port_cover_refuses_an_api_port_until_its_suite_s_own_and_a_port_to_another_crate() -> Result<()>
-{
+fn port_cover_refuses_an_api_port_until_api_ports_are_supported_and_a_port_to_another_crate()
+-> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    rail_only(&(Some(1), true, true), |leg| {
+    rail_only(&(Some(1), true, true, true), |leg| {
         leg.ported_branch_of(
             &["tests/api/gone.test.ts", "tests/holder/gone.test.ts"],
             &["tests::reads_a_frame", "tests::holds"],
@@ -2058,20 +2063,23 @@ fn port_cover_refuses_an_api_port_until_its_suite_s_own_and_a_port_to_another_cr
             "-m",
             "test: port",
             "-m",
-            "Ported: tests/api/gone.test.ts › gone -> hook › tests::reads_a_frame\n\
-             Ported: tests/holder/gone.test.ts › gone -> hook › tests::holds",
+            "Ported: tests/api/gone.test.ts › gone -> bazhen-holder › tests::reads_a_frame\n\
+             Ported: tests/holder/gone.test.ts › gone -> bazhen › tests::holds",
         ])?;
         let ran = leg.port_cover()?;
         Ok((
             ran.status,
             ran.output.contains(
-                "port-cover: refused: tests/api/gone.test.ts is an api test, and port-cover \
-                 doesn't check api ports yet",
-            ) && ran.output.contains("(R10)"),
-            ran.output.contains(
-                "port-cover: refused: hook › tests::holds is in hook, and a port of a holder \
-                 test goes to bazhen-holder",
+                "port-cover: refused: Ported: tests/api/gone.test.ts › gone -> bazhen-holder › \
+                 tests::reads_a_frame doesn't apply (tests/api/gone.test.ts is an api test, and \
+                 port-cover doesn't check api ports until they are supported",
             ),
+            ran.output.contains(
+                "port-cover: refused: Ported: tests/holder/gone.test.ts › gone -> bazhen › \
+                 tests::holds doesn't apply (bazhen › tests::holds is in bazhen, and a port of a \
+                 holder test goes to bazhen-holder",
+            ),
+            leg.fx.falsify_worktrees()?.is_empty(),
         ))
     })
 }
