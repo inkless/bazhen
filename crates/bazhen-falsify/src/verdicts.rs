@@ -19,7 +19,9 @@ pub enum ByName {
     /// The test, or a file it imports, runs these Rust binaries, as `<profile>/<name>`: a run under
     /// its break would see the base's.
     Binaries(Vec<String>),
-    /// Vitest titles each of its cases from its title (`.each`, `.for`), so no result has it.
+    /// Written with `.each` or `.for`, whose cases vitest titles from a title holding a
+    /// placeholder, so no result may have it. Only HEAD's run tells, and a test it has a result of
+    /// is judged as any other.
     Formatted,
     /// The base's corpus can't be read, so HEAD's new cases count as one test whose title isn't
     /// known.
@@ -40,6 +42,13 @@ impl ByName {
         }
     }
 
+    /// Whether falsify knows before any test runs that a control of such a test is matched by
+    /// name: for all but a `Formatted` one, which HEAD's run decides.
+    #[must_use]
+    pub fn before_runs(&self) -> bool {
+        !matches!(self, Self::Formatted)
+    }
+
     /// What the advice to such tests that no line names starts with, before the lines to add.
     fn advice(&self) -> &'static str {
         match self {
@@ -49,11 +58,13 @@ impl ByName {
                  on the branch, naming the test by its file and title:"
             }
             Self::Formatted => {
-                "Vitest titles each case of these tests from its title (.each, .for), so falsify \
-                 can't find their results to run a break, and each needs a control of its own. \
-                 Break the code by hand, confirm the test fails on its assertion, and record it \
-                 in a commit message on the branch, naming the test by its file and its title as \
-                 written:"
+                "These are written with .each or .for, whose cases vitest titles from a title \
+                 holding a placeholder such as %s, so falsify may find no result to run a break \
+                 of. Each needs a control of its own: a commit on the branch whose message holds \
+                 a ```diff block breaking the source the test imports, and a line naming the test \
+                 by its file and its title as written. Falsify runs the break if HEAD's run has a \
+                 result under that title, and takes the line alone if it has none, so break the \
+                 code by hand first and confirm the test fails on its assertion:"
             }
             Self::UnreadCorpus => {
                 "Falsify couldn't read the base's corpus, so it can't tell which cases are new, \
@@ -742,6 +753,16 @@ mod tests {
     }
 
     #[test]
+    fn leaves_only_a_test_vitest_may_title_from_each_case_to_head_s_run_to_match_by_name() {
+        let kinds = [
+            ByName::Binaries(vec!["release/bazhen".to_owned()]),
+            ByName::Formatted,
+            ByName::UnreadCorpus,
+        ];
+        assert_eq!(kinds.map(|k| k.before_runs()), [true, false, true]);
+    }
+
+    #[test]
     fn asks_a_line_alone_of_a_test_matched_by_name_and_says_why_a_line_controls_it() {
         let unread = unparsed_in("scripts/standards-corpus.test.ts");
         let results = [
@@ -792,12 +813,15 @@ mod tests {
                      the source change, binaries the base doesn't build, unparsed titles, load \
                      errors, timeouts, or runs that left no report)."
                         .to_owned(),
-                    "Vitest titles each case of these tests from its title (.each, .for), so \
-                     falsify can't find their results to run a break, and each needs a control of \
-                     its own. Break the code by hand, confirm the test fails on its assertion, and \
-                     record it in a commit message on the branch, naming the test by its file and \
-                     its title as written:\n  Control: a.test.ts › each %s: <what you broke> -> \
-                     <how it failed>"
+                    "These are written with .each or .for, whose cases vitest titles from a title \
+                     holding a placeholder such as %s, so falsify may find no result to run a \
+                     break of. Each needs a control of its own: a commit on the branch whose \
+                     message holds a ```diff block breaking the source the test imports, and a \
+                     line naming the test by its file and its title as written. Falsify runs the \
+                     break if HEAD's run has a result under that title, and takes the line alone \
+                     if it has none, so break the code by hand first and confirm the test fails \
+                     on its assertion:\n  Control: a.test.ts › each %s: <what you broke> -> <how \
+                     it failed>"
                         .to_owned(),
                     "Falsify couldn't read the base's corpus, so it can't tell which cases are \
                      new, or run a break of them. Break the code by hand, confirm the new cases \

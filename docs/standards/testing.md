@@ -222,11 +222,12 @@ Every new test must be shown to fail without the code it covers.
   `Control:` names them, prints why beside each (`controlled by name: …`), and the reviewer
   checks that the break recorded really is one. They are a Rust test; a test whose file, or a
   file it imports, names a Rust binary in its code (a comment doesn't count), since its run would
-  see the base's binaries; a test written with `.each` or `.for`, whose results vitest titles from
-  each case, so none has the title as written; and the corpus's new cases when the base's corpus
-  can't be read. For those, break the code by hand, confirm the test fails on its assertion,
-  restore it, and record the line; the commit may hold the break as a block. Only the part
-  before a trailer's last `->` names a test, and it names at most one: it starts with the test's
+  see the base's binaries; a test written with `.each` or `.for` whose title holds a placeholder,
+  since vitest titles each case from it, so HEAD's run, which falsify looks in before its break,
+  has no result under the title as written (one it has a result of is judged as any other); and
+  the corpus's new cases when the base's corpus can't be read. For those, break the code by hand,
+  confirm the test fails on its assertion, restore it, and record the line; the commit may hold
+  the break as a block. Only the part before a trailer's last `->` names a test, and it names at most one: it starts with the test's
   path and `›`, then any `describe` names each followed by `›` and holding no `: `, then the exact title,
   followed by `: ` or by that last `->`. Of the titles that fit, the longest is the one named.
   So `caps` is not named by `caps twice` or `big caps`, `parse: keys` names that test and not

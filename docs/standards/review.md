@@ -17,8 +17,9 @@ already checked (listed at the end).
    behaviour? Falsify lets a control's break change any source under a workspace package the test
    imports, and every `standards/*.toml` list when it imports a script that reads them, so is the
    file it changes one the test's behaviour depends on? For a test a `Control:` names by name
-   alone (one that runs a Rust binary, one written with `.each` or `.for`, a Rust test), would the
-   break the line records fail that test on its assertion? For a GUARDED test,
+   alone (one that runs a Rust binary, one written with `.each` or `.for` with a placeholder in
+   its title, a Rust test), would the break the line records fail that test on its assertion? For
+   a GUARDED test,
    does its `Guard:` commit's break undo the behaviour the test names, in the code under test and
    not in support code that only feeds the test, and does the assertion line falsify prints under
    it fail on that behaviour? Falsify checks the break's paths by name only (`testing.md`

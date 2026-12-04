@@ -634,9 +634,15 @@ impl Reached {
             .is_some_and(|b| !b.reached.is_empty())
     }
 
-    /// Why a control of `t` is matched by name, if it is.
+    /// Why a control of `t` is matched by name, if it is or may be (`ByName::Formatted`).
     fn by_name(&self, t: &TestRef) -> Option<&ByName> {
         self.by_name.get(t)
+    }
+
+    /// Whether a control of `t` is known to be matched by name before any test runs, so its break
+    /// can't run.
+    fn by_name_before_runs(&self, t: &TestRef) -> bool {
+        self.by_name(t).is_some_and(ByName::before_runs)
     }
 }
 
@@ -761,8 +767,8 @@ fn no_new_tests(base: &str, strays: &[String]) -> u8 {
 
 /// The branch's breaks, each checked before anything runs, or `None` when falsify refuses them,
 /// which it says: a commit carries both kinds of line, or more commits carry a kind's break than
-/// falsify runs. A control's break that names only tests matched by name doesn't run, so it
-/// doesn't count.
+/// falsify runs. A control's break that names only tests known to be matched by name doesn't run,
+/// so it doesn't count.
 fn checked_breaks(
     repo: &Repo<'_>,
     reader: &dyn Reader,
@@ -799,7 +805,7 @@ fn checked_breaks(
             .filter(|p| {
                 kind == BreakKind::Guard
                     || p.tests.is_empty()
-                    || p.tests.iter().any(|t| reached.by_name(t).is_none())
+                    || p.tests.iter().any(|t| !reached.by_name_before_runs(t))
             })
             .count();
         if breaks > kind.cap() {
@@ -828,10 +834,11 @@ fn judged(repo: &Repo<'_>, reader: &dyn Reader, found: &Targets) -> Result<u8, U
         return Ok(1);
     };
     let plans = &planned.plans;
-    // A control of a test matched by name doesn't run: a run here would see the base's binaries,
-    // or find no result under its title.
+    // A control of a test known to be matched by name doesn't run: a run here would see the
+    // base's binaries, or find no result under its title. One vitest may title from each case may
+    // run, as HEAD's run decides.
     let controls_run = plans.iter().any(|p| {
-        p.kind == BreakKind::Control && p.tests.iter().any(|t| reached.by_name(t).is_none())
+        p.kind == BreakKind::Control && p.tests.iter().any(|t| !reached.by_name_before_runs(t))
     });
     let rust = if found
         .changes
@@ -859,19 +866,14 @@ fn judged(repo: &Repo<'_>, reader: &dyn Reader, found: &Targets) -> Result<u8, U
     if to_run.is_empty() {
         // Only Rust tests, judged already.
     } else if reverts.is_empty() && found.moved.is_empty() && !controls_run {
-        results.extend(
-            found
-                .tests
-                .iter()
-                .map(|t| Judged::new(t.clone(), Outcome::Invalid)),
-        );
+        results.extend(found.tests.iter().map(|t| Judged {
+            by_name: reached.by_name(t).cloned(),
+            ..Judged::new(t.clone(), Outcome::Invalid)
+        }));
     } else {
         let ran = in_worktree(repo, found, &reverts, &reached, plans)?;
         results.extend(ran.results);
         unmoved = ran.unmoved;
-    }
-    for r in results.iter_mut().filter(|r| !r.rust) {
-        r.by_name = reached.by_name(&r.test).cloned();
     }
     let mut renames = BTreeMap::new();
     let olds: Vec<&FileSides> = found.olds.values().collect();
@@ -1061,6 +1063,9 @@ fn in_worktree(
         &report,
         &unreported,
     )?;
+    for r in &mut ran.results {
+        r.by_name = reached.by_name(&r.test).cloned();
+    }
     guard_runs::run_breaks(&runs, plans, &mut ran.results, reached, &projects)?;
     drop(worktree);
     Ok(ran)
