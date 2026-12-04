@@ -9,6 +9,7 @@ use std::process::{Child, Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use bazhen_client::paths::DRAIN;
 use bazhen_test_signal::Signal;
 
 /// Longer than any start or exit takes, short of the test's own timeout.
@@ -265,10 +266,14 @@ fn a_second_signal_ends_the_drain_at_once() {
     bazhen_test_signal::require_sandbox().unwrap();
     let home = Home::new("second").unwrap();
     let child = daemon(&home).unwrap();
-    // A request still arriving, which the drain would wait its 5 s for.
+    // A request still arriving, which the drain would wait all of `DRAIN` for.
     let mut held = UnixStream::connect(home.socket()).unwrap();
     held.write_all(b"GET /v1/health HTTP/1.1\r\n").unwrap();
     let pid = child.id();
+    // Timed from before the drain starts: a drain left to run out ends no sooner than `DRAIN`
+    // after it starts, so a daemon gone within `DRAIN` of this was hurried. A bound of its own on
+    // the exit would fail on a slow exit, not on a drain that wasn't hurried.
+    let stopped = Instant::now();
     bazhen_test_signal::signal(pid, Signal::TERM).unwrap();
     // Its socket goes as its drain begins, just before it stops listening, so the next is heard
     // during the drain.
@@ -277,16 +282,15 @@ fn a_second_signal_ends_the_drain_at_once() {
         thread::sleep(Duration::from_millis(20));
     }
     bazhen_test_signal::signal(pid, Signal::TERM).unwrap();
-    let hurried = Instant::now();
     let (code, said) = ended_within_bound(child).unwrap();
-    let took = hurried.elapsed();
+    let took = stopped.elapsed();
     let mut rest = Vec::new();
     let _ = held.read_to_end(&mut rest);
     assert_eq!(
         (code, said.contains("bazhen daemon stopped (SIGTERM)")),
         (Some(0), true)
     );
-    assert!(took < Duration::from_secs(2), "{took:?}");
+    assert!(took < DRAIN, "{took:?}");
 }
 
 /// A shell that ignores SIGCHLD, as a careless parent may, and then execs `program`, which
