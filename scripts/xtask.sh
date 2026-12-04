@@ -289,10 +289,15 @@ inputs() {
       set -- "$@" ".cargo/$name"
     fi
   done
-  files=$(cd -- "$root" &&
-    find "$@" Cargo.toml Cargo.lock rust-toolchain.toml scripts/xtask.sh \( -path 'crates/*/fuzz/target' \
-      -o -path 'crates/*/fuzz/corpus' -o -path 'crates/*/fuzz/artifacts' -o -path 'crates/*/fuzz/coverage' \) \
-      -prune -o ! -type d -exec cksum {} +) || return 1
+  set -- "$@" Cargo.toml Cargo.lock rust-toolchain.toml scripts/xtask.sh \(
+  or=
+  for member in $members; do
+    for output in target corpus artifacts coverage; do
+      set -- "$@" ${or:+"$or"} -path "crates/$member/fuzz/$output"
+      or=-o
+    done
+  done
+  files=$(cd -- "$root" && find "$@" \) -prune -o ! -type d -exec cksum {} +) || return 1
   versions=$(bare cargo -V && bare rustc -vV) || return 1
   printf '%s\n' "$files" | LC_ALL=C sort
   printf '%s\n' "$versions"
@@ -358,9 +363,10 @@ if [ "$reused" = 0 ]; then
   done
 fi
 if [ "$cleaned" = 1 ] && [ -n "$inputs" ] && [ "$(inputs)" = "$inputs" ]; then
-  if ! { cp -- "$link" "$trusted.new.$$" && mv -f -- "$trusted.new.$$" "$trusted" &&
-    printf '%s\n' "$inputs" >"$trusted.inputs.new.$$" &&
-    mv -f -- "$trusted.inputs.new.$$" "$trusted.inputs"; }; then
+  # Each written under a name of its own, which runs in other PID namespaces can't share.
+  if ! { new=$(mktemp "$trusted.new.XXXXXX") && cp -p -- "$link" "$new" && mv -f -- "$new" "$trusted" &&
+    new=$(mktemp "$trusted.inputs.new.XXXXXX") && printf '%s\n' "$inputs" >"$new" &&
+    mv -f -- "$new" "$trusted.inputs"; }; then
     rm -f -- "$trusted" "$trusted".*
     refuse "couldn't keep a copy of the $bin it built, and its inputs, in $trusted."
   fi
