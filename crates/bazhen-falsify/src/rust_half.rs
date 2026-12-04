@@ -372,6 +372,15 @@ fn indented_tail(text: &str) -> String {
         .join("\n")
 }
 
+/// A capped command's output less capped's own report, but for what it says of stopping the
+/// command, which is why the command ended.
+fn without_capped_report(said: &str) -> String {
+    said.lines()
+        .filter(|line| !line.starts_with("capped: ") || line.starts_with("capped: stopped "))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// What capped's report says its command left running, as "N process(es)" or the names it
 /// counted, or `None` when it says nothing was.
 fn left_running(report: &str) -> Option<String> {
@@ -576,7 +585,7 @@ impl Runner<'_> {
         command.args(["--memory", RUN_MEMORY, "--time", INSTALL_TIME, "--", "pnpm"]);
         command.args(args);
         let (ok, said) = self.logged(command, log)?;
-        Ok((!ok).then(|| indented_tail(&said)))
+        Ok((!ok).then(|| indented_tail(&without_capped_report(&said))))
     }
 
     /// Installs and builds the worktree's Node dependencies, as `scripts/falsify.ts` does its
@@ -1357,6 +1366,19 @@ mod tests {
                 format!("  {}", "x".repeat(LINE_MAX)),
                 "  (nothing)".to_owned(),
             ]
+        );
+    }
+
+    #[test]
+    fn keeps_of_capped_report_only_what_it_says_of_stopping_the_command() {
+        assert_eq!(
+            without_capped_report(
+                "capped: systemd-run is missing, so a watchdog checks memory instead\n\
+                 ERR_PNPM_NO_OFFLINE_TARBALL\n\
+                 capped: stopped at the 2m time cap\n\
+                 capped: peak 0 MiB of 8.0 GiB\n"
+            ),
+            "ERR_PNPM_NO_OFFLINE_TARBALL\ncapped: stopped at the 2m time cap"
         );
     }
 
