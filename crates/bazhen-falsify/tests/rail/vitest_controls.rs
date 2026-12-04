@@ -423,11 +423,10 @@ fn takes_a_line_alone_for_a_test_vitest_titles_each_case_of_and_runs_no_break_of
         Ok((
             before.status,
             before.output.contains(&format!(
-                "(.each, .for), so falsify can't find their results to run a break, and each \
-                 needs a control of its own. Break the code by hand, confirm the test fails on \
-                 its assertion, and record it in a commit message on the branch, naming the test \
-                 by its file and its title as written:\n  Control: {TEST} › {title}: <what you \
-                 broke> -> <how it failed>\n"
+                "Falsify runs the break if HEAD's run has a result under that title, and takes \
+                 the line alone if it has none, so break the code by hand first and confirm the \
+                 test fails on its assertion:\n  Control: {TEST} › {title}: <what you broke> -> \
+                 <how it failed>\n"
             )),
             after.status,
             after.output.contains(&format!(
@@ -435,6 +434,42 @@ fn takes_a_line_alone_for_a_test_vitest_titles_each_case_of_and_runs_no_break_of
                  title)\n"
             )),
             leg.sources_under_breaks().len(),
+        ))
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn runs_the_break_of_a_test_written_with_each_whose_results_keep_its_title() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let expected = ((Some(1), true), (Some(0), true, true));
+    judged(&expected, |leg| {
+        leg.amend_branch(&[(
+            TEST,
+            &format!("{IMPORTS}it(\"v\", () => {{}});\nit.each([0])(\"caps\", () => {{}});\n"),
+        )])?;
+        let bare = leg.controlled(&[])?;
+        let unbroken = leg.against_base(&CONTROLLABLE)?;
+        leg.git(&["reset", "--quiet", "--hard", "HEAD~1"])?;
+        let commit = leg.controlled(&[breaks_v()])?;
+        let after = leg.against_base(&CONTROLLABLE)?;
+        Ok((
+            (
+                unbroken.status,
+                unbroken.output.contains(&format!(
+                    "  INVALID  {TEST} › caps (its control doesn't hold: commit {bare} holds no \
+                     ```diff block)\n"
+                )),
+            ),
+            (
+                after.status,
+                after
+                    .output
+                    .contains(&format!("  CONTROLLED {TEST} › caps\n")),
+                after.output.contains(&format!(
+                    "under the break in {commit}: AssertionError: expected 2 to be 3"
+                )),
+            ),
         ))
     })
 }
