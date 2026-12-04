@@ -18,7 +18,7 @@ use rustix::io::Errno;
 use crate::Unreadable;
 use crate::calls::{
     Read, Reader, TestCall, TestLiterals, calls_answer, calls_request, literals_answer,
-    literals_request,
+    literals_request, tokens_answer, tokens_request,
 };
 
 /// The longest falsify waits for one answer: the server reads a test file in milliseconds, and
@@ -36,6 +36,7 @@ struct Pipes {
     stdout: BufReader<ChildStdout>,
     calls: HashMap<String, Read<Vec<TestCall>>>,
     literals: HashMap<(String, String), Read<TestLiterals>>,
+    tokens: HashMap<String, Read<Vec<String>>>,
     answer_wait: Duration,
 }
 
@@ -72,6 +73,7 @@ impl Served {
                 stdout: BufReader::new(stdout),
                 calls: HashMap::new(),
                 literals: HashMap::new(),
+                tokens: HashMap::new(),
                 answer_wait,
             }),
         })
@@ -153,6 +155,16 @@ impl Reader for Served {
         }
         let found = literals_answer(&Self::ask(&mut pipes, &literals_request(source, title))?)?;
         pipes.literals.insert(key, found.clone());
+        Ok(found)
+    }
+
+    fn tokens(&self, source: &str) -> Result<Read<Vec<String>>, Unreadable> {
+        let mut pipes = self.pipes.borrow_mut();
+        if let Some(found) = pipes.tokens.get(source) {
+            return Ok(found.clone());
+        }
+        let found = tokens_answer(&Self::ask(&mut pipes, &tokens_request(source))?)?;
+        pipes.tokens.insert(source.to_owned(), found.clone());
         Ok(found)
     }
 }
