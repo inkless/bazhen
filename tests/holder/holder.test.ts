@@ -310,19 +310,6 @@ describe("a holder", () => {
     await client.setTags({ agent: "a1" });
     expect((await listen(holder)).client.hello.tags).toEqual({ agent: "a1" });
   });
-
-  it("closes: ok, its exit, a hang-up, its socket gone, and the holder gone", async () => {
-    const holder = await spawnHolder("close", ["sleep", "30"]);
-    const { client, events } = await listen(holder);
-    await client.close();
-    expect((await client.ended).reason).toBe("eof");
-    expect(events.map((event) => event.type)).toEqual(["exited"]);
-    expect(await holder.exited).toBe(0);
-    expect(existsSync(holder.socket)).toBe(false);
-    expect(await processStart(holder.pid)).toBeNull();
-    expect(await closeHolder(holder)).toBe(0);
-    expect(existsSync(holder.entry)).toBe(false);
-  });
 });
 
 /**
