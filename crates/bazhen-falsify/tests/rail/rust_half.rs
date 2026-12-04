@@ -1011,8 +1011,8 @@ fn judges_with_the_whole_workspace_once_a_new_test_fails_built_with_only_its_cra
             (
                 result.status,
                 result.output.contains(
-                    "a new Rust test didn't pass unmutated, built with only the crates it needs, \
-                     so the Rust runs build the whole workspace"
+                    "a new Rust test passed unmutated only built with the whole workspace, so the \
+                     Rust runs build the whole workspace"
                 ),
                 result.output.contains("KILLED   hook › tests::b_is_two"),
                 scopes(&fx.stub_log(), "run"),
@@ -1045,6 +1045,42 @@ fn builds_the_whole_workspace_when_cargo_metadata_can_t_say_which_crates_the_tes
                 scopes(&fx.stub_log(), "run"),
             ),
             (Some(0), true, true, vec!["--workspace".to_owned(); 4]),
+            "{}",
+            result.output
+        );
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn keeps_building_only_the_crates_the_new_tests_need_when_a_test_fails_with_the_whole_workspace_too()
+-> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    with_fixture(|fx| {
+        let killing = kill("MUTATED", "tests::b_is_two", ASSERTION);
+        let failing = kill("fn b", "tests::b_fails", ASSERTION);
+        let metadata = hook_and_another();
+        fx.mutated_branch(
+            &["tests::b_is_two", "tests::b_fails"],
+            &[mutant_of_b(ZERO)],
+            &[&killing, &failing],
+            &[("metadata.json", &metadata)],
+        )?;
+        let result = fx.against_base(&[])?;
+        let mut expected = vec!["hook".to_owned(), "--workspace".to_owned()];
+        expected.extend(vec!["hook".to_owned(); 3]);
+        assert_eq!(
+            (
+                result.output.contains(
+                    "the new Rust tests that didn't pass unmutated built with only the crates \
+                     they need didn't pass built with the whole workspace either"
+                ),
+                result.output.contains("KILLED   hook › tests::b_is_two"),
+                result.output.contains("INVALID  hook › tests::b_fails"),
+                scopes(&fx.stub_log(), "run"),
+            ),
+            (true, true, true, expected),
             "{}",
             result.output
         );

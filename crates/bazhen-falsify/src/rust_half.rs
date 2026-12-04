@@ -758,17 +758,28 @@ fn mutate(
     };
     judge_leftovers(&unmutated, &runnable, "unmutated");
     // Every verdict compares two builds of one scope, and a test the narrower build fails isn't
-    // judged by it: a crate unified with fewer features there than in the gate's build.
+    // judged by it: a crate unified with fewer features there than in the gate's build. A test
+    // that doesn't pass in the workspace's build either, such as one ignored outside a sandbox,
+    // keeps the narrower build.
     if matches!(scope, Scope::Packages(_)) {
-        let passed = passing(&test_events(&unmutated.out, &targets));
-        if !runnable.iter().all(passed) {
-            say(
-                "falsify: a new Rust test didn't pass unmutated, built with only the crates it \
-                 needs, so the Rust runs build the whole workspace",
-            );
-            scope = Scope::Workspace;
-            unmutated = runner.run_tests(&scope, &runnable)?;
-            judge_leftovers(&unmutated, &runnable, "unmutated");
+        let narrow = passing(&test_events(&unmutated.out, &targets));
+        if !runnable.iter().all(&narrow) {
+            let whole = runner.run_tests(&Scope::Workspace, &runnable)?;
+            judge_leftovers(&whole, &runnable, "unmutated");
+            let wide = passing(&test_events(&whole.out, &targets));
+            if runnable.iter().any(|t| wide(t) && !narrow(t)) {
+                say(
+                    "falsify: a new Rust test passed unmutated only built with the whole \
+                     workspace, so the Rust runs build the whole workspace",
+                );
+                scope = Scope::Workspace;
+                unmutated = whole;
+            } else {
+                say(
+                    "falsify: the new Rust tests that didn't pass unmutated built with only the \
+                     crates they need didn't pass built with the whole workspace either",
+                );
+            }
         }
     }
     let passed_unmutated = passing(&test_events(&unmutated.out, &targets));
