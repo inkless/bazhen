@@ -21,6 +21,7 @@ case "$1" in
     if [ "${STUB_FAIL_OFFLINE:-}" = 1 ]; then
       for arg in "$@"; do [ "$arg" = --offline ] && exit 1; done
     fi
+    mkdir -p node_modules/.pnpm
     # As pnpm does: the dependencies' builds run with the install unless scripts are ignored.
     case " $* " in *" --ignore-scripts "*) ;; *) : > .stub-deps-built ;; esac
     exit 0
@@ -168,6 +169,7 @@ if [ "$2" = run ]; then
   [ "${NEXTEST_EXPERIMENTAL_LIBTEST_JSON:-}" = 1 ] || exit 101
   # As a build of only some crates fails where the workspace's, unifying more features, builds.
   case "$*" in *--package*) [ "${STUB_NARROW_BUILD_FAILS:-}" = 1 ] && exit 101 ;; esac
+  echo "RUN IN: $(pwd)" >> "$STUB_LOG"
   echo "RUN: $(tr '\n' ' ' < crates/x/src/lib.rs)" >> "$STUB_LOG"
   previous=""
   for arg in "$@"; do

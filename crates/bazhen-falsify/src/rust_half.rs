@@ -83,6 +83,16 @@ const GIT_LOCATION_VARS: [&str; 6] = [
     "GIT_COMMON_DIR",
 ];
 const KILLS_ENV: &str = "BZ_CAPPED_KILLS";
+/// `pnpm install`'s arguments, then each mode it tries in turn, as `installArgs` and
+/// `INSTALL_MODES` in `scripts/falsify.ts` give them: a Rust test may run the tree's TypeScript.
+const INSTALL_ARGS: [&str; 3] = ["install", "--frozen-lockfile", "--ignore-scripts"];
+const INSTALL_MODES: [&str; 2] = ["--offline", "--prefer-offline"];
+/// The limit on each pnpm command of the install.
+const INSTALL_TIME: &str = "120s";
+/// The most lines of a command's output falsify says.
+const TAIL_LINES: usize = 20;
+/// The most characters of a line falsify says.
+const LINE_MAX: usize = 300;
 const LEFT_RUNNING: &str = " process(es) its command left running";
 
 /// What a test's judging came to.
@@ -323,6 +333,58 @@ struct Ran {
     left: Option<String>,
 }
 
+/// The last lines of a command's output, printable, clipped and indented, or a note that it
+/// printed nothing.
+fn indented_tail(text: &str) -> String {
+    let mut printable = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\u{1b}' && chars.peek() == Some(&'[') {
+            // A terminal's control sequence: `ESC [`, its parameters, and a final letter.
+            chars.next();
+            while chars.next().is_some_and(|c| !('@'..='~').contains(&c)) {}
+        } else if c == '\n' || !c.is_control() {
+            printable.push(c);
+        } else {
+            printable.push(' ');
+        }
+    }
+    let lines: Vec<&str> = printable
+        .lines()
+        .map(str::trim_end)
+        .filter(|line| !line.is_empty())
+        .collect();
+    if lines.is_empty() {
+        return "  (nothing)".to_owned();
+    }
+    lines
+        .iter()
+        .skip(lines.len().saturating_sub(TAIL_LINES))
+        .map(|line| {
+            if line.chars().count() > LINE_MAX {
+                let kept: String = line.chars().take(LINE_MAX - 1).collect();
+                format!("  {kept}…")
+            } else {
+                format!("  {line}")
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// A capped command's output less the lines of capped's report that say how much memory it used,
+/// which crowd out what the command said. Any other line of capped's, such as one saying it
+/// stopped or killed the command and why, stays.
+fn without_capped_report(said: &str) -> String {
+    said.lines()
+        .filter(|line| {
+            !line.starts_with("capped: peak ")
+                && !line.starts_with("capped: under the enclosing run's ")
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// What capped's report says its command left running, as "N process(es)" or the names it
 /// counted, or `None` when it says nothing was.
 fn left_running(report: &str) -> Option<String> {
@@ -501,6 +563,69 @@ impl Runner<'_> {
         unless_stopped()?;
         let err = err_file.map_or(Ok(String::new()), |e| fs::read_to_string(self.dir.join(e)))?;
         Ok((status.success(), fs::read_to_string(out_path)?, err))
+    }
+
+    /// Runs `command` in the worktree, its stdout and stderr both to `log`: whether it succeeded,
+    /// and what it said.
+    fn logged(&self, mut command: Command, log: &str) -> Result<(bool, String), Unjudged> {
+        let path = self.dir.join(log);
+        let out = fs::File::create(&path)?;
+        command
+            .current_dir(&self.dir)
+            .env_clear()
+            .envs(isolated(&self.branch.env))
+            .stdin(Stdio::null())
+            .stderr(out.try_clone()?)
+            .stdout(out);
+        unless_stopped()?;
+        let status = command.status()?;
+        unless_stopped()?;
+        Ok((status.success(), fs::read_to_string(path)?))
+    }
+
+    /// `pnpm <args>` in the worktree, under capped: the end of what it said if it failed.
+    fn pnpm_failure(&self, args: &[&str], log: &str) -> Result<Option<String>, Unjudged> {
+        let mut command = self.capped();
+        command.args(["--memory", RUN_MEMORY, "--time", INSTALL_TIME, "--", "pnpm"]);
+        command.args(args);
+        let (ok, said) = self.logged(command, log)?;
+        Ok((!ok).then(|| indented_tail(&without_capped_report(&said))))
+    }
+
+    /// Installs and builds the worktree's Node dependencies, as `scripts/falsify.ts` does its
+    /// own worktree's, when the tree has a pnpm lockfile.
+    fn install_node(&self) -> Result<(), Unjudged> {
+        if !self.dir.join("package.json").exists() || !self.dir.join("pnpm-lock.yaml").exists() {
+            return Ok(());
+        }
+        let start = Instant::now();
+        let mut said = Vec::new();
+        for mode in INSTALL_MODES {
+            let mut args = INSTALL_ARGS.to_vec();
+            args.push(mode);
+            let log = format!("falsify-install-{}.log", mode.trim_start_matches('-'));
+            let Some(failed) = self.pnpm_failure(&args, &log)? else {
+                if let Some(unbuilt) = self.pnpm_failure(&["rebuild"], "falsify-rebuild.log")? {
+                    return Err(Unjudged::Refused(format!(
+                        "falsify: `pnpm rebuild` couldn't run the dependencies' builds where the \
+                         Rust tests run. A dependency with a build script has to be named in \
+                         pnpm-workspace.yaml's allowBuilds, true to run it or false to leave it \
+                         unbuilt.\n`pnpm rebuild` said:\n{unbuilt}"
+                    )));
+                }
+                say(&format!(
+                    "falsify: installed the Rust tests' Node dependencies in {} s",
+                    start.elapsed().as_secs_f64().round()
+                ));
+                return Ok(());
+            };
+            said.push(format!("`pnpm install {mode}` said:\n{failed}"));
+        }
+        Err(Unjudged::Refused(format!(
+            "falsify: couldn't install the Node dependencies where the Rust tests run; run `pnpm \
+             install` and retry.\n{}",
+            said.join("\n")
+        )))
     }
 
     /// The nextest list report for the worktree as it stands, or `None` when it couldn't list
@@ -852,6 +977,10 @@ fn mutate(
         .cloned()
         .collect();
     let judging = !runnable.is_empty() && !mutants.is_empty();
+    // At HEAD and before any mutant, which changes only Rust, so every run sees the same install.
+    if judging {
+        runner.install_node()?;
+    }
     let mut scope = Scope::Workspace;
     if judging {
         match runner.scope(report, &runnable)? {
@@ -965,6 +1094,23 @@ fn mutate(
             unmutated_start.elapsed().as_secs_f64().round(),
             pending.len()
         ));
+    }
+    // Nothing else keeps a run's output, so a test that fails without a mutant says why here.
+    for t in runnable.iter().filter(|t| !passed_unmutated(t)) {
+        let printed = unmutated_events
+            .iter()
+            .filter(|e| e.test == t.key() && !e.stdout.is_empty())
+            .map(|e| e.stdout.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+        if !printed.is_empty() {
+            say(&format!(
+                "falsify: {} › {} fails unmutated; the end of what it printed:\n{}",
+                t.target,
+                t.path,
+                indented_tail(&printed)
+            ));
+        }
     }
     let took: BTreeMap<&str, Duration> = unmutated_events
         .iter()
@@ -1196,6 +1342,52 @@ mod tests {
                 mutant_run_ms(2000, Duration::from_millis(1999)),
             ],
             [300_000, 375_000, 600_000, 900_000, 2998]
+        );
+    }
+
+    #[test]
+    fn says_the_last_lines_of_output_printable_clipped_and_indented() {
+        let many = (1..=25)
+            .map(|i| format!("line {i}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let long = "x".repeat(LINE_MAX + 1);
+        assert_eq!(
+            [
+                indented_tail(&many),
+                indented_tail("\u{1b}[31mred\u{1b}[39m\tand\r\n\n  \nplain  \n"),
+                indented_tail(&long),
+                indented_tail(&"x".repeat(LINE_MAX)),
+                indented_tail(" \n\u{1b}[0m\n"),
+            ],
+            [
+                (6..=25)
+                    .map(|i| format!("  line {i}"))
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+                "  red and\n  plain".to_owned(),
+                format!("  {}…", "x".repeat(LINE_MAX - 1)),
+                format!("  {}", "x".repeat(LINE_MAX)),
+                "  (nothing)".to_owned(),
+            ]
+        );
+    }
+
+    #[test]
+    fn leaves_out_of_capped_report_only_what_it_says_of_memory_used() {
+        assert_eq!(
+            without_capped_report(
+                "capped: systemd-run is missing, so a watchdog checks memory instead\n\
+                 ERR_PNPM_NO_OFFLINE_TARBALL\n\
+                 capped: stopped at the 2m time cap\n\
+                 capped: killed 1 process(es) at the 8.0 GiB memory cap\n\
+                 capped: peak 0 MiB of 8.0 GiB\n\
+                 capped: under the enclosing run's 8.0 GiB memory cap\n"
+            ),
+            "capped: systemd-run is missing, so a watchdog checks memory instead\n\
+             ERR_PNPM_NO_OFFLINE_TARBALL\n\
+             capped: stopped at the 2m time cap\n\
+             capped: killed 1 process(es) at the 8.0 GiB memory cap"
         );
     }
 
