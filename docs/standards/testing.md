@@ -123,14 +123,19 @@ Every new test must be shown to fail without the code it covers.
   before pushing. It takes the branch's new tests and runs them against the source as it was at the
   branch's merge base with main (origin/main when there is a remote), in a throwaway
   worktree. The falsify rail (`crates/bazhen-falsify`) judges both the TypeScript and the Rust
-  tests itself. `BZ_FALSIFY_VITEST_HALF=node` hands the run to `scripts/falsify.ts` instead, as
-  before the rail took it over; it is the way back while the TypeScript falsify remains. The source is every file the branch changed under `apps/*/src`
-  or `packages/*/src`, its TypeScript under `scripts/`, the lists under `standards/` and the root
-  `Makefile`, tests aside; a test that names `"Makefile"` is related to it. `scripts/falsify.ts`
+  tests itself, as it does when `BZ_FALSIFY_VITEST_HALF` is unset, empty or `rail`.
+  `BZ_FALSIFY_VITEST_HALF=node` hands the run to `scripts/falsify.ts` instead, as before the rail
+  took it over: it is the way back while the TypeScript falsify remains, and falsify refuses any
+  other value. `make test-real ARGS=falsify` passes it on to the suite's container; to turn CI
+  back, set it in the `env` of the falsify job's `make` step in `.github/workflows/ci.yml`. The
+  source is every file the branch changed under `apps/*/src` or `packages/*/src`, its
+  TypeScript under `scripts/`, the lists under `standards/` and the root `Makefile`, tests aside;
+  a test that names `"Makefile"` is related to it. `scripts/falsify.ts`
   is reverted like any other script: the copy that runs is your checkout's, so only the tests
   see the base's. A script's committed output is reverted with it (`.oxlintrc.json` with
   `scripts/lint-config.ts`; the protocol's schema and fixtures with their sources), listed in
-  `GENERATED` in `scripts/falsify.ts`, and the protocol id the Rust crates speak with them.
+  `GENERATED` in `crates/bazhen-falsify/src/changes.rs` (and in `scripts/falsify.ts` while it
+  remains, which a test keeps the same), and the protocol id the Rust crates speak with them.
   A test that runs a Rust binary finds it in the repository's target folder. When a judged test,
   or anything its imports (relative, or a workspace package's exports) or the source paths it
   names lead to, names one (`target/<profile>/<name>`, as `tests/cli`, `tests/api`,

@@ -1,10 +1,11 @@
-//! falsify's vitest half, judged by the rail itself unless `BZ_FALSIFY_VITEST_HALF=node` hands it
-//! to `scripts/falsify.ts`, which judges it alike: the branch's new TypeScript tests and corpus cases,
-//! run against the base's source in a worktree of HEAD, and its Rust tests by the Rust half,
-//! in-process.
+//! falsify's vitest half, judged by the rail itself unless `BZ_FALSIFY_VITEST_HALF=node` hands
+//! it to `scripts/falsify.ts`, which judges it alike: the branch's new TypeScript tests and corpus
+//! cases, run against the base's source in a worktree of HEAD, and its Rust tests by the Rust
+//! half, in-process.
 //!
-//! A test that runs a Rust binary runs the base's, built in the worktree with the branch's Rust reverted, as falsify.ts
-//! builds it. Every pnpm, vitest and cargo step runs through `scripts/xtask.sh capped`, whose time cap is the step's limit, under a memory cap falsify.ts
+//! A test that runs a Rust binary runs the base's, built in the worktree with the branch's Rust
+//! reverted, as falsify.ts builds it. Every pnpm, vitest and cargo step runs through
+//! `scripts/xtask.sh capped`, whose time cap is the step's limit, under a memory cap falsify.ts
 //! doesn't set: falsify sends no signal itself. A SIGINT, SIGTERM or SIGHUP stops the run once its
 //! current step ends, and the worktree is removed.
 //!
