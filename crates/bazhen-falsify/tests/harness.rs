@@ -31,8 +31,8 @@ fn lists_its_own_files_then_those_the_trees_falsify_lists() -> Result<()> {
         (
             Some(0),
             format!(
-                "crates/bazhen-falsify/\ncrates/bazhen-rails/\nscripts/xtask.sh\n\
-                 node {}/scripts/falsify.ts --harness\n",
+                "crates/bazhen-falsify/\ncrates/bazhen-host-guard/\ncrates/bazhen-pid/\n\
+                 crates/bazhen-rails/\nscripts/xtask.sh\nnode {}/scripts/falsify.ts --harness\n",
                 root.display()
             )
         )
