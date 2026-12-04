@@ -186,15 +186,10 @@ const VITEST_TIMEOUT_MS = timeoutFrom(
 const UNRUN_PROJECT = "soak";
 const UNRUN_WHY = "the soak project, which falsify doesn't run: its runs outlast falsify's cap";
 const CARGO_TIMEOUT_MS = 900_000;
-// The most mutants run for one branch. A count, not a time budget, so a verdict is the same on
-// every machine; a hook-crate mutant builds and runs in under a second.
+// The most mutants run for one branch, as the Rust half has it: a count, the same on every
+// machine, though its deadline can stop a slow one sooner. A hook-crate mutant builds and runs
+// in under a second.
 const MAX_MUTANTS = 100;
-// Each Rust test run's limit, build included; a test of the limit itself sets a shorter one.
-const MUTANT_TIMEOUT_MS = timeoutFrom(
-  "FALSIFY_RUST_TIMEOUT_MS",
-  process.env["FALSIFY_RUST_TIMEOUT_MS"],
-  300_000,
-);
 const KILL_GRACE_MS = 2000;
 // A mutant's nextest run runs under capped in a scope of its own. Stopped, capped passes SIGTERM to
 // its scope, kills what is left 10 s later, and stops the scope; killed before that, it leaves the
@@ -1918,6 +1913,8 @@ type RustJudgement = {
   leaked: string[];
   ran: number;
   total: number;
+  /** The limit on each run under a mutant, build included, in ms. */
+  mutantRunMs: number;
 };
 
 /**
@@ -1990,7 +1987,8 @@ function isRustJudgement(value: unknown): value is RustJudgement {
     ) &&
     ["unapplied", "timedOut", "memoryKilled", "leaked"].every((k) => strings(field(k))) &&
     Number.isInteger(field("ran")) &&
-    Number.isInteger(field("total"))
+    Number.isInteger(field("total")) &&
+    Number.isInteger(field("mutantRunMs"))
   );
 }
 
@@ -2425,6 +2423,7 @@ async function main(args: string[]): Promise<number> {
     leaked: [],
     ran: 0,
     total: 0,
+    mutantRunMs: 0,
   };
   if (changes.some((c) => RUST_INPUT.test(c.path) || RUST_INPUT.test(c.oldPath ?? ""))) {
     process.on("SIGINT", handleSignal);
@@ -2787,9 +2786,7 @@ async function main(args: string[]): Promise<number> {
     );
   }
   for (const name of rust.timedOut) {
-    console.log(
-      `  INVALID  mutant ${name} (its run timed out after ${MUTANT_TIMEOUT_MS / 1000} s)`,
-    );
+    console.log(`  INVALID  mutant ${name} (its run timed out after ${rust.mutantRunMs / 1000} s)`);
   }
   for (const name of rust.memoryKilled) {
     console.log(`  INVALID  mutant ${name} (a test process was killed at the memory cap)`);

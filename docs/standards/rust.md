@@ -761,9 +761,16 @@ What differs:
   that module's own `#[track_caller]` helper; a failure that also names a line of product code
   still isn't. Keep test
   modules at the top level of the file, as rustfmt lays them out: falsify ends a test item at the
-  next line that starts at column 0. The run stops once every new test is killed, and after at
-  most 100 mutants. Any other new test is INVALID: one that fails unmutated, one no mutant killed,
-  or one a branch with no Rust source change can't be mutated for. It needs a `Control:` trailer
+  next line that starts at column 0. Each new test may run 120 s unmutated, and under a mutant
+  four times as long as it took unmutated, from 10 s to 120 s, so a mutant that hangs it ends it
+  and the limit scales with the machine. Each run under a mutant may take half again as long as
+  the unmutated run, build included, from 5 to 15 min. A test a mutant ran out of time never
+  counts as killed, so a limit can turn a kill into a control asked for, never the reverse. The
+  run starts no more mutants once every new test is killed, after 100, or once 75 min have passed
+  since the Rust half started, which leaves the vitest half its time; the mutant then running
+  finishes and counts. Any other
+  new test is INVALID: one that fails or runs out of time unmutated, one no mutant killed, or one
+  a branch with no Rust source change can't be mutated for. It needs a `Control:` trailer
   of its own naming it by the full path nextest lists, after you break the code by hand and
   watch it fail on its assertion:
   `Control: shell_report::tests::reads_epochrealtime_at_any_precision_in_microseconds: drop the

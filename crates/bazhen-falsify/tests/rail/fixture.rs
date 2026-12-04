@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use bazhen_falsify::rust_half::{Branch, Judgement, judge_at_most};
+use bazhen_falsify::rust_half::{Branch, Judgement, RUST_DEADLINE, judge_within};
 use bazhen_test_signal::{Signal, signal_group};
 use serde_json::{Value, json};
 
@@ -358,6 +358,17 @@ impl Fx {
     /// The rail's Rust half on the branch against the base, in this process rather than through
     /// `scripts/falsify.ts`, so a case can give it a cap of a few mutants.
     pub(crate) fn judge_at_most(&self, max_mutants: usize) -> Result<Judgement> {
+        let start = std::time::Instant::now();
+        self.judge_within(max_mutants, RUST_DEADLINE, &|| start.elapsed())
+    }
+
+    /// The branch judged with `deadline`, by the clock `elapsed`.
+    pub(crate) fn judge_within(
+        &self,
+        max_mutants: usize,
+        deadline: Duration,
+        elapsed: &dyn Fn() -> Duration,
+    ) -> Result<Judgement> {
         let head = self.git(&self.linked, &["rev-parse", "HEAD"])?;
         let branch = Branch {
             top: self.linked.clone(),
@@ -366,7 +377,7 @@ impl Fx {
             head: head.trim().to_owned(),
             env: self.env(&[]).into_iter().collect(),
         };
-        Ok(judge_at_most(&branch, max_mutants)?)
+        Ok(judge_within(&branch, max_mutants, deadline, elapsed)?)
     }
 
     pub(crate) fn stub_log(&self) -> String {
