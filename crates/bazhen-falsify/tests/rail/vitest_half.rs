@@ -219,7 +219,7 @@ fn each<T: PartialEq + Debug>(
 }
 
 /// Whether `text` holds each of `pieces`, each after the one before.
-fn in_order(text: &str, pieces: &[&str]) -> bool {
+pub(crate) fn in_order(text: &str, pieces: &[&str]) -> bool {
     let mut rest = text;
     pieces.iter().all(|piece| {
         rest.find(piece).is_some_and(|at| {

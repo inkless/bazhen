@@ -7,7 +7,7 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
 
 use crate::fixture::{Outcome, Result};
-use crate::vitest_half::{Leg, alike, leftovers_of};
+use crate::vitest_half::{Leg, alike, in_order, leftovers_of};
 
 const CLI_MAIN: &str = "crates/bazhen/src/main.rs";
 const CLI_TEST: &str = "tests/cli/x.test.ts";
@@ -548,4 +548,37 @@ fn ignores_a_binary_an_earlier_build_left_behind_and_its_record() -> Result<()> 
             log.contains("STALE"),
         ))
     })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn refuses_a_cargo_config_in_cargo_home_before_it_builds_the_base_s_binaries() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    alike(
+        &(Some(1), true, false, false, Vec::<String>::new()),
+        |leg| {
+            let config = leg.fx.root.join("cargo-home/config.toml");
+            crate::fixture::write(
+                &leg.fx.root,
+                "cargo-home/config.toml",
+                "[env]\nFALSIFY_FIXTURE = \"1\"\n",
+            )?;
+            // A branch of TypeScript alone, so the Rust half's own check of the config never runs.
+            let result = leg.change_hook("apps/daemon/src/mailbox/via.ts", &[], &HOOK)?;
+            let log = leg.log();
+            Ok((
+                result.status,
+                in_order(
+                    &result.output,
+                    &[
+                        "cargo would read this config while it builds the base's binaries",
+                        &format!("{} sets", config.display()),
+                    ],
+                ),
+                log.contains("BUILD:"),
+                gave_a_verdict(&result.output),
+                leftovers_of(leg)?,
+            ))
+        },
+    )
 }
