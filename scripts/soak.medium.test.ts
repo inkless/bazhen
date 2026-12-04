@@ -84,6 +84,24 @@ describe("readRun", () => {
       `${join(dir, "events.jsonl")}:1 is an attach that doesn't say when it was last read`,
     );
   });
+
+  it("refuses a sample that doesn't say when it was listed, as runs before that recorded", async () => {
+    const sample = {
+      kind: "sample",
+      t: 3,
+      settled: false,
+      daemon: null,
+      holders: [],
+      terminals: [],
+      ptys: 0,
+    };
+    const dir = runDir("no-listed", {
+      "events.jsonl": [JSON.stringify({ ...sample, listed: 1 }), JSON.stringify(sample)],
+    });
+    await expect(readRun(dir)).rejects.toThrow(
+      `${join(dir, "events.jsonl")}:2 is a sample that doesn't say when it was listed`,
+    );
+  });
 });
 
 /** What judging `dir` again prints for daemon-memory, its profile.json naming `name`. */

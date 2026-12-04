@@ -96,6 +96,11 @@ export type SoakEvent =
   | {
       readonly kind: "sample";
       readonly t: number;
+      /**
+       * When its readings began: the holders' listing, then the daemon's state. A terminal opened
+       * after this may be missing from both, though opened before `t`.
+       */
+      readonly listed: number;
       /** Taken with the churn held, every churned thing settled: counts must be at baseline. */
       readonly settled: boolean;
       /** Null while the daemon is down. */
@@ -391,7 +396,7 @@ function holderDeaths({ samples, opens, closes }: Run) {
     for (const [name, pid] of now) if (!closedBy(closes, name, sample.t)) alive.set(name, pid);
   }
   for (const open of opens) {
-    const sampledOpen = samples.some((s) => s.t > open.t && !closedBy(closes, open.name, s.t));
+    const sampledOpen = samples.some((s) => s.listed > open.t && !closedBy(closes, open.name, s.t));
     if (sampledOpen && !seen.has(open.name)) faults.push(`${open.name} never had a holder`);
   }
   return result("holder-deaths", faults, `${samples.length} samples, no holder died unasked`);
@@ -464,7 +469,11 @@ function terminalStates({ samples, opens, closes, options }: Run) {
   for (const sample of up) {
     const shown = new Set(sample.terminals.map((t) => t.name));
     for (const open of opens) {
-      if (open.t < sample.t && !shown.has(open.name) && !closedBy(closes, open.name, sample.t)) {
+      if (
+        open.t < sample.listed &&
+        !shown.has(open.name) &&
+        !closedBy(closes, open.name, sample.t)
+      ) {
         faults.add(`${open.name} was missing from the daemon's state`);
       }
     }
