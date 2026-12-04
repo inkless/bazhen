@@ -299,9 +299,11 @@ every other source of rustflags), and overrides any configured compiler or wrapp
 (`.config/nextest.toml`): they run capped in PID namespaces of their own, which only CI's Linux
 runner makes. Like `test-all`, it refuses to run off a sandbox.
 
-`CI`, set and non-empty, is the one variable that changes a gate's arguments: `test`, `test-all` and
-`test-namespace` then pass `--no-fail-fast`, so a CI run reports every failing test, not the first. It only widens
-the run, so it can't make a gate pass. A local run stops at the first failure.
+`test-all` and `test-namespace` pass `--no-fail-fast`, so a run reports every failing test, not the
+first: they run only in a sandbox, CI's runner or `make test-real`, where a run backs `Control:`
+trailers or a check rather than someone watching it. `CI`, set and non-empty, is the one variable
+that changes a gate's arguments: `test` then passes it too. It only widens the run, so it can't make
+a gate pass. A local `make test-rust` stops at the first failure.
 
 `--partition <k>/<n>`, given to `test`, `test-all` or `test-namespace`, runs the `k`th of `n` slices of the tests:
 nextest's `--partition count:<k>/<n>`, every `n`th test of each test binary. It is the one option

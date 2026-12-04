@@ -183,6 +183,12 @@ impl Gate {
     pub(crate) fn takes_tests(self) -> bool {
         matches!(self, Self::Test | Self::TestAll | Self::TestNamespace)
     }
+
+    /// Whether the gate runs only in a sandbox: CI's runner or the test container, where a run is
+    /// a batch that nobody watches to stop at its first failure.
+    fn sandbox_only(self) -> bool {
+        matches!(self, Self::TestAll | Self::TestNamespace)
+    }
 }
 
 fn usage() -> String {
@@ -266,8 +272,8 @@ fn is_test_name(name: &str) -> bool {
         .all(|w| !w.is_empty() && w.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'))
 }
 
-/// What a CI run passes nextest, so that one failing test doesn't hide those after it. A local run
-/// stops at the first failure, which is what someone watching it wants.
+/// What a CI or sandbox run passes nextest, so that one failing test doesn't hide those after it. A
+/// local `test` run stops at the first failure, which is what someone watching it wants.
 const NO_FAIL_FAST: &str = "--no-fail-fast";
 
 /// Whether the caller is a CI run, that is, `CI` is set and non-empty: GitHub Actions, as most CI
@@ -286,25 +292,23 @@ const SIGNALS_IGNORE: &str = "signals processes; runs in make test-real ARGS=rus
 /// Why a gate won't run on this host: test-all runs tests only a sandbox may, and test-namespace
 /// tests that pass only where capped sees a sandbox.
 fn sandbox_refusal(gate: Gate, sandboxed: bool) -> Option<String> {
-    if sandboxed {
+    if sandboxed || !gate.sandbox_only() {
         return None;
     }
-    match gate {
-        Gate::TestNamespace => Some(
-            "Refusing to run: cargo xtask gate test-namespace runs capped in PID namespaces of \
-             its own, which CI's Linux runner makes, on a host carrying a root-owned \
-             /etc/bazhen-disposable-host. Never create that file on a machine you work on."
-                .to_owned(),
-        ),
-        Gate::TestAll => Some(format!(
+    Some(if gate == Gate::TestNamespace {
+        "Refusing to run: cargo xtask gate test-namespace runs capped in PID namespaces of its \
+         own, which CI's Linux runner makes, on a host carrying a root-owned \
+         /etc/bazhen-disposable-host. Never create that file on a machine you work on."
+            .to_owned()
+    } else {
+        format!(
             "Refusing to run: cargo xtask gate test-all includes each test ignored as \
              \"{SIGNALS_IGNORE}\": such a test signals processes it didn't start, so it runs only \
              on a host that exists to be thrown away: the test container (make test-real) or a CI \
              runner, each carrying a root-owned /etc/bazhen-disposable-host. Never create that \
              file on a machine you work on."
-        )),
-        Gate::Fmt | Gate::Lint | Gate::Deny | Gate::Test => None,
-    }
+        )
+    })
 }
 
 /// How a tool ended: with an exit code, or by a signal.
@@ -386,7 +390,7 @@ pub(crate) fn run(
         let _ = writeln!(err, "{refused}");
         return Exit::Usage;
     }
-    let report_every_failure = gate.takes_tests() && ci(&env);
+    let report_every_failure = gate.takes_tests() && (gate.sandbox_only() || ci(&env));
     let env = gate_env(env);
     // Every gate, fmt and deny too: a config's [env] could put another cargo-fmt or cargo-deny first
     // on PATH for a cargo that starts them.
@@ -679,35 +683,58 @@ mod tests {
         (exit, bins, String::from_utf8(err).unwrap())
     }
 
+    /// The runs `name` makes in a sandbox, with `CI` set to `ci` or unset, for `tests`.
+    fn runs_with_ci(ci: Option<&str>, name: &str, tests: &[&str]) -> Vec<Vec<String>> {
+        let env: Env = ci
+            .map(|v| (OsString::from("CI"), OsString::from(v)))
+            .into_iter()
+            .collect();
+        let mut host = Fake::new(true);
+        ran_in(&mut host, name, tests, env);
+        host.runs
+    }
+
+    /// Whether the last run passed nextest `--no-fail-fast` just before the one test named.
+    fn reports_every_failure(runs: &[Vec<String>]) -> bool {
+        let nextest = runs.last().unwrap();
+        nextest.last().unwrap() == "a_test" && nextest[nextest.len() - 2] == NO_FAIL_FAST
+    }
+
     #[test]
-    fn tells_nextest_to_run_every_test_only_in_ci_and_before_any_test_name() {
-        let runs = |ci: Option<&str>, name: &str, tests: &[&str]| {
-            let env: Env = ci
-                .map(|v| (OsString::from("CI"), OsString::from(v)))
-                .into_iter()
-                .collect();
-            let mut host = Fake::new(true);
-            ran_in(&mut host, name, tests, env);
-            host.runs
-        };
-        let has_flag = |runs: &[Vec<String>]| runs.iter().flatten().any(|a| a == NO_FAIL_FAST);
-        for name in ["test", "test-all"] {
-            let ci = runs(Some("true"), name, &["a_test"]);
-            let nextest = ci.last().unwrap();
-            let flag = nextest.iter().position(|a| a == NO_FAIL_FAST).unwrap();
-            assert_eq!(nextest.last().unwrap(), "a_test", "{name}");
-            assert_eq!(flag, nextest.len() - 2, "{name}");
-            for local in [None, Some("")] {
-                assert!(
-                    !has_flag(&runs(local, name, &["a_test"])),
-                    "{name} {local:?}"
-                );
-            }
+    fn tells_nextest_to_run_every_test_of_test_all_with_or_without_ci() {
+        for ci in [None, Some(""), Some("true")] {
+            let runs = runs_with_ci(ci, "test-all", &["a_test"]);
+            assert!(reports_every_failure(&runs), "{ci:?}: {runs:?}");
         }
+    }
+
+    #[test]
+    fn tells_nextest_to_run_every_test_of_test_namespace_with_or_without_ci() {
+        for ci in [None, Some(""), Some("true")] {
+            let runs = runs_with_ci(ci, "test-namespace", &["a_test"]);
+            assert!(reports_every_failure(&runs), "{ci:?}: {runs:?}");
+        }
+    }
+
+    #[test]
+    fn tells_nextest_to_run_every_test_of_test_only_in_ci() {
+        let runs = runs_with_ci(Some("true"), "test", &["a_test"]);
+        assert!(reports_every_failure(&runs), "{runs:?}");
+        for local in [None, Some("")] {
+            let runs = runs_with_ci(local, "test", &["a_test"]);
+            assert!(
+                !runs.iter().flatten().any(|a| a == NO_FAIL_FAST),
+                "{local:?}: {runs:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn passes_no_gate_that_runs_no_tests_the_no_fail_fast_flag() {
         for name in ["fmt", "lint", "deny"] {
-            let ci = runs(Some("true"), name, &[]);
-            assert!(ci.len() > 1 || name != "lint", "{name} ran nothing");
-            assert!(!has_flag(&ci), "{name}");
+            let runs = runs_with_ci(Some("true"), name, &[]);
+            assert!(runs.len() > 1 || name != "lint", "{name} ran nothing");
+            assert!(!runs.iter().flatten().any(|a| a == NO_FAIL_FAST), "{name}");
         }
     }
 
