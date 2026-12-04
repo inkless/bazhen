@@ -269,10 +269,17 @@ another xtask that passes. So the script builds xtask where no cargo config reac
 The script's first argument names a rail, one of the programs it lists, and it builds and runs
 nothing else; the rest go to that program alone. It builds into a folder of its own, xtask in the
 target directory, apart from the gates' builds, and runs the one executable cargo names. It removes
-the build of each workspace crate the rail links first (for xtask, `bazhen-xtask` and
-`bazhen-rails`), so cargo builds them afresh each run and no binary or library put in their place
-is taken for a built one; that costs about a second. A test holds each rail's list to the
-workspace members cargo says it depends on. It takes no shared compiler cache, so its first build
+the build of each workspace crate the rail links before it builds (for xtask, `bazhen-xtask` and
+`bazhen-rails`), so no binary or library put in their place is taken for a built one; that costs
+about a second. A test holds each rail's list to the workspace members cargo says it depends on.
+The run that cleans keeps a copy of the binary it built and a record of what it built it from:
+each file in the members' folders, the workspace's manifest and lock, the toolchain's pin, the
+checkout's cargo config, the script, and the toolchain as `cargo -V` and `rustc -vV` name it. A
+later run with the same inputs builds without a clean, and runs what cargo names only if it is
+that copy byte for byte. Anything else, or a build that fails, cleans as before. The copy is the
+gate: what runs is a build made after a clean. The record keeps it from being one of other
+sources, and a test holds each member's build to reading files only from its own folder, so the
+record sees every change. It takes no shared compiler cache, so its first build
 in a checkout costs a few seconds. The registry dependencies it built stay built: a library forged
 in that folder by something else that builds there would outlive the run, and `cargo clean`
 removes it.
