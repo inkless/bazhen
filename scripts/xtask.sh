@@ -227,14 +227,37 @@ acquire() {
   done
   holds_lock=1
 }
+# The cleans of this rail's members, counted under the lock as each starts and as each ends. A
+# run that holds the lock and finds a clean ended that started after it began builds on that one,
+# as it would on its own: what it links is still built after a clean that started after it did.
+# So runs queued at the lock together share one clean and one build, as they did before it, and
+# a clean ended early, by a signal or a failure, is counted as none.
+cleans=$build/cleans-$bin
+cleans_so_far() {
+  n=$(cat -- "$cleans.$1" 2>/dev/null)
+  case $n in '' | *[!0-9]*) n=0 ;; esac
+  echo "$n"
+}
+count_clean() {
+  if ! { printf '%s\n' "$2" >"$cleans.$1.$$" && mv -f -- "$cleans.$1.$$" "$cleans.$1"; }; then
+    refuse "couldn't count a clean in $cleans.$1."
+  fi
+}
+began=$(cleans_so_far started)
 # A run refused here leaves nothing; exec runs no trap.
 trap 'release; rm -f -- "$link"; rmdir -- "$run"' EXIT
 acquire
-# Each run cleans once, before it first builds, so what it links was built after that clean. A
-# clean outside the lock, from a run in another PID namespace or a `cargo clean` by hand, can still
-# land before this run's link is made. Then this builds again, twice at most, and without a clean,
-# which would take that run's build in turn.
-clean || refuse "cargo couldn't remove the $bin it built before."
+# Each run builds after a clean that started after it did, its own or one a run ahead of it made
+# while it waited, so what it links was built after that clean. A clean outside the lock, from a
+# run in another PID namespace or a `cargo clean` by hand, can still land before this run's link
+# is made. Then this builds again, twice at most, and without a clean, which would take that
+# run's build in turn.
+if [ "$(cleans_so_far ended)" -le "$began" ]; then
+  next=$(($(cleans_so_far started) + 1))
+  count_clean started "$next"
+  clean || refuse "cargo couldn't remove the $bin it built before."
+  count_clean ended "$next"
+fi
 for attempt in 1 2 3; do
   built=$(isolated build --package "$package" --bin "$bin" --message-format=json-render-diagnostics) ||
     refuse "cargo couldn't build $bin."

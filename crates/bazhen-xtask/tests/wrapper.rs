@@ -2000,3 +2000,63 @@ fn a_run_refused_after_it_took_the_lock_lets_go_of_it() {
         "{said}"
     );
 }
+
+/// The cargo calls of a run that waits on a live holder of the lock, with xtask's clean counts at
+/// `before` (started, ended) as it begins and at `during` while it waits.
+fn calls_of_a_run_counting(
+    name: &str,
+    before: (u32, u32),
+    during: (u32, u32),
+) -> Result<(Option<i32>, Vec<String>)> {
+    let dir = Scratch::new("bz-cargo-config-")?;
+    let copy = workspace(dir.path())?;
+    let marks = dir.path().join("marks");
+    fs::create_dir(&marks)?;
+    let path = holding(dir.path(), "cargo", name, &[], &marks)?;
+    let lock = lock_in(&copy);
+    let build = lock.parent().ok_or("no build folder")?;
+    fs::create_dir_all(build)?;
+    let count = |(started, ended): (u32, u32)| -> Result<()> {
+        fs::write(
+            build.join("cleans-bazhen-xtask.started"),
+            format!("{started}\n"),
+        )?;
+        fs::write(
+            build.join("cleans-bazhen-xtask.ended"),
+            format!("{ended}\n"),
+        )?;
+        Ok(())
+    };
+    count(before)?;
+    let holder = live_process()?;
+    hand_lock(&lock, holder.id())?;
+    let run = spawn_waiting(&copy, &path, "600")?;
+    thread::sleep(Duration::from_secs(1));
+    count(during)?;
+    fs::remove_file(&lock)?;
+    let run = run.wait_with_output()?;
+    end(holder)?;
+    Ok((run.status.code(), calls(&marks, name)))
+}
+
+// A run ahead of this one cleaned while it waited, after it began: it builds on that clean rather
+// than make its own, so runs queued together share one. A clean that started before it began, or
+// that never ended, is no clean for it.
+#[test]
+fn a_run_builds_on_a_clean_that_started_after_it_began_and_ended() {
+    let built = |calls: &[&str]| (Some(0), calls.iter().map(|c| (*c).to_owned()).collect());
+    assert_eq!(
+        [
+            calls_of_a_run_counting("a", (0, 0), (1, 1)).unwrap(),
+            calls_of_a_run_counting("b", (1, 0), (1, 1)).unwrap(),
+            calls_of_a_run_counting("c", (0, 0), (1, 0)).unwrap(),
+            calls_of_a_run_counting("d", (0, 0), (0, 0)).unwrap(),
+        ],
+        [
+            built(&["build"]),
+            built(&["clean", "build"]),
+            built(&["clean", "build"]),
+            built(&["clean", "build"]),
+        ]
+    );
+}
