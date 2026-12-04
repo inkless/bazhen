@@ -715,6 +715,221 @@ fn doesnt_judge_a_test_that_fails_without_a_mutant() -> Result<()> {
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn says_the_end_of_what_a_new_test_that_fails_unmutated_printed() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    with_fixture(|fx| {
+        let failing = kill("fn b", "tests::b_is_two", ASSERTION);
+        fx.mutated_branch(&["tests::b_is_two"], &[mutant_of_b(ZERO)], &[&failing], &[])?;
+        let result = fx.against_base(&[])?;
+        let said = format!(
+            "falsify: hook › tests::b_is_two fails unmutated; the end of what it printed:\n  \
+             panicked at {ASSERTION}: assertion failed\n"
+        );
+        assert_eq!(
+            (result.status, result.output.contains(&said)),
+            (Some(1), true),
+            "{}",
+            result.output
+        );
+        Ok(())
+    })
+}
+
+/// A tree's Node dependencies, as a branch commits them.
+const NODE_PROJECT: [(&str, &str); 2] = [
+    ("package.json", "{}\n"),
+    ("pnpm-lock.yaml", "lockfileVersion: '9.0'\n"),
+];
+const INSTALL: &str = "pnpm install --frozen-lockfile --ignore-scripts";
+
+/// What the stub pnpm was asked in the folder the Rust tests ran in, and each run of them there,
+/// in order.
+fn steps_where_the_rust_tests_ran(log: &str) -> Vec<String> {
+    let Some(dir) = log.lines().find_map(|l| l.strip_prefix("RUN IN: ")) else {
+        return vec![];
+    };
+    let mut steps = Vec::new();
+    let mut asked = None;
+    for line in log.lines() {
+        if let Some(args) = line.strip_prefix("ARGS: ") {
+            asked = Some(args);
+        } else if line.strip_prefix("PWD: ") == Some(dir) {
+            steps.extend(asked.take().map(|args| format!("pnpm {args}")));
+        } else if line.strip_prefix("RUN IN: ") == Some(dir) {
+            steps.push("run".to_owned());
+        }
+    }
+    steps
+}
+
+/// The steps up to the first run of the Rust tests, and whether there was one.
+fn before_the_first_run(steps: &[String]) -> (Vec<String>, bool) {
+    (
+        steps.iter().take_while(|s| *s != "run").cloned().collect(),
+        steps.iter().any(|s| s == "run"),
+    )
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn installs_the_node_dependencies_where_the_rust_tests_run_before_it_first_runs_them() -> Result<()>
+{
+    bazhen_test_signal::require_sandbox().unwrap();
+    with_fixture(|fx| {
+        let killing = kill("MUTATED", "tests::b_is_two", ASSERTION);
+        fx.mutated_branch(
+            &["tests::b_is_two"],
+            &[mutant_of_b(ZERO)],
+            &[&killing],
+            &NODE_PROJECT,
+        )?;
+        let result = fx.against_base(&[])?;
+        assert_eq!(
+            (
+                result.status,
+                before_the_first_run(&steps_where_the_rust_tests_ran(&fx.stub_log())),
+                result
+                    .output
+                    .contains("falsify: installed the Rust tests' Node dependencies in "),
+                fx.leftovers()?,
+            ),
+            (
+                Some(0),
+                (
+                    vec![format!("{INSTALL} --offline"), "pnpm rebuild".to_owned()],
+                    true
+                ),
+                true,
+                vec![],
+            ),
+            "{}",
+            result.output
+        );
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn installs_where_the_rust_tests_run_from_the_network_when_it_cant_offline() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    with_fixture(|fx| {
+        let killing = kill("MUTATED", "tests::b_is_two", ASSERTION);
+        fx.mutated_branch(
+            &["tests::b_is_two"],
+            &[mutant_of_b(ZERO)],
+            &[&killing],
+            &NODE_PROJECT,
+        )?;
+        let result = fx.against_base(&[("STUB_FAIL_OFFLINE", "1")])?;
+        assert_eq!(
+            (
+                result.status,
+                before_the_first_run(&steps_where_the_rust_tests_ran(&fx.stub_log())),
+            ),
+            (
+                Some(0),
+                (
+                    vec![
+                        format!("{INSTALL} --offline"),
+                        format!("{INSTALL} --prefer-offline"),
+                        "pnpm rebuild".to_owned()
+                    ],
+                    true
+                ),
+            ),
+            "{}",
+            result.output
+        );
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn installs_nothing_where_the_rust_tests_run_in_a_tree_with_no_node_lockfile() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    with_fixture(|fx| {
+        let killing = kill("MUTATED", "tests::b_is_two", ASSERTION);
+        let package_only = [NODE_PROJECT[0]];
+        fx.mutated_branch(
+            &["tests::b_is_two"],
+            &[mutant_of_b(ZERO)],
+            &[&killing],
+            &package_only,
+        )?;
+        let result = fx.against_base(&[])?;
+        assert_eq!(
+            (
+                result.status,
+                before_the_first_run(&steps_where_the_rust_tests_ran(&fx.stub_log())),
+            ),
+            (Some(0), (vec![], true)),
+            "{}",
+            result.output
+        );
+        Ok(())
+    })
+}
+
+/// A case whose Rust tests' install fails under `stub`, and whose output says `why`.
+fn refuses_and_leaves_nothing_when_the_install_fails(stub: &str, why: &[&str]) -> Result<()> {
+    with_fixture(|fx| {
+        fx.mutated_branch(
+            &["tests::b_is_two"],
+            &[mutant_of_b(ZERO)],
+            &[],
+            &NODE_PROJECT,
+        )?;
+        let result = fx.against_base(&[(stub, "1")])?;
+        let said: Vec<&str> = why
+            .iter()
+            .copied()
+            .filter(|w| !result.output.contains(w))
+            .collect();
+        assert_eq!(
+            (result.status, said, fx.runs(), fx.leftovers()?),
+            (Some(1), vec![], 0, vec![]),
+            "{}",
+            result.output
+        );
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn refuses_with_the_end_of_what_pnpm_said_when_it_cant_install_where_the_rust_tests_run()
+-> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    refuses_and_leaves_nothing_when_the_install_fails(
+        "STUB_FAIL_INSTALL",
+        &[
+            "falsify: couldn't install the Node dependencies where the Rust tests run",
+            "`pnpm install --offline` said:\n  pnpm --offline line 6\n",
+            "  pnpm --offline line 25\n`pnpm install --prefer-offline` said:\n  pnpm --prefer-offline line 6\n",
+            "  pnpm --prefer-offline line 25",
+        ],
+    )
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn refuses_naming_allow_builds_when_it_cant_build_the_dependencies_where_the_rust_tests_run()
+-> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    refuses_and_leaves_nothing_when_the_install_fails(
+        "STUB_FAIL_REBUILD",
+        &[
+            "falsify: `pnpm rebuild` couldn't run the dependencies' builds where the Rust tests run",
+            "allowBuilds",
+            "  ERR_PNPM_IGNORED_BUILDS Ignored build scripts: stub-dep@1.0.0",
+        ],
+    )
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn reports_a_mutant_whose_patch_leaves_the_file_unchanged_and_never_runs_it() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
     with_fixture(|fx| {
