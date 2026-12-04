@@ -3,7 +3,10 @@
 //! into each judged test's verdict.
 
 use std::collections::HashMap;
+use std::io;
 use std::path::Path;
+
+use rustix::io::Errno;
 
 use serde_json::Value;
 
@@ -233,9 +236,32 @@ pub enum Written {
 pub fn read_written(path: &Path) -> Written {
     match std::fs::read(path) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Written::Missing,
-        Err(error) => Written::Unreadable(error.to_string()),
+        Err(error) => Written::Unreadable(error_code(&error)),
         Ok(bytes) => String::from_utf8(bytes).map_or(Written::NotJson, |text| written_of(&text)),
     }
+}
+
+/// An error reading a file, by its code as node names it (`EISDIR`); one reading a file
+/// seldom gives, as Rust says it.
+fn error_code(error: &io::Error) -> String {
+    let codes = [
+        (Errno::ISDIR, "EISDIR"),
+        (Errno::ACCESS, "EACCES"),
+        (Errno::PERM, "EPERM"),
+        (Errno::NOTDIR, "ENOTDIR"),
+        (Errno::NOENT, "ENOENT"),
+        (Errno::LOOP, "ELOOP"),
+        (Errno::NAMETOOLONG, "ENAMETOOLONG"),
+        (Errno::IO, "EIO"),
+        (Errno::MFILE, "EMFILE"),
+        (Errno::NFILE, "ENFILE"),
+        (Errno::NOMEM, "ENOMEM"),
+    ];
+    error
+        .raw_os_error()
+        .map(Errno::from_raw_os_error)
+        .and_then(|errno| codes.iter().find(|(e, _)| *e == errno))
+        .map_or_else(|| error.to_string(), |(_, code)| (*code).to_owned())
 }
 
 /// What the text of a JSON file holds, a lone surrogate JavaScript wrote read as U+FFFD
@@ -422,6 +448,27 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn names_a_report_it_can_t_read_by_its_error_s_code_as_node_does() -> io::Result<()> {
+        let dir = std::env::temp_dir().join(format!("bz-falsify-report-{}", std::process::id()));
+        std::fs::create_dir_all(&dir)?;
+        let read = read_written(&dir);
+        std::fs::remove_dir(&dir)?;
+        assert_eq!(
+            (
+                read,
+                error_code(&io::Error::from_raw_os_error(13)),
+                error_code(&io::Error::other("odd")),
+            ),
+            (
+                Written::Unreadable("EISDIR".to_owned()),
+                "EACCES".to_owned(),
+                "odd".to_owned(),
+            )
+        );
+        Ok(())
+    }
 
     fn report(value: &Value) -> Report {
         report_of(value).unwrap_or_default()

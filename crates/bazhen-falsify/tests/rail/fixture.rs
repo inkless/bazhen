@@ -21,14 +21,23 @@ use crate::stubs::{STUB_CARGO, STUB_MUTANTS, STUB_NEXTEST, STUB_PNPM};
 pub(crate) type Result<T, E = Box<dyn Error>> = std::result::Result<T, E>;
 
 pub(crate) const LIB: &str = "crates/x/src/lib.rs";
-const SOURCE: &str = "packages/a/src/x.ts";
-const TEST: &str = "packages/a/src/x.test.ts";
+pub(crate) const SOURCE: &str = "packages/a/src/x.ts";
+pub(crate) const TEST: &str = "packages/a/src/x.test.ts";
 /// A trailer that answers the branch's TypeScript test, and names no Rust test.
 pub(crate) const CONTROL: &str =
     "Control: packages/a/src/x.test.ts › caps: return v = 1 -> expected 2, got 1";
 
-const FALSIFY: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/falsify.ts");
-const RAIL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/xtask.sh");
+pub(crate) const FALSIFY: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/falsify.ts");
+pub(crate) const RAIL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/xtask.sh");
+
+/// Which falsify judges a branch's TypeScript tests: `scripts/falsify.ts`, or the rail itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Half {
+    Node,
+    /// Only the vitest half's cases, which run on Linux alone, judge through the rail.
+    #[cfg(target_os = "linux")]
+    Rail,
+}
 
 /// Runs `case` on a fixture of its own.
 pub(crate) fn with_fixture(case: impl FnOnce(&mut Fx) -> Result<()>) -> Result<()> {
@@ -234,27 +243,49 @@ impl Fx {
         Ok(String::from_utf8(out.stdout)?)
     }
 
-    /// `node scripts/falsify.ts --base <base>` in the branch's worktree, ready to start.
-    fn falsify_command(&self, extra: &[(&str, &str)]) -> Command {
-        let mut command = Command::new("node");
+    /// falsify with `args` in the branch's worktree, ready to start: `node scripts/falsify.ts`, or
+    /// `scripts/xtask.sh falsify` with `BZ_FALSIFY_VITEST_HALF=rail`, which judges it all itself.
+    fn half_command(&self, half: Half, args: &[&str], extra: &[(&str, &str)]) -> Command {
+        let mut command = match half {
+            Half::Node => {
+                let mut node = Command::new("node");
+                node.arg(FALSIFY);
+                node
+            }
+            #[cfg(target_os = "linux")]
+            Half::Rail => {
+                let mut rail = Command::new(RAIL);
+                rail.arg("falsify");
+                rail
+            }
+        };
         let bogus = [
             ("GIT_DIR", self.root.join("bogus.git")),
             ("GIT_INDEX_FILE", self.root.join("bogus-index")),
         ];
+        let half_var = match half {
+            Half::Node => vec![],
+            #[cfg(target_os = "linux")]
+            Half::Rail => vec![("BZ_FALSIFY_VITEST_HALF", "rail")],
+        };
         command
-            .arg(FALSIFY)
-            .args(["--base", &self.base])
+            .args(args)
             .current_dir(&self.linked)
             .env_clear()
-            .envs(self.env(extra))
+            .envs(self.env(&[half_var.as_slice(), extra].concat()))
             .envs(bogus)
             .stdin(Stdio::null());
         command
     }
 
-    /// Runs falsify against the base, to its end.
-    pub(crate) fn against_base(&self, extra: &[(&str, &str)]) -> Result<Outcome> {
-        let out = self.falsify_command(extra).output()?;
+    /// Runs falsify with `args` through `half`, to its end.
+    pub(crate) fn falsify(
+        &self,
+        half: Half,
+        args: &[&str],
+        extra: &[(&str, &str)],
+    ) -> Result<Outcome> {
+        let out = self.half_command(half, args, extra).output()?;
         Ok(Outcome {
             status: out.status.code(),
             output: format!(
@@ -265,15 +296,26 @@ impl Fx {
         })
     }
 
-    /// Starts falsify against the base in a process group of its own, its output discarded.
-    pub(crate) fn start(&self, extra: &[(&str, &str)]) -> Result<Running> {
+    /// Starts falsify against the base through `half`, in a process group of its own, its output
+    /// discarded.
+    pub(crate) fn start_half(&self, half: Half, extra: &[(&str, &str)]) -> Result<Running> {
         let child = self
-            .falsify_command(extra)
+            .half_command(half, &["--base", &self.base], extra)
             .process_group(0)
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()?;
         Ok(Running::new(child))
+    }
+
+    /// Runs falsify against the base, to its end.
+    pub(crate) fn against_base(&self, extra: &[(&str, &str)]) -> Result<Outcome> {
+        self.falsify(Half::Node, &["--base", &self.base], extra)
+    }
+
+    /// Starts falsify against the base in a process group of its own, its output discarded.
+    pub(crate) fn start(&self, extra: &[(&str, &str)]) -> Result<Running> {
+        self.start_half(Half::Node, extra)
     }
 
     /// Starts the rail's Rust half on the branch against the base, with no `scripts/falsify.ts`
@@ -417,7 +459,7 @@ impl Fx {
     }
 }
 
-fn lines(items: &[&str]) -> String {
+pub(crate) fn lines(items: &[&str]) -> String {
     items.iter().flat_map(|i| [*i, "\n"]).collect()
 }
 

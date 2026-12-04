@@ -126,6 +126,20 @@ fn capped_report(said: &str) -> Vec<&str> {
         .map_or_else(Vec::new, <[&str]>::to_vec)
 }
 
+/// What a step's command itself said: `said`, less the note capped writes before it runs the
+/// command, of a watchdog checking memory in place of systemd, and capped's report at the end.
+fn command_said(said: &str) -> String {
+    let lines: Vec<&str> = said.lines().collect();
+    let end = lines.len().saturating_sub(capped_report(said).len());
+    let noted = lines.first().is_some_and(|l| {
+        l.starts_with("capped: ") && l.ends_with(", so a watchdog checks memory instead")
+    });
+    lines
+        .get(usize::from(noted).min(end)..end)
+        .unwrap_or_default()
+        .join("\n")
+}
+
 /// Whether capped's report in `said` shows it stopped its command at its time cap.
 fn hit_time_cap(said: &str) -> bool {
     capped_report(said)
@@ -176,6 +190,7 @@ fn tell(line: &str) {
 struct Logged {
     ended: Ended,
     ok: bool,
+    /// What the command itself said, without capped's lines around it.
     said: String,
 }
 
@@ -320,7 +335,11 @@ impl Repo<'_> {
             },
         };
         let ok = ended.code == Some(0) && !timed_out;
-        Ok(Logged { ended, ok, said })
+        Ok(Logged {
+            ended,
+            ok,
+            said: command_said(&said),
+        })
     }
 }
 
@@ -1202,6 +1221,36 @@ mod tests {
                 Some("capped: killed by the enclosing run's 8.0 GiB memory cap".to_owned()),
                 None,
                 None,
+            ]
+        );
+    }
+    #[test]
+    fn keeps_of_what_a_step_said_only_its_command_s_lines_not_capped_s_note_or_report() {
+        let said = |lines: &[&str]| lines.join("\n");
+        let note = "capped: systemd-run is missing, so a watchdog checks memory instead";
+        assert_eq!(
+            [
+                said(&[
+                    note,
+                    "a",
+                    "capped: b",
+                    "capped: peak 0 MiB of 8.0 GiB",
+                    "capped: stopped at the 1 s time cap",
+                ]),
+                said(&[
+                    "a",
+                    note,
+                    "capped: under the enclosing run's 8.0 GiB memory cap"
+                ]),
+                said(&[note, "capped: peak 1 MiB of 8.0 GiB"]),
+                said(&["a", "b"]),
+            ]
+            .map(|text| command_said(&text)),
+            [
+                said(&["a", "capped: b"]),
+                said(&["a", note]),
+                String::new(),
+                said(&["a", "b"]),
             ]
         );
     }

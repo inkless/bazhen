@@ -83,9 +83,11 @@ case "$1" in
       i=0
       while [ $i -lt 20 ]; do sleep 1; i=$((i + 1)); done
     fi
-    # A test that starts falsify again, in the worktree falsify is running it in.
+    # A test that starts falsify again, in the worktree falsify is running it in: STUB_FALSIFY is
+    # the command, in words, and STUB_NESTED_HALF the half it judges with, which no step is given.
     if [ "${STUB_NEST:-0}" -gt 0 ]; then
-      STUB_NEST=$((STUB_NEST - 1)) node "$STUB_FALSIFY" --base "$STUB_BASE" >> "$STUB_LOG" 2>&1
+      STUB_NEST=$((STUB_NEST - 1)) BZ_FALSIFY_VITEST_HALF="${STUB_NESTED_HALF:-}" \
+        $STUB_FALSIFY --base "$STUB_BASE" >> "$STUB_LOG" 2>&1
       echo "NESTED EXIT $?" >> "$STUB_LOG"
     fi
     for arg in "$@"; do
