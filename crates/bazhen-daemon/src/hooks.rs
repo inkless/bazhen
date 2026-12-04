@@ -541,9 +541,6 @@ enum Answering {
 struct Passes {
     in_session: bool,
     owner: bool,
-    /// That the agent is starting, and the hook ran from the TUI its terminal started, so a sign
-    /// of life in it is the agent's harness up.
-    started_here: bool,
 }
 
 impl Passes {
@@ -633,13 +630,7 @@ impl Hooks {
         // Read before the start is recorded, this says only whether to wait on it: whether the
         // hook moves the agent is decided in its turn.
         let moves = may_own && starts && !binding::in_session(&binding, &origin);
-        let readies = may_own
-            && binding.state == "starting"
-            && ingested
-                .observed
-                .iter()
-                .any(|keyed| owned(keyed.gate) && matches!(keyed.fact, Observed::Ready { .. }));
-        if moves || readies {
+        if moves {
             let _waiting = came.waiting_on_start();
             self.started(&shared.store, agent).await?;
         }
@@ -695,7 +686,6 @@ impl Hooks {
         let owner = may_own
             && (in_session
                 || (rebinds && rebind(&shared.store, agent, &binding, origin, peer).await?));
-        let started_here = owner && binding.state == "starting" && ran_from_pane(&binding, peer);
         if owner && let (Some(session), Some(path)) = (&origin.session, &origin.transcript) {
             let (agent, session, path) = (agent.clone(), session.id.clone(), path.clone());
             write(&shared.store, move |w| {
@@ -706,7 +696,6 @@ impl Hooks {
         Ok(Passes {
             in_session: in_session || owner,
             owner,
-            started_here,
         })
     }
 
@@ -1215,11 +1204,13 @@ impl Hooks {
         self.claim(agent, false).into_turn().await
     }
 
-    /// The agent's harness gave a sign of life. From the TUI its terminal started, while the agent
-    /// starts, it records the harness up and pushes the agent's queued mail, for a harness that
-    /// takes mail by push. From the agent's own session but no start waiting, as
-    /// when the hook came before its start was recorded, the sign is kept for that start, with
-    /// the newest event as it was kept and who sent it.
+    /// The agent's harness gave a sign of life, from its own session. From the TUI its terminal
+    /// started, while the agent starts and its terminal runs, it records the harness up and pushes
+    /// the agent's queued mail, for a harness that takes mail by push. Otherwise, as when the hook
+    /// came before its start was recorded, the sign is kept for that start, with the newest event
+    /// as it was kept and who sent it. One job on the writer decides which, so the start's commit,
+    /// and the follower's taking of a sign kept for it, come either wholly before it or after it:
+    /// the sign counts whichever comes first.
     async fn ready(
         &self,
         shared: &Shared,
@@ -1231,19 +1222,26 @@ impl Hooks {
         if !passes.owner {
             return Ok(());
         }
-        let recorded = if passes.started_here {
-            let id = agent.clone();
-            write(&shared.store, move |w| w.record_ready(&id, sign)).await?
-        } else {
-            None
-        };
-        // Read after the binding this hook was checked against, which the writer read after any
-        // start request committed before it: a request the stamp is short of came after the sign.
-        let stamp = *shared.store.committed().borrow();
-        if recorded.is_some() {
+        let (signs, id, peer) = (Arc::clone(&self.signs), agent.clone(), peer.cloned());
+        let recorded = shared
+            .store
+            .run(move |store| -> Result<bool, bazhen_store::AppendError> {
+                let binding = store.reads().agent_binding(id.as_str())?;
+                let here = binding.is_some_and(|b| ran_from_pane(&b, peer.as_ref()));
+                if here && store.write(|w| w.record_ready(&id, sign))?.is_some() {
+                    return Ok(true);
+                }
+                if let Some(peer) = peer {
+                    let stamp = store.reads().latest_event_id()?;
+                    signs.remember(&id, sign, stamp, peer);
+                }
+                Ok(false)
+            })
+            .await
+            .map_err(|err| err.to_string())?
+            .map_err(|err| err.to_string())?;
+        if recorded {
             crate::mail::push_queued(shared, agent);
-        } else if let Some(peer) = peer {
-            self.signs.remember(agent, sign, stamp, peer.clone());
         }
         Ok(())
     }

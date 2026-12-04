@@ -3,7 +3,7 @@
 //! gave before its start was recorded taken for that start. On the wall clock: the follower times
 //! starts by when they were recorded.
 
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
 use bazhen_protocol::agent_events::AgentExited;
 use bazhen_protocol::agents::ExitStatus;
@@ -48,11 +48,14 @@ fn follows(f: &Fixture, deadline: Duration) -> Following {
     following(f, StoreSource::new(f.shared.store.clone()), deadline)
 }
 
-/// The log, read through a source that says when the follower has booted, and fails its first
-/// `boot_failures` reads of the starts waiting and its first `failures` reads of events.
+/// The log, read through a source that says when the follower has booted and how far it has
+/// taken the events, and fails its first `boot_failures` reads of the starts waiting and its
+/// first `failures` reads of events.
 struct Watched {
     store: StoreSource,
     booted: Arc<AtomicBool>,
+    /// The newest event the follower has taken.
+    taken: Arc<AtomicU64>,
     boot_failures: Arc<AtomicUsize>,
     failures: Arc<AtomicUsize>,
 }
@@ -62,6 +65,7 @@ impl Watched {
         Self {
             store: StoreSource::new(f.shared.store.clone()),
             booted: Arc::new(AtomicBool::new(false)),
+            taken: Arc::new(AtomicU64::new(0)),
             boot_failures: Arc::new(AtomicUsize::new(0)),
             failures: Arc::new(AtomicUsize::new(failures)),
         }
@@ -94,6 +98,7 @@ impl Source for Watched {
 
     fn events(&mut self, after: u64, limit: u32) -> Result<Vec<StoredEvent>, String> {
         fail(&self.failures)?;
+        self.taken.fetch_max(after, Ordering::SeqCst);
         self.store.events(after, limit)
     }
 }
@@ -348,6 +353,96 @@ fn takes_a_sign_kept_for_a_start_the_follower_reads_only_after_it() {
         let following = follows(&f, LATER);
         let taken = eventually(|| f.of("agent.ready").len() == 1).await;
         assert_eq!((kept, taken), (0, true));
+        assert!(following.stopped().await);
+    });
+}
+
+/// A report from the agent's own session, `session-1`.
+fn from_session_1() -> Origin {
+    Origin {
+        session: Some(SessionRef {
+            kind: bazhen_protocol::agents::ExternalRefKind::ClaudeSession,
+            id: "session-1".to_owned(),
+        }),
+        transcript: None,
+        subagent: None,
+    }
+}
+
+impl Fixture {
+    /// The respawn's terminal runs `root`, and the follower that says it has `taken` an event has
+    /// armed that start.
+    async fn respawned_and_armed(&self, root: i32, taken: &AtomicU64) {
+        self.respawned_as(root).await;
+        let start = self
+            .shared
+            .store
+            .reader()
+            .unwrap()
+            .reads()
+            .latest_event_id()
+            .unwrap();
+        // An event after the start, which the follower reads from the start on only once it has
+        // armed the start.
+        self.exec(raw(self.agent.as_str(), "agent.activity", &now()))
+            .await;
+        assert!(eventually(|| taken.load(Ordering::SeqCst) >= start).await);
+    }
+}
+
+#[test]
+fn takes_a_sign_checked_while_its_start_was_pending_and_given_once_the_start_was_armed() {
+    let f = fixture();
+    let (hooks, agent) = (&f.shared.hooks, f.agent.clone());
+    // The respawn's TUI, a process of its own.
+    let tui = peer_on(&[(6000, "claude")]);
+    runtime().block_on(async {
+        let source = Watched::new(&f, 0);
+        let (booted, taken) = (Arc::clone(&source.booted), Arc::clone(&source.taken));
+        let following = following(&f, source, LATER);
+        assert!(eventually(|| booted.load(Ordering::SeqCst)).await);
+        f.starting().await;
+        let origin = from_session_1();
+        let checked = hooks.passes(&f.shared, &agent, &origin, Some(&tui), true, false);
+        let passes = checked.await.unwrap();
+        f.respawned_and_armed(6000, &taken).await;
+        let sign = ReadySign::ClaudeHook;
+        let given = hooks.ready(&f.shared, &agent, sign, passes, Some(&tui));
+        given.await.unwrap();
+        assert_eq!(f.of("agent.ready"), vec![json!({ "sign": "claude_hook" })]);
+        assert!(following.stopped().await);
+    });
+}
+
+#[test]
+fn takes_a_sign_whose_start_is_recorded_and_armed_while_the_sign_is_being_given() {
+    let f = fixture();
+    let (hooks, agent) = (&f.shared.hooks, f.agent.clone());
+    let tui = peer_on(&[(6000, "claude")]);
+    runtime().block_on(async {
+        let source = Watched::new(&f, 0);
+        let (booted, taken) = (Arc::clone(&source.booted), Arc::clone(&source.taken));
+        let following = following(&f, source, LATER);
+        assert!(eventually(|| booted.load(Ordering::SeqCst)).await);
+        f.starting().await;
+        let origin = from_session_1();
+        let checked = hooks.passes(&f.shared, &agent, &origin, Some(&tui), true, false);
+        let passes = checked.await.unwrap();
+        let sign = ReadySign::ClaudeHook;
+        let mut given = std::pin::pin!(hooks.ready(&f.shared, &agent, sign, passes, Some(&tui)));
+        // Polled once, the sign has asked the writer to read the agent, which reads it before
+        // the start the writer is asked to record next.
+        let early = tokio::select! {
+            biased;
+            given = &mut given => Some(given),
+            () = std::future::ready(()) => None,
+        };
+        f.respawned_and_armed(6000, &taken).await;
+        match early {
+            Some(given) => given.unwrap(),
+            None => given.await.unwrap(),
+        }
+        assert_eq!(f.of("agent.ready"), vec![json!({ "sign": "claude_hook" })]);
         assert!(following.stopped().await);
     });
 }
