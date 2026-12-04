@@ -1872,3 +1872,131 @@ fn a_run_takes_over_a_lock_naming_its_own_pid() {
         stderr(&run)
     );
 }
+
+/// The wrapper in `copy` run on `help` with `path` as its PATH and a wait of 1 s for the lock, to
+/// its end: its exit, stderr, and the cargo calls `marks` logged as `w`'s.
+fn run_once_waiting(
+    copy: &Path,
+    path: &OsString,
+    marks: &Path,
+) -> Result<(Option<i32>, String, Vec<String>)> {
+    let run = spawn_waiting(copy, path, "1")?.wait_with_output()?;
+    Ok((run.status.code(), stderr(&run), calls(marks, "w")))
+}
+
+// A folder in the lock's place, as a lock made with mkdir would be, is no run's lock: `ln -sn`
+// would make its link inside it and take that for the lock.
+#[test]
+fn a_run_refuses_a_folder_in_the_lock_s_place_and_leaves_it_as_it_was() {
+    let dir = Scratch::new("bz-cargo-config-").unwrap();
+    let copy = workspace(dir.path()).unwrap();
+    let marks = dir.path().join("marks");
+    fs::create_dir(&marks).unwrap();
+    let path = holding(dir.path(), "cargo", "w", &[], &marks).unwrap();
+    fs::create_dir_all(lock_in(&copy)).unwrap();
+    let (code, said, called) = run_once_waiting(&copy, &path, &marks).unwrap();
+    let held = fs::read_dir(lock_in(&copy)).unwrap().count();
+    assert_eq!(
+        (
+            code,
+            said.contains("is no symlink, so no run's lock"),
+            called,
+            held
+        ),
+        (Some(1), true, vec![], 0),
+        "{said}"
+    );
+}
+
+// A file in the lock's place is no run's lock either, and nothing removes it but its owner.
+#[test]
+fn a_run_refuses_a_file_in_the_lock_s_place_rather_than_spin_on_it() {
+    let dir = Scratch::new("bz-cargo-config-").unwrap();
+    let copy = workspace(dir.path()).unwrap();
+    let marks = dir.path().join("marks");
+    fs::create_dir(&marks).unwrap();
+    let path = holding(dir.path(), "cargo", "w", &[], &marks).unwrap();
+    fs::create_dir_all(lock_in(&copy).parent().unwrap()).unwrap();
+    fs::write(lock_in(&copy), "").unwrap();
+    let (code, said, called) = run_once_waiting(&copy, &path, &marks).unwrap();
+    assert_eq!(
+        (
+            code,
+            said.contains("is no symlink, so no run's lock"),
+            called,
+            lock_in(&copy).is_file()
+        ),
+        (Some(1), true, vec![], true),
+        "{said}"
+    );
+}
+
+/// Makes `lock` name `pid` in one step, as no run's `ln` could see it missing.
+fn hand_lock(lock: &Path, pid: u32) -> Result<()> {
+    let next = lock.with_file_name("lock.next");
+    symlink(pid.to_string(), &next)?;
+    Ok(fs::rename(next, lock)?)
+}
+
+// The lock passes from holder to holder, as it does to the runs queued ahead of this one: each
+// has the whole wait, so the run waits on past it until the lock is free.
+#[test]
+fn a_run_waits_its_time_for_each_holder_in_turn() {
+    let dir = Scratch::new("bz-cargo-config-").unwrap();
+    let copy = workspace(dir.path()).unwrap();
+    let marks = dir.path().join("marks");
+    fs::create_dir(&marks).unwrap();
+    let path = holding(dir.path(), "cargo", "w", &[], &marks).unwrap();
+    let lock = lock_in(&copy);
+    fs::create_dir_all(lock.parent().unwrap()).unwrap();
+    let holders: Vec<Child> = (0..4)
+        .map(|_| live_process())
+        .collect::<Result<_>>()
+        .unwrap();
+    hand_lock(&lock, holders[0].id()).unwrap();
+    let mut run = spawn_waiting(&copy, &path, "3").unwrap();
+    for holder in &holders[1..] {
+        thread::sleep(Duration::from_millis(1500));
+        hand_lock(&lock, holder.id()).unwrap();
+    }
+    // 5.5 s in: past a single wait of 3 s, and within 3 s of the last holder taking the lock.
+    thread::sleep(Duration::from_secs(1));
+    let waiting = run.try_wait().unwrap();
+    fs::remove_file(&lock).unwrap();
+    let run = run.wait_with_output().unwrap();
+    for holder in holders {
+        end(holder).unwrap();
+    }
+    assert_eq!(
+        (waiting, run.status.code(), calls(&marks, "w")),
+        (None, Some(0), vec!["clean".to_owned(), "build".to_owned()]),
+        "{}",
+        stderr(&run)
+    );
+}
+
+// A run refused after it took the lock, here at a build that fails, lets go of it as it ends.
+#[test]
+fn a_run_refused_after_it_took_the_lock_lets_go_of_it() {
+    let dir = Scratch::new("bz-cargo-config-").unwrap();
+    let copy = workspace(dir.path()).unwrap();
+    let folder = dir.path().join("failing-cargo");
+    fs::create_dir(&folder).unwrap();
+    runner(&folder, "cargo", "[ \"$1\" = clean ] && exit 0\nexit 1").unwrap();
+    let run = start(
+        &wrapped_in(&copy, &["help"]).unwrap(),
+        &root().unwrap(),
+        &[("PATH", &first_on_path(&folder))],
+    )
+    .unwrap();
+    let said = stderr(&run);
+    assert_eq!(
+        (
+            run.status.code(),
+            said.contains("cargo couldn't build"),
+            lock_in(&copy).symlink_metadata().is_ok()
+        ),
+        (Some(1), true, false),
+        "{said}"
+    );
+}

@@ -140,8 +140,13 @@ link=$run/$bin
 # names no one. A holder ended by any signal, SIGKILL too, leaves it; a run that finds its pid
 # gone (`ps -p`, which sends no signal) takes it over. A pid in another PID namespace looks gone
 # from here, so the lock is only for runs in the same one; the builds again below still cover the
-# rest. A run waits $lock_wait seconds at most, set by BAZHEN_XTASK_LOCK_WAIT, without a word, so
-# what a rail's steps print stays theirs.
+# rest. A run waits $lock_wait seconds at most for each holder in turn, set by
+# BAZHEN_XTASK_LOCK_WAIT, without a word, so what a rail's steps print stays theirs. Two limits are
+# left as they are. A gone holder's pid that a long-lived process now has keeps its lock alive: the
+# runs waiting on it refuse in time, naming the files to remove. And a holder that ends just as a
+# run finds it gone can have its pid taken by a new run that makes the lock before the first run
+# takes the old one over, which then removes the new run's lock: a span of a few milliseconds that
+# needs the pid reused within it.
 lock=$build/lock
 lock_wait=${BAZHEN_XTASK_LOCK_WAIT:-600}
 case $lock_wait in '' | *[!0-9]*) refuse "BAZHEN_XTASK_LOCK_WAIT names no whole number of seconds." ;; esac
@@ -161,6 +166,11 @@ alive() {
 # the second lock, and the runs waiting refuse in time, naming both.
 take_over() {
   ln -sn -- "$$" "$lock.taking" 2>/dev/null || return 1
+  # A folder in its place holds the link instead, and the turn is no one's.
+  if [ "$(readlink -- "$lock.taking" 2>/dev/null)" != "$$" ]; then
+    rm -f -- "$lock.taking/$$"
+    return 1
+  fi
   [ "$(readlink -- "$lock" 2>/dev/null)" = "$1" ] && rm -f -- "$lock"
   rm -f -- "$lock.taking"
 }
@@ -169,17 +179,44 @@ release() {
   holds_lock=0
   [ "$(readlink -- "$lock" 2>/dev/null)" = "$$" ] && rm -f -- "$lock"
 }
+# Anything but a symlink in the lock's place is no run's lock, and `ln -sn` would make its link
+# inside a folder there and take that for the lock.
+not_a_lock() {
+  refuse "$lock is no symlink, so no run's lock. Remove it."
+}
 acquire() {
   ticks=0
-  until ln -sn -- "$$" "$lock" 2>/dev/null; do
-    # Gone since ln looked: try again at once.
-    holder=$(readlink -- "$lock" 2>/dev/null) || continue
+  last=
+  misses=0
+  while :; do
+    if [ -e "$lock" ] && [ ! -L "$lock" ]; then
+      not_a_lock
+    fi
+    if made=$(ln -sn -- "$$" "$lock" 2>&1); then
+      # A folder made in its place since it looked holds the link instead.
+      [ "$(readlink -- "$lock" 2>/dev/null)" = "$$" ] && break
+      rm -f -- "$lock/$$"
+      not_a_lock
+    fi
+    # No lock is there: its holder let go since ln looked, or ln failed for a reason of its own,
+    # which trying again a few times at once tells apart.
+    if ! holder=$(readlink -- "$lock" 2>/dev/null); then
+      misses=$((misses + 1))
+      [ "$misses" -lt 3 ] || refuse "couldn't make $lock: $made"
+      continue
+    fi
+    misses=0
     case $holder in
       '' | *[!0-9]*) refuse "$lock names no pid but \"$holder\". Remove it." ;;
     esac
     # A lock naming this run's own pid is a gone run's whose pid this run now has.
     if { [ "$holder" = "$$" ] || ! alive "$holder"; } && take_over "$holder"; then
       continue
+    fi
+    # Each holder in turn has the whole wait: a run queued behind others waits for each.
+    if [ "$holder" != "$last" ]; then
+      last=$holder
+      ticks=0
     fi
     if [ "$ticks" -ge $((lock_wait * 5)) ]; then
       refuse "waited $lock_wait s for pid $holder to build in $build and let go of $lock." \
