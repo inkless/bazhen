@@ -462,26 +462,24 @@ fn refusal(terminal_id: &TerminalId, error: RequestError) -> RuntimeError {
     }
 }
 
-/// The holder protocol version that added `paste`, the gated paste.
+/// The holder protocol version that added `paste`, the gated paste (`holderHasPaste` in
+/// packages/protocol).
 const PASTE_VERSION: &str = "1.3";
 
-/// Whether a holder that agreed `agreed` has `paste` (`holderHasPaste` in packages/protocol).
-fn has_paste(agreed: &str) -> bool {
-    negotiate(&[agreed], &[PASTE_VERSION])
-        .map(|v| v.to_string())
-        .as_deref()
-        == Some(PASTE_VERSION)
-}
-
-/// The holder protocol version that added `screen`, the read of a screen as text.
+/// The holder protocol version that added `screen`, the read of a screen as text
+/// (`holderHasScreen` in packages/protocol).
 const SCREEN_VERSION: &str = "1.4";
 
-/// Whether a holder that agreed `agreed` has `screen` (`holderHasScreen` in packages/protocol).
-fn has_screen(agreed: &str) -> bool {
-    negotiate(&[agreed], &[SCREEN_VERSION])
+/// The holder protocol version that added a `signal`'s generation, which the holder checks in
+/// the turn it signals.
+const NUMBERED_SIGNAL_VERSION: &str = "1.5";
+
+/// Whether a holder that agreed `agreed` speaks `since` or later in its major.
+fn speaks(agreed: &str, since: &str) -> bool {
+    negotiate(&[agreed], &[since])
         .map(|v| v.to_string())
         .as_deref()
-        == Some(SCREEN_VERSION)
+        == Some(since)
 }
 
 /// Why `text` may not be pasted, or `None` when it may, in TypeScript's words: a control character
@@ -1298,17 +1296,30 @@ impl HolderRuntime {
         Ok(())
     }
 
-    /// Sends `signal` to the terminal's running process, through its holder.
+    /// Sends `signal` to the terminal's running process, through its holder, which sends it only
+    /// if that process is still of the generation `terminal` names.
     ///
     /// # Errors
     ///
-    /// As a verb's, or when its process has exited.
+    /// [`RuntimeError::Predates`] for a holder before numbered signals, [`RuntimeError::Stale`]
+    /// once a respawn has replaced the process; otherwise as a verb's, or when its process has
+    /// exited.
     pub async fn signal(&self, terminal: &HolderRef, signal: Signal) -> Result<(), RuntimeError> {
         let (client, events) = self.process_that(terminal, Needs::Running).await?;
         drop(events);
-        let sent = self
-            .bounded(&terminal.terminal_id, client.signal(signal))
-            .await;
+        let hello = client.hello();
+        let sent = if speaks(hello.version.as_str(), NUMBERED_SIGNAL_VERSION) {
+            self.bounded(
+                &terminal.terminal_id,
+                client.signal(hello.generation, signal),
+            )
+            .await
+        } else {
+            Err(RuntimeError::Predates {
+                terminal_id: terminal.terminal_id.clone(),
+                what: "generation-checked signals",
+            })
+        };
         client.end();
         sent
     }
@@ -1337,7 +1348,7 @@ impl HolderRuntime {
         let (client, events) = self.process_that(terminal, Needs::Running).await?;
         drop(events);
         let hello = client.hello();
-        let request = if has_paste(hello.version.as_str()) {
+        let request = if speaks(hello.version.as_str(), PASTE_VERSION) {
             PasteRequest::new(hello.generation, text, brackets).map_err(|e| refused(e.to_string()))
         } else {
             Err(refused(
@@ -1475,7 +1486,7 @@ impl HolderRuntime {
             terminal_id: terminal_id.clone(),
             reason,
         };
-        let read = if has_screen(client.hello().version.as_str()) {
+        let read = if speaks(client.hello().version.as_str(), SCREEN_VERSION) {
             match tokio::time::timeout(self.options.request, client.screen(history)).await {
                 Ok(Err(RequestError::Refused(said)))
                     if matches!(
@@ -1858,6 +1869,14 @@ mod tests {
                 },
             }],
             Request::Screen { body, .. } => vec![screen_answer(id, body.history.get())],
+            Request::Signal { body, .. } if body.signal == Signal::Sigkill => vec![Reply::Error {
+                id,
+                body: ErrorBody::new(
+                    "signal",
+                    ErrorCode::StaleGeneration,
+                    "the signal is for a child a respawn has replaced",
+                ),
+            }],
             Request::Paste { body, .. } if body.text() == "cat" => vec![Reply::Error {
                 id,
                 body: ErrorBody::new(
@@ -2695,7 +2714,7 @@ mod tests {
                     }
                     fixture.runtime.health(&recorded).await
                 });
-                assert_eq!(state.version, "holder/1.4");
+                assert_eq!(state.version, "holder/1.5");
                 (state.state, host.rebound.lock().unwrap().len())
             })
             .collect();
@@ -2809,6 +2828,76 @@ mod tests {
                     vec![]
                 ),
             ]
+        );
+    }
+
+    /// The fake holder refuses every SIGKILL as stale, as a holder would one read after a
+    /// respawn.
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn signals_for_the_generation_hello_told_and_refuses_a_holder_that_cant_check_it() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        let signal = |hello: HelloReply, signal: Signal| {
+            let (mut fixture, _) = Fixture::new(FakeHost::default(), |_| {});
+            block_on(async {
+                let at = HolderRef {
+                    terminal_id: id(1),
+                    locator: HolderLocator::of(fixture.socket(&id(1)), &hello),
+                };
+                fixture.serve(&id(1), Answering::Hello(Box::new(hello)));
+                let sent = fixture.runtime.signal(&at, signal).await;
+                fixture.runtime.shutdown().await;
+                let asked: Vec<_> = fixture
+                    .seen
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .filter_map(|r| match r {
+                        Request::Signal { body, .. } => Some((body.signal, body.generation)),
+                        _ => None,
+                    })
+                    .collect();
+                (sent.map_err(|e| e.to_string()), asked)
+            })
+        };
+        let mut numbered = hello_of(&id(1));
+        numbered.generation = Generation::new(4).unwrap();
+        let mut before_numbers = numbered.clone();
+        before_numbers.version = ProtocolVersion::new("1.4").unwrap();
+        let t = id(1);
+        let told = Some(Generation::new(4).unwrap());
+        assert_eq!(
+            [
+                signal(numbered.clone(), Signal::Sigterm),
+                signal(numbered, Signal::Sigkill),
+                signal(before_numbers, Signal::Sigterm),
+            ],
+            [
+                (Ok(()), vec![(Signal::Sigterm, told)]),
+                (
+                    Err(RuntimeError::Stale {
+                        terminal_id: t.clone(),
+                        reason: StaleReason::ProcessReplaced,
+                    }
+                    .to_string()),
+                    vec![(Signal::Sigkill, told)]
+                ),
+                (
+                    Err(format!(
+                        "terminal {t} runs on a holder that predates generation-checked signals: restart it to use them"
+                    )),
+                    vec![]
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_holder_speaks_a_version_from_its_minor_on_and_never_across_a_major() {
+        let at = |agreed: &[&str]| agreed.iter().map(|a| speaks(a, "1.5")).collect::<Vec<_>>();
+        assert_eq!(
+            at(&["1.4", "1.5", "1.6", "1.10", "2.0", "0.9", "x"]),
+            [false, true, true, true, false, false, false]
         );
     }
 

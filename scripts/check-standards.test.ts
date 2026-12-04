@@ -671,7 +671,8 @@ describe("frozenFixtureFailures", () => {
           { status: "D", path: frozenHolderFile("1.2", "spawn-specs.json") },
           { status: "T", path: frozenHolderFile("1.1", "constants.json") },
           { status: "M", path: frozenHolderFile("1.4", "frames.json") },
-          { status: "A", path: frozenHolderFile("1.5", "frames.json") },
+          { status: "M", path: frozenHolderFile("1.5", "frames.json") },
+          { status: "A", path: frozenHolderFile("1.6", "frames.json") },
         ],
         shipped,
       ),
@@ -687,6 +688,9 @@ describe("frozenFixtureFailures", () => {
       ),
       expect.stringContaining(
         `${frozenHolderFile("1.1", "constants.json")}: edited after it was on main`,
+      ),
+      expect.stringContaining(
+        `${frozenHolderFile("1.4", "frames.json")}: edited after it was on main`,
       ),
     ]);
   });
@@ -734,6 +738,7 @@ describe("frozenFixtureFailures", () => {
       "packages/protocol/fixtures/holder/1.1/",
       "packages/protocol/fixtures/holder/1.2/",
       "packages/protocol/fixtures/holder/1.3/",
+      "packages/protocol/fixtures/holder/1.4/",
     ]);
     expect(STANDARDS_CHECKS).toContain(checkFrozenFixtures);
   });
@@ -741,14 +746,16 @@ describe("frozenFixtureFailures", () => {
 
 describe("frozenHolderVersionFailures", () => {
   it("takes the versions FROZEN_HOLDER_VERSIONS holds", () => {
-    expect(frozenHolderVersionFailures(pinnedVersions(["1.0", "1.1", "1.2", "1.3"]))).toEqual([]);
+    expect(
+      frozenHolderVersionFailures(pinnedVersions(["1.0", "1.1", "1.2", "1.3", "1.4"])),
+    ).toEqual([]);
   });
 
   it("refuses a version frozen in one list and not the other, or no list", () => {
     expect(
-      frozenHolderVersionFailures(pinnedVersions(["1.0", "1.1", "1.2", "1.3", "1.4"])),
+      frozenHolderVersionFailures(pinnedVersions(["1.0", "1.1", "1.2", "1.3", "1.4", "1.5"])),
     ).toEqual([
-      expect.stringContaining("FROZEN_HOLDER_FIXTURES pins 1.0, 1.1, 1.2, 1.3, 1.4, while"),
+      expect.stringContaining("FROZEN_HOLDER_FIXTURES pins 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, while"),
     ]);
     expect(frozenHolderVersionFailures(pinnedVersions(["1.0", "1.1", "1.2"]))).toEqual([
       expect.stringContaining("pins 1.0, 1.1, 1.2, while FROZEN_HOLDER_VERSIONS"),

@@ -37,9 +37,11 @@ impl Reaper {
     }
 }
 
-/// Why `ChildProcess::signal` sent nothing.
+/// Why a signal was not sent.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SignalRefused {
+    /// It named a generation a respawn has replaced (`Holder::signal`).
+    Stale,
     /// The child has exited, or its group has nothing left to signal.
     Exited,
     Failed(rustix::io::Errno),

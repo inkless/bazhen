@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use bazhen_holder_proto::body::{
-    Argv, Env, ErrorBody, ExitStatus, Generation, NonEmpty, ProcessSpec,
+    Argv, Env, ErrorBody, ExitStatus, Generation, NonEmpty, ProcessSpec, Signal,
 };
 use bazhen_holder_proto::{Reply, Request};
 
@@ -226,6 +226,54 @@ fn a_respawn_tells_every_connection_in_order_and_the_new_child_counts_from_zero(
     asker.send(&close).unwrap();
     while !matches!(asker.reply().unwrap(), Reply::Ok { id, .. } if id == close.id()) {}
     assert_eq!(holder.exit().unwrap().0, Some(0));
+}
+
+/// A signal sent on a connection that said `hello` to generation 0, read once another connection
+/// has respawned it as generation 1, is refused and reaches neither child. The stale signal is
+/// SIGKILL and the current one SIGTERM, so a stale one sent would be the exit told.
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_signal_for_a_child_a_respawn_has_replaced_is_refused_and_the_new_child_runs_on() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    sweep().unwrap();
+    let home = home("rssignal").unwrap();
+    let (_holder, socket) = serving(&home, &["sh", "-c", "read _"]).unwrap();
+    let mut late = Client::connect(&socket).unwrap();
+    assert_eq!(late.hello(true).unwrap().generation.get(), 0);
+    late.input(b"\n").unwrap();
+    exited_hello(&socket).unwrap();
+    let mut asker = Client::connect(&socket).unwrap();
+    asker.hello(false).unwrap();
+    let respawn = asker.respawn(1, &["sleep", "30"]).unwrap();
+    asker.send(&respawn).unwrap();
+    while !matches!(asker.reply().unwrap(), Reply::Ok { id, .. } if id == respawn.id()) {}
+    let stale = late.signal(Some(0), Signal::Sigkill).unwrap();
+    late.send(&stale).unwrap();
+    let refused = loop {
+        match late.reply().unwrap() {
+            Reply::Exited(_) | Reply::Respawned(_) => {}
+            Reply::Error { id, body } if id == stale.id() => break body,
+            other => panic!("the stale signal was answered {other:?}"),
+        }
+    };
+    assert_eq!(
+        (refused.code.as_str(), refused.message.as_str()),
+        (
+            "stale-generation",
+            "the signal is for a child a respawn has replaced"
+        )
+    );
+    let mut watcher = Client::connect(&socket).unwrap();
+    assert_eq!(watcher.hello(false).unwrap().generation.get(), 1);
+    assert!(is_ok(&watcher.subscribe(None).unwrap()));
+    let current = watcher.signal(Some(1), Signal::Sigterm).unwrap();
+    let answer = watcher.ask(&current, &mut Vec::new()).unwrap();
+    assert!(matches!(answer, Reply::Ok { .. }), "{answer:?}");
+    let told = exited_in(&socket, Some(1)).unwrap().exit;
+    let terminated = ExitStatus::Signalled {
+        signal: "SIGTERM".to_owned(),
+    };
+    assert_eq!(told, Some(terminated));
 }
 
 /// A subscriber that stopped reading through two floods, with a respawn between them, is told of

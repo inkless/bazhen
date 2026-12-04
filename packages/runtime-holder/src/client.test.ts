@@ -65,7 +65,11 @@ const OK_VERBS: [string, (client: HolderClient) => Promise<void>, object][] = [
     { body: { from: { generation: 0, offset: 5 } } },
   ],
   ["resize", (c) => c.resize({ cols: 90, rows: 20 }), { body: { cols: 90, rows: 20 } }],
-  ["signal", (c) => c.signal("SIGINT"), { body: { signal: "SIGINT" } }],
+  [
+    "signal",
+    (c) => c.signal({ signal: "SIGINT", generation: 3 }),
+    { body: { signal: "SIGINT", generation: 3 } },
+  ],
   [
     "paste",
     (c) => c.paste({ generation: 2, text: "ls", brackets: false }),
@@ -98,7 +102,7 @@ describe("HolderClient", () => {
   it("says hello first, with its version and the writer flag it was given", async () => {
     const { holder, opening } = pair({ hello: false }, { writer: true });
     const hello = await holder.request();
-    expect(hello).toMatchObject({ type: "hello", body: { protocol: ["1.4"], writer: true } });
+    expect(hello).toMatchObject({ type: "hello", body: { protocol: ["1.5"], writer: true } });
     expect(holder.chunks).toHaveLength(1);
     holder.send({ type: "hello", id: hello.id, body: fakeHello({ writer: true }) });
     await expect(opening).resolves.toMatchObject({ hello: { writer: true } });

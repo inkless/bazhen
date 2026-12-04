@@ -775,6 +775,8 @@ checksum = "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d"
 "crates/bazhen-holder/src/server.rs::stats" = "reads the holder's own counts; no bytes from a peer"
 "crates/bazhen-holder/src/server.rs::paste" = """\
   answers a paste FrameDecoder::next_frame decoded, which the proto crate's frame target fuzzes"""
+"crates/bazhen-holder/src/server.rs::signal" = """\
+  answers a signal FrameDecoder::next_frame decoded, which the proto crate's frame target fuzzes"""
 "crates/bazhen-holder/src/server.rs::screen" = """\
   answers a screen request FrameDecoder::next_frame decoded, which the proto crate's frame target \
   fuzzes"""

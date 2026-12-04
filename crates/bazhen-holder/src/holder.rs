@@ -279,12 +279,21 @@ impl<O: Output> Holder<O> {
         self.pty.foreground_group()
     }
 
-    /// Sends `signal` to the child's process group (`ChildProcess::signal`).
+    /// Sends `signal` to the child's process group (`ChildProcess::signal`), if it is of
+    /// `generation`, or whatever its generation when none is named.
     ///
     /// # Errors
     ///
-    /// `Exited` once the child has exited, `Failed` when the system refuses.
-    pub fn signal(&self, signal: body::Signal) -> Result<(), SignalRefused> {
+    /// `Stale` for another generation, then `Exited` once the child has exited, `Failed` when
+    /// the system refuses.
+    pub fn signal(
+        &self,
+        generation: Option<Generation>,
+        signal: body::Signal,
+    ) -> Result<(), SignalRefused> {
+        if generation.is_some_and(|named| named != self.generation) {
+            return Err(SignalRefused::Stale);
+        }
         self.child.signal(signal)
     }
 
@@ -524,6 +533,31 @@ mod tests {
             assert!(Instant::now() < give_up, "{what} never happened");
             turn(holder, give_up);
         }
+    }
+
+    /// A stale signal is SIGKILL and the current one SIGTERM, so a stale one sent would be the
+    /// exit told.
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn a_signal_for_another_generation_is_refused_before_one_to_an_exited_child() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        let mut holder = holder(&["sh", "-c", "exec sleep 20"]);
+        let named = |n| Some(Generation::new(n).unwrap());
+        for stale in [named(2), named(4)] {
+            let sent = holder.signal(stale, body::Signal::Sigkill);
+            assert_eq!(sent, Err(SignalRefused::Stale));
+        }
+        holder.signal(named(3), body::Signal::Sigterm).unwrap();
+        turn_until(&mut holder, "the exit", |h| h.exit().is_some());
+        assert_eq!(
+            describe(&holder.exit().unwrap().status),
+            "signalled SIGTERM"
+        );
+        let after = [named(2), named(3)].map(|g| holder.signal(g, body::Signal::Sigkill));
+        assert_eq!(
+            after,
+            [Err(SignalRefused::Stale), Err(SignalRefused::Exited)]
+        );
     }
 
     /// Linux: the master reads `EIO` once no one holds the terminal open, whoever still runs.

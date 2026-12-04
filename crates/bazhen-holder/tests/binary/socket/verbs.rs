@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 use std::time::Instant;
 
 use bazhen_holder_proto::body::{
-    Cols, Count, ErrorBody, Foreground, Rows, Screen, ScreenRequest, SetTagsRequest, Signal,
-    SignalRequest, Size, TagName, TagValue, Tags,
+    Cols, Count, ErrorBody, Foreground, Generation, Rows, Screen, ScreenRequest, SetTagsRequest,
+    Signal, SignalRequest, Size, TagName, TagValue, Tags,
 };
 use bazhen_holder_proto::{Reply, Request};
 
@@ -71,11 +71,13 @@ impl Client {
         })
     }
 
-    fn signal(&mut self, signal: Signal) -> Request {
-        Request::Signal {
+    /// `signal`, for the child of `generation`, or for whichever child runs with none.
+    pub(super) fn signal(&mut self, generation: Option<u64>, signal: Signal) -> Result<Request> {
+        let generation = generation.map(Generation::new).transpose()?;
+        Ok(Request::Signal {
             id: self.id(),
-            body: SignalRequest { signal },
-        }
+            body: SignalRequest { signal, generation },
+        })
     }
 
     fn foreground(&mut self) -> Result<std::result::Result<Foreground, ErrorBody>> {
@@ -300,7 +302,7 @@ fn input_signals_and_foreground_after_the_childs_exit_are_refused_exited() {
         bytes: b"x".to_vec(),
     };
     assert_eq!(writer.refused(&input).unwrap().code, "exited");
-    let signal = writer.signal(Signal::Sigkill);
+    let signal = writer.signal(None, Signal::Sigkill).unwrap();
     assert_eq!(writer.refused(&signal).unwrap().code, "exited");
     assert_eq!(writer.foreground().unwrap().unwrap_err().code, "exited");
 }
@@ -359,18 +361,22 @@ fn a_storm_of_resizes_costs_one_sigwinch_and_a_zero_size_is_clamped() {
     writer.input(b"q").unwrap();
 }
 
+/// Each named for the running generation, and each naming none, as a 1.4 peer sends it.
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn each_signal_reaches_the_child_and_ends_it_by_that_signal() {
     bazhen_test_signal::require_sandbox().unwrap();
-    for signal in Signal::ALL {
+    let sent = Signal::ALL
+        .into_iter()
+        .flat_map(|signal| [(signal, Some(0)), (signal, None)]);
+    for (signal, generation) in sent {
         sweep().unwrap();
         let home = home("signal").unwrap();
         let (_holder, socket) = serving(&home, &["sleep", "30"]).unwrap();
         let mut client = Client::connect(&socket).unwrap();
         client.hello(false).unwrap();
         assert!(is_ok(&client.subscribe(None).unwrap()));
-        let request = client.signal(signal);
+        let request = client.signal(generation, signal).unwrap();
         let answer = client.ask(&request, &mut Vec::new()).unwrap();
         assert!(code(&answer).is_none(), "{answer:?}");
         match client.reply().unwrap() {
@@ -380,7 +386,7 @@ fn each_signal_reaches_the_child_and_ends_it_by_that_signal() {
                     signal: signal.as_str().to_owned()
                 }
             ),
-            other => panic!("sent {other:?}"),
+            other => panic!("sent {other:?} for generation {generation:?}"),
         }
     }
 }

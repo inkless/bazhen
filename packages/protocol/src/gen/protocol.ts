@@ -522,7 +522,7 @@ export type HolderSetTagsRequest = z.infer<typeof HolderSetTagsRequest>;
 export const HolderSetThemeRequest = z.object({ theme: HolderTheme.nullable() });
 export type HolderSetThemeRequest = z.infer<typeof HolderSetThemeRequest>;
 
-export const HolderSignalRequest = z.object({ signal: HolderSignal });
+export const HolderSignalRequest = z.object({ generation: z.number().int().min(0).max(9007199254740991).optional(), signal: HolderSignal });
 export type HolderSignalRequest = z.infer<typeof HolderSignalRequest>;
 
 export const HolderSpawnSpec = z.object({ argv: HolderArgv, cwd: z.string().min(1).refine(checks.wellFormed, checks.wellFormed.message), env: HolderEnv, generation: z.number().int().min(0).max(9007199254740991), historyLines: z.number().int().min(0).max(100000).default(10000), protocol: HolderVersions, size: HolderSize, socket: z.string().min(1).refine(checks.wellFormed, checks.wellFormed.message), tags: HolderTags, terminalId: HolderTerminalId, theme: HolderTheme.optional() });

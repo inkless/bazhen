@@ -15,7 +15,7 @@ use bazhen_holder_engine::TooLarge;
 use bazhen_holder_proto::body::{
     self, Alternate, Count, ErrorBody, ErrorCode, Exited, Foreground, HelloReply, HelloRequest,
     Offset, OkBody, PasteRequest, ProcessSpec, ProtocolVersion, Resized, Respawned, ScreenRequest,
-    Size, StartTime, Stats, SubscribeFrom, Tags, TerminalId, Title, Versions,
+    SignalRequest, Size, StartTime, Stats, SubscribeFrom, Tags, TerminalId, Title, Versions,
 };
 use bazhen_holder_proto::{
     MOST_SNAPSHOT_TEXT, PROTOCOL_VERSION, Reply, Request, RequestId, SNAPSHOT_HEAD, SnapshotFrame,
@@ -842,28 +842,7 @@ fn answer(
                 refuse(conn, id, "resize", ErrorCode::NotWriter, why);
             }
         }
-        Request::Signal { id, body } => match holder.signal(body.signal) {
-            Ok(()) => ok(conn, id, "signal"),
-            Err(SignalRefused::Exited) => {
-                refuse(
-                    conn,
-                    id,
-                    "signal",
-                    ErrorCode::Exited,
-                    "the child has exited",
-                );
-            }
-            Err(SignalRefused::Failed(errno)) => {
-                tracing::warn!(error = %errno, "could not signal the child");
-                let why = format!("the system refused the signal: {errno}");
-                refuse(conn, id, "signal", ErrorCode::Failed, &why);
-            }
-            Err(SignalRefused::Guarded(refused)) => {
-                tracing::error!(%refused, "the guard refused to signal the child");
-                let why = format!("the holder refused the signal: {refused}");
-                refuse(conn, id, "signal", ErrorCode::Failed, &why);
-            }
-        },
+        Request::Signal { id, body } => signal(conn, holder, id, body),
         Request::SetTags { id, body } => {
             shared.terminal.tags = body.tags;
             ok(conn, id, "set-tags");
@@ -1092,6 +1071,36 @@ fn input(
             let why = "the program isn't reading its input: input is refused until the queue \
                        drains";
             refuse(conn, id, "input", ErrorCode::InputFull, why);
+        }
+    }
+}
+
+/// Sends a signal to the child if it is of the generation the signal names (`Holder::signal`).
+fn signal(conn: &mut Connection, holder: &Holder<Screen>, id: RequestId, body: SignalRequest) {
+    match holder.signal(body.generation, body.signal) {
+        Ok(()) => ok(conn, id, "signal"),
+        Err(SignalRefused::Stale) => {
+            let why = "the signal is for a child a respawn has replaced";
+            refuse(conn, id, "signal", ErrorCode::StaleGeneration, why);
+        }
+        Err(SignalRefused::Exited) => {
+            refuse(
+                conn,
+                id,
+                "signal",
+                ErrorCode::Exited,
+                "the child has exited",
+            );
+        }
+        Err(SignalRefused::Failed(errno)) => {
+            tracing::warn!(error = %errno, "could not signal the child");
+            let why = format!("the system refused the signal: {errno}");
+            refuse(conn, id, "signal", ErrorCode::Failed, &why);
+        }
+        Err(SignalRefused::Guarded(refused)) => {
+            tracing::error!(%refused, "the guard refused to signal the child");
+            let why = format!("the holder refused the signal: {refused}");
+            refuse(conn, id, "signal", ErrorCode::Failed, &why);
         }
     }
 }
