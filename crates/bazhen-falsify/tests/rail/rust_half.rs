@@ -1,6 +1,7 @@
 //! The Rust half: a branch that adds Rust tests, one of a tree that already has Rust, and the
 //! judging of new Rust tests by mutating the change.
 
+use std::cell::Cell;
 use std::fs;
 use std::time::Duration;
 
@@ -350,9 +351,13 @@ fn says_a_mutants_run_timed_out_and_judges_the_test_by_the_others() -> Result<()
                     "INVALID  mutant {LIB}:5:5: {ZERO} (its run timed out after 2 s)"
                 )),
                 result.output.contains("Control: tests::b_is_two:"),
+                result.output.contains(
+                    "tests::b_is_two (Rust: no mutant of the change failed it on an assertion, and \
+                     the runs of 1 mutant hit their 2 s limit;"
+                ),
                 progress
             ),
-            (Some(1), true, true, true),
+            (Some(1), true, true, true, true),
             "{}",
             result.output
         );
@@ -447,7 +452,7 @@ fn gives_each_test_120_s_unmutated_and_four_times_its_unmutated_time_under_a_mut
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn starts_no_mutant_once_its_budget_is_spent_but_counts_the_one_that_spent_it() -> Result<()> {
+fn starts_no_mutant_past_its_deadline_but_counts_the_one_that_started_before() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
     with_fixture(|fx| {
         let killing = kill("ZERO", "tests::t1", ASSERTION);
@@ -456,7 +461,18 @@ fn starts_no_mutant_once_its_budget_is_spent_but_counts_the_one_that_spent_it() 
             mutant_of_b_as("replace b -> u8 with 1", "    2", "    1 /* ONE */"),
         ];
         fx.mutated_branch(&["tests::t1", "tests::t2"], &mutants, &[&killing], &[])?;
-        let judgement = fx.judge_within(100, Duration::ZERO)?;
+        let deadline = Duration::from_mins(1);
+        // Before the deadline when the first mutant starts, and past it at every look after.
+        let looks = Cell::new(0_u32);
+        let clock = || {
+            looks.set(looks.get() + 1);
+            if looks.get() == 1 {
+                Duration::ZERO
+            } else {
+                deadline
+            }
+        };
+        let judgement = fx.judge_within(100, deadline, &clock)?;
         assert_eq!(
             (judgement.ran, judgement.total, notes(&judgement), fx.runs()),
             (
@@ -464,10 +480,33 @@ fn starts_no_mutant_once_its_budget_is_spent_but_counts_the_one_that_spent_it() 
                 2,
                 vec![
                     format!(" (by {LIB}:5:5: {ZERO})").as_str(),
-                    " (Rust: no mutant failed it on an assertion before the mutants' 0 s budget \
-                     ran out, after 1 of the change's 2 mutants; needs a control)"
+                    " (Rust: no mutant failed it on an assertion before the Rust half's 1 min \
+                     deadline, after 1 of the change's 2 mutants; needs a control)"
                 ],
                 4
+            ),
+        );
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn starts_no_mutant_when_the_deadline_passed_before_the_first() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    with_fixture(|fx| {
+        let killing = kill("ZERO", "tests::t1", ASSERTION);
+        fx.mutated_branch(&["tests::t1"], &[mutant_of_b(ZERO)], &[&killing], &[])?;
+        let judgement = fx.judge_within(100, Duration::ZERO, &|| Duration::ZERO)?;
+        assert_eq!(
+            (judgement.ran, notes(&judgement), fx.runs()),
+            (
+                0,
+                vec![
+                    " (Rust: no mutant failed it on an assertion before the Rust half's 0 s \
+                     deadline, after 0 of the change's 1 mutant; needs a control)"
+                ],
+                1
             ),
         );
         Ok(())
@@ -1171,7 +1210,10 @@ fn judges_no_test_the_whole_workspace_fails_unmutated_while_it_keeps_the_narrowe
         let result = fx.against_base(&[("STUB_WIDE_FAILS", "tests::b_is_two")])?;
         assert_eq!(
             (
-                result.output.contains("INVALID  hook › tests::b_is_two"),
+                result.output.contains(
+                    "INVALID  hook › tests::b_is_two (Rust: passed unmutated built with only the \
+                     crates it needs, but not built with the whole workspace;"
+                ),
                 result.output.contains("KILLED   hook › tests::b_is_two"),
                 scopes(&fx.stub_log(), "run"),
             ),
