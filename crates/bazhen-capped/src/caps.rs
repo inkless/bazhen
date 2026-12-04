@@ -4,11 +4,11 @@
 use std::collections::HashSet;
 
 use bazhen_host_guard::scope::{cgroup_of, scope_args};
+use bazhen_rails::SLICE;
 
 use crate::args::Cap;
 use crate::probe::MIN_SYSTEMD;
 
-pub const SLICE: &str = "bazhen-tests.slice";
 const UNIT_PREFIX: &str = "bazhen-capped-";
 const MIB: u64 = 1024 * 1024;
 /// The largest whole number JavaScript's `Number.isSafeInteger` takes, which the limits were read

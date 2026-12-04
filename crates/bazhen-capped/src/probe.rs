@@ -5,9 +5,10 @@ use std::io::Read as _;
 use std::time::Duration;
 
 use bazhen_host_guard::scope::{PROBE_SCRIPT, ProbeReading, parse_probe, systemd_version};
+use bazhen_rails::SLICE;
 
 use crate::args::Cap;
-use crate::caps::{SLICE, scope_argv};
+use crate::caps::scope_argv;
 use crate::helper::output;
 use crate::report::Mode;
 

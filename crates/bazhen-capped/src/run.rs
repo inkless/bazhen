@@ -15,9 +15,10 @@ use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::process::{Signal, WaitIdStatus};
 
 use bazhen_host_guard::{Leads, SpawnedGroup};
+use bazhen_rails::SLICE;
 
 use crate::args::Cap;
-use crate::caps::{CAPPED_ENV, Read, SLICE, capped_scope, read_file, scope_argv};
+use crate::caps::{CAPPED_ENV, Read, capped_scope, read_file, scope_argv};
 use crate::cover::{OWNS_ENV, gone};
 use crate::escape::{Escapee, Listing, Subreaper, children_listed, gone_from, read_proc};
 use crate::helper::{answer, output};

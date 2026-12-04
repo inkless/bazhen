@@ -42,7 +42,7 @@ describe("the capped contract", () => {
     const caps = read("crates/bazhen-capped/src/caps.rs");
     const probe = read("crates/bazhen-capped/src/probe.rs");
     expect([
-      rustConst(caps, "SLICE"),
+      rustConst(read("crates/bazhen-rails/src/lib.rs"), "SLICE"),
       rustConst(caps, "UNIT_PREFIX"),
       rustConst(caps, "CAPPED_ENV"),
       rustNumber(probe, "MIN_SYSTEMD"),

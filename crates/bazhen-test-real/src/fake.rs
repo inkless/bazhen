@@ -1,0 +1,349 @@
+//! A host in memory, for the tests of a run, its sweep and its probe.
+
+use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::time::Duration;
+
+use bazhen_rails::SLICE;
+
+use crate::{Call, DockerResult, Host, Prepared, Stop, context};
+
+pub(crate) const OWN_PID: u32 = 4242;
+pub(crate) const HOST: &str = "this-host";
+pub(crate) const UID: u32 = 1000;
+pub(crate) const RUN: &str = "bz-real-4242-AbC123";
+pub(crate) const IMAGE: &str = "bazhen-test-real:bz-real-4242-AbC123";
+pub(crate) const PROBES: [&str; 2] = [
+    "bz-real-4242-AbC123-slice-probe-0",
+    "bz-real-4242-AbC123-slice-probe-1",
+];
+/// The probe's container id, as `docker inspect` prints it and its cgroup names it.
+pub(crate) const PROBE_ID: &str =
+    "8308b241d5e554f9f53cb7d564ac0d4005e37119f15c6cb6bbd630ea6d859ded";
+pub(crate) const GIB: u64 = 1024 * 1024 * 1024;
+/// How far the fake's clock moves each time a run waits.
+const TICK: Duration = Duration::from_millis(100);
+const START: Duration = Duration::from_secs(1000);
+/// Longer than any wait a run bounds, so a wait it doesn't bound fails rather than hangs.
+const PATIENCE: Duration = Duration::from_secs(3600);
+
+/// The user's own slice, where a probe lands under rootless Podman.
+pub(crate) fn user_slice() -> String {
+    format!("/user.slice/user-{UID}.slice/user@{UID}.service/bazhen.slice/{SLICE}")
+}
+
+/// What the fake answers one docker command with. A pending call ends when it is stopped, as
+/// docker does when a signal reaches it; a wedged one never ends, as on a stuck daemon.
+#[derive(Debug, Clone)]
+pub(crate) enum Answer {
+    Done(DockerResult),
+    Pending,
+    Wedged,
+}
+
+pub(crate) fn result(code: i32, out: &str, err: &str) -> Answer {
+    Answer::Done(DockerResult {
+        code: Some(code),
+        out: out.to_owned(),
+        err: err.to_owned(),
+    })
+}
+
+pub(crate) fn passing(_: &[String]) -> Answer {
+    result(0, "", "")
+}
+
+/// A command's first two words, which tell its kind.
+pub(crate) fn verb(args: &[String]) -> String {
+    args.iter().take(2).cloned().collect::<Vec<_>>().join(" ")
+}
+
+type Answers = Box<dyn Fn(&[String]) -> Answer>;
+
+pub(crate) struct Fake {
+    answer: Answers,
+    calls: RefCell<Vec<Vec<String>>>,
+    stopped: Rc<RefCell<Vec<Stop>>>,
+    removed: RefCell<Vec<PathBuf>>,
+    said: RefCell<Vec<String>>,
+    told: RefCell<Vec<String>>,
+    alive: Vec<u32>,
+    dirs: Vec<PathBuf>,
+    disposable: bool,
+    cgroup: Option<String>,
+    slice_cap: Option<u64>,
+    probe_runs: Cell<bool>,
+    unpreparable: bool,
+    vars: BTreeMap<String, String>,
+    /// A signal to arrive once a command of the kind named is left waiting, in order.
+    signal_on: RefCell<Vec<(String, i32)>>,
+    arrived: RefCell<Vec<i32>>,
+    clock: Cell<Duration>,
+    total_memory: Option<u64>,
+}
+
+impl std::fmt::Debug for Fake {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Fake")
+            .field("calls", &self.calls)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Fake {
+    /// A host whose docker answers each command with `answer`. It is disposable unless told
+    /// otherwise, as a CI runner is, so a test of something other than where containers land
+    /// needs no slice. Its probe's cgroup reads only while the probe runs, as `/proc` does.
+    pub(crate) fn new(answer: impl Fn(&[String]) -> Answer + 'static) -> Self {
+        Self {
+            answer: Box::new(answer),
+            calls: RefCell::default(),
+            stopped: Rc::default(),
+            removed: RefCell::default(),
+            said: RefCell::default(),
+            told: RefCell::default(),
+            alive: vec![],
+            dirs: vec![],
+            disposable: true,
+            cgroup: None,
+            slice_cap: None,
+            probe_runs: Cell::new(false),
+            unpreparable: false,
+            vars: BTreeMap::new(),
+            signal_on: RefCell::default(),
+            arrived: RefCell::default(),
+            clock: Cell::new(START),
+            total_memory: Some(64 * GIB),
+        }
+    }
+
+    pub(crate) fn alive(mut self, pids: &[u32]) -> Self {
+        self.alive = pids.to_vec();
+        self
+    }
+
+    pub(crate) fn dirs(mut self, dirs: &[String]) -> Self {
+        self.dirs = dirs.iter().map(PathBuf::from).collect();
+        self
+    }
+
+    /// A machine whose memory can't be read.
+    pub(crate) fn unknown_memory(mut self) -> Self {
+        self.total_memory = None;
+        self
+    }
+
+    pub(crate) fn workstation(mut self) -> Self {
+        self.disposable = false;
+        self
+    }
+
+    /// Where the probe lands, and the slice's cap.
+    pub(crate) fn lands(mut self, cgroup: &str, slice_cap: Option<u64>) -> Self {
+        self.cgroup = Some(cgroup.to_owned());
+        self.slice_cap = slice_cap;
+        self
+    }
+
+    pub(crate) fn unpreparable(mut self) -> Self {
+        self.unpreparable = true;
+        self
+    }
+
+    pub(crate) fn var(mut self, name: &str, value: &str) -> Self {
+        self.vars.insert(name.to_owned(), value.to_owned());
+        self
+    }
+
+    /// Sends `signal` once a command of the kind `verb` is left waiting, or, for `prepare` and
+    /// `remove_dir`, once the run makes or removes a context.
+    pub(crate) fn signal_when(self, verb: &str, signal: i32) -> Self {
+        self.signal_on.borrow_mut().push((verb.to_owned(), signal));
+        self
+    }
+
+    pub(crate) fn calls(&self) -> Vec<Vec<String>> {
+        self.calls.borrow().clone()
+    }
+
+    pub(crate) fn stopped(&self) -> Vec<Stop> {
+        self.stopped.borrow().clone()
+    }
+
+    pub(crate) fn removed(&self) -> Vec<PathBuf> {
+        self.removed.borrow().clone()
+    }
+
+    pub(crate) fn said(&self) -> Vec<String> {
+        self.said.borrow().clone()
+    }
+
+    pub(crate) fn told(&self) -> Vec<String> {
+        self.told.borrow().clone()
+    }
+
+    /// One quiet command run to its end, as the sweep's tests need nothing more.
+    pub(crate) fn quiet(&self, args: &[String]) -> DockerResult {
+        let mut call = self.docker(args, true);
+        loop {
+            if let Some(result) = call.poll() {
+                return result;
+            }
+            self.tick();
+        }
+    }
+}
+
+struct FakeCall {
+    answer: Answer,
+    stopped: Rc<RefCell<Vec<Stop>>>,
+    ended: bool,
+}
+
+impl Call for FakeCall {
+    fn poll(&mut self) -> Option<DockerResult> {
+        match &self.answer {
+            Answer::Done(result) => Some(result.clone()),
+            Answer::Pending if self.ended => Some(DockerResult {
+                code: Some(130),
+                out: String::new(),
+                err: String::new(),
+            }),
+            Answer::Pending | Answer::Wedged => None,
+        }
+    }
+
+    /// Records a stop of a command still waiting; one that ended has nothing left to signal.
+    fn stop(&mut self, stop: Stop) {
+        if !matches!(self.answer, Answer::Done(_)) {
+            self.stopped.borrow_mut().push(stop);
+            self.ended = true;
+        }
+    }
+}
+
+impl Fake {
+    /// Sends the first signal waiting on `kind`.
+    fn arrive(&self, kind: &str) {
+        let mut triggers = self.signal_on.borrow_mut();
+        if let Some(at) = triggers.iter().position(|(on, _)| on == kind) {
+            let (_, signal) = triggers.remove(at);
+            self.arrived.borrow_mut().push(signal);
+        }
+    }
+}
+
+impl Host for Fake {
+    fn pid(&self) -> u32 {
+        OWN_PID
+    }
+
+    fn id(&self) -> &str {
+        HOST
+    }
+
+    fn uid(&self) -> u32 {
+        UID
+    }
+
+    fn disposable(&self) -> bool {
+        self.disposable
+    }
+
+    fn total_memory(&self) -> Option<u64> {
+        self.total_memory
+    }
+
+    fn cores(&self) -> usize {
+        16
+    }
+
+    fn var(&self, name: &str) -> Option<String> {
+        self.vars.get(name).cloned()
+    }
+
+    fn is_alive(&self, pid: u32) -> bool {
+        self.alive.contains(&pid)
+    }
+
+    fn cgroup_of(&self, _pid: u32) -> Option<String> {
+        self.cgroup.clone().filter(|_| self.probe_runs.get())
+    }
+
+    fn memory_max(&self, cgroup: &str) -> Option<u64> {
+        self.slice_cap
+            .filter(|_| cgroup.ends_with(&format!("/{SLICE}")))
+    }
+
+    fn run_dirs(&self) -> Vec<PathBuf> {
+        self.dirs.clone()
+    }
+
+    fn remove_dir(&self, dir: &Path) {
+        self.arrive("remove_dir");
+        self.removed.borrow_mut().push(dir.to_path_buf());
+    }
+
+    fn prepare(&self, _base: &str, _prefix: &str) -> Result<Prepared, context::Error> {
+        self.arrive("prepare");
+        if self.unpreparable {
+            return Err(context::Error::Pins("no such ref".to_owned()));
+        }
+        Ok(Prepared {
+            dir: PathBuf::from(format!("/tmp/{RUN}")),
+            build_args: vec![("NODE_VERSION".to_owned(), "26".to_owned())],
+        })
+    }
+
+    fn pins(&self) -> Result<Vec<(String, String)>, context::Error> {
+        Ok(vec![("NODE_VERSION".to_owned(), "26".to_owned())])
+    }
+
+    fn docker(&self, args: &[String], _quiet: bool) -> Box<dyn Call> {
+        self.calls.borrow_mut().push(args.to_vec());
+        let kind = verb(args);
+        if kind == "run --detach" {
+            self.probe_runs.set(true);
+        }
+        if args.first().is_some_and(|word| word == "stop") {
+            self.probe_runs.set(false);
+        }
+        let answer = (self.answer)(args);
+        if !matches!(answer, Answer::Done(_)) {
+            self.arrive(&kind);
+        }
+        Box::new(FakeCall {
+            answer,
+            stopped: Rc::clone(&self.stopped),
+            ended: false,
+        })
+    }
+
+    fn signals(&self) -> Vec<i32> {
+        std::mem::take(&mut *self.arrived.borrow_mut())
+    }
+
+    /// Moves the clock on, and fails a test whose run waits as long as no run should.
+    fn tick(&self) {
+        self.clock.set(self.clock.get() + TICK);
+        assert!(
+            self.clock.get() < START + PATIENCE,
+            "the run waited {PATIENCE:?} on {:?}",
+            self.calls.borrow().last()
+        );
+    }
+
+    fn now(&self) -> Duration {
+        self.clock.get()
+    }
+
+    fn say(&self, line: &str) {
+        self.said.borrow_mut().push(line.to_owned());
+    }
+
+    fn tell(&self, line: &str) {
+        self.told.borrow_mut().push(line.to_owned());
+    }
+}

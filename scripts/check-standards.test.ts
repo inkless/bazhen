@@ -1549,7 +1549,7 @@ describe("cappedScriptFailures", () => {
         "scripts/xtask.sh bench-hook --check",
         "scripts/xtask.sh bench-engine",
         "scripts/xtask.sh falsify --base main",
-        "node scripts/test-real.ts",
+        "scripts/xtask.sh test-real api",
         `vitest run && ${cap} vitest run`,
       ].map((t) => cappedScriptFailures("package.json", { t }).length),
     ).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]);

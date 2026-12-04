@@ -1,6 +1,6 @@
 # The only place the real suites run besides CI: a Linux host that exists to be thrown away.
 # Nothing of the host is mounted, so no signal or agent in here can reach the host's own
-# processes. Built by `make test-real` (scripts/test-real.ts), which passes the pins below from
+# processes. Built by `make test-real` (crates/bazhen-test-real), which passes the pins below from
 # the repository.
 
 ARG NODE_VERSION

@@ -38,9 +38,9 @@ const RUNNERS = [
   "crates/bazhen-host-guard/",
   "crates/bazhen-pid/",
   "crates/bazhen-rails/",
+  "crates/bazhen-test-real/",
   "package.json",
   "scripts/falsify-base.ts",
-  "scripts/test-real.ts",
   "scripts/xtask.sh",
   "tests/real/Dockerfile",
 ];
