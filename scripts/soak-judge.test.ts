@@ -198,6 +198,19 @@ function sampleAt(events: readonly SoakEvent[], t: number): Sample {
   return found;
 }
 
+/**
+ * A clean run whose last sample was listed 5 s before it was stamped, the one before it dropped
+ * so the last is the only sample that can see i2, opened at `t` and closed after the end.
+ */
+const openedNearLastSample = (t: number): SoakEvent[] => [
+  ...mapSamples(
+    cleanRun(),
+    onlyAt(END, (s) => ({ ...s, listed: END - 5 * SEC })),
+  ).filter((e) => e.kind !== "sample" || e.t !== END - SEC),
+  { kind: "open", t, name: "i2", load: "idle" },
+  { kind: "close", t: END + SEC, name: "i2" },
+];
+
 const notPassing = (events: readonly SoakEvent[], options = OPTIONS) =>
   judge(events, options)
     .criteria.filter((c) => c.status !== "pass")
@@ -927,15 +940,14 @@ describe("judge", () => {
   });
 
   it("passes a terminal opened while the run's last sample was taken, after its listing", () => {
-    const events: SoakEvent[] = [
-      ...mapSamples(
-        cleanRun(),
-        onlyAt(END, (s) => ({ ...s, listed: END - 5 * SEC })),
-      ),
-      { kind: "open", t: END - SEC / 2, name: "i2", load: "idle" },
-      { kind: "close", t: END + SEC, name: "i2" },
-    ];
-    expect(notPassing(events)).toEqual([]);
+    expect(notPassing(openedNearLastSample(END - 2 * SEC))).toEqual([]);
+  });
+
+  it("fails a terminal opened just before the run's last sample was listed, and missing from it", () => {
+    expect(notPassing(openedNearLastSample(END - 6 * SEC))).toEqual([
+      "holder-deaths: fail",
+      "terminal-states: fail",
+    ]);
   });
 
   it("fails a worker the soak opened that never started", () => {
