@@ -2,6 +2,7 @@
 //! cargo-mutants, and where in the source a test's failure may point; its vitest half reads the
 //! branch's changes, its new TypeScript tests and corpus cases, and vitest's reports.
 
+pub mod binaries;
 pub mod calls;
 pub mod changes;
 pub mod controls;
@@ -14,8 +15,12 @@ pub mod renames;
 pub mod report;
 pub mod rust_half;
 pub mod rust_source;
+pub mod served;
 pub mod test_code;
 pub mod text;
+pub mod verdicts;
+pub mod vitest_half;
+pub mod worktrees;
 
 /// Output falsify can't read as what it should be. It fails on it rather than read it as no
 /// tests or no mutants.
@@ -33,6 +38,9 @@ pub enum Unreadable {
     /// `scripts/test-calls.ts --serve` answered with a line that isn't JSON.
     #[error("an answer of scripts/test-calls.ts that isn't JSON")]
     AnswerNotJson(#[source] serde_json::Error),
+    /// `scripts/test-calls.ts --serve` gave no answer, for the reason it holds.
+    #[error("scripts/test-calls.ts --serve gave no answer: {0}")]
+    NoAnswer(String),
     /// `scripts/test-calls.ts --serve` answered something that isn't an answer.
     #[error("not an answer of scripts/test-calls.ts: {0}")]
     NotTestCalls(String),

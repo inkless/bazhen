@@ -41,7 +41,7 @@ case $1 in
   falsify)
     package=bazhen-falsify
     bin=bazhen-falsify
-    members="bazhen-falsify bazhen-rails"
+    members="bazhen-falsify bazhen-holder bazhen-holder-engine bazhen-holder-proto bazhen-host-guard bazhen-pid bazhen-rails"
     ;;
   font-terminal)
     package=bazhen-tools

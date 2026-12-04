@@ -35,6 +35,8 @@ const RUNNERS = [
   ".github/workflows/ci.yml",
   "Makefile",
   "crates/bazhen-falsify/",
+  "crates/bazhen-host-guard/",
+  "crates/bazhen-pid/",
   "crates/bazhen-rails/",
   "package.json",
   "scripts/falsify-base.ts",

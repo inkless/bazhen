@@ -25,6 +25,7 @@ use crate::nextest::{
     rust_test_ids, test_events,
 };
 use crate::test_code::{TestCode, failed_on_assertion};
+use crate::worktrees::Worktree;
 
 /// The most mutants run for one branch. A count, not a time budget, so a verdict is the same on
 /// every machine.
@@ -133,6 +134,12 @@ pub enum Unjudged {
     /// A file couldn't be read or written, or a command started.
     #[error("falsify: {0}")]
     Io(#[from] io::Error),
+    /// What a reader gave can't be read as what it should be.
+    #[error("falsify: {0}")]
+    Unreadable(#[from] crate::Unreadable),
+    /// A pattern falsify reads with didn't build.
+    #[error("falsify: {0}")]
+    Pattern(#[from] crate::text::BadPattern),
     /// A SIGINT, SIGTERM or SIGHUP, whose number it holds, stopped the run.
     #[error("falsify: stopped by signal {0}")]
     Stopped(i32),
@@ -144,7 +151,7 @@ static STOP: AtomicUsize = AtomicUsize::new(0);
 /// Has a SIGINT, SIGTERM or SIGHUP stop the run where its current command ends, rather than
 /// end the process: the same signal, sent to the process group, reaches that command, and capped
 /// stops what it ran before it exits. The run then removes its worktree.
-fn stop_on_signals() -> Result<(), Unjudged> {
+pub(crate) fn stop_on_signals() -> Result<(), Unjudged> {
     for signal in [SIGINT, SIGTERM, SIGHUP] {
         signal_hook::flag::register_usize(signal, &STOP, signal.unsigned_abs() as usize)?;
     }
@@ -159,7 +166,7 @@ pub fn stopped_by() -> Option<i32> {
         .filter(|signal| *signal != 0)
 }
 
-fn unless_stopped() -> Result<(), Unjudged> {
+pub(crate) fn unless_stopped() -> Result<(), Unjudged> {
     stopped_by().map_or(Ok(()), |signal| Err(Unjudged::Stopped(signal)))
 }
 
@@ -176,14 +183,14 @@ pub struct Branch {
 }
 
 /// The caller's environment less git's location variables.
-fn isolated(env: &Env) -> Env {
+pub(crate) fn isolated(env: &Env) -> Env {
     env.iter()
         .filter(|(name, _)| !GIT_LOCATION_VARS.iter().any(|v| name.as_os_str() == *v))
         .map(|(k, v)| (k.clone(), v.clone()))
         .collect()
 }
 
-fn git(args: &[&str], dir: &Path, env: &Env) -> Result<String, Unjudged> {
+pub(crate) fn git(args: &[&str], dir: &Path, env: &Env) -> Result<String, Unjudged> {
     let out = Command::new("git")
         .args(args)
         .current_dir(dir)
@@ -202,13 +209,19 @@ fn git(args: &[&str], dir: &Path, env: &Env) -> Result<String, Unjudged> {
 }
 
 /// The milliseconds `FALSIFY_RUST_TIMEOUT_MS` gives, from 1 to 2^31 - 1, or the default.
-fn run_timeout_ms(env: &Env) -> Result<u64, Unjudged> {
-    let Some(value) = env.get(&OsString::from(TIMEOUT_VAR)) else {
-        return Ok(RUN_TIMEOUT_MS);
+pub(crate) fn run_timeout_ms(env: &Env) -> Result<u64, Unjudged> {
+    timeout_from(env, TIMEOUT_VAR, RUN_TIMEOUT_MS)
+}
+
+/// The milliseconds the variable `name` gives, from 1 to 2^31 - 1, or `fallback` when it is unset
+/// or empty.
+pub(crate) fn timeout_from(env: &Env, name: &str, fallback: u64) -> Result<u64, Unjudged> {
+    let Some(value) = env.get(&OsString::from(name)) else {
+        return Ok(fallback);
     };
     let value = value.to_string_lossy();
     if value.is_empty() {
-        return Ok(RUN_TIMEOUT_MS);
+        return Ok(fallback);
     }
     let max = (1_u64 << 31) - 1;
     value
@@ -217,7 +230,7 @@ fn run_timeout_ms(env: &Env) -> Result<u64, Unjudged> {
         .filter(|ms| value.bytes().all(|b| b.is_ascii_digit()) && (1..=max).contains(ms))
         .ok_or_else(|| {
             Unjudged::Refused(format!(
-                "{TIMEOUT_VAR} is a whole number of ms from 1 to {max}, not \"{value}\""
+                "{name} is a whole number of ms from 1 to {max}, not \"{value}\""
             ))
         })
 }
@@ -236,12 +249,12 @@ pub(crate) fn seconds(ms: u64) -> String {
 }
 
 /// Says `line` on stderr, as falsify tells of its progress.
-fn say(line: &str) {
+pub(crate) fn say(line: &str) {
     // Nothing is left to tell of a stderr that can't be written.
     let _ = writeln!(io::stderr(), "{line}");
 }
 
-fn counted(n: usize, noun: &str) -> String {
+pub(crate) fn counted(n: usize, noun: &str) -> String {
     format!("{n} {noun}{}", if n == 1 { "" } else { "s" })
 }
 
@@ -281,29 +294,6 @@ fn left_running(report: &str) -> Option<String> {
             _ => format!("{n} process(es)"),
         })
     })
-}
-
-/// A worktree of the base, then HEAD, removed however judging ends but by a signal.
-struct Worktree<'a> {
-    dir: PathBuf,
-    branch: &'a Branch,
-}
-
-impl Drop for Worktree<'_> {
-    fn drop(&mut self) {
-        let dir = self.dir.to_string_lossy().into_owned();
-        // Already unlocked or gone; what is left, the next run's sweep removes.
-        let quiet = |args: &[&str]| git(args, &self.branch.top, &self.branch.env).ok();
-        quiet(&["worktree", "unlock", &dir]);
-        quiet(&["worktree", "remove", "--force", &dir]);
-        if self.dir.exists() {
-            // `worktree remove` refused, a file it couldn't delete: delete the folder, then drop
-            // the registration, which `prune` does for a missing folder.
-            // A folder it can't delete is left for the sweep, as a run a signal ended leaves one.
-            let _ = fs::remove_dir_all(&self.dir);
-            quiet(&["worktree", "prune"]);
-        }
-    }
 }
 
 /// Runs the branch's tests and mutants in its worktree.
@@ -549,27 +539,8 @@ pub fn judge(branch: &Branch) -> Result<Judgement, Unjudged> {
             unsafe_config.join("\n")
         )));
     }
-    let lock = format!("bz-falsify pid={}", std::process::id());
-    let dir_text = dir.to_string_lossy().into_owned();
-    git(
-        &[
-            "worktree",
-            "add",
-            "--quiet",
-            "--detach",
-            "--lock",
-            "--reason",
-            &lock,
-            &dir_text,
-            &branch.base,
-        ],
-        &branch.top,
-        &branch.env,
-    )?;
-    let worktree = Worktree {
-        dir: dir.clone(),
-        branch,
-    };
+    // A worktree of the base, then HEAD.
+    let worktree = Worktree::add(&branch.top, &branch.env, &dir, &branch.base)?;
     let runner = Runner {
         branch,
         dir: worktree.dir.clone(),

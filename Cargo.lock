@@ -221,9 +221,11 @@ dependencies = [
 name = "bazhen-falsify"
 version = "0.1.0"
 dependencies = [
+ "bazhen-host-guard",
  "bazhen-rails",
  "bazhen-test-signal",
  "regex-automata",
+ "rustix",
  "serde_json",
  "signal-hook",
  "thiserror",

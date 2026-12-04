@@ -708,6 +708,41 @@ checksum = "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d"
   fixed patterns; builds nothing from them but paths it compares"""
 "crates/bazhen-falsify/src/report.rs::read_written" = """\
   reads back the JSON report vitest wrote for falsify's own run, through serde_json"""
+"crates/bazhen-falsify/src/binaries.rs::binaries_of" = """\
+  reads the branch's own sources only to match import specifiers and target/ paths in them with \
+  fixed patterns; builds nothing from them but paths it looks up"""
+"crates/bazhen-falsify/src/served.rs::Served::start" = """\
+  starts scripts/test-calls.ts and keeps its stdout in a BufReader for ask; reads nothing"""
+"crates/bazhen-falsify/src/served.rs::Served::ask" = """\
+  writes a request to the scripts/test-calls.ts it started and reads back one answer line as \
+  text, waiting a bounded time; parses nothing"""
+"crates/bazhen-falsify/src/served.rs::Served::calls" = """\
+  hands the child's output, the answer line ask read, to calls_answer, which parses it through \
+  serde_json; parses nothing itself"""
+"crates/bazhen-falsify/src/served.rs::Served::literals" = """\
+  hands the child's output, the answer line ask read, to literals_answer, which parses it \
+  through serde_json; parses nothing itself"""
+"crates/bazhen-falsify/src/served.rs::Served::drop" = """\
+  closes the server's input and waits a bounded time for it to exit; reads nothing"""
+"crates/bazhen-falsify/src/vitest_half.rs::Repo::logged" = """\
+  reads back the log of a pnpm step it ran, as text: hit_time_cap and memory_cap match capped's \
+  report lines at its end against fixed prefixes, and its caller prints its tail"""
+"crates/bazhen-falsify/src/vitest_half.rs::targets" = """\
+  hands the branch's own test files to the Reader, scripts/test-calls.ts, which parses them; \
+  compares the titles it gives back"""
+"crates/bazhen-falsify/src/vitest_half.rs::corpus_cases" = """\
+  hands the branch's own corpus to parse_corpus through changed_cases, and its test files to the \
+  Reader; parses nothing itself"""
+"crates/bazhen-falsify/src/vitest_half.rs::judged" = """\
+  hands the branch's own test files to the Reader, scripts/test-calls.ts, which parses them; \
+  compares the calls it gives back"""
+"crates/bazhen-falsify/src/vitest_half.rs::verdicts_of" = """\
+  reads the worktree's own test files only to hand them to related_reverts, which matches fixed \
+  patterns in them; parses nothing itself"""
+"crates/bazhen-falsify/src/vitest_half.rs::Runs::run_projects" = """\
+  reads back what falsify's reporter wrote for its own run, through partial_report"""
+"crates/bazhen-falsify/src/vitest_half.rs::workspace_packages" = """\
+  reads the worktree's own package.json files through serde_json for each package's name"""
 "crates/bazhen-rails/src/cargo_config.rs::config_failures" = """\
   finds the keys in a cargo config's text that refuse a gate, building nothing from it; a property \
   drives it with any text"""

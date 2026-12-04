@@ -11,7 +11,7 @@ use crate::changes::is_revertible;
 use crate::text::{BadPattern, pattern};
 
 /// JavaScript's `\s`.
-const S: &str = r"[\t\n\x{b}\x{c}\r \x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}\x{feff}]";
+pub(crate) const S: &str = r"[\t\n\x{b}\x{c}\r \x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}\x{feff}]";
 
 /// The patterns, each as `scripts/falsify.ts` writes it, with `\b` an ASCII word boundary and
 /// `\s` JavaScript's.
@@ -66,7 +66,7 @@ fn groups<'a>(regex: &Regex, source: &'a str, group: usize, unless: Option<usize
 /// The specifiers a source imports at run time: `import … from`, `export … from` (not
 /// `import type`), `import "…"` and `import("…")`. A type-only import can't change what a test
 /// does at run time.
-fn runtime_specifiers(source: &str) -> Result<Vec<&str>, BadPattern> {
+pub(crate) fn runtime_specifiers(source: &str) -> Result<Vec<&str>, BadPattern> {
     let p = patterns()?;
     let mut found = groups(&p.static_import, source, 2, Some(1));
     found.extend(groups(&p.bare_import, source, 1, None));
@@ -75,7 +75,7 @@ fn runtime_specifiers(source: &str) -> Result<Vec<&str>, BadPattern> {
 
 /// `a/b/../c` as `a/c`: node's `posix.join` of the parts, which drops `.` and empty segments and
 /// keeps a trailing `/`.
-fn joined(dir: &str, path: &str) -> String {
+pub(crate) fn joined(dir: &str, path: &str) -> String {
     let trailing = if path.is_empty() {
         dir.ends_with('/')
     } else {
@@ -109,12 +109,12 @@ fn joined(dir: &str, path: &str) -> String {
 }
 
 /// The folder of `path`, as node's `posix.dirname` gives it for a relative path.
-fn dirname(path: &str) -> &str {
+pub(crate) fn dirname(path: &str) -> &str {
     path.rsplit_once('/').map_or(".", |(dir, _)| dir)
 }
 
 /// The paths a relative specifier in the file `from` may name.
-fn named_paths(from: &str, specifier: &str) -> Vec<String> {
+pub(crate) fn named_paths(from: &str, specifier: &str) -> Vec<String> {
     let path = joined(dirname(from), specifier);
     let has_ext = path.rsplit_once('.').is_some_and(|(_, ext)| {
         matches!(

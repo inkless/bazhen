@@ -11,12 +11,15 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 use bazhen_falsify::rust_half::{Branch, judge, stopped_by};
+use bazhen_falsify::vitest_half::{RAIL_VAR, base_arg, judge_branch};
 use bazhen_rails::{Env, remove_own_link, root_of, sandboxed};
 
 /// falsify's files beyond those `falsify.ts --harness` lists: a branch that changes one is judged
 /// by the base's falsify too.
-const OWN_FILES: [&str; 3] = [
+const OWN_FILES: [&str; 5] = [
     "crates/bazhen-falsify/",
+    "crates/bazhen-host-guard/",
+    "crates/bazhen-pid/",
     "crates/bazhen-rails/",
     "scripts/xtask.sh",
 ];
@@ -88,6 +91,13 @@ fn main() -> ExitCode {
             }
             hand_off(&falsify, &args)
         }
+        Entry::Judge
+            if env
+                .get(&OsString::from(RAIL_VAR))
+                .is_some_and(|v| v == "rail") =>
+        {
+            judge_here(&root, &env, &args)
+        }
         Entry::Judge => hand_off(&falsify, &args),
         Entry::RustHalf { base, head } => {
             // The repository judged is the one it is run in, which may not be falsify's own.
@@ -129,6 +139,29 @@ fn main() -> ExitCode {
                     ExitCode::from(1)
                 }
             }
+        }
+    }
+}
+
+/// Judges the branch in this process, the vitest half too, rather than hand it to node.
+fn judge_here(root: &Path, env: &Env, args: &[OsString]) -> ExitCode {
+    let base = match base_arg(args) {
+        Ok(base) => base,
+        Err(usage) => {
+            say(&usage);
+            return ExitCode::from(2);
+        }
+    };
+    let judged = judge_branch(root, env, base.as_deref());
+    // However it surfaced, a run a signal stopped exits as that signal would have ended it.
+    if let Some(signal) = stopped_by() {
+        return ExitCode::from(u8::try_from(128 + signal).unwrap_or(1));
+    }
+    match judged {
+        Ok(code) => ExitCode::from(code),
+        Err(why) => {
+            say(&why.to_string());
+            ExitCode::from(1)
         }
     }
 }

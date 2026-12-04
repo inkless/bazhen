@@ -1,0 +1,1208 @@
+//! falsify's vitest half, judged by the rail itself when `BZ_FALSIFY_VITEST_HALF=rail`, as
+//! `scripts/falsify.ts` judges it otherwise: the branch's new TypeScript tests and corpus cases,
+//! run against the base's source in a worktree of HEAD, and its Rust tests by the Rust half,
+//! in-process.
+//!
+//! Not yet ported, so refused: a branch whose tests run a Rust binary, which the base would have
+//! to build, and one whose commits carry `Guard:` lines. Every pnpm and vitest step runs through
+//! `scripts/xtask.sh capped`, whose time cap is the step's limit, under a memory cap falsify.ts
+//! doesn't set: falsify sends no signal itself. A SIGINT, SIGTERM or SIGHUP stops the run once its
+//! current step ends, and the worktree is removed.
+//!
+//! Where it says otherwise than falsify.ts: a listing that isn't a vitest file listing of the
+//! worktree is said to be "not a vitest file listing", whichever it is.
+
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::ffi::{OsStr, OsString};
+use std::fs;
+use std::io::{self, Write as _};
+use std::os::unix::process::ExitStatusExt as _;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
+
+use bazhen_rails::Env;
+
+use crate::binaries::{binaries_of, manifest_names, workspace_exports};
+use crate::calls::Reader;
+use crate::changes::{
+    Change, Counterparts, is_rust_input, is_test_file, leavable_test_files, parse_name_status,
+    reverts_of,
+};
+use crate::corpus::{CORPUS_FOLDER, CORPUS_TESTS, Side, changed_cases, moved_refusal};
+use crate::new_tests::{FileSides, TestRef, changed_tests, unparsed_in};
+use crate::related::{related_reverts, standards_readers};
+use crate::renames::{
+    Reading, applied_renames, left_after, rename_trailers, renamed_from, renamed_line, test_ref,
+};
+use crate::report::{
+    Ended, Outcome, Report, UNFINISHED, Written, no_output_reason, partial_report, projects_of,
+    read_written, report_of,
+};
+use crate::rust_half::{
+    self, Branch, Judgement, Unjudged, WORKTREE_PREFIX, counted, git, isolated, run_timeout_ms,
+    say, stop_on_signals, timeout_from, unless_stopped,
+};
+use crate::served::{ANSWER_WAIT, Served};
+use crate::text::{BadPattern, clipped, printable_lines};
+use crate::verdicts::{Found, Judged, MovedCase, told};
+use crate::worktrees::{Worktree, sweep_stale};
+
+/// The variable that has the rail judge the vitest half itself, when it is `rail`.
+pub const RAIL_VAR: &str = "BZ_FALSIFY_VITEST_HALF";
+/// Set to the repository a run judges, so a run something it ran started on it again refuses.
+const JUDGING: &str = "BZ_FALSIFY_JUDGING";
+/// Where falsify's reporter writes what each test came to as it ends.
+const RESULTS_FILE_ENV: &str = "BZ_FALSIFY_RESULTS_FILE";
+const VITEST_TIMEOUT_VAR: &str = "FALSIFY_VITEST_TIMEOUT_MS";
+/// Each vitest run's limit, one project's judged files, unless the variable above sets one.
+const VITEST_TIMEOUT_MS: u64 = 300_000;
+const INSTALL_TIMEOUT_MS: u64 = 120_000;
+/// The memory cap on each pnpm and vitest step, as on each of the Rust half's runs.
+const RUN_MEMORY: &str = "8G";
+/// Offline first: in the test container, the store the image fetched is all there is.
+const INSTALL_MODES: [&str; 2] = ["--offline", "--prefer-offline"];
+/// The one vitest project falsify doesn't run: its runs outlast the cap, and leave holders
+/// running in sessions of their own.
+const UNRUN_PROJECT: &str = "soak";
+const UNRUN_WHY: &str =
+    "the soak project, which falsify doesn't run: its runs outlast falsify's cap";
+const TAIL_LINES: usize = 20;
+/// The test-calls server's time cap: the whole run's, as `make test-falsify` caps it.
+const SERVE_TIME: &str = "120m";
+const USAGE: &str = "usage: scripts/xtask.sh falsify [--base <ref> | --harness]";
+
+/// The `--base` a judging run was given, or why its arguments aren't a judging run's.
+///
+/// # Errors
+///
+/// Anything but no arguments or `--base <ref>`: the usage.
+pub fn base_arg(args: &[OsString]) -> Result<Option<String>, String> {
+    match args {
+        [] => Ok(None),
+        [flag, base] if flag == "--base" && !base.to_string_lossy().starts_with('-') => {
+            Ok(Some(base.to_string_lossy().into_owned()))
+        }
+        _ => Err(USAGE.to_owned()),
+    }
+}
+
+/// The last lines of a command's output, printable and indented, or a note that it printed
+/// nothing.
+///
+/// # Errors
+///
+/// A pattern didn't build.
+pub fn indented_tail(text: &str) -> Result<String, BadPattern> {
+    let lines: Vec<String> = printable_lines(text)?
+        .iter()
+        .map(|line| line.trim_end())
+        .filter(|line| !line.is_empty())
+        .map(clipped)
+        .collect();
+    if lines.is_empty() {
+        return Ok("  (nothing)".to_owned());
+    }
+    let from = lines.len().saturating_sub(TAIL_LINES);
+    Ok(lines
+        .iter()
+        .skip(from)
+        .map(|line| format!("  {line}"))
+        .collect::<Vec<_>>()
+        .join("\n"))
+}
+
+/// capped's own report at the end of what a step said: from the last line that opens one, so a
+/// line the command itself printed is never taken for capped's.
+fn capped_report(said: &str) -> Vec<&str> {
+    let lines: Vec<&str> = said.lines().collect();
+    lines
+        .iter()
+        .rposition(|l| {
+            l.starts_with("capped: peak ") || l.starts_with("capped: under the enclosing run's ")
+        })
+        .and_then(|start| lines.get(start..))
+        .map_or_else(Vec::new, <[&str]>::to_vec)
+}
+
+/// Whether capped's report in `said` shows it stopped its command at its time cap.
+fn hit_time_cap(said: &str) -> bool {
+    capped_report(said)
+        .iter()
+        .any(|l| l.starts_with("capped: stopped at the ") && l.ends_with(" time cap"))
+}
+
+/// capped's line in `said` saying its memory cap ended the command, if it did.
+fn memory_cap(said: &str) -> Option<String> {
+    capped_report(said)
+        .into_iter()
+        .find(|l| {
+            l.ends_with(" memory cap") && !l.starts_with("capped: under the enclosing run's ")
+        })
+        .map(str::to_owned)
+}
+
+/// The environment every step falsify runs gets: `isolated`'s, without the variable that has the
+/// rail judge the vitest half, which is falsify's own and no test's.
+fn step_env(env: &Env) -> Env {
+    let mut env = isolated(env);
+    env.remove(&OsString::from(RAIL_VAR));
+    env
+}
+
+/// A signal's name, as node gives it.
+fn signal_name(signal: i32) -> String {
+    match signal {
+        1 => "SIGHUP".to_owned(),
+        2 => "SIGINT".to_owned(),
+        9 => "SIGKILL".to_owned(),
+        15 => "SIGTERM".to_owned(),
+        n => format!("signal {n}"),
+    }
+}
+
+fn refused(why: String) -> Unjudged {
+    Unjudged::Refused(why)
+}
+
+/// Says `line` on stdout, as falsify tells of what it judged.
+fn tell(line: &str) {
+    // Nothing is left to tell of a stdout that can't be written.
+    let _ = writeln!(io::stdout(), "{line}");
+}
+
+/// A step's run: how it ended, whether it exited 0 within its time, and what it printed.
+struct Logged {
+    ended: Ended,
+    ok: bool,
+    said: String,
+}
+
+/// The repository judged, the commits judged and what is read of them.
+struct Repo<'a> {
+    top: PathBuf,
+    rail_root: &'a Path,
+    env: Env,
+    base: String,
+    head: String,
+    /// Each file read at a commit, by the commit and path.
+    texts: RefCell<HashMap<(String, String), Option<String>>>,
+    /// The first git failure of a read that can't return one, surfaced by [`Repo::checked`].
+    failure: RefCell<Option<Unjudged>>,
+}
+
+impl Repo<'_> {
+    fn git(&self, args: &[&str]) -> Result<String, Unjudged> {
+        git(args, &self.top, &self.env)
+    }
+
+    /// A file as the commit `rev` has it, or `None` where it has none. A git failure is kept
+    /// for [`Repo::checked`], so an unreadable file is never taken for an absent one.
+    fn text_at(&self, rev: &str, path: &str) -> Option<String> {
+        let key = (rev.to_owned(), path.to_owned());
+        if let Some(text) = self.texts.borrow().get(&key) {
+            return text.clone();
+        }
+        let read = self
+            .git(&["ls-tree", "-z", "--full-tree", rev, "--", path])
+            .and_then(|listed| {
+                if listed.is_empty() {
+                    Ok(None)
+                } else {
+                    self.git(&["cat-file", "blob", &format!("{rev}:{path}")])
+                        .map(Some)
+                }
+            });
+        let text = match read {
+            Ok(text) => text,
+            Err(e) => {
+                self.failure.borrow_mut().get_or_insert(e);
+                None
+            }
+        };
+        self.texts.borrow_mut().insert(key, text.clone());
+        text
+    }
+
+    /// `value`, unless a read failed on the way to it.
+    fn checked<T>(&self, value: T) -> Result<T, Unjudged> {
+        self.failure.borrow_mut().take().map_or(Ok(value), Err)
+    }
+
+    /// A test file's two sides, by its path at HEAD.
+    fn new_sides(&self, counterparts: &Counterparts, file: &str) -> FileSides {
+        let at = counterparts.at_base(file);
+        FileSides {
+            file: file.to_owned(),
+            base: self.text_at(&self.base, at),
+            head: self.text_at(&self.head, file),
+            counterpart: Some(at.to_owned()),
+        }
+    }
+
+    /// A test file's two sides, by its path at the base.
+    fn old_sides(&self, counterparts: &Counterparts, file: &str) -> FileSides {
+        let at = counterparts.at_head(file);
+        FileSides {
+            file: file.to_owned(),
+            base: self.text_at(&self.base, file),
+            head: self.text_at(&self.head, at),
+            counterpart: Some(at.to_owned()),
+        }
+    }
+
+    /// Every file under standards/corpus/ at `rev`, by path, case file or not.
+    fn corpus_at(&self, rev: &str) -> Result<BTreeMap<String, String>, Unjudged> {
+        let listed = self.git(&[
+            "ls-tree",
+            "-r",
+            "-z",
+            "--name-only",
+            rev,
+            "--",
+            CORPUS_FOLDER,
+        ])?;
+        let corpus = listed
+            .split('\0')
+            .filter(|path| !path.is_empty())
+            .map(|path| (path.to_owned(), self.text_at(rev, path).unwrap_or_default()))
+            .collect();
+        self.checked(corpus)
+    }
+
+    /// Runs `pnpm <args>` in `dir` through capped, its output in `dir/<log>`.
+    fn logged(
+        &self,
+        dir: &Path,
+        args: &[&OsStr],
+        log: &str,
+        cap_ms: u64,
+        env: &Env,
+        own_scope: bool,
+    ) -> Result<Logged, Unjudged> {
+        let path = dir.join(log);
+        let out = fs::File::create(&path)?;
+        let mut command = Command::new(self.rail_root.join("scripts/xtask.sh"));
+        command.arg("capped");
+        if own_scope {
+            command.arg("--own-scope");
+        }
+        let time = format!("{}s", cap_ms.div_ceil(1000));
+        command.args(["--memory", RUN_MEMORY, "--time", &time, "--", "pnpm"]);
+        command
+            .args(args)
+            .current_dir(dir)
+            .env_clear()
+            .envs(env)
+            .stdin(Stdio::null())
+            .stderr(out.try_clone()?)
+            .stdout(out);
+        unless_stopped()?;
+        let status = command.status();
+        unless_stopped()?;
+        let said = fs::read_to_string(&path).unwrap_or_default();
+        let timed_out = hit_time_cap(&said);
+        let memory_cap = memory_cap(&said);
+        let ended = match status {
+            Ok(status) => Ended {
+                timed_out,
+                memory_cap,
+                error: None,
+                signal: status.signal().map(signal_name),
+                code: status.code(),
+            },
+            Err(e) => Ended {
+                timed_out,
+                memory_cap,
+                error: Some(e.to_string()),
+                ..Ended::default()
+            },
+        };
+        let ok = ended.code == Some(0) && !timed_out;
+        Ok(Logged { ended, ok, said })
+    }
+}
+
+/// What the branch's new tests are, before any runs.
+struct Targets {
+    changes: Vec<Change>,
+    counterparts: Counterparts,
+    messages: String,
+    /// The new tests to judge.
+    tests: Vec<TestRef>,
+    moved: Vec<MovedCase>,
+    /// The base's test files a new test can have moved out of, by path.
+    olds: BTreeMap<String, FileSides>,
+}
+
+/// Judges the branch checked out where it runs, against `base` or its merge base with origin/main
+/// or main, and says what it found: the code falsify exits with.
+///
+/// # Errors
+///
+/// What kept the branch from being judged, said as falsify says it.
+pub fn judge_branch(rail_root: &Path, env: &Env, base: Option<&str>) -> Result<u8, Unjudged> {
+    stop_on_signals()?;
+    let mut env = from_root(env)?;
+    let here = std::env::current_dir()?;
+    let top = PathBuf::from(git(&["rev-parse", "--show-toplevel"], &here, &env)?.trim_end());
+    // A test of falsify run in falsify's own worktree may start falsify again. Against a
+    // throwaway repository that is the test; against the repository being judged it would judge
+    // it again, in a worktree of its own, without end.
+    let common = git(
+        &["rev-parse", "--path-format=absolute", "--git-common-dir"],
+        &top,
+        &env,
+    )?;
+    let repository = fs::canonicalize(common.trim_end())?.into_os_string();
+    if env.get(&OsString::from(JUDGING)) == Some(&repository) {
+        say(
+            "falsify: a falsify run is already judging this repository, and something it ran \
+             started falsify on it again. A test must start falsify only on a repository of its \
+             own.",
+        );
+        return Ok(2);
+    }
+    env.insert(JUDGING.into(), repository);
+    let head = git(&["rev-parse", "--verify", "HEAD^{commit}"], &top, &env)?
+        .trim_end()
+        .to_owned();
+    let Some(base) = merge_base(&top, &env, base) else {
+        say(&format!(
+            "falsify: no merge base between HEAD and {}. Pass --base <ref> naming the branch this \
+             one is based on; in a shallow clone, fetch the full history first.",
+            base.unwrap_or("origin/main or main")
+        ));
+        return Ok(2);
+    };
+    sweep_stale(&top, &env)?;
+    // Under capped, whose time cap ends a server that hangs: falsify signals nothing. Its cap is
+    // the whole run's, as make test-falsify caps it.
+    let mut serve = Command::new(rail_root.join("scripts/xtask.sh"));
+    serve
+        .args([
+            "capped", "--memory", RUN_MEMORY, "--time", SERVE_TIME, "--", "node",
+        ])
+        .arg(rail_root.join("scripts/test-calls.ts"))
+        .arg("--serve")
+        .current_dir(&top)
+        .env_clear()
+        .envs(step_env(&env));
+    let reader = Served::start(serve, ANSWER_WAIT)?;
+    let repo = Repo {
+        top,
+        rail_root,
+        env,
+        base,
+        head,
+        texts: RefCell::new(HashMap::new()),
+        failure: RefCell::new(None),
+    };
+    let Some(found) = targets(&repo, &reader)? else {
+        return Ok(1);
+    };
+    judged(&repo, &reader, &found)
+}
+
+/// The caller's environment with a relative `TMPDIR` or `CARGO_HOME` made absolute, as every path
+/// falsify reads is the repository root's, whatever folder it was run from.
+fn from_root(env: &Env) -> Result<Env, Unjudged> {
+    let here = std::env::current_dir()?;
+    let mut env = env.clone();
+    for name in ["TMPDIR", "CARGO_HOME"] {
+        if let Some(value) = env.get_mut(&OsString::from(name))
+            && !value.is_empty()
+            && Path::new(value).is_relative()
+        {
+            *value = here.join(&*value).into_os_string();
+        }
+    }
+    Ok(env)
+}
+
+/// The commit the branch is judged against: its merge base with `base`, or with origin/main
+/// where that resolves, else main.
+fn merge_base(top: &Path, env: &Env, base: Option<&str>) -> Option<String> {
+    let resolves = |r: &str| {
+        git(
+            &[
+                "rev-parse",
+                "--verify",
+                "--quiet",
+                &format!("{r}^{{commit}}"),
+            ],
+            top,
+            env,
+        )
+        .is_ok()
+    };
+    let target = base.unwrap_or(if resolves("origin/main") {
+        "origin/main"
+    } else {
+        "main"
+    });
+    git(&["merge-base", target, "HEAD"], top, env)
+        .ok()
+        .map(|out| out.trim_end().to_owned())
+}
+
+/// The branch's new tests and moved cases, each `Renamed:` trailer applied, each said as it is
+/// read; `None` when the corpus can't be judged at all, which it says.
+fn targets(repo: &Repo<'_>, reader: &dyn Reader) -> Result<Option<Targets>, Unjudged> {
+    let range = format!("{}..{}", repo.base, repo.head);
+    let messages = repo.git(&["log", "--format=%B", &range])?;
+    let changes = parse_name_status(&repo.git(&[
+        "diff",
+        "--name-status",
+        "-z",
+        "-M",
+        &repo.base,
+        &repo.head,
+    ])?);
+    let counterparts = Counterparts::of(&changes);
+    let mut found: Vec<TestRef> = Vec::new();
+    // The corpus runner's tests are the corpus's cases; the calls in its source are how it runs
+    // them, not tests of their own.
+    let tests = changes
+        .iter()
+        .filter(|c| c.status != 'D' && is_test_file(&c.path) && c.path != CORPUS_TESTS);
+    for t in tests {
+        let sides = repo.checked(repo.new_sides(&counterparts, &t.path))?;
+        let new = changed_tests(&sides, reader)?;
+        if let Some(why) = new.unreadable {
+            tell(&format!(
+                "falsify: {}: {why}, so its new tests count as one whose title couldn't be read",
+                t.path
+            ));
+        }
+        found.extend(new.titles.iter().map(|title| TestRef::new(&t.path, title)));
+    }
+    let olds: BTreeMap<String, FileSides> = leavable_test_files(&changes)
+        .into_iter()
+        .map(|path| {
+            let sides = repo.old_sides(&counterparts, &path);
+            (path, sides)
+        })
+        .collect();
+    let olds = repo.checked(olds)?;
+    let Some(moved) = corpus_cases(repo, reader, &changes, &olds, &mut found)? else {
+        return Ok(None);
+    };
+    let news = |file: &str| repo.new_sides(&counterparts, file);
+    let applied = applied_renames(&found, &rename_trailers(&messages), &olds, &news, reader)?;
+    let applied = repo.checked(applied)?;
+    let (lines, targets) = left_after(&found, &applied);
+    for line in lines {
+        tell(&line);
+    }
+    Ok(Some(Targets {
+        changes,
+        counterparts,
+        messages,
+        tests: targets,
+        moved,
+        olds,
+    }))
+}
+
+/// The corpus cases the branch adds to `found`, and the moved ones, or `None` when HEAD's corpus
+/// can't be judged, which it says.
+fn corpus_cases(
+    repo: &Repo<'_>,
+    reader: &dyn Reader,
+    changes: &[Change],
+    olds: &BTreeMap<String, FileSides>,
+    found: &mut Vec<TestRef>,
+) -> Result<Option<Vec<MovedCase>>, Unjudged> {
+    let mut moved = Vec::new();
+    let corpus_changed = changes.iter().any(|c| {
+        c.path.starts_with(CORPUS_FOLDER)
+            || c.old_path
+                .as_deref()
+                .is_some_and(|p| p.starts_with(CORPUS_FOLDER))
+    });
+    if !corpus_changed {
+        return Ok(Some(moved));
+    }
+    if repo
+        .checked(repo.text_at(&repo.head, CORPUS_TESTS))?
+        .is_none()
+    {
+        say(&format!(
+            "falsify: {CORPUS_FOLDER} changed, but HEAD has no {CORPUS_TESTS} to run its cases, so \
+             none of them can be judged. Add the runner with the cases."
+        ));
+        return Ok(None);
+    }
+    let cases = match changed_cases(&repo.corpus_at(&repo.base)?, &repo.corpus_at(&repo.head)?) {
+        Ok(cases) => cases,
+        Err((Side::Head, why)) => {
+            // One stray file would otherwise turn every case into one test, judged or controlled
+            // once.
+            say(&format!(
+                "falsify: HEAD's {CORPUS_FOLDER} can't be read ({why}), so none of its cases can \
+                 be judged. Make every file there a case file that parses."
+            ));
+            return Ok(None);
+        }
+        Err((Side::Base, why)) => {
+            tell(&format!(
+                "falsify: the base's corpus can't be read ({why}), so HEAD's new cases count as \
+                 one test whose title couldn't be read"
+            ));
+            found.push(TestRef::new(CORPUS_TESTS, &unparsed_in(CORPUS_TESTS)));
+            Vec::new()
+        }
+    };
+    for c in cases {
+        let t = TestRef::new(CORPUS_TESTS, &c.name);
+        let why = match &c.from {
+            Some(_) => moved_refusal(&c, olds, reader)?,
+            None => None,
+        };
+        let from = c.from.as_deref().and_then(test_ref);
+        if let (Some(from), None) = (&from, &why) {
+            moved.push(MovedCase {
+                test: t,
+                from: from.clone(),
+            });
+            continue;
+        }
+        if let (Some(why), Some(written)) = (&why, &c.from) {
+            tell(&format!(
+                "falsify: the case {} isn't moved from {written} ({why}), so it is judged",
+                c.name
+            ));
+        }
+        if !found.contains(&t) {
+            found.push(t);
+        }
+    }
+    Ok(Some(moved))
+}
+
+/// Why the rail can't judge the branch yet, if it can't: a test that runs a Rust binary, or a
+/// guard.
+fn not_yet(
+    repo: &Repo<'_>,
+    found: &Targets,
+    to_run: &[&TestRef],
+) -> Result<Option<String>, Unjudged> {
+    if found.messages.lines().any(|l| l.starts_with("Guard: ")) {
+        return Ok(Some(format!(
+            "falsify: the branch's commits carry Guard: lines, which the rail's vitest half \
+             doesn't judge yet. Run falsify without {RAIL_VAR}=rail."
+        )));
+    }
+    let listed = repo.git(&[
+        "ls-tree",
+        "-r",
+        "-z",
+        "--name-only",
+        "--full-tree",
+        &repo.head,
+    ])?;
+    let head_files: BTreeSet<&str> = listed.split('\0').filter(|p| !p.is_empty()).collect();
+    let at_head = |path: &str| -> Option<String> {
+        head_files
+            .contains(path)
+            .then(|| repo.text_at(&repo.head, path))
+            .flatten()
+    };
+    let mut crates = BTreeSet::new();
+    let mut manifests = Vec::new();
+    for path in &head_files {
+        let parts: Vec<&str> = path.split('/').collect();
+        match parts.as_slice() {
+            ["crates", _, "Cargo.toml"] => {
+                crates.extend(manifest_names(&at_head(path).unwrap_or_default())?);
+            }
+            ["apps" | "packages", dir, "package.json"] => {
+                let folder = format!("{}/{dir}", parts.first().copied().unwrap_or_default());
+                manifests.push((folder, at_head(path).unwrap_or_else(|| "{}".to_owned())));
+            }
+            _ => {}
+        }
+    }
+    let manifests: Vec<(&str, &str)> = manifests
+        .iter()
+        .map(|(d, t)| (d.as_str(), t.as_str()))
+        .collect();
+    let exports = workspace_exports(&manifests).map_err(|e| refused(format!("falsify: {e}")))?;
+    for t in to_run {
+        let reached = binaries_of(&t.file, &at_head, &exports)?.reached;
+        let binary = reached.iter().find(|b| {
+            b.split_once('/')
+                .is_some_and(|(_, name)| crates.contains(name))
+        });
+        if let Some(binary) = binary {
+            return repo.checked(Some(format!(
+                "falsify: {} runs target/{binary}, a Rust binary the rail's vitest half doesn't \
+                 build yet. Run falsify without {RAIL_VAR}=rail.",
+                t.file
+            )));
+        }
+    }
+    repo.checked(None)
+}
+
+/// Judges what `found` holds, and says what it came to: the code falsify exits with.
+fn judged(repo: &Repo<'_>, reader: &dyn Reader, found: &Targets) -> Result<u8, Unjudged> {
+    let to_run: Vec<&TestRef> = found
+        .tests
+        .iter()
+        .chain(found.moved.iter().map(|m| &m.test))
+        .collect();
+    if let Some(why) = not_yet(repo, found, &to_run)? {
+        say(&why);
+        return Ok(1);
+    }
+    let reverts = reverts_of(&found.changes, false);
+    let rust = if found
+        .changes
+        .iter()
+        .any(|c| is_rust_input(&c.path) || c.old_path.as_deref().is_some_and(is_rust_input))
+    {
+        rust_half::judge(&Branch {
+            top: repo.top.clone(),
+            rail_root: repo.rail_root.to_owned(),
+            base: repo.base.clone(),
+            head: repo.head.clone(),
+            env: repo.env.clone(),
+        })?
+    } else {
+        Judgement::default()
+    };
+    let rust_timeout_ms = run_timeout_ms(&repo.env)?;
+    if to_run.is_empty() && rust.verdicts.is_empty() {
+        let base: String = repo.base.chars().take(12).collect();
+        tell(&format!("falsify: no new tests between {base} and HEAD"));
+        return Ok(0);
+    }
+    let mut results = Judged::of_rust(&rust);
+    let mut unmoved = Vec::new();
+    if to_run.is_empty() {
+        // Only Rust tests, judged already.
+    } else if reverts.is_empty() && found.moved.is_empty() {
+        results.extend(
+            found
+                .tests
+                .iter()
+                .map(|t| Judged::new(t.clone(), Outcome::Invalid)),
+        );
+    } else {
+        let ran = in_worktree(repo, found, &reverts)?;
+        results.extend(ran.results);
+        unmoved = ran.unmoved;
+    }
+    let mut renames = BTreeMap::new();
+    let olds: Vec<&FileSides> = found.olds.values().collect();
+    for r in results
+        .iter()
+        .filter(|r| !r.rust && matches!(r.outcome, Outcome::Survived | Outcome::Invalid))
+    {
+        let sides = repo.new_sides(&found.counterparts, &r.test.file);
+        if let Some(from) = renamed_from(&sides, &r.test.title, &olds, reader)? {
+            renames.insert(
+                r.test.clone(),
+                renamed_line(&Reading {
+                    from,
+                    to: r.test.clone(),
+                }),
+            );
+        }
+    }
+    let renames = repo.checked(renames)?;
+    let told = told(&Found {
+        base: &repo.base,
+        results: &results,
+        moved: &found.moved,
+        unmoved: &unmoved,
+        rust: &rust,
+        rust_timeout_ms,
+        messages: &found.messages,
+        reverted: !reverts.is_empty(),
+        renames: &renames,
+    });
+    for line in &told.out {
+        tell(line);
+    }
+    for line in &told.err {
+        say(line);
+    }
+    Ok(told.code)
+}
+
+/// What the runs in the worktree came to.
+struct Ran {
+    results: Vec<Judged>,
+    unmoved: Vec<(MovedCase, Option<String>)>,
+}
+
+/// A fresh folder for a worktree, under TMPDIR.
+fn fresh_dir(env: &Env) -> PathBuf {
+    let tmp = env
+        .get(&OsString::from("TMPDIR"))
+        .filter(|t| !t.is_empty())
+        .map_or_else(std::env::temp_dir, PathBuf::from);
+    tmp.join(format!(
+        "{WORKTREE_PREFIX}{}-{}",
+        std::process::id(),
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.subsec_nanos())
+    ))
+}
+
+/// Runs the new tests in a worktree of HEAD with `reverts` put back as the base has them, and
+/// judges each.
+fn in_worktree(repo: &Repo<'_>, found: &Targets, reverts: &[Change]) -> Result<Ran, Unjudged> {
+    let worktree = Worktree::add(&repo.top, &repo.env, &fresh_dir(&repo.env), &repo.head)?;
+    let dir = worktree.dir.clone();
+    let in_dir = |args: &[&str]| git(args, &dir, &repo.env);
+    // `git rm` also removes the folders it empties.
+    let remove = |path: &str| in_dir(&["rm", "--quiet", "--force", "--", path]);
+    for c in reverts {
+        match (c.status, c.old_path.as_deref()) {
+            ('A' | 'C', _) => {
+                remove(&c.path)?;
+            }
+            ('R', Some(old)) if !old.is_empty() => {
+                remove(&c.path)?;
+                in_dir(&["checkout", &repo.base, "--", old])?;
+            }
+            _ => {
+                in_dir(&["checkout", &repo.base, "--", &c.path])?;
+            }
+        }
+    }
+    install(repo, &dir)?;
+    let env = step_env(&repo.env);
+    let cap_ms = timeout_from(&repo.env, VITEST_TIMEOUT_VAR, VITEST_TIMEOUT_MS)?;
+    let in_worktree: Vec<&TestRef> = if reverts.is_empty() {
+        found.moved.iter().map(|m| &m.test).collect()
+    } else {
+        found
+            .tests
+            .iter()
+            .chain(found.moved.iter().map(|m| &m.test))
+            .collect()
+    };
+    let projects = listed_projects(repo, &dir, &in_worktree, cap_ms, &env)?;
+    let runs = Runs {
+        repo,
+        dir: &dir,
+        env: &env,
+        cap_ms,
+    };
+    let (report, unreported) = runs.run_projects(&projects)?;
+    let ran = verdicts_of(repo, found, reverts, &dir, &report, &unreported)?;
+    drop(worktree);
+    Ok(ran)
+}
+
+/// The verdict of each new test, from what the runs in the worktree at `dir` reported, and each
+/// moved case the base's check doesn't pass.
+fn verdicts_of(
+    repo: &Repo<'_>,
+    found: &Targets,
+    reverts: &[Change],
+    dir: &Path,
+    report: &Report,
+    unreported: &BTreeMap<String, String>,
+) -> Result<Ran, Unjudged> {
+    let reverted: Vec<String> = reverts
+        .iter()
+        .flat_map(|c| std::iter::once(c.path.clone()).chain(c.old_path.clone()))
+        .collect();
+    let packages = workspace_packages(dir);
+    let listed = repo.git(&[
+        "ls-tree",
+        "-r",
+        "-z",
+        "--name-only",
+        "--full-tree",
+        &repo.head,
+    ])?;
+    let head_files: Vec<String> = listed
+        .split('\0')
+        .filter(|p| !p.is_empty())
+        .map(str::to_owned)
+        .collect();
+    let readers = standards_readers(&head_files, &|path| repo.text_at(&repo.head, path))?;
+    let readers = repo.checked(readers)?;
+    let mut results = Vec::new();
+    for t in &found.tests {
+        if reverts.is_empty() {
+            results.push(Judged::new(t.clone(), Outcome::Invalid));
+            continue;
+        }
+        let outcome = report.classify(&t.file, &t.title);
+        let failure = if outcome == Outcome::Survived {
+            None
+        } else {
+            report.failure_line(&t.file, &t.title)?
+        };
+        let source = fs::read_to_string(dir.join(&t.file)).map_err(|e| {
+            refused(format!(
+                "falsify: couldn't read {} in the temporary worktree: {e}",
+                t.file
+            ))
+        })?;
+        let related = related_reverts(&t.file, &source, &reverted, &packages, &[], &readers)?;
+        if outcome == Outcome::Survived && related.is_empty() {
+            results.push(Judged {
+                unrelated: true,
+                ..Judged::new(t.clone(), Outcome::Invalid)
+            });
+            continue;
+        }
+        // Keyed by file: a file in two projects may have its verdict from the other's report.
+        let no_report = (outcome == Outcome::Invalid && !report.finished(&t.file, &t.title))
+            .then(|| unreported.get(&t.file).cloned())
+            .flatten();
+        results.push(Judged {
+            no_report,
+            failure,
+            ..Judged::new(t.clone(), outcome)
+        });
+    }
+    // A moved case is the base's test as data: the base's check must pass it as it passed that.
+    let mut unmoved = Vec::new();
+    for m in &found.moved {
+        let (file, title) = (&m.test.file, &m.test.title);
+        if report.classify(file, title) == Outcome::Survived {
+            continue;
+        }
+        let failure = match report.failure_line(file, title)? {
+            Some(line) => Some(line),
+            None if report.finished(file, title) => None,
+            None => unreported.get(file).cloned(),
+        };
+        unmoved.push((m.clone(), failure));
+    }
+    Ok(Ran { results, unmoved })
+}
+
+/// Installs the worktree's dependencies and runs their builds, offline first.
+fn install(repo: &Repo<'_>, dir: &Path) -> Result<(), Unjudged> {
+    let env = step_env(&repo.env);
+    let pnpm = |args: &[&str], log: &str| -> Result<Option<String>, Unjudged> {
+        let args: Vec<&OsStr> = args.iter().map(OsStr::new).collect();
+        let ran = repo.logged(dir, &args, log, INSTALL_TIMEOUT_MS, &env, false)?;
+        if ran.ok {
+            Ok(None)
+        } else {
+            indented_tail(&ran.said).map(Some).map_err(Unjudged::from)
+        }
+    };
+    let mut said = Vec::new();
+    for mode in INSTALL_MODES {
+        // --ignore-scripts: the root `prepare` script would set core.hooksPath in the shared git
+        // config; `pnpm rebuild` then runs the dependencies' builds allowBuilds approves.
+        let log = format!("falsify-install{}.log", mode.get(1..).unwrap_or(mode));
+        let args = ["install", "--frozen-lockfile", "--ignore-scripts", mode];
+        let Some(failed) = pnpm(&args, &log)? else {
+            return match pnpm(&["rebuild"], "falsify-rebuild.log")? {
+                None => Ok(()),
+                Some(unbuilt) => Err(refused(format!(
+                    "falsify: `pnpm rebuild` couldn't run the dependencies' builds in the \
+                     temporary worktree. A dependency with a build script has to be named in \
+                     pnpm-workspace.yaml's allowBuilds, true to run it or false to leave it \
+                     unbuilt.\n`pnpm rebuild` said:\n{unbuilt}"
+                ))),
+            };
+        };
+        said.push(format!("`pnpm install {mode}` said:\n{failed}"));
+    }
+    Err(refused(format!(
+        "falsify: couldn't install dependencies in the temporary worktree; run `pnpm install` and \
+         retry.\n{}",
+        said.join("\n")
+    )))
+}
+
+/// The projects each of `tests`' files runs in, as `vitest list` names them.
+fn listed_projects(
+    repo: &Repo<'_>,
+    dir: &Path,
+    tests: &[&TestRef],
+    cap_ms: u64,
+    env: &Env,
+) -> Result<Vec<(String, Vec<String>)>, Unjudged> {
+    let list_file = dir.join("falsify-projects.json");
+    let mut json_flag = OsString::from("--json=");
+    json_flag.push(&list_file);
+    let mut args: Vec<&OsStr> = ["exec", "vitest", "list", "--filesOnly"]
+        .iter()
+        .map(OsStr::new)
+        .collect();
+    args.push(&json_flag);
+    let mut files: Vec<&str> = Vec::new();
+    for t in tests {
+        if !files.contains(&t.file.as_str()) {
+            files.push(&t.file);
+        }
+    }
+    args.extend(files.iter().map(OsStr::new));
+    let listed = repo.logged(dir, &args, "falsify-vitest-list.log", cap_ms, env, false)?;
+    let listing = read_written(&list_file);
+    let real = fs::canonicalize(dir).unwrap_or_else(|_| dir.to_owned());
+    let roots = [dir.to_string_lossy(), real.to_string_lossy()];
+    let roots: Vec<&str> = roots.iter().map(AsRef::as_ref).collect();
+    let projects = match &listing {
+        Written::Json(value) => projects_of(value, &roots),
+        _ => None,
+    };
+    if let Some(projects) = projects {
+        return Ok(projects);
+    }
+    // Listing only globs the config's include patterns, so a failure is a fault, not a verdict.
+    let reason = if listed.ok && matches!(listing, Written::Json(_)) {
+        "not a vitest file listing".to_owned()
+    } else {
+        no_output_reason(&listed.ended, &listing, "listing", cap_ms)
+    };
+    Err(refused(format!(
+        "falsify: `vitest list` couldn't name the projects of the tests to judge ({reason}), so \
+         none can be judged. The end of what it printed:\n{}",
+        indented_tail(&listed.said)?
+    )))
+}
+
+/// The vitest runs of one worktree.
+struct Runs<'a> {
+    repo: &'a Repo<'a>,
+    dir: &'a Path,
+    env: &'a Env,
+    cap_ms: u64,
+}
+
+impl Runs<'_> {
+    /// Runs each project's files, one run per project, as its own make target runs it, and
+    /// gives what their reports say, and why each file whose run left no report has none.
+    fn run_projects(
+        &self,
+        runs: &[(String, Vec<String>)],
+    ) -> Result<(Report, BTreeMap<String, String>), Unjudged> {
+        let mut report = Report::default();
+        // What the reporter recorded of each run that left no report, read after every report so
+        // a file another project's run judged in full keeps that run's verdict.
+        let mut stopped = Report::default();
+        let mut unreported = BTreeMap::new();
+        for (index, (project, files)) in runs.iter().enumerate() {
+            let counted_files = counted(files.len(), "file");
+            if project == UNRUN_PROJECT {
+                say(&format!(
+                    "falsify: not running the {project} project ({counted_files}): {UNRUN_WHY}"
+                ));
+                for file in files {
+                    unreported.insert(file.clone(), UNRUN_WHY.to_owned());
+                }
+                continue;
+            }
+            say(&format!(
+                "falsify: running the {project} project ({counted_files})"
+            ));
+            let report_file = self.dir.join(format!("falsify-report-{index}.json"));
+            let results_file = self.dir.join(format!("falsify-results-{index}.jsonl"));
+            let ran = self.run(project, files, index, &report_file, &results_file)?;
+            let written = read_written(&report_file);
+            if let Written::Json(value) = &written
+                && let Some(whole) = report_of(value)
+            {
+                report.extend(whole);
+                continue;
+            }
+            // The run's tests that finished are judged from what the reporter recorded; each of
+            // its targets that didn't is INVALID: say why once, and name it on each.
+            let recorded = partial_report(&fs::read_to_string(&results_file).unwrap_or_default());
+            let collected: Vec<&str> = recorded
+                .suites
+                .iter()
+                .flat_map(|s| s.tests.iter().map(|a| a.status.as_str()))
+                .collect();
+            let finished = collected.iter().filter(|s| **s != UNFINISHED).count();
+            let reason = no_output_reason(&ran.ended, &written, "report", self.cap_ms);
+            let judged = if collected.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    " {finished} of the {} tests it collected finished, and are judged from what \
+                     falsify's reporter recorded as each ended.",
+                    collected.len()
+                )
+            };
+            say(&format!(
+                "falsify: the {project} run ({counted_files}) left no report: {reason}.{judged} The \
+                 end of what it printed:\n{}",
+                indented_tail(&ran.said)?
+            ));
+            stopped.extend(recorded);
+            for file in files {
+                unreported.insert(file.clone(), format!("the {project} run: {reason}"));
+            }
+        }
+        report.extend(stopped);
+        Ok((report, unreported))
+    }
+
+    /// One project's run, with falsify's reporter beside vitest's JSON report.
+    fn run(
+        &self,
+        project: &str,
+        files: &[String],
+        index: usize,
+        report_file: &Path,
+        results_file: &Path,
+    ) -> Result<Logged, Unjudged> {
+        let mut reporter = OsString::from("--reporter=");
+        reporter.push(self.repo.rail_root.join("scripts/falsify-reporter.ts"));
+        let mut output = OsString::from("--outputFile=");
+        output.push(report_file);
+        let words = ["exec", "vitest", "run", "--project", project];
+        let mut args: Vec<&OsStr> = words.iter().map(OsStr::new).collect();
+        args.extend(files.iter().map(OsStr::new));
+        args.extend([
+            reporter.as_os_str(),
+            OsStr::new("--reporter=json"),
+            output.as_os_str(),
+        ]);
+        let mut env = self.env.clone();
+        env.insert(RESULTS_FILE_ENV.into(), results_file.as_os_str().to_owned());
+        let start = Instant::now();
+        let ran = self.repo.logged(
+            self.dir,
+            &args,
+            &format!("falsify-vitest-{index}.log"),
+            self.cap_ms,
+            &env,
+            true,
+        )?;
+        let ms = start.elapsed().as_millis();
+        say(&format!(
+            "falsify: the {project} run took {} s",
+            (ms + 500) / 1000
+        ));
+        Ok(ran)
+    }
+}
+
+/// Workspace package names mapped to their folders, read from `apps/*` and `packages/*` under
+/// `top`.
+fn workspace_packages(top: &Path) -> BTreeMap<String, String> {
+    let mut packages = BTreeMap::new();
+    for group in ["apps", "packages"] {
+        let Ok(entries) = fs::read_dir(top.join(group)) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let Ok(text) = fs::read_to_string(entry.path().join("package.json")) else {
+                continue;
+            };
+            let parsed: Option<serde_json::Value> = serde_json::from_str(&text).ok();
+            if let Some(package) = parsed
+                .as_ref()
+                .and_then(|p| p.get("name"))
+                .and_then(serde_json::Value::as_str)
+            {
+                packages.insert(package.to_owned(), format!("{group}/{name}"));
+            }
+        }
+    }
+    packages
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn takes_no_arguments_or_a_base_and_refuses_anything_else() {
+        let args = |list: &[&str]| -> Vec<OsString> { list.iter().map(OsString::from).collect() };
+        assert_eq!(
+            [
+                base_arg(&args(&[])),
+                base_arg(&args(&["--base", "origin/x"])),
+                base_arg(&args(&["--base", "-x"])),
+                base_arg(&args(&["--base"])),
+                base_arg(&args(&["--base", "a", "b"])),
+            ],
+            [
+                Ok(None),
+                Ok(Some("origin/x".to_owned())),
+                Err(USAGE.to_owned()),
+                Err(USAGE.to_owned()),
+                Err(USAGE.to_owned()),
+            ]
+        );
+    }
+
+    #[test]
+    fn gives_the_last_printable_lines_of_what_a_command_said_indented() -> Result<(), BadPattern> {
+        let many = (1..=25).fold(String::new(), |all, n| all + &format!("line {n}  \n\n"));
+        assert_eq!(
+            [
+                indented_tail("")?,
+                indented_tail("\x1b[31mred\x1b[0m\r\n \n")?,
+                indented_tail(&many)?
+                    .lines()
+                    .map(str::to_owned)
+                    .take(1)
+                    .collect(),
+                indented_tail(&many)?.lines().count().to_string(),
+            ],
+            ["  (nothing)", "  red", "  line 6", "20"]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn takes_a_run_as_timed_out_only_when_capped_says_it_stopped_it_at_its_time_cap() {
+        assert_eq!(
+            [
+                "x\ncapped: peak 1.0 GiB of 8.0 GiB\ncapped: stopped at the 5 min time cap\n",
+                "capped: under the enclosing run's 8.0 GiB memory cap\n\
+                 capped: stopped at the 5 min time cap",
+                "capped: peak 1.0 GiB of 8.0 GiB\ncapped: stopped the run at the 8.0 GiB memory cap",
+                // A test printing capped's line, and capped saying nothing of a cap.
+                "capped: stopped at the 5 min time cap\ncapped: peak 1.0 GiB of 8.0 GiB\n",
+                "capped: stopped at the 5 min time cap\n",
+            ]
+            .map(hit_time_cap),
+            [true, true, false, false, false]
+        );
+    }
+
+    #[test]
+    fn names_the_memory_cap_only_from_capped_s_own_report_of_a_kill() {
+        let report = |lines: &[&str]| lines.join("\n");
+        assert_eq!(
+            [
+                report(&[
+                    "x",
+                    "capped: peak 8.0 GiB of 8.0 GiB",
+                    "capped: stopped the run at the 8.0 GiB memory cap"
+                ]),
+                report(&[
+                    "capped: under the enclosing run's 8.0 GiB memory cap",
+                    "capped: killed by the enclosing run's 8.0 GiB memory cap"
+                ]),
+                report(&["capped: under the enclosing run's 8.0 GiB memory cap"]),
+                report(&[
+                    "capped: killed 1 process(es) at the 8.0 GiB memory cap",
+                    "capped: peak 1.0 GiB of 8.0 GiB"
+                ]),
+            ]
+            .map(|said| memory_cap(&said)),
+            [
+                Some("capped: stopped the run at the 8.0 GiB memory cap".to_owned()),
+                Some("capped: killed by the enclosing run's 8.0 GiB memory cap".to_owned()),
+                None,
+                None,
+            ]
+        );
+    }
+}
