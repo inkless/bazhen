@@ -23,9 +23,10 @@ use crate::session::{self, Listed, Listing};
 pub const EXIT_DRAIN: Duration = Duration::from_millis(100);
 
 /// The most a drain reads before it publishes the exit, though the master has more to read. The
-/// child's own output still unread at its exit is no more than its PTY buffers, tens of KiB at
-/// most, and comes first, so past this much the rest is another process's, which holds the
-/// terminal and writes on: the exit doesn't wait for that to stop.
+/// child's own output still unread at its exit is no more than its PTY buffers (12 KiB on Linux: 8
+/// KiB queued and 4 KiB in the line discipline) and comes first, so past this much the rest is
+/// another process's, which holds the terminal and writes on: the exit doesn't wait for that to
+/// stop.
 pub const EXIT_DRAIN_MOST: usize = 1 << 20;
 
 /// What a read of the master is cut into, and the most read in one turn: enough that a flood
@@ -560,11 +561,13 @@ mod tests {
 
     /// An `Output` that counts what it is written, and takes a turn's whole reading time over each
     /// write: a turn reads one chunk of the master and leaves the rest, however fast the host.
+    #[cfg(target_os = "linux")]
     #[derive(Debug, Default)]
     struct Slow {
         bytes: usize,
     }
 
+    #[cfg(target_os = "linux")]
     impl Output for Slow {
         fn write(&mut self, bytes: &[u8]) {
             self.bytes += bytes.len();
@@ -572,35 +575,14 @@ mod tests {
         }
     }
 
-    /// Writes zeros to `held`, a terminal's slave, `most` bytes at most, while `writing`, then
-    /// closes it.
-    fn write_on(
-        held: rustix::fd::OwnedFd,
-        most: usize,
-        writing: std::sync::Arc<std::sync::atomic::AtomicBool>,
-    ) -> std::thread::JoinHandle<()> {
-        std::thread::spawn(move || {
-            let chunk = [0; 4096];
-            let mut written = 0;
-            while written < most && writing.load(std::sync::atomic::Ordering::Relaxed) {
-                match rustix::io::write(&held, chunk.get(..most - written).unwrap_or(&chunk)) {
-                    Ok(n) => written += n,
-                    Err(_) => return,
-                }
-            }
-        })
-    }
-
-    /// A child that exits on a newline, with its terminal held open by a writer writing `most`
-    /// bytes, or until `writing` is cleared, and the child seen to have exited.
-    fn exited_under_a_writer(
-        most: usize,
-        writing: &std::sync::Arc<std::sync::atomic::AtomicBool>,
-    ) -> (Holder<Slow>, std::thread::JoinHandle<()>) {
+    /// A child that exits on a newline, seen to have exited, and its terminal's slave, which the
+    /// test holds open, not blocking.
+    #[cfg(target_os = "linux")]
+    fn exited_with_its_terminal_held() -> (Holder<Slow>, std::fs::File) {
         let holder = holder_with(&["sh", "-c", "read _"], Slow::default());
         let name = rustix::pty::ptsname(holder.pty.master(), Vec::new()).unwrap();
         let held = pty::open_terminal(&name).unwrap();
-        let writer = write_on(held.into(), most, std::sync::Arc::clone(writing));
+        rustix::fs::fcntl_setfl(&held, rustix::fs::OFlags::NONBLOCK).unwrap();
         rustix::io::write(holder.pty.master(), b"\n").unwrap();
         let give_up = Instant::now() + DEADLINE;
         while rustix::process::waitid(
@@ -615,27 +597,54 @@ mod tests {
             assert!(Instant::now() < give_up, "the child never exited");
             std::thread::sleep(Duration::from_millis(10));
         }
-        (holder, writer)
+        (holder, held)
     }
 
-    /// Linux, as the drain test above: macOS revokes the terminal when its leader exits. Whoever
-    /// wrote it, output still to read when the drain's deadline passes is read before the exit
-    /// is published, as the child's own is once a slow holder reads it past the deadline.
+    /// Writes zeros to `held` until the terminal has no room or `most` are written: how many.
+    #[cfg(target_os = "linux")]
+    fn fill(held: &std::fs::File, most: usize) -> usize {
+        let chunk = [0; 4096];
+        let mut written = 0;
+        while written < most {
+            match rustix::io::write(held, chunk.get(..most - written).unwrap_or(&chunk)) {
+                Ok(n) => written += n,
+                Err(rustix::io::Errno::AGAIN) => break,
+                Err(e) => panic!("writing the terminal: {e}"),
+            }
+        }
+        written
+    }
+
+    /// Linux, as the drain test above: macOS revokes the terminal when its leader exits. Output
+    /// still to read holds the exit back past the drain's deadline, as the child's own does when a
+    /// slow holder reads it past the deadline. The terminal is filled again before every turn, so
+    /// it is never found with nothing to read until its writer is done.
     #[cfg(target_os = "linux")]
     #[test]
     fn the_exit_waits_for_output_still_to_read_past_the_drains_deadline() {
-        let writing = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
-        let (mut holder, writer) = exited_under_a_writer(512 << 10, &writing);
+        let (mut holder, held) = exited_with_its_terminal_held();
+        let mut left: usize = 512 << 10;
+        left -= fill(&held, left);
         holder.after_poll(true, Instant::now());
         let until = holder.draining_until.expect("the exit wasn't seen");
-        turn_until(&mut holder, "the exit", |h| h.exit().is_some());
+        let give_up = Instant::now() + DEADLINE;
+        while left > 0 {
+            assert!(Instant::now() < give_up, "the output was never read");
+            turn(&mut holder, give_up);
+            assert!(
+                holder.exit().is_none(),
+                "the exit was published with output still to read"
+            );
+            left -= fill(&held, left);
+        }
         assert!(
             Instant::now() >= until,
             "all of it was read before the deadline"
         );
+        drop(held);
+        turn_until(&mut holder, "the exit", |h| h.exit().is_some());
         let at_exit = holder.output().bytes;
         turn_until(&mut holder, "the end of the output", |h| !h.master_open);
-        writer.join().unwrap();
         assert_eq!(
             holder.output().bytes - at_exit,
             0,
@@ -647,16 +656,19 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn the_exit_is_published_once_the_drain_has_read_its_most_while_another_writes_on() {
-        let writing = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
-        let (mut holder, writer) = exited_under_a_writer(usize::MAX, &writing);
+        let (mut holder, held) = exited_with_its_terminal_held();
+        fill(&held, usize::MAX);
         holder.after_poll(true, Instant::now());
         let began = holder.output().bytes;
         assert!(holder.draining_until.is_some(), "the exit wasn't seen");
-        turn_until(&mut holder, "the exit", |h| h.exit().is_some());
+        // A chunk a turn, and a turn at least `READ_FOR`: a few seconds, more on a loaded host.
+        let give_up = Instant::now() + DEADLINE * 6;
+        while holder.exit().is_none() {
+            assert!(Instant::now() < give_up, "the exit was never published");
+            fill(&held, usize::MAX);
+            turn(&mut holder, give_up);
+        }
         let drained = holder.output().bytes - began;
-        writing.store(false, std::sync::atomic::Ordering::Relaxed);
-        turn_until(&mut holder, "the end of the output", |h| !h.master_open);
-        writer.join().unwrap();
         assert!(
             (EXIT_DRAIN_MOST..EXIT_DRAIN_MOST + READ_CHUNK).contains(&drained),
             "{drained} read in the drain"
