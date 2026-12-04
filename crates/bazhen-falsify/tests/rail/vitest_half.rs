@@ -53,7 +53,7 @@ impl Leg {
         Ok(outcome)
     }
 
-    fn against_base(&mut self, extra: &[(&str, &str)]) -> Result<Outcome> {
+    pub(crate) fn against_base(&mut self, extra: &[(&str, &str)]) -> Result<Outcome> {
         let base = self.fx.base.clone();
         self.falsify(&["--base", &base], extra)
     }
@@ -77,7 +77,7 @@ impl Leg {
     }
 
     /// Rewrites the branch's commit so its test file has the base's test `v` as `call` instead.
-    fn rename_test(&self, call: &str, trailer: Option<&str>) -> Result<()> {
+    pub(crate) fn rename_test(&self, call: &str, trailer: Option<&str>) -> Result<()> {
         self.write(TEST, &format!("{IMPORTS}{call}\n"))?;
         self.git(&["add", TEST])?;
         self.amend(trailer)
