@@ -34,6 +34,8 @@ pub(crate) const RAIL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../script
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Half {
     Node,
+    /// Only the vitest half's cases, which run on Linux alone, judge through the rail.
+    #[cfg(target_os = "linux")]
     Rail,
 }
 
@@ -250,6 +252,7 @@ impl Fx {
                 node.arg(FALSIFY);
                 node
             }
+            #[cfg(target_os = "linux")]
             Half::Rail => {
                 let mut rail = Command::new(RAIL);
                 rail.arg("falsify");
@@ -262,6 +265,7 @@ impl Fx {
         ];
         let half_var = match half {
             Half::Node => vec![],
+            #[cfg(target_os = "linux")]
             Half::Rail => vec![("BZ_FALSIFY_VITEST_HALF", "rail")],
         };
         command
