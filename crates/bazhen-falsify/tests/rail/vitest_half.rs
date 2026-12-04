@@ -1,6 +1,6 @@
-//! The vitest half, judged twice on fixtures alike: by `scripts/falsify.ts`, and by the rail itself
-//! (`BZ_FALSIFY_VITEST_HALF=rail`). Each case asks the same of both, so until the rail takes the
-//! half over, a difference between them fails here. The cases are `scripts/falsify.medium.test.ts`'s
+//! The vitest half, judged twice on fixtures alike: by `scripts/falsify.ts`, and by the rail itself,
+//! as it judges by default. Each case asks the same of both, so while `BZ_FALSIFY_VITEST_HALF=node`
+//! can still hand a run to node, a difference between them fails here. The cases are `scripts/falsify.medium.test.ts`'s
 //! for a branch in a linked worktree, one that changes a script, the Makefile or the standards
 //! corpus, one with new tests in two vitest projects, and a run stopped on a signal.
 
@@ -301,7 +301,7 @@ fn refuses_a_falsify_the_run_starts_on_the_repository_it_is_judging_and_leaves_n
         |leg| {
             let (command, half) = match leg.half {
                 Half::Node => (format!("node {FALSIFY}"), ""),
-                Half::Rail => (format!("{RAIL} falsify"), "rail"),
+                Half::Rail => (format!("{RAIL} falsify"), ""),
             };
             let base = leg.fx.base.clone();
             let result = leg.against_base(&[
@@ -735,6 +735,28 @@ fn reads_the_title_of_a_chained_test_call_that_the_formatter_wrapped_onto_its_ne
         Ok((
             result.status,
             result.output.contains(&format!("KILLED   {TEST} › caps")),
+        ))
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn fails_on_a_new_rust_test_until_a_control_names_it_by_its_full_path() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    alike(&(Some(1), true, Some(1), Some(0)), |leg| {
+        leg.fx.add_rust_tests(&["tests::reads_a_frame"])?;
+        let before = leg.against_base(&[])?;
+        let control =
+            |fx: &Fx, line: &str| fx.commit(&["--allow-empty", "-m", "test: control", "-m", line]);
+        control(&leg.fx, "Control: reads_a_frame: x -> y")?;
+        let bare_name = leg.against_base(&[])?.status;
+        control(&leg.fx, "Control: tests::reads_a_frame: x -> y")?;
+        let named = leg.against_base(&[])?.status;
+        Ok((
+            before.status,
+            before.output.contains("Control: tests::reads_a_frame:"),
+            bare_name,
+            named,
         ))
     })
 }
