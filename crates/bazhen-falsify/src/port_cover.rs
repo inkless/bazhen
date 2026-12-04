@@ -616,37 +616,8 @@ impl<'a> Checked<'a> {
         else {
             return Ok(1);
         };
-        // Falsify's own limits under a mutant: the run's from how long the unmutated one took,
-        // each test's from its own time in it.
-        let limits = Limits::under_mutants(
-            if self.rust.timeout_set {
-                self.rust.timeout_ms
-            } else {
-                mutant_run_ms(self.rust.timeout_ms, rust_took)
-            },
-            &self
-                .ports
-                .iter()
-                .map(|p| (p.to.clone(), took.get(&p.to.key()).copied()))
-                .collect::<Vec<_>>(),
-        );
-        let failing: Vec<String> = self
-            .ports
-            .iter()
-            .zip(&unmutated)
-            .filter(|(_, (ts, rust))| !ts || !rust)
-            .map(|(p, (ts, _))| {
-                let (side, name) = if *ts {
-                    ("Rust test", format!("{} › {}", p.to.target, p.to.path))
-                } else {
-                    (
-                        "TypeScript test",
-                        format!("{} › {}", p.from.file, p.from.title),
-                    )
-                };
-                format!("port-cover: refused: the {side} {name} fails with no mutant applied.")
-            })
-            .collect();
+        let limits = self.mutant_limits(&took, rust_took);
+        let failing = self.failing(&unmutated);
         if !failing.is_empty() {
             for line in failing {
                 tell(&line);
@@ -1101,6 +1072,43 @@ impl<'a> Checked<'a> {
                 .collect(),
             rust_took,
         }))
+    }
+
+    /// Falsify's own limits under a mutant: the run's from how long the unmutated one took,
+    /// `rust_took`, each test's from its own time in it, as `took` has it.
+    fn mutant_limits(&self, took: &BTreeMap<String, Duration>, rust_took: Duration) -> Limits {
+        Limits::under_mutants(
+            if self.rust.timeout_set {
+                self.rust.timeout_ms
+            } else {
+                mutant_run_ms(self.rust.timeout_ms, rust_took)
+            },
+            &self
+                .ports
+                .iter()
+                .map(|p| (p.to.clone(), took.get(&p.to.key()).copied()))
+                .collect::<Vec<_>>(),
+        )
+    }
+
+    /// A refusal for each side of a pair that failed with no mutant, as `unmutated` has them.
+    fn failing(&self, unmutated: &[(bool, bool)]) -> Vec<String> {
+        self.ports
+            .iter()
+            .zip(unmutated)
+            .filter(|(_, (ts, rust))| !ts || !rust)
+            .map(|(p, (ts, _))| {
+                let (side, name) = if *ts {
+                    ("Rust test", format!("{} › {}", p.to.target, p.to.path))
+                } else {
+                    (
+                        "TypeScript test",
+                        format!("{} › {}", p.from.file, p.from.title),
+                    )
+                };
+                format!("port-cover: refused: the {side} {name} fails with no mutant applied.")
+            })
+            .collect()
     }
 
     /// Both runs under `mutant`, applied at the base and at HEAD; `None` when it doesn't build at
