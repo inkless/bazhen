@@ -74,6 +74,9 @@ RUN pnpm fetch
 # the suites start processes with only an allowlisted environment, which has no RUSTUP_HOME.
 COPY --chown=node rust-toolchain.toml ./
 RUN rustup show && cargo --version
+# port-cover reads coverage with LLVM's tools, installed for the toolchain rust-toolchain.toml
+# pins, in this folder, rather than named there, so no other build installs them.
+RUN rustup component add llvm-tools
 COPY --chown=node Cargo.toml Cargo.lock ./
 COPY --chown=node crates crates
 RUN cargo fetch --locked
