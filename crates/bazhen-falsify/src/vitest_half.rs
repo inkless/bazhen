@@ -678,6 +678,22 @@ fn reached_binaries(repo: &Repo<'_>, to_run: &[&TestRef]) -> Result<Reached, Unj
     repo.checked(reached)
 }
 
+/// Says the branch has no new tests to judge, and the `Guard:` lines that name none: the code
+/// falsify exits with, 1 when there are any.
+fn no_new_tests(base: &str, strays: &[String]) -> u8 {
+    let base: String = base.chars().take(12).collect();
+    tell(&format!("falsify: no new tests between {base} and HEAD"));
+    if strays.is_empty() {
+        return 0;
+    }
+    let strays: Vec<String> = strays.iter().map(|line| format!("  {line}")).collect();
+    say(&format!(
+        "\nThese Guard: lines name no new TypeScript test:\n{}",
+        strays.join("\n")
+    ));
+    1
+}
+
 /// Judges what `found` holds, and says what it came to: the code falsify exits with.
 fn judged(repo: &Repo<'_>, reader: &dyn Reader, found: &Targets) -> Result<u8, Unjudged> {
     let to_run: Vec<&TestRef> = found
@@ -720,9 +736,7 @@ fn judged(repo: &Repo<'_>, reader: &dyn Reader, found: &Targets) -> Result<u8, U
     };
     let rust_timeout_ms = run_timeout_ms(&repo.env)?;
     if to_run.is_empty() && rust.verdicts.is_empty() {
-        let base: String = repo.base.chars().take(12).collect();
-        tell(&format!("falsify: no new tests between {base} and HEAD"));
-        return Ok(0);
+        return Ok(no_new_tests(&repo.base, &strays));
     }
     let mut results = Judged::of_rust(&rust);
     let mut unmoved = Vec::new();

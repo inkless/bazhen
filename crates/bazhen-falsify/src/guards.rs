@@ -44,8 +44,12 @@ pub fn guards_of(log: &str) -> Vec<Guard> {
         let mut subjects = Vec::new();
         let mut blocks: Vec<String> = Vec::new();
         let mut block: Option<Vec<&str>> = None;
+        // As `/^Guard: (.+)$/` reads a line: `.` takes no line terminator.
         let subject_of = |line: &str, subjects: &mut Vec<String>| {
-            if let Some(subject) = line.strip_prefix(GUARD_PREFIX).filter(|s| !s.is_empty()) {
+            if let Some(subject) = line
+                .strip_prefix(GUARD_PREFIX)
+                .filter(|s| !s.is_empty() && !s.contains(['\r', '\u{2028}', '\u{2029}']))
+            {
                 subjects.push(subject.to_owned());
             }
         };
@@ -80,7 +84,8 @@ pub fn guards_of(log: &str) -> Vec<Guard> {
     guards
 }
 
-/// The old and new line counts a hunk header `@@ -a[,b] +c[,d] @@` gives, each 1 when omitted.
+/// The old and new line counts a hunk header `@@ -a[,b] +c[,d] @@` gives, each 1 when omitted. A
+/// count too big for a `usize` is the largest one, as no hunk holds that many lines.
 fn hunk_counts(line: &str) -> Option<(usize, usize)> {
     let rest = line.strip_prefix("@@ -")?;
     let (old, rest) = rest.split_once(" +")?;
@@ -88,7 +93,7 @@ fn hunk_counts(line: &str) -> Option<(usize, usize)> {
     let count = |range: &str| -> Option<usize> {
         let (start, count) = range.split_once(',').unwrap_or((range, "1"));
         let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
-        (digits(start) && digits(count)).then(|| count.parse().ok())?
+        (digits(start) && digits(count)).then(|| count.parse().unwrap_or(usize::MAX))
     };
     Some((count(old)?, count(new)?))
 }
@@ -172,25 +177,22 @@ pub fn numstat_paths(numstat: &str) -> Option<Vec<String>> {
 ///
 /// # Errors
 ///
-/// The reader itself failed.
+/// The reader itself failed, or gave a call whose body isn't JSON.
 pub fn is_fails_test(source: &str, title: &str, reader: &dyn Reader) -> Result<bool, Unreadable> {
     let Ok(calls) = reader.calls(source)? else {
         return Ok(false);
     };
-    Ok(calls
-        .iter()
-        .filter(|c| c.title.as_deref() == Some(title))
-        .any(|c| {
-            let tokens: Vec<String> = serde_json::from_str::<Value>(&c.body)
-                .ok()
-                .and_then(|v| v.as_array().cloned())
-                .unwrap_or_default()
-                .into_iter()
-                .filter_map(|t| t.as_str().map(str::to_owned))
-                .collect();
-            let open = tokens.iter().position(|t| t == "(").unwrap_or(0);
-            tokens.iter().take(open).any(|t| t == "fails")
-        }))
+    for call in calls.iter().filter(|c| c.title.as_deref() == Some(title)) {
+        let body: Value = serde_json::from_str(&call.body).map_err(Unreadable::AnswerNotJson)?;
+        let tokens: Vec<&str> = body.as_array().map_or_else(Vec::new, |items| {
+            items.iter().filter_map(Value::as_str).collect()
+        });
+        let open = tokens.iter().position(|t| *t == "(").unwrap_or(0);
+        if tokens.iter().take(open).any(|t| *t == "fails") {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// Whether `after` holds code `before` doesn't: other tokens, comments and layout aside, or, for a
@@ -400,6 +402,29 @@ mod tests {
                 ("c2".to_owned(), String::new())
             ]
         );
+    }
+
+    #[test]
+    fn reads_no_guard_subject_that_holds_a_line_terminator() {
+        let log = commit("c1", &["Guard: x.test.ts › one\r", "Guard: x\u{2028}y"]);
+        assert_eq!(guards_of(&log), []);
+    }
+
+    #[test]
+    fn reads_a_hunk_count_too_big_to_hold_as_the_largest() {
+        assert_eq!(
+            hunk_counts("@@ -1,99999999999999999999999 +1 @@"),
+            Some((usize::MAX, 1))
+        );
+    }
+
+    #[test]
+    fn refuses_a_call_of_the_test_whose_body_isn_t_json() {
+        let reader = Fake::default().with_calls("s", Ok(vec![call(Some("t"), "not json")]));
+        assert!(matches!(
+            is_fails_test("s", "t", &reader),
+            Err(Unreadable::AnswerNotJson(_))
+        ));
     }
 
     #[test]

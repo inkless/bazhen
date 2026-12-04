@@ -749,7 +749,8 @@ checksum = "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d"
   patterns in them; parses nothing itself"""
 "crates/bazhen-falsify/src/vitest_half/guard_runs.rs::check_plans" = """\
   hands the branch's own test files and the break's files, read through git, to \
-  related_reverts, is_fails_test and changes_code; parses nothing itself"""
+  related_reverts, is_fails_test and changes_code, and through break_paths hands git apply's \
+  --numstat and --summary output to numstat_paths and reshapes; parses nothing itself"""
 "crates/bazhen-falsify/src/vitest_half.rs::Runs::run_projects" = """\
   reads back what falsify's reporter wrote for its own run, through partial_report"""
 "crates/bazhen-falsify/src/vitest_half.rs::workspace_packages" = """\
