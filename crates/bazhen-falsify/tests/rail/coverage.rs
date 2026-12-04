@@ -92,6 +92,27 @@ fn counts(lcov: &str, source: &str) -> Vec<(u32, u64)> {
     found
 }
 
+/// The lcov export of the coverage `written`, the profiles of a run of `binary`.
+fn exported(dir: &Path, binary: &Path, written: &[PathBuf]) -> Result<String> {
+    let merged = dir.join("merged.profdata").to_string_lossy().into_owned();
+    let mut merge: Vec<String> = ["merge", "-sparse", "-o", &merged]
+        .map(str::to_owned)
+        .to_vec();
+    merge.extend(written.iter().map(|p| p.to_string_lossy().into_owned()));
+    let merge: Vec<&str> = merge.iter().map(String::as_str).collect();
+    run(&llvm_tool("llvm-profdata")?, &merge)?;
+    run(
+        &llvm_tool("llvm-cov")?,
+        &[
+            "export",
+            "-format=lcov",
+            "-instr-profile",
+            &merged,
+            &binary.to_string_lossy(),
+        ],
+    )
+}
+
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn a_sigkilled_binary_built_for_coverage_still_leaves_the_lines_it_ran() -> Result<()> {
@@ -126,26 +147,11 @@ fn a_sigkilled_binary_built_for_coverage_still_leaves_the_lines_it_ran() -> Resu
     let written: Vec<PathBuf> = fs::read_dir(&profiles)?
         .map(|e| e.map(|e| e.path()))
         .collect::<Result<_, _>>()?;
-    let merged = dir.join("merged.profdata");
-    let mut merge = vec!["merge", "-sparse", "-o"];
-    let merged_arg = merged.to_string_lossy().into_owned();
-    merge.push(&merged_arg);
-    let written_args: Vec<String> = written
-        .iter()
-        .map(|p| p.to_string_lossy().into_owned())
-        .collect();
-    merge.extend(written_args.iter().map(String::as_str));
-    run(&llvm_tool("llvm-profdata")?, &merge)?;
-    let lcov = run(
-        &llvm_tool("llvm-cov")?,
-        &[
-            "export",
-            "-format=lcov",
-            "-instr-profile",
-            &merged_arg,
-            &binary.to_string_lossy(),
-        ],
-    )?;
+    let lcov = if written.is_empty() {
+        String::new()
+    } else {
+        exported(&dir, &binary, &written)?
+    };
     let lines = counts(&lcov, "cover_probe.rs");
     let count_of = |n: u32| lines.iter().find(|(l, _)| *l == n).map(|(_, c)| *c);
     let seen = (
