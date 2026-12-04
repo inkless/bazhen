@@ -199,10 +199,14 @@ Every new test must be shown to fail without the code it covers.
   branch whose message holds ` ```diff ` blocks against HEAD, with a line naming each test it
   breaks, by its file and title as falsify prints them:
   `Control: <file> › <title>: <what you broke> -> <how the test failed>`. Falsify checks the break
-  before any test runs as it checks a guard's, except that it may change any source file the test
-  imports directly at HEAD, changed by the branch or not, so a test of a new function breaks that
-  function and a characterization test breaks the code it pins. It may not change a test file,
-  test support, or a file that isn't source (`package.json`, a vitest config). Then the test runs
+  before any test runs as it checks a guard's, except that it may change source at HEAD, changed
+  by the branch or not, that the test file reaches in one step: a file it imports by a relative
+  path or names with `new URL(…, import.meta.url)`; any source under a workspace package it
+  imports (importing `@bazhen/protocol` makes all of `packages/protocol/src/` breakable); every
+  `standards/*.toml` list, when it imports a script that reads them; and the root `Makefile`,
+  when it names it. So a test of a new function breaks that function and a characterization test
+  breaks the code it pins. It may not change a test file, test support, or a file that isn't
+  source (`package.json`, a vitest config). Then the test runs
   at HEAD, where it must pass, and under each break that names it, where it must fail on an
   assertion of its own, as a GUARDED test must; it is then CONTROLLED, printed with the assertion
   that failed. Anything else leaves it INVALID with the reason, and falsify fails, printing the
@@ -256,12 +260,13 @@ Every new test must be shown to fail without the code it covers.
   It refuses a break that doesn't apply to HEAD, a test written with `.fails`, whose result a break
   would invert, and more than ten commits that carry a guard's break. Each break is applied to a
   scratch index, never the checkout's, and a break that leaves a file signalling is refused
-  outside a sandbox, as a signalling revert is. After the revert run, in the same worktree, the guarded tests
-  run once at HEAD, where each must pass; then each break is applied to HEAD alone and the tests it
-  guards run, the worktree going back to HEAD after each. A test is GUARDED only when it fails under
-  every break that names it on an `AssertionError` (chai's or `node:assert`'s) whose first frame
-  outside node_modules is in the test file. A pass, a timeout, a missing result, a throw as the file
-  loads, a `TypeError`, or an assertion a helper throws leaves it SURVIVED, printed with the reason.
+  outside a sandbox, as a signalling revert is. After the revert run, in the same worktree, the
+  guarded tests run once at HEAD, where each must pass; then each break is applied to HEAD alone
+  and the tests it guards run, the worktree going back to HEAD after each. A test is GUARDED only
+  when it fails under every break that names it on an `AssertionError` (chai's or
+  `node:assert`'s) whose first frame outside node_modules is in the test file. A pass, a
+  timeout, a missing result, a throw as the file loads, a `TypeError`, or an assertion a helper
+  throws leaves it SURVIVED, printed with the reason.
   So a break must fail the test well inside the project's `testTimeout` (vitest's 5 s default for
   the unit project, 30 s for the medium one): a guard on a scan's time bound needs an input that breaks the bound
   in seconds, not one that makes the backtracking scan run out the clock. A GUARDED test is printed
