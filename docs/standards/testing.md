@@ -122,7 +122,9 @@ Every new test must be shown to fail without the code it covers.
 - **Revert check.** CI runs it on every pull request, and you run `make test-real ARGS=falsify`
   before pushing. It takes the branch's new tests and runs them against the source as it was at the
   branch's merge base with main (origin/main when there is a remote), in a throwaway
-  worktree (`scripts/falsify.ts`). The source is every file the branch changed under `apps/*/src`
+  worktree. The falsify rail (`crates/bazhen-falsify`) judges both the TypeScript and the Rust
+  tests itself. `BZ_FALSIFY_VITEST_HALF=node` hands the run to `scripts/falsify.ts` instead, as
+  before the rail took it over; it is the way back while the TypeScript falsify remains. The source is every file the branch changed under `apps/*/src`
   or `packages/*/src`, its TypeScript under `scripts/`, the lists under `standards/` and the root
   `Makefile`, tests aside; a test that names `"Makefile"` is related to it. `scripts/falsify.ts`
   is reverted like any other script: the copy that runs is your checkout's, so only the tests

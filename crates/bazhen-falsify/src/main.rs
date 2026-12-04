@@ -1,8 +1,8 @@
 //! The falsify rail, `scripts/xtask.sh falsify [--base <ref> | --harness]`: it judges a branch's
 //! new tests against its base (docs/standards/testing.md § Falsification). It reverts and mutates
-//! code that may signal processes, so it judges only in a sandbox. It hands each run to
-//! `scripts/falsify.ts` in the tree it was built from, which hands the branch's Rust tests back to
-//! it (`--rust-half`).
+//! code that may signal processes, so it judges only in a sandbox. It judges both halves itself;
+//! with `BZ_FALSIFY_VITEST_HALF=node` it hands the run to `scripts/falsify.ts` in the tree it was
+//! built from, as it did before, which hands the branch's Rust tests back to it (`--rust-half`).
 
 use std::ffi::OsString;
 use std::io::Write as _;
@@ -91,14 +91,8 @@ fn main() -> ExitCode {
             }
             hand_off(&falsify, &args)
         }
-        Entry::Judge
-            if env
-                .get(&OsString::from(RAIL_VAR))
-                .is_some_and(|v| v == "rail") =>
-        {
-            judge_here(&root, &env, &args)
-        }
-        Entry::Judge => hand_off(&falsify, &args),
+        Entry::Judge if hands_to_node(&env) => hand_off(&falsify, &args),
+        Entry::Judge => judge_here(&root, &env, &args),
         Entry::RustHalf { base, head } => {
             // The repository judged is the one it is run in, which may not be falsify's own.
             let top = Command::new("git")
@@ -141,6 +135,12 @@ fn main() -> ExitCode {
             }
         }
     }
+}
+
+/// Whether a run is handed to `scripts/falsify.ts`: only when `BZ_FALSIFY_VITEST_HALF` is `node`.
+fn hands_to_node(env: &Env) -> bool {
+    env.get(&OsString::from(RAIL_VAR))
+        .is_some_and(|v| v == "node")
 }
 
 /// Judges the branch in this process, the vitest half too, rather than hand it to node.
@@ -212,6 +212,20 @@ mod tests {
                 Entry::Refuse,
                 Entry::Judge,
             ]
+        );
+    }
+
+    #[test]
+    fn judges_itself_unless_told_to_hand_the_run_to_node() {
+        let env = |value: Option<&str>| -> Env {
+            value
+                .map(|v| (OsString::from(RAIL_VAR), OsString::from(v)))
+                .into_iter()
+                .collect()
+        };
+        assert_eq!(
+            [None, Some("node"), Some("rail"), Some("")].map(|v| hands_to_node(&env(v))),
+            [false, true, false, false]
         );
     }
 }

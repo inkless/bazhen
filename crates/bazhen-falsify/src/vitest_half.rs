@@ -1,5 +1,5 @@
-//! falsify's vitest half, judged by the rail itself when `BZ_FALSIFY_VITEST_HALF=rail`, as
-//! `scripts/falsify.ts` judges it otherwise: the branch's new TypeScript tests and corpus cases,
+//! falsify's vitest half, judged by the rail itself unless `BZ_FALSIFY_VITEST_HALF=node` hands it
+//! to `scripts/falsify.ts`, which judges it alike: the branch's new TypeScript tests and corpus cases,
 //! run against the base's source in a worktree of HEAD, and its Rust tests by the Rust half,
 //! in-process.
 //!
@@ -54,7 +54,7 @@ use crate::worktrees::{Worktree, sweep_stale};
 
 mod guard_runs;
 
-/// The variable that has the rail judge the vitest half itself, when it is `rail`.
+/// The variable that has the rail hand the run to `scripts/falsify.ts`, when it is `node`.
 pub const RAIL_VAR: &str = "BZ_FALSIFY_VITEST_HALF";
 /// Set to the repository a run judges, so a run something it ran started on it again refuses.
 const JUDGING: &str = "BZ_FALSIFY_JUDGING";
@@ -165,7 +165,7 @@ fn memory_cap(said: &str) -> Option<String> {
 }
 
 /// The environment every step falsify runs gets: `isolated`'s, without the variable that has the
-/// rail judge the vitest half, which is falsify's own and no test's.
+/// rail hand a run to node, which is falsify's own and no test's.
 fn step_env(env: &Env) -> Env {
     let mut env = isolated(env);
     env.remove(&OsString::from(RAIL_VAR));

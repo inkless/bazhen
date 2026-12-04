@@ -208,7 +208,11 @@ impl Fx {
     /// The environment for every command: no inherited repository, no user or system git config.
     fn env(&self, extra: &[(&str, &str)]) -> Vec<(OsString, OsString)> {
         let mut env: Vec<(OsString, OsString)> = std::env::vars_os()
-            .filter(|(name, _)| !name.to_string_lossy().starts_with("GIT_"))
+            .filter(|(name, _)| {
+                let name = name.to_string_lossy();
+                // The rail judges as it does by default, whatever the run's own environment says.
+                !name.starts_with("GIT_") && name != "BZ_FALSIFY_VITEST_HALF"
+            })
             .collect();
         let mut path = OsString::from(self.root.join("bin"));
         path.push(":");
@@ -246,7 +250,7 @@ impl Fx {
     }
 
     /// falsify with `args` in the branch's worktree, ready to start: `node scripts/falsify.ts`, or
-    /// `scripts/xtask.sh falsify` with `BZ_FALSIFY_VITEST_HALF=rail`, which judges it all itself.
+    /// `scripts/xtask.sh falsify`, which judges it all itself by default.
     fn half_command(&self, half: Half, args: &[&str], extra: &[(&str, &str)]) -> Command {
         let mut command = match half {
             Half::Node => {
@@ -265,16 +269,11 @@ impl Fx {
             ("GIT_DIR", self.root.join("bogus.git")),
             ("GIT_INDEX_FILE", self.root.join("bogus-index")),
         ];
-        let half_var = match half {
-            Half::Node => vec![],
-            #[cfg(target_os = "linux")]
-            Half::Rail => vec![("BZ_FALSIFY_VITEST_HALF", "rail")],
-        };
         command
             .args(args)
             .current_dir(&self.linked)
             .env_clear()
-            .envs(self.env(&[half_var.as_slice(), extra].concat()))
+            .envs(self.env(extra))
             .envs(bogus)
             .stdin(Stdio::null());
         command
