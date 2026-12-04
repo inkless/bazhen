@@ -135,10 +135,7 @@ struct Scratch(PathBuf);
 
 impl Scratch {
     fn new(prefix: &str) -> Result<Self> {
-        Self::new_in(&env::temp_dir(), prefix)
-    }
-
-    fn new_in(base: &Path, prefix: &str) -> Result<Self> {
+        let base = env::temp_dir();
         for n in 0.. {
             let path = base.join(format!("{prefix}{}-{n}", process::id()));
             match fs::create_dir(&path) {
@@ -853,27 +850,20 @@ fn the_wrapper_refuses_a_cargo_lock_that_doesn_t_match_the_workspace_and_leaves_
 #[test]
 fn the_wrapper_runs_only_the_one_executable_cargo_names_and_refuses_none_or_two() {
     // Scripts of its own, since macOS keeps true and false in /usr/bin, not /bin, on the
-    // filesystem of the build folder, where the wrapper links what it runs.
-    let target = root().unwrap().join("target");
-    let scripts = Scratch::new_in(&target, "bz-cargo-config-").unwrap();
-    let passes = runner(scripts.path(), "passes", PASSES).unwrap();
-    let fails = runner(scripts.path(), "fails", "exit 1").unwrap();
+    // filesystem of the copy's build folder, where the wrapper links what it runs.
+    let dir = Scratch::new("bz-cargo-config-").unwrap();
+    let copy = workspace(dir.path()).unwrap();
+    let passes = runner(dir.path(), "passes", PASSES).unwrap();
+    let fails = runner(dir.path(), "fails", "exit 1").unwrap();
     let (passes, fails) = (passes.to_str().unwrap(), fails.to_str().unwrap());
     let runs: Vec<_> = [&[][..], &[passes, fails], &[passes]]
         .iter()
-        .map(|executables| {
-            let dir = Scratch::new("bz-cargo-config-").unwrap();
-            let path = fake_cargo(dir.path(), executables).unwrap();
-            let run = start(
-                &wrapped(&["help"]).unwrap(),
-                &root().unwrap(),
-                &[("PATH", &path)],
-            )
-            .unwrap();
-            (
-                run.status.code(),
-                stderr(&run).contains("no single executable"),
-            )
+        .enumerate()
+        .map(|(n, executables)| {
+            let cargo = dir.path().join(format!("cargo-{n}"));
+            fs::create_dir(&cargo).unwrap();
+            let (code, said, _) = under_fake_cargo_in(&cargo, &copy, executables).unwrap();
+            (code, said.contains("no single executable"))
         })
         .collect();
     assert_eq!(runs, [(Some(1), true), (Some(1), true), (Some(0), false)]);
@@ -1355,28 +1345,22 @@ fn a_run_that_loses_its_handoff_builds_again_without_a_clean_so_the_other_keeps_
     );
 }
 
-/// The checkout's wrapper under a `cargo` that names `executables`, from `dir`: its exit, its
-/// stderr, and how many builds it asked for.
+/// `under_fake_cargo_in`, in a workspace copy of its own in `dir`.
 fn under_fake_cargo(dir: &Path, executables: &[&str]) -> Result<(Option<i32>, String, usize)> {
-    fake_cargo_runs(dir, &wrapped(&["help"])?, executables)
+    under_fake_cargo_in(dir, &workspace(dir)?, executables)
 }
 
-/// `under_fake_cargo`, with the wrapper copied into `copy`.
+/// The wrapper copied into `copy`, under a `cargo` that names `executables`, from `dir`: its exit,
+/// its stderr, and how many builds it asked for. Never the checkout's wrapper: a run that links
+/// keeps what it ran, and the inputs it was built from, in its build folder, and every fake
+/// cargo's run there would take that record for its own.
 fn under_fake_cargo_in(
     dir: &Path,
     copy: &Path,
     executables: &[&str],
 ) -> Result<(Option<i32>, String, usize)> {
-    fake_cargo_runs(dir, &wrapped_in(copy, &["help"])?, executables)
-}
-
-fn fake_cargo_runs(
-    dir: &Path,
-    wrapper: &[OsString],
-    executables: &[&str],
-) -> Result<(Option<i32>, String, usize)> {
     let path = fake_cargo(dir, executables)?;
-    let run = start(wrapper, &root()?, &[("PATH", &path)])?;
+    let run = start(&wrapped_in(copy, &["help"])?, &root()?, &[("PATH", &path)])?;
     let builds = fs::read_to_string(dir.join("fake-cargo").join("builds")).unwrap_or_default();
     Ok((run.status.code(), stderr(&run), builds.lines().count()))
 }
