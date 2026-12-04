@@ -10,6 +10,7 @@ use bazhen_protocol::agents::AgentState;
 use bazhen_protocol::mail::MailboxState;
 use bazhen_protocol::names::Role;
 use bazhen_protocol::roles::{RoleDefinition, RoleSource};
+use bazhen_protocol::text::trim;
 use proptest::prelude::*;
 
 fn agent_events() -> impl Strategy<Value = Vec<AgentEvent>> {
@@ -136,7 +137,7 @@ proptest! {
         let text = format!("---\n{front}\n---\n{body}");
         prop_assert!(text.len() < FILE_MAX);
         if let Ok(role) = parse_role("tester", text.as_bytes(), RoleSource::User) {
-            prop_assert!(!role.title.trim().is_empty());
+            prop_assert!(!trim(&role.title).is_empty());
         }
     }
 

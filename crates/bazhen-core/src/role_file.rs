@@ -5,6 +5,7 @@
 use bazhen_protocol::names::Role;
 use bazhen_protocol::roles::RoleDefinition;
 pub use bazhen_protocol::roles::RoleSource;
+pub use bazhen_protocol::text::trim;
 
 use crate::yaml::{self, Refused, Value};
 
