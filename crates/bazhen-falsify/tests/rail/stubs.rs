@@ -166,6 +166,8 @@ echo "NEXTEST: $*" >> "$STUB_LOG"
 if [ -f crates/x/src/lib.rs ] && grep -Fq "harnesses, // broken" crates/x/src/lib.rs; then exit 1; fi
 if [ "$2" = run ]; then
   [ "${NEXTEST_EXPERIMENTAL_LIBTEST_JSON:-}" = 1 ] || exit 101
+  # As a build of only some crates fails where the workspace's, unifying more features, builds.
+  case "$*" in *--package*) [ "${STUB_NARROW_BUILD_FAILS:-}" = 1 ] && exit 101 ;; esac
   echo "RUN: $(tr '\n' ' ' < crates/x/src/lib.rs)" >> "$STUB_LOG"
   hang=""
   if grep -q MUTATED crates/x/src/lib.rs; then hang="${STUB_HANG:-}"; else hang="${STUB_HANG_UNMUTATED:-}"; fi
@@ -298,6 +300,8 @@ if [ "$1" = build ]; then
 fi
 [ "$1" = metadata ] || exit 1
 [ "${STUB_FAIL_METADATA:-}" = 1 ] && exit 101
+# A branch's own report, with the members and resolve graph the Rust half's build scope reads.
+if [ -e metadata.json ]; then cat metadata.json; exit 0; fi
 printf '{"packages":['
 sep=""
 for manifest in crates/*/Cargo.toml; do

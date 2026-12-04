@@ -1,7 +1,7 @@
 //! What falsify reads from nextest: the tests a tree has, which of them a branch adds, and each
 //! test's result in a run.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value};
 
@@ -112,6 +112,32 @@ pub fn libtest_targets(report: &Value) -> Result<BTreeMap<String, String>, Unrea
         .collect())
 }
 
+/// The package of each of `tests`, by the `package-name` of the suites a list report names its
+/// target by.
+///
+/// # Errors
+///
+/// A report with no suites, a suite with no package name, or a test whose target it doesn't list.
+pub fn packages_of(report: &Value, tests: &[RustTest]) -> Result<BTreeSet<String>, Unreadable> {
+    let mut packages: BTreeMap<&str, &str> = BTreeMap::new();
+    for (binary, suite) in suites(report)? {
+        let package = suite
+            .get("package-name")
+            .and_then(Value::as_str)
+            .ok_or_else(|| Unreadable::NotListReport(format!("{binary} has no package name")))?;
+        packages.insert(target_of(binary), package);
+    }
+    tests
+        .iter()
+        .map(|t| {
+            packages
+                .get(t.target.as_str())
+                .map(|p| (*p).to_owned())
+                .ok_or_else(|| Unreadable::NotListReport(format!("no suite of {}", t.target)))
+        })
+        .collect()
+}
+
 /// A test's result in a run; `reason` is nextest's, as "time limit exceeded" for a test it ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TestEvent {
@@ -203,6 +229,32 @@ mod tests {
             })
             .collect();
         json!({ "rust-suites": suites })
+    }
+
+    #[test]
+    fn finds_each_test_s_package_by_its_target_or_refuses_a_target_the_report_lacks()
+    -> Result<(), Unreadable> {
+        let report = list_report(&[
+            ("bazhen-pid", "bazhen-pid", "bazhen_pid"),
+            ("bazhen-hook::bin/bazhen-hook", "bazhen-hook", "bazhen-hook"),
+            ("bazhen-holder::binary", "bazhen-holder", "binary"),
+        ]);
+        assert_eq!(
+            packages_of(
+                &report,
+                &[
+                    test("bazhen-pid", "tests::a"),
+                    test("bazhen-hook", "tests::b"),
+                    test("bazhen-holder::binary", "c"),
+                ]
+            )?,
+            BTreeSet::from(["bazhen-holder", "bazhen-hook", "bazhen-pid"].map(str::to_owned))
+        );
+        assert!(
+            packages_of(&report, &[test("bazhen-daemon", "tests::d")])
+                .is_err_and(|e| e.to_string().contains("no suite of bazhen-daemon"))
+        );
+        Ok(())
     }
 
     #[test]

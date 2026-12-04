@@ -3,6 +3,7 @@
 //! branch's changes, its new TypeScript tests and corpus cases, and vitest's reports.
 
 pub mod binaries;
+pub mod build_scope;
 pub mod calls;
 pub mod changes;
 pub mod controls;
@@ -45,4 +46,7 @@ pub enum Unreadable {
     /// `scripts/test-calls.ts --serve` answered something that isn't an answer.
     #[error("not an answer of scripts/test-calls.ts: {0}")]
     NotTestCalls(String),
+    /// A `cargo metadata` report without the members, packages or resolve graph it has.
+    #[error("not a cargo metadata report: {0}")]
+    NotMetadata(String),
 }

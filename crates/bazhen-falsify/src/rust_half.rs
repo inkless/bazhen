@@ -19,10 +19,11 @@ use bazhen_rails::{Env, gate_env::gate_env};
 use serde_json::{Value, json};
 use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 
+use crate::build_scope::{Scope, scope_of};
 use crate::mutants::{Mutant, mutant_listing, parse_mutants, unmutate};
 use crate::nextest::{
     RustTest, TestEvent, added_rust_tests, filterable, libtest_targets, nextest_filter,
-    rust_test_ids, test_events,
+    packages_of, rust_test_ids, test_events,
 };
 use crate::test_code::{TestCode, failed_on_assertion};
 use crate::worktrees::Worktree;
@@ -44,9 +45,9 @@ const LIBTEST_JSON_VERSION: &str = "0.1";
 const TIME_LIMIT: &str = "time limit exceeded";
 // Each test's own timeout, so a mutant that loops ends that test, not the whole run.
 const NEXTEST_PROFILE: &str = "[profile.falsify]\nslow-timeout = { period = \"5s\", terminate-after = 2 }\nfail-fast = false\n";
-/// The test gate's build options, so the tests falsify lists are the ones the gate runs.
-const TEST_BUILD: [&str; 9] = [
-    "--workspace",
+/// The test gate's build options but its `--workspace`, so the tests falsify lists are the ones
+/// the gate runs.
+const TEST_BUILD: [&str; 8] = [
     "--all-features",
     "--locked",
     "--config",
@@ -275,6 +276,8 @@ fn install_command(top: &Path, tool: &str) -> String {
 #[derive(Debug, Default)]
 struct Ran {
     out: String,
+    /// How long cargo said the build took, as it says it: `5.41s`, `1m 05s`.
+    built_in: Option<String>,
     timed_out: bool,
     memory_killed: bool,
     left: Option<String>,
@@ -305,6 +308,15 @@ pub(crate) fn cargo_env(top: &Path, env: &Env) -> Env {
         top.join("target/falsify").into_os_string(),
     );
     env
+}
+
+/// How long the build cargo reported in `report` took, as it says it.
+fn built_in(report: &str) -> Option<String> {
+    report.lines().find_map(|line| {
+        let rest = line.trim_start().strip_prefix("Finished `")?;
+        let (_, took) = rest.split_once(" target(s) in ")?;
+        Some(took.trim().to_owned())
+    })
 }
 
 /// Why falsify won't run cargo in the temporary worktree `dir` while it does `what`, if it won't:
@@ -393,6 +405,7 @@ impl Runner<'_> {
         let mut command = self.capped();
         command.args(["--memory", RUN_MEMORY, "--time", LIST_TIME, "--"]);
         command.args(["cargo-nextest", "nextest", "list"]);
+        command.args(Scope::Workspace.args());
         command.args(TEST_BUILD);
         command.args(["--message-format", "json"]);
         let (ok, out, _) = self.capture(command, self.rust_env(), "falsify-nextest.json", None)?;
@@ -426,9 +439,28 @@ impl Runner<'_> {
         parse_mutants(&listing).map_err(|e| e.to_string())
     }
 
+    /// The crates a run of `tests` builds, from `report`, HEAD's list report, and cargo's
+    /// metadata; or why it is the workspace.
+    fn scope(&self, report: &Value, tests: &[RustTest]) -> Result<Scope, String> {
+        let owners = packages_of(report, tests).map_err(|e| e.to_string())?;
+        let mut command = self.capped();
+        command.args(["--memory", RUN_MEMORY, "--time", LIST_TIME, "--"]);
+        command.args(["cargo", "metadata", "--format-version", "1"]);
+        command.args(TEST_BUILD);
+        let (ok, out, _) = self
+            .capture(command, self.rust_env(), "falsify-metadata.json", None)
+            .map_err(|e| e.to_string())?;
+        if !ok {
+            return Err("`cargo metadata` failed".to_owned());
+        }
+        let metadata: Value =
+            serde_json::from_str(&out).map_err(|e| format!("`cargo metadata` printed {e}"))?;
+        scope_of(&metadata, &owners).map_err(|e| e.to_string())
+    }
+
     /// Runs `tests` once, in a capped scope of their own, and returns nextest's libtest-json-plus
     /// output, however it exited, and what capped said of it.
-    fn run_tests(&self, tests: &[RustTest]) -> Result<Ran, Unjudged> {
+    fn run_tests(&self, scope: &Scope, tests: &[RustTest]) -> Result<Ran, Unjudged> {
         let kills = self.dir.join("falsify-memory-kills");
         if kills.exists() {
             fs::remove_file(&kills)?;
@@ -443,6 +475,7 @@ impl Runner<'_> {
         let mut command = self.capped();
         command.args(["--own-scope", "--memory", RUN_MEMORY, "--time", &time, "--"]);
         command.args(["cargo-nextest", "nextest", "run"]);
+        command.args(scope.args());
         command.args(TEST_BUILD);
         command.arg("--tool-config-file");
         let mut profile = OsString::from("falsify:");
@@ -465,6 +498,7 @@ impl Runner<'_> {
         )?;
         Ok(Ran {
             out,
+            built_in: built_in(&err),
             timed_out: err
                 .lines()
                 .any(|l| l.starts_with("capped: stopped at the ") && l.ends_with(" time cap")),
@@ -672,9 +706,30 @@ fn mutate(
         .filter(|t| filterable(t) && !at_base.contains(&t.key()) && !shared(t))
         .cloned()
         .collect();
+    let judging = !runnable.is_empty() && !mutants.is_empty();
+    let mut scope = Scope::Workspace;
+    if judging {
+        match runner.scope(report, &runnable) {
+            Ok(Scope::Packages(names)) => {
+                say(&format!(
+                    "falsify: the Rust runs build only the crates the new tests' crates need: {}",
+                    names.join(", ")
+                ));
+                scope = Scope::Packages(names);
+            }
+            Ok(Scope::Workspace) => say(
+                "falsify: the Rust runs build the whole workspace, every crate of which the new \
+                 tests' crates need",
+            ),
+            Err(why) => say(&format!(
+                "falsify: the Rust runs build the whole workspace, as the crates the new tests \
+                 need can't be told: {why}"
+            )),
+        }
+    }
     let unmutated_start = Instant::now();
-    let unmutated = if !runnable.is_empty() && !mutants.is_empty() {
-        runner.run_tests(&runnable)?
+    let mut unmutated = if judging {
+        runner.run_tests(&scope, &runnable)?
     } else {
         Ran::default()
     };
@@ -702,13 +757,27 @@ fn mutate(
         }
     };
     judge_leftovers(&unmutated, &runnable, "unmutated");
+    // Every verdict compares two builds of one scope, and a test the narrower build fails isn't
+    // judged by it: a crate unified with fewer features there than in the gate's build.
+    if matches!(scope, Scope::Packages(_)) {
+        let passed = passing(&test_events(&unmutated.out, &targets));
+        if !runnable.iter().all(passed) {
+            say(
+                "falsify: a new Rust test didn't pass unmutated, built with only the crates it \
+                 needs, so the Rust runs build the whole workspace",
+            );
+            scope = Scope::Workspace;
+            unmutated = runner.run_tests(&scope, &runnable)?;
+            judge_leftovers(&unmutated, &runnable, "unmutated");
+        }
+    }
     let passed_unmutated = passing(&test_events(&unmutated.out, &targets));
     let mut pending: Vec<RustTest> = runnable
         .iter()
         .filter(|t| passed_unmutated(t))
         .cloned()
         .collect();
-    if !runnable.is_empty() && !mutants.is_empty() {
+    if judging {
         say(&format!(
             "falsify: {} run unmutated in {} s, {} passing",
             counted(runnable.len(), "new Rust test"),
@@ -728,8 +797,10 @@ fn mutate(
         let original = unmutate(&mutant.patch, &mutant.file);
         let mut out_of_time = false;
         let mut out_of_memory = false;
+        let mut built = None;
         let mut failed_under = |tests: &[RustTest]| -> Result<Vec<RustTest>, Unjudged> {
-            let tried = runner.run_tests(tests)?;
+            let tried = runner.run_tests(&scope, tests)?;
+            built = built.take().or(tried.built_in);
             out_of_time |= tried.timed_out;
             out_of_memory |= tried.memory_killed;
             let failed: BTreeSet<String> = test_events(&tried.out, &targets)
@@ -768,7 +839,7 @@ fn mutate(
         if !confirmed.is_empty() {
             // And once with the mutant undone: a test that fails without it too, from state an
             // earlier run left behind, failed for some other reason than the mutant.
-            let recheck = runner.run_tests(&confirmed)?;
+            let recheck = runner.run_tests(&scope, &confirmed)?;
             judge_leftovers(&recheck, &confirmed, "recheck");
             let passes_again = passing(&test_events(&recheck.out, &targets));
             for t in confirmed.iter().filter(|t| passes_again(t)) {
@@ -785,9 +856,10 @@ fn mutate(
             .filter(|(on, _)| *on)
             .map(|(_, what)| *what)
             .collect::<String>();
+            let built = built.map_or_else(String::new, |took| format!(", built in {took}"));
             say(&format!(
                 "falsify: mutant {} of at most {max_mutants} ({} listed), against {}, killed {} \
-                 in {} s{stopped}: {}",
+                 in {} s{built}{stopped}: {}",
                 judgement.ran,
                 mutants.len(),
                 counted(against, "test"),
@@ -855,6 +927,19 @@ mod tests {
                 Some("tmux ×2, sleep ×1".to_owned()),
                 None
             ]
+        );
+    }
+
+    #[test]
+    fn reads_how_long_cargo_says_the_build_took() {
+        let report = "   Compiling bazhen-pid v0.1.0 (/w/crates/bazhen-pid)\n    Finished `test` \
+                      profile [unoptimized + debuginfo] target(s) in 1m 05s\nNEXTEST ...\n";
+        assert_eq!(
+            (
+                built_in(report).as_deref(),
+                built_in("capped: stopped at the 5 min time cap"),
+            ),
+            (Some("1m 05s"), None)
         );
     }
 
