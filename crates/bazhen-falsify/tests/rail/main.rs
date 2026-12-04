@@ -1,7 +1,9 @@
 //! The falsify rail's cases: each runs `scripts/falsify.ts`, which hands a branch's Rust tests to
-//! the rail's Rust half, on a branch of a throwaway repository, or runs that half alone. falsify
+//! the rail's Rust half, on a branch of a throwaway repository, or runs that half alone; or runs
+//! the vitest half both through node and through the rail, and asks the same of each. falsify
 //! signals the runs it stops, and the rail judges only in a sandbox, so they run only there.
 
 mod fixture;
 mod rust_half;
 mod stubs;
+mod vitest_half;
