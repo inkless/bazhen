@@ -133,12 +133,70 @@ find -P "$runs" -mindepth 1 -maxdepth 1 -type d -name "$bin.*" -mmin +1440 -exec
   done' sh "$bin" {} + || echo "scripts/xtask.sh: couldn't sweep $runs." >&2
 run=$(mktemp -d "$runs/$bin.XXXXXX") || refuse "couldn't make a folder in $runs."
 link=$run/$bin
+# One run at a time cleans, builds and links in $build. A clean waits for cargo's lock, but not
+# for the link the run that held it makes next, so a clean queued behind a build landed between
+# that build and its link, at every handoff, and a run with others starting behind it lost its
+# build three times. The lock is a symlink naming its holder's pid, made in one step, so it never
+# names no one. A holder ended by any signal, SIGKILL too, leaves it; a run that finds its pid
+# gone (`ps -p`, which sends no signal) takes it over. A pid in another PID namespace looks gone
+# from here, so the lock is only for runs in the same one; the builds again below still cover the
+# rest. A run waits $lock_wait seconds at most, set by BAZHEN_XTASK_LOCK_WAIT, without a word, so
+# what a rail's steps print stays theirs.
+lock=$build/lock
+lock_wait=${BAZHEN_XTASK_LOCK_WAIT:-600}
+case $lock_wait in '' | *[!0-9]*) refuse "BAZHEN_XTASK_LOCK_WAIT names no whole number of seconds." ;; esac
+holds_lock=0
+# Whether pid $1 is a process here: ps exits 1 when it isn't, and anything else is no answer.
+alive() {
+  ps -p "$1" >/dev/null 2>&1
+  case $? in
+    0) return 0 ;;
+    1) return 1 ;;
+    *) refuse "couldn't ask ps whether pid $1, which holds $lock, is running." ;;
+  esac
+}
+# Takes over the lock of $1, whose pid is gone. Two runs that both found it gone take turns under
+# a second lock, and each removes the lock only if it still names $1, so the second can't remove
+# the lock a third run made after the first took $1's over. A run ended in that short span leaves
+# the second lock, and the runs waiting refuse in time, naming both.
+take_over() {
+  ln -sn -- "$$" "$lock.taking" 2>/dev/null || return 1
+  [ "$(readlink -- "$lock" 2>/dev/null)" = "$1" ] && rm -f -- "$lock"
+  rm -f -- "$lock.taking"
+}
+release() {
+  [ "$holds_lock" = 1 ] || return 0
+  holds_lock=0
+  [ "$(readlink -- "$lock" 2>/dev/null)" = "$$" ] && rm -f -- "$lock"
+}
+acquire() {
+  ticks=0
+  until ln -sn -- "$$" "$lock" 2>/dev/null; do
+    # Gone since ln looked: try again at once.
+    holder=$(readlink -- "$lock" 2>/dev/null) || continue
+    case $holder in
+      '' | *[!0-9]*) refuse "$lock names no pid but \"$holder\". Remove it." ;;
+    esac
+    # A lock naming this run's own pid is a gone run's whose pid this run now has.
+    if { [ "$holder" = "$$" ] || ! alive "$holder"; } && take_over "$holder"; then
+      continue
+    fi
+    if [ "$ticks" -ge $((lock_wait * 5)) ]; then
+      refuse "waited $lock_wait s for pid $holder to build in $build and let go of $lock." \
+        "If no scripts/xtask.sh run is building there, remove $lock and $lock.taking."
+    fi
+    sleep 0.2
+    ticks=$((ticks + 1))
+  done
+  holds_lock=1
+}
 # A run refused here leaves nothing; exec runs no trap.
-trap 'rm -f -- "$link"; rmdir -- "$run"' EXIT
+trap 'release; rm -f -- "$link"; rmdir -- "$run"' EXIT
+acquire
 # Each run cleans once, before it first builds, so what it links was built after that clean. A
-# clean waits for cargo's lock, so it removes no build mid-way, but another run's can land before
-# this run's link is made. Then this builds again, twice at most, and without a clean, which would
-# take that run's build in turn.
+# clean outside the lock, from a run in another PID namespace or a `cargo clean` by hand, can still
+# land before this run's link is made. Then this builds again, twice at most, and without a clean,
+# which would take that run's build in turn.
 clean || refuse "cargo couldn't remove the $bin it built before."
 for attempt in 1 2 3; do
   built=$(isolated build --package "$package" --bin "$bin" --message-format=json-render-diagnostics) ||
@@ -158,6 +216,7 @@ for attempt in 1 2 3; do
   refuse "couldn't hard-link $exe, which cargo named for $bin, into $run." \
     "Runs need target/ on a filesystem that allows hard links."
 done
+release
 [ -x "$link" ] || refuse "cargo named $exe for $bin, which isn't an executable."
 unset CARGO_MANIFEST_DIR
 BAZHEN_RAIL_ROOT=$root

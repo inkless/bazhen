@@ -903,11 +903,12 @@ fn the_wrapper_refuses_to_build_with_a_config_in_its_own_cargo_home() {
     );
 }
 
-/// An `ln` first on PATH, in `dir`, that runs `racer` just before it makes a symbolic link, as
-/// another run might at the same moment: `$real` is the real `ln`, `$1` the link's target and `$2`
-/// its path. It then makes the link as macOS's `ln -f` does when it loses such a race: that checks,
-/// unlinks and links in separate steps, so a link made in between fails it as an `ln` without `-f`
-/// fails. Any other link it makes as the real `ln` does.
+/// An `ln` first on PATH, in `dir`, that runs `racer` just before it makes a symbolic link in the
+/// build's cargo homes, as another run might at the same moment: `$real` is the real `ln`, `$1` the
+/// link's target and `$2` its path. It then makes the link as macOS's `ln -f` does when it loses
+/// such a race: that checks, unlinks and links in separate steps, so a link made in between fails it
+/// as an `ln` without `-f` fails. Any other link, the build lock's too, it makes as the real `ln`
+/// does.
 fn racing_ln(dir: &Path, racer: &str) -> Result<PathBuf> {
     let real = shell_lookup("ln")?;
     fs::create_dir(dir)?;
@@ -920,7 +921,9 @@ fn racing_ln(dir: &Path, racer: &str) -> Result<PathBuf> {
             "  -*s*)",
             "    shift",
             "    [ \"$1\" = -- ] && shift",
-            &format!("    {racer}"),
+            "    case $2 in",
+            &format!("      */cargo-homes/*) {racer} ;;"),
+            "    esac",
             "    exec \"$real\" -sn -- \"$1\" \"$2\"",
             "    ;;",
             "esac",
@@ -1252,6 +1255,17 @@ fn calls(marks: &Path, name: &str) -> Vec<String> {
         .collect()
 }
 
+/// The lock a run of the wrapper in `copy` holds while it cleans, builds and links.
+fn lock_in(copy: &Path) -> PathBuf {
+    copy.join("target").join("xtask").join("lock")
+}
+
+/// Takes the lock away from the run in `copy` that holds it, so the next run cleans as one outside
+/// it would: one in another PID namespace, or a `cargo clean` by hand.
+fn outside_the_lock(copy: &Path) -> Result<()> {
+    Ok(fs::remove_file(lock_in(copy))?)
+}
+
 /// The checkout's wrapper copied into `copy`, run on `help` with `path` as its PATH, its stderr
 /// piped.
 fn spawn_in(copy: &Path, path: &OsString) -> Result<Child> {
@@ -1264,7 +1278,7 @@ fn spawn_in(copy: &Path, path: &OsString) -> Result<Child> {
 }
 
 // Run A's build is done and B's clean removes what it made before A starts it: unaided the gap is
-// too short to hit, so each run's cargo holds at its side of it.
+// too short to hit, so each run's cargo holds at its side of it. B cleans outside A's lock.
 #[test]
 fn a_run_whose_build_another_run_cleans_before_it_starts_still_runs_xtask() {
     let dir = Scratch::new("bz-cargo-config-").unwrap();
@@ -1275,6 +1289,7 @@ fn a_run_whose_build_another_run_cleans_before_it_starts_still_runs_xtask() {
     let b_path = holding(dir.path(), "cargo", "b", &[Hold::After("clean")], &marks).unwrap();
     let mut a = spawn_in(&copy, &a_path).unwrap();
     await_mark(&marks.join("a-held-0"), &mut a).unwrap();
+    outside_the_lock(&copy).unwrap();
     let mut b = spawn_in(&copy, &b_path).unwrap();
     await_mark(&marks.join("b-held-0"), &mut b).unwrap();
     fs::write(marks.join("a-go-0"), "").unwrap();
@@ -1290,7 +1305,8 @@ fn a_run_whose_build_another_run_cleans_before_it_starts_still_runs_xtask() {
     );
 }
 
-// A loses its handoff to B's clean, as above, and B builds while A waits to build again. A's retry
+// A loses its handoff to B's clean, outside A's lock as above, and B builds while A waits to build
+// again. A's retry
 // takes no clean, so B links what it built. A retry that cleaned would remove B's build before B
 // linked it, and two runs could take each other's builds in turn until one refused.
 #[test]
@@ -1305,6 +1321,7 @@ fn a_run_that_loses_its_handoff_builds_again_without_a_clean_so_the_other_keeps_
     let b_path = holding(dir.path(), "cargo", "b", &b_holds, &marks).unwrap();
     let mut a = spawn_in(&copy, &a_path).unwrap();
     await_mark(&marks.join("a-held-0"), &mut a).unwrap();
+    outside_the_lock(&copy).unwrap();
     let mut b = spawn_in(&copy, &b_path).unwrap();
     await_mark(&marks.join("b-held-0"), &mut b).unwrap();
     fs::write(marks.join("a-go-0"), "").unwrap();
@@ -1566,7 +1583,7 @@ fn the_wrapper_leaves_no_run_folder_once_xtask_starts_or_it_refuses() {
     );
 }
 
-// B's clean removes what A built just before A links it, so A's link fails; then B builds it again
+// B's clean, outside A's lock, removes what A built just before A links it, so A's link fails; then B builds it again
 // before A looks whether it is there. A failed link with the file there is no proof the filesystem
 // refuses hard links, so A builds again rather than refusing.
 #[test]
@@ -1580,6 +1597,7 @@ fn a_run_whose_link_fails_to_another_runs_clean_builds_again_though_the_file_is_
     let b_path = holding(dir.path(), "cargo", "b", &[Hold::After("clean")], &marks).unwrap();
     let mut a = spawn_in(&copy, &a_path).unwrap();
     await_mark(&marks.join("a-held-0"), &mut a).unwrap();
+    outside_the_lock(&copy).unwrap();
     let mut b = spawn_in(&copy, &b_path).unwrap();
     await_mark(&marks.join("b-held-0"), &mut b).unwrap();
     fs::write(marks.join("a-go-0"), "").unwrap();
@@ -1597,7 +1615,7 @@ fn a_run_whose_link_fails_to_another_runs_clean_builds_again_though_the_file_is_
     );
 }
 
-// Run A has linked what it built when B's clean removes cargo's path: A starts the file its link
+// Run A has linked what it built when B's clean, outside A's lock, removes cargo's path: A starts the file its link
 // holds. A `ln` that holds after the run's own link (`ln -P`, not the cargo home's `ln -sfn`)
 // widens the gap.
 #[test]
@@ -1610,6 +1628,7 @@ fn a_run_whose_build_another_run_cleans_after_it_links_it_still_runs_xtask() {
     let b_path = holding(dir.path(), "cargo", "b", &[Hold::After("clean")], &marks).unwrap();
     let mut a = spawn_in(&copy, &a_path).unwrap();
     let linked = await_mark(&marks.join("a-held-0"), &mut a).map_err(|e| e.to_string());
+    outside_the_lock(&copy).unwrap();
     let mut b = spawn_in(&copy, &b_path).unwrap();
     await_mark(&marks.join("b-held-0"), &mut b).unwrap();
     fs::write(marks.join("a-go-0"), "").unwrap();
@@ -1622,5 +1641,234 @@ fn a_run_whose_build_another_run_cleans_after_it_links_it_still_runs_xtask() {
         "{}{}",
         stderr(&a),
         stderr(&b)
+    );
+}
+
+// B starts while A is between its build and its link, where a clean queued at cargo's lock landed
+// before the wrapper had a lock of its own. B cleans only once A has linked, so A builds once, and
+// both link what they built.
+#[test]
+fn a_run_started_while_another_builds_cleans_only_once_that_one_has_linked() {
+    let dir = Scratch::new("bz-cargo-config-").unwrap();
+    let copy = workspace(dir.path()).unwrap();
+    let marks = dir.path().join("marks");
+    fs::create_dir(&marks).unwrap();
+    let a_path = holding(dir.path(), "cargo", "a", &[Hold::After("build")], &marks).unwrap();
+    let b_path = holding(dir.path(), "cargo", "b", &[], &marks).unwrap();
+    let mut a = spawn_in(&copy, &a_path).unwrap();
+    await_mark(&marks.join("a-held-0"), &mut a).unwrap();
+    let b = spawn_in(&copy, &b_path).unwrap();
+    thread::sleep(Duration::from_secs(2));
+    let during = calls(&marks, "b");
+    fs::write(marks.join("a-go-0"), "").unwrap();
+    let a = a.wait_with_output().unwrap();
+    let b = b.wait_with_output().unwrap();
+    let built = vec!["clean".to_owned(), "build".to_owned()];
+    assert_eq!(
+        (
+            during,
+            a.status.code(),
+            b.status.code(),
+            calls(&marks, "a"),
+            calls(&marks, "b")
+        ),
+        (vec![], Some(0), Some(0), built.clone(), built),
+        "{}{}",
+        stderr(&a),
+        stderr(&b)
+    );
+}
+
+/// A process of the test's own that runs until its stdin closes, which ends it with no signal.
+fn live_process() -> Result<Child> {
+    Ok(Command::new("cat")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .spawn()?)
+}
+
+/// Ends `holder` by closing its stdin.
+fn end(mut holder: Child) -> Result<()> {
+    drop(holder.stdin.take());
+    holder.wait()?;
+    Ok(())
+}
+
+/// The pid of a process that has ended and been reaped.
+fn gone_pid() -> Result<u32> {
+    let mut ended = Command::new("true").spawn()?;
+    ended.wait()?;
+    Ok(ended.id())
+}
+
+/// The wrapper in `copy` on `help`, with `path` as its PATH and a wait of `wait` seconds for the
+/// lock.
+fn spawn_waiting(copy: &Path, path: &OsString, wait: &str) -> Result<Child> {
+    let wait = OsString::from(wait);
+    Ok(command(
+        &wrapped_in(copy, &["help"])?,
+        &root()?,
+        &[("PATH", path), ("BAZHEN_XTASK_LOCK_WAIT", &wait)],
+    )?
+    .stdout(Stdio::null())
+    .stderr(Stdio::piped())
+    .spawn()?)
+}
+
+// The run holding the lock is alive, so another runs no cargo until it lets go, and then cleans
+// and builds.
+#[test]
+fn a_run_waits_for_a_live_holder_of_the_lock_to_let_go_before_it_cleans() {
+    let dir = Scratch::new("bz-cargo-config-").unwrap();
+    let copy = workspace(dir.path()).unwrap();
+    let marks = dir.path().join("marks");
+    fs::create_dir(&marks).unwrap();
+    let path = holding(dir.path(), "cargo", "w", &[], &marks).unwrap();
+    fs::create_dir_all(lock_in(&copy).parent().unwrap()).unwrap();
+    let holder = live_process().unwrap();
+    symlink(holder.id().to_string(), lock_in(&copy)).unwrap();
+    let mut run = spawn_waiting(&copy, &path, "600").unwrap();
+    thread::sleep(Duration::from_secs(2));
+    let waiting = (run.try_wait().unwrap(), calls(&marks, "w"));
+    fs::remove_file(lock_in(&copy)).unwrap();
+    let run = run.wait_with_output().unwrap();
+    end(holder).unwrap();
+    assert_eq!(
+        (waiting, run.status.code(), calls(&marks, "w")),
+        (
+            (None, vec![]),
+            Some(0),
+            vec!["clean".to_owned(), "build".to_owned()]
+        ),
+        "{}",
+        stderr(&run)
+    );
+}
+
+// A holder that never lets go is named, and the run runs no cargo.
+#[test]
+fn a_run_refuses_once_it_has_waited_its_time_naming_the_live_holder() {
+    let dir = Scratch::new("bz-cargo-config-").unwrap();
+    let copy = workspace(dir.path()).unwrap();
+    let marks = dir.path().join("marks");
+    fs::create_dir(&marks).unwrap();
+    let path = holding(dir.path(), "cargo", "w", &[], &marks).unwrap();
+    fs::create_dir_all(lock_in(&copy).parent().unwrap()).unwrap();
+    let holder = live_process().unwrap();
+    let pid = holder.id().to_string();
+    symlink(&pid, lock_in(&copy)).unwrap();
+    let run = spawn_waiting(&copy, &path, "1")
+        .unwrap()
+        .wait_with_output()
+        .unwrap();
+    let left = fs::read_link(lock_in(&copy)).ok();
+    end(holder).unwrap();
+    let said = stderr(&run);
+    assert_eq!(
+        (
+            run.status.code(),
+            said.contains(&format!("waited 1 s for pid {pid} ")),
+            calls(&marks, "w"),
+            left
+        ),
+        (Some(1), true, vec![], Some(PathBuf::from(&pid))),
+        "{said}"
+    );
+}
+
+// The run that held the lock ended without letting go, as one SIGKILL ends does: its pid is gone,
+// so the next run takes the lock over, builds, and lets go of it.
+#[test]
+fn a_run_takes_over_the_lock_of_a_pid_that_is_gone() {
+    let dir = Scratch::new("bz-cargo-config-").unwrap();
+    let copy = workspace(dir.path()).unwrap();
+    let marks = dir.path().join("marks");
+    fs::create_dir(&marks).unwrap();
+    let path = holding(dir.path(), "cargo", "w", &[], &marks).unwrap();
+    fs::create_dir_all(lock_in(&copy).parent().unwrap()).unwrap();
+    symlink(gone_pid().unwrap().to_string(), lock_in(&copy)).unwrap();
+    let run = spawn_waiting(&copy, &path, "1")
+        .unwrap()
+        .wait_with_output()
+        .unwrap();
+    assert_eq!(
+        (
+            run.status.code(),
+            calls(&marks, "w"),
+            lock_in(&copy).symlink_metadata().is_ok()
+        ),
+        (Some(0), vec!["clean".to_owned(), "build".to_owned()], false),
+        "{}",
+        stderr(&run)
+    );
+}
+
+// A live run is taking over a gone pid's lock: another that finds the pid gone leaves the lock to
+// it, so no two runs remove a lock in turn and the second remove the lock a third run made.
+#[test]
+fn a_run_leaves_a_gone_pid_s_lock_to_the_run_taking_it_over() {
+    let dir = Scratch::new("bz-cargo-config-").unwrap();
+    let copy = workspace(dir.path()).unwrap();
+    let marks = dir.path().join("marks");
+    fs::create_dir(&marks).unwrap();
+    let path = holding(dir.path(), "cargo", "w", &[], &marks).unwrap();
+    let lock = lock_in(&copy);
+    fs::create_dir_all(lock.parent().unwrap()).unwrap();
+    let gone = gone_pid().unwrap().to_string();
+    symlink(&gone, &lock).unwrap();
+    let taker = live_process().unwrap();
+    let taking = lock.with_file_name("lock.taking");
+    symlink(taker.id().to_string(), &taking).unwrap();
+    let run = spawn_waiting(&copy, &path, "1")
+        .unwrap()
+        .wait_with_output()
+        .unwrap();
+    let left = (fs::read_link(&lock).ok(), fs::read_link(&taking).is_ok());
+    end(taker).unwrap();
+    assert_eq!(
+        (run.status.code(), calls(&marks, "w"), left),
+        (Some(1), vec![], (Some(PathBuf::from(&gone)), true)),
+        "{}",
+        stderr(&run)
+    );
+}
+
+// A lock naming the run's own pid was made by a run that is gone, whose pid the run now has: the
+// run takes it over rather than wait on itself.
+#[test]
+fn a_run_takes_over_a_lock_naming_its_own_pid() {
+    let dir = Scratch::new("bz-cargo-config-").unwrap();
+    let copy = workspace(dir.path()).unwrap();
+    let marks = dir.path().join("marks");
+    fs::create_dir(&marks).unwrap();
+    let path = holding(dir.path(), "cargo", "w", &[], &marks).unwrap();
+    let lock = quoted(lock_in(&copy)).unwrap();
+    // The wrapper's shell runs as the pid of the shell that execs it.
+    let script = wrapped_in(&copy, &["help"]).unwrap();
+    let mut argv = vec![
+        OsString::from("sh"),
+        OsString::from("-c"),
+        OsString::from(format!(
+            "mkdir -p -- \"$(dirname -- {lock})\" && ln -sn -- \"$$\" {lock} && exec \"$@\""
+        )),
+        OsString::from("sh"),
+    ];
+    argv.extend(script);
+    let wait = OsString::from("1");
+    let run = start(
+        &argv,
+        &root().unwrap(),
+        &[("PATH", &path), ("BAZHEN_XTASK_LOCK_WAIT", &wait)],
+    )
+    .unwrap();
+    assert_eq!(
+        (
+            run.status.code(),
+            calls(&marks, "w"),
+            lock_in(&copy).symlink_metadata().is_ok()
+        ),
+        (Some(0), vec!["clean".to_owned(), "build".to_owned()], false),
+        "{}",
+        stderr(&run)
     );
 }
