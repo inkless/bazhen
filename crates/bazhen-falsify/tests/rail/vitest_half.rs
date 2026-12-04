@@ -786,13 +786,21 @@ impl Leg {
     /// Gives main `PORTED_FROM`, then has the branch delete it and add the Rust test
     /// `tests::reads_a_frame`, with the Cargo workspace it lists in, so the branch changes Rust.
     fn ported_branch(&mut self) -> Result<()> {
+        self.ported_branch_of(&[PORTED_FROM], &["tests::reads_a_frame"])
+    }
+
+    /// Gives main each of `files`, each with one test, `gone`, then has the branch delete them
+    /// and add the Rust tests `rust`.
+    fn ported_branch_of(&mut self, files: &[&str], rust: &[&str]) -> Result<()> {
         let repo = self.fx.repo.clone();
-        write(
-            &repo,
-            PORTED_FROM,
-            &format!("{IMPORTS}it(\"gone\", () => {{ v; }});\n"),
-        )?;
-        self.fx.git(&repo, &["add", PORTED_FROM])?;
+        for file in files {
+            write(
+                &repo,
+                file,
+                &format!("{IMPORTS}it(\"gone\", () => {{ v; }});\n"),
+            )?;
+            self.fx.git(&repo, &["add", file])?;
+        }
         self.fx
             .git(&repo, &["commit", "--quiet", "-m", "test: gone"])?;
         self.fx
@@ -800,9 +808,17 @@ impl Leg {
             .trim()
             .clone_into(&mut self.fx.base);
         self.git(&["rebase", "--quiet", "main"])?;
-        self.git(&["rm", "--quiet", PORTED_FROM])?;
+        for file in files {
+            self.git(&["rm", "--quiet", file])?;
+        }
         self.fx.commit(&["-m", "test: drop gone"])?;
-        self.fx.add_rust_tests(&["tests::reads_a_frame"])
+        self.fx.add_rust_tests(rust)
+    }
+
+    /// Runs port-cover on the branch against the base.
+    fn port_cover(&mut self) -> Result<Outcome> {
+        let base = self.fx.base.clone();
+        self.falsify(&["--port-cover", "--base", &base], &[])
     }
 
     fn trailer(&self, line: &str) -> Result<()> {
@@ -1988,4 +2004,54 @@ fn hands_the_run_to_node_when_told_to_so_a_ctrl_c_ends_it_as_node_s_falsify_does
     let seen = ctrl_c_twice(&mut leg, &[("BZ_FALSIFY_VITEST_HALF", "node")])?;
     assert_eq!(seen, ended(true), "{}", leg.said.join("--- again\n"));
     Ok(())
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn port_cover_checks_nothing_on_a_branch_with_no_ported_trailer_and_makes_no_worktree() -> Result<()>
+{
+    bazhen_test_signal::require_sandbox().unwrap();
+    rail_only(&(Some(0), true, true), |leg| {
+        leg.ported_branch()?;
+        let ran = leg.port_cover()?;
+        Ok((
+            ran.status,
+            ran.output
+                .contains("port-cover: no Ported: trailer on the branch, so nothing to check.\n"),
+            leg.fx.falsify_worktrees()?.is_empty(),
+        ))
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn port_cover_refuses_an_api_port_until_its_suite_s_own_and_a_port_to_another_crate() -> Result<()>
+{
+    bazhen_test_signal::require_sandbox().unwrap();
+    rail_only(&(Some(1), true, true), |leg| {
+        leg.ported_branch_of(
+            &["tests/api/gone.test.ts", "tests/holder/gone.test.ts"],
+            &["tests::reads_a_frame", "tests::holds"],
+        )?;
+        leg.fx.commit(&[
+            "--allow-empty",
+            "-m",
+            "test: port",
+            "-m",
+            "Ported: tests/api/gone.test.ts › gone -> hook › tests::reads_a_frame\n\
+             Ported: tests/holder/gone.test.ts › gone -> hook › tests::holds",
+        ])?;
+        let ran = leg.port_cover()?;
+        Ok((
+            ran.status,
+            ran.output.contains(
+                "port-cover: refused: tests/api/gone.test.ts is an api test, and port-cover \
+                 doesn't check api ports yet",
+            ) && ran.output.contains("(R10)"),
+            ran.output.contains(
+                "port-cover: refused: hook › tests::holds is in hook, and a port of a holder \
+                 test goes to bazhen-holder",
+            ),
+        ))
+    })
 }

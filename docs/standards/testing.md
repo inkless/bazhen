@@ -304,9 +304,19 @@ Every new test must be shown to fail without the code it covers.
   or deleted at the base, and none in it at HEAD, and when no other `Ported:` trailer names either
   side. It prints `PORTED` for each pair it takes, and doesn't judge the Rust test if it is new;
   one that doesn't apply is printed with why, and its Rust test, if new, is judged as any new test
-  is. The `port-cover` check then requires the Rust test to be at HEAD and to fail under every
-  mutant the TypeScript test failed under. Only the rail reads the trailer:
-  `BZ_FALSIFY_VITEST_HALF=node` judges the Rust test as new.
+  is. Only the rail reads the trailer: `BZ_FALSIFY_VITEST_HALF=node` judges the Rust test as new.
+
+  The `port-cover` check (`make port-cover`, in a sandbox only, and a CI job of its own) then
+  checks each pair falsify took. It runs the TypeScript test alone at the base against a build
+  for coverage, finds the lines it ran, and samples mutants on them with a fixed seed until each
+  pair has three, at most thirty in all. Under each mutant it runs the TypeScript test's file at
+  the base and the Rust test at HEAD: the pair holds when the Rust test fails under every mutant
+  the TypeScript test failed under, or, when the TypeScript test failed under none, when a
+  `Control:` trailer shows the Rust test can fail. It checks ports of tests/holder tests to
+  bazhen-holder and tests/cli tests to bazhen; tests/api ports wait for that suite's own port. It
+  refuses a branch that changes the source a ported binary is built from, but for its crates'
+  tests/ folders, so one mutant is the same code at the base and at HEAD, and a pair whose Rust
+  test isn't at HEAD, or whose tests fail with no mutant.
 
 - **The standards corpus's cases.** The standards check's cases are data:
   `standards/corpus/<family>.toml`, each case an input tree and the findings the check gives for

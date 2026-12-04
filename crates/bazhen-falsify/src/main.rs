@@ -3,6 +3,7 @@
 //! code that may signal processes, so it judges only in a sandbox. It judges both halves itself;
 //! with `BZ_FALSIFY_VITEST_HALF=node` it hands the run to `scripts/falsify.ts` in the tree it was
 //! built from, as it did before, which hands the branch's Rust tests back to it (`--rust-half`).
+//! `--port-cover [--base <ref>]` checks the branch's `Ported:` pairs instead (`port_cover`).
 
 use std::ffi::OsString;
 use std::io::Write as _;
@@ -10,6 +11,7 @@ use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
+use bazhen_falsify::port_cover;
 use bazhen_falsify::rust_half::{Branch, judge, stopped_by};
 use bazhen_falsify::vitest_half::{RAIL_VAR, base_arg, judge_branch};
 use bazhen_rails::{Env, remove_own_link, root_of, sandboxed};
@@ -34,6 +36,8 @@ enum Entry {
     /// Judges only the Rust tests the commits `head` adds over `base`, for `scripts/falsify.ts`:
     /// the judgement as JSON.
     RustHalf { base: String, head: String },
+    /// Checks the branch's `Ported:` pairs, given the arguments after the flag.
+    PortCover(Vec<OsString>),
     /// Refuses to judge outside a sandbox.
     Refuse,
 }
@@ -43,6 +47,10 @@ fn entry(args: &[OsString], sandboxed: bool) -> Entry {
         Entry::Harness
     } else if !sandboxed {
         Entry::Refuse
+    } else if let [flag, rest @ ..] = args
+        && flag == "--port-cover"
+    {
+        Entry::PortCover(rest.to_vec())
     } else if let [flag, base_flag, base, head_flag, head] = args
         && flag == "--rust-half"
         && base_flag == "--base"
@@ -90,6 +98,24 @@ fn main() -> ExitCode {
                 return ExitCode::from(1);
             }
             hand_off(&falsify, &args)
+        }
+        Entry::PortCover(rest) => {
+            let Ok(base) = base_arg(&rest) else {
+                say("usage: scripts/xtask.sh falsify --port-cover [--base <ref>]");
+                return ExitCode::from(2);
+            };
+            let checked = port_cover::check_branch(&root, &env, base.as_deref());
+            // However it surfaced, a run a signal stopped exits as that signal would have ended it.
+            if let Some(signal) = stopped_by() {
+                return ExitCode::from(u8::try_from(128 + signal).unwrap_or(1));
+            }
+            match checked {
+                Ok(code) => ExitCode::from(code),
+                Err(why) => {
+                    say(&why.to_string());
+                    ExitCode::from(1)
+                }
+            }
         }
         Entry::Judge => match half_of(&env) {
             Ok(Half::Node) => hand_off(&falsify, &args),
@@ -219,6 +245,8 @@ mod tests {
             (args(&["--rust-half", "--base", "a", "--head", "b"]), true),
             (args(&["--rust-half", "--base", "a", "--head", "b"]), false),
             (args(&["--rust-half", "--base", "a"]), true),
+            (args(&["--port-cover", "--base", "main"]), true),
+            (args(&["--port-cover"]), false),
         ];
         assert_eq!(
             runs.map(|(args, sandboxed)| entry(&args, sandboxed)),
@@ -236,6 +264,8 @@ mod tests {
                 },
                 Entry::Refuse,
                 Entry::Judge,
+                Entry::PortCover(args(&["--base", "main"])),
+                Entry::Refuse,
             ]
         );
     }

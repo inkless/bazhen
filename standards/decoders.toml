@@ -762,6 +762,12 @@ checksum = "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d"
   --numstat and --summary output to numstat_paths and reshapes; parses nothing itself"""
 "crates/bazhen-falsify/src/vitest_half.rs::Runs::run_projects" = """\
   reads back what falsify's reporter wrote for its own run, through partial_report"""
+"crates/bazhen-falsify/src/vitest_half.rs::branch_ports" = """\
+  hands the branch's own test files to the Reader, scripts/test-calls.ts, which parses them, \
+  through ts_sides_applied; parses nothing itself"""
+"crates/bazhen-falsify/src/port_cover.rs::Checked::vitest" = """\
+  reads back the JSON report vitest wrote for a run port-cover started, through serde_json, for \
+  each test's status"""
 "crates/bazhen-falsify/src/vitest_half.rs::workspace_packages" = """\
   reads the worktree's own package.json files through serde_json for each package's name"""
 "crates/bazhen-falsify/src/vitest_half.rs::cargo" = """\

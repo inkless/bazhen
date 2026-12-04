@@ -39,7 +39,7 @@ pub const WORKTREE_PREFIX: &str = "bz-falsify-";
 const RUN_TIMEOUT_MS: u64 = 300_000;
 /// The unmutated runs' limit, build included, in multiples of [`RUN_TIMEOUT_MS`]: they run once,
 /// and each test in them has [`TEST_LIMIT_MOST`]. A run under a mutant may take as long at most.
-const UNMUTATED_RUN_SCALE: u64 = 3;
+pub(crate) const UNMUTATED_RUN_SCALE: u64 = 3;
 /// The longest a new test may run unmutated, and under a mutant.
 const TEST_LIMIT_MOST: Duration = Duration::from_secs(120);
 /// The least a test may run under a mutant, so a mutant that hangs a quick test ends it soon.
@@ -55,11 +55,11 @@ const TEST_LIMIT_SCALE: u32 = 4;
 /// vitest half, which runs after. A slower machine runs fewer mutants, which can ask for more
 /// controls but never credits a kill: a timeout never kills.
 pub const RUST_DEADLINE: Duration = Duration::from_mins(75);
-const TIMEOUT_VAR: &str = "FALSIFY_RUST_TIMEOUT_MS";
+pub(crate) const TIMEOUT_VAR: &str = "FALSIFY_RUST_TIMEOUT_MS";
 /// The limit on listing tests or mutants.
-const LIST_TIME: &str = "900s";
+pub(crate) const LIST_TIME: &str = "900s";
 /// The memory cap on each run, inside the falsify task's own.
-const RUN_MEMORY: &str = "8G";
+pub(crate) const RUN_MEMORY: &str = "8G";
 /// nextest's libtest JSON is experimental; the version pins its shape.
 const LIBTEST_JSON_VERSION: &str = "0.1";
 /// The test gate's build options but its `--workspace`, so the tests falsify lists are the ones
@@ -239,7 +239,7 @@ pub(crate) fn run_timeout_ms(env: &Env) -> Result<u64, Unjudged> {
 /// A run under a mutant's limit, build included: half again as long as the unmutated run took,
 /// from `least_ms` to [`UNMUTATED_RUN_SCALE`] times it, so a branch whose tests take long
 /// unmutated isn't cut short under every mutant.
-fn mutant_run_ms(least_ms: u64, unmutated: Duration) -> u64 {
+pub(crate) fn mutant_run_ms(least_ms: u64, unmutated: Duration) -> u64 {
     let took = u64::try_from(unmutated.as_millis()).unwrap_or(u64::MAX);
     (took.saturating_mul(3) / 2).clamp(least_ms, least_ms.saturating_mul(UNMUTATED_RUN_SCALE))
 }
@@ -303,7 +303,7 @@ pub(crate) fn counted(n: usize, noun: &str) -> String {
 }
 
 /// The command that installs `tool` at the version `rust-tools.json` pins.
-fn install_command(top: &Path, tool: &str) -> String {
+pub(crate) fn install_command(top: &Path, tool: &str) -> String {
     let pins: BTreeMap<String, String> =
         fs::read_to_string(top.join("crates/bazhen-xtask/rust-tools.json"))
             .ok()
@@ -317,13 +317,13 @@ fn install_command(top: &Path, tool: &str) -> String {
 
 /// A run's output and what capped said of it.
 #[derive(Debug, Default)]
-struct Ran {
-    out: String,
+pub(crate) struct Ran {
+    pub(crate) out: String,
     /// How long cargo said the build took, as it says it: `5.41s`, `1m 05s`.
     built_in: Option<String>,
-    timed_out: bool,
-    memory_killed: bool,
-    left: Option<String>,
+    pub(crate) timed_out: bool,
+    pub(crate) memory_killed: bool,
+    pub(crate) left: Option<String>,
 }
 
 /// What capped's report says its command left running, as "N process(es)" or the names it
@@ -459,13 +459,13 @@ fn profile(limit: Duration, longer: &[(String, Duration)]) -> String {
 }
 
 /// Runs the branch's tests and mutants in its worktree.
-struct Runner<'a> {
-    branch: &'a Branch,
-    dir: PathBuf,
-    timeout_ms: u64,
+pub(crate) struct Runner<'a> {
+    pub(crate) branch: &'a Branch,
+    pub(crate) dir: PathBuf,
+    pub(crate) timeout_ms: u64,
     /// Whether `FALSIFY_RUST_TIMEOUT_MS` set [`Runner::timeout_ms`], which then is each mutant's
     /// run's limit exactly.
-    timeout_set: bool,
+    pub(crate) timeout_set: bool,
 }
 
 impl Runner<'_> {
@@ -475,14 +475,14 @@ impl Runner<'_> {
     }
 
     /// `capped`'s rail, from the tree falsify was built from.
-    fn capped(&self) -> Command {
+    pub(crate) fn capped(&self) -> Command {
         let mut command = Command::new(self.branch.rail_root.join("scripts/xtask.sh"));
         command.arg("capped");
         command
     }
 
     /// Runs `command` in the worktree, its output to `file`, its stderr to `err_file` if given.
-    fn capture(
+    pub(crate) fn capture(
         &self,
         mut command: Command,
         env: Env,
@@ -508,7 +508,7 @@ impl Runner<'_> {
 
     /// The nextest list report for the worktree as it stands, or `None` when it couldn't list
     /// the tests. A tree with no Cargo workspace has none.
-    fn list_tests(&self) -> Result<Option<Value>, Unjudged> {
+    pub(crate) fn list_tests(&self) -> Result<Option<Value>, Unjudged> {
         if !self.dir.join("Cargo.toml").exists() {
             return Ok(Some(json!({ "rust-suites": {} })));
         }
@@ -580,7 +580,7 @@ impl Runner<'_> {
 
     /// Runs `tests` once, within `limits`, in a capped scope of their own, and returns nextest's
     /// libtest-json-plus output, however it exited, and what capped said of it.
-    fn run_tests(
+    pub(crate) fn run_tests(
         &self,
         scope: &Scope,
         tests: &[RustTest],
@@ -636,7 +636,7 @@ impl Runner<'_> {
 
     /// Applies `mutant` and, only if its file really changed, runs `body`; then undoes it,
     /// whatever happened. False when the patch left the file as it was, so nothing ran.
-    fn with_mutant(
+    pub(crate) fn with_mutant(
         &self,
         mutant: &Mutant,
         body: impl FnOnce() -> Result<(), Unjudged>,
@@ -667,7 +667,7 @@ impl Runner<'_> {
 }
 
 /// Which tests a run's results show passing: an `ok`, and nothing else for the same test.
-fn passing(events: &[TestEvent]) -> impl Fn(&RustTest) -> bool + use<> {
+pub(crate) fn passing(events: &[TestEvent]) -> impl Fn(&RustTest) -> bool + use<> {
     let ok: BTreeSet<String> = events
         .iter()
         .filter(|e| e.event == "ok")

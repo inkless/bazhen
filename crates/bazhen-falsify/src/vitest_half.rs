@@ -62,14 +62,14 @@ pub const RAIL_VAR: &str = "BZ_FALSIFY_VITEST_HALF";
 const JUDGING: &str = "BZ_FALSIFY_JUDGING";
 /// Where falsify's reporter writes what each test came to as it ends.
 const RESULTS_FILE_ENV: &str = "BZ_FALSIFY_RESULTS_FILE";
-const VITEST_TIMEOUT_VAR: &str = "FALSIFY_VITEST_TIMEOUT_MS";
+pub(crate) const VITEST_TIMEOUT_VAR: &str = "FALSIFY_VITEST_TIMEOUT_MS";
 /// Each vitest run's limit, one project's judged files, unless the variable above sets one.
-const VITEST_TIMEOUT_MS: u64 = 300_000;
+pub(crate) const VITEST_TIMEOUT_MS: u64 = 300_000;
 const INSTALL_TIMEOUT_MS: u64 = 120_000;
 /// Each cargo step's limit, as falsify.ts sets it.
 const CARGO_TIMEOUT_MS: u64 = 900_000;
 /// The memory cap on each pnpm and vitest step, as on each of the Rust half's runs.
-const RUN_MEMORY: &str = "8G";
+pub(crate) const RUN_MEMORY: &str = "8G";
 /// Offline first: in the test container, the store the image fetched is all there is.
 const INSTALL_MODES: [&str; 2] = ["--offline", "--prefer-offline"];
 /// The one vitest project falsify doesn't run: its runs outlast the cap, and leave holders
@@ -168,7 +168,7 @@ fn memory_cap(said: &str) -> Option<String> {
 
 /// The environment every step falsify runs gets: `isolated`'s, without the variable that has the
 /// rail hand a run to node, which is falsify's own and no test's.
-fn step_env(env: &Env) -> Env {
+pub(crate) fn step_env(env: &Env) -> Env {
     let mut env = isolated(env);
     env.remove(&OsString::from(RAIL_VAR));
     env
@@ -185,39 +185,57 @@ fn signal_name(signal: i32) -> String {
     }
 }
 
-fn refused(why: String) -> Unjudged {
+pub(crate) fn refused(why: String) -> Unjudged {
     Unjudged::Refused(why)
 }
 
 /// Says `line` on stdout, as falsify tells of what it judged.
-fn tell(line: &str) {
+pub(crate) fn tell(line: &str) {
     // Nothing is left to tell of a stdout that can't be written.
     let _ = writeln!(io::stdout(), "{line}");
 }
 
 /// A step's run: how it ended, whether it exited 0 within its time, and what it printed.
-struct Logged {
-    ended: Ended,
-    ok: bool,
+pub(crate) struct Logged {
+    pub(crate) ended: Ended,
+    pub(crate) ok: bool,
     /// What the command itself said, without capped's lines around it.
-    said: String,
+    pub(crate) said: String,
 }
 
 /// The repository judged, the commits judged and what is read of them.
-struct Repo<'a> {
-    top: PathBuf,
-    rail_root: &'a Path,
-    env: Env,
-    base: String,
-    head: String,
+pub(crate) struct Repo<'a> {
+    pub(crate) top: PathBuf,
+    pub(crate) rail_root: &'a Path,
+    pub(crate) env: Env,
+    pub(crate) base: String,
+    pub(crate) head: String,
     /// Each file read at a commit, by the commit and path.
     texts: RefCell<HashMap<(String, String), Option<String>>>,
     /// The first git failure of a read that can't return one, surfaced by [`Repo::checked`].
     failure: RefCell<Option<Unjudged>>,
 }
 
-impl Repo<'_> {
-    fn git(&self, args: &[&str]) -> Result<String, Unjudged> {
+impl<'a> Repo<'a> {
+    pub(crate) fn new(
+        top: PathBuf,
+        rail_root: &'a Path,
+        env: Env,
+        base: String,
+        head: String,
+    ) -> Self {
+        Self {
+            top,
+            rail_root,
+            env,
+            base,
+            head,
+            texts: RefCell::new(HashMap::new()),
+            failure: RefCell::new(None),
+        }
+    }
+
+    pub(crate) fn git(&self, args: &[&str]) -> Result<String, Unjudged> {
         git(args, &self.top, &self.env)
     }
 
@@ -297,7 +315,7 @@ impl Repo<'_> {
 
     /// Runs `args`, a program and its arguments, in `dir` through capped, its output in
     /// `dir/<log>`.
-    fn logged(
+    pub(crate) fn logged(
         &self,
         dir: &Path,
         args: &[&OsStr],
@@ -408,6 +426,20 @@ pub fn judge_branch(rail_root: &Path, env: &Env, base: Option<&str>) -> Result<u
         return Ok(2);
     };
     sweep_stale(&top, &env)?;
+    let reader = serve_reader(rail_root, &top, &env)?;
+    let repo = Repo::new(top, rail_root, env, base, head);
+    let Some(found) = targets(&repo, &reader)? else {
+        return Ok(1);
+    };
+    judged(&repo, &reader, &found)
+}
+
+/// `scripts/test-calls.ts --serve`, which reads the tests in a TypeScript file.
+///
+/// # Errors
+///
+/// It couldn't be started.
+pub(crate) fn serve_reader(rail_root: &Path, top: &Path, env: &Env) -> Result<Served, Unjudged> {
     // Under capped, whose time cap ends a server that hangs: falsify signals nothing. Its cap is
     // the whole run's, as make test-falsify caps it.
     let mut serve = Command::new(rail_root.join("scripts/xtask.sh"));
@@ -417,28 +449,15 @@ pub fn judge_branch(rail_root: &Path, env: &Env, base: Option<&str>) -> Result<u
         ])
         .arg(rail_root.join("scripts/test-calls.ts"))
         .arg("--serve")
-        .current_dir(&top)
+        .current_dir(top)
         .env_clear()
-        .envs(step_env(&env));
-    let reader = Served::start(serve, ANSWER_WAIT)?;
-    let repo = Repo {
-        top,
-        rail_root,
-        env,
-        base,
-        head,
-        texts: RefCell::new(HashMap::new()),
-        failure: RefCell::new(None),
-    };
-    let Some(found) = targets(&repo, &reader)? else {
-        return Ok(1);
-    };
-    judged(&repo, &reader, &found)
+        .envs(step_env(env));
+    Ok(Served::start(serve, ANSWER_WAIT)?)
 }
 
 /// The caller's environment with a relative `TMPDIR` or `CARGO_HOME` made absolute, as every path
 /// falsify reads is the repository root's, whatever folder it was run from.
-fn from_root(env: &Env) -> Result<Env, Unjudged> {
+pub(crate) fn from_root(env: &Env) -> Result<Env, Unjudged> {
     let here = std::env::current_dir()?;
     let mut env = env.clone();
     for name in ["TMPDIR", "CARGO_HOME"] {
@@ -454,7 +473,7 @@ fn from_root(env: &Env) -> Result<Env, Unjudged> {
 
 /// The commit the branch is judged against: its merge base with `base`, or with origin/main
 /// where that resolves, else main.
-fn merge_base(top: &Path, env: &Env, base: Option<&str>) -> Option<String> {
+pub(crate) fn merge_base(top: &Path, env: &Env, base: Option<&str>) -> Option<String> {
     let resolves = |r: &str| {
         git(
             &[
@@ -481,16 +500,8 @@ fn merge_base(top: &Path, env: &Env, base: Option<&str>) -> Option<String> {
 /// The branch's new tests and moved cases, each `Renamed:` trailer applied, each said as it is
 /// read; `None` when the corpus can't be judged at all, which it says.
 fn targets(repo: &Repo<'_>, reader: &dyn Reader) -> Result<Option<Targets>, Unjudged> {
-    let range = format!("{}..{}", repo.base, repo.head);
-    let messages = repo.git(&["log", "--format=%B", &range])?;
-    let changes = parse_name_status(&repo.git(&[
-        "diff",
-        "--name-status",
-        "-z",
-        "-M",
-        &repo.base,
-        &repo.head,
-    ])?);
+    let messages = branch_messages(repo)?;
+    let changes = branch_changes(repo)?;
     let counterparts = Counterparts::of(&changes);
     let mut found: Vec<TestRef> = Vec::new();
     // The corpus runner's tests are the corpus's cases; the calls in its source are how it runs
@@ -509,14 +520,7 @@ fn targets(repo: &Repo<'_>, reader: &dyn Reader) -> Result<Option<Targets>, Unju
         }
         found.extend(new.titles.iter().map(|title| TestRef::new(&t.path, title)));
     }
-    let olds: BTreeMap<String, FileSides> = leavable_test_files(&changes)
-        .into_iter()
-        .map(|path| {
-            let sides = repo.old_sides(&counterparts, &path);
-            (path, sides)
-        })
-        .collect();
-    let olds = repo.checked(olds)?;
+    let olds = olds_of(repo, &changes, &counterparts)?;
     let Some(moved) = corpus_cases(repo, reader, &changes, &olds, &mut found)? else {
         return Ok(None);
     };
@@ -541,6 +545,57 @@ fn targets(repo: &Repo<'_>, reader: &dyn Reader) -> Result<Option<Targets>, Unju
         olds,
         ports,
     }))
+}
+
+/// Every message of the commits judged, which `Renamed:`, `Ported:` and `Control:` are read from.
+pub(crate) fn branch_messages(repo: &Repo<'_>) -> Result<String, Unjudged> {
+    repo.git(&[
+        "log",
+        "--format=%B",
+        &format!("{}..{}", repo.base, repo.head),
+    ])
+}
+
+/// What the branch changed, renames found.
+fn branch_changes(repo: &Repo<'_>) -> Result<Vec<Change>, Unjudged> {
+    Ok(parse_name_status(&repo.git(&[
+        "diff",
+        "--name-status",
+        "-z",
+        "-M",
+        &repo.base,
+        &repo.head,
+    ])?))
+}
+
+/// Each test file the branch changed or deleted, which a test may have left, with its two sides.
+fn olds_of(
+    repo: &Repo<'_>,
+    changes: &[Change],
+    counterparts: &Counterparts,
+) -> Result<BTreeMap<String, FileSides>, Unjudged> {
+    let olds: BTreeMap<String, FileSides> = leavable_test_files(changes)
+        .into_iter()
+        .map(|path| {
+            let sides = repo.old_sides(counterparts, &path);
+            (path, sides)
+        })
+        .collect();
+    repo.checked(olds)
+}
+
+/// The branch's `Ported:` pairs, read as falsify reads them when it judges the branch, from the
+/// same messages and files: port-cover checks exactly the pairs falsify leaves to it.
+///
+/// # Errors
+///
+/// git or the reader failed.
+pub(crate) fn branch_ports(repo: &Repo<'_>, reader: &dyn Reader) -> Result<Ports, Unjudged> {
+    let messages = branch_messages(repo)?;
+    let changes = branch_changes(repo)?;
+    let olds = olds_of(repo, &changes, &Counterparts::of(&changes))?;
+    let ports = ts_sides_applied(&messages, &olds, reader)?;
+    repo.checked(ports)
 }
 
 /// The corpus cases the branch adds to `found`, and the moved ones, or `None` when HEAD's corpus
@@ -838,7 +893,7 @@ fn fresh_name(prefix: &str) -> String {
 }
 
 /// A fresh folder for a worktree, under TMPDIR.
-fn fresh_dir(env: &Env) -> PathBuf {
+pub(crate) fn fresh_dir(env: &Env) -> PathBuf {
     tmp_dir(env).join(fresh_name(WORKTREE_PREFIX))
 }
 
@@ -1301,7 +1356,7 @@ fn build_binaries(repo: &Repo<'_>, dir: &Path, wanted: &[String]) -> Result<Buil
 }
 
 /// Installs the worktree's dependencies and runs their builds, offline first.
-fn install(repo: &Repo<'_>, dir: &Path) -> Result<(), Unjudged> {
+pub(crate) fn install(repo: &Repo<'_>, dir: &Path) -> Result<(), Unjudged> {
     let env = step_env(&repo.env);
     let pnpm = |args: &[&str], log: &str| -> Result<Option<String>, Unjudged> {
         let args: Vec<&OsStr> = std::iter::once(&"pnpm")

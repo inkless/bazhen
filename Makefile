@@ -225,6 +225,10 @@ test-real: ## The sandbox suites in a throwaway container: ARGS='[suite...] [--b
 test-falsify: ## Judge the branch's new tests against its base, in a sandbox only: ARGS='--base <ref>'
 	exec scripts/xtask.sh capped --memory 8G --time 120m --memory-kills-counted -- scripts/xtask.sh falsify $(value ARGS)
 
+.PHONY: port-cover
+port-cover: ## Check the branch's Ported: pairs, in a sandbox only: ARGS='--base <ref>'
+	exec scripts/xtask.sh capped --memory 8G --time 60m -- scripts/xtask.sh falsify --port-cover $(value ARGS)
+
 .PHONY: test-falsify-base
 test-falsify-base: ## Judge a branch that changes falsify with the base's falsify: a sandbox only
 	exec scripts/xtask.sh capped --memory 8G --time 120m --memory-kills-counted -- node scripts/falsify-base.ts $(value ARGS)

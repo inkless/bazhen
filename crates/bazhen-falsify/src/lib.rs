@@ -12,6 +12,7 @@ pub mod guards;
 pub mod mutants;
 pub mod new_tests;
 pub mod nextest;
+pub mod port_cover;
 pub mod ported;
 pub mod related;
 pub mod renames;
