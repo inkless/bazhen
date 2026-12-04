@@ -3227,7 +3227,7 @@ export const NEXTEST_CONFIG = [
 // and the scripts that run one of those. A script step that does runs under the capped rail, at
 // most at these caps.
 const TEST_RUNNER =
-  /\b(?:vitest|playwright|cargo-(?:nextest|mutants|fuzz)|cargo\s+(?:\+\S+\s+)?(?:test|bench|nextest|mutants|fuzz)|(?:cargo|xtask\.sh) xtask gate test|xtask\.sh (?:bench-hook|bench-engine|falsify)|falsify\.ts|test-real\.ts)\b/;
+  /\b(?:vitest|playwright|cargo-(?:nextest|mutants|fuzz)|cargo\s+(?:\+\S+\s+)?(?:test|bench|nextest|mutants|fuzz)|(?:cargo|xtask\.sh) xtask gate test|xtask\.sh (?:bench-hook|bench-engine|falsify|test-real)|falsify\.ts)\b/;
 const CAPPED_STEP = new RegExp(
   "^(?:\\.\\./)*scripts/xtask\\.sh capped --memory (\\d+)G --time (\\d+)m" +
     `(?: ${COUNTED_KILLS_FLAG})? -- \\S`,

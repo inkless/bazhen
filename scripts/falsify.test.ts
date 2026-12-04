@@ -546,10 +546,10 @@ describe("isRevertible", () => {
   it("reverts a script and a script folder's TypeScript, but not a script's test", () => {
     expect(
       [
-        "scripts/test-real.ts",
+        "scripts/falsify.ts",
         "scripts/lib/paths.tsx",
-        "scripts/test-real.test.ts",
-        "scripts/test-real.medium.test.ts",
+        "scripts/falsify.test.ts",
+        "scripts/falsify.medium.test.ts",
         "scripts/setup.sh",
       ].map(isRevertible),
     ).toEqual([true, true, false, false, false]);

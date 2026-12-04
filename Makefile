@@ -217,7 +217,7 @@ test-soak: ## The soak's own suite: a sandbox only
 
 .PHONY: test-real
 test-real: ## The sandbox suites in a throwaway container: ARGS='[suite...] [--base <ref>]'
-	exec scripts/xtask.sh capped --memory 16G --time 120m -- node scripts/test-real.ts $(value ARGS)
+	exec scripts/xtask.sh capped --memory 16G --time 120m -- scripts/xtask.sh test-real $(value ARGS)
 
 # Their 120m is the budget CI's falsify-half job timeout is derived from (.github/workflows/ci.yml):
 # change them together.
