@@ -91,8 +91,14 @@ fn main() -> ExitCode {
             }
             hand_off(&falsify, &args)
         }
-        Entry::Judge if hands_to_node(&env) => hand_off(&falsify, &args),
-        Entry::Judge => judge_here(&root, &env, &args),
+        Entry::Judge => match half_of(&env) {
+            Ok(Half::Node) => hand_off(&falsify, &args),
+            Ok(Half::Rail) => judge_here(&root, &env, &args),
+            Err(refusal) => {
+                say(&refusal);
+                ExitCode::from(2)
+            }
+        },
         Entry::RustHalf { base, head } => {
             // The repository judged is the one it is run in, which may not be falsify's own.
             let top = Command::new("git")
@@ -137,10 +143,27 @@ fn main() -> ExitCode {
     }
 }
 
-/// Whether a run is handed to `scripts/falsify.ts`: only when `BZ_FALSIFY_VITEST_HALF` is `node`.
-fn hands_to_node(env: &Env) -> bool {
-    env.get(&OsString::from(RAIL_VAR))
-        .is_some_and(|v| v == "node")
+/// Who judges a run.
+#[derive(Debug, PartialEq, Eq)]
+enum Half {
+    /// The rail, in this process: the default.
+    Rail,
+    /// `scripts/falsify.ts`, which the run is handed to.
+    Node,
+}
+
+/// Who `BZ_FALSIFY_VITEST_HALF` says judges a run: the rail when it is unset, empty or `rail`,
+/// node when it is `node`; any other value is refused rather than read as either.
+fn half_of(env: &Env) -> Result<Half, String> {
+    match env.get(&OsString::from(RAIL_VAR)).map(|v| v.to_str()) {
+        None | Some(Some("" | "rail")) => Ok(Half::Rail),
+        Some(Some("node")) => Ok(Half::Node),
+        Some(value) => Err(format!(
+            "falsify: {RAIL_VAR} is {}, and it may only be node, to hand the run to \
+             scripts/falsify.ts, or rail, or empty, or unset, for the rail itself.",
+            value.map_or_else(|| "not UTF-8".to_owned(), |v| format!("{v:?}"))
+        )),
+    }
 }
 
 /// Judges the branch in this process, the vitest half too, rather than hand it to node.
@@ -216,16 +239,39 @@ mod tests {
     }
 
     #[test]
-    fn judges_itself_unless_told_to_hand_the_run_to_node() {
+    fn judges_itself_unless_told_to_hand_the_run_to_node_and_refuses_any_other_value() {
         let env = |value: Option<&str>| -> Env {
             value
                 .map(|v| (OsString::from(RAIL_VAR), OsString::from(v)))
                 .into_iter()
                 .collect()
         };
+        let refused = |value: &str| {
+            Err(format!(
+                "falsify: BZ_FALSIFY_VITEST_HALF is {value:?}, and it may only be node, to hand \
+                 the run to scripts/falsify.ts, or rail, or empty, or unset, for the rail itself."
+            ))
+        };
         assert_eq!(
-            [None, Some("node"), Some("rail"), Some("")].map(|v| hands_to_node(&env(v))),
-            [false, true, false, false]
+            [
+                None,
+                Some(""),
+                Some("rail"),
+                Some("node"),
+                Some("NODE"),
+                Some(" node"),
+                Some("1")
+            ]
+            .map(|v| half_of(&env(v))),
+            [
+                Ok(Half::Rail),
+                Ok(Half::Rail),
+                Ok(Half::Rail),
+                Ok(Half::Node),
+                refused("NODE"),
+                refused(" node"),
+                refused("1"),
+            ]
         );
     }
 }
