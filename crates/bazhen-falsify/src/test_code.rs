@@ -230,7 +230,10 @@ fn places(stdout: &str) -> Vec<(&str, usize)> {
 /// place its output names is test code. That rules out a crash, a timeout, and a panic raised
 /// anywhere else: in product code, in the standard library or in a dependency.
 pub fn failed_on_assertion(result: &TestEvent, is_test: impl Fn(&str, usize) -> bool) -> bool {
-    if result.event != "failed" || word_starts(&result.stdout, "panicked at ").next().is_none() {
+    if result.event != "failed"
+        || result.timed_out()
+        || word_starts(&result.stdout, "panicked at ").next().is_none()
+    {
         return false;
     }
     let places = places(&result.stdout);
@@ -268,6 +271,7 @@ mod tests {
             event: "failed".to_owned(),
             stdout: stdout.to_owned(),
             reason: None,
+            exec_time: None,
         }
     }
 
@@ -380,6 +384,24 @@ mod tests {
             [
                 true, false, false, false, false, false, false, false, false, false
             ]
+        );
+    }
+
+    /// A thread of the test can panic at the test's own assertion while the test itself hangs on
+    /// to its time limit: the limit ended it, not the assertion.
+    #[test]
+    fn never_counts_a_test_ended_at_its_time_limit_whatever_it_printed() {
+        let at_assertion = failed(&panic_at(&format!("{LIB}:20:9"), "x"));
+        let ended = TestEvent {
+            reason: Some("time limit exceeded".to_owned()),
+            ..at_assertion.clone()
+        };
+        assert_eq!(
+            [
+                failed_on_assertion(&at_assertion, |_, _| true),
+                failed_on_assertion(&ended, |_, _| true)
+            ],
+            [true, false]
         );
     }
 

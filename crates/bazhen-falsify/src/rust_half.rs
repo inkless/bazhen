@@ -12,7 +12,7 @@ use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use bazhen_rails::cargo_config::{self, Read};
 use bazhen_rails::{Env, gate_env::gate_env};
@@ -23,18 +23,33 @@ use crate::build_scope::{Scope, scope_of};
 use crate::mutants::{Mutant, mutant_listing, parse_mutants, unmutate};
 use crate::nextest::{
     RustTest, TestEvent, added_rust_tests, filterable, libtest_targets, nextest_filter,
-    packages_of, rust_test_ids, test_events,
+    packages_of, rust_test_ids, test_events, test_filter,
 };
 use crate::test_code::{TestCode, failed_on_assertion};
 use crate::worktrees::Worktree;
 
-/// The most mutants run for one branch. A count, not a time budget, so a verdict is the same on
-/// every machine.
+/// The most mutants run for one branch: a count, the same on every machine, though
+/// [`MUTANT_BUDGET`] can stop a slow machine sooner.
 pub const MAX_MUTANTS: usize = 100;
 /// The folder name every falsify worktree starts with, which the sweep looks for.
 pub const WORKTREE_PREFIX: &str = "bz-falsify-";
-/// Each Rust test run's limit, build included, unless `FALSIFY_RUST_TIMEOUT_MS` sets one.
+/// Each Rust test run's limit under a mutant, build included, unless `FALSIFY_RUST_TIMEOUT_MS` sets
+/// one.
 const RUN_TIMEOUT_MS: u64 = 300_000;
+/// The unmutated runs' limit, build included, in multiples of a mutant's run's: they run once, and
+/// each test in them has [`TEST_LIMIT_MOST`].
+const UNMUTATED_RUN_SCALE: u64 = 3;
+/// The longest a new test may run unmutated, and under a mutant.
+const TEST_LIMIT_MOST: Duration = Duration::from_secs(120);
+/// The least a test may run under a mutant, so a mutant that hangs a quick test ends it soon.
+const TEST_LIMIT_LEAST: Duration = Duration::from_secs(10);
+/// A test's limit under a mutant, in multiples of its unmutated time, measured in the same run on
+/// the same machine: the machine's speed cancels, so the limit falls in the same place on any.
+const TEST_LIMIT_SCALE: u32 = 4;
+/// How long mutants may go on starting, from the first. A mutant that started runs to its end and
+/// counts; the tests none has killed by then are INVALID. On a slower machine that asks for more
+/// controls, never for fewer: a timeout never kills.
+pub const MUTANT_BUDGET: Duration = Duration::from_mins(45);
 const TIMEOUT_VAR: &str = "FALSIFY_RUST_TIMEOUT_MS";
 /// The limit on listing tests or mutants.
 const LIST_TIME: &str = "900s";
@@ -42,9 +57,6 @@ const LIST_TIME: &str = "900s";
 const RUN_MEMORY: &str = "8G";
 /// nextest's libtest JSON is experimental; the version pins its shape.
 const LIBTEST_JSON_VERSION: &str = "0.1";
-const TIME_LIMIT: &str = "time limit exceeded";
-// Each test's own timeout, so a mutant that loops ends that test, not the whole run.
-const NEXTEST_PROFILE: &str = "[profile.falsify]\nslow-timeout = { period = \"5s\", terminate-after = 2 }\nfail-fast = false\n";
 /// The test gate's build options but its `--workspace`, so the tests falsify lists are the ones
 /// the gate runs.
 const TEST_BUILD: [&str; 8] = [
@@ -255,6 +267,19 @@ pub(crate) fn say(line: &str) {
     let _ = writeln!(io::stderr(), "{line}");
 }
 
+/// `duration` in whole minutes, where it is some, else in seconds.
+fn span(duration: Duration) -> String {
+    let secs = duration.as_secs();
+    if secs >= 60 && secs.is_multiple_of(60) {
+        format!("{} min", secs / 60)
+    } else {
+        format!(
+            "{} s",
+            seconds(duration.as_millis().try_into().unwrap_or(u64::MAX))
+        )
+    }
+}
+
 pub(crate) fn counted(n: usize, noun: &str) -> String {
     format!("{n} {noun}{}", if n == 1 { "" } else { "s" })
 }
@@ -349,6 +374,70 @@ pub(crate) fn cargo_config_refused(dir: &Path, env: &Env, what: &str) -> Option<
             unsafe_config.join("\n")
         ))
     })
+}
+
+/// What a run of tests may take: the run, build included, and each test in it, as the nextest
+/// profile `falsify` has it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Limits {
+    pub(crate) run_ms: u64,
+    profile: String,
+}
+
+impl Limits {
+    /// The unmutated runs': every test has [`TEST_LIMIT_MOST`].
+    pub(crate) fn unmutated(run_ms: u64) -> Self {
+        Self {
+            run_ms,
+            profile: profile(TEST_LIMIT_MOST, &[]),
+        }
+    }
+
+    /// A run under a mutant: each of `tests` has [`test_limit`] of how long it took unmutated.
+    pub(crate) fn under_mutants(run_ms: u64, tests: &[(RustTest, Option<Duration>)]) -> Self {
+        let longer: Vec<(String, Duration)> = tests
+            .iter()
+            .map(|(test, took)| (test_filter(test), test_limit(*took)))
+            .filter(|(_, limit)| *limit > TEST_LIMIT_LEAST)
+            .collect();
+        Self {
+            run_ms,
+            profile: profile(TEST_LIMIT_LEAST, &longer),
+        }
+    }
+}
+
+/// A test's limit under a mutant: [`TEST_LIMIT_SCALE`] times how long it took unmutated, in whole
+/// seconds up, from [`TEST_LIMIT_LEAST`] to [`TEST_LIMIT_MOST`].
+fn test_limit(took: Option<Duration>) -> Duration {
+    let scaled = took.unwrap_or_default().saturating_mul(TEST_LIMIT_SCALE);
+    let whole = scaled.as_secs() + u64::from(scaled.subsec_nanos() > 0);
+    Duration::from_secs(whole).clamp(TEST_LIMIT_LEAST, TEST_LIMIT_MOST)
+}
+
+/// The nextest profile `falsify`: every test ended at `limit`, but each test of `longer`, selected
+/// by its filter, at its own. A test of a mutant that loops then ends, not the whole run.
+fn profile(limit: Duration, longer: &[(String, Duration)]) -> String {
+    let ends_at = |d: &Duration| {
+        format!(
+            "slow-timeout = {{ period = \"{}s\", terminate-after = 1 }}\n",
+            d.as_secs()
+        )
+    };
+    let overrides: Vec<String> = longer
+        .iter()
+        .map(|(filter, limit)| {
+            format!(
+                "\n[[profile.falsify.overrides]]\nfilter = '{filter}'\n{}",
+                ends_at(limit)
+            )
+        })
+        .collect();
+    format!(
+        "[profile.falsify]\n{}fail-fast = false\n{}",
+        ends_at(&limit),
+        overrides.concat()
+    )
 }
 
 /// Runs the branch's tests and mutants in its worktree.
@@ -468,9 +557,16 @@ impl Runner<'_> {
             .and_then(|metadata: Value| scope_of(&metadata, &owners).map_err(|e| e.to_string())))
     }
 
-    /// Runs `tests` once, in a capped scope of their own, and returns nextest's libtest-json-plus
-    /// output, however it exited, and what capped said of it.
-    fn run_tests(&self, scope: &Scope, tests: &[RustTest]) -> Result<Ran, Unjudged> {
+    /// Runs `tests` once, within `limits`, in a capped scope of their own, and returns nextest's
+    /// libtest-json-plus output, however it exited, and what capped said of it.
+    fn run_tests(
+        &self,
+        scope: &Scope,
+        tests: &[RustTest],
+        limits: &Limits,
+    ) -> Result<Ran, Unjudged> {
+        let profile_file = self.dir.join("falsify-nextest.toml");
+        fs::write(&profile_file, &limits.profile)?;
         let kills = self.dir.join("falsify-memory-kills");
         if kills.exists() {
             fs::remove_file(&kills)?;
@@ -481,7 +577,7 @@ impl Runner<'_> {
         // A backtrace names product code, which would read as a crash rather than an assertion.
         env.remove(&OsString::from("RUST_BACKTRACE"));
         env.remove(&OsString::from("RUST_LIB_BACKTRACE"));
-        let time = format!("{}s", self.timeout_ms.div_ceil(1000));
+        let time = format!("{}s", limits.run_ms.div_ceil(1000));
         let mut command = self.capped();
         command.args(["--own-scope", "--memory", RUN_MEMORY, "--time", &time, "--"]);
         command.args(["cargo-nextest", "nextest", "run"]);
@@ -489,7 +585,7 @@ impl Runner<'_> {
         command.args(TEST_BUILD);
         command.arg("--tool-config-file");
         let mut profile = OsString::from("falsify:");
-        profile.push(self.dir.join("falsify-nextest.toml"));
+        profile.push(profile_file);
         command.arg(profile);
         command.args([
             "--profile",
@@ -579,7 +675,7 @@ fn invalid(test: &RustTest, why: &str) -> Verdict {
 ///
 /// What kept the tests from being listed or judged, said as falsify says it.
 pub fn judge(branch: &Branch) -> Result<Judgement, Unjudged> {
-    judge_at_most(branch, MAX_MUTANTS)
+    judge_within(branch, MAX_MUTANTS, MUTANT_BUDGET)
 }
 
 /// [`judge`], running at most `max_mutants` mutants: for tests, which cross the cap with a few
@@ -590,6 +686,20 @@ pub fn judge(branch: &Branch) -> Result<Judgement, Unjudged> {
 ///
 /// What kept the tests from being listed or judged, said as falsify says it.
 pub fn judge_at_most(branch: &Branch, max_mutants: usize) -> Result<Judgement, Unjudged> {
+    judge_within(branch, max_mutants, MUTANT_BUDGET)
+}
+
+/// [`judge_at_most`], starting no mutant once `budget` has passed since the first: for tests,
+/// which cross the budget with a zero one, after one mutant, rather than [`MUTANT_BUDGET`].
+///
+/// # Errors
+///
+/// What kept the tests from being listed or judged, said as falsify says it.
+pub fn judge_within(
+    branch: &Branch,
+    max_mutants: usize,
+    budget: Duration,
+) -> Result<Judgement, Unjudged> {
     stop_on_signals()?;
     let timeout_ms = run_timeout_ms(&branch.env)?;
     let tmp = branch
@@ -648,7 +758,7 @@ pub fn judge_at_most(branch: &Branch, max_mutants: usize) -> Result<Judgement, U
         &after,
         &added,
         &at_base.into_iter().collect(),
-        max_mutants,
+        (max_mutants, budget),
     );
     drop(worktree);
     judged
@@ -657,13 +767,14 @@ pub fn judge_at_most(branch: &Branch, max_mutants: usize) -> Result<Judgement, U
 /// Judges each new test by the mutants of the code the branch changed, in the worktree at HEAD:
 /// KILLED by the first mutant it fails on with a panic of its own, else INVALID. Each mutant is
 /// applied, proved to have changed its file, run against the tests not yet killed, and undone,
-/// and the run stops once every test is killed or `max_mutants` have run.
+/// and the run stops once every test is killed, `max_mutants` have run, or `budget` has passed
+/// since the first started.
 fn mutate(
     runner: &Runner<'_>,
     report: &Value,
     added: &[RustTest],
     at_base: &BTreeSet<String>,
-    max_mutants: usize,
+    (max_mutants, budget): (usize, Duration),
 ) -> Result<Judgement, Unjudged> {
     let branch = runner.branch;
     let dir = &runner.dir;
@@ -693,7 +804,6 @@ fn mutate(
         ))
     })?;
     let targets = libtest_targets(report).map_err(|e| Unjudged::Refused(e.to_string()))?;
-    fs::write(dir.join("falsify-nextest.toml"), NEXTEST_PROFILE)?;
     // Read before any mutant is applied: where a failure points is judged against the source as
     // the branch has it.
     let mut sources = BTreeMap::new();
@@ -737,9 +847,10 @@ fn mutate(
             )),
         }
     }
+    let unmutated_limits = Limits::unmutated(runner.timeout_ms.saturating_mul(UNMUTATED_RUN_SCALE));
     let unmutated_start = Instant::now();
     let mut unmutated = if judging {
-        runner.run_tests(&scope, &runnable)?
+        runner.run_tests(&scope, &runnable, &unmutated_limits)?
     } else {
         Ran::default()
     };
@@ -752,7 +863,7 @@ fn mutate(
         let ended = tried.timed_out
             || test_events(&tried.out, &targets)
                 .iter()
-                .any(|e| e.reason.as_deref() == Some(TIME_LIMIT));
+                .any(TestEvent::timed_out);
         let names: Vec<String> = tests.iter().map(RustTest::key).collect();
         let what = format!(
             "the {which} run of {} left {left} running",
@@ -775,7 +886,7 @@ fn mutate(
     if matches!(scope, Scope::Packages(_)) {
         let narrow = passing(&test_events(&unmutated.out, &targets));
         if !runnable.iter().all(&narrow) {
-            let whole = runner.run_tests(&Scope::Workspace, &runnable)?;
+            let whole = runner.run_tests(&Scope::Workspace, &runnable, &unmutated_limits)?;
             judge_leftovers(&whole, &runnable, "unmutated");
             let wide = passing(&test_events(&whole.out, &targets));
             if runnable.iter().any(|t| wide(t) && !narrow(t)) {
@@ -800,7 +911,13 @@ fn mutate(
             }
         }
     }
-    let passed_unmutated = passing(&test_events(&unmutated.out, &targets));
+    let unmutated_events = test_events(&unmutated.out, &targets);
+    let passed_unmutated = passing(&unmutated_events);
+    let ran_out_unmutated: BTreeSet<&str> = unmutated_events
+        .iter()
+        .filter(|e| e.timed_out())
+        .map(|e| e.test.as_str())
+        .collect();
     let mut pending: Vec<RustTest> = runnable
         .iter()
         .filter(|t| passed_unmutated(t))
@@ -819,21 +936,47 @@ fn mutate(
             pending.len()
         ));
     }
+    let took: BTreeMap<&str, Duration> = unmutated_events
+        .iter()
+        .filter(|e| e.event == "ok")
+        .filter_map(|e| Some((e.test.as_str(), e.exec_time?)))
+        .collect();
+    let limits = Limits::under_mutants(
+        runner.timeout_ms,
+        &pending
+            .iter()
+            .map(|t| (t.clone(), took.get(t.key().as_str()).copied()))
+            .collect::<Vec<_>>(),
+    );
     let mut killed_by: BTreeMap<String, String> = BTreeMap::new();
     let mut judgement = Judgement {
         total: mutants.len(),
         ..Judgement::default()
     };
+    let mut first_started: Option<Instant> = None;
+    let mut out_of_budget = false;
     for mutant in &mutants {
         if pending.is_empty() || judgement.ran == max_mutants {
             break;
         }
+        if first_started.is_some_and(|first| first.elapsed() >= budget) {
+            out_of_budget = true;
+            say(&format!(
+                "falsify: the mutants' {} budget ran out after {} of {}, with {} unkilled",
+                span(budget),
+                judgement.ran,
+                counted(mutants.len(), "mutant"),
+                counted(pending.len(), "new Rust test")
+            ));
+            break;
+        }
+        first_started.get_or_insert_with(Instant::now);
         let original = unmutate(&mutant.patch, &mutant.file);
         let mut out_of_time = false;
         let mut out_of_memory = false;
         let mut built = None;
         let mut failed_under = |tests: &[RustTest]| -> Result<Vec<RustTest>, Unjudged> {
-            let tried = runner.run_tests(&scope, tests)?;
+            let tried = runner.run_tests(&scope, tests, &limits)?;
             built = built.take().or(tried.built_in);
             out_of_time |= tried.timed_out;
             out_of_memory |= tried.memory_killed;
@@ -873,7 +1016,7 @@ fn mutate(
         if !confirmed.is_empty() {
             // And once with the mutant undone: a test that fails without it too, from state an
             // earlier run left behind, failed for some other reason than the mutant.
-            let recheck = runner.run_tests(&scope, &confirmed)?;
+            let recheck = runner.run_tests(&scope, &confirmed, &limits)?;
             judge_leftovers(&recheck, &confirmed, "recheck");
             let passes_again = passing(&test_events(&recheck.out, &targets));
             for t in confirmed.iter().filter(|t| passes_again(t)) {
@@ -906,7 +1049,7 @@ fn mutate(
     let capped = !pending.is_empty()
         && judgement.ran == max_mutants
         && judgement.ran + judgement.unapplied.len() < mutants.len();
-    let timeout = seconds(runner.timeout_ms);
+    let timeout = seconds(unmutated_limits.run_ms);
     judgement.verdicts = added
         .iter()
         .map(|t| {
@@ -929,8 +1072,18 @@ fn mutate(
                 format!("the unmutated run timed out after {timeout} s")
             } else if unmutated.memory_killed && !passed_unmutated(t) {
                 "a test process was killed at the memory cap unmutated".to_owned()
+            } else if ran_out_unmutated.contains(t.key().as_str()) {
+                format!("ran past its {} limit unmutated", span(TEST_LIMIT_MOST))
             } else if !passed_unmutated(t) {
                 "fails or doesn't run unmutated".to_owned()
+            } else if out_of_budget {
+                format!(
+                    "no mutant failed it on an assertion before the mutants' {} budget ran out, \
+                     after {} of the change's {}",
+                    span(budget),
+                    judgement.ran,
+                    counted(mutants.len(), "mutant")
+                )
             } else if capped {
                 format!("no mutant failed it on an assertion within the first {max_mutants}")
             } else {
@@ -982,6 +1135,87 @@ mod tests {
         assert_eq!(
             [seconds(300_000), seconds(1500), seconds(1), seconds(2050)],
             ["300", "1.5", "0.001", "2.05"]
+        );
+    }
+
+    #[test]
+    fn says_a_span_in_minutes_when_it_is_whole_minutes() {
+        assert_eq!(
+            [
+                span(Duration::from_mins(45)),
+                span(Duration::from_secs(90)),
+                span(Duration::ZERO),
+                span(Duration::from_millis(1500))
+            ],
+            ["45 min", "90 s", "0 s", "1.5 s"]
+        );
+    }
+
+    #[test]
+    fn gives_a_test_four_times_its_unmutated_time_in_whole_seconds_from_10_s_to_120_s() {
+        let limit = |ms: u64| test_limit(Some(Duration::from_millis(ms))).as_secs();
+        assert_eq!(
+            [
+                test_limit(None).as_secs(),
+                limit(20),
+                limit(2500),
+                limit(2600),
+                limit(12_250),
+                limit(30_000),
+                limit(30_001),
+                limit(600_000)
+            ],
+            [10, 10, 10, 11, 49, 120, 120, 120]
+        );
+    }
+
+    fn test(path: &str) -> RustTest {
+        RustTest {
+            target: "bazhen-falsify::rail".to_owned(),
+            path: path.to_owned(),
+        }
+    }
+
+    #[test]
+    fn ends_each_test_at_120_s_unmutated() {
+        assert_eq!(
+            Limits::unmutated(900_000),
+            Limits {
+                run_ms: 900_000,
+                profile: "[profile.falsify]\nslow-timeout = { period = \"120s\", terminate-after = 1 }\nfail-fast = false\n".to_owned(),
+            }
+        );
+    }
+
+    #[test]
+    fn ends_each_test_under_a_mutant_at_its_own_limit_naming_only_those_over_10_s() {
+        let limits = Limits::under_mutants(
+            300_000,
+            &[
+                (test("quick"), Some(Duration::from_millis(30))),
+                (test("unknown"), None),
+                (test("slow"), Some(Duration::from_millis(12_250))),
+                (test("slower"), Some(Duration::from_mins(1))),
+            ],
+        );
+        let ends =
+            |s: u64| format!("slow-timeout = {{ period = \"{s}s\", terminate-after = 1 }}\n");
+        let filter = |name: &str| test_filter(&test(name));
+        assert_eq!(
+            limits,
+            Limits {
+                run_ms: 300_000,
+                profile: format!(
+                    "[profile.falsify]\n{}fail-fast = false\n\
+                     \n[[profile.falsify.overrides]]\nfilter = '{}'\n{}\
+                     \n[[profile.falsify.overrides]]\nfilter = '{}'\n{}",
+                    ends(10),
+                    filter("slow"),
+                    ends(49),
+                    filter("slower"),
+                    ends(120)
+                ),
+            }
         );
     }
 

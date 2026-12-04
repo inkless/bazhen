@@ -186,10 +186,12 @@ const VITEST_TIMEOUT_MS = timeoutFrom(
 const UNRUN_PROJECT = "soak";
 const UNRUN_WHY = "the soak project, which falsify doesn't run: its runs outlast falsify's cap";
 const CARGO_TIMEOUT_MS = 900_000;
-// The most mutants run for one branch. A count, not a time budget, so a verdict is the same on
-// every machine; a hook-crate mutant builds and runs in under a second.
+// The most mutants run for one branch, as the Rust half has it: a count, the same on every
+// machine, though its time budget can stop a slow one sooner. A hook-crate mutant builds and runs
+// in under a second.
 const MAX_MUTANTS = 100;
-// Each Rust test run's limit, build included; a test of the limit itself sets a shorter one.
+// Each Rust test run's limit under a mutant, build included, and a third of the unmutated runs';
+// a test of the limit itself sets a shorter one.
 const MUTANT_TIMEOUT_MS = timeoutFrom(
   "FALSIFY_RUST_TIMEOUT_MS",
   process.env["FALSIFY_RUST_TIMEOUT_MS"],

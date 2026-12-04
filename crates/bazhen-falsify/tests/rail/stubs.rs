@@ -169,6 +169,11 @@ if [ "$2" = run ]; then
   # As a build of only some crates fails where the workspace's, unifying more features, builds.
   case "$*" in *--package*) [ "${STUB_NARROW_BUILD_FAILS:-}" = 1 ] && exit 101 ;; esac
   echo "RUN: $(tr '\n' ' ' < crates/x/src/lib.rs)" >> "$STUB_LOG"
+  previous=""
+  for arg in "$@"; do
+    [ "$previous" = --tool-config-file ] && echo "PROFILE: $(tr '\n' ' ' < "${arg#falsify:}")" >> "$STUB_LOG"
+    previous="$arg"
+  done
   hang=""
   if grep -q MUTATED crates/x/src/lib.rs; then hang="${STUB_HANG:-}"; else hang="${STUB_HANG_UNMUTATED:-}"; fi
   # As capped's runner names a test process a memory cap killed.
@@ -219,6 +224,9 @@ if [ "$2" = run ]; then
       printf '{"type":"test","event":"failed","name":"hook::hook$%s","reason":"time limit exceeded"}\n' "$name"
     elif [ -n "$at" ]; then
       printf '{"type":"test","event":"failed","name":"hook::hook$%s","stdout":"panicked at %s: assertion failed"}\n' "$name" "$at"
+    elif [ "$name" = "${STUB_TOOK_TEST:-}" ]; then
+      # As nextest says how long a test took.
+      printf '{"type":"test","event":"ok","name":"hook::hook$%s","exec_time":%s}\n' "$name" "$STUB_TOOK"
     else
       printf '{"type":"test","event":"ok","name":"hook::hook$%s"}\n' "$name"
     fi

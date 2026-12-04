@@ -1535,7 +1535,9 @@ describe("falsify judging new Rust tests by mutating the change", () => {
             "it, after a test was ended at its time limit",
         ),
         failsOnIt: result.output.includes("left processes running"),
-        invalid: result.output.includes("tests::b_is_two (Rust: fails or doesn't run unmutated"),
+        invalid: result.output.includes(
+          "tests::b_is_two (Rust: ran past its 2 min limit unmutated; needs a control)",
+        ),
       }).toEqual({ started: true, logged: true, failsOnIt: false, invalid: true });
       await expect.poll(() => isAlive(session), { timeout: 2000 }).toBe(false);
     },

@@ -399,11 +399,76 @@ fn says_the_unmutated_run_timed_out_rather_than_that_the_test_fails() -> Result<
                 result.status,
                 result
                     .output
-                    .contains("tests::b_is_two (Rust: the unmutated run timed out after 2 s")
+                    .contains("tests::b_is_two (Rust: the unmutated run timed out after 6 s")
             ),
             (Some(1), true),
             "{}",
             result.output
+        );
+        Ok(())
+    })
+}
+
+/// The profile each nextest run was given, its lines joined by spaces, in the order they ran.
+fn profiles(log: &str) -> Vec<&str> {
+    log.lines()
+        .filter_map(|l| l.strip_prefix("PROFILE: "))
+        .collect()
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn gives_each_test_120_s_unmutated_and_four_times_its_unmutated_time_under_a_mutant() -> Result<()>
+{
+    bazhen_test_signal::require_sandbox().unwrap();
+    with_fixture(|fx| {
+        fx.mutated_branch(&["tests::b_is_two"], &[mutant_of_b(ZERO)], &[], &[])?;
+        let result = fx.against_base(&[
+            ("STUB_TOOK_TEST", "tests::b_is_two"),
+            ("STUB_TOOK", "12.25"),
+        ])?;
+        let log = fx.stub_log();
+        assert_eq!(
+            profiles(&log),
+            [
+                "[profile.falsify] slow-timeout = { period = \"120s\", terminate-after = 1 } \
+                 fail-fast = false ",
+                "[profile.falsify] slow-timeout = { period = \"10s\", terminate-after = 1 } \
+                 fail-fast = false  [[profile.falsify.overrides]] \
+                 filter = '(binary_id(/^hook(::bin\\/.*)?$/) & test(=tests::b_is_two))' \
+                 slow-timeout = { period = \"49s\", terminate-after = 1 } ",
+            ],
+            "{}",
+            result.output
+        );
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn starts_no_mutant_once_its_budget_is_spent_but_counts_the_one_that_spent_it() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    with_fixture(|fx| {
+        let killing = kill("ZERO", "tests::t1", ASSERTION);
+        let mutants = [
+            mutant_of_b_as(ZERO, "    2", "    0 /* ZERO */"),
+            mutant_of_b_as("replace b -> u8 with 1", "    2", "    1 /* ONE */"),
+        ];
+        fx.mutated_branch(&["tests::t1", "tests::t2"], &mutants, &[&killing], &[])?;
+        let judgement = fx.judge_within(100, Duration::ZERO)?;
+        assert_eq!(
+            (judgement.ran, judgement.total, notes(&judgement), fx.runs()),
+            (
+                1,
+                2,
+                vec![
+                    format!(" (by {LIB}:5:5: {ZERO})").as_str(),
+                    " (Rust: no mutant failed it on an assertion before the mutants' 0 s budget \
+                     ran out, after 1 of the change's 2 mutants; needs a control)"
+                ],
+                4
+            ),
         );
         Ok(())
     })

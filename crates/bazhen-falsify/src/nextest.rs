@@ -2,6 +2,7 @@
 //! test's result in a run.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::time::Duration;
 
 use serde_json::{Map, Value};
 
@@ -138,13 +139,23 @@ pub fn packages_of(report: &Value, tests: &[RustTest]) -> Result<BTreeSet<String
         .collect()
 }
 
-/// A test's result in a run; `reason` is nextest's, as "time limit exceeded" for a test it ended.
+/// A test's result in a run; `reason` is nextest's, and `exec_time` how long it ran, where nextest
+/// says.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TestEvent {
     pub test: String,
     pub event: String,
     pub stdout: String,
     pub reason: Option<String>,
+    pub exec_time: Option<Duration>,
+}
+
+impl TestEvent {
+    /// Whether nextest ended the test at its time limit.
+    #[must_use]
+    pub fn timed_out(&self) -> bool {
+        self.reason.as_deref() == Some("time limit exceeded")
+    }
 }
 
 /// Each test's result in a nextest `--message-format libtest-json-plus` run's output, the test
@@ -165,6 +176,10 @@ pub fn test_events(output: &str, targets: &BTreeMap<String, String>) -> Vec<Test
                 event: text("event")?.to_owned(),
                 stdout: text("stdout").unwrap_or_default().to_owned(),
                 reason: text("reason").map(str::to_owned),
+                exec_time: parsed
+                    .get("exec_time")
+                    .and_then(Value::as_f64)
+                    .and_then(|s| Duration::try_from_secs_f64(s).ok()),
             })
         })
         .collect()
@@ -196,14 +211,18 @@ pub fn filterable(test: &RustTest) -> bool {
 pub fn nextest_filter(tests: &[RustTest]) -> String {
     tests
         .iter()
-        .map(|t| {
-            format!(
-                "(binary_id(/^{}(::bin\\/.*)?$/) & test(={}))",
-                t.target, t.path
-            )
-        })
+        .map(test_filter)
         .collect::<Vec<_>>()
         .join(" | ")
+}
+
+/// The nextest filter expression that selects exactly `test`, as [`nextest_filter`] has it.
+#[must_use]
+pub fn test_filter(test: &RustTest) -> String {
+    format!(
+        "(binary_id(/^{}(::bin\\/.*)?$/) & test(={}))",
+        test.target, test.path
+    )
 }
 
 #[cfg(test)]
@@ -356,7 +375,8 @@ mod tests {
     }
 
     #[test]
-    fn names_each_result_by_target_and_path_skipping_other_lines_and_unknown_binaries() {
+    fn names_each_result_by_target_and_path_with_its_time_skipping_other_lines_and_unknown_binaries()
+     {
         let targets = BTreeMap::from([(
             "bazhen-hook::bazhen_hook".to_owned(),
             "bazhen-hook".to_owned(),
@@ -371,9 +391,9 @@ mod tests {
         let output = [
             "    Starting 2 tests across 2 binaries".to_owned(),
             "{\"type\":\"test\",\"event\":\"failed\",\"name\":\"bazhen-hook::bazhen_hook$tests::cut".to_owned(),
-            event("bazhen-hook::bazhen_hook$tests::a", "ok", json!({})),
+            event("bazhen-hook::bazhen_hook$tests::a", "ok", json!({ "exec_time": 12.25 })),
             event("bazhen-hook::bazhen_hook$tests::b", "failed", json!({ "stdout": "x" })),
-            event("bazhen-hook::bazhen_hook$tests::slow", "failed", json!({ "reason": "time limit exceeded" })),
+            event("bazhen-hook::bazhen_hook$tests::slow", "failed", json!({ "reason": "time limit exceeded", "exec_time": -1.0 })),
             event("other::other$tests::c", "failed", json!({})),
             json!({ "type": "suite", "event": "failed" }).to_string(),
         ]
@@ -383,11 +403,15 @@ mod tests {
             event: event.to_owned(),
             stdout: stdout.to_owned(),
             reason: reason.map(str::to_owned),
+            exec_time: None,
         };
         assert_eq!(
             test_events(&output, &targets),
             [
-                result("bazhen-hook tests::a", "ok", "", None),
+                TestEvent {
+                    exec_time: Some(Duration::from_millis(12_250)),
+                    ..result("bazhen-hook tests::a", "ok", "", None)
+                },
                 result("bazhen-hook tests::b", "failed", "x", None),
                 result(
                     "bazhen-hook tests::slow",
