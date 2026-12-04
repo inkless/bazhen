@@ -17,9 +17,10 @@ use bazhen_rails::Env;
 
 use super::workspace_packages;
 use super::{
-    Reached, Repo, Runs, fresh_name, head_files, head_readers, in_projects, refused,
-    reverted_paths, tmp_dir,
+    BuildPlan, Built, Reached, Repo, Runs, Whose, build_binaries, build_planned, copy_replacing,
+    fresh_name, head_files, head_readers, in_projects, refused, reverted_paths, tmp_dir,
 };
+use crate::binaries::profile_of;
 use crate::calls::Reader;
 use crate::changes::{Change, is_revertible};
 use crate::guards::{
@@ -32,8 +33,13 @@ use crate::report::{Outcome, Report};
 use crate::rust_half::{Unjudged, WORKTREE_PREFIX, git, isolated};
 use crate::verdicts::{ByName, Judged};
 
+/// The folder the workspace's crates are under.
+const CRATES: &str = "crates/";
 /// The folder of a scratch index starts so.
 const GUARD_INDEX_PREFIX: &str = "bz-falsify-guard-";
+/// Where in the worktree a copy of each of HEAD's binaries is kept, to be put back after a break
+/// that rebuilt it.
+const SAVED_BINARIES: &str = "target/falsify-head";
 
 /// What a git call that may fail came to: its stdout, or what it said on stderr.
 type Said = Result<String, String>;
@@ -196,13 +202,16 @@ fn break_paths(repo: &Repo<'_>, patch: &str) -> Result<Result<Vec<String>, Strin
 /// Checks each break before anything runs: it must modify text only, of files each test it names
 /// may have broken for its kind and not its support or a test file, apply to HEAD and change code,
 /// and its test must not be written with `.fails`. A guard may break the reverted source the test
-/// imports directly, a control any source it imports directly at HEAD. Each test it can't run for
-/// is refused, with the first reason.
+/// imports directly, a control any source it imports directly at HEAD. Either may break the Rust
+/// under `crates/` for a test that names a binary in `reached`: until HEAD's binaries are built,
+/// what each was built from isn't known, and `outside_built` holds the break to it then. Each test
+/// it can't run for is refused, with the first reason.
 pub(super) fn check_plans(
     repo: &Repo<'_>,
     reader: &dyn Reader,
     plans: &mut [BreakPlan],
     reverts: &[Change],
+    reached: &Reached,
 ) -> Result<(), Unjudged> {
     if plans.is_empty() {
         return Ok(());
@@ -211,7 +220,7 @@ pub(super) fn check_plans(
     let source_at_head: Vec<String> = if plans.iter().any(|p| p.kind == BreakKind::Control) {
         head_files(repo)?
             .into_iter()
-            .filter(|p| is_revertible(p))
+            .filter(|p| is_revertible(p) || p.starts_with(CRATES))
             .collect()
     } else {
         Vec::new()
@@ -239,7 +248,16 @@ pub(super) fn check_plans(
         };
         for t in plan.tests.clone() {
             let source = at_head(&t.file);
-            let related = related_reverts(&t.file, &source, breakable, &packages, &[], &readers)?;
+            let rust: Vec<String> = if reached.direct(&t.file).is_empty() {
+                Vec::new()
+            } else {
+                breakable
+                    .iter()
+                    .filter(|p| p.starts_with(CRATES))
+                    .cloned()
+                    .collect()
+            };
+            let related = related_reverts(&t.file, &source, breakable, &packages, &rust, &readers)?;
             let refusal = |p: &String| broken_path_refusal(p, &related, plan.kind);
             if let Some(why) = paths.iter().find_map(refusal) {
                 plan.refuse(&t, format!("the break in {short}: {why}"));
@@ -307,8 +325,6 @@ fn runs_breaks(r: &mut Judged, plans: &[BreakPlan], reached: &Reached) -> bool {
         r.unheld = Some(why.clone());
     } else if kind == BreakKind::Control && r.test.title == unparsed_in(&r.test.file) {
         r.unheld = Some("falsify couldn't read its title, so it can't find its result".to_owned());
-    } else if kind == BreakKind::Guard && reached.reaches_binary(&r.test.file) {
-        r.unheld = Some("it runs a Rust binary, which a guard's run can't build".to_owned());
     } else {
         return true;
     }
@@ -339,6 +355,165 @@ fn after_head(r: &mut Judged, titled: bool, passed: bool) -> bool {
         );
     }
     passed
+}
+
+/// Why `plan`'s break can't run for a test that names the binaries `direct`, once HEAD's are
+/// `built`: it changes a file under `crates/` that none of them was built from at HEAD, which
+/// `check_plans` let it break before it knew.
+fn outside_built(plan: &BreakPlan, direct: &[String], built: &Built) -> Option<String> {
+    let inputs: Vec<&String> = direct
+        .iter()
+        .filter_map(|b| built.get(b))
+        .flatten()
+        .collect();
+    let path = plan
+        .paths
+        .iter()
+        .find(|p| p.starts_with(CRATES) && !inputs.contains(p))?;
+    Some(format!(
+        "the break in {}: {path} isn't Rust a binary the test names is built from at HEAD",
+        plan.short()
+    ))
+}
+
+/// The binaries of HEAD's `built` that a break of `paths` changes the Rust of, and so must be
+/// rebuilt before its run: every one built from one of `paths`, whichever test reaches it, so no
+/// run sees one binary built under the break beside another built without it.
+fn rebuilt_by(paths: &[String], built: &Built) -> Vec<String> {
+    built
+        .iter()
+        .filter(|(_, inputs)| inputs.iter().any(|input| paths.contains(input)))
+        .map(|(binary, _)| binary.clone())
+        .collect()
+}
+
+/// Rebuilds HEAD's binaries in the worktree under the break in `short`, when it changes the Rust of
+/// `rebuilt`, or says why they don't build: what fails the build fails no other break. Every one
+/// is rebuilt, with the packages and binaries HEAD's build named, so cargo unifies each crate's
+/// features as it did there; those the break doesn't reach come back as they were.
+fn rebuild(
+    runs: &Runs<'_>,
+    binaries: &HeadBinaries,
+    rebuilt: &[String],
+    short: &str,
+) -> Result<Option<String>, Unjudged> {
+    if rebuilt.is_empty() {
+        return Ok(None);
+    }
+    Ok(
+        build_planned(runs.repo, runs.dir, &binaries.plan, Whose::Head)?
+            .err()
+            .map(|unbuilt| {
+                let paths: Vec<String> = rebuilt.iter().map(|b| format!("target/{b}")).collect();
+                format!(
+                    "{} doesn't build under the break in {short}: {}",
+                    paths.join(", "),
+                    unbuilt.cause
+                )
+            }),
+    )
+}
+
+/// HEAD's binaries in the worktree, as built for the breaks, with a copy of each kept aside.
+struct HeadBinaries {
+    /// Each one, as `<profile>/<name>`, and the files it was built from.
+    built: Built,
+    /// What HEAD's build asked cargo for, which a rebuild asks again.
+    plan: BuildPlan,
+    /// The worktree's target folder, where the tests run them.
+    target: PathBuf,
+    /// Where the copies are kept.
+    saved: PathBuf,
+}
+
+impl HeadBinaries {
+    /// Builds each binary a test of `results` whose breaks run (`unders`) reaches, in the
+    /// worktree at HEAD, and keeps a copy of each. First it removes each of `base`'s, which the
+    /// revert run left in the worktree: a reset leaves ignored files, so a test that runs one HEAD
+    /// doesn't build would run the base's.
+    fn build(
+        runs: &Runs<'_>,
+        results: &[Judged],
+        unders: &[Under],
+        (reached, base): (&Reached, &Built),
+    ) -> Result<Self, Unjudged> {
+        let target = runs.dir.join("target");
+        for binary in base.keys() {
+            if let Err(e) = fs::remove_file(target.join(binary))
+                && e.kind() != io::ErrorKind::NotFound
+            {
+                return Err(refused(format!(
+                    "falsify: couldn't remove the base's {} from the worktree before HEAD's run, \
+                     so a test that runs it would run the base's: {e}",
+                    target.join(binary).display()
+                )));
+            }
+        }
+        let mut wanted: Vec<String> = Vec::new();
+        for (r, _) in results.iter().zip(unders).filter(|(_, u)| u.is_some()) {
+            for binary in reached.reached_from(&r.test.file) {
+                if profile_of(binary).is_some() && !wanted.contains(binary) {
+                    wanted.push(binary.clone());
+                }
+            }
+        }
+        let (built, plan) = if wanted.is_empty() {
+            (Built::new(), BuildPlan::default())
+        } else {
+            build_binaries(runs.repo, runs.dir, &wanted, Whose::Head)?
+        };
+        let binaries = Self {
+            built,
+            plan,
+            target,
+            saved: runs.dir.join(SAVED_BINARIES),
+        };
+        copy_binaries(&binaries.target, &binaries.saved, binaries.built.keys())?;
+        Ok(binaries)
+    }
+
+    /// Tells each test of `results` whose breaks run (`unders`) why one of `plans` can't run for
+    /// it (`outside_built`), and runs none of its breaks, as `runs_breaks` leaves such a test.
+    fn refuse_outside(
+        &self,
+        results: &mut [Judged],
+        unders: &mut [Under],
+        plans: &[BreakPlan],
+        reached: &Reached,
+    ) {
+        for (r, u) in results.iter_mut().zip(unders.iter_mut()) {
+            let direct = reached.direct(&r.test.file);
+            let why = plans
+                .iter()
+                .filter(|p| r.break_kind == Some(p.kind) && p.tests.contains(&r.test))
+                .find_map(|p| outside_built(p, direct, &self.built));
+            if let Some(why) = why.filter(|_| u.is_some()) {
+                r.unheld.get_or_insert(why);
+                *u = None;
+            }
+        }
+    }
+
+    /// Puts HEAD's copy of each one back where the tests run it, once a break rebuilt them:
+    /// `rebuild` builds them all, and copies each it built.
+    fn restore(&self, rebuilt: &[String]) -> io::Result<()> {
+        if rebuilt.is_empty() {
+            return Ok(());
+        }
+        copy_binaries(&self.saved, &self.target, self.built.keys())
+    }
+}
+
+/// Copies each of `binaries` (`<profile>/<name>`) from the folder `from` to the folder `to`.
+fn copy_binaries<'a>(
+    from: &Path,
+    to: &Path,
+    binaries: impl IntoIterator<Item = &'a String>,
+) -> io::Result<()> {
+    for binary in binaries {
+        copy_replacing(&from.join(binary), &to.join(binary))?;
+    }
+    Ok(())
 }
 
 /// What `broken`, the report of a run under the break in `short`, says of `r`: a failure on an
@@ -373,13 +548,16 @@ fn under_break(
 
 /// Runs the breaks of each test of `results` that `runs_breaks` takes: HEAD must pass it, and each
 /// break of its kind that names it must fail it on an assertion of its own, each break alone on
-/// HEAD, reset in between. A test that holds is GUARDED, or CONTROLLED; one that doesn't is told
-/// why. The files the runs leave are tagged `guard-head-` and `guard-<n>-` for both kinds.
+/// HEAD, reset in between. Before HEAD's run, the `base`'s binaries are removed from the worktree,
+/// and the binaries those tests reach are built from HEAD's Rust, and a copy of each kept: a break
+/// that changes the Rust of any of them rebuilds them all before its run, and HEAD's copies are
+/// put back after. A test that holds is GUARDED, or CONTROLLED; one that doesn't is told why. The
+/// files the runs leave are tagged `guard-head-` and `guard-<n>-` for both kinds.
 pub(super) fn run_breaks(
     runs: &Runs<'_>,
     plans: &[BreakPlan],
     results: &mut [Judged],
-    reached: &Reached,
+    (reached, base): (&Reached, &Built),
     projects: &[(String, Vec<String>)],
 ) -> Result<(), Unjudged> {
     let (repo, dir) = (runs.repo, runs.dir);
@@ -410,6 +588,8 @@ pub(super) fn run_breaks(
         )
     };
     reset()?;
+    let binaries = HeadBinaries::build(runs, results, &unders, (reached, base))?;
+    binaries.refuse_outside(results, &mut unders, plans, reached);
     let (at_head, _) = runs.run_projects(&head_runs, "guard-head-", " at HEAD, for its breaks")?;
     // What HEAD's run left in the worktree mustn't be under the first break.
     reset()?;
@@ -427,6 +607,7 @@ pub(super) fn run_breaks(
             continue;
         }
         let short = plan.short();
+        let rebuilt = rebuilt_by(&plan.paths, &binaries.built);
         let named = results
             .iter_mut()
             .zip(unders.iter_mut())
@@ -441,12 +622,21 @@ pub(super) fn run_breaks(
             }
             continue;
         }
+        if let Some(why) = rebuild(runs, &binaries, &rebuilt, short)? {
+            reset()?;
+            binaries.restore(&rebuilt)?;
+            for (r, _) in named {
+                r.unheld.get_or_insert_with(|| why.clone());
+            }
+            continue;
+        }
         let ran = runs.run_projects(
             &broken_runs,
             &format!("guard-{index}-"),
             &format!(" under the break in {short}"),
         );
         reset()?;
+        binaries.restore(&rebuilt)?;
         let (broken, _) = ran?;
         for (r, under) in named {
             under_break(&broken, short, r, under)?;
@@ -480,6 +670,77 @@ mod tests {
             unheld: refused.then(|| "refused".to_owned()),
             ..Judged::new(TestRef::new("a.test.ts", "caps"), Outcome::Invalid)
         }
+    }
+
+    /// HEAD's `release/cli`, built from its main and manifest, and `release/peer`, from its own.
+    fn built() -> Built {
+        let of = |files: &[&str]| files.iter().map(|f| (*f).to_owned()).collect();
+        [
+            (
+                "release/cli".to_owned(),
+                of(&["crates/cli/src/main.rs", "crates/cli/Cargo.toml"]),
+            ),
+            (
+                "release/peer".to_owned(),
+                of(&["crates/peer/src/main.rs", "crates/peer/Cargo.toml"]),
+            ),
+        ]
+        .into()
+    }
+
+    fn paths(list: &[&str]) -> Vec<String> {
+        list.iter().map(|p| (*p).to_owned()).collect()
+    }
+
+    #[test]
+    fn refuses_a_break_of_rust_none_of_the_binaries_the_test_names_was_built_from_at_head() {
+        let plan = |changed: &[&str]| BreakPlan {
+            commit: "0123456789abcdef".to_owned(),
+            paths: paths(changed),
+            ..BreakPlan::default()
+        };
+        let cli = ["release/cli".to_owned()];
+        assert_eq!(
+            [
+                outside_built(
+                    &plan(&["packages/a/src/x.ts", "crates/cli/src/main.rs"]),
+                    &cli,
+                    &built()
+                ),
+                outside_built(&plan(&["crates/peer/src/main.rs"]), &cli, &built()),
+                outside_built(&plan(&["crates/cli/src/main.rs"]), &[], &built()),
+            ],
+            [
+                None,
+                Some(
+                    "the break in 0123456789ab: crates/peer/src/main.rs isn't Rust a binary the \
+                     test names is built from at HEAD"
+                        .to_owned()
+                ),
+                Some(
+                    "the break in 0123456789ab: crates/cli/src/main.rs isn't Rust a binary the \
+                     test names is built from at HEAD"
+                        .to_owned()
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn rebuilds_every_binary_of_head_s_build_the_break_changes_the_rust_of_whatever_test_reaches_it()
+     {
+        let (cli, peer) = ("release/cli".to_owned(), "release/peer".to_owned());
+        assert_eq!(
+            [
+                rebuilt_by(&paths(&["crates/cli/Cargo.toml"]), &built()),
+                rebuilt_by(
+                    &paths(&["crates/peer/src/main.rs", "crates/cli/src/main.rs"]),
+                    &built()
+                ),
+                rebuilt_by(&paths(&["packages/a/src/x.ts"]), &built()),
+            ],
+            [vec![cli.clone()], vec![cli, peer], vec![]]
+        );
     }
 
     #[test]

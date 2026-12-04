@@ -18,6 +18,9 @@ use crate::verdicts::Judged;
 pub const MAX_GUARD_BREAKS: usize = 10;
 /// The most commits with a control's break falsify runs.
 pub const MAX_CONTROL_BREAKS: usize = 30;
+/// The most commits, guards' and controls' together, whose break may rebuild a Rust binary: each
+/// rebuild links it again, a release one with LTO.
+pub const MAX_REBUILDING_BREAKS: usize = 5;
 
 const GUARD_PREFIX: &str = "Guard: ";
 const CONTROL_PREFIX: &str = "Control: ";
@@ -287,6 +290,14 @@ pub struct BreakPlan {
 }
 
 impl BreakPlan {
+    /// Whether the break may rebuild a Rust binary, as falsify can tell before it builds one: it
+    /// changes a file under `crates/`, and names a test that `reaches_binary`.
+    pub fn may_rebuild(&self, reaches_binary: &dyn Fn(&TestRef) -> bool) -> bool {
+        !self.patch.is_empty()
+            && self.paths.iter().any(|p| p.starts_with("crates/"))
+            && self.tests.iter().any(reaches_binary)
+    }
+
     /// The commit as falsify names it.
     #[must_use]
     pub fn short(&self) -> &str {
@@ -825,6 +836,30 @@ mod tests {
                 .collect(),
             ..BreakPlan::default()
         }
+    }
+
+    #[test]
+    fn takes_a_break_to_rebuild_only_when_it_changes_a_crate_for_a_test_that_reaches_a_binary() {
+        let with = |patch: &str, paths: &[&str], titles: &[&str]| BreakPlan {
+            patch: patch.to_owned(),
+            paths: paths.iter().map(|p| (*p).to_owned()).collect(),
+            ..plan(BreakKind::Control, titles)
+        };
+        let plans = [
+            with(
+                "x",
+                &["packages/a/src/x.ts", "crates/b/src/main.rs"],
+                &["t", "cli"],
+            ),
+            with("x", &["packages/a/src/x.ts"], &["cli"]),
+            with("x", &["crates/b/src/main.rs"], &["t"]),
+            with("", &["crates/b/src/main.rs"], &["cli"]),
+        ];
+        let reaches = |t: &TestRef| t.title == "cli";
+        assert_eq!(
+            plans.map(|p| p.may_rebuild(&reaches)),
+            [true, false, false, false]
+        );
     }
 
     #[test]

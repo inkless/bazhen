@@ -15,17 +15,16 @@ already checked (listed at the end).
    the falsify result says the same. For a CONTROLLED test, does its `Control:` commit's break undo
    the behaviour the test names, and does the assertion line falsify prints under it fail on that
    behaviour? Falsify lets a control's break change any source under a workspace package the test
-   imports, and every `standards/*.toml` list when it imports a script that reads them, so is the
-   file it changes one the test's behaviour depends on? For a test a `Control:` names by name
-   alone (one that runs a Rust binary, one written with `.each` or `.for` with a placeholder in
-   its title, a Rust test), would the break the line records fail that test on its assertion? For
-   a GUARDED test,
-   does its `Guard:` commit's break undo the behaviour the test names, in the code under test and
-   not in support code that only feeds the test, and does the assertion line falsify prints under
-   it fail on that behaviour? Falsify checks the break's paths by name only (`testing.md`
-   § Falsification). Is each test the smallest size that can fail for the right reason
-   (`testing.md` § Sizes)? Does each test falsify prints as RENAMED have a new title that says
-   what its unchanged body does? For one that
+   imports, every `standards/*.toml` list when it imports a script that reads them, and any Rust a
+   binary the test runs is built from, so is the file it changes one the test's behaviour depends
+   on? For a test a `Control:` names by name alone (one written with `.each` or `.for` with a
+   placeholder in its title, a Rust test), would the break the line records fail that test on its
+   assertion? For a GUARDED test, does its `Guard:` commit's break undo the behaviour the test
+   names, in the code under test and not in support code that only feeds the test, and does the
+   assertion line falsify prints under it fail on that behaviour? Falsify checks the break's paths
+   by name only (`testing.md` § Falsification). Is each test the smallest size that can fail for
+   the right reason (`testing.md` § Sizes)? Does each test falsify prints as RENAMED have a new
+   title that says what its unchanged body does? For one that
    moved to another file or into a `describe`, do the names its body uses still mean what they did,
    through the new file's imports and helpers and the hooks it now runs under? Falsify compares only
    the test's call. It checks the rest of the trailer itself: the old file is, exactly as written,

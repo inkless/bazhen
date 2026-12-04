@@ -203,28 +203,44 @@ Every new test must be shown to fail without the code it covers.
   by the branch or not, that the test file reaches in one step: a file it imports by a relative
   path or names with `new URL(…, import.meta.url)`; any source under a workspace package it
   imports (importing `@bazhen/protocol` makes all of `packages/protocol/src/` breakable); every
-  `standards/*.toml` list, when it imports a script that reads them; and the root `Makefile`,
-  when it names it. So a test of a new function breaks that function and a characterization test
-  breaks the code it pins. It may not change a test file, test support, or a file that isn't
+  `standards/*.toml` list, when it imports a script that reads them; the root `Makefile`,
+  when it names it; and, for a test that runs a Rust binary it or a file it imports names, the
+  Rust that binary is built from at HEAD, its crates' sources and manifests as cargo's record of
+  the build lists them. So a test of a new function breaks that function and a characterization
+  test breaks the code it pins. It may not change a test file, test support, or a file that isn't
   source (`package.json`, a vitest config). Then the test runs
   at HEAD, where it must pass, and under each break that names it, where it must fail on an
   assertion of its own, as a GUARDED test must; it is then CONTROLLED, printed with the assertion
   that failed. Anything else leaves it INVALID with the reason, and falsify fails, printing the
   line each test still needs. A branch with no source change to revert is checked the same way,
-  in a worktree at HEAD. At most 30 commits may carry a control's break, and a commit carries
-  `Control:` or `Guard:` lines, not both. A `Control:` or `Guard:` naming no new test fails the
-  check, a Rust test's included; one naming a test falsify judged without it (KILLED, SURVIVED or
-  GUARDED) is printed as unused, since the base's falsify may still need it on a branch that
-  changes falsify. The `-> <how the test failed>` part is yours; falsify prints what it saw. A
-  test whose title falsify couldn't read has no result to check: give it a literal title.
+  in a worktree at HEAD. A test that runs a Rust binary runs HEAD's there: before HEAD's run,
+  falsify removes every binary it built for the revert run, then builds each binary the tests
+  whose breaks run reach, once, and keeps a copy. So only HEAD's binaries are in the worktree,
+  and a test that runs one HEAD doesn't build, or one only a test whose breaks don't run reaches,
+  fails rather than run the base's. A break that changes the Rust any of HEAD's binaries is built
+  from rebuilds them all before its run, with the packages and binaries HEAD's build named, so
+  cargo unifies each crate's features as it did there and no run sees one binary built under the
+  break beside another built without it; HEAD's copies are put back after, so the next break
+  runs against HEAD's binaries again. A break that doesn't build leaves a control's tests
+  INVALID and a guard's SURVIVED, its reason giving cargo's first error. A break of Rust none of
+  the binaries the test names is built from at HEAD is refused before any run, and leaves them
+  the same way, its reason naming the file. A release build links with LTO, so at most 5
+  commits, guards' and controls' together, may carry a break that changes a file under `crates/`
+  and names a test that reaches a binary; a commit's lines may name several tests, so name each
+  test one break fails in that break's commit. At most 30 commits may carry a control's break,
+  and a commit carries `Control:` or `Guard:` lines, not both. A `Control:` or `Guard:` naming
+  no new test fails the check, a Rust test's included; one naming a test falsify judged without
+  it (KILLED, SURVIVED or GUARDED) is printed as unused, since the base's falsify may still need
+  it on a branch that changes falsify. The `-> <how the test failed>` part is yours; falsify
+  prints what it saw. A test whose title falsify couldn't read has no result to check: give it a
+  literal title.
 
   Some tests are still matched by name alone, and their break doesn't run: falsify checks that a
   `Control:` names them, prints why beside each (`controlled by name: …`), and the reviewer
-  checks that the break recorded really is one. They are a Rust test; a test whose file, or a
-  file it imports, names a Rust binary in its code (a comment doesn't count), since its run would
-  see the base's binaries; a test written with `.each` or `.for` whose title holds a placeholder,
-  since vitest titles each case from it, so HEAD's run, which falsify looks in before its break,
-  has no result under the title as written (one it has a result of is judged as any other); and
+  checks that the break recorded really is one. They are a Rust test; a test written with
+  `.each` or `.for` whose title holds a placeholder, since vitest titles each case from it, so
+  HEAD's run, which falsify looks in before its break, has no result under the title as written
+  (one it has a result of is judged as any other); and
   the corpus's new cases when the base's corpus can't be read. For those, break the code by hand,
   confirm the test fails on its assertion, restore it, and record the line; the commit may hold
   the break as a block. Only the part before a trailer's last `->` names a test, and it names at most one: it starts with the test's
@@ -273,9 +289,10 @@ Every new test must be shown to fail without the code it covers.
   in seconds, not one that makes the backtracking scan run out the clock. A GUARDED test is printed
   with each break's commit and the first line of the assertion that failed, which the reviewer reads
   with the break (`review.md` § Tests). A test that runs a Rust binary, as every api test does,
-  can't be guarded, since the worktree's binaries are the base's, and a `Guard:` naming no new
-  TypeScript test, or one that didn't survive, fails the check. Rust tests take no `Guard:`: they
-  are judged by mutants, and are never SURVIVED.
+  runs HEAD's under its guards, built and rebuilt as for a control (above), and its guard may
+  break the reverted Rust that binary is built from; a guard's break that doesn't build leaves
+  its tests SURVIVED. A `Guard:` naming no new TypeScript test, or one that didn't survive, fails
+  the check. Rust tests take no `Guard:`: they are judged by mutants, and are never SURVIVED.
 
   Git's default message cleanup strips the space a blank context line starts with. Falsify reads an
   empty line inside a hunk as blank context, and of the empty lines before a closing fence keeps as
