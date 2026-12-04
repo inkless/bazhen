@@ -693,6 +693,12 @@ checksum = "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d"
 "crates/bazhen-falsify/src/renames.rs::renamed_from" = """\
   hands the branch's own test files to the Reader, scripts/test-calls.ts, which parses them; \
   compares the calls it gives back"""
+"crates/bazhen-falsify/src/guards.rs::is_fails_test" = """\
+  hands the branch's own test file to the Reader, scripts/test-calls.ts, which parses it; reads \
+  the tokens of each call it gives back through serde_json"""
+"crates/bazhen-falsify/src/guards.rs::changes_code" = """\
+  hands the branch's own source, and the break's, to the Reader, scripts/test-calls.ts, which \
+  parses them; compares the tokens it gives back, or the texts without whitespace"""
 "crates/bazhen-falsify/src/renames.rs::applied_renames" = """\
   hands the branch's own test files to the Reader, scripts/test-calls.ts, which parses them; \
   compares the calls it gives back"""
@@ -721,6 +727,9 @@ checksum = "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d"
 "crates/bazhen-falsify/src/served.rs::Served::literals" = """\
   hands the child's output, the answer line ask read, to literals_answer, which parses it \
   through serde_json; parses nothing itself"""
+"crates/bazhen-falsify/src/served.rs::Served::tokens" = """\
+  hands the child's output, the answer line ask read, to tokens_answer, which parses it through \
+  serde_json; parses nothing itself"""
 "crates/bazhen-falsify/src/served.rs::Served::drop" = """\
   closes the server's input and waits a bounded time for it to exit; reads nothing"""
 "crates/bazhen-falsify/src/vitest_half.rs::Repo::logged" = """\
@@ -738,6 +747,9 @@ checksum = "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d"
 "crates/bazhen-falsify/src/vitest_half.rs::verdicts_of" = """\
   reads the worktree's own test files only to hand them to related_reverts, which matches fixed \
   patterns in them; parses nothing itself"""
+"crates/bazhen-falsify/src/vitest_half/guard_runs.rs::check_plans" = """\
+  hands the branch's own test files and the break's files, read through git, to \
+  related_reverts, is_fails_test and changes_code; parses nothing itself"""
 "crates/bazhen-falsify/src/vitest_half.rs::Runs::run_projects" = """\
   reads back what falsify's reporter wrote for its own run, through partial_report"""
 "crates/bazhen-falsify/src/vitest_half.rs::workspace_packages" = """\

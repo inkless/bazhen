@@ -28,6 +28,10 @@ pub struct Judged {
     pub failure: Option<String>,
     /// A Rust test, controlled by its full path rather than its file and title.
     pub rust: bool,
+    /// Why a guard naming a surviving test didn't make it GUARDED.
+    pub guard: Option<String>,
+    /// The breaks a GUARDED test failed under, each by its commit, with what failed it.
+    pub guarded_by: Vec<(String, Option<String>)>,
 }
 
 impl Judged {
@@ -42,6 +46,8 @@ impl Judged {
             no_report: None,
             failure: None,
             rust: false,
+            guard: None,
+            guarded_by: Vec::new(),
         }
     }
 
@@ -92,6 +98,8 @@ pub struct Found<'a> {
     pub reverted: bool,
     /// The `Renamed:` line that would show a test is a base test moved or renamed, by test.
     pub renames: &'a BTreeMap<TestRef, String>,
+    /// The `Guard:` lines that name no new test, or one that didn't survive (`guard_errors`).
+    pub unguarded: &'a [String],
 }
 
 /// What falsify prints, on stdout and on stderr, and the code it exits with.
@@ -132,6 +140,13 @@ pub fn told(found: &Found<'_>) -> Told {
         err: unmoved_error(found.unmoved).into_iter().collect(),
         code: 0,
     };
+    if !found.unguarded.is_empty() {
+        told.err.push(format!(
+            "\nA guard is for a new test that passes without the change. These Guard: lines name \
+             none:\n{}",
+            indented(found.unguarded)
+        ));
+    }
     told.out
         .extend(mutant_lines(found.rust, found.rust_timeout_ms));
     if !found.rust.leaked.is_empty() {
@@ -162,7 +177,7 @@ pub fn told(found: &Found<'_>) -> Told {
         return told;
     }
     let needed = controls_needed(found);
-    if !needed.is_empty() || !found.unmoved.is_empty() {
+    if !needed.is_empty() || !found.unmoved.is_empty() || !found.unguarded.is_empty() {
         told.code = 1;
     }
     told.err.extend(needed);
@@ -189,13 +204,21 @@ fn verdict_lines(found: &Found<'_>) -> Vec<String> {
                 String::new()
             }
         });
+        let guard = r
+            .guard
+            .as_ref()
+            .map_or_else(String::new, |g| format!(" (its guard doesn't hold: {g})"));
         out.push(format!(
-            "  {:<8} {}{note}",
+            "  {:<8} {}{note}{guard}",
             r.outcome.word(),
             named(&r.test)
         ));
         if let Some(failure) = &r.failure {
             out.push(format!("           failed: {failure}"));
+        }
+        for (commit, failure) in &r.guarded_by {
+            let failure = failure.as_deref().unwrap_or("(no message)");
+            out.push(format!("           under the break in {commit}: {failure}"));
         }
     }
     for m in found
@@ -348,7 +371,59 @@ mod tests {
             messages,
             reverted: true,
             renames,
+            unguarded: &[],
         }
+    }
+
+    #[test]
+    fn says_the_breaks_a_guarded_test_failed_under_and_fails_a_branch_with_an_unguarded_line() {
+        let results = [
+            Judged {
+                guarded_by: vec![
+                    (
+                        "0123456789ab".to_owned(),
+                        Some("expected 2 to be 1".to_owned()),
+                    ),
+                    ("ba9876543210".to_owned(), None),
+                ],
+                ..Judged::new(t("a.test.ts", "guarded"), Outcome::Guarded)
+            },
+            Judged {
+                failure: Some("expected 1".to_owned()),
+                guard: Some("it passes under the break in 0123456789ab".to_owned()),
+                ..Judged::new(t("a.test.ts", "killed"), Outcome::Killed)
+            },
+        ];
+        let rust = Judgement::default();
+        let renames = BTreeMap::new();
+        let unguarded = ["a.test.ts › killed (KILLED)".to_owned()];
+        let told = told(&Found {
+            unguarded: &unguarded,
+            ..found(&results, &rust, &renames, "")
+        });
+        assert_eq!(
+            told.out,
+            [
+                "falsify: new tests run against the source at 0123456789ab",
+                "  GUARDED  a.test.ts › guarded",
+                "           under the break in 0123456789ab: expected 2 to be 1",
+                "           under the break in ba9876543210: (no message)",
+                "  KILLED   a.test.ts › killed (its guard doesn't hold: it passes under the break \
+                 in 0123456789ab)",
+                "           failed: expected 1",
+            ]
+        );
+        assert_eq!(
+            (told.err, told.code),
+            (
+                vec![
+                    "\nA guard is for a new test that passes without the change. These Guard: \
+                     lines name none:\n  a.test.ts › killed (KILLED)"
+                        .to_owned()
+                ],
+                1
+            )
+        );
     }
 
     #[test]

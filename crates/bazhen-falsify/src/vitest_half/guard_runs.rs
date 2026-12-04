@@ -1,0 +1,420 @@
+//! The branch's guards, as falsify.ts runs them: each break checked before any test runs, then,
+//! for the surviving tests it names, applied alone in the worktree on HEAD, reset in between.
+//!
+//! Where it does less than falsify.ts: the files a break leaves signalling don't join a check of
+//! whether the run may judge here, since the rail runs only in the sandbox, where it always may.
+
+use std::collections::BTreeSet;
+use std::fs;
+use std::io::{self, Write as _};
+use std::os::unix::process::ExitStatusExt as _;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::thread;
+
+use bazhen_rails::Env;
+
+use super::workspace_packages;
+use super::{Reached, Repo, Runs, fresh_name, head_readers, refused, reverted_paths, tmp_dir};
+use crate::calls::Reader;
+use crate::changes::Change;
+use crate::guards::{
+    GuardPlan, broken_path_refusal, changes_code, failed_on_own_assertion, is_fails_test,
+    numstat_paths, reshapes,
+};
+use crate::new_tests::TestRef;
+use crate::related::related_reverts;
+use crate::report::{Outcome, Report};
+use crate::rust_half::{Unjudged, WORKTREE_PREFIX, git, isolated};
+use crate::verdicts::Judged;
+
+/// The folder of a scratch index starts so.
+const GUARD_INDEX_PREFIX: &str = "bz-falsify-guard-";
+
+/// What a git call that may fail came to: its stdout, or what it said on stderr.
+type Said = Result<String, String>;
+
+/// `git` with `input` on its stdin, in `dir`, with `env` as it is. A failure is what git said; a
+/// signal that killed it, or one that couldn't start, ends the run.
+fn git_with(args: &[&str], dir: &Path, env: &Env, input: Option<&str>) -> Result<Said, Unjudged> {
+    let mut child = Command::new("git")
+        .args(args)
+        .current_dir(dir)
+        .env_clear()
+        .envs(env)
+        .stdin(if input.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let stdin = child.stdin.take();
+    let out = thread::scope(|s| {
+        // Written beside the read, so neither pipe fills while git waits on the other.
+        let writer = s.spawn(move || match (stdin, input) {
+            (Some(mut w), Some(text)) => w.write_all(text.as_bytes()),
+            _ => Ok(()),
+        });
+        let out = child.wait_with_output();
+        let wrote = writer
+            .join()
+            .map_err(|_| io::Error::other("writing git's input panicked"))?;
+        // A git that stopped reading has failed, and says why.
+        match wrote {
+            Err(e) if e.kind() != io::ErrorKind::BrokenPipe => Err(e),
+            _ => out,
+        }
+    })?;
+    if let Some(signal) = out.status.signal() {
+        return Err(refused(format!(
+            "falsify: git {} was killed by signal {signal}",
+            args.join(" ")
+        )));
+    }
+    let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
+    Ok(if out.status.success() {
+        Ok(text(&out.stdout))
+    } else {
+        Err(text(&out.stderr).trim().to_owned())
+    })
+}
+
+/// `said`, or the run ends on what git said when it failed.
+fn surely(args: &[&str], said: Said) -> Result<String, Unjudged> {
+    said.map_err(|e| refused(format!("falsify: git {} failed: {e}", args.join(" "))))
+}
+
+/// `git` in falsify's worktree `dir`, and nowhere else: before every call, the top level git
+/// finds there must be `dir`, a folder falsify made under the temp dir. A reset or apply that
+/// reached the developer's checkout would destroy their uncommitted work.
+fn worktree_git(
+    dir: &Path,
+    env: &Env,
+    args: &[&str],
+    input: Option<&str>,
+) -> Result<Said, Unjudged> {
+    let top = fs::canonicalize(git(&["rev-parse", "--show-toplevel"], dir, env)?.trim())?;
+    let tmp = fs::canonicalize(tmp_dir(env))?;
+    let ours = fs::canonicalize(dir).is_ok_and(|d| d == top)
+        && top
+            .file_name()
+            .is_some_and(|n| n.to_string_lossy().starts_with(WORKTREE_PREFIX))
+        && top.parent() == Some(tmp.as_path());
+    if !ours {
+        return Err(refused(format!(
+            "falsify: refusing to run git {} outside its worktree, in {}",
+            args.first().copied().unwrap_or_default(),
+            top.display()
+        )));
+    }
+    git_with(args, dir, &isolated(env), input)
+}
+
+/// An index of falsify's own, in a folder it made under the temp dir, removed when dropped.
+struct ScratchIndex {
+    folder: PathBuf,
+    index: PathBuf,
+}
+
+impl ScratchIndex {
+    fn new(env: &Env) -> Result<Self, Unjudged> {
+        let folder = tmp_dir(env).join(fresh_name(GUARD_INDEX_PREFIX));
+        fs::create_dir(&folder)?;
+        Ok(Self {
+            index: folder.join("index"),
+            folder,
+        })
+    }
+
+    /// `git` on this index. `isolated` strips `GIT_INDEX_FILE`, so without it a `read-tree` would
+    /// replace the developer's index and an `apply --cached` stage a break there. Refuses any
+    /// index that isn't in a folder falsify made under the temp dir, or is the checkout's own.
+    fn git(&self, repo: &Repo<'_>, args: &[&str], input: Option<&str>) -> Result<Said, Unjudged> {
+        let own = repo
+            .top
+            .join(repo.git(&["rev-parse", "--git-path", "index"])?.trim());
+        let real = |p: &Path| fs::canonicalize(p).ok();
+        let folder = real(&self.folder);
+        let safe = self.index.is_absolute()
+            && self.index.parent() == Some(self.folder.as_path())
+            && self
+                .folder
+                .file_name()
+                .is_some_and(|n| n.to_string_lossy().starts_with(GUARD_INDEX_PREFIX))
+            && folder.is_some()
+            && folder.as_deref().and_then(Path::parent) == real(&tmp_dir(&repo.env)).as_deref()
+            && self.index != own
+            && own.parent().and_then(real) != folder;
+        if !safe {
+            return Err(refused(format!(
+                "falsify: refusing to use {} as a scratch index",
+                self.index.display()
+            )));
+        }
+        let mut env = isolated(&repo.env);
+        env.insert("GIT_INDEX_FILE".into(), self.index.clone().into_os_string());
+        git_with(args, &repo.top, &env, input)
+    }
+}
+
+impl Drop for ScratchIndex {
+    fn drop(&mut self) {
+        // A folder it can't delete holds only an index, under the temp dir.
+        let _ = fs::remove_dir_all(&self.folder);
+    }
+}
+
+/// The files a break modifies, as `git apply` reads it without applying it, or why it may not be
+/// a break: it doesn't read as a patch, or it does more than modify text.
+fn break_paths(repo: &Repo<'_>, patch: &str) -> Result<Result<Vec<String>, String>, Unjudged> {
+    let env = isolated(&repo.env);
+    let apply = |flags: &[&str]| {
+        let mut args = vec!["apply", "--recount"];
+        args.extend(flags);
+        args.push("-");
+        git_with(&args, &repo.top, &env, Some(patch))
+    };
+    let (Ok(numstat), Ok(summary)) = (apply(&["--numstat", "-z"])?, apply(&["--summary"])?) else {
+        return Ok(Err("doesn't read as a patch".to_owned()));
+    };
+    Ok(match numstat_paths(&numstat) {
+        Some(paths) if !reshapes(&summary) => Ok(paths),
+        _ => Err(
+            "must only modify text: it may not create, delete, rename or copy a file, change \
+                  a mode, or be binary"
+                .to_owned(),
+        ),
+    })
+}
+
+/// Checks each guard's break before anything runs: it must modify text only, of files each test
+/// it names is related to and not its support, apply to HEAD and change code, and its test must
+/// not be written with `.fails`. Each test it can't run for is refused, with the first reason.
+pub(super) fn check_plans(
+    repo: &Repo<'_>,
+    reader: &dyn Reader,
+    plans: &mut [GuardPlan],
+    reverts: &[Change],
+) -> Result<(), Unjudged> {
+    if plans.is_empty() {
+        return Ok(());
+    }
+    let reverted = reverted_paths(reverts);
+    let packages = workspace_packages(&repo.top);
+    let readers = head_readers(repo)?;
+    let at_head = |path: &str| repo.text_at(&repo.head, path).unwrap_or_default();
+    for plan in plans.iter_mut() {
+        let short = plan.short().to_owned();
+        if plan.patch.is_empty() {
+            plan.refuse_all(&format!("commit {short} holds no ```diff block"));
+            continue;
+        }
+        let paths = match break_paths(repo, &plan.patch)? {
+            Ok(paths) => paths,
+            Err(why) => {
+                plan.refuse_all(&format!("the break in {short} {why}"));
+                continue;
+            }
+        };
+        plan.paths.clone_from(&paths);
+        for t in plan.tests.clone() {
+            let source = at_head(&t.file);
+            let related = related_reverts(&t.file, &source, &reverted, &packages, &[], &readers)?;
+            if let Some(why) = paths.iter().find_map(|p| broken_path_refusal(p, &related)) {
+                plan.refuse(&t, format!("the break in {short}: {why}"));
+            } else if is_fails_test(&source, &t.title, reader)? {
+                plan.refuse(
+                    &t,
+                    "it is written with .fails, which inverts its result".to_owned(),
+                );
+            }
+        }
+        let scratch = ScratchIndex::new(&repo.env)?;
+        let read_tree = ["read-tree", repo.head.as_str()];
+        surely(&read_tree, scratch.git(repo, &read_tree, None)?)?;
+        let apply = ["apply", "--cached", "--recount", "-"];
+        if scratch.git(repo, &apply, Some(&plan.patch))?.is_err() {
+            plan.refuse_all(&format!(
+                "the break in {short} doesn't apply to HEAD. If git's message cleanup collapsed \
+                 its blank lines, commit it with --cleanup=verbatim"
+            ));
+            continue;
+        }
+        let mut changed = false;
+        for path in &paths {
+            let show = ["show".to_owned(), format!(":{path}")];
+            let show: Vec<&str> = show.iter().map(String::as_str).collect();
+            let broken = surely(&show, scratch.git(repo, &show, None)?)?;
+            if changes_code(&at_head(path), &broken, reader)? {
+                changed = true;
+                break;
+            }
+        }
+        if !changed {
+            plan.refuse_all(&format!(
+                "the break in {short} changes no code, only comments or layout"
+            ));
+        }
+    }
+    repo.checked(())
+}
+
+/// The breaks a test failed under, each by its commit with what failed it: `Some` for a test
+/// whose guards run, beside it in `results`.
+type Under = Option<Vec<(String, Option<String>)>>;
+
+/// Whether `r`'s guards run: it survived and a plan names it. One that can't is told why.
+fn runs_guards(r: &mut Judged, plans: &[GuardPlan], reached: &Reached) -> bool {
+    let on: Vec<&GuardPlan> = plans.iter().filter(|p| p.tests.contains(&r.test)).collect();
+    if r.outcome != Outcome::Survived || on.is_empty() {
+        return false;
+    }
+    if let Some(why) = on.iter().find_map(|p| p.refusals.get(&r.test)) {
+        r.guard = Some(why.clone());
+    } else if reached
+        .by_file
+        .get(&r.test.file)
+        .is_some_and(|b| !b.reached.is_empty())
+    {
+        r.guard = Some("it runs a Rust binary, which a guard's run can't build".to_owned());
+    } else {
+        return true;
+    }
+    false
+}
+
+/// What `broken`, the report of a run under the break in `short`, says of `r`: a failure on an
+/// assertion of its own joins `under`, and anything else is why its guard doesn't hold.
+fn under_break(
+    broken: &Report,
+    short: &str,
+    r: &mut Judged,
+    under: &mut Vec<(String, Option<String>)>,
+) -> Result<(), Unjudged> {
+    let (file, title) = (r.test.file.as_str(), r.test.title.as_str());
+    let outcome = broken.classify(file, title);
+    let failures = broken
+        .result_of(file, title)
+        .map_or(&[][..], |a| a.failure_messages.as_slice());
+    if outcome == Outcome::Killed && failed_on_own_assertion(failures, file) {
+        under.push((short.to_owned(), broken.failure_line(file, title)?));
+        return Ok(());
+    }
+    let why = match outcome {
+        Outcome::Survived => format!("it passes under the break in {short}"),
+        Outcome::Killed => {
+            format!("it fails under the break in {short}, but not on an assertion of its own")
+        }
+        Outcome::Invalid | Outcome::Guarded => {
+            format!("it has no pass or fail under the break in {short} (a timeout, or no result)")
+        }
+    };
+    r.guard.get_or_insert(why);
+    Ok(())
+}
+
+/// Runs the guards of each surviving test of `results` some plan names: HEAD must pass it, and
+/// each break that names it must fail it on an assertion of its own, each break alone on HEAD,
+/// reset in between. A test that holds is GUARDED; one that doesn't is told why.
+pub(super) fn run_guards(
+    runs: &Runs<'_>,
+    plans: &[GuardPlan],
+    results: &mut [Judged],
+    reached: &Reached,
+    projects: &[(String, Vec<String>)],
+) -> Result<(), Unjudged> {
+    let (repo, dir) = (runs.repo, runs.dir);
+    let mut unders: Vec<Under> = results
+        .iter_mut()
+        .map(|r| runs_guards(r, plans, reached).then(Vec::new))
+        .collect();
+    // The projects each of the tests `pick` takes runs in, as `vitest list` named them.
+    let in_projects = |results: &[Judged], unders: &[Under], pick: &dyn Fn(&TestRef) -> bool| {
+        let files: BTreeSet<&str> = results
+            .iter()
+            .zip(unders)
+            .filter(|(r, u)| u.is_some() && pick(&r.test))
+            .map(|(r, _)| r.test.file.as_str())
+            .collect();
+        projects
+            .iter()
+            .filter_map(|(project, in_project)| {
+                let these: Vec<String> = in_project
+                    .iter()
+                    .filter(|f| files.contains(f.as_str()))
+                    .cloned()
+                    .collect();
+                (!these.is_empty()).then(|| (project.clone(), these))
+            })
+            .collect::<Vec<_>>()
+    };
+    let control_runs = in_projects(results, &unders, &|_| true);
+    if unders.iter().all(Option::is_none) {
+        return Ok(());
+    }
+    let reset_args = ["reset", "--quiet", "--hard", repo.head.as_str()];
+    let reset = || {
+        surely(
+            &reset_args,
+            worktree_git(dir, &repo.env, &reset_args, None)?,
+        )
+    };
+    reset()?;
+    let (control, _) =
+        runs.run_projects(&control_runs, "guard-head-", " at HEAD, for its guards")?;
+    for (r, u) in results.iter_mut().zip(unders.iter_mut()) {
+        let passed = control
+            .result_of(&r.test.file, &r.test.title)
+            .is_some_and(|a| a.status == "passed");
+        if u.is_some() && !passed {
+            r.guard = Some(
+                "it doesn't pass at HEAD without a break, so a break failing it shows nothing"
+                    .to_owned(),
+            );
+            *u = None;
+        }
+    }
+    for (index, plan) in plans.iter().enumerate() {
+        let names = |t: &TestRef| plan.tests.contains(t);
+        let broken_runs = in_projects(results, &unders, &names);
+        if broken_runs.is_empty() {
+            continue;
+        }
+        let short = plan.short();
+        let guarded = results
+            .iter_mut()
+            .zip(unders.iter_mut())
+            .filter_map(|(r, u)| Some((r, u.as_mut()?)))
+            .filter(|(r, _)| names(&r.test));
+        let apply = ["apply", "--recount", "-"];
+        if worktree_git(dir, &repo.env, &apply, Some(&plan.patch))?.is_err() {
+            for (r, _) in guarded {
+                r.guard.get_or_insert_with(|| {
+                    format!("the break in {short} doesn't apply in the worktree")
+                });
+            }
+            continue;
+        }
+        let ran = runs.run_projects(
+            &broken_runs,
+            &format!("guard-{index}-"),
+            &format!(" under the break in {short}"),
+        );
+        reset()?;
+        let (broken, _) = ran?;
+        for (r, under) in guarded {
+            under_break(&broken, short, r, under)?;
+        }
+    }
+    for (r, u) in results.iter_mut().zip(unders) {
+        if let Some(by) = u.filter(|by| !by.is_empty())
+            && r.guard.is_none()
+        {
+            r.outcome = Outcome::Guarded;
+            r.guarded_by = by;
+        }
+    }
+    Ok(())
+}

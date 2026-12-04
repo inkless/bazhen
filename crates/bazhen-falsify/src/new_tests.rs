@@ -144,6 +144,7 @@ pub(crate) mod fake {
     pub(crate) struct Fake {
         pub(crate) calls: HashMap<String, Read<Vec<TestCall>>>,
         pub(crate) literals: HashMap<(String, String), Read<TestLiterals>>,
+        pub(crate) tokens: HashMap<String, Read<Vec<String>>>,
     }
 
     impl Fake {
@@ -185,6 +186,14 @@ pub(crate) mod fake {
                 .get(&(source.to_owned(), title.to_owned()))
                 .cloned()
                 .unwrap_or(Ok(TestLiterals::default())))
+        }
+
+        fn tokens(&self, source: &str) -> Result<Read<Vec<String>>, Unreadable> {
+            Ok(self
+                .tokens
+                .get(source)
+                .cloned()
+                .unwrap_or_else(|| Ok(source.split_whitespace().map(str::to_owned).collect())))
         }
     }
 }

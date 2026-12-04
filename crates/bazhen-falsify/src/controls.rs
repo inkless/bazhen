@@ -78,7 +78,7 @@ fn fits_title(rest: &str, title: &str) -> bool {
 /// holding no `: `, then its exact title, ending at a `: ` or at the subject's end. Of the titles
 /// that fit, it names the longest. A subject that starts with the path but fits no title names the
 /// file's test whose title couldn't be read.
-fn named_by<'a>(subject: &str, tests: &'a [TestRef]) -> Option<&'a TestRef> {
+pub(crate) fn named_by<'a>(subject: &str, tests: &'a [TestRef]) -> Option<&'a TestRef> {
     let in_file: Vec<&TestRef> = tests
         .iter()
         .filter(|t| subject.starts_with(&format!("{} › ", t.file)))

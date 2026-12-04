@@ -55,12 +55,25 @@ pub trait Reader {
     ///
     /// As [`Reader::calls`].
     fn literals(&self, source: &str, title: &str) -> Result<Read<TestLiterals>, Unreadable>;
+
+    /// The source's code tokens, comments and layout aside.
+    ///
+    /// # Errors
+    ///
+    /// As [`Reader::calls`].
+    fn tokens(&self, source: &str) -> Result<Read<Vec<String>>, Unreadable>;
 }
 
 /// The request line for the calls of `source`.
 #[must_use]
 pub fn calls_request(source: &str) -> String {
     json!({ "calls": source }).to_string()
+}
+
+/// The request line for the code tokens of `source`.
+#[must_use]
+pub fn tokens_request(source: &str) -> String {
+    json!({ "tokens": source }).to_string()
 }
 
 /// The request line for the literals of `source` around the tests titled `title`.
@@ -119,6 +132,30 @@ pub fn calls_answer(line: &str) -> Result<Read<Vec<TestCall>>, Unreadable> {
                 }),
                 _ => Err(not_answer("a call with no title tokens or body")),
             }
+        })
+        .collect::<Result<_, _>>()
+        .map(Ok)
+}
+
+/// The tokens an answer to [`tokens_request`] gives.
+///
+/// # Errors
+///
+/// An answer that isn't one: falsify fails rather than read code as unchanged.
+pub fn tokens_answer(line: &str) -> Result<Read<Vec<String>>, Unreadable> {
+    let tokens = match answered(line)? {
+        Ok(tokens) => tokens,
+        Err(why) => return Ok(Err(why)),
+    };
+    tokens
+        .as_array()
+        .ok_or_else(|| not_answer("tokens that aren't a list"))?
+        .iter()
+        .map(|token| {
+            token
+                .as_str()
+                .map(str::to_owned)
+                .ok_or_else(|| not_answer("a token that isn't a string"))
         })
         .collect::<Result<_, _>>()
         .map(Ok)
@@ -246,6 +283,26 @@ mod tests {
             (
                 r#"{"calls":"it(\"a\")\n"}"#.to_owned(),
                 r#"{"literals":"x","title":"t"}"#.to_owned(),
+            )
+        );
+    }
+
+    #[test]
+    fn asks_for_a_source_s_tokens_and_reads_them_refusing_a_list_of_anything_else() {
+        assert_eq!(
+            (
+                tokens_request("a\n"),
+                tokens_answer(r#"{"ok":["const","v","=","2"]}"#).ok(),
+                tokens_answer(r#"{"unreadable":"unterminated"}"#).ok(),
+                tokens_answer(r#"{"ok":["a",1]}"#).is_err(),
+                tokens_answer(r#"{"ok":"a"}"#).is_err(),
+            ),
+            (
+                r#"{"tokens":"a\n"}"#.to_owned(),
+                Some(Ok(["const", "v", "=", "2"].map(str::to_owned).to_vec())),
+                Some(Err("unterminated".to_owned())),
+                true,
+                true,
             )
         );
     }

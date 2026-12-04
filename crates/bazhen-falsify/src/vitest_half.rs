@@ -3,8 +3,7 @@
 //! run against the base's source in a worktree of HEAD, and its Rust tests by the Rust half,
 //! in-process.
 //!
-//! Not yet ported, so refused: a branch whose commits carry `Guard:` lines. A test that runs a Rust
-//! binary runs the base's, built in the worktree with the branch's Rust reverted, as falsify.ts
+//! A test that runs a Rust binary runs the base's, built in the worktree with the branch's Rust reverted, as falsify.ts
 //! builds it. Every pnpm, vitest and cargo step runs through `scripts/xtask.sh capped`, whose time cap is the step's limit, under a memory cap falsify.ts
 //! doesn't set: falsify sends no signal itself. A SIGINT, SIGTERM or SIGHUP stops the run once its
 //! current step ends, and the worktree is removed.
@@ -34,6 +33,7 @@ use crate::changes::{
     reverts_of,
 };
 use crate::corpus::{CORPUS_FOLDER, CORPUS_TESTS, Side, changed_cases, moved_refusal};
+use crate::guards::{GuardPlan, MAX_GUARD_BREAKS, guard_errors, guards_of, planned};
 use crate::new_tests::{FileSides, TestRef, changed_tests, unparsed_in};
 use crate::related::{related_reverts, standards_readers};
 use crate::renames::{
@@ -51,6 +51,8 @@ use crate::served::{ANSWER_WAIT, Served};
 use crate::text::{BadPattern, clipped, printable_lines};
 use crate::verdicts::{Found, Judged, MovedCase, told};
 use crate::worktrees::{Worktree, sweep_stale};
+
+mod guard_runs;
 
 /// The variable that has the rail judge the vitest half itself, when it is `rail`.
 pub const RAIL_VAR: &str = "BZ_FALSIFY_VITEST_HALF";
@@ -607,20 +609,6 @@ fn corpus_cases(
     Ok(Some(moved))
 }
 
-/// Why the rail can't judge the branch yet, if it can't: a guard.
-fn not_yet(found: &Targets) -> Option<String> {
-    found
-        .messages
-        .lines()
-        .any(|l| l.starts_with("Guard: "))
-        .then(|| {
-            format!(
-                "falsify: the branch's commits carry Guard: lines, which the rail's vitest half \
-                 doesn't judge yet. Run falsify without {RAIL_VAR}=rail."
-            )
-        })
-}
-
 /// The Rust binaries the tests to run reach, each by file, and those falsify builds for them.
 #[derive(Default)]
 struct Reached {
@@ -697,13 +685,24 @@ fn judged(repo: &Repo<'_>, reader: &dyn Reader, found: &Targets) -> Result<u8, U
         .iter()
         .chain(found.moved.iter().map(|m| &m.test))
         .collect();
-    if let Some(why) = not_yet(found) {
-        say(&why);
-        return Ok(1);
-    }
     let reached = reached_binaries(repo, &to_run)?;
     // Before any test runs, Rust's included: the TS side would refuse after the mutants had run.
     let reverts = reverts_of(&found.changes, !reached.wanted.is_empty());
+    let log = repo.git(&[
+        "log",
+        "--format=%H%x00%B%x00",
+        &format!("{}..{}", repo.base, repo.head),
+    ])?;
+    let (mut plans, strays) = planned(&guards_of(&log), &found.tests);
+    guard_runs::check_plans(repo, reader, &mut plans, &reverts)?;
+    let breaks = plans.iter().filter(|p| !p.patch.is_empty()).count();
+    if breaks > MAX_GUARD_BREAKS {
+        say(&format!(
+            "falsify: {breaks} commits carry a guard's break, and falsify runs at most \
+             {MAX_GUARD_BREAKS}. Give guards that break the same code one commit."
+        ));
+        return Ok(1);
+    }
     let rust = if found
         .changes
         .iter()
@@ -737,7 +736,7 @@ fn judged(repo: &Repo<'_>, reader: &dyn Reader, found: &Targets) -> Result<u8, U
                 .map(|t| Judged::new(t.clone(), Outcome::Invalid)),
         );
     } else {
-        let ran = in_worktree(repo, found, &reverts, &reached)?;
+        let ran = in_worktree(repo, found, &reverts, &reached, &plans)?;
         results.extend(ran.results);
         unmoved = ran.unmoved;
     }
@@ -759,6 +758,7 @@ fn judged(repo: &Repo<'_>, reader: &dyn Reader, found: &Targets) -> Result<u8, U
         }
     }
     let renames = repo.checked(renames)?;
+    let unguarded = guard_errors(&plans, &strays, &results);
     let told = told(&Found {
         base: &repo.base,
         results: &results,
@@ -769,6 +769,7 @@ fn judged(repo: &Repo<'_>, reader: &dyn Reader, found: &Targets) -> Result<u8, U
         messages: &found.messages,
         reverted: !reverts.is_empty(),
         renames: &renames,
+        unguarded: &unguarded,
     });
     for line in &told.out {
         tell(line);
@@ -785,19 +786,54 @@ struct Ran {
     unmoved: Vec<(MovedCase, Option<String>)>,
 }
 
-/// A fresh folder for a worktree, under TMPDIR.
-fn fresh_dir(env: &Env) -> PathBuf {
-    let tmp = env
-        .get(&OsString::from("TMPDIR"))
+/// TMPDIR, or the system's temp dir.
+fn tmp_dir(env: &Env) -> PathBuf {
+    env.get(&OsString::from("TMPDIR"))
         .filter(|t| !t.is_empty())
-        .map_or_else(std::env::temp_dir, PathBuf::from);
-    tmp.join(format!(
-        "{WORKTREE_PREFIX}{}-{}",
+        .map_or_else(std::env::temp_dir, PathBuf::from)
+}
+
+/// `prefix`, then this process and the time, for a folder of its own.
+fn fresh_name(prefix: &str) -> String {
+    format!(
+        "{prefix}{}-{}",
         std::process::id(),
         SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |d| d.subsec_nanos())
-    ))
+    )
+}
+
+/// A fresh folder for a worktree, under TMPDIR.
+fn fresh_dir(env: &Env) -> PathBuf {
+    tmp_dir(env).join(fresh_name(WORKTREE_PREFIX))
+}
+
+/// The paths `reverts` put back, each change's old path too.
+fn reverted_paths(reverts: &[Change]) -> Vec<String> {
+    reverts
+        .iter()
+        .flat_map(|c| std::iter::once(c.path.clone()).chain(c.old_path.clone()))
+        .collect()
+}
+
+/// The standards files at HEAD that read a test's files, as `related_reverts` takes them.
+fn head_readers(repo: &Repo<'_>) -> Result<Vec<String>, Unjudged> {
+    let listed = repo.git(&[
+        "ls-tree",
+        "-r",
+        "-z",
+        "--name-only",
+        "--full-tree",
+        &repo.head,
+    ])?;
+    let head_files: Vec<String> = listed
+        .split('\0')
+        .filter(|p| !p.is_empty())
+        .map(str::to_owned)
+        .collect();
+    let readers = standards_readers(&head_files, &|path| repo.text_at(&repo.head, path))?;
+    repo.checked(readers)
 }
 
 /// Runs the new tests in a worktree of HEAD with `reverts` put back as the base has them, and the
@@ -807,6 +843,7 @@ fn in_worktree(
     found: &Targets,
     reverts: &[Change],
     reached: &Reached,
+    plans: &[GuardPlan],
 ) -> Result<Ran, Unjudged> {
     let worktree = Worktree::add(&repo.top, &repo.env, &fresh_dir(&repo.env), &repo.head)?;
     let dir = worktree.dir.clone();
@@ -859,8 +896,8 @@ fn in_worktree(
         env: &run_env,
         cap_ms,
     };
-    let (report, unreported) = runs.run_projects(&projects)?;
-    let ran = verdicts_of(
+    let (report, unreported) = runs.run_projects(&projects, "", "")?;
+    let mut ran = verdicts_of(
         repo,
         found,
         &Setup {
@@ -872,6 +909,7 @@ fn in_worktree(
         &report,
         &unreported,
     )?;
+    guard_runs::run_guards(&runs, plans, &mut ran.results, reached, &projects)?;
     drop(worktree);
     Ok(ran)
 }
@@ -903,26 +941,9 @@ fn verdicts_of(
         reached,
         built,
     } = *setup;
-    let reverted: Vec<String> = reverts
-        .iter()
-        .flat_map(|c| std::iter::once(c.path.clone()).chain(c.old_path.clone()))
-        .collect();
+    let reverted = reverted_paths(reverts);
     let packages = workspace_packages(dir);
-    let listed = repo.git(&[
-        "ls-tree",
-        "-r",
-        "-z",
-        "--name-only",
-        "--full-tree",
-        &repo.head,
-    ])?;
-    let head_files: Vec<String> = listed
-        .split('\0')
-        .filter(|p| !p.is_empty())
-        .map(str::to_owned)
-        .collect();
-    let readers = standards_readers(&head_files, &|path| repo.text_at(&repo.head, path))?;
-    let readers = repo.checked(readers)?;
+    let readers = head_readers(repo)?;
     let mut results = Vec::new();
     for t in &found.tests {
         if reverts.is_empty() {
@@ -1345,10 +1366,13 @@ struct Runs<'a> {
 
 impl Runs<'_> {
     /// Runs each project's files, one run per project, as its own make target runs it, and
-    /// gives what their reports say, and why each file whose run left no report has none.
+    /// gives what their reports say, and why each file whose run left no report has none. `tag`
+    /// starts the names of the files a run leaves, and `on` follows `run` in what is said of it.
     fn run_projects(
         &self,
         runs: &[(String, Vec<String>)],
+        tag: &str,
+        on: &str,
     ) -> Result<(Report, BTreeMap<String, String>), Unjudged> {
         let mut report = Report::default();
         // What the reporter recorded of each run that left no report, read after every report so
@@ -1359,7 +1383,7 @@ impl Runs<'_> {
             let counted_files = counted(files.len(), "file");
             if project == UNRUN_PROJECT {
                 say(&format!(
-                    "falsify: not running the {project} project ({counted_files}): {UNRUN_WHY}"
+                    "falsify: not running the {project} project{on} ({counted_files}): {UNRUN_WHY}"
                 ));
                 for file in files {
                     unreported.insert(file.clone(), UNRUN_WHY.to_owned());
@@ -1367,11 +1391,12 @@ impl Runs<'_> {
                 continue;
             }
             say(&format!(
-                "falsify: running the {project} project ({counted_files})"
+                "falsify: running the {project} project{on} ({counted_files})"
             ));
-            let report_file = self.dir.join(format!("falsify-report-{index}.json"));
-            let results_file = self.dir.join(format!("falsify-results-{index}.jsonl"));
-            let ran = self.run(project, files, index, &report_file, &results_file)?;
+            let label = format!("{tag}{index}");
+            let report_file = self.dir.join(format!("falsify-report-{label}.json"));
+            let results_file = self.dir.join(format!("falsify-results-{label}.jsonl"));
+            let ran = self.run(project, files, &label, on, &report_file, &results_file)?;
             let written = read_written(&report_file);
             if let Written::Json(value) = &written
                 && let Some(whole) = report_of(value)
@@ -1399,13 +1424,13 @@ impl Runs<'_> {
                 )
             };
             say(&format!(
-                "falsify: the {project} run ({counted_files}) left no report: {reason}.{judged} The \
+                "falsify: the {project} run{on} ({counted_files}) left no report: {reason}.{judged} The \
                  end of what it printed:\n{}",
                 indented_tail(&ran.said)?
             ));
             stopped.extend(recorded);
             for file in files {
-                unreported.insert(file.clone(), format!("the {project} run: {reason}"));
+                unreported.insert(file.clone(), format!("the {project} run{on}: {reason}"));
             }
         }
         report.extend(stopped);
@@ -1417,7 +1442,8 @@ impl Runs<'_> {
         &self,
         project: &str,
         files: &[String],
-        index: usize,
+        label: &str,
+        on: &str,
         report_file: &Path,
         results_file: &Path,
     ) -> Result<Logged, Unjudged> {
@@ -1439,14 +1465,14 @@ impl Runs<'_> {
         let ran = self.repo.logged(
             self.dir,
             &args,
-            &format!("falsify-vitest-{index}.log"),
+            &format!("falsify-vitest-{label}.log"),
             self.cap_ms,
             &env,
             true,
         )?;
         let ms = start.elapsed().as_millis();
         say(&format!(
-            "falsify: the {project} run took {} s",
+            "falsify: the {project} run{on} took {} s",
             (ms + 500) / 1000
         ));
         Ok(ran)
