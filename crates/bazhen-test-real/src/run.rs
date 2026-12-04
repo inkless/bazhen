@@ -151,11 +151,17 @@ fn build_command(
     build
 }
 
-/// What a suite's container may use, and where it goes.
+/// The variable that has falsify hand a run to `scripts/falsify.ts`, passed on to the falsify
+/// suite's container when the run has it, so `BZ_FALSIFY_VITEST_HALF=node make test-real
+/// ARGS=falsify` judges as it says.
+pub const FALSIFY_HALF_VAR: &str = "BZ_FALSIFY_VITEST_HALF";
+
+/// What a suite's container may use, where it goes, and the falsify half it is given.
 struct Limits {
     cpus: String,
     memory: String,
     placement: Placement,
+    falsify_half: Option<String>,
 }
 
 /// A suite's container.
@@ -184,6 +190,13 @@ fn suite_run(
         "--name",
         container,
     ]);
+    if let Some(half) = limits
+        .falsify_half
+        .as_ref()
+        .filter(|_| suite == Suite::Falsify)
+    {
+        run.extend(["--env".to_owned(), format!("{FALSIFY_HALF_VAR}={half}")]);
+    }
     run.extend(labels.iter().cloned());
     // Chromium needs more shared memory than a container's default 64 MB.
     run.extend(owned(&[
@@ -333,6 +346,7 @@ fn suites(request: &Request, runner: &Runner<'_>, made: &mut Made) -> Result<i32
             in_slice,
         )?,
         placement,
+        falsify_half: host.var(FALSIFY_HALF_VAR),
     };
     let mut failed: Vec<&str> = vec![];
     for suite in &request.suites {
@@ -401,6 +415,7 @@ fn dry_run(request: &Request, host: &dyn Host) -> Result<(), Error> {
         cpus: cpu_budget(host.var(CPUS_VAR).as_deref(), host.cores())?,
         memory: memory_budget(host.var(MEMORY_VAR).as_deref(), host.total_memory(), true)?,
         placement: Placement::InSlice,
+        falsify_half: host.var(FALSIFY_HALF_VAR),
     };
     let mut commands = vec![build_command(&image, &labels, &build_args, DRY_RUN_CONTEXT)];
     for suite in &request.suites {
@@ -577,6 +592,35 @@ mod tests {
             .map(|s| (Some(format!("{RUN}-{}", s.name())), true, true, true))
             .collect();
         assert_eq!(seen, wanted);
+    }
+
+    #[test]
+    fn passes_the_falsify_half_it_was_given_to_the_falsify_suite_alone() {
+        let half = |fake: &Fake| -> Vec<(Option<String>, bool)> {
+            suite_runs(fake)
+                .iter()
+                .map(|c| {
+                    (
+                        value_after(c, "--name"),
+                        c.join(" ").contains("--env BZ_FALSIFY_VITEST_HALF=node"),
+                    )
+                })
+                .collect()
+        };
+        let given = Fake::new(passing).var(FALSIFY_HALF_VAR, "node");
+        let unset = Fake::new(passing);
+        assert_eq!(ran(&given, &["rust", "falsify"]), 0);
+        assert_eq!(ran(&unset, &["falsify"]), 0);
+        assert_eq!(
+            (half(&given), half(&unset)),
+            (
+                vec![
+                    (Some(format!("{RUN}-rust")), false),
+                    (Some(format!("{RUN}-falsify")), true),
+                ],
+                vec![(Some(format!("{RUN}-falsify")), false)],
+            )
+        );
     }
 
     #[test]

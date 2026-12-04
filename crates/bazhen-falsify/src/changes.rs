@@ -239,6 +239,39 @@ pub fn leavable_test_files(changes: &[Change]) -> Vec<String> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn lists_the_generators_falsify_ts_lists_while_both_exist() {
+        let ts = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../scripts/falsify.ts"
+        ))
+        .unwrap();
+        let block = ts.split("const GENERATED").nth(1).unwrap();
+        let block = block.split("\n];").next().unwrap();
+        let lists = |key: &str| -> Vec<Vec<String>> {
+            block
+                .split(&format!("{key}: ["))
+                .skip(1)
+                .map(|rest| {
+                    let list = rest.split(']').next().unwrap_or_default();
+                    list.split('"')
+                        .skip(1)
+                        .step_by(2)
+                        .map(str::to_owned)
+                        .collect()
+                })
+                .collect()
+        };
+        let owned = |paths: &[&str]| paths.iter().map(|p| (*p).to_owned()).collect::<Vec<_>>();
+        let rust: Vec<(Vec<String>, Vec<String>)> = GENERATED
+            .iter()
+            .map(|g| (owned(g.sources), owned(g.outputs)))
+            .collect();
+        let typescript: Vec<(Vec<String>, Vec<String>)> =
+            lists("sources").into_iter().zip(lists("outputs")).collect();
+        assert_eq!(rust, typescript);
+    }
+
     fn change(status: char, path: &str, old_path: Option<&str>) -> Change {
         Change {
             status,
