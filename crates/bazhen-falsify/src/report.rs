@@ -249,6 +249,8 @@ fn written_of(text: &str) -> Written {
 pub struct Ended {
     /// falsify stopped it at its cap.
     pub timed_out: bool,
+    /// capped's line saying its memory cap ended the run.
+    pub memory_cap: Option<String>,
     /// Why it couldn't start.
     pub error: Option<String>,
     /// The signal that ended it, by name.
@@ -267,6 +269,9 @@ pub fn no_output_reason(ended: &Ended, written: &Written, noun: &str, cap_ms: u6
             "it timed out after {} s, falsify's cap on one vitest run",
             crate::rust_half::seconds(cap_ms)
         );
+    }
+    if let Some(line) = &ended.memory_cap {
+        return format!("its memory cap ended it ({line})");
     }
     if let Some(error) = &ended.error {
         return format!("it couldn't start: {error}");
@@ -632,6 +637,16 @@ mod tests {
                 ),
                 why(
                     &Ended {
+                        memory_cap: Some(
+                            "capped: stopped the run at the 8.0 GiB memory cap".into()
+                        ),
+                        code: Some(137),
+                        ..Ended::default()
+                    },
+                    &json
+                ),
+                why(
+                    &Ended {
                         error: Some("spawn pnpm ENOENT".into()),
                         ..Ended::default()
                     },
@@ -652,6 +667,7 @@ mod tests {
             ],
             [
                 "it timed out after 300 s, falsify's cap on one vitest run",
+                "its memory cap ended it (capped: stopped the run at the 8.0 GiB memory cap)",
                 "it couldn't start: spawn pnpm ENOENT",
                 "it was stopped by SIGKILL",
                 "it exited with code 1",

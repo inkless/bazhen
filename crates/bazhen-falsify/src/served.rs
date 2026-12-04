@@ -1,10 +1,19 @@
 //! The [`Reader`] falsify reads tests with: one `node scripts/test-calls.ts --serve`, started for
 //! the run and asked one JSON line at a time, each answer read once per source.
+//!
+//! falsify signals nothing, so it can't end a server that hangs: it waits a bounded time for each
+//! answer, and for the server to exit, and the caller runs the server under capped, whose time cap
+//! ends one that never does.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::io::{self, BufRead as _, BufReader, Write as _};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use rustix::event::{PollFd, PollFlags, Timespec, poll};
+use rustix::io::Errno;
 
 use crate::Unreadable;
 use crate::calls::{
@@ -12,13 +21,22 @@ use crate::calls::{
     literals_request,
 };
 
+/// The longest falsify waits for one answer: the server reads a test file in milliseconds, and
+/// gives its first answer once node has started, in seconds.
+pub const ANSWER_WAIT: Duration = Duration::from_secs(60);
+/// How long a server whose input has closed has to exit before falsify stops waiting for it.
+const EXIT_WAIT: Duration = Duration::from_secs(5);
+const EXIT_POLL: Duration = Duration::from_millis(20);
+
 /// The server's pipes, and the answers it has given.
 #[derive(Debug)]
 struct Pipes {
+    /// `None` once closed, or given up on when it didn't answer.
     stdin: Option<ChildStdin>,
     stdout: BufReader<ChildStdout>,
     calls: HashMap<String, Read<Vec<TestCall>>>,
     literals: HashMap<(String, String), Read<TestLiterals>>,
+    answer_wait: Duration,
 }
 
 /// A running `--serve`, which ends when this is dropped: its stdin closes, so it reads to its
@@ -30,12 +48,13 @@ pub struct Served {
 }
 
 impl Served {
-    /// Starts `command`, a `--serve`, its stdin and stdout piped to this process.
+    /// Starts `command`, a `--serve`, its stdin and stdout piped to this process, waiting at most
+    /// `answer_wait` for each answer.
     ///
     /// # Errors
     ///
     /// It couldn't be started.
-    pub fn start(mut command: Command) -> io::Result<Self> {
+    pub fn start(mut command: Command, answer_wait: Duration) -> io::Result<Self> {
         let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -53,11 +72,13 @@ impl Served {
                 stdout: BufReader::new(stdout),
                 calls: HashMap::new(),
                 literals: HashMap::new(),
+                answer_wait,
             }),
         })
     }
 
-    /// The answer line to `request`, which ends at its one newline.
+    /// The answer line to `request`, which ends at its one newline. A server that gives none in
+    /// its time is asked nothing more.
     fn ask(pipes: &mut Pipes, request: &str) -> Result<String, Unreadable> {
         let gone = |e: io::Error| {
             Unreadable::NoAnswer(if e.kind() == io::ErrorKind::BrokenPipe {
@@ -73,11 +94,43 @@ impl Served {
         writeln!(stdin, "{request}")
             .and_then(|()| stdin.flush())
             .map_err(gone)?;
-        let mut line = String::new();
-        if pipes.stdout.read_line(&mut line).map_err(gone)? == 0 {
-            return Err(Unreadable::NoAnswer("it exited".to_owned()));
+        let deadline = Instant::now() + pipes.answer_wait;
+        let mut line = Vec::new();
+        loop {
+            let buffered = pipes.stdout.buffer();
+            if let Some(end) = buffered.iter().position(|b| *b == b'\n') {
+                line.extend_from_slice(buffered.get(..=end).unwrap_or_default());
+                pipes.stdout.consume(end + 1);
+                break;
+            }
+            line.extend_from_slice(buffered);
+            let taken = buffered.len();
+            pipes.stdout.consume(taken);
+            let left = deadline.saturating_duration_since(Instant::now());
+            let wait = Timespec {
+                tv_sec: i64::try_from(left.as_secs()).unwrap_or(i64::MAX),
+                tv_nsec: i64::from(left.subsec_nanos()),
+            };
+            let mut fds = [PollFd::new(pipes.stdout.get_ref(), PollFlags::IN)];
+            match poll(&mut fds, Some(&wait)) {
+                // A signal falsify stops on; it stops once this step ends.
+                Err(Errno::INTR) => continue,
+                Err(e) => return Err(gone(e.into())),
+                Ok(0) => {
+                    pipes.stdin = None;
+                    return Err(Unreadable::NoAnswer(format!(
+                        "it gave none within {:?}",
+                        pipes.answer_wait
+                    )));
+                }
+                Ok(_) => {}
+            }
+            if pipes.stdout.fill_buf().map_err(gone)?.is_empty() {
+                return Err(Unreadable::NoAnswer("it exited".to_owned()));
+            }
         }
-        Ok(line)
+        String::from_utf8(line)
+            .map_err(|_| Unreadable::NoAnswer("its answer isn't UTF-8".to_owned()))
     }
 }
 
@@ -108,8 +161,15 @@ impl Drop for Served {
     fn drop(&mut self) {
         // Its input ends, so it does.
         drop(self.pipes.get_mut().stdin.take());
-        // Nothing is left to do with a server that can't be waited for.
-        let _ = self.child.wait();
+        let deadline = Instant::now() + EXIT_WAIT;
+        // An error is a server that can't be waited for, which leaves nothing to do.
+        while matches!(self.child.try_wait(), Ok(None)) {
+            if Instant::now() >= deadline {
+                // Left to the time cap of the capped it runs under.
+                return;
+            }
+            thread::sleep(EXIT_POLL);
+        }
     }
 }
 
@@ -125,7 +185,7 @@ mod tests {
              done",
         );
         command.arg("sh").args(answers);
-        Served::start(command)
+        Served::start(command, ANSWER_WAIT)
     }
 
     #[test]
@@ -149,6 +209,36 @@ mod tests {
                 Ok(vec![Some("a\u{2028}b".to_owned())]),
                 Err("an unterminated literal at offset 3".to_owned()),
                 Err("scripts/test-calls.ts --serve gave no answer: it exited".to_owned()),
+            )
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn gives_up_on_a_server_that_does_not_answer_in_its_time_and_asks_it_nothing_more()
+    -> io::Result<()> {
+        let mut command = Command::new("sh");
+        // Reads the request, then waits for input that comes only as its input closes.
+        command
+            .arg("-c")
+            .arg("IFS= read -r line; IFS= read -r line; exit 0");
+        let server = Served::start(command, Duration::from_millis(200))?;
+        let started = Instant::now();
+        let asked = [server.calls("a"), server.calls("b")].map(|r| r.map_err(|e| e.to_string()));
+        assert_eq!(
+            (asked, started.elapsed() < Duration::from_secs(5)),
+            (
+                [
+                    Err(
+                        "scripts/test-calls.ts --serve gave no answer: it gave none within 200ms"
+                            .to_owned()
+                    ),
+                    Err(
+                        "scripts/test-calls.ts --serve gave no answer: its input is closed"
+                            .to_owned()
+                    ),
+                ],
+                true
             )
         );
         Ok(())

@@ -44,7 +44,7 @@ use crate::rust_half::{
     self, Branch, Judgement, Unjudged, WORKTREE_PREFIX, counted, git, isolated, run_timeout_ms,
     say, stop_on_signals, timeout_from, unless_stopped,
 };
-use crate::served::Served;
+use crate::served::{ANSWER_WAIT, Served};
 use crate::text::{BadPattern, clipped, printable_lines};
 use crate::verdicts::{Found, Judged, MovedCase, told};
 use crate::worktrees::{Worktree, sweep_stale};
@@ -69,6 +69,8 @@ const UNRUN_PROJECT: &str = "soak";
 const UNRUN_WHY: &str =
     "the soak project, which falsify doesn't run: its runs outlast falsify's cap";
 const TAIL_LINES: usize = 20;
+/// The test-calls server's time cap: the whole run's, as `make test-falsify` caps it.
+const SERVE_TIME: &str = "120m";
 const USAGE: &str = "usage: scripts/xtask.sh falsify [--base <ref> | --harness]";
 
 /// The `--base` a judging run was given, or why its arguments aren't a judging run's.
@@ -111,10 +113,42 @@ pub fn indented_tail(text: &str) -> Result<String, BadPattern> {
         .join("\n"))
 }
 
+/// capped's own report at the end of what a step said: from the last line that opens one, so a
+/// line the command itself printed is never taken for capped's.
+fn capped_report(said: &str) -> Vec<&str> {
+    let lines: Vec<&str> = said.lines().collect();
+    lines
+        .iter()
+        .rposition(|l| {
+            l.starts_with("capped: peak ") || l.starts_with("capped: under the enclosing run's ")
+        })
+        .and_then(|start| lines.get(start..))
+        .map_or_else(Vec::new, <[&str]>::to_vec)
+}
+
 /// Whether capped's report in `said` shows it stopped its command at its time cap.
 fn hit_time_cap(said: &str) -> bool {
-    said.lines()
+    capped_report(said)
+        .iter()
         .any(|l| l.starts_with("capped: stopped at the ") && l.ends_with(" time cap"))
+}
+
+/// capped's line in `said` saying its memory cap ended the command, if it did.
+fn memory_cap(said: &str) -> Option<String> {
+    capped_report(said)
+        .into_iter()
+        .find(|l| {
+            l.ends_with(" memory cap") && !l.starts_with("capped: under the enclosing run's ")
+        })
+        .map(str::to_owned)
+}
+
+/// The environment every step falsify runs gets: `isolated`'s, without the variable that has the
+/// rail judge the vitest half, which is falsify's own and no test's.
+fn step_env(env: &Env) -> Env {
+    let mut env = isolated(env);
+    env.remove(&OsString::from(RAIL_VAR));
+    env
 }
 
 /// A signal's name, as node gives it.
@@ -269,15 +303,18 @@ impl Repo<'_> {
         unless_stopped()?;
         let said = fs::read_to_string(&path).unwrap_or_default();
         let timed_out = hit_time_cap(&said);
+        let memory_cap = memory_cap(&said);
         let ended = match status {
             Ok(status) => Ended {
                 timed_out,
+                memory_cap,
                 error: None,
                 signal: status.signal().map(signal_name),
                 code: status.code(),
             },
             Err(e) => Ended {
                 timed_out,
+                memory_cap,
                 error: Some(e.to_string()),
                 ..Ended::default()
             },
@@ -340,14 +377,19 @@ pub fn judge_branch(rail_root: &Path, env: &Env, base: Option<&str>) -> Result<u
         return Ok(2);
     };
     sweep_stale(&top, &env)?;
-    let mut serve = Command::new("node");
+    // Under capped, whose time cap ends a server that hangs: falsify signals nothing. Its cap is
+    // the whole run's, as make test-falsify caps it.
+    let mut serve = Command::new(rail_root.join("scripts/xtask.sh"));
     serve
+        .args([
+            "capped", "--memory", RUN_MEMORY, "--time", SERVE_TIME, "--", "node",
+        ])
         .arg(rail_root.join("scripts/test-calls.ts"))
         .arg("--serve")
         .current_dir(&top)
         .env_clear()
-        .envs(isolated(&env));
-    let reader = Served::start(serve)?;
+        .envs(step_env(&env));
+    let reader = Served::start(serve, ANSWER_WAIT)?;
     let repo = Repo {
         top,
         rail_root,
@@ -736,7 +778,7 @@ fn in_worktree(repo: &Repo<'_>, found: &Targets, reverts: &[Change]) -> Result<R
         }
     }
     install(repo, &dir)?;
-    let env = isolated(&repo.env);
+    let env = step_env(&repo.env);
     let cap_ms = timeout_from(&repo.env, VITEST_TIMEOUT_VAR, VITEST_TIMEOUT_MS)?;
     let in_worktree: Vec<&TestRef> = if reverts.is_empty() {
         found.moved.iter().map(|m| &m.test).collect()
@@ -802,7 +844,12 @@ fn verdicts_of(
         } else {
             report.failure_line(&t.file, &t.title)?
         };
-        let source = fs::read_to_string(dir.join(&t.file)).unwrap_or_default();
+        let source = fs::read_to_string(dir.join(&t.file)).map_err(|e| {
+            refused(format!(
+                "falsify: couldn't read {} in the temporary worktree: {e}",
+                t.file
+            ))
+        })?;
         let related = related_reverts(&t.file, &source, &reverted, &packages, &[], &readers)?;
         if outcome == Outcome::Survived && related.is_empty() {
             results.push(Judged {
@@ -840,7 +887,7 @@ fn verdicts_of(
 
 /// Installs the worktree's dependencies and runs their builds, offline first.
 fn install(repo: &Repo<'_>, dir: &Path) -> Result<(), Unjudged> {
-    let env = isolated(&repo.env);
+    let env = step_env(&repo.env);
     let pnpm = |args: &[&str], log: &str| -> Result<Option<String>, Unjudged> {
         let args: Vec<&OsStr> = args.iter().map(OsStr::new).collect();
         let ran = repo.logged(dir, &args, log, INSTALL_TIMEOUT_MS, &env, false)?;
@@ -1116,12 +1163,46 @@ mod tests {
     fn takes_a_run_as_timed_out_only_when_capped_says_it_stopped_it_at_its_time_cap() {
         assert_eq!(
             [
-                "x\ncapped: stopped at the 300 s time cap\n",
-                "capped: stopped at the 8G memory cap",
-                "vitest: capped: stopped at the 300 s time cap",
+                "x\ncapped: peak 1.0 GiB of 8.0 GiB\ncapped: stopped at the 5 min time cap\n",
+                "capped: under the enclosing run's 8.0 GiB memory cap\n\
+                 capped: stopped at the 5 min time cap",
+                "capped: peak 1.0 GiB of 8.0 GiB\ncapped: stopped the run at the 8.0 GiB memory cap",
+                // A test printing capped's line, and capped saying nothing of a cap.
+                "capped: stopped at the 5 min time cap\ncapped: peak 1.0 GiB of 8.0 GiB\n",
+                "capped: stopped at the 5 min time cap\n",
             ]
             .map(hit_time_cap),
-            [true, false, false]
+            [true, true, false, false, false]
+        );
+    }
+
+    #[test]
+    fn names_the_memory_cap_only_from_capped_s_own_report_of_a_kill() {
+        let report = |lines: &[&str]| lines.join("\n");
+        assert_eq!(
+            [
+                report(&[
+                    "x",
+                    "capped: peak 8.0 GiB of 8.0 GiB",
+                    "capped: stopped the run at the 8.0 GiB memory cap"
+                ]),
+                report(&[
+                    "capped: under the enclosing run's 8.0 GiB memory cap",
+                    "capped: killed by the enclosing run's 8.0 GiB memory cap"
+                ]),
+                report(&["capped: under the enclosing run's 8.0 GiB memory cap"]),
+                report(&[
+                    "capped: killed 1 process(es) at the 8.0 GiB memory cap",
+                    "capped: peak 1.0 GiB of 8.0 GiB"
+                ]),
+            ]
+            .map(|said| memory_cap(&said)),
+            [
+                Some("capped: stopped the run at the 8.0 GiB memory cap".to_owned()),
+                Some("capped: killed by the enclosing run's 8.0 GiB memory cap".to_owned()),
+                None,
+                None,
+            ]
         );
     }
 }

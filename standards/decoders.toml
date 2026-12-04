@@ -715,17 +715,18 @@ checksum = "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d"
   starts scripts/test-calls.ts and keeps its stdout in a BufReader for ask; reads nothing"""
 "crates/bazhen-falsify/src/served.rs::Served::ask" = """\
   writes a request to the scripts/test-calls.ts it started and reads back one answer line as \
-  text; parses nothing"""
+  text, waiting a bounded time; parses nothing"""
 "crates/bazhen-falsify/src/served.rs::Served::calls" = """\
-  hands the answer line ask read to calls_answer, which parses it through serde_json; parses \
-  nothing itself"""
+  hands the child's output, the answer line ask read, to calls_answer, which parses it through \
+  serde_json; parses nothing itself"""
 "crates/bazhen-falsify/src/served.rs::Served::literals" = """\
-  hands the answer line ask read to literals_answer, which parses it through serde_json; parses \
-  nothing itself"""
+  hands the child's output, the answer line ask read, to literals_answer, which parses it \
+  through serde_json; parses nothing itself"""
 "crates/bazhen-falsify/src/served.rs::Served::drop" = """\
-  closes the server's input and waits for it to exit; reads nothing"""
+  closes the server's input and waits a bounded time for it to exit; reads nothing"""
 "crates/bazhen-falsify/src/vitest_half.rs::Repo::logged" = """\
-  reads back the log a pnpm step it ran wrote, as text for its caller; parses nothing"""
+  reads back the log of a pnpm step it ran, as text: hit_time_cap and memory_cap match capped's \
+  report lines at its end against fixed prefixes, and its caller prints its tail"""
 "crates/bazhen-falsify/src/vitest_half.rs::targets" = """\
   hands the branch's own test files to the Reader, scripts/test-calls.ts, which parses them; \
   compares the titles it gives back"""

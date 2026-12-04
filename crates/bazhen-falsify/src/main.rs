@@ -16,8 +16,10 @@ use bazhen_rails::{Env, remove_own_link, root_of, sandboxed};
 
 /// falsify's files beyond those `falsify.ts --harness` lists: a branch that changes one is judged
 /// by the base's falsify too.
-const OWN_FILES: [&str; 3] = [
+const OWN_FILES: [&str; 5] = [
     "crates/bazhen-falsify/",
+    "crates/bazhen-host-guard/",
+    "crates/bazhen-pid/",
     "crates/bazhen-rails/",
     "scripts/xtask.sh",
 ];
