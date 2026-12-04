@@ -670,9 +670,8 @@ checksum = "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d"
 "crates/bazhen-store/src/lib.rs::Reader::reads" = "wraps its connection for queries; reads no bytes"
 "crates/bazhen-daemon/src/config.rs::read_config_file" = """\
   reads config.toml only to hand its bytes to parse_config, which its config target fuzzes"""
-"crates/bazhen-falsify/src/rust_half.rs::judge_at_most" = """\
-  reads cargo configs only to hand their text to config_failures, and nextest's list report to \
-  serde_json; parses nothing itself"""
+"crates/bazhen-falsify/src/rust_half.rs::cargo_config_refused" = """\
+  reads cargo configs only to hand their text to config_failures; parses nothing itself"""
 "crates/bazhen-falsify/src/rust_half.rs::mutate" = """\
   reads the branch's own Rust sources to hand them to TestCode, and nextest's and cargo-mutants' \
   output to the nextest and mutants parsers; parses nothing itself"""
@@ -743,6 +742,13 @@ checksum = "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d"
   reads back what falsify's reporter wrote for its own run, through partial_report"""
 "crates/bazhen-falsify/src/vitest_half.rs::workspace_packages" = """\
   reads the worktree's own package.json files through serde_json for each package's name"""
+"crates/bazhen-falsify/src/vitest_half.rs::cargo" = """\
+  reads back what a cargo step it ran wrote, as text: hit_time_cap and memory_cap match capped's \
+  report lines at its end against fixed prefixes, command_said drops them, and the rest is \
+  returned as it is"""
+"crates/bazhen-falsify/src/vitest_half.rs::copied_builds" = """\
+  reads the dep-info cargo wrote for the base's build only to hand it to dep_info_sources, which \
+  splits it on fixed separators; parses nothing itself"""
 "crates/bazhen-rails/src/cargo_config.rs::config_failures" = """\
   finds the keys in a cargo config's text that refuse a gate, building nothing from it; a property \
   drives it with any text"""

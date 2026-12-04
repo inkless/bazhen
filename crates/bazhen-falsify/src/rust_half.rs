@@ -296,6 +296,49 @@ fn left_running(report: &str) -> Option<String> {
     })
 }
 
+/// The gates' environment for cargo, from `env`, building into falsify's own target folder in the
+/// repository at `top`.
+pub(crate) fn cargo_env(top: &Path, env: &Env) -> Env {
+    let mut env = gate_env(isolated(env));
+    env.insert(
+        "CARGO_TARGET_DIR".into(),
+        top.join("target/falsify").into_os_string(),
+    );
+    env
+}
+
+/// Why falsify won't run cargo in the temporary worktree `dir` while it does `what`, if it won't:
+/// a cargo config outside the worktree, in a folder above it or the cargo home `env` names, that
+/// could change what cargo builds or runs.
+pub(crate) fn cargo_config_refused(dir: &Path, env: &Env, what: &str) -> Option<Unjudged> {
+    let cargo_home = env.get(&OsString::from("CARGO_HOME")).map_or_else(
+        || {
+            PathBuf::from(
+                env.get(&OsString::from("HOME"))
+                    .cloned()
+                    .unwrap_or_default(),
+            )
+            .join(".cargo")
+        },
+        PathBuf::from,
+    );
+    let read: Read<'_> = &|path| match fs::read_to_string(path) {
+        Ok(text) => Ok(Some(text)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e.to_string()),
+    };
+    let unsafe_config =
+        cargo_config::config_failures(&cargo_config::outside_configs(dir, &cargo_home), read);
+    (!unsafe_config.is_empty()).then(|| {
+        Unjudged::Refused(format!(
+            "falsify: cargo would read this config while it {what} in a temporary worktree under \
+             {}:\n{}",
+            dir.parent().unwrap_or(dir).display(),
+            unsafe_config.join("\n")
+        ))
+    })
+}
+
 /// Runs the branch's tests and mutants in its worktree.
 struct Runner<'a> {
     branch: &'a Branch,
@@ -306,12 +349,7 @@ struct Runner<'a> {
 impl Runner<'_> {
     /// The gates' environment for cargo, building into falsify's own target folder.
     fn rust_env(&self) -> Env {
-        let mut env = gate_env(isolated(&self.branch.env));
-        env.insert(
-            "CARGO_TARGET_DIR".into(),
-            self.branch.top.join("target/falsify").into_os_string(),
-        );
-        env
+        cargo_env(&self.branch.top, &self.branch.env)
     }
 
     /// `capped`'s rail, from the tree falsify was built from.
@@ -522,33 +560,8 @@ pub fn judge_at_most(branch: &Branch, max_mutants: usize) -> Result<Judgement, U
             .duration_since(UNIX_EPOCH)
             .map_or(0, |d| d.subsec_nanos())
     ));
-    let cargo_home = branch.env.get(&OsString::from("CARGO_HOME")).map_or_else(
-        || {
-            PathBuf::from(
-                branch
-                    .env
-                    .get(&OsString::from("HOME"))
-                    .cloned()
-                    .unwrap_or_default(),
-            )
-            .join(".cargo")
-        },
-        PathBuf::from,
-    );
-    let read: Read<'_> = &|path| match fs::read_to_string(path) {
-        Ok(text) => Ok(Some(text)),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(e.to_string()),
-    };
-    let unsafe_config =
-        cargo_config::config_failures(&cargo_config::outside_configs(&dir, &cargo_home), read);
-    if !unsafe_config.is_empty() {
-        return Err(Unjudged::Refused(format!(
-            "falsify: cargo would read this config while it runs the Rust tests in a temporary \
-             worktree under {}:\n{}",
-            tmp.display(),
-            unsafe_config.join("\n")
-        )));
+    if let Some(refused) = cargo_config_refused(&dir, &branch.env, "runs the Rust tests") {
+        return Err(refused);
     }
     // A worktree of the base, then HEAD.
     let worktree = Worktree::add(&branch.top, &branch.env, &dir, &branch.base)?;

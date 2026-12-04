@@ -186,6 +186,138 @@ pub fn binaries_of(
     Ok(found)
 }
 
+/// The folders under `target/` a test runs a binary from, each with the cargo profile that fills
+/// it.
+pub const PROFILES: [(&str, &str); 3] = [
+    ("debug", "dev"),
+    ("release", "release"),
+    ("release-holder", "release-holder"),
+];
+
+/// The cargo profile that fills the folder a binary `<folder>/<name>` sits in, if falsify builds
+/// it.
+#[must_use]
+pub fn profile_of(binary: &str) -> Option<&'static str> {
+    let folder = binary.split_once('/').map_or(binary, |(folder, _)| folder);
+    PROFILES
+        .iter()
+        .find(|(f, _)| *f == folder)
+        .map(|(_, profile)| *profile)
+}
+
+/// The files under `root` a cargo dep-info file (`<binary>.d`) lists as its binary's inputs,
+/// relative to `root`. Its first rule names them, separated by spaces, a space in a path escaped.
+#[must_use]
+pub fn dep_info_sources(text: &str, root: &str) -> Vec<String> {
+    let rule = text.split('\n').next().unwrap_or_default();
+    let mut paths = Vec::new();
+    let mut path = String::new();
+    let mut chars = rule.chars();
+    while let Some(c) = chars.next() {
+        if c == '\\' {
+            path.push(chars.next().unwrap_or('\\'));
+        } else if c.is_whitespace() {
+            if !path.is_empty() {
+                paths.push(std::mem::take(&mut path));
+            }
+        } else {
+            path.push(c);
+        }
+    }
+    if !path.is_empty() {
+        paths.push(path);
+    }
+    let prefix = format!("{root}/");
+    paths
+        .iter()
+        .skip(1)
+        .filter_map(|p| p.strip_prefix(&prefix).map(str::to_owned))
+        .collect()
+}
+
+/// What a binary built from `sources` was built from: those files and the manifest of each crate
+/// they sit in, which cargo's dep-info doesn't list. The workspace's manifest and lockfile aren't
+/// counted: they pin every crate's dependencies, so a change to them alone can't be told from one
+/// for another crate, and a CLI test that passes on it needs a control rather than failing.
+#[must_use]
+pub fn binary_inputs(sources: &[String]) -> Vec<String> {
+    let mut crates: Vec<String> = Vec::new();
+    for source in sources {
+        let crate_dir = source
+            .strip_prefix("crates/")
+            .and_then(|rest| rest.split_once('/'))
+            .filter(|(name, _)| !name.is_empty())
+            .map(|(name, _)| format!("crates/{name}/"));
+        if let Some(dir) = crate_dir {
+            push_new(&mut crates, &dir);
+        }
+    }
+    sources
+        .iter()
+        .cloned()
+        .chain(crates.iter().map(|c| format!("{c}Cargo.toml")))
+        .collect()
+}
+
+/// The lines of a cargo build's stderr that state an error, as `error[E0425]: …`.
+#[must_use]
+pub fn cargo_errors(said: &str) -> Vec<&str> {
+    said.split('\n')
+        .filter(|line| {
+            let Some(rest) = line.strip_prefix("error") else {
+                return false;
+            };
+            let rest = match rest.strip_prefix('[') {
+                Some(code) => match code.split_once(']') {
+                    Some((code, after))
+                        if !code.is_empty()
+                            && code.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') =>
+                    {
+                        after
+                    }
+                    _ => return false,
+                },
+                None => rest,
+            };
+            rest.starts_with(':')
+        })
+        .collect()
+}
+
+/// Each binary `cargo metadata` lists in the workspace, mapped to its package.
+///
+/// # Errors
+///
+/// Anything that isn't such a listing, so one that went wrong is never read as a workspace
+/// without binaries.
+pub fn workspace_bins(metadata: &Value) -> Result<BTreeMap<String, String>, String> {
+    let packages = metadata
+        .get("packages")
+        .and_then(Value::as_array)
+        .ok_or("not a cargo metadata listing: no packages")?;
+    let mut bins = BTreeMap::new();
+    for package in packages {
+        let (Some(name), Some(targets)) = (
+            package.get("name").and_then(Value::as_str),
+            package.get("targets").and_then(Value::as_array),
+        ) else {
+            return Err("not a cargo metadata listing: a package without a name or targets".into());
+        };
+        for target in targets {
+            let is_bin = target
+                .get("kind")
+                .and_then(Value::as_array)
+                .is_some_and(|kinds| kinds.iter().any(|k| k == "bin"));
+            if let Some(bin) = target.get("name").and_then(Value::as_str)
+                && is_bin
+            {
+                bins.insert(bin.to_owned(), name.to_owned());
+            }
+        }
+    }
+    Ok(bins)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -340,5 +472,112 @@ mod tests {
             ]
         );
         Ok(())
+    }
+
+    #[test]
+    fn names_the_profile_that_fills_each_folder_falsify_builds_and_no_other() {
+        assert_eq!(
+            [
+                "debug/a",
+                "release/a",
+                "release-holder/a",
+                "falsify/a",
+                "release"
+            ]
+            .map(profile_of),
+            [
+                Some("dev"),
+                Some("release"),
+                Some("release-holder"),
+                None,
+                Some("release")
+            ]
+        );
+    }
+
+    #[test]
+    fn lists_the_files_under_the_tree_a_binary_was_built_from_relative_to_it() {
+        let text = "/t/release/bazhen: /wt/crates/bazhen/src/main.rs /wt/crates/a\\ b/src/lib.rs \
+                    /home/u/.cargo/registry/src/x/lib.rs /wtx/crates/y.rs\n\n\
+                    /wt/crates/bazhen/src/main.rs:\n";
+        assert_eq!(
+            dep_info_sources(text, "/wt"),
+            strings(&["crates/bazhen/src/main.rs", "crates/a b/src/lib.rs"])
+        );
+    }
+
+    #[test]
+    fn adds_the_manifest_of_each_crate_built_from_and_not_the_workspace_s_or_its_lockfile() {
+        assert_eq!(
+            binary_inputs(&strings(&[
+                "crates/bazhen/src/main.rs",
+                "crates/bazhen/src/args.rs",
+                "crates/p/src/id.rs",
+                "Cargo.lock",
+            ])),
+            strings(&[
+                "crates/bazhen/src/main.rs",
+                "crates/bazhen/src/args.rs",
+                "crates/p/src/id.rs",
+                "Cargo.lock",
+                "crates/bazhen/Cargo.toml",
+                "crates/p/Cargo.toml",
+            ])
+        );
+    }
+
+    #[test]
+    fn picks_cargo_s_error_lines_out_of_what_a_build_said() {
+        let said = [
+            "   Compiling bazhen v0.1.0",
+            "error[E0425]: cannot find value `x` in this scope",
+            " --> crates/bazhen/src/main.rs:3:5",
+            "warning: unused import",
+            "error: could not compile `bazhen` (bin \"bazhen\") due to 1 previous error",
+            "error[]: not a code",
+            "errors: not an error line",
+        ]
+        .join("\n");
+        assert_eq!(
+            cargo_errors(&said),
+            [
+                "error[E0425]: cannot find value `x` in this scope",
+                "error: could not compile `bazhen` (bin \"bazhen\") due to 1 previous error",
+            ]
+        );
+    }
+
+    #[test]
+    fn maps_each_binary_target_to_its_package_and_no_library() {
+        let metadata = serde_json::json!({ "packages": [
+            { "name": "bazhen-holder-engine", "targets": [
+                { "name": "bazhen_holder_engine", "kind": ["lib"] },
+                { "name": "bazhen-holder-replay", "kind": ["bin"] },
+            ] },
+            { "name": "bazhen", "targets": [{ "name": "bazhen", "kind": ["bin"] }] },
+        ] });
+        assert_eq!(
+            workspace_bins(&metadata),
+            Ok(BTreeMap::from([
+                ("bazhen".to_owned(), "bazhen".to_owned()),
+                (
+                    "bazhen-holder-replay".to_owned(),
+                    "bazhen-holder-engine".to_owned()
+                ),
+            ]))
+        );
+    }
+
+    #[test]
+    fn refuses_what_isn_t_a_listing_rather_than_read_it_as_no_binaries() {
+        let no_packages = serde_json::json!({ "error": "no manifest" });
+        let nameless = serde_json::json!({ "packages": [{ "targets": [] }] });
+        assert_eq!(
+            [workspace_bins(&no_packages), workspace_bins(&nameless)],
+            [
+                Err("not a cargo metadata listing: no packages".to_owned()),
+                Err("not a cargo metadata listing: a package without a name or targets".to_owned()),
+            ]
+        );
     }
 }
