@@ -912,3 +912,242 @@ fn on_a_second_ctrl_c_while_it_stops_the_rust_run_still_stops_it_and_removes_its
         Ok(())
     })
 }
+
+/// A `cargo metadata` report of the fixture's crate, `hook`, and another it doesn't need.
+fn hook_and_another() -> String {
+    let id = |name: &str| format!("path+file:///w/crates/{name}#0.1.0");
+    serde_json::json!({
+        "packages": [
+            { "id": id("hook"), "name": "hook", "targets": [] },
+            { "id": id("other"), "name": "other", "targets": [] },
+        ],
+        "workspace_members": [id("hook"), id("other")],
+        "resolve": { "nodes": [
+            { "id": id("hook"), "deps": [] },
+            { "id": id("other"), "deps": [{ "name": "hook", "pkg": id("hook"), "dep_kinds": [{ "kind": null, "target": null }] }] },
+        ], "root": null },
+    })
+    .to_string()
+}
+
+/// The scope of each `nextest run` and `nextest list` the stub logged, as `--workspace` or the
+/// packages it named.
+fn scopes(log: &str, command: &str) -> Vec<String> {
+    log.lines()
+        .filter_map(|l| l.strip_prefix(&format!("NEXTEST: nextest {command} ")))
+        .map(|args| {
+            let words: Vec<&str> = args.split(' ').collect();
+            if words.contains(&"--workspace") {
+                return "--workspace".to_owned();
+            }
+            words
+                .iter()
+                .zip(words.iter().skip(1))
+                .filter(|(flag, _)| **flag == "--package")
+                .map(|(_, name)| *name)
+                .collect::<Vec<_>>()
+                .join(",")
+        })
+        .collect()
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn builds_only_the_crates_the_new_tests_need_in_every_run_and_lists_the_workspace() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    with_fixture(|fx| {
+        let killing = kill("MUTATED", "tests::b_is_two", ASSERTION);
+        let metadata = hook_and_another();
+        fx.mutated_branch(
+            &["tests::b_is_two"],
+            &[mutant_of_b(ZERO)],
+            &[&killing],
+            &[("metadata.json", &metadata)],
+        )?;
+        let result = fx.against_base(&[])?;
+        let log = fx.stub_log();
+        assert_eq!(
+            (
+                result.status,
+                result.output.contains(
+                    "the Rust runs build only the crates the new tests' crates need: hook"
+                ),
+                result.output.contains("KILLED   hook › tests::b_is_two"),
+                scopes(&log, "run"),
+                scopes(&log, "list"),
+            ),
+            (
+                Some(0),
+                true,
+                true,
+                vec!["hook".to_owned(); 4],
+                vec!["--workspace".to_owned(); 2],
+            ),
+            "{}",
+            result.output
+        );
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn judges_with_the_whole_workspace_once_a_new_test_fails_built_with_only_its_crates() -> Result<()>
+{
+    bazhen_test_signal::require_sandbox().unwrap();
+    with_fixture(|fx| {
+        let killing = kill("MUTATED", "tests::b_is_two", ASSERTION);
+        let metadata = hook_and_another();
+        fx.mutated_branch(
+            &["tests::b_is_two"],
+            &[mutant_of_b(ZERO)],
+            &[&killing],
+            &[("metadata.json", &metadata)],
+        )?;
+        let result = fx.against_base(&[("STUB_NARROW_BUILD_FAILS", "1")])?;
+        let mut expected = vec!["hook".to_owned()];
+        expected.extend(vec!["--workspace".to_owned(); 4]);
+        assert_eq!(
+            (
+                result.status,
+                result.output.contains(
+                    "a new Rust test passed unmutated only built with the whole workspace, so the \
+                     Rust runs build the whole workspace"
+                ),
+                result.output.contains("KILLED   hook › tests::b_is_two"),
+                scopes(&fx.stub_log(), "run"),
+            ),
+            (Some(0), true, true, expected),
+            "{}",
+            result.output
+        );
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn builds_the_whole_workspace_when_cargo_metadata_can_t_say_which_crates_the_tests_need()
+-> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    with_fixture(|fx| {
+        let killing = kill("MUTATED", "tests::b_is_two", ASSERTION);
+        fx.mutated_branch(&["tests::b_is_two"], &[mutant_of_b(ZERO)], &[&killing], &[])?;
+        let result = fx.against_base(&[])?;
+        assert_eq!(
+            (
+                result.status,
+                result.output.contains(
+                    "the Rust runs build the whole workspace, as the crates the new tests need \
+                     can't be told: not a cargo metadata report: no workspace_members"
+                ),
+                result.output.contains("KILLED   hook › tests::b_is_two"),
+                scopes(&fx.stub_log(), "run"),
+            ),
+            (Some(0), true, true, vec!["--workspace".to_owned(); 4]),
+            "{}",
+            result.output
+        );
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn keeps_building_only_the_crates_the_new_tests_need_when_a_test_fails_with_the_whole_workspace_too()
+-> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    with_fixture(|fx| {
+        let killing = kill("MUTATED", "tests::b_is_two", ASSERTION);
+        let failing = kill("fn b", "tests::b_fails", ASSERTION);
+        let metadata = hook_and_another();
+        fx.mutated_branch(
+            &["tests::b_is_two", "tests::b_fails"],
+            &[mutant_of_b(ZERO)],
+            &[&killing, &failing],
+            &[("metadata.json", &metadata)],
+        )?;
+        let result = fx.against_base(&[])?;
+        let mut expected = vec!["hook".to_owned(), "--workspace".to_owned()];
+        expected.extend(vec!["hook".to_owned(); 3]);
+        assert_eq!(
+            (
+                result.output.contains(
+                    "the new Rust tests that didn't pass unmutated built with only the crates \
+                     they need didn't pass built with the whole workspace either"
+                ),
+                result.output.contains("KILLED   hook › tests::b_is_two"),
+                result.output.contains("INVALID  hook › tests::b_fails"),
+                scopes(&fx.stub_log(), "run"),
+            ),
+            (true, true, true, expected),
+            "{}",
+            result.output
+        );
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn judges_no_test_the_whole_workspace_fails_unmutated_while_it_keeps_the_narrower_build()
+-> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    with_fixture(|fx| {
+        let killing = kill("MUTATED", "tests::b_is_two", ASSERTION);
+        let failing = kill("fn b", "tests::b_fails", ASSERTION);
+        let metadata = hook_and_another();
+        fx.mutated_branch(
+            &["tests::b_is_two", "tests::b_fails"],
+            &[mutant_of_b(ZERO)],
+            &[&killing, &failing],
+            &[("metadata.json", &metadata)],
+        )?;
+        let result = fx.against_base(&[("STUB_WIDE_FAILS", "tests::b_is_two")])?;
+        assert_eq!(
+            (
+                result.output.contains("INVALID  hook › tests::b_is_two"),
+                result.output.contains("KILLED   hook › tests::b_is_two"),
+                scopes(&fx.stub_log(), "run"),
+            ),
+            (
+                true,
+                false,
+                vec!["hook".to_owned(), "--workspace".to_owned()]
+            ),
+            "{}",
+            result.output
+        );
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn stops_on_sigterm_while_cargo_metadata_runs_rather_than_build_the_whole_workspace() -> Result<()>
+{
+    bazhen_test_signal::require_sandbox().unwrap();
+    with_fixture(|fx| {
+        let killing = kill("MUTATED", "tests::b_is_two", ASSERTION);
+        fx.mutated_branch(&["tests::b_is_two"], &[mutant_of_b(ZERO)], &[&killing], &[])?;
+        let written = fx.repo.with_file_name("falsify.out");
+        let mut child = fx.start_writing(&[("STUB_HANG_METADATA", "1")], &written)?;
+        let metadata = fx
+            .logged_pid("HANGING", REACHES_THE_MUTANT)
+            .ok_or("cargo metadata never ran")?;
+        signal(child.id(), Signal::TERM)?;
+        let status = child.wait()?;
+        assert!(stops_within(metadata, Duration::from_secs(5)));
+        let output = fs::read_to_string(&written)?;
+        assert_eq!(
+            (
+                status,
+                output.contains("the Rust runs build the whole workspace"),
+                fx.leftovers()?
+            ),
+            (Some(143), false, vec![]),
+            "{output}"
+        );
+        Ok(())
+    })
+}
