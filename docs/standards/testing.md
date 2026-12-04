@@ -316,7 +316,8 @@ Every new test must be shown to fail without the code it covers.
   bazhen-holder and tests/cli tests to bazhen; tests/api ports wait for that suite's own port. It
   refuses a branch that changes the source a ported binary is built from, but for its crates'
   tests/ folders, so one mutant is the same code at the base and at HEAD, and a pair whose Rust
-  test isn't at HEAD, or whose tests fail with no mutant.
+  test isn't at HEAD, or whose tests fail with no mutant. A `Ported:` trailer that doesn't apply
+  fails it, named with why: a trailer claims a port was checked, so one it can't check is wrong.
 
 - **The standards corpus's cases.** The standards check's cases are data:
   `standards/corpus/<family>.toml`, each case an input tree and the findings the check gives for

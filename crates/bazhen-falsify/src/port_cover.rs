@@ -496,15 +496,18 @@ pub fn check_branch(rail_root: &Path, env: &Env, base: Option<&str>) -> Result<u
     }
     sweep_stale(&top, &env)?;
     let ports = branch_ports(&repo, &serve_reader(rail_root, &top, &env)?)?;
-    for (trailer, why) in &ports.refused {
-        tell(&format!(
-            "port-cover: Ported: {trailer} doesn't apply ({why}): falsify judges its Rust test, \
-             if new, so port-cover leaves it"
-        ));
+    if !ports.refused.is_empty() {
+        for (trailer, why) in &ports.refused {
+            tell(&format!(
+                "port-cover: refused: Ported: {trailer} doesn't apply ({why}), so the port it \
+                 claims is unchecked. Correct the trailer, or drop it."
+            ));
+        }
+        return Ok(1);
     }
     if ports.ports.is_empty() {
-        tell("port-cover: no Ported: trailer applies, so nothing to check.");
-        return Ok(0);
+        tell("port-cover: refused: no Ported: trailer on the branch reads as a pair.");
+        return Ok(1);
     }
     let refusals: Vec<String> = ports.ports.iter().filter_map(pair_refusal).collect();
     if !refusals.is_empty() {
@@ -961,7 +964,8 @@ impl<'a> Checked<'a> {
             let others = ran.as_ref().map_or(0, |s| others_run(s, &key));
             if others > 0 {
                 tell(&format!(
-                    "port-cover: refused: {} other tests ran with {} › {}, whose names end as                      its does, so the lines it runs alone are unknown.",
+                    "port-cover: refused: {} other tests ran with {} › {}, whose names end as \
+                     its does, so the lines it runs alone are unknown.",
                     others, port.from.file, port.from.title
                 ));
                 return Ok(None);

@@ -2025,6 +2025,26 @@ fn port_cover_checks_nothing_on_a_branch_with_no_ported_trailer_and_makes_no_wor
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn port_cover_fails_a_ported_trailer_that_doesn_t_apply_naming_it_and_why() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    rail_only(&(Some(1), true, true), |leg| {
+        leg.ported_branch_of(&["tests/holder/gone.test.ts"], &["tests::holds"])?;
+        leg.trailer("Ported: tests/holder/gone.test.ts › missing -> hook › tests::holds")?;
+        let ran = leg.port_cover()?;
+        Ok((
+            ran.status,
+            ran.output.contains(
+                "port-cover: refused: Ported: tests/holder/gone.test.ts › missing -> hook › \
+                 tests::holds doesn't apply (the base has no test \"missing\" in \
+                 tests/holder/gone.test.ts), so the port it claims is unchecked.",
+            ),
+            leg.fx.falsify_worktrees()?.is_empty(),
+        ))
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn port_cover_refuses_an_api_port_until_its_suite_s_own_and_a_port_to_another_crate() -> Result<()>
 {
     bazhen_test_signal::require_sandbox().unwrap();
