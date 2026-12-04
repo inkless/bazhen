@@ -1,8 +1,10 @@
-//! The vitest half, judged twice on fixtures alike: by `scripts/falsify.ts`, and by the rail itself,
-//! as it judges by default. Each case asks the same of both, so while `BZ_FALSIFY_VITEST_HALF=node`
-//! can still hand a run to node, a difference between them fails here. The cases are `scripts/falsify.medium.test.ts`'s
-//! for a branch in a linked worktree, one that changes a script, the Makefile or the standards
-//! corpus, one with new tests in two vitest projects, and a run stopped on a signal.
+//! The vitest half, judged twice on fixtures alike: by `scripts/falsify.ts`, and by the rail
+//! itself, as it judges by default. Each case asks the same of both, so while
+//! `BZ_FALSIFY_VITEST_HALF=node` can still hand a run to node, a difference between them fails
+//! here; a case of what node doesn't read, `Ported:`, runs through the rail alone. The cases are
+//! `scripts/falsify.medium.test.ts`'s for a branch in a linked worktree, one that changes a
+//! script, the Makefile or the standards corpus, one with new tests in two vitest projects, and a
+//! run stopped on a signal.
 
 use std::fmt::Debug;
 use std::fs;
@@ -215,6 +217,22 @@ fn each<T: PartialEq + Debug>(
     }
     let seen: Vec<(Half, &T)> = seen.iter().map(|(half, t)| (*half, t)).collect();
     assert_eq!(seen, expected, "{}", said.concat());
+    Ok(())
+}
+
+/// Runs `case` through the rail alone, for what node's falsify doesn't read, and requires it to
+/// see `expected`.
+fn rail_only<T: PartialEq + Debug>(
+    expected: &T,
+    case: impl Fn(&mut Leg) -> Result<T>,
+) -> Result<()> {
+    let mut leg = Leg {
+        fx: Fx::new()?,
+        half: Half::Rail,
+        said: Vec::new(),
+    };
+    let seen = case(&mut leg)?;
+    assert_eq!(&seen, expected, "{}", leg.said.join("--- again\n"));
     Ok(())
 }
 
@@ -757,6 +775,76 @@ fn fails_on_a_new_rust_test_until_a_control_names_it_by_its_full_path() -> Resul
             before.output.contains("Control: tests::reads_a_frame:"),
             bare_name,
             named,
+        ))
+    })
+}
+
+/// A test file main has and the branch deletes, whose test `gone` a `Ported:` trailer can name.
+const PORTED_FROM: &str = "packages/a/src/gone.test.ts";
+
+impl Leg {
+    /// Gives main a Cargo workspace with no tests and `PORTED_FROM`, then has the branch delete
+    /// `PORTED_FROM` and add the Rust test `tests::reads_a_frame`.
+    fn ported_branch(&mut self) -> Result<()> {
+        let gone = format!("{IMPORTS}it(\"gone\", () => {{ v; }});\n");
+        self.fx.rust_on_main(&[], &[(PORTED_FROM, &gone)])?;
+        self.git(&["rm", "--quiet", PORTED_FROM])?;
+        self.fx.commit(&["-m", "test: drop gone"])?;
+        self.fx.add_rust_tests(&["tests::reads_a_frame"])
+    }
+
+    fn trailer(&self, line: &str) -> Result<()> {
+        self.fx
+            .commit(&["--allow-empty", "-m", "test: port", "-m", line])
+    }
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn leaves_a_rust_test_unjudged_once_a_ported_trailer_names_the_typescript_test_it_replaces()
+-> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    rail_only(&(Some(1), true, Some(0), true), |leg| {
+        leg.ported_branch()?;
+        let before = leg.against_base(&[])?;
+        leg.trailer(&format!(
+            "Ported: {PORTED_FROM} › gone -> hook › tests::reads_a_frame"
+        ))?;
+        let after = leg.against_base(&[])?;
+        Ok((
+            before.status,
+            before.output.contains("Control: tests::reads_a_frame:"),
+            after.status,
+            after.output.contains(&format!(
+                "falsify: PORTED hook › tests::reads_a_frame (from {PORTED_FROM} › gone), not \
+                 judged: port-cover checks it\n"
+            )),
+        ))
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn judges_the_rust_test_of_a_ported_trailer_that_doesn_t_apply_and_says_why() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    rail_only(&(Some(1), true, true, true), |leg| {
+        leg.ported_branch()?;
+        let no_such_test = format!("{PORTED_FROM} › missing -> hook › tests::reads_a_frame");
+        let no_such_rust = format!("{PORTED_FROM} › gone -> hook › tests::other");
+        leg.trailer(&format!("Ported: {no_such_test}"))?;
+        leg.trailer(&format!("Ported: {no_such_rust}"))?;
+        let result = leg.against_base(&[])?;
+        Ok((
+            result.status,
+            result.output.contains("Control: tests::reads_a_frame:"),
+            result.output.contains(&format!(
+                "falsify: Ported: {no_such_test} doesn't apply (the base has no test \"missing\" \
+                 in {PORTED_FROM}), so its Rust test is judged\n"
+            )),
+            result.output.contains(&format!(
+                "falsify: Ported: {no_such_rust} doesn't apply (the branch adds no Rust test hook \
+                 › tests::other), so its Rust test is judged\n"
+            )),
         ))
     })
 }
