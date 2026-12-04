@@ -231,11 +231,21 @@ acquire() {
 # run that holds the lock and finds a clean ended that started after it began builds on that one,
 # as it would on its own: what it links is still built after a clean that started after it did.
 # So runs queued at the lock together share one clean and one build, as they did before it, and
-# a clean ended early, by a signal or a failure, is counted as none.
+# a clean ended early, by a signal or a failure, is counted as none. Only counts that make sense
+# skip a clean: each read as 1 to 9 digits, and no more cleans ended than started. A count file
+# that is anything else, planted or torn, makes the run clean. Across PID namespaces the lock
+# orders nothing, so runs there can lose each other's counts, and one could build on a clean
+# that started before it began.
 cleans=$build/cleans-$bin
+# The count in $cleans.$1: 0 when there is no file, nothing when it holds no count of 1 to 9
+# digits, without a leading 0, which the shell's arithmetic would read as octal.
 cleans_so_far() {
-  n=$(cat -- "$cleans.$1" 2>/dev/null)
-  case $n in '' | *[!0-9]*) n=0 ;; esac
+  if [ ! -e "$cleans.$1" ] && [ ! -L "$cleans.$1" ]; then
+    echo 0
+    return
+  fi
+  n=$(cat -- "$cleans.$1" 2>/dev/null) || n=
+  case $n in '' | *[!0-9]* | ??????????* | 0?*) n= ;; esac
   echo "$n"
 }
 count_clean() {
@@ -252,8 +262,16 @@ acquire
 # run in another PID namespace or a `cargo clean` by hand, can still land before this run's link
 # is made. Then this builds again, twice at most, and without a clean, which would take that
 # run's build in turn.
-if [ "$(cleans_so_far ended)" -le "$began" ]; then
-  next=$(($(cleans_so_far started) + 1))
+started=$(cleans_so_far started)
+ended=$(cleans_so_far ended)
+if [ -n "$began" ] && [ -n "$started" ] && [ -n "$ended" ] &&
+  [ "$ended" -gt "$began" ] && [ "$ended" -le "$started" ]; then
+  : # Built on the clean a run ahead of this one made.
+else
+  # A count only the lock's holder writes: any half-written one is a run's ended mid-way.
+  rm -f -- "$cleans.started."* "$cleans.ended."*
+  case $started in '' | 999999999) started=0 ;; esac
+  next=$((started + 1))
   count_clean started "$next"
   clean || refuse "cargo couldn't remove the $bin it built before."
   count_clean ended "$next"

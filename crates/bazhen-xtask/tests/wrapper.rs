@@ -2001,12 +2001,15 @@ fn a_run_refused_after_it_took_the_lock_lets_go_of_it() {
     );
 }
 
-/// The cargo calls of a run that waits on a live holder of the lock, with xtask's clean counts at
-/// `before` (started, ended) as it begins and at `during` while it waits.
+/// The text of xtask's clean counts, started and ended, as the test writes them.
+type Counts<'a> = (&'a str, &'a str);
+
+/// The cargo calls of a run that waits on a live holder of the lock, with xtask's clean counts
+/// holding `before` as it begins and `during` while it waits.
 fn calls_of_a_run_counting(
     name: &str,
-    before: (u32, u32),
-    during: (u32, u32),
+    before: Counts<'_>,
+    during: Counts<'_>,
 ) -> Result<(Option<i32>, Vec<String>)> {
     let dir = Scratch::new("bz-cargo-config-")?;
     let copy = workspace(dir.path())?;
@@ -2016,7 +2019,7 @@ fn calls_of_a_run_counting(
     let lock = lock_in(&copy);
     let build = lock.parent().ok_or("no build folder")?;
     fs::create_dir_all(build)?;
-    let count = |(started, ended): (u32, u32)| -> Result<()> {
+    let count = |(started, ended): Counts<'_>| -> Result<()> {
         fs::write(
             build.join("cleans-bazhen-xtask.started"),
             format!("{started}\n"),
@@ -2039,24 +2042,114 @@ fn calls_of_a_run_counting(
     Ok((run.status.code(), calls(&marks, name)))
 }
 
+/// A run that ended and asked cargo for `calls`, first arguments in order.
+fn ran(calls: &[&str]) -> (Option<i32>, Vec<String>) {
+    (Some(0), calls.iter().map(|c| (*c).to_owned()).collect())
+}
+
 // A run ahead of this one cleaned while it waited, after it began: it builds on that clean rather
 // than make its own, so runs queued together share one. A clean that started before it began, or
 // that never ended, is no clean for it.
 #[test]
 fn a_run_builds_on_a_clean_that_started_after_it_began_and_ended() {
-    let built = |calls: &[&str]| (Some(0), calls.iter().map(|c| (*c).to_owned()).collect());
     assert_eq!(
         [
-            calls_of_a_run_counting("a", (0, 0), (1, 1)).unwrap(),
-            calls_of_a_run_counting("b", (1, 0), (1, 1)).unwrap(),
-            calls_of_a_run_counting("c", (0, 0), (1, 0)).unwrap(),
-            calls_of_a_run_counting("d", (0, 0), (0, 0)).unwrap(),
+            calls_of_a_run_counting("a", ("0", "0"), ("1", "1")).unwrap(),
+            calls_of_a_run_counting("b", ("1", "0"), ("1", "1")).unwrap(),
+            calls_of_a_run_counting("c", ("0", "0"), ("1", "0")).unwrap(),
+            calls_of_a_run_counting("d", ("0", "0"), ("0", "0")).unwrap(),
         ],
         [
-            built(&["build"]),
-            built(&["clean", "build"]),
-            built(&["clean", "build"]),
-            built(&["clean", "build"]),
+            ran(&["build"]),
+            ran(&["clean", "build"]),
+            ran(&["clean", "build"]),
+            ran(&["clean", "build"]),
         ]
+    );
+}
+
+// Counts no run under the lock would write, planted or torn, are no clean: more cleans ended than
+// started, a count past 9 digits or with a leading 0, in either file, as the run begins or while it
+// waits, or no count at all. Each makes the run clean.
+#[test]
+fn a_run_cleans_when_the_counts_make_no_sense() {
+    let cases = [
+        (("0", "0"), ("1", "5")),
+        (("0", "0"), ("100000000000000000000", "2")),
+        (("0", "0"), ("2", "100000000000000000000")),
+        (
+            ("100000000000000000000", "0"),
+            ("100000000000000000000", "100000000000000000000"),
+        ),
+        (("0", "0"), ("2", "01")),
+        (("0", "0"), ("x", "1")),
+        (("0", "0"), ("2", "1x")),
+        (("x", "0"), ("2", "1")),
+    ];
+    let runs: Vec<_> = cases
+        .iter()
+        .enumerate()
+        .map(|(i, (before, during))| {
+            calls_of_a_run_counting(&format!("n{i}"), *before, *during).unwrap()
+        })
+        .collect();
+    assert_eq!(runs, vec![ran(&["clean", "build"]); cases.len()]);
+}
+
+/// The clean counts a run of the wrapper in `copy` left: started's and ended's, as read.
+fn counts_in(copy: &Path) -> (Option<String>, Option<String>) {
+    let build = copy.join("target").join("xtask");
+    let read = |name: &str| fs::read_to_string(build.join(name)).ok();
+    (
+        read("cleans-bazhen-xtask.started"),
+        read("cleans-bazhen-xtask.ended"),
+    )
+}
+
+// A clean is counted as started before cargo cleans, and as ended only once it has, so a clean
+// that fails counts as started and never as ended.
+#[test]
+fn a_run_counts_its_clean_as_started_before_it_and_ended_only_once_it_succeeds() {
+    let dir = Scratch::new("bz-cargo-config-").unwrap();
+    let cleaned_dir = dir.path().join("cleaned");
+    fs::create_dir(&cleaned_dir).unwrap();
+    let cleaned = workspace(&cleaned_dir).unwrap();
+    let marks = dir.path().join("marks");
+    fs::create_dir(&marks).unwrap();
+    let path = holding(dir.path(), "cargo", "w", &[], &marks).unwrap();
+    let passed = start(
+        &wrapped_in(&cleaned, &["help"]).unwrap(),
+        &root().unwrap(),
+        &[("PATH", &path)],
+    )
+    .unwrap();
+    let failing_dir = dir.path().join("failing");
+    fs::create_dir(&failing_dir).unwrap();
+    let failing = workspace(&failing_dir).unwrap();
+    let folder = dir.path().join("failing-cargo");
+    fs::create_dir(&folder).unwrap();
+    runner(&folder, "cargo", "[ \"$1\" = clean ] && exit 1\nexit 0").unwrap();
+    let refused = start(
+        &wrapped_in(&failing, &["help"]).unwrap(),
+        &root().unwrap(),
+        &[("PATH", &first_on_path(&folder))],
+    )
+    .unwrap();
+    assert_eq!(
+        (
+            passed.status.code(),
+            counts_in(&cleaned),
+            refused.status.code(),
+            counts_in(&failing)
+        ),
+        (
+            Some(0),
+            (Some("1\n".to_owned()), Some("1\n".to_owned())),
+            Some(1),
+            (Some("1\n".to_owned()), None)
+        ),
+        "{}{}",
+        stderr(&passed),
+        stderr(&refused)
     );
 }
