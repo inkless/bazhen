@@ -281,7 +281,7 @@ pub fn cover_line(port: &Port, verdict: &Cover, on_lines: usize) -> String {
         ),
         Cover::Missed(missed) => format!(
             "port-cover: MISSED {rust} (from {ts}): the TypeScript test failed under {}, and the \
-             Rust test passed",
+             Rust test didn't fail on an assertion of its own",
             list(missed)
         ),
         Cover::KillsNone { controlled: true } => format!(
@@ -1025,7 +1025,8 @@ impl<'a> Checked<'a> {
         };
         if let Some(why) = unsure {
             tell(&format!(
-                "port-cover: the Rust run {why}, so it can't say what failed."
+                "port-cover: the Rust run {why}, so it can't say what failed, and no Rust test \
+                 counts as failing under this mutant."
             ));
             return Ok(None);
         }
@@ -1144,7 +1145,10 @@ impl<'a> Checked<'a> {
                 let Some(ts) = self.ts_statuses()? else {
                     return Ok(());
                 };
+                // A Rust run that can't say what failed credits no Rust test with failing, and the
+                // TypeScript test's verdict stands: a hang never stands in for a kill.
                 let Some(first) = self.rust_failures(&tests, (targets, limits), &is_test)? else {
+                    ran = Some((ts, BTreeSet::new()));
                     return Ok(());
                 };
                 // Once more, so a test that fails now and then isn't credited to this mutant.
@@ -1158,6 +1162,7 @@ impl<'a> Checked<'a> {
                 } else {
                     let Some(second) = self.rust_failures(&again, (targets, limits), &is_test)?
                     else {
+                        ran = Some((ts, BTreeSet::new()));
                         return Ok(());
                     };
                     second

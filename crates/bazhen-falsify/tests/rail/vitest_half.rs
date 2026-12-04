@@ -838,8 +838,20 @@ impl Leg {
     /// test `PORTED_TO` in a test file of the crate's own, the mutant `ZERO` of `b` and these
     /// `marker|test|panic location` kills, changing tests only.
     fn cover_branch(&mut self, ts: &str, to: &str, kills: &[&str]) -> Result<()> {
+        self.cover_branch_running(ts, to, kills, Some(&format!("{LIB}:{B_LINE}\n")))
+    }
+
+    /// As `cover_branch`, with the holder's coverage build leaving a profile of the `file:line`s
+    /// `covered` names, or, with `None`, no profile.
+    fn cover_branch_running(
+        &mut self,
+        ts: &str,
+        to: &str,
+        kills: &[&str],
+        covered: Option<&str>,
+    ) -> Result<()> {
         let repo = self.fx.repo.clone();
-        let on_main = [
+        let mut on_main = vec![
             ("Cargo.toml", "[workspace]\n".to_owned()),
             (
                 "crates/x/Cargo.toml",
@@ -847,9 +859,11 @@ impl Leg {
             ),
             (LIB, lib_after()),
             ("metadata.json", HOLDER_METADATA.to_owned()),
-            ("covered.txt", format!("{LIB}:{B_LINE}\n")),
             (PORTED_FROM, format!("{IMPORTS}{ts}")),
         ];
+        if let Some(covered) = covered {
+            on_main.push(("covered.txt", covered.to_owned()));
+        }
         for (file, text) in &on_main {
             write(&repo, file, text)?;
             self.fx.git(&repo, &["add", file])?;
@@ -2209,7 +2223,7 @@ fn port_cover_fails_a_port_whose_rust_test_passes_under_a_mutant_the_typescript_
             ran.status,
             ran.output.contains(&format!(
                 "port-cover: MISSED {PAIR}: the TypeScript test failed under {LIB}:{B_LINE}:5: {ZERO}, \
-                 and the Rust test passed\n"
+                 and the Rust test didn't fail on an assertion of its own\n"
             )),
         ))
     })
@@ -2227,7 +2241,7 @@ fn port_cover_doesn_t_count_a_rust_test_that_fails_under_a_mutant_in_product_cod
             ran.status,
             ran.output.contains(&format!(
                 "port-cover: MISSED {PAIR}: the TypeScript test failed under {LIB}:{B_LINE}:5: {ZERO}, \
-                 and the Rust test passed\n"
+                 and the Rust test didn't fail on an assertion of its own\n"
             )),
         ))
     })
@@ -2329,6 +2343,74 @@ fn port_cover_refuses_a_pair_whose_typescript_or_rust_test_fails_with_no_mutant_
                 "port-cover: refused: the Rust test {HOLDER} › {PORTED_TO} fails with no mutant \
                  applied.\n"
             )),
+            leg.log().contains("MUTANTS: "),
+        ))
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn port_cover_misses_a_port_whose_rust_test_can_t_say_under_a_mutant_the_typescript_one_failed_under()
+-> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    rail_only(&(Some(1), true, true), |leg| {
+        leg.cover_branch(GONE, PORTED_TO, &[&zero_kills_at(PORTED_ASSERTION)])?;
+        // The Rust run hangs under the mutant, past its limit, where the TypeScript test fails.
+        let ran = leg.port_cover_with(&[
+            ("STUB_FAIL_IF", "MUTATED"),
+            ("STUB_HANG", "1"),
+            ("FALSIFY_RUST_TIMEOUT_MS", "2000"),
+        ])?;
+        Ok((
+            ran.status,
+            ran.output.contains(&format!(
+                "port-cover: MISSED {PAIR}: the TypeScript test failed under {LIB}:{B_LINE}:5: {ZERO}, \
+                 and the Rust test didn't fail on an assertion of its own\n"
+            )),
+            ran.output.contains(
+                "port-cover: the Rust run was ended at its time limit, so it can't say what \
+                 failed, and no Rust test counts as failing under this mutant.\n",
+            ),
+        ))
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn port_cover_refuses_a_pair_whose_typescript_test_left_no_coverage_profile() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    rail_only(&(Some(1), true, false), |leg| {
+        leg.cover_branch_running(GONE, PORTED_TO, &[&zero_kills_at(PORTED_ASSERTION)], None)?;
+        let ran = leg.port_cover_with(&[("STUB_FAIL_IF", "MUTATED")])?;
+        Ok((
+            ran.status,
+            ran.output.contains(
+                "port-cover: refused: tests/holder/gone.test.ts › gone left no coverage profile, \
+                 so the lines it runs are unknown.\n",
+            ),
+            leg.log().contains("MUTANTS: "),
+        ))
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn port_cover_refuses_a_pair_whose_typescript_test_ran_no_line_of_the_code() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    rail_only(&(Some(1), true, false), |leg| {
+        leg.cover_branch_running(
+            GONE,
+            PORTED_TO,
+            &[&zero_kills_at(PORTED_ASSERTION)],
+            Some(""),
+        )?;
+        let ran = leg.port_cover_with(&[("STUB_FAIL_IF", "MUTATED")])?;
+        Ok((
+            ran.status,
+            ran.output.contains(
+                "port-cover: refused: tests/holder/gone.test.ts › gone ran no line of the code it \
+                 ports, so there is nothing to mutate.\n",
+            ),
             leg.log().contains("MUTANTS: "),
         ))
     })

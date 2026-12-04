@@ -315,9 +315,10 @@ if [ "$1" = build ]; then
       bin="$CARGO_TARGET_DIR/${folder:-debug}/$name"
       mkdir -p "${bin%/*}"
       printf '#!/bin/sh\necho "BUILT PACKAGE: %s"\n' "$name" > "$bin"
-      # Built for coverage: the flags cargo is given ask for it.
-      if env | grep -q -- '-C instrument-coverage'; then
-        printf 'if [ -n "${LLVM_PROFILE_FILE:-}" ]; then cat "%s/covered.txt" > "${LLVM_PROFILE_FILE%%/*}/$$.profraw"; fi\n' "$(pwd)" >> "$bin"
+      # Built for coverage: the flags cargo reads first, in their encoded form, the only one that
+      # parts them with \037, ask for it. With no covered.txt in the tree it leaves no profile.
+      if env | grep -q -- "$(printf -- '-C\037instrument-coverage')"; then
+        printf 'if [ -n "${LLVM_PROFILE_FILE:-}" ] && [ -e "%s/covered.txt" ]; then cat "%s/covered.txt" > "${LLVM_PROFILE_FILE%%/*}/$$.profraw"; fi\n' "$(pwd)" "$(pwd)" >> "$bin"
       fi
       chmod +x "$bin"
     done
@@ -402,7 +403,7 @@ echo "LLVM-PROFDATA: $*" >> "$STUB_LOG"
 [ "$1" = merge ] && [ "$2" = -sparse ] && [ "$3" = -o ] || exit 1
 merged="$4"
 shift 4
-cat "$@" > "$merged"
+cat "$@" < /dev/null > "$merged"
 "#;
 
 /// `llvm-cov export -format=lcov -instr-profile <merged> <binary>`: each `<file>:<line>` the
