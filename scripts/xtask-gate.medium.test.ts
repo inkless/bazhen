@@ -183,7 +183,7 @@ const TEST_COMMAND = [
   "--status-level",
   "fail",
   "--final-status-level",
-  "fail",
+  "slow",
 ];
 
 const CALLER = {

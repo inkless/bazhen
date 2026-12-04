@@ -102,8 +102,10 @@ const TEST: &[&str] = &[
     "build.rustc=\"rustc\"",
     "--status-level",
     "fail",
+    // Names each test that outran nextest's slow timeout, with its time, at the end of the run: CI
+    // splits the run into slices of even counts, and a few slow tests are what make one take longer.
     "--final-status-level",
-    "fail",
+    "slow",
 ];
 const TEST_ALL: &[&str] = &[
     "cargo-nextest",
@@ -122,8 +124,10 @@ const TEST_ALL: &[&str] = &[
     "all",
     "--status-level",
     "fail",
+    // Names each test that outran nextest's slow timeout, with its time, at the end of the run: CI
+    // splits the run into slices of even counts, and a few slow tests are what make one take longer.
     "--final-status-level",
-    "fail",
+    "slow",
 ];
 
 /// What `test-namespace` adds to `test`: the profile `.config/nextest.toml` gives the namespace tests.
