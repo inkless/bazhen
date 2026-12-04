@@ -852,7 +852,7 @@ fn in_worktree(
             .chain(found.moved.iter().map(|m| &m.test))
             .collect()
     };
-    let projects = listed_projects(repo, &dir, &in_worktree, cap_ms, &env)?;
+    let projects = listed_projects(repo, &dir, &in_worktree, cap_ms, &run_env)?;
     let runs = Runs {
         repo,
         dir: &dir,
@@ -1001,6 +1001,7 @@ fn verdicts_of(
 struct Cargo {
     ok: bool,
     timed_out: bool,
+    memory_cap: Option<String>,
     out: String,
     said: String,
 }
@@ -1035,6 +1036,7 @@ fn cargo(
     Ok(Cargo {
         ok: status.success() && !timed_out,
         timed_out,
+        memory_cap: memory_cap(&said),
         out: fs::read_to_string(dir.join(out)).unwrap_or_default(),
         said: command_said(&said),
     })
@@ -1079,6 +1081,8 @@ fn base_bins(repo: &Repo<'_>, dir: &Path) -> Result<BTreeMap<String, String>, Un
         serde_json::from_str(&listed.out)
             .map_err(|e| e.to_string())
             .and_then(|metadata| workspace_bins(&metadata))
+    } else if let Some(line) = listed.memory_cap {
+        Err(format!("its memory cap ended it: {line}"))
     } else {
         Err("it failed".to_owned())
     }
@@ -1121,21 +1125,28 @@ fn build_profile(
     if ran.ok {
         return Ok(());
     }
+    Err(refused(format!(
+        "falsify: `cargo {}` failed in the temporary worktree, so the tests that run a binary \
+         can't be judged against the base's: {}\nThe end of what it said:\n{}",
+        args.join(" "),
+        build_failure(&ran),
+        indented_tail(&ran.said)?
+    )))
+}
+
+/// Why a cargo build `ran` failed: its time cap, its memory cap, or the errors cargo named.
+fn build_failure(ran: &Cargo) -> String {
     let errors = cargo_errors(&ran.said);
-    let why = if ran.timed_out {
+    if ran.timed_out {
         format!("it timed out after {} s", CARGO_TIMEOUT_MS / 1000)
+    } else if let Some(line) = &ran.memory_cap {
+        format!("its memory cap ended it ({line})")
     } else if errors.is_empty() {
         "it named no cargo error".to_owned()
     } else {
         let lines: Vec<String> = errors.iter().map(|l| format!("  {l}")).collect();
         format!("cargo said:\n{}", lines.join("\n"))
-    };
-    Err(refused(format!(
-        "falsify: `cargo {}` failed in the temporary worktree, so the tests that run a binary \
-         can't be judged against the base's: {why}\nThe end of what it said:\n{}",
-        args.join(" "),
-        indented_tail(&ran.said)?
-    )))
+    }
 }
 
 /// Each binary with a dep-info file under `target`, copied to the worktree `dir`'s own `target/`,
@@ -1526,6 +1537,30 @@ mod tests {
             ]
             .map(hit_time_cap),
             [true, true, false, false, false]
+        );
+    }
+
+    #[test]
+    fn names_the_memory_cap_that_ended_a_build_rather_than_what_cargo_said() {
+        let ran = |memory_cap: Option<&str>| Cargo {
+            ok: false,
+            timed_out: false,
+            memory_cap: memory_cap.map(str::to_owned),
+            out: String::new(),
+            said: "error: could not compile `bazhen` (bin \"bazhen\")".to_owned(),
+        };
+        assert_eq!(
+            [
+                build_failure(&ran(Some(
+                    "capped: stopped the run at the 8.0 GiB memory cap"
+                ))),
+                build_failure(&ran(None)),
+            ],
+            [
+                "its memory cap ended it (capped: stopped the run at the 8.0 GiB memory cap)"
+                    .to_owned(),
+                "cargo said:\n  error: could not compile `bazhen` (bin \"bazhen\")".to_owned(),
+            ]
         );
     }
 

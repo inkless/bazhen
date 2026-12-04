@@ -743,8 +743,9 @@ checksum = "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d"
 "crates/bazhen-falsify/src/vitest_half.rs::workspace_packages" = """\
   reads the worktree's own package.json files through serde_json for each package's name"""
 "crates/bazhen-falsify/src/vitest_half.rs::cargo" = """\
-  reads back what a cargo step it ran said, as text: cargo_errors picks its error lines by fixed \
-  prefixes, and its stdout goes to serde_json"""
+  reads back what a cargo step it ran wrote, as text: hit_time_cap and memory_cap match capped's \
+  report lines at its end against fixed prefixes, command_said drops them, and the rest is \
+  returned as it is"""
 "crates/bazhen-falsify/src/vitest_half.rs::copied_builds" = """\
   reads the dep-info cargo wrote for the base's build only to hand it to dep_info_sources, which \
   splits it on fixed separators; parses nothing itself"""
