@@ -3,9 +3,9 @@
 //! run against the base's source in a worktree of HEAD, and its Rust tests by the Rust half,
 //! in-process.
 //!
-//! Not yet ported, so refused: a branch whose tests run a Rust binary, which the base would have
-//! to build, and one whose commits carry `Guard:` lines. Every pnpm and vitest step runs through
-//! `scripts/xtask.sh capped`, whose time cap is the step's limit, under a memory cap falsify.ts
+//! Not yet ported, so refused: a branch whose commits carry `Guard:` lines. A test that runs a Rust
+//! binary runs the base's, built in the worktree with the branch's Rust reverted, as falsify.ts
+//! builds it. Every pnpm, vitest and cargo step runs through `scripts/xtask.sh capped`, whose time cap is the step's limit, under a memory cap falsify.ts
 //! doesn't set: falsify sends no signal itself. A SIGINT, SIGTERM or SIGHUP stops the run once its
 //! current step ends, and the worktree is removed.
 //!
@@ -24,7 +24,10 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use bazhen_rails::Env;
 
-use crate::binaries::{binaries_of, manifest_names, workspace_exports};
+use crate::binaries::{
+    Binaries, PROFILES, binaries_of, binary_inputs, cargo_errors, dep_info_sources, manifest_names,
+    profile_of, workspace_bins, workspace_exports,
+};
 use crate::calls::Reader;
 use crate::changes::{
     Change, Counterparts, is_rust_input, is_test_file, leavable_test_files, parse_name_status,
@@ -41,8 +44,8 @@ use crate::report::{
     read_written, report_of,
 };
 use crate::rust_half::{
-    self, Branch, Judgement, Unjudged, WORKTREE_PREFIX, counted, git, isolated, run_timeout_ms,
-    say, stop_on_signals, timeout_from, unless_stopped,
+    self, Branch, Judgement, Unjudged, WORKTREE_PREFIX, cargo_config_refused, cargo_env, counted,
+    git, isolated, run_timeout_ms, say, stop_on_signals, timeout_from, unless_stopped,
 };
 use crate::served::{ANSWER_WAIT, Served};
 use crate::text::{BadPattern, clipped, printable_lines};
@@ -59,6 +62,8 @@ const VITEST_TIMEOUT_VAR: &str = "FALSIFY_VITEST_TIMEOUT_MS";
 /// Each vitest run's limit, one project's judged files, unless the variable above sets one.
 const VITEST_TIMEOUT_MS: u64 = 300_000;
 const INSTALL_TIMEOUT_MS: u64 = 120_000;
+/// Each cargo step's limit, as falsify.ts sets it.
+const CARGO_TIMEOUT_MS: u64 = 900_000;
 /// The memory cap on each pnpm and vitest step, as on each of the Rust half's runs.
 const RUN_MEMORY: &str = "8G";
 /// Offline first: in the test container, the store the image fetched is all there is.
@@ -286,7 +291,8 @@ impl Repo<'_> {
         self.checked(corpus)
     }
 
-    /// Runs `pnpm <args>` in `dir` through capped, its output in `dir/<log>`.
+    /// Runs `args`, a program and its arguments, in `dir` through capped, its output in
+    /// `dir/<log>`.
     fn logged(
         &self,
         dir: &Path,
@@ -304,7 +310,7 @@ impl Repo<'_> {
             command.arg("--own-scope");
         }
         let time = format!("{}s", cap_ms.div_ceil(1000));
-        command.args(["--memory", RUN_MEMORY, "--time", &time, "--", "pnpm"]);
+        command.args(["--memory", RUN_MEMORY, "--time", &time, "--"]);
         command
             .args(args)
             .current_dir(dir)
@@ -601,19 +607,31 @@ fn corpus_cases(
     Ok(Some(moved))
 }
 
-/// Why the rail can't judge the branch yet, if it can't: a test that runs a Rust binary, or a
-/// guard.
-fn not_yet(
-    repo: &Repo<'_>,
-    found: &Targets,
-    to_run: &[&TestRef],
-) -> Result<Option<String>, Unjudged> {
-    if found.messages.lines().any(|l| l.starts_with("Guard: ")) {
-        return Ok(Some(format!(
-            "falsify: the branch's commits carry Guard: lines, which the rail's vitest half \
-             doesn't judge yet. Run falsify without {RAIL_VAR}=rail."
-        )));
-    }
+/// Why the rail can't judge the branch yet, if it can't: a guard.
+fn not_yet(found: &Targets) -> Option<String> {
+    found
+        .messages
+        .lines()
+        .any(|l| l.starts_with("Guard: "))
+        .then(|| {
+            format!(
+                "falsify: the branch's commits carry Guard: lines, which the rail's vitest half \
+                 doesn't judge yet. Run falsify without {RAIL_VAR}=rail."
+            )
+        })
+}
+
+/// The Rust binaries the tests to run reach, each by file, and those falsify builds for them.
+#[derive(Default)]
+struct Reached {
+    /// By test file: only names a crate's manifest declares count.
+    by_file: BTreeMap<String, Binaries>,
+    /// Every binary a test to run reaches in a folder a profile fills, first reached first.
+    wanted: Vec<String>,
+}
+
+/// The binaries each of `to_run` names or reaches at HEAD, as falsify.ts finds them.
+fn reached_binaries(repo: &Repo<'_>, to_run: &[&TestRef]) -> Result<Reached, Unjudged> {
     let listed = repo.git(&[
         "ls-tree",
         "-r",
@@ -649,21 +667,27 @@ fn not_yet(
         .map(|(d, t)| (d.as_str(), t.as_str()))
         .collect();
     let exports = workspace_exports(&manifests).map_err(|e| refused(format!("falsify: {e}")))?;
+    let is_binary = |binary: &String| {
+        binary
+            .split_once('/')
+            .is_some_and(|(_, name)| crates.contains(name))
+    };
+    let mut reached = Reached::default();
     for t in to_run {
-        let reached = binaries_of(&t.file, &at_head, &exports)?.reached;
-        let binary = reached.iter().find(|b| {
-            b.split_once('/')
-                .is_some_and(|(_, name)| crates.contains(name))
-        });
-        if let Some(binary) = binary {
-            return repo.checked(Some(format!(
-                "falsify: {} runs target/{binary}, a Rust binary the rail's vitest half doesn't \
-                 build yet. Run falsify without {RAIL_VAR}=rail.",
-                t.file
-            )));
+        let found = binaries_of(&t.file, &at_head, &exports)?;
+        let binaries = Binaries {
+            direct: found.direct.into_iter().filter(is_binary).collect(),
+            reached: found.reached.into_iter().filter(is_binary).collect(),
+        };
+        // Only the binaries a judged test may run are built: a release build links each with LTO.
+        for binary in &binaries.reached {
+            if profile_of(binary).is_some() && !reached.wanted.contains(binary) {
+                reached.wanted.push(binary.clone());
+            }
         }
+        reached.by_file.insert(t.file.clone(), binaries);
     }
-    repo.checked(None)
+    repo.checked(reached)
 }
 
 /// Judges what `found` holds, and says what it came to: the code falsify exits with.
@@ -673,11 +697,13 @@ fn judged(repo: &Repo<'_>, reader: &dyn Reader, found: &Targets) -> Result<u8, U
         .iter()
         .chain(found.moved.iter().map(|m| &m.test))
         .collect();
-    if let Some(why) = not_yet(repo, found, &to_run)? {
+    if let Some(why) = not_yet(found) {
         say(&why);
         return Ok(1);
     }
-    let reverts = reverts_of(&found.changes, false);
+    let reached = reached_binaries(repo, &to_run)?;
+    // Before any test runs, Rust's included: the TS side would refuse after the mutants had run.
+    let reverts = reverts_of(&found.changes, !reached.wanted.is_empty());
     let rust = if found
         .changes
         .iter()
@@ -711,7 +737,7 @@ fn judged(repo: &Repo<'_>, reader: &dyn Reader, found: &Targets) -> Result<u8, U
                 .map(|t| Judged::new(t.clone(), Outcome::Invalid)),
         );
     } else {
-        let ran = in_worktree(repo, found, &reverts)?;
+        let ran = in_worktree(repo, found, &reverts, &reached)?;
         results.extend(ran.results);
         unmoved = ran.unmoved;
     }
@@ -774,9 +800,14 @@ fn fresh_dir(env: &Env) -> PathBuf {
     ))
 }
 
-/// Runs the new tests in a worktree of HEAD with `reverts` put back as the base has them, and
-/// judges each.
-fn in_worktree(repo: &Repo<'_>, found: &Targets, reverts: &[Change]) -> Result<Ran, Unjudged> {
+/// Runs the new tests in a worktree of HEAD with `reverts` put back as the base has them, and the
+/// base's build of each binary `reached` wants, and judges each.
+fn in_worktree(
+    repo: &Repo<'_>,
+    found: &Targets,
+    reverts: &[Change],
+    reached: &Reached,
+) -> Result<Ran, Unjudged> {
     let worktree = Worktree::add(&repo.top, &repo.env, &fresh_dir(&repo.env), &repo.head)?;
     let dir = worktree.dir.clone();
     let in_dir = |args: &[&str]| git(args, &dir, &repo.env);
@@ -797,7 +828,20 @@ fn in_worktree(repo: &Repo<'_>, found: &Targets, reverts: &[Change]) -> Result<R
         }
     }
     install(repo, &dir)?;
+    let built = if reached.wanted.is_empty() {
+        Built::new()
+    } else {
+        build_binaries(repo, &dir, &reached.wanted)?
+    };
     let env = step_env(&repo.env);
+    // A CLI test runs the binary BAZHEN_CLI names: the base's, never the caller's own build.
+    let mut run_env = env.clone();
+    if !reached.wanted.is_empty() {
+        run_env.insert(
+            "BAZHEN_CLI".into(),
+            dir.join("target/release/bazhen").into_os_string(),
+        );
+    }
     let cap_ms = timeout_from(&repo.env, VITEST_TIMEOUT_VAR, VITEST_TIMEOUT_MS)?;
     let in_worktree: Vec<&TestRef> = if reverts.is_empty() {
         found.moved.iter().map(|m| &m.test).collect()
@@ -812,25 +856,53 @@ fn in_worktree(repo: &Repo<'_>, found: &Targets, reverts: &[Change]) -> Result<R
     let runs = Runs {
         repo,
         dir: &dir,
-        env: &env,
+        env: &run_env,
         cap_ms,
     };
     let (report, unreported) = runs.run_projects(&projects)?;
-    let ran = verdicts_of(repo, found, reverts, &dir, &report, &unreported)?;
+    let ran = verdicts_of(
+        repo,
+        found,
+        &Setup {
+            reverts,
+            dir: &dir,
+            reached,
+            built: &built,
+        },
+        &report,
+        &unreported,
+    )?;
     drop(worktree);
     Ok(ran)
 }
 
-/// The verdict of each new test, from what the runs in the worktree at `dir` reported, and each
-/// moved case the base's check doesn't pass.
+/// Each binary a build made, as `<profile>/<name>`, and the files it was built from.
+type Built = BTreeMap<String, Vec<String>>;
+
+/// What a worktree's runs ran on: the changes put back as the base had them, the worktree, the
+/// binaries its tests reach and those built for them.
+struct Setup<'a> {
+    reverts: &'a [Change],
+    dir: &'a Path,
+    reached: &'a Reached,
+    built: &'a Built,
+}
+
+/// The verdict of each new test, from what the runs in the worktree `setup` describes reported,
+/// and each moved case the base's check doesn't pass.
 fn verdicts_of(
     repo: &Repo<'_>,
     found: &Targets,
-    reverts: &[Change],
-    dir: &Path,
+    setup: &Setup<'_>,
     report: &Report,
     unreported: &BTreeMap<String, String>,
 ) -> Result<Ran, Unjudged> {
+    let Setup {
+        reverts,
+        dir,
+        reached,
+        built,
+    } = *setup;
     let reverted: Vec<String> = reverts
         .iter()
         .flat_map(|c| std::iter::once(c.path.clone()).chain(c.old_path.clone()))
@@ -869,10 +941,30 @@ fn verdicts_of(
                 t.file
             ))
         })?;
-        let related = related_reverts(&t.file, &source, &reverted, &packages, &[], &readers)?;
+        let binaries = reached.by_file.get(&t.file).cloned().unwrap_or_default();
+        let inputs: Vec<String> = binaries
+            .direct
+            .iter()
+            .flat_map(|b| built.get(b).cloned().unwrap_or_default())
+            .collect();
+        let related = related_reverts(&t.file, &source, &reverted, &packages, &inputs, &readers)?;
         if outcome == Outcome::Survived && related.is_empty() {
             results.push(Judged {
                 unrelated: true,
+                ..Judged::new(t.clone(), Outcome::Invalid)
+            });
+            continue;
+        }
+        // The binary's absence failed it.
+        let unbuilt: Vec<String> = binaries
+            .reached
+            .into_iter()
+            .filter(|b| !built.contains_key(b))
+            .collect();
+        if outcome == Outcome::Killed && !unbuilt.is_empty() {
+            results.push(Judged {
+                unbuilt,
+                failure,
                 ..Judged::new(t.clone(), Outcome::Invalid)
             });
             continue;
@@ -904,11 +996,253 @@ fn verdicts_of(
     Ok(Ran { results, unmoved })
 }
 
+/// What a cargo step through capped came to: whether it exited 0 within its time, whether capped
+/// stopped it at its time cap, its stdout, and what its command said on stderr.
+struct Cargo {
+    ok: bool,
+    timed_out: bool,
+    out: String,
+    said: String,
+}
+
+/// Runs `cargo <args>` in the worktree `dir` through capped, its stdout in `dir/<out>` and its
+/// stderr in `dir/<err>`.
+fn cargo(
+    repo: &Repo<'_>,
+    dir: &Path,
+    args: &[&str],
+    out: &str,
+    err: &str,
+) -> Result<Cargo, Unjudged> {
+    let time = format!("{}s", CARGO_TIMEOUT_MS.div_ceil(1000));
+    let mut command = Command::new(repo.rail_root.join("scripts/xtask.sh"));
+    command.args([
+        "capped", "--memory", RUN_MEMORY, "--time", &time, "--", "cargo",
+    ]);
+    command
+        .args(args)
+        .current_dir(dir)
+        .env_clear()
+        .envs(cargo_env(&repo.top, &repo.env))
+        .stdin(Stdio::null())
+        .stdout(fs::File::create(dir.join(out))?)
+        .stderr(fs::File::create(dir.join(err))?);
+    unless_stopped()?;
+    let status = command.status()?;
+    unless_stopped()?;
+    let said = fs::read_to_string(dir.join(err)).unwrap_or_default();
+    let timed_out = hit_time_cap(&said);
+    Ok(Cargo {
+        ok: status.success() && !timed_out,
+        timed_out,
+        out: fs::read_to_string(dir.join(out)).unwrap_or_default(),
+        said: command_said(&said),
+    })
+}
+
+/// Calls `each` with the folder and name of every dep-info file at the top of the profile
+/// folders under `target`.
+fn each_dep_info(target: &Path, mut each: impl FnMut(&Path, &str)) {
+    for (folder, _) in PROFILES {
+        let folder = target.join(folder);
+        let Ok(entries) = fs::read_dir(&folder) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            if let Some(name) = entry.file_name().to_str()
+                && Path::new(name).extension().is_some_and(|e| e == "d")
+            {
+                each(&folder, name);
+            }
+        }
+    }
+}
+
+/// Each binary `cargo metadata` lists in the base's workspace, in the worktree `dir`, mapped to its
+/// package.
+fn base_bins(repo: &Repo<'_>, dir: &Path) -> Result<BTreeMap<String, String>, Unjudged> {
+    let listing = [
+        "metadata",
+        "--no-deps",
+        "--format-version",
+        "1",
+        "--offline",
+    ];
+    let listed = cargo(
+        repo,
+        dir,
+        &listing,
+        "falsify-metadata.json",
+        "falsify-metadata.log",
+    )?;
+    if listed.ok {
+        serde_json::from_str(&listed.out)
+            .map_err(|e| e.to_string())
+            .and_then(|metadata| workspace_bins(&metadata))
+    } else {
+        Err("it failed".to_owned())
+    }
+    .map_err(|why| {
+        refused(format!(
+            "falsify: `cargo metadata` couldn't list the base's binaries ({why}), so the tests \
+             that run one can't be judged."
+        ))
+    })
+}
+
+/// Builds the binaries `names` of the packages `bins` maps them to, with the cargo `profile`, in
+/// the worktree `dir`.
+fn build_profile(
+    repo: &Repo<'_>,
+    dir: &Path,
+    profile: &str,
+    names: &[&str],
+    bins: &BTreeMap<String, String>,
+) -> Result<(), Unjudged> {
+    let mut packages: Vec<&str> = Vec::new();
+    for name in names {
+        if let Some(package) = bins.get(*name)
+            && !packages.contains(&package.as_str())
+        {
+            packages.push(package);
+        }
+    }
+    let mut args = vec!["build", "--quiet", "--locked", "--profile", profile];
+    args.extend(packages.iter().flat_map(|p| ["-p", p]));
+    args.extend(names.iter().flat_map(|name| ["--bin", name]));
+    let out = format!("falsify-build-{profile}.out");
+    let ran = cargo(
+        repo,
+        dir,
+        &args,
+        &out,
+        &format!("falsify-build-{profile}.log"),
+    )?;
+    if ran.ok {
+        return Ok(());
+    }
+    let errors = cargo_errors(&ran.said);
+    let why = if ran.timed_out {
+        format!("it timed out after {} s", CARGO_TIMEOUT_MS / 1000)
+    } else if errors.is_empty() {
+        "it named no cargo error".to_owned()
+    } else {
+        let lines: Vec<String> = errors.iter().map(|l| format!("  {l}")).collect();
+        format!("cargo said:\n{}", lines.join("\n"))
+    };
+    Err(refused(format!(
+        "falsify: `cargo {}` failed in the temporary worktree, so the tests that run a binary \
+         can't be judged against the base's: {why}\nThe end of what it said:\n{}",
+        args.join(" "),
+        indented_tail(&ran.said)?
+    )))
+}
+
+/// Each binary with a dep-info file under `target`, copied to the worktree `dir`'s own `target/`,
+/// with what it was built from.
+///
+/// # Errors
+///
+/// A binary couldn't be copied, or its dep-info names no file of the worktree's crates, so the
+/// reverts it covers are unknown.
+fn copied_builds(dir: &Path, target: &Path) -> Result<Built, Unjudged> {
+    let root = dir.canonicalize()?;
+    let root_text = root.to_string_lossy();
+    let mut built = Built::new();
+    let mut unknown: Option<PathBuf> = None;
+    let mut copied: io::Result<()> = Ok(());
+    each_dep_info(target, |folder, name| {
+        let bin = name.trim_end_matches(".d");
+        let binary = folder.join(bin);
+        if !binary.exists() || copied.is_err() {
+            return;
+        }
+        let text = fs::read_to_string(folder.join(name)).unwrap_or_default();
+        let sources = dep_info_sources(&text, &root_text);
+        // None when a cargo config sets build.dep-info-basedir, which makes the paths relative.
+        if !sources.iter().any(|s| s.starts_with("crates/")) && unknown.is_none() {
+            unknown = Some(folder.join(name));
+        }
+        let profile = folder.file_name().unwrap_or_default().to_string_lossy();
+        let named = format!("{profile}/{bin}");
+        let copy = dir.join("target").join(&named);
+        copied = copy
+            .parent()
+            .map_or(Ok(()), fs::create_dir_all)
+            // fs::copy copies the permission bits too.
+            .and_then(|()| fs::copy(&binary, &copy).map(drop));
+        built.insert(named, binary_inputs(&sources));
+    });
+    copied?;
+    match unknown {
+        Some(unknown) => Err(refused(format!(
+            "falsify: cargo's record of what a base binary was built from, {}, names no file \
+             under {root_text}/crates, so the reverts it covers are unknown and no test can be \
+             judged.",
+            unknown.display()
+        ))),
+        None => Ok(built),
+    }
+}
+
+/// Builds `wanted` (`<profile>/<name>`) in the worktree `dir`, those the base's workspace has,
+/// with `cargo build`, copies each one to the worktree's own `target/`, and returns them with what
+/// each was built from.
+///
+/// # Errors
+///
+/// Why no test can be judged against a binary that is the base's: cargo couldn't list or build
+/// them, or left no record of what they were built from.
+fn build_binaries(repo: &Repo<'_>, dir: &Path, wanted: &[String]) -> Result<Built, Unjudged> {
+    if let Some(refused) = cargo_config_refused(dir, &repo.env, "builds the base's binaries") {
+        return Err(refused);
+    }
+    let bins = base_bins(repo, dir)?;
+    let target = repo.top.join("target/falsify");
+    // Cargo writes a binary's dep-info on every build, a no-op one included, so the ones that come
+    // back mark what this run built; one left by an earlier run would name another worktree's
+    // files. One that can't be removed is read as this run's, and names no file of its worktree.
+    each_dep_info(&target, |folder, name| {
+        let _ = fs::remove_file(folder.join(name));
+    });
+    let mut requested = Vec::new();
+    for (folder, profile) in PROFILES {
+        // A binary the base doesn't have isn't built; a test that runs it gets no verdict.
+        let names: Vec<&str> = wanted
+            .iter()
+            .filter_map(|w| w.strip_prefix(folder)?.strip_prefix('/'))
+            .filter(|name| bins.contains_key(*name))
+            .collect();
+        if !names.is_empty() {
+            requested.extend(names.iter().map(|name| format!("{folder}/{name}")));
+            build_profile(repo, dir, profile, &names, &bins)?;
+        }
+    }
+    let built = copied_builds(dir, &target)?;
+    let unrecorded: Vec<&str> = requested
+        .iter()
+        .filter(|b| !built.contains_key(*b))
+        .map(String::as_str)
+        .collect();
+    if unrecorded.is_empty() {
+        return Ok(built);
+    }
+    Err(refused(format!(
+        "falsify: the base's binaries built, but cargo wrote no dep-info under {} for {}, so what \
+         they were built from is unknown and no test that runs one can be judged.",
+        target.display(),
+        unrecorded.join(", ")
+    )))
+}
+
 /// Installs the worktree's dependencies and runs their builds, offline first.
 fn install(repo: &Repo<'_>, dir: &Path) -> Result<(), Unjudged> {
     let env = step_env(&repo.env);
     let pnpm = |args: &[&str], log: &str| -> Result<Option<String>, Unjudged> {
-        let args: Vec<&OsStr> = args.iter().map(OsStr::new).collect();
+        let args: Vec<&OsStr> = std::iter::once(&"pnpm")
+            .chain(args)
+            .map(OsStr::new)
+            .collect();
         let ran = repo.logged(dir, &args, log, INSTALL_TIMEOUT_MS, &env, false)?;
         if ran.ok {
             Ok(None)
@@ -953,7 +1287,7 @@ fn listed_projects(
     let list_file = dir.join("falsify-projects.json");
     let mut json_flag = OsString::from("--json=");
     json_flag.push(&list_file);
-    let mut args: Vec<&OsStr> = ["exec", "vitest", "list", "--filesOnly"]
+    let mut args: Vec<&OsStr> = ["pnpm", "exec", "vitest", "list", "--filesOnly"]
         .iter()
         .map(OsStr::new)
         .collect();
@@ -1080,7 +1414,7 @@ impl Runs<'_> {
         reporter.push(self.repo.rail_root.join("scripts/falsify-reporter.ts"));
         let mut output = OsString::from("--outputFile=");
         output.push(report_file);
-        let words = ["exec", "vitest", "run", "--project", project];
+        let words = ["pnpm", "exec", "vitest", "run", "--project", project];
         let mut args: Vec<&OsStr> = words.iter().map(OsStr::new).collect();
         args.extend(files.iter().map(OsStr::new));
         args.extend([

@@ -19,6 +19,8 @@ pub struct Judged {
     pub outcome: Outcome,
     /// It passed, and imports none of the reverted files.
     pub unrelated: bool,
+    /// It failed while it reaches binaries the base doesn't build, these, as `<profile>/<name>`.
+    pub unbuilt: Vec<String>,
     /// What the Rust half says beside a Rust test.
     pub note: Option<String>,
     /// The run that left no report for it.
@@ -35,6 +37,7 @@ impl Judged {
             test,
             outcome,
             unrelated: false,
+            unbuilt: Vec::new(),
             note: None,
             no_report: None,
             failure: None,
@@ -178,6 +181,10 @@ fn verdict_lines(found: &Found<'_>) -> Vec<String> {
                 format!(" (no report from {run})")
             } else if r.unrelated {
                 " (passed; unrelated to the source change)".to_owned()
+            } else if !r.unbuilt.is_empty() {
+                let unbuilt: Vec<String> =
+                    r.unbuilt.iter().map(|b| format!("target/{b}")).collect();
+                format!(" (failed; the base builds no {})", unbuilt.join(", "))
             } else {
                 String::new()
             }
@@ -374,13 +381,19 @@ mod tests {
             unrelated: true,
             ..Judged::new(t("b.test.ts", "other"), Outcome::Invalid)
         });
+        results.push(Judged {
+            unbuilt: vec!["release/bazhen-new".to_owned(), "debug/x".to_owned()],
+            failure: Some("spawn ENOENT".to_owned()),
+            ..Judged::new(t("c.test.ts", "runs"), Outcome::Invalid)
+        });
         let moved = [MovedCase {
             test: t("scripts/standards-corpus.test.ts", "case"),
             from: t("scripts/x.test.ts", "old"),
         }];
         let messages = "Control: m::tests::t: x -> y\n\
                         Control: a.test.ts › stopped: x -> y\n\
-                        Control: b.test.ts › other: x -> y\n";
+                        Control: b.test.ts › other: x -> y\n\
+                        Control: c.test.ts › runs: x -> y\n";
         let renames = BTreeMap::new();
         let told = told(&Found {
             moved: &moved,
@@ -396,6 +409,8 @@ mod tests {
                     "           failed: expected 1",
                     "  INVALID  a.test.ts › stopped (no report from the unit run: it exited with code 1)",
                     "  INVALID  b.test.ts › other (passed; unrelated to the source change)",
+                    "  INVALID  c.test.ts › runs (failed; the base builds no target/release/bazhen-new, target/debug/x)",
+                    "           failed: spawn ENOENT",
                     "  MOVED    scripts/standards-corpus.test.ts › case (from scripts/x.test.ts › old; the base passes it)",
                     "falsify: 2 of the change's 3 Rust mutants run (at most 100)",
                     "  INVALID  mutant m.rs:1: replace a (its run timed out after 1.5 s)",
