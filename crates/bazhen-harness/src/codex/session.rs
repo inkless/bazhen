@@ -5,7 +5,7 @@
 use super::launch::{control_socket, resume_params};
 use super::policy::{self, Admission};
 use super::signals::{busy, result_activity, result_not_loaded};
-use super::threads::{js_space, matching, read_thread_list, title_prefix};
+use super::threads::{matching, read_thread_list, title_prefix};
 use super::wire::string;
 use super::{AUTO_CONTINUED, INTERRUPTED, Threads, lock, on};
 use crate::js::Js;
@@ -15,6 +15,7 @@ use crate::{
 };
 use bazhen_protocol::agents::{ActivityValue, ExternalRef, ExternalRefKind};
 use bazhen_protocol::daemon::CommandSocket;
+use bazhen_protocol::text::{is_js_space, trim};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -55,11 +56,11 @@ fn resolved(real_path: &Lookup, path: &str) -> String {
 /// The server's version: the token after the client's name in `initialize`'s `userAgent`
 /// (`bazhen/0.166.0 (Mac OS 26.7.1; arm64) …`), which has no field for it.
 fn server_version(user_agent: &str) -> Option<String> {
-    let (name, version) = user_agent.split_once(|c| c == '/' || js_space(c))?;
+    let (name, version) = user_agent.split_once(|c| c == '/' || is_js_space(c))?;
     // The first of them is the slash: the name is the run before it.
     let slash = user_agent.get(name.len()..)?.starts_with('/');
     let version = version
-        .split(js_space)
+        .split(is_js_space)
         .next()
         .filter(|_| slash && !name.is_empty())?;
     (!version.is_empty()).then(|| version.to_owned())
@@ -67,11 +68,11 @@ fn server_version(user_agent: &str) -> Option<String> {
 
 /// The version in `codex --version`'s output (`codex-cli 0.166.0`).
 pub(super) fn cli_version(output: &str) -> Option<String> {
-    let output = output.trim_matches(js_space);
-    let (name, version) = output.split_once(js_space)?;
+    let output = trim(output);
+    let (name, version) = output.split_once(is_js_space)?;
     let spaced = output.get(name.len()..)?.starts_with(' ');
     let numbered = version.starts_with(|c: char| c.is_ascii_digit());
-    (spaced && numbered && !version.contains(js_space)).then(|| version.to_owned())
+    (spaced && numbered && !version.contains(is_js_space)).then(|| version.to_owned())
 }
 
 /// A move an agent's title asked for that has bound no thread yet: the prefix the title named,

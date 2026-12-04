@@ -911,7 +911,7 @@ proptest! {
         title in "[ \t]?[0-9a-f]{8}-?[0-9a-f-]{0,30}(\\.\\.\\.|…|\\.)?[ a]?",
     ) {
         if let Some(prefix) = threads::title_prefix(&title) {
-            prop_assert!(title.trim_matches(threads::js_space).starts_with(prefix));
+            prop_assert!(bazhen_protocol::text::trim(&title).starts_with(prefix));
             prop_assert_eq!(threads::title_prefix(prefix), Some(prefix));
         }
     }

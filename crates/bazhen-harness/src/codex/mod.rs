@@ -377,7 +377,7 @@ fn title(title: &str, context: &IngestContext<'_>) -> Ingested {
         return Ingested::nothing();
     };
     let fact = match threads::title_prefix(title) {
-        None if title.trim_matches(threads::js_space).is_empty() => Observed::Release,
+        None if bazhen_protocol::text::trim(title).is_empty() => Observed::Release,
         None => Observed::TitleNames {
             candidate: title.to_owned(),
         },

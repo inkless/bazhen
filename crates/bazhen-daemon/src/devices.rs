@@ -6,6 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use bazhen_protocol::text::trim;
 use sha2::{Digest as _, Sha256};
 use tokio_util::sync::CancellationToken;
 
@@ -172,7 +173,7 @@ pub(crate) fn device_name(requested: Option<&str>) -> String {
         .chars()
         .filter(|&c| !unprintable(c))
         .collect();
-    let name = whole(js_trim(&printable), NAME_MAX);
+    let name = whole(trim(&printable), NAME_MAX);
     if name.is_empty() {
         DEFAULT_NAME.to_owned()
     } else {
@@ -194,11 +195,6 @@ pub(crate) fn control_or_format(c: char) -> bool {
             | 0x200b..=0x200f | 0x202a..=0x202e | 0x2060..=0x2064 | 0x2066..=0x206f | 0xfeff
             | 0xfff9..=0xfffb | 0x110bd | 0x110cd | 0x13430..=0x1343f | 0x1bca0..=0x1bca3
             | 0x1d173..=0x1d17a | 0xe0001 | 0xe0020..=0xe007f)
-}
-
-/// `String.prototype.trim`: Unicode's white space and the BOM, from both ends.
-fn js_trim(text: &str) -> &str {
-    text.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}')
 }
 
 /// At most `max` UTF-16 units of `text`, never half a surrogate pair.
@@ -501,6 +497,7 @@ mod tests {
                 device_name(Some(&long)),
                 device_name(Some(&astral)),
                 device_name(Some("a\u{2028}b\u{ad}c")),
+                device_name(Some("\u{85} Tablet \u{85}")),
             ],
             [
                 "Phone".to_owned(),
@@ -509,6 +506,7 @@ mod tests {
                 "é".repeat(64),
                 "a".repeat(63),
                 "abc".to_owned(),
+                "Tablet".to_owned(),
             ]
         );
     }
