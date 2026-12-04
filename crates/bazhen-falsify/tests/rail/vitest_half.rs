@@ -1833,6 +1833,41 @@ fn says_as_it_goes_which_project_s_run_it_starts_and_how_long_each_took() -> Res
 
 // stopped on a signal
 
+/// What a run said of two Ctrl-Cs while its vitest run hangs: whether the stub got a SIGTERM,
+/// whether the run was still stopping at the second, its exit, whether the stub stopped, and what
+/// was left behind.
+type CtrlCs = (bool, bool, Option<i32>, bool, Vec<String>);
+
+fn ended(termed: bool) -> CtrlCs {
+    (termed, true, Some(130), true, Vec::new())
+}
+
+/// Starts the leg's falsify with `extra`, hangs its vitest run, and sends it two Ctrl-Cs.
+fn ctrl_c_twice(leg: &mut Leg, extra: &[(&str, &str)]) -> Result<CtrlCs> {
+    let hang = [("STUB_HANG_VITEST", "1"), ("STUB_STUBBORN", "1")];
+    let mut child = leg.fx.start_half(leg.half, &[&hang[..], extra].concat())?;
+    let stub = leg
+        .fx
+        .logged_pid("HANGING", Duration::from_secs(60))
+        .ok_or("no run hung")?;
+    signal(child.id(), Signal::INT)?;
+    let termed = (0..50).any(|_| {
+        std::thread::sleep(Duration::from_millis(100));
+        leg.fx.stub_log().contains("TERMED")
+    });
+    // Still stopping, so the second Ctrl-C lands while it does.
+    let waiting = !child.has_ended()?;
+    signal(child.id(), Signal::INT)?;
+    let status = child.wait()?;
+    Ok((
+        termed,
+        waiting,
+        status,
+        stops_within(stub, Duration::from_secs(5)),
+        leftovers_of(leg)?,
+    ))
+}
+
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn on_a_second_ctrl_c_while_it_stops_the_typescript_run_still_stops_it_and_removes_its_worktree()
@@ -1840,34 +1875,23 @@ fn on_a_second_ctrl_c_while_it_stops_the_typescript_run_still_stops_it_and_remov
     bazhen_test_signal::require_sandbox().unwrap();
     // node's falsify ends its run on a Ctrl-C, so the stub sees a SIGTERM; the rail signals
     // nothing, and stops once the run it is waiting on ends.
-    let ended = |termed| (termed, true, Some(130), true, Vec::<String>::new());
     each(
         &[(Half::Node, &ended(true)), (Half::Rail, &ended(false))],
-        |leg| {
-            let mut child = leg.fx.start_half(
-                leg.half,
-                &[("STUB_HANG_VITEST", "1"), ("STUB_STUBBORN", "1")],
-            )?;
-            let stub = leg
-                .fx
-                .logged_pid("HANGING", Duration::from_secs(60))
-                .ok_or("no run hung")?;
-            signal(child.id(), Signal::INT)?;
-            let termed = (0..50).any(|_| {
-                std::thread::sleep(Duration::from_millis(100));
-                leg.fx.stub_log().contains("TERMED")
-            });
-            // Still stopping, so the second Ctrl-C lands while it does.
-            let waiting = !child.has_ended()?;
-            signal(child.id(), Signal::INT)?;
-            let status = child.wait()?;
-            Ok((
-                termed,
-                waiting,
-                status,
-                stops_within(stub, Duration::from_secs(5)),
-                leftovers_of(leg)?,
-            ))
-        },
+        |leg| ctrl_c_twice(leg, &[]),
     )
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn hands_the_run_to_node_when_told_to_so_a_ctrl_c_ends_it_as_node_s_falsify_does() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    // Only node's falsify sends the stub a SIGTERM, so a rail that judged the run itself fails.
+    let mut leg = Leg {
+        fx: Fx::new()?,
+        half: Half::Rail,
+        said: Vec::new(),
+    };
+    let seen = ctrl_c_twice(&mut leg, &[("BZ_FALSIFY_VITEST_HALF", "node")])?;
+    assert_eq!(seen, ended(true), "{}", leg.said.join("--- again\n"));
+    Ok(())
 }
