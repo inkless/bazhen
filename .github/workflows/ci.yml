@@ -113,6 +113,11 @@ jobs:
         run: sudo touch /etc/bazhen-disposable-host
       - name: Install the pinned Rust toolchain
         run: rustup toolchain install
+      # falsify's coverage case reads profiles with LLVM's tools, installed for the toolchain
+      # rust-toolchain.toml pins, here rather than named there, so no other build installs them.
+      - name: Install LLVM's tools for the pinned toolchain
+        if: matrix.partition
+        run: rustup component add llvm-tools
       # A leg with no tool would hand install-action an empty list, which it takes as nothing to do.
       - name: Check the leg names its tool
         env:
@@ -393,4 +398,82 @@ jobs:
           RESULT: ${{ needs.falsify-half.result }}
         run: |
           echo "falsify (head) and falsify (base): $RESULT"
+          test "$RESULT" = success
+
+  # Checks each `Ported:` pair the branch's commits carry: the Rust test must fail under every
+  # mutant, on the lines the TypeScript test ran, that the TypeScript test failed under
+  # (docs/standards/testing.md). A branch with no `Ported:` trailer needs nothing: the first step
+  # says so and every other step is skipped. The rail bounds itself under `capped --time 60m`;
+  # this is that plus setup and a margin, so capped's stop comes first. Linux only, as falsify.
+  port-cover-run:
+    name: port-cover (run)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The merge base with the target branch, and every commit message on the branch.
+          fetch-depth: 0
+      # The same commits falsify reads trailers from: its merge base with the target branch, to
+      # HEAD. The rail reads a trailer only from a line that starts `Ported: `, which this grep
+      # matches; ported::tests::reads_a_trailer_only_from_a_line_that_starts_as_ci_s_skip_grep_matches
+      # holds the two to the same lines.
+      - name: Does the branch carry a Ported trailer
+        id: ported
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          base=$(git merge-base "origin/$BASE_REF" HEAD)
+          if git log --format=%B "$base..HEAD" | grep -q '^Ported: '; then
+            echo "any=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No Ported: trailer on the branch, so nothing to check."
+          fi
+      - if: steps.ported.outputs.any == 'true'
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - if: steps.ported.outputs.any == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - if: steps.ported.outputs.any == 'true'
+        uses: ./.github/actions/apt-update
+      - if: steps.ported.outputs.any == 'true'
+        name: Install the shells the tests run
+        run: sudo apt-get install -y fish zsh
+      - if: steps.ported.outputs.any == 'true'
+        name: Mark the runner disposable
+        run: sudo touch /etc/bazhen-disposable-host
+      - if: steps.ported.outputs.any == 'true'
+        name: Install the pinned Rust toolchain, and LLVM's tools for it
+        run: rustup toolchain install && rustup component add llvm-tools
+      - if: steps.ported.outputs.any == 'true'
+        uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+        with:
+          tool: cargo-nextest@0.9.152,cargo-mutants@27.1.0
+      - if: steps.ported.outputs.any == 'true'
+        run: pnpm install --frozen-lockfile
+      # The base ref names a branch of this repository, which only its writers make: ARGS's shell
+      # reads it as it reads any word.
+      - if: steps.ported.outputs.any == 'true'
+        name: make port-cover
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: make port-cover ARGS="--base origin/$BASE_REF"
+
+  # The check that should become required, which is the repository owner's call. As `falsify`, it
+  # runs whatever became of the run, since a skipped required check counts as passed, and passes
+  # only when the run succeeded, as a branch with no trailer's does at once.
+  port-cover:
+    needs: port-cover-run
+    if: always() && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: The run passed
+        env:
+          RESULT: ${{ needs.port-cover-run.result }}
+        run: |
+          echo "port-cover (run): $RESULT"
           test "$RESULT" = success
