@@ -405,6 +405,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "bazhen-standards"
+version = "0.1.0"
+dependencies = [
+ "bazhen-rails",
+ "regex-automata",
+ "serde",
+ "toml",
+]
+
+[[package]]
 name = "bazhen-store"
 version = "0.1.0"
 dependencies = [

@@ -32,8 +32,8 @@ const fromFalsify = () =>
     return tokens.flatMap((t, i) => (t === '"./falsify.ts"' ? (namesAt(tokens, i) ?? ["*"]) : []));
   });
 
-// Its tests stay in check-standards.test.ts: its base mirrors RUST_FLAG_EXEMPT, and the files a
-// case plants flags in would need exempting there. So it runs no case, and needs no lists.
+// Its tests stay in check-standards.test.ts until crates/bazhen-standards takes the family over,
+// as it took its config pins and flag ban. So it runs no case, and needs no lists.
 const unmoved = (family: string) =>
   family === "rust" && !existsSync(new URL("../standards/corpus/rust.toml", import.meta.url));
 
