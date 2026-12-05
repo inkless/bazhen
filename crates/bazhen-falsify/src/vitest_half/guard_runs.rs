@@ -225,7 +225,7 @@ pub(super) fn check_plans(
         Vec::new()
     };
     let packages = workspace_packages(&repo.top);
-    let readers = head_readers(repo)?;
+    let readers = head_readers(repo, reader)?;
     let at_head = |path: &str| repo.text_at(&repo.head, path).unwrap_or_default();
     for plan in plans.iter_mut() {
         let short = plan.short().to_owned();
@@ -256,7 +256,8 @@ pub(super) fn check_plans(
                     .cloned()
                     .collect()
             };
-            let related = related_reverts(&t.file, &source, breakable, &packages, &rust, &readers)?;
+            let refs = reader.refs(&t.file, &source)?;
+            let related = related_reverts(&refs, breakable, &packages, &rust, &readers);
             let refusal = |p: &String| broken_path_refusal(p, &related, plan.kind);
             if let Some(why) = paths.iter().find_map(refusal) {
                 plan.refuse(&t, format!("the break in {short}: {why}"));

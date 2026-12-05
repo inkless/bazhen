@@ -1,11 +1,27 @@
 // Run as `node scripts/falsify-serve.ts --serve`, it reads TypeScript for the Rust falsify: one
 // JSON request a line on stdin, one answer a line on stdout (`answer`).
 import { isMain } from "./is-main.ts";
-import { changesCode, failsTest, newTests } from "./falsify-read.ts";
+import {
+  changesCode,
+  failsTest,
+  fileRefs,
+  manifestNames,
+  newTests,
+  workspaceExports,
+} from "./falsify-read.ts";
 import { testCalls, testLiterals } from "./test-calls.ts";
 
 /** What `answer` reads a request with. */
-export const READERS = { testCalls, testLiterals, newTests, failsTest, changesCode };
+export const READERS = {
+  testCalls,
+  testLiterals,
+  newTests,
+  failsTest,
+  changesCode,
+  fileRefs,
+  workspaceExports,
+  manifestNames,
+};
 
 /**
  * `found` as JSON, each string in it with a lone surrogate made U+FFFD, as a test title or a
@@ -20,6 +36,8 @@ function wellFormed(found: unknown): string {
 
 type Field = (key: string) => unknown;
 const text = (value: unknown): value is string => typeof value === "string";
+const isPair = (value: unknown): value is [string, string] =>
+  Array.isArray(value) && value.length === 2 && value.every(text);
 
 /**
  * Each request a reader answers: its kind, the field that names it, and what it reads, or
@@ -62,11 +80,35 @@ const KINDS: [string, (field: Field, read: typeof READERS) => unknown][] = [
       return text(before) && text(after) ? read.changesCode(before, after) : undefined;
     },
   ],
+  [
+    "refs",
+    (field, read) => {
+      const [source, path] = [field("refs"), field("path")];
+      return text(source) && text(path) ? read.fileRefs(path, source) : undefined;
+    },
+  ],
+  [
+    "exports",
+    (field, read) => {
+      const manifests = field("exports");
+      const pairs = Array.isArray(manifests) ? manifests.filter(isPair) : [];
+      return Array.isArray(manifests) && pairs.length === manifests.length
+        ? read.workspaceExports(pairs)
+        : undefined;
+    },
+  ],
+  [
+    "manifestNames",
+    (field, read) => {
+      const manifest = field("manifestNames");
+      return text(manifest) ? read.manifestNames(manifest) : undefined;
+    },
+  ],
 ];
 
 /**
- * The answer to one request: an object whose field named for its kind (`calls`, `literals`,
- * `newTests`, `failsTest` or `changesCode`) holds the source, with the kind's other fields,
+ * The answer to one request: an object whose field named for its kind, one of `KINDS`, holds
+ * the source, with the kind's other fields,
  * answered `{"ok": …}` with what its reader read, or `{"unreadable": why}`. A request of no such
  * shape, or one whose reader throws, is answered `{"refused": why}`, so the caller fails rather
  * than reading it as a file with no tests, and the server goes on to the next request.

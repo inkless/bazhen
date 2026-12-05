@@ -2,6 +2,8 @@
 //! it through `node scripts/falsify-serve.ts --serve`, one JSON request a line, whose answers
 //! hold no lone surrogate.
 
+use std::collections::BTreeMap;
+
 use serde_json::{Value, json};
 
 use crate::Unreadable;
@@ -41,6 +43,36 @@ pub struct TestLiterals {
 pub struct NewTests {
     pub titles: Vec<Option<String>>,
     pub formatted: Vec<String>,
+}
+
+/// An import a file makes at run time: a relative one, as the paths it may name in the order
+/// node tries them, or a package's, with the workspace package it names if any.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Import {
+    Relative(Vec<String>),
+    Bare {
+        specifier: String,
+        workspace: Option<String>,
+    },
+}
+
+/// What a file names, which falsify follows to the binaries a test runs and the reverted files it
+/// is related to.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FileRefs {
+    /// What it imports at run time, in the order written; a type-only import isn't one.
+    pub imports: Vec<Import>,
+    /// The binaries in the repository's `target/` it names, as `<profile>/<name>`.
+    pub binaries: Vec<String>,
+    /// The source files it names by their path from the repository's root, as a test that spawns
+    /// one does.
+    pub root_sources: Vec<String>,
+    /// The files its `new URL(…, import.meta.url)`s name.
+    pub urls: Vec<String>,
+    /// Whether it names the root Makefile.
+    pub names_makefile: bool,
+    /// Whether it opens a list under `standards/` itself.
+    pub opens_standards: bool,
 }
 
 /// What `scripts/test-calls.ts` reads of a source: the calls, or why it can't be read (an
@@ -85,6 +117,33 @@ pub trait Reader {
     ///
     /// As [`Reader::calls`].
     fn changes_code(&self, before: &str, after: &str) -> Result<bool, Unreadable>;
+
+    /// What the file at `path`, whose text is `source`, names: see [`FileRefs`].
+    ///
+    /// # Errors
+    ///
+    /// As [`Reader::calls`].
+    fn refs(&self, path: &str, source: &str) -> Result<FileRefs, Unreadable>;
+
+    /// The file each workspace package specifier names, from each package's `exports` map, as
+    /// `@bazhen/protocol/id` → `packages/protocol/src/id.ts`, of `manifests`, each package's folder
+    /// and its package.json text; or why one isn't JSON.
+    ///
+    /// # Errors
+    ///
+    /// As [`Reader::calls`].
+    fn exports(
+        &self,
+        manifests: &[(String, String)],
+    ) -> Result<Read<BTreeMap<String, String>>, Unreadable>;
+
+    /// The names a crate's manifest gives, its package's and its binaries': what a binary in
+    /// `target/` may be called.
+    ///
+    /// # Errors
+    ///
+    /// As [`Reader::calls`].
+    fn manifest_names(&self, manifest: &str) -> Result<Vec<String>, Unreadable>;
 }
 
 /// The request line for the calls of `source`.
@@ -104,6 +163,24 @@ pub fn new_tests_request(base: Option<&str>, head: &str) -> String {
 #[must_use]
 pub fn fails_test_request(source: &str, title: &str) -> String {
     json!({ "failsTest": source, "title": title }).to_string()
+}
+
+/// The request line for what the file at `path`, whose text is `source`, names.
+#[must_use]
+pub fn refs_request(path: &str, source: &str) -> String {
+    json!({ "refs": source, "path": path }).to_string()
+}
+
+/// The request line for the files workspace package specifiers name, of `manifests`.
+#[must_use]
+pub fn exports_request(manifests: &[(String, String)]) -> String {
+    json!({ "exports": manifests }).to_string()
+}
+
+/// The request line for the names `manifest`, a crate's Cargo.toml, gives.
+#[must_use]
+pub fn manifest_names_request(manifest: &str) -> String {
+    json!({ "manifestNames": manifest }).to_string()
 }
 
 /// The request line for whether `after` changes the code of `before`.
@@ -206,6 +283,97 @@ pub fn new_tests_answer(line: &str) -> Result<Read<NewTests>, Unreadable> {
         })
         .collect::<Result<_, _>>()?;
     Ok(Ok(NewTests { titles, formatted }))
+}
+
+/// `value` as a list of strings, or what isn't, as `what`.
+fn strings(value: Option<&Value>, what: &str) -> Result<Vec<String>, Unreadable> {
+    value
+        .and_then(Value::as_array)
+        .and_then(|list| {
+            list.iter()
+                .map(|s| s.as_str().map(str::to_owned))
+                .collect::<Option<Vec<_>>>()
+        })
+        .ok_or_else(|| not_answer(&format!("{what} that aren't a list of strings")))
+}
+
+/// What an answer to [`refs_request`] says a file names.
+///
+/// # Errors
+///
+/// An answer that isn't one, or says a source can't be read, which reading what one names can't.
+pub fn refs_answer(line: &str) -> Result<FileRefs, Unreadable> {
+    let found = answered(line)?.map_err(|why| not_answer(&why))?;
+    let flag = |key: &str| {
+        found
+            .get(key)
+            .and_then(Value::as_bool)
+            .ok_or_else(|| not_answer(&format!("refs whose {key} isn't true or false")))
+    };
+    let imports = found
+        .get("imports")
+        .and_then(Value::as_array)
+        .ok_or_else(|| not_answer("refs whose imports aren't a list"))?
+        .iter()
+        .map(
+            |import| match (import.get("relative"), import.get("bare")) {
+                (Some(named), None) => strings(Some(named), "relative paths").map(Import::Relative),
+                (None, Some(Value::String(specifier))) => match import.get("workspace") {
+                    Some(Value::Null) => Ok(None),
+                    Some(Value::String(w)) => Ok(Some(w.clone())),
+                    _ => Err(not_answer(
+                        "an import whose workspace isn't a string or null",
+                    )),
+                }
+                .map(|workspace| Import::Bare {
+                    specifier: specifier.clone(),
+                    workspace,
+                }),
+                _ => Err(not_answer("an import that is neither relative nor bare")),
+            },
+        )
+        .collect::<Result<_, _>>()?;
+    Ok(FileRefs {
+        imports,
+        binaries: strings(found.get("binaries"), "binaries")?,
+        root_sources: strings(found.get("rootSources"), "root sources")?,
+        urls: strings(found.get("urls"), "urls")?,
+        names_makefile: flag("namesMakefile")?,
+        opens_standards: flag("opensStandards")?,
+    })
+}
+
+/// The files an answer to [`exports_request`] gives each specifier.
+///
+/// # Errors
+///
+/// As [`calls_answer`].
+pub fn exports_answer(line: &str) -> Result<Read<BTreeMap<String, String>>, Unreadable> {
+    let found = match answered(line)? {
+        Ok(found) => found,
+        Err(why) => return Ok(Err(why)),
+    };
+    found
+        .as_object()
+        .ok_or_else(|| not_answer("exports that aren't an object"))?
+        .iter()
+        .map(|(specifier, file)| {
+            file.as_str()
+                .map(|file| (specifier.clone(), file.to_owned()))
+                .ok_or_else(|| not_answer("an export whose file isn't a string"))
+        })
+        .collect::<Result<_, _>>()
+        .map(Ok)
+}
+
+/// The names an answer to [`manifest_names_request`] gives.
+///
+/// # Errors
+///
+/// As [`refs_answer`].
+pub fn manifest_names_answer(line: &str) -> Result<Vec<String>, Unreadable> {
+    let found = answered(line)?.map_err(|why| not_answer(&why))?;
+    strings(Some(&found), "names")
 }
 
 /// The yes or no an answer to [`fails_test_request`] or [`changes_code_request`] gives.
@@ -381,6 +549,66 @@ mod tests {
                 Some(Err("HEAD's copy has x".to_owned())),
                 [true, true, true],
                 [Some(true), Some(false), None, None],
+            )
+        );
+    }
+
+    #[test]
+    fn reads_what_a_file_names_its_manifests_and_exports_refusing_another_shape() {
+        let refs = r#"{"ok":{"imports":[{"relative":["a.ts","a/index.ts"]},{"bare":"@bazhen/x/y","workspace":"@bazhen/x"},{"bare":"vitest","workspace":null}],"binaries":["release/b"],"rootSources":["apps/m.ts"],"urls":["s.ts"],"namesMakefile":true,"opensStandards":false}}"#;
+        let bare = |specifier: &str, workspace: Option<&str>| Import::Bare {
+            specifier: specifier.to_owned(),
+            workspace: workspace.map(str::to_owned),
+        };
+        let one = |s: &str| vec![s.to_owned()];
+        assert_eq!(
+            (
+                refs_answer(refs).ok(),
+                [
+                    r#"{"ok":{"imports":[{"relative":"a"}],"binaries":[],"rootSources":[],"urls":[],"namesMakefile":true,"opensStandards":true}}"#,
+                    r#"{"ok":{"imports":[{}],"binaries":[],"rootSources":[],"urls":[],"namesMakefile":true,"opensStandards":true}}"#,
+                    r#"{"ok":{"imports":[],"binaries":[],"rootSources":[],"urls":[],"namesMakefile":1,"opensStandards":true}}"#,
+                    r#"{"unreadable":"x"}"#,
+                ]
+                .map(|line| refs_answer(line).is_err()),
+                exports_answer(r#"{"ok":{"@bazhen/a":"apps/a/i.ts"}}"#).ok(),
+                exports_answer(r#"{"unreadable":"apps/a/package.json isn't JSON"}"#).ok(),
+                exports_answer(r#"{"ok":{"@bazhen/a":1}}"#).is_err(),
+                manifest_names_answer(r#"{"ok":["a","b"]}"#).ok(),
+                manifest_names_answer(r#"{"ok":[1]}"#).is_err(),
+                (
+                    refs_request("p", "s"),
+                    exports_request(&[("d".to_owned(), "t".to_owned())]),
+                    manifest_names_request("m"),
+                ),
+            ),
+            (
+                Some(FileRefs {
+                    imports: vec![
+                        Import::Relative(vec!["a.ts".to_owned(), "a/index.ts".to_owned()]),
+                        bare("@bazhen/x/y", Some("@bazhen/x")),
+                        bare("vitest", None),
+                    ],
+                    binaries: one("release/b"),
+                    root_sources: one("apps/m.ts"),
+                    urls: one("s.ts"),
+                    names_makefile: true,
+                    opens_standards: false,
+                }),
+                [true, true, true, true],
+                Some(Ok(BTreeMap::from([(
+                    "@bazhen/a".to_owned(),
+                    "apps/a/i.ts".to_owned()
+                )]))),
+                Some(Err("apps/a/package.json isn't JSON".to_owned())),
+                true,
+                Some(vec!["a".to_owned(), "b".to_owned()]),
+                true,
+                (
+                    r#"{"path":"p","refs":"s"}"#.to_owned(),
+                    r#"{"exports":[["d","t"]]}"#.to_owned(),
+                    r#"{"manifestNames":"m"}"#.to_owned(),
+                ),
             )
         );
     }
