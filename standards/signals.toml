@@ -181,20 +181,6 @@ why = """\
   codex's own daemon stop, which Node kills through its own handle once it outlives its timeout"""
 count = 1
 
-[[ALLOWED_SIGNALS."tests/cli/cli.ts"]]
-code = 'execFile\(file, args, \{ env, cwd, timeout: RUN_MS \}'
-at = '\btimeout\b'
-why = "the CLI under test, which Node kills through its own handle once it outlives its timeout"
-count = 1
-
-[[ALLOWED_SIGNALS."tests/cli/cli.ts"]]
-code = 'spawn\(file, args, \{ env, cwd, timeout: RUN_MS \}'
-at = '\btimeout\b'
-why = """\
-  the CLI under test, left running, which Node kills through its own handle once it outlives its \
-  timeout"""
-count = 1
-
 # Closes the signal scan passes over, by the function they are in (`file::Type::fn`), each with
 # why it signals nothing. The scan matches methods by name, so without this a close that only
 # hangs up a connection reads as a holder's. Only a `close()` with nothing in its parentheses on a
