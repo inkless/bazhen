@@ -38,8 +38,9 @@ export interface DaemonSample {
    */
   readonly children?: readonly number[];
   /**
-   * Its fds by kind at the read `fds` is from, as evidence: paths have the host's names taken out,
-   * and a unix socket names the process at its other end. No verdict reads them.
+   * Its fds by kind at the read `fds` is from: paths have the host's names taken out, and a unix
+   * socket names the process at its other end. Evidence, but for its database's: counts reads
+   * those, for the fds `SQLite` holds for connections already closed.
    */
   readonly fdKinds?: Readonly<Record<string, number>>;
   /** Why no process could be named at the other end of its unix sockets, where none could. */
@@ -217,6 +218,7 @@ export interface JudgeOptions {
 }
 
 const MiB = 1 << 20;
+const SEC = 1_000;
 const HOUR = 3_600_000;
 /** Probe intervals a worker may miss before it counts as stopped: one slow reply isn't silence. */
 const SILENT_PROBES = 3;
@@ -229,13 +231,19 @@ const POOLS_PER_SLOPE_WINDOW = 12;
 /** How long a worker shorter-lived than this may go unchecked, and the least it may live. */
 const MIN_CHECKED_MS = 30_000;
 /**
- * How long a written marker may take to reach a viewer: an attach must see those older. A worker
- * counts a marker written in its write's callback, once the OS has taken the bytes: they are in
- * the PTY and not yet the holder's. A write blocks while the PTY is full, so the holder is behind
- * by one PTY buffer and one flood batch at most, which a holder still reading drains in
- * milliseconds. One that hasn't in a second has stalled, which is a fault.
+ * How far a view's markers may trail its worker's when the view closes: an attach must see every
+ * marker written longer ago. A worker counts a marker written in its write's callback, once the OS
+ * has taken the bytes: they are in the PTY and not yet the holder's. A write blocks while the PTY
+ * is full, so the holder is behind by one PTY buffer and one flood batch at most, which a holder
+ * still reading drains in milliseconds. The rest is the soak's own: it reads every view on the
+ * thread that also takes apart each attach it records, so a view's bytes wait in its socket while
+ * that runs, and a view closed straight after reads none of them. A flood's attach is over a
+ * megabyte, about a second's work; the teardown closes the kept views straight after the last
+ * batch of final attaches, two of them floods, and one run's kept view closed 2.2 s behind its
+ * worker that way, whole and in order. A tail longer than this is a stream that stopped, which is
+ * a fault; the worst is reported either way.
  */
-const WRITE_LAG_MS = 1_000;
+const CLOSE_LAG_MS = 3_000;
 /** The fewest daemon lives whose baselines are fitted for growth across lives. */
 const MIN_LIVES = 3;
 /**
@@ -505,6 +513,22 @@ function breaks(runs: readonly MarkerRun[]): string[] {
 }
 
 const newest = (runs: readonly MarkerRun[]) => largest(runs.map(([, last]) => last));
+
+/**
+ * How far a view that saw markers up to `upTo` trailed its worker when it closed at `until`: since
+ * the first of the worker's records, by then, of markers past `upTo`, with that record's count.
+ * None for a view that trailed no record. `written` is in time order, its counts only rising.
+ */
+function tailAt(written: readonly Of<"marker">[], until: number, upTo: number) {
+  let tail = { ms: 0, n: upTo };
+  for (let i = written.length - 1; i >= 0; i--) {
+    const m = written[i];
+    if (m === undefined || m.t > until) continue;
+    if (m.n <= upTo) break;
+    tail = { ms: until - m.t, n: m.n };
+  }
+  return tail;
+}
 const howMany = (runs: readonly MarkerRun[]) =>
   runs.reduce((sum, [first, last]) => sum + last - first + 1, 0);
 
@@ -522,13 +546,18 @@ function outputLoss(run: Run) {
   }));
   const faults = seen.flatMap((a) => breaks(a.runs).map((b) => `${a.name} at ${a.t}: ${b}`));
   const written = Map.groupBy(ofKind(run.events, "marker"), (m) => m.name);
+  let worstTail = 0;
   for (const a of seen) {
-    const before = written.get(a.name)?.findLast((m) => m.t <= a.until - WRITE_LAG_MS);
     const upTo = newest(a.runs);
-    if (before !== undefined && upTo < before.n) {
-      faults.push(`${a.name} at ${a.t} saw up to ${upTo}, of ${before.n} written`);
+    const tail = tailAt(written.get(a.name) ?? [], a.until, upTo);
+    worstTail = Math.max(worstTail, tail.ms);
+    if (tail.ms >= CLOSE_LAG_MS) {
+      faults.push(
+        `${a.name} at ${a.t} saw up to ${upTo}, of ${tail.n} written ${tail.ms} ms before it closed`,
+      );
     }
   }
+  const tails = `the worst tail at a view's close ${(worstTail / SEC).toFixed(2)} s, of ${CLOSE_LAG_MS / SEC} s`;
   if (!hasWindow(run)) {
     return faults.length > 0
       ? result("output-loss", faults, "")
@@ -562,7 +591,7 @@ function outputLoss(run: Run) {
   return result(
     "output-loss",
     faults,
-    `${watched} terminals, every marker written seen once, in order, and moving on`,
+    `${watched} terminals, every marker written seen once, in order, and moving on; ${tails}`,
   );
 }
 
@@ -713,6 +742,24 @@ interface Counted {
 /** The kind `fdKinds` counts the daemon's pidfds under, which counts already names apart. */
 export const PIDFD_KIND = "pidfd";
 
+/** The daemon's database, and its write-ahead log, as `fdKinds` names them. */
+const DB_KIND = "<home>/data/bazhen.db";
+const WAL_KIND = `${DB_KIND}-wal`;
+
+/**
+ * The daemon's fds on its database that belong to connections already closed. `SQLite` (its unix
+ * VFS) won't close a connection's database fd while another connection in the process holds a
+ * lock on the file, since closing any fd drops every lock the process holds on it; it keeps the
+ * fd for the next connection to open the file, or until no lock is left. The daemon's writer
+ * holds one for its life, as each connection in WAL mode does, and its reads each open a
+ * connection of their own: so a life holds one such fd for each read connection it had open at
+ * once at its busiest, however many it has open now. A connection that has read holds its
+ * write-ahead log open as well, which one closed doesn't: they are its database fds past its
+ * log's. A reader left open is still counted, its log with it.
+ */
+const closedConnections = ({ fdKinds }: DaemonSample) =>
+  fdKinds === undefined ? 0 : Math.max(0, (fdKinds[DB_KIND] ?? 0) - (fdKinds[WAL_KIND] ?? 0));
+
 /** A daemon sample's fd kinds, where it has them. */
 const kindsIn = ({ fdKinds, peersUnknown }: DaemonSample) =>
   fdKinds === undefined
@@ -758,8 +805,10 @@ const NOT_STEADY = "no steady read of its children";
  * samples whose children moved. A leak doesn't come and go with the churn, though: it stays
  * until something ends it, so it is there at the next sample whose children hold still, and at
  * least half of them do.
+ * The daemon's are counted without the database fds of its closed connections, which a busier
+ * moment than any before in its life adds one to, and the most it had is reported.
  * A fault of the daemon's names the kinds of fd that differ from its baseline's, where both
- * samples have them, so a leak names itself without a rerun. Only the message reads them.
+ * samples have them, so a leak names itself without a rerun.
  * Across lives the baselines must not climb: a robust slope over them, one point a life, above
  * zero is a leak each restart adds to, while one lazy step stays at zero.
  */
@@ -774,6 +823,7 @@ function counts(run: Run) {
   const faults: string[] = [];
   let withPidfds = 0;
   let unsteady = 0;
+  let mostClosed = 0;
   const count = (process: string, life: number, counted: Counted) => {
     const byLife = lives.get(process) ?? new Map<number, Counted[]>();
     lives.set(process, byLife);
@@ -786,14 +836,17 @@ function counts(run: Run) {
     const daemon = sample.daemon;
     if (daemon === null) continue;
     const { pidfds, children: kids } = daemon;
+    const closed = closedConnections(daemon);
+    mostClosed = Math.max(mostClosed, closed);
+    const fds = daemon.fds - closed;
     if (pidfds === undefined) {
-      count("the daemon", daemon.pid, { t: sample.t, fds: daemon.fds, ...kindsIn(daemon) });
+      count("the daemon", daemon.pid, { t: sample.t, fds, ...kindsIn(daemon) });
     } else if (kids === undefined) {
       withPidfds++;
       unsteady++;
       count("the daemon", daemon.pid, {
         t: sample.t,
-        fds: daemon.fds - pidfds,
+        fds: fds - pidfds,
         pidfds,
         unsteady: true,
         ...kindsIn(daemon),
@@ -812,7 +865,7 @@ function counts(run: Run) {
       }
       count("the daemon", daemon.pid, {
         t: sample.t,
-        fds: daemon.fds - pidfds,
+        fds: fds - pidfds,
         pidfds,
         ...kindsIn(daemon),
       });
@@ -849,7 +902,12 @@ function counts(run: Run) {
   if (faults.length === 0 && compared === 0) {
     return unmeasured("counts", "no daemon life had a settled count past its baseline");
   }
-  return result("counts", faults, `${compared} settled counts, each at its life's baseline`);
+  const closed = `the daemon's database fds of closed connections at most ${mostClosed}`;
+  return result(
+    "counts",
+    faults,
+    `${compared} settled counts, each at its life's baseline; ${closed}`,
+  );
 }
 
 function daemonMemory(run: Run) {
