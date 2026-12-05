@@ -30,9 +30,9 @@ impl Suite {
         Self::Soak,
     ];
 
-    /// The suites a run with none named runs: all but those that judge or sweep a branch, and the
-    /// soak.
-    pub const DEFAULT: [Self; 4] = [Self::Api, Self::E2e, Self::Holder, Self::Rust];
+    /// The suites a run with none named runs: all but those that judge or sweep a branch, the
+    /// soak, and the holder's, whose tests the Rust suite runs among its own.
+    pub const DEFAULT: [Self; 3] = [Self::Api, Self::E2e, Self::Rust];
 
     /// Its name on the command line, and in its container's name.
     #[must_use]
@@ -270,8 +270,8 @@ mod tests {
 
     #[test]
     fn runs_the_suites_it_is_given_once_each_and_in_order_or_all_but_falsify() {
-        use Suite::{Api, E2e, Falsify, Holder, Rust, Soak};
-        assert_eq!(parse(&[]).unwrap().suites, [Api, E2e, Holder, Rust]);
+        use Suite::{Api, E2e, Falsify, Rust, Soak};
+        assert_eq!(parse(&[]).unwrap().suites, [Api, E2e, Rust]);
         assert_eq!(
             parse(&["falsify", "api", "falsify"]).unwrap().suites,
             [Falsify, Api]

@@ -190,9 +190,8 @@ test-file: ## vitest on the files and filters in ARGS
 	exec scripts/xtask.sh capped --memory 8G --time 20m -- node_modules/.bin/vitest run $(value ARGS)
 
 .PHONY: test-holder
-test-holder: ## The holder suite: a sandbox only
-	$(MAKE) build-holder
-	exec scripts/xtask.sh capped --memory 4G --time 20m -- node_modules/.bin/vitest run --project holder $(value ARGS)
+test-holder: ## The holder's Rust tests and the stand-in daemon's chaos tests: a sandbox only
+	exec scripts/xtask.sh capped --memory 4G --time 30m -- scripts/xtask.sh xtask gate test-holder $(value ARGS)
 
 .PHONY: test-containment
 test-containment: ## Holders and capped in real systemd scopes, the Rust tests then vitest's: CI's containment job

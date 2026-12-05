@@ -175,7 +175,6 @@ fn prints_the_docker_commands_a_run_would_start() {
             &[
                 ("api", "make test-api"),
                 ("e2e", "make test-e2e"),
-                ("holder", "make test-holder"),
                 ("rust", "make test-rust-all"),
             ],
         ),
