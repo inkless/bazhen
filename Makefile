@@ -310,7 +310,7 @@ build-notify: ## Bazhen.app, the macOS notifier: ARGS='[<dir>]'
 
 .PHONY: font-terminal
 font-terminal: ## Regenerate the web terminal's bundled font
-	exec scripts/xtask.sh font-terminal $(value ARGS)
+	exec node scripts/terminal-font.ts $(value ARGS)
 
 # The daemon's release build, in the foreground, finding its holder, hook and web build from where
 # it is. A change is picked up by running it again.
