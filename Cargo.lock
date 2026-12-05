@@ -313,6 +313,7 @@ dependencies = [
  "bazhen-holder",
  "bazhen-holder-proto",
  "bazhen-pid",
+ "bazhen-runtime-holder",
  "bazhen-test-signal",
  "futures-util",
  "libc",

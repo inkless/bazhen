@@ -164,6 +164,10 @@ test-rust-all: ## The Rust tests, those that signal processes too: a sandbox onl
 test-capped-namespace: ## capped in PID namespaces of its own: CI's Linux runner only
 	exec scripts/xtask.sh capped --memory 4G --time 10m -- scripts/xtask.sh xtask gate test-namespace $(value ARGS)
 
+.PHONY: test-rust-containment
+test-rust-containment: ## The Rust tests of holders in real systemd scopes: CI's containment job only
+	exec scripts/xtask.sh capped --memory 4G --time 20m -- scripts/xtask.sh xtask gate test-containment $(value ARGS)
+
 .PHONY: test
 test: ## The small tests
 	exec scripts/xtask.sh capped --memory 4G --time 10m -- node_modules/.bin/vitest run --project unit $(value ARGS)
@@ -192,8 +196,9 @@ test-holder: ## The holder suite: a sandbox only
 	exec scripts/xtask.sh capped --memory 4G --time 20m -- node_modules/.bin/vitest run --project holder $(value ARGS)
 
 .PHONY: test-containment
-test-containment: ## Holders in real systemd scopes: CI's containment job
+test-containment: ## Holders and capped in real systemd scopes, the Rust tests then vitest's: CI's containment job
 	$(MAKE) build-holder
+	$(MAKE) test-rust-containment
 	exec scripts/xtask.sh capped --memory 4G --time 20m -- node_modules/.bin/vitest run --project containment $(value ARGS)
 
 .PHONY: test-api

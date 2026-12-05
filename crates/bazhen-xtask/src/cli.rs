@@ -34,7 +34,10 @@ fn command() -> Command {
         .subcommand_required(true)
         .subcommand(
             Command::new("gate")
-                .about("Run one of the Rust gates: fmt, lint, deny, test or test-all")
+                .about(
+                    "Run one of the Rust gates: fmt, lint, deny, test, test-all, test-namespace \
+                     or test-containment",
+                )
                 .disable_help_flag(true)
                 .arg(
                     Arg::new("gate")
@@ -237,7 +240,7 @@ mod tests {
     #[test]
     fn writes_the_schema_before_a_test_gate_and_stops_where_that_fails() {
         const EMIT: &str = "cargo run --quiet --locked -p bazhen-protocol --example emit_schema";
-        for gate in ["fmt", "lint", "deny", "test", "test-all", "test-namespace"] {
+        for gate in gate::NAMES {
             let mut host = Recording::default();
             let world = World {
                 env: Env::new(),
@@ -387,7 +390,7 @@ mod tests {
         for (args, why) in [
             (
                 &["gate", "lint", "--partition", "1/2"][..],
-                "Only test, test-all and test-namespace take --partition",
+                "Only test, test-all, test-namespace and test-containment take --partition",
             ),
             (
                 &["gate", "test", "--partition", "3/2"],
