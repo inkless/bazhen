@@ -1,25 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
-  MAX_CAP,
-  cappedScriptFailures,
   harnessNameFailures,
   ROOT_TABLES,
-  RUST_GATE_TARGETS,
   WORKSPACE_LINTS,
   byteTakers,
   cargoManifestFailures,
   decoderFailures,
   declaredTokens,
   tomlTables,
-  makefileFailures,
-  makefileTargets,
-  makeTargets,
-  staleArglessLines,
-  menuTargets,
-  OWN_ARGS,
-  ARGLESS_LINES,
-  PARALLEL_TARGETS,
-  CHECK_HALVES,
   hasRuntimeCode,
   inheritsWorkspaceLints,
   metadataFailures,
@@ -64,7 +52,6 @@ import {
   checkMigrations,
   STANDARDS_CHECKS,
 } from "./check-standards.ts";
-import { BUILT_BASES, makeRule, standardMakefile } from "./standards-corpus-bases.ts";
 import { ALLOWED_SIGNALS } from "./signal-paths.ts";
 
 const A = "2026-11-01-first";
@@ -1305,229 +1292,6 @@ describe("skillFailures", () => {
   ])("reports only the parse problem when %s fails to parse", (key, frontmatter) => {
     expect(skillFailures(doc, "bz-x", `---\n${frontmatter}\n---\n`)).toEqual([
       expect.stringContaining(`frontmatter ${key} starts with "*"`),
-    ]);
-  });
-});
-
-/** A capped test script's failures at the given caps. */
-const overCap = (memory: number, minutes: number) =>
-  cappedScriptFailures("package.json", {
-    t: `scripts/xtask.sh capped --memory ${memory}G --time ${minutes}m -- vitest run`,
-  });
-
-describe("cappedScriptFailures", () => {
-  const cap = "scripts/xtask.sh capped --memory 8G --time 20m --";
-
-  it("accepts a capped test step, a script that only runs another, and no test at all", () => {
-    expect(
-      cappedScriptFailures("package.json", {
-        test: `${cap} vitest run --project unit`,
-        "test:medium": `pnpm run build:hook && ${cap} vitest run --project medium`,
-        check: "pnpm run lint && pnpm run test:rust",
-        "lint:rust": "scripts/xtask.sh xtask gate lint",
-      }),
-    ).toEqual([]);
-  });
-
-  it("accepts a workspace package's script reaching the capped rail by a relative path", () => {
-    const e2e = { test: "../../scripts/xtask.sh capped --memory 8G --time 20m -- playwright test" };
-    expect(cappedScriptFailures("tests/e2e/package.json", e2e)).toEqual([]);
-  });
-
-  it("refuses each runner started without a cap, wherever it sits in the script", () => {
-    expect(
-      [
-        "vitest run",
-        "pnpm run build:hook && vitest run --project medium",
-        "playwright test",
-        "cargo-nextest nextest run",
-        "cargo mutants --in-diff x",
-        "cargo +nightly test",
-        "cargo nextest run",
-        "cargo bench",
-        "cargo +nightly-2026-11-01 fuzz run parse_reply",
-        "cargo xtask gate test",
-        "scripts/xtask.sh xtask gate test-all",
-        "node scripts/falsify.ts",
-        "scripts/xtask.sh bench-hook --check",
-        "scripts/xtask.sh bench-engine",
-        "scripts/xtask.sh falsify --base main",
-        "scripts/xtask.sh test-real api",
-        `vitest run && ${cap} vitest run`,
-      ].map((t) => cappedScriptFailures("package.json", { t }).length),
-    ).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]);
-  });
-
-  it("refuses a capped step joined by anything but && to one that could run round it", () => {
-    expect(
-      ["; vitest", " | tee x", " & vitest", "\nvitest", " $(vitest)", " `vitest`"].map(
-        (tail) => cappedScriptFailures("package.json", { t: `${cap} vitest run${tail}` })[0],
-      ),
-    ).toEqual(Array.from({ length: 6 }, () => expect.stringContaining("`&&` alone")));
-  });
-
-  it("keeps a run that counts its memory kills where it may, and flags one anywhere else", () => {
-    const counted = "scripts/xtask.sh capped --memory 8G --time 120m --memory-kills-counted --";
-    const may = new Set(["test-falsify"]);
-    const flagged = [expect.stringContaining("passes capped `--memory-kills-counted`")];
-    expect([
-      cappedScriptFailures(
-        "Makefile",
-        { "test-falsify": `${counted} node scripts/falsify.ts` },
-        "recipe",
-        may,
-      ),
-      cappedScriptFailures("Makefile", { "test-medium": `${counted} vitest run` }, "recipe", may),
-      cappedScriptFailures("Makefile", { capped: `${counted} sh -c true` }, "recipe", may),
-      cappedScriptFailures("package.json", {
-        "test-falsify": `${counted} node scripts/falsify.ts`,
-      }),
-    ]).toEqual([[], flagged, flagged, flagged]);
-  });
-
-  it("refuses a cap too big to bite", () => {
-    expect([
-      overCap(MAX_CAP.gib, MAX_CAP.minutes),
-      overCap(MAX_CAP.gib + 1, 20),
-      overCap(8, MAX_CAP.minutes + 1),
-    ]).toEqual([
-      [],
-      [expect.stringContaining("too big to bite")],
-      [expect.stringContaining("too big")],
-    ]);
-  });
-});
-
-const edited = (from: string, to: string) => ({ Makefile: standardMakefile.replace(from, to) });
-
-describe("makefileFailures", () => {
-  const standard: Readonly<Record<string, string>> = BUILT_BASES["makefile"] ?? {};
-  const failures = (extra: Record<string, string>, drop: string[] = []) => {
-    const repo = { ...standard, ...extra };
-    const paths = Object.keys(repo).filter((p) => !drop.includes(p));
-    return makefileFailures(paths, (p) => repo[p] ?? "");
-  };
-
-  // The corpus's cases hold what each list allows today, but an entry none of them touches
-  // would pass unseen, so the lists themselves are pinned here.
-  it("allows argless lines, parallel deps and check halves for the targets it does now alone", () => {
-    expect([Object.keys(ARGLESS_LINES), Object.keys(PARALLEL_TARGETS), CHECK_HALVES]).toEqual([
-      ["help", "web-build"],
-      ["dev"],
-      ["check-ts", "check-rust"],
-    ]);
-  });
-
-  it("lists in ARGLESS_LINES only lines their targets run", () => {
-    const { targets } = makefileTargets(
-      makeRule("web-build", [`exec vite build ${OWN_ARGS}`, "exec chmod x"], "Build"),
-    );
-    expect([
-      staleArglessLines(targets, { "web-build": { line: "exec chmod x", why: "" } }),
-      staleArglessLines(targets, { "web-build": { line: "exec chmod y", why: "" } }),
-      staleArglessLines(targets, { gone: { line: "exec chmod x", why: "" } }),
-    ]).toEqual([
-      [],
-      [
-        'scripts/check-standards.ts: ARGLESS_LINES lists `exec chmod y` for the "web-build" ' +
-          "target, which doesn't run it.",
-      ],
-      [expect.stringContaining('for the "gone" target, which doesn\'t run it')],
-    ]);
-  });
-
-  it("needs the settings that keep ARGS to the named target, and no makefile but the root's", () => {
-    expect([
-      failures(edited("unexport ARGS\n", "")),
-      failures(edited("MAKE := $(MAKE_COMMAND)\n", "")),
-      failures({ "apps/web/Makefile": "", GNUmakefile: "", "tools/x.mk": "" }),
-      failures({}, ["Makefile"]),
-    ]).toEqual([
-      [expect.stringContaining("needs `unexport ARGS`")],
-      [expect.stringContaining("needs `MAKE := $(MAKE_COMMAND)`")],
-      [
-        expect.stringContaining("apps/web/Makefile: make would read it"),
-        expect.stringContaining("GNUmakefile: make would read it"),
-        expect.stringContaining("tools/x.mk: make would read it"),
-      ],
-      [
-        "Makefile is missing; its targets are the repository's commands.",
-        expect.stringContaining('the "help" target'),
-        ...Object.keys(RUST_GATE_TARGETS).map(() => expect.stringContaining("target must run")),
-        ...["format-check", "lint-rust", "deny", "test-rust", "rust-schema-check", "gate-fmt"].map(
-          (step) => expect.stringContaining(`must run \`${step}\` among its deps`),
-        ),
-      ],
-    ]);
-  });
-});
-
-describe("menuTargets", () => {
-  it("lists the targets with a `##`, which make help shows, and not the ones without", () => {
-    expect([...menuTargets(makefileTargets(standardMakefile).targets)].toSorted()).toEqual([
-      "check",
-      "check-rust",
-      "check-ts",
-      "format-check",
-      "help",
-    ]);
-  });
-});
-
-describe("makeTargets", () => {
-  it("reads the targets a make command names, past the variables set for it and its options, and the first alone where prose follows", () => {
-    expect(
-      [
-        "make check",
-        "make test-real ARGS=rust",
-        "PROPTEST_RNG_SEED=1 make test-rust",
-        "make -C ../.. web-dev",
-        "make -j2 daemon-dev web-dev",
-        "make test-falsify ARGS='--base x' && make other",
-        "run make check",
-        "make",
-        "make $TASK",
-        "make dev exited at start:\\n${run.text}",
-        "make tset-real # a typo, then a comment",
-        "make tset-real …",
-        "make $TASK runs it",
-      ].map(makeTargets),
-    ).toEqual([
-      ["check"],
-      ["test-real"],
-      ["test-rust"],
-      ["web-dev"],
-      ["daemon-dev", "web-dev"],
-      ["test-falsify"],
-      [],
-      [],
-      [],
-      ["dev"],
-      ["tset-real"],
-      ["tset-real"],
-      [],
-    ]);
-  });
-
-  it("ends a command at a word that ends a clause, and names that word's target with the rest", () => {
-    expect(
-      [
-        "make tset-real.",
-        "make tset-real,",
-        "make tset-real:",
-        "make check. Then make tset-real",
-        "make check test-rust.",
-        "make check tset-real.",
-        "make check tset-real, then more",
-      ].map(makeTargets),
-    ).toEqual([
-      ["tset-real"],
-      ["tset-real"],
-      ["tset-real"],
-      ["check"],
-      ["check", "test-rust"],
-      ["check", "tset-real"],
-      ["check", "tset-real"],
     ]);
   });
 });

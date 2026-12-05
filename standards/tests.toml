@@ -1,7 +1,7 @@
-# The tests' allow-lists, read by scripts/check-standards.ts (docs/standards/testing.md).
+# The tests' allow-lists, read by the standards check (docs/standards/testing.md).
 
 # The make targets whose command counts its tests' memory kills as outcomes, as a mutation run
-# does, and so may pass capped's flag that keeps such a kill from failing the run. Anywhere else a
+# does, and so pass capped's flag that keeps such a kill from failing the run. Anywhere else a
 # memory kill fails the run that saw it.
 COUNTED_KILLS_TARGETS = ["test-falsify", "test-falsify-base", "test-mutants-holder"]
 

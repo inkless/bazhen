@@ -230,9 +230,10 @@ helper. Only when a crate has none, lower the one lint it trips to `deny` in `Ca
 `WORKSPACE_LINTS`, in a commit that names the macro; the scan still guards it. Try a new macro
 under the workspace lints before taking its crate on.
 
-**The configuration is pinned too.** `scripts/check-standards.ts` holds `[workspace.lints]`, the
-root manifest's other tables and the gate targets in the `Makefile` as `WORKSPACE_LINTS`,
-`ROOT_TABLES` and `RUST_GATE_TARGETS`. `crates/bazhen-standards/src/configs.rs` holds
+**The configuration is pinned too.** `scripts/check-standards.ts` holds `[workspace.lints]` and the
+root manifest's other tables as `WORKSPACE_LINTS` and `ROOT_TABLES`, and
+`crates/bazhen-standards/src/make.rs` the gate targets in the `Makefile` as `RUST_GATE_TARGETS`.
+`crates/bazhen-standards/src/configs.rs` holds
 `rust-toolchain.toml`, `clippy.toml`, `deny.toml`, the root `.cargo/config.toml` (the capping test
 runner, which caps what `cargo run` and `cargo bench` start too), `.cargo/mutants.toml`,
 `.config/nextest.toml` and `scripts/xtask.sh` as `TOOLCHAIN_CONFIG`, `CLIPPY_CONFIG`,

@@ -6,8 +6,8 @@ export const CAPPED_RAIL = ["scripts/xtask.sh", "capped"] as const;
 
 /**
  * Keeps a memory kill from failing the run, for a command that counts its tests' kills
- * (`args.rs`). The standards check allows it only on the targets in `COUNTED_KILLS_TARGETS` in
- * standards/tests.toml.
+ * (`args.rs`). The standards check allows it only on, and requires it on, the targets in
+ * `COUNTED_KILLS_TARGETS` in standards/tests.toml.
  */
 export const COUNTED_KILLS_FLAG = "--memory-kills-counted";
 

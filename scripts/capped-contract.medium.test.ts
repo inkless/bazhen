@@ -1,5 +1,5 @@
-// Reads crates/bazhen-capped's sources: the names a script or the falsify rail passes the capped
-// rail are the ones the Rust capped reads, and the check vitest makes before it starts
+// Reads crates/bazhen-capped's sources: the names a script, the falsify rail or the standards check
+// passes or looks for on the capped rail are the ones the Rust capped reads, and the check vitest makes before it starts
 // (host-guard's cap.ts) reads a run's scope, its variable and its systemd as capped makes them, so
 // a change on either side fails here rather than at a run.
 
@@ -30,11 +30,19 @@ describe("the capped contract", () => {
     const args = read("crates/bazhen-capped/src/args.rs");
     const cli = read("crates/bazhen-capped/src/cli.rs");
     const rail = read(RAIL_RUST_HALF);
+    // The standards check allows the flag only on the targets that count their tests' kills.
+    const standards = read("crates/bazhen-standards/src/capped.rs");
     expect([
       rustConst(args, "COUNTED_KILLS_FLAG"),
       rustConst(args, "OWN_SCOPE_FLAG"),
       rustConst(rail, "KILLS_ENV"),
-    ]).toEqual([COUNTED_KILLS_FLAG, OWN_SCOPE_FLAG, rustConst(cli, "KILLS_ENV")]);
+      rustConst(standards, "COUNTED_KILLS_FLAG"),
+    ]).toEqual([
+      COUNTED_KILLS_FLAG,
+      OWN_SCOPE_FLAG,
+      rustConst(cli, "KILLS_ENV"),
+      COUNTED_KILLS_FLAG,
+    ]);
     expect(rail).toContain(`"${OWN_SCOPE_FLAG}"`);
   });
 

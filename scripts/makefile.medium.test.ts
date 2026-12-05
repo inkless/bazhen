@@ -1,7 +1,7 @@
 // Runs the installed make, GNU Make 3.81 on macOS and 4.x on Linux, on the root Makefile and on one
 // carrying only its settings: the ARGS convention and `make help` hold as make runs them, not just
-// as scripts/check-standards.ts reads the file. Only `make -n` runs the root's targets, which runs
-// just the `$(MAKE)` lines, and those under -n too.
+// as the standards check (crates/bazhen-standards/src/make.rs) reads the file. Only `make -n` runs
+// the root's targets, which runs just the `$(MAKE)` lines, and those under -n too.
 
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -9,10 +9,21 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
-import { MAKEFILE_SETTINGS, OWN_ARGS, makefileTargets, menuTargets } from "./check-standards.ts";
 
 const repo = fileURLToPath(new URL("..", import.meta.url));
 const scratch = mkdtempSync(join(tmpdir(), "bz-makefile-"));
+const root = readFileSync(join(repo, "Makefile"), "utf8");
+// What a recipe appends to its own command: the words a person put in ARGS, unexpanded.
+const OWN_ARGS = "$(value ARGS)";
+// The root's settings: the lines that are no comment, .PHONY line, target or recipe, which the
+// standards check pins.
+const settings = root
+  .split("\n")
+  .filter((line) => line.trim() !== "" && !/^(?:#|\t|\.PHONY:|[a-z][a-z0-9-]*:)/.test(line));
+// Fewer would leave the settings tests below running a Makefile without what they hold to.
+if (settings.length !== 4) {
+  throw new Error(`the root Makefile has ${settings.length} settings lines, not the four it pins`);
+}
 
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 
@@ -43,8 +54,9 @@ describe("the root Makefile under make", () => {
     const listed = [...make(repo, "help").matchAll(/^ {2}([a-z][a-z0-9-]*) /gm)].map(
       ([, name]) => name,
     );
-    const { targets } = makefileTargets(readFileSync(join(repo, "Makefile"), "utf8"));
-    expect(new Set(listed)).toEqual(menuTargets(targets));
+    const documented = [...root.matchAll(/^([a-z][a-z0-9-]*):[^\n]*## /gm)].map(([, name]) => name);
+    expect(listed.length).toBeGreaterThan(1);
+    expect(new Set(listed)).toEqual(new Set(documented));
   });
 
   it("hands ARGS, quotes and `$` as written, to the named target's command and not its deps'", () => {
@@ -77,7 +89,7 @@ describe("the Makefile's settings", () => {
   writeFileSync(
     file,
     [
-      ...MAKEFILE_SETTINGS,
+      ...settings,
       ".PHONY: a b",
       "a:",
       "\t@$(MAKE) b",

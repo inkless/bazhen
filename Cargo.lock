@@ -411,6 +411,7 @@ dependencies = [
  "bazhen-rails",
  "regex-automata",
  "serde",
+ "serde_json",
  "toml",
 ]
 

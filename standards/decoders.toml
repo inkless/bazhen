@@ -1666,6 +1666,15 @@ checksum = "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d"
 "crates/bazhen-standards/src/flags.rs::failures" = """\
   reads the repository's own files only to search them for a flag with regex-automata; parses \
   nothing"""
+"crates/bazhen-standards/src/make.rs::read_root" = """\
+  reads the repository's own Makefile as UTF-8 text for make::read, which takes it line by line \
+  with str methods"""
+"crates/bazhen-standards/src/make.rs::package_json_failures" = """\
+  reads the repository's own package.json files as UTF-8 text only through serde_json, which \
+  takes any text"""
+"crates/bazhen-standards/src/names.rs::failures" = """\
+  reads the repository's own text files as UTF-8 only to search them for make commands with str \
+  methods and regex-automata; parses nothing"""
 
 # A carrier's bytes are found by the methods of its own crate that use the field holding them, so
 # a field another crate can read is listed here with why its bytes aren't from outside.
