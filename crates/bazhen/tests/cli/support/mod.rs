@@ -2,7 +2,9 @@
 
 mod daemon;
 pub(crate) mod fixtures;
+mod holder;
 mod matching;
+mod running;
 
 use std::fs::{self, DirBuilder};
 use std::io::{Read, Write as _};
@@ -14,8 +16,10 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-pub(crate) use daemon::FakeDaemon;
+pub(crate) use daemon::{FakeDaemon, Serve};
+pub(crate) use holder::{FakeHolder, Heard};
 pub(crate) use matching::{KEY, contains, masked};
+pub(crate) use running::Running;
 
 pub(crate) type Res<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
@@ -44,6 +48,8 @@ pub(crate) struct Scene {
     /// A directory to run the CLI in and keep files the CLI reads.
     pub(crate) dir: PathBuf,
     pub(crate) daemon: FakeDaemon,
+    /// The socket the CLI finds from `home`, for a daemon that comes back.
+    pub(crate) socket: PathBuf,
 }
 
 /// A directory under `/tmp` of this process's own: short, as a socket's path must be.
@@ -82,6 +88,7 @@ impl Scene {
             home,
             dir,
             daemon,
+            socket,
         })
     }
 
@@ -92,6 +99,21 @@ impl Scene {
             ("PATH".into(), path),
             ("HOME".into(), self.root.display().to_string()),
         ]
+    }
+
+    /// Starts `bazhen <args>` in `dir`, with the scene's environment, leaving it running.
+    pub(crate) fn start(&self, args: &[&str]) -> Res<Running> {
+        let mut all = self.base_env();
+        all.push(("BAZHEN_HOME".into(), self.home.display().to_string()));
+        Running::start(args, &all, &self.dir)
+    }
+
+    /// A daemon listening on the scene's socket again, after the first stopped, answering as
+    /// `set` says from its first call.
+    pub(crate) fn daemon_back(&mut self, set: impl FnOnce(&FakeDaemon) -> Res<()>) -> Res<()> {
+        self.daemon.stop();
+        self.daemon = FakeDaemon::listen_with(&self.socket, set)?;
+        Ok(())
     }
 
     /// Runs `bazhen <args>` in `dir`, with the scene's environment.

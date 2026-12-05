@@ -2,14 +2,17 @@
 //! request whose body the daemon would refuse is answered 400, as the daemon answers it; a route
 //! it wasn't given answers the plain-text 404 a route the daemon doesn't have gets.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+use std::net::Shutdown;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
 
-use bazhen::bazhen_protocol::{agents, daemon, mail, notices, shells, tasks, waits, wire};
+use bazhen::bazhen_protocol::{agents, daemon, events, mail, notices, shells, tasks, waits, wire};
 use rustix::event::{PollFd, PollFlags, poll};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -58,6 +61,15 @@ fn json_reply(status: u16, body: String) -> Reply {
     }
 }
 
+/// How a route answers a request.
+enum Answer {
+    Now(Reply),
+    /// Never, as a wedged daemon doesn't answer; the connection stays open until the daemon stops.
+    Hang,
+    /// After a while, as a long poll does.
+    After(Duration, Reply),
+}
+
 fn not_found() -> Reply {
     Reply {
         status: 404,
@@ -72,12 +84,35 @@ fn typed<T: DeserializeOwned + Serialize>(value: Value) -> Result<String, String
     serde_json::to_string(&typed).map_err(|e| e.to_string())
 }
 
-type Route = Arc<dyn Fn(&Received) -> Reply + Send + Sync>;
+type Route = Arc<dyn Fn(&Received) -> Answer + Send + Sync>;
+
+/// What one `/v1/events` stream the CLI opens is sent, once it is open.
+pub(crate) type Serve = Box<dyn FnOnce(&EventStream) -> Res<()> + Send>;
+
+/// How the daemon answers the CLI's `/v1/events` streams.
+#[derive(Default)]
+enum Events {
+    /// As a route it hasn't: 404.
+    #[default]
+    Absent,
+    /// The nth stream gets the nth; one past them is left open, sent nothing.
+    Serve(VecDeque<Serve>),
+    /// Each stream is refused with this.
+    Refuse(Reply),
+    /// Each stream gets these frames in the same write as its 101, then is left open.
+    WithTheAnswer(Vec<String>),
+}
 
 #[derive(Default)]
 struct Shared {
     received: Vec<Received>,
     routes: HashMap<String, Route>,
+    events: Events,
+    /// Each `/v1/events` stream the CLI opened, in order.
+    opened: Vec<EventStream>,
+    /// Every connection accepted, shut when the daemon stops, so a call in progress then ends
+    /// unanswered as it does when a daemon goes away.
+    accepted: Vec<UnixStream>,
 }
 
 fn lock(shared: &Mutex<Shared>) -> MutexGuard<'_, Shared> {
@@ -104,20 +139,28 @@ impl std::fmt::Debug for Shared {
 
 impl FakeDaemon {
     pub(crate) fn listen(socket: &Path) -> Res<Self> {
-        let listener = UnixListener::bind(socket)?;
-        let (wake, woken) = UnixStream::pair()?;
-        let shared = Arc::new(Mutex::new(Shared::default()));
-        let serving = Arc::clone(&shared);
-        let accepting = thread::spawn(move || accept(&listener, &woken, &serving));
-        Ok(Self {
-            socket: socket.to_owned(),
-            shared,
-            wake: Some(wake),
-            accepting: Some(accepting),
-        })
+        Self::listen_with(socket, |_| Ok(()))
     }
 
-    fn route(&self, route: &str, reply: impl Fn(&Received) -> Reply + Send + Sync + 'static) {
+    /// A daemon on `socket` answering as `set` says from its first call: `set` runs before it
+    /// binds, so nothing reaches it half set up.
+    pub(crate) fn listen_with(socket: &Path, set: impl FnOnce(&Self) -> Res<()>) -> Res<Self> {
+        let mut daemon = Self {
+            socket: socket.to_owned(),
+            shared: Arc::default(),
+            wake: None,
+            accepting: None,
+        };
+        set(&daemon)?;
+        let listener = UnixListener::bind(socket)?;
+        let (wake, woken) = UnixStream::pair()?;
+        let serving = Arc::clone(&daemon.shared);
+        daemon.wake = Some(wake);
+        daemon.accepting = Some(thread::spawn(move || accept(&listener, &woken, &serving)));
+        Ok(daemon)
+    }
+
+    fn route(&self, route: &str, reply: impl Fn(&Received) -> Answer + Send + Sync + 'static) {
         lock(&self.shared)
             .routes
             .insert(route.to_owned(), Arc::new(reply));
@@ -130,7 +173,7 @@ impl FakeDaemon {
         value: Value,
     ) -> Res<&Self> {
         let body = typed::<T>(value).map_err(|e| format!("{route}'s answer: {e}"))?;
-        self.route(route, move |_| json_reply(200, body.clone()));
+        self.route(route, move |_| Answer::Now(json_reply(200, body.clone())));
         Ok(self)
     }
 
@@ -143,15 +186,105 @@ impl FakeDaemon {
     pub(crate) fn fail(&self, route: &str, status: u16, error: Value) -> Res<&Self> {
         let body =
             typed::<daemon::ErrorResponse>(error).map_err(|e| format!("{route}'s refusal: {e}"))?;
-        self.route(route, move |_| json_reply(status, body.clone()));
+        self.route(route, move |_| {
+            Answer::Now(json_reply(status, body.clone()))
+        });
         Ok(self)
     }
 
     /// Answers `route` with a body no type checks, as a daemon this CLI can't read might.
     pub(crate) fn raw(&self, route: &str, status: u16, body: &str) -> &Self {
         let body = body.to_owned();
-        self.route(route, move |_| json_reply(status, body.clone()));
+        self.route(route, move |_| {
+            Answer::Now(json_reply(status, body.clone()))
+        });
         self
+    }
+
+    /// Answers `route` with `values` in turn, each refused here unless it is a `T`; the last is
+    /// kept once they run out.
+    pub(crate) fn answer_each<T: DeserializeOwned + Serialize>(
+        &self,
+        route: &str,
+        values: Vec<Value>,
+    ) -> Res<&Self> {
+        let bodies = values
+            .into_iter()
+            .map(typed::<T>)
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| format!("{route}'s answer: {e}"))?;
+        let last = bodies.len().checked_sub(1).ok_or("no answers")?;
+        let asked = AtomicUsize::new(0);
+        self.route(route, move |_| {
+            let n = asked.fetch_add(1, Ordering::SeqCst).min(last);
+            Answer::Now(json_reply(200, bodies.get(n).cloned().unwrap_or_default()))
+        });
+        Ok(self)
+    }
+
+    /// Answers `route` with `value`, a `T`, once the `timeoutMs` the request gave has passed, as
+    /// a long poll that saw nothing happen does.
+    pub(crate) fn answer_at_its_timeout<T: DeserializeOwned + Serialize>(
+        &self,
+        route: &str,
+        value: Value,
+    ) -> Res<&Self> {
+        let body = typed::<T>(value).map_err(|e| format!("{route}'s answer: {e}"))?;
+        self.route(route, move |r| {
+            let ms = r
+                .body
+                .as_ref()
+                .and_then(|b| b.get("timeoutMs"))
+                .and_then(Value::as_u64);
+            Answer::After(
+                Duration::from_millis(ms.unwrap_or(0)),
+                json_reply(200, body.clone()),
+            )
+        });
+        Ok(self)
+    }
+
+    /// Never answers `route`, as a wedged daemon doesn't.
+    pub(crate) fn hang(&self, route: &str) -> &Self {
+        self.route(route, |_| Answer::Hang);
+        self
+    }
+
+    /// Serves `/v1/events`: the CLI's nth stream is sent what `serves[n]` sends.
+    pub(crate) fn events(&self, serves: Vec<Serve>) -> &Self {
+        lock(&self.shared).events = Events::Serve(serves.into());
+        self
+    }
+
+    /// Refuses every `/v1/events` stream, as the daemon refuses an upgrade.
+    pub(crate) fn refuse_events(&self, status: u16, error: Value) -> Res<&Self> {
+        let body = typed::<daemon::ErrorResponse>(error).map_err(|e| format!("a refusal: {e}"))?;
+        lock(&self.shared).events = Events::Refuse(json_reply(status, body));
+        Ok(self)
+    }
+
+    /// Answers the CLI's `/v1/events` streams with `texts` as frames in the same write as the 101,
+    /// then leaves them open. The texts go as they are, unchecked.
+    pub(crate) fn events_with_the_answer(&self, texts: Vec<String>) -> &Self {
+        lock(&self.shared).events = Events::WithTheAnswer(texts);
+        self
+    }
+
+    /// Each `/v1/events` stream the CLI opened, in order.
+    pub(crate) fn opened(&self) -> Vec<EventStream> {
+        lock(&self.shared).opened.clone()
+    }
+
+    /// Waits until `done` holds of the daemon, for at most 10 s.
+    pub(crate) fn until(&self, what: &str, done: impl Fn(&Self) -> bool) -> Res<()> {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !done(self) {
+            if Instant::now() >= deadline {
+                return Err(format!("the daemon never saw {what}: {:?}", self.routes()).into());
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+        Ok(())
     }
 
     /// Every request, in the order it came.
@@ -197,6 +330,10 @@ impl FakeDaemon {
         let _ = std::fs::remove_file(&self.socket);
         drop(self.wake.take());
         let _ = accepting.join();
+        let mut shared = lock(&self.shared);
+        for accepted in shared.accepted.drain(..) {
+            let _ = accepted.shutdown(Shutdown::Both);
+        }
     }
 }
 
@@ -227,6 +364,9 @@ fn accept(listener: &UnixListener, woken: &UnixStream, shared: &Arc<Mutex<Shared
             Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
             Err(_) => return,
         };
+        if let Ok(kept) = stream.try_clone() {
+            lock(shared).accepted.push(kept);
+        }
         let shared = Arc::clone(shared);
         thread::spawn(move || {
             let _ = serve(stream, &shared);
@@ -259,13 +399,14 @@ fn serve(stream: UnixStream, shared: &Mutex<Shared>) -> Res<()> {
             .map(|(_, v)| v.clone())
     };
     if header("upgrade").is_some() {
-        lock(shared).received.push(Received {
-            method: "GET".into(),
+        let received = Received {
+            method,
             path,
             headers,
             body: None,
-        });
-        return write(stream, not_found());
+        };
+        lock(shared).received.push(received.clone());
+        return upgrade(stream, &received, shared);
     }
     let length = header("content-length").map_or(Ok(0), |l| l.parse::<usize>())?;
     let mut bytes = vec![0; length];
@@ -298,21 +439,28 @@ fn serve(stream: UnixStream, shared: &Mutex<Shared>) -> Res<()> {
         return write(stream, json_reply(400, refusal.to_string()));
     }
     let route = lock(shared).routes.get(&received.route()).cloned();
-    write(
-        stream,
-        route.map_or_else(not_found, |answer| answer(&received)),
-    )
+    match route.map_or_else(|| Answer::Now(not_found()), |answer| answer(&received)) {
+        Answer::Now(reply) => write(stream, reply),
+        // The copy kept in `accepted` holds it open until the daemon stops.
+        Answer::Hang => Ok(()),
+        Answer::After(delay, reply) => {
+            thread::sleep(delay);
+            write(stream, reply)
+        }
+    }
 }
 
+/// Writes `reply` in one write, as the daemon does: the CLI reads a refused upgrade's body only as
+/// far as its read of the head went, and a body in a write of its own can come after that.
 fn write(mut stream: UnixStream, reply: Reply) -> Res<()> {
     let Reply { status, kind, body } = reply;
-    write!(
-        stream,
+    let text = format!(
         "HTTP/1.1 {status} {}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\n\
          Connection: close\r\n\r\n{body}",
         reason(status),
         body.len()
-    )?;
+    );
+    stream.write_all(text.as_bytes())?;
     Ok(())
 }
 
@@ -401,5 +549,83 @@ fn check(received: &Received) -> Result<(), String> {
         (Some(_), None) => Err("no body".into()),
         (None, None) => Ok(()),
         (None, Some(_)) => Err("this route takes no body".into()),
+    }
+}
+
+/// Opens a `/v1/events` stream as the daemon's `Events` say, or refuses it.
+fn upgrade(mut stream: UnixStream, received: &Received, shared: &Mutex<Shared>) -> Res<()> {
+    let (first, serve) = {
+        let mut shared = lock(shared);
+        match &mut shared.events {
+            Events::Absent => (None, None),
+            Events::Refuse(reply) => {
+                let reply = Reply {
+                    status: reply.status,
+                    kind: reply.kind,
+                    body: reply.body.clone(),
+                };
+                drop(shared);
+                return write(stream, reply);
+            }
+            Events::WithTheAnswer(texts) => (Some(texts.clone()), None),
+            Events::Serve(serves) => (Some(Vec::new()), serves.pop_front()),
+        }
+    };
+    let Some(first) = first else {
+        return write(stream, not_found());
+    };
+    let key = received
+        .header("sec-websocket-key")
+        .ok_or("an upgrade with no Sec-WebSocket-Key")?;
+    let accept = tungstenite::handshake::derive_accept_key(key.as_bytes());
+    let mut bytes = format!(
+        "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\
+         Sec-WebSocket-Accept: {accept}\r\n\r\n"
+    )
+    .into_bytes();
+    for text in &first {
+        bytes.extend(text_frame(text)?);
+    }
+    stream.write_all(&bytes)?;
+    let opened = EventStream {
+        stream: Arc::new(stream.try_clone()?),
+    };
+    lock(shared).opened.push(opened.clone());
+    serve.map_or(Ok(()), |serve| serve(&opened))
+}
+
+/// `text` as a server's WebSocket text frame: unmasked, and short enough for a 16-bit length.
+fn text_frame(text: &str) -> Res<Vec<u8>> {
+    let data = text.as_bytes();
+    let mut frame = match u8::try_from(data.len()) {
+        Ok(len) if len < 126 => vec![0x81, len],
+        _ => {
+            let [hi, lo] = u16::try_from(data.len())?.to_be_bytes();
+            vec![0x81, 126, hi, lo]
+        }
+    };
+    frame.extend_from_slice(data);
+    Ok(frame)
+}
+
+/// One `/v1/events` stream the CLI opened: what the fake daemon sends on it.
+#[derive(Debug, Clone)]
+pub(crate) struct EventStream {
+    stream: Arc<UnixStream>,
+}
+
+impl EventStream {
+    /// Sends `frame`, refused here unless it is an event frame.
+    pub(crate) fn send(&self, frame: Value) -> Res<()> {
+        let text = typed::<events::EventFrame>(frame)?;
+        (&*self.stream).write_all(&text_frame(&text)?)?;
+        Ok(())
+    }
+
+    /// Ends the stream, as the daemon does after a reset: a close frame, then no more.
+    pub(crate) fn end(&self) -> Res<()> {
+        (&*self.stream).write_all(&[0x88, 0])?;
+        self.stream.shutdown(Shutdown::Write)?;
+        Ok(())
     }
 }

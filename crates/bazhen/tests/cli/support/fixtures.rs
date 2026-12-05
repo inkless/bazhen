@@ -139,3 +139,20 @@ pub(crate) fn detail(over: Value) -> Value {
         over,
     )
 }
+
+/// What a daemon of another build than the CLI's says on attach.
+pub(crate) const ANOTHER_BUILD: &str =
+    "the daemon runs another build of Bazhen: restart it with `bazhen stop`, then `bazhen start`";
+
+/// The daemon's health, as a daemon of this build gives it.
+pub(crate) fn health(over: Value) -> Value {
+    with(
+        json!({
+            "status": "ok",
+            "appVersion": "0.1.0",
+            "protocolId": bazhen::bazhen_protocol::id::PROTOCOL_ID,
+            "runtimes": [{ "kind": "holder", "state": "healthy", "version": "holder/1.2" }],
+        }),
+        over,
+    )
+}
