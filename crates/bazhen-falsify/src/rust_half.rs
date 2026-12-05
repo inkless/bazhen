@@ -62,7 +62,7 @@ const TIMEOUT_VAR: &str = "FALSIFY_RUST_TIMEOUT_MS";
 /// The limit on listing tests or mutants.
 const LIST_TIME: &str = "900s";
 /// The memory cap on each run, inside the falsify task's own.
-const RUN_MEMORY: &str = "8G";
+pub(crate) const RUN_MEMORY: &str = "8G";
 /// nextest's libtest JSON is experimental; the version pins its shape.
 const LIBTEST_JSON_VERSION: &str = "0.1";
 /// The test gate's build options but its `--workspace`, so the tests falsify lists are the ones
@@ -89,10 +89,10 @@ const GIT_LOCATION_VARS: [&str; 6] = [
 const KILLS_ENV: &str = "BZ_CAPPED_KILLS";
 /// `pnpm install`'s arguments, then each mode it tries in turn, as `installArgs` and
 /// `INSTALL_MODES` in `scripts/falsify.ts` give them: a Rust test may run the tree's TypeScript.
-const INSTALL_ARGS: [&str; 3] = ["install", "--frozen-lockfile", "--ignore-scripts"];
-const INSTALL_MODES: [&str; 2] = ["--offline", "--prefer-offline"];
+pub(crate) const INSTALL_ARGS: [&str; 3] = ["install", "--frozen-lockfile", "--ignore-scripts"];
+pub(crate) const INSTALL_MODES: [&str; 2] = ["--offline", "--prefer-offline"];
 /// The limit on each pnpm command of the install.
-const INSTALL_TIME: &str = "120s";
+pub(crate) const INSTALL_TIME: &str = "120s";
 /// The most lines of a command's output falsify says.
 const TAIL_LINES: usize = 20;
 /// The most characters of a line falsify says.

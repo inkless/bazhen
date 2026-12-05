@@ -3,6 +3,7 @@
 //! the vitest half both through node and through the rail, and asks the same of each. falsify
 //! signals the runs it stops, and the rail judges only in a sandbox, so they run only there.
 
+mod by_base;
 mod fixture;
 mod rust_half;
 mod stubs;

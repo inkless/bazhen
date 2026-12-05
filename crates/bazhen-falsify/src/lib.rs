@@ -4,6 +4,7 @@
 
 pub mod binaries;
 pub mod build_scope;
+pub mod by_base;
 pub mod calls;
 pub mod changes;
 pub mod controls;

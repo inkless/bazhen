@@ -79,7 +79,8 @@ const UNRUN_WHY: &str =
 const TAIL_LINES: usize = 20;
 /// The test-calls server's time cap: the whole run's, as `make test-falsify` caps it.
 const SERVE_TIME: &str = "120m";
-const USAGE: &str = "usage: scripts/xtask.sh falsify [--base <ref> | --harness]";
+const USAGE: &str =
+    "usage: scripts/xtask.sh falsify [--base <ref> | --by-base --base <ref> | --harness]";
 
 /// The `--base` a judging run was given, or why its arguments aren't a judging run's.
 ///
@@ -435,7 +436,7 @@ pub fn judge_branch(rail_root: &Path, env: &Env, base: Option<&str>) -> Result<u
 
 /// The caller's environment with a relative `TMPDIR` or `CARGO_HOME` made absolute, as every path
 /// falsify reads is the repository root's, whatever folder it was run from.
-fn from_root(env: &Env) -> Result<Env, Unjudged> {
+pub(crate) fn from_root(env: &Env) -> Result<Env, Unjudged> {
     let here = std::env::current_dir()?;
     let mut env = env.clone();
     for name in ["TMPDIR", "CARGO_HOME"] {
@@ -820,7 +821,7 @@ fn fresh_name(prefix: &str) -> String {
 }
 
 /// A fresh folder for a worktree, under TMPDIR.
-fn fresh_dir(env: &Env) -> PathBuf {
+pub(crate) fn fresh_dir(env: &Env) -> PathBuf {
     tmp_dir(env).join(fresh_name(WORKTREE_PREFIX))
 }
 

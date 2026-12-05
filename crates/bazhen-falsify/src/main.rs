@@ -1,6 +1,8 @@
-//! The falsify rail, `scripts/xtask.sh falsify [--base <ref> | --harness]`: it judges a branch's
-//! new tests against its base (docs/standards/testing.md § Falsification). It reverts and mutates
-//! code that may signal processes, so it judges only in a sandbox. It judges both halves itself;
+//! The falsify rail, `scripts/xtask.sh falsify [--base <ref> | --by-base --base <ref> |
+//! --harness]`: it judges a branch's new tests against its base, or, with `--by-base`, has the
+//! base's falsify judge a branch that changes falsify (docs/standards/testing.md §
+//! Falsification). It reverts and mutates code that may signal processes, so it judges only in a
+//! sandbox. It judges both halves itself;
 //! with `BZ_FALSIFY_VITEST_HALF=node` it hands the run to `scripts/falsify.ts` in the tree it was
 //! built from, as it did before, which hands the branch's Rust tests back to it (`--rust-half`).
 
@@ -10,19 +12,10 @@ use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
+use bazhen_falsify::by_base::{HARNESS, judge_by_base};
 use bazhen_falsify::rust_half::{Branch, judge, stopped_by};
 use bazhen_falsify::vitest_half::{RAIL_VAR, base_arg, judge_branch};
 use bazhen_rails::{Env, remove_own_link, root_of, sandboxed};
-
-/// falsify's files beyond those `falsify.ts --harness` lists: a branch that changes one is judged
-/// by the base's falsify too.
-const OWN_FILES: [&str; 5] = [
-    "crates/bazhen-falsify/",
-    "crates/bazhen-host-guard/",
-    "crates/bazhen-pid/",
-    "crates/bazhen-rails/",
-    "scripts/xtask.sh",
-];
 
 /// What a run does with its arguments.
 #[derive(Debug, PartialEq, Eq)]
@@ -31,6 +24,8 @@ enum Entry {
     Harness,
     /// Judges the branch.
     Judge,
+    /// Judges the branch with the base's falsify, when it changes falsify.
+    ByBase { base: String },
     /// Judges only the Rust tests the commits `head` adds over `base`, for `scripts/falsify.ts`:
     /// the judgement as JSON.
     RustHalf { base: String, head: String },
@@ -43,6 +38,14 @@ fn entry(args: &[OsString], sandboxed: bool) -> Entry {
         Entry::Harness
     } else if !sandboxed {
         Entry::Refuse
+    } else if let [flag, base_flag, base] = args
+        && flag == "--by-base"
+        && base_flag == "--base"
+        && !base.to_string_lossy().starts_with('-')
+    {
+        Entry::ByBase {
+            base: base.to_string_lossy().into_owned(),
+        }
     } else if let [flag, base_flag, base, head_flag, head] = args
         && flag == "--rust-half"
         && base_flag == "--base"
@@ -82,7 +85,7 @@ fn main() -> ExitCode {
         }
         Entry::Harness => {
             let mut out = std::io::stdout().lock();
-            let listed = OWN_FILES
+            let listed = HARNESS
                 .iter()
                 .try_for_each(|file| writeln!(out, "{file}"))
                 .and_then(|()| out.flush());
@@ -99,6 +102,20 @@ fn main() -> ExitCode {
                 ExitCode::from(2)
             }
         },
+        Entry::ByBase { base } => {
+            let judged = judge_by_base(&root, &env, &base);
+            // However it surfaced, a run a signal stopped exits as that signal would have ended it.
+            if let Some(signal) = stopped_by() {
+                return ExitCode::from(u8::try_from(128 + signal).unwrap_or(1));
+            }
+            match judged {
+                Ok(code) => ExitCode::from(code),
+                Err(why) => {
+                    say(&why.to_string());
+                    ExitCode::from(1)
+                }
+            }
+        }
         Entry::RustHalf { base, head } => {
             // The repository judged is the one it is run in, which may not be falsify's own.
             let top = Command::new("git")
@@ -217,6 +234,10 @@ mod tests {
             (args(&["--rust-half", "--base", "a", "--head", "b"]), true),
             (args(&["--rust-half", "--base", "a", "--head", "b"]), false),
             (args(&["--rust-half", "--base", "a"]), true),
+            (args(&["--by-base", "--base", "main"]), true),
+            (args(&["--by-base", "--base", "main"]), false),
+            (args(&["--by-base", "--base", "--x"]), true),
+            (args(&["--by-base"]), true),
         ];
         assert_eq!(
             runs.map(|(args, sandboxed)| entry(&args, sandboxed)),
@@ -233,6 +254,12 @@ mod tests {
                     head: "b".to_owned(),
                 },
                 Entry::Refuse,
+                Entry::Judge,
+                Entry::ByBase {
+                    base: "main".to_owned(),
+                },
+                Entry::Refuse,
+                Entry::Judge,
                 Entry::Judge,
             ]
         );

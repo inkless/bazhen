@@ -224,7 +224,7 @@ test-falsify: ## Judge the branch's new tests against its base, in a sandbox onl
 
 .PHONY: test-falsify-base
 test-falsify-base: ## Judge a branch that changes falsify with the base's falsify: a sandbox only
-	exec scripts/xtask.sh capped --memory 8G --time 120m --memory-kills-counted -- node scripts/falsify-base.ts $(value ARGS)
+	exec scripts/xtask.sh capped --memory 8G --time 120m --memory-kills-counted -- scripts/xtask.sh falsify --by-base $(value ARGS)
 
 .PHONY: test-mutants-holder
 test-mutants-holder: ## Sweep the holder's mutants: ARGS='--group <g> [--shard k/n]', a sandbox only
