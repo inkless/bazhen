@@ -3,9 +3,13 @@
 //! against the real daemon, remain the end-to-end gate.
 
 mod agents;
+mod attach;
+mod direct;
+mod events;
 mod lifecycle;
 mod screen;
 mod send;
 mod shells;
 mod support;
 mod tasks;
+mod waits;
