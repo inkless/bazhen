@@ -140,8 +140,9 @@ Every new test must be shown to fail without the code it covers.
   tests. The source is every file the branch changed under `apps/*/src` or `packages/*/src`, its
   TypeScript under `scripts/`, the lists under `standards/` and the root `Makefile`, tests aside;
   a test that names `"Makefile"` is related to it. The scripts falsify runs
-  (`scripts/falsify-reporter.ts`, `scripts/test-calls.ts`) are reverted like any other script:
-  the copies that run are your checkout's, so only the tests see the base's. A script's committed
+  (`scripts/falsify-reporter.ts`, `scripts/falsify-serve.ts` and what it imports) are reverted
+  like any other script: the copies that run are your checkout's, so only the tests see the
+  base's. A script's committed
   output is reverted with it (`.oxlintrc.json` with `scripts/lint-config.ts`; the protocol's
   schema and fixtures with their sources), listed in `GENERATED` in
   `crates/bazhen-falsify/src/changes.rs`, and the protocol id the Rust crates speak with them.
