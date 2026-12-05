@@ -206,6 +206,16 @@ checksum = "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d"
 
 # The functions that take or read bytes and aren't decoders, each with why (FUZZED_DECODERS above).
 [NOT_DECODERS]
+"crates/bazhen-soak/src/main.rs::judged" = """\
+  hands the run's directory to run::options and run::read, each listed, and writes the verdict; \
+  decodes nothing itself"""
+"crates/bazhen-soak/src/run.rs::read_file" = """\
+  splits a file the soak's own driver or one of its workers wrote into lines, and reads each only \
+  through serde_json's parser and the Event derive, checking the values parsed with get and as_*; \
+  the soak judge reads a run's records, never a peer's"""
+"crates/bazhen-soak/src/run.rs::options" = """\
+  reads the profile.json the soak's own driver wrote only through serde_json's parser, taking its \
+  name and hours with get and as_*"""
 "crates/bazhen-harness/src/js.rs::Js::parse" = """\
   scans its text once for escapes and nesting, then hands it to serde_json's parser, whose values \
   its visitor only collects; reached from a hook's payload through ClaudeCode::ingest, which the \

@@ -20,6 +20,7 @@ const RUNS_BINARIES: [(&str, &[&str]); 5] = [
         "scripts/engine-snapshot.medium.test.ts",
         &["release/bazhen-holder-replay"],
     ),
+    ("scripts/soak.ts", &["release/bazhen-soak"]),
     (
         "tests/api/daemon.ts",
         &[
