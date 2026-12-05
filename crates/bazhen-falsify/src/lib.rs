@@ -10,6 +10,7 @@ pub mod changes;
 pub mod controls;
 pub mod corpus;
 pub mod guards;
+pub mod holder_mutants;
 pub mod mutants;
 pub mod new_tests;
 pub mod nextest;

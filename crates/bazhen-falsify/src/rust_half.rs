@@ -441,12 +441,17 @@ impl Limits {
     pub(crate) fn unmutated(run_ms: u64) -> Self {
         Self {
             run_ms,
-            profile: profile(TEST_LIMIT_MOST, &[]),
+            profile: profile(TEST_LIMIT_MOST, &[], false),
         }
     }
 
-    /// A run under a mutant: each of `tests` has [`test_limit`] of how long it took unmutated.
-    pub(crate) fn under_mutants(run_ms: u64, tests: &[(RustTest, Option<Duration>)]) -> Self {
+    /// A run under a mutant: each of `tests` has [`test_limit`] of how long it took unmutated. A
+    /// run `fail_fast` ends at its first failing test, for a judge that needs only one.
+    pub(crate) fn under_mutants(
+        run_ms: u64,
+        tests: &[(RustTest, Option<Duration>)],
+        fail_fast: bool,
+    ) -> Self {
         let longer: Vec<(String, Duration)> = tests
             .iter()
             .map(|(test, took)| (test_filter(test), test_limit(*took)))
@@ -454,7 +459,7 @@ impl Limits {
             .collect();
         Self {
             run_ms,
-            profile: profile(TEST_LIMIT_LEAST, &longer),
+            profile: profile(TEST_LIMIT_LEAST, &longer, fail_fast),
         }
     }
 }
@@ -468,8 +473,9 @@ fn test_limit(took: Option<Duration>) -> Duration {
 }
 
 /// The nextest profile `falsify`: every test ended at `limit`, but each test of `longer`, selected
-/// by its filter, at its own. A test of a mutant that loops then ends, not the whole run.
-fn profile(limit: Duration, longer: &[(String, Duration)]) -> String {
+/// by its filter, at its own. A test of a mutant that loops then ends, not the whole run. With
+/// `fail_fast`, the run ends at its first failing test.
+fn profile(limit: Duration, longer: &[(String, Duration)], fail_fast: bool) -> String {
     let ends_at = |d: &Duration| {
         format!(
             "slow-timeout = {{ period = \"{}s\", terminate-after = 1 }}\n",
@@ -486,7 +492,7 @@ fn profile(limit: Duration, longer: &[(String, Duration)]) -> String {
         })
         .collect();
     format!(
-        "[profile.falsify]\n{}fail-fast = false\n{}",
+        "[profile.falsify]\n{}fail-fast = {fail_fast}\n{}",
         ends_at(&limit),
         overrides.concat()
     )
@@ -1021,6 +1027,7 @@ fn mutate(
             .iter()
             .map(|t| (t.clone(), took.get(t.key().as_str()).copied()))
             .collect::<Vec<_>>(),
+        false,
     );
     if judging {
         breaks::run_breaks(
@@ -1401,6 +1408,7 @@ mod tests {
                 (test("slow"), Some(Duration::from_millis(12_250))),
                 (test("slower"), Some(Duration::from_mins(1))),
             ],
+            false,
         );
         let ends =
             |s: u64| format!("slow-timeout = {{ period = \"{s}s\", terminate-after = 1 }}\n");
@@ -1420,6 +1428,11 @@ mod tests {
                     ends(120)
                 ),
             }
+        );
+        let failing_fast = Limits::under_mutants(300_000, &[(test("quick"), None)], true);
+        assert_eq!(
+            failing_fast.profile,
+            format!("[profile.falsify]\n{}fail-fast = true\n", ends(10))
         );
     }
 

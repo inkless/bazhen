@@ -677,12 +677,15 @@ checksum = "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d"
   output to the nextest and mutants parsers; parses nothing itself"""
 "crates/bazhen-falsify/src/rust_half.rs::install_command" = """\
   reads the repository's own rust-tools.json for the pinned versions, through serde_json"""
-"crates/bazhen-falsify/src/runner.rs::Runner::capture" = """\
+"crates/bazhen-falsify/src/runner.rs::Runner::capture_status" = """\
   reads back what a command it ran wrote to a file, as text for its caller; parses nothing"""
 "crates/bazhen-falsify/src/runner.rs::Runner::logged" = """\
   reads back what a command it ran wrote to its log, as text for its caller; parses nothing"""
 "crates/bazhen-falsify/src/runner.rs::Runner::with_mutant" = """\
   reads the mutated file only to compare its bytes before and after the patch; parses nothing"""
+"crates/bazhen-falsify/src/holder_mutants.rs::listing" = """\
+  reads the holder's own sources only to look up a listed mutant's line by its number; parses \
+  nothing"""
 "crates/bazhen-falsify/src/new_tests.rs::changed_tests" = """\
   hands the branch's own test files to the Reader, scripts/test-calls.ts, which parses them; \
   compares the titles it gives back"""

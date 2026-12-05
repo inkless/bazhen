@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::{Command, ExitStatus, Stdio};
 use std::time::Instant;
 
 use bazhen_rails::Env;
@@ -33,6 +33,22 @@ pub(crate) struct Ran {
     pub(crate) timed_out: bool,
     pub(crate) memory_killed: bool,
     pub(crate) left: Option<String>,
+    /// The code nextest itself exited with: capped's own when it passed nextest's on, and 0 when
+    /// capped failed a run nextest passed. `None` when a signal ended it.
+    pub(crate) exit: Option<i32>,
+}
+
+/// What capped said its command exited with, from capped's `status` and what it printed in
+/// `err`: capped fails a run its command passed only with a line that says so.
+fn command_exit(status: ExitStatus, err: &str) -> Option<i32> {
+    if err
+        .lines()
+        .any(|l| l.starts_with("capped: the run fails, though its command passed: "))
+    {
+        Some(0)
+    } else {
+        status.code()
+    }
 }
 
 /// Runs tests and mutants in a tree, every command under capped.
@@ -68,11 +84,23 @@ impl Runner {
     /// Runs `command` in the worktree, its output to `file`, its stderr to `err_file` if given.
     pub(crate) fn capture(
         &self,
-        mut command: Command,
+        command: Command,
         env: Env,
         file: &str,
         err_file: Option<&str>,
     ) -> Result<(bool, String, String), Unjudged> {
+        let (status, out, err) = self.capture_status(command, env, file, err_file)?;
+        Ok((status.success(), out, err))
+    }
+
+    /// As [`Runner::capture`], with how the command exited rather than only whether it succeeded.
+    fn capture_status(
+        &self,
+        mut command: Command,
+        env: Env,
+        file: &str,
+        err_file: Option<&str>,
+    ) -> Result<(ExitStatus, String, String), Unjudged> {
         let out_path = self.scratch.join(file);
         command
             .current_dir(&self.dir)
@@ -89,7 +117,7 @@ impl Runner {
         let err = err_file.map_or(Ok(String::new()), |e| {
             fs::read_to_string(self.scratch.join(e))
         })?;
-        Ok((status.success(), fs::read_to_string(out_path)?, err))
+        Ok((status, fs::read_to_string(out_path)?, err))
     }
 
     /// Runs `command` in the worktree, its stdout and stderr both to `log`: whether it succeeded,
@@ -271,13 +299,14 @@ impl Runner {
         command.args(["--message-format-version", LIBTEST_JSON_VERSION]);
         // Only a sandbox runs this half, so a test ignored as signalling processes is judged too.
         command.args(["--run-ignored", "all", "-E", filter]);
-        let (_, out, err) = self.capture(
+        let (status, out, err) = self.capture_status(
             command,
             env,
             "falsify-results.json",
             Some("falsify-capped.log"),
         )?;
         Ok(Ran {
+            exit: command_exit(status, &err),
             out,
             built_in: built_in(&err),
             timed_out: err
