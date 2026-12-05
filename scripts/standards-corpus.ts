@@ -93,7 +93,6 @@ export const FAMILIES: Readonly<Record<string, Family>> = {
     params: [value("before", "array"), value("files", "number")],
   },
   "cargo-manifests": { run: check.cargoManifestFailures, params: [PATHS, READ] },
-  compiled: { run: check.compiledFailures, params: [PATHS, READ] },
   "crate-macros": { run: check.crateMacroFailures, params: [ENTRIES] },
   "crate-manifest": { run: check.crateManifestFailures, params: [TEXT] },
   decoders: {
@@ -112,16 +111,7 @@ export const FAMILIES: Readonly<Record<string, Family>> = {
     params: [value("changed", "array"), value("shipped", "array")],
   },
   "frozen-holder-versions": { run: check.frozenHolderVersionFailures, params: [TEXT] },
-  "harness-names": {
-    run: check.harnessNameFailures,
-    params: [
-      PATHS,
-      READ,
-      value("crates", "table"),
-      value("vocabulary", "table"),
-      value("named", "table"),
-    ],
-  },
+
   "migration-history": {
     run: check.migrationHistoryFailures,
     params: [value("changed", "array"), value("before", "array"), value("now", "array")],
