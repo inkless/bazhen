@@ -4,16 +4,20 @@
 
 use std::collections::BTreeMap;
 
+use serde::Deserialize;
+use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use crate::Unreadable;
 use crate::new_tests::FileSides;
-use crate::report::{Assertion, Listing, Outcome, Report, RunReport, Suite, Written};
+use crate::report::{Listing, RunReport};
 
 /// One `it`/`test` call.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TestCall {
     /// The title, when the call's first argument is a string or a template without `${}`.
+    #[serde(default)]
     pub title: Option<String>,
     /// The first argument's tokens, which identify a test whose title can't be read.
     pub title_tokens: String,
@@ -27,7 +31,8 @@ pub struct TestCall {
 pub type Literal = Vec<String>;
 
 /// The string literals of a test file, by where they sit for the tests of one title.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct TestLiterals {
     /// In those tests' own calls, past their titles.
     pub own: Vec<Literal>,
@@ -41,14 +46,16 @@ pub struct TestLiterals {
 
 /// A test file's new tests: each title, `None` for those whose titles can't be read, and those a
 /// new call titles each case from, as vitest's `.each` and `.for` do.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct NewTests {
     pub titles: Vec<Option<String>>,
     pub formatted: Vec<String>,
 }
 
 /// Which copy of the corpus couldn't be read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Side {
     Base,
     Head,
@@ -56,7 +63,8 @@ pub enum Side {
 
 /// A corpus case new on the branch: its name, the test its `from` names, and why that doesn't
 /// show it moved out of that test, if it doesn't.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ChangedCase {
     pub name: String,
     pub from: Option<String>,
@@ -65,7 +73,8 @@ pub struct ChangedCase {
 
 /// An import a file makes at run time: a relative one, as the paths it may name in the order
 /// node tries them, or a package's, with the workspace package it names if any.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(from = "ImportAnswer")]
 pub enum Import {
     Relative(Vec<String>),
     Bare {
@@ -74,9 +83,35 @@ pub enum Import {
     },
 }
 
+/// An import as the reader gives it: `{"relative": […]}` or `{"bare": …, "workspace": …}`.
+#[derive(Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+enum ImportAnswer {
+    Relative {
+        relative: Vec<String>,
+    },
+    Bare {
+        bare: String,
+        workspace: Option<String>,
+    },
+}
+
+impl From<ImportAnswer> for Import {
+    fn from(answer: ImportAnswer) -> Self {
+        match answer {
+            ImportAnswer::Relative { relative } => Self::Relative(relative),
+            ImportAnswer::Bare { bare, workspace } => Self::Bare {
+                specifier: bare,
+                workspace,
+            },
+        }
+    }
+}
+
 /// What a file names, which falsify follows to the binaries a test runs and the reverted files it
 /// is related to.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct FileRefs {
     /// What it imports at run time, in the order written; a type-only import isn't one.
     pub imports: Vec<Import>,
@@ -280,19 +315,31 @@ fn not_answer(why: &str) -> Unreadable {
     Unreadable::NotTestCalls(why.to_owned())
 }
 
-/// The `ok` of an answer line, or the source's `unreadable`.
-fn answered(line: &str) -> Result<Read<Value>, Unreadable> {
-    let value: Value = serde_json::from_str(line).map_err(Unreadable::AnswerNotJson)?;
-    if let Some(ok) = value.get("ok") {
-        return Ok(Ok(ok.clone()));
+/// An answer line: what the reader read, that the source can't be read and why, or that the
+/// server refused the request.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum Answer<T> {
+    Ok(T),
+    Unreadable(String),
+    Refused(String),
+}
+
+/// What an answer line gives, or the source's `unreadable`. A line that isn't JSON, or isn't an
+/// answer of `T`'s shape, is refused: falsify fails rather than read it as a file with no tests.
+fn answered<T: DeserializeOwned>(line: &str) -> Result<Read<T>, Unreadable> {
+    match serde_json::from_str::<Answer<T>>(line) {
+        Ok(Answer::Ok(found)) => Ok(Ok(found)),
+        Ok(Answer::Unreadable(why)) => Ok(Err(why)),
+        Ok(Answer::Refused(why)) => Err(not_answer(&why)),
+        Err(error) if error.is_data() => Err(not_answer(&error.to_string())),
+        Err(error) => Err(Unreadable::AnswerNotJson(error)),
     }
-    if let Some(why) = value.get("unreadable").and_then(Value::as_str) {
-        return Ok(Err(why.to_owned()));
-    }
-    let refused = value.get("refused").and_then(Value::as_str);
-    Err(not_answer(
-        refused.unwrap_or("an answer with no ok or unreadable"),
-    ))
+}
+
+/// What an answer line gives, to a question no source can fail: its `unreadable` is refused too.
+fn answered_read<T: DeserializeOwned>(line: &str) -> Result<T, Unreadable> {
+    answered(line)?.map_err(|why| not_answer(&why))
 }
 
 /// The calls an answer to [`calls_request`] gives.
@@ -301,33 +348,7 @@ fn answered(line: &str) -> Result<Read<Value>, Unreadable> {
 ///
 /// An answer that isn't one: falsify fails rather than read it as a file with no tests.
 pub fn calls_answer(line: &str) -> Result<Read<Vec<TestCall>>, Unreadable> {
-    let calls = match answered(line)? {
-        Ok(calls) => calls,
-        Err(why) => return Ok(Err(why)),
-    };
-    let calls = calls
-        .as_array()
-        .ok_or_else(|| not_answer("calls that aren't a list"))?;
-    calls
-        .iter()
-        .map(|call| {
-            let text = |key: &str| call.get(key).and_then(Value::as_str).map(str::to_owned);
-            let title = match call.get("title") {
-                None => None,
-                Some(Value::String(title)) => Some(title.clone()),
-                Some(_) => return Err(not_answer("a call whose title isn't a string")),
-            };
-            match (text("titleTokens"), text("body")) {
-                (Some(title_tokens), Some(body)) => Ok(TestCall {
-                    title,
-                    title_tokens,
-                    body,
-                }),
-                _ => Err(not_answer("a call with no title tokens or body")),
-            }
-        })
-        .collect::<Result<_, _>>()
-        .map(Ok)
+    answered(line)
 }
 
 /// The new tests an answer to [`new_tests_request`] gives.
@@ -336,46 +357,7 @@ pub fn calls_answer(line: &str) -> Result<Read<Vec<TestCall>>, Unreadable> {
 ///
 /// As [`calls_answer`].
 pub fn new_tests_answer(line: &str) -> Result<Read<NewTests>, Unreadable> {
-    let found = match answered(line)? {
-        Ok(found) => found,
-        Err(why) => return Ok(Err(why)),
-    };
-    let list = |key: &str| {
-        found
-            .get(key)
-            .and_then(Value::as_array)
-            .ok_or_else(|| not_answer(&format!("new tests whose {key} isn't a list")))
-    };
-    let titles = list("titles")?
-        .iter()
-        .map(|title| match title {
-            Value::Null => Ok(None),
-            Value::String(title) => Ok(Some(title.clone())),
-            _ => Err(not_answer("a new test whose title isn't a string or null")),
-        })
-        .collect::<Result<_, _>>()?;
-    let formatted = list("formatted")?
-        .iter()
-        .map(|title| {
-            title
-                .as_str()
-                .map(str::to_owned)
-                .ok_or_else(|| not_answer("a formatted title that isn't a string"))
-        })
-        .collect::<Result<_, _>>()?;
-    Ok(Ok(NewTests { titles, formatted }))
-}
-
-/// `value` as a list of strings, or what isn't, as `what`.
-fn strings(value: Option<&Value>, what: &str) -> Result<Vec<String>, Unreadable> {
-    value
-        .and_then(Value::as_array)
-        .and_then(|list| {
-            list.iter()
-                .map(|s| s.as_str().map(str::to_owned))
-                .collect::<Option<Vec<_>>>()
-        })
-        .ok_or_else(|| not_answer(&format!("{what} that aren't a list of strings")))
+    answered(line)
 }
 
 /// What an answer to [`refs_request`] says a file names.
@@ -384,44 +366,7 @@ fn strings(value: Option<&Value>, what: &str) -> Result<Vec<String>, Unreadable>
 ///
 /// An answer that isn't one, or says a source can't be read, which reading what one names can't.
 pub fn refs_answer(line: &str) -> Result<FileRefs, Unreadable> {
-    let found = answered(line)?.map_err(|why| not_answer(&why))?;
-    let flag = |key: &str| {
-        found
-            .get(key)
-            .and_then(Value::as_bool)
-            .ok_or_else(|| not_answer(&format!("refs whose {key} isn't true or false")))
-    };
-    let imports = found
-        .get("imports")
-        .and_then(Value::as_array)
-        .ok_or_else(|| not_answer("refs whose imports aren't a list"))?
-        .iter()
-        .map(
-            |import| match (import.get("relative"), import.get("bare")) {
-                (Some(named), None) => strings(Some(named), "relative paths").map(Import::Relative),
-                (None, Some(Value::String(specifier))) => match import.get("workspace") {
-                    Some(Value::Null) => Ok(None),
-                    Some(Value::String(w)) => Ok(Some(w.clone())),
-                    _ => Err(not_answer(
-                        "an import whose workspace isn't a string or null",
-                    )),
-                }
-                .map(|workspace| Import::Bare {
-                    specifier: specifier.clone(),
-                    workspace,
-                }),
-                _ => Err(not_answer("an import that is neither relative nor bare")),
-            },
-        )
-        .collect::<Result<_, _>>()?;
-    Ok(FileRefs {
-        imports,
-        binaries: strings(found.get("binaries"), "binaries")?,
-        root_sources: strings(found.get("rootSources"), "root sources")?,
-        urls: strings(found.get("urls"), "urls")?,
-        names_makefile: flag("namesMakefile")?,
-        opens_standards: flag("opensStandards")?,
-    })
+    answered_read(line)
 }
 
 /// The files an answer to [`exports_request`] gives each specifier.
@@ -430,21 +375,15 @@ pub fn refs_answer(line: &str) -> Result<FileRefs, Unreadable> {
 ///
 /// As [`calls_answer`].
 pub fn exports_answer(line: &str) -> Result<Read<BTreeMap<String, String>>, Unreadable> {
-    let found = match answered(line)? {
-        Ok(found) => found,
-        Err(why) => return Ok(Err(why)),
-    };
-    found
-        .as_object()
-        .ok_or_else(|| not_answer("exports that aren't an object"))?
-        .iter()
-        .map(|(specifier, file)| {
-            file.as_str()
-                .map(|file| (specifier.clone(), file.to_owned()))
-                .ok_or_else(|| not_answer("an export whose file isn't a string"))
-        })
-        .collect::<Result<_, _>>()
-        .map(Ok)
+    answered(line)
+}
+
+/// The corpus's cases as the reader gives them, or the side it couldn't read.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum CorpusCases {
+    Cases(Vec<ChangedCase>),
+    Unread { side: Side, why: String },
 }
 
 /// The cases an answer to [`corpus_cases_request`] gives, or the side it couldn't read.
@@ -455,43 +394,10 @@ pub fn exports_answer(line: &str) -> Result<Read<BTreeMap<String, String>>, Unre
 pub fn corpus_cases_answer(
     line: &str,
 ) -> Result<Result<Vec<ChangedCase>, (Side, String)>, Unreadable> {
-    let found = answered(line)?.map_err(|why| not_answer(&why))?;
-    if let Some(side) = found.get("side") {
-        let side = match side.as_str() {
-            Some("base") => Side::Base,
-            Some("head") => Side::Head,
-            _ => return Err(not_answer("a corpus side that is neither base nor head")),
-        };
-        let why = found
-            .get("why")
-            .and_then(Value::as_str)
-            .ok_or_else(|| not_answer("an unreadable corpus with no why"))?;
-        return Ok(Err((side, why.to_owned())));
-    }
-    let maybe = |case: &Value, key: &str| match case.get(key) {
-        Some(Value::Null) => Ok(None),
-        Some(Value::String(text)) => Ok(Some(text.clone())),
-        _ => Err(not_answer(&format!(
-            "a case whose {key} isn't a string or null"
-        ))),
-    };
-    found
-        .as_array()
-        .ok_or_else(|| not_answer("cases that aren't a list"))?
-        .iter()
-        .map(|case| {
-            let name = case
-                .get("name")
-                .and_then(Value::as_str)
-                .ok_or_else(|| not_answer("a case whose name isn't a string"))?;
-            Ok(ChangedCase {
-                name: name.to_owned(),
-                from: maybe(case, "from")?,
-                refusal: maybe(case, "refusal")?,
-            })
-        })
-        .collect::<Result<_, _>>()
-        .map(Ok)
+    Ok(match answered_read(line)? {
+        CorpusCases::Cases(cases) => Ok(cases),
+        CorpusCases::Unread { side, why } => Err((side, why)),
+    })
 }
 
 /// The names an answer to [`manifest_names_request`] gives.
@@ -500,143 +406,25 @@ pub fn corpus_cases_answer(
 ///
 /// As [`refs_answer`].
 pub fn manifest_names_answer(line: &str) -> Result<Vec<String>, Unreadable> {
-    let found = answered(line)?.map_err(|why| not_answer(&why))?;
-    strings(Some(&found), "names")
-}
-
-/// `value` as what a written file holds.
-fn written_of(value: Option<&Value>) -> Result<Written, Unreadable> {
-    match value {
-        Some(Value::String(tag)) => match tag.as_str() {
-            "json" => Ok(Written::Json),
-            "missing" => Ok(Written::Missing),
-            "notJson" => Ok(Written::NotJson),
-            _ => Err(not_answer("a file's state that isn't one")),
-        },
-        Some(other) => other
-            .get("unreadable")
-            .and_then(Value::as_str)
-            .map(|code| Written::Unreadable(code.to_owned()))
-            .ok_or_else(|| not_answer("a file's state that isn't one")),
-        None => Err(not_answer("no file's state")),
-    }
-}
-
-/// `value` as a string or null, or what isn't, as `what`.
-fn text_or_null(value: Option<&Value>, what: &str) -> Result<Option<String>, Unreadable> {
-    match value {
-        Some(Value::Null) => Ok(None),
-        Some(Value::String(text)) => Ok(Some(text.clone())),
-        _ => Err(not_answer(&format!("{what} that isn't a string or null"))),
-    }
-}
-
-/// `value` as one test's result.
-fn assertion_of(value: &Value) -> Result<Assertion, Unreadable> {
-    let text = |key: &str| {
-        value
-            .get(key)
-            .and_then(Value::as_str)
-            .map(str::to_owned)
-            .ok_or_else(|| not_answer(&format!("a result with no {key}")))
-    };
-    let outcome = match value.get("outcome").and_then(Value::as_str) {
-        Some("KILLED") => Outcome::Killed,
-        Some("SURVIVED") => Outcome::Survived,
-        Some("INVALID") => Outcome::Invalid,
-        _ => return Err(not_answer("a result with no outcome")),
-    };
-    let frames = value
-        .get("assertionFrames")
-        .and_then(Value::as_array)
-        .ok_or_else(|| not_answer("a result with no assertion frames"))?;
-    Ok(Assertion {
-        title: text("title")?,
-        status: text("status")?,
-        outcome,
-        failure_line: text_or_null(value.get("failureLine"), "a failure line")?,
-        assertion_frames: frames
-            .iter()
-            .map(|f| text_or_null(Some(f), "a frame"))
-            .collect::<Result<_, _>>()?,
-    })
-}
-
-/// `value` as a report's suites.
-fn report_of(value: Option<&Value>) -> Result<Report, Unreadable> {
-    let suites = value
-        .and_then(Value::as_array)
-        .ok_or_else(|| not_answer("suites that aren't a list"))?;
-    let suites = suites
-        .iter()
-        .map(|suite| {
-            let tests = suite
-                .get("tests")
-                .and_then(Value::as_array)
-                .ok_or_else(|| not_answer("a suite with no tests"))?;
-            Ok(Suite {
-                name: suite
-                    .get("name")
-                    .and_then(Value::as_str)
-                    .ok_or_else(|| not_answer("a suite with no name"))?
-                    .to_owned(),
-                message_line: text_or_null(suite.get("messageLine"), "a message line")?,
-                tests: tests.iter().map(assertion_of).collect::<Result<_, _>>()?,
-            })
-        })
-        .collect::<Result<_, Unreadable>>()?;
-    Ok(Report { suites })
+    answered_read(line)
 }
 
 /// What an answer to [`report_request`] says a run left.
 ///
 /// # Errors
 ///
-/// An answer that isn't one, or says a source can't be read, which reading a report can't.
+/// As [`refs_answer`].
 pub fn report_answer(line: &str) -> Result<RunReport, Unreadable> {
-    let found = answered(line)?.map_err(|why| not_answer(&why))?;
-    let whole = match found.get("whole") {
-        Some(Value::Null) => None,
-        whole => Some(report_of(whole)?),
-    };
-    Ok(RunReport {
-        written: written_of(found.get("written"))?,
-        whole,
-        recorded: report_of(found.get("recorded"))?,
-    })
+    answered_read(line)
 }
 
 /// What an answer to [`listing_request`] says a listing names.
 ///
 /// # Errors
 ///
-/// As [`report_answer`].
+/// As [`refs_answer`].
 pub fn listing_answer(line: &str) -> Result<Listing, Unreadable> {
-    let found = answered(line)?.map_err(|why| not_answer(&why))?;
-    let projects = match found.get("projects") {
-        Some(Value::Null) => None,
-        projects => Some(
-            projects
-                .and_then(Value::as_array)
-                .ok_or_else(|| not_answer("projects that aren't a list"))?
-                .iter()
-                .map(|project| {
-                    let pair = project.as_array().map(Vec::as_slice);
-                    let Some([name, files]) = pair else {
-                        return Err(not_answer("a project that isn't a name and files"));
-                    };
-                    let name = name
-                        .as_str()
-                        .ok_or_else(|| not_answer("a project with no name"))?;
-                    Ok((name.to_owned(), strings(Some(files), "files")?))
-                })
-                .collect::<Result<_, Unreadable>>()?,
-        ),
-    };
-    Ok(Listing {
-        written: written_of(found.get("written"))?,
-        projects,
-    })
+    answered_read(line)
 }
 
 /// The yes or no an answer to [`fails_test_request`] or [`changes_code_request`] gives.
@@ -645,11 +433,7 @@ pub fn listing_answer(line: &str) -> Result<Listing, Unreadable> {
 ///
 /// An answer that isn't one, or says a source can't be read, which neither question has.
 pub fn bool_answer(line: &str) -> Result<bool, Unreadable> {
-    match answered(line)? {
-        Ok(Value::Bool(yes)) => Ok(yes),
-        Ok(_) => Err(not_answer("an answer that isn't true or false")),
-        Err(why) => Err(not_answer(&why)),
-    }
+    answered_read(line)
 }
 
 /// The literals an answer to [`literals_request`] gives.
@@ -658,45 +442,13 @@ pub fn bool_answer(line: &str) -> Result<bool, Unreadable> {
 ///
 /// As [`calls_answer`].
 pub fn literals_answer(line: &str) -> Result<Read<TestLiterals>, Unreadable> {
-    let found = match answered(line)? {
-        Ok(found) => found,
-        Err(why) => return Ok(Err(why)),
-    };
-    let list = |key: &str| -> Result<Vec<Literal>, Unreadable> {
-        let not = || {
-            not_answer(&format!(
-                "literals whose {key} isn't a list of string lists"
-            ))
-        };
-        found
-            .get(key)
-            .and_then(Value::as_array)
-            .ok_or_else(not)?
-            .iter()
-            .map(|literal| {
-                literal
-                    .as_array()
-                    .and_then(|parts| {
-                        parts
-                            .iter()
-                            .map(|part| part.as_str().map(str::to_owned))
-                            .collect::<Option<Vec<_>>>()
-                    })
-                    .ok_or_else(not)
-            })
-            .collect()
-    };
-    Ok(Ok(TestLiterals {
-        own: list("own")?,
-        reached: list("reached")?,
-        others: list("others")?,
-        all: list("all")?,
-    }))
+    answered(line)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::report::{Assertion, Outcome, Report, Suite, Written};
 
     #[test]
     fn reads_the_calls_an_answer_gives_one_with_an_unreadable_title_titled_none() {
@@ -900,7 +652,7 @@ mod tests {
                     r#"{"ok":{"side":"left","why":"bad"}}"#,
                     r#"{"ok":{"side":"base"}}"#,
                     r#"{"ok":[{"name":1,"from":null,"refusal":null}]}"#,
-                    r#"{"ok":[{"name":"n","refusal":null}]}"#,
+                    r#"{"ok":[{"name":"n","form":null,"refusal":null}]}"#,
                     r#"{"unreadable":"x"}"#,
                 ]
                 .map(|line| corpus_cases_answer(line).is_err()),

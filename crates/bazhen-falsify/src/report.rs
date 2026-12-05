@@ -2,6 +2,8 @@
 //! reporter's own readers (`scripts/falsify-reporter.ts`): each test's result, judged, and what a
 //! run or a listing left; read here into each judged test's verdict.
 
+use serde::{Deserialize, Deserializer, de};
+
 /// A judged test's verdict.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Outcome {
@@ -34,17 +36,29 @@ impl Outcome {
     }
 }
 
+/// A verdict the reader gives one result: `KILLED`, `SURVIVED` or `INVALID`, and no other.
+fn result_outcome<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Outcome, D::Error> {
+    match String::deserialize(deserializer)?.as_str() {
+        "KILLED" => Ok(Outcome::Killed),
+        "SURVIVED" => Ok(Outcome::Survived),
+        "INVALID" => Ok(Outcome::Invalid),
+        other => Err(de::Error::custom(format!("a result's outcome {other}"))),
+    }
+}
+
 /// The status the reporter gives a collected test with no result: the JSON report's, for a test
 /// still running.
 pub const UNFINISHED: &str = "pending";
 
 /// One test's result, as the reader judged it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Assertion {
     pub title: String,
     pub status: String,
     /// Its verdict by its own result: [`Outcome::Survived`], [`Outcome::Killed`] or
     /// [`Outcome::Invalid`].
+    #[serde(deserialize_with = "result_outcome")]
     pub outcome: Outcome,
     /// The first line of its first failure message.
     pub failure_line: Option<String>,
@@ -54,7 +68,8 @@ pub struct Assertion {
 }
 
 /// One test file's results, `name` its path, and the first line of why it failed to load.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Suite {
     pub name: String,
     pub message_line: Option<String>,
@@ -62,14 +77,16 @@ pub struct Suite {
 }
 
 /// A vitest JSON report, or what falsify's reporter recorded in its shape.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(transparent)]
 pub struct Report {
     pub suites: Vec<Suite>,
 }
 
 /// A JSON file a command was to write: JSON, or that it is missing, can't be read (with the
 /// error's code) or isn't JSON.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum Written {
     Json,
     Missing,
@@ -79,7 +96,8 @@ pub enum Written {
 
 /// What one vitest run left: its report, whole when it is a vitest report, else what falsify's
 /// reporter recorded of it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct RunReport {
     pub written: Written,
     pub whole: Option<Report>,
@@ -88,7 +106,8 @@ pub struct RunReport {
 
 /// What a `vitest list --filesOnly --json=<file>` left: the test files it names by project, in
 /// the order it first names each, or `None` when it isn't such a listing of the worktree.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Listing {
     pub written: Written,
     pub projects: Option<Vec<(String, Vec<String>)>>,
