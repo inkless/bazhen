@@ -778,7 +778,8 @@ What differs:
   counts as killed, so a limit can turn a kill into a control asked for, never the reverse. The
   run starts no more mutants once every new test is killed, after 100, or once 75 min have passed
   since the Rust half started, which leaves the vitest half its time; the mutant then running
-  finishes and counts. Any other
+  finishes and counts. Mutants run one changed file's at a time in turn, so the cap reaches every
+  file the branch changed, however many mutants the first has. Any other
   new test is INVALID: one that fails or runs out of time unmutated, one no mutant killed, or one
   a branch with no Rust source change can't be mutated for. It needs a `Control:` trailer
   of its own naming it by the full path nextest lists, after you break the code by hand and

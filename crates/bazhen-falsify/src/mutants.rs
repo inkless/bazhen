@@ -1,5 +1,7 @@
 //! The mutants cargo-mutants lists, and where a line of a mutated file was before the mutant.
 
+use std::collections::VecDeque;
+
 use serde_json::Value;
 
 use crate::Unreadable;
@@ -62,6 +64,30 @@ pub fn parse_mutants(listing: &Value) -> Result<Vec<Mutant>, Unreadable> {
             })
         })
         .collect()
+}
+
+/// `mutants` taken one file at a time in turn, files in the order they first appear and each
+/// file's mutants in their own order, so a cap on how many run reaches every changed file.
+#[must_use]
+pub fn in_turn_by_file(mutants: Vec<Mutant>) -> Vec<Mutant> {
+    let mut by_file: Vec<VecDeque<Mutant>> = Vec::new();
+    for mutant in mutants {
+        match by_file
+            .iter_mut()
+            .find(|f| f.front().is_some_and(|m| m.file == mutant.file))
+        {
+            Some(file) => file.push_back(mutant),
+            None => by_file.push(VecDeque::from([mutant])),
+        }
+    }
+    let mut in_turn = Vec::new();
+    while !by_file.is_empty() {
+        for file in &mut by_file {
+            in_turn.extend(file.pop_front());
+        }
+        by_file.retain(|f| !f.is_empty());
+    }
+    in_turn
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -159,6 +185,28 @@ mod tests {
             }]
         );
         Ok(())
+    }
+
+    #[test]
+    fn takes_each_file_s_mutants_in_turn_keeping_each_file_s_order() {
+        let mutant = |file: &str, name: &str| Mutant {
+            name: name.to_owned(),
+            file: file.to_owned(),
+            patch: String::new(),
+        };
+        let listed = vec![
+            mutant("a.rs", "a1"),
+            mutant("a.rs", "a2"),
+            mutant("a.rs", "a3"),
+            mutant("b.rs", "b1"),
+            mutant("c.rs", "c1"),
+            mutant("b.rs", "b2"),
+        ];
+        let names: Vec<String> = in_turn_by_file(listed)
+            .into_iter()
+            .map(|m| m.name)
+            .collect();
+        assert_eq!(names, ["a1", "b1", "c1", "a2", "b2", "a3"]);
     }
 
     #[test]

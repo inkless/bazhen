@@ -20,7 +20,7 @@ use serde_json::{Value, json};
 use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 
 use crate::build_scope::{Scope, scope_of};
-use crate::mutants::{Mutant, mutant_listing, parse_mutants, unmutate};
+use crate::mutants::{Mutant, in_turn_by_file, mutant_listing, parse_mutants, unmutate};
 use crate::nextest::{
     RustTest, TestEvent, added_rust_tests, filterable, libtest_targets, nextest_filter,
     packages_of, rust_test_ids, test_events, test_filter,
@@ -623,7 +623,8 @@ impl Runner<'_> {
         Ok(report.filter(|r| ok && rust_test_ids(r).is_ok()))
     }
 
-    /// The mutants cargo-mutants lists in the code the diff in `diff` touches.
+    /// The mutants cargo-mutants lists in the code the diff in `diff` touches, each file's in
+    /// turn.
     fn list_mutants(&self, diff: &Path) -> Result<Vec<Mutant>, String> {
         let mut command = self.capped();
         command.args(["--memory", RUN_MEMORY, "--time", LIST_TIME, "--"]);
@@ -646,7 +647,9 @@ impl Runner<'_> {
             Some(cause) => format!("{e}: {cause}"),
             None => e.to_string(),
         })?;
-        parse_mutants(&listing).map_err(|e| e.to_string())
+        parse_mutants(&listing)
+            .map(in_turn_by_file)
+            .map_err(|e| e.to_string())
     }
 
     /// The crates a run of `tests` builds, from `report`, HEAD's list report, and cargo's
