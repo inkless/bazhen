@@ -6,7 +6,7 @@ use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, mpsc};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -93,6 +93,8 @@ fn keep(log: &Log, mut from: impl Read + Send + 'static) {
 #[derive(Debug)]
 pub(crate) struct Daemon {
     pub(crate) home: PathBuf,
+    /// Whether dropping this removes the home, which a second daemon on it leaves to the first.
+    owns_home: bool,
     binary: PathBuf,
     cli: PathBuf,
     port: u16,
@@ -114,8 +116,30 @@ impl Daemon {
 
     /// As `start`, with `env` over the daemon's environment.
     pub(crate) fn start_with(env: &[(&str, &str)]) -> Res<Self> {
+        let mut daemon = Self::prepared(env)?;
+        daemon.restart()?;
+        Ok(daemon)
+    }
+
+    /// As `start`, with `toml` as its config file.
+    pub(crate) fn configured(toml: &str) -> Res<Self> {
+        let mut daemon = Self::prepared(&[])?;
+        daemon.write_config(toml)?;
+        daemon.restart()?;
+        Ok(daemon)
+    }
+
+    /// A daemon laid out on a fresh home, never started.
+    pub(crate) fn unstarted() -> Res<Self> {
+        Self::prepared(&[])
+    }
+
+    /// A daemon laid out on a fresh home, with `env` over its environment, not yet started.
+    fn prepared(env: &[(&str, &str)]) -> Res<Self> {
         let home = fresh_home()?;
+        fs::create_dir(home.join("work"))?;
         let mut daemon = Self {
+            owns_home: true,
             binary: home.join("target/release/bazhen-daemon"),
             cli: beside_daemon("bazhen")?,
             port: 0,
@@ -138,8 +162,116 @@ impl Daemon {
         .chain(env.iter().copied())
         .map(|(k, v)| (k.to_owned(), v.to_owned()))
         .collect();
-        daemon.restart()?;
         Ok(daemon)
+    }
+
+    /// Another daemon on this one's home, not yet started, which leaves the home to this one.
+    #[cfg(target_os = "linux")]
+    fn beside(&self) -> Self {
+        Self {
+            home: self.home.clone(),
+            owns_home: false,
+            binary: self.binary.clone(),
+            cli: self.cli.clone(),
+            port: 0,
+            env: self.env.clone(),
+            child: None,
+            reaped: false,
+            status: None,
+            log: Log::default(),
+        }
+    }
+
+    /// Two daemons on one fresh home, started at once. Their config file is a FIFO until both have
+    /// opened it, so both read it, and go on to start, at the same moment, before either can take
+    /// the home; then it is gone. Once one of them has exited, gives the other once it answers,
+    /// then the one that exited.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn start_two_at_once() -> Res<(Self, Self)> {
+        let first = Self::prepared(&[])?;
+        let second = first.beside();
+        let mut both = [first, second];
+        let config = both[0].config_file();
+        fs::create_dir_all(config.parent().ok_or("a config file in no directory")?)?;
+        let made = Command::new("mkfifo")
+            .args(["-m", "600"])
+            .arg(&config)
+            .status()?;
+        if !made.success() {
+            return Err(format!("mkfifo {}: {made}", config.display()).into());
+        }
+        // Open for writing too, so each daemon's open of it doesn't wait, and its read waits for
+        // this to close.
+        let gate = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(&config)?;
+        for daemon in &mut both {
+            daemon.launch()?;
+        }
+        super::wait_until("both daemons to open their config", || {
+            Ok(both.iter().all(|d| d.holds_open(&config)))
+        })?;
+        drop(gate);
+        fs::remove_file(&config)?;
+        let started = Instant::now();
+        let [mut first, mut second] = both;
+        loop {
+            if first.exited()?.is_some() {
+                (first.owns_home, second.owns_home) = (false, true);
+                second.answering()?;
+                return Ok((second, first));
+            }
+            if second.exited()?.is_some() {
+                first.answering()?;
+                return Ok((first, second));
+            }
+            if started.elapsed() > START {
+                return Err(format!("both daemons still ran after {START:?}").into());
+            }
+            thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    /// Whether the daemon process has `path` open, from `/proc`.
+    #[cfg(target_os = "linux")]
+    fn holds_open(&self, path: &Path) -> bool {
+        let Some(child) = &self.child else {
+            return false;
+        };
+        fs::read_dir(format!("/proc/{}/fd", child.id()))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .any(|fd| fs::read_link(fd.path()).is_ok_and(|to| to == path))
+    }
+
+    /// Runs a second daemon on this home and port, as a user starting one again would, to its
+    /// end.
+    pub(crate) fn start_another(&self) -> Res<Ran> {
+        let mut command = Command::new(&self.binary);
+        command
+            .env_clear()
+            .envs(self.env.iter().map(|(k, v)| (k, v)))
+            .env("BAZHEN_PORT", self.port.to_string());
+        ran(&mut command, START, "a second daemon")
+    }
+
+    fn config_file(&self) -> PathBuf {
+        self.home.join("config/config.toml")
+    }
+
+    /// Replaces its config file, which the daemon reads when it next starts.
+    pub(crate) fn write_config(&self, toml: &str) -> Res<()> {
+        let config = self.config_file();
+        fs::create_dir_all(config.parent().ok_or("a config file in no directory")?)?;
+        fs::write(config, toml)?;
+        Ok(())
+    }
+
+    /// A directory of the home's own for terminals to start in.
+    pub(crate) fn work(&self) -> String {
+        self.home.join("work").display().to_string()
     }
 
     /// The daemon and holder builds copied under the home, as `make build` lays them out: the
@@ -157,6 +289,12 @@ impl Daemon {
 
     /// Starts the daemon on its home, on a port it is free to take, and waits until it answers.
     pub(crate) fn restart(&mut self) -> Res<()> {
+        self.launch()?;
+        self.answering()
+    }
+
+    /// Starts the daemon on its home, on a port it is free to take.
+    fn launch(&mut self) -> Res<()> {
         if self.running() {
             return Err("the daemon is still running".into());
         }
@@ -177,7 +315,7 @@ impl Daemon {
         self.child = Some(child);
         self.reaped = false;
         self.status = None;
-        self.answering()
+        Ok(())
     }
 
     /// Waits for the daemon to answer over HTTP, with its socket where its holders' are looked
@@ -297,6 +435,22 @@ impl Daemon {
         http::request(&self.local(), method, path, &[], &body)
     }
 
+    /// A request over HTTP, as a browser makes it, with `headers` and `body` as JSON when there is
+    /// one. It carries no cookie unless `headers` does, as from a browser that never paired.
+    pub(crate) fn browser(
+        &self,
+        method: &str,
+        path: &str,
+        headers: &[(&str, &str)],
+        body: Option<&impl Serialize>,
+    ) -> Res<Reply> {
+        let body = body
+            .map(serde_json::to_vec)
+            .transpose()?
+            .unwrap_or_default();
+        http::request(&self.tcp(), method, path, headers, &body)
+    }
+
     pub(crate) fn state(&self) -> Res<StateSnapshot> {
         self.call("GET", "/v1/state", None::<&()>)?.json()
     }
@@ -367,25 +521,20 @@ impl Daemon {
 
     /// Runs the CLI with `args`, reaching this daemon, to its end.
     pub(crate) fn bazhen(&self, args: &[&str]) -> Res<Ran> {
-        let mut child = Command::new(&self.cli)
+        self.bazhen_with(args, &[])
+    }
+
+    /// As `bazhen`, with `env` over the daemon's environment.
+    pub(crate) fn bazhen_with(&self, args: &[&str], env: &[(&str, &str)]) -> Res<Ran> {
+        let mut command = Command::new(&self.cli);
+        command
             .args(args)
             .env_clear()
             .envs(self.env.iter().map(|(k, v)| (k, v)))
             .env("BAZHEN_PORT", self.port.to_string())
-            .current_dir(&self.home)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()?;
-        let stdout = drained(child.stdout.take().ok_or("no stdout")?);
-        let stderr = drained(child.stderr.take().ok_or("no stderr")?);
-        let status = bazhen_test_signal::end_within(&mut child, BOUND)?
-            .ok_or_else(|| format!("bazhen {} ran past {BOUND:?}", args.join(" ")))?;
-        Ok(Ran {
-            code: status.code(),
-            stdout: stdout.join().map_err(|_| "the stdout reader panicked")?,
-            stderr: stderr.join().map_err(|_| "the stderr reader panicked")?,
-        })
+            .envs(env.iter().copied())
+            .current_dir(&self.home);
+        ran(&mut command, BOUND, &format!("bazhen {}", args.join(" ")))
     }
 }
 
@@ -397,14 +546,49 @@ pub(crate) struct Ran {
     pub(crate) stderr: String,
 }
 
+/// How long a run's output may take to arrive once its process has exited, however near the bound
+/// that was.
+const OUTPUT_AFTER_EXIT: Duration = Duration::from_secs(1);
+
+/// Runs `command` with no input to its end, within `bound`; `what` names it in a failure. A
+/// process it leaves holding its output open doesn't hold the run past the bound.
+fn ran(command: &mut Command, bound: Duration, what: &str) -> Res<Ran> {
+    let mut child = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let deadline = Instant::now() + bound;
+    let stdout = drained(child.stdout.take().ok_or("no stdout")?);
+    let stderr = drained(child.stderr.take().ok_or("no stderr")?);
+    let status = bazhen_test_signal::end_within(&mut child, bound)?
+        .ok_or_else(|| format!("{what} ran past {bound:?}"))?;
+    let deadline = deadline.max(Instant::now() + OUTPUT_AFTER_EXIT);
+    let read = |from: mpsc::Receiver<Result<String, String>>, name: &str| {
+        from.recv_timeout(deadline.saturating_duration_since(Instant::now()))
+            .map_err(|_| format!("{what} exited, but its {name} stayed open"))?
+            .map_err(|e| format!("reading {what}'s {name}: {e}"))
+    };
+    Ok(Ran {
+        code: status.code(),
+        stdout: read(stdout, "stdout")?,
+        stderr: read(stderr, "stderr")?,
+    })
+}
+
 /// Everything `from` gives until it closes, read on a thread of its own so a full pipe never
 /// stops the child writing to it.
-fn drained(mut from: impl Read + Send + 'static) -> thread::JoinHandle<String> {
+fn drained(mut from: impl Read + Send + 'static) -> mpsc::Receiver<Result<String, String>> {
+    let (sent, read) = mpsc::channel();
     thread::spawn(move || {
         let mut bytes = Vec::new();
-        let _ = from.read_to_end(&mut bytes);
-        String::from_utf8_lossy(&bytes).into_owned()
-    })
+        let whole = from
+            .read_to_end(&mut bytes)
+            .map(|_| String::from_utf8_lossy(&bytes).into_owned())
+            .map_err(|e| e.to_string());
+        let _ = sent.send(whole);
+    });
+    read
 }
 
 impl Drop for Daemon {
@@ -412,6 +596,11 @@ impl Drop for Daemon {
         if self.running() {
             let _ = self.signal(Signal::TERM);
             let _ = self.ended();
+        }
+        // The home's holders, which a daemon beside this one may still be serving, are its
+        // owner's to close.
+        if !self.owns_home {
+            return;
         }
         let _ = bazhen_testkit::holders::close_holders_under(&self.home);
         let _ = fs::remove_dir_all(&self.home);

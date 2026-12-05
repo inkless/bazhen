@@ -9,6 +9,7 @@ use std::path::PathBuf;
 
 use bazhen_client::Limits;
 use bazhen_client::framing;
+use bazhen_protocol::daemon::ErrorResponse;
 use serde::de::DeserializeOwned;
 
 use super::{BOUND, Res};
@@ -135,6 +136,15 @@ impl Reply {
     pub(crate) fn json<T: DeserializeOwned>(&self) -> Res<T> {
         if self.status != 200 {
             return Err(format!("answered {}: {}", self.status, self.text()).into());
+        }
+        serde_json::from_slice(&self.body)
+            .map_err(|e| format!("{e}, reading {}", self.text()).into())
+    }
+
+    /// The body as the daemon's error, from a reply that didn't succeed.
+    pub(crate) fn error(&self) -> Res<ErrorResponse> {
+        if self.status == 200 {
+            return Err(format!("succeeded: {}", self.text()).into());
         }
         serde_json::from_slice(&self.body)
             .map_err(|e| format!("{e}, reading {}", self.text()).into())
