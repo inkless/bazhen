@@ -13,6 +13,7 @@ import {
   test,
   uniqueName,
 } from "./page.ts";
+import { workDir } from "./env.ts";
 
 /**
  * Launches an agent from outside the page, as another device would, under `name` if given;
@@ -33,7 +34,7 @@ function launchElsewhere(page: Page, name?: string): Promise<number> {
           }),
         })
       ).status,
-    { cwd: String(process.env["BZ_E2E_WORK"]), asked: name },
+    { cwd: workDir(), asked: name },
   );
 }
 
@@ -93,7 +94,7 @@ test("shows the fleet under its host, and closes an agent from its workspace", a
   await expect(agents.locator('[aria-current="true"]')).toBeVisible();
   // Launched without a name, it is given its project's next number; then its project and harness.
   await expect(workspace(page).locator(".workspace-head > :is(h2, .meta, .state)")).toHaveText(
-    [/^[\w-]+-\d+$/, basename(String(process.env["BZ_E2E_WORK"])), "claude-code", "running"],
+    [/^[\w-]+-\d+$/, basename(workDir()), "claude-code", "running"],
     { timeout: 20_000 },
   );
 
@@ -202,7 +203,7 @@ test("refuses a launch under a name that isn't one, beside the field, and sends 
 }) => {
   await page.goto("/");
   const launches = posts(page, "/v1/agents");
-  await page.getByPlaceholder("/path/to/project").fill(String(process.env["BZ_E2E_WORK"]));
+  await page.getByPlaceholder("/path/to/project").fill(workDir());
   const name = page.locator(".launch").getByLabel("Name");
   await name.fill("-bad");
   await page.getByRole("button", { name: "Launch Claude Code" }).click();

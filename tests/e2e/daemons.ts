@@ -1,8 +1,6 @@
-import { existsSync } from "node:fs";
 import { request } from "node:http";
-import { createConnection } from "node:net";
 import { join } from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
+import { runRoot, setting } from "./env.ts";
 
 /** The runtime the run's daemon makes its terminals on: one Playwright project, named for it. */
 export const RUNTIMES = ["holder"] as const;
@@ -18,13 +16,6 @@ export interface E2eDaemon {
   readonly webPort: number;
 }
 
-/** The run's own directory: each daemon's home, and the agents' work directory, are under it. */
-export function runRoot(): string {
-  const root = process.env["BZ_E2E_ROOT"];
-  if (root === undefined) throw new Error("BZ_E2E_ROOT is unset");
-  return root;
-}
-
 export const homeOf = (runtime: Runtime) => join(runRoot(), runtime);
 
 export const portVariable = (runtime: Runtime, kind: "DAEMON" | "WEB") =>
@@ -32,7 +23,7 @@ export const portVariable = (runtime: Runtime, kind: "DAEMON" | "WEB") =>
 
 function port(runtime: Runtime, kind: "DAEMON" | "WEB"): number {
   const name = portVariable(runtime, kind);
-  const value = Number(process.env[name]);
+  const value = Number(setting(name));
   if (!Number.isInteger(value) || value <= 0) throw new Error(`${name} is unset`);
   return value;
 }
@@ -48,8 +39,6 @@ const e2eDaemon = (runtime: Runtime): E2eDaemon => ({
 export const e2eDaemons = () => RUNTIMES.map(e2eDaemon);
 
 export const webOrigin = (daemon: E2eDaemon) => `http://127.0.0.1:${daemon.webPort}`;
-
-const STOP_MS = 15_000;
 
 const socketOf = (home: string) => join(home, "run", "bazhen.sock");
 
@@ -117,34 +106,4 @@ export async function closeAgents(home: string, agents: readonly ClosableAgent[]
     )
   ).flatMap((r) => (r.status === "rejected" ? [r.reason] : []));
   if (failed.length > 0) throw new AggregateError(failed, `${failed.length} agent(s) didn't close`);
-}
-
-/** Whether anything accepts a connection on the daemon's socket under `home`. */
-function answers(home: string): Promise<boolean> {
-  return new Promise((resolve) => {
-    const connection = createConnection(socketOf(home));
-    connection.once("connect", () => {
-      connection.destroy();
-      resolve(true);
-    });
-    connection.once("error", () => resolve(false));
-  });
-}
-
-/**
- * Stops the daemon at `home` as `bazhen stop` does, over its socket, and resolves once it
- * no longer answers. Playwright runs global teardown before it stops its web servers, and a daemon
- * left running would go on writing into the home teardown removes.
- */
-export async function stopDaemon(home: string): Promise<void> {
-  if (!existsSync(socketOf(home)) || !(await answers(home))) return;
-  await socketCall(home, "POST", "/v1/daemon/stop");
-  // A daemon with agents still running takes a while to stop: a timeout here should mean a hang.
-  for (let waited = 0; waited < STOP_MS; waited += 100) {
-    if (!(await answers(home))) return;
-    await delay(100);
-  }
-  throw new Error(
-    `the daemon at ${home} still answers ${STOP_MS / 1000} s after it was asked to stop`,
-  );
 }

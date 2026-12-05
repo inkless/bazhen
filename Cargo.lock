@@ -193,6 +193,7 @@ dependencies = [
  "bazhen-runtime-holder",
  "bazhen-store",
  "bazhen-test-signal",
+ "bazhen-testkit",
  "futures-util",
  "hyper",
  "hyper-util",
@@ -462,6 +463,17 @@ name = "bazhen-test-signal"
 version = "0.1.0"
 dependencies = [
  "bazhen-pid",
+ "rustix",
+ "thiserror",
+]
+
+[[package]]
+name = "bazhen-testkit"
+version = "0.1.0"
+dependencies = [
+ "bazhen-client",
+ "bazhen-holder-proto",
+ "bazhen-rails",
  "rustix",
  "thiserror",
 ]

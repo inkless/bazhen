@@ -1,13 +1,14 @@
 import type { Page } from "@playwright/test";
 import { HISTORY_LINES } from "@bazhen/protocol/web";
 import { atBottom, expect, onAlternateScreen, screen, status, test, viewportTop } from "./page.ts";
+import { workDir } from "./env.ts";
 
 // What a person runs in a shell terminal, end to end: the page, the daemon and a holder, with
 // each program as the distribution ships it. Full-screen programs draw on the alternate screen,
 // where the wheel goes to a program that asked for mouse reports, and otherwise becomes arrow
 // keys, as ordinary terminals do.
 
-const WORK = String(process.env["BZ_E2E_WORK"]);
+const WORK = workDir();
 /** A line that ends at a shell's prompt: xterm pads the rest of the row with blanks. */
 const PROMPT = /[$#%>][\s\u00a0]*$/m;
 

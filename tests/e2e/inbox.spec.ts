@@ -1,10 +1,11 @@
 import type { Page } from "@playwright/test";
 import { expect, patchState, screen, test } from "./page.ts";
+import { workDir } from "./env.ts";
 
 /** Launches Claude Code from the page and waits for its TUI; answers the agent's id. */
 async function launch(page: Page): Promise<string> {
   await page.goto("/");
-  await page.getByPlaceholder("/path/to/project").fill(String(process.env["BZ_E2E_WORK"]));
+  await page.getByPlaceholder("/path/to/project").fill(workDir());
   await page.getByRole("button", { name: "Launch Claude Code" }).click();
   await expect.poll(() => screen(page), { timeout: 20_000 }).toContain("Claude Code");
   return new URL(page.url()).hash.replace("#/agent/", "");

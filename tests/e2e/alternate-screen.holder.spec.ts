@@ -7,6 +7,7 @@ import {
   atBottom,
   daemonHome,
   expect,
+  foregrounds,
   onAlternateScreen,
   screen,
   status,
@@ -15,13 +16,14 @@ import {
   test,
   viewportTop,
 } from "./page.ts";
+import { workDir } from "./env.ts";
 
 // A holder's view gets the program's bytes as it wrote them, switches of screen included, so the
 // page's terminal is on its alternate buffer exactly while the program is. Where the wheel goes
 // follows that buffer: to the program, as arrows or mouse reports, or to the page's scrollback once
 // the program has left it, with the history printed before it there to scroll back to.
 
-const WORK = String(process.env["BZ_E2E_WORK"]);
+const WORK = workDir();
 const PROBE = fileURLToPath(new URL("../support/key-probe.ts", import.meta.url));
 /** A line that ends at a shell's prompt: xterm pads the rest of the row with blanks. */
 const PROMPT = /[$#%>][\s ]*$/m;
@@ -320,4 +322,39 @@ test("a passive window opens at the live bottom and scrolls into history past th
   await expect.poll(() => viewportTop(passive, id)).toBe(before - 6);
   await expect(status(page)).toHaveText("Driving");
   await context.close();
+});
+
+/** A screen's rows, each without the blanks that pad it, and no blank rows after the last. */
+const rows = (text: string) =>
+  text
+    .split("\n")
+    .map((row) => row.trimEnd())
+    .join("\n")
+    .trimEnd();
+
+test("a page that comes back draws the frame drawn while it was away, from its holder's snapshot", async ({
+  page,
+}) => {
+  const id = await shell(page);
+  // Octal escapes, so the line as typed never shows the words the program draws.
+  await run(
+    page,
+    "printf '\\141rmed\\n'; sleep 2; printf '\\033[?1049h\\033[2J\\033[H\\033[38;5;196m\\106RAME\\033[0m'" +
+      " ; printf '\\033[3;4H\\033[38;2;10;200;30m\\164ruecolour\\033[0m\\033[5;9H'; read -r next",
+  );
+  await expect.poll(() => screen(page, id)).toContain("\narmed");
+  await page.goto("about:blank");
+  const held = async () => {
+    const response = await page.request.get(`/v1/terminals/${id}/screen`);
+    return String(Reflect.get(Object(await response.json()), "text"));
+  };
+  await expect.poll(held, { timeout: 15_000 }).toContain("truecolour");
+  const holder = rows(await held());
+  expect(holder).toBe("FRAME\n\n   truecolour");
+
+  await page.goto(`/#/shell/${id}`);
+  await expect.poll(async () => rows(await screen(page, id)), { timeout: 15_000 }).toBe(holder);
+  expect(await onAlternateScreen(page, id)).toBe(true);
+  expect(await terminalCursor(page, id)).toEqual([8, 4]);
+  expect((await foregrounds(page)).toSorted()).toEqual(["#0ac81e", "196"]);
 });

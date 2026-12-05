@@ -1713,6 +1713,13 @@ checksum = "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d"
   reads the repository's own Rust source as UTF-8 text and hands it to proc-macro2's lexer and \
   syn's parser, which are the decoders and are fuzzed upstream; it walks the tokens they give"""
 
+"crates/bazhen-testkit/src/daemon.rs::call" = """\
+  hands the reply of a daemon a test started to bazhen-client's exchange and its framing's \
+  split_head, status and body, which read it; keeps the body's bytes whole"""
+"crates/bazhen-testkit/src/holders.rs::close_holder" = """\
+  writes a hello and a close to a holder a test's daemon started, then reads its socket to the end \
+  and drops what it read, unparsed"""
+
 # A carrier's bytes are found by the methods of its own crate that use the field holding them, so
 # a field another crate can read is listed here with why its bytes aren't from outside.
 [PUBLIC_BYTE_FIELDS]

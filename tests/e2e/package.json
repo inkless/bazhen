@@ -4,7 +4,6 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@bazhen/host-guard": "workspace:*",
     "@bazhen/protocol": "workspace:*"
   },
   "devDependencies": {

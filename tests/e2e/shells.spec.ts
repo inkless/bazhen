@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, launch, patchState, screen, status, test } from "./page.ts";
+import { workDir } from "./env.ts";
 
 const workspace = (page: Page) => page.getByRole("article", { name: "agent" });
 const dock = (page: Page) => workspace(page).getByRole("region", { name: "shells" });
@@ -172,14 +173,12 @@ test("opens a standalone shell from the rail, in the directory asked for", async
   await page.goto("/");
   const rail = page.getByRole("region", { name: "standalone shells" });
   await rail.getByRole("button", { name: "+ New" }).click();
-  await rail.getByPlaceholder("~").fill(String(process.env["BZ_E2E_WORK"]));
+  await rail.getByPlaceholder("~").fill(workDir());
   await rail.getByRole("button", { name: "Open" }).click();
   await expect.poll(() => new URL(page.url()).hash).toMatch(/^#\/shell\//);
   const shellId = new URL(page.url()).hash.replace("#/shell/", "");
   await typeLine(page, "pwd", page.getByRole("article", { name: /^shell / }));
-  await expect
-    .poll(() => screen(page, shellId), { timeout: 15_000 })
-    .toContain(String(process.env["BZ_E2E_WORK"]));
+  await expect.poll(() => screen(page, shellId), { timeout: 15_000 }).toContain(workDir());
 });
 
 test("keeps a shell kept from a closing agent in the rail, and opens it there", async ({

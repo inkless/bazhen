@@ -18,6 +18,7 @@ export default defineConfig({
             "apps/*/src/**/*.test.ts",
             "scripts/*.test.ts",
             "tests/support/*.test.ts",
+            "tests/e2e/support/*.test.ts",
           ],
           exclude: ["**/*.medium.test.ts", "**/node_modules/**"],
           globalSetup: [CAPPED],

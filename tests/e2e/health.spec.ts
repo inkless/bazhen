@@ -1,5 +1,5 @@
 import type { Page, WebSocketRoute } from "@playwright/test";
-import { answerPatched } from "../support/state-route.ts";
+import { answerPatched } from "./support/state-route.ts";
 import { expect, launch, runtime, screen, status, test } from "./page.ts";
 
 /** What the header says of the runtime named `kind`. */

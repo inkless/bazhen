@@ -15,13 +15,14 @@ import {
   test,
   viewportTop,
 } from "./page.ts";
+import { workDir } from "./env.ts";
 
 // The page's terminal against the real daemon and a holder. Each test launches an agent from the
 // page whose program is a key probe: the probe logs exactly the bytes the program receives, and
 // the page's outgoing WebSocket frames show what the browser sent.
 
+const work = workDir();
 const probe = fileURLToPath(new URL("../support/key-probe.ts", import.meta.url));
-const work = String(process.env["BZ_E2E_WORK"]);
 
 /** The id of the agent launched last, from the daemon's state. */
 function newestAgentId(state: unknown): string {

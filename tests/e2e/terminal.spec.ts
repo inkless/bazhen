@@ -10,10 +10,11 @@ import {
   terminalBackground,
   test,
 } from "./page.ts";
+import { workDir } from "./env.ts";
 
 test("launches Claude Code from the page and types into its terminal", async ({ page }) => {
   await page.goto("/");
-  await page.getByPlaceholder("/path/to/project").fill(String(process.env["BZ_E2E_WORK"]));
+  await page.getByPlaceholder("/path/to/project").fill(workDir());
   await page.getByRole("button", { name: "Launch Claude Code" }).click();
   const terminal = page.getByRole("region", { name: "terminal" });
   await expect.poll(() => screen(page), { timeout: 20_000 }).toContain("Claude Code");
@@ -54,7 +55,7 @@ async function agentState(page: Page, agentId: string): Promise<unknown> {
 
 /** Launches Claude Code from `page` and waits for its TUI. */
 async function launchClaude(page: Page) {
-  await page.getByPlaceholder("/path/to/project").fill(String(process.env["BZ_E2E_WORK"]));
+  await page.getByPlaceholder("/path/to/project").fill(workDir());
   await page.getByRole("button", { name: "Launch Claude Code" }).click();
   await expect.poll(() => screen(page), { timeout: 20_000 }).toContain("Claude Code");
 }

@@ -1,0 +1,16 @@
+[package]
+name = "bazhen-testkit"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+bazhen-client = { workspace = true }
+bazhen-holder-proto = { workspace = true }
+bazhen-rails = { workspace = true }
+rustix = { workspace = true }
+thiserror = { workspace = true }
+
+[lints]
+workspace = true

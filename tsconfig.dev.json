@@ -9,6 +9,7 @@
   "include": [
     "packages/*/src/**/*.test.ts",
     "tests/support/*.ts",
+    "tests/e2e/support/*.ts",
     "scripts/*.ts",
     "tests/api/daemon.ts",
     "tests/api/fake-model.ts",
