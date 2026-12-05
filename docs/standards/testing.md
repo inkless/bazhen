@@ -118,6 +118,12 @@ suite holds the daemon to its behaviour whatever language either is written in.
   `bazhen-test-signal`, to the daemon it started, and closes the holders a test left by their own
   protocol. Each test that starts a daemon is ignored as signalling processes, so it runs in
   `make test-real ARGS=rust` or CI, never on the host.
+- **The e2e suite's process work is `bazhen-testkit`'s** (`crates/bazhen-testkit`), which
+  `make build-testkit` builds: the sandbox gate, starting each web server with exactly the
+  environment the config built, and the teardown that stops the daemons and closes the holders they
+  left by the holder's own protocol, which the Rust api suite's harness shares. What drives the
+  browser or works with data stays TypeScript; `tests/e2e/support/testkit.ts` is the one module
+  that starts a process, and `tests/e2e/env.ts` the one e2e module that reads or writes the environment.
 - `crates/bazhen/tests/cli` is the CLI's own, held to the same rule: it runs the `bazhen` binary
   cargo builds for it against a fake daemon on the socket the CLI looks for, and asserts what the
   CLI sent, printed and exited with. It starts no holder and signals no process but a CLI it

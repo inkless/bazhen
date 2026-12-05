@@ -269,6 +269,11 @@ build-cli: ## The CLI's release build
 build-daemon: ## The Rust daemon's release build
 	exec cargo build --release --quiet --locked -p bazhen-daemon -p bazhen-hook $(value ARGS)
 
+# The browser suite's process work: its sandbox gate, its servers' start, and its teardown.
+.PHONY: build-testkit
+build-testkit: ## The test kit's release build
+	exec cargo build --release --quiet --locked -p bazhen-testkit $(value ARGS)
+
 .PHONY: build-engine
 build-engine: ## The holder engine's release build
 	exec cargo build --release --quiet --locked -p bazhen-holder-engine $(value ARGS)
@@ -328,4 +333,5 @@ test-e2e: ## The browser suite: a sandbox only
 	$(MAKE) build-hook
 	$(MAKE) build-daemon
 	$(MAKE) build-holder-release
+	$(MAKE) build-testkit
 	cd tests/e2e && exec ../../scripts/xtask.sh capped --memory 10G --time 30m -- node_modules/.bin/playwright test $(value ARGS)

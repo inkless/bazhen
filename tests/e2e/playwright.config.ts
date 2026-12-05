@@ -1,72 +1,23 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { createServer, type Server } from "node:net";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, devices } from "@playwright/test";
 import { agentHomes, loginEnv } from "../support/agent-env.ts";
 import { programsOnPath } from "../support/programs.ts";
-import { requireDisposableHost } from "../support/disposable-host.ts";
-import {
-  e2eDaemons,
-  portVariable,
-  RUNTIMES,
-  runRoot,
-  webOrigin,
-  type E2eDaemon,
-} from "./daemons.ts";
+import { callerPath, chooseRun, workDir } from "./env.ts";
+import { requireDisposableHost, runCommand } from "./support/testkit.ts";
+import { e2eDaemons, portVariable, RUNTIMES, webOrigin, type E2eDaemon } from "./daemons.ts";
 import type { DaemonOptions } from "./page.ts";
 import { storageState } from "./pairing.ts";
 
 requireDisposableHost();
 
-// Free ports and a per-run directory, so parallel worktrees can run e2e at once. Playwright
-// re-evaluates this file in its workers; they inherit the values through the environment
-// instead of choosing new ones.
+await chooseRun(
+  RUNTIMES.flatMap((runtime) => [portVariable(runtime, "DAEMON"), portVariable(runtime, "WEB")]),
+);
 
-function listen(): Promise<Server> {
-  return new Promise((resolve, reject) => {
-    const server = createServer();
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => resolve(server));
-  });
-}
-
-// Every listener stays open until all ports are known, so the OS can't hand out one port twice.
-async function freePorts(count: number): Promise<number[]> {
-  const servers = await Promise.all(Array.from({ length: count }, listen));
-  const ports = servers.map((server) => {
-    const address = server.address();
-    if (typeof address !== "object" || address === null) throw new Error("no port");
-    return address.port;
-  });
-  await Promise.all(
-    servers.map((server) => new Promise<void>((resolve) => server.close(() => resolve()))),
-  );
-  return ports;
-}
-
-const unchosen = RUNTIMES.flatMap((runtime) => [
-  portVariable(runtime, "DAEMON"),
-  portVariable(runtime, "WEB"),
-]).filter((name) => !process.env[name]);
-if (unchosen.length > 0) {
-  const ports = await freePorts(unchosen.length);
-  unchosen.forEach((name, i) => (process.env[name] = String(ports[i])));
-}
-process.env["BZ_E2E_ROOT"] ??= mkdtempSync(join(tmpdir(), "bz-e2e-"));
-// Any tmux command of the run, an agent's say, lands in a socket directory of its own, outside
-// any tmux client. Short, under /tmp,
-// for sun_path's limit; the config is loaded more than once per run, and keeps the first one.
-process.env["BZ_E2E_TMUX_TMPDIR"] ||= mkdtempSync("/tmp/bz-tmux-");
-process.env["TMUX_TMPDIR"] = process.env["BZ_E2E_TMUX_TMPDIR"];
-delete process.env["TMUX"];
-delete process.env["TMUX_PANE"];
 // Where the page launches agents: the real Claude Code, pinned in this package, started with no
 // prompt and no way to reach a model.
-const work = join(runRoot(), "work");
-mkdirSync(work, { recursive: true });
-process.env["BZ_E2E_WORK"] = realpathSync(work);
 const claudeBin = fileURLToPath(new URL("node_modules/.bin", import.meta.url));
 
 /**
@@ -86,21 +37,10 @@ function daemonEnv({ runtime, home, daemonPort, webPort }: E2eDaemon): Record<st
     // With no external origin, "auto" asks no browser to pair; the suite pairs, as a phone would.
     BAZHEN_PAIRING: "always",
     // A `claude` that runs a program a spec queued as the next agent, or else Claude Code.
-    PATH: `${programsOnPath(home, join(claudeBin, "claude"))}:${claudeBin}:${process.env["PATH"] ?? ""}`,
-    ...agentHomes(home, String(process.env["BZ_E2E_WORK"])),
+    PATH: `${programsOnPath(home, join(claudeBin, "claude"))}:${claudeBin}:${callerPath()}`,
+    ...agentHomes(home, workDir()),
   };
 }
-
-/**
- * Playwright starts its web servers with its own whole environment merged in, so each command
- * runs under `env -i` with exactly `env`: no real model credential or provider switch reaches the
- * daemon or the agents it launches.
- */
-const quoted = (word: string) => `'${word.replaceAll("'", "'\\''")}'`;
-const clean = (env: Record<string, string>, command: string) =>
-  `env -i ${Object.entries(env)
-    .map(([k, v]) => `${k}=${quoted(v)}`)
-    .join(" ")} ${command}`;
 
 /** The daemon's release build, which `make test-e2e` builds first. */
 const daemonCommand = fileURLToPath(new URL("../../target/release/bazhen-daemon", import.meta.url));
@@ -134,7 +74,7 @@ export default defineConfig<object, DaemonOptions>({
     const env = daemonEnv(daemon);
     return [
       {
-        command: clean(env, quoted(daemonCommand)),
+        command: runCommand(env, [daemonCommand]),
         port: daemon.daemonPort,
         reuseExistingServer: false,
       },
@@ -142,7 +82,7 @@ export default defineConfig<object, DaemonOptions>({
         // The web client's dev target, which runs vite with V8's fast API calls off: on Node 26 a
         // multi-MB module's response can abort vite in Buffer.byteLength (nodejs/node#66870). The
         // flag goes once the Node pin carries the fix, nodejs/node#67136.
-        command: clean(env, "make -C ../.. web-dev"),
+        command: runCommand(env, ["make", "-C", "../..", "web-dev"]),
         url: webOrigin(daemon),
         reuseExistingServer: false,
       },

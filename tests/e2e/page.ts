@@ -6,8 +6,9 @@ import {
   type Locator,
   type Page,
 } from "@playwright/test";
-import { answerPatched } from "../support/state-route.ts";
+import { answerPatched } from "./support/state-route.ts";
 import { giveTranscript } from "../support/transcript.ts";
+import { workDir } from "./env.ts";
 import { closableAgents, closeAgents, homeOf, isRuntime, type Runtime } from "./daemons.ts";
 
 /** The options each project gives its tests: `home`, its daemon's. */
@@ -110,7 +111,7 @@ export const uniqueName = (base: string) => `${base}-${Date.now().toString(36)}`
  */
 export async function launch(page: Page, name?: string): Promise<string> {
   await page.goto("/");
-  await page.getByPlaceholder("/path/to/project").fill(String(process.env["BZ_E2E_WORK"]));
+  await page.getByPlaceholder("/path/to/project").fill(workDir());
   if (name !== undefined) await page.locator(".launch").getByLabel("Name").fill(name);
   await page.getByRole("button", { name: "Launch Claude Code" }).click();
   await expect.poll(() => screen(page), { timeout: 20_000 }).toContain("Claude Code");

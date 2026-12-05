@@ -15,13 +15,14 @@ import {
   test,
   viewportTop,
 } from "./page.ts";
+import { workDir } from "./env.ts";
 
 // A holder's view gets the program's bytes as it wrote them, switches of screen included, so the
 // page's terminal is on its alternate buffer exactly while the program is. Where the wheel goes
 // follows that buffer: to the program, as arrows or mouse reports, or to the page's scrollback once
 // the program has left it, with the history printed before it there to scroll back to.
 
-const WORK = String(process.env["BZ_E2E_WORK"]);
+const WORK = workDir();
 const PROBE = fileURLToPath(new URL("../support/key-probe.ts", import.meta.url));
 /** A line that ends at a shell's prompt: xterm pads the rest of the row with blanks. */
 const PROMPT = /[$#%>][\s ]*$/m;

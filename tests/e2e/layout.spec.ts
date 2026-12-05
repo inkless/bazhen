@@ -1,10 +1,11 @@
 import type { Browser, BrowserContextOptions, Page } from "@playwright/test";
 import { expect, launch, screen, status, test, uniqueName, viewportTop } from "./page.ts";
+import { workDir } from "./env.ts";
 
 // The page is an app the size of the screen: the document never scrolls, and the terminal is in
 // view without scrolling anything, on a phone and an iPad either way up and on a desktop.
 
-const WORK = String(process.env["BZ_E2E_WORK"]);
+const WORK = workDir();
 const PROMPT = /[$#%>][\s ]*$/;
 
 interface Screen {

@@ -306,9 +306,6 @@ importers:
 
   tests/e2e:
     dependencies:
-      '@bazhen/host-guard':
-        specifier: workspace:*
-        version: link:../../packages/host-guard
       '@bazhen/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol

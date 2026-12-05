@@ -7,18 +7,10 @@
   },
   "include": [
     "*.ts",
+    "support/*.ts",
     "../support/agent-env.ts",
     "../support/transcript.ts",
-    "../support/disposable-host.ts",
-    "../support/holder-close.ts",
     "../support/programs.ts",
-    "../support/setup-error.ts",
-    "../support/state-route.ts",
     "../support/key-*.ts"
-  ],
-  "references": [
-    {
-      "path": "../../packages/host-guard"
-    }
   ]
 }
