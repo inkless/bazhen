@@ -17,7 +17,9 @@ pub mod manifests;
 pub mod metadata;
 pub mod names;
 mod pattern;
+pub mod rust_code;
 pub mod rust_source;
+pub mod signals;
 pub mod test_code;
 pub mod tree;
 pub mod unsafe_modules;
@@ -66,6 +68,12 @@ pub fn check(tree: &dyn Tree, metadata: Result<&Metadata, &str>) -> Vec<Finding>
         &lists.crates,
     ));
     out.extend(compiled::failures(&sources, &test_only));
+    out.extend(signals::failures(
+        tree,
+        &sources,
+        &test_only,
+        &lists.signals,
+    ));
     match metadata {
         Ok(meta) => {
             out.extend(metadata::failures(meta, tree));

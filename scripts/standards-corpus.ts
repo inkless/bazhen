@@ -78,11 +78,6 @@ const PRODUCT_CHOKEPOINTS = "standards/signals.toml:PRODUCT_CHOKEPOINTS";
 
 /** Every family a case file may name, by its file's name. */
 export const FAMILIES: Readonly<Record<string, Family>> = {
-  "allowed-signal-files": {
-    run: check.allowedSignalFileFailures,
-    params: [value("files", "array")],
-    lists: () => [ALLOWED_SIGNALS],
-  },
   "allowed-signals": {
     run: signals.allowedSignalFailures,
     params: [FILE, TEXT],
@@ -133,10 +128,6 @@ export const FAMILIES: Readonly<Record<string, Family>> = {
   "numbered-history": {
     run: check.numberedHistoryFailures,
     params: [value("before", "array"), value("now", "array"), value("baseHasFiles", "boolean")],
-  },
-  "product-chokepoints": {
-    run: check.productChokepointFailures,
-    params: [value("chokepoints", "array"), set("product")],
   },
   rust: {
     run: check.rustFailures,
