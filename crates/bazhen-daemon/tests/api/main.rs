@@ -2,7 +2,11 @@
 //! driven as its clients drive it. Every test starts a daemon, which signals the sessions it
 //! closes, so each runs only in a sandbox.
 
+mod budget;
+mod daemon_process;
 mod events;
 mod external_origin;
+mod pairing;
+mod runtimes;
 mod support;
 mod teardown;
