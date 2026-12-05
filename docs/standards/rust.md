@@ -13,7 +13,7 @@ a review asks for something no check covers.
 | Clippy's pedantic group and the restriction lints below fail the build                                                                  | `make lint-rust` (`-D warnings`)                                       |
 | Every crate builds on its own with the features it declares: its tests and all, and its lib and bins without its dev-dependencies'      | `make lint-rust` (two passes per crate)                                |
 | No named lint can be lowered by any attribute, however it is written                                                                    | the compiler (`forbid`)                                                |
-| No lint is suppressed in source, except `unsafe_code` in an unsafe module; no code comes from a file the scan doesn't read              | `make check` (`scripts/check-standards.ts`)                            |
+| No lint is suppressed in source, except `unsafe_code` in an unsafe module; no code comes from a file the scan doesn't read              | `make check` (`crates/bazhen-standards`)                               |
 | The gates run with no flag, alias, wrapper or runner from the caller                                                                    | `scripts/xtask.sh xtask gate`, which every gate task runs              |
 | Code is formatted by rustfmt's defaults                                                                                                 | `make format-check`                                                    |
 | No `unwrap`, `expect`, `panic!` or indexing that can panic outside tests; no `todo!`, `unimplemented!`, `unreachable!` or `dbg!` at all | `make lint-rust`                                                       |
@@ -181,9 +181,10 @@ them, as `cargo build -p <crate> --release` would.
 **The groups are guarded by the scan, not by forbid.** A forbidden group (`pedantic`,
 `rust_2018_idioms`) only warns when an attribute lowers one of its lints, which `-D warnings`
 doesn't catch, and the derives of crates such as serde and thiserror emit allows that rustc means
-to make errors under one. So the groups stay `deny`, and `scripts/check-standards.ts` is what
-keeps their lints, `unsafe_code` and rustc's default lints from being suppressed. It reads Rust
-source with comments and strings set aside, and fails on:
+to make errors under one. So the groups stay `deny`, and `crates/bazhen-standards` is what keeps
+their lints, `unsafe_code` and rustc's default lints from being suppressed. It reads Rust source
+as rustc's tokens, so comments, strings and raw identifiers are what rustc takes them for and a
+macro's body is read too, and fails on a file under `crates/` that syn can't parse, and on:
 
 - any attribute that allows or expects a lint, at any depth (`cfg_attr` included), but an unsafe
   module's own `#![expect(unsafe_code, reason = "...")]`;

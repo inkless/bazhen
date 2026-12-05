@@ -415,9 +415,11 @@ name = "bazhen-standards"
 version = "0.1.0"
 dependencies = [
  "bazhen-rails",
+ "proc-macro2",
  "regex-automata",
  "serde",
  "serde_json",
+ "syn 3.0.10",
  "toml",
 ]
 

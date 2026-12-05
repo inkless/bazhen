@@ -1,6 +1,7 @@
 //! The repository's standards, checked over its files (docs/standards/code.md): each family of
 //! rules reads the tree and the allow-lists under `standards/`, and says what breaks a rule.
 
+pub mod attributes;
 pub mod capped;
 pub mod configs;
 pub mod context;
@@ -8,17 +9,21 @@ pub mod finding;
 pub mod flags;
 pub mod heavy;
 pub mod lists;
+pub mod macros;
 pub mod make;
 pub mod manifests;
 pub mod metadata;
 pub mod names;
 mod pattern;
+pub mod rust_source;
 pub mod tree;
+pub mod unsafe_modules;
 pub mod workflows;
 
 use finding::Finding;
 use lists::Lists;
 use metadata::Metadata;
+use rust_source::Sources;
 use tree::Tree;
 
 /// Every rule broken in `tree`, with `metadata` as `cargo metadata` reports the workspace or why
@@ -37,6 +42,19 @@ pub fn check(tree: &dyn Tree, metadata: Result<&Metadata, &str>) -> Vec<Finding>
     out.extend(workflows::failures(tree, &makefile.targets));
     out.extend(context::failures(tree));
     out.extend(manifests::failures(tree));
+    let sources = Sources::read(tree);
+    out.extend(sources.failures.iter().cloned());
+    out.extend(attributes::failures(&sources, &lists.crates));
+    out.extend(macros::failures(
+        tree,
+        &sources,
+        &lists.crates.macro_modules,
+    ));
+    out.extend(unsafe_modules::failures(
+        tree,
+        &sources,
+        &lists.crates.unsafe_modules,
+    ));
     match metadata {
         Ok(meta) => {
             out.extend(metadata::failures(meta, tree));

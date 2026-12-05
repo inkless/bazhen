@@ -1,5 +1,5 @@
-# The Rust crates' and modules' allow-lists, read by scripts/check-standards.ts and
-# crates/bazhen-capped/tests/lean.rs (docs/standards/rust.md).
+# The Rust crates' and modules' allow-lists, read by crates/bazhen-standards,
+# scripts/check-standards.ts and crates/bazhen-capped/tests/lean.rs (docs/standards/rust.md).
 
 # The crates a short-lived client must never build: an async runtime, the HTTP stack, SQLite. The
 # CLI and the hook start on every call, and a crate both they and the daemon use passes on

@@ -102,19 +102,6 @@ describe("findingsOf", () => {
     );
   });
 
-  it("fails an attributes case that doesn't name the cfg lists the scan reads live", () => {
-    const cfg = { "crates/x/src/a.rs": '#[cfg(target_os = "linux")]\nfn f() {}\n' };
-    const run = (uses: string[]) =>
-      findingsOf(aCase("attributes", cfg, { unsafeModules: {} }, uses), []);
-    expect(() => run([])).toThrow(
-      "the attributes family reads standards/crates.toml:CFG_ALLOWED, " +
-        "standards/crates.toml:CFG_VALUES live, so the case must name it in uses",
-    );
-    expect(run(["standards/crates.toml:CFG_ALLOWED", "standards/crates.toml:CFG_VALUES"])).toEqual(
-      [],
-    );
-  });
-
   it("fails a signal-chokepoints case that leaves out any signals list the scan reads live", () => {
     const lists = [
       "standards/signals.toml:SIGNAL_CHOKEPOINTS",
@@ -221,13 +208,13 @@ describe("argumentsOf", () => {
   it("refuses an arg of another shape than its family takes", () => {
     expect([
       refusal(
-        aCase("attributes", { "a.rs": "" }, { unsafeModules: [] }),
-        familyNamed("attributes"),
+        aCase("decoders", { "a.rs": "" }, { fuzzed: [], notDecoders: {} }),
+        familyNamed("decoders"),
       ),
       refusal(aCase("base-list", {}, { before: {}, files: 1 }), familyNamed("base-list")),
       refusal(aCase("base-list", {}, { before: [], files: "1" }), familyNamed("base-list")),
     ]).toEqual([
-      "Error: the attributes family takes TOML table for the arg unsafeModules, and the case's is array",
+      "Error: the decoders family takes TOML table for the arg fuzzed, and the case's is array",
       "Error: the base-list family takes TOML array for the arg before, and the case's is table",
       "Error: the base-list family takes TOML number for the arg files, and the case's is string",
     ]);
@@ -255,12 +242,12 @@ describe("argumentsOf", () => {
       argumentsOf(aCase("rust", {}, args), familyNamed("rust")).slice(2);
     expect({
       product,
-      given: rust({ unsafeModules: {}, options: '{"macroModules":null}' }),
-      left: rust({ unsafeModules: {} }),
+      given: rust({ options: '{"fuzzed":null}' }),
+      left: rust({}),
     }).toEqual({
       product: [[], new Set(["t"])],
-      given: [{}, { macroModules: null }],
-      left: [{}, undefined],
+      given: [{ fuzzed: null }],
+      left: [undefined],
     });
   });
 });
