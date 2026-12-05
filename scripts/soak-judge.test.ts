@@ -527,9 +527,9 @@ describe("judge", () => {
       (events) => [...events.filter(notFirstAttachOfR1), keptView(TEARDOWN, 605)],
     ],
     [
-      "a kept view that closed as far behind its worker as the soak's own lag may take",
+      "a kept view that closed a second behind its worker, whole and in order",
       "output-loss",
-      (events) => [...events.filter(notFirstAttachOfR1), ...keptViewBehind(3 * SEC)],
+      (events) => [...events.filter(notFirstAttachOfR1), ...keptViewBehind(SEC)],
     ],
     [
       "a terminal whose markers stop moving on",
@@ -873,8 +873,8 @@ describe("judge", () => {
       (events) => [...events.filter(notFirstAttachOfR1), keptView(TEARDOWN, 1310)],
     ],
     [
-      "a kept view that closed 2 s behind its worker, whole and in order, as the soak can read it",
-      (events) => [...events.filter(notFirstAttachOfR1), ...keptViewBehind(2 * SEC)],
+      "a kept view that closed half a second behind its worker, as a holder may be",
+      (events) => [...events.filter(notFirstAttachOfR1), ...keptViewBehind(SEC / 2)],
     ],
   ];
 
@@ -897,13 +897,11 @@ describe("judge", () => {
     });
   });
 
-  it("reports the worst tail a view closed with, a kept view's at teardown apart", () => {
-    const events = [...cleanRun().filter(notFirstAttachOfR1), ...keptViewBehind(2 * SEC)];
+  it("reports the worst tail a view closed with, against its one limit", () => {
+    const events = [...cleanRun().filter(notFirstAttachOfR1), ...keptViewBehind(SEC / 2)];
     expect(criterion(events, "output-loss", OPTIONS)).toMatchObject({
       status: "pass",
-      detail: expect.stringMatching(
-        /; the worst tail at a close 0\.00 s, of 1\.00 s; at a kept view's at teardown 2\.00 s, of 3\.00 s$/,
-      ),
+      detail: expect.stringMatching(/; the worst tail at a view's close 0\.50 s, of 1\.00 s$/),
     });
   });
 

@@ -235,24 +235,11 @@ const MIN_CHECKED_MS = 30_000;
  * marker written longer ago. A worker counts a marker written in its write's callback, once the OS
  * has taken the bytes: they are in the PTY and not yet the holder's. A write blocks while the PTY
  * is full, so the holder is behind by one PTY buffer and one flood batch at most, which a holder
- * still reading drains in milliseconds. One that hasn't in a second has stalled, which is a fault.
+ * still reading drains in milliseconds. The soak reads what has reached a view's socket before it
+ * reads or closes the view (`readArrived`), so its own work adds nothing. One that hasn't in a
+ * second has stalled, which is a fault; the worst tail is reported either way.
  */
 const WRITE_LAG_MS = 1_000;
-/**
- * How far a view the soak kept may trail its worker when the teardown closes it. The soak reads
- * every view on the thread that also takes apart each attach it records, so a view's bytes wait in
- * its socket while that runs, and a view closed straight after reads none of them. A flood's attach
- * is over a megabyte, about a second's work; the teardown closes the kept views straight after the
- * last batch of final attaches, two of them floods, and one run's kept view closed 2.2 s behind its
- * worker that way, whole and in order. Only those: a rotating attach is held a few seconds, so a
- * tail this long would leave its stream unchecked.
- */
-const TEARDOWN_LAG_MS = 3_000;
-/**
- * The least a view the soak kept is held: it opens one as each daemon life starts and holds it for
- * that life, while a rotating attach is held a few seconds.
- */
-const KEPT_VIEW_MS = MIN_CHECKED_MS;
 /** The fewest daemon lives whose baselines are fitted for growth across lives. */
 const MIN_LIVES = 3;
 /**
@@ -558,22 +545,18 @@ function outputLoss(run: Run) {
   }));
   const faults = seen.flatMap((a) => breaks(a.runs).map((b) => `${a.name} at ${a.t}: ${b}`));
   const written = Map.groupBy(ofKind(run.events, "marker"), (m) => m.name);
-  const worst = { attach: 0, teardown: 0 };
+  let worstTail = 0;
   for (const a of seen) {
     const upTo = newest(a.runs);
     const tail = tailAt(written.get(a.name) ?? [], a.until, upTo);
-    const atTeardown = a.until > run.to && a.until - a.t >= KEPT_VIEW_MS;
-    const which = atTeardown ? "teardown" : "attach";
-    worst[which] = Math.max(worst[which], tail.ms);
-    if (tail.ms >= (atTeardown ? TEARDOWN_LAG_MS : WRITE_LAG_MS)) {
+    worstTail = Math.max(worstTail, tail.ms);
+    if (tail.ms >= WRITE_LAG_MS) {
       faults.push(
         `${a.name} at ${a.t} saw up to ${upTo}, of ${tail.n} written ${tail.ms} ms before it closed`,
       );
     }
   }
-  const tails =
-    `the worst tail at a close ${secs(worst.attach)}, of ${secs(WRITE_LAG_MS)}; ` +
-    `at a kept view's at teardown ${secs(worst.teardown)}, of ${secs(TEARDOWN_LAG_MS)}`;
+  const tails = `the worst tail at a view's close ${secs(worstTail)}, of ${secs(WRITE_LAG_MS)}`;
   if (!hasWindow(run)) {
     return faults.length > 0
       ? result("output-loss", faults, "")

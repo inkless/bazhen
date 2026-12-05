@@ -44,6 +44,7 @@ import {
 import { homedir, hostname, loadavg, userInfo } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
+import { setImmediate as nextTurn } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
@@ -606,6 +607,15 @@ export interface Viewing {
 }
 
 /**
+ * Lets every view read what has reached its socket. The soak reads its views on the thread that
+ * also takes apart each attach it records, a flood's over a megabyte, so a view's newest bytes can
+ * wait in its socket for a second or more; and a timer that fell due meanwhile runs before any
+ * socket is read. One turn of the event loop reads them, so a view read or closed after it is
+ * read up to when it was.
+ */
+export const readArrived = (): Promise<void> => nextTurn();
+
+/**
  * A view's snapshot and the stream after it, read for `holdMs` once the snapshot has arrived, with
  * the attach's time, when it had, and when the stream was last read, both read on `now`. Every
  * marker written a second before the stream was last read is in the snapshot or the stream.
@@ -618,6 +628,7 @@ export async function watch(
   await waitFor("a view's snapshot", 10 * SEC, () => (view.hasSnapshot() ? true : undefined), 10);
   const t = now();
   await sleep(holdMs);
+  await readArrived();
   const snapshot = view.snapshot();
   const stream = view.received().subarray(snapshot.length);
   return { t, until: now(), snapshot, stream };
@@ -1271,9 +1282,14 @@ class Soak {
   private async unview(): Promise<void> {
     const viewed = this.viewed;
     this.viewed = [];
-    for (const { name, view, at } of viewed) {
+    await readArrived();
+    // Each closed before any is taken apart, which would leave the rest's bytes waiting.
+    const closed = viewed.map((kept) => {
       const until = Date.now();
-      view.close();
+      kept.view.close();
+      return { ...kept, until };
+    });
+    for (const { name, view, at, until } of closed) {
       await this.recordAttach(name, view, at, until);
     }
   }
@@ -1792,6 +1808,9 @@ class Soak {
     await this.viewsLane.hold(() => this.terminalsLane.hold(async () => {}));
     this.echo?.process.stdin.end();
     if (this.daemonUp) {
+      // The kept views first: closed after the final attaches, they would close while those are
+      // taken apart, their newest bytes unread.
+      await this.unview().catch((e: unknown) => this.log(`unview: ${String(e)}`));
       // Each worker checked once more, so loss after its last rotating attach is seen too.
       const workers = this.workers();
       for (let i = 0; i < workers.length; i += FINAL_ATTACHES_AT_ONCE) {
@@ -1803,7 +1822,6 @@ class Soak {
             ),
         );
       }
-      await this.unview().catch((e: unknown) => this.log(`unview: ${String(e)}`));
     }
     for (const name of this.terminals.keys()) this.record({ kind: "close", t: Date.now(), name });
     this.keepHolderLogs();

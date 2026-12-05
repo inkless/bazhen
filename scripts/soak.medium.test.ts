@@ -1,8 +1,9 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { connect, createServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
-import { main, readRun } from "./soak.ts";
+import { main, readRun, type Viewing, watch } from "./soak.ts";
 
 const root = mkdtempSync(join(tmpdir(), "bz-soak-run-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -131,5 +132,64 @@ describe("main --judge", () => {
       /^FAIL +daemon-memory +the daemon went down at 1970-01-01T00:00:00.000Z: it was killed by SIGKILL$/,
     );
     expect(await daemonMemory("gate")).toMatch(/^UNMEASURED +daemon-memory /);
+  });
+});
+
+/** A connected pair of loopback sockets: the end the test writes, and the one a view reads. */
+async function socketPair(): Promise<{ writer: Socket; reader: Socket; close: () => void }> {
+  const server = createServer();
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  const accepted = new Promise<Socket>((done) => server.once("connection", done));
+  const address = server.address();
+  if (address === null || typeof address === "string") throw new Error("no TCP address");
+  const reader = connect(address.port, "127.0.0.1");
+  await new Promise((done) => reader.once("connect", done));
+  const writer = await accepted;
+  return {
+    writer,
+    reader,
+    close: () => {
+      writer.destroy();
+      reader.destroy();
+      server.close();
+    },
+  };
+}
+
+/**
+ * A view reading `reader`, whose snapshot is there at the first look. That look also arms a timer
+ * due as a `holdMs` hold ends, and run before it: it writes `late` on `writer`, so the bytes reach
+ * the view's socket, then keeps the thread busy past the hold, before any socket is read.
+ */
+function busyAsTheHoldEnds(reader: Socket, writer: Socket, holdMs: number): Viewing {
+  const got: Buffer[] = [];
+  reader.on("data", (chunk: Buffer) => got.push(chunk));
+  let armed = false;
+  return {
+    hasSnapshot: () => {
+      if (!armed) {
+        armed = true;
+        setTimeout(() => {
+          writer.write("late");
+          const busy = Date.now() + 50;
+          while (Date.now() < busy);
+        }, holdMs);
+      }
+      return true;
+    },
+    snapshot: () => Buffer.alloc(0),
+    received: () => Buffer.concat(got),
+  };
+}
+
+describe("watch", () => {
+  it("reads what reached the view's socket while the soak was busy, before its end", async () => {
+    const { writer, reader, close } = await socketPair();
+    try {
+      const watched = await watch(busyAsTheHoldEnds(reader, writer, 20), 20);
+      expect(watched.stream.toString()).toBe("late");
+    } finally {
+      close();
+    }
   });
 });
