@@ -291,11 +291,10 @@ describe("signalling sources", () => {
 });
 
 describe("signalling tests", () => {
-  it("counts a Rust test ignored as signalling, and the holder and soak suites", () => {
+  it("counts a Rust test ignored as signalling, and the soak suite", () => {
     const ignored =
       '#[test]\n#[ignore = "signals processes; runs in make test-real ARGS=rust"]\nfn t() {}';
     expect(isSignallingTest("crates/x/tests/a.rs", ignored)).toBe(true);
-    expect(isSignallingTest("tests/holder/holder.test.ts", "")).toBe(true);
     expect(isSignallingTest("tests/soak/soak.test.ts", "")).toBe(true);
   });
 
