@@ -80,10 +80,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Each leg installs the one tool it runs: cargo-deny for check-rust, nextest for the tests.
+        # Each leg installs the tools it runs: cargo-deny for check-rust and cargo-mutants for the
+        # holder's equivalents, nextest for the tests.
         include:
           - leg: gates
-            tool: cargo-deny@0.20.2
+            tool: cargo-deny@0.20.2,cargo-mutants@27.1.0
           # One leg with nextest runs the namespace tests too, named so, not by its partition: a
           # new split can't drop them unseen.
           - leg: tests 1/2
@@ -123,6 +124,10 @@ jobs:
       # check's Rust gates: clippy, cargo-deny and the Rust schema. rustfmt runs in `check`.
       - if: matrix.leg == 'gates'
         run: make check-rust
+      # The holder's classified equivalents, against its mutants as they are: listing takes a
+      # second and builds nothing, so code that moves under one is seen on the push that moves it.
+      - if: matrix.leg == 'gates'
+        run: make check-mutants-holder
       - if: matrix.partition
         env:
           PARTITION: ${{ matrix.partition }}
