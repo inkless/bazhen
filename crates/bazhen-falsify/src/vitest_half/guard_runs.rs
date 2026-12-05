@@ -24,8 +24,7 @@ use crate::binaries::profile_of;
 use crate::calls::Reader;
 use crate::changes::{Change, is_revertible};
 use crate::guards::{
-    BreakKind, BreakPlan, broken_path_refusal, changes_code, failed_on_own_assertion,
-    is_fails_test, numstat_paths, reshapes,
+    BreakKind, BreakPlan, broken_path_refusal, failed_on_own_assertion, numstat_paths, reshapes,
 };
 use crate::new_tests::unparsed_in;
 use crate::related::related_reverts;
@@ -261,7 +260,7 @@ pub(super) fn check_plans(
             let refusal = |p: &String| broken_path_refusal(p, &related, plan.kind);
             if let Some(why) = paths.iter().find_map(refusal) {
                 plan.refuse(&t, format!("the break in {short}: {why}"));
-            } else if is_fails_test(&source, &t.title, reader)? {
+            } else if reader.fails_test(&source, &t.title)? {
                 plan.refuse(
                     &t,
                     "it is written with .fails, which inverts its result".to_owned(),
@@ -284,7 +283,7 @@ pub(super) fn check_plans(
             let show = ["show".to_owned(), format!(":{path}")];
             let show: Vec<&str> = show.iter().map(String::as_str).collect();
             let broken = surely(&show, scratch.git(repo, &show, None)?)?;
-            if changes_code(&at_head(path), &broken, reader)? {
+            if reader.changes_code(&at_head(path), &broken)? {
                 changed = true;
                 break;
             }

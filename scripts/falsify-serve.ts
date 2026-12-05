@@ -1,10 +1,11 @@
 // Run as `node scripts/falsify-serve.ts --serve`, it reads TypeScript for the Rust falsify: one
 // JSON request a line on stdin, one answer a line on stdout (`answer`).
 import { isMain } from "./is-main.ts";
-import { codeTokens, testCalls, testLiterals } from "./test-calls.ts";
+import { changesCode, failsTest, newTests } from "./falsify-read.ts";
+import { testCalls, testLiterals } from "./test-calls.ts";
 
 /** What `answer` reads a request with. */
-export const READERS = { testCalls, codeTokens, testLiterals };
+export const READERS = { testCalls, testLiterals, newTests, failsTest, changesCode };
 
 /**
  * `found` as JSON, each string in it with a lone surrogate made U+FFFD, as a test title or a
@@ -17,12 +18,58 @@ function wellFormed(found: unknown): string {
   );
 }
 
+type Field = (key: string) => unknown;
+const text = (value: unknown): value is string => typeof value === "string";
+
 /**
- * The answer to one request: `{"calls": source}`, `{"tokens": source}` or
- * `{"literals": source, "title": title}`, answered `{"ok": …}` with what `testCalls`, `codeTokens`
- * or `testLiterals` read, or `{"unreadable": why}`. A request of no such shape, or one whose reader
- * throws, is answered `{"refused": why}`, so the caller fails rather than reading it as a file with
- * no tests, and the server goes on to the next request.
+ * Each request a reader answers: its kind, the field that names it, and what it reads, or
+ * `undefined` for a request of that kind whose other fields aren't what it takes.
+ */
+const KINDS: [string, (field: Field, read: typeof READERS) => unknown][] = [
+  [
+    "calls",
+    (field, read) => {
+      const source = field("calls");
+      return text(source) ? read.testCalls(source) : undefined;
+    },
+  ],
+  [
+    "literals",
+    (field, read) => {
+      const [source, title] = [field("literals"), field("title")];
+      return text(source) && text(title) ? read.testLiterals(source, title) : undefined;
+    },
+  ],
+  [
+    "newTests",
+    (field, read) => {
+      const [head, base] = [field("newTests"), field("base")];
+      if (!text(head) || !(base === null || text(base))) return undefined;
+      return read.newTests(base ?? undefined, head);
+    },
+  ],
+  [
+    "failsTest",
+    (field, read) => {
+      const [source, title] = [field("failsTest"), field("title")];
+      return text(source) && text(title) ? read.failsTest(source, title) : undefined;
+    },
+  ],
+  [
+    "changesCode",
+    (field, read) => {
+      const [before, after] = [field("changesCode"), field("after")];
+      return text(before) && text(after) ? read.changesCode(before, after) : undefined;
+    },
+  ],
+];
+
+/**
+ * The answer to one request: an object whose field named for its kind (`calls`, `literals`,
+ * `newTests`, `failsTest` or `changesCode`) holds the source, with the kind's other fields,
+ * answered `{"ok": …}` with what its reader read, or `{"unreadable": why}`. A request of no such
+ * shape, or one whose reader throws, is answered `{"refused": why}`, so the caller fails rather
+ * than reading it as a file with no tests, and the server goes on to the next request.
  */
 export function answer(line: string, read: typeof READERS = READERS): string {
   let request: unknown;
@@ -31,20 +78,19 @@ export function answer(line: string, read: typeof READERS = READERS): string {
   } catch {
     return wellFormed({ refused: "the request isn't JSON" });
   }
-  const field = (key: string): unknown =>
+  const field: Field = (key) =>
     typeof request === "object" && request !== null ? Reflect.get(request, key) : undefined;
-  const [calls, tokens, literals, title] = ["calls", "tokens", "literals", "title"].map(field);
+  const kind = KINDS.find(([name]) => field(name) !== undefined);
   let found: unknown;
   try {
-    if (typeof calls === "string") found = read.testCalls(calls);
-    else if (typeof tokens === "string") found = read.codeTokens(tokens);
-    else if (typeof literals === "string" && typeof title === "string") {
-      found = read.testLiterals(literals, title);
-    } else {
-      return wellFormed({ refused: "the request is none of calls, tokens or literals" });
-    }
+    found = kind?.[1](field, read);
   } catch (error) {
     return wellFormed({ refused: `reading it threw: ${String(error)}` });
+  }
+  if (found === undefined) {
+    return wellFormed({
+      refused: `the request is none of ${KINDS.map(([name]) => name).join(", ")}`,
+    });
   }
   return wellFormed(typeof found === "string" ? { unreadable: found } : { ok: found });
 }

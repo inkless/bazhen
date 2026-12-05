@@ -1,5 +1,5 @@
 //! The [`Reader`] falsify reads tests with: one `node scripts/falsify-serve.ts --serve`, started
-//! for the run and asked one JSON line at a time, each answer read once per source.
+//! for the run and asked one JSON line at a time, each request asked once.
 //!
 //! falsify signals nothing, so it can't end a server that hangs: it waits a bounded time for each
 //! answer, and for the server to exit, and the caller runs the server under capped, whose time cap
@@ -17,8 +17,9 @@ use rustix::io::Errno;
 
 use crate::Unreadable;
 use crate::calls::{
-    Read, Reader, TestCall, TestLiterals, calls_answer, calls_request, literals_answer,
-    literals_request, tokens_answer, tokens_request,
+    NewTests, Read, Reader, TestCall, TestLiterals, bool_answer, calls_answer, calls_request,
+    changes_code_request, fails_test_request, literals_answer, literals_request, new_tests_answer,
+    new_tests_request,
 };
 
 /// The longest falsify waits for one answer: the server reads a test file in milliseconds, and
@@ -34,9 +35,8 @@ struct Pipes {
     /// `None` once closed, or given up on when it didn't answer.
     stdin: Option<ChildStdin>,
     stdout: BufReader<ChildStdout>,
-    calls: HashMap<String, Read<Vec<TestCall>>>,
-    literals: HashMap<(String, String), Read<TestLiterals>>,
-    tokens: HashMap<String, Read<Vec<String>>>,
+    /// Each answer line, by its request line.
+    answers: HashMap<String, String>,
     answer_wait: Duration,
 }
 
@@ -71,9 +71,7 @@ impl Served {
             pipes: RefCell::new(Pipes {
                 stdin: Some(stdin),
                 stdout: BufReader::new(stdout),
-                calls: HashMap::new(),
-                literals: HashMap::new(),
-                tokens: HashMap::new(),
+                answers: HashMap::new(),
                 answer_wait,
             }),
         })
@@ -136,36 +134,38 @@ impl Served {
     }
 }
 
-impl Reader for Served {
-    fn calls(&self, source: &str) -> Result<Read<Vec<TestCall>>, Unreadable> {
+impl Served {
+    /// The answer line to `request`, asked once.
+    fn answer(&self, request: &str) -> Result<String, Unreadable> {
         let mut pipes = self.pipes.borrow_mut();
-        if let Some(found) = pipes.calls.get(source) {
+        if let Some(found) = pipes.answers.get(request) {
             return Ok(found.clone());
         }
-        let found = calls_answer(&Self::ask(&mut pipes, &calls_request(source))?)?;
-        pipes.calls.insert(source.to_owned(), found.clone());
+        let found = Self::ask(&mut pipes, request)?;
+        pipes.answers.insert(request.to_owned(), found.clone());
         Ok(found)
+    }
+}
+
+impl Reader for Served {
+    fn calls(&self, source: &str) -> Result<Read<Vec<TestCall>>, Unreadable> {
+        calls_answer(&self.answer(&calls_request(source))?)
     }
 
     fn literals(&self, source: &str, title: &str) -> Result<Read<TestLiterals>, Unreadable> {
-        let mut pipes = self.pipes.borrow_mut();
-        let key = (source.to_owned(), title.to_owned());
-        if let Some(found) = pipes.literals.get(&key) {
-            return Ok(found.clone());
-        }
-        let found = literals_answer(&Self::ask(&mut pipes, &literals_request(source, title))?)?;
-        pipes.literals.insert(key, found.clone());
-        Ok(found)
+        literals_answer(&self.answer(&literals_request(source, title))?)
     }
 
-    fn tokens(&self, source: &str) -> Result<Read<Vec<String>>, Unreadable> {
-        let mut pipes = self.pipes.borrow_mut();
-        if let Some(found) = pipes.tokens.get(source) {
-            return Ok(found.clone());
-        }
-        let found = tokens_answer(&Self::ask(&mut pipes, &tokens_request(source))?)?;
-        pipes.tokens.insert(source.to_owned(), found.clone());
-        Ok(found)
+    fn new_tests(&self, base: Option<&str>, head: &str) -> Result<Read<NewTests>, Unreadable> {
+        new_tests_answer(&self.answer(&new_tests_request(base, head))?)
+    }
+
+    fn fails_test(&self, source: &str, title: &str) -> Result<bool, Unreadable> {
+        bool_answer(&self.answer(&fails_test_request(source, title))?)
+    }
+
+    fn changes_code(&self, before: &str, after: &str) -> Result<bool, Unreadable> {
+        bool_answer(&self.answer(&changes_code_request(before, after))?)
     }
 }
 
