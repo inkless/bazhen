@@ -17,6 +17,7 @@ pub mod port;
 pub mod related;
 pub mod renames;
 pub mod report;
+pub mod runner;
 pub mod rust_half;
 pub mod rust_source;
 pub mod served;

@@ -6,7 +6,7 @@
 //! for the next run's sweep.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
@@ -16,12 +16,12 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use bazhen_rails::cargo_config::{self, Read};
 use bazhen_rails::{Env, gate_env::gate_env};
-use serde_json::{Value, json};
+use serde_json::Value;
 use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 
-use crate::build_scope::{Scope, scope_of};
+use crate::build_scope::Scope;
 use crate::guards::breaks_of;
-use crate::mutants::{Mutant, in_turn_by_file, mutant_listing, parse_mutants, unmutate};
+use crate::mutants::unmutate;
 use crate::nextest::{
     RustTest, TestEvent, added_rust_tests, filterable, libtest_targets, nextest_filter,
     packages_of, rust_test_ids, test_events, test_filter,
@@ -30,6 +30,7 @@ use crate::port::{
     added_fn_names, changed_files, is_product_rust, package_name, port_paths, port_refusal,
     test_binary_of, test_name,
 };
+use crate::runner::{Ran, Runner};
 use crate::test_code::{TestCode, failed_on_assertion};
 use crate::worktrees::Worktree;
 
@@ -45,7 +46,7 @@ pub const WORKTREE_PREFIX: &str = "bz-falsify-";
 const RUN_TIMEOUT_MS: u64 = 300_000;
 /// The unmutated runs' limit, build included, in multiples of [`RUN_TIMEOUT_MS`]: they run once,
 /// and each test in them has [`TEST_LIMIT_MOST`]. A run under a mutant may take as long at most.
-const UNMUTATED_RUN_SCALE: u64 = 3;
+pub(crate) const UNMUTATED_RUN_SCALE: u64 = 3;
 /// The longest a new test may run unmutated, and under a mutant.
 const TEST_LIMIT_MOST: Duration = Duration::from_secs(120);
 /// The least a test may run under a mutant, so a mutant that hangs a quick test ends it soon.
@@ -63,14 +64,14 @@ const TEST_LIMIT_SCALE: u32 = 4;
 pub const RUST_DEADLINE: Duration = Duration::from_mins(75);
 const TIMEOUT_VAR: &str = "FALSIFY_RUST_TIMEOUT_MS";
 /// The limit on listing tests or mutants.
-const LIST_TIME: &str = "900s";
+pub(crate) const LIST_TIME: &str = "900s";
 /// The memory cap on each run, inside the falsify task's own.
 pub(crate) const RUN_MEMORY: &str = "8G";
 /// nextest's libtest JSON is experimental; the version pins its shape.
-const LIBTEST_JSON_VERSION: &str = "0.1";
+pub(crate) const LIBTEST_JSON_VERSION: &str = "0.1";
 /// The test gate's build options but its `--workspace`, so the tests falsify lists are the ones
 /// the gate runs.
-const TEST_BUILD: [&str; 8] = [
+pub(crate) const TEST_BUILD: [&str; 8] = [
     "--all-features",
     "--locked",
     "--config",
@@ -89,7 +90,6 @@ const GIT_LOCATION_VARS: [&str; 6] = [
     "GIT_OBJECT_DIRECTORY",
     "GIT_COMMON_DIR",
 ];
-const KILLS_ENV: &str = "BZ_CAPPED_KILLS";
 /// `pnpm install`'s arguments, then each mode it tries in turn, as the vitest half installs its
 /// worktree's: a Rust test may run the tree's TypeScript.
 pub(crate) const INSTALL_ARGS: [&str; 3] = ["install", "--frozen-lockfile", "--ignore-scripts"];
@@ -232,7 +232,7 @@ pub(crate) fn run_timeout_ms(env: &Env) -> Result<u64, Unjudged> {
 /// A run under a mutant's limit, build included: half again as long as the unmutated run took,
 /// from `least_ms` to [`UNMUTATED_RUN_SCALE`] times it, so a branch whose tests take long
 /// unmutated isn't cut short under every mutant.
-fn mutant_run_ms(least_ms: u64, unmutated: Duration) -> u64 {
+pub(crate) fn mutant_run_ms(least_ms: u64, unmutated: Duration) -> u64 {
     let took = u64::try_from(unmutated.as_millis()).unwrap_or(u64::MAX);
     (took.saturating_mul(3) / 2).clamp(least_ms, least_ms.saturating_mul(UNMUTATED_RUN_SCALE))
 }
@@ -308,20 +308,9 @@ fn install_command(top: &Path, tool: &str) -> String {
     )
 }
 
-/// A run's output and what capped said of it.
-#[derive(Debug, Default)]
-struct Ran {
-    out: String,
-    /// How long cargo said the build took, as it says it: `5.41s`, `1m 05s`.
-    built_in: Option<String>,
-    timed_out: bool,
-    memory_killed: bool,
-    left: Option<String>,
-}
-
 /// The last lines of a command's output, printable, clipped and indented, or a note that it
 /// printed nothing.
-fn indented_tail(text: &str) -> String {
+pub(crate) fn indented_tail(text: &str) -> String {
     let mut printable = String::with_capacity(text.len());
     let mut chars = text.chars().peekable();
     while let Some(c) = chars.next() {
@@ -361,7 +350,7 @@ fn indented_tail(text: &str) -> String {
 /// A capped command's output less the lines of capped's report that say how much memory it used,
 /// which crowd out what the command said. Any other line of capped's, such as one saying it
 /// stopped or killed the command and why, stays.
-fn without_capped_report(said: &str) -> String {
+pub(crate) fn without_capped_report(said: &str) -> String {
     said.lines()
         .filter(|line| {
             !line.starts_with("capped: peak ")
@@ -373,7 +362,7 @@ fn without_capped_report(said: &str) -> String {
 
 /// What capped's report says its command left running, as "N process(es)" or the names it
 /// counted, or `None` when it says nothing was.
-fn left_running(report: &str) -> Option<String> {
+pub(crate) fn left_running(report: &str) -> Option<String> {
     report.lines().find_map(|line| {
         let rest = line.strip_prefix("capped: stopped ")?;
         let (n, names) = rest.split_once(LEFT_RUNNING)?;
@@ -399,7 +388,7 @@ pub(crate) fn cargo_env(top: &Path, env: &Env) -> Env {
 }
 
 /// How long the build cargo reported in `report` took, as it says it.
-fn built_in(report: &str) -> Option<String> {
+pub(crate) fn built_in(report: &str) -> Option<String> {
     report.lines().find_map(|line| {
         let rest = line.trim_start().strip_prefix("Finished `")?;
         let (_, took) = rest.split_once(" target(s) in ")?;
@@ -444,7 +433,7 @@ pub(crate) fn cargo_config_refused(dir: &Path, env: &Env, what: &str) -> Option<
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Limits {
     pub(crate) run_ms: u64,
-    profile: String,
+    pub(crate) profile: String,
 }
 
 impl Limits {
@@ -503,267 +492,6 @@ fn profile(limit: Duration, longer: &[(String, Duration)]) -> String {
     )
 }
 
-/// Runs the branch's tests and mutants in its worktree.
-struct Runner<'a> {
-    branch: &'a Branch,
-    dir: PathBuf,
-    timeout_ms: u64,
-    /// Whether `FALSIFY_RUST_TIMEOUT_MS` set [`Runner::timeout_ms`], which then is each mutant's
-    /// run's limit exactly.
-    timeout_set: bool,
-}
-
-impl Runner<'_> {
-    /// The gates' environment for cargo, building into falsify's own target folder.
-    fn rust_env(&self) -> Env {
-        cargo_env(&self.branch.top, &self.branch.env)
-    }
-
-    /// `capped`'s rail, from the tree falsify was built from.
-    fn capped(&self) -> Command {
-        let mut command = Command::new(self.branch.rail_root.join("scripts/xtask.sh"));
-        command.arg("capped");
-        command
-    }
-
-    /// Runs `command` in the worktree, its output to `file`, its stderr to `err_file` if given.
-    fn capture(
-        &self,
-        mut command: Command,
-        env: Env,
-        file: &str,
-        err_file: Option<&str>,
-    ) -> Result<(bool, String, String), Unjudged> {
-        let out_path = self.dir.join(file);
-        command
-            .current_dir(&self.dir)
-            .env_clear()
-            .envs(env)
-            .stdin(Stdio::null())
-            .stdout(fs::File::create(&out_path)?);
-        if let Some(err) = err_file {
-            command.stderr(fs::File::create(self.dir.join(err))?);
-        }
-        unless_stopped()?;
-        let status = command.status()?;
-        unless_stopped()?;
-        let err = err_file.map_or(Ok(String::new()), |e| fs::read_to_string(self.dir.join(e)))?;
-        Ok((status.success(), fs::read_to_string(out_path)?, err))
-    }
-
-    /// Runs `command` in the worktree, its stdout and stderr both to `log`: whether it succeeded,
-    /// and what it said.
-    fn logged(&self, mut command: Command, log: &str) -> Result<(bool, String), Unjudged> {
-        let path = self.dir.join(log);
-        let out = fs::File::create(&path)?;
-        command
-            .current_dir(&self.dir)
-            .env_clear()
-            .envs(isolated(&self.branch.env))
-            .stdin(Stdio::null())
-            .stderr(out.try_clone()?)
-            .stdout(out);
-        unless_stopped()?;
-        let status = command.status()?;
-        unless_stopped()?;
-        Ok((status.success(), fs::read_to_string(path)?))
-    }
-
-    /// `pnpm <args>` in the worktree, under capped: the end of what it said if it failed.
-    fn pnpm_failure(&self, args: &[&str], log: &str) -> Result<Option<String>, Unjudged> {
-        let mut command = self.capped();
-        command.args(["--memory", RUN_MEMORY, "--time", INSTALL_TIME, "--", "pnpm"]);
-        command.args(args);
-        let (ok, said) = self.logged(command, log)?;
-        Ok((!ok).then(|| indented_tail(&without_capped_report(&said))))
-    }
-
-    /// Installs and builds the worktree's Node dependencies, as the vitest half does its own
-    /// worktree's, when the tree has a pnpm lockfile.
-    fn install_node(&self) -> Result<(), Unjudged> {
-        if !self.dir.join("package.json").exists() || !self.dir.join("pnpm-lock.yaml").exists() {
-            return Ok(());
-        }
-        let start = Instant::now();
-        let mut said = Vec::new();
-        for mode in INSTALL_MODES {
-            let mut args = INSTALL_ARGS.to_vec();
-            args.push(mode);
-            let log = format!("falsify-install-{}.log", mode.trim_start_matches('-'));
-            let Some(failed) = self.pnpm_failure(&args, &log)? else {
-                if let Some(unbuilt) = self.pnpm_failure(&["rebuild"], "falsify-rebuild.log")? {
-                    return Err(Unjudged::Refused(format!(
-                        "falsify: `pnpm rebuild` couldn't run the dependencies' builds where the \
-                         Rust tests run. A dependency with a build script has to be named in \
-                         pnpm-workspace.yaml's allowBuilds, true to run it or false to leave it \
-                         unbuilt.\n`pnpm rebuild` said:\n{unbuilt}"
-                    )));
-                }
-                say(&format!(
-                    "falsify: installed the Rust tests' Node dependencies in {} s",
-                    start.elapsed().as_secs_f64().round()
-                ));
-                return Ok(());
-            };
-            said.push(format!("`pnpm install {mode}` said:\n{failed}"));
-        }
-        Err(Unjudged::Refused(format!(
-            "falsify: couldn't install the Node dependencies where the Rust tests run; run `pnpm \
-             install` and retry.\n{}",
-            said.join("\n")
-        )))
-    }
-
-    /// The nextest list report for the worktree as it stands, or `None` when it couldn't list
-    /// the tests. A tree with no Cargo workspace has none.
-    fn list_tests(&self) -> Result<Option<Value>, Unjudged> {
-        if !self.dir.join("Cargo.toml").exists() {
-            return Ok(Some(json!({ "rust-suites": {} })));
-        }
-        let mut command = self.capped();
-        command.args(["--memory", RUN_MEMORY, "--time", LIST_TIME, "--"]);
-        command.args(["cargo-nextest", "nextest", "list"]);
-        command.args(Scope::Workspace.args());
-        command.args(TEST_BUILD);
-        command.args(["--message-format", "json"]);
-        let (ok, out, _) = self.capture(command, self.rust_env(), "falsify-nextest.json", None)?;
-        let report = serde_json::from_str::<Value>(&out).ok();
-        Ok(report.filter(|r| ok && rust_test_ids(r).is_ok()))
-    }
-
-    /// The mutants cargo-mutants lists in the code the diff in `diff` touches, each file's in
-    /// turn.
-    fn list_mutants(&self, diff: &Path) -> Result<Vec<Mutant>, String> {
-        let mut command = self.capped();
-        command.args(["--memory", RUN_MEMORY, "--time", LIST_TIME, "--"]);
-        command.args([
-            "cargo-mutants",
-            "mutants",
-            "--list",
-            "--json",
-            "--no-config",
-        ]);
-        command.args(["--workspace", "--diff", "--in-diff"]);
-        command.arg(diff);
-        let (ok, out, _) = self
-            .capture(command, self.rust_env(), "falsify-mutants.json", None)
-            .map_err(|e| e.to_string())?;
-        if !ok {
-            return Err("cargo-mutants failed".to_owned());
-        }
-        let listing = mutant_listing(&out).map_err(|e| match std::error::Error::source(&e) {
-            Some(cause) => format!("{e}: {cause}"),
-            None => e.to_string(),
-        })?;
-        parse_mutants(&listing)
-            .map(in_turn_by_file)
-            .map_err(|e| e.to_string())
-    }
-
-    /// The crates a run of `tests` builds, from `report`, HEAD's list report, and cargo's
-    /// metadata; or why it is the workspace.
-    ///
-    /// # Errors
-    ///
-    /// A stop that came while `cargo metadata` ran.
-    fn scope(&self, report: &Value, tests: &[RustTest]) -> Result<Result<Scope, String>, Unjudged> {
-        let owners = match packages_of(report, tests) {
-            Ok(owners) => owners,
-            Err(e) => return Ok(Err(e.to_string())),
-        };
-        Ok(self
-            .metadata()?
-            .and_then(|metadata| scope_of(&metadata, &owners).map_err(|e| e.to_string())))
-    }
-
-    /// Runs `tests` once, within `limits`, in a capped scope of their own, and returns nextest's
-    /// libtest-json-plus output, however it exited, and what capped said of it.
-    fn run_tests(
-        &self,
-        scope: &Scope,
-        tests: &[RustTest],
-        limits: &Limits,
-    ) -> Result<Ran, Unjudged> {
-        let profile_file = self.dir.join("falsify-nextest.toml");
-        fs::write(&profile_file, &limits.profile)?;
-        let kills = self.dir.join("falsify-memory-kills");
-        if kills.exists() {
-            fs::remove_file(&kills)?;
-        }
-        let mut env = self.rust_env();
-        env.insert("NEXTEST_EXPERIMENTAL_LIBTEST_JSON".into(), "1".into());
-        env.insert(KILLS_ENV.into(), kills.clone().into_os_string());
-        // A backtrace names product code, which would read as a crash rather than an assertion.
-        env.remove(&OsString::from("RUST_BACKTRACE"));
-        env.remove(&OsString::from("RUST_LIB_BACKTRACE"));
-        let time = format!("{}s", limits.run_ms.div_ceil(1000));
-        let mut command = self.capped();
-        command.args(["--own-scope", "--memory", RUN_MEMORY, "--time", &time, "--"]);
-        command.args(["cargo-nextest", "nextest", "run"]);
-        command.args(scope.args());
-        command.args(TEST_BUILD);
-        command.arg("--tool-config-file");
-        let mut profile = OsString::from("falsify:");
-        profile.push(profile_file);
-        command.arg(profile);
-        command.args([
-            "--profile",
-            "falsify",
-            "--message-format",
-            "libtest-json-plus",
-        ]);
-        command.args(["--message-format-version", LIBTEST_JSON_VERSION]);
-        // Only a sandbox runs this half, so a test ignored as signalling processes is judged too.
-        command.args(["--run-ignored", "all", "-E", &nextest_filter(tests)]);
-        let (_, out, err) = self.capture(
-            command,
-            env,
-            "falsify-results.json",
-            Some("falsify-capped.log"),
-        )?;
-        Ok(Ran {
-            out,
-            built_in: built_in(&err),
-            timed_out: err
-                .lines()
-                .any(|l| l.starts_with("capped: stopped at the ") && l.ends_with(" time cap")),
-            memory_killed: kills.exists(),
-            left: left_running(&err),
-        })
-    }
-
-    /// Applies `mutant` and, only if its file really changed, runs `body`; then undoes it,
-    /// whatever happened. False when the patch left the file as it was, so nothing ran.
-    fn with_mutant(
-        &self,
-        mutant: &Mutant,
-        body: impl FnOnce() -> Result<(), Unjudged>,
-    ) -> Result<bool, Unjudged> {
-        let path = self.dir.join(&mutant.file);
-        if !path.exists() {
-            return Ok(false);
-        }
-        let original = fs::read(&path)?;
-        let patch_file = self.dir.join("falsify-mutant.patch");
-        fs::write(&patch_file, &mutant.patch)?;
-        let env = &self.branch.env;
-        // Not applied, the file is unchanged, which is what decides.
-        let _ = git(&["apply", &patch_file.to_string_lossy()], &self.dir, env);
-        let applied = fs::read(&path)? != original;
-        let ran = if applied { body() } else { Ok(()) };
-        let undone = git(&["checkout", "--quiet", "--", &mutant.file], &self.dir, env);
-        ran?;
-        undone?;
-        if fs::read(&path)? != original {
-            return Err(Unjudged::Refused(format!(
-                "falsify: couldn't undo the mutant {}",
-                mutant.name
-            )));
-        }
-        Ok(applied)
-    }
-}
-
 /// Which tests a run's results show passing: an `ok`, and nothing else for the same test.
 fn passing(events: &[TestEvent]) -> impl Fn(&RustTest) -> bool + use<> {
     let ok: BTreeSet<String> = events
@@ -784,8 +512,11 @@ fn passing(events: &[TestEvent]) -> impl Fn(&RustTest) -> bool + use<> {
 /// at HEAD, and its target is that file's test binary. A commit that also changes a crate's own
 /// source ports nothing: its tests are judged as any new test is. A `Port:` line naming anything
 /// but a `*.test.ts` file its own commit deletes, and HEAD lacks, refuses the run.
-fn ported(runner: &Runner<'_>, added: &[RustTest]) -> Result<BTreeMap<String, String>, Unjudged> {
-    let branch = runner.branch;
+fn ported(
+    runner: &Runner,
+    branch: &Branch,
+    added: &[RustTest],
+) -> Result<BTreeMap<String, String>, Unjudged> {
     let dir = &runner.dir;
     let env = &branch.env;
     let range = format!("{}..{}", branch.base, branch.head);
@@ -969,21 +700,24 @@ pub fn judge_within(
     // A worktree of the base, then HEAD.
     let worktree = Worktree::add(&branch.top, &branch.env, &dir, &branch.base)?;
     let runner = Runner {
-        branch,
         dir: worktree.dir.clone(),
+        scratch: worktree.dir.clone(),
+        rail_root: branch.rail_root.clone(),
+        env: branch.env.clone(),
+        cargo_env: cargo_env(&branch.top, &branch.env),
         timeout_ms,
         timeout_set: branch
             .env
             .get(&OsString::from(TIMEOUT_VAR))
             .is_some_and(|value| !value.is_empty()),
     };
-    let before = runner.list_tests()?;
+    let before = runner.list_tests(&Scope::Workspace)?;
     git(
         &["checkout", "--quiet", "--detach", &branch.head],
         &dir,
         &branch.env,
     )?;
-    let after = runner.list_tests()?;
+    let after = runner.list_tests(&Scope::Workspace)?;
     let base_short: String = branch.base.chars().take(12).collect();
     let Some(after) = after else {
         return Err(Unjudged::Refused(format!(
@@ -1021,6 +755,7 @@ pub fn judge_within(
     }
     let judged = mutate(
         &runner,
+        branch,
         &after,
         (&added, &breaks),
         &at_base.into_iter().collect(),
@@ -1038,13 +773,13 @@ pub fn judge_within(
 /// `max_mutants` have run, or `elapsed` reaches `deadline`, which the breaks, run first, count
 /// against too.
 fn mutate(
-    runner: &Runner<'_>,
+    runner: &Runner,
+    branch: &Branch,
     report: &Value,
     (added, breaks): (&[RustTest], &[breaks::RustBreak]),
     at_base: &BTreeSet<String>,
     (max_mutants, deadline, elapsed): (usize, Duration, &dyn Fn() -> Duration),
 ) -> Result<Judgement, Unjudged> {
-    let branch = runner.branch;
     let dir = &runner.dir;
     // A crate's library and binaries share a target, so a new test named as one the base already
     // has there would be credited with the old test's failures.
@@ -1089,7 +824,9 @@ fn mutate(
     } else {
         let diff_file = dir.join("falsify-rust.diff");
         fs::write(&diff_file, &diff)?;
-        runner.list_mutants(&diff_file).map_err(|why| {
+        let selection = ["--workspace", "--diff", "--in-diff"].map(OsStr::new);
+        let selection = [&selection[..], &[diff_file.as_os_str()]].concat();
+        runner.list_mutants(&selection).map_err(|why| {
             Unjudged::Refused(format!(
                 "falsify: `cargo-mutants mutants --list` failed ({why}), so the new Rust tests \
                  can't be judged. Run it in the repository to see why; if cargo-mutants is \
@@ -1116,7 +853,7 @@ fn mutate(
     };
     let mut held = breaks::Held::of(&checked);
     let breaks_run = by_controls.iter().any(|k| !held.unheld.contains_key(k));
-    let port = ported(runner, added)?;
+    let port = ported(runner, branch, added)?;
     let is_ported = |t: &RustTest| port.contains_key(&t.key());
     // A ported test is judged by its unmutated run alone, so a branch that only ports runs it too.
     let judging = !runnable.is_empty()
@@ -1128,7 +865,12 @@ fn mutate(
     }
     let mut scope = Scope::Workspace;
     if judging {
-        match runner.scope(report, &runnable)? {
+        let owners = packages_of(report, &runnable).map_err(|e| e.to_string());
+        let scope_of_owners = match owners {
+            Ok(owners) => runner.scope(&owners)?,
+            Err(why) => Err(why),
+        };
+        match scope_of_owners {
             Ok(Scope::Packages(names)) => {
                 say(&format!(
                     "falsify: the Rust runs build only the crates the new tests' crates need: {}",
@@ -1149,7 +891,7 @@ fn mutate(
     let unmutated_limits = Limits::unmutated(runner.timeout_ms.saturating_mul(UNMUTATED_RUN_SCALE));
     let unmutated_start = Instant::now();
     let mut unmutated = if judging {
-        runner.run_tests(&scope, &runnable, &unmutated_limits)?
+        runner.run_tests(&scope, &nextest_filter(&runnable), &unmutated_limits)?
     } else {
         Ran::default()
     };
@@ -1188,7 +930,11 @@ fn mutate(
         let narrow = passing(&test_events(&unmutated.out, &targets));
         if !runnable.iter().all(&narrow) {
             let whole_start = Instant::now();
-            let whole = runner.run_tests(&Scope::Workspace, &runnable, &unmutated_limits)?;
+            let whole = runner.run_tests(
+                &Scope::Workspace,
+                &nextest_filter(&runnable),
+                &unmutated_limits,
+            )?;
             let whole_took = whole_start.elapsed();
             judge_leftovers(&whole, &runnable, "unmutated");
             let wide = passing(&test_events(&whole.out, &targets));
@@ -1324,7 +1070,7 @@ fn mutate(
         let mut out_of_memory = false;
         let mut built = None;
         let mut failed_under = |tests: &[RustTest]| -> Result<Vec<RustTest>, Unjudged> {
-            let tried = runner.run_tests(&scope, tests, &limits)?;
+            let tried = runner.run_tests(&scope, &nextest_filter(tests), &limits)?;
             built = built.take().or(tried.built_in);
             out_of_time |= tried.timed_out;
             out_of_memory |= tried.memory_killed;
@@ -1364,7 +1110,7 @@ fn mutate(
         if !confirmed.is_empty() {
             // And once with the mutant undone: a test that fails without it too, from state an
             // earlier run left behind, failed for some other reason than the mutant.
-            let recheck = runner.run_tests(&scope, &confirmed, &limits)?;
+            let recheck = runner.run_tests(&scope, &nextest_filter(&confirmed), &limits)?;
             judge_leftovers(&recheck, &confirmed, "recheck");
             let passes_again = passing(&test_events(&recheck.out, &targets));
             for t in confirmed.iter().filter(|t| passes_again(t)) {
