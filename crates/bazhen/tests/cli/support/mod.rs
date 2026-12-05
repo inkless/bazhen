@@ -1,0 +1,179 @@
+//! The `bazhen` CLI as a process, against a fake daemon on the socket it looks for.
+
+mod daemon;
+pub(crate) mod fixtures;
+mod matching;
+
+use std::fs::{self, DirBuilder};
+use std::io::{Read, Write as _};
+use std::os::unix::fs::DirBuilderExt as _;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::mpsc;
+use std::thread;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+pub(crate) use daemon::FakeDaemon;
+pub(crate) use matching::{KEY, contains, masked};
+
+pub(crate) type Res<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
+
+/// Past any call the CLI makes here, and short of the test's own timeout.
+const RUN: Duration = Duration::from_secs(20);
+
+/// The CLI under test: the build cargo made for these tests.
+pub(crate) const CLI: &str = env!("CARGO_BIN_EXE_bazhen");
+
+/// How a run of the CLI ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Ran {
+    pub(crate) code: i32,
+    pub(crate) stdout: String,
+    pub(crate) stderr: String,
+}
+
+/// A fresh home with a fake daemon on its socket, and nothing of the test run's environment.
+/// Its folder goes when it drops.
+#[derive(Debug)]
+pub(crate) struct Scene {
+    /// A directory of the scene's own, holding the rest.
+    pub(crate) root: PathBuf,
+    /// `BAZHEN_HOME`, under which the CLI looks for the daemon's socket.
+    pub(crate) home: PathBuf,
+    /// A directory to run the CLI in and keep files the CLI reads.
+    pub(crate) dir: PathBuf,
+    pub(crate) daemon: FakeDaemon,
+}
+
+/// A directory under `/tmp` of this process's own: short, as a socket's path must be.
+fn fresh_root() -> Res<PathBuf> {
+    static MADE: AtomicU32 = AtomicU32::new(0);
+    let nanos = SystemTime::now().duration_since(UNIX_EPOCH)?.subsec_nanos();
+    let root = PathBuf::from(format!(
+        "/tmp/bz-cli-{}-{}-{nanos:x}",
+        std::process::id(),
+        MADE.fetch_add(1, Ordering::Relaxed)
+    ));
+    DirBuilder::new().mode(0o700).create(&root)?;
+    Ok(fs::canonicalize(root)?)
+}
+
+impl Scene {
+    pub(crate) fn new() -> Res<Self> {
+        let root = fresh_root()?;
+        let home = root.join("home");
+        let dir = root.join("work");
+        DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(home.join("run"))?;
+        fs::create_dir(&dir)?;
+        let socket = home.join("run/bazhen.sock");
+        let daemon = match FakeDaemon::listen(&socket) {
+            Ok(daemon) => daemon,
+            Err(e) => {
+                let _ = fs::remove_dir_all(&root);
+                return Err(e);
+            }
+        };
+        Ok(Self {
+            root,
+            home,
+            dir,
+            daemon,
+        })
+    }
+
+    /// The scene's own environment: a PATH, and HOME as its root.
+    fn base_env(&self) -> Vec<(String, String)> {
+        let path = std::env::var("PATH").unwrap_or_else(|_| "/usr/bin:/bin".into());
+        vec![
+            ("PATH".into(), path),
+            ("HOME".into(), self.root.display().to_string()),
+        ]
+    }
+
+    /// Runs `bazhen <args>` in `dir`, with the scene's environment.
+    pub(crate) fn bazhen(&self, args: &[&str]) -> Res<Ran> {
+        self.bazhen_with(args, &[])
+    }
+
+    /// Runs `bazhen <args>` in `dir`, with `env` over the scene's environment.
+    pub(crate) fn bazhen_with(&self, args: &[&str], env: &[(&str, &str)]) -> Res<Ran> {
+        self.bazhen_fed(args, env, "")
+    }
+
+    /// As `bazhen_with`, with `input` on the CLI's stdin.
+    pub(crate) fn bazhen_fed(&self, args: &[&str], env: &[(&str, &str)], input: &str) -> Res<Ran> {
+        let mut all = self.base_env();
+        all.push(("BAZHEN_HOME".into(), self.home.display().to_string()));
+        all.extend(env.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())));
+        run(args, &all, &self.dir, input)
+    }
+}
+
+impl Drop for Scene {
+    fn drop(&mut self) {
+        self.daemon.stop();
+        let _ = fs::remove_dir_all(&self.root);
+    }
+}
+
+/// Reads all of `from` on a thread of its own, sending it when the stream ends.
+fn drain(mut from: impl Read + Send + 'static) -> mpsc::Receiver<String> {
+    let (sent, got) = mpsc::channel();
+    thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let _ = from.read_to_end(&mut bytes);
+        let _ = sent.send(String::from_utf8_lossy(&bytes).into_owned());
+    });
+    got
+}
+
+fn run(args: &[&str], env: &[(String, String)], cwd: &Path, input: &str) -> Res<Ran> {
+    let mut child = Command::new(CLI)
+        .args(args)
+        .env_clear()
+        .envs(env.iter().map(|(k, v)| (k, v)))
+        .current_dir(cwd)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    ended_by(&mut child, Instant::now() + RUN, input, args)
+}
+
+/// Feeds `input` to `child`, then waits for it to end and close its output, by `deadline`.
+fn ended_by(child: &mut Child, deadline: Instant, input: &str, args: &[&str]) -> Res<Ran> {
+    let stdout = drain(child.stdout.take().ok_or("no stdout")?);
+    let stderr = drain(child.stderr.take().ok_or("no stderr")?);
+    if let Some(mut stdin) = child.stdin.take() {
+        let input = input.to_owned();
+        // A CLI that doesn't read its stdin may exit before this lands; that is no failure of its.
+        thread::spawn(move || {
+            let _ = stdin.write_all(input.as_bytes());
+        });
+    }
+    let status = loop {
+        if let Some(status) = child.try_wait()? {
+            break status;
+        }
+        if Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(format!("bazhen {} ran past {RUN:?}", args.join(" ")).into());
+        }
+        thread::sleep(Duration::from_millis(5));
+    };
+    let left = deadline.saturating_duration_since(Instant::now());
+    let stdout = stdout.recv_timeout(left)?;
+    let stderr = stderr.recv_timeout(deadline.saturating_duration_since(Instant::now()))?;
+    Ok(Ran {
+        code: status
+            .code()
+            .ok_or_else(|| format!("bazhen {} ended by a signal: {status}", args.join(" ")))?,
+        stdout,
+        stderr,
+    })
+}
