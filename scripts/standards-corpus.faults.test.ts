@@ -141,14 +141,6 @@ describe("findingsOf", () => {
     expect(new Set(run(lists).map((f) => f.rule))).toEqual(new Set([missing.id]));
   });
 
-  it("asks a heavy-dependencies case to name HEAVY_CRATES only when it leaves out heavy", () => {
-    const lists = familyNamed("heavy-dependencies").lists;
-    expect([lists?.(aCase("x", {})), lists?.(aCase("x", {}, { heavy: [] }))]).toEqual([
-      ["standards/crates.toml:HEAVY_CRATES"],
-      [],
-    ]);
-  });
-
   it("keys each message the check gives, in its order", () => {
     const two = {
       "a.ts": `${comment("eslint-disable-line")}x;\n${comment("eslint-disable-next-line")}`,
@@ -258,17 +250,17 @@ describe("argumentsOf", () => {
       aCase("product-chokepoints", {}, { chokepoints: [], product: ["t"] }),
       familyNamed("product-chokepoints"),
     );
-    const heavy = argumentsOf(
-      aCase(
-        "heavy-dependencies",
-        {},
-        { metadata: '{"workspace_root":null}', lock: "", allowed: {} },
-      ),
-      familyNamed("heavy-dependencies"),
-    );
-    expect({ product, heavy }).toEqual({
+    // The paths and the reader before them are the case's files, shown in the test above.
+    const rust = (args: Record<string, unknown>) =>
+      argumentsOf(aCase("rust", {}, args), familyNamed("rust")).slice(2);
+    expect({
+      product,
+      given: rust({ unsafeModules: {}, options: '{"macroModules":null}' }),
+      left: rust({ unsafeModules: {} }),
+    }).toEqual({
       product: [[], new Set(["t"])],
-      heavy: [{ workspace_root: null }, "", {}, undefined],
+      given: [{}, { macroModules: null }],
+      left: [{}, undefined],
     });
   });
 });

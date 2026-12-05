@@ -45,15 +45,4 @@ describe("FAMILIES' lists", () => {
     const roots = Object.fromEntries(SOURCES.map((f) => [f, new URL(f, import.meta.url)]));
     expect(unfollowed(roots, fromDisk, repository())).toEqual([]);
   });
-
-  it("finds the lists a function reads through another file's imports and its own defaults", () => {
-    const graph = repository();
-    expect([
-      liveLists(graph, "allowedSignalFileFailures"),
-      liveLists(graph, "heavyDependencyFailures"),
-    ]).toEqual([
-      ["standards/signals.toml:ALLOWED_SIGNALS"],
-      ["standards/crates.toml:HEAVY_CRATES"],
-    ]);
-  });
 });

@@ -2746,164 +2746,6 @@ export type CargoMetadata = {
   }[];
 };
 
-// Where Cargo looks for each kind of target by default, relative to the crate: the only places
-// a target may be, so the scan reads every one.
-const TARGET_PLACES: Record<string, RegExp> = {
-  lib: /^src\/lib\.rs$/,
-  bin: /^src\/(?:main\.rs|bin\/[\w-]+\.rs|bin\/[\w-]+\/main\.rs)$/,
-  test: /^tests\/(?:[\w-]+\.rs|[\w-]+\/main\.rs)$/,
-  bench: /^benches\/(?:[\w-]+\.rs|[\w-]+\/main\.rs)$/,
-  example: /^examples\/(?:[\w-]+\.rs|[\w-]+\/main\.rs)$/,
-};
-const TARGET_FILE =
-  /^crates\/[^/]+\/(src\/(?:lib|main)\.rs|src\/bin\/[^/]+\.rs|src\/bin\/[^/]+\/main\.rs|(?:tests|benches|examples)\/[^/]+\.rs|(?:tests|benches|examples)\/[^/]+\/main\.rs)$/;
-
-/**
- * Why the workspace Cargo reports doesn't build what the checks read: every crate in crates/ a
- * member; every target of a kind the gates build, at Cargo's default place, run by the tests and
- * needing no feature; no build script or proc macro; every file at a default place a target; and
- * every dependency an exact version, or a path to a crate of ours. Read from Cargo itself, so no
- * spelling of a manifest can say one thing to the scan and another to Cargo.
- */
-export function metadataFailures(meta: CargoMetadata, paths: string[]): string[] {
-  const out: string[] = [];
-  const top = meta.workspace_root.replace(/\/?$/, "/");
-  const rel = (path: string) => (path.startsWith(top) ? path.slice(top.length) : path);
-  const sources = new Set<string>();
-  const members = new Set(meta.packages.map((p) => rel(p.manifest_path)));
-  for (const manifest of paths.filter((p) => /^crates\/[^/]+\/Cargo\.toml$/.test(p))) {
-    if (!members.has(manifest)) {
-      out.push(`${manifest}: isn't a member of the root workspace, so no gate builds it.`);
-    }
-  }
-  for (const pkg of meta.packages) {
-    const dir = rel(pkg.manifest_path).replace(/Cargo\.toml$/, "");
-    for (const t of pkg.targets) {
-      const src = rel(t.src_path);
-      sources.add(src);
-      const [kind = ""] = t.kind;
-      const place = TARGET_PLACES[kind];
-      if (place === undefined || t.kind.length !== 1) {
-        out.push(
-          `${dir}: target ${t.name} is a ${t.kind.join("/")}. A build script or proc macro of ` +
-            "ours could change what is compiled, or emit code no check reads.",
-        );
-      } else if (!src.startsWith(dir) || !place.test(src.slice(dir.length))) {
-        out.push(
-          `${dir}: target ${t.name} is built from ${src}. Keep each target where Cargo looks by ` +
-            "default (src/lib.rs, src/main.rs, src/bin/, tests/), where the checks read it.",
-        );
-      } else if (
-        (["lib", "bin", "test"].includes(kind) && !t.test) ||
-        (t["required-features"] ?? []).length > 0
-      ) {
-        out.push(
-          `${dir}: target ${t.name} is left out of the tests or needs a feature. Every target ` +
-            "builds and runs its tests.",
-        );
-      }
-    }
-    for (const dep of pkg.dependencies) {
-      const ours = dep.path !== undefined && /^crates\/[^/]+\/?$/.test(rel(dep.path) + "/");
-      if (dep.kind === "build") {
-        out.push(
-          `${dir}: ${dep.name} is a build dependency, and a crate here has no build script.`,
-        );
-      } else if (!ours && !dep.req.startsWith("=")) {
-        out.push(
-          `${dir}: ${dep.name} is \`${dep.req}\`. A dependency is pinned exactly in ` +
-            "[workspace.dependencies], or is a crate of ours in crates/.",
-        );
-      }
-    }
-  }
-  for (const file of paths.filter((p) => TARGET_FILE.test(p) && !sources.has(p))) {
-    out.push(`${file}: is where Cargo looks for a target, but no target builds it.`);
-  }
-  return out;
-}
-
-export const HEAVY_CRATES = STANDARDS_LISTS.HEAVY_CRATES;
-
-const HEAVY_ALLOWED = STANDARDS_LISTS.HEAVY_ALLOWED;
-
-/** Each package's dependencies, by name, as Cargo.lock records them. */
-export function lockGraph(lock: string): Map<string, string[]> {
-  const graph = new Map<string, string[]>();
-  for (const block of lock.split(/^\[\[package\]\]$/m).slice(1)) {
-    const name = /^name = "([^"]+)"$/m.exec(block)?.[1];
-    if (name === undefined) continue;
-    const list = /^dependencies = \[([^\]]*)\]/m.exec(block)?.[1] ?? "";
-    // An entry is `"name"`, or `"name version"` where two versions are locked.
-    const deps = [...list.matchAll(/"([^"\s]+)[^"]*"/g)].flatMap((m) => (m[1] ? [m[1]] : []));
-    graph.set(name, [...(graph.get(name) ?? []), ...deps]);
-  }
-  return graph;
-}
-
-/**
- * Where a member reaches a crate in HEAVY_CRATES through what it builds, and isn't listed in
- * `allowed`, each with the chain that gets there, and an entry of `allowed` that is stale. A
- * member's own edges come from `cargo metadata`, so dev-dependencies, which only its tests build,
- * don't count, and anything else does; past the first crate that isn't ours, from Cargo.lock.
- */
-export function heavyDependencyFailures(
-  meta: CargoMetadata,
-  lock: string,
-  allowed: Record<string, string>,
-  heavy: readonly string[] = HEAVY_CRATES,
-): string[] {
-  const third = lockGraph(lock);
-  const members = new Map(
-    meta.packages.map((p) => [
-      p.name,
-      p.dependencies.filter((d) => d.kind !== "dev").map((d) => d.name),
-    ]),
-  );
-  const edges = (name: string) => members.get(name) ?? third.get(name) ?? [];
-  const chains = (start: string) => {
-    const via = new Map<string, string>();
-    const queue = [start];
-    for (let name = queue.shift(); name !== undefined; name = queue.shift()) {
-      for (const next of edges(name)) {
-        if (next === start || via.has(next)) continue;
-        via.set(next, name);
-        queue.push(next);
-      }
-    }
-    const chain = (end: string) => {
-      const path = [end];
-      for (let at = via.get(end); at !== undefined; at = via.get(at)) path.unshift(at);
-      return path.join(" → ");
-    };
-    return heavy.filter((h) => via.has(h)).map(chain);
-  };
-  const out: string[] = [];
-  for (const name of members.keys()) {
-    const reached = chains(name);
-    if (Object.hasOwn(allowed, name)) {
-      if (reached.length === 0) {
-        out.push(
-          `standards/crates.toml: HEAVY_ALLOWED lists ${name}, which reaches none of ` +
-            "HEAVY_CRATES; remove it.",
-        );
-      }
-      continue;
-    }
-    for (const chain of reached) {
-      out.push(
-        `${name}: builds ${chain}. The CLI, the hook and the crates they share start on every ` +
-          "call, so they take no async runtime, HTTP stack or SQLite; a crate that needs one goes " +
-          "in HEAVY_ALLOWED in standards/crates.toml, with why (docs/standards/rust.md § Crates).",
-      );
-    }
-  }
-  for (const name of Object.keys(allowed).filter((n) => !members.has(n))) {
-    out.push(`standards/crates.toml: HEAVY_ALLOWED lists missing ${name}.`);
-  }
-  return out;
-}
-
 const HARNESS_CRATES = STANDARDS_LISTS.HARNESS_CRATES;
 
 const HARNESS_VOCABULARY = STANDARDS_LISTS.HARNESS_VOCABULARY;
@@ -3053,20 +2895,19 @@ export function harnessNameFailures(
 /**
  * The Rust rules' failures for a repository holding `paths`, read with `read`: no source that
  * suppresses a lint or builds an attribute a scan can't read. The lint configuration's pins and the
- * manifests' rules are crates/bazhen-standards' (configs.rs, flags.rs, manifests.rs).
+ * manifests', `cargo metadata`'s and the heavy crates' rules are crates/bazhen-standards'
+ * (configs.rs, flags.rs, manifests.rs, metadata.rs, heavy.rs).
  */
 export function rustFailures(
   paths: string[],
   read: (path: string) => string,
   unsafeModules: Record<string, string>,
   options: {
-    metadata?: CargoMetadata;
     macroModules?: Record<string, string>;
     fuzzed?: Record<string, string>;
     notDecoders?: Record<string, string>;
     publicByteFields?: Record<string, string>;
     foreignMacros?: Record<string, ForeignMacro>;
-    heavyAllowed?: Record<string, string>;
     harnessCrates?: Record<string, string>;
     harnessVocabulary?: Record<string, { free: boolean; why: string }>;
     harnessNamed?: Record<string, { names: readonly string[]; why: string }>;
@@ -3078,13 +2919,6 @@ export function rustFailures(
     if (!file.startsWith("crates/")) continue;
     out.push(...attributeFailures(file, read(file), unsafeModules));
     out.push(...macroFailures(file, read(file), options.macroModules ?? {}));
-  }
-  if (options.metadata !== undefined) {
-    out.push(...metadataFailures(options.metadata, paths));
-    if (paths.includes("Cargo.lock")) {
-      const lock = read("Cargo.lock");
-      out.push(...heavyDependencyFailures(options.metadata, lock, options.heavyAllowed ?? {}));
-    } else out.push("Cargo.lock is missing; the gates build with --locked.");
   }
   for (const file of Object.keys(options.macroModules ?? {}).filter((f) => !paths.includes(f))) {
     out.push(`standards/crates.toml: MACRO_MODULES lists missing ${file}.`);
@@ -3143,7 +2977,7 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 const str = (v: unknown) => typeof v === "string";
 
 /** Whether `cargo metadata`'s output has every field the checks read. */
-export function isCargoMetadata(value: unknown): value is CargoMetadata {
+function isCargoMetadata(value: unknown): value is CargoMetadata {
   return (
     isRecord(value) &&
     str(value.workspace_root) &&
@@ -3172,22 +3006,13 @@ export function isCargoMetadata(value: unknown): value is CargoMetadata {
 }
 
 function checkRust(): void {
-  const metadata = cargoMetadata();
-  if (typeof metadata === "string") {
-    failures.push(
-      `Cargo.toml: \`cargo metadata\` failed, so the workspace can't be read:\n${metadata}`,
-    );
-    return;
-  }
   failures.push(
     ...rustFailures(repoFiles(), (p) => readFileSync(join(root, p), "utf8"), UNSAFE_MODULES, {
-      metadata,
       macroModules: MACRO_MODULES,
       fuzzed: FUZZED_DECODERS,
       notDecoders: NOT_DECODERS,
       foreignMacros: FOREIGN_MACROS,
       publicByteFields: PUBLIC_BYTE_FIELDS,
-      heavyAllowed: HEAVY_ALLOWED,
       harnessCrates: HARNESS_CRATES,
       harnessVocabulary: HARNESS_VOCABULARY,
       harnessNamed: HARNESS_NAMED,
