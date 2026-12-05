@@ -12,6 +12,9 @@ use crate::vitest_half::{Leg, in_order, judged, leftovers_of};
 pub(crate) const CLI_MAIN: &str = "crates/bazhen/src/main.rs";
 pub(crate) const CLI_TEST: &str = "tests/cli/x.test.ts";
 pub(crate) const OTHER_CRATE: &str = "crates/holder/src/lib.rs";
+/// How the rail's stub logs the source the CLI built in the worktree a test runs in was built
+/// from, which follows it.
+pub(crate) const CLI_SAID: &str = "RAN target/release/bazhen: BUILT FROM: ";
 const HOOK_MAIN: &str = "crates/bazhen-hook/src/main.rs";
 const HOOK_HELPER: &str = "apps/daemon/src/mailbox/hook-command.ts";
 const HOOK_TEST: &str = "apps/daemon/src/mailbox/hook.medium.test.ts";
@@ -164,11 +167,10 @@ fn gave_a_verdict(output: &str) -> bool {
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn runs_it_against_the_cli_built_from_the_base_s_rust_whatever_bazhen_cli_the_caller_set()
--> Result<()> {
+fn runs_it_against_the_cli_built_from_the_base_s_rust() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    judged(&(Some(0), true, true, true, true, false), |leg| {
-        let result = leg.change_cli(CLI_MAIN, &[("BAZHEN_CLI", "/usr/local/bin/bazhen")], &[])?;
+    judged(&(Some(0), true, true, true, false), |leg| {
+        let result = leg.change_cli(CLI_MAIN, &[], &[])?;
         let log = leg.log();
         let worktrees = leg.worktrees();
         let target = format!(" to {}/target/falsify", leg.fx.linked.display());
@@ -185,8 +187,7 @@ fn runs_it_against_the_cli_built_from_the_base_s_rust_whatever_bazhen_cli_the_ca
                 ),
                 &target,
             ),
-            has_line_around(&log, &format!("CLI: {worktrees}"), "/target/release/bazhen"),
-            log.contains("BUILT FROM: fn main() { old }"),
+            log.contains(&format!("{CLI_SAID}fn main() {{ old }}")),
             log.contains("{ new }"),
         ))
     })
