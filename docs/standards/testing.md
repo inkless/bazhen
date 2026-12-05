@@ -44,6 +44,7 @@ Engineering at Google_.
 | medium | `crates/bazhen-stand-in-daemon/tests/chaos.rs`  | holders under a daemon's faults        | `make test-real ARGS=holder`                       |
 | medium | `crates/bazhen-host-guard/tests/containment.rs` | holders in real systemd scopes         | `make test-containment`, CI's containment job only |
 | large  | `tests/api/*.test.ts`                           | the daemon as a process, holders, CLIs | `make test-real ARGS=api`                          |
+| large  | `crates/bazhen-daemon/tests/api`                | the daemon as a process, holders, CLI  | `make test-real ARGS=rust`                         |
 | large  | `tests/e2e/*.spec.ts`                           | a daemon on holders, web, browser      | `make test-real ARGS=e2e`                          |
 | large  | `tests/soak/*.test.ts`                          | a daemon on holders, for minutes       | `make test-real ARGS=soak`                         |
 
@@ -110,6 +111,13 @@ suite holds the daemon to its behaviour whatever language either is written in.
 - **The release daemon runs it.** The suite, the e2e config and the soak start the daemon's release
   build, which their make targets build first with `make build-daemon`, and `bazhen start` starts
   the `bazhen-daemon` beside the CLI.
+- `crates/bazhen-daemon/tests/api` is the same suite in Rust, which its TypeScript files move
+  into. Its `support` starts the daemon and holder cargo built for the tests, copied under a
+  temporary home as `make build` lays them out, and reaches the daemon over its socket, HTTP, the
+  event stream and the CLI, with `bazhen-protocol`'s types. It sends any signal through
+  `bazhen-test-signal`, to the daemon it started, and closes the holders a test left by their own
+  protocol. Each test that starts a daemon is ignored as signalling processes, so it runs in
+  `make test-real ARGS=rust` or CI, never on the host.
 - `crates/bazhen/tests/cli` is the CLI's own, held to the same rule: it runs the `bazhen` binary
   cargo builds for it against a fake daemon on the socket the CLI looks for, and asserts what the
   CLI sent, printed and exited with. It starts no holder and signals no process but a CLI it

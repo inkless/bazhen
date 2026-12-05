@@ -1,0 +1,451 @@
+//! The daemon under test, run as `make build` lays it out, on a home of the test's own.
+
+use std::fs::{self, DirBuilder};
+use std::io::{Read, Write as _};
+use std::os::unix::fs::DirBuilderExt as _;
+use std::os::unix::net::UnixStream;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use bazhen_holder_proto::body::{HelloRequest, Versions};
+use bazhen_holder_proto::{Request, RequestId};
+use bazhen_protocol::agents::StateSnapshot;
+use bazhen_protocol::notices::{PairRequest, PairingCodeResponse};
+use bazhen_test_signal::Signal;
+use serde::Serialize;
+
+use super::events::{Cursor, EventStream, Refused, Upgrade};
+use super::http::{self, Reply, Via};
+use super::{BOUND, Res};
+
+/// Past any start a daemon under test makes, slow as a debug build hashing its holder is.
+const START: Duration = Duration::from_secs(30);
+
+/// How much of what the daemon prints `log` keeps: its latest.
+const LOG_KEPT: usize = 256 * 1024;
+
+/// The daemon cargo built for these tests.
+const DAEMON: &str = env!("CARGO_BIN_EXE_bazhen-daemon");
+
+/// A binary the workspace builds beside the daemon, in the same profile's directory.
+fn beside_daemon(name: &str) -> Res<PathBuf> {
+    let path = Path::new(DAEMON).with_file_name(name);
+    if path.is_file() {
+        Ok(path)
+    } else {
+        Err(format!(
+            "no {}: run the workspace's tests, which build it",
+            path.display()
+        )
+        .into())
+    }
+}
+
+/// A directory under `/tmp` of this process's own: short, as a socket's path must be.
+fn fresh_home() -> Res<PathBuf> {
+    static MADE: AtomicU32 = AtomicU32::new(0);
+    let nanos = SystemTime::now().duration_since(UNIX_EPOCH)?.subsec_nanos();
+    let home = PathBuf::from(format!(
+        "/tmp/bz-api-{}-{}-{nanos:x}",
+        std::process::id(),
+        MADE.fetch_add(1, Ordering::Relaxed)
+    ));
+    DirBuilder::new().mode(0o700).create(&home)?;
+    Ok(fs::canonicalize(home)?)
+}
+
+/// What the daemon has printed, both streams as they came, and how many are still open.
+#[derive(Debug, Default)]
+struct Printed {
+    text: Vec<u8>,
+    open: usize,
+}
+
+type Log = Arc<(Mutex<Printed>, Condvar)>;
+
+fn lock(printed: &Mutex<Printed>) -> MutexGuard<'_, Printed> {
+    printed.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Reads `from` into `log` on a thread of its own until it closes.
+fn keep(log: &Log, mut from: impl Read + Send + 'static) {
+    lock(&log.0).open += 1;
+    let log = Arc::clone(log);
+    thread::spawn(move || {
+        let mut chunk = [0u8; 8192];
+        let (printed, closed) = &*log;
+        while let Ok(n @ 1..) = from.read(&mut chunk) {
+            let mut printed = lock(printed);
+            printed
+                .text
+                .extend_from_slice(chunk.get(..n).unwrap_or_default());
+            let over = printed.text.len().saturating_sub(LOG_KEPT);
+            printed.text.drain(..over);
+        }
+        lock(printed).open -= 1;
+        closed.notify_all();
+    });
+}
+
+/// A daemon on a fresh home, the CLI that reaches it, and the clients a test drives it with. It
+/// is stopped, with the holders it left, and its home removed, when this drops.
+#[derive(Debug)]
+pub(crate) struct Daemon {
+    pub(crate) home: PathBuf,
+    binary: PathBuf,
+    cli: PathBuf,
+    port: u16,
+    /// What the daemon runs with, but its port; the CLI reaches this daemon with it too.
+    env: Vec<(String, String)>,
+    child: Option<Child>,
+    /// Whether the current daemon process is reaped, when its pid is no longer its.
+    reaped: bool,
+    /// How it exited, once reaped; `None` if it was killed at the bound.
+    status: Option<ExitStatus>,
+    log: Log,
+}
+
+impl Daemon {
+    /// A daemon on a fresh home, once it answers.
+    pub(crate) fn start() -> Res<Self> {
+        Self::start_with(&[])
+    }
+
+    /// As `start`, with `env` over the daemon's environment.
+    pub(crate) fn start_with(env: &[(&str, &str)]) -> Res<Self> {
+        let home = fresh_home()?;
+        let mut daemon = Self {
+            binary: home.join("target/release/bazhen-daemon"),
+            cli: beside_daemon("bazhen")?,
+            port: 0,
+            env: Vec::new(),
+            child: None,
+            reaped: false,
+            status: None,
+            log: Log::default(),
+            home,
+        };
+        daemon.lay_out()?;
+        let path = std::env::var("PATH").unwrap_or_else(|_| "/usr/bin:/bin".into());
+        let home = daemon.home.display().to_string();
+        daemon.env = [
+            ("HOME", home.as_str()),
+            ("BAZHEN_HOME", &home),
+            ("PATH", &path),
+        ]
+        .into_iter()
+        .chain(env.iter().copied())
+        .map(|(k, v)| (k.to_owned(), v.to_owned()))
+        .collect();
+        daemon.restart()?;
+        Ok(daemon)
+    }
+
+    /// The daemon and holder builds copied under the home, as `make build` lays them out: the
+    /// daemon starts holders from `release-holder` beside its own directory, and finds that from
+    /// its own path, so a link to the build cargo made would find none.
+    fn lay_out(&self) -> Res<()> {
+        let holder = beside_daemon("bazhen-holder")?;
+        let target = self.home.join("target");
+        fs::create_dir_all(target.join("release"))?;
+        fs::create_dir_all(target.join("release-holder"))?;
+        fs::copy(DAEMON, &self.binary)?;
+        fs::copy(holder, target.join("release-holder/bazhen-holder"))?;
+        Ok(())
+    }
+
+    /// Starts the daemon on its home, on a port it is free to take, and waits until it answers.
+    pub(crate) fn restart(&mut self) -> Res<()> {
+        if self.running() {
+            return Err("the daemon is still running".into());
+        }
+        self.port = std::net::TcpListener::bind("127.0.0.1:0")?
+            .local_addr()?
+            .port();
+        let mut child = Command::new(&self.binary)
+            .env_clear()
+            .envs(self.env.iter().map(|(k, v)| (k, v)))
+            .env("BAZHEN_PORT", self.port.to_string())
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()?;
+        self.log = Log::default();
+        keep(&self.log, child.stdout.take().ok_or("no stdout")?);
+        keep(&self.log, child.stderr.take().ok_or("no stderr")?);
+        self.child = Some(child);
+        self.reaped = false;
+        self.status = None;
+        self.answering()
+    }
+
+    /// Waits for the daemon to answer over HTTP, with its socket where its holders' are looked
+    /// for.
+    fn answering(&mut self) -> Res<()> {
+        let started = Instant::now();
+        loop {
+            if let Some(status) = self.exited()? {
+                return Err(format!("the daemon exited, {status}:\n{}", self.log()).into());
+            }
+            let health = http::request(&self.tcp(), "GET", "/v1/health", &[], b"");
+            // An unpaired caller is answered 401, which is answer enough that the daemon is up.
+            if health.is_ok_and(|r| matches!(r.status, 200 | 401)) {
+                if self.socket().exists() {
+                    return Ok(());
+                }
+                return Err(format!("no socket at {}", self.socket().display()).into());
+            }
+            if started.elapsed() > START {
+                return Err(
+                    format!("the daemon didn't answer in {START:?}:\n{}", self.log()).into(),
+                );
+            }
+            thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    /// How the daemon exited, if it has; reaped then, so it is never signalled after.
+    fn exited(&mut self) -> Res<Option<ExitStatus>> {
+        if !self.reaped
+            && let Some(child) = &mut self.child
+            && let Some(status) = child.try_wait()?
+        {
+            self.reaped = true;
+            self.status = Some(status);
+        }
+        Ok(self.status)
+    }
+
+    fn running(&self) -> bool {
+        self.child.is_some() && !self.reaped
+    }
+
+    /// Sends `signal` to the daemon process, which the test started and hasn't reaped.
+    pub(crate) fn signal(&self, signal: Signal) -> Res<()> {
+        match &self.child {
+            Some(child) if !self.reaped => {
+                bazhen_test_signal::signal(child.id(), signal).map_err(|e| format!("{e:?}").into())
+            }
+            _ => Err("no daemon is running".into()),
+        }
+    }
+
+    /// How the daemon exited, once it has and has closed its output; killed if it still runs
+    /// past the bound, when its code is `None`.
+    pub(crate) fn ended(&mut self) -> Res<Option<i32>> {
+        let status = match (&mut self.child, self.reaped) {
+            (_, true) => self.status,
+            (Some(child), false) => bazhen_test_signal::end_within(child, BOUND)?,
+            (None, false) => return Err("no daemon was started".into()),
+        };
+        self.reaped = true;
+        self.status = status;
+        let (printed, closed) = &*self.log;
+        let (printed, waited) = closed
+            .wait_timeout_while(lock(printed), BOUND, |p| p.open > 0)
+            .unwrap_or_else(PoisonError::into_inner);
+        drop(printed);
+        if waited.timed_out() {
+            return Err("the daemon's output stayed open after it exited".into());
+        }
+        Ok(status.and_then(|s| s.code()))
+    }
+
+    /// Kills the daemon outright, as a crash would.
+    pub(crate) fn crash(&mut self) -> Res<()> {
+        self.signal(Signal::KILL)?;
+        self.ended()?;
+        Ok(())
+    }
+
+    /// What the daemon has printed since it last started, its latest when that is long.
+    pub(crate) fn log(&self) -> String {
+        String::from_utf8_lossy(&lock(&self.log.0).text).into_owned()
+    }
+
+    pub(crate) fn socket(&self) -> PathBuf {
+        self.home.join("run/bazhen.sock")
+    }
+
+    /// The daemon as its socket's clients reach it.
+    pub(crate) fn local(&self) -> Via {
+        Via::Socket(self.socket())
+    }
+
+    /// The daemon as a browser reaches it.
+    pub(crate) fn tcp(&self) -> Via {
+        Via::Tcp(self.port)
+    }
+
+    /// The daemon's own origin, as a page it serves has.
+    pub(crate) fn url(&self) -> String {
+        format!("http://127.0.0.1:{}", self.port)
+    }
+
+    /// A request over the socket, with `body` as JSON when there is one.
+    pub(crate) fn call(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<&impl Serialize>,
+    ) -> Res<Reply> {
+        let body = body
+            .map(serde_json::to_vec)
+            .transpose()?
+            .unwrap_or_default();
+        http::request(&self.local(), method, path, &[], &body)
+    }
+
+    pub(crate) fn state(&self) -> Res<StateSnapshot> {
+        self.call("GET", "/v1/state", None::<&()>)?.json()
+    }
+
+    /// Pairs a browser named `name` on `origin`: a code over the socket, traded over HTTP for the
+    /// device's cookie, as `name=value`.
+    pub(crate) fn pair_browser(&self, name: &str, origin: &str) -> Res<String> {
+        let code: PairingCodeResponse = self
+            .call("POST", "/v1/pairing/codes", None::<&()>)?
+            .json()?;
+        let body = serde_json::to_vec(&PairRequest {
+            code: code.code,
+            name: Some(name.to_owned()),
+        })?;
+        let paired = http::request(
+            &self.tcp(),
+            "POST",
+            "/v1/pairing",
+            &[("Origin", origin)],
+            &body,
+        )?;
+        if paired.status != 200 {
+            return Err(format!("pairing answered {}: {}", paired.status, paired.text()).into());
+        }
+        let cookie = paired.header("set-cookie").ok_or("pairing set no cookie")?;
+        Ok(cookie.split(';').next().unwrap_or_default().to_owned())
+    }
+
+    /// The event stream over the socket, as `bazhen events` opens it, resuming after `cursor`.
+    pub(crate) fn socket_events(&self, cursor: &Cursor) -> Res<EventStream> {
+        self.socket_upgrade(cursor, Upgrade::default())?
+            .map_err(|Refused(status)| format!("the stream was refused {status}").into())
+    }
+
+    /// As `socket_events`, saying what `upgrade` says: the stream, or the status it was refused
+    /// with.
+    pub(crate) fn socket_upgrade(
+        &self,
+        cursor: &Cursor,
+        upgrade: Upgrade<'_>,
+    ) -> Res<Result<EventStream, Refused>> {
+        EventStream::open(&self.local(), cursor, upgrade)
+    }
+
+    /// The event stream over HTTP, as a browser opens it, from the daemon's own origin unless
+    /// `upgrade` names another: the stream, or the status it was refused with.
+    pub(crate) fn events(
+        &self,
+        cursor: &Cursor,
+        upgrade: Upgrade<'_>,
+    ) -> Res<Result<EventStream, Refused>> {
+        let url = self.url();
+        let upgrade = Upgrade {
+            origin: upgrade.origin.or(Some(&url)),
+            ..upgrade
+        };
+        EventStream::open(&self.tcp(), cursor, upgrade)
+    }
+
+    /// Waits until `stream` has every event the store holds now.
+    pub(crate) fn caught_up(&self, stream: &EventStream) -> Res<()> {
+        let held = self.state()?.event_id;
+        stream.wait_for(&format!("the stream to reach event {held}"), |seen| {
+            seen.last() >= held
+        })?;
+        Ok(())
+    }
+
+    /// Runs the CLI with `args`, reaching this daemon, to its end.
+    pub(crate) fn bazhen(&self, args: &[&str]) -> Res<Ran> {
+        let mut child = Command::new(&self.cli)
+            .args(args)
+            .env_clear()
+            .envs(self.env.iter().map(|(k, v)| (k, v)))
+            .env("BAZHEN_PORT", self.port.to_string())
+            .current_dir(&self.home)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()?;
+        let stdout = drained(child.stdout.take().ok_or("no stdout")?);
+        let stderr = drained(child.stderr.take().ok_or("no stderr")?);
+        let status = bazhen_test_signal::end_within(&mut child, BOUND)?
+            .ok_or_else(|| format!("bazhen {} ran past {BOUND:?}", args.join(" ")))?;
+        Ok(Ran {
+            code: status.code(),
+            stdout: stdout.join().map_err(|_| "the stdout reader panicked")?,
+            stderr: stderr.join().map_err(|_| "the stderr reader panicked")?,
+        })
+    }
+}
+
+/// How a run of the CLI ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Ran {
+    pub(crate) code: Option<i32>,
+    pub(crate) stdout: String,
+    pub(crate) stderr: String,
+}
+
+/// Everything `from` gives until it closes, read on a thread of its own so a full pipe never
+/// stops the child writing to it.
+fn drained(mut from: impl Read + Send + 'static) -> thread::JoinHandle<String> {
+    thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let _ = from.read_to_end(&mut bytes);
+        String::from_utf8_lossy(&bytes).into_owned()
+    })
+}
+
+/// Ends the terminal of the holder at `socket` by its own protocol, and waits for it to hang up:
+/// nothing is signalled. A holder answers a connection's requests in order, so `close` follows
+/// `hello` unanswered.
+fn close_holder(socket: &Path) -> Res<()> {
+    let mut conn = UnixStream::connect(socket)?;
+    conn.set_read_timeout(Some(BOUND))?;
+    let hello = Request::Hello {
+        id: RequestId(1),
+        body: HelloRequest {
+            protocol: Versions::spoken(),
+            writer: None,
+        },
+    };
+    conn.write_all(&hello.encode()?)?;
+    conn.write_all(&Request::Close { id: RequestId(2) }.encode()?)?;
+    let mut rest = Vec::new();
+    conn.read_to_end(&mut rest)?;
+    Ok(())
+}
+
+impl Drop for Daemon {
+    fn drop(&mut self) {
+        if self.running() {
+            let _ = self.signal(Signal::TERM);
+            let _ = self.ended();
+        }
+        let holders = bazhen_client::paths::holders_dir(
+            &self.home.join("run"),
+            rustix::process::getuid().as_raw(),
+        );
+        for entry in fs::read_dir(holders).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path.extension().is_some_and(|e| e == "sock") {
+                let _ = close_holder(&path);
+            }
+        }
+        let _ = fs::remove_dir_all(&self.home);
+    }
+}
