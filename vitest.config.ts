@@ -2,9 +2,7 @@ import { defineConfig } from "vitest/config";
 
 // First in every project: the tests start only inside a capped run.
 const CAPPED = "tests/support/capped-setup.ts";
-// The holder suite's part that needs a systemd user manager.
-const CONTAINMENT = "tests/holder/containment.test.ts";
-// capped's scope mode, which needs one too.
+// capped's scope mode, which needs a systemd user manager.
 const CAPPED_SCOPE = "tests/capped/scope.test.ts";
 // In every project: any test may be a property test.
 const SEEDED = "tests/support/fast-check-setup.ts";
@@ -61,7 +59,6 @@ export default defineConfig({
         test: {
           name: "holder",
           include: ["tests/holder/**/*.test.ts"],
-          exclude: [CONTAINMENT, "**/node_modules/**"],
           globalSetup: [CAPPED, "tests/support/holder-setup.ts"],
           setupFiles: [SEEDED],
           fileParallelism: false,
@@ -70,11 +67,10 @@ export default defineConfig({
         },
       },
       {
-        // Holders and capped in real systemd scopes: only where a user manager runs, as CI's
-        // containment job.
+        // capped in a real systemd scope: only where a user manager runs, as CI's containment job.
         test: {
           name: "containment",
-          include: [CONTAINMENT, CAPPED_SCOPE],
+          include: [CAPPED_SCOPE],
           globalSetup: [CAPPED, "tests/support/holder-setup.ts"],
           setupFiles: [SEEDED],
           fileParallelism: false,

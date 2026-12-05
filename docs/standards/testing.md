@@ -32,20 +32,20 @@ trailer naming each test it can't judge.
 Size is about what a test touches, and the file name declares it. The sizes follow _Software
 Engineering at Google_.
 
-| Size   | File                               | May touch                              | Runs in                                |
-| ------ | ---------------------------------- | -------------------------------------- | -------------------------------------- |
-| small  | `src/**/x.test.ts`                 | memory only                            | `make test`, in parallel, milliseconds |
-| small  | `scripts/*.test.ts`                | memory only                            | `make test`                            |
-| small  | `tests/support/*.test.ts`          | memory, some temporary files           | `make test`                            |
-| medium | `src/**/x.medium.test.ts`          | temporary files, subprocesses, sockets | `make test-medium`                     |
-| medium | `scripts/*.medium.test.ts`         | temporary files, git, subprocesses     | `make test-medium`                     |
-| medium | `scripts/*-bench.medium.test.ts`   | the hook and CLI binaries, timed       | `make test-bench`                      |
-| medium | `tests/holder/*.test.ts`           | holders and real PTYs                  | `make test-real ARGS=holder`           |
-| medium | `tests/holder/containment.test.ts` | holders in real systemd scopes         | CI's containment job only              |
-| medium | `tests/cli/*.test.ts`              | the CLI as a process, a fake daemon    | `make test-medium`                     |
-| large  | `tests/api/*.test.ts`              | the daemon as a process, holders, CLIs | `make test-real ARGS=api`              |
-| large  | `tests/e2e/*.spec.ts`              | a daemon on holders, web, browser      | `make test-real ARGS=e2e`              |
-| large  | `tests/soak/*.test.ts`             | a daemon on holders, for minutes       | `make test-real ARGS=soak`             |
+| Size   | File                                            | May touch                              | Runs in                                            |
+| ------ | ----------------------------------------------- | -------------------------------------- | -------------------------------------------------- |
+| small  | `src/**/x.test.ts`                              | memory only                            | `make test`, in parallel, milliseconds             |
+| small  | `scripts/*.test.ts`                             | memory only                            | `make test`                                        |
+| small  | `tests/support/*.test.ts`                       | memory, some temporary files           | `make test`                                        |
+| medium | `src/**/x.medium.test.ts`                       | temporary files, subprocesses, sockets | `make test-medium`                                 |
+| medium | `scripts/*.medium.test.ts`                      | temporary files, git, subprocesses     | `make test-medium`                                 |
+| medium | `scripts/*-bench.medium.test.ts`                | the hook and CLI binaries, timed       | `make test-bench`                                  |
+| medium | `tests/holder/*.test.ts`                        | holders and real PTYs                  | `make test-real ARGS=holder`                       |
+| medium | `crates/bazhen-host-guard/tests/containment.rs` | holders in real systemd scopes         | `make test-containment`, CI's containment job only |
+| medium | `tests/cli/*.test.ts`                           | the CLI as a process, a fake daemon    | `make test-medium`                                 |
+| large  | `tests/api/*.test.ts`                           | the daemon as a process, holders, CLIs | `make test-real ARGS=api`                          |
+| large  | `tests/e2e/*.spec.ts`                           | a daemon on holders, web, browser      | `make test-real ARGS=e2e`                          |
+| large  | `tests/soak/*.test.ts`                          | a daemon on holders, for minutes       | `make test-real ARGS=soak`                         |
 
 Rust tests take their size from the same rule, in the places `rust.md` § Tests names: a
 `#[cfg(test)] mod tests` or a crate's `tests/` that touches memory, temporary files or its own
