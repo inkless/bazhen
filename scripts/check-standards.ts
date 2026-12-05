@@ -19,14 +19,7 @@ import {
   typePaths,
   type UseBinding,
 } from "./rust-modules.ts";
-import {
-  isIdent,
-  itemEnd,
-  newlinesIn,
-  RUST_WHITESPACE,
-  rustCode,
-  testModuleFiles,
-} from "./rust-source.ts";
+import { itemEnd, newlinesIn, RUST_WHITESPACE, rustCode, testModuleFiles } from "./rust-source.ts";
 import {
   SIGNALS_IGNORE,
   SIGNAL_CHOKEPOINTS,
@@ -264,73 +257,6 @@ function checkWebTokens(): void {
   }
 }
 
-const UNSAFE_MODULES = STANDARDS_LISTS.UNSAFE_MODULES;
-
-/** The index just past the `]` that closes the `[` at `open`, or the end of `code`. */
-function closingBracket(code: string, open: number): number {
-  let depth = 0;
-  for (let i = open; i < code.length; i++) {
-    if (code[i] === "[") depth++;
-    else if (code[i] === "]" && --depth === 0) return i + 1;
-  }
-  return code.length;
-}
-
-const CFG_ALLOWED = STANDARDS_LISTS.CFG_ALLOWED;
-
-const CFG_VALUES = STANDARDS_LISTS.CFG_VALUES;
-
-/** The predicate of a cfg or cfg_attr attribute, or undefined for any other attribute. */
-function cfgPredicate(body: string): string | undefined {
-  const cfg = /^cfg(_attr)?\s*\(/.exec(body);
-  if (cfg === null) return undefined;
-  let predicate = body.slice(cfg[0].length);
-  if (cfg[1] !== undefined) {
-    for (let i = 0, depth = 0; i < predicate.length; i++) {
-      depth += predicate[i] === "(" ? 1 : predicate[i] === ")" ? -1 : 0;
-      if (predicate[i] === "," && depth === 0) {
-        predicate = predicate.slice(0, i);
-        break;
-      }
-    }
-  }
-  return predicate;
-}
-
-/** The predicates of a cfg or cfg_attr attribute that aren't in CFG_ALLOWED. */
-export function cfgOutsideAllowList(body: string): string[] {
-  const atoms = cfgPredicate(body)?.match(/\b[A-Za-z_]\w*\b/g) ?? [];
-  return [...new Set(atoms)].filter((a) => !["all", "any"].includes(a) && !(a in CFG_ALLOWED));
-}
-
-/**
- * The values a cfg or cfg_attr attribute gives a CFG_VALUES key that aren't on its list, anywhere
- * in it, a cfg nested in a cfg_attr included. `body` is the attribute as rustCode gives it, with
- * comments gone and each string `""`, and `strings` the contents of those strings, in order. A use
- * of the key that isn't `key = "value"` counts as outside the list.
- */
-export function cfgValuesOutsideAllowList(body: string, strings: readonly string[]): string[] {
-  if (cfgPredicate(body) === undefined) return [];
-  const out: string[] = [];
-  for (const [key, allowed] of Object.entries(CFG_VALUES)) {
-    const uses = body.match(new RegExp(`\\b${key}\\b`, "g"))?.length ?? 0;
-    const given = [...body.matchAll(new RegExp(`\\b${key}\\s*=\\s*""`, "g"))].map((m) => {
-      const nth = body.slice(0, m.index + m[0].length).match(/""/g)?.length ?? 0;
-      return strings[nth - 1] ?? "";
-    });
-    out.push(...given.filter((v) => !allowed.includes(v)).map((v) => `${key} = "${v}"`));
-    if (given.length !== uses) out.push(`${key} written other than as ${key} = "..."`);
-  }
-  return out;
-}
-
-const UNSAFE_EXPECT = /^expect\s*\(\s*unsafe_code\s*,\s*reason\s*=\s*""\s*,?\s*\)$/;
-const SEE_RUST_MD = "(docs/standards/rust.md § Lints).";
-
-// How a test ignored as signalling processes starts: by refusing to run off a sandbox.
-const REQUIRES_SANDBOX =
-  /^\s*bazhen_test_signal\s*::\s*require_sandbox\s*\(\s*\)\s*(?:\.\s*unwrap\s*\(\s*\)|\?)\s*;/;
-
 /**
  * Where the body of the first `fn` at or after `from` begins: just past its `{`, or, for a
  * function declared without one (`fn f(&self);` in a trait), just past its `;`, with no body.
@@ -351,128 +277,7 @@ function fnBodyStart(code: string, from: number): number {
   return code.length;
 }
 
-/**
- * Why the attributes in a Rust file don't hold to the standard. Every `#` must begin an attribute
- * written out in full, so a macro can't assemble one from tokens no scan reads; no attribute may
- * allow or expect a lint, but an unsafe module's `#![expect(unsafe_code)]`; and no code may come
- * from a file the scan doesn't read (`include!`, `#[path]`).
- */
-export function attributeFailures(
-  file: string,
-  source: string,
-  unsafeModules: Record<string, string>,
-): string[] {
-  const strings: string[] = [];
-  const code = rustCode(source, strings);
-  const out: string[] = [];
-  const at = (i: number) => `${file}:${code.slice(0, i).split("\n").length}`;
-  for (let i = code.indexOf("#"); i !== -1; i = code.indexOf("#", i + 1)) {
-    if (code[i - 1] === "r" && !isIdent(code[i - 2]) && isIdent(code[i + 1])) continue;
-    const head = /^#\s*(!?)\s*\[/.exec(code.slice(i));
-    if (head === null) {
-      out.push(
-        `${at(i)}: a \`#\` that doesn't begin an attribute, as a macro building one from tokens ` +
-          `writes it. Write the attribute out in full ${SEE_RUST_MD}`,
-      );
-      continue;
-    }
-    const end = closingBracket(code, i + head[0].length - 1);
-    const body = code.slice(i + head[0].length, end - 1).trim();
-    const where = at(i);
-    const attribute = `#${head[1]}[${body.replaceAll(/\s+/g, " ")}]`;
-    const first = code.slice(0, i + head[0].length).match(/""/g)?.length ?? 0;
-    const values = cfgValuesOutsideAllowList(body, strings.slice(first));
-    i = end - 1;
-    if (body.includes("$")) {
-      out.push(
-        `${where}: ${attribute} is built by a macro, so it could carry a lint suppression no check ` +
-          `sees. Write the attribute out ${SEE_RUST_MD}`,
-      );
-    } else if (/\bpath\s*=/.test(body)) {
-      out.push(
-        `${where}: ${attribute} loads a module from a path the checks don't read. Put the module ` +
-          "where Rust looks for it by default.",
-      );
-    } else if (/\b(allow|expect)\b/.test(body)) {
-      const allowed = file in unsafeModules && head[1] === "!" && UNSAFE_EXPECT.test(body);
-      if (!allowed) {
-        out.push(
-          `${where}: ${attribute} suppresses a lint. Fix the code instead; the only exceptions are ` +
-            "the workspace allow-list in Cargo.toml and an unsafe module's " +
-            "#![expect(unsafe_code)] (UNSAFE_MODULES in standards/crates.toml, " +
-            "docs/standards/rust.md).",
-        );
-      }
-    } else if (cfgOutsideAllowList(body).length > 0) {
-      out.push(
-        `${where}: ${attribute} compiles code only under ${cfgOutsideAllowList(body).join(", ")}, ` +
-          "which the gates never build, so no lint or test reads it. Use a cfg in CFG_ALLOWED in " +
-          `standards/crates.toml, or add one there with why ${SEE_RUST_MD}`,
-      );
-    } else if (values.length > 0) {
-      out.push(
-        `${where}: ${attribute} compiles code only under ${values.join(", ")}, which no gate ` +
-          "builds. Use a value in CFG_VALUES in standards/crates.toml, or add a gate that " +
-          `builds it ${SEE_RUST_MD}`,
-      );
-    } else if (
-      head[1] === "" &&
-      /^ignore\s*=\s*""$/.test(body) &&
-      strings[first] === SIGNALS_IGNORE
-    ) {
-      // A test that signals processes it didn't start: skipped on the host, and run in a sandbox
-      // by `cargo xtask gate test-all` (scripts/signal-paths.ts). It refuses to run anywhere else
-      // itself, so the attribute can't serve as a plain way to switch a test off.
-      if (!REQUIRES_SANDBOX.test(code.slice(fnBodyStart(code, end)))) {
-        out.push(
-          `${where}: a test ignored as "${SIGNALS_IGNORE}" must start with ` +
-            "`bazhen_test_signal::require_sandbox().unwrap();`, so a run off a sandbox fails " +
-            "instead of signalling anything (docs/standards/testing.md).",
-        );
-      }
-    } else if (/(?:^|,)\s*(ignore|should_panic)\b/.test(body)) {
-      out.push(
-        `${where}: ${attribute} skips a test, or passes it when it fails. A test runs, and fails ` +
-          "on what it asserts; check an error with a Result, not a panic. The one exception is " +
-          `#[ignore = "${SIGNALS_IGNORE}"] (docs/standards/testing.md).`,
-      );
-    } else if (/\bclippy\b/.test(body)) {
-      out.push(
-        `${where}: ${attribute} hides code from clippy or changes how it lints. Clippy reads ` +
-          `all of the code, under the workspace's lints ${SEE_RUST_MD}`,
-      );
-    }
-  }
-  for (const m of code.matchAll(/\binclude\b|\$\s*\w+\s*!/g)) {
-    out.push(
-      `${at(m.index)}: \`${m[0]}\` brings in code the checks don't read, or a macro the scan ` +
-        "can't name. Write the code in a module of the crate.",
-    );
-  }
-  return out;
-}
-
-const MACRO_MODULES = STANDARDS_LISTS.MACRO_MODULES;
-
 const FOREIGN_MACROS = STANDARDS_LISTS.FOREIGN_MACROS;
-
-/** Why a file outside MACRO_MODULES may not define a macro. */
-export function macroFailures(
-  file: string,
-  source: string,
-  macroModules: Record<string, string>,
-): string[] {
-  const code = rustCode(source);
-  const at = (i: number) => `${file}:${code.slice(0, i).split("\n").length}`;
-  return file in macroModules
-    ? []
-    : [...code.matchAll(/\bmacro_rules\s*!/g)].map(
-        (m) =>
-          `${at(m.index)}: defines a macro, inside which clippy doesn't lint, so a macro can ` +
-          "hide what it would flag. Write the code out, or list the module in MACRO_MODULES in " +
-          "standards/crates.toml with why (docs/standards/rust.md § Lints).",
-      );
-}
 
 const FUZZED_DECODERS = STANDARDS_LISTS.FUZZED_DECODERS;
 const NOT_DECODERS = STANDARDS_LISTS.NOT_DECODERS;
@@ -2633,26 +2438,6 @@ export function cargoManifestFailures(paths: string[], read: (path: string) => s
     });
 }
 
-const CRATE_ROOT = /^crates\/[^/]+\/(?:src\/(?:lib|main)\.rs|src\/bin\/.+|build\.rs)$/;
-
-/** Why an unsafe module could let `unsafe` reach beyond its own file. */
-export function unsafeModuleFailures(file: string, source: string): string[] {
-  const out: string[] = [];
-  if (CRATE_ROOT.test(file)) {
-    out.push(
-      `${file}: is a crate root, so its #![expect(unsafe_code)] would cover the whole crate. Keep ` +
-        "the unsafe code in a module of its own (docs/standards/rust.md § Unsafe).",
-    );
-  }
-  for (const m of rustCode(source).matchAll(/\bmod\s+\w+\s*[;{]/g)) {
-    out.push(
-      `${file}: \`${m[0]}\` declares a child module, which its #![expect(unsafe_code)] would ` +
-        "cover too. An unsafe module has no child modules (docs/standards/rust.md § Unsafe).",
-    );
-  }
-  return out;
-}
-
 const TOML_HEADER = /^\[\[?[^\]]*\]\]?$/;
 
 /**
@@ -2893,17 +2678,16 @@ export function harnessNameFailures(
 }
 
 /**
- * The Rust rules' failures for a repository holding `paths`, read with `read`: no source that
- * suppresses a lint or builds an attribute a scan can't read. The lint configuration's pins and the
- * manifests', `cargo metadata`'s and the heavy crates' rules are crates/bazhen-standards'
- * (configs.rs, flags.rs, manifests.rs, metadata.rs, heavy.rs).
+ * The Rust rules' failures for a repository holding `paths`, read with `read`: the decoders, the
+ * harness names and `compiled`. The lint configuration's pins, the manifests', `cargo metadata`'s
+ * and the heavy crates' rules, and the attribute, macro and unsafe module rules are
+ * crates/bazhen-standards' (configs.rs, flags.rs, manifests.rs, metadata.rs, heavy.rs,
+ * attributes.rs, macros.rs, unsafe_modules.rs).
  */
 export function rustFailures(
   paths: string[],
   read: (path: string) => string,
-  unsafeModules: Record<string, string>,
   options: {
-    macroModules?: Record<string, string>;
     fuzzed?: Record<string, string>;
     notDecoders?: Record<string, string>;
     publicByteFields?: Record<string, string>;
@@ -2913,21 +2697,7 @@ export function rustFailures(
     harnessNamed?: Record<string, { names: readonly string[]; why: string }>;
   } = {},
 ): string[] {
-  const out: string[] = [];
-  for (const file of paths.filter((p) => p.endsWith(".rs"))) {
-    // Rust source outside crates/ is crates/bazhen-standards' finding (manifests.rs).
-    if (!file.startsWith("crates/")) continue;
-    out.push(...attributeFailures(file, read(file), unsafeModules));
-    out.push(...macroFailures(file, read(file), options.macroModules ?? {}));
-  }
-  for (const file of Object.keys(options.macroModules ?? {}).filter((f) => !paths.includes(f))) {
-    out.push(`standards/crates.toml: MACRO_MODULES lists missing ${file}.`);
-  }
-  for (const file of Object.keys(unsafeModules)) {
-    if (paths.includes(file)) out.push(...unsafeModuleFailures(file, read(file)));
-    else out.push(`standards/crates.toml: UNSAFE_MODULES lists missing ${file}.`);
-  }
-  out.push(
+  return [
     ...decoderFailures(
       paths,
       read,
@@ -2936,8 +2706,6 @@ export function rustFailures(
       options.publicByteFields ?? {},
       options.foreignMacros ?? {},
     ),
-  );
-  out.push(
     ...harnessNameFailures(
       paths,
       read,
@@ -2945,9 +2713,8 @@ export function rustFailures(
       options.harnessVocabulary ?? {},
       options.harnessNamed ?? {},
     ),
-  );
-  out.push(...compiledFailures(paths, read));
-  return out;
+    ...compiledFailures(paths, read),
+  ];
 }
 
 /** The repository's files, tracked or not yet added, as git sees them. */
@@ -3007,8 +2774,7 @@ function isCargoMetadata(value: unknown): value is CargoMetadata {
 
 function checkRust(): void {
   failures.push(
-    ...rustFailures(repoFiles(), (p) => readFileSync(join(root, p), "utf8"), UNSAFE_MODULES, {
-      macroModules: MACRO_MODULES,
+    ...rustFailures(repoFiles(), (p) => readFileSync(join(root, p), "utf8"), {
       fuzzed: FUZZED_DECODERS,
       notDecoders: NOT_DECODERS,
       foreignMacros: FOREIGN_MACROS,

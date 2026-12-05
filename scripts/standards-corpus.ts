@@ -75,8 +75,6 @@ const json = (name: string, optional = false): Param => ({
 const ALLOWED_SIGNALS = "standards/signals.toml:ALLOWED_SIGNALS";
 const SIGNAL_CHOKEPOINTS = "standards/signals.toml:SIGNAL_CHOKEPOINTS";
 const PRODUCT_CHOKEPOINTS = "standards/signals.toml:PRODUCT_CHOKEPOINTS";
-const CFG_ALLOWED = "standards/crates.toml:CFG_ALLOWED";
-const CFG_VALUES = "standards/crates.toml:CFG_VALUES";
 
 /** Every family a case file may name, by its file's name. */
 export const FAMILIES: Readonly<Record<string, Family>> = {
@@ -89,11 +87,6 @@ export const FAMILIES: Readonly<Record<string, Family>> = {
     run: signals.allowedSignalFailures,
     params: [FILE, TEXT],
     lists: () => [ALLOWED_SIGNALS],
-  },
-  attributes: {
-    run: check.attributeFailures,
-    params: [FILE, TEXT, value("unsafeModules", "table")],
-    lists: () => [CFG_ALLOWED, CFG_VALUES],
   },
   "base-list": {
     run: check.baseListFailures,
@@ -129,7 +122,6 @@ export const FAMILIES: Readonly<Record<string, Family>> = {
       value("named", "table"),
     ],
   },
-  macros: { run: check.macroFailures, params: [FILE, TEXT, value("macroModules", "table")] },
   "migration-history": {
     run: check.migrationHistoryFailures,
     params: [value("changed", "array"), value("before", "array"), value("now", "array")],
@@ -158,7 +150,7 @@ export const FAMILIES: Readonly<Record<string, Family>> = {
   },
   rust: {
     run: check.rustFailures,
-    params: [PATHS, READ, value("unsafeModules", "table"), json("options", true)],
+    params: [PATHS, READ, json("options", true)],
   },
   "rust-list-shape": { run: check.rustListShapeFailures, params: [TEXT] },
   "shipped-code": { run: check.shippedCodeFailures, params: [value("baseText", "string"), TEXT] },
@@ -177,7 +169,6 @@ export const FAMILIES: Readonly<Record<string, Family>> = {
     run: check.unmarkedSignallingTests,
     params: [PATHS, READ, value("nonSignallingCloses", "table", true), set("holderCrates", true)],
   },
-  "unsafe-modules": { run: check.unsafeModuleFailures, params: [FILE, TEXT] },
 };
 
 /** The kinds of parameter that hand the function the case's files. */

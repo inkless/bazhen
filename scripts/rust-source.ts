@@ -5,7 +5,6 @@ const WORD = /\p{XID_Continue}+/uy;
 const RAW_IDENT = /r#[\p{XID_Start}_]\p{XID_Continue}*/uy;
 const RAW_OPENER = /#*"/y;
 const RAW_PREFIXES = new Set(["r", "br", "cr"]);
-export const isIdent = (c: string | undefined) => c !== undefined && /\w/.test(c);
 export const newlinesIn = (text: string) => text.replaceAll(/[^\n]/g, "");
 const charWidth = (text: string, i: number) => ((text.codePointAt(i) ?? 0) > 0xffff ? 2 : 1);
 const matchAt = (pattern: RegExp, text: string, i: number) => {

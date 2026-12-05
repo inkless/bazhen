@@ -824,13 +824,6 @@ describe("offTokenLines in scripts and markup", () => {
 
 const ROOT = "/repo/";
 type Pkg = CargoMetadata["packages"][number];
-const target = (kind: string, name: string, src: string, extra: object = {}) => ({
-  kind: [kind],
-  name,
-  src_path: `${ROOT}${src}`,
-  test: true,
-  ...extra,
-});
 const pkg = (name: string, targets: Pkg["targets"], dependencies: Pkg["dependencies"] = []) => ({
   name,
   manifest_path: `${ROOT}crates/${name}/Cargo.toml`,
@@ -839,61 +832,6 @@ const pkg = (name: string, targets: Pkg["targets"], dependencies: Pkg["dependenc
 });
 const meta = (...packages: Pkg[]): CargoMetadata => ({ workspace_root: ROOT, packages });
 const dep = (name: string, kind: string | null = null) => ({ name, req: "=1.0.0", kind });
-
-describe("rustFailures", () => {
-  const member =
-    '[package]\nname = "a"\n\n[dependencies]\nproptest = { workspace = true }\n\n[lints]\nworkspace = true\n';
-  const repo: Record<string, string> = {
-    "crates/a/Cargo.toml": member,
-    "crates/a/src/main.rs": "fn main() {}\n",
-    "crates/b/Cargo.toml": "[package]\n",
-    "crates/b/src/lib.rs": "#[expect(dead_code)]\nfn f() {}\n",
-    "crates/b/src/meta.rs": "macro_rules! m { ($a:meta) => { #[$a] fn g() {} } }\n",
-    "crates/b/src/pty.rs": "mod ffi;\n",
-    "apps/x/src/sneaky.rs": "#![expect(unsafe_code)]\n",
-    "crates/notes/README.md": "#[allow(x)]\n",
-  };
-  const failures = rustFailures(Object.keys(repo), (p) => repo[p] ?? "", {
-    "crates/a/src/gone.rs": "a module since removed",
-    "crates/b/src/pty.rs": "the PTY's FFI",
-  });
-  const about = (path: string) =>
-    failures.filter((f) => f.replace(/^([^:]+):\d+: /, "$1: ").startsWith(`${path}: `));
-
-  it("names a suppression, an attribute a macro builds, and a listed unsafe module's child", () => {
-    expect([
-      about("crates/b/src/lib.rs"),
-      about("crates/b/src/meta.rs"),
-      about("crates/notes/README.md"),
-      about("apps/x/src/sneaky.rs"),
-      about("crates/b/src/pty.rs"),
-    ]).toEqual([
-      [expect.stringContaining("#[expect(dead_code)] suppresses a lint")],
-      [expect.stringContaining("is built by a macro"), expect.stringContaining("defines a macro")],
-      [],
-      [],
-      [expect.stringContaining("declares a child module")],
-    ]);
-  });
-
-  it("leaves the workspace Cargo reports to the Rust rules, and names a listed macro module that's gone", () => {
-    // Held in a variable, as a caller still passing the report would: the option is gone.
-    const options = {
-      metadata: meta(pkg("a", [target("lib", "a", "crates/a/src/lib.txt")])),
-      macroModules: { "crates/a/src/gone.rs": "read" },
-    };
-    const found = rustFailures(["crates/a/src/lib.rs"], () => "", {}, options);
-    expect(found.filter((f) => /crates\/a\/|MACRO_MODULES/.test(f))).toEqual([
-      "standards/crates.toml: MACRO_MODULES lists missing crates/a/src/gone.rs.",
-    ]);
-  });
-
-  it("names an unsafe module that no longer exists", () => {
-    expect(about("standards/crates.toml").filter((f) => f.includes("UNSAFE"))).toEqual([
-      "standards/crates.toml: UNSAFE_MODULES lists missing crates/a/src/gone.rs.",
-    ]);
-  });
-});
 
 // How long byteTakers takes to read `source`, in ms.
 const elapsed = (source: string) => {
@@ -2388,15 +2326,10 @@ describe("rustFailures on decoders and fuzz crates", () => {
     "crates/p/src/lib.rs": "pub fn decode(b: &[u8]) {}\n",
     "crates/p/fuzz/Cargo.toml": '[package]\nname = "p-fuzz"\n',
   };
-  const failures = rustFailures(
-    Object.keys(repo),
-    (p) => repo[p] ?? "",
-    {},
-    {
-      fuzzed: {},
-      notDecoders: {},
-    },
-  );
+  const failures = rustFailures(Object.keys(repo), (p) => repo[p] ?? "", {
+    fuzzed: {},
+    notDecoders: {},
+  });
 
   it("reads each crate's decoders, and leaves a fuzz crate's manifest to the Rust rules", () => {
     expect([
