@@ -1,0 +1,901 @@
+//! Nothing in the workspace's Rust sends a signal but the chokepoints `standards/signals.toml`
+//! lists, which check the target (docs/standards/rust.md § Signals): a pid unchecked can end
+//! every process the user owns. A raw call counts wherever it is named, as is the import of one,
+//! and a `use` of libc or a `signal` module that brings in `kill`, a glob or a rename, or is a
+//! `pub use` another file could import through. A product chokepoint is exempt in its product
+//! code alone, where it may only call each by its path; its tests send through
+//! `bazhen_test_signal` like any others, and may not reach its product code's imports unread.
+//! An `ALLOWED_SIGNALS` entry lets one call through, matched against the file's code text
+//! (`rust_code`), as many times as it says.
+
+use std::collections::{BTreeSet, HashSet};
+use std::ops::Range;
+
+use proc_macro2::{Delimiter, Span, TokenStream, TokenTree};
+use syn::ext::IdentExt as _;
+
+use crate::finding::Finding;
+use crate::lists::{AllowedSignal, Signals};
+use crate::pattern;
+use crate::rust_code::{Code, doc_comment};
+use crate::rust_source::{Lexed, Sources, flat, group, is, is_punct};
+use crate::test_code::product;
+use crate::tree::Tree;
+
+const LISTS: &str = "standards/signals.toml";
+
+/// The raw calls, by name: each sends a signal, or is a syscall's number for one.
+const RAW: &[&str] = &[
+    "kill_process",
+    "kill_process_group",
+    "kill_current_process_group",
+    "pidfd_send_signal",
+    "killpg",
+    "tgkill",
+    "tkill",
+    "sigqueue",
+    "SYS_kill",
+    "SYS_tkill",
+    "SYS_tgkill",
+    "SYS_pidfd_send_signal",
+    "SYS_rt_sigqueueinfo",
+];
+
+/// How a raw call is named without being called: brought in by a `use` or an `extern crate`, or
+/// taken as a value. Either way a child module, the file's tests, can reach it by a name the
+/// scan doesn't read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Held {
+    Imported,
+    Value,
+}
+
+#[derive(Debug)]
+struct Signal {
+    at: usize,
+    line: usize,
+    call: String,
+    held: Option<Held>,
+}
+
+/// A `use` statement, `pub` and all, to its `;`: where it is in the code text, and its words.
+#[derive(Debug)]
+struct Use {
+    range: Range<usize>,
+    line: usize,
+    text: String,
+    words: Vec<String>,
+    public: bool,
+}
+
+#[derive(Default)]
+struct Scan {
+    direct: Vec<Signal>,
+    uses: Vec<Use>,
+    bare_kills: Vec<usize>,
+    syscalled: HashSet<usize>,
+}
+
+pub fn failures(
+    tree: &dyn Tree,
+    sources: &Sources,
+    test_only: &BTreeSet<String>,
+    signals: &Signals,
+) -> Vec<Finding> {
+    let mut out = list_failures(tree, signals);
+    for (file, source) in &sources.parsed {
+        let product_chokepoint = signals.product_chokepoints.contains(file);
+        if signals.signal_chokepoints.contains_key(file) && !product_chokepoint {
+            continue;
+        }
+        let code = Code::of(&source.lexed);
+        let allowed = allowed_in(file, &code.text, signals, &mut out);
+        let tests = TestLines::of(&source.lexed, test_only.contains(file));
+        let calls: Vec<Signal> = signals_in(&source.lexed, &code)
+            .into_iter()
+            .filter(|s| !allowed.iter().any(|span| span.contains(&s.at)))
+            .collect();
+        for call in &calls {
+            let in_test = tests.has(call.line);
+            if product_chokepoint && !in_test {
+                if let Some(held) = call.held {
+                    out.push(held_finding(file, call, held));
+                }
+                continue;
+            }
+            out.push(
+                Finding::new(
+                    "signal-chokepoints.direct",
+                    file,
+                    format!(
+                        "sends a signal directly ({}); send it through {}, which checks its \
+                         target (docs/standards/testing.md).",
+                        call.call,
+                        chokepoint_for(file, in_test)
+                    ),
+                )
+                .at_line(call.line),
+            );
+        }
+        if product_chokepoint {
+            out.extend(reach_failures(file, &source.lexed, &code, &tests, &calls));
+        }
+    }
+    out
+}
+
+fn held_finding(file: &str, call: &Signal, held: Held) -> Finding {
+    let what = match held {
+        Held::Imported => "imports a raw signal",
+        Held::Value => "takes a raw signal as a value",
+    };
+    Finding::new(
+        "signal-chokepoints.held",
+        file,
+        format!(
+            "{what} ({}); a chokepoint calls each by its path where it names it, as a name it \
+             imports or holds reaches the file's tests (docs/standards/rust.md § Signals).",
+            call.call
+        ),
+    )
+    .at_line(call.line)
+}
+
+/// Each glob `use` and each bare `kill`, not a method's, on a chokepoint's test lines and on no
+/// line with a call: either reaches a name its product code imports, which the scan doesn't
+/// read there.
+fn reach_failures(
+    file: &str,
+    lexed: &Lexed,
+    code: &Code,
+    tests: &TestLines,
+    calls: &[Signal],
+) -> Vec<Finding> {
+    let scan = Scan::of(lexed, code);
+    let globs = scan
+        .uses
+        .iter()
+        .filter(|u| u.words.iter().any(|w| w == "*"))
+        .map(|u| (u.range.start, u.line, u.text.clone()));
+    let bare = scan
+        .bare_kills
+        .iter()
+        .map(|&at| (at, code.line(at), "a bare kill".to_owned()));
+    let mut reaches: Vec<(usize, usize, String)> = globs.chain(bare).collect();
+    reaches.sort_unstable();
+    reaches
+        .into_iter()
+        .filter(|(_, line, _)| tests.has(*line) && !calls.iter().any(|c| c.line == *line))
+        .map(|(_, line, call)| {
+            Finding::new(
+                "signal-chokepoints.unread-reach",
+                file,
+                format!(
+                    "a test in a chokepoint reaches its product code's imports through {call}, \
+                     which the scan doesn't read; name what it takes, and send through \
+                     bazhen_test_signal (docs/standards/rust.md § Signals)."
+                ),
+            )
+            .at_line(line)
+        })
+        .collect()
+}
+
+/// Where a file that wants to send a signal should send it from.
+fn chokepoint_for(file: &str, in_test: bool) -> &'static str {
+    let integration = file
+        .strip_prefix("crates/")
+        .and_then(|rest| rest.split_once('/'))
+        .is_some_and(|(_, within)| within.starts_with("tests/"));
+    if in_test || integration {
+        "bazhen_test_signal (crates/bazhen-test-signal)"
+    } else if file.starts_with("crates/bazhen-holder/src/") {
+        "crates/bazhen-holder/src/guard.rs"
+    } else {
+        "crates/bazhen-host-guard (docs/standards/rust.md § Signals)"
+    }
+}
+
+/// What is wrong with the lists themselves: a chokepoint or an allowed file that no longer
+/// exists, whose entry would let a copy put there send, and a Rust chokepoint outside the tests'
+/// crate that `PRODUCT_CHOKEPOINTS` doesn't list, which would exempt its tests, or an entry
+/// there that is no chokepoint.
+fn list_failures(tree: &dyn Tree, signals: &Signals) -> Vec<Finding> {
+    let paths = tree.paths();
+    let missing = |list: &str, file: &str| {
+        Finding::new(
+            "signal-chokepoints.missing-file",
+            LISTS,
+            format!("{list} lists missing {file}."),
+        )
+    };
+    let mut out: Vec<Finding> = signals
+        .signal_chokepoints
+        .keys()
+        .filter(|file| !paths.contains(*file))
+        .map(|file| missing("SIGNAL_CHOKEPOINTS", file))
+        .collect();
+    out.extend(
+        signals
+            .allowed_signals
+            .keys()
+            .filter(|file| !paths.contains(*file))
+            .map(|file| missing("ALLOWED_SIGNALS", file)),
+    );
+    for file in signals.signal_chokepoints.keys() {
+        let rust = std::path::Path::new(file)
+            .extension()
+            .is_some_and(|e| e == "rs");
+        if rust
+            && !file.starts_with("crates/bazhen-test-signal/")
+            && !signals.product_chokepoints.contains(file)
+        {
+            out.push(Finding::new(
+                "signal-chokepoints.product-unlisted",
+                LISTS,
+                format!(
+                    "{file} is a Rust chokepoint; list it in PRODUCT_CHOKEPOINTS, so its tests \
+                     send through bazhen_test_signal like any others."
+                ),
+            ));
+        }
+    }
+    for file in &signals.product_chokepoints {
+        if !signals.signal_chokepoints.contains_key(file) {
+            out.push(Finding::new(
+                "signal-chokepoints.product-not-chokepoint",
+                LISTS,
+                format!("PRODUCT_CHOKEPOINTS lists {file}, which is no chokepoint."),
+            ));
+        }
+    }
+    out
+}
+
+/// Where in `text` the `ALLOWED_SIGNALS` entries for `file` allow a signal, each entry found as
+/// many times as it says or a finding. An entry whose pattern doesn't build allows nothing.
+fn allowed_in(
+    file: &str,
+    text: &str,
+    signals: &Signals,
+    out: &mut Vec<Finding>,
+) -> Vec<Range<usize>> {
+    let mut allowed = Vec::new();
+    for entry in signals.allowed_signals.get(file).into_iter().flatten() {
+        match spans(entry, text) {
+            Ok(spans) => {
+                let count = entry.count.map_or(1, |c| c.get() as usize);
+                if spans.len() != count {
+                    out.push(Finding::new(
+                        "signal-chokepoints.allowed-count",
+                        file,
+                        format!(
+                            "an allowed signal ({}) is found {} times, not {count}; list each \
+                             call it allows in standards/signals.toml.",
+                            entry.why,
+                            spans.len()
+                        ),
+                    ));
+                }
+                // A fixture's text holds kills by command line, never a raw call.
+                if entry.fixture != Some(true) {
+                    allowed.extend(spans);
+                }
+            }
+            Err(why) => out.push(Finding::new(
+                "signal-chokepoints.allowed-pattern",
+                LISTS,
+                format!("an ALLOWED_SIGNALS entry for {file}: {why}, so it allows nothing."),
+            )),
+        }
+    }
+    allowed
+}
+
+/// Each place `entry` matches `text`: each match, or the first match of its `at` within it.
+fn spans(entry: &AllowedSignal, text: &str) -> Result<Vec<Range<usize>>, String> {
+    let code = pattern::regex(&entry.code)?;
+    let at = entry.at.as_deref().map(pattern::regex).transpose()?;
+    Ok(code
+        .find_iter(text.as_bytes())
+        .filter(|m| !m.is_empty())
+        .map(|m| {
+            let part = at
+                .as_ref()
+                .and_then(|at| at.find(text.as_bytes().get(m.range()).unwrap_or_default()));
+            part.map_or(m.range(), |p| m.start() + p.start()..m.start() + p.end())
+        })
+        .collect())
+}
+
+/// The lines of a file only tests compile: all of a test-only module, or each line holding
+/// code under `#[cfg(test)]`.
+struct TestLines {
+    whole: bool,
+    lines: BTreeSet<usize>,
+}
+
+impl TestLines {
+    fn of(lexed: &Lexed, whole: bool) -> Self {
+        let mut kept = Vec::new();
+        spans_of(product(lexed.tokens.clone()), &mut kept);
+        let kept: HashSet<usize> = kept.iter().map(|s| s.byte_range().start).collect();
+        let mut all = Vec::new();
+        spans_of(lexed.tokens.clone(), &mut all);
+        let lines = all
+            .iter()
+            .filter(|s| !kept.contains(&s.byte_range().start))
+            .flat_map(|s| s.start().line..=s.end().line)
+            .collect();
+        Self { whole, lines }
+    }
+
+    fn has(&self, line: usize) -> bool {
+        self.whole || self.lines.contains(&line)
+    }
+}
+
+/// The span of each token of `stream`, a group's delimiters included.
+fn spans_of(stream: TokenStream, out: &mut Vec<Span>) {
+    for token in stream {
+        match token {
+            TokenTree::Group(g) => {
+                out.push(g.span_open());
+                spans_of(g.stream(), out);
+                out.push(g.span_close());
+            }
+            other => out.push(other.span()),
+        }
+    }
+}
+
+/// Every raw signal named in a file, allowed or not.
+fn signals_in(lexed: &Lexed, code: &Code) -> Vec<Signal> {
+    let Scan {
+        mut direct, uses, ..
+    } = Scan::of(lexed, code);
+    for signal in &mut direct {
+        let imported =
+            signal.call.starts_with("extern") || uses.iter().any(|u| u.range.contains(&signal.at));
+        if imported {
+            signal.held = Some(Held::Imported);
+        }
+    }
+    let imports: Vec<Signal> = uses
+        .iter()
+        .filter(|u| !direct.iter().any(|d| u.range.contains(&d.at)))
+        .filter_map(signal_import)
+        .collect();
+    direct.extend(imports);
+    direct.sort_by_key(|s| s.at);
+    direct
+}
+
+/// A `use` that names libc or a `signal` module and brings in `kill`, a glob or a rename, or is
+/// a `pub use`: a name for a kill the scan doesn't read, here or in a file importing it.
+fn signal_import(u: &Use) -> Option<Signal> {
+    let has = |word: &str| u.words.iter().any(|w| w == word);
+    let what = if has("libc") {
+        "libc"
+    } else if has("signal") {
+        "a `signal` module"
+    } else {
+        return None;
+    };
+    let how = if u.public {
+        "is a `pub use`"
+    } else if has("kill") {
+        "imports kill"
+    } else if has("*") {
+        "imports a glob"
+    } else if has("as") {
+        "renames"
+    } else {
+        return None;
+    };
+    Some(Signal {
+        at: u.range.start,
+        line: u.line,
+        call: format!("{}, which names {what} and {how}", u.text),
+        held: Some(Held::Imported),
+    })
+}
+
+impl Scan {
+    fn of(lexed: &Lexed, code: &Code) -> Self {
+        let mut scan = Self::default();
+        scan.walk(lexed.tokens.clone(), code);
+        scan
+    }
+
+    fn walk(&mut self, stream: TokenStream, code: &Code) {
+        let tokens: Vec<TokenTree> = stream.into_iter().collect();
+        let mut i = 0;
+        while let Some(token) = tokens.get(i) {
+            if let Some((_, next)) = doc_comment(&tokens, i) {
+                i = next;
+                continue;
+            }
+            match token {
+                TokenTree::Ident(ident) => self.ident(&tokens, i, &ident.unraw().to_string(), code),
+                TokenTree::Group(g) => self.walk(g.stream(), code),
+                _ => {}
+            }
+            i += 1;
+        }
+    }
+
+    fn ident(&mut self, tokens: &[TokenTree], i: usize, name: &str, code: &Code) {
+        let Some(token) = tokens.get(i) else { return };
+        let at = start(token, code);
+        let ident_at = |k: usize, word: &str| matches!(tokens.get(k), Some(TokenTree::Ident(w)) if is(w, word));
+        let path = |k: usize| is_punct(tokens.get(k), ':') && is_punct(tokens.get(k + 1), ':');
+        let found = |call: String, after: usize, held: Option<Held>, this: &mut Self| {
+            let called = if call.starts_with("SYS_") {
+                this.syscalled.contains(&at) && is_punct(tokens.get(after), ',')
+            } else {
+                called_at(tokens, after)
+            };
+            this.direct.push(Signal {
+                at,
+                line: code.line(at),
+                call,
+                held: held.or((!called).then_some(Held::Value)),
+            });
+        };
+        match name {
+            "use" => {
+                let used = use_at(tokens, i, code);
+                if let Some(brace) = kill_group(tokens, i + 1) {
+                    let end = end(tokens.get(brace), code).unwrap_or(at);
+                    let text = squeeze(code.text.get(at..end).unwrap_or_default());
+                    found(text, brace + 1, Some(Held::Imported), self);
+                }
+                self.uses.extend(used);
+            }
+            "extern"
+                if ident_at(i + 1, "crate")
+                    && (ident_at(i + 2, "libc") || ident_at(i + 2, "nix"))
+                    && ident_at(i + 3, "as") =>
+            {
+                let krate = if ident_at(i + 2, "libc") {
+                    "libc"
+                } else {
+                    "nix"
+                };
+                found(
+                    format!("extern crate {krate} as"),
+                    i + 4,
+                    Some(Held::Imported),
+                    self,
+                );
+            }
+            "libc" | "signal" if path(i + 1) && ident_at(i + 3, "kill") => {
+                found(format!("{name}::kill"), i + 4, None, self);
+            }
+            "syscall" => {
+                if let Some(args) = group(tokens.get(i + 1), Delimiter::Parenthesis) {
+                    let args: Vec<TokenTree> = args.stream().into_iter().collect();
+                    let mut k = 0;
+                    while matches!(args.get(k), Some(TokenTree::Ident(_))) && path(k + 1) {
+                        k += 3;
+                    }
+                    if let Some(number) = args.get(k) {
+                        self.syscalled.insert(start(number, code));
+                    }
+                }
+            }
+            "kill" if !is_punct(i.checked_sub(1).and_then(|b| tokens.get(b)), '.') => {
+                self.bare_kills.push(at);
+            }
+            _ if RAW.contains(&name) => found(name.to_owned(), i + 1, None, self),
+            _ => {}
+        }
+    }
+}
+
+/// The `use` statement whose `use` is `tokens[i]`, with a `pub` before it.
+fn use_at(tokens: &[TokenTree], i: usize, code: &Code) -> Option<Use> {
+    let mut first = i;
+    let restricted = i
+        .checked_sub(1)
+        .and_then(|b| group(tokens.get(b), Delimiter::Parenthesis))
+        .is_some();
+    let before = |back: usize| {
+        i.checked_sub(back)
+            .and_then(|b| tokens.get(b))
+            .is_some_and(|t| matches!(t, TokenTree::Ident(p) if p == "pub"))
+    };
+    if before(1) {
+        first = i - 1;
+    } else if restricted && before(2) {
+        first = i - 2;
+    }
+    let stop = (i..tokens.len())
+        .find(|&k| is_punct(tokens.get(k), ';'))
+        .unwrap_or(tokens.len());
+    let statement = tokens.get(first..stop)?;
+    let from = start(tokens.get(first)?, code);
+    // A doc comment has no place of its own in the code text, so the statement ends where the
+    // last token that has one does, and is never dropped.
+    let to = statement
+        .iter()
+        .rev()
+        .find_map(|t| end(Some(t), code))
+        .unwrap_or(from);
+    let words = flat(statement.iter().cloned().collect())
+        .iter()
+        .filter_map(|t| match t {
+            TokenTree::Ident(w) => Some(w.unraw().to_string()),
+            TokenTree::Punct(p) if p.as_char() == '*' => Some("*".to_owned()),
+            _ => None,
+        })
+        .collect();
+    Some(Use {
+        range: from..to,
+        line: code.line(from),
+        text: squeeze(code.text.get(from..to).unwrap_or_default()),
+        words,
+        public: first < i,
+    })
+}
+
+/// The index of the `{…}` group `use nix::sys::signal::{…}` or `use libc::{…}` imports `kill`
+/// in, its path starting at `tokens[from]`.
+fn kill_group(tokens: &[TokenTree], from: usize) -> Option<usize> {
+    let word = |k: usize, w: &str| matches!(tokens.get(k), Some(TokenTree::Ident(x)) if is(x, w));
+    let sep = |k: usize| is_punct(tokens.get(k), ':') && is_punct(tokens.get(k + 1), ':');
+    let brace = if word(from, "libc") && sep(from + 1) {
+        from + 3
+    } else if word(from, "nix")
+        && sep(from + 1)
+        && word(from + 3, "sys")
+        && sep(from + 4)
+        && word(from + 6, "signal")
+        && sep(from + 7)
+    {
+        from + 9
+    } else {
+        return None;
+    };
+    let names = flat(group(tokens.get(brace), Delimiter::Brace)?.stream());
+    names
+        .iter()
+        .any(|t| matches!(t, TokenTree::Ident(k) if is(k, "kill")))
+        .then_some(brace)
+}
+
+/// Whether what follows a name at `tokens[after]` calls it: `(…)`, or `::<…>(…)`.
+fn called_at(tokens: &[TokenTree], after: usize) -> bool {
+    if group(tokens.get(after), Delimiter::Parenthesis).is_some() {
+        return true;
+    }
+    if !(is_punct(tokens.get(after), ':')
+        && is_punct(tokens.get(after + 1), ':')
+        && is_punct(tokens.get(after + 2), '<'))
+    {
+        return false;
+    }
+    let mut k = after + 3;
+    while let Some(token) = tokens.get(k) {
+        match token {
+            TokenTree::Punct(p) if p.as_char() == '<' => return false,
+            TokenTree::Punct(p) if p.as_char() == '>' => {
+                return group(tokens.get(k + 1), Delimiter::Parenthesis).is_some();
+            }
+            _ => k += 1,
+        }
+    }
+    false
+}
+
+/// Where `token` starts in the code text.
+fn start(token: &TokenTree, code: &Code) -> usize {
+    let span = match token {
+        TokenTree::Group(g) => g.span_open(),
+        other => other.span(),
+    };
+    code.range(span).map_or(0, |r| r.start)
+}
+
+/// Where `token` ends in the code text.
+fn end(token: Option<&TokenTree>, code: &Code) -> Option<usize> {
+    let span = match token? {
+        TokenTree::Group(g) => g.span_close(),
+        other => other.span(),
+    };
+    code.range(span).map(|r| r.end)
+}
+
+/// `text` with each run of whitespace as one space.
+fn squeeze(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_code::test_only_files;
+    use crate::tree::MemTree;
+
+    const LISTS: &str = r#"
+PRODUCT_CHOKEPOINTS = ["crates/bazhen-holder/src/guard.rs"]
+[SIGNAL_CHOKEPOINTS]
+"crates/bazhen-holder/src/guard.rs" = "the holder's"
+"crates/bazhen-test-signal/src/lib.rs" = "the tests'"
+[ALLOWED_SIGNALS]
+[NON_SIGNALLING_CLOSES]
+"#;
+
+    /// Each finding in `files`, beside the chokepoints, under `lists`: its rule's last part, its
+    /// place, and what it found, with where a direct one is sent.
+    fn found(lists: &str, files: &[(&str, &str)]) -> Vec<String> {
+        let signals: Signals = toml::from_str(lists).expect("lists");
+        let mut all = vec![
+            ("crates/bazhen-holder/src/guard.rs", ""),
+            ("crates/bazhen-test-signal/src/lib.rs", ""),
+        ];
+        all.retain(|(base, _)| !files.iter().any(|(path, _)| path == base));
+        all.extend_from_slice(files);
+        let tree: MemTree = all.into_iter().collect();
+        let sources = Sources::read(&tree);
+        assert_eq!(sources.failures, [], "every file parses");
+        let mut out = failures(&tree, &sources, &test_only_files(&sources), &signals);
+        out.sort_by(|a, b| (&a.file, a.line, &a.message).cmp(&(&b.file, b.line, &b.message)));
+        out.iter()
+            .map(|f| {
+                let m = &f.message;
+                let between = |from: &str, to: &str| {
+                    m.split_once(from)
+                        .and_then(|(_, rest)| rest.split_once(to))
+                        .map_or("", |(part, _)| part)
+                        .to_owned()
+                };
+                let what = match f.rule {
+                    "signal-chokepoints.direct" => format!(
+                        "{} > {}",
+                        between("(", "); "),
+                        between("send it through ", " ")
+                    ),
+                    "signal-chokepoints.held" => {
+                        format!("{} {}", between("", " a raw"), between("(", "); "))
+                    }
+                    "signal-chokepoints.unread-reach" => between("through ", ", which the scan"),
+                    _ => m.split(": error").next().unwrap_or_default().to_owned(),
+                };
+                let rule = f.rule.trim_start_matches("signal-chokepoints.");
+                format!("{rule} {}:{} {what}", f.file, f.line.unwrap_or(0))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn finds_each_raw_call_by_line_and_none_in_a_comment_a_string_or_a_method() {
+        let text = "use rustix::process::{kill_process as k, kill_process_group};\nfn f() {\n    rustix::process::kill_current_process_group(Signal::KILL);\n    rustix::process::pidfd_send_signal(&fd, Signal::KILL);\n    unsafe { libc::kill(pid, libc::SIGKILL) };\n    unsafe { libc::killpg(pgid, libc::SIGKILL) };\n    nix::sys::signal::kill(pid, None);\n    unsafe { libc::tgkill(tgid, tid, libc::SIGKILL) };\n    unsafe { libc::syscall(libc::SYS_tkill, tid, 9) };\n    unsafe { nix::libc::r#kill(pid, 9) };\n    unsafe { libc::sigqueue(p, 9, v) };\n    rustix::process::kill_process_group::<P>(p, s);\n    m!(kill_process(p, s));\n    // kill_process(pid, Signal::KILL)\n    /* libc::kill(-1, 9) */\n    /// libc::killpg(1, 9)\n    let s = \"kill_process_group(pid)\";\n    let r = r#\"libc::killpg(1, 9)\"#;\n    test_kill_process(pid).is_ok();\n    child.kill();\n}\n";
+        let host = "crates/bazhen-host-guard";
+        assert_eq!(
+            found(LISTS, &[("crates/a/src/lib.rs", text)]),
+            [
+                ("1", "kill_process"),
+                ("1", "kill_process_group"),
+                ("3", "kill_current_process_group"),
+                ("4", "pidfd_send_signal"),
+                ("5", "libc::kill"),
+                ("6", "killpg"),
+                ("7", "signal::kill"),
+                ("8", "tgkill"),
+                ("9", "SYS_tkill"),
+                ("10", "libc::kill"),
+                ("11", "sigqueue"),
+                ("12", "kill_process_group"),
+                ("13", "kill_process"),
+            ]
+            .map(|(line, call)| format!("direct crates/a/src/lib.rs:{line} {call} > {host}"))
+        );
+    }
+
+    #[test]
+    fn finds_a_use_of_libc_or_a_signal_module_that_brings_in_kill_a_glob_or_a_rename_or_is_pub() {
+        let uses = "use libc::*;\nuse std::io::*;\nuse nix::{sys::signal::{kill, Signal}, unistd::Pid};\nuse nix::unistd::*;\nuse nix::sys::{signal::*, wait::*};\nuse rustix::process as p;\nuse nix::{sys::signal::*};\nuse libc_print::*;\nuse nix::{\n    sys::{signal::{self as s}, wait},\n};\nuse libc::{c_int, pid_t};\nuse nix::libc as c;\nuse nix::sys::signal::{Signal, SigSet};\nuse nix::libc::*;\nuse tokio::signal::unix::{signal, SignalKind};\nuse crate::a::signal::*;\nuse nix::sys::{signal::{r#kill}};\nextern crate libc as c2;\nuse tokio::signal as ts;\n";
+        let public = "pub use nix::sys::signal;\npub(crate) use libc;\npub(in crate::a) use nix::sys::signal::Signal;\npub use std::io;\nuse nix::sys::signal;\nfn f() { use libc::{getpid, kill}; }\n";
+        let lines = |file: &str| -> Vec<String> {
+            found(
+                LISTS,
+                &[(file, if file.ends_with("a.rs") { uses } else { public })],
+            )
+            .iter()
+            .map(|f| f.split(' ').nth(1).unwrap_or_default().to_owned())
+            .collect()
+        };
+        assert_eq!(
+            lines("crates/x/src/a.rs"),
+            [1, 3, 5, 7, 9, 13, 15, 17, 18, 19, 20].map(|l| format!("crates/x/src/a.rs:{l}"))
+        );
+        assert_eq!(
+            lines("crates/x/src/b.rs"),
+            [1, 2, 3, 6].map(|l| format!("crates/x/src/b.rs:{l}"))
+        );
+        assert_eq!(
+            found(
+                LISTS,
+                &[
+                    ("crates/x/src/c.rs", "use crate::a::signal::*;\n"),
+                    (
+                        "crates/x/src/d.rs",
+                        "pub use nix::sys::signal;\nuse libc::{getpid, kill};\n"
+                    ),
+                ]
+            ),
+            [
+                "direct crates/x/src/c.rs:1 use crate::a::signal::*, which names a `signal` module and imports a glob > crates/bazhen-host-guard",
+                "direct crates/x/src/d.rs:1 pub use nix::sys::signal, which names a `signal` module and is a `pub use` > crates/bazhen-host-guard",
+                "direct crates/x/src/d.rs:2 use libc::{getpid, kill} > crates/bazhen-host-guard",
+            ]
+        );
+    }
+
+    #[test]
+    fn reads_a_use_a_doc_comment_ends_inside_a_macros_tokens() {
+        assert_eq!(
+            found(
+                LISTS,
+                &[(
+                    "crates/x/src/a.rs",
+                    "m! {\n    use libc::*\n    /// d\n    ;\n    pub use nix::sys::signal /** e */\n}\n"
+                )]
+            ),
+            [
+                "direct crates/x/src/a.rs:2 use libc::*, which names libc and imports a glob > crates/bazhen-host-guard",
+                "direct crates/x/src/a.rs:5 pub use nix::sys::signal, which names a `signal` module and is a `pub use` > crates/bazhen-host-guard",
+            ]
+        );
+    }
+
+    #[test]
+    fn sends_a_tests_call_to_the_tests_crate_and_product_codes_to_its_own_and_leaves_chokepoints_be()
+     {
+        assert_eq!(
+            found(
+                LISTS,
+                &[
+                    (
+                        "crates/bazhen-holder/src/a.rs",
+                        "fn f() { kill_process(p, s); }\n#[cfg(test)]\nmod tests {\n    fn g() { kill_process(p, s); }\n}\n"
+                    ),
+                    (
+                        "crates/bazhen-holder-engine/src/a.rs",
+                        "fn f() { nix::sys::signal::kill(pid, None); }\n"
+                    ),
+                    ("crates/bazhen-x/tests/t.rs", "fn t() { killpg(p, 9); }\n"),
+                    ("crates/bazhen-x/src/lib.rs", "#[cfg(test)]\nmod tests;\n"),
+                    ("crates/bazhen-x/src/tests.rs", "fn t() { tkill(p, 9); }\n"),
+                    (
+                        "crates/bazhen-test-signal/src/lib.rs",
+                        "fn f() { kill_process(p, s); }\n"
+                    ),
+                ]
+            ),
+            [
+                "direct crates/bazhen-holder-engine/src/a.rs:1 signal::kill > crates/bazhen-host-guard",
+                "direct crates/bazhen-holder/src/a.rs:1 kill_process > crates/bazhen-holder/src/guard.rs,",
+                "direct crates/bazhen-holder/src/a.rs:4 kill_process > bazhen_test_signal",
+                "direct crates/bazhen-x/src/tests.rs:1 tkill > bazhen_test_signal",
+                "direct crates/bazhen-x/tests/t.rs:1 killpg > bazhen_test_signal",
+            ]
+        );
+    }
+
+    #[test]
+    fn fails_a_raw_call_a_product_chokepoint_imports_or_holds_but_not_one_it_calls_by_path() {
+        let guard = "use libc::kill as k;\nuse nix::sys::signal as s;\nextern crate libc as l;\npub use libc::kill;\nuse rustix::process::kill_process;\nuse rustix::process::{Pid, Signal};\nfn f() { rustix::process::kill_process_group(p, s); unsafe { libc::kill(p, 9) }; }\nconst K: fn(Pid, Signal) -> io::Result<()> = rustix::process::kill_process;\nconst N: c_long = libc::SYS_kill;\nfn g() { unsafe { f(libc::SYS_tkill) } }\nfn h() { unsafe { libc::syscall(libc::SYS_pidfd_send_signal, fd, 0, none, 0) }; }\nfn i() { rustix::process::kill_process_group::<P>(p, s); }\npub use nix::sys::signal::Signal;\n#[cfg(test)]\nmod tests {\n    fn t() { kill_process(p, s); }\n}\n";
+        let g = "crates/bazhen-holder/src/guard.rs";
+        assert_eq!(
+            found(LISTS, &[(g, guard)]),
+            [
+                format!("held {g}:1 imports libc::kill"),
+                format!(
+                    "held {g}:2 imports use nix::sys::signal as s, which names a `signal` module and renames"
+                ),
+                format!("held {g}:3 imports extern crate libc as"),
+                format!("held {g}:4 imports libc::kill"),
+                format!("held {g}:5 imports kill_process"),
+                format!("held {g}:8 takes kill_process"),
+                format!("held {g}:9 takes SYS_kill"),
+                format!("held {g}:10 takes SYS_tkill"),
+                format!(
+                    "held {g}:13 imports pub use nix::sys::signal::Signal, which names a `signal` module and is a `pub use`"
+                ),
+                format!("direct {g}:16 kill_process > bazhen_test_signal"),
+            ]
+        );
+    }
+
+    #[test]
+    fn fails_a_glob_use_or_a_bare_kill_in_a_chokepoints_tests_which_reach_its_imports_unseen() {
+        let guard = "use std::io::*;\nfn f() -> u8 {\n    let _ = kill;\n    0\n}\n#[cfg(test)]\nmod tests {\n    use super::*;\n    use crate::guard::{self, *};\n    use std::process::Command;\n    fn g() {\n        let k = kill;\n        super::kill(p, 9);\n        let k = r#kill;\n        child.kill().unwrap();\n        child . r#kill();\n        test_kill_process(p);\n        let _ = Signal::KILL;\n        unsafe { libc::kill(p, 9) };\n        let killed = kill_switch.is_on();\n    }\n}\n";
+        let g = "crates/bazhen-holder/src/guard.rs";
+        assert_eq!(
+            found(LISTS, &[(g, guard)]),
+            [
+                format!("unread-reach {g}:8 use super::*"),
+                format!("unread-reach {g}:9 use crate::guard::{{self, *}}"),
+                format!("unread-reach {g}:12 a bare kill"),
+                format!("unread-reach {g}:13 a bare kill"),
+                format!("unread-reach {g}:14 a bare kill"),
+                format!("direct {g}:19 libc::kill > bazhen_test_signal"),
+            ]
+        );
+    }
+
+    #[test]
+    fn allows_only_the_calls_an_entry_matches_in_the_code_text_as_many_times_as_it_says() {
+        let lists = format!(
+            "{LISTS}{}",
+            r#"
+[[ALLOWED_SIGNALS."crates/a/src/lib.rs"]]
+code = 'log\(""\); unsafe \{ libc::kill\(child, 0\)'
+why = "a probe"
+[[ALLOWED_SIGNALS."crates/a/src/lib.rs"]]
+code = 'fn stop\(\) \{[^}]*\}'
+at = '\bkillpg\b'
+why = "two stops"
+count = 2
+[[ALLOWED_SIGNALS."crates/b/src/lib.rs"]]
+code = 'killpg\('
+why = "gone"
+[[ALLOWED_SIGNALS."crates/c/src/lib.rs"]]
+code = '[\s\S]*'
+why = "a fixture"
+fixture = true
+[[ALLOWED_SIGNALS."crates/d/src/lib.rs"]]
+code = '('
+why = "unbuilt"
+"#
+        );
+        let a = "fn probe() { log(\"probing\"); unsafe { libc::kill(child, 0) }; }\nfn other() { unsafe { libc::kill(other, 0) }; }\nfn stop() { killpg(a, 9); kill_process(b, s); }\nfn stop() { /* x */ killpg(a, 9); }\n";
+        let found = found(
+            &lists,
+            &[
+                ("crates/a/src/lib.rs", a),
+                ("crates/b/src/lib.rs", "fn f() {}\n"),
+                ("crates/c/src/lib.rs", "fn f() { killpg(a, 9); }\n"),
+                ("crates/d/src/lib.rs", "fn f() { killpg(a, 9); }\n"),
+            ],
+        );
+        assert_eq!(
+            found,
+            [
+                "direct crates/a/src/lib.rs:2 libc::kill > crates/bazhen-host-guard",
+                "direct crates/a/src/lib.rs:3 kill_process > crates/bazhen-host-guard",
+                "allowed-count crates/b/src/lib.rs:0 an allowed signal (gone) is found 0 times, not 1; list each call it allows in standards/signals.toml.",
+                "direct crates/c/src/lib.rs:1 killpg > crates/bazhen-host-guard",
+                "direct crates/d/src/lib.rs:1 killpg > crates/bazhen-host-guard",
+                "allowed-pattern standards/signals.toml:0 an ALLOWED_SIGNALS entry for crates/d/src/lib.rs: ( isn't a pattern",
+            ]
+        );
+    }
+
+    #[test]
+    fn names_a_listed_file_that_is_gone_and_holds_product_chokepoints_to_the_rust_ones() {
+        let lists = r#"
+PRODUCT_CHOKEPOINTS = ["crates/x/src/gone.rs"]
+[SIGNAL_CHOKEPOINTS]
+"crates/bazhen-holder/src/guard.rs" = "the holder's"
+"crates/bazhen-test-signal/src/lib.rs" = "the tests'"
+"packages/x/src/signal.ts" = "gone"
+[[ALLOWED_SIGNALS."scripts/gone.ts"]]
+code = 'x'
+why = "gone"
+[NON_SIGNALLING_CLOSES]
+"#;
+        assert_eq!(
+            found(lists, &[]),
+            [
+                "missing-file standards/signals.toml:0 ALLOWED_SIGNALS lists missing scripts/gone.ts.",
+                "product-not-chokepoint standards/signals.toml:0 PRODUCT_CHOKEPOINTS lists crates/x/src/gone.rs, which is no chokepoint.",
+                "missing-file standards/signals.toml:0 SIGNAL_CHOKEPOINTS lists missing packages/x/src/signal.ts.",
+                "product-unlisted standards/signals.toml:0 crates/bazhen-holder/src/guard.rs is a Rust chokepoint; list it in PRODUCT_CHOKEPOINTS, so its tests send through bazhen_test_signal like any others.",
+            ]
+        );
+    }
+}
