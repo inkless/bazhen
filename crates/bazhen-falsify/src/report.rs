@@ -25,6 +25,8 @@ pub enum Outcome {
     Invalid,
     /// It survived, and failed under each break its guards give it.
     Guarded,
+    /// A Rust test a `Port:` commit added, passing unmutated.
+    Ported,
 }
 
 impl Outcome {
@@ -36,6 +38,7 @@ impl Outcome {
             Self::Survived => "SURVIVED",
             Self::Invalid => "INVALID",
             Self::Guarded => "GUARDED",
+            Self::Ported => "PORTED",
         }
     }
 }

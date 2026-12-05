@@ -211,7 +211,9 @@ Every new test must be shown to fail without the code it covers.
   test falsify didn't kill with a mutant of the change needs a trailer of its own, whose
   subject starts with the test's full path as nextest lists it:
   `Control: <module::path::test_name>: <what you broke> -> <how the test failed>` (`rust.md`
-  § Tests). Never bypass a hook with `--no-verify`.
+  § Tests). A Rust test that replaces a TypeScript test file needs neither: the commit that deletes the
+  file and adds the Rust tests says so with one trailer per deleted file, naming it by its path in
+  the repository: `Port: tests/cli/tasks.test.ts`. Each new test of an integration test file under `crates/<crate>/tests/` that commit adds, and no later commit changes, that passes unmutated is PORTED, which counts as killed; one that fails unmutated is still INVALID. A commit that also changes a crate's `crates/<crate>/src/` ports nothing: its tests are judged as any new test is. A `Port:` line naming anything but a `*.test.ts` file its own commit deletes, and HEAD doesn't have, fails the check before any test runs. Never bypass a hook with `--no-verify`.
 
 - **Guards for SURVIVED tests.** A test that pins behaviour the base already has, such as a scan
   that must stay linear in time, passes on the base, so it is SURVIVED and fails the check. It may

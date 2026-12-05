@@ -25,6 +25,10 @@ use crate::nextest::{
     RustTest, TestEvent, added_rust_tests, filterable, libtest_targets, nextest_filter,
     packages_of, rust_test_ids, test_events, test_filter,
 };
+use crate::port::{
+    added_fn_names, changed_files, is_product_rust, package_name, port_paths, port_refusal,
+    test_binary_of, test_name,
+};
 use crate::test_code::{TestCode, failed_on_assertion};
 use crate::worktrees::Worktree;
 
@@ -99,6 +103,9 @@ const LEFT_RUNNING: &str = " process(es) its command left running";
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Outcome {
     Killed,
+    /// Added by a commit whose `Port:` trailers name the TypeScript test files it deletes, and
+    /// passing unmutated.
+    Ported,
     Invalid,
 }
 
@@ -137,7 +144,7 @@ impl Judgement {
                 json!({
                     "file": v.test.target,
                     "title": v.test.path,
-                    "outcome": match v.outcome { Outcome::Killed => "KILLED", Outcome::Invalid => "INVALID" },
+                    "outcome": match v.outcome { Outcome::Killed | Outcome::Ported => "KILLED", Outcome::Invalid => "INVALID" },
                     "note": v.note,
                 })
             })
@@ -803,6 +810,97 @@ fn passing(events: &[TestEvent]) -> impl Fn(&RustTest) -> bool + use<> {
     move |t| ok.contains(&t.key()) && !not.contains(&t.key())
 }
 
+/// The new tests the branch's `Port:` commits add, each with the note its verdict takes. A test is
+/// one a commit adds when its `fn` line is in an integration test file the commit adds, unchanged
+/// at HEAD, and its target is that file's test binary. A commit that also changes a crate's own
+/// source ports nothing: its tests are judged as any new test is. A `Port:` line naming anything
+/// but a `*.test.ts` file its own commit deletes, and HEAD lacks, refuses the run.
+fn ported(runner: &Runner<'_>, added: &[RustTest]) -> Result<BTreeMap<String, String>, Unjudged> {
+    let branch = runner.branch;
+    let dir = &runner.dir;
+    let env = &branch.env;
+    let range = format!("{}..{}", branch.base, branch.head);
+    let log = git(&["log", "--format=%H%x1f%B%x1e", &range], dir, env)?;
+    let mut taken = BTreeMap::new();
+    for entry in log.split('\x1e') {
+        let Some((commit, message)) = entry.trim_start().split_once('\x1f') else {
+            continue;
+        };
+        let paths = port_paths(message);
+        if paths.is_empty() {
+            continue;
+        }
+        let short = commit.get(..12).unwrap_or(commit);
+        let changes = changed_files(&git(
+            &[
+                "diff-tree",
+                "--no-commit-id",
+                "-r",
+                "--no-renames",
+                "--name-status",
+                commit,
+            ],
+            dir,
+            env,
+        )?);
+        let at_head = |path: &str| {
+            git(
+                &["cat-file", "-e", &format!("{}:{path}", branch.head)],
+                dir,
+                env,
+            )
+            .is_ok()
+        };
+        if let Some(refusal) = port_refusal(short, &paths, &changes, at_head) {
+            return Err(Unjudged::Refused(refusal));
+        }
+        if let Some((_, source)) = changes.iter().find(|(_, path)| is_product_rust(path)) {
+            say(&format!(
+                "falsify: commit {short} ports {} but also changes {source}, so the Rust tests it \
+                 adds are judged as any new test is",
+                paths.join(", ")
+            ));
+            continue;
+        }
+        for (_, file) in changes.iter().filter(|(status, _)| *status == 'A') {
+            let Some((krate, bin)) = test_binary_of(file) else {
+                continue;
+            };
+            let unchanged = git(
+                &["diff", "--quiet", commit, &branch.head, "--", file],
+                dir,
+                env,
+            );
+            let manifest = git(
+                &["show", &format!("{}:{krate}/Cargo.toml", branch.head)],
+                dir,
+                env,
+            );
+            let (Ok(_), Ok(manifest)) = (unchanged, manifest) else {
+                continue;
+            };
+            let Some(package) = package_name(&manifest) else {
+                continue;
+            };
+            let target = format!("{package}::{bin}");
+            let names = added_fn_names(&git(
+                &["show", "--format=", "--no-color", commit, "--", file],
+                dir,
+                env,
+            )?);
+            for t in added
+                .iter()
+                .filter(|t| t.target == target && names.contains(test_name(&t.path)))
+            {
+                taken
+                    .entry(t.key())
+                    .or_insert_with(|| format!(" (ported: {short} deletes {})", paths.join(", ")));
+            }
+        }
+    }
+    Ok(taken)
+}
+
 fn invalid(test: &RustTest, why: &str) -> Verdict {
     Verdict {
         test: test.clone(),
@@ -976,7 +1074,10 @@ fn mutate(
         .filter(|t| filterable(t) && !at_base.contains(&t.key()) && !shared(t))
         .cloned()
         .collect();
-    let judging = !runnable.is_empty() && !mutants.is_empty();
+    let port = ported(runner, added)?;
+    let is_ported = |t: &RustTest| port.contains_key(&t.key());
+    // A ported test is judged by its unmutated run alone, so a branch that only ports runs it too.
+    let judging = !runnable.is_empty() && (!mutants.is_empty() || runnable.iter().any(is_ported));
     // At HEAD and before any mutant, which changes only Rust, so every run sees the same install.
     if judging {
         runner.install_node()?;
@@ -1087,6 +1188,11 @@ fn mutate(
         })
         .cloned()
         .collect();
+    let passed_ported: BTreeSet<String> = pending
+        .iter()
+        .filter(|t| is_ported(t))
+        .map(RustTest::key)
+        .collect();
     if judging {
         say(&format!(
             "falsify: {} run unmutated in {} s, {} passing",
@@ -1095,6 +1201,7 @@ fn mutate(
             pending.len()
         ));
     }
+    pending.retain(|t| !is_ported(t));
     // Nothing else keeps a run's output, so a test that fails without a mutant says why here.
     for t in runnable.iter().filter(|t| !passed_unmutated(t)) {
         let printed = unmutated_events
@@ -1251,13 +1358,20 @@ fn mutate(
                     note: format!(" (by {by})"),
                 };
             }
+            if let (true, Some(note)) = (passed_ported.contains(&t.key()), port.get(&t.key())) {
+                return Verdict {
+                    test: t.clone(),
+                    outcome: Outcome::Ported,
+                    note: note.clone(),
+                };
+            }
             let why = if at_base.contains(&t.key()) {
                 "the base has a test of that name in its crate".to_owned()
             } else if shared(t) {
                 "another new test in its crate has that name".to_owned()
             } else if !filterable(t) {
                 "its name can't be selected to run alone".to_owned()
-            } else if mutants.is_empty() {
+            } else if mutants.is_empty() && !is_ported(t) {
                 "the change has no code to mutate".to_owned()
             } else if unmutated.timed_out && !passed_unmutated(t) {
                 format!("the unmutated run timed out after {timeout} s")

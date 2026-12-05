@@ -307,7 +307,7 @@ fn under_break(
         Outcome::Killed => {
             format!("it fails under the break in {short}, but not on an assertion of its own")
         }
-        Outcome::Invalid | Outcome::Guarded => {
+        Outcome::Invalid | Outcome::Guarded | Outcome::Ported => {
             format!("it has no pass or fail under the break in {short} (a timeout, or no result)")
         }
     };
