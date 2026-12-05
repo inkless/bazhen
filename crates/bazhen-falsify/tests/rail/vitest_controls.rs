@@ -4,7 +4,7 @@
 //! signalling isn't here: the rail runs only in the sandbox, where that check always passes.
 
 use crate::fixture::{CONTROL, Result, SOURCE, TEST};
-use crate::vitest_binaries::{CLI_MAIN, CLI_TEST, OTHER_CRATE};
+use crate::vitest_binaries::{CLI_MAIN, CLI_SAID, CLI_TEST, OTHER_CRATE};
 use crate::vitest_guards::{
     CONTROLLABLE, IMPORTS, MARK, Refusal, V2, Verdict, break_of, breaks_v, breaks_v_to, guard_line,
     marked, no_verdict, not_its_own, test_file, test_in, test_support,
@@ -485,7 +485,7 @@ fn runs_the_break_of_a_test_written_with_each_whose_results_keep_its_title() -> 
 /// The CLI's main at the base and at HEAD, where `cli_on_main` puts it.
 const CLI_AT_HEAD: &str = "fn main() {}";
 /// The stub's setting that fails a test while the CLI it runs says MARK, as `breaks_cli` makes it.
-const FAILS_ON_A_BROKEN_CLI: (&str, &str) = ("STUB_FAIL_IF_CLI", MARK);
+const FAILS_ON_A_BROKEN_CLI: (&str, &str) = ("STUB_FAIL_IF_RAN", MARK);
 /// The most commits whose break may rebuild a binary falsify runs.
 const MAX_REBUILDS: usize = 5;
 
@@ -563,7 +563,7 @@ fn controls_a_test_that_runs_a_rust_binary_by_a_break_of_the_rust_it_is_built_fr
             after
                 .output
                 .contains(&format!("  CONTROLLED {CLI_TEST} › caps (")),
-            leg.logged_under_breaks("BUILT FROM: "),
+            leg.logged_under_breaks(CLI_SAID),
         ))
     })
 }
@@ -616,7 +616,7 @@ fn runs_each_break_after_the_first_against_head_s_binary_rebuilding_only_for_one
         let rust = leg.controlled(&[breaks_cli()])?;
         Ok((
             leg.control_verdict(&[FAILS_ON_A_BROKEN_CLI], &[source, rust])?,
-            leg.logged_under_breaks("BUILT FROM: "),
+            leg.logged_under_breaks(CLI_SAID),
             // The base's, HEAD's, and one under the break of the CLI's main.
             leg.log()
                 .lines()
@@ -656,7 +656,7 @@ fn runs_the_break_after_one_its_binary_doesn_t_build_under_against_head_s_binary
                 &[("STUB_FAIL_BUILD_IF", MARK), FAILS_ON_A_BROKEN_CLI],
                 &[source, rust],
             )?,
-            leg.logged_under_breaks("BUILT FROM: "),
+            leg.logged_under_breaks(CLI_SAID),
         ))
     })
 }
@@ -754,24 +754,17 @@ fn refuses_more_breaks_that_may_rebuild_a_binary_than_falsify_runs_before_it_ins
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn controls_a_test_that_runs_a_rust_binary_on_a_branch_with_no_source_change() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    let expected = (Some(0), true, vec![Some(marked(CLI_AT_HEAD))], true);
+    let expected = (Some(0), true, vec![Some(marked(CLI_AT_HEAD))]);
     judged(&expected, |leg| {
         leg.cli_on_main(&[(SOURCE, &format!("{V1}\n"))])?;
         leg.controlled(&[breaks_cli()])?;
         let after = leg.surviving(&[FAILS_ON_A_BROKEN_CLI])?;
-        let linked = leg.fx.linked.to_string_lossy().into_owned();
-        let clis = leg.logged_under_breaks("CLI: ");
         Ok((
             after.status,
             after
                 .output
                 .contains(&format!("  CONTROLLED {TEST} › caps\n")),
-            leg.logged_under_breaks("BUILT FROM: "),
-            !clis.is_empty()
-                && clis.iter().flatten().count() == clis.len()
-                && clis.iter().flatten().all(|cli| {
-                    cli.ends_with("/target/release/bazhen") && !cli.starts_with(&linked)
-                }),
+            leg.logged_under_breaks(CLI_SAID),
         ))
     })
 }

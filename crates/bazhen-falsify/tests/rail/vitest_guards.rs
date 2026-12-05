@@ -5,6 +5,7 @@
 //! file signalling isn't here: the rail runs only in the sandbox, where that check always passes.
 
 use crate::fixture::{Result, SOURCE, TEST, lines};
+use crate::vitest_binaries::CLI_SAID;
 use crate::vitest_half::{Leg, STRAYS, judged, leftovers_of};
 
 pub(crate) const MARK: &str = "BROKEN";
@@ -800,8 +801,8 @@ fn guards_a_test_that_runs_a_rust_binary_by_a_break_of_the_rust_it_is_built_from
         ])?;
         let commit = leg.guarded(&[break_of(crate_main, main, &marked(main))])?;
         Ok((
-            leg.guard_verdict(&[("STUB_FAIL_IF_CLI", MARK)], &[commit])?,
-            leg.logged_under_breaks("BUILT FROM: "),
+            leg.guard_verdict(&[("STUB_FAIL_IF_RAN", MARK)], &[commit])?,
+            leg.logged_under_breaks(CLI_SAID),
         ))
     })
 }

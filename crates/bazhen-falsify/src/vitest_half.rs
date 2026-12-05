@@ -1006,14 +1006,6 @@ fn in_worktree(
         build_binaries(repo, &dir, &reached.wanted, Whose::Base)?.0
     };
     let env = step_env(&repo.env);
-    // A CLI test runs the binary BAZHEN_CLI names: the base's, never the caller's own build.
-    let mut run_env = env.clone();
-    if !reached.wanted.is_empty() {
-        run_env.insert(
-            "BAZHEN_CLI".into(),
-            dir.join("target/release/bazhen").into_os_string(),
-        );
-    }
     let cap_ms = timeout_from(&repo.env, VITEST_TIMEOUT_VAR, VITEST_TIMEOUT_MS)?;
     let controlled = |t: &TestRef| {
         plans
@@ -1027,11 +1019,11 @@ fn in_worktree(
         .filter(|t| !reverts.is_empty() || controlled(t))
         .chain(moved.iter().copied())
         .collect();
-    let projects = listed_projects(repo, &dir, &in_worktree, cap_ms, &run_env)?;
+    let projects = listed_projects(repo, &dir, &in_worktree, cap_ms, &env)?;
     let runs = Runs {
         repo,
         dir: &dir,
-        env: &run_env,
+        env: &env,
         cap_ms,
     };
     // With nothing reverted, a new test run here would only repeat HEAD, and each is INVALID.

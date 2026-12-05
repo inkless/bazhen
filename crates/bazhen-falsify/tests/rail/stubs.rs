@@ -63,15 +63,15 @@ case "$1" in
       exit 0
     fi
     echo "VITEST: $*" >> "$STUB_LOG"
+    ran_said=""
     for bin in target/*/*; do
-      [ -f "$bin" ] && echo "RAN $bin: $("$bin")" >> "$STUB_LOG"
+      if [ -f "$bin" ]; then
+        said="$("$bin")"
+        echo "RAN $bin: $said" >> "$STUB_LOG"
+        ran_said="$ran_said$said
+"
+      fi
     done
-    cli_said=""
-    if [ -n "${BAZHEN_CLI:-}" ]; then
-      echo "CLI: $BAZHEN_CLI" >> "$STUB_LOG"
-      cli_said="$("$BAZHEN_CLI")"
-      echo "$cli_said" >> "$STUB_LOG"
-    fi
     if [ "${STUB_HANG_VITEST:-}" = 1 ]; then
       # What falsify's reporter records of a run stopped while its second test ran, mid-write.
       if [ "${STUB_RECORD:-}" = 1 ]; then
@@ -140,11 +140,11 @@ case "$1" in
         sep=","
         continue
       fi
-      # A break: while a file under packages/ holds STUB_FAIL_IF, or what BAZHEN_CLI said holds
-      # STUB_FAIL_IF_CLI, each of STUB_FAIL_FILES (else each file run) fails, on an assertion at
+      # A break: while a file under packages/ holds STUB_FAIL_IF, or what a binary under target/
+      # said holds STUB_FAIL_IF_RAN, each of STUB_FAIL_FILES (else each file run) fails, on an assertion at
       # its own frame or with STUB_FAIL_AS, or, with STUB_FAIL_LOAD, by a throw as it loads.
       if { [ -n "${STUB_FAIL_IF:-}" ] && grep -rqsF -- "$STUB_FAIL_IF" packages; } ||
-        { [ -n "${STUB_FAIL_IF_CLI:-}" ] && printf '%s' "$cli_said" | grep -qF -- "$STUB_FAIL_IF_CLI"; }; then
+        { [ -n "${STUB_FAIL_IF_RAN:-}" ] && printf '%s' "$ran_said" | grep -qF -- "$STUB_FAIL_IF_RAN"; }; then
         case " ${STUB_FAIL_FILES:-$file} " in
           *" $file "*)
             if [ "${STUB_FAIL_LOAD:-}" = 1 ]; then
