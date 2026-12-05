@@ -1,4 +1,4 @@
-//! The stub tools on a fixture's PATH, as `scripts/falsify.medium.test.ts` has them.
+//! The stub tools on a fixture's PATH.
 
 /// `pnpm`: install, and vitest's listing and run, each logging what it saw.
 pub(crate) const STUB_PNPM: &str = r#"#!/bin/sh
@@ -85,10 +85,9 @@ case "$1" in
       while [ $i -lt 20 ]; do sleep 1; i=$((i + 1)); done
     fi
     # A test that starts falsify again, in the worktree falsify is running it in: STUB_FALSIFY is
-    # the command, in words, and STUB_NESTED_HALF the half it judges with, which no step is given.
+    # the command, in words.
     if [ "${STUB_NEST:-0}" -gt 0 ]; then
-      STUB_NEST=$((STUB_NEST - 1)) BZ_FALSIFY_VITEST_HALF="${STUB_NESTED_HALF:-}" \
-        $STUB_FALSIFY --base "$STUB_BASE" >> "$STUB_LOG" 2>&1
+      STUB_NEST=$((STUB_NEST - 1)) $STUB_FALSIFY --base "$STUB_BASE" >> "$STUB_LOG" 2>&1
       echo "NESTED EXIT $?" >> "$STUB_LOG"
     fi
     for arg in "$@"; do

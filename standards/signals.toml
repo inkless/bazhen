@@ -154,25 +154,6 @@ why = """\
   outlives its timeout, or once its output passes its maxBuffer"""
 count = 1
 
-[[ALLOWED_SIGNALS."scripts/falsify-base.ts"]]
-code = 'spawnSync\("pnpm", installArgs\(mode\), \{[^;]*?timeout: INSTALL_TIMEOUT_MS,'
-at = '\btimeout\b'
-why = "pnpm install, which Node kills through its own handle once it outlives its timeout"
-count = 1
-
-[[ALLOWED_SIGNALS."scripts/falsify-base.medium.test.ts"]]
-code = 'spawnSync\("node", \[SCRIPT, "--base", "main"\], \{[^;]*?timeout: 30_000,'
-at = '\btimeout\b'
-why = """\
-  falsify-base under test, which Node kills through its own handle once it outlives its timeout"""
-count = 1
-
-[[ALLOWED_SIGNALS."scripts/falsify.medium.test.ts"]]
-code = 'spawnSync\("node", \[FALSIFY, [^\]]*\], \{[^;]*?timeout: 30_000,'
-at = '\btimeout\b'
-why = "falsify under test, which Node kills through its own handle once it outlives its timeout"
-count = 3
-
 [[ALLOWED_SIGNALS."tests/api/daemon.ts"]]
 code = 'execFile\(CLI, args, \{ env, timeout: 30_000 \}'
 at = '\btimeout\b'

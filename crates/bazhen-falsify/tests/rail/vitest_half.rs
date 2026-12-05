@@ -1,8 +1,6 @@
-//! The vitest half, judged twice on fixtures alike: by `scripts/falsify.ts`, and by the rail itself,
-//! as it judges by default. Each case asks the same of both, so while `BZ_FALSIFY_VITEST_HALF=node`
-//! can still hand a run to node, a difference between them fails here. The cases are `scripts/falsify.medium.test.ts`'s
-//! for a branch in a linked worktree, one that changes a script, the Makefile or the standards
-//! corpus, one with new tests in two vitest projects, and a run stopped on a signal.
+//! The vitest half, judged by the rail on a fixture of each case's own: for a branch in a linked
+//! worktree, one that changes a script, the Makefile or the standards corpus, one with new tests in
+//! two vitest projects, and a run stopped on a signal.
 
 use std::fmt::Debug;
 use std::fs;
@@ -12,7 +10,7 @@ use std::time::Duration;
 use bazhen_test_signal::{Signal, signal};
 
 use crate::fixture::{
-    CONTROL, FALSIFY, Fx, Half, Outcome, RAIL, Result, SOURCE, TEST, lines, stops_within, write,
+    CONTROL, Fx, Outcome, RAIL, Result, SOURCE, TEST, lines, stops_within, write,
 };
 
 const IMPORTS: &str = "import { v } from \"./x.ts\";\n";
@@ -38,17 +36,16 @@ fn asks_control() -> String {
     format!("  Control: {TEST} › caps: <what you broke> -> <how it failed>")
 }
 
-/// One half's fixture, and what each of its runs said, for a failure to show.
+/// A case's fixture, and what each of its runs said, for a failure to show.
 pub(crate) struct Leg {
     pub(crate) fx: Fx,
-    half: Half,
     said: Vec<String>,
 }
 
 impl Leg {
-    /// Runs falsify with `args` through this leg's half.
+    /// Runs falsify with `args`.
     pub(crate) fn falsify(&mut self, args: &[&str], extra: &[(&str, &str)]) -> Result<Outcome> {
-        let outcome = self.fx.falsify(self.half, args, extra)?;
+        let outcome = self.fx.falsify(args, extra)?;
         self.said.push(outcome.output.clone());
         Ok(outcome)
     }
@@ -188,33 +185,17 @@ impl Leg {
     }
 }
 
-/// Runs `case` on a fixture of each half's own, and requires both to see `expected`.
-pub(crate) fn alike<T: PartialEq + Debug>(
+/// Runs `case` on a fixture of its own, and requires it to see `expected`.
+pub(crate) fn judged<T: PartialEq + Debug>(
     expected: &T,
     case: impl Fn(&mut Leg) -> Result<T>,
 ) -> Result<()> {
-    each(&[(Half::Node, expected), (Half::Rail, expected)], case)
-}
-
-/// Runs `case` on a fixture of each half's own, and requires each to see what `expected` gives
-/// it, for a case where the halves differ by design.
-fn each<T: PartialEq + Debug>(
-    expected: &[(Half, &T)],
-    case: impl Fn(&mut Leg) -> Result<T>,
-) -> Result<()> {
-    let mut seen = Vec::new();
-    let mut said = Vec::new();
-    for half in [Half::Node, Half::Rail] {
-        let mut leg = Leg {
-            fx: Fx::new()?,
-            half,
-            said: Vec::new(),
-        };
-        seen.push((half, case(&mut leg)?));
-        said.push(format!("--- {half:?}\n{}", leg.said.join("--- again\n")));
-    }
-    let seen: Vec<(Half, &T)> = seen.iter().map(|(half, t)| (*half, t)).collect();
-    assert_eq!(seen, expected, "{}", said.concat());
+    let mut leg = Leg {
+        fx: Fx::new()?,
+        said: Vec::new(),
+    };
+    let seen = case(&mut leg)?;
+    assert_eq!(&seen, expected, "{}", leg.said.join("--- again\n"));
     Ok(())
 }
 
@@ -257,7 +238,7 @@ pub(crate) fn leftovers_of(leg: &Leg) -> Result<Vec<String>> {
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn runs_the_new_test_against_the_base_s_source_with_no_git_location_variables() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(0), true, false, true, false, true, false), |leg| {
+    judged(&(Some(0), true, false, true, false, true, false), |leg| {
         let result = leg.against_base(&[])?;
         let log = leg.log();
         let git_vars = log.lines().any(|l| {
@@ -281,7 +262,7 @@ fn runs_the_new_test_against_the_base_s_source_with_no_git_location_variables() 
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn leaves_the_branch_s_worktree_clean_and_no_temporary_worktree_behind() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(0), String::new(), Vec::<String>::new()), |leg| {
+    judged(&(Some(0), String::new(), Vec::<String>::new()), |leg| {
         let status = leg.against_base(&[])?.status;
         Ok((
             status,
@@ -296,18 +277,14 @@ fn leaves_the_branch_s_worktree_clean_and_no_temporary_worktree_behind() -> Resu
 fn refuses_a_falsify_the_run_starts_on_the_repository_it_is_judging_and_leaves_none_behind()
 -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(
+    judged(
         &(Some(0), true, String::new(), Vec::<String>::new()),
         |leg| {
-            let (command, half) = match leg.half {
-                Half::Node => (format!("node {FALSIFY}"), ""),
-                Half::Rail => (format!("{RAIL} falsify"), ""),
-            };
+            let command = format!("{RAIL} falsify");
             let base = leg.fx.base.clone();
             let result = leg.against_base(&[
                 ("STUB_NEST", "1"),
                 ("STUB_FALSIFY", &command),
-                ("STUB_NESTED_HALF", half),
                 ("STUB_BASE", &base),
             ])?;
             let nested = in_order(
@@ -331,7 +308,7 @@ fn refuses_a_falsify_the_run_starts_on_the_repository_it_is_judging_and_leaves_n
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn fails_when_the_new_test_passes_without_the_change() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(1), true, Vec::<String>::new()), |leg| {
+    judged(&(Some(1), true, Vec::<String>::new()), |leg| {
         let result = leg.against_base(&[("STUB_STATUS", "passed")])?;
         Ok((
             result.status,
@@ -345,7 +322,7 @@ fn fails_when_the_new_test_passes_without_the_change() -> Result<()> {
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn leaves_out_a_test_a_renamed_trailer_names_only_while_its_block_is_the_base_s() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&((Some(0), true), (Some(1), true)), |leg| {
+    judged(&((Some(0), true), (Some(1), true)), |leg| {
         let trailer = renamed();
         leg.rename_test("it(\"caps\", () => {});", Some(&trailer))?;
         let renamed = leg.against_base(&[("STUB_STATUS", "passed")])?;
@@ -378,7 +355,7 @@ fn leaves_out_a_test_a_renamed_trailer_names_only_while_its_block_is_the_base_s(
 fn judges_a_test_a_renamed_trailer_names_by_its_titles_alone_saying_it_names_no_file() -> Result<()>
 {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(1), true), |leg| {
+    judged(&(Some(1), true), |leg| {
         leg.rename_test("it(\"caps\", () => {});", Some("Renamed: v -> caps"))?;
         let result = leg.against_base(&[("STUB_STATUS", "passed")])?;
         Ok((
@@ -399,7 +376,7 @@ fn judges_a_test_a_renamed_trailer_names_by_its_titles_alone_saying_it_names_no_
 fn names_the_renamed_trailer_a_surviving_test_needs_when_it_is_the_base_s_under_a_new_title()
 -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(1), true), |leg| {
+    judged(&(Some(1), true), |leg| {
         leg.rename_test("it(\"caps\", () => {});", None)?;
         let result = leg.against_base(&[("STUB_STATUS", "passed")])?;
         Ok((
@@ -417,7 +394,7 @@ fn names_the_renamed_trailer_a_surviving_test_needs_when_it_is_the_base_s_under_
 fn leaves_out_a_test_a_renamed_trailer_moves_to_another_file_only_while_its_block_is_the_base_s()
 -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&((Some(0), true), (Some(1), true)), |leg| {
+    judged(&((Some(0), true), (Some(1), true)), |leg| {
         let trailer = moved_renamed();
         let stub = [("STUB_STATUS", "passed"), ("STUB_TEST", MOVED)];
         leg.move_test(
@@ -456,7 +433,7 @@ fn leaves_out_a_test_a_renamed_trailer_moves_to_another_file_only_while_its_bloc
 fn names_the_renamed_trailer_an_invalid_test_needs_not_a_control_when_it_is_a_base_test_moved_from_another_file()
 -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(1), true, false), |leg| {
+    judged(&(Some(1), true, false), |leg| {
         leg.move_test("it(\"caps\", () => {});\n", None)?;
         let result = leg.against_base(&[("STUB_STATUS", "passed"), ("STUB_TEST", MOVED)])?;
         Ok((
@@ -488,7 +465,7 @@ fn kept() -> String {
 fn leaves_out_a_test_renamed_in_a_test_file_git_sees_as_renamed_named_by_both_its_paths()
 -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(true, (Some(0), true), true, (Some(1), true)), |leg| {
+    judged(&(true, (Some(0), true), true, (Some(1), true)), |leg| {
         let kept = kept();
         let trailer = moved_renamed();
         let stub = [("STUB_STATUS", "passed"), ("STUB_TEST", MOVED)];
@@ -535,7 +512,7 @@ fn leaves_out_a_test_renamed_in_a_test_file_git_sees_as_renamed_named_by_both_it
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn judges_both_copies_when_two_trailers_move_one_base_test_into_two_files() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(1), true), |leg| {
+    judged(&(Some(1), true), |leg| {
         leg.move_test(&format!("{IMPORTS}it(\"caps\", () => {{}});\n"), None)?;
         leg.write(THIRD, &format!("{IMPORTS}it(\"caps\", () => {{}});\n"))?;
         leg.git(&["add", THIRD])?;
@@ -565,7 +542,7 @@ fn judges_both_copies_when_two_trailers_move_one_base_test_into_two_files() -> R
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn judges_a_test_moved_out_of_a_file_named_by_another_spelling_of_its_path() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(true, Some(1), true), |leg| {
+    judged(&(true, Some(1), true), |leg| {
         let kept = kept();
         let both = format!("{IMPORTS}{kept}it(\"v\", () => {{}});\n");
         leg.branch_on(&both, &both)?;
@@ -591,7 +568,7 @@ fn judges_a_test_moved_out_of_a_file_named_by_another_spelling_of_its_path() -> 
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn judges_a_test_moved_out_of_a_tsx_test_file_whose_tests_falsify_can_t_read() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(true, Some(1), true), |leg| {
+    judged(&(true, Some(1), true), |leg| {
         let tsx = "packages/a/src/w.test.tsx";
         let view = lines(&[
             "const a = <p>{v}</p>;",
@@ -632,7 +609,7 @@ fn judges_a_test_moved_out_of_a_tsx_test_file_whose_tests_falsify_can_t_read() -
 fn judges_a_test_added_to_a_tsx_test_file_git_renamed_to_ts_whose_base_jsx_fakes_its_call()
 -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(true, Some(1), true), |leg| {
+    judged(&(true, Some(1), true), |leg| {
         let tsx = "packages/a/src/w.test.tsx";
         let ts = "packages/a/src/w.test.ts";
         let shared = lines(&[
@@ -687,7 +664,7 @@ fn judges_a_test_added_to_a_tsx_test_file_git_renamed_to_ts_whose_base_jsx_fakes
 fn judges_only_the_test_a_branch_adds_not_an_unchanged_one_the_diff_reads_as_removed_and_added()
 -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(true, Some(0), false), |leg| {
+    judged(&(true, Some(0), false), |leg| {
         let moved = lines(&["it(\"v\", () => {", "  expect(v).toBe(1);", "});"]);
         let block = lines(&[
             "describe(\"block\", () => {",
@@ -720,7 +697,7 @@ fn judges_only_the_test_a_branch_adds_not_an_unchanged_one_the_diff_reads_as_rem
 fn reads_the_title_of_a_chained_test_call_that_the_formatter_wrapped_onto_its_next_line()
 -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(0), true), |leg| {
+    judged(&(Some(0), true), |leg| {
         leg.rename_test(
             &lines(&[
                 "it(\"v\", () => {});",
@@ -743,7 +720,7 @@ fn reads_the_title_of_a_chained_test_call_that_the_formatter_wrapped_onto_its_ne
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn fails_on_a_new_rust_test_until_a_control_names_it_by_its_full_path() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(1), true, Some(1), Some(0)), |leg| {
+    judged(&(Some(1), true, Some(1), Some(0)), |leg| {
         leg.fx.add_rust_tests(&["tests::reads_a_frame"])?;
         let before = leg.against_base(&[])?;
         let control =
@@ -766,7 +743,7 @@ fn fails_on_a_new_rust_test_until_a_control_names_it_by_its_full_path() -> Resul
 fn fails_on_an_invalid_test_until_a_commit_on_the_branch_records_a_control_naming_it() -> Result<()>
 {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(1), true, Some(1), Some(0)), |leg| {
+    judged(&(Some(1), true, Some(1), Some(0)), |leg| {
         let skipped = [("STUB_STATUS", "skipped")];
         let before = leg.against_base(&skipped)?;
         let another = format!("Control: {TEST} › caps twice: return v = 1 -> expected 2, got 1");
@@ -791,7 +768,7 @@ fn fails_on_an_invalid_test_until_a_commit_on_the_branch_records_a_control_namin
 fn takes_a_control_for_another_new_test_in_the_file_as_none_for_one_whose_title_it_couldn_t_read()
 -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(1), true), |leg| {
+    judged(&(Some(1), true), |leg| {
         let call = leg.branch_test(&format!("{UNREADABLE}\n"))?;
         leg.rename_test(&call, Some(CONTROL))?;
         let result = leg.against_base(&[])?;
@@ -808,7 +785,7 @@ fn takes_a_control_for_another_new_test_in_the_file_as_none_for_one_whose_title_
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn defaults_to_the_merge_base_with_main_ignoring_commits_main_gained_since() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(0), true), |leg| {
+    judged(&(Some(0), true), |leg| {
         write(&leg.fx.repo, SOURCE, "export const v = 3;\n")?;
         leg.fx
             .git(&leg.fx.repo, &["commit", "--quiet", "-am", "feat: v3"])?;
@@ -821,7 +798,7 @@ fn defaults_to_the_merge_base_with_main_ignoring_commits_main_gained_since() -> 
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn falls_back_to_an_online_install_when_the_offline_one_fails() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(0), true), |leg| {
+    judged(&(Some(0), true), |leg| {
         let status = leg.against_base(&[("STUB_FAIL_OFFLINE", "1")])?.status;
         Ok((status, leg.log().contains("--prefer-offline")))
     })
@@ -831,7 +808,7 @@ fn falls_back_to_an_online_install_when_the_offline_one_fails() -> Result<()> {
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn prints_the_end_of_what_each_failed_install_attempt_said() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(1), true, true, false), |leg| {
+    judged(&(Some(1), true, true, false), |leg| {
         let result = leg.against_base(&[("STUB_FAIL_INSTALL", "1")])?;
         Ok((
             result.status,
@@ -847,7 +824,7 @@ fn prints_the_end_of_what_each_failed_install_attempt_said() -> Result<()> {
 fn runs_the_dependencies_builds_the_install_ignored_before_any_test_so_a_passing_test_survives()
 -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(
+    judged(
         &(
             Some(1),
             true,
@@ -882,7 +859,7 @@ fn runs_the_dependencies_builds_the_install_ignored_before_any_test_so_a_passing
 fn judges_nothing_naming_allow_builds_and_what_pnpm_said_when_the_dependencies_builds_fail()
 -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(
+    judged(
         &(
             Some(1),
             true,
@@ -918,7 +895,7 @@ fn judges_nothing_naming_allow_builds_and_what_pnpm_said_when_the_dependencies_b
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn prints_under_a_failed_test_the_first_line_of_what_failed_it() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(0), true), |leg| {
+    judged(&(Some(0), true), |leg| {
         let result = leg.against_base(&[(
             "STUB_FAILURE",
             "AssertionError: expected 1 to be 2\\n    at x.test.ts:3",
@@ -939,7 +916,7 @@ const TIMED_OUT: &str = "it timed out after 1 s, falsify's cap on one vitest run
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn says_a_vitest_run_stopped_at_falsify_s_cap_left_no_report_and_what_it_printed() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(1), true, true, true, Vec::<String>::new()), |leg| {
+    judged(&(Some(1), true, true, true, Vec::<String>::new()), |leg| {
         let result = leg.against_base(&[
             ("STUB_HANG_VITEST", "1"),
             ("FALSIFY_VITEST_TIMEOUT_MS", "1000"),
@@ -976,7 +953,7 @@ fn judges_the_tests_a_run_stopped_at_the_cap_finished_from_the_reporter_beside_f
         true,
         Vec::<String>::new(),
     );
-    alike(&expected, |leg| {
+    judged(&expected, |leg| {
         leg.write(
             TEST,
             "import { v } from \"./x.ts\";\nit(\"v\", () => {});\nit(\"caps\", () => {});\n\
@@ -1021,7 +998,7 @@ fn judges_the_tests_a_run_stopped_at_the_cap_finished_from_the_reporter_beside_f
 fn says_a_vitest_run_exited_with_a_code_and_no_report_with_the_end_of_what_it_printed() -> Result<()>
 {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(1), true, true, false, true, true), |leg| {
+    judged(&(Some(1), true, true, false, true, true), |leg| {
         let result = leg.against_base(&[("STUB_VITEST_EXIT", "2")])?;
         let out = &result.output;
         Ok((
@@ -1057,7 +1034,7 @@ fn says_why_a_vitest_run_that_exited_0_left_no_usable_report() -> Result<()> {
         .iter()
         .map(|(mode, ..)| (*mode, Some(1), true, true, true))
         .collect();
-    alike(&expected, |leg| {
+    judged(&expected, |leg| {
         modes
             .iter()
             .map(|(mode, why, said)| {
@@ -1085,7 +1062,7 @@ fn says_why_a_vitest_run_that_exited_0_left_no_usable_report() -> Result<()> {
 fn keeps_a_verdict_another_project_s_report_gives_a_file_off_its_no_report_run_s_line() -> Result<()>
 {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(0), true, true), |leg| {
+    judged(&(Some(0), true, true), |leg| {
         let result = leg.against_base(&[("STUB_ALSO_PROJECT", "medium")])?;
         Ok((
             result.status,
@@ -1101,7 +1078,7 @@ fn keeps_a_verdict_another_project_s_report_gives_a_file_off_its_no_report_run_s
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn passes_a_test_of_a_run_that_left_no_report_only_once_a_control_names_it() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(1), true, true, Some(0)), |leg| {
+    judged(&(Some(1), true, true, Some(0)), |leg| {
         let none = [("STUB_VITEST_REPORT", "none")];
         let before = leg.against_base(&none)?;
         leg.fx
@@ -1122,7 +1099,7 @@ fn passes_a_test_of_a_run_that_left_no_report_only_once_a_control_names_it() -> 
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn sweeps_a_stale_worktree_whose_pid_is_dead_and_keeps_one_whose_pid_is_alive() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(0), true, false, true), |leg| {
+    judged(&(Some(0), true, false, true), |leg| {
         let locked = |name: &str, pid: u32| -> Result<PathBuf> {
             let path = leg.fx.root.join(name);
             let at = path.to_string_lossy().into_owned();
@@ -1160,7 +1137,7 @@ fn script_test(leg: &Leg) -> Result<(&'static str, String)> {
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn runs_the_script_s_new_test_against_the_base_s_script() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(0), true, true), |leg| {
+    judged(&(Some(0), true, true), |leg| {
         let (path, text) = script_test(leg)?;
         let result = leg.change_script(SCRIPT, (path, &text), &[])?;
         Ok((
@@ -1175,7 +1152,7 @@ fn runs_the_script_s_new_test_against_the_base_s_script() -> Result<()> {
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn fails_when_the_script_s_new_test_passes_without_the_change() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(1), true), |leg| {
+    judged(&(Some(1), true), |leg| {
         let (path, text) = script_test(leg)?;
         let result = leg.change_script(SCRIPT, (path, &text), &[("STUB_STATUS", "passed")])?;
         Ok((
@@ -1189,7 +1166,7 @@ fn fails_when_the_script_s_new_test_passes_without_the_change() -> Result<()> {
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn asks_a_control_for_a_passing_test_that_imports_no_script_the_branch_changed() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(1), true, Some(1), Some(0)), |leg| {
+    judged(&(Some(1), true, Some(1), Some(0)), |leg| {
         let path = "scripts/y.test.ts";
         let text = leg.branch_test("")?;
         let passed = [("STUB_STATUS", "passed")];
@@ -1225,7 +1202,7 @@ fn asks_a_control_for_a_passing_test_that_imports_no_script_the_branch_changed()
 fn reverts_a_generator_s_committed_output_with_it_so_a_test_reading_the_output_sees_the_base_s()
 -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(0), true, true), |leg| {
+    judged(&(Some(0), true, true), |leg| {
         let test = "scripts/lint-config.medium.test.ts";
         let body = leg.branch_test("import { g } from \"./lint-config.ts\";\n")?;
         let result = leg.change_generated(
@@ -1247,7 +1224,7 @@ fn reverts_a_generator_s_committed_output_with_it_so_a_test_reading_the_output_s
 fn reverts_the_fixtures_typescript_writes_with_their_writer_and_not_the_api_s_or_the_holder_s_which_rust_writes()
 -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(0), true, true, true, false, true, false), |leg| {
+    judged(&(Some(0), true, true, true, false, true, false), |leg| {
         let test = "scripts/number-fixtures.test.ts";
         let api = "packages/protocol/fixtures/api/HolderOk.json";
         let holder = "packages/protocol/fixtures/holder/1.4/frames.json";
@@ -1276,7 +1253,7 @@ fn reverts_the_fixtures_typescript_writes_with_their_writer_and_not_the_api_s_or
 fn judges_a_change_to_falsify_ts_by_reverting_it_so_a_test_that_only_runs_it_can_survive()
 -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(1), true, true), |leg| {
+    judged(&(Some(1), true, true), |leg| {
         let path = "scripts/falsify.medium.test.ts";
         let text = leg.branch_test(
             "const FALSIFY = fileURLToPath(new URL(\"falsify.ts\", import.meta.url));\n",
@@ -1310,7 +1287,7 @@ fn makefile_test(leg: &Leg) -> Result<(&'static str, String)> {
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn runs_a_new_test_that_names_the_makefile_against_the_base_s_makefile() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(0), true, true), |leg| {
+    judged(&(Some(0), true, true), |leg| {
         let (path, text) = makefile_test(leg)?;
         let result = leg.change_script("Makefile", (path, &text), &[])?;
         Ok((
@@ -1326,7 +1303,7 @@ fn runs_a_new_test_that_names_the_makefile_against_the_base_s_makefile() -> Resu
 fn fails_when_a_test_that_names_the_makefile_passes_without_the_change_rather_than_asking_a_control()
 -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(1), true), |leg| {
+    judged(&(Some(1), true), |leg| {
         let (path, text) = makefile_test(leg)?;
         let result = leg.change_script("Makefile", (path, &text), &[("STUB_STATUS", "passed")])?;
         Ok((
@@ -1409,7 +1386,7 @@ impl Leg {
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn judges_a_new_case_by_its_name_against_the_base_s_source() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(0), true, true), |leg| {
+    judged(&(Some(0), true, true), |leg| {
         let result = leg.corpus_branch(
             &[
                 (SCRIPT, "export const s = 2;\n".to_owned()),
@@ -1435,7 +1412,7 @@ fn judges_a_new_case_by_its_name_against_the_base_s_source() -> Result<()> {
 fn judges_the_runner_s_tests_as_the_corpus_s_cases_never_as_the_calls_in_its_source() -> Result<()>
 {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(0), true, false), |leg| {
+    judged(&(Some(0), true, false), |leg| {
         let result = leg.corpus_branch(
             &[
                 (SCRIPT, "export const s = 2;\n".to_owned()),
@@ -1464,7 +1441,7 @@ fn judges_the_runner_s_tests_as_the_corpus_s_cases_never_as_the_calls_in_its_sou
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn runs_a_case_moved_out_of_a_removed_test_at_the_base_though_no_source_changed() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(0), true, true), |leg| {
+    judged(&(Some(0), true, true), |leg| {
         let result = leg.corpus_branch(
             &moves_w(),
             "w as data",
@@ -1489,7 +1466,7 @@ fn runs_a_case_moved_out_of_a_removed_test_at_the_base_though_no_source_changed(
 fn fails_a_moved_case_the_base_s_check_doesn_t_pass_as_one_whose_finding_was_altered() -> Result<()>
 {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(1), true), |leg| {
+    judged(&(Some(1), true), |leg| {
         let result = leg.corpus_branch(
             &moves_w(),
             "w as data",
@@ -1521,7 +1498,7 @@ fn fails_a_moved_case_the_base_s_check_doesn_t_pass_as_one_whose_finding_was_alt
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn fails_a_moved_case_the_base_never_reports_as_one_that_didn_t_pass_there() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(1), true), |leg| {
+    judged(&(Some(1), true), |leg| {
         let result = leg.corpus_branch(
             &moves_w(),
             "not the case",
@@ -1547,7 +1524,7 @@ fn fails_a_moved_case_the_base_never_reports_as_one_that_didn_t_pass_there() -> 
 fn judges_a_case_whose_from_names_a_test_the_branch_kept_and_says_why_it_isn_t_moved() -> Result<()>
 {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(1), true, true), |leg| {
+    judged(&(Some(1), true, true), |leg| {
         let keeps_w: Vec<(&str, String)> = moves_w()
             .into_iter()
             .map(|(path, text)| {
@@ -1583,7 +1560,7 @@ fn judges_a_case_whose_from_names_a_test_the_branch_kept_and_says_why_it_isn_t_m
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn with_nothing_to_revert_runs_only_the_moved_cases_never_another_new_test() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(1), true, false, true), |leg| {
+    judged(&(Some(1), true, false, true), |leg| {
         let other = "packages/a/src/y.test.ts";
         let mut head = moves_w();
         head.push((other, lines(&[IMPORTS, "it(\"caps\", () => {});"])));
@@ -1611,7 +1588,7 @@ fn with_nothing_to_revert_runs_only_the_moved_cases_never_another_new_test() -> 
 fn refuses_a_branch_whose_corpus_head_can_t_read_so_no_stray_file_freezes_its_cases() -> Result<()>
 {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(1), true), |leg| {
+    judged(&(Some(1), true), |leg| {
         let result = leg.corpus_branch(
             &[(CORPUS, "[[case]\n".to_owned())],
             "w as data",
@@ -1633,7 +1610,7 @@ fn refuses_a_branch_whose_corpus_head_can_t_read_so_no_stray_file_freezes_its_ca
 fn counts_head_s_cases_as_one_test_whose_title_couldn_t_be_read_when_the_base_s_corpus_can_t_be_read()
 -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(1), true, true), |leg| {
+    judged(&(Some(1), true, true), |leg| {
         let result = leg.corpus_branch(
             &[(CORPUS, "[[case]]\nname = \"x\"\n".to_owned())],
             "x",
@@ -1655,7 +1632,7 @@ fn counts_head_s_cases_as_one_test_whose_title_couldn_t_be_read_when_the_base_s_
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn reads_every_file_under_the_corpus_so_one_that_isn_t_a_case_file_can_t_slip_by() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(1), true), |leg| {
+    judged(&(Some(1), true), |leg| {
         let nested = "standards/corpus/rules/decoders.toml";
         let result = leg.corpus_branch(
             &[(nested, "[rules]\n".to_owned())],
@@ -1677,7 +1654,7 @@ fn reads_every_file_under_the_corpus_so_one_that_isn_t_a_case_file_can_t_slip_by
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn refuses_a_change_to_the_corpus_on_a_branch_with_no_runner_to_run_its_cases() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(1), true), |leg| {
+    judged(&(Some(1), true), |leg| {
         let result = leg.corpus_branch(
             &[(CORPUS, "[[case]]\nname = \"x\"\n".to_owned())],
             "x",
@@ -1717,7 +1694,7 @@ impl Leg {
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn fails_without_a_verdict_when_vitest_can_t_name_the_tests_projects() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(1), true, false, false), |leg| {
+    judged(&(Some(1), true, false, false), |leg| {
         let result = leg.against_base(&[("STUB_FAIL_LIST", "1")])?;
         let out = &result.output;
         Ok((
@@ -1747,7 +1724,7 @@ fn runs_each_project_s_targets_in_a_run_of_its_own_and_judges_them_all() -> Resu
         ],
         vec![TEST, API],
     );
-    alike(&expected, |leg| {
+    judged(&expected, |leg| {
         leg.api_tests(&[API])?;
         let result = leg.against_base(&[("STUB_EACH", "1")])?;
         Ok((
@@ -1780,7 +1757,7 @@ fn doesn_t_run_the_soak_project_whose_runs_outlast_its_cap_and_asks_a_control_of
         true,
         true,
     );
-    alike(&expected, |leg| {
+    judged(&expected, |leg| {
         leg.api_tests(&[API, soak])?;
         let result = leg.against_base(&[("STUB_EACH", "1")])?;
         let out = &result.output;
@@ -1812,7 +1789,7 @@ fn says_as_it_goes_which_project_s_run_it_starts_and_how_long_each_took() -> Res
     .into_iter()
     .map(str::to_owned)
     .collect();
-    alike(&expected, |leg| {
+    judged(&expected, |leg| {
         leg.api_tests(&[API])?;
         let result = leg.against_base(&[("STUB_EACH", "1")])?;
         Ok(result
@@ -1845,7 +1822,7 @@ fn ended(termed: bool) -> CtrlCs {
 /// Starts the leg's falsify with `extra`, hangs its vitest run, and sends it two Ctrl-Cs.
 fn ctrl_c_twice(leg: &mut Leg, extra: &[(&str, &str)]) -> Result<CtrlCs> {
     let hang = [("STUB_HANG_VITEST", "1"), ("STUB_STUBBORN", "1")];
-    let mut child = leg.fx.start_half(leg.half, &[&hang[..], extra].concat())?;
+    let mut child = leg.fx.start(&[&hang[..], extra].concat())?;
     let stub = leg
         .fx
         .logged_pid("HANGING", Duration::from_secs(60))
@@ -1873,25 +1850,7 @@ fn ctrl_c_twice(leg: &mut Leg, extra: &[(&str, &str)]) -> Result<CtrlCs> {
 fn on_a_second_ctrl_c_while_it_stops_the_typescript_run_still_stops_it_and_removes_its_worktree()
 -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    // node's falsify ends its run on a Ctrl-C, so the stub sees a SIGTERM; the rail signals
-    // nothing, and stops once the run it is waiting on ends.
-    each(
-        &[(Half::Node, &ended(true)), (Half::Rail, &ended(false))],
-        |leg| ctrl_c_twice(leg, &[]),
-    )
-}
-
-#[test]
-#[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn hands_the_run_to_node_when_told_to_so_a_ctrl_c_ends_it_as_node_s_falsify_does() -> Result<()> {
-    bazhen_test_signal::require_sandbox().unwrap();
-    // Only node's falsify sends the stub a SIGTERM, so a rail that judged the run itself fails.
-    let mut leg = Leg {
-        fx: Fx::new()?,
-        half: Half::Rail,
-        said: Vec::new(),
-    };
-    let seen = ctrl_c_twice(&mut leg, &[("BZ_FALSIFY_VITEST_HALF", "node")])?;
-    assert_eq!(seen, ended(true), "{}", leg.said.join("--- again\n"));
-    Ok(())
+    // falsify signals nothing, so the stub sees no SIGTERM: it stops once the run it is waiting
+    // on ends.
+    judged(&ended(false), |leg| ctrl_c_twice(leg, &[]))
 }

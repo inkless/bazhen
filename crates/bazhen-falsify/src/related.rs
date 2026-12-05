@@ -1,5 +1,5 @@
-//! Which reverted files a test is related to: those it imports or runs, read from its source as
-//! `scripts/falsify.ts` reads it, with JavaScript's regexes. A passing test related to none is a
+//! Which reverted files a test is related to: those it imports or runs, read from its source with
+//! JavaScript's regexes. A passing test related to none is a
 //! test of code the branch didn't change, and gets no verdict.
 
 use std::collections::BTreeMap;
@@ -13,8 +13,8 @@ use crate::text::{BadPattern, pattern};
 /// JavaScript's `\s`.
 pub(crate) const S: &str = r"[\t\n\x{b}\x{c}\r \x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}\x{feff}]";
 
-/// The patterns, each as `scripts/falsify.ts` writes it, with `\b` an ASCII word boundary and
-/// `\s` JavaScript's.
+/// The patterns, read as JavaScript reads them: `\b` an ASCII word boundary and `\s`
+/// JavaScript's.
 struct Patterns {
     /// `import … from` / `export … from`, a type-only import's `type` in group 1, its specifier in 2.
     static_import: Regex,
@@ -149,51 +149,6 @@ fn workspace_of(specifier: &str) -> Option<&str> {
     let rest = specifier.strip_prefix("@bazhen/")?;
     let name = rest.split('/').next().unwrap_or_default();
     (!name.is_empty()).then(|| specifier.get(..("@bazhen/".len() + name.len())))?
-}
-
-/// falsify's own TypeScript files: `harness` and everything it imports at run time, followed
-/// through its relative imports, with each workspace package it imports as that package's folder,
-/// sorted. `read` returns a file's text, or `None` when there is no such file.
-///
-/// # Errors
-///
-/// A pattern didn't build.
-pub fn harness_files(
-    harness: &str,
-    read: &dyn Fn(&str) -> Option<String>,
-    packages: &BTreeMap<String, String>,
-) -> Result<Vec<String>, BadPattern> {
-    let mut files: Vec<String> = Vec::new();
-    let mut folders: Vec<String> = Vec::new();
-    let mut queue = vec![harness.to_owned()];
-    while !queue.is_empty() {
-        let path = queue.remove(0);
-        if files.contains(&path) {
-            continue;
-        }
-        let Some(source) = read(&path) else {
-            continue;
-        };
-        files.push(path.clone());
-        for specifier in runtime_specifiers(&source)? {
-            if specifier.starts_with('.') {
-                if let Some(found) = named_paths(&path, specifier)
-                    .into_iter()
-                    .find(|c| read(c).is_some())
-                {
-                    queue.push(found);
-                }
-            } else if let Some(dir) = workspace_of(specifier).and_then(|w| packages.get(w)) {
-                let folder = format!("{dir}/");
-                if !folders.contains(&folder) {
-                    folders.push(folder);
-                }
-            }
-        }
-    }
-    files.extend(folders);
-    files.sort();
-    Ok(files)
 }
 
 /// The scripts that read the lists under `standards/`, of `paths` at HEAD as `read` gives them:
@@ -522,36 +477,6 @@ mod tests {
                 "scripts/check-standards.ts",
                 "scripts/signal-paths.ts",
                 "scripts/standards.ts"
-            ]
-        );
-        Ok(())
-    }
-
-    #[test]
-    fn follows_the_harness_s_runtime_imports_listing_a_package_as_a_folder()
-    -> Result<(), BadPattern> {
-        let tree = BTreeMap::from([
-            (
-                "scripts/falsify.ts",
-                "import { a } from \"./a.ts\";\nimport { g } from \"@bazhen/host-guard\";\nimport \"node:fs\";\nimport type { T } from \"./t.ts\";",
-            ),
-            ("scripts/a.ts", r#"export { b } from "./lib/b";"#),
-            ("scripts/lib/b.ts", "export const b = 1;"),
-            ("scripts/t.ts", "export type T = 1;"),
-            ("scripts/unrelated.ts", "export const u = 1;"),
-        ]);
-        let read = |path: &str| tree.get(path).map(|s| (*s).to_owned());
-        let packages = BTreeMap::from([(
-            "@bazhen/host-guard".to_owned(),
-            "packages/host-guard".to_owned(),
-        )]);
-        assert_eq!(
-            harness_files("scripts/falsify.ts", &read, &packages)?,
-            [
-                "packages/host-guard/",
-                "scripts/a.ts",
-                "scripts/falsify.ts",
-                "scripts/lib/b.ts"
             ]
         );
         Ok(())

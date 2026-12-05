@@ -1979,16 +1979,17 @@ uses = [
   "standards/signals.toml:PRODUCT_CHOKEPOINTS",
 ]
 [case.files]
-"scripts/falsify-base.ts" = '''
-spawnSync("pnpm", installArgs(mode), {
+"packages/host-guard/src/ptys.ts" = '''
+execFileSync("/usr/sbin/sysctl", ["-n", "kern.tty.ptmx_max"], {
+  encoding: "utf8",
+  timeout: 5_000,
   ...extra,
-  timeout: INSTALL_TIMEOUT_MS,
 });'''
 [[case.finding]]
 rule = "signal-chokepoints.unread-options"
-file = "scripts/falsify-base.ts"
-line = 2
-text = "scripts/falsify-base.ts:2: options of spawnSync not written inline, so the check can't tell whether they set a timeout, killSignal or signal, which Node enforces with a kill; write the args as an array and the options as an object literal in the call, `[...args]` and `{}` included (docs/standards/testing.md)."
+file = "packages/host-guard/src/ptys.ts"
+line = 4
+text = "packages/host-guard/src/ptys.ts:4: options of execFileSync not written inline, so the check can't tell whether they set a timeout, killSignal or signal, which Node enforces with a kill; write the args as an array and the options as an object literal in the call, `[...args]` and `{}` included (docs/standards/testing.md)."
 
 [[case]]
 name = "finds a start imported by name, used as anything but a call"
@@ -4080,22 +4081,23 @@ uses = [
   "standards/signals.toml:PRODUCT_CHOKEPOINTS",
 ]
 [case.files]
-"scripts/falsify-base.ts" = '''
-spawnSync("pnpm", installArgs(mode), {
+"packages/host-guard/src/ptys.ts" = '''
+execFileSync("/usr/sbin/sysctl", ["-n", "kern.tty.ptmx_max"], {
+  encoding: "utf8",
+  timeout: 5_000,
   killSignal: "SIGKILL",
   signal: abort.signal,
-  timeout: INSTALL_TIMEOUT_MS,
 });'''
 [[case.finding]]
 rule = "signal-chokepoints.direct"
-file = "scripts/falsify-base.ts"
-line = 2
-text = "scripts/falsify-base.ts:2: sends a signal directly (killSignal); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+file = "packages/host-guard/src/ptys.ts"
+line = 4
+text = "packages/host-guard/src/ptys.ts:4: sends a signal directly (killSignal); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
-file = "scripts/falsify-base.ts"
-line = 3
-text = "scripts/falsify-base.ts:3: sends a signal directly (signal option of spawnSync); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+file = "packages/host-guard/src/ptys.ts"
+line = 5
+text = "packages/host-guard/src/ptys.ts:5: sends a signal directly (signal option of execFileSync); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (1 of 36)"

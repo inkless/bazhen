@@ -221,15 +221,13 @@ export function namesAt(tokens: readonly string[], at: number): string[] | undef
  * Each module `roots` (the graph's files, by name) reach through relative imports, they and
  * standards.ts aside, through which a list could be read where the walk doesn't go: one that
  * names STANDARDS_LISTS or imports standards.ts; one that imports from a root other than by name,
- * or a name of a root that reads a list, unless `passedBack` holds `<module> <name>`; and any
- * module, the roots too, that loads one by `require`. A package import isn't followed: it names
+ * or a name of a root that reads a list; and any module, the roots too, that loads one by `require`. A package import isn't followed: it names
  * a module outside the repository's scripts, and only scripts import standards.ts.
  */
 export function unfollowed(
   roots: Readonly<Record<string, URL>>,
   read: (url: URL) => string,
   graph: Graph,
-  passedBack: ReadonlySet<string> = new Set(),
 ): string[] {
   const own = new Map(Object.entries(roots).map(([name, url]) => [url.href, name]));
   const seen = new Set(own.keys());
@@ -258,7 +256,7 @@ export function unfollowed(
       } else if (outside && root !== undefined) {
         for (const name of names ?? []) {
           const lists = liveLists(graph, name, root);
-          if (lists.length > 0 && !passedBack.has(`${shown(url)} ${name}`))
+          if (lists.length > 0)
             odd.push(`${shown(url)} imports ${name}, which reads ${lists.join(", ")}`);
         }
       } else if (!seen.has(to.href)) {

@@ -501,8 +501,18 @@ fn strings_in(value: &Value, keys: bool, into: &mut Vec<String>) {
     }
 }
 
-/// Why a new case's `from` doesn't show it moved out of the test it names, or `None` when it does
-/// (`scripts/falsify.ts`'s `movedRefusal` says how the case is tied to that test).
+/// Why a new case's `from` doesn't show it moved out of the test it names, or `None` when it
+/// does: that test is one in its file at the base and none in it at HEAD, in a test file the branch
+/// changed (`olds`, by its exact path at the base). The case must also be tied to that test, so a
+/// case can't claim a removed test it has nothing to do with. The test names, as a string literal
+/// of its own call, of a helper it reaches or of its file's setup, one of the case's input paths;
+/// a case with no findings, one in its own call or a helper it reaches. A string of the case's args
+/// there ties it too, so a family that takes no files can move. Each finding's file must be named
+/// the same way, or the test's own call must hold the finding's whole text, as for a finding in a
+/// file the check names but the test never builds (`standards/signals.toml`). Several cases may
+/// name one test, which made several calls; what proves each is the base's check passing it. The
+/// tie is a heuristic: a helper many tests reach lets a case claim any of them, so a branch that
+/// moves cases also shows each equals a recorded call of its test (docs/standards/testing.md).
 ///
 /// # Errors
 ///

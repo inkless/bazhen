@@ -8,8 +8,10 @@ use std::time::Duration;
 use bazhen_falsify::rust_half::Judgement;
 use bazhen_test_signal::{Signal, signal, signal_group};
 
+#[cfg(target_os = "linux")]
+use crate::fixture::Fx;
 use crate::fixture::{
-    ASSERTION, CONTROL, Fx, IN_PRODUCT, IN_UNCHANGED_PRODUCT, LIB, Result, lib_after, mutant_of_b,
+    ASSERTION, CONTROL, IN_PRODUCT, IN_UNCHANGED_PRODUCT, LIB, Result, lib_after, mutant_of_b,
     mutant_of_b_as, stops_within, with_fixture, write,
 };
 
@@ -1131,7 +1133,9 @@ fn fails_with_the_install_command_and_leaves_nothing_behind_when_cargo_mutants_c
 /// How long a run's tests take to reach the mutant that hangs, the rail's builds included.
 const REACHES_THE_MUTANT: Duration = Duration::from_secs(120);
 
-/// A case that sends falsify `sig` while a mutant's run hangs, and expects it to exit `code`.
+/// A case that sends falsify's process group `sig` while a mutant's run hangs, as a terminal or a
+/// supervisor does, and expects it to exit `code`: falsify signals nothing itself, and the signal
+/// reaches the run it waits on.
 fn stops_mid_mutant_on(sig: Signal, code: i32) -> Result<()> {
     with_fixture(|fx| {
         fx.mutated_branch(&["tests::b_is_two"], &[mutant_of_b(ZERO)], &[], &[])?;
@@ -1139,7 +1143,7 @@ fn stops_mid_mutant_on(sig: Signal, code: i32) -> Result<()> {
         let nextest = fx
             .logged_pid("HANGING", REACHES_THE_MUTANT)
             .ok_or("no run hung")?;
-        signal(child.id(), sig)?;
+        signal_group(child.id(), sig)?;
         let status = child.wait()?;
         assert!(stops_within(nextest, Duration::from_secs(5)));
         let linked = fx.linked.clone();
@@ -1174,35 +1178,6 @@ fn on_sigterm_mid_mutant_stops_the_run_and_leaves_the_checkout_clean_and_no_work
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn the_rail_alone_on_sigterm_mid_mutant_exits_143_and_leaves_the_checkout_clean_and_nothing_behind()
--> Result<()> {
-    bazhen_test_signal::require_sandbox().unwrap();
-    // scripts/falsify.ts sweeps what the rail leaves and SIGKILLs it after a grace, which would
-    // hide a rail that ignored the signal, so this runs the rail with nothing around it.
-    let mut fx = Fx::new()?;
-    fx.mutated_branch(&["tests::b_is_two"], &[mutant_of_b(ZERO)], &[], &[])?;
-    let mut child = fx.start_rail(&[("STUB_HANG", "1")])?;
-    let nextest = fx
-        .logged_pid("HANGING", REACHES_THE_MUTANT)
-        .ok_or("no run hung")?;
-    signal_group(child.id(), Signal::TERM)?;
-    let status = child.wait()?;
-    assert!(stops_within(nextest, Duration::from_secs(5)));
-    let linked = fx.linked.clone();
-    assert_eq!(
-        (
-            status,
-            fx.git(&linked, &["status", "--porcelain"])?,
-            fs::read_to_string(linked.join(LIB))?,
-            fx.leftovers()?
-        ),
-        (Some(143), String::new(), lib_after(), vec![])
-    );
-    Ok(())
-}
-
-#[test]
-#[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn on_a_second_ctrl_c_while_it_stops_the_rust_run_still_stops_it_and_removes_its_worktree()
 -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
@@ -1221,9 +1196,10 @@ fn on_a_second_ctrl_c_while_it_stops_the_rust_run_still_stops_it_and_removes_its
             std::thread::sleep(Duration::from_millis(100));
             fx.stub_log().contains("TERMED")
         });
-        // Still waiting out the grace, so the second Ctrl-C lands while it stops.
+        // falsify signals nothing: it waits for the run it is on to end, so the second Ctrl-C
+        // lands while it does, and the stub sees no SIGTERM.
         let waiting = !child.has_ended()?;
-        assert_eq!((termed, waiting), (true, true));
+        assert_eq!((termed, waiting), (false, true));
         signal(child.id(), Signal::INT)?;
         let status = child.wait()?;
         assert!(stops_within(stub, Duration::from_secs(5)));
@@ -1525,7 +1501,7 @@ fn port(
 /// Judges the branch against the base through the rail.
 #[cfg(target_os = "linux")]
 fn by_rail(fx: &Fx) -> Result<crate::fixture::Outcome> {
-    fx.falsify(crate::fixture::Half::Rail, &["--base", &fx.base], &[])
+    fx.falsify(&["--base", &fx.base], &[])
 }
 
 /// Whether `output` says the test `name` of crate x's binary `port` is PORTED.

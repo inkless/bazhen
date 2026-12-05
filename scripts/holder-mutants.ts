@@ -26,7 +26,6 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gateEnv } from "./rust-gate.ts";
-import { isolatedEnv } from "./falsify.ts";
 import { isMain } from "./is-main.ts";
 import { DISPOSABLE_HOST_MARKER, inSignalSandbox } from "./signal-paths.ts";
 
@@ -486,6 +485,24 @@ export function narrowingFaults(named: readonly string[], listed: readonly strin
       ),
     ...[...want].filter((name) => !got.has(name)).map((name) => `${name} is named but not listed`),
   ];
+}
+
+// Inherited, these point git, and cargo's git, at another repository or index: git exports them
+// to hooks, and a caller may set them.
+const GIT_LOCATION_VARS = [
+  "GIT_DIR",
+  "GIT_INDEX_FILE",
+  "GIT_WORK_TREE",
+  "GIT_PREFIX",
+  "GIT_OBJECT_DIRECTORY",
+  "GIT_COMMON_DIR",
+];
+
+/** The caller's environment without git's location variables, which would point git elsewhere. */
+function isolatedEnv(): NodeJS.ProcessEnv {
+  const env = { ...process.env };
+  for (const name of GIT_LOCATION_VARS) delete env[name];
+  return env;
 }
 
 const cargoEnv = () => gateEnv(isolatedEnv());

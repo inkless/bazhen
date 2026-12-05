@@ -23,7 +23,7 @@ const TEST_RUNNER: &str = concat!(
     r"\b(?:vitest|playwright|cargo-(?:nextest|mutants|fuzz)",
     r"|cargo\s+(?:\+\S+\s+)?(?:test|bench|nextest|mutants|fuzz)",
     r"|(?:cargo|xtask\.sh) xtask gate test",
-    r"|xtask\.sh (?:bench-hook|bench-engine|falsify|test-real)|falsify\.ts)\b",
+    r"|xtask\.sh (?:bench-hook|bench-engine|falsify|test-real))\b",
 );
 const CAPPED_STEP: &str = r"^(?:\.\./)*scripts/xtask\.sh capped --memory (\d+)G --time (\d+)m(?: --memory-kills-counted)? -- \S";
 
@@ -195,7 +195,6 @@ mod tests {
             "cargo  bench",
             "scripts/xtask.sh xtask gate test",
             "scripts/xtask.sh test-real",
-            "node scripts/falsify.ts",
             "scripts/xtask.sh bench-hook",
         ] {
             assert_eq!(

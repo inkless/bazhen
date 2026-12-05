@@ -1,5 +1,5 @@
 //! The Rust binaries a TypeScript test runs: those its source, or what it leads to, names in the
-//! repository's `target/`, read as `scripts/falsify.ts` reads them.
+//! repository's `target/`.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::LazyLock;
@@ -10,8 +10,8 @@ use serde_json::Value;
 use crate::related::{S, dirname, joined, named_paths, runtime_specifiers};
 use crate::text::{BadPattern, pattern};
 
-/// The patterns, each as `scripts/falsify.ts` writes it, with `\w` and `\b` ASCII, as
-/// JavaScript's are, and `\s` JavaScript's.
+/// The patterns, read as JavaScript reads them: `\w` and `\b` ASCII, as JavaScript's are, and
+/// `\s` JavaScript's.
 struct Patterns {
     /// A string naming a binary in the repository's `target/`, its path in group 1.
     target_string: Regex,

@@ -5,32 +5,10 @@
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { FAMILIES } from "./standards-corpus.ts";
-import {
-  type Graph,
-  liveLists,
-  namesAt,
-  tokensOf,
-  topLevel,
-  unfollowed,
-} from "./standards-walk.ts";
+import { type Graph, liveLists, topLevel, unfollowed } from "./standards-walk.ts";
 
 /** The files the families' functions sit in, beside this one. */
 const SOURCES = ["check-standards.ts", "signal-paths.ts"];
-// falsify asks whether a file signals through isSignallingSource, which reads the signals lists.
-// Check code takes from falsify.ts only mergeBase, which runs git, so no family reaches that
-// question through falsify; the test of what check code imports from it holds that.
-const PASSED_BACK = new Set([
-  "scripts/falsify.ts isSignallingSource",
-  "scripts/falsify-signals.ts isSignallingSource",
-]);
-const FROM_FALSIFY = ["mergeBase"];
-
-/** The names SOURCES import from falsify.ts, or `*` for an import of it other than by name. */
-const fromFalsify = () =>
-  SOURCES.flatMap((f) => {
-    const { tokens } = tokensOf(f, fromDisk(new URL(f, import.meta.url)));
-    return tokens.flatMap((t, i) => (t === '"./falsify.ts"' ? (namesAt(tokens, i) ?? ["*"]) : []));
-  });
 
 // Its tests stay in check-standards.test.ts until crates/bazhen-standards takes the family over,
 // as it took its config pins and flag ban. So it runs no case, and needs no lists.
@@ -65,11 +43,7 @@ describe("FAMILIES' lists", () => {
 
   it("reads STANDARDS_LISTS in no module the check functions' files import", () => {
     const roots = Object.fromEntries(SOURCES.map((f) => [f, new URL(f, import.meta.url)]));
-    expect(unfollowed(roots, fromDisk, repository(), PASSED_BACK)).toEqual([]);
-  });
-
-  it("takes from falsify.ts only mergeBase, so falsify's own reads of a list are none of theirs", () => {
-    expect(fromFalsify()).toEqual(FROM_FALSIFY);
+    expect(unfollowed(roots, fromDisk, repository())).toEqual([]);
   });
 
   it("finds the lists a function reads through another file's imports and its own defaults", () => {

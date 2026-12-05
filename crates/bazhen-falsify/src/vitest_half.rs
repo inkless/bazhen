@@ -1,16 +1,10 @@
-//! falsify's vitest half, judged by the rail itself unless `BZ_FALSIFY_VITEST_HALF=node` hands
-//! it to `scripts/falsify.ts`, which judges it alike: the branch's new TypeScript tests and corpus
-//! cases, run against the base's source in a worktree of HEAD, and its Rust tests by the Rust
-//! half, in-process.
+//! falsify's vitest half: the branch's new TypeScript tests and corpus cases, run against the
+//! base's source in a worktree of HEAD, and its Rust tests by the Rust half, in-process.
 //!
 //! A test that runs a Rust binary runs the base's, built in the worktree with the branch's Rust
-//! reverted, as falsify.ts builds it. Every pnpm, vitest and cargo step runs through
-//! `scripts/xtask.sh capped`, whose time cap is the step's limit, under a memory cap falsify.ts
-//! doesn't set: falsify sends no signal itself. A SIGINT, SIGTERM or SIGHUP stops the run once its
-//! current step ends, and the worktree is removed.
-//!
-//! Where it says otherwise than falsify.ts: a listing that isn't a vitest file listing of the
-//! worktree is said to be "not a vitest file listing", whichever it is.
+//! reverted. Every pnpm, vitest and cargo step runs through `scripts/xtask.sh capped`, whose time
+//! cap is the step's limit, under a memory cap: falsify sends no signal itself. A SIGINT, SIGTERM
+//! or SIGHUP stops the run once its current step ends, and the worktree is removed.
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -55,8 +49,6 @@ use crate::worktrees::{Worktree, sweep_stale};
 
 mod guard_runs;
 
-/// The variable that has the rail hand the run to `scripts/falsify.ts`, when it is `node`.
-pub const RAIL_VAR: &str = "BZ_FALSIFY_VITEST_HALF";
 /// Set to the repository a run judges, so a run something it ran started on it again refuses.
 const JUDGING: &str = "BZ_FALSIFY_JUDGING";
 /// Where falsify's reporter writes what each test came to as it ends.
@@ -65,7 +57,7 @@ const VITEST_TIMEOUT_VAR: &str = "FALSIFY_VITEST_TIMEOUT_MS";
 /// Each vitest run's limit, one project's judged files, unless the variable above sets one.
 const VITEST_TIMEOUT_MS: u64 = 300_000;
 const INSTALL_TIMEOUT_MS: u64 = 120_000;
-/// Each cargo step's limit, as falsify.ts sets it.
+/// Each cargo step's limit.
 const CARGO_TIMEOUT_MS: u64 = 900_000;
 /// The memory cap on each pnpm and vitest step, as on each of the Rust half's runs.
 const RUN_MEMORY: &str = "8G";
@@ -79,7 +71,8 @@ const UNRUN_WHY: &str =
 const TAIL_LINES: usize = 20;
 /// The test-calls server's time cap: the whole run's, as `make test-falsify` caps it.
 const SERVE_TIME: &str = "120m";
-const USAGE: &str = "usage: scripts/xtask.sh falsify [--base <ref> | --harness]";
+const USAGE: &str =
+    "usage: scripts/xtask.sh falsify [--base <ref> | --by-base --base <ref> | --harness]";
 
 /// The `--base` a judging run was given, or why its arguments aren't a judging run's.
 ///
@@ -165,12 +158,9 @@ fn memory_cap(said: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// The environment every step falsify runs gets: `isolated`'s, without the variable that has the
-/// rail hand a run to node, which is falsify's own and no test's.
+/// The environment every step falsify runs gets: `isolated`'s.
 fn step_env(env: &Env) -> Env {
-    let mut env = isolated(env);
-    env.remove(&OsString::from(RAIL_VAR));
-    env
+    isolated(env)
 }
 
 /// A signal's name, as node gives it.
@@ -435,7 +425,7 @@ pub fn judge_branch(rail_root: &Path, env: &Env, base: Option<&str>) -> Result<u
 
 /// The caller's environment with a relative `TMPDIR` or `CARGO_HOME` made absolute, as every path
 /// falsify reads is the repository root's, whatever folder it was run from.
-fn from_root(env: &Env) -> Result<Env, Unjudged> {
+pub(crate) fn from_root(env: &Env) -> Result<Env, Unjudged> {
     let here = std::env::current_dir()?;
     let mut env = env.clone();
     for name in ["TMPDIR", "CARGO_HOME"] {
@@ -619,7 +609,7 @@ struct Reached {
     wanted: Vec<String>,
 }
 
-/// The binaries each of `to_run` names or reaches at HEAD, as falsify.ts finds them.
+/// The binaries each of `to_run` names or reaches at HEAD.
 fn reached_binaries(repo: &Repo<'_>, to_run: &[&TestRef]) -> Result<Reached, Unjudged> {
     let listed = repo.git(&[
         "ls-tree",
@@ -820,7 +810,7 @@ fn fresh_name(prefix: &str) -> String {
 }
 
 /// A fresh folder for a worktree, under TMPDIR.
-fn fresh_dir(env: &Env) -> PathBuf {
+pub(crate) fn fresh_dir(env: &Env) -> PathBuf {
     tmp_dir(env).join(fresh_name(WORKTREE_PREFIX))
 }
 

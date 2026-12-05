@@ -97,9 +97,8 @@ The crates this gives, by what builds them:
 - **Tests and tooling.** `bazhen-test-signal`, the one way the Rust tests send a signal.
   `bazhen-stand-in-daemon`, the daemon's holder side as a process a chaos test can kill.
   `bazhen-xtask`, the repository's own commands: the gates and the schema. `bazhen-falsify`, the
-  falsify rail, which judges a branch's Rust tests itself and hands the rest of each run to
-  `scripts/falsify.ts` until that moves to Rust too: its own crate, so the gates' xtask doesn't
-  build what falsify will. `bazhen-rails`, what every program `scripts/xtask.sh` builds shares.
+  falsify rail, which judges a branch's TypeScript and Rust tests: its own crate, so the gates'
+  xtask doesn't build what falsify will. `bazhen-rails`, what every program `scripts/xtask.sh` builds shares.
   `bazhen-tools`, the bench, notify and font rails: one package with four bins (`bench-engine`,
   `bench-hook`, `build-notify`, `font-terminal`) that `scripts/xtask.sh` builds and runs.
   `bazhen-standards`, the standards check's rail, which `make check` runs beside

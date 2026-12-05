@@ -770,7 +770,7 @@ describe("hasRuntimeCode", () => {
 describe("pathCandidates", () => {
   it("reads paths from code spans and fenced blocks, not prose or lint rules", () => {
     const doc = [
-      "See `scripts/falsify.ts:12`, `AGENTS.md` and `vitest/no-identical-title`.",
+      "See `scripts/is-main.ts:12`, `AGENTS.md` and `vitest/no-identical-title`.",
       "Plain scripts/prose.ts is not code.",
       "```sh",
       "node scripts/check-standards.ts",
@@ -779,7 +779,7 @@ describe("pathCandidates", () => {
     expect(pathCandidates(doc).toSorted()).toEqual([
       "AGENTS.md",
       "scripts/check-standards.ts",
-      "scripts/falsify.ts",
+      "scripts/is-main.ts",
     ]);
   });
 });

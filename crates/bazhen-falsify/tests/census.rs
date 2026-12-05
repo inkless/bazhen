@@ -42,25 +42,19 @@ const RUNS_BINARIES: [(&str, &[&str]); 6] = [
     ),
 ];
 
-/// Files whose paths into a target/ are data, not binaries they run: falsify itself, its tests'
-/// fixtures, the corpus the gate writes into its test's scratch repository, the corpus the
-/// generated zod is judged on, and the text of scripts/xtask.sh that the standards check pins;
-/// and two that name a `target` in a comment's prose.
-const MENTIONS_TARGET: [&str; 10] = [
+/// Files whose paths into a target/ are data, not binaries they run: the corpus the gate writes
+/// into its test's scratch repository, the corpus the generated zod is judged on, and the text of
+/// scripts/xtask.sh that the standards check pins; and those that name a `target` in a comment's
+/// prose or a test's fixture.
+const MENTIONS_TARGET: [&str; 7] = [
     "apps/web/src/terminal/takeover.test.ts",
     "packages/host-guard/src/signal.ts",
     "packages/protocol/src/gen-protocol.medium.test.ts",
     "scripts/check-standards.ts",
-    "scripts/falsify.medium.test.ts",
-    "scripts/falsify.test.ts",
-    "scripts/falsify.ts",
     "scripts/xtask-gate.medium.test.ts",
     "tests/cli/daemon.test.ts",
     "tests/cli/fixtures.ts",
 ];
-
-/// falsify's own tests, whose fixtures name binaries no test runs.
-const FALSIFY_TESTS: [&str; 2] = ["scripts/falsify.medium.test.ts", "scripts/falsify.test.ts"];
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -93,11 +87,8 @@ fn files() -> Result<BTreeMap<String, String>> {
         .collect()
 }
 
-/// The binaries a file names, except the fixtures of falsify's own tests.
+/// The binaries a file names.
 fn named(path: &str, text: &str) -> Result<Vec<String>> {
-    if FALSIFY_TESTS.contains(&path) {
-        return Ok(Vec::new());
-    }
     let mut named = named_binaries(path, text)?;
     named.sort();
     Ok(named)

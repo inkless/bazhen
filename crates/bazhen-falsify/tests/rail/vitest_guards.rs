@@ -1,11 +1,11 @@
-//! The vitest half's cases of a `Guard:`, judged twice as `vitest_half`'s are:
-//! `scripts/falsify.medium.test.ts`'s for a branch that guards a test of behaviour the base already
-//! has. Each leg is a repository of its own, so a guard's commit is named by its place among the
-//! case's guards, `<0>`, `<1>` and on, in what a case compares. The case of a break that leaves a
+//! The vitest half's cases of a `Guard:`, judged as `vitest_half`'s are: a branch that guards a
+//! test of behaviour the base already has. Each case is a repository of its own, so a guard's
+//! commit is named by its place among the case's guards, `<0>`, `<1>` and on, in what a case
+//! compares. The case of a break that leaves a
 //! file signalling isn't here: the rail runs only in the sandbox, where that check always passes.
 
 use crate::fixture::{Result, SOURCE, TEST, lines};
-use crate::vitest_half::{Leg, alike, leftovers_of};
+use crate::vitest_half::{Leg, judged, leftovers_of};
 
 const MARK: &str = "BROKEN";
 /// The most commits with a break falsify runs.
@@ -258,7 +258,7 @@ fn refused_lines(breaks: &[Refusal<'_>]) -> Vec<String> {
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn keeps_a_surviving_test_its_guard_s_break_fails_on_an_assertion_of_its_own() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(0), true, true, Vec::<String>::new()), |leg| {
+    judged(&(Some(0), true, true, Vec::<String>::new()), |leg| {
         let commit = leg.guarded(&[breaks_v()])?;
         let result = leg.surviving(&[])?;
         Ok((
@@ -276,7 +276,7 @@ fn keeps_a_surviving_test_its_guard_s_break_fails_on_an_assertion_of_its_own() -
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn applies_a_break_whose_last_blank_context_line_git_s_message_cleanup_emptied() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(true, guarded_verdict()), |leg| {
+    judged(&(true, guarded_verdict()), |leg| {
         leg.amend_branch(&[(SOURCE, &format!("{V2}\n\nexport const w = 1;\n"))])?;
         let block = lines(&[
             "```diff",
@@ -301,7 +301,7 @@ fn applies_a_break_whose_last_blank_context_line_git_s_message_cleanup_emptied()
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn leaves_a_guarded_test_survived_when_it_passes_under_the_break() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&unheld("it passes under the break in <0>"), |leg| {
+    judged(&unheld("it passes under the break in <0>"), |leg| {
         leg.under_one_break(&[("STUB_FAIL_IF", "NOT THERE")])
     })
 }
@@ -311,7 +311,7 @@ fn leaves_a_guarded_test_survived_when_it_passes_under_the_break() -> Result<()>
 fn leaves_a_guarded_test_survived_when_it_times_out_under_the_break() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
     let fail = format!("Error: Test timed out in 30000ms.\\n    at {TEST}:3:5");
-    alike(&unheld(&no_verdict()), |leg| {
+    judged(&unheld(&no_verdict()), |leg| {
         leg.under_one_break(&[("STUB_FAIL_AS", &fail)])
     })
 }
@@ -321,7 +321,7 @@ fn leaves_a_guarded_test_survived_when_it_times_out_under_the_break() -> Result<
 fn leaves_a_guarded_test_survived_when_it_fails_on_a_type_error_at_its_own_frame() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
     let fail = format!("TypeError: v is undefined\\n    at {TEST}:3:5");
-    alike(&unheld(&not_its_own()), |leg| {
+    judged(&unheld(&not_its_own()), |leg| {
         leg.under_one_break(&[("STUB_FAIL_AS", &fail)])
     })
 }
@@ -334,7 +334,7 @@ fn leaves_a_guarded_test_survived_when_it_fails_on_an_assertion_in_a_helper() ->
         "AssertionError: expected 2 to be 3\\n    at packages/a/src/helper.ts:1:1\\n    at \
          {TEST}:3:5"
     );
-    alike(&unheld(&not_its_own()), |leg| {
+    judged(&unheld(&not_its_own()), |leg| {
         leg.under_one_break(&[("STUB_FAIL_AS", &fail)])
     })
 }
@@ -343,7 +343,7 @@ fn leaves_a_guarded_test_survived_when_it_fails_on_an_assertion_in_a_helper() ->
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn leaves_a_guarded_test_survived_when_its_file_throws_as_it_loads() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&unheld(&no_verdict()), |leg| {
+    judged(&unheld(&no_verdict()), |leg| {
         leg.under_one_break(&[("STUB_FAIL_LOAD", "1")])
     })
 }
@@ -355,7 +355,7 @@ fn leaves_a_guarded_test_survived_when_it_times_out_after_a_soft_assertion_fails
     let fail = format!(
         "AssertionError: expected 2 to be 3\\n    at {TEST}:3:5\",\"Error: Test timed out in 30000ms."
     );
-    alike(&unheld(&no_verdict()), |leg| {
+    judged(&unheld(&no_verdict()), |leg| {
         leg.under_one_break(&[("STUB_FAIL_AS", &fail)])
     })
 }
@@ -364,7 +364,7 @@ fn leaves_a_guarded_test_survived_when_it_times_out_after_a_soft_assertion_fails
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn leaves_a_guarded_test_survived_when_it_fails_at_head_without_the_break() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(
+    judged(
         &unheld("it doesn't pass at HEAD without a break, so a break failing it shows nothing"),
         |leg| leg.under_one_break(&[("STUB_FAIL_IF", V2)]),
     )
@@ -374,7 +374,7 @@ fn leaves_a_guarded_test_survived_when_it_fails_at_head_without_the_break() -> R
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn leaves_survived_a_test_a_guard_names_in_a_commit_with_no_break() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&unheld("commit <0> holds no ```diff block"), |leg| {
+    judged(&unheld("commit <0> holds no ```diff block"), |leg| {
         let commit = leg.guarded(&[])?;
         leg.guard_verdict(&[], &[commit])
     })
@@ -439,7 +439,7 @@ fn refuses_before_it_applies_anything_a_break_the_test_feeds_itself_through_or_n
         "{IMPORTS}import {{ f }} from \"./store/fixture.ts\";\nimport {{ g }} from \
          \"./testing/fake.ts\";\n"
     );
-    alike(&(refused_lines(&breaks), Vec::new()), |leg| {
+    judged(&(refused_lines(&breaks), Vec::new()), |leg| {
         leg.amend_branch(&[
             (fixture, "export const f = 2;\n"),
             (support, "export const g = 2;\n"),
@@ -472,7 +472,7 @@ fn refuses_a_break_of_a_file_outside_the_source_falsify_reverts() -> Result<()> 
             &as_support,
         ),
     ];
-    alike(&refused_lines(&breaks), |leg| {
+    judged(&refused_lines(&breaks), |leg| {
         leg.amend_branch(&[("package.json", "{}\n"), (support, "export const s = 1;\n")])?;
         Ok(leg.refused_each(IMPORTS, &breaks)?.1)
     })
@@ -527,7 +527,7 @@ fn refuses_a_break_that_creates_renames_or_changes_a_mode_or_is_binary() -> Resu
             &reshapes,
         ),
     ];
-    alike(&(Some(1), refused_lines(&breaks)), |leg| {
+    judged(&(Some(1), refused_lines(&breaks)), |leg| {
         leg.refused_each(IMPORTS, &breaks)
     })
 }
@@ -536,7 +536,7 @@ fn refuses_a_break_that_creates_renames_or_changes_a_mode_or_is_binary() -> Resu
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn refuses_a_break_that_doesn_t_apply_to_head_saying_how_to_commit_one() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&true, |leg| {
+    judged(&true, |leg| {
         let v7 = "export const v = 7;";
         let commit = leg.guarded(&[break_of(SOURCE, v7, &marked(v7))])?;
         Ok(leg.guard_verdict(&[], &[commit])?.line.contains(
@@ -550,7 +550,7 @@ fn refuses_a_break_that_doesn_t_apply_to_head_saying_how_to_commit_one() -> Resu
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn refuses_a_guard_of_a_test_written_with_fails() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&true, |leg| {
+    judged(&true, |leg| {
         leg.rename_test("it(\"v\", () => {});\nit.fails(\"caps\", () => {});", None)?;
         leg.guarded(&[breaks_v()])?;
         Ok(leg
@@ -566,7 +566,7 @@ fn runs_each_break_alone_on_head_reset_after_the_one_before() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
     let (one, two) = (format!("\"{MARK} one\";"), format!("\"{MARK} two\";"));
     let sources = vec![Some(format!("{V2} {two}")), Some(format!("{V2} {one}"))];
-    alike(&(guarded_verdict(), sources), |leg| {
+    judged(&(guarded_verdict(), sources), |leg| {
         leg.guarded(&[breaks_v_to(&one)])?;
         leg.guarded(&[breaks_v_to(&two)])?;
         Ok((leg.guard_verdict(&[], &[])?, leg.sources_under_breaks()))
@@ -580,7 +580,7 @@ fn keeps_a_test_only_when_every_guard_naming_it_holds() -> Result<()> {
     let line = format!(
         "SURVIVED {TEST} › caps (its guard doesn't hold: it passes under the break in <0>)"
     );
-    alike(&(Some(1), line), |leg| {
+    judged(&(Some(1), line), |leg| {
         leg.guarded(&[breaks_v()])?;
         let harmless = leg.guarded(&[breaks_v_to("\"harmless\";")])?;
         let verdict = leg.guard_verdict(&[], &[harmless])?;
@@ -592,7 +592,7 @@ fn keeps_a_test_only_when_every_guard_naming_it_holds() -> Result<()> {
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn judges_on_its_own_each_test_one_break_s_guard_lines_name() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(0), true, true), |leg| {
+    judged(&(Some(0), true, true), |leg| {
         leg.amend_branch(&[(MOVED, &format!("{IMPORTS}it(\"caps\", () => {{}});\n"))])?;
         let moved_guard = format!("Guard: {MOVED} › caps: marks v broken");
         leg.guard_commit(&[breaks_v()], &[&guard_line(), &moved_guard], "verbatim")?;
@@ -614,7 +614,7 @@ fn judges_on_its_own_each_test_one_break_s_guard_lines_name() -> Result<()> {
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn fails_on_a_guard_naming_a_test_that_didn_t_survive_or_no_new_typescript_test() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(1), true, true), |leg| {
+    judged(&(Some(1), true, true), |leg| {
         let stray = "Guard: tests::b_is_two: a Rust test's path";
         leg.guard_commit(&[breaks_v()], &[&guard_line(), stray], "verbatim")?;
         let result = leg.against_base(&[("STUB_FAIL_IF", MARK)])?;
@@ -632,7 +632,7 @@ fn fails_on_a_guard_naming_a_test_that_didn_t_survive_or_no_new_typescript_test(
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn fails_on_a_guard_line_of_a_branch_with_no_new_tests() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(1), true, true), |leg| {
+    judged(&(Some(1), true, true), |leg| {
         let base = leg.head("HEAD")?;
         leg.guarded(&[breaks_v()])?;
         let result = leg.falsify(&["--base", &base], &[])?;
@@ -654,7 +654,7 @@ fn fails_on_a_guard_line_of_a_branch_with_no_new_tests() -> Result<()> {
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn refuses_a_break_that_changes_only_comments_or_layout() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(
+    judged(
         &unheld("the break in <0> changes no code, only comments or layout"),
         |leg| {
             let commit = leg.guarded(&[breaks_v_to(&format!("// {MARK}"))])?;
@@ -667,7 +667,7 @@ fn refuses_a_break_that_changes_only_comments_or_layout() -> Result<()> {
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn runs_as_many_breaks_as_falsify_allows() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(guarded_verdict(), MAX_BREAKS), |leg| {
+    judged(&(guarded_verdict(), MAX_BREAKS), |leg| {
         for i in 0..MAX_BREAKS {
             leg.guarded(&[breaks_v_to(&format!("\"{MARK} {i}\";"))])?;
         }
@@ -682,7 +682,7 @@ fn runs_as_many_breaks_as_falsify_allows() -> Result<()> {
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn counts_toward_its_cap_only_the_commits_that_carry_a_break() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(false, true), |leg| {
+    judged(&(false, true), |leg| {
         for i in 0..MAX_BREAKS {
             leg.guarded(&[breaks_v_to(&format!("\"{MARK} {i}\";"))])?;
         }
@@ -699,7 +699,7 @@ fn counts_toward_its_cap_only_the_commits_that_carry_a_break() -> Result<()> {
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn refuses_more_breaks_than_falsify_runs_before_it_installs_anything() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(1), true, false), |leg| {
+    judged(&(Some(1), true, false), |leg| {
         for _ in 0..=MAX_BREAKS {
             leg.guarded(&[breaks_v()])?;
         }
@@ -726,7 +726,7 @@ fn leaves_the_checkout_s_staged_and_unstaged_changes_as_they_were() -> Result<()
         format!("{SOURCE}\n"),
         "export const v = 9;\n".to_owned(),
     );
-    alike(&expected, |leg| {
+    judged(&expected, |leg| {
         leg.guarded(&[breaks_v()])?;
         leg.write(staged, "export const s = 1;\n")?;
         leg.git(&["add", staged])?;
@@ -745,7 +745,7 @@ fn leaves_the_checkout_s_staged_and_unstaged_changes_as_they_were() -> Result<()
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn leaves_survived_a_guarded_test_that_runs_a_rust_binary() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&true, |leg| {
+    judged(&true, |leg| {
         let test = leg.branch_test(&format!(
             "{IMPORTS}const cli = \"target/release/bazhen\";\nit(\"v\", () => {{}});\n"
         ))?;
