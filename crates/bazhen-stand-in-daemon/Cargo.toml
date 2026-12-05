@@ -7,7 +7,6 @@ publish.workspace = true
 
 [dependencies]
 base64 = { workspace = true }
-bazhen-host-guard = { workspace = true }
 bazhen-protocol = { workspace = true }
 bazhen-runtime-holder = { workspace = true }
 clap = { workspace = true }
@@ -22,6 +21,7 @@ tracing-subscriber = { workspace = true }
 [dev-dependencies]
 bazhen-holder-engine = { workspace = true }
 bazhen-holder-proto = { workspace = true }
+bazhen-host-guard = { workspace = true }
 bazhen-test-signal = { workspace = true }
 
 [lints]
