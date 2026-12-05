@@ -6,12 +6,9 @@ import {
   declaredTokens,
   tomlLines,
   hasRuntimeCode,
-  type CargoMetadata,
   offTokenLines,
   rustFailures,
   signalChokepointFailures,
-  holderReachingCrates,
-  unmarkedSignallingTests,
   suppressionFailures,
   migrationListFailures,
   migrationSourceFailures,
@@ -817,17 +814,6 @@ describe("offTokenLines in scripts and markup", () => {
     expect(script("// #fff is white")).toBe(0);
   });
 });
-
-const ROOT = "/repo/";
-type Pkg = CargoMetadata["packages"][number];
-const pkg = (name: string, targets: Pkg["targets"], dependencies: Pkg["dependencies"] = []) => ({
-  name,
-  manifest_path: `${ROOT}crates/${name}/Cargo.toml`,
-  targets,
-  dependencies,
-});
-const meta = (...packages: Pkg[]): CargoMetadata => ({ workspace_root: ROOT, packages });
-const dep = (name: string, kind: string | null = null) => ({ name, req: "=1.0.0", kind });
 
 // How long byteTakers takes to read `source`, in ms.
 const elapsed = (source: string) => {
@@ -2354,51 +2340,6 @@ describe("the signal chokepoints", () => {
         "scripts/c.ts": "process.kill(pid);",
       }),
     ).toEqual([expect.stringMatching(/^scripts\/c\.ts:1: .*process[.]kill.*@bazhen\/host-guard/)]);
-  });
-});
-
-const unmarked = (sources: Record<string, string>, holderCrates?: ReadonlySet<string>) =>
-  unmarkedSignallingTests(Object.keys(sources), (f) => sources[f] ?? "", {}, holderCrates).map(
-    (f) => f.split(": ")[0],
-  );
-
-/** One test, in crate `crate`, whose body is `call`. */
-const testIn = (crate: string, call: string) => ({
-  [`crates/${crate}/src/t.rs`]: `#[test]\nfn a() { ${call} }`,
-});
-
-describe("tests that signal processes they didn't start", () => {
-  it("names the holder's Session only in a crate that can reach the holder", () => {
-    const sources = {
-      ...testIn("holder", "let s = Session::led_by(pid);"),
-      ...testIn("leader", "leader.session().count();"),
-      ...testIn("harness", 'assert_eq!(k, Key::Session(s)); codex.session().expect("one");'),
-      ...testIn("core", "child.close();"),
-    };
-    expect(unmarked(sources, new Set(["crates/holder", "crates/leader"]))).toEqual([
-      "crates/holder/src/t.rs:1",
-      "crates/leader/src/t.rs:1",
-      "crates/core/src/t.rs:1",
-    ]);
-  });
-
-  it("finds the crates that reach the holder through any dependency, however deep", () => {
-    const reaching = holderReachingCrates(
-      meta(
-        pkg("bazhen-holder", []),
-        pkg("tested", [], [dep("bazhen-holder", "dev")]),
-        pkg("deep", [], [dep("tested")]),
-        pkg("apart", [], [dep("serde")]),
-      ),
-    );
-    expect(reaching).toEqual(new Set(["crates/bazhen-holder", "crates/deep", "crates/tested"]));
-  });
-
-  it("can't tell the crates that reach the holder when the holder isn't under the root", () => {
-    const rootless = { ...meta(pkg("bazhen-holder", [])), workspace_root: "/elsewhere" };
-    expect(holderReachingCrates(rootless)).toMatch(
-      /names no bazhen-holder at crates\/bazhen-holder/,
-    );
   });
 });
 

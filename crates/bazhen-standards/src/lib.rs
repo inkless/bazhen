@@ -20,6 +20,7 @@ mod pattern;
 pub mod rust_code;
 pub mod rust_source;
 pub mod shell;
+pub mod signalling;
 pub mod signals;
 pub mod test_code;
 pub mod tree;
@@ -74,6 +75,22 @@ pub fn check(tree: &dyn Tree, metadata: Result<&Metadata, &str>) -> Vec<Finding>
         &sources,
         &test_only,
         &lists.signals,
+    ));
+    // With no report from Cargo, or one that can't say which crates reach the holder, every
+    // crate is taken to reach it.
+    let reaching = match metadata.map(signalling::holder_reaching) {
+        Ok(Ok(crates)) => Some(crates),
+        Ok(Err(finding)) => {
+            out.push(finding);
+            None
+        }
+        Err(_) => None,
+    };
+    out.extend(signalling::failures(
+        &sources,
+        &test_only,
+        &lists.signals.non_signalling_closes,
+        reaching.as_ref(),
     ));
     match metadata {
         Ok(meta) => {
