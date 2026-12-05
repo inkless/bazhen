@@ -1,0 +1,321 @@
+# Cases for the kills by a command line that shell.rs and signals.rs find, as data: in a Rust string
+# there, each kill here would be a kill by a command line in that file, which the scan reads, and
+# this file it doesn't.
+#
+# `kills` and `passes` are shell lines, each a string's value, its escapes taken: `kills` sends a
+# signal and `passes` doesn't, as scripts/signal-paths.ts's startsKill reads it. They are the
+# strings of standards/corpus/signal-chokepoints.toml's cases that name a kill, and more for each
+# way a line is read.
+#
+# Each `source` is the body of a function in crates/x/src/a.rs, and `calls` what signals.rs finds
+# there: each call by its line in `text`, sent to crates/bazhen-host-guard. A `source` with
+# `allowed` takes it as that file's ALLOWED_SIGNALS entries.
+
+kills = [
+  "sleep 1; kill -TERM -$pid",
+  "killall node",
+  "time kill > x -9 -1",
+  "time pkill node",
+  "coproc killall node",
+  "x pkill \"$(pgrep -f y)\"",
+  "coproc kill > x -9 -1",
+  "time -p kill > x -9 -1",
+  "kill > x -9 -1",
+  "kill $pid >| x -1",
+  "kill $pid >& x -1",
+  "kill $pid &> x -1",
+  "kill $pid 2> x -1",
+  "kill $pid '>' -1",
+  "kill $pid '#' -1",
+  "time kill $((-1))",
+  "time kill $(printf -- -1)",
+  "time kill '-1'",
+  "coproc kill \"-1\"",
+  "kill $pid '-1'",
+  "kill $pid $(echo -1)",
+  "kill $pid \"$(echo -1)\"",
+  "kill $pid `echo -1`",
+  "kill -9 $e'-1'",
+  "k''ill -9 -1",
+  "\"k\"ill -9 -1",
+  "pk''ill node",
+  "'kill' -9 -1",
+  "x; \"env\" kill -9 -1",
+  "echo $(kill -9 -1)",
+  "echo \"$(kill -9 -1)\"",
+  "echo `kill -9 -1`",
+  "kill $pid $(echo -1",
+  "kill $pid $((1",
+  "kill $pid `echo -1",
+  "kill $pid \"`echo -1\"",
+  "kill $pid '-1",
+  "kill' -9 -1",
+  "echo x'kill -9 -1",
+  "echo \"x; kill -9 -1",
+  "it's a kill -9 -1",
+  "kill -9 -1",
+  "pkill node",
+  "execSync(\"kill -9 -1\")",
+  "kill -- -1",
+  "kill -KILL -- -1",
+  "kill -s TERM -- -$pid",
+  "kill -s KILL -1",
+  "kill -n 9 -1",
+  "kill -9 -1 2>/dev/null",
+  "kill -KILL -1 2>&1",
+  "kill -9 -1 </dev/null",
+  "kill -9 -1 # x",
+  "/bin/kill -9 -1",
+  "/usr/bin/kill -KILL -1",
+  "sh -c \"kill -9 -1\"",
+  "bash -c 'kill -s KILL 0'",
+  "kill -0 $$ && kill 0",
+  "kill -TERM -{pid}",
+  "kill -9 {}",
+  "kill -9",
+  "pgrep x | xargs kill",
+  "xargs -n 1 kill",
+  "xargs -P 4 kill -9",
+  "killall5 -9",
+  "skill -KILL u",
+  "loginctl terminate-user $USER",
+  "fuser -k 8080/tcp",
+  "fuser --kill 8080/tcp",
+  "sudo -u root kill -9 -1",
+  "timeout -s KILL 5 kill -9 -1",
+  "env -u HOME kill -9 -1",
+  "flock /tmp/l kill -9 -1",
+  "sudo -u me pkill node",
+  "env -i A=1 kill -9 -1",
+  "kill\t-9\t-1",
+  "kill $!; kill 0",
+  "kill 0",
+  "kill -- -$pid",
+  "kill $((pid))",
+  "sh <<< kill\\ -9\\ -1",
+  "sh <<<kill",
+  "bash <<< \"kill -9 -1\"",
+  "/bin/kill $pid \\> -1",
+  "kill $pid \\# -1",
+  "kill $pid \\; -1",
+  "kill $pid \\| -1",
+  "kill $pid \\& -1",
+  "# setup\nkill -9 -1",
+  "kill $pid \\\n-1",
+  "sh -c \"kill $pid \"-1",
+  "sh -c 'kill $PPID '-1",
+  "$'k'ill -9 -1",
+  "$\"k\"ill -9 -1",
+  "kill $pid $'\\x2d1'",
+  "$(printf kill) -9 -1",
+  "\"$(echo kill)\" -9 -1",
+  "time $(printf pkill) node",
+  "systemctl --user kill unit",
+  "/bin/systemctl kill x",
+  "loginctl terminate-user me",
+  "loginctl kill-session 3",
+  "fuser -k 80/tcp",
+  "fuser -mk /x",
+  "fuser --kill x",
+  "$'\\x6bill' -9 -1",
+  "$'\\153ill' -9 -1",
+  "$'\\u006bill' -9 -1",
+  "$'k\\'ill' -9 -1",
+  "a ' b ' c ' d ' e ' kill",
+  "echo $(kill -9 -1",
+  "echo `kill -9 -1",
+  "$(echo kill) -9 -1",
+  "x$(y) -9 -1 kill",
+  "nice -n 5 kill -9 -1",
+  "sudo -u x pkill y",
+  "env A=1 kill -9 -1",
+  "xargs kill",
+  "A=1 kill -9 -1",
+  "kill -s 9 1",
+  "kill -9 $1",
+  "kill $pid <<< 'kill -9 -1'",
+  "cat <<<'kill -9 -1'",
+  "sh 0<<< \"kill -1\"",
+  "kill $pid 2>&1 >&- -1",
+  "if true; then killall x; fi",
+  "a && skill b",
+  "a || killall5 c",
+  "{ kill -9 -1; }",
+  "(kill -9 -1)",
+  "a | kill -9 -1",
+  "! kill -9 -1",
+  "echo $\"kill -9 -1\"",
+  "x=\"kill -9 -1\" sh -c \"$x\"",
+  "a b c d e f g h i j \"$(\"$(\"$(\"$(\"$(\"$(\"$(\"$(\"$(kill)\")\")\")\")\")\")\")\")\"",
+]
+
+passes = [
+  "process.kill(-1, \"SIGKILL\");",
+  "process.kill(${pid})",
+  "pty.kill()",
+  "${child.kill(\"SIGKILL\")}",
+  "y ${proc.kill()}",
+  "x ${`y ${proc.kill()}`} z",
+  "${ { a: 1 }.a + child.kill() }",
+  "child.kill()",
+  "it's child.kill()",
+  "say \"child.kill()\"",
+  "one child.kill()",
+  "'child.kill()",
+  "kill",
+  "/usr/bin/pkill",
+  "systemctl",
+  "for s in INT HUP TERM USR1; do sh -c \"kill -s $s \\$\\$\"; echo \"$s=$?\"; done > \"$0\"",
+  "kill -TERM \"$pid\" 2>&1",
+  "kill $pid > /dev/null",
+  "kill -s TERM -- '$pid' 2> /dev/null",
+  "kill -0 ${child} >&2; kill $! &> /dev/null",
+  "time kill -TERM $pid",
+  "the terminal's processes outlived their kill; exiting without them",
+  "resumes the agent's thread itself after a kill -9, with no TUI to do it",
+  "the holder kill guard",
+  "pid=$(cat /tmp/pid); kill $pid",
+  "sh -c \"kill -TERM \\\"$pid\\\"\"",
+  "if [ -n \"$(pgrep x)\" ]; then kill $pid; fi",
+  "sh -c \"echo \\\"done\\\"; kill -s TERM \\$\\$\"",
+  "kill $pid \\\n  2> /dev/null",
+  "kill -9 ${pid}",
+  "child.kill();",
+  "loginctl",
+  "fuser",
+  "proc.kill(3)",
+  "process[\"kill\"]",
+  "systemctl --user stop unit",
+  "loginctl list-users x",
+  "fuser -v x",
+  "echo $'a\\tb' kill",
+  "it's 'kill -9 -1",
+  "don't kill it",
+  "a \" b kill",
+  "$(echo x) -9 -1",
+  "# kill -9 -1",
+  "echo # kill -9 -1",
+  "echo 'not a kill'",
+  "a b\\\nkill -9 -1",
+  "kill -s 9 $pid",
+  "kill --signal=KILL $pid",
+  "kill -SIGKILL1+ $x",
+  "kill $pid $$ $! ${a_b}",
+  "do the kill, then exit",
+  "after a kill: -9",
+]
+
+[[source]]
+text = '''Command::new("kill").args(["-TERM", &group]);
+Command::new("/usr/bin/pkill").arg("x");
+let k = "pkill";'''
+calls = ['1 a kill by "kill"', '2 a kill by "/usr/bin/pkill"']
+
+[[source]]
+text = '''systemctl(&["kill", "--signal=SIGKILL", unit], LIMIT)?;
+systemctl_user(&["stop", &unit], LIMIT)?;
+run_systemctl(&["kill", unit], LIMIT)?;
+userSystemctl(["--user", "stop", unit]);
+systemctl(vec!["stop".into(), unit], LIMIT)?;
+systemctl(&["--no-block", "stop", unit], LIMIT)?;
+SYSTEMCTL(&["--user", "--no-block", "restart", unit])?;'''
+calls = [
+  "1 systemctl kill",
+  "2 systemctl kill",
+  "3 systemctl kill",
+  "4 systemctl kill",
+  "5 systemctl kill",
+  "6 systemctl kill",
+  "7 systemctl kill",
+]
+
+[[source]]
+text = '''output("systemctl", ["--user", "show", "-p", "ActiveState", unit]);'''
+calls = []
+
+[[source]]
+text = '''output("systemctl", ["--user", "reload", unit]);'''
+calls = []
+
+[[source]]
+text = '''systemctl(&["show", unit], LIMIT)?;'''
+calls = []
+
+[[source]]
+text = '''let verbs = ["stop", "kill"];'''
+calls = []
+
+[[source]]
+text = '''run(&["stop", unit]);'''
+calls = []
+
+[[source]]
+text = '''systemctl(&["show", unit], LIMIT)?; let verbs = ["stop"];'''
+calls = []
+
+[[source]]
+text = '''systemctl(&[unit, flag(&["x"])]); let v = ["stop"];'''
+calls = []
+
+[[source]]
+text = '''fn systemctl(args: &[&str], limit: Duration) { let a = ["stop"]; }'''
+calls = []
+
+[[source]]
+text = '''Command::new("systemctl").args(["--user", "stop", &unit]);
+Command::new("loginctl").args(["terminate-user", &me]);
+Command::new("fuser").args(["-k", "80/tcp"]);
+Command::new("env").args(["pkill", "x"]);
+Command::new("timeout").arg("5").arg("kill");
+Command::new("loginctl").args(["list-users"]);'''
+calls = [
+  "1 systemctl kill",
+  "2 loginctl kill",
+  "3 fuser -k",
+  '4 a kill by "env"',
+  '5 a kill by "timeout"',
+]
+
+[[source]]
+text = '''Command::new("sh").args(["-c", "kill -s TERM $$"]);
+let s = r#"sh -c "kill -s $s \$\$""#;
+let t = "trap 'kill $! 2>/dev/null; exit 0' TERM";
+let u = "kill -TERM \"$pid\" && kill -0 ${child}";
+let v = "kill -0 \"$pid\"; kill -s TERM -- ${child}";
+let p = "the kill guard refuses a group it did not start";
+let q = "resumes the thread after a kill -9, with no TUI to do it";
+vi.spyOn(process, "kill");'''
+calls = []
+
+[[source]]
+text = '''let s = r#"# x\nkill -9 -1"#;
+let s = "# x\nkill -9 -1";
+let s = r#"sh -c "kill -9 -1""#;
+let a = b"kill -9 -1"; let c = c"pkill node";
+let e = "\u{6b}ill -9 -1";
+/// kill -9 -1
+let d = 1;
+#[x = "kill -9 -1"] let z = 1;
+let m = "a
+  b"; let n = "sh -c 'kill -9 -1'";'''
+calls = [
+  "2 a kill by \"# x\nkill -9 -1\"",
+  '3 a kill by "sh -c "kill -9 -1""',
+  '4 a kill by "kill -9 -1"',
+  '4 a kill by "pkill node"',
+  '5 a kill by "kill -9 -1"',
+  '8 a kill by "kill -9 -1"',
+  "10 a kill by \"sh -c 'kill -9 -1'\"",
+]
+
+[[source]]
+text = '''let s = "kill -9 -1";
+run(&["sh", "-c", "kill -9 -1"]);
+Command::new("pkill");'''
+allowed = '''
+[[ALLOWED_SIGNALS."crates/x/src/a.rs"]]
+code = '[\s\S]*'
+why = "a fixture"
+fixture = true
+'''
+calls = ['2 a kill by "kill -9 -1"', '3 a kill by "pkill"']
