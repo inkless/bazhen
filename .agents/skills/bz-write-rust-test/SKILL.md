@@ -35,6 +35,10 @@ KILLED by one of those mutants or named by a `Control:` trailer you recorded by 
    and restore the code. Add a trailer to a commit on the branch naming the test by the path nextest
    lists (falsify prints the trailer to fill in):
    `Control: <module::path::test_name>: <what you broke> -> <how the test failed>`.
+   A commit that ports a TypeScript test file to Rust deletes the file and names it instead, one
+   `Port: <path of the deleted file>` line each: the new tests of the `crates/<crate>/tests/` files
+   it adds that pass unmutated are PORTED and need no control, unless the commit also changes
+   `crates/<crate>/src/` or a later commit changes those files.
 
 ## Checklist
 

@@ -158,8 +158,9 @@ esac
 exit 1
 "#;
 
-/// `cargo-nextest`: lists the tests in the tree's rust-tests.txt (and bin-tests.txt) and runs
-/// them, failing each on the line of kills.txt whose marker the Rust source holds.
+/// `cargo-nextest`: lists the tests in the tree's rust-tests.txt (and bin-tests.txt, and
+/// port-tests.txt as crate x's test binary `port`) and runs them, failing each on the line of
+/// kills.txt whose marker the Rust source holds.
 pub(crate) const STUB_NEXTEST: &str = r#"#!/bin/sh
 echo "NEXTEST: $*" >> "$STUB_LOG"
 [ "${STUB_NEXTEST_FAIL:-}" = 1 ] && exit 1
@@ -200,7 +201,9 @@ if [ "$2" = run ]; then
     fi
     sleep 60
   fi
-  while read -r name; do
+  # Each test with its binary: the library's, then an integration test binary's, x::port.
+  { sed 's/^/hook::hook /' rust-tests.txt; [ -e port-tests.txt ] && sed 's/^/x::port /' port-tests.txt; } |
+  while read -r id name; do
     case "$*" in *"test(=$name)"*) ;; *) continue ;; esac
     at=""
     if [ -e kills.txt ]; then
@@ -210,7 +213,7 @@ if [ "$2" = run ]; then
     fi
     # A test that fails only in the workspace's build, as one a crate's narrower features pass.
     case "$*" in *--workspace*) [ "$name" = "${STUB_WIDE_FAILS:-}" ] && at="crates/x/src/lib.rs:13:9" ;; esac
-    printf '{"type":"test","event":"started","name":"hook::hook$%s"}\n' "$name"
+    printf '{"type":"test","event":"started","name":"%s$%s"}\n' "$id" "$name"
     # A backtrace lists the product frames a panic passed through.
     if [ -n "$at" ] && [ -n "${RUST_BACKTRACE:-}" ]; then at="$at, at crates/x/src/lib.rs:5:5"; fi
     # A test that leaves state behind passes once, then fails on what it left.
@@ -223,20 +226,20 @@ if [ "$2" = run ]; then
     fi
     # As nextest reports a test it ended at its time limit.
     if [ "$name" = "${STUB_SLOW_UNMUTATED:-}" ] && ! grep -q MUTATED crates/x/src/lib.rs; then
-      printf '{"type":"test","event":"failed","name":"hook::hook$%s","reason":"time limit exceeded"}\n' "$name"
+      printf '{"type":"test","event":"failed","name":"%s$%s","reason":"time limit exceeded"}\n' "$id" "$name"
     elif [ -n "$at" ]; then
-      printf '{"type":"test","event":"failed","name":"hook::hook$%s","stdout":"panicked at %s: assertion failed"}\n' "$name" "$at"
+      printf '{"type":"test","event":"failed","name":"%s$%s","stdout":"panicked at %s: assertion failed"}\n' "$id" "$name" "$at"
     elif [ "$name" = "${STUB_TOOK_TEST:-}" ]; then
       # As nextest says how long a test took.
-      printf '{"type":"test","event":"ok","name":"hook::hook$%s","exec_time":%s}\n' "$name" "$STUB_TOOK"
+      printf '{"type":"test","event":"ok","name":"%s$%s","exec_time":%s}\n' "$id" "$name" "$STUB_TOOK"
     else
-      printf '{"type":"test","event":"ok","name":"hook::hook$%s"}\n' "$name"
+      printf '{"type":"test","event":"ok","name":"%s$%s"}\n' "$id" "$name"
     fi
-  done < rust-tests.txt
+  done
   exit 0
 fi
 suite() {
-  printf '"%s":{"package-name":"hook","binary-name":"hook","testcases":{' "$1"
+  printf '"%s":{"package-name":"%s","binary-name":"%s","testcases":{' "$1" "${3:-hook}" "${4:-hook}"
   sep=""
   while read -r name; do
     printf '%s"%s":{}' "$sep" "$name"
@@ -248,6 +251,8 @@ printf '{"rust-suites":{'
 suite hook rust-tests.txt
 # The crate's binary, whose tests share the library's target.
 if [ -e bin-tests.txt ]; then printf ','; suite hook::bin/hook bin-tests.txt; fi
+# An integration test binary of crate x, whose tests a Port: commit adds.
+if [ -e port-tests.txt ]; then printf ','; suite x::port port-tests.txt x port; fi
 printf '}}'
 "#;
 

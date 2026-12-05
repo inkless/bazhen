@@ -1473,3 +1473,194 @@ fn stops_on_sigterm_while_cargo_metadata_runs_rather_than_build_the_whole_worksp
         Ok(())
     })
 }
+
+/// The TypeScript test file the `Port:` cases' main has, which their branches port.
+#[cfg(target_os = "linux")]
+const PORTED_TS: &str = "packages/a/src/old.test.ts";
+/// The integration test file of crate x that the `Port:` cases' branches add.
+#[cfg(target_os = "linux")]
+const PORT_RS: &str = "crates/x/tests/port.rs";
+
+/// Gives main `b`, crate x's manifest and `PORTED_TS`, then commits on the branch, under
+/// `message`, the tests `tests` of crate x's test binary `port`, failing on the lines `kills`,
+/// with `extra` files, deleting `PORTED_TS` when `delete`.
+#[cfg(target_os = "linux")]
+fn port(
+    fx: &mut Fx,
+    tests: &[&str],
+    kills: &[&str],
+    delete: bool,
+    message: &str,
+    extra: &[(&str, &str)],
+) -> Result<()> {
+    use crate::fixture::lines;
+    fx.rust_on_main(
+        &["tests::kept"],
+        &[
+            (LIB, "fn b() -> u8 {\n    2\n}\n"),
+            ("crates/x/Cargo.toml", "[package]\nname = \"x\"\n"),
+            (PORTED_TS, "it(\"old\", () => {});\n"),
+        ],
+    )?;
+    let linked = fx.linked.clone();
+    let fns: String = tests
+        .iter()
+        .flat_map(|t| ["#[test]\nfn ", t, "() {}\n"])
+        .collect();
+    write(&linked, PORT_RS, &fns)?;
+    write(&linked, "port-tests.txt", &lines(tests))?;
+    write(&linked, "kills.txt", &lines(kills))?;
+    if delete {
+        fx.git(&linked, &["rm", "--quiet", PORTED_TS])?;
+    }
+    let mut add = vec!["add", PORT_RS, "port-tests.txt", "kills.txt"];
+    for (file, text) in extra {
+        write(&linked, file, text)?;
+        add.push(file);
+    }
+    fx.git(&linked, &add)?;
+    fx.commit(&["-m", "test: port", "-m", message, "-m", CONTROL])
+}
+
+/// Judges the branch against the base through the rail.
+#[cfg(target_os = "linux")]
+fn by_rail(fx: &Fx) -> Result<crate::fixture::Outcome> {
+    fx.falsify(crate::fixture::Half::Rail, &["--base", &fx.base], &[])
+}
+
+/// Whether `output` says the test `name` of crate x's binary `port` is PORTED.
+#[cfg(target_os = "linux")]
+fn says_ported(output: &str, name: &str) -> bool {
+    output.lines().any(|l| {
+        l.trim_start().starts_with("PORTED")
+            && l.contains(&format!("x::port › {name} (ported: "))
+            && l.ends_with(&format!(" deletes {PORTED_TS})"))
+    })
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn takes_the_rust_tests_a_port_commit_adds_that_pass_unmutated_and_judges_the_rest() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    with_fixture(|fx| {
+        let fails = kill("fn b", "fails_here", ASSERTION);
+        let port_line = format!("Port: {PORTED_TS}");
+        port(
+            fx,
+            &["adds_a_task", "fails_here"],
+            &[&fails],
+            true,
+            &port_line,
+            &[],
+        )?;
+        let result = by_rail(fx)?;
+        assert_eq!(
+            (
+                result.status,
+                says_ported(&result.output, "adds_a_task"),
+                result
+                    .output
+                    .contains("x::port › fails_here (Rust: fails or doesn't run unmutated"),
+                result.output.contains("Control: adds_a_task:")
+            ),
+            (Some(1), true, true, false),
+            "{}",
+            result.output
+        );
+        Ok(())
+    })
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn passes_a_branch_whose_new_rust_tests_a_port_commit_adds_and_each_passes() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    with_fixture(|fx| {
+        let port_line = format!("Port: {PORTED_TS}");
+        port(fx, &["adds_a_task"], &[], true, &port_line, &[])?;
+        let result = by_rail(fx)?;
+        assert_eq!(result.status, Some(0), "{}", result.output);
+        Ok(())
+    })
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn refuses_a_port_line_naming_a_file_its_commit_doesnt_delete() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    with_fixture(|fx| {
+        let port_line = format!("Port: {PORTED_TS}");
+        port(fx, &["adds_a_task"], &[], false, &port_line, &[])?;
+        let result = by_rail(fx)?;
+        assert_eq!(
+            (
+                result.status,
+                result.output.contains(&format!(
+                    "but it doesn't delete {PORTED_TS}. A Port: line names"
+                )),
+                result.output.contains("PORTED")
+            ),
+            (Some(1), true, false),
+            "{}",
+            result.output
+        );
+        Ok(())
+    })
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn doesnt_take_a_ported_test_whose_file_a_later_commit_changes() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    with_fixture(|fx| {
+        let port_line = format!("Port: {PORTED_TS}");
+        port(fx, &["adds_a_task"], &[], true, &port_line, &[])?;
+        let linked = fx.linked.clone();
+        write(&linked, PORT_RS, "#[test]\nfn adds_a_task() {}\n// later\n")?;
+        fx.git(&linked, &["add", PORT_RS])?;
+        fx.commit(&["-m", "test: later", "-m", CONTROL])?;
+        let result = by_rail(fx)?;
+        assert_eq!(
+            (
+                result.status,
+                says_ported(&result.output, "adds_a_task"),
+                result.output.contains("Control: adds_a_task:")
+            ),
+            (Some(1), false, true),
+            "{}",
+            result.output
+        );
+        Ok(())
+    })
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn judges_the_tests_of_a_port_commit_that_changes_product_code_as_any_new_test() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    with_fixture(|fx| {
+        let port_line = format!("Port: {PORTED_TS}");
+        let lib = (LIB, "fn b() -> u8 {\n    3\n}\n");
+        port(fx, &["adds_a_task"], &[], true, &port_line, &[lib])?;
+        let result = by_rail(fx)?;
+        assert_eq!(
+            (
+                result.status,
+                says_ported(&result.output, "adds_a_task"),
+                result.output.contains(&format!(
+                    "ports {PORTED_TS} but also changes {LIB}, so the Rust tests it adds are \
+                     judged as any new test is"
+                ))
+            ),
+            (Some(1), false, true),
+            "{}",
+            result.output
+        );
+        Ok(())
+    })
+}

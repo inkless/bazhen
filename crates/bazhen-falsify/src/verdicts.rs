@@ -64,6 +64,7 @@ impl Judged {
                     TestRef::new(&v.test.target, &v.test.path),
                     match v.outcome {
                         rust_half::Outcome::Killed => Outcome::Killed,
+                        rust_half::Outcome::Ported => Outcome::Ported,
                         rust_half::Outcome::Invalid => Outcome::Invalid,
                     },
                 )
@@ -286,7 +287,7 @@ fn controls_needed(found: &Found<'_>) -> Vec<String> {
     let rust_names: Vec<&str> = found
         .results
         .iter()
-        .filter(|r| r.rust && r.outcome != Outcome::Killed)
+        .filter(|r| r.rust && !matches!(r.outcome, Outcome::Killed | Outcome::Ported))
         .map(|r| r.test.title.as_str())
         .collect();
     let uncontrolled_rust = uncontrolled_rust_tests(&rust_names, found.messages);
