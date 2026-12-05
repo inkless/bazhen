@@ -43,6 +43,7 @@ unicode-segmentation = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 bazhen-holder-engine = { workspace = true }
 bazhen-test-signal = { workspace = true }
+bazhen-testkit = { workspace = true }
 proptest = { workspace = true }
 tungstenite = { workspace = true }
 

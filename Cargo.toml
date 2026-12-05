@@ -36,6 +36,7 @@ bazhen-rails = { path = "crates/bazhen-rails" }
 bazhen-runtime-holder = { path = "crates/bazhen-runtime-holder" }
 bazhen-store = { path = "crates/bazhen-store" }
 bazhen-test-signal = { path = "crates/bazhen-test-signal" }
+bazhen-testkit = { path = "crates/bazhen-testkit" }
 clap = { version = "=4.6.9", default-features = false, features = [
   "std",
   "help",

@@ -1,9 +1,8 @@
 //! The daemon under test, run as `make build` lays it out, on a home of the test's own.
 
 use std::fs::{self, DirBuilder};
-use std::io::{Read, Write as _};
+use std::io::Read;
 use std::os::unix::fs::DirBuilderExt as _;
-use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -11,8 +10,6 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use bazhen_holder_proto::body::{HelloRequest, Versions};
-use bazhen_holder_proto::{Request, RequestId};
 use bazhen_protocol::agents::StateSnapshot;
 use bazhen_protocol::notices::{PairRequest, PairingCodeResponse};
 use bazhen_test_signal::Signal;
@@ -410,42 +407,13 @@ fn drained(mut from: impl Read + Send + 'static) -> thread::JoinHandle<String> {
     })
 }
 
-/// Ends the terminal of the holder at `socket` by its own protocol, and waits for it to hang up:
-/// nothing is signalled. A holder answers a connection's requests in order, so `close` follows
-/// `hello` unanswered.
-fn close_holder(socket: &Path) -> Res<()> {
-    let mut conn = UnixStream::connect(socket)?;
-    conn.set_read_timeout(Some(BOUND))?;
-    let hello = Request::Hello {
-        id: RequestId(1),
-        body: HelloRequest {
-            protocol: Versions::spoken(),
-            writer: None,
-        },
-    };
-    conn.write_all(&hello.encode()?)?;
-    conn.write_all(&Request::Close { id: RequestId(2) }.encode()?)?;
-    let mut rest = Vec::new();
-    conn.read_to_end(&mut rest)?;
-    Ok(())
-}
-
 impl Drop for Daemon {
     fn drop(&mut self) {
         if self.running() {
             let _ = self.signal(Signal::TERM);
             let _ = self.ended();
         }
-        let holders = bazhen_client::paths::holders_dir(
-            &self.home.join("run"),
-            rustix::process::getuid().as_raw(),
-        );
-        for entry in fs::read_dir(holders).into_iter().flatten().flatten() {
-            let path = entry.path();
-            if path.extension().is_some_and(|e| e == "sock") {
-                let _ = close_holder(&path);
-            }
-        }
+        let _ = bazhen_testkit::holders::close_holders_under(&self.home);
         let _ = fs::remove_dir_all(&self.home);
     }
 }
