@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 
 use crate::Unreadable;
 use crate::new_tests::FileSides;
+use crate::report::{Assertion, Listing, Outcome, Report, RunReport, Suite, Written};
 
 /// One `it`/`test` call.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -176,6 +177,35 @@ pub trait Reader {
         head: &BTreeMap<String, String>,
         olds: &BTreeMap<String, FileSides>,
     ) -> Result<Result<Vec<ChangedCase>, (Side, String)>, Unreadable>;
+
+    /// What a vitest run left: its JSON report at `report`, whole when it is a vitest report,
+    /// else what falsify's reporter recorded at `records`. The files are read when asked, not
+    /// once: a later run may write the same path.
+    ///
+    /// # Errors
+    ///
+    /// As [`Reader::calls`].
+    fn report(&self, report: &str, records: &str) -> Result<RunReport, Unreadable>;
+
+    /// The test files the `vitest list --filesOnly` listing at `listing` names, by project,
+    /// relative to whichever of `roots` holds them; read when asked, as [`Reader::report`].
+    ///
+    /// # Errors
+    ///
+    /// As [`Reader::calls`].
+    fn listing(&self, listing: &str, roots: &[&str]) -> Result<Listing, Unreadable>;
+}
+
+/// The request line for what the vitest run that wrote `report` and `records` left.
+#[must_use]
+pub fn report_request(report: &str, records: &str) -> String {
+    json!({ "report": report, "records": records }).to_string()
+}
+
+/// The request line for what the `vitest list` that wrote `listing` names.
+#[must_use]
+pub fn listing_request(listing: &str, roots: &[&str]) -> String {
+    json!({ "listing": listing, "roots": roots }).to_string()
 }
 
 /// The request line for the calls of `source`.
@@ -474,6 +504,141 @@ pub fn manifest_names_answer(line: &str) -> Result<Vec<String>, Unreadable> {
     strings(Some(&found), "names")
 }
 
+/// `value` as what a written file holds.
+fn written_of(value: Option<&Value>) -> Result<Written, Unreadable> {
+    match value {
+        Some(Value::String(tag)) => match tag.as_str() {
+            "json" => Ok(Written::Json),
+            "missing" => Ok(Written::Missing),
+            "notJson" => Ok(Written::NotJson),
+            _ => Err(not_answer("a file's state that isn't one")),
+        },
+        Some(other) => other
+            .get("unreadable")
+            .and_then(Value::as_str)
+            .map(|code| Written::Unreadable(code.to_owned()))
+            .ok_or_else(|| not_answer("a file's state that isn't one")),
+        None => Err(not_answer("no file's state")),
+    }
+}
+
+/// `value` as a string or null, or what isn't, as `what`.
+fn text_or_null(value: Option<&Value>, what: &str) -> Result<Option<String>, Unreadable> {
+    match value {
+        Some(Value::Null) => Ok(None),
+        Some(Value::String(text)) => Ok(Some(text.clone())),
+        _ => Err(not_answer(&format!("{what} that isn't a string or null"))),
+    }
+}
+
+/// `value` as one test's result.
+fn assertion_of(value: &Value) -> Result<Assertion, Unreadable> {
+    let text = |key: &str| {
+        value
+            .get(key)
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+            .ok_or_else(|| not_answer(&format!("a result with no {key}")))
+    };
+    let outcome = match value.get("outcome").and_then(Value::as_str) {
+        Some("KILLED") => Outcome::Killed,
+        Some("SURVIVED") => Outcome::Survived,
+        Some("INVALID") => Outcome::Invalid,
+        _ => return Err(not_answer("a result with no outcome")),
+    };
+    let frames = value
+        .get("assertionFrames")
+        .and_then(Value::as_array)
+        .ok_or_else(|| not_answer("a result with no assertion frames"))?;
+    Ok(Assertion {
+        title: text("title")?,
+        status: text("status")?,
+        outcome,
+        failure_line: text_or_null(value.get("failureLine"), "a failure line")?,
+        assertion_frames: frames
+            .iter()
+            .map(|f| text_or_null(Some(f), "a frame"))
+            .collect::<Result<_, _>>()?,
+    })
+}
+
+/// `value` as a report's suites.
+fn report_of(value: Option<&Value>) -> Result<Report, Unreadable> {
+    let suites = value
+        .and_then(Value::as_array)
+        .ok_or_else(|| not_answer("suites that aren't a list"))?;
+    let suites = suites
+        .iter()
+        .map(|suite| {
+            let tests = suite
+                .get("tests")
+                .and_then(Value::as_array)
+                .ok_or_else(|| not_answer("a suite with no tests"))?;
+            Ok(Suite {
+                name: suite
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| not_answer("a suite with no name"))?
+                    .to_owned(),
+                message_line: text_or_null(suite.get("messageLine"), "a message line")?,
+                tests: tests.iter().map(assertion_of).collect::<Result<_, _>>()?,
+            })
+        })
+        .collect::<Result<_, Unreadable>>()?;
+    Ok(Report { suites })
+}
+
+/// What an answer to [`report_request`] says a run left.
+///
+/// # Errors
+///
+/// An answer that isn't one, or says a source can't be read, which reading a report can't.
+pub fn report_answer(line: &str) -> Result<RunReport, Unreadable> {
+    let found = answered(line)?.map_err(|why| not_answer(&why))?;
+    let whole = match found.get("whole") {
+        Some(Value::Null) => None,
+        whole => Some(report_of(whole)?),
+    };
+    Ok(RunReport {
+        written: written_of(found.get("written"))?,
+        whole,
+        recorded: report_of(found.get("recorded"))?,
+    })
+}
+
+/// What an answer to [`listing_request`] says a listing names.
+///
+/// # Errors
+///
+/// As [`report_answer`].
+pub fn listing_answer(line: &str) -> Result<Listing, Unreadable> {
+    let found = answered(line)?.map_err(|why| not_answer(&why))?;
+    let projects = match found.get("projects") {
+        Some(Value::Null) => None,
+        projects => Some(
+            projects
+                .and_then(Value::as_array)
+                .ok_or_else(|| not_answer("projects that aren't a list"))?
+                .iter()
+                .map(|project| {
+                    let pair = project.as_array().map(Vec::as_slice);
+                    let Some([name, files]) = pair else {
+                        return Err(not_answer("a project that isn't a name and files"));
+                    };
+                    let name = name
+                        .as_str()
+                        .ok_or_else(|| not_answer("a project with no name"))?;
+                    Ok((name.to_owned(), strings(Some(files), "files")?))
+                })
+                .collect::<Result<_, Unreadable>>()?,
+        ),
+    };
+    Ok(Listing {
+        written: written_of(found.get("written"))?,
+        projects,
+    })
+}
+
 /// The yes or no an answer to [`fails_test_request`] or [`changes_code_request`] gives.
 ///
 /// # Errors
@@ -757,6 +922,63 @@ mod tests {
                 Some(Err((Side::Head, "bad".to_owned()))),
                 [true, true, true, true, true],
             )
+        );
+    }
+
+    #[test]
+    fn asks_what_a_run_or_listing_left_and_reads_it_refusing_another_shape() {
+        let run = r#"{"ok":{"written":{"unreadable":"EISDIR"},"whole":null,"recorded":[{"name":"/w/a.test.ts","messageLine":null,"tests":[{"title":"t","status":"failed","outcome":"KILLED","failureLine":"no","assertionFrames":["/w/a.test.ts",null]}]}]}}"#;
+        let listed = r#"{"ok":{"written":"json","projects":[["unit",["a.test.ts"]]]}}"#;
+        assert_eq!(
+            (
+                report_request("/w/r.json", "/w/r.jsonl"),
+                listing_request("/w/l.json", &["/w", "/real/w"]),
+                report_answer(run).ok(),
+                listing_answer(listed).ok(),
+                listing_answer(r#"{"ok":{"written":"missing","projects":null}}"#).ok(),
+            ),
+            (
+                r#"{"records":"/w/r.jsonl","report":"/w/r.json"}"#.to_owned(),
+                r#"{"listing":"/w/l.json","roots":["/w","/real/w"]}"#.to_owned(),
+                Some(RunReport {
+                    written: Written::Unreadable("EISDIR".to_owned()),
+                    whole: None,
+                    recorded: Report {
+                        suites: vec![Suite {
+                            name: "/w/a.test.ts".to_owned(),
+                            message_line: None,
+                            tests: vec![Assertion {
+                                title: "t".to_owned(),
+                                status: "failed".to_owned(),
+                                outcome: Outcome::Killed,
+                                failure_line: Some("no".to_owned()),
+                                assertion_frames: vec![Some("/w/a.test.ts".to_owned()), None],
+                            }],
+                        }],
+                    },
+                }),
+                Some(Listing {
+                    written: Written::Json,
+                    projects: Some(vec![("unit".to_owned(), vec!["a.test.ts".to_owned()])]),
+                }),
+                Some(Listing {
+                    written: Written::Missing,
+                    projects: None,
+                }),
+            )
+        );
+        let refused = [
+            r#"{"ok":{"written":"json","whole":[],"recorded":{}}}"#,
+            r#"{"ok":{"written":"odd","whole":null,"recorded":[]}}"#,
+            r#"{"ok":{"written":"json","whole":[{"name":"a","messageLine":null,"tests":[{"title":"t","status":"passed","outcome":"FINE","failureLine":null,"assertionFrames":[]}]}],"recorded":[]}}"#,
+            r#"{"unreadable":"x"}"#,
+        ];
+        assert_eq!(
+            (
+                refused.map(|line| report_answer(line).is_err()),
+                listing_answer(r#"{"ok":{"written":"json","projects":[["unit"]]}}"#).is_err(),
+            ),
+            ([true; 4], true)
         );
     }
 }

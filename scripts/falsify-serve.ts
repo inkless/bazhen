@@ -9,6 +9,8 @@ import {
   fileRefs,
   manifestNames,
   newTests,
+  readListing,
+  readReport,
   workspaceExports,
 } from "./falsify-read.ts";
 import { testCalls, testLiterals } from "./test-calls.ts";
@@ -24,6 +26,8 @@ export const READERS = {
   workspaceExports,
   manifestNames,
   corpusCases,
+  readReport,
+  readListing,
 };
 
 /**
@@ -122,6 +126,22 @@ const KINDS: [string, (field: Field, read: typeof READERS) => unknown][] = [
       const [head, base, olds] = [field("corpusCases"), field("base"), field("olds")];
       return isTexts(head) && isTexts(base) && isOlds(olds)
         ? read.corpusCases(base, head, olds)
+        : undefined;
+    },
+  ],
+  [
+    "report",
+    (field, read) => {
+      const [report, records] = [field("report"), field("records")];
+      return text(report) && text(records) ? read.readReport(report, records) : undefined;
+    },
+  ],
+  [
+    "listing",
+    (field, read) => {
+      const [listing, roots] = [field("listing"), field("roots")];
+      return text(listing) && Array.isArray(roots) && roots.every(text)
+        ? read.readListing(listing, roots)
         : undefined;
     },
   ],

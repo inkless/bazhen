@@ -7,6 +7,7 @@ import {
   movedRefusal,
   failsTest,
   fileRefs,
+  framePath,
   manifestNames,
   newTests,
   titlesEachCase,
@@ -345,5 +346,33 @@ describe("movedRefusal", () => {
       tiedBy("`a/${x}-${y}.rs`", "a/x-y.rs"),
       tiedBy('"a/b"', "a/b"),
     ]).toEqual([true, false, false, false, true, true, true]);
+  });
+});
+
+describe("framePath", () => {
+  it("finds the file of a stack's frame, kept as written, and none for a line with no place", () => {
+    expect(
+      [
+        "    at Object.<anonymous> (/w/a.test.ts:3:5)",
+        "    at async /w/b.test.ts:10:1",
+        "    at file:///w/c.test.ts:1:2",
+        "    at async Promise.all (index 0)",
+        "AssertionError: x",
+        "    at f (/w/d (copy).test.ts:1:2)",
+        "    at /w/e\r.test.ts:1:2",
+        "\u00a0at /w/f.test.ts:1:2\ufeff",
+        "    at /w/g.test.ts:1:x",
+      ].map(framePath),
+    ).toEqual([
+      "/w/a.test.ts",
+      "/w/b.test.ts",
+      "file:///w/c.test.ts",
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      "/w/f.test.ts",
+      undefined,
+    ]);
   });
 });
