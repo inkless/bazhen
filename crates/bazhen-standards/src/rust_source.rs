@@ -118,6 +118,11 @@ impl Lexed {
         })
     }
 
+    /// The text the tokens were lexed from.
+    pub fn source(&self) -> &str {
+        &self.code
+    }
+
     /// The text `span` covers, as written.
     pub fn text(&self, span: Span) -> &str {
         self.code.get(span.byte_range()).unwrap_or_default()
