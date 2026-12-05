@@ -391,9 +391,12 @@ name = "bazhen-stand-in-daemon"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "bazhen-holder-engine",
+ "bazhen-holder-proto",
  "bazhen-host-guard",
  "bazhen-protocol",
  "bazhen-runtime-holder",
+ "bazhen-test-signal",
  "clap",
  "rustix",
  "serde",

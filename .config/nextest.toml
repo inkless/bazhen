@@ -4,6 +4,7 @@
 # build at once; it is a resource limit, and no test waits on another's result.
 [test-groups]
 xtask-builds = { max-threads = 4 }
+chaos = { max-threads = 1 }
 
 [[profile.default.overrides]]
 filter = "binary_id(bazhen-xtask::wrapper)"
@@ -16,6 +17,13 @@ test-group = "xtask-builds"
 [[profile.default.overrides]]
 filter = "binary_id(bazhen-falsify::rail)"
 test-group = "xtask-builds"
+
+# Each case in crates/bazhen-stand-in-daemon/tests/chaos.rs floods several holders with megabytes
+# of output. Run beside one another and the rest of the suite, a flooding holder can answer a hello
+# later than an attach waits for, so they run one at a time.
+[[profile.default.overrides]]
+filter = "binary_id(bazhen-stand-in-daemon::chaos)"
+test-group = "chaos"
 
 # crates/bazhen-capped/tests/namespace.rs runs capped in PID namespaces of its own, which only CI's
 # Linux runner makes (`make test-capped-namespace`), so every other run leaves it out, and its
