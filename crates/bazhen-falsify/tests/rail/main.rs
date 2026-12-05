@@ -4,6 +4,7 @@
 
 mod by_base;
 mod fixture;
+mod rust_controls;
 mod rust_half;
 mod stubs;
 // Falsify judges only on Linux, in CI and test-real.

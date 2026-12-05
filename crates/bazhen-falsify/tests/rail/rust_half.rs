@@ -63,17 +63,19 @@ fn fails_on_a_new_rust_test_until_a_trailer_names_it_by_its_full_path() -> Resul
             "-m",
             "Control: tests::reads_a_frame: x -> y",
         ])?;
-        let named = fx.against_base(&[])?.status;
+        let named = fx.against_base(&[])?;
+        // The rail takes the line only with a break that fails it.
         assert_eq!(
             (
                 before.status,
                 before.output.contains("Control: tests::reads_a_frame:"),
                 bare_name,
-                named
+                named.status,
+                named.output.contains("holds no ```diff block"),
             ),
-            (Some(1), true, Some(1), Some(0)),
+            (Some(1), true, Some(1), Some(1), true),
             "{}",
-            before.output
+            named.output
         );
         Ok(())
     })

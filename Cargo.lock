@@ -225,6 +225,7 @@ dependencies = [
  "bazhen-host-guard",
  "bazhen-rails",
  "bazhen-test-signal",
+ "proptest",
  "regex-automata",
  "rustix",
  "serde_json",

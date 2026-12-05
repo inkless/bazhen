@@ -22,7 +22,7 @@ a review asks for something no check covers.
 | Dependencies are pinned exactly in `[workspace.dependencies]`, and members take them from there                                         | `make check` (`crates/bazhen-standards`)                               |
 | Dependencies have permitted licences, no advisory, one version each                                                                     | `make deny`                                                            |
 | Tests run under nextest                                                                                                                 | `make test-rust`                                                       |
-| Every new Rust test fails on a mutant of the change, or has a `Control:` trailer naming it                                              | CI on pull requests (`make test-falsify`)                              |
+| Every new Rust test fails on a mutant of the change, or under a control's break that falsify runs                                       | CI on pull requests (`make test-falsify`)                              |
 | Library errors are typed with thiserror; long-running processes log with tracing                                                        | review                                                                 |
 | Every function that takes bytes from outside is fuzzed, or listed with why it is no decoder                                             | `make check` (`scripts/check-standards.ts`)                            |
 | Rust components are certified black-box, by the TypeScript suites                                                                       | review                                                                 |
@@ -787,13 +787,40 @@ What differs:
   finishes and counts. Mutants run one changed file's at a time in turn, so the cap reaches every
   file the branch changed, however many mutants the first has. Any other
   new test is INVALID: one that fails or runs out of time unmutated, one no mutant killed, or one
-  a branch with no Rust source change can't be mutated for. It needs a `Control:` trailer
-  of its own naming it by the full path nextest lists, after you break the code by hand and
-  watch it fail on its assertion:
+  a branch with no Rust source change can't be mutated for.
+- **An INVALID Rust test needs a control falsify runs.** Break the code by hand, watch the test
+  fail on its assertion, and commit the break as a ` ```diff ` block in a commit message on the
+  branch, with a line naming the test by the full path nextest lists:
   `Control: shell_report::tests::reads_epochrealtime_at_any_precision_in_microseconds: drop the
-  fraction -> left: Some(1794743826000000), right: Some(1794743826284789)`.
-  One trailer may name several tests it covers. A `Control:` line naming a Rust test the branch
-  doesn't add names no new test, and fails falsify. A Rust test that replaces a TypeScript test file needs neither: the commit that deletes the
+  fraction -> left: Some(1794743826000000), right: Some(1794743826284789)`. Commit it with
+  `--cleanup=verbatim`, so git keeps the block's blank lines. A commit may name several tests
+  its break fails; a test its `Control:` lines name is judged by those breaks and no mutant.
+  Before any test runs, falsify refuses a break that doesn't apply to HEAD, that does more than
+  modify text, that changes no code (a literal's text is code; comments and layout aren't), that
+  adds a `#[track_caller]`, in a `cfg_attr` or not (a panic in the function would name the
+  test's line, as though the test asserted it), or that changes a file `cargo build -p <the
+  test's crate>` doesn't compile (from the dep-info of that build, so a dev-dependency's crate
+  and anything else only tests compile is out), a build script, the file of a module declared
+  under `#[cfg(test)]` or a feature only a dev-dependency turns on (as rustc finds it, `#[path]`
+  included, and the files of the modules declared inside it), or a line compiled only for tests:
+  under `#[cfg(test)]` at any depth, or under such a feature, at HEAD or as the break writes it
+  (`#[cfg(not(test))]` code is the product's). A line an `if`, `while` or `match` holds whose
+  condition has a `cfg!(…)` naming `test` or such a feature counts as test code too: the whole
+  `if`, its condition, its blocks and every `else if` and `else`, whatever `&&`, `||`, `!` or
+  `not(…)` joins the `cfg!` to, since one of its blocks runs only under that cfg, or which one
+  can't be told. A `cfg!` anywhere else counts its own lines, and a `#[cfg_attr(test, …)]` isn't
+  test code. Falsify reads no further than the source shows: a value a `cfg!` leaves in a
+  binding, or a function only a block a `cfg!` decides calls, such as a tripwire a sandbox
+  feature turns on, reads as product code, so don't control a test by breaking one. Then,
+  after the unmutated run and before any mutant, it applies each break at HEAD: the test must
+  fail under it twice on an assertion of its own and pass again once it is undone, and is then
+  CONTROLLED, with the break's commit printed beside it. A break that doesn't hold, a
+  `Control:` commit with no block, or a break the 75 min deadline left unrun leaves the test
+  INVALID, with why. At most 20 commits may carry a Rust control's break, each run up to three
+  times; give the controls of tests that break the same code one commit. A test whose name
+  can't be run alone, or that shares its name in its crate, the base's tests included, takes
+  neither a mutant nor a control: falsify asks to rename it. A `Control:` line naming a Rust
+  test the branch doesn't add names no new test, and fails falsify. A Rust test that replaces a TypeScript test file needs neither a mutant nor a control: the commit that deletes the
   file and adds the Rust tests says so with one trailer per deleted file, naming it by its path in
   the repository: `Port: tests/cli/tasks.test.ts`. Each new test of an integration test file under `crates/<crate>/tests/` that commit adds, and no later commit changes, that passes unmutated is PORTED, which counts as killed; one that fails unmutated is still INVALID. A commit that also changes a crate's `crates/<crate>/src/` ports nothing: its tests are judged as any new test is. A `Port:` line naming anything but a `*.test.ts` file its own commit deletes, and HEAD doesn't have, fails the check before any test runs. Each test process runs under the cargo runner's
   memory cap (`testing.md` § Memory and time caps), and a mutant whose run had one killed there is

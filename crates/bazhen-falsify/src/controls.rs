@@ -48,19 +48,6 @@ pub(crate) fn holds_path(subject: &str, name: &str) -> bool {
         })
 }
 
-/// The Rust tests no `Control:` trailer names. A trailer names a test when the part before its
-/// `->` holds the test's full path (`module::name`) as a whole word. The target isn't part of it,
-/// so one trailer covers the same path added in two crates on one branch.
-#[must_use]
-pub fn uncontrolled_rust_tests<'a>(names: &[&'a str], messages: &str) -> Vec<&'a str> {
-    let subjects = control_subjects(messages);
-    names
-        .iter()
-        .copied()
-        .filter(|name| !subjects.iter().any(|subject| holds_path(subject, name)))
-        .collect()
-}
-
 /// Whether `rest` is a run of `describe` names, each ending ` › ` and holding no `: ` or ` › `,
 /// then `title`, then `: ` or `:` at the end, or nothing.
 fn fits_title(rest: &str, title: &str) -> bool {
@@ -135,21 +122,6 @@ pub fn control_line(t: &TestRef) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn takes_a_rust_test_as_controlled_only_by_its_whole_path_before_the_arrow() {
-        let messages = "Control: tests::caps: return 1 -> panicked\n\
-                        Control: a::tests::b_extra -> x\n\
-                        Control: other::c::d: break -> mod::d::e\n\
-                        Control: nothing here";
-        assert_eq!(
-            uncontrolled_rust_tests(
-                &["tests::caps", "caps", "tests::b", "c::d", "d::e", "e"],
-                messages
-            ),
-            ["caps", "tests::b", "c::d", "d::e", "e"]
-        );
-    }
 
     #[test]
     fn finds_a_test_s_full_path_in_a_subject_as_a_whole_word_only() {

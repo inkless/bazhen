@@ -90,11 +90,13 @@ pub fn in_turn_by_file(mutants: Vec<Mutant>) -> Vec<Mutant> {
     in_turn
 }
 
-#[derive(Debug, Clone, Copy)]
-struct Hunk {
-    old_count: i64,
-    new_start: i64,
-    new_count: i64,
+/// A hunk's header: the lines it replaces, from `old_start`, and those it writes, from `new_start`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Hunk {
+    pub old_start: i64,
+    pub old_count: i64,
+    pub new_start: i64,
+    pub new_count: i64,
 }
 
 /// Maps a line of the file a patch mutates back to the line it was before: a mutant that
@@ -105,7 +107,7 @@ pub struct Unmutate {
     hunks: Vec<Hunk>,
 }
 
-/// `@@ -a[,b] +c[,d] @@`: b, c and d, a count left out being 1.
+/// `@@ -a[,b] +c[,d] @@`: a, b, c and d, a count left out being 1.
 fn hunk(line: &str) -> Option<Hunk> {
     let numbers = |text: &str| -> Option<(i64, i64)> {
         let (start, count) = text.split_once(',').unwrap_or((text, "1"));
@@ -120,12 +122,19 @@ fn hunk(line: &str) -> Option<Hunk> {
     let rest = line.strip_prefix("@@ -")?;
     let (old, rest) = rest.split_once(" +")?;
     let (new, _) = rest.split_once(" @@")?;
-    let ((_, old_count), (new_start, new_count)) = (numbers(old)?, numbers(new)?);
+    let ((old_start, old_count), (new_start, new_count)) = (numbers(old)?, numbers(new)?);
     Some(Hunk {
+        old_start,
         old_count,
         new_start,
         new_count,
     })
+}
+
+/// The headers of `patch`'s hunks, in order.
+#[must_use]
+pub fn hunks(patch: &str) -> Vec<Hunk> {
+    patch.lines().filter_map(hunk).collect()
 }
 
 /// How the lines of `file` moved under `patch`.
@@ -133,7 +142,7 @@ fn hunk(line: &str) -> Option<Hunk> {
 pub fn unmutate(patch: &str, file: &str) -> Unmutate {
     Unmutate {
         file: file.to_owned(),
-        hunks: patch.lines().filter_map(hunk).collect(),
+        hunks: hunks(patch),
     }
 }
 
