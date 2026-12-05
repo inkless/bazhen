@@ -19,14 +19,18 @@ use rustix::process::{Pid, Signal};
 use super::{DEADLINE, HOLDER_CPU_SECONDS, Home, Result, Start, Started, home, spawn, spec, sweep};
 
 mod paste;
+mod program;
 mod respawn;
 mod verbs;
+mod views;
 
 /// A `holder/1` client, as the daemon would be one.
 struct Client {
     stream: UnixStream,
     decoder: FrameDecoder<Reply>,
     next_id: u32,
+    /// The `Home` the socket is in, whose environment a respawned child gets.
+    home: std::path::PathBuf,
 }
 
 impl Client {
@@ -37,6 +41,7 @@ impl Client {
             stream,
             decoder: reply_decoder(),
             next_id: 0,
+            home: path.parent().unwrap_or(path).to_owned(),
         })
     }
 
