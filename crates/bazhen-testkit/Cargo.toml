@@ -10,6 +10,7 @@ bazhen-client = { workspace = true }
 bazhen-holder-proto = { workspace = true }
 bazhen-rails = { workspace = true }
 rustix = { workspace = true }
+serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [lints]
