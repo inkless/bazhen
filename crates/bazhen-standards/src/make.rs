@@ -747,7 +747,7 @@ fn stale_argless_lines(targets: &BTreeMap<String, Target>) -> Vec<Finding> {
 }
 
 /// A package.json's scripts, by name; scripts whose value isn't a string are left out.
-fn package_scripts(file: &str, text: &str) -> Result<BTreeMap<String, String>, Finding> {
+pub(crate) fn package_scripts(file: &str, text: &str) -> Result<BTreeMap<String, String>, Finding> {
     let value: serde_json::Value = serde_json::from_str(text).map_err(|error| {
         Finding::new(
             "makefile.package-json",

@@ -2,7 +2,7 @@
 // `make check`; every failure names the file and the fix.
 
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, readlinkSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,7 +10,6 @@ import { parse as parseToml } from "smol-toml";
 import { cssDeclarations } from "../apps/web/src/ui/token-sheet.ts";
 import { gateEnv } from "./rust-gate.ts";
 import { isMain } from "./is-main.ts";
-import { workflowJobs } from "./workflow-jobs.ts";
 import {
   type Item,
   type Module,
@@ -262,125 +261,6 @@ function checkWebTokens(): void {
           "defines, adding it there (mapped onto palette.css) if none fits (docs/standards/ui.md).",
       );
     }
-  }
-}
-
-// Agent context is read on every session, so it stays short, and every path and command it names
-// must exist: stale context misleads every agent that reads it.
-const AGENTS_MAX_LINES = 60;
-const CONTEXT_DOCS = [
-  "AGENTS.md",
-  "docs/standards/code.md",
-  "docs/standards/testing.md",
-  "docs/standards/review.md",
-  "docs/standards/ui.md",
-  "docs/standards/rust.md",
-];
-const PNPM_BUILTINS = new Set(["install", "exec", "add", "remove", "update"]);
-// pnpm options that take a value as the next word; every other option is a bare flag.
-const PNPM_VALUE_FLAGS = new Set(["--filter", "-F", "--dir", "-C", "--reporter", "--loglevel"]);
-const LINT_RULE = /^(import|vitest|typescript|unicorn|react|react-hooks|eslint|bazhen)\//;
-const PATH_LIKE = /^(\.?[\w@-]+\/)+[\w.@-]*$|^\.?[\w-]+\.(ts|tsx|md|json)$/;
-
-/** A package.json's scripts, by name, read with `read`; the root one unless `file` says. */
-function packageScripts(
-  read: (path: string) => string,
-  file = "package.json",
-): Record<string, string> {
-  const pkg: unknown = JSON.parse(read(file));
-  const scripts =
-    typeof pkg === "object" && pkg !== null && "scripts" in pkg ? pkg.scripts : undefined;
-  if (typeof scripts !== "object" || scripts === null) return {};
-  return Object.fromEntries(
-    Object.entries(scripts).flatMap(([k, v]) => (typeof v === "string" ? [[k, v]] : [])),
-  );
-}
-
-/** The root package.json's scripts. */
-const menu = () => ({
-  scripts: new Set(Object.keys(packageScripts((p) => readFileSync(join(root, p), "utf8")))),
-});
-
-/** The text of every inline code span, and every whitespace-separated word in fenced blocks. */
-function codeSpans(text: string): string[] {
-  const spans: string[] = [];
-  const prose = text.replace(/^ *```[^\n]*\n([\s\S]*?)^ *```[^\n]*$/gm, (_, body: string) => {
-    for (const line of body.split("\n")) spans.push(line, ...line.split(/\s+/).filter(Boolean));
-    return "";
-  });
-  for (const [, span = ""] of prose.matchAll(/`([^`\n]+)`/g)) spans.push(span);
-  return spans;
-}
-
-/** Script names run by the `pnpm ...` commands in a code span, skipping options and values. */
-export function pnpmScripts(span: string): string[] {
-  const scripts: string[] = [];
-  for (const [, rest = ""] of span.matchAll(/\bpnpm((?: +\S+)*)/g)) {
-    const words = rest.trim().split(/ +/).filter(Boolean);
-    let i = 0;
-    while (words[i]?.startsWith("-")) {
-      const flag = words[i] ?? "";
-      i += PNPM_VALUE_FLAGS.has(flag) ? 2 : 1;
-    }
-    if (words[i] === "run") i++;
-    while (words[i]?.startsWith("-")) i++;
-    const script = words[i];
-    if (script !== undefined && /^[\w:-]+$/.test(script)) scripts.push(script);
-  }
-  return scripts;
-}
-
-/** Paths named in the code spans and fenced blocks of a Markdown document. */
-export function pathCandidates(text: string): string[] {
-  const paths = new Set<string>();
-  for (const span of codeSpans(text)) {
-    const candidate = span.replace(/:\d+$/, "");
-    if (PATH_LIKE.test(candidate) && !LINT_RULE.test(candidate) && !candidate.startsWith("@")) {
-      paths.add(candidate);
-    }
-  }
-  return [...paths];
-}
-
-function checkContextFile(doc: string, { scripts }: ReturnType<typeof menu>): void {
-  const text = readFileSync(join(root, doc), "utf8");
-  const named = new Set(codeSpans(text).flatMap(pnpmScripts));
-  for (const script of named) {
-    if (!PNPM_BUILTINS.has(script) && !scripts.has(script)) {
-      failures.push(`${doc}: names \`pnpm ${script}\`, which is not a package.json script.`);
-    }
-  }
-  for (const candidate of pathCandidates(text)) {
-    const local = join(root, doc, "..", candidate);
-    if (!existsSync(join(root, candidate)) && !existsSync(local)) {
-      failures.push(`${doc}: names \`${candidate}\`, which does not exist.`);
-    }
-  }
-}
-
-function checkAgentContext(): void {
-  const named = menu();
-  const agents = join(root, "AGENTS.md");
-  if (!existsSync(agents)) {
-    failures.push("AGENTS.md is missing.");
-    return;
-  }
-  const lines = readFileSync(agents, "utf8").trimEnd().split("\n").length;
-  if (lines > AGENTS_MAX_LINES) {
-    failures.push(
-      `AGENTS.md is ${lines} lines (budget ${AGENTS_MAX_LINES}). Keep only what an agent cannot ` +
-        "discover or would otherwise get wrong; move rationale to docs/standards/.",
-    );
-  }
-  const claude = join(root, "CLAUDE.md");
-  if (!existsSync(claude) || readFileSync(claude, "utf8").trim() !== "@AGENTS.md") {
-    failures.push(
-      "CLAUDE.md must contain only `@AGENTS.md`: Claude Code skips AGENTS.md otherwise.",
-    );
-  }
-  for (const doc of CONTEXT_DOCS) {
-    if (existsSync(join(root, doc))) checkContextFile(doc, named);
-    else failures.push(`${doc} is missing.`);
   }
 }
 
@@ -4197,198 +4077,6 @@ function checkSignalChokepoints(): void {
   failures.push(...cargoManifestFailures(repoFiles(), readRepoFile));
 }
 
-/**
- * Why a workflow job's legs would not run each of its test partitions once. A job whose matrix
- * names `partition: <k>/<n>` hands each leg's to `--partition`, which runs that slice alone, so
- * between them its legs must name each of 1..n for one n, once: a leg left out drops its slice
- * of the tests, with every check still green.
- */
-export function partitionFailures(file: string, text: string): string[] {
-  const out: string[] = [];
-  for (const [job, lines] of workflowJobs(text)) {
-    const given = lines.flatMap((line) => {
-      const m = /^\s+(?:-\s+)?partition:\s*["']?(\d+)\/(\d+)["']?\s*$/.exec(line);
-      return m?.[1] === undefined || m[2] === undefined ? [] : [[Number(m[1]), Number(m[2])]];
-    });
-    const code = lines.filter((line) => !line.trimStart().startsWith("#"));
-    const passing = code.filter((line) => line.includes("--partition"));
-    const usesPartition = passing.length > 0;
-    if (given.length === 0) {
-      if (usesPartition) {
-        out.push(
-          `${file}: job ${job} passes --partition but its matrix names no \`partition: <k>/<n>\`, ` +
-            "so nothing shows its legs run every slice.",
-        );
-      }
-      continue;
-    }
-    // The variables the job sets to the leg's partition, which a step may pass as `$NAME`.
-    const carriers = code.flatMap((line) => {
-      const m = /^\s+(\w+):\s*\$\{\{\s*matrix\.partition\s*\}\}\s*$/.exec(line);
-      return m?.[1] === undefined ? [] : [m[1]];
-    });
-    const fromMatrix = (line: string) =>
-      /\$\{\{\s*matrix\.partition\s*\}\}/.test(line) ||
-      carriers.some((name) => new RegExp(`\\$\\{?${name}\\b`).test(line));
-    for (const line of passing.filter((l) => !fromMatrix(l))) {
-      out.push(
-        `${file}: job ${job} passes --partition other than its leg's \`matrix.partition\`: ` +
-          `\`${line.trim()}\`, so every leg could run one slice.`,
-      );
-    }
-    const counts = new Set(given.map(([, n]) => n));
-    const indexes = given.map(([k]) => k).toSorted((a, b) => (a ?? 0) - (b ?? 0));
-    const [count] = counts;
-    const whole = Array.from({ length: count ?? 0 }, (_, i) => i + 1);
-    if (counts.size !== 1 || indexes.join(",") !== whole.join(",")) {
-      out.push(
-        `${file}: job ${job}'s legs name the partitions ` +
-          `${given.map(([k, n]) => `${k}/${n}`).join(", ")}: they must be 1/n to n/n for one n, ` +
-          "each once, or a slice of the tests runs nowhere.",
-      );
-    }
-  }
-  return out;
-}
-
-function checkWorkflowPartitions(): void {
-  for (const file of repoFiles().filter((f) => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(f))) {
-    failures.push(...partitionFailures(file, readRepoFile(file)));
-  }
-}
-
-// Skills live once in .agents/skills (Codex, pi, opencode); .claude/skills links to it.
-const SKILLS_DIR = ".agents/skills";
-const DESCRIPTION_MAX = 1024;
-
-function skillDocs(): string[] {
-  if (!existsSync(join(root, SKILLS_DIR))) return [];
-  return readdirSync(join(root, SKILLS_DIR))
-    .filter((name) => statSync(join(root, SKILLS_DIR, name)).isDirectory())
-    .map((name) => `${SKILLS_DIR}/${name}/SKILL.md`);
-}
-
-function checkSkills(named: ReturnType<typeof menu>): void {
-  let link = "";
-  try {
-    link = readlinkSync(join(root, ".claude/skills"));
-  } catch {
-    // Missing or not a link.
-  }
-  if (link !== "../.agents/skills") {
-    failures.push(
-      ".claude/skills must be a symlink to ../.agents/skills (one source for every harness).",
-    );
-  }
-  for (const doc of skillDocs()) {
-    const dir = doc.split("/")[2] ?? "";
-    if (!existsSync(join(root, doc))) {
-      failures.push(`${SKILLS_DIR}/${dir} has no SKILL.md.`);
-      continue;
-    }
-    failures.push(...skillFailures(doc, dir, readFileSync(join(root, doc), "utf8")));
-    checkContextFile(doc, named);
-  }
-}
-
-const PLAIN_SCALAR_START = /^[-?:,[\]{}#&*!|>'"%@`]/;
-
-/**
- * Reads skill frontmatter as one-line `key: value` entries, each value plain, "double-quoted" or
- * 'single-quoted', and reports anything outside that subset. Strict YAML parsers reject some text
- * that lenient ones accept (a plain value holding ": "), and a harness that uses a strict one
- * silently skips the skill, so the check allows only YAML that every parser reads the same way.
- */
-function frontmatter(front: string): {
-  values: Map<string, string>;
-  invalid: Set<string>;
-  problems: string[];
-} {
-  const values = new Map<string, string>();
-  const invalid = new Set<string>();
-  const problems: string[] = [];
-  for (const line of front.split("\n")) {
-    if (line.trim() === "" || line.startsWith("#")) continue;
-    const entry = /^([\w-]+):(?: +(.*))?$/.exec(line);
-    if (!entry) {
-      problems.push(
-        `"${line}" is not a one-line key: value entry; put each value on its key's line`,
-      );
-      continue;
-    }
-    const [, key = "", raw = ""] = entry;
-    const value = scalar(raw.trimEnd());
-    if (typeof value === "string") {
-      if (values.has(key)) problems.push(`${key} appears twice`);
-      values.set(key, value);
-    } else {
-      invalid.add(key);
-      problems.push(`${key} ${value.problem}`);
-    }
-  }
-  return { values, invalid, problems };
-}
-
-function scalar(raw: string): string | { problem: string } {
-  if (raw === "") return { problem: "has no value on its line" };
-  if (raw.startsWith('"')) {
-    if (!/^"(?:[^"\\]|\\.)*"$/.test(raw)) {
-      return { problem: "has a double-quoted value with text after its closing quote" };
-    }
-    const unparsed = {
-      problem: 'has an escape or control character in its "..." value that JSON lacks',
-    };
-    try {
-      const parsed: unknown = JSON.parse(raw);
-      return typeof parsed === "string" ? parsed : unparsed;
-    } catch {
-      return unparsed;
-    }
-  }
-  if (raw.startsWith("'")) {
-    if (!/^'(?:[^']|'')*'$/.test(raw)) {
-      return { problem: "has a single-quoted value with an unpaired ' inside; write it as ''" };
-    }
-    return raw.slice(1, -1).replaceAll("''", "'");
-  }
-  const quote = 'wrap the value in "double quotes"';
-  if (PLAIN_SCALAR_START.test(raw)) {
-    return { problem: `starts with "${raw[0]}", which YAML reads as syntax; ${quote}` };
-  }
-  if (/:\s/.test(raw)) {
-    return { problem: `holds ": ", which strict YAML parsers reject; ${quote} or reword it` };
-  }
-  if (raw.endsWith(":")) {
-    return { problem: `ends in ":", which strict YAML parsers reject; ${quote} or reword it` };
-  }
-  if (/\s#/.test(raw)) {
-    return { problem: `holds " #", which YAML reads as a comment; ${quote} or reword it` };
-  }
-  return raw;
-}
-
-export function skillFailures(doc: string, dir: string, text: string): string[] {
-  const front = /^---\n([\s\S]*?)\n---\n/.exec(text)?.[1] ?? "";
-  const { values, invalid, problems } = frontmatter(front);
-  const out = problems.map((problem) => `${doc}: frontmatter ${problem}.`);
-  const name = values.get("name");
-  const description = values.get("description") ?? "";
-  if (!invalid.has("name") && (name !== dir || !dir.startsWith("bz-"))) {
-    out.push(`${doc}: name must equal its directory and start with "bz-" (got "${name}").`);
-  }
-  if (invalid.has("description")) return out;
-  if (description.length === 0 || description.length > DESCRIPTION_MAX) {
-    out.push(`${doc}: description must be 1-${DESCRIPTION_MAX} characters.`);
-  }
-  if (!description.includes("changing Bazhen's source in this repository")) {
-    out.push(
-      `${doc}: description must say it applies "when changing Bazhen's source in this ` +
-        "repository\", so it doesn't compete with the product's bazhen-* skills.",
-    );
-  }
-  return out;
-}
-
 // A database runs each migration it hasn't recorded by name, so the names are the contract: a
 // migration changed after it shipped forks the schema of every database that ran it from new ones.
 const MIGRATIONS_FILE = "crates/bazhen-store/src/migrations.rs";
@@ -5521,11 +5209,8 @@ export function checkFrozenFixtures(): void {
 /** Every check `make check` runs, in order. */
 export const STANDARDS_CHECKS: readonly (() => void)[] = [
   checkSiblingTests,
-  checkAgentContext,
-  () => checkSkills(menu()),
   checkWebTokens,
   checkRust,
-  checkWorkflowPartitions,
   checkSignalChokepoints,
   checkMigrations,
   checkFrozenFixtures,

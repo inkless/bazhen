@@ -335,7 +335,8 @@ jobs:
     # Falsify bounds itself: the Makefile runs each half, the base half's install of the base
     # included, under `capped --time 120m`, which stops it with a message saying so. This is that
     # 120 plus about a minute of setup before the step and a margin, so capped's stop always comes
-    # first and the log says why. The two must change together.
+    # first and the log says why. The standards check holds it to at least the cap plus
+    # CAP_MARGIN_MINUTES (crates/bazhen-standards/src/workflows.rs).
     timeout-minutes: 130
     strategy:
       fail-fast: false

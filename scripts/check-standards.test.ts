@@ -18,14 +18,11 @@ import {
   type CargoMetadata,
   rootManifestFailures,
   offTokenLines,
-  pathCandidates,
-  pnpmScripts,
   rustFailures,
   signalChokepointFailures,
   allowedSignalFileFailures,
   holderReachingCrates,
   unmarkedSignallingTests,
-  skillFailures,
   suppressionFailures,
   migrationListFailures,
   migrationSourceFailures,
@@ -767,33 +764,6 @@ describe("hasRuntimeCode", () => {
   });
 });
 
-describe("pathCandidates", () => {
-  it("reads paths from code spans and fenced blocks, not prose or lint rules", () => {
-    const doc = [
-      "See `scripts/is-main.ts:12`, `AGENTS.md` and `vitest/no-identical-title`.",
-      "Plain scripts/prose.ts is not code.",
-      "```sh",
-      "node scripts/check-standards.ts",
-      "```",
-    ].join("\n");
-    expect(pathCandidates(doc).toSorted()).toEqual([
-      "AGENTS.md",
-      "scripts/check-standards.ts",
-      "scripts/is-main.ts",
-    ]);
-  });
-});
-
-describe("pnpmScripts", () => {
-  it("skips options and their values", () => {
-    expect(
-      ["pnpm test", "pnpm run lint", "pnpm --filter @bazhen/web test", "pnpm -r build", "pnpm"].map(
-        pnpmScripts,
-      ),
-    ).toEqual([["test"], ["lint"], ["test"], ["build"], []]);
-  });
-});
-
 const tokens = declaredTokens(":root {\n  --color-text: light-dark(a, b);\n  --space-2: 8px;\n}");
 const css = (body: string) => offTokenLines(`.x {\n${body}\n}`, "css", tokens).map((f) => f.line);
 const script = (line: string) => offTokenLines(line, "script", tokens).length;
@@ -1230,68 +1200,6 @@ describe("rootManifestFailures", () => {
     expect([wrapped("=1.1.6"), wrapped("1.1")]).toEqual([
       [],
       [expect.stringContaining('`rustix = { version = "1.1", features = [ "std", "pty", ] }`')],
-    ]);
-  });
-});
-
-function skill(frontmatter: string): string {
-  return `---\nname: bz-x\n${frontmatter}\n---\n\n# X\n`;
-}
-
-describe("skillFailures", () => {
-  const doc = ".agents/skills/bz-x/SKILL.md";
-  const valid = "Does X. Use when changing Bazhen's source in this repository.";
-  const failures = (frontmatter: string): string[] =>
-    skillFailures(doc, "bz-x", skill(frontmatter));
-
-  it.each([
-    ["a quoted value", `description: "Does X (run: 2). ${valid}"`],
-    [
-      "an apostrophe doubled in single quotes",
-      `description: 'Does X (run: 2). ${valid.replace("'", "''")}'`,
-    ],
-    ["an escape in double quotes", `description: "Does \\"X\\". ${valid}"`],
-    ["a colon not followed by a space", `description: Runs pnpm test:real. ${valid}`],
-    ["a hash not after a space", `description: Issue#3. ${valid}`],
-    ["two spaces after the key", `description:  "a: b. ${valid}"`],
-  ])("accepts %s, reading the value YAML reads", (_, frontmatter) => {
-    expect(failures(frontmatter)).toEqual([]);
-  });
-
-  it.each([
-    [
-      '": " in a plain value',
-      `description: Does X ("Refusing to run: 2 PTYs"). ${valid}`,
-      'holds ": "',
-    ],
-    ["a plain value ending in a colon", `description: ${valid} Covers:`, 'ends in ":"'],
-    ['" #" in a plain value', `description: ${valid} #2`, 'holds " #"'],
-    ["a plain value starting with a backtick", `description: \`pnpm\` ${valid}`, 'starts with "`"'],
-    ["a plain value starting with a dash", `description: - ${valid}`, 'starts with "-"'],
-    ["a plain value starting with a star", `description: *X ${valid}`, 'starts with "*"'],
-    [
-      "text after a closing double quote",
-      `description: "Refusing" to run: 2. ${valid}`,
-      "after its closing quote",
-    ],
-    ["an unpaired apostrophe in single quotes", `description: '${valid}'`, "unpaired '"],
-    [
-      "a continuation line",
-      `description: ${valid}\n  more: text`,
-      '"  more: text" is not a one-line',
-    ],
-    ["a block scalar", `description: |\n  ${valid}`, 'starts with "|"'],
-    ["a key repeated", `description: ${valid}\ndescription: ${valid}`, "description appears twice"],
-  ])("rejects %s", (_, frontmatter, problem) => {
-    expect(failures(frontmatter)).toContainEqual(expect.stringContaining(problem));
-  });
-
-  it.each([
-    ["name", "name: *bz-x\ndescription: " + valid],
-    ["description", "name: bz-x\ndescription: *X"],
-  ])("reports only the parse problem when %s fails to parse", (key, frontmatter) => {
-    expect(skillFailures(doc, "bz-x", `---\n${frontmatter}\n---\n`)).toEqual([
-      expect.stringContaining(`frontmatter ${key} starts with "*"`),
     ]);
   });
 });
