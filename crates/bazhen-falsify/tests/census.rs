@@ -15,7 +15,7 @@ use bazhen_falsify::binaries::{binaries_of, manifest_names, named_binaries};
 
 type Result<T, E = Box<dyn Error>> = std::result::Result<T, E>;
 
-const RUNS_BINARIES: [(&str, &[&str]); 5] = [
+const RUNS_BINARIES: [(&str, &[&str]); 6] = [
     (
         "scripts/engine-snapshot.medium.test.ts",
         &["release/bazhen-holder-replay"],
