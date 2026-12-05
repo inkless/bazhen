@@ -4,12 +4,18 @@
 
 mod agents;
 mod attach;
+mod caller;
+mod devices;
 mod direct;
+mod doctor;
 mod events;
 mod lifecycle;
+mod reach;
 mod screen;
 mod send;
 mod shells;
+mod status;
 mod support;
 mod tasks;
+mod usage;
 mod waits;

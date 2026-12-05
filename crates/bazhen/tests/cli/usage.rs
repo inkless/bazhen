@@ -1,0 +1,171 @@
+//! The command line itself: the usage the CLI prints for no verb or one it doesn't know, and each
+//! command it refuses before it looks for a daemon, exiting 2.
+
+use bazhen::bazhen_protocol::agents;
+use serde_json::json;
+
+use crate::support::fixtures::{AGENT, OTHER, TASK, snapshot};
+use crate::support::{Res, Scene};
+
+const DEV: &str = "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
+
+#[test]
+fn prints_every_verbs_usage_for_no_verb_one_it_doesnt_know_or_one_with_no_namespace() -> Res<()> {
+    let s = Scene::new()?;
+    let usage = s.bazhen(&[])?;
+    assert_eq!((usage.code, usage.stdout.as_str()), (2, ""));
+    let lines: Vec<&str> = usage.stderr.lines().collect();
+    for line in [
+        "usage: bazhen <start|stop|status|doctor|env refresh> [--home <dir>] [--port <port>]",
+        "usage: bazhen devices [list | pair | revoke <id> | dismiss <id>]",
+        "  bazhen terminals attach <agent|shell|terminal> [--direct] [--detach-keys <keys>] [--home <dir>]",
+        "  bazhen terminals screen <agent|shell|terminal> [--history <n>] [--json] [--home <dir>]",
+        "  bazhen agents [list] [--json]",
+        "  bazhen agents send <agent> (<text> | --file <path>) [--wait | --reply] [--timeout <seconds>] [--json]",
+        "  bazhen agents launch claude-code|codex [--dir <dir>] [--name <name>] [--role <role>] [--compact-window <tokens>] [--json]",
+        "  bazhen agents signal <agent> INT|TERM|HUP|KILL [--json]",
+        "  bazhen agents wait <agent> <state>|ended|ready|idle [--timeout <seconds>] [--json]",
+        "  bazhen tasks create --title <title> (--brief <text> | --brief-file <path>) [--parent <task>] [--assign <agent> [--role <role>]]",
+        "  bazhen tasks send <task> (<text> | --file <path>) [--wait [--timeout <seconds>]]",
+        "  bazhen tasks wait <task> done [--timeout <seconds>] [--json]",
+        "  bazhen inbox escalate <question> [--task <task>]",
+        "  bazhen shells open [<agent> | --dir <dir>] [--json]",
+        "  bazhen shells wait <shell> <state>|ended [--timeout <seconds>] [--json]",
+        "  bazhen events follow [--after <event>] [--json]",
+    ] {
+        assert!(lines.contains(&line), "no {line:?} in\n{}", usage.stderr);
+    }
+    // Each command that has a namespace, given without one, as before namespaces were.
+    let bare: &[&[&str]] = &[
+        &["frobnicate"],
+        &["send", OTHER, "hi"],
+        &["send", "--task", TASK, "hi"],
+        &["task", "list"],
+        &["whoami"],
+        &["rename", OTHER, "reviewer"],
+        &["delegate", OTHER, "--title", "t", "--brief", "b"],
+        &["escalate", "Pin it?"],
+        &["launch", "codex"],
+        &["close", OTHER],
+        &["respawn", OTHER],
+        &["relaunch", OTHER],
+        &["signal", OTHER, "INT"],
+        &["wait", OTHER, "running"],
+        &["attach", OTHER],
+        &["pair"],
+    ];
+    for argv in bare {
+        assert_eq!(
+            s.bazhen_with(argv, &[("BAZHEN_AGENT_ID", AGENT)])?,
+            usage,
+            "{argv:?}"
+        );
+    }
+    assert_eq!(s.daemon.routes(), Vec::<String>::new());
+    Ok(())
+}
+
+/// Each refusal by the first lines it prints: a namespace's own usage alone for a verb it
+/// doesn't have, or none; and a word after a verb that takes none.
+#[test]
+fn refuses_a_verb_a_namespace_hasnt_and_a_word_after_a_verb_that_takes_none_sending_nothing()
+-> Res<()> {
+    let s = Scene::new()?;
+    let revoke_more = format!("devices revoke {DEV} takes no x");
+    let whoami_more = format!("agents whoami takes no {OTHER}");
+    let refused: &[(&[&str], &[&str])] = &[
+        (
+            &["tasks", "frobnicate"],
+            &[
+                "tasks has no verb frobnicate",
+                "usage:",
+                "  bazhen tasks [list] [--all]",
+            ],
+        ),
+        (
+            &["agents", "frobnicate"],
+            &[
+                "agents has no verb frobnicate",
+                "usage:",
+                "  bazhen agents [list] [--json]",
+            ],
+        ),
+        (
+            &["inbox"],
+            &[
+                "inbox needs a verb",
+                "usage:",
+                "  bazhen inbox escalate <question> [--task <task>]",
+            ],
+        ),
+        (
+            &["events", "frobnicate"],
+            &[
+                "events has no verb frobnicate",
+                "usage:",
+                "  bazhen events follow [--after <event>] [--json]",
+            ],
+        ),
+        (
+            &["terminals"],
+            &[
+                "terminals needs a verb",
+                "usage:",
+                "  bazhen terminals attach <agent|shell|terminal> [--direct] [--detach-keys <keys>] [--home <dir>]",
+            ],
+        ),
+        (
+            &["events", "--follow"],
+            &["unexpected argument '--follow' found"],
+        ),
+        (&["stop", "agents"], &["stop takes no agents"]),
+        (&["start", "now"], &["start takes no now"]),
+        (&["status", "x"], &["status takes no x"]),
+        (&["doctor", "x"], &["doctor takes no x"]),
+        (&["env", "refresh", "x"], &["env refresh takes no x"]),
+        (&["devices", "pair", "x"], &["devices pair takes no x"]),
+        (&["devices", "list", "x"], &["devices list takes no x"]),
+        (&["devices", "revoke", DEV, "x"], &[revoke_more.as_str()]),
+        (&["agents", "list", "all"], &["agents list takes no all"]),
+        (&["roles", "list", "all"], &["roles list takes no all"]),
+        (&["tasks", "list", "all"], &["tasks list takes no all"]),
+        (&["agents", "whoami", OTHER], &[whoami_more.as_str()]),
+    ];
+    for (argv, first) in refused {
+        let ran = s.bazhen(argv)?;
+        let said: Vec<&str> = ran.stderr.lines().take(first.len()).collect();
+        assert_eq!(
+            (ran.code, ran.stdout.as_str(), &said[..]),
+            (2, "", *first),
+            "{argv:?}"
+        );
+        // A namespace's usage is its own alone.
+        if first.len() > 1 {
+            assert!(
+                !ran.stderr.contains("bazhen shells"),
+                "{argv:?}: {}",
+                ran.stderr
+            );
+        }
+    }
+    assert_eq!(s.daemon.routes(), Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
+fn lists_with_the_namespace_alone_as_with_its_verb_list() -> Res<()> {
+    let s = Scene::new()?;
+    s.daemon
+        .answer::<agents::StateSnapshot>("GET /v1/state", snapshot(json!({})))?;
+    let pairs: &[(&[&str], &[&str])] = &[
+        (&["tasks", "--all"], &["tasks", "list", "--all"]),
+        (&["agents"], &["agents", "list"]),
+        (&["shells"], &["shells", "list"]),
+    ];
+    for (bare, listed) in pairs {
+        let ran = s.bazhen(bare)?;
+        assert_eq!(ran.code, 0, "{bare:?}: {}", ran.stderr);
+        assert_eq!(ran, s.bazhen(listed)?, "{bare:?}");
+    }
+    Ok(())
+}

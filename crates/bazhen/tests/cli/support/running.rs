@@ -128,6 +128,11 @@ impl Running {
         Ok(())
     }
 
+    /// Whether the CLI has yet to end.
+    pub(crate) fn still_running(&mut self) -> Res<bool> {
+        Ok(self.child.try_wait()?.is_none())
+    }
+
     /// Waits for the CLI to end, by the deadline.
     pub(crate) fn ended(&mut self) -> Res<Ran> {
         let deadline = Instant::now() + RUN;

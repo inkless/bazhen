@@ -1,0 +1,497 @@
+//! `bazhen doctor`: what the daemon runs with, said line by line, with a warning under each line
+//! that needs one, and an exit that fails only when a runtime can't be read or no daemon answers.
+
+use bazhen::bazhen_protocol::daemon;
+use serde_json::{Value, json};
+
+use crate::support::fixtures::{SHORT_ID, doctor, health};
+use crate::support::{Ran, Res, Scene};
+
+const NEW: &str = "3f9a0c1d2e4b5a67";
+const OLD: &str = "81ce22d09b7f4410";
+const GIB: u64 = 1 << 30;
+const MIB: u64 = 1 << 20;
+
+/// `bazhen doctor` against a daemon whose doctor is the fixture with `over`.
+fn doctored(s: &Scene, over: Value) -> Res<Ran> {
+    s.daemon
+        .answer::<daemon::HealthResponse>("GET /v1/health", health(json!({})))?;
+    s.daemon
+        .answer::<daemon::DoctorResponse>("GET /v1/daemon/doctor", doctor(over))?;
+    s.bazhen(&["doctor"])
+}
+
+/// `run` appears in `out` as lines one after another.
+fn says(out: &str, run: &[&str]) -> Res<()> {
+    let lines: Vec<&str> = out.lines().collect();
+    if lines.windows(run.len()).any(|w| w == run) {
+        return Ok(());
+    }
+    Err(format!("doctor didn't say\n{}\nin\n{out}", run.join("\n")).into())
+}
+
+/// The lines between `agents.shell` and `environment`, where web, terminals, holders and
+/// containment are said, are `lines` and no more.
+fn section_is(out: &str, lines: &[&str]) -> Res<()> {
+    let section: Vec<&str> = out
+        .lines()
+        .skip_while(|l| !l.starts_with("agents.shell:"))
+        .skip(1)
+        .take_while(|l| !l.starts_with("environment:"))
+        .collect();
+    if section == lines {
+        return Ok(());
+    }
+    Err(format!(
+        "doctor said\n{}\nnot\n{}\nin\n{out}",
+        section.join("\n"),
+        lines.join("\n")
+    )
+    .into())
+}
+
+/// The line after `line` in `out`, if any.
+fn after<'a>(out: &'a str, line: &str) -> Option<&'a str> {
+    out.lines().skip_while(|l| *l != line).nth(1)
+}
+
+fn holder_on(build: Option<&str>, protocol: &[&str]) -> Value {
+    json!({ "terminalId": "t", "build": build, "protocol": protocol })
+}
+
+#[test]
+fn shows_what_the_daemon_runs_with_and_passes_when_every_runtime_answers() -> Res<()> {
+    let s = Scene::new()?;
+    let ran = doctored(
+        &s,
+        json!({
+            "agents": { "shell": "login", "loginShell": "/bin/zsh" },
+            "codex": { "daemon": null, "cli": "0.166.0" },
+            "notifications": { "desktop": true, "notifier": "notify-send", "permission": "allowed" },
+        }),
+    )?;
+    assert_eq!(ran.code, 0, "{}", ran.stderr);
+    assert_eq!(
+        ran.stdout,
+        format!(
+            "bazhen 0.1.0 (protocol {SHORT_ID})\n\
+             holder: healthy holder/1.2\n\
+             hook client: /repo/target/release/bazhen-hook\n\
+             config: /home/u/.config/bazhen/config.toml\n\
+             agents.shell: login (/bin/zsh)\n\
+             codex: app-server not connected yet, cli 0.166.0\n\
+             desktop notifications: on\n\
+             environment: captured 2026-11-16T12:00:00.000Z at start, 40 variables kept\n  \
+             removed: secrets 2, session 1\n"
+        )
+    );
+    Ok(())
+}
+
+#[test]
+fn warns_of_the_hook_script_a_missing_config_and_says_a_capture_by_refresh() -> Res<()> {
+    let s = Scene::new()?;
+    let out = doctored(
+        &s,
+        json!({
+            "hookClient": { "path": "/repo/hook.sh", "fallback": true },
+            "config": { "path": "/c.toml", "found": false },
+            "codex": { "daemon": "0.160.0", "cli": null },
+            "env": { "capturedAt": "t", "source": "refresh", "kept": 3, "removed": {} },
+        }),
+    )?
+    .stdout;
+    says(
+        &out,
+        &[
+            "hook client: /repo/hook.sh",
+            "  warning: bazhen-hook is not built; hooks use the slower curl script",
+        ],
+    )?;
+    says(
+        &out,
+        &[
+            "config: /c.toml (none; defaults)",
+            "agents.shell: direct",
+            "codex: app-server 0.160.0 (as last connected), cli not found",
+        ],
+    )?;
+    says(
+        &out,
+        &[
+            "environment: captured t by bazhen env refresh, 3 variables kept",
+            "  removed: none",
+        ],
+    )
+}
+
+/// Whether a Codex agent's commands could pass as the human's turns on whether the peer reader
+/// can tell Codex's app-server from another caller.
+#[test]
+fn warns_when_codexs_app_server_cant_be_told_for_one() -> Res<()> {
+    let s = Scene::new()?;
+    let codex = "codex: app-server 0.169.0 (as last connected), cli 0.169.0";
+    let said: &[(Value, Option<&str>)] = &[
+        (json!("marked"), None),
+        (Value::Null, None),
+        (
+            json!("unmarked"),
+            Some(
+                "  warning: the peer reader doesn't know this app-server for Codex's, so a live Codex agent's commands could pass as yours",
+            ),
+        ),
+        (
+            json!("unread"),
+            Some(
+                "  warning: the peer reader can't read Codex's app-server, so whether a live Codex agent's commands pass as yours is unknown",
+            ),
+        ),
+    ];
+    for (tool_calls, warning) in said {
+        let over =
+            json!({ "codex": { "daemon": "0.169.0", "cli": "0.169.0", "toolCalls": tool_calls } });
+        let out = doctored(&s, over)?.stdout;
+        let next = after(&out, codex).ok_or(format!("no codex line in\n{out}"))?;
+        match warning {
+            Some(warning) => assert_eq!(next, *warning),
+            None => assert!(!next.contains("warning"), "{tool_calls}: {next}"),
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn says_which_program_reads_who_calls_and_which_bazhen_agents_find_warning_when_wrong() -> Res<()> {
+    let s = Scene::new()?;
+    let found = doctored(
+        &s,
+        json!({ "peerReader": { "path": "/r/target/release/bazhen-peer" } }),
+    )?;
+    says(
+        &found.stdout,
+        &[
+            "hook client: /repo/target/release/bazhen-hook",
+            "peer reader: /r/target/release/bazhen-peer",
+        ],
+    )?;
+    let none = doctored(&s, json!({ "peerReader": null }))?;
+    says(
+        &none.stdout,
+        &[
+            "peer reader: none",
+            "  warning: the daemon can't read which process calls on its socket, so a call from inside an agent that presents nothing passes as yours; make build builds bazhen-peer, so this install is incomplete",
+        ],
+    )?;
+    let cli: &[(Value, &[&str])] = &[
+        (
+            json!({ "expected": "/r/bazhen", "onPath": "/r/bazhen" }),
+            &["agent CLI: /r/bazhen"],
+        ),
+        (
+            json!({ "expected": "/r/bazhen", "onPath": "/h/bazhen" }),
+            &[
+                "agent CLI: /h/bazhen",
+                "  warning: that is not the bazhen built with this daemon (/r/bazhen), so agents may speak another protocol; link /r/bazhen into a directory on the PATH agents start with",
+            ],
+        ),
+        (
+            json!({ "expected": "/r/bazhen", "onPath": null }),
+            &[
+                "agent CLI: none",
+                "  warning: no bazhen on the PATH agents start with, so they can't run it; link /r/bazhen into a directory on it",
+            ],
+        ),
+    ];
+    for (agent_cli, lines) in cli {
+        says(
+            &doctored(&s, json!({ "agentCli": agent_cli }))?.stdout,
+            lines,
+        )?;
+    }
+    let unsaid = doctored(&s, json!({}))?.stdout;
+    assert!(!unsaid.contains("agent CLI"), "{unsaid}");
+    Ok(())
+}
+
+#[test]
+fn fails_when_the_holder_cant_be_read_listing_no_workaround_or_when_nothing_answers() -> Res<()> {
+    let mut s = Scene::new()?;
+    let mut body = doctor(
+        json!({ "runtimes": [{ "kind": "holder", "state": "unreachable", "version": "holder/1.2" }] }),
+    );
+    body["runtimes"][0]["workarounds"] = json!(["w"]);
+    s.daemon
+        .answer::<daemon::HealthResponse>("GET /v1/health", health(json!({})))?;
+    s.daemon
+        .raw("GET /v1/daemon/doctor", 200, &body.to_string());
+    let unreachable = s.bazhen(&["doctor"])?;
+    assert_eq!(unreachable.code, 1);
+    says(
+        &unreachable.stdout,
+        &[
+            "holder: unreachable holder/1.2",
+            "hook client: /repo/target/release/bazhen-hook",
+        ],
+    )?;
+    s.daemon.stop();
+    let none = s.bazhen(&["doctor"])?;
+    assert_eq!(
+        (none.code, none.stdout),
+        (
+            1,
+            format!(
+                "daemon: not running (no answer on {})\n",
+                s.socket.display()
+            )
+        )
+    );
+    Ok(())
+}
+
+#[test]
+fn says_who_the_web_serves_where_the_app_is_and_the_risk_of_each_pairing() -> Res<()> {
+    let s = Scene::new()?;
+    let cases: &[(Value, &[&str])] = &[
+        (
+            json!({ "externalOrigins": [], "from": null, "allowInsecureOrigins": false, "pairing": { "mode": "auto", "required": false }, "app": null }),
+            &[
+                "external origins: none (loopback only)",
+                "web app: not built; `make build` builds it, and the daemon serves only the API until then",
+                "pairing: not required on loopback (web.pairing = \"auto\", no external origins); a request a proxy forwards from another machine must still pair",
+                "  warning: any local process or other user of this machine who can reach the daemon's port on 127.0.0.1 controls the agents; set web.pairing = \"always\" on a shared machine",
+            ],
+        ),
+        (
+            json!({
+                "externalOrigins": ["https://box.tail.ts.net", "http://192.168.1.5:7900", "http://localhost:7901"],
+                "from": "config", "allowInsecureOrigins": true,
+                "pairing": { "mode": "always", "required": true }, "app": "/repo/apps/web/dist",
+            }),
+            &[
+                "external origins: https://box.tail.ts.net, http://192.168.1.5:7900, http://localhost:7901 (from config)",
+                "  warning: plain HTTP to another host (http://192.168.1.5:7900); anyone on the network can read the traffic, device tokens included",
+                "web app: served from /repo/apps/web/dist",
+                "pairing: required on every origin (web.pairing = \"always\"); `bazhen devices pair`",
+            ],
+        ),
+        (
+            json!({
+                "externalOrigins": [], "from": null, "allowInsecureOrigins": false, "app": null,
+                "appRefused": "/tmp: other users may write it; the daemon serves only a build in a checkout of this user's that no other user can write",
+            }),
+            &[
+                "external origins: none (loopback only)",
+                "web app: not served: /tmp: other users may write it; the daemon serves only a build in a checkout of this user's that no other user can write",
+            ],
+        ),
+    ];
+    for (web, lines) in cases {
+        section_is(&doctored(&s, json!({ "web": web }))?.stdout, lines)?;
+    }
+    Ok(())
+}
+
+#[test]
+fn shows_open_terminals_against_the_budget_and_the_machines_ptys_saying_when_new_are_refused()
+-> Res<()> {
+    let s = Scene::new()?;
+    let cases: &[(Value, &[&str])] = &[
+        (
+            json!({ "open": 3, "max": 100, "host": { "used": 37, "max": 4096, "exact": true }, "refusing": null }),
+            &[
+                "terminals: 3 open, at most 100 (terminals.max_open)",
+                "  machine PTYs: 37 of 4096 in use",
+            ],
+        ),
+        (
+            json!({ "open": 4, "max": 4, "host": null, "refusing": "budget" }),
+            &[
+                "terminals: 4 open, at most 4 (terminals.max_open)",
+                "  new agents and shells are refused until one is closed",
+                "  machine PTYs: can't be counted here",
+            ],
+        ),
+        (
+            json!({ "open": 1, "max": 100, "host": { "used": 40, "max": 511, "exact": false }, "refusing": "host" }),
+            &[
+                "terminals: 1 open, at most 100 (terminals.max_open)",
+                "  new agents and shells are refused: the machine is short of PTYs",
+                "  machine PTYs: as many as 40 of 511 in use (the count includes closed ones)",
+            ],
+        ),
+    ];
+    for (terminals, lines) in cases {
+        section_is(
+            &doctored(&s, json!({ "terminals": terminals }))?.stdout,
+            lines,
+        )?;
+    }
+    Ok(())
+}
+
+#[test]
+fn counts_terminals_by_holder_build_and_lists_each_holder_once_the_daemon_says_them() -> Res<()> {
+    let s = Scene::new()?;
+    let none = doctored(
+        &s,
+        json!({ "holder": { "binary": null, "build": null, "reason": "x isn't built", "holders": [] } }),
+    )?;
+    section_is(&none.stdout, &["holder: none installed (x isn't built)"])?;
+    let binary = format!("/s/holder/{NEW}/bazhen-holder");
+    let by_build = json!([
+        holder_on(Some(NEW), &["1.2"]),
+        holder_on(Some(OLD), &["1.2"]),
+        holder_on(Some(NEW), &["1.2"]),
+        holder_on(None, &["1.2"]),
+        holder_on(Some(OLD), &["1.3", "1.2"]),
+    ]);
+    let counted = doctored(
+        &s,
+        json!({ "holder": { "binary": binary, "build": NEW, "reason": null, "holders": by_build } }),
+    )?;
+    section_is(
+        &counted.stdout,
+        &[
+            &format!("holder: build {NEW} ({binary})"),
+            &format!("  2 terminals on {NEW}, protocol 1.2"),
+            &format!("  1 terminal on {OLD} (older build; restart to upgrade), protocol 1.2"),
+            "  1 terminal on an unknown build, protocol 1.2",
+            &format!("  1 terminal on {OLD} (older build; restart to upgrade), protocol 1.3, 1.2"),
+        ],
+    )?;
+    let with = |id: &str, pid: Value, stats: Value, build: Option<&str>, protocol: &[&str]| {
+        let mut h = holder_on(build, protocol);
+        h["terminalId"] = json!(id);
+        h["socket"] = json!(format!("/r/holders/{id}.sock"));
+        h["holderPid"] = pid;
+        h["stats"] = stats;
+        h
+    };
+    let listed = json!([
+        with(
+            "term_a",
+            json!(4242),
+            json!({ "engineBytes": 2 * MIB, "rss": MIB * 39 / 4, "ringBytes": MIB, "historyLines": 812 }),
+            Some(NEW),
+            &["1.2"]
+        ),
+        with(
+            "term_b",
+            json!(4243),
+            json!({ "engineBytes": 0, "rss": null, "ringBytes": 0, "historyLines": 0 }),
+            Some(NEW),
+            &["1.2"]
+        ),
+        with("term_c", json!(4244), Value::Null, Some(NEW), &["1.2"]),
+        with("term_d", Value::Null, Value::Null, None, &["0.9"]),
+        holder_on(Some(NEW), &["1.2"]),
+    ]);
+    let each = doctored(
+        &s,
+        json!({ "holder": { "binary": binary, "build": NEW, "reason": null, "holders": listed } }),
+    )?;
+    section_is(
+        &each.stdout,
+        &[
+            &format!("holder: build {NEW} ({binary})"),
+            &format!("  4 terminals on {NEW}, protocol 1.2"),
+            "  1 terminal on an unknown build, protocol 0.9",
+            "  term_a: pid 4242, 9.8 MiB resident (engine 2.0 MiB, ring 1.0 MiB), 812 history lines (/r/holders/term_a.sock)",
+            "  term_b: pid 4243, resident size unknown (engine 0.0 MiB, ring 0.0 MiB), 0 history lines (/r/holders/term_b.sock)",
+            "  term_c: pid 4244, memory not reported (/r/holders/term_c.sock)",
+            "  term_d: shares no protocol with this build; restart it (/r/holders/term_d.sock)",
+        ],
+    )
+}
+
+fn scoped() -> Value {
+    json!({
+        "state": "scoped", "systemd": 255, "oomPolicy": true,
+        "terminal": { "asked": "50%", "bytes": 31 * GIB },
+        "total": { "asked": "infinity", "bytes": null },
+        "swap": { "asked": "0", "bytes": 0 },
+    })
+}
+
+#[test]
+fn says_how_holder_terminals_are_contained_with_each_cap_rounded_as_said() -> Res<()> {
+    let s = Scene::new()?;
+    let scoped_out = doctored(&s, json!({ "containment": scoped() }))?;
+    section_is(
+        &scoped_out.stdout,
+        &[
+            "containment: each holder terminal in a systemd scope of its own, at most 50% (31.0 GiB) each with 0 (none) of swap, and infinity (no cap) together",
+        ],
+    )?;
+    let mut quarter = scoped();
+    quarter["oomPolicy"] = json!(false);
+    quarter["systemd"] = json!(249);
+    quarter["terminal"] = json!({ "asked": "256M", "bytes": GIB / 4 });
+    quarter["total"] = json!({ "asked": "1.15G", "bytes": 1_234_803_098_u64 });
+    let rounded = doctored(
+        &s,
+        json!({ "containment": quarter, "runtimes": [{ "kind": "holder", "state": "healthy", "version": null }] }),
+    )?;
+    section_is(
+        &rounded.stdout,
+        &[
+            "containment: each holder terminal in a systemd scope of its own, at most 256M (0.3 GiB) each with 0 (none) of swap, and 1.15G (1.2 GiB) together",
+            "  note: systemd 249 predates OOMPolicy for scopes (253), so the kernel alone decides what dies past a cap",
+        ],
+    )?;
+    let unchecked = doctored(&s, json!({ "containment": { "state": "unchecked" } }))?;
+    section_is(
+        &unchecked.stdout,
+        &["containment: not checked yet (no holder terminal has started since the daemon did)"],
+    )
+}
+
+#[test]
+fn counts_holder_terminals_outside_a_scope_saying_to_restart_them_only_when_scopes_are_made()
+-> Res<()> {
+    let s = Scene::new()?;
+    let on_b = |contained: Value| {
+        let mut h = holder_on(Some("b"), &["1.2"]);
+        h["contained"] = contained;
+        h
+    };
+    // Two outside, one inside, one unknown, and one from a daemon that doesn't say.
+    let several = json!({ "binary": "/h", "build": "b", "reason": null, "holders": [
+        on_b(json!(false)), on_b(json!(false)), on_b(json!(true)), on_b(Value::Null),
+        holder_on(Some("b"), &["1.2"]),
+    ] });
+    let one =
+        json!({ "binary": "/h", "build": "b", "reason": null, "holders": [on_b(json!(false))] });
+    let runtimes = json!([{ "kind": "holder", "state": "healthy", "version": null }]);
+    says(
+        &doctored(
+            &s,
+            json!({ "containment": scoped(), "holder": several, "runtimes": runtimes }),
+        )?
+        .stdout,
+        &["  2 holder terminals run outside a scope; restart them to contain them"],
+    )?;
+    says(
+        &doctored(
+            &s,
+            json!({ "containment": scoped(), "holder": one, "runtimes": runtimes }),
+        )?
+        .stdout,
+        &["  1 holder terminal runs outside a scope; restart it to contain it"],
+    )?;
+    let uncontained = json!({ "state": "uncontained", "why": "no systemd user manager" });
+    section_is(
+        &doctored(
+            &s,
+            json!({ "containment": uncontained, "holder": one, "runtimes": runtimes }),
+        )?
+        .stdout,
+        &[
+            "holder: build b (/h)",
+            "  1 terminal on b, protocol 1.2",
+            "containment: none (no systemd user manager)",
+            "  warning: one terminal's runaway memory can end every other terminal",
+            "  1 holder terminal runs outside a scope",
+        ],
+    )
+}
