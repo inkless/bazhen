@@ -107,8 +107,8 @@ test_tool = "nextest"
 "#;
 
 /// nextest's one config. It sets no profile key that chooses which tests run but the filters
-/// that keep capped's namespace tests to their own profile, and runs the chaos cases, each
-/// flooding holders, one at a time.
+/// that keep capped's namespace tests and host-guard's containment tests each to a profile of its
+/// own, and runs the chaos cases, each flooding holders, one at a time.
 const NEXTEST_CONFIG: &str = r#"
 [test-groups]
 xtask-builds = { max-threads = 4 }
@@ -123,9 +123,11 @@ test-group = "xtask-builds"
 filter = "binary_id(bazhen-stand-in-daemon::chaos)"
 test-group = "chaos"
 [profile.default]
-default-filter = "not binary_id(bazhen-capped::namespace)"
+default-filter = "not (binary_id(bazhen-capped::namespace) | binary_id(bazhen-host-guard::containment))"
 [profile.namespace]
 default-filter = "binary_id(bazhen-capped::namespace)"
+[profile.containment]
+default-filter = "binary_id(bazhen-host-guard::containment)"
 "#;
 
 const XTASK_SCRIPT: &str = "scripts/xtask.sh";

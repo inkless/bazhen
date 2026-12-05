@@ -312,15 +312,19 @@ every other source of rustflags), and overrides any configured compiler or wrapp
 `test-namespace` is `test` in nextest's `namespace` profile, which runs only
 `crates/bazhen-capped/tests/namespace.rs`, the tests every other profile leaves out
 (`.config/nextest.toml`): they run capped in PID namespaces of their own, which only CI's Linux
-runner makes. Like `test-all`, it refuses to run off a sandbox.
+runner makes. Like `test-all`, it refuses to run off a sandbox. `test-containment` is `test-all` in
+nextest's `containment` profile, which runs only `crates/bazhen-host-guard/tests/containment.rs`,
+also left out of every other profile: its tests start holders in scopes of a systemd user manager,
+which only CI's containment job gives, and are ignored as signalling processes, as every test that
+starts a holder is. It refuses to run off a sandbox too.
 
-`test-all` and `test-namespace` pass `--no-fail-fast`, so a run reports every failing test, not the
-first: they run only in a sandbox, CI's runner or `make test-real`, where a run backs `Control:`
-trailers or a check rather than someone watching it. `CI`, set and non-empty, is the one variable
-that changes a gate's arguments: `test` then passes it too. It only widens the run, so it can't make
-a gate pass. A local `make test-rust` stops at the first failure.
+`test-all`, `test-namespace` and `test-containment` pass `--no-fail-fast`, so a run reports every
+failing test, not the first: they run only in a sandbox, CI's runner or `make test-real`, where a
+run backs `Control:` trailers or a check rather than someone watching it. `CI`, set and non-empty,
+is the one variable that changes a gate's arguments: `test` then passes it too. It only widens the
+run, so it can't make a gate pass. A local `make test-rust` stops at the first failure.
 
-`--partition <k>/<n>`, given to `test`, `test-all` or `test-namespace`, runs the `k`th of `n` slices of the tests:
+`--partition <k>/<n>`, given to `test`, `test-all`, `test-namespace` or `test-containment`, runs the `k`th of `n` slices of the tests:
 nextest's `--partition slice:<k>/<n>`, every `n`th test of the run, counted across all its test
 binaries. It is the one option a gate takes, and it narrows the run, so CI runs every slice of
 `test-all` side by side, each a leg of the check `rust (linux)` or `rust (macos)` that passes only
