@@ -1,64 +1,28 @@
-# Cases of the standards check's cargoManifestFailures(paths, read): no manifest takes a signal
-# crate under another name, which the signal scan, reading that crate's kills by its name, wouldn't
-# read, and every package name a manifest gives can be read.
+# Cases of the standards check's cargoManifestFailures(paths, read): every package name a manifest
+# gives can be read, so the decoder rule knows which crate each name is. A manifest taking libc or nix
+# under another name is crates/bazhen-standards's (manifests.rs), with its own tests.
 #
 # The [rules] patterns are the TS check's adapter only: the TS runner (scripts/standards-corpus.ts)
-# derives each finding's rule from its message through them. The Rust check emits the ids itself.
+# derives each finding's rule from its message through them.
 
 [rules]
-"cargo-manifests.renamed-signal-crate" = "^[^\\s:]+: renames \\S+ to `[^`]+`, a name the signal scan doesn't read"
+"cargo-manifests.unread-name" = "^[^\\s:]+: can't read `.*` for a package's name"
 
 [[case]]
-name = "fails libc or nix taken under another name, in every table a manifest names them in"
-from = "scripts/check-standards.test.ts › fails libc or nix taken under another name, in every table a manifest names them in"
+name = "fails a package name it can't read, and passes a plain string"
 [case.files]
 "Cargo.toml" = '''
 [workspace.dependencies]
-lc = { version = "=0.2.191", package = "libc" }
-libc = { version = "=0.2.191" }'''
-"crates/a/Cargo.toml" = '''
+qe = { package = "qu\u0065ue" }
+qp.package = "queue"'''
+"crates/q/Cargo.toml" = '''
 [package]
-name = "a"
-[dependencies]
-l = { package = "libc", workspace = true }
-"q" = { package = 'nix' }
-libc = { workspace = true }
-nix = { package = "nix" }
-[dependencies.n2]
-package = "nix"
-[dev-dependencies]
-n3.package = "libc"
-[target.'cfg(unix)'.dependencies]
-n4 = { package = "nix" }
-[target.'cfg(unix)'.dependencies.n5]
-package = "nix"
-[build-dependencies]
-s = { package = "serde" }'''
+name = """queue"""'''
 [[case.finding]]
-rule = "cargo-manifests.renamed-signal-crate"
+rule = "cargo-manifests.unread-name"
 file = "Cargo.toml"
-text = "Cargo.toml: renames libc to `lc`, a name the signal scan doesn't read libc's kills by; take libc by its own name (docs/standards/rust.md § Signals)."
+text = "Cargo.toml: can't read `qe = { package = \"qu\\u0065ue\" }` for a package's name, so the decoder rule can't tell which crate it names: write it as a plain string (`package = \"name\"`)."
 [[case.finding]]
-rule = "cargo-manifests.renamed-signal-crate"
-file = "crates/a/Cargo.toml"
-text = "crates/a/Cargo.toml: renames libc to `l`, a name the signal scan doesn't read libc's kills by; take libc by its own name (docs/standards/rust.md § Signals)."
-[[case.finding]]
-rule = "cargo-manifests.renamed-signal-crate"
-file = "crates/a/Cargo.toml"
-text = "crates/a/Cargo.toml: renames nix to `q`, a name the signal scan doesn't read nix's kills by; take nix by its own name (docs/standards/rust.md § Signals)."
-[[case.finding]]
-rule = "cargo-manifests.renamed-signal-crate"
-file = "crates/a/Cargo.toml"
-text = "crates/a/Cargo.toml: renames nix to `n2`, a name the signal scan doesn't read nix's kills by; take nix by its own name (docs/standards/rust.md § Signals)."
-[[case.finding]]
-rule = "cargo-manifests.renamed-signal-crate"
-file = "crates/a/Cargo.toml"
-text = "crates/a/Cargo.toml: renames libc to `n3`, a name the signal scan doesn't read libc's kills by; take libc by its own name (docs/standards/rust.md § Signals)."
-[[case.finding]]
-rule = "cargo-manifests.renamed-signal-crate"
-file = "crates/a/Cargo.toml"
-text = "crates/a/Cargo.toml: renames nix to `n4`, a name the signal scan doesn't read nix's kills by; take nix by its own name (docs/standards/rust.md § Signals)."
-[[case.finding]]
-rule = "cargo-manifests.renamed-signal-crate"
-file = "crates/a/Cargo.toml"
-text = "crates/a/Cargo.toml: renames nix to `n5`, a name the signal scan doesn't read nix's kills by; take nix by its own name (docs/standards/rust.md § Signals)."
+rule = "cargo-manifests.unread-name"
+file = "crates/q/Cargo.toml"
+text = "crates/q/Cargo.toml: can't read `name = \"\"\"queue\"\"\"` for a package's name, so the decoder rule can't tell which crate it names: write it as a plain string (`package = \"name\"`)."

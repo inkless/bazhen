@@ -145,7 +145,6 @@ export const FAMILIES: Readonly<Record<string, Family>> = {
     lists: () => [SIGNAL_CHOKEPOINTS, ALLOWED_SIGNALS, PRODUCT_CHOKEPOINTS],
   },
   suppressions: { run: check.suppressionFailures, params: [FILE, TEXT] },
-  "test-signal-dependencies": { run: check.testSignalDependencyFailures, params: [FILE, TEXT] },
   "unmarked-signalling-tests": {
     run: check.unmarkedSignallingTests,
     params: [PATHS, READ, value("nonSignallingCloses", "table", true), set("holderCrates", true)],

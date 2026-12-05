@@ -19,6 +19,7 @@ pub mod names;
 mod pattern;
 pub mod rust_code;
 pub mod rust_source;
+pub mod shell;
 pub mod signals;
 pub mod test_code;
 pub mod tree;

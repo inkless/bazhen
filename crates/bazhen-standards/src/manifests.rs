@@ -1,7 +1,8 @@
 //! What Cargo builds is what the gates check: one workspace over crates/, its tables and lint
 //! levels pinned, each member taking the workspace's lints and every dependency from its pinned
 //! table, and each fuzz crate a cargo-fuzz workspace of its own with exact pins. Manifests are read
-//! as TOML, so no spelling of a key reads one way here and another way to Cargo.
+//! as TOML, so no spelling of a key reads one way here and another way to Cargo. And libc and nix
+//! are taken by their own names, which the signal scan reads their kills by.
 
 use std::collections::BTreeMap;
 
@@ -155,6 +156,36 @@ fn at<'t>(table: &'t Table, path: &[&str]) -> Option<&'t Value> {
         here = here.get(*step)?.as_table()?;
     }
     here.get(*last)
+}
+
+/// The crates the signal scan (signals.rs) reads raw kills from by their own names.
+const SIGNAL_CRATES: [&str; 2] = ["libc", "nix"];
+
+/// Each crate of `SIGNAL_CRATES` a manifest takes under another name, in any dependencies table
+/// or the workspace's, which the signal scan, reading that crate's kills by its name, wouldn't
+/// read.
+fn signal_renames(path: &str, manifest: &Table) -> Vec<Finding> {
+    let mut tables = dependency_tables(manifest);
+    if let Some(deps) = at(manifest, &["workspace", "dependencies"]).and_then(Value::as_table) {
+        tables.push(("workspace.dependencies".to_owned(), deps));
+    }
+    tables
+        .iter()
+        .flat_map(|(_, deps)| deps.iter())
+        .filter_map(|(key, value)| {
+            let name = value.get("package")?.as_str()?;
+            (SIGNAL_CRATES.contains(&name) && key != name).then(|| {
+                Finding::new(
+                    "manifests.signal-rename",
+                    path,
+                    format!(
+                        "renames {name} to `{key}`, a name the signal scan doesn't read {name}'s \
+                         kills by; take {name} by its own name (docs/standards/rust.md § Signals)."
+                    ),
+                )
+            })
+        })
+        .collect()
 }
 
 /// Every dependencies table of a manifest, by its header: its own and each target's.
@@ -439,6 +470,7 @@ pub fn failures(tree: &dyn Tree) -> Vec<Finding> {
             }
         };
         out.extend(underscore_failures(path, &manifest));
+        out.extend(signal_renames(path, &manifest));
         out.extend(match place {
             Place::Root => root_failures(manifest),
             Place::Member => member_failures(path, &text, &manifest),
@@ -496,6 +528,49 @@ mod tests {
     }
 
     const NONE: [&str; 0] = [];
+
+    #[test]
+    fn refuses_libc_or_nix_taken_under_another_name_in_any_dependencies_table() {
+        let renamed = |file: &str, text: &str| -> Vec<String> {
+            let mut tree = standard();
+            tree.insert(file, text);
+            failures(&tree)
+                .iter()
+                .filter(|f| f.rule == "manifests.signal-rename")
+                .map(|f| {
+                    format!(
+                        "{} {}",
+                        f.file,
+                        f.message.split(',').next().unwrap_or_default()
+                    )
+                })
+                .collect()
+        };
+        let member = MEMBER.replace(
+            "serde = { workspace = true }\n",
+            "serde = { workspace = true }\nl = { package = \"libc\", workspace = true }\n\"q\" = { package = 'nix' }\nlibc = { workspace = true }\nnix = { package = \"nix\" }\ns = { package = \"serde\" }\nn = { package = \"nixx\" }\n[dependencies.n2]\npackage = \"nix\"\n[dev-dependencies]\nn3.package = \"libc\"\n[target.'cfg(unix)'.dependencies]\nn4 = { package = \"nix\" }\n[target.'cfg(unix)'.dependencies.n5]\npackage = \"nix\"\n[target.'cfg(unix)'.build-dependencies]\nn6.package = \"libc\"\n",
+        );
+        assert_eq!(
+            renamed("crates/a/Cargo.toml", &member),
+            [
+                "crates/a/Cargo.toml renames libc to `l`",
+                "crates/a/Cargo.toml renames nix to `n2`",
+                "crates/a/Cargo.toml renames nix to `q`",
+                "crates/a/Cargo.toml renames libc to `n3`",
+                "crates/a/Cargo.toml renames nix to `n4`",
+                "crates/a/Cargo.toml renames nix to `n5`",
+                "crates/a/Cargo.toml renames libc to `n6`",
+            ]
+        );
+        let root = root().replace(
+            "[workspace.dependencies]\n",
+            "[workspace.dependencies]\nlc = { version = \"=0.2.191\", package = \"libc\" }\nlibc = { version = \"=0.2.191\" }\n",
+        );
+        assert_eq!(
+            renamed("Cargo.toml", &root),
+            ["Cargo.toml renames libc to `lc`"]
+        );
+    }
 
     #[test]
     fn passes_the_standard_tree_and_its_pins_are_toml() {
