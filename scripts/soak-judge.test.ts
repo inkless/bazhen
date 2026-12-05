@@ -285,6 +285,19 @@ const keptView = (until: number, upTo: number): SoakEvent => ({
 });
 /** When the soak closes the views it kept, after the window's last attach. */
 const TEARDOWN = END + 10 * SEC;
+/** r1's kept view closing at teardown, and r1's record, `ms` before, of a marker it didn't see. */
+const keptViewBehind = (ms: number): SoakEvent[] => [
+  keptView(TEARDOWN, 1310),
+  { kind: "marker", t: TEARDOWN - ms, name: "r1", n: 1311 },
+];
+/**
+ * A rotating attach on r1, held 3 s, closing at teardown as a final attach does, and r1's record,
+ * `ms` before, of a marker it didn't see.
+ */
+const finalAttachBehind = (ms: number): SoakEvent[] => [
+  { ...keptView(TEARDOWN, 1310), t: TEARDOWN - 3 * SEC },
+  { kind: "marker", t: TEARDOWN - ms, name: "r1", n: 1311 },
+];
 /** Each attach's markers as one run, all in its snapshot and none left for its stream. */
 const allInSnapshot = (e: SoakEvent): SoakEvent =>
   e.kind === "attach"
@@ -512,6 +525,11 @@ describe("judge", () => {
       "a kept view whose stream went quiet an hour into its life, with no gap in what it saw",
       "output-loss",
       (events) => [...events.filter(notFirstAttachOfR1), keptView(TEARDOWN, 605)],
+    ],
+    [
+      "a kept view that closed as far behind its worker as the soak's own lag may take",
+      "output-loss",
+      (events) => [...events.filter(notFirstAttachOfR1), ...keptViewBehind(3 * SEC)],
     ],
     [
       "a terminal whose markers stop moving on",
@@ -854,6 +872,10 @@ describe("judge", () => {
       "a view kept open the whole run, dated when it opened, that saw every marker to its close",
       (events) => [...events.filter(notFirstAttachOfR1), keptView(TEARDOWN, 1310)],
     ],
+    [
+      "a kept view that closed 2 s behind its worker, whole and in order, as the soak can read it",
+      (events) => [...events.filter(notFirstAttachOfR1), ...keptViewBehind(2 * SEC)],
+    ],
   ];
 
   it.each(harmless)("passes %s", (_, change) => {
@@ -872,6 +894,26 @@ describe("judge", () => {
     expect(seams).toMatchObject({
       status: "pass",
       detail: "121 seams in 2.00 measured hours, 61 an hour, of 131 tries; each equal cell by cell",
+    });
+  });
+
+  it("reports the worst tail a view closed with, a kept view's at teardown apart", () => {
+    const events = [...cleanRun().filter(notFirstAttachOfR1), ...keptViewBehind(2 * SEC)];
+    expect(criterion(events, "output-loss", OPTIONS)).toMatchObject({
+      status: "pass",
+      detail: expect.stringMatching(
+        /; the worst tail at a close 0\.00 s, of 1\.00 s; at a kept view's at teardown 2\.00 s, of 3\.00 s$/,
+      ),
+    });
+  });
+
+  it("fails an attach that closed at teardown 2 s behind, held a few seconds as one rotating is", () => {
+    const events = [...cleanRun(), ...finalAttachBehind(2 * SEC)];
+    expect(criterion(events, "output-loss", OPTIONS)).toMatchObject({
+      status: "fail",
+      detail: expect.stringContaining(
+        `r1 at ${TEARDOWN - 3 * SEC} saw up to 1310, of 1311 written 2000 ms before it closed`,
+      ),
     });
   });
 
@@ -1134,7 +1176,7 @@ describe("judge, of the daemon's fd kinds", () => {
     );
   });
 
-  it("passes kinds that change while the count holds: no verdict reads them", () => {
+  it("passes kinds that change while the count holds", () => {
     const events = mapSamples(
       mapSamples(cleanRun(), withKinds),
       onlyAt(
@@ -1143,6 +1185,58 @@ describe("judge, of the daemon's fd kinds", () => {
       ),
     );
     expect(criterion(events, "counts", OPTIONS)?.status).toBe("pass");
+  });
+});
+
+/** The daemon's database, which `SQLite` holds open for closed connections, and its log. */
+const DB = "<home>/data/bazhen.db";
+/** The daemon's writer, and the fd of one read connection closed: two database fds, one log. */
+const DB_KINDS = { ...KINDS, [DB]: 2, [`${DB}-wal`]: 1 };
+const withDb = withDaemon(() => ({ fdKinds: DB_KINDS }));
+/** At `MID_LIFE`, `db` more database fds and `wal` more log fds than the life's baseline. */
+const dbAtMidLife = (db: number, wal: number) =>
+  onlyAt(
+    MID_LIFE,
+    withDaemon((d) => ({
+      fds: d.fds + db + wal,
+      fdKinds: { ...DB_KINDS, [DB]: 2 + db, [`${DB}-wal`]: 1 + wal },
+    })),
+  );
+
+describe("judge, of the daemon's database fds", () => {
+  it("passes a database fd SQLite keeps mid-life for a closed connection, and reports the most", () => {
+    const events = mapSamples(mapSamples(cleanRun(), withDb), dbAtMidLife(1, 0));
+    expect(criterion(events, "counts", OPTIONS)).toMatchObject({
+      status: "pass",
+      detail: expect.stringMatching(
+        /; the daemon's database fds of closed connections at most 2, of 3$/,
+      ),
+    });
+  });
+
+  it("passes as many database fds of closed connections as the soak's busiest life held", () => {
+    const events = mapSamples(mapSamples(cleanRun(), withDb), dbAtMidLife(2, 0));
+    expect(criterion(events, "counts", OPTIONS)).toMatchObject({
+      status: "pass",
+      detail: expect.stringMatching(/ closed connections at most 3, of 3$/),
+    });
+  });
+
+  it("fails a database fd past its log's beyond that, which no closed connection explains", () => {
+    const events = mapSamples(mapSamples(cleanRun(), withDb), dbAtMidLife(3, 0));
+    expect(criterion(events, "counts", OPTIONS)).toMatchObject({
+      status: "fail",
+      detail: expect.stringContaining(
+        `the daemon held 4 database fds past its log's at ${MID_LIFE}, not 3 at most`,
+      ),
+    });
+  });
+
+  it("fails a read connection left open, its log's fd beside its database's", () => {
+    const events = mapSamples(mapSamples(cleanRun(), withDb), dbAtMidLife(1, 1));
+    expect(criterion(events, "counts", OPTIONS)?.detail).toBe(
+      `the daemon held 41 fds at ${MID_LIFE}, not 39 (+1 ${DB}, +1 ${DB}-wal)`,
+    );
   });
 });
 
