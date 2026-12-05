@@ -120,8 +120,6 @@ export const FAMILIES: Readonly<Record<string, Family>> = {
     params: [value("changed", "array"), value("shipped", "array")],
   },
   "frozen-holder-versions": { run: check.frozenHolderVersionFailures, params: [TEXT] },
-  "fuzz-manifest": { run: check.fuzzManifestFailures, params: [FILE, TEXT] },
-  harness: { run: check.harnessFailures, params: [FILE, TEXT] },
   "harness-names": {
     run: check.harnessNameFailures,
     params: [
@@ -143,7 +141,6 @@ export const FAMILIES: Readonly<Record<string, Family>> = {
     lists: (c) => (c.args.heavy === undefined ? [HEAVY_CRATES] : []),
   },
   macros: { run: check.macroFailures, params: [FILE, TEXT, value("macroModules", "table")] },
-  "member-dependencies": { run: check.memberDependencyFailures, params: [FILE, TEXT] },
   metadata: { run: check.metadataFailures, params: [json("metadata"), PATHS] },
   "migration-history": {
     run: check.migrationHistoryFailures,
@@ -171,7 +168,6 @@ export const FAMILIES: Readonly<Record<string, Family>> = {
     run: check.productChokepointFailures,
     params: [value("chokepoints", "array"), set("product")],
   },
-  "root-manifest": { run: check.rootManifestFailures, params: [TEXT] },
   rust: {
     run: check.rustFailures,
     params: [PATHS, READ, value("unsafeModules", "table"), json("options", true)],

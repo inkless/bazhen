@@ -2633,37 +2633,6 @@ export function cargoManifestFailures(paths: string[], read: (path: string) => s
     });
 }
 
-/** Why a crate's fuzz manifest isn't a cargo-fuzz crate of its own with exact pins. */
-export function fuzzManifestFailures(manifest: string, text: string): string[] {
-  const tables = tomlTables(text);
-  const out: string[] = [];
-  if (!(tables.get("[package.metadata]") ?? []).includes("cargo-fuzz = true")) {
-    out.push(`${manifest}: a fuzz crate sets \`cargo-fuzz = true\` in [package.metadata].`);
-  }
-  if (!tables.has("[workspace]")) {
-    out.push(
-      `${manifest}: a fuzz crate is a workspace of its own (\`[workspace]\`): it builds on nightly.`,
-    );
-  }
-  for (const header of tables.keys()) {
-    if (header !== "[dependencies]" && /dependencies/.test(header)) {
-      out.push(
-        `${manifest}: ${header}: a fuzz crate takes its dependencies in [dependencies] only.`,
-      );
-    }
-  }
-  for (const line of tables.get("[dependencies]") ?? []) {
-    const pinned = /^[\w-]+\s*=\s*"=[^"]+"$/.test(line);
-    const parent = /^[\w-]+\s*=\s*\{\s*path\s*=\s*"\.\."\s*\}$/.test(line);
-    if (!pinned && !parent) {
-      out.push(
-        `${manifest}: \`${line}\` must pin an exact version (\`"=x.y.z"\`) or be the crate it fuzzes (\`path = ".."\`).`,
-      );
-    }
-  }
-  return out;
-}
-
 const CRATE_ROOT = /^crates\/[^/]+\/(?:src\/(?:lib|main)\.rs|src\/bin\/.+|build\.rs)$/;
 
 /** Why an unsafe module could let `unsafe` reach beyond its own file. */
@@ -2683,56 +2652,6 @@ export function unsafeModuleFailures(file: string, source: string): string[] {
   }
   return out;
 }
-
-/** Whether a crate's manifest takes the workspace's lints. */
-export function inheritsWorkspaceLints(manifest: string): boolean {
-  const table = /^\[lints\][ \t]*(?:#.*)?\r?$([\s\S]*?)(?=^\[|(?![\s\S]))/m.exec(manifest)?.[1];
-  return table !== undefined && /^[ \t]*workspace[ \t]*=[ \t]*true\b/m.test(table);
-}
-
-// The lint levels every crate inherits, and the test allowances, as Cargo.toml and clippy.toml
-// must hold them. Changing a lint level is a change to docs/standards/rust.md: make it in both
-// places, and here, in one commit that says why.
-export const WORKSPACE_LINTS = [
-  "[workspace.lints.rust]",
-  'unsafe_code = "deny"',
-  'unsafe_op_in_unsafe_fn = "forbid"',
-  'missing_debug_implementations = "forbid"',
-  'unreachable_pub = "forbid"',
-  'rust_2018_idioms = { level = "deny", priority = -1 }',
-  "[workspace.lints.clippy]",
-  'pedantic = { level = "deny", priority = -1 }',
-  'must_use_candidate = "allow"',
-  'unwrap_used = "forbid"',
-  'expect_used = "forbid"',
-  'panic = "forbid"',
-  'todo = "forbid"',
-  'unimplemented = "forbid"',
-  'dbg_macro = "forbid"',
-  'print_stdout = "forbid"',
-  'print_stderr = "forbid"',
-  'indexing_slicing = "forbid"',
-  'string_slice = "forbid"',
-  'unreachable = "forbid"',
-  'undocumented_unsafe_blocks = "forbid"',
-  'multiple_unsafe_ops_per_block = "forbid"',
-  'allow_attributes = "forbid"',
-  'allow_attributes_without_reason = "forbid"',
-];
-// The root manifest's other tables, exactly: one workspace over crates/, nothing excluded, the
-// profile the hook's release build uses, and the holder's, which must unwind: the holder catches
-// a panic in its terminal engine and replaces the engine, and under `abort` the panic would end
-// the holder and hang its terminal up. bazhen-client is optimized in `dev`, which `test` inherits.
-// Every daemon start hashes the whole holder build with bazhen-client's SHA-256, and a debug
-// holder is tens of megabytes: unoptimized, that hash is most of a test daemon's start.
-// Any other table (a patch, a test profile) is refused.
-export const ROOT_TABLES: Record<string, string[]> = {
-  "[workspace]": ['members = ["crates/*"]', 'resolver = "3"'],
-  "[workspace.package]": ['edition = "2024"', 'rust-version = "1.100"', "publish = false"],
-  "[profile.release]": ["lto = true", "codegen-units = 1", 'panic = "abort"', "strip = true"],
-  "[profile.release-holder]": ['inherits = "release"', 'panic = "unwind"'],
-  "[profile.dev.package.bazhen-client]": ["opt-level = 3"],
-};
 
 const TOML_HEADER = /^\[\[?[^\]]*\]\]?$/;
 
@@ -2780,7 +2699,7 @@ function tomlScan(
  * are found outside strings only, and a table header always starts afresh, so no entry left open
  * can swallow the tables after it.
  */
-function tomlLines(text: string): string[] {
+export function tomlLines(text: string): string[] {
   const lines: string[] = [];
   let entry = "";
   let scan = { depth: 0, quote: "" };
@@ -2804,45 +2723,6 @@ function tomlLines(text: string): string[] {
   }
   flush();
   return lines;
-}
-
-/** Each table's lines, by its header; the lines before any header are under "". */
-export function tomlTables(text: string): Map<string, string[]> {
-  const tables = new Map<string, string[]>([["", []]]);
-  let current: string[] = tables.get("") ?? [];
-  for (const line of tomlLines(text)) {
-    if (TOML_HEADER.test(line)) {
-      current = tables.get(line) ?? [];
-      tables.set(line, current);
-    } else current.push(line);
-  }
-  return tables;
-}
-
-const DEPENDENCY_TABLE = /^\[(?:target\..+\.)?(?:dev-|build-)?dependencies\]$/;
-
-/** Why a member manifest's dependencies don't all come from `[workspace.dependencies]`. */
-export function memberDependencyFailures(manifest: string, text: string): string[] {
-  const out: string[] = [];
-  for (const [header, lines] of tomlTables(text)) {
-    if (/^\[(?:target\..+\.)?(?:dev-|build-)?dependencies\./.test(header)) {
-      out.push(`${manifest}: ${header} must be an entry \`{ workspace = true }\` instead.`);
-    }
-    if (!DEPENDENCY_TABLE.test(header)) continue;
-    for (const line of lines) {
-      const inherited =
-        /^[\w-]+\s*=\s*\{\s*workspace\s*=\s*true\s*(?:,\s*features\s*=\s*\[[^\]]*\]\s*)?(?:,\s*optional\s*=\s*true\s*)?\}$/.test(
-          line,
-        ) || /^[\w-]+\.workspace\s*=\s*true$/.test(line);
-      if (!inherited) {
-        out.push(
-          `${manifest}: \`${line}\` must be \`{ workspace = true }\`, its version pinned in the ` +
-            "root Cargo.toml's [workspace.dependencies] (docs/standards/rust.md § Dependencies).",
-        );
-      }
-    }
-  }
-  return out;
 }
 
 /** A target in `cargo metadata`'s report, as far as the checks read it. */
@@ -3024,71 +2904,6 @@ export function heavyDependencyFailures(
   return out;
 }
 
-/**
- * Why a member manifest gives a test target a harness of its own, which could run nothing, or
- * holds an escape: a quoted key can spell `harness` with escapes (`"\u0068arness"`) that no text
- * check reads as the word, so a member manifest has none.
- */
-export function harnessFailures(manifest: string, text: string): string[] {
-  if (text.includes("\\")) {
-    return [
-      `${manifest}: holds a \\ escape, which can spell a key the checks don't read as itself. ` +
-        "Write every key and value out plainly.",
-    ];
-  }
-  // A bare key may hold `-`, so `bazhen-harness = …`, a dependency, is a key of its own.
-  return /(?<![\w-])["']?harness["']?\s*=/.test(text)
-    ? [`${manifest}: sets a test harness. Tests run under libtest, which nextest drives.`]
-    : [];
-}
-
-/** Why the root manifest's lints or pinned dependencies are not what the standard says. */
-export function rootManifestFailures(text: string): string[] {
-  const out: string[] = [];
-  const tables = tomlTables(text);
-  for (const [header, lines] of tables) {
-    const pinned = ROOT_TABLES[header];
-    if (pinned !== undefined && lines.join("\n") !== pinned.join("\n")) {
-      out.push(`Cargo.toml: ${header} differs from ROOT_TABLES in scripts/check-standards.ts.`);
-    } else if (
-      pinned === undefined &&
-      header !== "[workspace.dependencies]" &&
-      !header.startsWith("[workspace.lints") &&
-      (header !== "" || lines.length > 0)
-    ) {
-      out.push(
-        `Cargo.toml: ${header || lines[0]} isn't one of the root manifest's tables. Patches, ` +
-          "excluded crates and other profiles change what the gates build; they aren't used here.",
-      );
-    }
-  }
-  for (const header of Object.keys(ROOT_TABLES).filter((h) => !tables.has(h))) {
-    out.push(`Cargo.toml: ${header} is missing (ROOT_TABLES in scripts/check-standards.ts).`);
-  }
-  const lints = [...tables]
-    .filter(([header]) => header.startsWith("[workspace.lints"))
-    .flatMap(([header, lines]) => [header, ...lines]);
-  if (lints.join("\n") !== WORKSPACE_LINTS.join("\n")) {
-    out.push(
-      "Cargo.toml: [workspace.lints] differs from WORKSPACE_LINTS in scripts/check-standards.ts. " +
-        "A lint level changes in both, with docs/standards/rust.md, in one commit that says why.",
-    );
-  }
-  for (const line of tables.get("[workspace.dependencies]") ?? []) {
-    const version = /^[\w-]+\s*=\s*(?:"([^"]*)"|\{.*\bversion\s*=\s*"([^"]*)".*\})$/.exec(line);
-    const path = /^([\w-]+)\s*=\s*\{(?!.*\bversion\b).*\bpath\s*=\s*"crates\/\1".*\}$/.test(line);
-    if (!path && !(version?.[1] ?? version?.[2] ?? "").startsWith("=")) {
-      out.push(
-        `Cargo.toml: \`${line}\` must pin an exact version (\`"=x.y.z"\`) or be a path to a ` +
-          'crate of ours (`path = "crates/<name>"`).',
-      );
-    }
-  }
-  return out;
-}
-
-const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
-
 const HARNESS_CRATES = STANDARDS_LISTS.HARNESS_CRATES;
 
 const HARNESS_VOCABULARY = STANDARDS_LISTS.HARNESS_VOCABULARY;
@@ -3236,10 +3051,9 @@ export function harnessNameFailures(
 }
 
 /**
- * The Rust rules' failures for a repository holding `paths`, read with `read`: crates only in
- * crates/, each taking the workspace lints and its dependencies from the workspace, and no source
- * that suppresses a lint or builds an attribute a scan can't read. The lint configuration's pins
- * are crates/bazhen-standards' (configs.rs, flags.rs).
+ * The Rust rules' failures for a repository holding `paths`, read with `read`: no source that
+ * suppresses a lint or builds an attribute a scan can't read. The lint configuration's pins and the
+ * manifests' rules are crates/bazhen-standards' (configs.rs, flags.rs, manifests.rs).
  */
 export function rustFailures(
   paths: string[],
@@ -3259,28 +3073,9 @@ export function rustFailures(
   } = {},
 ): string[] {
   const out: string[] = [];
-  for (const manifest of paths.filter((p) => fileName(p) === "Cargo.toml")) {
-    if (manifest === "Cargo.toml") {
-      out.push(...rootManifestFailures(read(manifest)));
-    } else if (/^crates\/[^/]+\/fuzz\/Cargo\.toml$/.test(manifest)) {
-      out.push(...fuzzManifestFailures(manifest, read(manifest)));
-    } else if (!/^crates\/[^/]+\/Cargo\.toml$/.test(manifest)) {
-      out.push(`${manifest}: a crate lives in crates/<name>/, as a member of the root workspace.`);
-    } else {
-      if (!inheritsWorkspaceLints(read(manifest))) {
-        out.push(
-          `${manifest}: needs \`[lints]\` with \`workspace = true\`, so the workspace lints apply.`,
-        );
-      }
-      out.push(...memberDependencyFailures(manifest, read(manifest)));
-      out.push(...harnessFailures(manifest, read(manifest)));
-    }
-  }
   for (const file of paths.filter((p) => p.endsWith(".rs"))) {
-    if (!file.startsWith("crates/")) {
-      out.push(`${file}: Rust source lives in a crate under crates/, where the checks read it.`);
-      continue;
-    }
+    // Rust source outside crates/ is crates/bazhen-standards' finding (manifests.rs).
+    if (!file.startsWith("crates/")) continue;
     out.push(...attributeFailures(file, read(file), unsafeModules));
     out.push(...macroFailures(file, read(file), options.macroModules ?? {}));
   }
