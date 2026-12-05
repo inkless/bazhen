@@ -55,7 +55,7 @@ fn low_31_bits(x: f64) -> u32 {
 
 /// An agent-like stream of at least `lines` lines: tool calls in colour, spinner redraws, diffs on
 /// coloured backgrounds, boxes, and a footer repainted in place.
-pub(crate) fn agent_stream(lines: usize) -> String {
+pub fn agent_stream(lines: usize) -> String {
     let mut rand = Random::new();
     let mut out = String::new();
     let mut written = 0;
@@ -110,7 +110,7 @@ pub(crate) fn agent_stream(lines: usize) -> String {
 }
 
 /// `lines` lines 160 columns wide, every word in its own bold, foreground and background.
-pub(crate) fn sgr_stream(lines: usize) -> String {
+pub fn sgr_stream(lines: usize) -> String {
     let mut rand = Random::new();
     let mut out = String::new();
     for _ in 0..lines {
