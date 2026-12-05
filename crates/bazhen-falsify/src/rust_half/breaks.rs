@@ -20,7 +20,7 @@ use crate::build_scope::Scope;
 use crate::controls::holds_path;
 use crate::guards::{Break, numstat_paths, reshapes};
 use crate::mutants::{Unmutate, hunks, unmutate};
-use crate::nextest::{RustTest, TestEvent, packages_of, test_events};
+use crate::nextest::{RustTest, TestEvent, nextest_filter, packages_of, test_events};
 use crate::rust_source::{Gate, cfg_test_spans, gated_module_files, literals, rust_code};
 use crate::test_code::{TestCode, failed_on_assertion};
 
@@ -319,25 +319,7 @@ fn code_differs(path: &str, before: &str, after: &str) -> bool {
     }
 }
 
-impl Runner<'_> {
-    /// `cargo metadata` of the worktree, with the test build's options, or why it can't be had.
-    pub(super) fn metadata(&self) -> Result<Result<Value, String>, Unjudged> {
-        let mut command = self.capped();
-        command.args(["--memory", RUN_MEMORY, "--time", LIST_TIME, "--"]);
-        command.args(["cargo", "metadata", "--format-version", "1"]);
-        command.args(TEST_BUILD);
-        let (ok, out, _) =
-            match self.capture(command, self.rust_env(), "falsify-metadata.json", None) {
-                Ok(captured) => captured,
-                Err(stop @ Unjudged::Stopped(_)) => return Err(stop),
-                Err(e) => return Ok(Err(e.to_string())),
-            };
-        if !ok {
-            return Ok(Err("`cargo metadata` failed".to_owned()));
-        }
-        Ok(serde_json::from_str(&out).map_err(|e| format!("`cargo metadata` printed {e}")))
-    }
-
+impl Runner {
     /// The files of the worktree, by their paths in it, that `cargo build -p <package>`, with the
     /// test build's options but its tests, compiles: what the dep-info of each artifact it reports
     /// names, a build script's aside. Or why they can't be told.
@@ -372,7 +354,7 @@ impl Runner<'_> {
 
     /// `git <args>` in the worktree: what it printed, or `None` when it failed.
     fn git_if(&self, args: &[&str]) -> Result<Option<String>, Unjudged> {
-        match git(args, &self.dir, &self.branch.env) {
+        match git(args, &self.dir, &self.env) {
             Ok(out) => Ok(Some(out)),
             Err(Unjudged::Refused(_)) => Ok(None),
             Err(e) => Err(e),
@@ -401,7 +383,7 @@ impl Runner<'_> {
         };
         let mut undo = vec!["checkout", "--quiet", "--"];
         undo.extend(paths.iter().map(String::as_str));
-        let undone = git(&undo, &self.dir, &self.branch.env);
+        let undone = git(&undo, &self.dir, &self.env);
         let out = ran?;
         undone?;
         for (path, original) in paths.iter().zip(&originals) {
@@ -424,7 +406,7 @@ fn is_rust(path: &str) -> bool {
 
 /// The files `patch` modifies, as `git apply` reads it in the worktree without applying it, or
 /// why it may not be a break: it doesn't read as a patch, or it does more than modify text.
-fn break_paths(runner: &Runner<'_>, patch: &str) -> Result<Result<Vec<String>, String>, Unjudged> {
+fn break_paths(runner: &Runner, patch: &str) -> Result<Result<Vec<String>, String>, Unjudged> {
     let patch_file = runner.dir.join("falsify-break.patch");
     fs::write(&patch_file, patch)?;
     let file = patch_file.to_string_lossy().into_owned();
@@ -500,7 +482,7 @@ impl Known<'_> {
     /// What `package`'s non-test build compiles, built the first time it is asked.
     fn compiled(
         &mut self,
-        runner: &Runner<'_>,
+        runner: &Runner,
         package: &str,
     ) -> Result<Result<BTreeSet<String>, String>, Unjudged> {
         if let Some(files) = self.compiled.get(package) {
@@ -515,7 +497,7 @@ impl Known<'_> {
     /// crate (`gated_module_files`), found the first time it is asked. With no metadata, only
     /// those under tests: a Rust file's break is refused anyway when its dev-only features can't
     /// be told.
-    fn gated(&mut self, runner: &Runner<'_>) -> Result<BTreeMap<String, Gate>, Unjudged> {
+    fn gated(&mut self, runner: &Runner) -> Result<BTreeMap<String, Gate>, Unjudged> {
         if let Some(gated) = &self.gated {
             return Ok(gated.clone());
         }
@@ -542,7 +524,7 @@ impl Known<'_> {
     /// it is asked, or why they can't be told.
     fn dev_features(
         &mut self,
-        runner: &Runner<'_>,
+        runner: &Runner,
         path: &str,
     ) -> Result<Result<Vec<String>, String>, Unjudged> {
         if self.metadata.is_none() {
@@ -564,7 +546,7 @@ impl Known<'_> {
 /// why the break may not run: it adds a `#[track_caller]`, changes code compiled only for tests,
 /// or changes no code at all.
 fn broken_texts(
-    runner: &Runner<'_>,
+    runner: &Runner,
     known: &mut Known<'_>,
     (short, patch, paths): (&str, &str, &[String]),
 ) -> Result<Result<Vec<(String, String)>, String>, Unjudged> {
@@ -579,7 +561,7 @@ fn broken_texts(
             let diff = git(
                 &["diff", "-U0", "--no-color", "--no-ext-diff", "--", path],
                 &runner.dir,
-                &runner.branch.env,
+                &runner.env,
             )?;
             each.push((text, diff));
         }
@@ -620,7 +602,7 @@ fn broken_texts(
 /// crate compiles, never a build script or a test module, change code, add no `#[track_caller]`
 /// (`adds_track_caller`), and change no code compiled only for tests (`changes_test_code`).
 pub(super) fn check<'a>(
-    runner: &Runner<'_>,
+    runner: &Runner,
     report: &Value,
     sources: &BTreeMap<String, String>,
     breaks: &'a [RustBreak],
@@ -693,7 +675,7 @@ pub(super) fn check<'a>(
 /// What the break runs share: the runner, the scope and limits the runs have, the targets results
 /// are named by, and the branch's test code.
 pub(super) struct BreakRuns<'a> {
-    pub(super) runner: &'a Runner<'a>,
+    pub(super) runner: &'a Runner,
     pub(super) scope: &'a Scope,
     pub(super) limits: &'a Limits,
     pub(super) targets: &'a BTreeMap<String, String>,
@@ -786,19 +768,23 @@ pub(super) fn run_breaks(
             (events, failed)
         };
         let (first, once, twice) = runner.with_break((short, &c.brk.patch, &paths), || {
-            let ran = runner.run_tests(runs.scope, &tests, runs.limits)?;
+            let ran = runner.run_tests(runs.scope, &nextest_filter(&tests), runs.limits)?;
             let (first, once) = failed(&ran, &tests);
             let twice = if once.is_empty() {
                 Vec::new()
             } else {
-                failed(&runner.run_tests(runs.scope, &once, runs.limits)?, &once).1
+                failed(
+                    &runner.run_tests(runs.scope, &nextest_filter(&once), runs.limits)?,
+                    &once,
+                )
+                .1
             };
             Ok((first, once, twice))
         })?;
         let passes_again: Box<dyn Fn(&RustTest) -> bool> = if twice.is_empty() {
             Box::new(|_| false)
         } else {
-            let recheck = runner.run_tests(runs.scope, &twice, runs.limits)?;
+            let recheck = runner.run_tests(runs.scope, &nextest_filter(&twice), runs.limits)?;
             leftovers(&recheck, &twice, "recheck");
             Box::new(passing(&test_events(&recheck.out, runs.targets)))
         };

@@ -1,0 +1,354 @@
+//! What runs tests and mutants for falsify's Rust half and for the holder's mutant sweep: each
+//! command under `scripts/xtask.sh capped`, whose caps are the run's limits, each mutant applied
+//! only for the body it is given and undone however that body ends.
+
+use std::collections::BTreeSet;
+use std::ffi::{OsStr, OsString};
+use std::fs;
+use std::path::PathBuf;
+use std::process::{Command, ExitStatus, Stdio};
+use std::time::Instant;
+
+use bazhen_rails::Env;
+use serde_json::{Value, json};
+
+use crate::build_scope::{Scope, scope_of};
+use crate::mutants::{Mutant, in_turn_by_file, mutant_listing, parse_mutants};
+use crate::nextest::rust_test_ids;
+use crate::rust_half::{
+    INSTALL_ARGS, INSTALL_MODES, INSTALL_TIME, LIBTEST_JSON_VERSION, LIST_TIME, Limits, RUN_MEMORY,
+    TEST_BUILD, Unjudged, built_in, git, indented_tail, isolated, left_running, say,
+    unless_stopped, without_capped_report,
+};
+
+/// The variable capped writes a run's memory kills to, as bazhen-capped's `cli.rs` names it.
+const KILLS_ENV: &str = "BZ_CAPPED_KILLS";
+
+/// A run's output and what capped said of it.
+#[derive(Debug, Default)]
+pub(crate) struct Ran {
+    pub(crate) out: String,
+    /// How long cargo said the build took, as it says it: `5.41s`, `1m 05s`.
+    pub(crate) built_in: Option<String>,
+    pub(crate) timed_out: bool,
+    pub(crate) memory_killed: bool,
+    pub(crate) left: Option<String>,
+    /// The code nextest itself exited with: capped's own when it passed nextest's on, and 0 when
+    /// capped failed a run nextest passed. `None` when a signal ended it.
+    pub(crate) exit: Option<i32>,
+}
+
+/// What capped said its command exited with, from capped's `status` and what it printed in
+/// `err`: capped fails a run its command passed only with a line that says so.
+fn command_exit(status: ExitStatus, err: &str) -> Option<i32> {
+    if err
+        .lines()
+        .any(|l| l.starts_with("capped: the run fails, though its command passed: "))
+    {
+        Some(0)
+    } else {
+        status.code()
+    }
+}
+
+/// Runs tests and mutants in a tree, every command under capped.
+pub(crate) struct Runner {
+    /// The tree its commands run in, and its mutants are applied to.
+    pub(crate) dir: PathBuf,
+    /// Where it writes what its commands say, its patch and its nextest profile.
+    pub(crate) scratch: PathBuf,
+    /// The tree whose `scripts/xtask.sh` runs capped.
+    pub(crate) rail_root: PathBuf,
+    /// The caller's environment.
+    pub(crate) env: Env,
+    /// cargo's: the gates', building into a target folder of the runner's own.
+    pub(crate) cargo_env: Env,
+    pub(crate) timeout_ms: u64,
+    /// Whether `FALSIFY_RUST_TIMEOUT_MS` set [`Runner::timeout_ms`], which then is each mutant's
+    /// run's limit exactly.
+    pub(crate) timeout_set: bool,
+}
+
+impl Runner {
+    pub(crate) fn rust_env(&self) -> Env {
+        self.cargo_env.clone()
+    }
+
+    /// `capped`'s rail, from the tree the runner was built from.
+    pub(crate) fn capped(&self) -> Command {
+        let mut command = Command::new(self.rail_root.join("scripts/xtask.sh"));
+        command.arg("capped");
+        command
+    }
+
+    /// Runs `command` in the worktree, its output to `file`, its stderr to `err_file` if given.
+    pub(crate) fn capture(
+        &self,
+        command: Command,
+        env: Env,
+        file: &str,
+        err_file: Option<&str>,
+    ) -> Result<(bool, String, String), Unjudged> {
+        let (status, out, err) = self.capture_status(command, env, file, err_file)?;
+        Ok((status.success(), out, err))
+    }
+
+    /// As [`Runner::capture`], with how the command exited rather than only whether it succeeded.
+    fn capture_status(
+        &self,
+        mut command: Command,
+        env: Env,
+        file: &str,
+        err_file: Option<&str>,
+    ) -> Result<(ExitStatus, String, String), Unjudged> {
+        let out_path = self.scratch.join(file);
+        command
+            .current_dir(&self.dir)
+            .env_clear()
+            .envs(env)
+            .stdin(Stdio::null())
+            .stdout(fs::File::create(&out_path)?);
+        if let Some(err) = err_file {
+            command.stderr(fs::File::create(self.scratch.join(err))?);
+        }
+        unless_stopped()?;
+        let status = command.status()?;
+        unless_stopped()?;
+        let err = err_file.map_or(Ok(String::new()), |e| {
+            fs::read_to_string(self.scratch.join(e))
+        })?;
+        Ok((status, fs::read_to_string(out_path)?, err))
+    }
+
+    /// Runs `command` in the worktree, its stdout and stderr both to `log`: whether it succeeded,
+    /// and what it said.
+    fn logged(&self, mut command: Command, log: &str) -> Result<(bool, String), Unjudged> {
+        let path = self.scratch.join(log);
+        let out = fs::File::create(&path)?;
+        command
+            .current_dir(&self.dir)
+            .env_clear()
+            .envs(isolated(&self.env))
+            .stdin(Stdio::null())
+            .stderr(out.try_clone()?)
+            .stdout(out);
+        unless_stopped()?;
+        let status = command.status()?;
+        unless_stopped()?;
+        Ok((status.success(), fs::read_to_string(path)?))
+    }
+
+    /// `pnpm <args>` in the worktree, under capped: the end of what it said if it failed.
+    fn pnpm_failure(&self, args: &[&str], log: &str) -> Result<Option<String>, Unjudged> {
+        let mut command = self.capped();
+        command.args(["--memory", RUN_MEMORY, "--time", INSTALL_TIME, "--", "pnpm"]);
+        command.args(args);
+        let (ok, said) = self.logged(command, log)?;
+        Ok((!ok).then(|| indented_tail(&without_capped_report(&said))))
+    }
+
+    /// Installs and builds the worktree's Node dependencies, as the vitest half does its own
+    /// worktree's, when the tree has a pnpm lockfile.
+    pub(crate) fn install_node(&self) -> Result<(), Unjudged> {
+        if !self.dir.join("package.json").exists() || !self.dir.join("pnpm-lock.yaml").exists() {
+            return Ok(());
+        }
+        let start = Instant::now();
+        let mut said = Vec::new();
+        for mode in INSTALL_MODES {
+            let mut args = INSTALL_ARGS.to_vec();
+            args.push(mode);
+            let log = format!("falsify-install-{}.log", mode.trim_start_matches('-'));
+            let Some(failed) = self.pnpm_failure(&args, &log)? else {
+                if let Some(unbuilt) = self.pnpm_failure(&["rebuild"], "falsify-rebuild.log")? {
+                    return Err(Unjudged::Refused(format!(
+                        "falsify: `pnpm rebuild` couldn't run the dependencies' builds where the \
+                         Rust tests run. A dependency with a build script has to be named in \
+                         pnpm-workspace.yaml's allowBuilds, true to run it or false to leave it \
+                         unbuilt.\n`pnpm rebuild` said:\n{unbuilt}"
+                    )));
+                }
+                say(&format!(
+                    "falsify: installed the Rust tests' Node dependencies in {} s",
+                    start.elapsed().as_secs_f64().round()
+                ));
+                return Ok(());
+            };
+            said.push(format!("`pnpm install {mode}` said:\n{failed}"));
+        }
+        Err(Unjudged::Refused(format!(
+            "falsify: couldn't install the Node dependencies where the Rust tests run; run `pnpm \
+             install` and retry.\n{}",
+            said.join("\n")
+        )))
+    }
+
+    /// The nextest list report of `scope` in the tree as it stands, or `None` when it couldn't
+    /// list the tests. A tree with no Cargo workspace has none.
+    pub(crate) fn list_tests(&self, scope: &Scope) -> Result<Option<Value>, Unjudged> {
+        if !self.dir.join("Cargo.toml").exists() {
+            return Ok(Some(json!({ "rust-suites": {} })));
+        }
+        let mut command = self.capped();
+        command.args(["--memory", RUN_MEMORY, "--time", LIST_TIME, "--"]);
+        command.args(["cargo-nextest", "nextest", "list"]);
+        command.args(scope.args());
+        command.args(TEST_BUILD);
+        command.args(["--message-format", "json"]);
+        let (ok, out, _) = self.capture(command, self.rust_env(), "falsify-nextest.json", None)?;
+        let report = serde_json::from_str::<Value>(&out).ok();
+        Ok(report.filter(|r| ok && rust_test_ids(r).is_ok()))
+    }
+
+    /// The mutants cargo-mutants lists with `selection`, each file's in turn.
+    pub(crate) fn list_mutants(&self, selection: &[&OsStr]) -> Result<Vec<Mutant>, String> {
+        let mut command = self.capped();
+        command.args(["--memory", RUN_MEMORY, "--time", LIST_TIME, "--"]);
+        command.args([
+            "cargo-mutants",
+            "mutants",
+            "--list",
+            "--json",
+            "--no-config",
+        ]);
+        command.args(selection);
+        let (ok, out, _) = self
+            .capture(command, self.rust_env(), "falsify-mutants.json", None)
+            .map_err(|e| e.to_string())?;
+        if !ok {
+            return Err("cargo-mutants failed".to_owned());
+        }
+        let listing = mutant_listing(&out).map_err(|e| match std::error::Error::source(&e) {
+            Some(cause) => format!("{e}: {cause}"),
+            None => e.to_string(),
+        })?;
+        parse_mutants(&listing)
+            .map(in_turn_by_file)
+            .map_err(|e| e.to_string())
+    }
+
+    /// The crates a run of the tests of `owners` builds, from cargo's metadata; or why it is the
+    /// workspace.
+    ///
+    /// # Errors
+    ///
+    /// A stop that came while `cargo metadata` ran.
+    pub(crate) fn scope(
+        &self,
+        owners: &BTreeSet<String>,
+    ) -> Result<Result<Scope, String>, Unjudged> {
+        Ok(self
+            .metadata()?
+            .and_then(|metadata| scope_of(&metadata, owners).map_err(|e| e.to_string())))
+    }
+
+    /// `cargo metadata` of the tree, with the test build's options, or why it can't be had.
+    pub(crate) fn metadata(&self) -> Result<Result<Value, String>, Unjudged> {
+        let mut command = self.capped();
+        command.args(["--memory", RUN_MEMORY, "--time", LIST_TIME, "--"]);
+        command.args(["cargo", "metadata", "--format-version", "1"]);
+        command.args(TEST_BUILD);
+        let (ok, out, _) =
+            match self.capture(command, self.rust_env(), "falsify-metadata.json", None) {
+                Ok(captured) => captured,
+                Err(stop @ Unjudged::Stopped(_)) => return Err(stop),
+                Err(e) => return Ok(Err(e.to_string())),
+            };
+        if !ok {
+            return Ok(Err("`cargo metadata` failed".to_owned()));
+        }
+        Ok(serde_json::from_str(&out).map_err(|e| format!("`cargo metadata` printed {e}")))
+    }
+
+    /// Runs the tests `filter` selects once, within `limits`, in a capped scope of their own, and
+    /// returns nextest's libtest-json-plus output, however it exited, and what capped said of it.
+    pub(crate) fn run_tests(
+        &self,
+        scope: &Scope,
+        filter: &str,
+        limits: &Limits,
+    ) -> Result<Ran, Unjudged> {
+        let profile_file = self.scratch.join("falsify-nextest.toml");
+        fs::write(&profile_file, &limits.profile)?;
+        let kills = self.scratch.join("falsify-memory-kills");
+        if kills.exists() {
+            fs::remove_file(&kills)?;
+        }
+        let mut env = self.rust_env();
+        env.insert("NEXTEST_EXPERIMENTAL_LIBTEST_JSON".into(), "1".into());
+        env.insert(KILLS_ENV.into(), kills.clone().into_os_string());
+        // A backtrace names product code, which would read as a crash rather than an assertion.
+        env.remove(&OsString::from("RUST_BACKTRACE"));
+        env.remove(&OsString::from("RUST_LIB_BACKTRACE"));
+        let time = format!("{}s", limits.run_ms.div_ceil(1000));
+        let mut command = self.capped();
+        command.args(["--own-scope", "--memory", RUN_MEMORY, "--time", &time, "--"]);
+        command.args(["cargo-nextest", "nextest", "run"]);
+        command.args(scope.args());
+        command.args(TEST_BUILD);
+        command.arg("--tool-config-file");
+        let mut profile = OsString::from("falsify:");
+        profile.push(profile_file);
+        command.arg(profile);
+        command.args([
+            "--profile",
+            "falsify",
+            "--message-format",
+            "libtest-json-plus",
+        ]);
+        command.args(["--message-format-version", LIBTEST_JSON_VERSION]);
+        // Only a sandbox runs this half, so a test ignored as signalling processes is judged too.
+        command.args(["--run-ignored", "all", "-E", filter]);
+        let (status, out, err) = self.capture_status(
+            command,
+            env,
+            "falsify-results.json",
+            Some("falsify-capped.log"),
+        )?;
+        Ok(Ran {
+            exit: command_exit(status, &err),
+            out,
+            built_in: built_in(&err),
+            timed_out: err
+                .lines()
+                .any(|l| l.starts_with("capped: stopped at the ") && l.ends_with(" time cap")),
+            memory_killed: kills.exists(),
+            left: left_running(&err),
+        })
+    }
+
+    /// Applies `mutant` and, only if its file really changed, runs `body`; then undoes it,
+    /// whatever happened. False when the patch left the file as it was, so nothing ran.
+    pub(crate) fn with_mutant(
+        &self,
+        mutant: &Mutant,
+        body: impl FnOnce() -> Result<(), Unjudged>,
+    ) -> Result<bool, Unjudged> {
+        let path = self.dir.join(&mutant.file);
+        if !path.exists() {
+            return Ok(false);
+        }
+        let original = fs::read(&path)?;
+        let patch_file = self.scratch.join("falsify-mutant.patch");
+        fs::write(&patch_file, &mutant.patch)?;
+        // Not applied, the file is unchanged, which is what decides.
+        let _ = git(
+            &["apply", &patch_file.to_string_lossy()],
+            &self.dir,
+            &self.env,
+        );
+        let applied = fs::read(&path)? != original;
+        let ran = if applied { body() } else { Ok(()) };
+        // The bytes it had, not the index's: a tree may hold edits not yet committed.
+        let undone = fs::write(&path, &original);
+        ran?;
+        undone?;
+        if fs::read(&path)? != original {
+            return Err(Unjudged::Refused(format!(
+                "falsify: couldn't undo the mutant {}",
+                mutant.name
+            )));
+        }
+        Ok(applied)
+    }
+}

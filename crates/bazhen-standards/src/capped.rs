@@ -23,7 +23,7 @@ const TEST_RUNNER: &str = concat!(
     r"\b(?:vitest|playwright|cargo-(?:nextest|mutants|fuzz)",
     r"|cargo\s+(?:\+\S+\s+)?(?:test|bench|nextest|mutants|fuzz)",
     r"|(?:cargo|xtask\.sh) xtask gate test",
-    r"|xtask\.sh (?:bench-hook|bench-engine|falsify|test-real))\b",
+    r"|xtask\.sh (?:bench-hook|bench-engine|falsify|holder-mutants|test-real))\b",
 );
 const CAPPED_STEP: &str = r"^(?:\.\./)*scripts/xtask\.sh capped --memory (\d+)G --time (\d+)m(?: --memory-kills-counted)? -- \S";
 
@@ -174,7 +174,7 @@ mod tests {
         }
         for counting in [
             "scripts/xtask.sh capped --memory 8G --time 120m --memory-kills-counted -- scripts/xtask.sh falsify",
-            "scripts/xtask.sh capped --memory 12G --time 115m --memory-kills-counted -- node scripts/holder-mutants.ts",
+            "scripts/xtask.sh capped --memory 12G --time 115m --memory-kills-counted -- scripts/xtask.sh holder-mutants",
         ] {
             assert_eq!(
                 rules("m", counting, &["m"]),
@@ -196,6 +196,7 @@ mod tests {
             "scripts/xtask.sh xtask gate test",
             "scripts/xtask.sh test-real",
             "scripts/xtask.sh bench-hook",
+            "scripts/xtask.sh holder-mutants --group signal",
         ] {
             assert_eq!(
                 rules("t", runner, &[]),

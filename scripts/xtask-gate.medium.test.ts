@@ -1,7 +1,7 @@
 // Runs `cargo xtask gate` as `pnpm` does, with stub cargo-* binaries on PATH that log the arguments
 // and the whole environment they were started with, so what a gate really hands its tool is
-// checked, and held to what the TypeScript rails that share its rules (falsify, holder-mutants,
-// check-standards) compute. The gate also reads the cargo configs in the repository's real parent
+// checked, and held to what check-standards, the TypeScript rail that shares its rules,
+// computes. The gate also reads the cargo configs in the repository's real parent
 // directories; one there with a runner or [env] fails these tests too.
 
 import { execFileSync, spawnSync } from "node:child_process";

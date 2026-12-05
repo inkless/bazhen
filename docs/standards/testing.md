@@ -441,32 +441,37 @@ Stryker-style mutation scores are not a gate, because their cost and equivalent 
 number meaningless.
 
 The holder's whole crate is swept by `make test-real ARGS='mutants --group <signal|lifecycle|rest>
-[--shard k/n]'` (`scripts/holder-mutants.ts`), a tool for finding untested code, not a check. The
-groups go most valuable first: code that signals, then binding the socket and the server's close
-and drop paths, then the rest. A fourth group, `macos`, holds the files only macOS compiles; the
-script refuses it elsewhere, since every mutant of code that isn't compiled would read as missed.
-Groups go by file, so a `#[cfg(target_os = "macos")]` item in a file Linux also compiles stays in
-that file's group and reads as missed on Linux: such a survivor is classed by reading it against
-the tests the legs of CI's `rust-macos` run.
+[--shard k/n]'` (`scripts/xtask.sh holder-mutants`), a tool for finding untested code, not a check.
+The groups go most valuable first: code that signals, then binding the socket and the server's
+close and drop paths, then the rest. A fourth group, `macos`, holds the files only macOS compiles;
+the sweep refuses it elsewhere, since every mutant of code that isn't compiled would read as
+missed. Groups go by file, so a `#[cfg(target_os = "macos")]` item in a file Linux also compiles
+stays in that file's group and reads as missed on Linux: such a survivor is classed by reading it
+against the tests the legs of CI's `rust-macos` run.
+The sweep drives falsify's runner, one mutant at a time in the tree as it is: it applies the
+mutant, runs the holder's own tests, then, only for a mutant they miss, the stand-in daemon's chaos
+tests, so one only they catch isn't counted missed, and puts the file back byte for byte. Each run
+of nextest, the unmutated one first, goes through `capped --own-scope`, so what a run leaves
+running is counted on that mutant's line and stopped with its run. A holder in a session of its own
+is among that only where capped runs in a systemd scope, as on CI's runners; in the test container
+it is stopped when the sweep's own capped ends, and fails the sweep there. A run with no failing test that nextest didn't end as a pass, or one in which a test
+was killed at its memory cap, never counts as passing: the mutant reads `aborted`, as tests the run
+didn't finish would otherwise read as surviving. The unmutated run must pass, finish and leave
+nothing running, or the sweep refuses before any mutant. A survivor gets a test that kills it, or a
+note saying why it changes nothing.
 Survivors a sweep read and found to change nothing are listed in `EQUIVALENTS`
-(`scripts/holder-mutants.ts`), each with its reason, and every group leaves them out, so a
-re-sweep doesn't triage them again. Each is matched by function and mutation, not line, and the
-script refuses a run in which one names other than the mutants it was classed for, or one whose
-line of source isn't the one it was classed on, so code that moves can't leave one excluding a
-mutant nobody read.
-Every mutant cargo-mutants' Rust tests miss is judged again by `make test-holder`, which adds the
-stand-in daemon's chaos tests, so one only they catch isn't counted missed. A survivor gets a test that kills it, or a note
-saying why it changes nothing. `--only <regex>` narrows a group to the mutants whose names it
-matches, to see new tests kill them: each one caught is printed with the tests that failed on it and
-where they panicked, what the tests' `Control:` trailers name. It refuses a narrowed run that would
-list a mutant it doesn't name, as cargo-mutants does a struct-field deletion whatever its `--re`
-says. Through `make test-real` the regex is checked first, before an image is built, as Rust's
-regex syntax, while the script reads it as JavaScript's. So lookaround and backreferences are
-refused there, and some regexes pass the check that the script then refuses or matches otherwise:
-`(?i)`, `\A`, `\z` and `[[:alpha:]]` are Rust's, not JavaScript's. The script refuses to start
-before it lists anything anywhere but a sandbox, since a mutant of
-the holder can signal any pid it computes, and refuses a run whose groups don't partition the
-crate's mutants. CI's `Holder mutants` workflow runs a group by hand, never on a push.
+(`crates/bazhen-falsify/src/holder_mutants.rs`), each with its reason, and every group leaves them
+out, so a re-sweep doesn't triage them again. Each is matched by function and mutation, not line,
+and, where those can't tell two mutants apart, by column and by text on the mutant's line. Each holds
+the count of mutants it was classed for, and a different count refuses the sweep, so code that
+moves can't leave one excluding a mutant nobody read. `make check-mutants-holder` lists the
+mutants and checks the equivalents without building anything, and CI's `rust (linux, gates)` leg
+runs it on every push.
+`--only <regex>` narrows a group to the mutants whose names it matches, to see new tests kill them:
+each one caught is printed with the tests that failed on it and where they panicked, what the
+tests' `Control:` trailers name. The regex is Rust's, checked by `make test-real` before an image
+is built, but without Unicode's classes: `[0-9]`, not `\d`, which the sweep refuses. The sweep refuses to start anywhere but a sandbox, since a mutant of the holder can
+signal any pid it computes. CI's `Holder mutants` workflow runs a group by hand, never on a push.
 
 The chaos suite, `crates/bazhen-stand-in-daemon/tests/chaos.rs`, deals holders the faults of a
 daemon's machine through a stand-in daemon, a process of its own running the daemon's

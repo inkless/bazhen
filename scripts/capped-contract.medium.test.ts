@@ -8,8 +8,9 @@ import { CAPPED_ENV, CAPPED_MIN_SYSTEMD, CAPPED_UNIT_PREFIX, SLICE } from "@bazh
 import { describe, expect, it } from "vitest";
 import { CAPPED_RAIL, COUNTED_KILLS_FLAG, OWN_SCOPE_FLAG } from "./capped-contract.ts";
 
-/** The falsify rail's Rust half, which runs each of a branch's Rust test runs under capped. */
-const RAIL_RUST_HALF = "crates/bazhen-falsify/src/rust_half.rs";
+/** The falsify rail's runner, which runs each Rust test run of falsify and the holder sweep under
+ * capped. */
+const RAIL_RUNNER = "crates/bazhen-falsify/src/runner.rs";
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
@@ -29,7 +30,7 @@ describe("the capped contract", () => {
   it("names the flags and the kills variable as bazhen-capped does", () => {
     const args = read("crates/bazhen-capped/src/args.rs");
     const cli = read("crates/bazhen-capped/src/cli.rs");
-    const rail = read(RAIL_RUST_HALF);
+    const rail = read(RAIL_RUNNER);
     // The standards check allows the flag only on the targets that count their tests' kills.
     const standards = read("crates/bazhen-standards/src/capped.rs");
     expect([

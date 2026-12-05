@@ -1,9 +1,9 @@
 name: Holder mutants
 
-# cargo-mutants over the holder, one group of its code at a time, each mutant its Rust tests miss
-# judged again by the holder suite (scripts/holder-mutants.ts). Hours of runner time and no gate,
-# so it runs only when someone starts it, never on a push or a pull request. A mutant of the
-# holder can signal any pid it computes, so it runs only on a runner marked disposable.
+# cargo-mutants over the holder, one group of its code at a time, each mutant the holder's tests
+# miss judged again by the chaos tests (scripts/xtask.sh holder-mutants). Hours of runner time and
+# no gate, so it runs only when someone starts it, never on a push or a pull request. A mutant of
+# the holder can signal any pid it computes, so it runs only on a runner marked disposable.
 on:
   workflow_dispatch:
     inputs:
@@ -38,17 +38,11 @@ jobs:
       - name: Mark the runner disposable
         run: sudo touch /etc/bazhen-disposable-host
       - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
       - name: Install the pinned Rust toolchain
         run: rustup toolchain install
       - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
         with:
           tool: cargo-nextest@0.9.152,cargo-mutants@27.1.0
-      - run: pnpm install --frozen-lockfile
       - name: Mutate
         env:
           GROUP: ${{ inputs.group }}

@@ -230,8 +230,12 @@ test-falsify-base: ## Judge a branch that changes falsify with the base's falsif
 	exec scripts/xtask.sh capped --memory 8G --time 120m --memory-kills-counted -- scripts/xtask.sh falsify --by-base $(value ARGS)
 
 .PHONY: test-mutants-holder
-test-mutants-holder: ## Sweep the holder's mutants: ARGS='--group <g> [--shard k/n]', a sandbox only
-	exec scripts/xtask.sh capped --memory 12G --time 115m --memory-kills-counted -- node scripts/holder-mutants.ts $(value ARGS)
+test-mutants-holder: ## Sweep the holder's mutants: ARGS='--group <g> [--shard k/n] [--only <regex>]', a sandbox only
+	exec scripts/xtask.sh capped --memory 12G --time 115m --memory-kills-counted -- scripts/xtask.sh holder-mutants $(value ARGS)
+
+.PHONY: check-mutants-holder
+check-mutants-holder: ## List the holder's mutants and check the classified equivalents still hold
+	exec scripts/xtask.sh capped --memory 4G --time 10m -- scripts/xtask.sh holder-mutants --check $(value ARGS)
 
 .PHONY: soak
 soak: ## The holder soak: ARGS='[--profile p] [--hours n] [--out dir]', a disposable host only

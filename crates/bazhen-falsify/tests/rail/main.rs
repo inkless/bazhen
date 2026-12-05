@@ -7,7 +7,9 @@ mod fixture;
 mod rust_controls;
 mod rust_half;
 mod stubs;
-// Falsify judges only on Linux, in CI and test-real.
+// Falsify judges, and the holder's mutants are swept, only on Linux, in CI and test-real.
+#[cfg(target_os = "linux")]
+mod holder_mutants;
 #[cfg(target_os = "linux")]
 mod vitest_binaries;
 #[cfg(target_os = "linux")]

@@ -196,7 +196,7 @@ impl Fx {
     }
 
     /// The environment for every command: no inherited repository, no user or system git config.
-    fn env(&self, extra: &[(&str, &str)]) -> Vec<(OsString, OsString)> {
+    pub(crate) fn env(&self, extra: &[(&str, &str)]) -> Vec<(OsString, OsString)> {
         let mut env: Vec<(OsString, OsString)> = std::env::vars_os()
             .filter(|(name, _)| {
                 let name = name.to_string_lossy();

@@ -73,8 +73,8 @@ pub const DEFAULT_BASE: &str = "origin/main";
 /// What falsify's base is called inside the image, whatever it was called here.
 pub const BASE_REF: &str = "refs/remotes/origin/main";
 
-/// The groups of the holder's mutants, as `scripts/holder-mutants.ts` names them, whose code the
-/// container's Linux compiles: its `macos` group is left out.
+/// The groups of the holder's mutants, as `scripts/xtask.sh holder-mutants` names them, whose code
+/// the container's Linux compiles: its `macos` group is left out.
 pub const MUTANT_GROUPS: [&str; 3] = ["signal", "lifecycle", "rest"];
 
 /// Which of the holder's mutants the `mutants` suite runs: a group, a shard of it, and of those
