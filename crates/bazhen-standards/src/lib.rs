@@ -1,10 +1,14 @@
 //! The repository's standards, checked over its files (docs/standards/code.md): each family of
 //! rules reads the tree and the allow-lists under `standards/`, and says what breaks a rule.
 
+pub mod capped;
 pub mod configs;
 pub mod finding;
 pub mod flags;
 pub mod lists;
+pub mod make;
+pub mod names;
+mod pattern;
 pub mod tree;
 
 use finding::Finding;
@@ -20,6 +24,9 @@ pub fn check(tree: &dyn Tree) -> Vec<Finding> {
     };
     let mut out = configs::failures(tree);
     out.extend(flags::failures(tree, &lists.crates.rust_flag_exempt));
+    let (makefile, made) = make::failures(tree, &lists.tests.counted_kills_targets);
+    out.extend(made);
+    out.extend(names::failures(tree, &makefile.menu()));
     out.sort_by(|a, b| (&a.file, a.line, &a.message).cmp(&(&b.file, b.line, &b.message)));
     out
 }

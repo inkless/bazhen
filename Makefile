@@ -11,7 +11,7 @@
 # each `exec`ed, after a `cd` at most: make's child is then the program itself, so a SIGTERM to
 # make, which make passes to its children alone, reaches it and leaves nothing running.
 # Only `dev` runs two at once, its servers, which never exit. A step that starts tests runs under
-# the `capped` rail, `scripts/xtask.sh capped`. scripts/check-standards.ts (makefileFailures) holds
+# the `capped` rail, `scripts/xtask.sh capped`. crates/bazhen-standards/src/make.rs holds
 # all of this, and the gates and `check` to their pinned commands. Nothing of node_modules is on a
 # recipe's PATH, so a package's tool is named by its path.
 
@@ -43,8 +43,8 @@ check: ## Every gate, in order: what CI runs and a pull request must pass
 	$(MAKE) test-bench
 
 # check less test-rust, in the halves CI runs as steps of their own: CI runs test-rust-all in its
-# place, the same nextest run with the ignored tests too. scripts/check-standards.ts (CHECK_HALVES)
-# holds the three to check's steps.
+# place, the same nextest run with the ignored tests too. crates/bazhen-standards/src/make.rs
+# (CHECK_HALVES) holds the three to check's steps.
 .PHONY: check-ts
 check-ts: ## check's standards, schema, TypeScript and formatting gates, and its vitest suites
 	$(MAKE) standards
@@ -121,10 +121,6 @@ lint-config-check:
 .PHONY: lint-config
 lint-config: ## Regenerate .oxlintrc.json
 	exec node scripts/lint-config.ts $(value ARGS)
-
-.PHONY: corpus-bases
-corpus-bases: ## Rewrite the standards corpus's bases built from the check's constants
-	exec node scripts/standards-corpus-bases.ts $(value ARGS)
 
 .PHONY: lint-shell
 lint-shell: ## shellcheck over every tracked shell script

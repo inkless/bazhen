@@ -2121,10 +2121,9 @@ const RUNS_BINARIES: Record<string, string[]> = {
 };
 // Files whose paths into a target/ are data, not binaries they run: falsify itself, its tests'
 // fixtures, the corpus the gate writes into its test's scratch repository, the corpus the
-// generated zod is judged on, and the text of scripts/xtask.sh that the standards check pins.
+// generated zod is judged on.
 const MENTIONS_TARGET = [
   "packages/protocol/src/gen-protocol.medium.test.ts",
-  "scripts/check-standards.ts",
   "scripts/falsify.medium.test.ts",
   "scripts/falsify.test.ts",
   "scripts/falsify.ts",

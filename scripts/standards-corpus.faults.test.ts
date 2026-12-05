@@ -141,17 +141,6 @@ describe("findingsOf", () => {
     expect(new Set(run(lists).map((f) => f.rule))).toEqual(new Set([missing.id]));
   });
 
-  it("fails a makefile case that doesn't name COUNTED_KILLS_TARGETS, which the scan reads live", () => {
-    const any = rule("makefile.any", /^(?<file>Makefile)\b/u);
-    const run = (uses: string[]) => findingsOf(aCase("makefile", {}, {}, uses), [any]);
-    expect(() => run([])).toThrow(
-      "the makefile family reads standards/tests.toml:COUNTED_KILLS_TARGETS live, so the case " +
-        "must name it in uses",
-    );
-    const findings = run(["standards/tests.toml:COUNTED_KILLS_TARGETS"]);
-    expect(new Set(findings.map((f) => f.rule))).toEqual(new Set([any.id]));
-  });
-
   it("asks a heavy-dependencies case to name HEAVY_CRATES only when it leaves out heavy", () => {
     const lists = familyNamed("heavy-dependencies").lists;
     expect([lists?.(aCase("x", {})), lists?.(aCase("x", {}, { heavy: [] }))]).toEqual([
@@ -254,28 +243,32 @@ describe("argumentsOf", () => {
 
   it("gives a reader of only what the case holds, and fails a read of anything else", () => {
     const [paths, read] = argumentsOf(
-      aCase("makefile", { "b.mk": "b", Makefile: "m" }),
-      familyNamed("makefile"),
+      aCase("cargo-manifests", { "b.toml": "b", "Cargo.toml": "m" }),
+      familyNamed("cargo-manifests"),
     );
     const reader = (path: string): unknown => asFunction(read)(path);
-    expect(paths).toEqual(["Makefile", "b.mk"]);
-    expect(reader("b.mk")).toBe("b");
-    expect(() => reader("c.mk")).toThrow("the check read c.mk, which the case lacks");
+    expect(paths).toEqual(["Cargo.toml", "b.toml"]);
+    expect(reader("b.toml")).toBe("b");
+    expect(() => reader("c.toml")).toThrow("the check read c.toml, which the case lacks");
     expect(() => reader("constructor")).toThrow("the check read constructor, which the case lacks");
   });
 
   it("gives a set arg as a Set, a json arg parsed, and leaves out an optional arg not given", () => {
-    const capped = argumentsOf(
-      aCase("capped-scripts", {}, { file: "Makefile", scripts: {}, countsKills: ["t"] }),
-      familyNamed("capped-scripts"),
+    const product = argumentsOf(
+      aCase("product-chokepoints", {}, { chokepoints: [], product: ["t"] }),
+      familyNamed("product-chokepoints"),
     );
-    const metadata = argumentsOf(
-      aCase("metadata", {}, { metadata: '{"workspace_root":null}' }),
-      familyNamed("metadata"),
+    const heavy = argumentsOf(
+      aCase(
+        "heavy-dependencies",
+        {},
+        { metadata: '{"workspace_root":null}', lock: "", allowed: {} },
+      ),
+      familyNamed("heavy-dependencies"),
     );
-    expect({ capped, metadata }).toEqual({
-      capped: ["Makefile", {}, undefined, new Set(["t"])],
-      metadata: [{ workspace_root: null }, []],
+    expect({ product, heavy }).toEqual({
+      product: [[], new Set(["t"])],
+      heavy: [{ workspace_root: null }, "", {}, undefined],
     });
   });
 });

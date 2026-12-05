@@ -78,7 +78,6 @@ const PRODUCT_CHOKEPOINTS = "standards/signals.toml:PRODUCT_CHOKEPOINTS";
 const HEAVY_CRATES = "standards/crates.toml:HEAVY_CRATES";
 const CFG_ALLOWED = "standards/crates.toml:CFG_ALLOWED";
 const CFG_VALUES = "standards/crates.toml:CFG_VALUES";
-const COUNTED_KILLS_TARGETS = "standards/tests.toml:COUNTED_KILLS_TARGETS";
 
 /** Every family a case file may name, by its file's name. */
 export const FAMILIES: Readonly<Record<string, Family>> = {
@@ -100,15 +99,6 @@ export const FAMILIES: Readonly<Record<string, Family>> = {
   "base-list": {
     run: check.baseListFailures,
     params: [value("before", "array"), value("files", "number")],
-  },
-  "capped-scripts": {
-    run: check.cappedScriptFailures,
-    params: [
-      value("file", "string"),
-      value("scripts", "table"),
-      value("noun", "string", true),
-      set("countsKills", true),
-    ],
   },
   "cargo-manifests": { run: check.cargoManifestFailures, params: [PATHS, READ] },
   compiled: { run: check.compiledFailures, params: [PATHS, READ] },
@@ -153,12 +143,6 @@ export const FAMILIES: Readonly<Record<string, Family>> = {
     lists: (c) => (c.args.heavy === undefined ? [HEAVY_CRATES] : []),
   },
   macros: { run: check.macroFailures, params: [FILE, TEXT, value("macroModules", "table")] },
-  "make-names": { run: check.makeNameFailures, params: [FILE, TEXT, set("targets")] },
-  makefile: {
-    run: check.makefileFailures,
-    params: [PATHS, READ],
-    lists: () => [COUNTED_KILLS_TARGETS],
-  },
   "member-dependencies": { run: check.memberDependencyFailures, params: [FILE, TEXT] },
   metadata: { run: check.metadataFailures, params: [json("metadata"), PATHS] },
   "migration-history": {

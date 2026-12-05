@@ -53,7 +53,7 @@ jobs:
         run: rustup toolchain install
       - run: pnpm install --frozen-lockfile
         id: install
-      # `make check` in its halves (CHECK_HALVES in scripts/check-standards.ts), less test-rust:
+      # `make check` in its halves (CHECK_HALVES in crates/bazhen-standards/src/make.rs), less test-rust:
       # check-ts here, and check-rust in `rust-linux`, beside this job, which runs test-rust-all in
       # test-rust's place, the same nextest run and the tests ignored as signalling too.
       - run: make check-ts
