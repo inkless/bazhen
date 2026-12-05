@@ -107,6 +107,23 @@ pub struct Module {
     pub bindings: Vec<UseBinding>,
 }
 
+impl Module {
+    /// The `use`s that bind `name` in it, each the binding as written.
+    pub fn uses_of(&self, name: &str) -> Vec<&UseBinding> {
+        self.uses
+            .get(name)
+            .into_iter()
+            .flatten()
+            .filter_map(|b| self.bindings.get(b.value))
+            .collect()
+    }
+
+    /// Whether a glob in it may bring in any name.
+    pub fn has_globs(&self) -> bool {
+        !self.globs.is_empty()
+    }
+}
+
 /// What a path names: the items and modules it settles on, and the names it couldn't settle,
 /// each the last name of a path whose resolution stopped short. Nothing at all is a path into a
 /// crate outside the workspace.
@@ -299,6 +316,11 @@ impl<'a> ModuleTable<'a> {
 
     fn module_mut(&mut self, id: ModuleId) -> Option<&mut Module> {
         self.modules.get_mut(id.0)
+    }
+
+    /// Every item of the table.
+    pub fn item_ids(&self) -> impl Iterator<Item = ItemId> {
+        (0..self.items.len()).map(ItemId)
     }
 
     /// The item `id` is.
