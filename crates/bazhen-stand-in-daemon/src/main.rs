@@ -1,8 +1,8 @@
-//! The daemon's side of holder terminals, as a process of its own that a chaos test
-//! (`tests/holder/chaos.test.ts`) can kill or stop as the daemon would be. It attaches to each
-//! terminal through `HolderRuntime`, as the daemon does, attaches again whenever a stream closes,
-//! as the daemon's hub does for a terminal that still runs, and stops following a terminal only
-//! once an attach is refused. It prints what each attach saw to stdout, one JSON line per event:
+//! The daemon's side of holder terminals, as a process of its own that the chaos tests
+//! (`tests/chaos.rs`) can kill or stop as the daemon would be. It attaches to each terminal
+//! through `HolderRuntime`, as the daemon does, attaches again whenever a stream closes, as the
+//! daemon's hub does for a terminal that still runs, and stops following a terminal only once an
+//! attach is refused. It prints what each attach saw to stdout, one JSON line per event:
 //!
 //! - `{"t":<terminal>,"type":"attached","offset":<n>,"vt":<base64>}`
 //! - `{"t":<terminal>,"type":"data","bytes":<base64>}`
@@ -21,18 +21,11 @@
 //! `--gone` it prints `{"t":<terminal>,"type":"gone","gone":<bool>}` for each ref, in order, and
 //! exits.
 //!
-//! With `--containment <caps JSON>` and no root or refs, it asks host-guard whether new terminals
-//! start contained under those caps, as the daemon's runtime does before its first, prints
-//! `{"t":"","type":"scoped","systemd":<n>}` or `{"t":"","type":"uncontained","why":<reason>}`,
-//! and exits. Caps that aren't JSON of `terminal`, `total` and `swap`, or that no scope may be
-//! given, are a bad command line. Started so by `tests/holder/containment.test.ts`.
-//!
-//! Started by `startStandIn`, `standInHealth` and `standInGone` in
-//! `tests/support/holder-spawn.ts` as `bazhen-stand-in-daemon <root> <refs JSON>
-//! [--exhaust|--health|--gone]`, the refs as `startTerminal` there returns them. Exits 0 once
-//! every terminal's attach is refused, or once it has printed what `--health` or `--gone` asks,
-//! 1 on a failure of its own, 2 on a bad command line. What the runtime logs goes to stderr, so a
-//! case that fails shows the runtime's warnings.
+//! Started by the chaos tests as `bazhen-stand-in-daemon <root> <refs JSON>
+//! [--exhaust|--health|--gone]`, the refs a JSON array of each terminal's `terminalId` and
+//! `locator`. Exits 0 once every terminal's attach is refused, or once it has printed what
+//! `--health` or `--gone` asks, 1 on a failure of its own, 2 on a bad command line. What the
+//! runtime logs goes to stderr, so a case that fails shows the runtime's warnings.
 
 mod lines;
 
@@ -44,7 +37,6 @@ use std::process::ExitCode;
 use std::sync::{Arc, mpsc};
 use std::thread;
 
-use bazhen_host_guard::scope::{CapsRefused, TerminalCaps, probe_containment};
 use bazhen_runtime_holder::{
     Attached, HolderRef, HolderRoot, HolderRuntime, RuntimeOptions, StreamEnd, StreamEvent,
 };
@@ -52,15 +44,7 @@ use clap::{Arg, ArgAction, Command, value_parser};
 use rustix::io::Errno;
 use tokio::task::{JoinError, JoinSet};
 
-use crate::lines::{Event, Line, RefsError, parse_caps, parse_refs, told};
-
-/// What it was started to do.
-#[derive(Debug)]
-enum Started {
-    Terminals(Args),
-    /// Tell whether new terminals start contained under these caps.
-    Containment(TerminalCaps),
-}
+use crate::lines::{Event, Line, RefsError, parse_refs, told};
 
 /// What it was started on.
 #[derive(Debug)]
@@ -89,10 +73,6 @@ enum Failure {
     Usage(String),
     #[error("bazhen-stand-in-daemon: {0}")]
     Refs(#[from] RefsError),
-    #[error("bazhen-stand-in-daemon: the caps given are not caps: {0}")]
-    Caps(#[from] serde_json::Error),
-    #[error("bazhen-stand-in-daemon: {0}")]
-    CapsRefused(#[from] CapsRefused),
     #[error("bazhen-stand-in-daemon can't start its runtime: {0}")]
     Runtime(#[source] io::Error),
     #[error("bazhen-stand-in-daemon can't open /dev/null: {0}")]
@@ -104,25 +84,15 @@ enum Failure {
 }
 
 fn main() -> ExitCode {
-    let started = match args(std::env::args_os()) {
-        Ok(started) => started,
+    let args = match args(std::env::args_os()) {
+        Ok(args) => args,
         Err(failure) => {
             complain(&failure);
             return ExitCode::from(2);
         }
     };
     log();
-    let done = match started {
-        Started::Terminals(args) => run(&args),
-        Started::Containment(caps) => match contained(&caps) {
-            Err(refused @ Failure::CapsRefused(_)) => {
-                complain(&refused);
-                return ExitCode::from(2);
-            }
-            done => done,
-        },
-    };
-    match done {
+    match run(&args) {
         Ok(()) => ExitCode::SUCCESS,
         Err(failure) => {
             complain(&failure);
@@ -149,16 +119,10 @@ fn command() -> Command {
         .disable_version_flag(true)
         .arg(
             Arg::new("root")
-                .required_unless_present("containment")
+                .required(true)
                 .value_parser(value_parser!(PathBuf)),
         )
-        .arg(Arg::new("refs").required_unless_present("containment"))
-        .arg(
-            Arg::new("containment")
-                .long("containment")
-                .value_name("caps")
-                .conflicts_with_all(["root", "refs", "exhaust", "health", "gone"]),
-        )
+        .arg(Arg::new("refs").required(true))
         .arg(
             Arg::new("exhaust")
                 .long("exhaust")
@@ -174,13 +138,10 @@ fn command() -> Command {
         .arg(Arg::new("gone").long("gone").action(ArgAction::SetTrue))
 }
 
-fn args(argv: impl IntoIterator<Item = std::ffi::OsString>) -> Result<Started, Failure> {
+fn args(argv: impl IntoIterator<Item = std::ffi::OsString>) -> Result<Args, Failure> {
     let matches = command()
         .try_get_matches_from(argv)
         .map_err(|e| Failure::Usage(e.to_string()))?;
-    if let Some(caps) = matches.get_one::<String>("containment") {
-        return Ok(Started::Containment(parse_caps(caps)?));
-    }
     let root = matches
         .get_one::<PathBuf>("root")
         .cloned()
@@ -197,11 +158,11 @@ fn args(argv: impl IntoIterator<Item = std::ffi::OsString>) -> Result<Started, F
             exhaust: matches.get_flag("exhaust"),
         }
     };
-    Ok(Started::Terminals(Args {
+    Ok(Args {
         root,
         refs: parse_refs(refs)?,
         mode,
-    }))
+    })
 }
 
 /// Prints lines from a thread of its own, so a slow reader of stdout holds back no task: as
@@ -239,19 +200,6 @@ fn run(args: &Args) -> Result<(), Failure> {
     drop(out);
     writer.join().map_err(|_| Failure::Writer)?;
     done
-}
-
-/// Prints whether new terminals start contained under `caps`.
-fn contained(caps: &TerminalCaps) -> Result<(), Failure> {
-    let tokio = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .map_err(Failure::Runtime)?;
-    let containment = tokio.block_on(probe_containment(caps))?;
-    let (out, writer) = Out::start();
-    out.say("", Event::containment(containment));
-    drop(out);
-    writer.join().map_err(|_| Failure::Writer)
 }
 
 /// Does what `args` asks on a runtime of its own, printing to `out`.
@@ -375,8 +323,6 @@ fn exhaust_descriptors() -> io::Result<Vec<File>> {
 
 #[cfg(test)]
 mod tests {
-    use bazhen_host_guard::scope::{Containment, Enforced, Scoped};
-
     use super::*;
 
     const TERMINAL: &str = "term_0190a1b2c3d47abc8def0123456789a1";
@@ -396,90 +342,11 @@ mod tests {
         .to_string()
     }
 
-    fn started(rest: &[&str]) -> Result<Started, Failure> {
+    /// The terminals `rest` starts it on, or why it won't start on them.
+    fn argv(rest: &[&str]) -> Result<Args, Failure> {
         let mut argv = vec!["bazhen-stand-in-daemon".to_owned()];
         argv.extend(rest.iter().map(|s| (*s).to_owned()));
         args(argv.into_iter().map(std::ffi::OsString::from))
-    }
-
-    /// The terminals `rest` starts it on, or why it won't start on them.
-    fn argv(rest: &[&str]) -> Result<Args, Failure> {
-        match started(rest)? {
-            Started::Terminals(args) => Ok(args),
-            other @ Started::Containment(_) => panic!("started to do {other:?}"),
-        }
-    }
-
-    const CAPS: &str = r#"{"terminal":"256M","total":"1G","swap":"0"}"#;
-
-    #[test]
-    fn takes_caps_alone_to_tell_containment() {
-        let Ok(Started::Containment(caps)) = started(&["--containment", CAPS]) else {
-            panic!("not told to tell containment");
-        };
-        assert_eq!(
-            caps,
-            TerminalCaps {
-                terminal: "256M".to_owned(),
-                total: "1G".to_owned(),
-                swap: "0".to_owned(),
-            }
-        );
-        let refs = refs();
-        for with in [
-            &["/r", &refs, "--containment", CAPS][..],
-            &["/r", "--containment", CAPS],
-            &["--containment", CAPS, "--health"],
-            &["--containment"],
-        ] {
-            assert!(
-                matches!(started(with), Err(Failure::Usage(_))),
-                "{with:?} was taken"
-            );
-        }
-    }
-
-    #[test]
-    fn refuses_caps_that_arent_the_three_it_takes_rather_than_telling_anything() {
-        for caps in [
-            "",
-            "256M",
-            r#"{"terminal":"256M","total":"1G"}"#,
-            r#"{"terminal":"256M","total":"1G","swap":"0","extra":"1"}"#,
-            r#"{"terminal":256,"total":"1G","swap":"0"}"#,
-        ] {
-            assert!(
-                matches!(started(&["--containment", caps]), Err(Failure::Caps(_))),
-                "{caps:?} was taken"
-            );
-        }
-    }
-
-    #[test]
-    fn prints_each_containment_as_one_line() {
-        let scoped = Containment::Scoped(Scoped {
-            systemd: 259,
-            oom_policy: true,
-            caps: parse_caps(CAPS).unwrap(),
-            enforced: Enforced {
-                terminal: Some(256 << 20),
-                total: Some(1 << 30),
-                swap: Some(0),
-            },
-            systemd_run: "/usr/bin/systemd-run".into(),
-            runtime_dir: "/run/user/1000".into(),
-        });
-        assert_eq!(
-            Line::new("", Event::containment(scoped)).render(),
-            r#"{"t":"","type":"scoped","systemd":259}"#
-        );
-        let uncontained = Containment::Uncontained {
-            why: "no manager".to_owned(),
-        };
-        assert_eq!(
-            Line::new("", Event::containment(uncontained)).render(),
-            r#"{"t":"","type":"uncontained","why":"no manager"}"#
-        );
     }
 
     /// A root no holder ever bound in, which nothing creates: the runtime finds no holder there.

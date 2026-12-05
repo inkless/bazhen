@@ -33,13 +33,13 @@ export function requireDisposableHost(host = onDisposableHost()): void {
 }
 
 /**
- * Throws unless this is a disposable host, on any platform; first wherever the holder suite
- * could start or end a holder: its setup, its ledger sweep and its process starts.
+ * Throws unless this is a disposable host, on any platform; first wherever a run could start or
+ * end a holder: the soak's start.
  */
 export function requireSignalSandbox(sandboxed = inSignalSandbox()): void {
   if (sandboxed) return;
   failSetup(
-    "Refusing to run: the holder tests start holders, which signal every process in their " +
-      `sessions when they close, and ${SANDBOX_RULE}. Run them with make test-real ARGS=holder.`,
+    "Refusing to run: the soak starts holders, which signal every process in their sessions " +
+      `when they close, and ${SANDBOX_RULE}. Run it with make test-real ARGS=soak.`,
   );
 }

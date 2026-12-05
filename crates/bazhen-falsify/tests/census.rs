@@ -15,7 +15,7 @@ use bazhen_falsify::binaries::{binaries_of, manifest_names, named_binaries};
 
 type Result<T, E = Box<dyn Error>> = std::result::Result<T, E>;
 
-const RUNS_BINARIES: [(&str, &[&str]); 5] = [
+const RUNS_BINARIES: [(&str, &[&str]); 4] = [
     (
         "scripts/engine-snapshot.medium.test.ts",
         &["release/bazhen-holder-replay"],
@@ -31,14 +31,6 @@ const RUNS_BINARIES: [(&str, &[&str]); 5] = [
     ),
     ("tests/api/dev.ts", &["release/bazhen-daemon"]),
     ("tests/e2e/playwright.config.ts", &["release/bazhen-daemon"]),
-    (
-        "tests/support/holder-spawn.ts",
-        &[
-            "debug/bazhen-holder",
-            "debug/bazhen-holder-replay",
-            "debug/bazhen-stand-in-daemon",
-        ],
-    ),
 ];
 
 /// Files whose paths into a target/ are data, not binaries they run: the corpus the gate writes

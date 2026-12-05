@@ -21,7 +21,7 @@ describe("the disposable-host check", () => {
 
 describe("the signal-sandbox check", () => {
   it("refuses to start the holder suite off a sandbox, naming the command to use", () => {
-    expect(() => requireSignalSandbox(false)).toThrow("make test-real ARGS=holder");
+    expect(() => requireSignalSandbox(false)).toThrow("make test-real ARGS=soak");
     expect(() => requireSignalSandbox(true)).not.toThrow();
   });
 });

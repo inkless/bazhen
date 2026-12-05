@@ -57,11 +57,6 @@ Each layer has one job:
   sends only to the holder's own unreaped child's group or a process in the session that child leads
   (`testing.md` § Hermeticity).
 - `apps/web` is the client: it talks to the daemon only through the protocol.
-- `tests/holder` runs only on a disposable host, and imports the holder client and nothing that
-  reaches a daemon, host-guard included; teardown in `tests/support` uses host-guard on
-  its behalf.
-  It starts processes only through `tests/support/holder-spawn.ts`, never `child_process`,
-  `module`, `cluster` or `worker_threads` itself.
 
 The allowlist is each package's `package.json` dependencies: pnpm lets a package import only
 what it declares. Lint adds what `package.json` can't express: Node built-ins and

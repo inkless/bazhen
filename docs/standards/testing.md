@@ -3,24 +3,24 @@
 A test is worth keeping when it would fail if the behaviour it names broke. Everything on this
 page serves that rule, or keeps tests from hurting the machine and each other.
 
-| Rule                                                                               | Enforced by                                 |
-| ---------------------------------------------------------------------------------- | ------------------------------------------- |
-| A test that passes without the change it accompanies is rejected                   | CI on pull requests (`make test-falsify`)   |
-| Each test falsify can't judge needs a `Control:` whose break falsify runs          | CI on pull requests (`make test-falsify`)   |
-| Small tests (`*.test.ts`) touch no files, sockets, processes or databases          | `make lint`, but not in `tests/support`     |
-| No `.only`, `.skip`, assertion-free tests, or conditionals inside tests            | `make lint` (vitest rules)                  |
-| Every source file with runtime code has a sibling test, or a named covering test   | `make check` (`scripts/check-standards.ts`) |
-| Test files type-check                                                              | `make typecheck` (`tsconfig.dev.json`)      |
-| Tests that run the daemon and real agents start only on a disposable host          | api and e2e setup                           |
-| Tests can't reach the user's tmux servers                                          | api and e2e setup                           |
-| Test runs refuse to start when the machine is short of PTYs                        | api and holder setup                        |
-| Holder tests use only their run's home, reach no tmux, and leave no holder running | holder setup and teardown                   |
-| A signal is sent only from a chokepoint that checks its target                     | `make check` (`scripts/check-standards.ts`) |
-| A test that may signal processes it didn't start runs only in a sandbox            | `make test-rust-all`; `require_sandbox()`   |
-| Suites never synthesise CPU load on a shared machine                               | review; `--cpus` quota on each container    |
-| Every test runs under a memory and time cap                                        | `make check`; vitest setup; cargo's runner  |
-| Fakes over mocks; behaviour-named tests; no snapshots of terminal output           | review                                      |
-| Behaviour tests are black-box: they reach the daemon only through public surfaces  | review                                      |
+| Rule                                                                              | Enforced by                                 |
+| --------------------------------------------------------------------------------- | ------------------------------------------- |
+| A test that passes without the change it accompanies is rejected                  | CI on pull requests (`make test-falsify`)   |
+| Each test falsify can't judge needs a `Control:` whose break falsify runs         | CI on pull requests (`make test-falsify`)   |
+| Small tests (`*.test.ts`) touch no files, sockets, processes or databases         | `make lint`, but not in `tests/support`     |
+| No `.only`, `.skip`, assertion-free tests, or conditionals inside tests           | `make lint` (vitest rules)                  |
+| Every source file with runtime code has a sibling test, or a named covering test  | `make check` (`scripts/check-standards.ts`) |
+| Test files type-check                                                             | `make typecheck` (`tsconfig.dev.json`)      |
+| Tests that run the daemon and real agents start only on a disposable host         | api and e2e setup                           |
+| Tests can't reach the user's tmux servers                                         | api and e2e setup                           |
+| Test runs refuse to start when the machine is short of PTYs                       | api setup; the holder's binary tests        |
+| Holder tests use only their own home, reach no tmux, and leave no holder running  | the holder's binary tests and their ledger  |
+| A signal is sent only from a chokepoint that checks its target                    | `make check` (`scripts/check-standards.ts`) |
+| A test that may signal processes it didn't start runs only in a sandbox           | `make test-rust-all`; `require_sandbox()`   |
+| Suites never synthesise CPU load on a shared machine                              | review; `--cpus` quota on each container    |
+| Every test runs under a memory and time cap                                       | `make check`; vitest setup; cargo's runner  |
+| Fakes over mocks; behaviour-named tests; no snapshots of terminal output          | review                                      |
+| Behaviour tests are black-box: they reach the daemon only through public surfaces | review                                      |
 
 Rust tests follow this page too, with the differences in `rust.md` § Tests: nextest, proptest,
 insta for protocol frames, cargo-fuzz for every function that takes bytes from outside, and
@@ -40,7 +40,8 @@ Engineering at Google_.
 | medium | `src/**/x.medium.test.ts`                       | temporary files, subprocesses, sockets | `make test-medium`                                 |
 | medium | `scripts/*.medium.test.ts`                      | temporary files, git, subprocesses     | `make test-medium`                                 |
 | medium | `scripts/*-bench.medium.test.ts`                | the hook and CLI binaries, timed       | `make test-bench`                                  |
-| medium | `tests/holder/*.test.ts`                        | holders and real PTYs                  | `make test-real ARGS=holder`                       |
+| medium | `crates/bazhen-holder/tests/binary/**`          | holders and real PTYs                  | `make test-real ARGS=holder`                       |
+| medium | `crates/bazhen-stand-in-daemon/tests/chaos.rs`  | holders under a daemon's faults        | `make test-real ARGS=holder`                       |
 | medium | `crates/bazhen-host-guard/tests/containment.rs` | holders in real systemd scopes         | `make test-containment`, CI's containment job only |
 | large  | `tests/api/*.test.ts`                           | the daemon as a process, holders, CLIs | `make test-real ARGS=api`                          |
 | large  | `tests/e2e/*.spec.ts`                           | a daemon on holders, web, browser      | `make test-real ARGS=e2e`                          |
@@ -54,10 +55,11 @@ and runs in `make test-real ARGS=rust` (§ Hermeticity).
 `make check` runs the small and medium tests, the benchmarks' tests and the Rust tests that
 signal nothing (`make test-rust`) on the host. None of them runs an agent or signals a process it
 didn't start, and only one runs the daemon: `crates/bazhen-daemon/tests/refusals.rs`, which
-starts it on a home it must refuse, so it exits before it serves. The holder tests and the Rust
-tests that start a holder, close a child or sweep the ledger do signal such processes, as a closing
-holder signals its child's session, so they run only on a disposable host:
-`make test-real ARGS=holder` and `make test-real ARGS=rust`, or CI. The api and e2e tests run the daemon and real agents, so they
+starts it on a home it must refuse, so it exits before it serves. The Rust tests that start a
+holder, close a child or sweep the ledger do signal such processes, as a closing holder signals its
+child's session, so they run only on a disposable host: `make test-real ARGS=holder` (the holder's
+tests and the stand-in daemon's chaos tests, `make test-holder`) and `make test-real ARGS=rust`
+(all of them), or CI. The api and e2e tests run the daemon and real agents, so they
 run only on a disposable host too: the test container (`make test-real`, which builds it from the
 worktree without mounting it) or a CI runner. A disposable host carries a root-owned
 `/etc/bazhen-disposable-host`, and for the api and e2e tests is Linux; their setup refuses to
@@ -131,8 +133,8 @@ Every new test must be shown to fail without the code it covers.
   `crates/bazhen-falsify/src/changes.rs`, and the protocol id the Rust crates speak with them.
   A test that runs a Rust binary finds it in the repository's target folder. When a judged test,
   or anything its imports (relative, or a workspace package's exports) or the source paths it
-  names lead to, names one (`target/<profile>/<name>`, as `tests/api`, `tests/holder`,
-  the e2e config and `scripts/engine-snapshot.medium.test.ts` do), the branch's
+  names lead to, names one (`target/<profile>/<name>`, as `tests/api`, the e2e config and
+  `scripts/engine-snapshot.medium.test.ts` do), the branch's
   Rust changes are reverted too. Each binary reached that the base has is then built there with
   `cargo build --quiet --locked --profile <profile> -p <package> --bin <name>` and copied to the
   worktree's own target folder, so the test runs the base's binaries, built with HEAD's
@@ -437,8 +439,8 @@ re-sweep doesn't triage them again. Each is matched by function and mutation, no
 script refuses a run in which one names other than the mutants it was classed for, or one whose
 line of source isn't the one it was classed on, so code that moves can't leave one excluding a
 mutant nobody read.
-Every mutant cargo-mutants' Rust tests miss is judged again by `make test-holder`, so one only
-the black-box suite catches isn't counted missed. A survivor gets a test that kills it, or a note
+Every mutant cargo-mutants' Rust tests miss is judged again by `make test-holder`, which adds the
+stand-in daemon's chaos tests, so one only they catch isn't counted missed. A survivor gets a test that kills it, or a note
 saying why it changes nothing. `--only <regex>` narrows a group to the mutants whose names it
 matches, to see new tests kill them: each one caught is printed with the tests that failed on it and
 where they panicked, what the tests' `Control:` trailers name. It refuses a narrowed run that would
@@ -646,7 +648,7 @@ A test owns everything it touches and leaves nothing behind.
 - **The host.** The daemon and real agents run only in the container or CI (above). A global setup
   runs no build or compile step: a step that fails there makes vitest run teardown on a half-made
   setup.
-- **Paths.** Medium, api and holder runs get a temporary `BAZHEN_HOME`. Unit runs point
+- **Paths.** Medium and api runs get a temporary `BAZHEN_HOME`. Unit runs point
   it at a path that doesn't exist. A Rust test builds the paths it needs from a temporary
   directory of its own; one that starts a binary clears the child's environment and gives it
   `HOME` and `BAZHEN_HOME` there (`crates/bazhen-daemon/tests/refusals.rs`). Never read or write
@@ -654,20 +656,14 @@ A test owns everything it touches and leaves nothing behind.
 - **tmux.** Bazhen runs no tmux, but an agent or a shell under test may. Each api and e2e run
   gets its own `TMUX_TMPDIR` and runs outside any tmux client (`TMUX` unset), so a tmux command
   anything in it runs can't reach the user's own servers.
-- **Holders.** Holder tests run on a disposable host, under a temporary `BAZHEN_HOME` in `/tmp`, so
-  the longest holder socket path fits the 103 bytes a Unix socket allows on macOS. Take paths from
-  `tests/support/holder-home.ts`, whose `testHome()` and `holderSocket()` refuse any home but the
-  run's. Close every holder a test starts in `afterAll`: teardown closes any still answering,
-  through the protocol, and fails the run naming each. It counts a holder closed only once its pid
-  is gone too, and otherwise keeps the home for whatever it ran. `tmux` on their `PATH` refuses to
-  run, and teardown fails the run if anything appears in their `TMUX_TMPDIR`. A holder's child gets
-  only its spec's environment: build it with `holderEnv()` or `holderProcessSpec()`, which put
-  `HOME`, `XDG_*` and `TMUX_TMPDIR` in the run's home and the refusal first on `PATH`.
-  `requireHolderEnv()` refuses any other, and any variable but those, terminal and locale settings
-  and a test's own `BZ_TEST_*`. A holder test starts processes only through
-  `tests/support/holder-spawn.ts`, which passes their env through it; lint bans `tests/holder`
-  everything else that starts one: `child_process`, `module`'s `createRequire`, `cluster` and
-  `worker_threads`.
+- **Holders.** The holder's binary tests (`crates/bazhen-holder/tests/binary`) run on a disposable
+  host, each holder under a home of its test's own in `/tmp`, so the longest holder socket path fits
+  the 103 bytes a Unix socket allows on macOS. A holder's child gets the test's `PATH`, and `HOME`
+  and `TMUX_TMPDIR` in that home, so a program that reads its config or runs `tmux` never reaches
+  the user's. Each holder starts under a CPU-time limit and is recorded in a ledger with its start
+  time and its owning test process's; a guard kills it when its test ends, and a later run sweeps
+  it if its owner died first, killing nothing whose start time and command no longer match. A test
+  fails, naming the count, when the PTYs it needs would take the machine past the tests' cutoff.
 - **Signals.** A signal to a wrong pid ends someone else's work, and one to -1 every process the
   user owns. Raw signal calls (`process.kill`, `process._kill` or `process.abort` however it is
   reached: directly, by a default or namespace import or a re-export, through a variable declared or

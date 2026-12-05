@@ -1,6 +1,7 @@
 // Runs cargo-mutants over the holder crate, one group of its code at a time, and judges each
-// mutant its Rust tests miss again with the holder suite, the black-box contract the daemon
-// relies on (docs/standards/testing.md § Falsification). It reports each mutant as:
+// mutant its Rust tests miss again with the holder suite (`make test-holder`), which adds the
+// stand-in daemon's chaos tests: holders under the faults a daemon's machine deals them
+// (docs/standards/testing.md § Falsification). It reports each mutant as:
 //   caught     a Rust test failed
 //   suite      no Rust test failed, but the holder suite did
 //   missed     neither did: a gap in the tests, or a mutant that changes nothing

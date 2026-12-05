@@ -40,10 +40,6 @@ const FIXTURES: Record<string, string> = {
     'export { isAlive } from "@bazhen/host-guard";\n' +
     'export { connectHolder } from "@bazhen/runtime-holder";\n' +
     'export { a } from "../../packages/runtime-holder/src/client.ts";\n',
-  "tests/holder/f.test.ts":
-    'export { isAlive } from "@bazhen/host-guard";\n' +
-    'export { web } from "@bazhen/web";\n' +
-    'export { connectHolder } from "@bazhen/runtime-holder";\n',
   "tests/support/i.ts":
     'export { startHolderWith } from "../../packages/host-guard/src/holder.ts";\n',
   "tests/soak/j.ts": 'export { killHolderAt } from "../../packages/host-guard/src/signal.ts";\n',
@@ -65,10 +61,6 @@ const FIXTURES: Record<string, string> = {
   "packages/host-guard/src/p.test.ts":
     'export { killHolderAt } from "./signal.ts";\nexport { vouchHolderWith } from "./holder.ts";\n',
   "packages/host-guard/src/q.medium.test.ts": 'export { killHolderAt } from "./signal.ts";\n',
-  "tests/holder/g.test.ts":
-    'export { spawn } from "node:child_process";\n' +
-    'export { createRequire } from "node:module";\nexport { fork } from "cluster";\n' +
-    'export { Worker } from "node:worker_threads";\n',
 };
 
 type Diagnostic = { code?: string; filename?: string };
@@ -134,11 +126,6 @@ describe("the generated oxlint config, run by oxlint", () => {
       // @playwright/test's default export is its `test`.
       "tests/e2e/w.spec.ts": ["eslint(no-restricted-imports)", "eslint(no-restricted-imports)"],
       "tests/e2e/page.ts": [],
-      "tests/holder/f.test.ts": ["eslint(no-restricted-imports)", "eslint(no-restricted-imports)"],
-      "tests/holder/g.test.ts": [
-        "bazhen(start-guard)",
-        ...Array(4).fill("eslint(no-restricted-imports)"),
-      ],
       "tests/support/i.ts": ["eslint(no-restricted-imports)"],
       "tests/soak/j.ts": ["eslint(no-restricted-imports)"],
       "k.ts": ["eslint(no-restricted-imports)"],
@@ -188,7 +175,6 @@ describe("each package.json, against the import matrix", () => {
       "apps/web": [],
       "tests/api": [],
       "tests/e2e": [],
-      "tests/holder": [],
     });
   });
 });

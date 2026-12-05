@@ -320,12 +320,6 @@ importers:
         specifier: 1.65.1
         version: 1.65.1
 
-  tests/holder:
-    dependencies:
-      '@bazhen/runtime-holder':
-        specifier: workspace:*
-        version: link:../../packages/runtime-holder
-
 packages:
 
   '@anthropic-ai/claude-code-darwin-arm64@2.1.332':

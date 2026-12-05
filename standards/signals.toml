@@ -75,12 +75,6 @@ at = '"child_process"'
 why = "a module a small test may not import, named in its ban, which loads nothing"
 fixture = true
 
-[[ALLOWED_SIGNALS."scripts/lint-config.ts"]]
-code = '\["child_process", "module", "cluster", "worker_threads"\]\.flatMap'
-at = '"child_process"'
-why = "a module that starts processes, named where a wrapper must start them, which loads nothing"
-fixture = true
-
 [[ALLOWED_SIGNALS."scripts/lint-config.test.ts"]]
 code = 'banned\("scripts\/\*\*\/\*\.test\.ts"\)\.includes\("node:child_process"\)'
 at = '"node:child_process"'

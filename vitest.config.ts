@@ -44,23 +44,11 @@ export default defineConfig({
         },
       },
       {
-        // Real PTYs and holders, on a disposable host only (its setup checks), and no tmux reachable.
-        test: {
-          name: "holder",
-          include: ["tests/holder/**/*.test.ts"],
-          globalSetup: [CAPPED, "tests/support/holder-setup.ts"],
-          setupFiles: [SEEDED],
-          fileParallelism: false,
-          maxWorkers: 1,
-          testTimeout: 30_000,
-        },
-      },
-      {
         // capped in a real systemd scope: only where a user manager runs, as CI's containment job.
         test: {
           name: "containment",
           include: [CAPPED_SCOPE],
-          globalSetup: [CAPPED, "tests/support/holder-setup.ts"],
+          globalSetup: [CAPPED],
           setupFiles: [SEEDED],
           fileParallelism: false,
           maxWorkers: 1,
