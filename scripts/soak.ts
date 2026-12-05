@@ -610,10 +610,15 @@ export interface Viewing {
  * Lets every view read what has reached its socket. The soak reads its views on the thread that
  * also takes apart each attach it records, a flood's over a megabyte, so a view's newest bytes can
  * wait in its socket for a second or more; and a timer that fell due meanwhile runs before any
- * socket is read. One turn of the event loop reads them, so a view read or closed after it is
- * read up to when it was.
+ * socket is read. Waiting two turns of the event loop takes it through a look at every socket
+ * whatever phase it is awaited in: one is enough from a timer, but from an I/O callback the next
+ * turn comes straight after, with no look between. So a view read or closed after it is read up
+ * to when it was.
  */
-export const readArrived = (): Promise<void> => nextTurn();
+export async function readArrived(): Promise<void> {
+  await nextTurn();
+  await nextTurn();
+}
 
 /**
  * A view's snapshot and the stream after it, read for `holdMs` once the snapshot has arrived, with

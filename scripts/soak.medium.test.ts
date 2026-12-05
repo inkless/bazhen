@@ -3,7 +3,7 @@ import { connect, createServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
-import { main, readRun, type Viewing, watch } from "./soak.ts";
+import { main, readArrived, readRun, type Viewing, watch } from "./soak.ts";
 
 const root = mkdtempSync(join(tmpdir(), "bz-soak-run-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -190,6 +190,32 @@ describe("watch", () => {
       expect(watched.stream.toString()).toBe("late");
     } finally {
       close();
+    }
+  });
+});
+
+describe("readArrived", () => {
+  it("reads what reached a socket when awaited from code an I/O callback ran", async () => {
+    const view = await socketPair();
+    const trigger = await socketPair();
+    const got: Buffer[] = [];
+    view.reader.on("data", (chunk: Buffer) => got.push(chunk));
+    try {
+      // Run from the trigger's data callback, as an attach's end can be: bytes reach the view's
+      // socket after the loop last looked, and the soak then waits for them to be read.
+      const read = new Promise<string>((done) => {
+        trigger.reader.once("data", () => {
+          view.writer.write("late");
+          const busy = Date.now() + 50;
+          while (Date.now() < busy);
+          void readArrived().then(() => done(Buffer.concat(got).toString()));
+        });
+      });
+      trigger.writer.write("go");
+      expect(await read).toBe("late");
+    } finally {
+      view.close();
+      trigger.close();
     }
   });
 });
