@@ -123,19 +123,14 @@ Every new test must be shown to fail without the code it covers.
   before pushing. It takes the branch's new tests and runs them against the source as it was at the
   branch's merge base with main (origin/main when there is a remote), in a throwaway
   worktree. The falsify rail (`crates/bazhen-falsify`) judges both the TypeScript and the Rust
-  tests itself, as it does when `BZ_FALSIFY_VITEST_HALF` is unset, empty or `rail`.
-  `BZ_FALSIFY_VITEST_HALF=node` hands the run to `scripts/falsify.ts` instead, as before the rail
-  took it over: it is the way back while the TypeScript falsify remains, and falsify refuses any
-  other value. `make test-real ARGS=falsify` passes it on to the suite's container; to turn CI
-  back, set it in the `env` of the falsify job's `make` step in `.github/workflows/ci.yml`. The
-  source is every file the branch changed under `apps/*/src` or `packages/*/src`, its
+  tests. The source is every file the branch changed under `apps/*/src` or `packages/*/src`, its
   TypeScript under `scripts/`, the lists under `standards/` and the root `Makefile`, tests aside;
-  a test that names `"Makefile"` is related to it. `scripts/falsify.ts`
-  is reverted like any other script: the copy that runs is your checkout's, so only the tests
-  see the base's. A script's committed output is reverted with it (`.oxlintrc.json` with
-  `scripts/lint-config.ts`; the protocol's schema and fixtures with their sources), listed in
-  `GENERATED` in `crates/bazhen-falsify/src/changes.rs` (and in `scripts/falsify.ts` while it
-  remains, which a test keeps the same), and the protocol id the Rust crates speak with them.
+  a test that names `"Makefile"` is related to it. The scripts falsify runs
+  (`scripts/falsify-reporter.ts`, `scripts/test-calls.ts`) are reverted like any other script:
+  the copies that run are your checkout's, so only the tests see the base's. A script's committed
+  output is reverted with it (`.oxlintrc.json` with `scripts/lint-config.ts`; the protocol's
+  schema and fixtures with their sources), listed in `GENERATED` in
+  `crates/bazhen-falsify/src/changes.rs`, and the protocol id the Rust crates speak with them.
   A test that runs a Rust binary finds it in the repository's target folder. When a judged test,
   or anything its imports (relative, or a workspace package's exports) or the source paths it
   names lead to, names one (`target/<profile>/<name>`, as `tests/cli`, `tests/api`,
@@ -148,15 +143,17 @@ Every new test must be shown to fail without the code it covers.
   or to that binary's crates' manifests; a change to the workspace's manifest or lockfile alone
   needs a control. A test that fails while it reaches a binary the base doesn't build is INVALID.
   Binaries that won't build fail the check, naming cargo's error. A new helper that names a binary
-  goes in `RUNS_BINARIES` in `scripts/falsify.medium.test.ts`, which fails until it does. A rail
+  goes in `RUNS_BINARIES` in `crates/bazhen-falsify/tests/census.rs`, which fails until it does. A rail
   run through `scripts/xtask.sh` isn't followed to the binaries it runs, so a TypeScript test that
   runs one (`bench-hook`, `bench-engine`) needs a control. The
   judged tests run once per vitest project, as each project's make target runs them. A branch
   that changes falsify,
-  anything it imports, or how it is run is judged by the base's falsify too, in CI and in
-  `make test-real ARGS=falsify` (`make test-falsify-base`, `scripts/falsify-base.ts`, which
-  runs only in a sandbox), so its new tests also need what that falsify asks for, usually a
-  `Control:` line. Only committed work counts. Each test comes out as one of:
+  anything it runs, or how it is run is judged by the base's falsify too, in CI and in
+  `make test-real ARGS=falsify` (`make test-falsify-base`, `scripts/xtask.sh falsify --by-base`,
+  which runs only in a sandbox), so its new tests also need what that falsify asks for, usually a
+  `Control:` line. The files it watches are what the base's falsify and the branch's list with
+  `--harness`, and how CI and the container run falsify; a base whose falsify isn't the rail is
+  refused, so rebase onto one that is. Only committed work counts. Each test comes out as one of:
   - **KILLED** — it failed. Good.
   - **SURVIVED** — it passed without the change, so it can't detect the change. The check
     fails. Only a test that directly imports a reverted file, runs one it names with
@@ -376,10 +373,7 @@ is judged there with no network, the base's falsify included. When falsify can't
 worktree's dependencies, it prints the end of what pnpm said.
 
 Falsify reverts and mutates code that signals processes, which is why the rail judges only in a
-sandbox. `scripts/falsify.ts` run by hand outside one still refuses a branch that would revert
-such code (`isSignallingSource`), or run a test that signals (`isSignallingTest`), and judges none
-of it; a branch that touches the Rust workspace it hands to the rail, which refuses it there. The
-rail also runs the Rust tests ignored as signalling, which a plain nextest run skips.
+sandbox. The rail also runs the Rust tests ignored as signalling, which a plain nextest run skips.
 Stryker-style mutation scores are not a gate, because their cost and equivalent mutants make the
 number meaningless.
 
