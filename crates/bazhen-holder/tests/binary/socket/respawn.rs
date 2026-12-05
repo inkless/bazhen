@@ -1,7 +1,6 @@
 //! `respawn` through the built binary: a new child of a higher generation on a fresh PTY, and what
 //! every connection is told of it, in order.
 
-use std::collections::BTreeMap;
 use std::path::Path;
 
 use bazhen_holder_proto::body::{
@@ -16,13 +15,11 @@ use super::{
 use crate::{Result, home, start_time, sweep};
 
 impl Client {
-    fn respawn(&mut self, generation: u64, argv: &[&str]) -> Result<Request> {
-        let mut env = BTreeMap::new();
-        env.insert("PATH".to_owned(), std::env::var("PATH")?);
+    pub(super) fn respawn(&mut self, generation: u64, argv: &[&str]) -> Result<Request> {
         let body = ProcessSpec {
             argv: Argv::new(argv.iter().map(|&a| a.to_owned()).collect())?,
             cwd: NonEmpty::new("/")?,
-            env: Env::new(env)?,
+            env: Env::new(crate::child_env(&self.home))?,
             generation: Generation::new(generation)?,
             theme: None,
         };

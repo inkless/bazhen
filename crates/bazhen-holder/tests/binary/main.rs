@@ -351,6 +351,8 @@ struct Start<'a> {
     stderr: bool,
     /// CPU-seconds the holder may use before `SIGXCPU` ends it, `HOLDER_CPU_SECONDS` if none.
     cpu_seconds: Option<u32>,
+    /// The holder's whole environment, in place of the test's.
+    env: Option<&'a [(&'a str, &'a str)]>,
 }
 
 /// The CPU-seconds a holder may use when its test names none: enough for any test but a flood.
@@ -367,10 +369,13 @@ fn spawn(spec: &[u8], how: &Start<'_>) -> Result<Started> {
         python.args(["-c", block]);
         python
     } else {
-        let mut sh = Command::new("sh");
+        let mut sh = Command::new("/bin/sh");
         sh.arg("-c");
         sh
     };
+    if let Some(env) = how.env {
+        command.env_clear().envs(env.iter().copied());
+    }
     command
         .args([&script, HOLDER])
         .stdin(Stdio::piped())
@@ -449,9 +454,19 @@ fn home(name: &str) -> Result<Home> {
     Ok(Home(dir))
 }
 
+/// The environment a test's child gets: the test's PATH, and a home and tmux directory in its
+/// `Home`, so a program that reads its config or runs `tmux` never reaches the user's.
+fn child_env(home: &Path) -> BTreeMap<String, String> {
+    let home = home.display().to_string();
+    BTreeMap::from([
+        ("PATH".to_owned(), std::env::var("PATH").unwrap_or_default()),
+        ("HOME".to_owned(), home.clone()),
+        ("TMUX_TMPDIR".to_owned(), home),
+    ])
+}
+
 fn spec(home: &Path, argv: &[&str], change: impl FnOnce(&mut serde_json::Value)) -> Vec<u8> {
-    let mut env = BTreeMap::new();
-    env.insert("PATH", std::env::var("PATH").unwrap_or_default());
+    let env = child_env(home);
     let mut spec = serde_json::json!({
         "protocol": ["1.0"],
         "terminalId": "t1",

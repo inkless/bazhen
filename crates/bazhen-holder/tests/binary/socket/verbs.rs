@@ -60,7 +60,7 @@ impl Client {
         Ok(())
     }
 
-    fn resize(&mut self, cols: u64, rows: u64) -> Result<Request> {
+    pub(super) fn resize(&mut self, cols: u64, rows: u64) -> Result<Request> {
         let body = Size {
             cols: Cols::new(cols)?,
             rows: Rows::new(rows)?,
@@ -89,7 +89,7 @@ impl Client {
         }
     }
 
-    fn screen(&mut self, history: u64) -> Result<Screen> {
+    pub(super) fn screen(&mut self, history: u64) -> Result<Screen> {
         let request = Request::Screen {
             id: self.id(),
             body: ScreenRequest {
