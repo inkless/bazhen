@@ -410,38 +410,6 @@ fn fails_on_a_control_naming_a_rust_test_the_base_already_has() -> Result<()> {
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn asks_a_test_that_runs_a_rust_binary_for_a_control_line_alone_and_takes_one() -> Result<()> {
-    bazhen_test_signal::require_sandbox().unwrap();
-    judged(&(Some(1), true, Some(0), true), |leg| {
-        let before = leg.change_cli(OTHER_CRATE, &[("STUB_STATUS", "passed")], &[])?;
-        let control = format!("Control: {CLI_TEST} › caps: x -> y");
-        leg.fx
-            .commit(&["--allow-empty", "-m", "test: control", "-m", &control])?;
-        let base = leg.head("HEAD~2")?;
-        let after = leg.falsify(
-            &["--base", &base],
-            &[
-                ("STUB_SOURCE", CLI_MAIN),
-                ("STUB_TEST", CLI_TEST),
-                ("STUB_STATUS", "passed"),
-            ],
-        )?;
-        Ok((
-            before.status,
-            before
-                .output
-                .contains("These run a Rust binary, so each needs a control of its own."),
-            after.status,
-            after.output.contains(&format!(
-                "  INVALID  {CLI_TEST} › caps (passed; unrelated to the source change) \
-                 (controlled by name: runs target/release/bazhen)\n"
-            )),
-        ))
-    })
-}
-
-#[test]
-#[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn takes_a_line_alone_for_a_test_vitest_titles_each_case_of_and_runs_no_break_of_it() -> Result<()>
 {
     bazhen_test_signal::require_sandbox().unwrap();
@@ -514,62 +482,296 @@ fn runs_the_break_of_a_test_written_with_each_whose_results_keep_its_title() -> 
     })
 }
 
-/// Rewrites the branch so it adds the CLI's crate, and `files`, and its test file has `head` above
-/// the `caps` test; commits the bare control of `caps`, and gives falsify's run against the base
-/// with `caps` `CONTROLLABLE`: its status, and whether its control doesn't hold for want of a
-/// break.
-fn bare_control_of_a_test_beside_a_binary(
-    leg: &mut Leg,
-    head: &str,
-    files: &[(&str, &str)],
-) -> Result<(Option<i32>, bool)> {
-    let test = leg.branch_test(head)?;
-    let mut amended = vec![
-        (CLI_MAIN, "fn main() {}\n"),
-        ("crates/bazhen/Cargo.toml", "[package]\nname = \"bazhen\"\n"),
-        (TEST, test.as_str()),
-    ];
-    amended.extend(files);
-    leg.amend_branch(&amended)?;
-    let bare = leg.controlled(&[])?;
-    let result = leg.against_base(&CONTROLLABLE)?;
-    Ok((
-        result.status,
-        result.output.contains(&format!(
-            "(its control doesn't hold: commit {bare} holds no ```diff block)\n"
-        )),
-    ))
+/// The CLI's main at the base and at HEAD, where `cli_on_main` puts it.
+const CLI_AT_HEAD: &str = "fn main() {}";
+/// The stub's setting that fails a test while the CLI it runs says MARK, as `breaks_cli` makes it.
+const FAILS_ON_A_BROKEN_CLI: (&str, &str) = ("STUB_FAIL_IF_CLI", MARK);
+/// The most commits whose break may rebuild a binary falsify runs.
+const MAX_REBUILDS: usize = 5;
+
+/// The break of the CLI's main the stub fails a test that runs it under.
+fn breaks_cli() -> String {
+    break_of(CLI_MAIN, CLI_AT_HEAD, &marked(CLI_AT_HEAD))
+}
+
+impl Leg {
+    /// Puts the CLI's crate and another on main, and rewrites the branch so its test file names the
+    /// CLI's release binary in its own code, above `caps`, and it has `files`.
+    fn cli_on_main(&mut self, files: &[(&str, &str)]) -> Result<()> {
+        let main = format!("{CLI_AT_HEAD}\n");
+        self.fx.rust_on_main(
+            &[],
+            &[
+                (CLI_MAIN, &main),
+                ("crates/bazhen/Cargo.toml", "[package]\nname = \"bazhen\"\n"),
+                (OTHER_CRATE, "pub fn f() {}\n"),
+                ("crates/holder/Cargo.toml", "[package]\nname = \"holder\"\n"),
+            ],
+        )?;
+        let test = self.branch_test(&format!(
+            "{IMPORTS}const cli = \"target/release/bazhen\";\n"
+        ))?;
+        let mut amended = vec![(TEST, test.as_str())];
+        amended.extend(files);
+        self.amend_branch(&amended)
+    }
+
+    /// The commits of the branch's change to the CLI's test that `change_cli` made, then a commit
+    /// holding `blocks` and a control of the CLI's test; falsify's run against the base, its test
+    /// passing but for `extra`, and the control's commit.
+    fn cli_controlled(
+        &mut self,
+        blocks: &[String],
+        extra: &[(&str, &str)],
+    ) -> Result<(crate::fixture::Outcome, String)> {
+        let line = format!("Control: {CLI_TEST} › caps: marks the CLI broken -> it fails");
+        let commit = self.guard_commit(blocks, &[&line], "verbatim")?;
+        let base = self.head("HEAD~2")?;
+        let stub = [
+            ("STUB_SOURCE", CLI_MAIN),
+            ("STUB_TEST", CLI_TEST),
+            ("STUB_STATUS", "passed"),
+        ];
+        let result = self.falsify(&["--base", &base], &[&stub[..], extra].concat())?;
+        Ok((result, commit))
+    }
 }
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn asks_a_break_of_a_test_whose_file_names_a_binary_only_in_a_comment() -> Result<()> {
+fn controls_a_test_that_runs_a_rust_binary_by_a_break_of_the_rust_it_is_built_from() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    judged(&(Some(1), true), |leg| {
-        let head = format!("{IMPORTS}// as \"target/release/bazhen\" would\n");
-        bare_control_of_a_test_beside_a_binary(leg, &head, &[])
+    let old = "fn main() { old }";
+    let expected = (Some(1), true, Some(0), true, vec![Some(marked(old))]);
+    judged(&expected, |leg| {
+        let before = leg.change_cli(OTHER_CRATE, &[("STUB_STATUS", "passed")], &[])?;
+        let (after, _) = leg.cli_controlled(
+            &[break_of(CLI_MAIN, old, &marked(old))],
+            &[FAILS_ON_A_BROKEN_CLI],
+        )?;
+        Ok((
+            before.status,
+            before.output.contains(&format!(
+                "These run a Rust binary. Each needs a control of its own: a commit on the branch \
+                 whose message holds a ```diff block breaking the source the test imports, or the \
+                 Rust a binary it names is built from, and a line naming the test by its file and \
+                 title. Falsify builds HEAD's binaries, and rebuilds those the break changes; the \
+                 test must pass at HEAD and fail under the break on an assertion of its own:\n  \
+                 Control: {CLI_TEST} › caps: <what you broke> -> <how it failed>\n"
+            )),
+            after.status,
+            after
+                .output
+                .contains(&format!("  CONTROLLED {CLI_TEST} › caps (")),
+            leg.logged_under_breaks("BUILT FROM: "),
+        ))
     })
 }
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn asks_a_break_of_a_test_that_reaches_a_binary_only_through_an_import_s_import() -> Result<()> {
+fn leaves_a_bare_control_line_of_a_test_that_runs_a_rust_binary_unheld() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
     judged(&(Some(1), true), |leg| {
-        let head = format!("{IMPORTS}import {{ cli }} from \"./via.ts\";\n");
-        bare_control_of_a_test_beside_a_binary(
-            leg,
-            &head,
+        leg.change_cli(OTHER_CRATE, &[("STUB_STATUS", "passed")], &[])?;
+        let (after, bare) = leg.cli_controlled(&[], &[])?;
+        Ok((
+            after.status,
+            after.output.lines().any(|l| {
+                l.starts_with(&format!("  INVALID  {CLI_TEST} › caps "))
+                    && l.ends_with(&format!(
+                        "(its control doesn't hold: commit {bare} holds no ```diff block)"
+                    ))
+            }),
+        ))
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn leaves_a_test_that_runs_a_rust_binary_invalid_when_it_passes_under_a_break_of_the_rust()
+-> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    judged(&uncontrolled("it passes under the break in <0>"), |leg| {
+        leg.cli_on_main(&[])?;
+        let commit = leg.controlled(&[breaks_cli()])?;
+        leg.control_verdict(&[], &[commit])
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn runs_each_break_after_the_first_against_head_s_binary_rebuilding_only_for_one_of_its_rust()
+-> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let expected = (
+        controlled_verdict(),
+        vec![Some(marked(CLI_AT_HEAD)), Some(CLI_AT_HEAD.to_owned())],
+        3_usize,
+    );
+    judged(&expected, |leg| {
+        leg.cli_on_main(&[])?;
+        // The newer commit's break runs first.
+        let source = leg.controlled(&[breaks_v()])?;
+        let rust = leg.controlled(&[breaks_cli()])?;
+        Ok((
+            leg.control_verdict(&[FAILS_ON_A_BROKEN_CLI], &[source, rust])?,
+            leg.logged_under_breaks("BUILT FROM: "),
+            // The base's, HEAD's, and one under the break of the CLI's main.
+            leg.log()
+                .lines()
+                .filter(|l| l.starts_with("BUILD: "))
+                .count(),
+        ))
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn leaves_a_test_invalid_when_its_binary_doesn_t_build_under_its_control_s_break() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let why = "target/release/bazhen doesn't build under the break in <0>: cargo said: \
+               error[E0425]: cannot find value `x` in this scope";
+    judged(&uncontrolled(why), |leg| {
+        leg.cli_on_main(&[])?;
+        let commit = leg.controlled(&[breaks_cli()])?;
+        leg.control_verdict(&[("STUB_FAIL_BUILD_IF", MARK)], &[commit])
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn runs_the_break_after_one_its_binary_doesn_t_build_under_against_head_s_binary() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let why = "target/release/bazhen doesn't build under the break in <1>: cargo said: \
+               error[E0425]: cannot find value `x` in this scope";
+    let expected = (uncontrolled(why), vec![Some(CLI_AT_HEAD.to_owned())]);
+    judged(&expected, |leg| {
+        leg.cli_on_main(&[])?;
+        // The newer commit's break runs first, and cargo writes its binary before it fails.
+        let source = leg.controlled(&[breaks_v()])?;
+        let rust = leg.controlled(&[breaks_cli()])?;
+        Ok((
+            leg.control_verdict(
+                &[("STUB_FAIL_BUILD_IF", MARK), FAILS_ON_A_BROKEN_CLI],
+                &[source, rust],
+            )?,
+            leg.logged_under_breaks("BUILT FROM: "),
+        ))
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn runs_head_and_its_breaks_without_a_binary_the_base_built_that_head_s_workspace_drops()
+-> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let old_main = "crates/old/src/main.rs";
+    judged(&(controlled_verdict(), 1_usize, 0_usize), |leg| {
+        leg.fx.rust_on_main(
+            &[],
             &[
-                (
-                    "packages/a/src/via.ts",
-                    "export { cli } from \"./cli.ts\";\n",
-                ),
-                (
-                    "packages/a/src/cli.ts",
-                    "export const cli = \"target/release/bazhen\";\n",
-                ),
+                (old_main, "fn main() {}\n"),
+                ("crates/old/Cargo.toml", "[package]\nname = \"old\"\n"),
             ],
-        )
+        )?;
+        leg.cli_on_main(&[])?;
+        let test = leg.branch_test(&format!(
+            "{IMPORTS}const cli = \"target/release/bazhen\";\nconst old = \"target/release/old\";\n"
+        ))?;
+        // HEAD keeps the crate, so the test reaches its binary, but not the binary: the base,
+        // its Rust reverted, builds `old`, and HEAD's build has none to build.
+        leg.git(&["rm", "--quiet", old_main])?;
+        leg.amend_branch(&[(TEST, &test)])?;
+        let commit = leg.controlled(&[breaks_v()])?;
+        let verdict = leg.control_verdict(&[], &[commit])?;
+        let log = leg.log();
+        Ok((
+            verdict,
+            // The base's build, the only one that builds it.
+            log.lines()
+                .filter(|l| l.starts_with("BUILD: ") && l.contains(" --bin old"))
+                .count(),
+            // HEAD's run and the break's, which find none.
+            log.split("\nARGS: ")
+                .filter(|run| {
+                    let first = run.lines().next().unwrap_or_default();
+                    first.contains("falsify-report-guard-")
+                })
+                .filter(|run| {
+                    run.lines()
+                        .any(|l| l.starts_with("RAN target/release/old: "))
+                })
+                .count(),
+        ))
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn refuses_a_break_of_rust_the_binary_a_test_names_isn_t_built_from() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let why = format!(
+        "the break in <0>: {OTHER_CRATE} isn't Rust a binary the test names is built from at HEAD"
+    );
+    judged(&(uncontrolled(&why), 0_usize), |leg| {
+        leg.cli_on_main(&[])?;
+        let unbuilt = "pub fn f() {}";
+        let commit = leg.controlled(&[break_of(OTHER_CRATE, unbuilt, &marked(unbuilt))])?;
+        Ok((
+            leg.control_verdict(&[FAILS_ON_A_BROKEN_CLI], &[commit])?,
+            leg.sources_under_breaks().len(),
+        ))
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn refuses_more_breaks_that_may_rebuild_a_binary_than_falsify_runs_before_it_installs_anything()
+-> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    judged(&(Some(1), true, false), |leg| {
+        leg.cli_on_main(&[])?;
+        for i in 0..=MAX_REBUILDS {
+            let to = format!("{CLI_AT_HEAD} \"{MARK} {i}\";");
+            leg.controlled(&[break_of(CLI_MAIN, CLI_AT_HEAD, &to)])?;
+        }
+        let result = leg.against_base(&CONTROLLABLE)?;
+        Ok((
+            result.status,
+            result.output.contains(&format!(
+                "falsify: {} commits carry a break of the Rust a binary a test runs is built \
+                 from, and falsify rebuilds a binary for at most {MAX_REBUILDS}, guards' and \
+                 controls' together.",
+                MAX_REBUILDS + 1
+            )),
+            leg.log().contains("ARGS: install"),
+        ))
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn controls_a_test_that_runs_a_rust_binary_on_a_branch_with_no_source_change() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let expected = (Some(0), true, vec![Some(marked(CLI_AT_HEAD))], true);
+    judged(&expected, |leg| {
+        leg.cli_on_main(&[(SOURCE, &format!("{V1}\n"))])?;
+        leg.controlled(&[breaks_cli()])?;
+        let after = leg.surviving(&[FAILS_ON_A_BROKEN_CLI])?;
+        let linked = leg.fx.linked.to_string_lossy().into_owned();
+        let clis = leg.logged_under_breaks("CLI: ");
+        Ok((
+            after.status,
+            after
+                .output
+                .contains(&format!("  CONTROLLED {TEST} › caps\n")),
+            leg.logged_under_breaks("BUILT FROM: "),
+            !clis.is_empty()
+                && clis.iter().flatten().count() == clis.len()
+                && clis.iter().flatten().all(|cli| {
+                    cli.ends_with("/target/release/bazhen") && !cli.starts_with(&linked)
+                }),
+        ))
     })
 }

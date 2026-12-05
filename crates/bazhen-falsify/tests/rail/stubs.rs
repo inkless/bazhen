@@ -66,9 +66,11 @@ case "$1" in
     for bin in target/*/*; do
       [ -f "$bin" ] && echo "RAN $bin: $("$bin")" >> "$STUB_LOG"
     done
+    cli_said=""
     if [ -n "${BAZHEN_CLI:-}" ]; then
       echo "CLI: $BAZHEN_CLI" >> "$STUB_LOG"
-      "$BAZHEN_CLI" >> "$STUB_LOG"
+      cli_said="$("$BAZHEN_CLI")"
+      echo "$cli_said" >> "$STUB_LOG"
     fi
     if [ "${STUB_HANG_VITEST:-}" = 1 ]; then
       # What falsify's reporter records of a run stopped while its second test ran, mid-write.
@@ -138,10 +140,11 @@ case "$1" in
         sep=","
         continue
       fi
-      # A break: while a file under packages/ holds STUB_FAIL_IF, each of STUB_FAIL_FILES (else
-      # each file run) fails, on an assertion at its own frame or with STUB_FAIL_AS, or, with
-      # STUB_FAIL_LOAD, by a throw as it loads.
-      if [ -n "${STUB_FAIL_IF:-}" ] && grep -rqsF -- "$STUB_FAIL_IF" packages; then
+      # A break: while a file under packages/ holds STUB_FAIL_IF, or what BAZHEN_CLI said holds
+      # STUB_FAIL_IF_CLI, each of STUB_FAIL_FILES (else each file run) fails, on an assertion at
+      # its own frame or with STUB_FAIL_AS, or, with STUB_FAIL_LOAD, by a throw as it loads.
+      if { [ -n "${STUB_FAIL_IF:-}" ] && grep -rqsF -- "$STUB_FAIL_IF" packages; } ||
+        { [ -n "${STUB_FAIL_IF_CLI:-}" ] && printf '%s' "$cli_said" | grep -qF -- "$STUB_FAIL_IF_CLI"; }; then
         case " ${STUB_FAIL_FILES:-$file} " in
           *" $file "*)
             if [ "${STUB_FAIL_LOAD:-}" = 1 ]; then
@@ -279,12 +282,19 @@ fi
 echo "CARGO: $*" >> "$STUB_LOG"
 if [ "$1" = build ]; then
   echo "BUILD: $* in $(pwd) to $CARGO_TARGET_DIR" >> "$STUB_LOG"
-  if [ "${STUB_FAIL_BUILD:-}" = 1 ]; then
+  failed() {
     echo "   Compiling bazhen v0.1.0" >&2
     echo "error[E0425]: cannot find value \`x\` in this scope" >&2
     i=1
     while [ $i -le 25 ]; do echo "  context line $i" >&2; i=$((i + 1)); done
     exit 101
+  }
+  # STUB_FAIL_BUILD fails every build before it writes anything; STUB_FAIL_BUILD_IF one while a
+  # crate's main.rs holds it, once it wrote its binaries, as a cargo that built some does.
+  [ "${STUB_FAIL_BUILD:-}" = 1 ] && failed
+  partly=""
+  if [ -n "${STUB_FAIL_BUILD_IF:-}" ] && cat crates/*/src/main.rs 2>/dev/null | grep -qF -- "$STUB_FAIL_BUILD_IF"; then
+    partly=1
   fi
   # Cargo takes every folder under crates/ for a workspace member, and needs its manifest.
   for member in crates/*/; do
@@ -311,7 +321,8 @@ if [ "$1" = build ]; then
   for name in $names; do
     main="crates/$name/src/main.rs"
     bin="$CARGO_TARGET_DIR/$folder/$name"
-    printf '#!/bin/sh\necho "BUILT FROM: %s"\n' "$(cat "$main")" > "$bin"
+    # A quoted here-document, so the binary says its main.rs as written, quotes and all.
+    { echo '#!/bin/sh'; echo "cat <<'BUILT'"; printf 'BUILT FROM: %s\n' "$(cat "$main")"; echo BUILT; } > "$bin"
     chmod +x "$bin"
     if [ "${STUB_RELATIVE_DEPINFO:-}" = 1 ]; then
       printf '%s: %s\n' "$bin" "$main" > "$bin.d"
@@ -319,6 +330,7 @@ if [ "$1" = build ]; then
       printf '%s: %s/%s\n' "$bin" "$(pwd)" "$main" > "$bin.d"
     fi
   done
+  [ -n "$partly" ] && failed
   exit 0
 fi
 [ "$1" = metadata ] || exit 1

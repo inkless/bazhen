@@ -2,9 +2,11 @@
 //! base's source in a worktree of HEAD, and its Rust tests by the Rust half, in-process.
 //!
 //! A test that runs a Rust binary runs the base's, built in the worktree with the branch's Rust
-//! reverted. Every pnpm, vitest and cargo step runs through `scripts/xtask.sh capped`, whose time
-//! cap is the step's limit, under a memory cap: falsify sends no signal itself. A SIGINT, SIGTERM
-//! or SIGHUP stops the run once its current step ends, and the worktree is removed.
+//! reverted. For the breaks of such a test, falsify removes the base's binaries, builds HEAD's,
+//! and rebuilds them under a break that changes their Rust. Every pnpm, vitest and cargo step runs
+//! through `scripts/xtask.sh capped`, whose time cap is the step's limit, under a memory cap:
+//! falsify sends no signal itself. A SIGINT, SIGTERM or SIGHUP stops the run once its current step
+//! ends, and the worktree is removed.
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -20,7 +22,7 @@ use bazhen_rails::Env;
 
 use crate::binaries::{
     Binaries, PROFILES, binaries_of, binary_inputs, cargo_errors, dep_info_sources, manifest_names,
-    named_binaries, named_in_code, own_files, profile_of, workspace_bins, workspace_exports,
+    profile_of, workspace_bins, workspace_exports,
 };
 use crate::calls::Reader;
 use crate::changes::{
@@ -29,7 +31,8 @@ use crate::changes::{
 };
 use crate::corpus::{CORPUS_FOLDER, CORPUS_TESTS, Side, changed_cases, moved_refusal};
 use crate::guards::{
-    BreakKind, BreakPlan, Planned, breaks_of, guard_errors, planned, unused_controls,
+    BreakKind, BreakPlan, MAX_REBUILDING_BREAKS, Planned, breaks_of, guard_errors, planned,
+    unused_controls,
 };
 use crate::new_tests::{FileSides, TestRef, changed_tests, unparsed_in};
 use crate::related::{related_reverts, standards_readers};
@@ -621,17 +624,25 @@ struct Reached {
     by_file: BTreeMap<String, Binaries>,
     /// Every binary a test to run reaches in a folder a profile fills, first reached first.
     wanted: Vec<String>,
-    /// The tests whose `Control:` line is matched by name, and why: each that runs a binary named
-    /// in the code of its file or of a file it imports, and those `Targets::by_name` holds.
+    /// The tests whose `Control:` line is matched by name, and why, as `Targets::by_name` holds
+    /// them.
     by_name: BTreeMap<TestRef, ByName>,
 }
 
 impl Reached {
     /// Whether the tests in `file` reach a Rust binary.
     fn reaches_binary(&self, file: &str) -> bool {
-        self.by_file
-            .get(file)
-            .is_some_and(|b| !b.reached.is_empty())
+        !self.reached_from(file).is_empty()
+    }
+
+    /// The binaries the tests in `file` name, in it or in a file it imports.
+    fn direct(&self, file: &str) -> &[String] {
+        self.by_file.get(file).map_or(&[], |b| b.direct.as_slice())
+    }
+
+    /// The binaries the tests in `file` reach.
+    fn reached_from(&self, file: &str) -> &[String] {
+        self.by_file.get(file).map_or(&[], |b| b.reached.as_slice())
     }
 
     /// Why a control of `t` is matched by name, if it is or may be (`ByName::Formatted`).
@@ -646,35 +657,9 @@ impl Reached {
     }
 }
 
-/// The binaries `file` and each file it imports name in their code, at HEAD: as `reader` reads a
-/// file's tokens, or, for one it can't, as its text names them.
-fn named_in_own_code(
-    reader: &dyn Reader,
-    file: &str,
-    at_head: &dyn Fn(&str) -> Option<String>,
-    exports: &BTreeMap<String, String>,
-) -> Result<Vec<String>, Unjudged> {
-    let mut named = Vec::new();
-    for own in own_files(file, at_head, exports)? {
-        let Some(text) = at_head(&own) else { continue };
-        let found = match reader.tokens(&text)? {
-            Ok(tokens) => named_in_code(&own, &tokens)?,
-            Err(_) => named_binaries(&own, &text)?,
-        };
-        for binary in found {
-            if !named.contains(&binary) {
-                named.push(binary);
-            }
-        }
-    }
-    Ok(named)
-}
-
-/// The binaries each of `to_run` names or reaches at HEAD, and the tests matched by name,
-/// `matched` with each that runs a binary its code names.
+/// The binaries each of `to_run` names or reaches at HEAD, with the tests `matched` by name.
 fn reached_binaries(
     repo: &Repo<'_>,
-    reader: &dyn Reader,
     to_run: &[&TestRef],
     matched: &BTreeMap<TestRef, ByName>,
 ) -> Result<Reached, Unjudged> {
@@ -722,19 +707,7 @@ fn reached_binaries(
         by_name: matched.clone(),
         ..Reached::default()
     };
-    let mut in_code: BTreeMap<&str, Vec<String>> = BTreeMap::new();
     for t in to_run {
-        if !in_code.contains_key(t.file.as_str()) {
-            let named = named_in_own_code(reader, &t.file, &at_head, &exports)?;
-            in_code.insert(&t.file, named.into_iter().filter(is_binary).collect());
-        }
-        if let Some(binaries) = in_code.get(t.file.as_str())
-            && !binaries.is_empty()
-        {
-            reached
-                .by_name
-                .insert((*t).clone(), ByName::Binaries(binaries.clone()));
-        }
         let found = binaries_of(&t.file, &at_head, &exports)?;
         let binaries = Binaries {
             direct: found.direct.into_iter().filter(is_binary).collect(),
@@ -766,9 +739,9 @@ fn no_new_tests(base: &str, strays: &[String]) -> u8 {
 }
 
 /// The branch's breaks, each checked before anything runs, or `None` when falsify refuses them,
-/// which it says: a commit carries both kinds of line, or more commits carry a kind's break than
-/// falsify runs. A control's break that names only tests known to be matched by name doesn't run,
-/// so it doesn't count.
+/// which it says: a commit carries both kinds of line, or more commits carry a kind's break, or a
+/// break that may rebuild a binary, than falsify runs. A control's break that names only tests
+/// known to be matched by name doesn't run, so it doesn't count.
 fn checked_breaks(
     repo: &Repo<'_>,
     reader: &dyn Reader,
@@ -796,7 +769,7 @@ fn checked_breaks(
         ));
         return Ok(None);
     }
-    guard_runs::check_plans(repo, reader, &mut planned.plans, reverts)?;
+    guard_runs::check_plans(repo, reader, &mut planned.plans, reverts, reached)?;
     for kind in [BreakKind::Guard, BreakKind::Control] {
         let breaks = planned
             .plans
@@ -817,6 +790,20 @@ fn checked_breaks(
             return Ok(None);
         }
     }
+    let rebuilding = planned
+        .plans
+        .iter()
+        .filter(|p| p.may_rebuild(&|t| reached.reaches_binary(&t.file)))
+        .count();
+    if rebuilding > MAX_REBUILDING_BREAKS {
+        say(&format!(
+            "falsify: {rebuilding} commits carry a break of the Rust a binary a test runs is built \
+             from, and falsify rebuilds a binary for at most {MAX_REBUILDING_BREAKS}, guards' \
+             and controls' together. A commit's lines may name several tests, so name each \
+             test one break fails in that break's commit."
+        ));
+        return Ok(None);
+    }
     Ok(Some(planned))
 }
 
@@ -827,7 +814,7 @@ fn judged(repo: &Repo<'_>, reader: &dyn Reader, found: &Targets) -> Result<u8, U
         .iter()
         .chain(found.moved.iter().map(|m| &m.test))
         .collect();
-    let reached = reached_binaries(repo, reader, &to_run, &found.by_name)?;
+    let reached = reached_binaries(repo, &to_run, &found.by_name)?;
     // Before any test runs, Rust's included: the TS side would refuse after the mutants had run.
     let reverts = reverts_of(&found.changes, !reached.wanted.is_empty());
     let Some(planned) = checked_breaks(repo, reader, found, &reverts, &reached)? else {
@@ -874,6 +861,9 @@ fn judged(repo: &Repo<'_>, reader: &dyn Reader, found: &Targets) -> Result<u8, U
         let ran = in_worktree(repo, found, &reverts, &reached, plans)?;
         results.extend(ran.results);
         unmoved = ran.unmoved;
+    }
+    for r in results.iter_mut().filter(|r| !r.rust) {
+        r.runs_binary = reached.reaches_binary(&r.test.file);
     }
     let mut renames = BTreeMap::new();
     let olds: Vec<&FileSides> = found.olds.values().collect();
@@ -1013,7 +1003,7 @@ fn in_worktree(
     let built = if reached.wanted.is_empty() || reverts.is_empty() {
         Built::new()
     } else {
-        build_binaries(repo, &dir, &reached.wanted)?
+        build_binaries(repo, &dir, &reached.wanted, Whose::Base)?.0
     };
     let env = step_env(&repo.env);
     // A CLI test runs the binary BAZHEN_CLI names: the base's, never the caller's own build.
@@ -1066,7 +1056,7 @@ fn in_worktree(
     for r in &mut ran.results {
         r.by_name = reached.by_name(&r.test).cloned();
     }
-    guard_runs::run_breaks(&runs, plans, &mut ran.results, reached, &projects)?;
+    guard_runs::run_breaks(&runs, plans, &mut ran.results, (reached, &built), &projects)?;
     drop(worktree);
     Ok(ran)
 }
@@ -1087,6 +1077,48 @@ fn in_projects(
 
 /// Each binary a build made, as `<profile>/<name>`, and the files it was built from.
 type Built = BTreeMap<String, Vec<String>>;
+
+/// Whose binaries a build makes: the base's, for the tests judged by reverting, or HEAD's, for
+/// their breaks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Whose {
+    Base,
+    Head,
+}
+
+impl Whose {
+    /// Its binaries, as falsify names them.
+    fn binaries(self) -> &'static str {
+        match self {
+            Self::Base => "the base's binaries",
+            Self::Head => "HEAD's binaries",
+        }
+    }
+
+    /// One of its binaries, as falsify names it.
+    fn one(self) -> &'static str {
+        match self {
+            Self::Base => "a base binary",
+            Self::Head => "a HEAD binary",
+        }
+    }
+
+    /// What falsify can't know of a binary whose sources it can't tell.
+    fn unknown(self) -> &'static str {
+        match self {
+            Self::Base => "the reverts it covers are unknown",
+            Self::Head => "the Rust a break of it may change is unknown",
+        }
+    }
+
+    /// What the tests that run a binary can't have when its binaries don't build.
+    fn unjudged(self) -> &'static str {
+        match self {
+            Self::Base => "can't be judged against the base's",
+            Self::Head => "can't have their breaks run",
+        }
+    }
+}
 
 /// What a worktree's runs ran on: the changes put back as the base had them, the worktree, the
 /// binaries its tests reach and those built for them.
@@ -1252,9 +1284,13 @@ fn each_dep_info(target: &Path, mut each: impl FnMut(&Path, &str)) {
     }
 }
 
-/// Each binary `cargo metadata` lists in the base's workspace, in the worktree `dir`, mapped to its
-/// package.
-fn base_bins(repo: &Repo<'_>, dir: &Path) -> Result<BTreeMap<String, String>, Unjudged> {
+/// Each binary `cargo metadata` lists in the workspace in the worktree `dir`, `side`'s, mapped to
+/// its package.
+fn listed_bins(
+    repo: &Repo<'_>,
+    dir: &Path,
+    side: Whose,
+) -> Result<BTreeMap<String, String>, Unjudged> {
     let listing = [
         "metadata",
         "--no-deps",
@@ -1280,24 +1316,32 @@ fn base_bins(repo: &Repo<'_>, dir: &Path) -> Result<BTreeMap<String, String>, Un
     }
     .map_err(|why| {
         refused(format!(
-            "falsify: `cargo metadata` couldn't list the base's binaries ({why}), so the tests \
-             that run one can't be judged."
+            "falsify: `cargo metadata` couldn't list {} ({why}), so the tests that run one \
+             can't be judged.",
+            side.binaries()
         ))
     })
 }
 
+/// A build that failed: what falsify says when no test that runs a binary can be judged, and why
+/// it failed, in one line.
+struct Unbuilt {
+    said: String,
+    cause: String,
+}
+
 /// Builds the binaries `names` of the packages `bins` maps them to, with the cargo `profile`, in
-/// the worktree `dir`.
+/// the worktree `dir`, as `side`'s: `None` once they built.
 fn build_profile(
     repo: &Repo<'_>,
     dir: &Path,
-    profile: &str,
-    names: &[&str],
+    (profile, side): (&str, Whose),
+    names: &[String],
     bins: &BTreeMap<String, String>,
-) -> Result<(), Unjudged> {
+) -> Result<Option<Unbuilt>, Unjudged> {
     let mut packages: Vec<&str> = Vec::new();
     for name in names {
-        if let Some(package) = bins.get(*name)
+        if let Some(package) = bins.get(name)
             && !packages.contains(&package.as_str())
         {
             packages.push(package);
@@ -1305,7 +1349,7 @@ fn build_profile(
     }
     let mut args = vec!["build", "--quiet", "--locked", "--profile", profile];
     args.extend(packages.iter().flat_map(|p| ["-p", p]));
-    args.extend(names.iter().flat_map(|name| ["--bin", name]));
+    args.extend(names.iter().flat_map(|name| ["--bin", name.as_str()]));
     let out = format!("falsify-build-{profile}.out");
     let ran = cargo(
         repo,
@@ -1315,15 +1359,35 @@ fn build_profile(
         &format!("falsify-build-{profile}.log"),
     )?;
     if ran.ok {
-        return Ok(());
+        return Ok(None);
     }
-    Err(refused(format!(
-        "falsify: `cargo {}` failed in the temporary worktree, so the tests that run a binary \
-         can't be judged against the base's: {}\nThe end of what it said:\n{}",
-        args.join(" "),
-        build_failure(&ran),
-        indented_tail(&ran.said)?
-    )))
+    Ok(Some(Unbuilt {
+        said: format!(
+            "falsify: `cargo {}` failed in the temporary worktree, so the tests that run a binary \
+             {}: {}\nThe end of what it said:\n{}",
+            args.join(" "),
+            side.unjudged(),
+            build_failure(&ran),
+            indented_tail(&ran.said)?
+        ),
+        cause: build_cause(&ran),
+    }))
+}
+
+/// Why a cargo build `ran` failed, in one line: its time cap, its memory cap, or the first error
+/// cargo named and how many more it did.
+fn build_cause(ran: &Cargo) -> String {
+    let errors = cargo_errors(&ran.said);
+    match errors.split_first() {
+        Some((first, rest)) if !ran.timed_out && ran.memory_cap.is_none() => {
+            if rest.is_empty() {
+                format!("cargo said: {first}")
+            } else {
+                format!("cargo said: {first}, and {} more", rest.len())
+            }
+        }
+        _ => build_failure(ran),
+    }
 }
 
 /// Why a cargo build `ran` failed: its time cap, its memory cap, or the errors cargo named.
@@ -1341,14 +1405,33 @@ fn build_failure(ran: &Cargo) -> String {
     }
 }
 
-/// Each binary with a dep-info file under `target`, copied to the worktree `dir`'s own `target/`,
-/// with what it was built from.
+/// Copies the binary `from` to `to`, its folder made if need be, by a copy beside `to` renamed over
+/// it: a durable process a test left may still run the old one, whose file can't be written.
+fn copy_replacing(from: &Path, to: &Path) -> io::Result<()> {
+    let (Some(folder), Some(name)) = (to.parent(), to.file_name()) else {
+        return Err(io::Error::other(format!("{} names no file", to.display())));
+    };
+    fs::create_dir_all(folder)?;
+    let mut temporary = OsString::from(".");
+    temporary.push(name);
+    temporary.push(format!(".{}", fresh_name("falsify-copy-")));
+    let temporary = folder.join(temporary);
+    // fs::copy copies the permission bits too.
+    let copied = fs::copy(from, &temporary).and_then(|_| fs::rename(&temporary, to));
+    if copied.is_err() {
+        let _ = fs::remove_file(&temporary);
+    }
+    copied
+}
+
+/// Each binary with a dep-info file under `target`, `side`'s, copied to the worktree `dir`'s own
+/// `target/`, with what it was built from.
 ///
 /// # Errors
 ///
-/// A binary couldn't be copied, or its dep-info names no file of the worktree's crates, so the
-/// reverts it covers are unknown.
-fn copied_builds(dir: &Path, target: &Path) -> Result<Built, Unjudged> {
+/// A binary couldn't be copied, or its dep-info names no file of the worktree's crates, so what it
+/// was built from is unknown.
+fn copied_builds(dir: &Path, target: &Path, side: Whose) -> Result<Built, Unjudged> {
     let root = dir.canonicalize()?;
     let root_text = root.to_string_lossy();
     let mut built = Built::new();
@@ -1368,39 +1451,90 @@ fn copied_builds(dir: &Path, target: &Path) -> Result<Built, Unjudged> {
         }
         let profile = folder.file_name().unwrap_or_default().to_string_lossy();
         let named = format!("{profile}/{bin}");
-        let copy = dir.join("target").join(&named);
-        copied = copy
-            .parent()
-            .map_or(Ok(()), fs::create_dir_all)
-            // fs::copy copies the permission bits too.
-            .and_then(|()| fs::copy(&binary, &copy).map(drop));
+        copied = copy_replacing(&binary, &dir.join("target").join(&named));
         built.insert(named, binary_inputs(&sources));
     });
     copied?;
     match unknown {
         Some(unknown) => Err(refused(format!(
-            "falsify: cargo's record of what a base binary was built from, {}, names no file \
-             under {root_text}/crates, so the reverts it covers are unknown and no test can be \
-             judged.",
-            unknown.display()
+            "falsify: cargo's record of what {} was built from, {}, names no file under \
+             {root_text}/crates, so {} and no test can be judged.",
+            side.one(),
+            unknown.display(),
+            side.unknown()
         ))),
         None => Ok(built),
     }
 }
 
-/// Builds `wanted` (`<profile>/<name>`) in the worktree `dir`, those the base's workspace has,
-/// with `cargo build`, copies each one to the worktree's own `target/`, and returns them with what
-/// each was built from.
+/// What a build of binaries asks cargo for: each profile's folder, the cargo profile that fills
+/// it and the binaries wanted there, and the package each binary of the workspace is a binary of.
+#[derive(Debug, Default, Clone)]
+struct BuildPlan {
+    profiles: Vec<(&'static str, &'static str, Vec<String>)>,
+    bins: BTreeMap<String, String>,
+}
+
+impl BuildPlan {
+    /// The plan that builds `wanted` (`<profile>/<name>`), those of them the workspace has, whose
+    /// binaries `bins` lists: a binary the workspace doesn't have isn't built, and a test that runs
+    /// it gets no verdict.
+    fn of(wanted: &[String], bins: BTreeMap<String, String>) -> Self {
+        let profiles = PROFILES
+            .iter()
+            .map(|(folder, profile)| {
+                let names: Vec<String> = wanted
+                    .iter()
+                    .filter_map(|w| w.strip_prefix(folder)?.strip_prefix('/'))
+                    .filter(|name| bins.contains_key(*name))
+                    .map(str::to_owned)
+                    .collect();
+                (*folder, *profile, names)
+            })
+            .filter(|(_, _, names)| !names.is_empty())
+            .collect();
+        Self { profiles, bins }
+    }
+}
+
+/// Builds `wanted` (`<profile>/<name>`) in the worktree `dir`, as it holds `side`'s source, those
+/// its workspace has, with `cargo build`, copies each one to the worktree's own `target/`, and
+/// returns them with what each was built from, and the plan that built them.
 ///
 /// # Errors
 ///
-/// Why no test can be judged against a binary that is the base's: cargo couldn't list or build
+/// Why no test can be judged against a binary that is `side`'s: cargo couldn't list or build
 /// them, or left no record of what they were built from.
-fn build_binaries(repo: &Repo<'_>, dir: &Path, wanted: &[String]) -> Result<Built, Unjudged> {
-    if let Some(refused) = cargo_config_refused(dir, &repo.env, "builds the base's binaries") {
+fn build_binaries(
+    repo: &Repo<'_>,
+    dir: &Path,
+    wanted: &[String],
+    side: Whose,
+) -> Result<(Built, BuildPlan), Unjudged> {
+    let doing = format!("builds {}", side.binaries());
+    if let Some(refused) = cargo_config_refused(dir, &repo.env, &doing) {
         return Err(refused);
     }
-    let bins = base_bins(repo, dir)?;
+    let plan = BuildPlan::of(wanted, listed_bins(repo, dir, side)?);
+    match build_planned(repo, dir, &plan, side)? {
+        Ok(built) => Ok((built, plan)),
+        Err(unbuilt) => Err(refused(unbuilt.said)),
+    }
+}
+
+/// Builds what `plan` asks for in the worktree `dir`, as it holds `side`'s source, and copies each
+/// binary cargo built to the worktree's own `target/`: what each was built from, or why cargo
+/// failed, when it did, with nothing copied.
+///
+/// # Errors
+///
+/// Cargo left no record of what a binary was built from, or one couldn't be copied.
+fn build_planned(
+    repo: &Repo<'_>,
+    dir: &Path,
+    plan: &BuildPlan,
+    side: Whose,
+) -> Result<Result<Built, Unbuilt>, Unjudged> {
     let target = repo.top.join("target/falsify");
     // Cargo writes a binary's dep-info on every build, a no-op one included, so the ones that come
     // back mark what this run built; one left by an earlier run would name another worktree's
@@ -1409,30 +1543,25 @@ fn build_binaries(repo: &Repo<'_>, dir: &Path, wanted: &[String]) -> Result<Buil
         let _ = fs::remove_file(folder.join(name));
     });
     let mut requested = Vec::new();
-    for (folder, profile) in PROFILES {
-        // A binary the base doesn't have isn't built; a test that runs it gets no verdict.
-        let names: Vec<&str> = wanted
-            .iter()
-            .filter_map(|w| w.strip_prefix(folder)?.strip_prefix('/'))
-            .filter(|name| bins.contains_key(*name))
-            .collect();
-        if !names.is_empty() {
-            requested.extend(names.iter().map(|name| format!("{folder}/{name}")));
-            build_profile(repo, dir, profile, &names, &bins)?;
+    for (folder, profile, names) in &plan.profiles {
+        requested.extend(names.iter().map(|name| format!("{folder}/{name}")));
+        if let Some(unbuilt) = build_profile(repo, dir, (profile, side), names, &plan.bins)? {
+            return Ok(Err(unbuilt));
         }
     }
-    let built = copied_builds(dir, &target)?;
+    let built = copied_builds(dir, &target, side)?;
     let unrecorded: Vec<&str> = requested
         .iter()
         .filter(|b| !built.contains_key(*b))
         .map(String::as_str)
         .collect();
     if unrecorded.is_empty() {
-        return Ok(built);
+        return Ok(Ok(built));
     }
     Err(refused(format!(
-        "falsify: the base's binaries built, but cargo wrote no dep-info under {} for {}, so what \
-         they were built from is unknown and no test that runs one can be judged.",
+        "falsify: {} built, but cargo wrote no dep-info under {} for {}, so what they were built \
+         from is unknown and no test that runs one can be judged.",
+        side.binaries(),
         target.display(),
         unrecorded.join(", ")
     )))
@@ -1757,6 +1886,37 @@ mod tests {
                 "its memory cap ended it (capped: stopped the run at the 8.0 GiB memory cap)"
                     .to_owned(),
                 "cargo said:\n  error: could not compile `bazhen` (bin \"bazhen\")".to_owned(),
+            ]
+        );
+    }
+
+    #[test]
+    fn says_in_one_line_why_a_build_failed_its_cap_or_the_first_error_cargo_named() {
+        let ran = |timed_out: bool, memory_cap: Option<&str>, said: &str| Cargo {
+            ok: false,
+            timed_out,
+            memory_cap: memory_cap.map(str::to_owned),
+            out: String::new(),
+            said: said.to_owned(),
+        };
+        let two = "error[E0425]: cannot find value `x` in this scope\n  context\n\
+                   error: could not compile `bazhen` (bin \"bazhen\")";
+        let cap = "capped: stopped the run at the 8.0 GiB memory cap";
+        assert_eq!(
+            [
+                build_cause(&ran(false, None, two)),
+                build_cause(&ran(false, None, "error: could not compile `bazhen`")),
+                build_cause(&ran(true, None, two)),
+                build_cause(&ran(false, Some(cap), two)),
+                build_cause(&ran(false, None, "warning: unused")),
+            ],
+            [
+                "cargo said: error[E0425]: cannot find value `x` in this scope, and 1 more"
+                    .to_owned(),
+                "cargo said: error: could not compile `bazhen`".to_owned(),
+                format!("it timed out after {} s", CARGO_TIMEOUT_MS / 1000),
+                format!("its memory cap ended it ({cap})"),
+                "it named no cargo error".to_owned(),
             ]
         );
     }
