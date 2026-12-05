@@ -822,11 +822,6 @@ checksum = "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d"
 "crates/bazhen-tools/src/bin/bench-hook/main.rs::load_average" = """\
   reads the host's load average from /proc/loadavg or sysctl and hands the text to first_load, \
   which parses one number from it"""
-"crates/bazhen-tools/src/bin/font-terminal/main.rs::sha256" = """\
-  hashes its bytes with sha2 and writes the digest as hex; parses nothing"""
-"crates/bazhen-tools/src/bin/font-terminal/main.rs::read" = """\
-  reads a file's bytes for sha256, or for notice and icon_sets as text, which only split it at \
-  fixed markers; parses nothing itself"""
 "crates/bazhen-holder/src/process.rs::procargs2_split" = """\
   reached only through procargs2_args and procargs2_env, which proc_args fuzzes"""
 "crates/bazhen-holder/src/engine.rs::advance" = """\
