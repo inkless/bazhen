@@ -41,8 +41,8 @@ already checked (listed at the end).
    its own source (`io::stdin()` inside)? Are a library's errors typed with thiserror, and wrapped with their source? Is a
    new dependency pinned in `[workspace.dependencies]`, with a reason in the commit, and its
    default features trimmed? Does the mutant falsify prints beside a KILLED Rust test change
-   the behaviour the test names? Does the `Control:` trailer naming each Rust test it reports
-   INVALID break the code the test names? Does a behaviour the daemon can observe have
+   the behaviour the test names? Does the break of each Rust test it reports
+   CONTROLLED break the code the test names, not code beside it that also happens to fail it? Does a behaviour the daemon can observe have
    its test in the black-box suite too?
 8. **Web** (`ui.md`). Does a key's path to the daemon stay free of other work, and does any
    task that can run over 50 ms yield? Does the page still avoid `eval`, HTML strings and
@@ -80,8 +80,8 @@ A guard's or a control's break and its `Guard:` or `Control:` lines go in a comm
   lints, cargo-deny and nextest on the whole workspace, and the standards check rejects lint
   suppressions in `crates/`, a lint configuration other than the standard's, and a dependency
   not pinned in the workspace. Falsify runs each new Rust test against mutants of the code the
-  branch changed, prints the mutant that killed it, and fails until a `Control:` trailer names
-  each test none killed; item 7 checks the control is real.
+  branch changed, prints the mutant that killed it, and fails until a control's break, which it runs, fails
+  each test none killed; item 7 checks the break is of the behaviour the test names.
 
 The pre-commit hook is installed by `pnpm install` (husky); never skip it with `--no-verify`.
 Run `make check` yourself before opening a pull request. Don't

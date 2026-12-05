@@ -767,6 +767,18 @@ checksum = "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d"
 "crates/bazhen-falsify/src/vitest_half.rs::copied_builds" = """\
   reads the dep-info cargo wrote for the base's build only to hand it to dep_info_sources, which \
   splits it on fixed separators; parses nothing itself"""
+"crates/bazhen-falsify/src/rust_half/breaks.rs::Runner::compiled" = """\
+  hands what cargo build printed to dep_info_files, through serde_json, and the dep-info cargo \
+  wrote to dep_info_sources, which splits it on fixed separators; parses nothing itself"""
+"crates/bazhen-falsify/src/rust_half/breaks.rs::Runner::with_break" = """\
+  reads the files a break changes only to compare their bytes before and after it; parses nothing"""
+"crates/bazhen-falsify/src/rust_half/breaks.rs::break_paths" = """\
+  hands git apply's --numstat and --summary output for a break to numstat_paths and reshapes; \
+  parses nothing itself"""
+"crates/bazhen-falsify/src/rust_half/breaks.rs::broken_texts" = """\
+  reads the branch's own Rust files at HEAD and under a break to hand them, with git's diff of \
+  them, to changes_test_code, whose cfg_test_spans a property covers, and code_differs; parses \
+  nothing itself"""
 "crates/bazhen-rails/src/cargo_config.rs::config_failures" = """\
   finds the keys in a cargo config's text that refuse a gate, building nothing from it; a property \
   drives it with any text"""

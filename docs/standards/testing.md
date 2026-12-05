@@ -235,7 +235,7 @@ Every new test must be shown to fail without the code it covers.
 
   Some tests are still matched by name alone, and their break doesn't run: falsify checks that a
   `Control:` names them, prints why beside each (`controlled by name: …`), and the reviewer
-  checks that the break recorded really is one. They are a Rust test; a test written with
+  checks that the break recorded really is one. They are a test written with
   `.each` or `.for` whose title holds a placeholder, since vitest titles each case from it, so
   HEAD's run, which falsify looks in before its break, has no result under the title as written
   (one it has a result of is judged as any other); and
@@ -248,10 +248,17 @@ Every new test must be shown to fail without the code it covers.
   `parse`, and a title may hold `->` or `:`. A test whose title falsify couldn't read
   (`<unparsed test in FILE>`) is named by a trailer that starts with its file and names none of
   the file's other new tests; falsify counts a file's unreadable tests as one. A Rust
-  test falsify didn't kill with a mutant of the change needs a trailer of its own, whose
-  subject starts with the test's full path as nextest lists it:
-  `Control: <module::path::test_name>: <what you broke> -> <how the test failed>` (`rust.md`
-  § Tests). A Rust test that replaces a TypeScript test file needs neither: the commit that deletes the
+  test falsify didn't kill with a mutant of the change needs a control of its own: a commit
+  whose message holds a ` ```diff ` block breaking code the test's crate compiles outside its
+  tests, and a line whose subject starts with the test's full path as nextest lists it:
+  `Control: <module::path::test_name>: <what you broke> -> <how the test failed>`. Falsify runs
+  the break, as `rust.md` § Tests describes. A test a `Control:` line names takes no mutant, so
+  a bare `Control:` line for a Rust test in a commit with no ` ```diff ` block, as branches
+  written before falsify ran Rust breaks have, leaves the test INVALID even where a mutant would
+  have killed it: add the block, or drop the line. A break only counts code it changes directly:
+  a function reachable only from a block a `cfg!` naming `test` or a dev-only feature decides,
+  such as a tripwire a sandbox feature calls, reads as product code, so don't control a test
+  by breaking one. A Rust test that replaces a TypeScript test file needs neither a mutant nor a control: the commit that deletes the
   file and adds the Rust tests says so with one trailer per deleted file, naming it by its path in
   the repository: `Port: tests/cli/tasks.test.ts`. Each new test of an integration test file under `crates/<crate>/tests/` that commit adds, and no later commit changes, that passes unmutated is PORTED, which counts as killed; one that fails unmutated is still INVALID. A commit that also changes a crate's `crates/<crate>/src/` ports nothing: its tests are judged as any new test is. A `Port:` line naming anything but a `*.test.ts` file its own commit deletes, and HEAD doesn't have, fails the check before any test runs. Never bypass a hook with `--no-verify`.
 

@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::controls::{control_line, controlled, uncontrolled_rust_tests};
+use crate::controls::{control_line, controlled};
 use crate::guards::BreakKind;
 use crate::new_tests::{IN_FILE, TestRef, unparsed_in};
 use crate::renames::MOVED_OR_RENAMED;
@@ -78,9 +78,12 @@ pub struct Judged {
     /// The run that left no report for it.
     pub no_report: Option<String>,
     pub failure: Option<String>,
-    /// A Rust test, controlled by its full path rather than its file and title.
+    /// A Rust test, named by its full path rather than its file and title, and judged by the Rust
+    /// half.
     pub rust: bool,
-    /// Why a control names it by name alone, as a Rust test's does, when one does.
+    /// A Rust test whose name keeps it from running alone, so it needs renaming.
+    pub rename: bool,
+    /// Why a control names it by name alone, when one does.
     pub by_name: Option<ByName>,
     /// It runs a Rust binary, which falsify builds at HEAD for its breaks.
     pub runs_binary: bool,
@@ -105,6 +108,7 @@ impl Judged {
             no_report: None,
             failure: None,
             rust: false,
+            rename: false,
             by_name: None,
             runs_binary: false,
             break_kind: None,
@@ -122,11 +126,13 @@ impl Judged {
             .map(|v| Self {
                 note: Some(v.note.clone()),
                 rust: true,
+                rename: v.rename,
                 ..Self::new(
                     TestRef::new(&v.test.target, &v.test.path),
                     match v.outcome {
                         rust_half::Outcome::Killed => Outcome::Killed,
                         rust_half::Outcome::Ported => Outcome::Ported,
+                        rust_half::Outcome::Controlled => Outcome::Controlled,
                         rust_half::Outcome::Invalid => Outcome::Invalid,
                     },
                 )
@@ -389,28 +395,54 @@ fn typescript_tests(found: &Found<'_>) -> Vec<TestRef> {
         .collect()
 }
 
-/// What the tests no mutant or revert judged still need: a control each, or a rename.
-fn controls_needed(found: &Found<'_>) -> Vec<String> {
+/// What the Rust tests neither a mutant nor a control's break judged still need: a control each,
+/// or a rename for one whose name keeps it from running alone.
+fn rust_controls_needed(found: &Found<'_>) -> Vec<String> {
     let mut err = Vec::new();
-    let rust_names: Vec<&str> = found
-        .results
-        .iter()
-        .filter(|r| r.rust && !matches!(r.outcome, Outcome::Killed | Outcome::Ported))
-        .map(|r| r.test.title.as_str())
-        .collect();
-    let uncontrolled_rust = uncontrolled_rust_tests(&rust_names, found.messages);
+    let rust_invalid = |rename: bool| -> Vec<&Judged> {
+        found
+            .results
+            .iter()
+            .filter(|r| r.rust && r.rename == rename && r.outcome == Outcome::Invalid)
+            .collect()
+    };
+    let uncontrolled_rust = rust_invalid(false);
     if !uncontrolled_rust.is_empty() {
         let lines: Vec<String> = uncontrolled_rust
             .iter()
-            .map(|name| format!("Control: {name}: <what you broke> -> <how it failed>"))
+            .map(|r| {
+                format!(
+                    "Control: {}: <what you broke> -> <how it failed>",
+                    r.test.title
+                )
+            })
             .collect();
         err.push(format!(
-            "\nNo mutant of the change showed these Rust tests can fail, so each needs a control \
-             of its own. Break the code by hand, confirm the test fails on its assertion, and \
-             record it in a commit message on the branch, naming the test by its full path:\n{}",
+            "\nNo mutant of the change showed these Rust tests can fail, and no control's break \
+             held for them, so each needs a control of its own: a commit on the branch whose \
+             message holds a ```diff block breaking code the test's crate compiles outside its \
+             tests, and a line naming the test by its full path. Falsify applies the break, and \
+             the test must pass at HEAD, fail twice under it on an assertion of its own, and pass \
+             again once it is undone:\n{}",
             indented(&lines)
         ));
     }
+    let to_rename = rust_invalid(true);
+    if !to_rename.is_empty() {
+        let lines: Vec<String> = to_rename.iter().map(|r| named(&r.test)).collect();
+        err.push(format!(
+            "\nThese Rust tests' names keep them from running alone, so neither a mutant nor a \
+             control can judge them. Rename each, to a name no other test in its crate has, the \
+             base's included, made of letters, digits and _:\n{}",
+            indented(&lines)
+        ));
+    }
+    err
+}
+
+/// What the tests no mutant or revert judged still need: a control each, or a rename.
+fn controls_needed(found: &Found<'_>) -> Vec<String> {
+    let mut err = rust_controls_needed(found);
     // A test matched by name (`ByName`) is controlled by a line naming it; every other INVALID one
     // needs a control whose break held, which would have made it CONTROLLED.
     let named_by_controls: BTreeSet<TestRef> = controlled(&typescript_tests(found), found.messages);
@@ -586,8 +618,9 @@ mod tests {
                     target: "bazhen-x".to_owned(),
                     path: "m::tests::t".to_owned(),
                 },
-                outcome: rust_half::Outcome::Invalid,
-                note: " (Rust: no mutant; needs a control)".to_owned(),
+                outcome: rust_half::Outcome::Controlled,
+                note: " (by the break in 0123456789ab)".to_owned(),
+                rename: false,
             }],
             timed_out: vec!["m.rs:1: replace a".to_owned()],
             ran: 2,
@@ -621,8 +654,7 @@ mod tests {
             test: t("scripts/standards-corpus.test.ts", "case"),
             from: t("scripts/x.test.ts", "old"),
         }];
-        let messages = "Control: m::tests::t: x -> y\n\
-                        Control: a.test.ts › stopped: x -> y\n\
+        let messages = "Control: a.test.ts › stopped: x -> y\n\
                         Control: b.test.ts › other: x -> y\n\
                         Control: c.test.ts › runs: x -> y\n";
         let renames = BTreeMap::new();
@@ -635,7 +667,7 @@ mod tests {
             Told {
                 out: [
                     "falsify: new tests run against the source at 0123456789ab",
-                    "  INVALID  bazhen-x › m::tests::t (Rust: no mutant; needs a control)",
+                    "  CONTROLLED bazhen-x › m::tests::t (by the break in 0123456789ab)",
                     "  KILLED   a.test.ts › kills",
                     "           failed: expected 1",
                     "  INVALID  a.test.ts › stopped (no report from the unit run: it exited with code 1) (controlled by name: vitest titles each case from its title)",
@@ -704,6 +736,15 @@ mod tests {
                 rust: true,
                 ..Judged::new(t("bazhen-x", "m::tests::t"), Outcome::Invalid)
             },
+            Judged {
+                rust: true,
+                rename: true,
+                ..Judged::new(t("bazhen-x", "tests::shared"), Outcome::Invalid)
+            },
+            Judged {
+                rust: true,
+                ..Judged::new(t("bazhen-x", "tests::held"), Outcome::Controlled)
+            },
         ];
         let renames: BTreeMap<TestRef, String> = [(
             t("a.test.ts", "moved"),
@@ -711,9 +752,10 @@ mod tests {
         )]
         .into();
         let rust = Judgement::default();
-        // A line naming a test whose break falsify runs, one that runs a binary too, doesn't
-        // control it.
-        let messages = "Control: c.test.ts › named: x -> y\nControl: a.test.ts › new: x -> y\n";
+        // A line naming a test whose break falsify runs, one that runs a binary or a Rust test
+        // too, doesn't control it.
+        let messages = "Control: c.test.ts › named: x -> y\nControl: a.test.ts › new: x -> y\n\
+                        Control: m::tests::t: x -> y\n";
         let unreverted = told(&Found {
             reverted: false,
             ..found(&results, &rust, &renames, messages)
@@ -722,10 +764,18 @@ mod tests {
             (unreverted.err, unreverted.code),
             (
                 vec![
-                    "\nNo mutant of the change showed these Rust tests can fail, so each needs a \
-                     control of its own. Break the code by hand, confirm the test fails on its \
-                     assertion, and record it in a commit message on the branch, naming the test \
-                     by its full path:\n  Control: m::tests::t: <what you broke> -> <how it failed>"
+                    "\nNo mutant of the change showed these Rust tests can fail, and no control's \
+                     break held for them, so each needs a control of its own: a commit on the \
+                     branch whose message holds a ```diff block breaking code the test's crate \
+                     compiles outside its tests, and a line naming the test by its full path. \
+                     Falsify applies the break, and the test must pass at HEAD, fail twice under \
+                     it on an assertion of its own, and pass again once it is undone:\n  Control: \
+                     m::tests::t: <what you broke> -> <how it failed>"
+                        .to_owned(),
+                    "\nThese Rust tests' names keep them from running alone, so neither a mutant \
+                     nor a control can judge them. Rename each, to a name no other test in its \
+                     crate has, the base's included, made of letters, digits and _:\n  bazhen-x \
+                     › tests::shared"
                         .to_owned(),
                     "\nThis branch adds tests but no source change to revert.".to_owned(),
                     "Each needs a control of its own: a commit on the branch whose message holds a \
