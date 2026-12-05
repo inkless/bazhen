@@ -1,6 +1,9 @@
 //! `bazhen-soak --judge <dir> [--save]`: judges a soak run's directory by the profile its
 //! `profile.json` names, prints the verdict, and exits 0 if it passed. `--save` also writes
 //! `verdict.json` and `verdict.txt` into the directory, as a run does at its end.
+//!
+//! `bazhen-soak worker <mode> <name> <jsonl> [options]`: the program each soak terminal runs
+//! (`bazhen_soak::worker`).
 
 use std::ffi::OsString;
 use std::io::Write as _;
@@ -8,9 +11,9 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use bazhen_soak::judge::{judge, report};
-use bazhen_soak::run;
+use bazhen_soak::{run, worker};
 
-const USAGE: &str = "usage: bazhen-soak --judge <dir> [--save]";
+const USAGE: &str = "usage: bazhen-soak --judge <dir> [--save] | bazhen-soak worker …";
 
 #[derive(Debug, PartialEq, Eq)]
 struct Judging {
@@ -63,8 +66,32 @@ fn judged(dir: &Path, save: bool) -> Result<bool, String> {
     Ok(verdict.pass)
 }
 
+fn work(args: &[OsString]) -> ExitCode {
+    let args: Vec<String> = args
+        .iter()
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
+    match worker::parse(&args) {
+        Err(why) => {
+            say(&why);
+            ExitCode::from(2)
+        }
+        Ok(options) => match worker::run::run(options) {
+            Err(why) => {
+                say(&format!("bazhen-soak worker: {why}"));
+                ExitCode::from(1)
+            }
+        },
+    }
+}
+
 fn main() -> ExitCode {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
+    if let Some((first, rest)) = args.split_first()
+        && first == "worker"
+    {
+        return work(rest);
+    }
     let Some(Judging { dir, save }) = parse(&args) else {
         say(USAGE);
         return ExitCode::from(2);

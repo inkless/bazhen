@@ -137,6 +137,9 @@ bazhen-host-guard = """\
 bazhen-runtime-holder = """\
   the daemon's holder runtime: its client talks to each holder's socket under tokio, as only the \
   daemon does"""
+bazhen-soak = """\
+  the holder soak, which only make targets run: its worker replays bazhen-tools' agent stream, and \
+  its driver talks to the daemon and its holders as their async clients do"""
 bazhen-stand-in-daemon = """\
   the chaos tests' stand-in for the daemon's side of holder terminals: it attaches through the \
   daemon's holder runtime, under tokio, and only the holder suite runs it"""

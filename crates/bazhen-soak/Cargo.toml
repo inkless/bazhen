@@ -6,13 +6,17 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+bazhen-tools = { workspace = true }
 jiff = { workspace = true }
+rustix = { workspace = true }
 ryu-js = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+signal-hook = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+bazhen-test-signal = { workspace = true }
 proptest = { workspace = true }
 
 [lints]

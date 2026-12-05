@@ -394,11 +394,15 @@ dependencies = [
 name = "bazhen-soak"
 version = "0.1.0"
 dependencies = [
+ "bazhen-test-signal",
+ "bazhen-tools",
  "jiff",
  "proptest",
+ "rustix",
  "ryu-js",
  "serde",
  "serde_json",
+ "signal-hook",
  "thiserror",
 ]
 
