@@ -390,6 +390,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "bazhen-soak"
+version = "0.1.0"
+dependencies = [
+ "jiff",
+ "proptest",
+ "ryu-js",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "bazhen-stand-in-daemon"
 version = "0.1.0"
 dependencies = [

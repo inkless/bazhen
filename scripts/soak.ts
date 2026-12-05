@@ -1,6 +1,6 @@
 // `make soak ARGS='[--profile gate|long-life|smoke] [--hours n] [--out dir] [--fault close-holder|slow-probe]…'`:
 // a real daemon on holders, under design §12.4's load and churn, for hours, then the verdict of
-// scripts/soak-judge.ts on what it recorded. `make soak ARGS='--judge <dir>'` judges a finished
+// the soak judge (crates/bazhen-soak) on what it recorded. `make soak ARGS='--judge <dir>'` judges a finished
 // run's directory again. The long-life profile is the gate's without the daemon's restarts, so the
 // one daemon's memory and echo are read over its whole life; a run whose daemon dies ends there.
 //
@@ -25,11 +25,15 @@
 // snapshot had arrived, so whatever a worker wrote a second before is in that snapshot or in the
 // stream the attach then reads for seconds more.
 
-import { type ChildProcessWithoutNullStreams, execFileSync, spawn } from "node:child_process";
+import {
+  type ChildProcessWithoutNullStreams,
+  execFileSync,
+  spawn,
+  spawnSync,
+} from "node:child_process";
 import {
   appendFileSync,
   copyFileSync,
-  createReadStream,
   existsSync,
   mkdirSync,
   openSync,
@@ -60,17 +64,12 @@ import { ptysInUse } from "../tests/support/ptys.ts";
 import { isMain } from "./is-main.ts";
 import {
   type DaemonSample,
-  GATE,
   type HolderSample,
-  type JudgeOptions,
-  judge,
   type Load,
   type MarkerRun,
-  markerRuns,
-  report,
   type SoakEvent,
   type TerminalSample,
-} from "./soak-judge.ts";
+} from "./soak-events.ts";
 import { SOAK_SIZE } from "./soak-echo.ts";
 import { markersIn, type Mode } from "./soak-worker.ts";
 
@@ -81,6 +80,8 @@ const HOUR = 60 * MIN;
 const SIZE = SOAK_SIZE;
 const WORKER = fileURLToPath(new URL("soak-worker.ts", import.meta.url));
 const ECHO = fileURLToPath(new URL("soak-echo.ts", import.meta.url));
+/** The soak judge, which `make build-soak` builds. */
+const JUDGE = fileURLToPath(new URL("../target/release/bazhen-soak", import.meta.url));
 
 export const PROFILES = ["gate", "long-life", "smoke"] as const;
 export type ProfileName = (typeof PROFILES)[number];
@@ -114,34 +115,20 @@ export interface Profile {
   };
   /** How many terminals run each worker mode; one agent runs beside them. */
   readonly load: Readonly<Record<Mode, number>>;
-  readonly judge: JudgeOptions;
 }
 
-/**
- * The smoke run's echo bar. The gate's 25 ms is for a host that runs the soak and nothing else;
- * the smoke run shares a test container's CPUs, so it judges echo only against a bar a broken or
- * stalled echo path misses.
- */
-const SMOKE_ECHO_P99_MS = 250;
 const MODES: readonly Mode[] = ["replay", "flood", "idle", "echo"];
 const LOAD: Readonly<Record<Mode, number>> = { replay: 15, flood: 5, idle: 3, echo: 1 };
 
 /**
  * The gate's profile, §12.4's rates over a warm-up hour and `hours` measured; the long-life one,
  * the gate's with the daemon never restarted; or the smoke run's, the same load with the churn
- * compressed, over minutes, judged with what only hours can show left unmeasured.
+ * compressed, over minutes. The judge reads each profile's bars from its name and hours.
  */
 export function profile(name: ProfileName, hours: number): Profile {
   const measureMs = Math.round(hours * HOUR);
   if (name === "long-life") {
-    const gate = profile("gate", hours);
-    const { restart: _, ...churn } = gate.judge.churnEveryMs;
-    return {
-      ...gate,
-      name,
-      restart: null,
-      judge: { ...gate.judge, daemon: { lives: "one" }, churnEveryMs: churn },
-    };
+    return { ...profile("gate", hours), name, restart: null };
   }
   if (name === "gate") {
     return {
@@ -166,11 +153,6 @@ export function profile(name: ProfileName, hours: number): Profile {
         markerEveryMs: SEC,
       },
       load: LOAD,
-      judge: {
-        ...GATE,
-        minMeasuredMs: measureMs,
-        churnEveryMs: { restart: 10 * MIN, agent: 5 * MIN, idle: MIN },
-      },
     };
   }
   return {
@@ -195,14 +177,6 @@ export function profile(name: ProfileName, hours: number): Profile {
       markerEveryMs: SEC,
     },
     load: LOAD,
-    judge: {
-      ...GATE,
-      minMeasuredMs: measureMs,
-      sampleEveryMs: 15 * SEC,
-      echoP99Ms: SMOKE_ECHO_P99_MS,
-      churnEveryMs: { restart: 3 * MIN, agent: 2 * MIN, idle: 30 * SEC },
-      requireAll: false,
-    },
   };
 }
 
@@ -273,6 +247,20 @@ function isEvent(value: unknown): value is SoakEvent {
   );
 }
 
+/**
+ * `numbers` as runs of consecutive numbers, in the order seen: expanded, the runs are `numbers`
+ * again. A flood's attach sees millions of markers, which as runs are one or two.
+ */
+function markerRuns(numbers: readonly number[]): MarkerRun[] {
+  const runs: [number, number][] = [];
+  for (const n of numbers) {
+    const last = runs.at(-1);
+    if (last !== undefined && n === last[1] + 1) last[1] = n;
+    else runs.push([n, n]);
+  }
+  return runs;
+}
+
 /** One JSON line as a record, or undefined for one torn or not a record: a run cut short. */
 function asEvent(line: string): SoakEvent | undefined {
   try {
@@ -283,63 +271,16 @@ function asEvent(line: string): SoakEvent | undefined {
   }
 }
 
-const isMarkerRuns = (value: unknown) =>
-  Array.isArray(value) &&
-  value.every(
-    (run: unknown) =>
-      Array.isArray(run) &&
-      run.length === 2 &&
-      Number.isSafeInteger(run[0]) &&
-      Number.isSafeInteger(run[1]) &&
-      run[0] <= run[1],
-  );
-
 /**
- * Every record of a run's directory, the driver's, the echo timer's and each worker's, read a line
- * at a time, so a run is held as its records and never also as its text. An attach whose markers
- * aren't runs, or that doesn't say when it was last read, would be judged wrong, not torn, so it
- * stops the read.
+ * The soak judge's verdict on the run in `dir`, printed, and with `save` also written beside the
+ * run as `verdict.json` and `verdict.txt`: 0 if it passed.
  */
-export async function readRun(dir: string): Promise<SoakEvent[]> {
-  const workers = join(dir, "workers");
-  const files = [
-    join(dir, "events.jsonl"),
-    join(dir, "echo.jsonl"),
-    ...(existsSync(workers)
-      ? readdirSync(workers)
-          .filter((f) => f.endsWith(".jsonl"))
-          .map((f) => join(workers, f))
-      : []),
-  ];
-  const events: SoakEvent[] = [];
-  for (const file of files.filter((f) => existsSync(f))) {
-    let number = 0;
-    for await (const line of createInterface({
-      input: createReadStream(file),
-      crlfDelay: Infinity,
-    })) {
-      number++;
-      const event = asEvent(line);
-      if (event === undefined) continue;
-      if (
-        event.kind === "attach" &&
-        !(isMarkerRuns(event.snapshot) && isMarkerRuns(event.stream))
-      ) {
-        throw new Error(`${file}:${number} is an attach whose markers aren't runs`);
-      }
-      if (event.kind === "attach" && typeof event.until !== "number") {
-        throw new Error(`${file}:${number} is an attach that doesn't say when it was last read`);
-      }
-      if (event.kind === "sample" && typeof event.listed !== "number") {
-        throw new Error(
-          `${file}:${number} is a sample that doesn't say when it was listed, ` +
-            "as runs recorded before samples did: run the soak again to judge it",
-        );
-      }
-      events.push(event);
-    }
-  }
-  return events;
+function judged(dir: string, save: boolean): number {
+  const run = spawnSync(JUDGE, ["--judge", dir, ...(save ? ["--save"] : [])], {
+    stdio: "inherit",
+  });
+  if (run.error !== undefined) throw run.error;
+  return run.status ?? 1;
 }
 
 /** A terminal like a browser's, with `bytes` written to it. */
@@ -1098,12 +1039,7 @@ class Soak {
     } finally {
       await this.end();
     }
-    const verdict = judge(await readRun(this.out), this.profile.judge);
-    writeFileSync(join(this.out, "verdict.json"), `${JSON.stringify(verdict, null, 2)}\n`);
-    const text = report(verdict);
-    writeFileSync(join(this.out, "verdict.txt"), `${text}\n`);
-    console.log(text);
-    return verdict.pass ? 0 : 1;
+    return judged(this.out, true);
   }
 
   /** The daemon on holders, and the load. */
@@ -1843,15 +1779,7 @@ export async function main(
 ): Promise<number> {
   const parsed = parseSoakArgs(args);
   if ("judge" in parsed) {
-    const saved: unknown = JSON.parse(readFileSync(join(parsed.judge, "profile.json"), "utf8"));
-    const named = typeof saved === "object" && saved !== null && "name" in saved ? saved.name : "";
-    const hours = typeof saved === "object" && saved !== null && "hours" in saved ? saved.hours : 0;
-    if (!isProfile(named) || typeof hours !== "number") {
-      throw new Error(`${parsed.judge}/profile.json names no profile`);
-    }
-    const verdict = judge(await readRun(parsed.judge), profile(named, hours).judge);
-    console.log(report(verdict));
-    return verdict.pass ? 0 : 1;
+    return judged(parsed.judge, false);
   }
   // Before anything is made: a run's holders signal every process in their sessions.
   requireSignalSandbox(sandboxed);

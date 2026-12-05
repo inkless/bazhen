@@ -213,6 +213,7 @@ test-soak: ## The soak's own suite: a sandbox only
 	$(MAKE) build-daemon
 	$(MAKE) build-cli
 	$(MAKE) build-holder-release
+	$(MAKE) build-soak
 	exec scripts/xtask.sh capped --memory 8G --time 60m -- node_modules/.bin/vitest run --project soak $(value ARGS)
 
 .PHONY: test-real
@@ -239,6 +240,7 @@ soak: ## The holder soak: ARGS='[--profile p] [--hours n] [--out dir]', a dispos
 	$(MAKE) build-daemon
 	$(MAKE) build-cli
 	$(MAKE) build-holder-release
+	$(MAKE) build-soak
 	exec node scripts/soak.ts $(value ARGS)
 
 .PHONY: soak-vm
@@ -284,6 +286,10 @@ build-holder: ## The holder's, its engine's and the chaos tests' stand-in daemon
 .PHONY: build-holder-release
 build-holder-release: ## The holder's release build, which unwinds on a panic
 	exec cargo build --profile release-holder --quiet --locked -p bazhen-holder $(value ARGS)
+
+.PHONY: build-soak
+build-soak: ## The soak judge's release build
+	exec cargo build --release --quiet --locked -p bazhen-soak $(value ARGS)
 
 .PHONY: build-bins
 build-bins: ## Every binary's debug build

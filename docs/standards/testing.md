@@ -492,8 +492,8 @@ the daemon, every holder over its own protocol (so also while the daemon is down
 states and the machine's PTYs. Every 2½ minutes it holds the churn and takes a settled sample,
 whose counts must be back at their baselines.
 
-`scripts/soak-judge.ts` turns the records into a verdict per criterion. Its header gives the
-criteria and the contract the driver keeps. Nothing passes for want of data, and what only a
+The soak judge, `crates/bazhen-soak`, turns the records into a verdict per criterion. Its
+`judge` module gives the criteria, and its `event` module the contract the driver keeps. Nothing passes for want of data, and what only a
 longer run can judge is `unmeasured`, which fails the gate. A run writes everything to its
 directory as it happens, so one cut short keeps its evidence: the driver's records, each
 worker's, the driver's log, and the verdict as JSON and as text. `make soak ARGS='--judge <dir>'`

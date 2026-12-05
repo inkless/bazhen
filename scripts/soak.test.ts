@@ -1,7 +1,6 @@
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { GATE } from "./soak-judge.ts";
 import {
   attachMarkers,
   closedUnder,
@@ -35,6 +34,15 @@ import { marker } from "./soak-worker.ts";
 
 const SIZE = { cols: 40, rows: 5 };
 const HOUR = 3_600_000;
+/** The bars the soak judge holds a run's driver to (crates/bazhen-soak/src/profile.rs). */
+const JUDGED = {
+  seamsPerHour: 100,
+  churnEveryMs: {
+    gate: { restart: 600_000, agent: 300_000, idle: 60_000 },
+    "long-life": { restart: undefined, agent: 300_000, idle: 60_000 },
+    smoke: { restart: 180_000, agent: 120_000, idle: 30_000 },
+  },
+} as const;
 const bytes = (text: string) => Buffer.from(text, "utf8");
 /** What a terminal's output processing makes of a worker's writes: each CR LF is CR CR LF. */
 const pty = (text: string) => text.replaceAll("\r\n", "\r\r\n");
@@ -85,7 +93,7 @@ describe("profile", () => {
       600_000,
       300_000,
     ]);
-    expect(gate.judge).toEqual({ ...GATE, minMeasuredMs: 24 * HOUR });
+    expect(gate.measureMs).toBe(24 * HOUR);
   });
 
   it("runs the long life as the gate does, but never restarts the daemon and judges its one life", () => {
@@ -101,25 +109,12 @@ describe("profile", () => {
       sampleEveryMs: 30_000,
       load: { replay: 15, flood: 5, idle: 3, echo: 1 },
     });
-    expect(long.judge).toEqual({
-      ...GATE,
-      minMeasuredMs: 72 * HOUR,
-      daemon: { lives: "one" },
-      churnEveryMs: { agent: 300_000, idle: 60_000 },
-    });
   });
 
   it("runs the smoke's same load faster, leaving what only hours show unmeasured", () => {
     const smoke = profile("smoke", 0.2);
     expect(smoke.load).toEqual(profile("gate", 24).load);
     expect(smoke.measureMs).toBe(0.2 * HOUR);
-    expect(smoke.judge.requireAll).toBe(false);
-    expect(smoke.judge.slopeWindowMs).toBeGreaterThan(smoke.measureMs);
-  });
-
-  it("judges echo in the smoke run only against a broken path, the gate's bar being a dedicated host's", () => {
-    expect(profile("smoke", 0.2).judge.echoP99Ms).toBeGreaterThan(GATE.echoP99Ms * 5);
-    expect(profile("gate", 24).judge.echoP99Ms).toBe(GATE.echoP99Ms);
   });
 
   it("takes four settled samples a daemon life: a warm-up, a baseline and two held to it", () => {
@@ -130,23 +125,18 @@ describe("profile", () => {
 
   it("asks for twice the seams its bar needs, since a seam is kept only when output pauses", () => {
     for (const p of [profile("gate", 24), profile("long-life", 24), profile("smoke", 0.2)]) {
-      expect(HOUR / p.seamEveryMs).toBeGreaterThanOrEqual(2 * p.judge.seamsPerHour);
+      expect(HOUR / p.seamEveryMs).toBeGreaterThanOrEqual(2 * JUDGED.seamsPerHour);
     }
   });
 
   it("judges the churn at the cadence it runs", () => {
-    for (const p of [profile("gate", 24), profile("smoke", 0.2)]) {
-      expect(p.judge.churnEveryMs).toEqual({
-        restart: restartEvery(p),
+    for (const p of [profile("gate", 24), profile("long-life", 24), profile("smoke", 0.2)]) {
+      expect({
+        restart: p.restart?.everyMs,
         agent: p.agentCycleEveryMs,
         idle: p.idleChurnEveryMs,
-      });
+      }).toEqual(JUDGED.churnEveryMs[p.name]);
     }
-    const long = profile("long-life", 24);
-    expect(long.judge.churnEveryMs).toEqual({
-      agent: long.agentCycleEveryMs,
-      idle: long.idleChurnEveryMs,
-    });
   });
 
   it("churns idle shells no faster than each can be checked twice before it closes", () => {
