@@ -487,6 +487,7 @@ dependencies = [
  "bazhen-holder-proto",
  "bazhen-rails",
  "rustix",
+ "serde_json",
  "thiserror",
 ]
 
