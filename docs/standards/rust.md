@@ -480,10 +480,11 @@ rules match its command line. So:
   the socket; `attach` holds one blocking WebSocket to the daemon instead, or with `--direct`
   speaks the holder's wire to the terminal's holder.
 
-The TypeScript suites are the CLI's gate (§ Tests, Black-box first): `tests/cli` holds its verbs,
-output and exit codes against a fake daemon, and `tests/api` runs it against the real one, so they
-certify them whatever the CLI is written in. Where jj, uv and ruff snapshot a CLI's output, those
-suites do it here.
+The CLI's gate is black-box (§ Tests, Black-box first): `crates/bazhen/tests/cli` runs the built
+binary as a process and holds its verbs, output and exit codes against a fake daemon on its
+socket, and `tests/api` runs it against the real one. Neither reaches inside the CLI, so they
+certify its behaviour, not its code. Where jj, uv and ruff snapshot a CLI's output, those suites
+assert it line by line here.
 
 ## Protocol types
 

@@ -89,13 +89,6 @@ export const MATRIX: Area[] = [
     startsProcessesVia: "tests/support/holder-spawn.ts",
     banned: ["@bazhen/host-guard", "@bazhen/web"],
   },
-  // The CLI's black-box suite: the CLI (crates/bazhen) as a process, against a fake daemon on its
-  // socket. It reaches the CLI only through its command line.
-  {
-    dir: "tests/cli",
-    medium: true,
-    banned: ["@bazhen/host-guard", "@bazhen/runtime-holder", "@bazhen/web"],
-  },
   {
     dir: "apps/web",
     banned: ["@bazhen/runtime-holder"],

@@ -244,6 +244,25 @@ impl FakeDaemon {
         Ok(self)
     }
 
+    /// Leaves the first `hung` calls to `route` unanswered, then answers with `value`, a `T`.
+    pub(crate) fn answer_after_hanging<T: DeserializeOwned + Serialize>(
+        &self,
+        route: &str,
+        hung: usize,
+        value: Value,
+    ) -> Res<&Self> {
+        let body = typed::<T>(value).map_err(|e| format!("{route}'s answer: {e}"))?;
+        let asked = AtomicUsize::new(0);
+        self.route(route, move |_| {
+            if asked.fetch_add(1, Ordering::SeqCst) < hung {
+                Answer::Hang
+            } else {
+                Answer::Now(json_reply(200, body.clone()))
+            }
+        });
+        Ok(self)
+    }
+
     /// Never answers `route`, as a wedged daemon doesn't.
     pub(crate) fn hang(&self, route: &str) -> &Self {
         self.route(route, |_| Answer::Hang);
@@ -378,7 +397,11 @@ fn accept(listener: &UnixListener, woken: &UnixStream, shared: &Arc<Mutex<Shared
 fn serve(stream: UnixStream, shared: &Mutex<Shared>) -> Res<()> {
     let mut reader = BufReader::new(stream.try_clone()?);
     let mut line = String::new();
-    reader.read_line(&mut line)?;
+    // A connection closed before its request line is a look at whether anything listens, as
+    // the CLI takes when a call goes unanswered; it calls nothing.
+    if reader.read_line(&mut line)? == 0 {
+        return Ok(());
+    }
     let mut parts = line.trim_end().splitn(3, ' ');
     let method = parts.next().unwrap_or_default().to_owned();
     let path = parts.next().unwrap_or_default().to_owned();

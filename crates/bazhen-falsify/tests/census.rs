@@ -15,7 +15,7 @@ use bazhen_falsify::binaries::{binaries_of, manifest_names, named_binaries};
 
 type Result<T, E = Box<dyn Error>> = std::result::Result<T, E>;
 
-const RUNS_BINARIES: [(&str, &[&str]); 6] = [
+const RUNS_BINARIES: [(&str, &[&str]); 5] = [
     (
         "scripts/engine-snapshot.medium.test.ts",
         &["release/bazhen-holder-replay"],
@@ -30,7 +30,6 @@ const RUNS_BINARIES: [(&str, &[&str]); 6] = [
         ],
     ),
     ("tests/api/dev.ts", &["release/bazhen-daemon"]),
-    ("tests/cli/cli.ts", &["release/bazhen"]),
     ("tests/e2e/playwright.config.ts", &["release/bazhen-daemon"]),
     (
         "tests/support/holder-spawn.ts",
@@ -46,14 +45,12 @@ const RUNS_BINARIES: [(&str, &[&str]); 6] = [
 /// into its test's scratch repository, the corpus the generated zod is judged on, and the text of
 /// scripts/xtask.sh that the standards check pins; and those that name a `target` in a comment's
 /// prose or a test's fixture.
-const MENTIONS_TARGET: [&str; 7] = [
+const MENTIONS_TARGET: [&str; 5] = [
     "apps/web/src/terminal/takeover.test.ts",
     "packages/host-guard/src/signal.ts",
     "packages/protocol/src/gen-protocol.medium.test.ts",
     "scripts/check-standards.ts",
     "scripts/xtask-gate.medium.test.ts",
-    "tests/cli/daemon.test.ts",
-    "tests/cli/fixtures.ts",
 ];
 
 fn root() -> PathBuf {

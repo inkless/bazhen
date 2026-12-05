@@ -8,13 +8,15 @@ mod running;
 
 use std::fs::{self, DirBuilder};
 use std::io::{Read, Write as _};
-use std::os::unix::fs::DirBuilderExt as _;
+use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use rustix::fs::{FlockOperation, flock};
 
 pub(crate) use daemon::{FakeDaemon, Serve};
 pub(crate) use holder::{FakeHolder, Heard};
@@ -103,8 +105,14 @@ impl Scene {
 
     /// Starts `bazhen <args>` in `dir`, with the scene's environment, leaving it running.
     pub(crate) fn start(&self, args: &[&str]) -> Res<Running> {
+        self.start_with(args, &[])
+    }
+
+    /// As `start`, with `env` over the scene's environment.
+    pub(crate) fn start_with(&self, args: &[&str], env: &[(&str, &str)]) -> Res<Running> {
         let mut all = self.base_env();
         all.push(("BAZHEN_HOME".into(), self.home.display().to_string()));
+        all.extend(env.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())));
         Running::start(args, &all, &self.dir)
     }
 
@@ -121,6 +129,19 @@ impl Scene {
         self.bazhen_with(args, &[])
     }
 
+    /// Runs `bazhen <args>` in `dir` with `env` over `PATH` and `HOME` alone: no `BAZHEN_HOME`, so the
+    /// CLI looks for its daemon where a shell with none set finds it.
+    pub(crate) fn bare(&self, args: &[&str], env: &[(&str, &str)]) -> Res<Ran> {
+        self.run_of(Path::new(CLI), args, env)
+    }
+
+    /// Runs `binary <args>` in `dir`, as `bare` does.
+    pub(crate) fn run_of(&self, binary: &Path, args: &[&str], env: &[(&str, &str)]) -> Res<Ran> {
+        let mut all = self.base_env();
+        all.extend(env.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())));
+        run(binary, args, &all, &self.dir, "")
+    }
+
     /// Runs `bazhen <args>` in `dir`, with `env` over the scene's environment.
     pub(crate) fn bazhen_with(&self, args: &[&str], env: &[(&str, &str)]) -> Res<Ran> {
         self.bazhen_fed(args, env, "")
@@ -131,7 +152,7 @@ impl Scene {
         let mut all = self.base_env();
         all.push(("BAZHEN_HOME".into(), self.home.display().to_string()));
         all.extend(env.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())));
-        run(args, &all, &self.dir, input)
+        run(Path::new(CLI), args, &all, &self.dir, input)
     }
 }
 
@@ -140,6 +161,34 @@ impl Drop for Scene {
         self.daemon.stop();
         let _ = fs::remove_dir_all(&self.root);
     }
+}
+
+/// Holds the start-up lock beside `socket` as a daemon does, exclusively, until it drops.
+pub(crate) fn hold_lock(socket: &Path) -> Res<fs::File> {
+    let mut lock = socket.as_os_str().to_owned();
+    lock.push(".lock");
+    let file = fs::File::options()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(lock)?;
+    flock(&file, FlockOperation::NonBlockingLockExclusive)?;
+    Ok(file)
+}
+
+/// A copy of the CLI under test in `dir`, with `daemon`, a shell script, as the `bazhen-daemon`
+/// beside it, or none, so `bazhen start` runs that instead of a daemon. Returns the copy's path.
+pub(crate) fn cli_beside(dir: &Path, daemon: Option<&str>) -> Res<PathBuf> {
+    fs::create_dir_all(dir)?;
+    let binary = dir.join("bazhen");
+    fs::copy(CLI, &binary)?;
+    if let Some(script) = daemon {
+        let path = dir.join("bazhen-daemon");
+        fs::write(&path, script)?;
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755))?;
+    }
+    Ok(binary)
 }
 
 /// Reads all of `from` on a thread of its own, sending it when the stream ends.
@@ -153,8 +202,14 @@ fn drain(mut from: impl Read + Send + 'static) -> mpsc::Receiver<String> {
     got
 }
 
-fn run(args: &[&str], env: &[(String, String)], cwd: &Path, input: &str) -> Res<Ran> {
-    let mut child = Command::new(CLI)
+fn run(
+    binary: &Path,
+    args: &[&str],
+    env: &[(String, String)],
+    cwd: &Path,
+    input: &str,
+) -> Res<Ran> {
+    let mut child = Command::new(binary)
         .args(args)
         .env_clear()
         .envs(env.iter().map(|(k, v)| (k, v)))

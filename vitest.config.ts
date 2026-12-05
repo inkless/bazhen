@@ -44,17 +44,6 @@ export default defineConfig({
         },
       },
       {
-        // The CLI as a process: a case may wait out the CLI's own deadlines, and RUN_MS in
-        // tests/cli/cli.ts caps each run below this.
-        test: {
-          name: "cli",
-          include: ["tests/cli/**/*.test.ts"],
-          globalSetup: [CAPPED, "tests/support/medium-setup.ts"],
-          setupFiles: [SEEDED],
-          testTimeout: 30_000,
-        },
-      },
-      {
         // Real PTYs and holders, on a disposable host only (its setup checks), and no tmux reachable.
         test: {
           name: "holder",
