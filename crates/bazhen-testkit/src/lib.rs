@@ -4,6 +4,7 @@
 //! starts no process but it; the Rust suites call the library.
 
 pub mod daemon;
+pub mod fake_anthropic;
 pub mod holders;
 pub mod run;
 pub mod sandbox;
