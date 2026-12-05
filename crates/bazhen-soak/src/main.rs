@@ -18,13 +18,20 @@ struct Judging {
     save: bool,
 }
 
+/// Whether `dir` names a directory rather than being a flag in its place.
+fn a_dir(dir: &OsString) -> bool {
+    !dir.to_string_lossy().starts_with("--")
+}
+
 fn parse(args: &[OsString]) -> Option<Judging> {
     match args {
-        [flag, dir] if flag == "--judge" => Some(Judging {
+        [flag, dir] if flag == "--judge" && a_dir(dir) => Some(Judging {
             dir: dir.into(),
             save: false,
         }),
-        [flag, dir, save] | [save, flag, dir] if flag == "--judge" && save == "--save" => {
+        [flag, dir, save] | [save, flag, dir]
+            if flag == "--judge" && save == "--save" && a_dir(dir) =>
+        {
             Some(Judging {
                 dir: dir.into(),
                 save: true,
@@ -99,5 +106,6 @@ mod tests {
         );
         assert_eq!(parse(&args(&["d"])), None);
         assert_eq!(parse(&args(&["--judge"])), None);
+        assert_eq!(parse(&args(&["--judge", "--save"])), None);
     }
 }

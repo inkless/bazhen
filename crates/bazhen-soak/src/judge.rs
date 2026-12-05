@@ -1019,7 +1019,8 @@ fn kinds_delta(baseline: &Counted<'_>, later: &Counted<'_>) -> String {
         return String::new();
     };
     let mut names: Vec<&String> = was.keys().chain(now.keys()).collect();
-    names.sort();
+    // As JavaScript's `toSorted()` orders strings: by UTF-16 code unit.
+    names.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
     names.dedup();
     let mut changes: Vec<String> = names
         .into_iter()

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use crate::event::Event;
+use crate::event::{Event, JUDGED_KINDS};
 use crate::profile::{self, Options};
 
 /// A run that can't be judged as it was recorded.
@@ -27,8 +27,20 @@ pub enum Error {
          samples did: run the soak again to judge it"
     )]
     NotListed { path: PathBuf, line: usize },
+    #[error("{path}:{line} is a {kind} the judge can't read: {why}")]
+    Malformed {
+        path: PathBuf,
+        line: usize,
+        kind: String,
+        why: serde_json::Error,
+    },
     #[error("{0}/profile.json names no profile")]
     NoProfile(PathBuf),
+    #[error("{path} is not JSON: {why}")]
+    NotJson {
+        path: PathBuf,
+        why: serde_json::Error,
+    },
 }
 
 /// The largest integer an `f64` holds with every integer below it: JavaScript's
@@ -85,9 +97,21 @@ fn record(text: &str, path: &Path, line: usize) -> Result<Option<Event>, Error> 
         let (path, line) = at();
         return Err(Error::NotListed { path, line });
     }
-    Ok(Some(
-        serde_json::from_value::<Event>(value).unwrap_or(Event::Other { t }),
-    ))
+    if !JUDGED_KINDS.contains(&kind) {
+        return Ok(Some(Event::Other { t }));
+    }
+    let kind = kind.to_owned();
+    serde_json::from_value::<Event>(value)
+        .map(Some)
+        .map_err(|why| {
+            let (path, line) = at();
+            Error::Malformed {
+                path,
+                line,
+                kind,
+                why,
+            }
+        })
 }
 
 fn read_file(path: &Path, events: &mut Vec<Event>) -> Result<(), Error> {
@@ -116,8 +140,8 @@ fn read_file(path: &Path, events: &mut Vec<Event>) -> Result<(), Error> {
 ///
 /// # Errors
 ///
-/// A file that can't be read, or an attach or sample written before it recorded what the judge
-/// needs of it.
+/// A file that can't be read, a record of a kind the judge reads that doesn't hold what the judge
+/// reads of it, or an attach or sample written before it recorded what the judge needs of it.
 pub fn read(dir: &Path) -> Result<Vec<Event>, Error> {
     let mut files = vec![dir.join("events.jsonl"), dir.join("echo.jsonl")];
     let workers = dir.join("workers");
@@ -145,11 +169,14 @@ pub fn read(dir: &Path) -> Result<Vec<Event>, Error> {
 ///
 /// # Errors
 ///
-/// A `profile.json` that can't be read, or that names no profile and its hours.
+/// A `profile.json` that can't be read, isn't JSON, or names no profile and its hours.
 pub fn options(dir: &Path) -> Result<Options, Error> {
     let path = dir.join("profile.json");
-    let text = std::fs::read_to_string(&path).map_err(|source| Error::Read { path, source })?;
-    let saved: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+    let text = std::fs::read_to_string(&path).map_err(|source| Error::Read {
+        path: path.clone(),
+        source,
+    })?;
+    let saved: Value = serde_json::from_str(&text).map_err(|why| Error::NotJson { path, why })?;
     saved
         .get("name")
         .and_then(Value::as_str)
@@ -221,6 +248,34 @@ mod tests {
     fn refuses_an_attach_that_does_not_say_when_it_was_last_read() {
         let line = r#"{"kind":"attach","t":1,"name":"r1","snapshot":[[1,2]],"stream":[]}"#;
         assert!(matches!(at(line), Err(Error::NoUntil { .. })));
+    }
+
+    #[test]
+    fn refuses_a_record_of_a_kind_it_judges_that_it_cannot_read() {
+        let line = r#"{"kind":"seam","t":5,"name":"r1"}"#;
+        assert!(matches!(
+            at(line),
+            Err(Error::Malformed { line: 7, ref kind, .. }) if kind == "seam"
+        ));
+    }
+
+    #[test]
+    fn judges_every_kind_of_record_but_its_own_other() {
+        let unknown = serde_json::from_str::<Event>(r#"{"kind":"nonesuch","t":1}"#)
+            .err()
+            .map_or_else(String::new, |e| e.to_string());
+        let named: Vec<&str> = unknown.split('`').skip(3).step_by(2).collect();
+        assert_eq!(named, JUDGED_KINDS, "{unknown}");
+    }
+
+    #[test]
+    fn says_a_torn_profile_is_not_json() {
+        let dir = std::env::temp_dir().join(format!("bz-soak-profile-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("profile.json"), r#"{"name":"gate","hou"#).unwrap();
+        let read = options(&dir);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(matches!(read, Err(Error::NotJson { .. })), "{read:?}");
     }
 
     #[test]

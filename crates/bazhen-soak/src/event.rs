@@ -121,6 +121,12 @@ pub enum Event {
     },
 }
 
+/// The kinds of record the judge reads: every variant of [`Event`] but `Other`.
+pub const JUDGED_KINDS: [&str; 17] = [
+    "window", "open", "sample", "close", "daemon", "attach", "unpaused", "seam", "echo", "orphan",
+    "panic", "start", "probe", "marker", "step", "hup", "exit",
+];
+
 impl Event {
     /// When it was recorded.
     pub fn t(&self) -> f64 {

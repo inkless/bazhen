@@ -1783,6 +1783,12 @@ export async function main(
   }
   // Before anything is made: a run's holders signal every process in their sessions.
   requireSignalSandbox(sandboxed);
+  if (!existsSync(JUDGE)) {
+    console.error(
+      `soak: no judge at ${JUDGE}, so a run would end without a verdict: make build-soak`,
+    );
+    return 1;
+  }
   console.log(
     `soak: ${parsed.profile.name}, ${parsed.profile.hours} h measured, into ${parsed.out}`,
   );
