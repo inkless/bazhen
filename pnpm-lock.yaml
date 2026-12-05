@@ -304,19 +304,6 @@ importers:
         specifier: 8.23.0
         version: 8.23.0
 
-  tests/cli:
-    dependencies:
-      '@bazhen/protocol':
-        specifier: workspace:*
-        version: link:../../packages/protocol
-      ws:
-        specifier: 8.23.0
-        version: 8.23.0
-    devDependencies:
-      '@types/ws':
-        specifier: 8.18.2
-        version: 8.18.2
-
   tests/e2e:
     dependencies:
       '@bazhen/host-guard':

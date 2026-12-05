@@ -65,7 +65,7 @@ Contributing, for people and agents: [AGENTS.md](AGENTS.md) and [docs/standards/
 - `apps/web` — React + Vite client, with React Aria Components for its widgets (`docs/standards/ui.md`)
 - `packages/protocol` — shared types, schemas, and the protocol id clients compare with the daemon's
 - `tests/e2e` — Playwright browser tests
-- `tests/cli` — the `bazhen` CLI as a process, against a fake daemon
+- `crates/bazhen/tests/cli` — the `bazhen` CLI as a process, against a fake daemon (Rust)
 
 ## Configuration
 

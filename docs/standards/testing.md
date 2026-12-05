@@ -42,7 +42,6 @@ Engineering at Google_.
 | medium | `scripts/*-bench.medium.test.ts`                | the hook and CLI binaries, timed       | `make test-bench`                                  |
 | medium | `tests/holder/*.test.ts`                        | holders and real PTYs                  | `make test-real ARGS=holder`                       |
 | medium | `crates/bazhen-host-guard/tests/containment.rs` | holders in real systemd scopes         | `make test-containment`, CI's containment job only |
-| medium | `tests/cli/*.test.ts`                           | the CLI as a process, a fake daemon    | `make test-medium`                                 |
 | large  | `tests/api/*.test.ts`                           | the daemon as a process, holders, CLIs | `make test-real ARGS=api`                          |
 | large  | `tests/e2e/*.spec.ts`                           | a daemon on holders, web, browser      | `make test-real ARGS=e2e`                          |
 | large  | `tests/soak/*.test.ts`                          | a daemon on holders, for minutes       | `make test-real ARGS=soak`                         |
@@ -109,11 +108,10 @@ suite holds the daemon to its behaviour whatever language either is written in.
 - **The release daemon runs it.** The suite, the e2e config and the soak start the daemon's release
   build, which their make targets build first with `make build-daemon`, and `bazhen start` starts
   the `bazhen-daemon` beside the CLI.
-- `tests/cli` is the CLI's own, held to the same rule: it runs the `bazhen` binary `BAZHEN_CLI`
-  names (without it, the release build `make build-cli` makes) against a fake daemon on the
-  socket the CLI looks for, and asserts what the CLI sent, printed and exited with. It starts no
-  holder and signals nothing, so it runs on the host, and it holds a CLI in any language to the
-  same verbs.
+- `crates/bazhen/tests/cli` is the CLI's own, held to the same rule: it runs the `bazhen` binary
+  cargo builds for it against a fake daemon on the socket the CLI looks for, and asserts what the
+  CLI sent, printed and exited with. It starts no holder and signals no process but a CLI it
+  started and is ending, so it runs on the host, in `make test-rust`.
 
 ## Falsification
 
@@ -133,8 +131,8 @@ Every new test must be shown to fail without the code it covers.
   `crates/bazhen-falsify/src/changes.rs`, and the protocol id the Rust crates speak with them.
   A test that runs a Rust binary finds it in the repository's target folder. When a judged test,
   or anything its imports (relative, or a workspace package's exports) or the source paths it
-  names lead to, names one (`target/<profile>/<name>`, as `tests/cli`, `tests/api`,
-  `tests/holder`, the e2e config and `scripts/engine-snapshot.medium.test.ts` do), the branch's
+  names lead to, names one (`target/<profile>/<name>`, as `tests/api`, `tests/holder`,
+  the e2e config and `scripts/engine-snapshot.medium.test.ts` do), the branch's
   Rust changes are reverted too. Each binary reached that the base has is then built there with
   `cargo build --quiet --locked --profile <profile> -p <package> --bin <name>` and copied to the
   worktree's own target folder, so the test runs the base's binaries, built with HEAD's

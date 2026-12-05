@@ -173,12 +173,11 @@ test: ## The small tests
 	exec scripts/xtask.sh capped --memory 4G --time 10m -- node_modules/.bin/vitest run --project unit $(value ARGS)
 
 .PHONY: test-medium
-test-medium: ## The medium tests and the CLI's, their binaries built first
+test-medium: ## The medium tests, their binaries built first
 	$(MAKE) build-hook
-	$(MAKE) build-cli
 	$(MAKE) build-engine
 	$(MAKE) rust-schema-check
-	exec scripts/xtask.sh capped --memory 8G --time 20m -- node_modules/.bin/vitest run --project medium --project cli $(value ARGS)
+	exec scripts/xtask.sh capped --memory 8G --time 20m -- node_modules/.bin/vitest run --project medium $(value ARGS)
 
 .PHONY: test-bench
 test-bench: ## The benchmarks' tests
