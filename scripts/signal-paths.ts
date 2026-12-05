@@ -44,9 +44,6 @@ const RUST_RAW =
 // statement so no nesting of groups hides it.
 const RUST_USE = /\b(?:(pub)\b(?:\s*\([^)]*\))?\s*)?use\b[^;]*/g;
 
-/** The crates whose kills RUST_RAW reads by the crate's name, which a Cargo rename would hide. */
-export const SIGNAL_CRATES: readonly string[] = ["libc", "nix"];
-
 function signalImports(code: string) {
   return [...code.matchAll(RUST_USE)].flatMap((m) => {
     const words = (m[0].match(/(?:r#)?[A-Za-z_]\w*|\*/g) ?? []).map((w) => w.replace(/^r#/, ""));

@@ -1,7 +1,7 @@
 # Cases of the standards check's signalChokepointFailures(paths, read): a raw signal
-# sent anywhere but a chokepoint (standards/signals.toml). In Rust it reads only a kill by a command
-# line; crates/bazhen-standards (signals.rs) reads the rest, and the lists, with its own tests. The
-# base holds each chokepoint empty; a case moved out of signal-paths.test.ts is one file beside them.
+# sent anywhere but a chokepoint (standards/signals.toml), in TypeScript: crates/bazhen-standards
+# (signals.rs) reads Rust, and the lists, with its own tests. The base holds each chokepoint empty;
+# a case moved out of signal-paths.test.ts is one file beside them.
 #
 # The [rules] patterns are the TS check's adapter only: the TS runner (scripts/standards-corpus.ts)
 # derives each finding's rule from its message through them. The Rust check emits the ids itself.
@@ -2582,22 +2582,6 @@ line = 3
 text = "a.ts:3: execFile used other than in a call, so the check can't read the options a start there is given, which may set a timeout, killSignal or signal that Node enforces with a kill; call each start by the name it's imported as, or as a member of child_process imported with `import … from`, with its options in the call (docs/standards/testing.md)."
 
 [[case]]
-name = "finds a kill program run directly, by a shell, or through systemctl (1 of 5)"
-from = "scripts/signal-paths.test.ts › finds a kill program run directly, by a shell, or through systemctl"
-uses = [
-  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
-  "standards/signals.toml:ALLOWED_SIGNALS",
-  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
-]
-[case.files]
-"a.rs" = 'Command::new("kill").args(["-TERM", &group]);'
-[[case.finding]]
-rule = "signal-chokepoints.direct"
-file = "a.rs"
-line = 1
-text = "a.rs:1: sends a signal directly (a kill by \"kill\"); send it through crates/bazhen-host-guard (docs/standards/rust.md § Signals), which checks its target (docs/standards/testing.md)."
-
-[[case]]
 name = "finds a kill program run directly, by a shell, or through systemctl (2 of 5)"
 from = "scripts/signal-paths.test.ts › finds a kill program run directly, by a shell, or through systemctl"
 uses = [
@@ -2742,38 +2726,6 @@ line = 1
 text = "a.ts:1: sends a signal directly (systemctl kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
 
 [[case]]
-name = "finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other (6 of 21)"
-from = "scripts/signal-paths.test.ts › finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other"
-uses = [
-  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
-  "standards/signals.toml:ALLOWED_SIGNALS",
-  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
-]
-[case.files]
-"a.rs" = 'systemctl(&["kill", "--signal=SIGKILL", unit], LIMIT)?;'
-[[case.finding]]
-rule = "signal-chokepoints.direct"
-file = "a.rs"
-line = 1
-text = "a.rs:1: sends a signal directly (systemctl kill); send it through crates/bazhen-host-guard (docs/standards/rust.md § Signals), which checks its target (docs/standards/testing.md)."
-
-[[case]]
-name = "finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other (7 of 21)"
-from = "scripts/signal-paths.test.ts › finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other"
-uses = [
-  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
-  "standards/signals.toml:ALLOWED_SIGNALS",
-  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
-]
-[case.files]
-"a.rs" = 'systemctl_user(&["stop", &unit], LIMIT)?;'
-[[case.finding]]
-rule = "signal-chokepoints.direct"
-file = "a.rs"
-line = 1
-text = "a.rs:1: sends a signal directly (systemctl kill); send it through crates/bazhen-host-guard (docs/standards/rust.md § Signals), which checks its target (docs/standards/testing.md)."
-
-[[case]]
 name = "finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other (8 of 21)"
 from = "scripts/signal-paths.test.ts › finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other"
 uses = [
@@ -2788,193 +2740,6 @@ rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
 text = "a.ts:1: sends a signal directly (systemctl kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
-
-[[case]]
-name = "finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other (9 of 21)"
-from = "scripts/signal-paths.test.ts › finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other"
-uses = [
-  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
-  "standards/signals.toml:ALLOWED_SIGNALS",
-  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
-]
-[case.files]
-"a.rs" = 'run_systemctl(&["kill", unit], LIMIT)?;'
-[[case.finding]]
-rule = "signal-chokepoints.direct"
-file = "a.rs"
-line = 1
-text = "a.rs:1: sends a signal directly (systemctl kill); send it through crates/bazhen-host-guard (docs/standards/rust.md § Signals), which checks its target (docs/standards/testing.md)."
-
-[[case]]
-name = "finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other (10 of 21)"
-from = "scripts/signal-paths.test.ts › finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other"
-uses = [
-  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
-  "standards/signals.toml:ALLOWED_SIGNALS",
-  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
-]
-[case.files]
-"a.rs" = 'userSystemctl(["--user", "stop", unit]);'
-[[case.finding]]
-rule = "signal-chokepoints.direct"
-file = "a.rs"
-line = 1
-text = "a.rs:1: sends a signal directly (systemctl kill); send it through crates/bazhen-host-guard (docs/standards/rust.md § Signals), which checks its target (docs/standards/testing.md)."
-
-[[case]]
-name = "finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other (11 of 21)"
-from = "scripts/signal-paths.test.ts › finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other"
-uses = [
-  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
-  "standards/signals.toml:ALLOWED_SIGNALS",
-  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
-]
-[case.files]
-"a.rs" = 'systemctl(vec!["stop".into(), unit], LIMIT)?;'
-[[case.finding]]
-rule = "signal-chokepoints.direct"
-file = "a.rs"
-line = 1
-text = "a.rs:1: sends a signal directly (systemctl kill); send it through crates/bazhen-host-guard (docs/standards/rust.md § Signals), which checks its target (docs/standards/testing.md)."
-
-[[case]]
-name = "finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other (12 of 21)"
-from = "scripts/signal-paths.test.ts › finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other"
-uses = [
-  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
-  "standards/signals.toml:ALLOWED_SIGNALS",
-  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
-]
-[case.files]
-"a.rs" = 'systemctl(&["--no-block", "stop", unit], LIMIT)?;'
-[[case.finding]]
-rule = "signal-chokepoints.direct"
-file = "a.rs"
-line = 1
-text = "a.rs:1: sends a signal directly (systemctl kill); send it through crates/bazhen-host-guard (docs/standards/rust.md § Signals), which checks its target (docs/standards/testing.md)."
-
-[[case]]
-name = "finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other (13 of 21)"
-from = "scripts/signal-paths.test.ts › finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other"
-uses = [
-  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
-  "standards/signals.toml:ALLOWED_SIGNALS",
-  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
-]
-[case.files]
-"a.rs" = 'SYSTEMCTL(&["--user", "--no-block", "restart", unit])?;'
-[[case.finding]]
-rule = "signal-chokepoints.direct"
-file = "a.rs"
-line = 1
-text = "a.rs:1: sends a signal directly (systemctl kill); send it through crates/bazhen-host-guard (docs/standards/rust.md § Signals), which checks its target (docs/standards/testing.md)."
-
-[[case]]
-name = "finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other (14 of 21)"
-from = "scripts/signal-paths.test.ts › finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other"
-uses = [
-  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
-  "standards/signals.toml:ALLOWED_SIGNALS",
-  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
-]
-[case.files]
-"a.rs" = 'output("systemctl", ["--user", "show", "-p", "ActiveState", unit]);'
-
-[[case]]
-name = "finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other (15 of 21)"
-from = "scripts/signal-paths.test.ts › finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other"
-uses = [
-  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
-  "standards/signals.toml:ALLOWED_SIGNALS",
-  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
-]
-[case.files]
-"a.rs" = 'output("systemctl", ["--user", "reload", unit]);'
-
-[[case]]
-name = "finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other (16 of 21)"
-from = "scripts/signal-paths.test.ts › finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other"
-uses = [
-  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
-  "standards/signals.toml:ALLOWED_SIGNALS",
-  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
-]
-[case.files]
-"a.rs" = 'systemctl(&["show", unit], LIMIT)?;'
-
-[[case]]
-name = "finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other (17 of 21)"
-from = "scripts/signal-paths.test.ts › finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other"
-uses = [
-  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
-  "standards/signals.toml:ALLOWED_SIGNALS",
-  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
-]
-[case.files]
-"a.rs" = 'let verbs = ["stop", "kill"];'
-
-[[case]]
-name = "finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other (18 of 21)"
-from = "scripts/signal-paths.test.ts › finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other"
-uses = [
-  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
-  "standards/signals.toml:ALLOWED_SIGNALS",
-  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
-]
-[case.files]
-"a.rs" = 'run(&["stop", unit]);'
-
-[[case]]
-name = "finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other (19 of 21)"
-from = "scripts/signal-paths.test.ts › finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other"
-uses = [
-  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
-  "standards/signals.toml:ALLOWED_SIGNALS",
-  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
-]
-[case.files]
-"a.rs" = 'systemctl(&["show", unit], LIMIT)?; let verbs = ["stop"];'
-
-[[case]]
-name = "finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other (20 of 21)"
-from = "scripts/signal-paths.test.ts › finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other"
-uses = [
-  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
-  "standards/signals.toml:ALLOWED_SIGNALS",
-  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
-]
-[case.files]
-"a.rs" = 'systemctl(&[unit, flag(&["x"])]); let v = ["stop"];'
-
-[[case]]
-name = "finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other (21 of 21)"
-from = "scripts/signal-paths.test.ts › finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other"
-uses = [
-  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
-  "standards/signals.toml:ALLOWED_SIGNALS",
-  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
-]
-[case.files]
-"a.rs" = 'fn systemctl(args: &[&str], limit: Duration) { let a = ["stop"]; }'
-
-[[case]]
-name = "lets a shell end itself, its own last job, or a pid in a plain variable, and a word in prose (1 of 2)"
-from = "scripts/signal-paths.test.ts › lets a shell end itself, its own last job, or a pid in a plain variable, and a word in prose"
-uses = [
-  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
-  "standards/signals.toml:ALLOWED_SIGNALS",
-  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
-]
-[case.files]
-"a.rs" = '''
-Command::new("sh").args(["-c", "kill -s TERM $$"]);
-let s = r#"sh -c "kill -s $s \$\$""#;
-let t = "trap 'kill $! 2>/dev/null; exit 0' TERM";
-let u = "kill -TERM \"$pid\" && kill -0 ${child}";
-let v = "kill -0 \"$pid\"; kill -s TERM -- ${child}";
-let p = "the kill guard refuses a group it did not start";
-let q = "resumes the thread after a kill -9, with no TUI to do it";
-vi.spyOn(process, "kill");'''
 
 [[case]]
 name = "lets a shell end itself, its own last job, or a pid in a plain variable, and a word in prose (2 of 2)"
@@ -5004,49 +4769,6 @@ rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
 text = "a.ts:1: sends a signal directly (a kill by \"time $(printf pkill) node\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
-
-[[case]]
-name = "reads a Rust raw string as written, and an escaped one with its escapes (1 of 2)"
-from = "scripts/signal-paths.test.ts › reads a Rust raw string as written, and an escaped one with its escapes"
-uses = [
-  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
-  "standards/signals.toml:ALLOWED_SIGNALS",
-  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
-]
-[case.files]
-"a.rs" = 'let s = r#"# x\nkill -9 -1"#;'
-
-[[case]]
-name = "reads a Rust raw string as written, and an escaped one with its escapes (2 of 2)"
-from = "scripts/signal-paths.test.ts › reads a Rust raw string as written, and an escaped one with its escapes"
-uses = [
-  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
-  "standards/signals.toml:ALLOWED_SIGNALS",
-  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
-]
-[case.files]
-"a.rs" = 'let s = "# x\nkill -9 -1";'
-[[case.finding]]
-rule = "signal-chokepoints.direct"
-file = "a.rs"
-line = 1
-text = "a.rs:1: sends a signal directly (a kill by \"# x\\nkill -9 -1\"); send it through crates/bazhen-host-guard (docs/standards/rust.md § Signals), which checks its target (docs/standards/testing.md)."
-
-[[case]]
-name = "reads a Rust raw string as a command line too"
-from = "scripts/signal-paths.test.ts › reads a Rust raw string as a command line too"
-uses = [
-  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
-  "standards/signals.toml:ALLOWED_SIGNALS",
-  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
-]
-[case.files]
-"a.rs" = 'let s = r#"sh -c "kill -9 -1""#;'
-[[case.finding]]
-rule = "signal-chokepoints.direct"
-file = "a.rs"
-line = 1
-text = "a.rs:1: sends a signal directly (a kill by \"sh -c \"kill -9 -1\"\"); send it through crates/bazhen-host-guard (docs/standards/rust.md § Signals), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds a kill program handed to a launcher, or a kill verb, as separate arguments (1 of 8)"
