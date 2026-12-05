@@ -229,6 +229,14 @@ describe("codeTokens", () => {
   it("says why it can't read a source with an unterminated literal", () => {
     expect(codeTokens('const v = "a;')).toBe("an unterminated literal at offset 10");
   });
+
+  it("says why it can't read a source with a # that starts no private name, and reads one that does", () => {
+    expect([codeTokens("# a comment\n"), codeTokens("a # b"), codeTokens("this.#b")]).toEqual([
+      "an unreadable character at offset 0",
+      "an unreadable character at offset 2",
+      ["this", ".", "#b"],
+    ]);
+  });
 });
 
 const asked = (request: unknown) => JSON.parse(answer(JSON.stringify(request))) as unknown;
