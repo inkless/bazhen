@@ -8,7 +8,7 @@ a review asks for something no check covers.
 | Rule                                                                                                                                    | Enforced by                                                            |
 | --------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
 | Crates live only in `crates/<name>`, each taking the workspace lints                                                                    | `make check` (`crates/bazhen-standards`)                               |
-| Every target is built and tested from where Cargo looks by default; no build script or proc macro of ours                               | `make check` (`scripts/check-standards.ts`)                            |
+| Every target is built and tested from where Cargo looks by default; no build script or proc macro of ours                               | `make check` (`crates/bazhen-standards`)                               |
 | The lint levels, test allowances, `deny.toml` and the gate tasks are the ones below, with nothing beside them to loosen them            | `make check` (`scripts/check-standards.ts`, `crates/bazhen-standards`) |
 | Clippy's pedantic group and the restriction lints below fail the build                                                                  | `make lint-rust` (`-D warnings`)                                       |
 | Every crate builds on its own with the features it declares: its tests and all, and its lib and bins without its dev-dependencies'      | `make lint-rust` (two passes per crate)                                |
@@ -19,7 +19,7 @@ a review asks for something no check covers.
 | No `unwrap`, `expect`, `panic!` or indexing that can panic outside tests; no `todo!`, `unimplemented!`, `unreachable!` or `dbg!` at all | `make lint-rust`                                                       |
 | No `print!` or `eprint!`: stdout and stderr may be the protocol                                                                         | `make lint-rust`                                                       |
 | Every `unsafe` block has a `SAFETY:` comment, one unsafe operation each                                                                 | `make lint-rust`                                                       |
-| Dependencies are pinned exactly in `[workspace.dependencies]`, and members take them from there                                         | `make check` (`scripts/check-standards.ts`, `crates/bazhen-standards`) |
+| Dependencies are pinned exactly in `[workspace.dependencies]`, and members take them from there                                         | `make check` (`crates/bazhen-standards`)                               |
 | Dependencies have permitted licences, no advisory, one version each                                                                     | `make deny`                                                            |
 | Tests run under nextest                                                                                                                 | `make test-rust`                                                       |
 | Every new Rust test fails on a mutant of the change, or has a `Control:` trailer naming it                                              | CI on pull requests (`make test-falsify`)                              |
@@ -27,7 +27,7 @@ a review asks for something no check covers.
 | Every function that takes bytes from outside is fuzzed, or listed with why it is no decoder                                             | `make check` (`scripts/check-standards.ts`)                            |
 | Rust components are certified black-box, by the TypeScript suites                                                                       | review                                                                 |
 | Crates split by dependency weight and I/O boundary, not one per module                                                                  | review                                                                 |
-| No crate builds an async runtime, HTTP stack or SQLite unless `HEAVY_ALLOWED` lists it                                                  | `make check` (`scripts/check-standards.ts`)                            |
+| No crate builds an async runtime, HTTP stack or SQLite unless `HEAVY_ALLOWED` lists it                                                  | `make check` (`crates/bazhen-standards`)                               |
 | Rust signals only from the chokepoint for its role; an import that hides a `kill` counts as a raw call                                  | `make check` (`scripts/signal-paths.ts`)                               |
 | No dependency that signals any pid through a method: the crates `deny.toml` bans (§ Signals)                                            | `make deny`                                                            |
 | A command line is parsed by clap's builder API: long flags only, nothing inferred                                                       | review; the api suites                                                 |

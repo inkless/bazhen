@@ -2,11 +2,31 @@
 //! its standards, and lists each rule broken.
 
 use std::io::{self, Write as _};
-use std::process::ExitCode;
+use std::path::Path;
+use std::process::{Command, ExitCode};
 
+use bazhen_rails::gate_env::gate_env;
 use bazhen_rails::{Env, remove_own_link, root_of};
 use bazhen_standards::check;
+use bazhen_standards::metadata::Metadata;
 use bazhen_standards::tree::RepoTree;
+
+/// The workspace as Cargo reads it, through the Rust gates' clean environment.
+fn cargo_metadata(env: &Env, root: &Path) -> Result<Metadata, String> {
+    let run = Command::new("cargo")
+        .args(["metadata", "--no-deps", "--format-version", "1", "--locked"])
+        .arg("--manifest-path")
+        .arg(root.join("Cargo.toml"))
+        .current_dir(root)
+        .env_clear()
+        .envs(gate_env(env.clone()))
+        .output()
+        .map_err(|error| format!("cargo didn't start: {error}"))?;
+    if !run.status.success() {
+        return Err(String::from_utf8_lossy(&run.stderr).trim_end().to_owned());
+    }
+    Metadata::parse(&run.stdout)
+}
 
 fn main() -> ExitCode {
     let env: Env = std::env::vars_os().collect();
@@ -36,7 +56,8 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    let found = check(&tree);
+    let metadata = cargo_metadata(&env, &root);
+    let found = check(&tree, metadata.as_ref().map_err(String::as_str));
     if found.is_empty() {
         return ExitCode::SUCCESS;
     }

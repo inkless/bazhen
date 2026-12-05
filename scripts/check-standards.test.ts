@@ -7,11 +7,7 @@ import {
   declaredTokens,
   tomlLines,
   hasRuntimeCode,
-  metadataFailures,
   productChokepointFailures,
-  isCargoMetadata,
-  heavyDependencyFailures,
-  lockGraph,
   type CargoMetadata,
   offTokenLines,
   rustFailures,
@@ -842,169 +838,7 @@ const pkg = (name: string, targets: Pkg["targets"], dependencies: Pkg["dependenc
   dependencies,
 });
 const meta = (...packages: Pkg[]): CargoMetadata => ({ workspace_root: ROOT, packages });
-const files = ["crates/a/Cargo.toml", "crates/a/src/lib.rs", "crates/a/src/main.rs"];
-const usual = () =>
-  pkg(
-    "a",
-    [target("lib", "a", "crates/a/src/lib.rs"), target("bin", "a", "crates/a/src/main.rs")],
-    [
-      { name: "proptest", req: "=1.12.0", kind: "dev" },
-      { name: "b", req: "*", kind: null, path: `${ROOT}crates/b` },
-    ],
-  );
-
-describe("metadataFailures", () => {
-  it("accepts targets where Cargo looks by default, and exact or local dependencies", () => {
-    expect(metadataFailures(meta(usual()), files)).toEqual([]);
-  });
-
-  it("refuses a target elsewhere, however the manifest put it there", () => {
-    const moved = usual();
-    moved.targets = [target("lib", "a", "crates/a/src/lib.txt"), target("bin", "x", "x.rs")];
-    expect(metadataFailures(meta(moved), [...files, "crates/a/src/lib.txt"])).toEqual([
-      expect.stringContaining("target a is built from crates/a/src/lib.txt"),
-      expect.stringContaining("target x is built from x.rs"),
-      expect.stringContaining("crates/a/src/lib.rs: is where Cargo looks for a target"),
-      expect.stringContaining("crates/a/src/main.rs: is where Cargo looks for a target"),
-    ]);
-  });
-
-  it("refuses a build script, a proc macro, a build dependency and a loose version", () => {
-    const odd = usual();
-    odd.targets.push(target("custom-build", "build-script-build", "crates/a/build.rs"));
-    odd.targets.push(target("proc-macro", "m", "crates/a/src/lib.rs"));
-    odd.dependencies.push({ name: "cc", req: "=1.0.0", kind: "build" });
-    odd.dependencies.push({ name: "serde", req: "^1", kind: null });
-    expect(metadataFailures(meta(odd), files)).toEqual([
-      expect.stringContaining("target build-script-build is a custom-build"),
-      expect.stringContaining("target m is a proc-macro"),
-      expect.stringContaining("cc is a build dependency"),
-      expect.stringContaining("serde is `^1`"),
-    ]);
-  });
-
-  it("refuses a target left out of the tests, or needing a feature", () => {
-    const left = usual();
-    left.targets = [
-      target("lib", "a", "crates/a/src/lib.rs", { test: false }),
-      target("bin", "a", "crates/a/src/main.rs", { "required-features": ["slow"] }),
-    ];
-    expect(metadataFailures(meta(left), files)).toEqual([
-      expect.stringContaining("target a is left out of the tests"),
-      expect.stringContaining("target a is left out of the tests"),
-    ]);
-  });
-
-  it("refuses a crate in crates/ the workspace doesn't build, and a file no target builds", () => {
-    expect(
-      metadataFailures(meta(usual()), [...files, "crates/x/Cargo.toml", "crates/a/tests/t.rs"]),
-    ).toEqual([
-      expect.stringContaining("crates/x/Cargo.toml: isn't a member of the root workspace"),
-      expect.stringContaining("crates/a/tests/t.rs: is where Cargo looks for a target"),
-    ]);
-  });
-});
-
-const local = (name: string) => ({ name, req: "*", kind: null, path: `${ROOT}crates/${name}` });
 const dep = (name: string, kind: string | null = null) => ({ name, req: "=1.0.0", kind });
-
-const report = (dependency: object) => ({
-  workspace_root: ROOT,
-  packages: [{ name: "x", manifest_path: "m", targets: [], dependencies: [dependency] }],
-});
-
-describe("heavyDependencyFailures", () => {
-  const lock = [
-    "version = 4",
-    "",
-    "[[package]]",
-    'name = "axum"',
-    'version = "1.0.0"',
-    "dependencies = [",
-    ' "hyper",',
-    ' "tokio 1.0.0",',
-    "]",
-    "",
-    "[[package]]",
-    'name = "tokio"',
-    'version = "1.0.0"',
-    "",
-    "[[package]]",
-    'name = "hyper"',
-    'version = "1.0.0"',
-    "",
-    "[[package]]",
-    'name = "cli"',
-    'version = "0.1.0"',
-    "dependencies = [",
-    ' "proptest",',
-    ' "tokio",',
-    "]",
-  ].join("\n");
-  const workspace = meta(
-    pkg("cli", [], [local("client"), dep("tokio", "dev")]),
-    pkg("client", [], [dep("serde")]),
-    pkg("daemon", [], [local("client"), dep("axum")]),
-    pkg("tool", [], [local("daemon")]),
-  );
-
-  it("reads each package's dependencies from Cargo.lock, a versioned entry by its name", () => {
-    expect(lockGraph(lock).get("axum")).toEqual(["hyper", "tokio"]);
-    expect(lockGraph(lock).get("tokio")).toEqual([]);
-  });
-
-  it("names each heavy crate a member builds, with the chain, through ours and theirs", () => {
-    expect(heavyDependencyFailures(workspace, lock, {}, ["tokio", "axum"])).toEqual([
-      expect.stringMatching(/^daemon: builds daemon → axum → tokio\. /),
-      expect.stringMatching(/^daemon: builds daemon → axum\. /),
-      expect.stringMatching(/^tool: builds tool → daemon → axum → tokio\. /),
-      expect.stringMatching(/^tool: builds tool → daemon → axum\. /),
-    ]);
-  });
-
-  it("passes a listed member, but not one that depends on it, nor a dev-dependency's reach", () => {
-    expect(heavyDependencyFailures(workspace, lock, { daemon: "the daemon" }, ["tokio"])).toEqual([
-      expect.stringMatching(/^tool: builds tool → daemon → axum → tokio\. .*HEAVY_ALLOWED/),
-    ]);
-  });
-
-  const viaRustChecks = (paths: string[]) =>
-    rustFailures(paths, (f) => (f === "Cargo.lock" ? lock : ""), {}, { metadata: workspace })
-      .filter((f) => / builds |Cargo\.lock/.test(f))
-      .map((f) => f.split(". ")[0]);
-
-  it("is part of the Rust checks, which refuse a workspace with no Cargo.lock to read", () => {
-    expect(viaRustChecks(["Cargo.lock"])).toEqual([
-      "daemon: builds daemon → axum → tokio",
-      "daemon: builds daemon → axum → hyper",
-      "daemon: builds daemon → axum",
-      "tool: builds tool → daemon → axum → tokio",
-      "tool: builds tool → daemon → axum → hyper",
-      "tool: builds tool → daemon → axum",
-    ]);
-    expect(viaRustChecks([])).toEqual(["Cargo.lock is missing; the gates build with --locked."]);
-  });
-
-  it("counts every dependency but a dev one, and reads no report with a dependency of no kind", () => {
-    const built = meta(pkg("x", [], [dep("tokio", "build"), dep("axum", "normal")]));
-    expect(
-      heavyDependencyFailures(built, lock, {}, ["tokio", "axum"]).map((f) => f.split(". ")[0]),
-    ).toEqual(["x: builds x → tokio", "x: builds x → axum"]);
-    expect(isCargoMetadata(report({ name: "tokio", req: "=1.0.0", kind: null }))).toBe(true);
-    expect(isCargoMetadata(report({ name: "tokio", req: "=1.0.0" }))).toBe(false);
-  });
-
-  it("names a listed member that reaches no heavy crate, or isn't a member", () => {
-    expect(
-      heavyDependencyFailures(workspace, lock, { daemon: "", tool: "", client: "", gone: "" }, [
-        "tokio",
-      ]),
-    ).toEqual([
-      "standards/crates.toml: HEAVY_ALLOWED lists client, which reaches none of HEAVY_CRATES; remove it.",
-      "standards/crates.toml: HEAVY_ALLOWED lists missing gone.",
-    ]);
-  });
-});
 
 describe("rustFailures", () => {
   const member =
@@ -1042,19 +876,14 @@ describe("rustFailures", () => {
     ]);
   });
 
-  it("reads the workspace Cargo reports, and names a listed macro module that's gone", () => {
-    const withMeta = rustFailures(
-      ["crates/a/src/lib.rs"],
-      () => "",
-      {},
-      {
-        metadata: meta(pkg("a", [target("lib", "a", "crates/a/src/lib.txt")])),
-        macroModules: { "crates/a/src/gone.rs": "read" },
-      },
-    );
-    expect(withMeta.filter((f) => /crates\/a\/|MACRO_MODULES/.test(f))).toEqual([
-      expect.stringContaining("target a is built from crates/a/src/lib.txt"),
-      expect.stringContaining("crates/a/src/lib.rs: is where Cargo looks for a target"),
+  it("leaves the workspace Cargo reports to the Rust rules, and names a listed macro module that's gone", () => {
+    // Held in a variable, as a caller still passing the report would: the option is gone.
+    const options = {
+      metadata: meta(pkg("a", [target("lib", "a", "crates/a/src/lib.txt")])),
+      macroModules: { "crates/a/src/gone.rs": "read" },
+    };
+    const found = rustFailures(["crates/a/src/lib.rs"], () => "", {}, options);
+    expect(found.filter((f) => /crates\/a\/|MACRO_MODULES/.test(f))).toEqual([
       "standards/crates.toml: MACRO_MODULES lists missing crates/a/src/gone.rs.",
     ]);
   });

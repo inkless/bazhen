@@ -75,7 +75,6 @@ const json = (name: string, optional = false): Param => ({
 const ALLOWED_SIGNALS = "standards/signals.toml:ALLOWED_SIGNALS";
 const SIGNAL_CHOKEPOINTS = "standards/signals.toml:SIGNAL_CHOKEPOINTS";
 const PRODUCT_CHOKEPOINTS = "standards/signals.toml:PRODUCT_CHOKEPOINTS";
-const HEAVY_CRATES = "standards/crates.toml:HEAVY_CRATES";
 const CFG_ALLOWED = "standards/crates.toml:CFG_ALLOWED";
 const CFG_VALUES = "standards/crates.toml:CFG_VALUES";
 
@@ -130,18 +129,7 @@ export const FAMILIES: Readonly<Record<string, Family>> = {
       value("named", "table"),
     ],
   },
-  "heavy-dependencies": {
-    run: check.heavyDependencyFailures,
-    params: [
-      json("metadata"),
-      value("lock", "string"),
-      value("allowed", "table"),
-      value("heavy", "array", true),
-    ],
-    lists: (c) => (c.args.heavy === undefined ? [HEAVY_CRATES] : []),
-  },
   macros: { run: check.macroFailures, params: [FILE, TEXT, value("macroModules", "table")] },
-  metadata: { run: check.metadataFailures, params: [json("metadata"), PATHS] },
   "migration-history": {
     run: check.migrationHistoryFailures,
     params: [value("changed", "array"), value("before", "array"), value("now", "array")],

@@ -1688,6 +1688,12 @@ checksum = "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d"
 "crates/bazhen-standards/src/manifests.rs::failures" = """\
   reads the repository's own Cargo manifests as UTF-8 text and hands them to the toml crate, \
   whose parser is the decoder and is fuzzed upstream; it compares the tables it gets"""
+"crates/bazhen-standards/src/heavy.rs::failures" = """\
+  reads the repository's own Cargo.lock as UTF-8 text and hands it to the toml crate, whose \
+  parser is the decoder; it walks the names it gets"""
+"crates/bazhen-standards/src/metadata.rs::Metadata::parse" = """\
+  hands the report of the cargo the gates run, on the repository's own manifests, to \
+  serde_json, which is the decoder"""
 
 # A carrier's bytes are found by the methods of its own crate that use the field holding them, so
 # a field another crate can read is listed here with why its bytes aren't from outside.

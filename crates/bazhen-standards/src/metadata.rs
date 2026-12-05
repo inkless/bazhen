@@ -1,0 +1,467 @@
+//! What Cargo itself says the workspace builds, from `cargo metadata`: every crate in crates/ a
+//! member; every target of a kind the gates build, at Cargo's default place, run by the tests and
+//! needing no feature; no build script or proc macro; every file at a default place a target; and
+//! every dependency an exact version, or a path to a crate of ours. Read from Cargo, so no
+//! spelling of a manifest can say one thing to the checks and another to Cargo.
+
+use std::collections::BTreeSet;
+
+use serde::Deserialize;
+
+use crate::finding::Finding;
+use crate::tree::Tree;
+
+/// The parts of `cargo metadata --no-deps --format-version 1` the checks read.
+#[derive(Debug, Deserialize)]
+pub struct Metadata {
+    pub workspace_root: String,
+    pub packages: Vec<Package>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Package {
+    pub name: String,
+    pub manifest_path: String,
+    pub targets: Vec<Target>,
+    pub dependencies: Vec<Dependency>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Target {
+    pub kind: Vec<String>,
+    pub name: String,
+    pub src_path: String,
+    pub test: bool,
+    #[serde(rename = "required-features", default)]
+    pub required_features: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Dependency {
+    pub name: String,
+    pub req: String,
+    /// `dev`, `build`, or none for a normal dependency.
+    pub kind: Option<String>,
+    pub path: Option<String>,
+}
+
+impl Metadata {
+    /// # Errors
+    ///
+    /// The report isn't JSON with every field the checks read.
+    pub fn parse(report: &[u8]) -> Result<Self, String> {
+        serde_json::from_slice(report).map_err(|error| {
+            format!("cargo metadata printed a report the checks can't read: {error}")
+        })
+    }
+
+    /// `path` relative to the workspace root, or as it is when it is outside.
+    pub fn relative<'a>(&self, path: &'a str) -> &'a str {
+        let root = self.workspace_root.trim_end_matches('/');
+        path.strip_prefix(root)
+            .and_then(|rest| rest.strip_prefix('/'))
+            .unwrap_or(path)
+    }
+}
+
+/// Whether `name` is a target name as Cargo finds one by default: word characters and `-`.
+fn word(name: &str) -> bool {
+    !name.is_empty()
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+
+/// Whether `rest` is `<name>.rs` or `<name>/main.rs`, with `named` saying what a name may be.
+fn file_or_main(rest: &str, named: fn(&str) -> bool) -> bool {
+    match rest.strip_suffix("/main.rs") {
+        Some(name) => named(name),
+        None => rest.strip_suffix(".rs").is_some_and(named),
+    }
+}
+
+/// Whether a target of `kind` built from `place`, relative to its crate, is where Cargo looks for
+/// one by default; `None` for a kind the gates don't build.
+fn at_default_place(kind: &str, place: &str) -> Option<bool> {
+    let under = |folder: &str| {
+        place
+            .strip_prefix(folder)
+            .is_some_and(|rest| file_or_main(rest, word))
+    };
+    match kind {
+        "lib" => Some(place == "src/lib.rs"),
+        "bin" => Some(place == "src/main.rs" || under("src/bin/")),
+        "test" => Some(under("tests/")),
+        "bench" => Some(under("benches/")),
+        "example" => Some(under("examples/")),
+        _ => None,
+    }
+}
+
+/// Whether `path` is where Cargo would look for a target of a crate in crates/.
+fn target_place(path: &str) -> bool {
+    let any = |name: &str| !name.is_empty() && !name.contains('/');
+    let Some((_, place)) = path
+        .strip_prefix("crates/")
+        .and_then(|rest| rest.split_once('/'))
+        .filter(|(krate, _)| !krate.is_empty())
+    else {
+        return false;
+    };
+    place == "src/lib.rs"
+        || place == "src/main.rs"
+        || ["src/bin/", "tests/", "benches/", "examples/"]
+            .iter()
+            .any(|folder| {
+                place
+                    .strip_prefix(folder)
+                    .is_some_and(|rest| file_or_main(rest, any))
+            })
+}
+
+/// Whether `path`, relative to the root, is a crate of ours: `crates/<name>`.
+fn ours(path: &str) -> bool {
+    path.trim_end_matches('/')
+        .strip_prefix("crates/")
+        .is_some_and(|name| !name.is_empty() && !name.contains('/'))
+}
+
+/// Why `target`, built from `src`, isn't a target the gates build and test where the checks read
+/// it.
+fn target_failure(manifest: &str, src: &str, target: &Target) -> Option<Finding> {
+    let dir = manifest.strip_suffix("Cargo.toml").unwrap_or(manifest);
+    let name = &target.name;
+    let place = src.strip_prefix(dir);
+    let fits = match target.kind.as_slice() {
+        [kind] => at_default_place(kind, place.unwrap_or(src)).map(|f| (kind.as_str(), f)),
+        _ => None,
+    };
+    let Some((kind, fits)) = fits else {
+        return Some(Finding::new(
+            "metadata.target-kind",
+            manifest,
+            format!(
+                "target {name} is a {}. A build script or proc macro of ours could change what \
+                 is compiled, or emit code no check reads.",
+                target.kind.join("/")
+            ),
+        ));
+    };
+    if place.is_none() || !fits {
+        return Some(Finding::new(
+            "metadata.target-place",
+            manifest,
+            format!(
+                "target {name} is built from {src}. Keep each target where Cargo looks by \
+                 default (src/lib.rs, src/main.rs, src/bin/, tests/), where the checks read it."
+            ),
+        ));
+    }
+    ((["lib", "bin", "test"].contains(&kind) && !target.test)
+        || !target.required_features.is_empty())
+    .then(|| {
+        Finding::new(
+            "metadata.untested",
+            manifest,
+            format!(
+                "target {name} is left out of the tests or needs a feature. Every target builds \
+                 and runs its tests."
+            ),
+        )
+    })
+}
+
+/// Why `dependency` is neither pinned exactly nor a crate of ours.
+fn dependency_failure(meta: &Metadata, manifest: &str, dependency: &Dependency) -> Option<Finding> {
+    let name = &dependency.name;
+    if dependency.kind.as_deref() == Some("build") {
+        return Some(Finding::new(
+            "metadata.build-dependency",
+            manifest,
+            format!("{name} is a build dependency, and a crate here has no build script."),
+        ));
+    }
+    let ours = dependency
+        .path
+        .as_deref()
+        .is_some_and(|path| ours(meta.relative(path)));
+    (!ours && !dependency.req.starts_with('=')).then(|| {
+        Finding::new(
+            "metadata.unpinned",
+            manifest,
+            format!(
+                "{name} is `{}`. A dependency is pinned exactly in [workspace.dependencies], or \
+                 is a crate of ours in crates/.",
+                dependency.req
+            ),
+        )
+    })
+}
+
+pub fn failures(meta: &Metadata, tree: &dyn Tree) -> Vec<Finding> {
+    let mut out = Vec::new();
+    let members: BTreeSet<&str> = meta
+        .packages
+        .iter()
+        .map(|p| meta.relative(&p.manifest_path))
+        .collect();
+    for manifest in tree.paths().iter().filter(|p| {
+        p.strip_prefix("crates/")
+            .and_then(|rest| rest.strip_suffix("/Cargo.toml"))
+            .is_some_and(|name| !name.is_empty() && !name.contains('/'))
+    }) {
+        if !members.contains(manifest.as_str()) {
+            out.push(Finding::new(
+                "metadata.not-member",
+                manifest.as_str(),
+                "isn't a member of the root workspace, so no gate builds it.",
+            ));
+        }
+    }
+    let mut sources = BTreeSet::new();
+    for package in &meta.packages {
+        let manifest = meta.relative(&package.manifest_path);
+        for target in &package.targets {
+            let src = meta.relative(&target.src_path);
+            sources.insert(src);
+            out.extend(target_failure(manifest, src, target));
+        }
+        out.extend(
+            package
+                .dependencies
+                .iter()
+                .filter_map(|dependency| dependency_failure(meta, manifest, dependency)),
+        );
+    }
+    for file in tree
+        .paths()
+        .iter()
+        .filter(|p| target_place(p) && !sources.contains(p.as_str()))
+    {
+        out.push(Finding::new(
+            "metadata.no-target",
+            file.as_str(),
+            "is where Cargo looks for a target, but no target builds it.",
+        ));
+    }
+    out
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use crate::tree::MemTree;
+
+    const ROOT: &str = "/w";
+
+    fn target(kind: &str, name: &str, src: &str) -> Target {
+        Target {
+            kind: vec![kind.to_owned()],
+            name: name.to_owned(),
+            src_path: format!("{ROOT}/{src}"),
+            test: true,
+            required_features: Vec::new(),
+        }
+    }
+
+    pub(crate) fn dep(name: &str, kind: Option<&str>) -> Dependency {
+        Dependency {
+            name: name.to_owned(),
+            req: "=1.0.0".to_owned(),
+            kind: kind.map(str::to_owned),
+            path: None,
+        }
+    }
+
+    pub(crate) fn pkg(name: &str, targets: Vec<Target>, dependencies: Vec<Dependency>) -> Package {
+        Package {
+            name: name.to_owned(),
+            manifest_path: format!("{ROOT}/crates/{name}/Cargo.toml"),
+            targets,
+            dependencies,
+        }
+    }
+
+    pub(crate) fn meta(packages: Vec<Package>) -> Metadata {
+        Metadata {
+            workspace_root: ROOT.to_owned(),
+            packages,
+        }
+    }
+
+    const FILES: [&str; 3] = [
+        "crates/a/Cargo.toml",
+        "crates/a/src/lib.rs",
+        "crates/a/src/main.rs",
+    ];
+
+    /// Crate `a`: a lib and a bin where Cargo looks, a dev-dependency pinned and crate `b` by path.
+    fn usual() -> Package {
+        let mut ours = dep("b", None);
+        ours.req = "*".to_owned();
+        ours.path = Some(format!("{ROOT}/crates/b"));
+        pkg(
+            "a",
+            vec![
+                target("lib", "a", "crates/a/src/lib.rs"),
+                target("bin", "a", "crates/a/src/main.rs"),
+            ],
+            vec![dep("proptest", Some("dev")), ours],
+        )
+    }
+
+    /// Each finding of `package` in a tree holding `files`, as `<rule> <file>`.
+    fn found(package: Package, files: &[&str]) -> Vec<String> {
+        let tree: MemTree = files.iter().map(|&f| (f, "")).collect();
+        failures(&meta(vec![package]), &tree)
+            .iter()
+            .map(|f| format!("{} {}", f.rule, f.file))
+            .collect()
+    }
+
+    const NONE: [&str; 0] = [];
+
+    #[test]
+    fn reads_the_fields_the_checks_need_from_cargos_report_and_refuses_one_without() {
+        let report = r#"{"workspace_root": "/w", "version": 1, "packages": [{"name": "a",
+            "manifest_path": "/w/crates/a/Cargo.toml", "id": "x", "targets": [{"kind": ["lib"],
+            "name": "a", "src_path": "/w/crates/a/src/lib.rs", "test": true, "doctest": true}],
+            "dependencies": [{"name": "b", "req": "*", "kind": null, "path": "/w/crates/b"}]}]}"#;
+        let read = Metadata::parse(report.as_bytes());
+        assert_eq!(
+            read.as_ref()
+                .map(|m| (m.packages.len(), m.relative(&m.packages[0].manifest_path))),
+            Ok((1, "crates/a/Cargo.toml"))
+        );
+        assert_eq!(
+            read.as_ref().map(|m| m.relative("/elsewhere/x")),
+            Ok("/elsewhere/x")
+        );
+        let no_test = report.replace("\"test\": true, ", "");
+        assert!(Metadata::parse(no_test.as_bytes()).is_err_and(|e| e.contains("can't read")));
+    }
+
+    #[test]
+    fn accepts_targets_where_cargo_looks_and_exact_or_local_dependencies() {
+        assert_eq!(found(usual(), &FILES), NONE);
+        let mut more = usual();
+        more.targets.extend([
+            target("bin", "x", "crates/a/src/bin/x.rs"),
+            target("bin", "y-z", "crates/a/src/bin/y-z/main.rs"),
+            target("test", "t", "crates/a/tests/t.rs"),
+            target("bench", "b", "crates/a/benches/b/main.rs"),
+            target("example", "e", "crates/a/examples/e.rs"),
+        ]);
+        assert_eq!(found(more, &FILES), NONE);
+    }
+
+    #[test]
+    fn refuses_a_target_elsewhere_however_the_manifest_put_it_there() {
+        let mut moved = usual();
+        moved.targets = vec![
+            target("lib", "a", "crates/a/src/lib.txt"),
+            target("bin", "x", "x.rs"),
+            target("bin", "y", "crates/a/src/bin/y/z/main.rs"),
+            target("test", "t", "crates/a/tests/t.x.rs"),
+        ];
+        assert_eq!(
+            found(moved, &FILES),
+            [
+                "metadata.target-place crates/a/Cargo.toml",
+                "metadata.target-place crates/a/Cargo.toml",
+                "metadata.target-place crates/a/Cargo.toml",
+                "metadata.target-place crates/a/Cargo.toml",
+                "metadata.no-target crates/a/src/lib.rs",
+                "metadata.no-target crates/a/src/main.rs",
+            ]
+        );
+    }
+
+    #[test]
+    fn refuses_a_build_script_a_proc_macro_a_build_dependency_and_a_loose_version() {
+        let mut odd = usual();
+        odd.targets.push(target(
+            "custom-build",
+            "build-script-build",
+            "crates/a/build.rs",
+        ));
+        odd.targets
+            .push(target("proc-macro", "m", "crates/a/src/lib.rs"));
+        let mut two = target("lib", "n", "crates/a/src/lib.rs");
+        two.kind.push("cdylib".to_owned());
+        odd.targets.push(two);
+        odd.dependencies.push(dep("cc", Some("build")));
+        let mut loose = dep("serde", None);
+        loose.req = "^1".to_owned();
+        let mut elsewhere = dep("v", None);
+        elsewhere.req = "*".to_owned();
+        elsewhere.path = Some(format!("{ROOT}/vendor/v"));
+        odd.dependencies.extend([loose, elsewhere]);
+        let tree: MemTree = FILES.iter().map(|&f| (f, "")).collect();
+        let messages: Vec<String> = failures(&meta(vec![odd]), &tree)
+            .iter()
+            .map(|f| {
+                format!(
+                    "{} {}",
+                    f.rule,
+                    f.message.split(". ").next().unwrap_or_default()
+                )
+            })
+            .collect();
+        assert_eq!(
+            messages,
+            [
+                "metadata.target-kind target build-script-build is a custom-build",
+                "metadata.target-kind target m is a proc-macro",
+                "metadata.target-kind target n is a lib/cdylib",
+                "metadata.build-dependency cc is a build dependency, and a crate here has no build script.",
+                "metadata.unpinned serde is `^1`",
+                "metadata.unpinned v is `*`",
+            ]
+        );
+    }
+
+    #[test]
+    fn refuses_a_target_left_out_of_the_tests_or_needing_a_feature() {
+        let mut left = usual();
+        left.targets[0].test = false;
+        left.targets[1].required_features = vec!["slow".to_owned()];
+        assert_eq!(
+            found(left, &FILES),
+            [
+                "metadata.untested crates/a/Cargo.toml",
+                "metadata.untested crates/a/Cargo.toml"
+            ]
+        );
+        // A bench or an example isn't run by the tests, so it may leave them.
+        let mut bench = usual();
+        let mut b = target("bench", "b", "crates/a/benches/b.rs");
+        b.test = false;
+        bench.targets.push(b);
+        assert_eq!(found(bench, &FILES), NONE);
+    }
+
+    #[test]
+    fn refuses_a_crate_the_workspace_doesnt_build_and_a_file_no_target_builds() {
+        let files = [
+            &FILES[..],
+            &[
+                "crates/x/Cargo.toml",
+                "crates/a/tests/t.rs",
+                "crates/a/src/bin/x/main.rs",
+                "crates/a/fuzz/Cargo.toml",
+                "crates/a/tests/common/mod.rs",
+                "crates/a/src/other.rs",
+            ],
+        ]
+        .concat();
+        assert_eq!(
+            found(usual(), &files),
+            [
+                "metadata.not-member crates/x/Cargo.toml",
+                "metadata.no-target crates/a/src/bin/x/main.rs",
+                "metadata.no-target crates/a/tests/t.rs",
+            ]
+        );
+    }
+}
