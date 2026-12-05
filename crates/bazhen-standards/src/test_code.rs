@@ -1,0 +1,282 @@
+//! What of the workspace's Rust only its tests compile: a module declared under `#[cfg(test)]`,
+//! with every module in it, and in any file an item or field under `#[cfg(test)]`. The rules on
+//! product code read neither.
+
+use std::collections::BTreeSet;
+
+use proc_macro2::{Delimiter, Group, Spacing, TokenStream, TokenTree};
+use syn::ext::IdentExt as _;
+
+use crate::rust_source::{Sources, group, is, is_punct};
+
+/// The files among `sources` that hold a module only tests compile: one declared under
+/// `#[cfg(test)]`, or inside an inline module that is, and every module declared in it.
+pub fn test_only_files(sources: &Sources) -> BTreeSet<String> {
+    let mut modules = Vec::new();
+    for (file, source) in &sources.parsed {
+        declared(
+            source.lexed.tokens.clone(),
+            &module_dir(file),
+            false,
+            &mut modules,
+        );
+    }
+    sources
+        .parsed
+        .keys()
+        .filter(|path| {
+            modules.iter().any(|module| {
+                path.strip_prefix(module.as_str())
+                    .is_some_and(|rest| rest == ".rs" || rest.starts_with('/'))
+            })
+        })
+        .cloned()
+        .collect()
+}
+
+/// Where the modules `file` declares live: beside it for a crate root or a `mod.rs`, in the
+/// folder named for it otherwise. A bin's root, `src/bin/x.rs`, holds its modules beside it, so
+/// one it declares is looked for in `x/`, and missed: read as product code, never the reverse.
+fn module_dir(file: &str) -> String {
+    let (dir, name) = file.rsplit_once('/').unwrap_or(("", file));
+    if matches!(name, "lib.rs" | "main.rs" | "mod.rs") {
+        format!("{dir}/")
+    } else {
+        format!("{}/", file.strip_suffix(".rs").unwrap_or(file))
+    }
+}
+
+/// Each module declared `mod name;` in `stream`, at `at`, that only tests compile: under
+/// `#[cfg(test)]`, or anywhere inside a module that is, when `under_test`.
+fn declared(stream: TokenStream, at: &str, under_test: bool, out: &mut Vec<String>) {
+    let tokens: Vec<TokenTree> = stream.into_iter().collect();
+    let mut gated = false;
+    let mut i = 0;
+    while let Some(token) = tokens.get(i) {
+        if let Some(test) = outer_attribute(&tokens, i) {
+            gated |= test;
+            i += 2;
+            continue;
+        }
+        match token {
+            TokenTree::Ident(kw) if *kw == "mod" => {
+                if let Some(TokenTree::Ident(name)) = tokens.get(i + 1) {
+                    let path = format!("{at}{}", name.unraw());
+                    let test = under_test || gated;
+                    if is_punct(tokens.get(i + 2), ';') {
+                        if test {
+                            out.push(path);
+                        }
+                    } else if let Some(body) = group(tokens.get(i + 2), Delimiter::Brace) {
+                        declared(body.stream(), &format!("{path}/"), test, out);
+                    }
+                    gated = false;
+                    i += 3;
+                    continue;
+                }
+            }
+            TokenTree::Punct(p) if p.as_char() == ';' => gated = false,
+            TokenTree::Group(g) if g.delimiter() == Delimiter::Brace => gated = false,
+            _ => {}
+        }
+        i += 1;
+    }
+}
+
+/// Whether `tokens[i]` begins an outer attribute, `#[…]`, and if so whether it is `#[cfg(test)]`.
+fn outer_attribute(tokens: &[TokenTree], i: usize) -> Option<bool> {
+    if !is_punct(tokens.get(i), '#') {
+        return None;
+    }
+    let body = group(tokens.get(i + 1), Delimiter::Bracket)?;
+    let parts: Vec<TokenTree> = body.stream().into_iter().collect();
+    let cfg_test = match parts.as_slice() {
+        [TokenTree::Ident(cfg), TokenTree::Group(args)] => {
+            let args: Vec<TokenTree> = args.stream().into_iter().collect();
+            is(cfg, "cfg")
+                && args.len() == 1
+                && matches!(args.first(), Some(TokenTree::Ident(test)) if is(test, "test"))
+        }
+        _ => false,
+    };
+    Some(cfg_test)
+}
+
+/// `stream` without what only tests compile: each item, field, variant or element under
+/// `#[cfg(test)]`, its attributes with it, in every group. The tokens kept keep their spans, so
+/// their lines.
+pub fn product(stream: TokenStream) -> TokenStream {
+    product_in(stream, Delimiter::None)
+}
+
+/// `stream`, the contents of a group in `delimiter`, without what only tests compile.
+fn product_in(stream: TokenStream, delimiter: Delimiter) -> TokenStream {
+    let tokens: Vec<TokenTree> = stream.into_iter().collect();
+    let list = matches!(delimiter, Delimiter::Parenthesis | Delimiter::Bracket);
+    let mut out = Vec::new();
+    let mut i = 0;
+    while let Some(token) = tokens.get(i) {
+        if outer_attribute(&tokens, i) == Some(true) {
+            i = test_item_end(&tokens, i + 2, list);
+            continue;
+        }
+        out.push(match token {
+            TokenTree::Group(g) => {
+                let mut kept = Group::new(g.delimiter(), product_in(g.stream(), g.delimiter()));
+                kept.set_span(g.span());
+                TokenTree::Group(kept)
+            }
+            other => other.clone(),
+        });
+        i += 1;
+    }
+    out.into_iter().collect()
+}
+
+/// Where what starts at `from`, past any more attributes, ends. An element of a list, in `(…)`
+/// or `[…]` when `list`, or a field, variant or bare expression (`is_element`), ends just past
+/// its `,` or `;`, or at the group's end; a `,` inside a type's `<…>` is the type's. An item ends
+/// just past its first `;` or `{ … }`.
+fn test_item_end(tokens: &[TokenTree], from: usize, list: bool) -> usize {
+    let mut start = from;
+    while outer_attribute(tokens, start).is_some() {
+        start += 2;
+    }
+    let element = list || is_element(tokens.get(start..).unwrap_or_default());
+    let mut angles = 0usize;
+    let mut previous: Option<&TokenTree> = None;
+    let mut i = start;
+    while let Some(token) = tokens.get(i) {
+        i += 1;
+        match token {
+            TokenTree::Punct(p) if element && p.as_char() == '<' => angles += 1,
+            TokenTree::Punct(p)
+                if element
+                    && p.as_char() == '>'
+                    && !is_punct(previous, '-')
+                    && !is_punct(previous, '=') =>
+            {
+                angles = angles.saturating_sub(1);
+            }
+            TokenTree::Punct(p) if element && angles == 0 && p.as_char() == ',' => break,
+            TokenTree::Punct(p) if p.as_char() == ';' => break,
+            TokenTree::Group(g) if !element && g.delimiter() == Delimiter::Brace => break,
+            _ => {}
+        }
+        previous = Some(token);
+    }
+    i
+}
+
+/// Whether `tokens` start an element of a list in braces, or of a file, not an item: a named
+/// field, `name:` after any visibility, where a path's `name::` isn't one; or a name alone, then
+/// `,`, `=`, `(…)` or the group's end, as a variant, a field's shorthand or a bare expression.
+fn is_element(tokens: &[TokenTree]) -> bool {
+    let mut at = 0;
+    if matches!(tokens.first(), Some(TokenTree::Ident(v)) if *v == "pub") {
+        at = if group(tokens.get(1), Delimiter::Parenthesis).is_some() {
+            2
+        } else {
+            1
+        };
+    }
+    if !matches!(tokens.get(at), Some(TokenTree::Ident(_))) {
+        return false;
+    }
+    match tokens.get(at + 1) {
+        Some(TokenTree::Punct(p)) => {
+            (p.as_char() == ':' && p.spacing() == Spacing::Alone)
+                || p.as_char() == ','
+                || (p.as_char() == '=' && p.spacing() == Spacing::Alone)
+        }
+        Some(TokenTree::Group(g)) => at == 0 && g.delimiter() == Delimiter::Parenthesis,
+        Some(TokenTree::Ident(_) | TokenTree::Literal(_)) => false,
+        None => at == 0,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::rust_source::tests::lexed;
+    use crate::tree::MemTree;
+
+    fn test_only(files: &[(&str, &str)]) -> Vec<String> {
+        let tree: MemTree = files.iter().copied().collect();
+        test_only_files(&Sources::read(&tree)).into_iter().collect()
+    }
+
+    /// The identifiers and literals of `text`'s product code, each as written.
+    fn kept(text: &str) -> String {
+        crate::rust_source::flat(product(lexed(text).tokens))
+            .iter()
+            .filter(|t| !matches!(t, TokenTree::Punct(_)))
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
+    #[test]
+    fn finds_each_module_declared_under_test_and_every_module_inside_it() {
+        assert_eq!(
+            test_only(&[
+                (
+                    "crates/a/src/lib.rs",
+                    "#[cfg(test)]\nmod tests;\n#[cfg(test)]\n/// helpers\npub(crate) mod r#fixture;\nmod outer {\n    #[cfg(test)]\n    mod inner;\n}\n#[cfg(test)]\nmod t {\n    mod deep;\n}\n#[cfg(test)]\nfn f() {}\nmod product;\n"
+                ),
+                ("crates/a/src/tests.rs", ""),
+                ("crates/a/src/tests/more.rs", ""),
+                ("crates/a/src/fixture.rs", ""),
+                ("crates/a/src/outer/inner.rs", ""),
+                ("crates/a/src/t/deep.rs", ""),
+                ("crates/a/src/product.rs", "#[cfg(test)]\nmod checks;\n"),
+                ("crates/a/src/product/checks.rs", ""),
+                ("crates/a/src/tests_too.rs", ""),
+                ("crates/a/src/fn_test.rs", ""),
+            ]),
+            [
+                "crates/a/src/fixture.rs",
+                "crates/a/src/outer/inner.rs",
+                "crates/a/src/product/checks.rs",
+                "crates/a/src/t/deep.rs",
+                "crates/a/src/tests.rs",
+                "crates/a/src/tests/more.rs",
+            ]
+        );
+    }
+
+    #[test]
+    fn takes_no_other_cfg_for_a_test_one() {
+        assert_eq!(
+            test_only(&[
+                (
+                    "crates/a/src/main.rs",
+                    "#[cfg(not(test))]\nmod a;\n#[cfg(any(test))]\nmod b;\n#[cfg(test)] fn f() {}\nmod c;\n// #[cfg(test)]\nmod d;\n"
+                ),
+                ("crates/a/src/a.rs", ""),
+                ("crates/a/src/b.rs", ""),
+                ("crates/a/src/c.rs", ""),
+                ("crates/a/src/d.rs", ""),
+            ]),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn leaves_out_each_item_and_field_under_test_and_nothing_after_it() {
+        let text = "#[cfg(test)]\nuse a::Codex;\nfn keep() {}\n#[cfg(test)]\n#[derive(Debug)]\nstruct T { x: u8 }\nstruct S {\n    #[cfg(test)]\n    pub(crate) seen: HashMap<String, Vec<u8>>,\n    kept: u8,\n}\nfn g() -> S {\n    S { #[cfg(test)] seen: f::<u8, u8>(), kept: 1 }\n}\n#[cfg(test)]\nmod tests { fn t() { \"x\" } }\n#[cfg(test)] const C: [u8; 2] = [0; 2];\nconst D: u8 = 1;\n";
+        assert_eq!(
+            kept(text),
+            "fn keep struct S kept u8 fn g S S kept 1 const D u8 1"
+        );
+    }
+
+    #[test]
+    fn leaves_out_a_variant_shorthand_field_or_list_element_under_test_and_reads_what_follows() {
+        let text = "enum Source { #[cfg(test)] Fixture, Codex }\nenum Id { #[cfg(test)] Fake(u8), #[cfg(test)] One = 1, Claude }\nenum Last { A, #[cfg(test)] Fake }\nfn d() -> Deps { Deps { #[cfg(test)] clock, harnesses: compiled(d) } }\nstruct T(#[cfg(test)] Vec<u8>, ClaudeThing);\nconst L: [u8; 2] = [#[cfg(test)] 9, 2];\nfn f() { #[cfg(test)] x = 1; kept(); #[cfg(test)] y }\n";
+        assert_eq!(
+            kept(text),
+            "enum Source Codex enum Id Claude enum Last A fn d Deps Deps harnesses compiled d struct T ClaudeThing const L u8 2 2 fn f kept"
+        );
+    }
+}

@@ -261,3 +261,5 @@ codex.why = "the doctor reply's field for one harness's block"
 "crates/bazhen-xtask/src/schema/corpus.rs".names = ["\"codex"]
 "crates/bazhen-xtask/src/schema/corpus.rs".why = """\
   a launch agentOrLaunch's cases plant, which must name a harness the protocol's HarnessId holds"""
+"crates/bazhen-standards/src/harness_names.rs".names = ["\"codex", "\"claude"]
+"crates/bazhen-standards/src/harness_names.rs".why = "the rule that finds the names: it spells the words it looks for"

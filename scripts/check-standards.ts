@@ -2531,158 +2531,12 @@ export type CargoMetadata = {
   }[];
 };
 
-const HARNESS_CRATES = STANDARDS_LISTS.HARNESS_CRATES;
-
-const HARNESS_VOCABULARY = STANDARDS_LISTS.HARNESS_VOCABULARY;
-
-const HARNESS_NAMED = STANDARDS_LISTS.HARNESS_NAMED;
-
 /**
- * Where bazhen-daemon's product code reaches `bazhen_harness::compiled`: by its path, a `use`
- * that names it, or a bare `compiled(..)` call in a file that glob-imports the crate. `compiled`
- * holds every adapter the build has, served or not, so its tests and fuzz targets can drive one;
- * the daemon serves what `production` gives it, so an adapter isn't reached by a user before it
- * is served. The daemon's tests may call it. An accepted gap: a crate imported by another name
- * (`use bazhen_harness as h;` then `h::compiled`) isn't seen.
- */
-export function compiledFailures(paths: string[], read: (path: string) => string): string[] {
-  const sources = paths.filter((p) => /^crates\/bazhen-daemon\/src\/.+\.rs$/.test(p));
-  const testOnly = testModuleFiles(sources, read);
-  const out: string[] = [];
-  for (const file of sources.filter((p) => !testOnly.has(p))) {
-    const product = withoutTests(rustCode(read(file)));
-    const named = product.matchAll(/\bbazhen_harness\s*::\s*(?:compiled\b|\{[^;]*\bcompiled\b)/g);
-    // A glob brings it in unnamed, so each call by the bare name may be it.
-    const globbed = /\bbazhen_harness\s*::\s*(?:\*|\{[^;]*\*)/.test(product)
-      ? product.matchAll(/(?<![\w:.]\s*|\bfn\s+)\bcompiled\s*\(/g)
-      : [];
-    for (const m of [...named, ...globbed]) {
-      out.push(
-        `${file}:${product.slice(0, m.index).split("\n").length}: the daemon serves the ` +
-          "harnesses bazhen_harness::production gives it; compiled holds adapters it doesn't " +
-          "serve yet, so only its tests may call it.",
-      );
-    }
-  }
-  return out;
-}
-
-/**
- * The names in a Rust file's product code that name a harness, once as an identifier and once in
- * a string literal, each with its first line.
- */
-function harnessNames(source: string): { name: string; line: number; literal: boolean }[] {
-  const strings: string[] = [];
-  const code = rustCode(source, strings);
-  const product = withoutTests(code);
-  const out = new Map<string, { name: string; line: number; literal: boolean }>();
-  let n = 0;
-  for (const m of code.matchAll(/""|[A-Za-z_]\w*/g)) {
-    const literal = m[0] === '""';
-    const text = literal ? (strings[n++] ?? "") : m[0];
-    if (product.slice(m.index, m.index + m[0].length) !== m[0]) continue;
-    const names = literal ? text.match(/[\w-]*(?:codex|claude)[\w-]*/gi) : [text];
-    for (const name of names ?? []) {
-      const key = `${literal ? '"' : ""}${name}`;
-      if (!/codex|claude/i.test(name) || out.has(key)) continue;
-      out.set(key, { name, line: code.slice(0, m.index).split("\n").length, literal });
-    }
-  }
-  return [...out.values()];
-}
-
-/** A found name as a HARNESS_NAMED entry lists it: a string's word with a leading `"`. */
-const entryName = (n: { name: string; literal: boolean }) => `${n.literal ? '"' : ""}${n.name}`;
-
-/**
- * Why a harness-blind crate's product code names a harness: by a name its file's HARNESS_NAMED
- * entry doesn't list, as `HarnessId::Codex`, `"claude-code"` or `as_codex` do, where the name
- * isn't the protocol's own vocabulary. Each entry is held both ways: a name it lists that the
- * file no longer holds, a file missing, or one in a crate free to name harnesses, fails too.
- * Comments, test code and test-only modules are not read. `concat!`, `format!` and indexing
- * `HarnessId::ALL` can still spell a harness, and so can branching on a free name, as
- * `if sign == ReadySign::CodexTitle` does: accepted gaps.
- */
-export function harnessNameFailures(
-  paths: string[],
-  read: (path: string) => string,
-  crates: Record<string, string>,
-  vocabulary: Record<string, { free: boolean; why: string }>,
-  named: Record<string, { names: readonly string[]; why: string }>,
-): string[] {
-  const out: string[] = [];
-  const sources = paths.filter((p) => /^crates\/[^/]+\/src\/.+\.rs$/.test(p));
-  const testOnly = testModuleFiles(sources, read);
-  const product = sources.filter((p) => !testOnly.has(p));
-  const free = (file: string) => (file.split("/")[1] ?? "") in crates;
-  const protocol = new Set(
-    product
-      .filter((p) => p.startsWith("crates/bazhen-protocol/"))
-      .flatMap((p) =>
-        harnessNames(read(p))
-          .filter((n) => !n.literal)
-          .map((n) => n.name),
-      ),
-  );
-  for (const name of protocol) {
-    if (!(name in vocabulary)) {
-      out.push(
-        `standards/crates.toml: bazhen-protocol names ${name}, which HARNESS_VOCABULARY ` +
-          "doesn't list. List it, free only if harness-blind code may name it, with why.",
-      );
-    }
-  }
-  for (const name of Object.keys(vocabulary).filter((n) => !protocol.has(n))) {
-    out.push(
-      `standards/crates.toml: HARNESS_VOCABULARY lists ${name}, which bazhen-protocol's ` +
-        "product code doesn't name. Drop it.",
-    );
-  }
-  for (const file of product.filter((p) => !free(p))) {
-    const listed = new Set(named[file]?.names ?? []);
-    const found = harnessNames(read(file));
-    for (const { name, line, literal } of found) {
-      if (listed.has(entryName({ name, literal }))) continue;
-      if (!literal && vocabulary[name]?.free === true) continue;
-      out.push(
-        `${file}:${line}: names a harness (\`${literal ? `"${name}"` : name}\`). Code outside the crates in ` +
-          "HARNESS_CRATES asks the harness's adapter, or reads its capabilities; a name it " +
-          "must hold goes in its file's HARNESS_NAMED entry in standards/crates.toml, with why.",
-      );
-    }
-    for (const name of listed) {
-      if (!found.some((n) => entryName(n) === name)) {
-        out.push(
-          `standards/crates.toml: HARNESS_NAMED lists ${name} for ${file}, which no longer ` +
-            "holds it. Drop the name.",
-        );
-      }
-    }
-  }
-  for (const crate of Object.keys(crates)) {
-    if (!paths.some((p) => p.startsWith(`crates/${crate}/`))) {
-      out.push(`standards/crates.toml: HARNESS_CRATES lists missing ${crate}.`);
-    }
-  }
-  for (const file of Object.keys(named)) {
-    if (!product.includes(file)) {
-      out.push(`standards/crates.toml: HARNESS_NAMED lists ${file}, which isn't product code.`);
-    } else if (free(file)) {
-      out.push(
-        `standards/crates.toml: HARNESS_NAMED lists ${file}, whose crate HARNESS_CRATES ` +
-          "frees already.",
-      );
-    }
-  }
-  return out;
-}
-
-/**
- * The Rust rules' failures for a repository holding `paths`, read with `read`: the decoders, the
- * harness names and `compiled`. The lint configuration's pins, the manifests', `cargo metadata`'s
- * and the heavy crates' rules, and the attribute, macro and unsafe module rules are
+ * The Rust rules' failures for a repository holding `paths`, read with `read`: the decoders. The
+ * lint configuration's pins, the manifests', `cargo metadata`'s and the heavy crates' rules, and
+ * the attribute, macro, unsafe module, harness name and `compiled` rules are
  * crates/bazhen-standards' (configs.rs, flags.rs, manifests.rs, metadata.rs, heavy.rs,
- * attributes.rs, macros.rs, unsafe_modules.rs).
+ * attributes.rs, macros.rs, unsafe_modules.rs, harness_names.rs, compiled.rs).
  */
 export function rustFailures(
   paths: string[],
@@ -2692,29 +2546,16 @@ export function rustFailures(
     notDecoders?: Record<string, string>;
     publicByteFields?: Record<string, string>;
     foreignMacros?: Record<string, ForeignMacro>;
-    harnessCrates?: Record<string, string>;
-    harnessVocabulary?: Record<string, { free: boolean; why: string }>;
-    harnessNamed?: Record<string, { names: readonly string[]; why: string }>;
   } = {},
 ): string[] {
-  return [
-    ...decoderFailures(
-      paths,
-      read,
-      options.fuzzed ?? {},
-      options.notDecoders ?? {},
-      options.publicByteFields ?? {},
-      options.foreignMacros ?? {},
-    ),
-    ...harnessNameFailures(
-      paths,
-      read,
-      options.harnessCrates ?? {},
-      options.harnessVocabulary ?? {},
-      options.harnessNamed ?? {},
-    ),
-    ...compiledFailures(paths, read),
-  ];
+  return decoderFailures(
+    paths,
+    read,
+    options.fuzzed ?? {},
+    options.notDecoders ?? {},
+    options.publicByteFields ?? {},
+    options.foreignMacros ?? {},
+  );
 }
 
 /** The repository's files, tracked or not yet added, as git sees them. */
@@ -2779,9 +2620,6 @@ function checkRust(): void {
       notDecoders: NOT_DECODERS,
       foreignMacros: FOREIGN_MACROS,
       publicByteFields: PUBLIC_BYTE_FIELDS,
-      harnessCrates: HARNESS_CRATES,
-      harnessVocabulary: HARNESS_VOCABULARY,
-      harnessNamed: HARNESS_NAMED,
     }),
   );
 }
