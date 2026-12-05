@@ -711,9 +711,6 @@ checksum = "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d"
 "crates/bazhen-falsify/src/renames.rs::applied_renames" = """\
   hands the branch's own test files to the Reader, scripts/test-calls.ts, which parses them; \
   compares the calls it gives back"""
-"crates/bazhen-falsify/src/corpus.rs::moved_refusal" = """\
-  hands the branch's own test files to the Reader, scripts/test-calls.ts, which parses them; \
-  compares the strings it gives back"""
 "crates/bazhen-falsify/src/related.rs::standards_readers" = """\
   hands the branch's own scripts to the Reader, scripts/falsify-serve.ts, which reads what they \
   import and open; compares the paths it gives back"""
@@ -753,6 +750,9 @@ checksum = "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d"
 "crates/bazhen-falsify/src/served.rs::Served::manifest_names" = """\
   hands the child's output, the answer line ask read, to manifest_names_answer, which parses it \
   through serde_json; parses nothing itself"""
+"crates/bazhen-falsify/src/served.rs::Served::corpus_cases" = """\
+  hands the child's output, the answer line ask read, to corpus_cases_answer, which parses it \
+  through serde_json; parses nothing itself"""
 "crates/bazhen-falsify/src/served.rs::Served::drop" = """\
   closes the server's input and waits a bounded time for it to exit; reads nothing"""
 "crates/bazhen-falsify/src/vitest_half.rs::Repo::logged" = """\
@@ -762,8 +762,8 @@ checksum = "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d"
   hands the branch's own test files to the Reader, scripts/test-calls.ts, which parses them; \
   compares the titles it gives back"""
 "crates/bazhen-falsify/src/vitest_half.rs::corpus_cases" = """\
-  hands the branch's own corpus to parse_corpus through changed_cases, and its test files to the \
-  Reader; parses nothing itself"""
+  hands the branch's own corpus and test files to the Reader, scripts/falsify-serve.ts, whose \
+  corpus runner's parser reads them; parses nothing itself"""
 "crates/bazhen-falsify/src/vitest_half.rs::judged" = """\
   hands the branch's own test files to the Reader, scripts/test-calls.ts, which parses them; \
   compares the calls it gives back"""

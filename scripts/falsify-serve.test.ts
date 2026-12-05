@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { answer, READERS, serve } from "./falsify-serve.ts";
-import { changesCode, failsTest, fileRefs, newTests } from "./falsify-read.ts";
+import { changesCode, corpusCases, failsTest, fileRefs, newTests } from "./falsify-read.ts";
 import { testCalls } from "./test-calls.ts";
 
 const lines = (...text: string[]) => `${text.join("\n")}\n`;
@@ -27,6 +27,13 @@ describe("answer", () => {
     });
     expect(asked({ exports: [["apps/a", "{"]] })).toHaveProperty("unreadable");
     expect(asked({ exports: [["apps/a"]] })).toHaveProperty("refused");
+    const corpus = { "standards/corpus/x.toml": '[[case]]\nname = "n"' };
+    expect(asked({ corpusCases: corpus, base: {}, olds: {} })).toEqual({
+      ok: corpusCases({}, corpus, {}),
+    });
+    expect(asked({ corpusCases: corpus, base: {}, olds: { a: { file: 1 } } })).toHaveProperty(
+      "refused",
+    );
   });
 
   it("answers a source it can't read with why, and a request of no such shape as refused", () => {

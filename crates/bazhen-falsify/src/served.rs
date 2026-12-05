@@ -17,11 +17,13 @@ use rustix::io::Errno;
 
 use crate::Unreadable;
 use crate::calls::{
-    FileRefs, NewTests, Read, Reader, TestCall, TestLiterals, bool_answer, calls_answer,
-    calls_request, changes_code_request, exports_answer, exports_request, fails_test_request,
-    literals_answer, literals_request, manifest_names_answer, manifest_names_request,
-    new_tests_answer, new_tests_request, refs_answer, refs_request,
+    ChangedCase, FileRefs, NewTests, Read, Reader, Side, TestCall, TestLiterals, bool_answer,
+    calls_answer, calls_request, changes_code_request, corpus_cases_answer, corpus_cases_request,
+    exports_answer, exports_request, fails_test_request, literals_answer, literals_request,
+    manifest_names_answer, manifest_names_request, new_tests_answer, new_tests_request,
+    refs_answer, refs_request,
 };
+use crate::new_tests::FileSides;
 
 /// The longest falsify waits for one answer: the server reads a test file in milliseconds, and
 /// gives its first answer once node has started, in seconds.
@@ -182,6 +184,15 @@ impl Reader for Served {
 
     fn manifest_names(&self, manifest: &str) -> Result<Vec<String>, Unreadable> {
         manifest_names_answer(&self.answer(&manifest_names_request(manifest))?)
+    }
+
+    fn corpus_cases(
+        &self,
+        base: &BTreeMap<String, String>,
+        head: &BTreeMap<String, String>,
+        olds: &BTreeMap<String, FileSides>,
+    ) -> Result<Result<Vec<ChangedCase>, (Side, String)>, Unreadable> {
+        corpus_cases_answer(&self.answer(&corpus_cases_request(base, head, olds))?)
     }
 }
 

@@ -24,12 +24,11 @@ use crate::binaries::{
     Binaries, PROFILES, binaries_of, binary_inputs, cargo_errors, dep_info_sources, profile_of,
     workspace_bins,
 };
-use crate::calls::Reader;
+use crate::calls::{Reader, Side};
 use crate::changes::{
     Change, Counterparts, is_rust_input, is_test_file, leavable_test_files, parse_name_status,
     reverts_of,
 };
-use crate::corpus::{CORPUS_FOLDER, CORPUS_TESTS, Side, changed_cases, moved_refusal};
 use crate::guards::{
     BreakKind, BreakPlan, MAX_REBUILDING_BREAKS, Planned, breaks_of, guard_errors, planned,
     unused_controls,
@@ -541,6 +540,12 @@ fn targets(repo: &Repo<'_>, reader: &dyn Reader) -> Result<Option<Targets>, Unju
     }))
 }
 
+/// The test file whose tests are the corpus's cases (`standards/corpus/<family>.toml`), each run
+/// under its name.
+const CORPUS_TESTS: &str = "scripts/standards-corpus.test.ts";
+/// The folder of the case files.
+const CORPUS_FOLDER: &str = "standards/corpus/";
+
 /// The corpus cases the branch adds to `found`, and the moved ones, or `None` when HEAD's corpus
 /// can't be judged, which it says.
 fn corpus_cases(
@@ -570,7 +575,8 @@ fn corpus_cases(
         ));
         return Ok(None);
     }
-    let cases = match changed_cases(&repo.corpus_at(&repo.base)?, &repo.corpus_at(&repo.head)?) {
+    let (base, head) = (repo.corpus_at(&repo.base)?, repo.corpus_at(&repo.head)?);
+    let cases = match reader.corpus_cases(&base, &head, olds)? {
         Ok(cases) => cases,
         Err((Side::Head, why)) => {
             // One stray file would otherwise turn every case into one test, judged or controlled
@@ -592,10 +598,7 @@ fn corpus_cases(
     };
     for c in cases {
         let t = TestRef::new(CORPUS_TESTS, &c.name);
-        let why = match &c.from {
-            Some(_) => moved_refusal(&c, olds, reader)?,
-            None => None,
-        };
+        let why = c.refusal;
         let from = c.from.as_deref().and_then(test_ref);
         if let (Some(from), None) = (&from, &why) {
             moved.push(MovedCase {

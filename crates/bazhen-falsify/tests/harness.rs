@@ -28,7 +28,8 @@ fn lists_its_own_files_and_the_scripts_it_runs_with_nothing_on_path() -> Result<
             Some(0),
             "crates/bazhen-falsify/\ncrates/bazhen-host-guard/\ncrates/bazhen-pid/\n\
              crates/bazhen-rails/\nscripts/falsify-read.ts\nscripts/falsify-reporter.ts\n\
-             scripts/falsify-serve.ts\nscripts/is-main.ts\nscripts/test-calls.ts\nscripts/xtask.sh\n"
+             scripts/falsify-serve.ts\nscripts/is-main.ts\n\
+             scripts/standards-corpus-cases.ts\nscripts/test-calls.ts\nscripts/xtask.sh\n"
                 .to_owned()
         )
     );

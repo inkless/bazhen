@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { parseCorpus } from "./standards-corpus-cases.ts";
 import {
   changesCode,
+  corpusCases,
+  type FileSides,
+  movedRefusal,
   failsTest,
   fileRefs,
   manifestNames,
@@ -222,5 +226,124 @@ describe("workspaceExports", () => {
       "@bazhen/protocol/id": "packages/protocol/src/id.ts",
     });
     expect(workspaceExports([["apps/bad", "{"]])).toMatch(/^apps\/bad\/package\.json isn't JSON: /);
+  });
+});
+
+const MACROS = `
+[rules]
+"macros.defines-macro" = "^x"
+
+[base.files]
+"a.rs" = "base"
+
+[[case]]
+name = "flags a macro"
+from = "scripts/x.test.ts › flags"
+files = { "b.rs" = "macro_rules!" }
+drop = ["a.rs"]
+[case.args]
+macroModules = { "crates/a/src/lib.rs" = "read" }
+[[case.finding]]
+rule = "macros.defines-macro"
+file = "b.rs"
+line = 1
+text = "b.rs:1: defines a macro"
+
+[[case]]
+name = "edits the base"
+edit = [{ file = "a.rs", old = "ba", new = "ca" }]
+`;
+const MACROS_FILE = "standards/corpus/macros.toml";
+
+/** The names of the cases `corpusCases` found, or the side it couldn't read. */
+const caseNames = (found: ReturnType<typeof corpusCases>) =>
+  Array.isArray(found) ? found.map((c) => c.name) : found.side;
+
+/** The first case of the corpus `MACROS`, which moved out of `scripts/x.test.ts › flags`. */
+function movedCase() {
+  const [moved] = parseCorpus({ [MACROS_FILE]: MACROS });
+  if (moved === undefined) throw new Error("MACROS has no case");
+  return moved;
+}
+
+/** `scripts/x.test.ts` as the branch changed it: the test `flags` gone, its body `flags`. */
+const olds = (flags: string, other = "{}"): Record<string, FileSides> => ({
+  "scripts/x.test.ts": {
+    file: "scripts/x.test.ts",
+    base: lines(`it("flags", () => ${flags});`, `it("other", () => ${other});`),
+    head: lines('it("other", () => {});'),
+    counterpart: null,
+  },
+});
+
+/** Whether a case moved out of `flags`, whose input is `path`, is tied to it by `literal`. */
+const tiedBy = (literal: string, path: string) =>
+  movedRefusal(
+    { from: "scripts/x.test.ts › flags", files: { [path]: "" }, findings: [], args: {} },
+    olds(`check(${literal})`),
+  ) === undefined;
+
+describe("corpusCases", () => {
+  it("takes a case as new only when what it checks changed, and says which side can't be read", () => {
+    const base = { [MACROS_FILE]: MACROS };
+    const names = (head: string) => caseNames(corpusCases(base, { [MACROS_FILE]: head }, {}));
+    const moved = MACROS.replace(
+      'name = "flags a macro"',
+      'name = "flags a macro"\nuses = ["x"]',
+    ).replace('from = "scripts/x.test.ts › flags"\n', "");
+    expect([
+      names(moved),
+      names(MACROS.replace('"^x"', '"^y"')),
+      names(MACROS.replace("edits the base", "edits it")),
+      names(MACROS.replace("line = 1", "line = 1.0")),
+      names("x ="),
+    ]).toEqual([[], ["flags a macro"], ["edits it"], [], "head"]);
+    expect(corpusCases({ x: "" }, base, {})).toMatchObject({ side: "base" });
+  });
+
+  it("gives each changed case its from, and why it isn't moved", () => {
+    expect(corpusCases({}, { [MACROS_FILE]: MACROS }, {})).toEqual([
+      {
+        name: "flags a macro",
+        from: "scripts/x.test.ts › flags",
+        refusal: "scripts/x.test.ts isn't the base path of a .test.ts file the branch changed",
+      },
+      { name: "edits the base", from: null, refusal: null },
+    ]);
+  });
+});
+
+describe("movedRefusal", () => {
+  it("ties a moved case to the removed test only through what that test names", () => {
+    const moved = movedCase();
+    expect([
+      movedRefusal(moved, olds('check("b.rs")')),
+      movedRefusal(moved, olds('check("read")')),
+      movedRefusal(moved, olds('check("b.rs:1: defines a macro", "crates/a/src/lib.rs")')),
+      movedRefusal(moved, olds("{}", 'check("b.rs")')),
+      movedRefusal({ ...moved, from: "scripts/y.test.ts › flags" }, olds("{}")),
+      movedRefusal({ ...moved, from: "scripts/x.test.ts › other" }, olds("{}")),
+      movedRefusal({ ...moved, from: "scripts/x.test.ts" }, olds("{}")),
+    ]).toEqual([
+      undefined,
+      "that test doesn't name b.rs, where its findings are, as a string literal, nor hold their text in its own call",
+      undefined,
+      "that test names none of its input paths (b.rs) as a string literal, and none of its args' strings (crates/a/src/lib.rs, read) in its own call or a helper it reaches",
+      "scripts/y.test.ts isn't the base path of a .test.ts file the branch changed",
+      'HEAD still has a test "other" in scripts/x.test.ts',
+      "it isn't <test file> › <test title>",
+    ]);
+  });
+
+  it("holds a template's text only within the last segment of a path", () => {
+    expect([
+      tiedBy("`crates/h/src/t${n}.rs`", "crates/h/src/t0.rs"),
+      tiedBy("`crates/h/src/t${n}.rs`", "crates/h/src/t.rs"),
+      tiedBy("`crates/h/src/t${n}.rs`", "crates/h/src/t0/x.rs"),
+      tiedBy("`${d}/a.rs`", "x/a.rs"),
+      tiedBy("`a/${n}`", "a/b"),
+      tiedBy("`a/${x}-${y}.rs`", "a/x-y.rs"),
+      tiedBy('"a/b"', "a/b"),
+    ]).toEqual([true, false, false, false, true, true, true]);
   });
 });
