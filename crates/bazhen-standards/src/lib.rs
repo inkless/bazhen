@@ -3,10 +3,12 @@
 
 pub mod attributes;
 pub mod capped;
+pub mod compiled;
 pub mod configs;
 pub mod context;
 pub mod finding;
 pub mod flags;
+pub mod harness_names;
 pub mod heavy;
 pub mod lists;
 pub mod macros;
@@ -16,6 +18,7 @@ pub mod metadata;
 pub mod names;
 mod pattern;
 pub mod rust_source;
+pub mod test_code;
 pub mod tree;
 pub mod unsafe_modules;
 pub mod workflows;
@@ -55,6 +58,14 @@ pub fn check(tree: &dyn Tree, metadata: Result<&Metadata, &str>) -> Vec<Finding>
         &sources,
         &lists.crates.unsafe_modules,
     ));
+    let test_only = test_code::test_only_files(&sources);
+    out.extend(harness_names::failures(
+        tree,
+        &sources,
+        &test_only,
+        &lists.crates,
+    ));
+    out.extend(compiled::failures(&sources, &test_only));
     match metadata {
         Ok(meta) => {
             out.extend(metadata::failures(meta, tree));

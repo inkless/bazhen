@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  harnessNameFailures,
   byteTakers,
   cargoManifestFailures,
   decoderFailures,
@@ -2467,60 +2466,5 @@ describe("suppressionFailures", () => {
     expect(suppressionFailures("a.ts", line(d))).toHaveLength(1);
     expect(suppressionFailures("a.ts", block(d))).toHaveLength(1);
     expect(suppressionFailures("a.ts", inDoc(d))).toHaveLength(1);
-  });
-});
-
-const harnessNames = (
-  sources: Record<string, string>,
-  named: Record<string, { names: string[]; why: string }> = {},
-) =>
-  harnessNameFailures(Object.keys(sources), (p) => sources[p] ?? "", FREE, VOCABULARY, named).map(
-    (f) => (f.includes(": names a harness") ? f.slice(0, f.indexOf(". Code outside")) : f),
-  );
-
-const FREE = { "bazhen-protocol": "the wire" };
-const VOCABULARY = {
-  ClaudeCode: { free: false, why: "w" },
-  Codex: { free: false, why: "w" },
-  CodexThread: { free: false, why: "w" },
-  QueuedInCodex: { free: true, why: "w" },
-  codex: { free: false, why: "w" },
-};
-const PROTOCOL = {
-  "crates/bazhen-protocol/src/lib.rs": [
-    "pub enum HarnessId { ClaudeCode, Codex }",
-    'impl HarnessId { fn as_str(self) -> &str { match self { Self::Codex => "codex" } } }',
-    "pub enum MailboxState { QueuedInCodex }",
-    'pub enum ExternalRefKind { #[serde(rename = "codex-thread")] CodexThread }',
-    "pub struct DaemonDoctor { pub codex: Option<u8> }",
-    "",
-  ].join("\n"),
-};
-
-describe("harnessNameFailures", () => {
-  const daemon = "crates/bazhen-daemon/src/route.rs";
-
-  it("refuses a harness named by a path, an identifier or a string, in any crate not freed", () => {
-    expect(
-      harnessNames({
-        ...PROTOCOL,
-        [daemon]: "fn a(h: HarnessId) -> bool {\n  h == HarnessId::Codex\n}\n",
-        "crates/bazhen-store/src/q.rs": "const Q: &str = \"WHERE harness = 'claude-code'\";\n",
-        "crates/bazhen-core/src/m.rs": "fn as_codex() {}\n",
-        "crates/bazhen-new/src/lib.rs": "use bazhen_protocol::HarnessId::ClaudeCode;\n",
-        "crates/bazhen/src/attach.rs": "fn label() { HarnessId::ClaudeCode; }\n",
-        "crates/bazhen-holder/src/b.rs":
-          'const B: &[u8] = b"codex";\nconst R: &str = r#"a "claude" b"#;\nconst C: &[u8] = br"Codex-x";\n',
-      }),
-    ).toEqual([
-      "crates/bazhen-daemon/src/route.rs:2: names a harness (`Codex`)",
-      'crates/bazhen-store/src/q.rs:1: names a harness (`"claude-code"`)',
-      "crates/bazhen-core/src/m.rs:1: names a harness (`as_codex`)",
-      "crates/bazhen-new/src/lib.rs:1: names a harness (`ClaudeCode`)",
-      "crates/bazhen/src/attach.rs:1: names a harness (`ClaudeCode`)",
-      'crates/bazhen-holder/src/b.rs:1: names a harness (`"codex"`)',
-      'crates/bazhen-holder/src/b.rs:2: names a harness (`"claude"`)',
-      'crates/bazhen-holder/src/b.rs:3: names a harness (`"Codex-x"`)',
-    ]);
   });
 });
