@@ -786,7 +786,8 @@ What differs:
   watch it fail on its assertion:
   `Control: shell_report::tests::reads_epochrealtime_at_any_precision_in_microseconds: drop the
   fraction -> left: Some(1794743826000000), right: Some(1794743826284789)`.
-  One trailer may name several tests it covers. A Rust test that replaces a TypeScript test file needs neither: the commit that deletes the
+  One trailer may name several tests it covers. A `Control:` line naming a Rust test the branch
+  doesn't add names no new test, and fails falsify. A Rust test that replaces a TypeScript test file needs neither: the commit that deletes the
   file and adds the Rust tests says so with one trailer per deleted file, naming it by its path in
   the repository: `Port: tests/cli/tasks.test.ts`. Each new test of an integration test file under `crates/<crate>/tests/` that commit adds, and no later commit changes, that passes unmutated is PORTED, which counts as killed; one that fails unmutated is still INVALID. A commit that also changes a crate's `crates/<crate>/src/` ports nothing: its tests are judged as any new test is. A `Port:` line naming anything but a `*.test.ts` file its own commit deletes, and HEAD doesn't have, fails the check before any test runs. Each test process runs under the cargo runner's
   memory cap (`testing.md` § Memory and time caps), and a mutant whose run had one killed there is

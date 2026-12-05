@@ -6,7 +6,7 @@ page serves that rule, or keeps tests from hurting the machine and each other.
 | Rule                                                                               | Enforced by                                 |
 | ---------------------------------------------------------------------------------- | ------------------------------------------- |
 | A test that passes without the change it accompanies is rejected                   | CI on pull requests (`make test-falsify`)   |
-| Each test falsify can't judge needs a `Control:` trailer naming it                 | CI on pull requests (`make test-falsify`)   |
+| Each test falsify can't judge needs a `Control:` whose break falsify runs          | CI on pull requests (`make test-falsify`)   |
 | Small tests (`*.test.ts`) touch no files, sockets, processes or databases          | `make lint`, but not in `tests/support`     |
 | No `.only`, `.skip`, assertion-free tests, or conditionals inside tests            | `make lint` (vitest rules)                  |
 | Every source file with runtime code has a sibling test, or a named covering test   | `make check` (`scripts/check-standards.ts`) |
@@ -174,6 +174,8 @@ Every new test must be shown to fail without the code it covers.
     the holders, which setsid out of it and would be left running.
     Every test of a brand-new function is INVALID, because the function doesn't exist before
     the change.
+  - **CONTROLLED** — it was INVALID, and fails under every break a `Control:` commit gives it
+    (below). Good.
 
   A test is new when its title is: the branch's copy of the file has more tests with that title
   than the base's, counted over the whole file whatever `describe` each is in. So a test removed
@@ -182,29 +184,56 @@ Every new test must be shown to fail without the code it covers.
   and how the formatter lays a call out don't matter: `it.runIf(c)(` with its title on the next
   line is read like `it(`. A string that reads like a test call isn't one. A test that moved, or
   became `async`, isn't new. A test whose body changes under its title is not read as new either,
-  so a rewritten test gets its control by hand. A test whose title isn't a literal is counted by
-  the expression that makes it, and a file either copy of which can't be read counts as having a
-  new test whose title couldn't be read. So does every changed test file whose path at the base
-  or at HEAD isn't `.ts`, `.mts` or `.cts`, as when git pairs a `.tsx` or `.jsx` base with it:
-  falsify can't read JSX, which would otherwise read as regexes and strings that could hide or
+  so a rewritten test gets its control by hand, in prose in the commit body: a `Control:` line
+  naming it would name no new test, and fail falsify. A test whose title isn't a literal is
+  counted by the expression that makes it, and a file either copy of which can't be read counts as
+  having a new test whose title couldn't be read. So does every changed test file whose path at
+  the base or at HEAD isn't `.ts`, `.mts` or `.cts`, as when git pairs a `.tsx` or `.jsx` base with
+  it: falsify can't read JSX, which would otherwise read as regexes and strings that could hide or
   fake a test call. Falsify doesn't see a test called through another name
   (`const t = test.extend(…)`), a computed member (`it["skip"]`), a ternary (`c ? it(…) : …`) or
   an empty last call (`it.each(rows)()`), so a test written that way gets its control by hand.
 
-- **Controls for INVALID tests.** Break the code by hand: swap a comparison, delete a branch, or
-  return a constant. Confirm the test fails on its assertion, not on a crash or a timeout, then
-  restore the code. Record it as a trailer in a commit message on the branch, one per INVALID
-  test, naming the test by its file and title as falsify prints them:
-  `Control: <file> › <title>: <what you broke> -> <how the test failed>`. Falsify fails until
-  every INVALID test is named, and prints the line each one still needs. Only the part before a
-  trailer's last `->` names a test, and it names at most one: it starts with the test's path and
-  `›`, then any `describe` names each followed by `›` and holding no `: `, then the exact title,
+- **Controls for INVALID tests.** Break the code the test exercises: swap a comparison, delete a
+  branch, or return a constant. Write the break as a guard's is written (below), a commit on the
+  branch whose message holds ` ```diff ` blocks against HEAD, with a line naming each test it
+  breaks, by its file and title as falsify prints them:
+  `Control: <file> › <title>: <what you broke> -> <how the test failed>`. Falsify checks the break
+  before any test runs as it checks a guard's, except that it may change source at HEAD, changed
+  by the branch or not, that the test file reaches in one step: a file it imports by a relative
+  path or names with `new URL(…, import.meta.url)`; any source under a workspace package it
+  imports (importing `@bazhen/protocol` makes all of `packages/protocol/src/` breakable); every
+  `standards/*.toml` list, when it imports a script that reads them; and the root `Makefile`,
+  when it names it. So a test of a new function breaks that function and a characterization test
+  breaks the code it pins. It may not change a test file, test support, or a file that isn't
+  source (`package.json`, a vitest config). Then the test runs
+  at HEAD, where it must pass, and under each break that names it, where it must fail on an
+  assertion of its own, as a GUARDED test must; it is then CONTROLLED, printed with the assertion
+  that failed. Anything else leaves it INVALID with the reason, and falsify fails, printing the
+  line each test still needs. A branch with no source change to revert is checked the same way,
+  in a worktree at HEAD. At most 30 commits may carry a control's break, and a commit carries
+  `Control:` or `Guard:` lines, not both. A `Control:` or `Guard:` naming no new test fails the
+  check, a Rust test's included; one naming a test falsify judged without it (KILLED, SURVIVED or
+  GUARDED) is printed as unused, since the base's falsify may still need it on a branch that
+  changes falsify. The `-> <how the test failed>` part is yours; falsify prints what it saw. A
+  test whose title falsify couldn't read has no result to check: give it a literal title.
+
+  Some tests are still matched by name alone, and their break doesn't run: falsify checks that a
+  `Control:` names them, prints why beside each (`controlled by name: …`), and the reviewer
+  checks that the break recorded really is one. They are a Rust test; a test whose file, or a
+  file it imports, names a Rust binary in its code (a comment doesn't count), since its run would
+  see the base's binaries; a test written with `.each` or `.for` whose title holds a placeholder,
+  since vitest titles each case from it, so HEAD's run, which falsify looks in before its break,
+  has no result under the title as written (one it has a result of is judged as any other); and
+  the corpus's new cases when the base's corpus can't be read. For those, break the code by hand,
+  confirm the test fails on its assertion, restore it, and record the line; the commit may hold
+  the break as a block. Only the part before a trailer's last `->` names a test, and it names at most one: it starts with the test's
+  path and `›`, then any `describe` names each followed by `›` and holding no `: `, then the exact title,
   followed by `: ` or by that last `->`. Of the titles that fit, the longest is the one named.
   So `caps` is not named by `caps twice` or `big caps`, `parse: keys` names that test and not
   `parse`, and a title may hold `->` or `:`. A test whose title falsify couldn't read
   (`<unparsed test in FILE>`) is named by a trailer that starts with its file and names none of
-  the file's other new tests; falsify counts a file's unreadable tests as one. Falsify checks
-  that each test is named; the reviewer checks that the break recorded really is one. A Rust
+  the file's other new tests; falsify counts a file's unreadable tests as one. A Rust
   test falsify didn't kill with a mutant of the change needs a trailer of its own, whose
   subject starts with the test's full path as nextest lists it:
   `Control: <module::path::test_name>: <what you broke> -> <how the test failed>` (`rust.md`
@@ -230,14 +259,15 @@ Every new test must be shown to fail without the code it covers.
   the code, not of what the test feeds it. It refuses a break that leaves every file it changes with
   the tokens it has at HEAD, so a comment or a reflow can't stand in for a break under a flaky test.
   It refuses a break that doesn't apply to HEAD, a test written with `.fails`, whose result a break
-  would invert, and more than ten commits that carry a break. Each break is applied to a scratch
-  index, never the checkout's, and a break that leaves a file signalling is refused outside a
-  sandbox, as a signalling revert is. After the revert run, in the same worktree, the guarded tests
-  run once at HEAD, where each must pass; then each break is applied to HEAD alone and the tests it
-  guards run, the worktree going back to HEAD after each. A test is GUARDED only when it fails under
-  every break that names it on an `AssertionError` (chai's or `node:assert`'s) whose first frame
-  outside node_modules is in the test file. A pass, a timeout, a missing result, a throw as the file
-  loads, a `TypeError`, or an assertion a helper throws leaves it SURVIVED, printed with the reason.
+  would invert, and more than ten commits that carry a guard's break. Each break is applied to a
+  scratch index, never the checkout's, and a break that leaves a file signalling is refused
+  outside a sandbox, as a signalling revert is. After the revert run, in the same worktree, the
+  guarded tests run once at HEAD, where each must pass; then each break is applied to HEAD alone
+  and the tests it guards run, the worktree going back to HEAD after each. A test is GUARDED only
+  when it fails under every break that names it on an `AssertionError` (chai's or
+  `node:assert`'s) whose first frame outside node_modules is in the test file. A pass, a
+  timeout, a missing result, a throw as the file loads, a `TypeError`, or an assertion a helper
+  throws leaves it SURVIVED, printed with the reason.
   So a break must fail the test well inside the project's `testTimeout` (vitest's 5 s default for
   the unit project, 30 s for the medium one): a guard on a scan's time bound needs an input that breaks the bound
   in seconds, not one that makes the backtracking scan run out the clock. A GUARDED test is printed
@@ -254,8 +284,9 @@ Every new test must be shown to fail without the code it covers.
   `--cleanup=verbatim` if that is why.
 
   The names are the limit of the support-code rule: test support that the branch also changed, in no
-  folder named testing and in no file named `*fixture*`, can be broken by a guard, and the reviewer
-  catches it by reading the break.
+  folder named testing and in no file named `*fixture*`, can be broken by a guard or a control, and
+  the reviewer catches it by reading the break. So put test support in a folder named testing, as
+  `packages/runtime-holder/src/testing/` is, or in a file whose name holds `fixture`.
 
 - **Renamed and moved tests.** A test given a truer title, or moved to another test file, and
   nothing else isn't new. Read by title in its file, it looks new, and passing on the base it

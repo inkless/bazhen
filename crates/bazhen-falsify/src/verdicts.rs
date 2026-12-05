@@ -4,13 +4,77 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::controls::{control_line, controlled, uncontrolled_rust_tests};
-use crate::new_tests::{IN_FILE, TestRef};
+use crate::guards::BreakKind;
+use crate::new_tests::{IN_FILE, TestRef, unparsed_in};
 use crate::renames::MOVED_OR_RENAMED;
 use crate::report::Outcome;
 use crate::rust_half::{self, Judgement, MAX_MUTANTS};
 
 /// The line a guard is recorded by, which the advice to a surviving test names.
 pub const GUARD_FORM: &str = "Guard: <file> › <title>: <what the break does>";
+
+/// Why falsify matches a `Control:` line naming a test by the name alone, and runs no break of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ByName {
+    /// The test, or a file it imports, runs these Rust binaries, as `<profile>/<name>`: a run under
+    /// its break would see the base's.
+    Binaries(Vec<String>),
+    /// Written with `.each` or `.for`, whose cases vitest titles from a title holding a
+    /// placeholder, so no result may have it. Only HEAD's run tells, and a test it has a result of
+    /// is judged as any other.
+    Formatted,
+    /// The base's corpus can't be read, so HEAD's new cases count as one test whose title isn't
+    /// known.
+    UnreadCorpus,
+}
+
+impl ByName {
+    /// Why, as the verdict line says it.
+    #[must_use]
+    pub fn why(&self) -> String {
+        match self {
+            Self::Binaries(binaries) => {
+                let named: Vec<String> = binaries.iter().map(|b| format!("target/{b}")).collect();
+                format!("runs {}", named.join(", "))
+            }
+            Self::Formatted => "vitest titles each case from its title".to_owned(),
+            Self::UnreadCorpus => "the base's corpus can't be read".to_owned(),
+        }
+    }
+
+    /// Whether falsify knows before any test runs that a control of such a test is matched by
+    /// name: for all but a `Formatted` one, which HEAD's run decides.
+    #[must_use]
+    pub fn before_runs(&self) -> bool {
+        !matches!(self, Self::Formatted)
+    }
+
+    /// What the advice to such tests that no line names starts with, before the lines to add.
+    fn advice(&self) -> &'static str {
+        match self {
+            Self::Binaries(_) => {
+                "These run a Rust binary, so each needs a control of its own. Break the code by \
+                 hand, confirm the test fails on its assertion, and record it in a commit message \
+                 on the branch, naming the test by its file and title:"
+            }
+            Self::Formatted => {
+                "These are written with .each or .for, whose cases vitest titles from a title \
+                 holding a placeholder such as %s, so falsify may find no result to run a break \
+                 of. Each needs a control of its own: a commit on the branch whose message holds \
+                 a ```diff block breaking the source the test imports, and a line naming the test \
+                 by its file and its title as written. Falsify runs the break if HEAD's run has a \
+                 result under that title, and takes the line alone if it has none, so break the \
+                 code by hand first and confirm the test fails on its assertion:"
+            }
+            Self::UnreadCorpus => {
+                "Falsify couldn't read the base's corpus, so it can't tell which cases are new, \
+                 or run a break of them. Break the code by hand, confirm the new cases fail on \
+                 their assertions, and record it in a commit message on the branch, naming the \
+                 corpus's runner by its file:"
+            }
+        }
+    }
+}
 
 /// A judged test's verdict, with what is printed beside it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,10 +92,15 @@ pub struct Judged {
     pub failure: Option<String>,
     /// A Rust test, controlled by its full path rather than its file and title.
     pub rust: bool,
-    /// Why a guard naming a surviving test didn't make it GUARDED.
-    pub guard: Option<String>,
-    /// The breaks a GUARDED test failed under, each by its commit, with what failed it.
-    pub guarded_by: Vec<(String, Option<String>)>,
+    /// Why a control names it by name alone, as a Rust test's does, when one does.
+    pub by_name: Option<ByName>,
+    /// The kind of line that named it for a break: a guard if it SURVIVED, a control if INVALID.
+    pub break_kind: Option<BreakKind>,
+    /// Why its breaks didn't make it GUARDED or CONTROLLED.
+    pub unheld: Option<String>,
+    /// The breaks a GUARDED or CONTROLLED test failed under, each by its commit, with what failed
+    /// it.
+    pub broken_by: Vec<(String, Option<String>)>,
 }
 
 impl Judged {
@@ -46,8 +115,10 @@ impl Judged {
             no_report: None,
             failure: None,
             rust: false,
-            guard: None,
-            guarded_by: Vec::new(),
+            by_name: None,
+            break_kind: None,
+            unheld: None,
+            broken_by: Vec::new(),
         }
     }
 
@@ -99,8 +170,12 @@ pub struct Found<'a> {
     pub reverted: bool,
     /// The `Renamed:` line that would show a test is a base test moved or renamed, by test.
     pub renames: &'a BTreeMap<TestRef, String>,
-    /// The `Guard:` lines that name no new test, or one that didn't survive (`guard_errors`).
+    /// The tests `Guard:` lines name that didn't survive (`guard_errors`).
     pub unguarded: &'a [String],
+    /// The `Guard:` and `Control:` lines that name no new test.
+    pub strays: &'a [String],
+    /// The tests `Control:` lines name that were judged without one (`unused_controls`).
+    pub unused: &'a [String],
 }
 
 /// What falsify prints, on stdout and on stderr, and the code it exits with.
@@ -109,6 +184,16 @@ pub struct Told {
     pub out: Vec<String>,
     pub err: Vec<String>,
     pub code: u8,
+}
+
+/// What falsify says of `Guard:` and `Control:` lines that name no new test.
+const STRAYS: &str =
+    "These lines name no new test, so nothing checks them. Name each test as falsify prints it:";
+
+/// What falsify says of `strays`, the lines that name no new test, if there are any.
+#[must_use]
+pub fn strays_error(strays: &[String]) -> Option<String> {
+    (!strays.is_empty()).then(|| format!("\n{STRAYS}\n{}", indented(strays)))
 }
 
 fn named(t: &TestRef) -> String {
@@ -133,7 +218,8 @@ fn renames_hint(tests: &[&TestRef], renames: &BTreeMap<TestRef, String>) -> Opti
 }
 
 /// What falsify says of what it found, and its exit code: 1 when a test survived, needs a control
-/// or a moved case doesn't match, or a run of the Rust tests left processes running.
+/// or a moved case doesn't match, a `Guard:` or `Control:` line names no test it may, or a run of
+/// the Rust tests left processes running.
 #[must_use]
 pub fn told(found: &Found<'_>) -> Told {
     let mut told = Told {
@@ -146,6 +232,14 @@ pub fn told(found: &Found<'_>) -> Told {
             "\nA guard is for a new test that passes without the change. These Guard: lines name \
              none:\n{}",
             indented(found.unguarded)
+        ));
+    }
+    told.err.extend(strays_error(found.strays));
+    if !found.unused.is_empty() {
+        told.out.push(format!(
+            "falsify: these Control: lines name tests it judged without one, so their breaks \
+             didn't run:\n{}",
+            indented(found.unused)
         ));
     }
     told.out
@@ -178,7 +272,11 @@ pub fn told(found: &Found<'_>) -> Told {
         return told;
     }
     let needed = controls_needed(found);
-    if !needed.is_empty() || !found.unmoved.is_empty() || !found.unguarded.is_empty() {
+    if !needed.is_empty()
+        || !found.unmoved.is_empty()
+        || !found.unguarded.is_empty()
+        || !found.strays.is_empty()
+    {
         told.code = 1;
     }
     told.err.extend(needed);
@@ -191,7 +289,16 @@ fn verdict_lines(found: &Found<'_>) -> Vec<String> {
     let mut out = vec![format!(
         "falsify: new tests run against the source at {base}"
     )];
+    let named_by_controls = controlled(&typescript_tests(found), found.messages);
     for r in found.results {
+        let by_name = match &r.by_name {
+            Some(by_name)
+                if r.outcome == Outcome::Invalid && named_by_controls.contains(&r.test) =>
+            {
+                format!(" (controlled by name: {})", by_name.why())
+            }
+            _ => String::new(),
+        };
         let note = r.note.clone().unwrap_or_else(|| {
             if let Some(run) = &r.no_report {
                 format!(" (no report from {run})")
@@ -205,19 +312,19 @@ fn verdict_lines(found: &Found<'_>) -> Vec<String> {
                 String::new()
             }
         });
-        let guard = r
-            .guard
-            .as_ref()
-            .map_or_else(String::new, |g| format!(" (its guard doesn't hold: {g})"));
+        let unheld = r.unheld.as_ref().map_or_else(String::new, |why| {
+            let kind = r.break_kind.unwrap_or_default().word();
+            format!(" (its {kind} doesn't hold: {why})")
+        });
         out.push(format!(
-            "  {:<8} {}{note}{guard}",
+            "  {:<8} {}{note}{by_name}{unheld}",
             r.outcome.word(),
             named(&r.test)
         ));
         if let Some(failure) = &r.failure {
             out.push(format!("           failed: {failure}"));
         }
-        for (commit, failure) in &r.guarded_by {
+        for (commit, failure) in &r.broken_by {
             let failure = failure.as_deref().unwrap_or("(no message)");
             out.push(format!("           under the break in {commit}: {failure}"));
         }
@@ -281,6 +388,16 @@ fn mutant_lines(rust: &Judgement, timeout_ms: u64) -> Vec<String> {
     out
 }
 
+/// The branch's new TypeScript tests, as judged.
+fn typescript_tests(found: &Found<'_>) -> Vec<TestRef> {
+    found
+        .results
+        .iter()
+        .filter(|r| !r.rust)
+        .map(|r| r.test.clone())
+        .collect()
+}
+
 /// What the tests no mutant or revert judged still need: a control each, or a rename.
 fn controls_needed(found: &Found<'_>) -> Vec<String> {
     let mut err = Vec::new();
@@ -303,21 +420,19 @@ fn controls_needed(found: &Found<'_>) -> Vec<String> {
             indented(&lines)
         ));
     }
-    let typescript: Vec<TestRef> = found
-        .results
-        .iter()
-        .filter(|r| !r.rust)
-        .map(|r| r.test.clone())
-        .collect();
-    let named_by_controls: BTreeSet<TestRef> = controlled(&typescript, found.messages);
-    let uncontrolled: Vec<&TestRef> = found
-        .results
-        .iter()
-        .filter(|r| {
-            !r.rust && r.outcome == Outcome::Invalid && !named_by_controls.contains(&r.test)
-        })
-        .map(|r| &r.test)
-        .collect();
+    // A test matched by name (`ByName`) is controlled by a line naming it; every other INVALID one
+    // needs a control whose break held, which would have made it CONTROLLED.
+    let named_by_controls: BTreeSet<TestRef> = controlled(&typescript_tests(found), found.messages);
+    let invalid = |by_name: bool| -> Vec<&Judged> {
+        found
+            .results
+            .iter()
+            .filter(|r| !r.rust && r.by_name.is_some() == by_name && r.outcome == Outcome::Invalid)
+            .filter(|r| !by_name || !named_by_controls.contains(&r.test))
+            .collect()
+    };
+    let (by_name, unchecked) = (invalid(true), invalid(false));
+    let uncontrolled: Vec<&TestRef> = by_name.iter().chain(&unchecked).map(|r| &r.test).collect();
     if uncontrolled.is_empty() {
         return err;
     }
@@ -329,18 +444,53 @@ fn controls_needed(found: &Found<'_>) -> Vec<String> {
     } else {
         "\nThis branch adds tests but no source change to revert.".to_owned()
     });
-    let controls: Vec<String> = uncontrolled
-        .iter()
-        .filter(|t| !found.renames.contains_key(**t))
-        .map(|t| control_line(t))
-        .collect();
-    if !controls.is_empty() {
+    let unmoved = |tests: &[&Judged]| -> Vec<TestRef> {
+        tests
+            .iter()
+            .filter(|r| !found.renames.contains_key(&r.test))
+            .map(|r| r.test.clone())
+            .collect()
+    };
+    let (unreadable, breakable): (Vec<TestRef>, Vec<TestRef>) = unmoved(&unchecked)
+        .into_iter()
+        .partition(|t| t.title == unparsed_in(&t.file));
+    let lines = |tests: &[TestRef]| -> Vec<String> { tests.iter().map(control_line).collect() };
+    if !breakable.is_empty() {
         err.push(format!(
-            "Each needs a control of its own. Break the code by hand, confirm the test fails \
-             on its assertion, and record it in a commit message on the branch, naming the \
-             test by its file and title:\n{}",
-            indented(&controls)
+            "Each needs a control of its own: a commit on the branch whose message holds a \
+             ```diff block breaking the source the test imports, and a line naming the test by \
+             its file and title. Falsify applies the break, and the test must pass at HEAD and \
+             fail under it on an assertion of its own:\n{}",
+            indented(&lines(&breakable))
         ));
+    }
+    if !unreadable.is_empty() {
+        let files: Vec<String> = unreadable.iter().map(|t| t.file.clone()).collect();
+        err.push(format!(
+            "Falsify couldn't read the titles of new tests in these files, so it can't check a \
+             control of them. Give each test a literal title:\n{}",
+            indented(&files)
+        ));
+    }
+    let kinds = [
+        ByName::Binaries(Vec::new()),
+        ByName::Formatted,
+        ByName::UnreadCorpus,
+    ];
+    for kind in &kinds {
+        let of_kind: Vec<&Judged> = by_name
+            .iter()
+            .filter(|r| {
+                r.by_name
+                    .as_ref()
+                    .is_some_and(|b| std::mem::discriminant(b) == std::mem::discriminant(kind))
+            })
+            .copied()
+            .collect();
+        let tests = unmoved(&of_kind);
+        if !tests.is_empty() {
+            err.push(format!("{}\n{}", kind.advice(), indented(&lines(&tests))));
+        }
     }
     err.extend(renames_hint(&uncontrolled, found.renames));
     err
@@ -373,6 +523,8 @@ mod tests {
             reverted: true,
             renames,
             unguarded: &[],
+            strays: &[],
+            unused: &[],
         }
     }
 
@@ -380,7 +532,7 @@ mod tests {
     fn says_the_breaks_a_guarded_test_failed_under_and_fails_a_branch_with_an_unguarded_line() {
         let results = [
             Judged {
-                guarded_by: vec![
+                broken_by: vec![
                     (
                         "0123456789ab".to_owned(),
                         Some("expected 2 to be 1".to_owned()),
@@ -391,7 +543,8 @@ mod tests {
             },
             Judged {
                 failure: Some("expected 1".to_owned()),
-                guard: Some("it passes under the break in 0123456789ab".to_owned()),
+                break_kind: Some(BreakKind::Guard),
+                unheld: Some("it passes under the break in 0123456789ab".to_owned()),
                 ..Judged::new(t("a.test.ts", "killed"), Outcome::Killed)
             },
         ];
@@ -449,17 +602,21 @@ mod tests {
             failure: Some("expected 1".to_owned()),
             ..Judged::new(t("a.test.ts", "kills"), Outcome::Killed)
         });
+        // Each runs a binary, so a line naming it controls it.
         results.push(Judged {
             no_report: Some("the unit run: it exited with code 1".to_owned()),
+            by_name: Some(ByName::Binaries(vec!["release/bazhen".to_owned()])),
             ..Judged::new(t("a.test.ts", "stopped"), Outcome::Invalid)
         });
         results.push(Judged {
             unrelated: true,
+            by_name: Some(ByName::Binaries(vec!["release/bazhen".to_owned()])),
             ..Judged::new(t("b.test.ts", "other"), Outcome::Invalid)
         });
         results.push(Judged {
             unbuilt: vec!["release/bazhen-new".to_owned(), "debug/x".to_owned()],
             failure: Some("spawn ENOENT".to_owned()),
+            by_name: Some(ByName::Binaries(vec!["release/bazhen".to_owned()])),
             ..Judged::new(t("c.test.ts", "runs"), Outcome::Invalid)
         });
         let moved = [MovedCase {
@@ -483,9 +640,9 @@ mod tests {
                     "  INVALID  bazhen-x › m::tests::t (Rust: no mutant; needs a control)",
                     "  KILLED   a.test.ts › kills",
                     "           failed: expected 1",
-                    "  INVALID  a.test.ts › stopped (no report from the unit run: it exited with code 1)",
-                    "  INVALID  b.test.ts › other (passed; unrelated to the source change)",
-                    "  INVALID  c.test.ts › runs (failed; the base builds no target/release/bazhen-new, target/debug/x)",
+                    "  INVALID  a.test.ts › stopped (no report from the unit run: it exited with code 1) (controlled by name: runs target/release/bazhen)",
+                    "  INVALID  b.test.ts › other (passed; unrelated to the source change) (controlled by name: runs target/release/bazhen)",
+                    "  INVALID  c.test.ts › runs (failed; the base builds no target/release/bazhen-new, target/debug/x) (controlled by name: runs target/release/bazhen)",
                     "           failed: spawn ENOENT",
                     "  MOVED    scripts/standards-corpus.test.ts › case (from scripts/x.test.ts › old; the base passes it)",
                     "falsify: 2 of the change's 3 Rust mutants run (at most 100)",
@@ -530,10 +687,21 @@ mod tests {
     }
 
     #[test]
-    fn asks_a_control_of_each_uncontrolled_invalid_test_and_a_rename_of_one_that_moved() {
+    fn asks_a_control_of_each_uncontrolled_test_as_falsify_can_check_it_and_a_rename_of_one_that_moved()
+     {
+        let unparsed = unparsed_in("b.test.ts");
         let results = [
             Judged::new(t("a.test.ts", "new"), Outcome::Invalid),
             Judged::new(t("a.test.ts", "moved"), Outcome::Invalid),
+            Judged::new(t("b.test.ts", &unparsed), Outcome::Invalid),
+            Judged {
+                by_name: Some(ByName::Binaries(vec!["release/bazhen".to_owned()])),
+                ..Judged::new(t("c.test.ts", "runs"), Outcome::Invalid)
+            },
+            Judged {
+                by_name: Some(ByName::Binaries(vec!["release/bazhen".to_owned()])),
+                ..Judged::new(t("c.test.ts", "named"), Outcome::Invalid)
+            },
             Judged {
                 rust: true,
                 ..Judged::new(t("bazhen-x", "m::tests::t"), Outcome::Invalid)
@@ -545,9 +713,11 @@ mod tests {
         )]
         .into();
         let rust = Judgement::default();
+        // A line naming a test whose break falsify runs doesn't control it.
+        let messages = "Control: c.test.ts › named: x -> y\nControl: a.test.ts › new: x -> y\n";
         let unreverted = told(&Found {
             reverted: false,
-            ..found(&results, &rust, &renames, "")
+            ..found(&results, &rust, &renames, messages)
         });
         assert_eq!(
             (unreverted.err, unreverted.code),
@@ -559,14 +729,184 @@ mod tests {
                      by its full path:\n  Control: m::tests::t: <what you broke> -> <how it failed>"
                         .to_owned(),
                     "\nThis branch adds tests but no source change to revert.".to_owned(),
-                    "Each needs a control of its own. Break the code by hand, confirm the test \
-                     fails on its assertion, and record it in a commit message on the branch, \
-                     naming the test by its file and title:\n  Control: a.test.ts › new: <what \
-                     you broke> -> <how it failed>"
+                    "Each needs a control of its own: a commit on the branch whose message holds a \
+                     ```diff block breaking the source the test imports, and a line naming the \
+                     test by its file and title. Falsify applies the break, and the test must pass \
+                     at HEAD and fail under it on an assertion of its own:\n  Control: a.test.ts › \
+                     new: <what you broke> -> <how it failed>"
+                        .to_owned(),
+                    "Falsify couldn't read the titles of new tests in these files, so it can't \
+                     check a control of them. Give each test a literal title:\n  b.test.ts"
+                        .to_owned(),
+                    "These run a Rust binary, so each needs a control of its own. Break the code \
+                     by hand, confirm the test fails on its assertion, and record it in a commit \
+                     message on the branch, naming the test by its file and title:\n  Control: \
+                     c.test.ts › runs: <what you broke> -> <how it failed>"
                         .to_owned(),
                     format!(
                         "{MOVED_OR_RENAMED}\n  Renamed: o.test.ts › moved -> a.test.ts › moved"
                     ),
+                ],
+                1
+            )
+        );
+    }
+
+    #[test]
+    fn leaves_only_a_test_vitest_may_title_from_each_case_to_head_s_run_to_match_by_name() {
+        let kinds = [
+            ByName::Binaries(vec!["release/bazhen".to_owned()]),
+            ByName::Formatted,
+            ByName::UnreadCorpus,
+        ];
+        assert_eq!(kinds.map(|k| k.before_runs()), [true, false, true]);
+    }
+
+    #[test]
+    fn asks_a_line_alone_of_a_test_matched_by_name_and_says_why_a_line_controls_it() {
+        let unread = unparsed_in("scripts/standards-corpus.test.ts");
+        let results = [
+            Judged {
+                by_name: Some(ByName::Formatted),
+                ..Judged::new(t("a.test.ts", "each %s"), Outcome::Invalid)
+            },
+            Judged {
+                by_name: Some(ByName::Formatted),
+                ..Judged::new(t("a.test.ts", "named %s"), Outcome::Invalid)
+            },
+            Judged {
+                by_name: Some(ByName::UnreadCorpus),
+                ..Judged::new(
+                    t("scripts/standards-corpus.test.ts", &unread),
+                    Outcome::Invalid,
+                )
+            },
+            Judged {
+                by_name: Some(ByName::Binaries(vec![
+                    "release/bazhen".to_owned(),
+                    "debug/x".to_owned(),
+                ])),
+                ..Judged::new(t("c.test.ts", "runs"), Outcome::Invalid)
+            },
+        ];
+        let rust = Judgement::default();
+        let renames = BTreeMap::new();
+        let messages = "Control: a.test.ts › named %s: x -> y\nControl: c.test.ts › runs: x -> y\n";
+        let told = told(&found(&results, &rust, &renames, messages));
+        assert_eq!(
+            (told.out, told.err, told.code),
+            (
+                [
+                    "falsify: new tests run against the source at 0123456789ab",
+                    "  INVALID  a.test.ts › each %s",
+                    "  INVALID  a.test.ts › named %s (controlled by name: vitest titles each case \
+                     from its title)",
+                    "  INVALID  scripts/standards-corpus.test.ts › <unparsed test in \
+                     scripts/standards-corpus.test.ts>",
+                    "  INVALID  c.test.ts › runs (controlled by name: runs target/release/bazhen, \
+                     target/debug/x)",
+                ]
+                .map(str::to_owned)
+                .to_vec(),
+                vec![
+                    "\nSome tests could not be judged by reverting (new symbols, tests unrelated to \
+                     the source change, binaries the base doesn't build, unparsed titles, load \
+                     errors, timeouts, or runs that left no report)."
+                        .to_owned(),
+                    "These are written with .each or .for, whose cases vitest titles from a title \
+                     holding a placeholder such as %s, so falsify may find no result to run a \
+                     break of. Each needs a control of its own: a commit on the branch whose \
+                     message holds a ```diff block breaking the source the test imports, and a \
+                     line naming the test by its file and its title as written. Falsify runs the \
+                     break if HEAD's run has a result under that title, and takes the line alone \
+                     if it has none, so break the code by hand first and confirm the test fails \
+                     on its assertion:\n  Control: a.test.ts › each %s: <what you broke> -> <how \
+                     it failed>"
+                        .to_owned(),
+                    "Falsify couldn't read the base's corpus, so it can't tell which cases are \
+                     new, or run a break of them. Break the code by hand, confirm the new cases \
+                     fail on their assertions, and record it in a commit message on the branch, \
+                     naming the corpus's runner by its file:\n  Control: \
+                     scripts/standards-corpus.test.ts › <the test's title>: <what you broke> -> \
+                     <how it failed>"
+                        .to_owned(),
+                ],
+                1
+            )
+        );
+    }
+
+    #[test]
+    fn says_a_controlled_test_s_breaks_and_why_a_test_s_control_doesn_t_hold() {
+        let results = [
+            Judged {
+                break_kind: Some(BreakKind::Control),
+                broken_by: vec![(
+                    "0123456789ab".to_owned(),
+                    Some("expected 2 to be 1".to_owned()),
+                )],
+                ..Judged::new(t("a.test.ts", "controlled"), Outcome::Controlled)
+            },
+            Judged {
+                break_kind: Some(BreakKind::Control),
+                unheld: Some("it passes under the break in 0123456789ab".to_owned()),
+                ..Judged::new(t("a.test.ts", "unheld"), Outcome::Invalid)
+            },
+        ];
+        let rust = Judgement::default();
+        let renames = BTreeMap::new();
+        let told = told(&found(&results, &rust, &renames, ""));
+        assert_eq!(
+            (told.out, told.code),
+            (
+                [
+                    "falsify: new tests run against the source at 0123456789ab",
+                    "  CONTROLLED a.test.ts › controlled",
+                    "           under the break in 0123456789ab: expected 2 to be 1",
+                    "  INVALID  a.test.ts › unheld (its control doesn't hold: it passes under the \
+                     break in 0123456789ab)",
+                ]
+                .map(str::to_owned)
+                .to_vec(),
+                1
+            )
+        );
+    }
+
+    #[test]
+    fn fails_a_branch_with_a_line_naming_no_new_test_and_says_its_unused_controls_without_failing()
+    {
+        let results = [Judged::new(t("a.test.ts", "kills"), Outcome::Killed)];
+        let rust = Judgement::default();
+        let renames = BTreeMap::new();
+        let strays = ["Control: a.test.ts › gone: x".to_owned()];
+        let unused = ["a.test.ts › kills (KILLED)".to_owned()];
+        let unused_only = told(&Found {
+            unused: &unused,
+            ..found(&results, &rust, &renames, "")
+        });
+        let stray = told(&Found {
+            strays: &strays,
+            ..found(&results, &rust, &renames, "")
+        });
+        assert_eq!(
+            (
+                unused_only.out.last().cloned(),
+                unused_only.code,
+                stray.err,
+                stray.code
+            ),
+            (
+                Some(
+                    "falsify: these Control: lines name tests it judged without one, so their \
+                     breaks didn't run:\n  a.test.ts › kills (KILLED)"
+                        .to_owned()
+                ),
+                0,
+                vec![
+                    "\nThese lines name no new test, so nothing checks them. Name each test as \
+                     falsify prints it:\n  Control: a.test.ts › gone: x"
+                        .to_owned()
                 ],
                 1
             )

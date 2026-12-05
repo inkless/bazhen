@@ -5,30 +5,37 @@
 //! file signalling isn't here: the rail runs only in the sandbox, where that check always passes.
 
 use crate::fixture::{Result, SOURCE, TEST, lines};
-use crate::vitest_half::{Leg, judged, leftovers_of};
+use crate::vitest_half::{Leg, STRAYS, judged, leftovers_of};
 
-const MARK: &str = "BROKEN";
-/// The most commits with a break falsify runs.
+pub(crate) const MARK: &str = "BROKEN";
+/// The most commits with a guard's break falsify runs.
 const MAX_BREAKS: usize = 10;
-const V2: &str = "export const v = 2;";
-const IMPORTS: &str = "import { v } from \"./x.ts\";\n";
+pub(crate) const V2: &str = "export const v = 2;";
+pub(crate) const IMPORTS: &str = "import { v } from \"./x.ts\";\n";
 const MOVED: &str = "packages/a/src/y.test.ts";
 /// The new test passes at the base and at HEAD, and fails while the source holds MARK.
 const SURVIVES: [(&str, &str); 2] = [("STUB_STATUS", "passed"), ("STUB_FAIL_IF", MARK)];
+/// The new test fails as it loads at the base, whose source lacks what it imports, passes at HEAD,
+/// and fails while the source holds MARK.
+pub(crate) const CONTROLLABLE: [(&str, &str); 3] = [
+    ("STUB_STATUS", "passed"),
+    ("STUB_FAIL_IF", MARK),
+    ("STUB_LOAD_IF", "v = 1"),
+];
 const RESHAPES: &str = "must only modify text: it may not create, delete, rename or copy a file, \
                         change a mode, or be binary";
 
-fn guard_line() -> String {
+pub(crate) fn guard_line() -> String {
     format!("Guard: {TEST} › caps: marks v broken")
 }
 
 /// `line` with MARK in a string of its own, which changes its tokens.
-fn marked(line: &str) -> String {
+pub(crate) fn marked(line: &str) -> String {
     format!("{line} \"{MARK}\";")
 }
 
 /// A ```` ```diff ```` block changing `from`, the first line of `file` at HEAD, to `to`.
-fn break_of(file: &str, from: &str, to: &str) -> String {
+pub(crate) fn break_of(file: &str, from: &str, to: &str) -> String {
     lines(&[
         "```diff",
         &format!("--- a/{file}"),
@@ -41,16 +48,16 @@ fn break_of(file: &str, from: &str, to: &str) -> String {
 }
 
 /// The break of `v` the stub fails `caps` under.
-fn breaks_v() -> String {
+pub(crate) fn breaks_v() -> String {
     break_of(SOURCE, V2, &marked(V2))
 }
 
 /// The break of `v` to `V2` then `tail`.
-fn breaks_v_to(tail: &str) -> String {
+pub(crate) fn breaks_v_to(tail: &str) -> String {
     break_of(SOURCE, V2, &format!("{V2} {tail}"))
 }
 
-fn test_in(name: &str) -> String {
+pub(crate) fn test_in(name: &str) -> String {
     format!("packages/a/src/{name}.test.ts")
 }
 
@@ -66,10 +73,10 @@ fn anon(text: &str, commits: &[String]) -> String {
 
 /// What falsify printed beside a test `caps`, and its exit, and what the run left.
 #[derive(Debug, PartialEq)]
-struct Verdict {
-    status: Option<i32>,
-    line: String,
-    leftovers: Vec<String>,
+pub(crate) struct Verdict {
+    pub(crate) status: Option<i32>,
+    pub(crate) line: String,
+    pub(crate) leftovers: Vec<String>,
 }
 
 /// The verdict on `caps` when its guard doesn't hold, for the reason `why`.
@@ -89,11 +96,11 @@ fn guarded_verdict() -> Verdict {
     }
 }
 
-fn no_verdict() -> String {
+pub(crate) fn no_verdict() -> String {
     "it has no pass or fail under the break in <0> (a timeout, or no result)".to_owned()
 }
 
-fn not_its_own() -> String {
+pub(crate) fn not_its_own() -> String {
     "it fails under the break in <0>, but not on an assertion of its own".to_owned()
 }
 
@@ -106,21 +113,30 @@ fn not_imported(file: &str) -> impl Fn(&str) -> String {
     }
 }
 
-fn test_support(file: &str) -> impl Fn(&str) -> String {
+pub(crate) fn test_support(file: &str) -> impl Fn(&str) -> String {
     move |commit| format!("the break in {commit}: {file} is test support")
+}
+
+pub(crate) fn test_file(file: &str) -> impl Fn(&str) -> String {
+    move |commit| format!("the break in {commit}: {file} is a test file")
 }
 
 fn reshapes(commit: &str) -> String {
     format!("the break in {commit} {RESHAPES}")
 }
 
-/// A file's test `caps`, the break its guard gives, and why that guard is refused.
-type Refusal<'a> = (String, String, &'a dyn Fn(&str) -> String);
+/// A file's test `caps`, the break its guard or control gives, and why that break is refused.
+pub(crate) type Refusal<'a> = (String, String, &'a dyn Fn(&str) -> String);
 
 impl Leg {
     /// An empty commit on the branch whose message holds `blocks`, then the lines `guards`; its
     /// short name.
-    fn guard_commit(&self, blocks: &[String], guards: &[&str], cleanup: &str) -> Result<String> {
+    pub(crate) fn guard_commit(
+        &self,
+        blocks: &[String],
+        guards: &[&str],
+        cleanup: &str,
+    ) -> Result<String> {
         let cleanup = format!("--cleanup={cleanup}");
         let guards = guards.join("\n");
         let mut args = vec![
@@ -145,7 +161,7 @@ impl Leg {
     }
 
     /// Amends the branch's commit with `files` added or changed.
-    fn amend_branch(&self, files: &[(&str, &str)]) -> Result<()> {
+    pub(crate) fn amend_branch(&self, files: &[(&str, &str)]) -> Result<()> {
         let mut add = vec!["add"];
         for (path, text) in files {
             self.write(path, text)?;
@@ -157,12 +173,16 @@ impl Leg {
     }
 
     /// Runs falsify against the base, the test surviving but under MARK, then `extra`.
-    fn surviving(&mut self, extra: &[(&str, &str)]) -> Result<crate::fixture::Outcome> {
+    pub(crate) fn surviving(&mut self, extra: &[(&str, &str)]) -> Result<crate::fixture::Outcome> {
         self.against_base(&[&SURVIVES[..], extra].concat())
     }
 
     /// What falsify printed beside `test`'s `caps`, each of `commits` by its place.
-    fn guard_verdict(&mut self, extra: &[(&str, &str)], commits: &[String]) -> Result<Verdict> {
+    pub(crate) fn guard_verdict(
+        &mut self,
+        extra: &[(&str, &str)],
+        commits: &[String],
+    ) -> Result<Verdict> {
         let result = self.surviving(extra)?;
         let line = result
             .output
@@ -183,8 +203,8 @@ impl Leg {
         self.guard_verdict(extra, &[commit])
     }
 
-    /// The source each vitest run under a guard's break saw, in order.
-    fn sources_under_breaks(&self) -> Vec<Option<String>> {
+    /// The source each vitest run under a guard's or a control's break saw, in order.
+    pub(crate) fn sources_under_breaks(&self) -> Vec<Option<String>> {
         let log = self.log();
         log.split("\nARGS: ")
             .filter(|run| {
@@ -211,6 +231,19 @@ impl Leg {
         head: &str,
         breaks: &[Refusal<'_>],
     ) -> Result<(Option<i32>, Vec<String>)> {
+        let guard = |file: &str| format!("Guard: {file} › caps: marks it broken");
+        self.refused_each_by(head, breaks, &guard, &[])
+    }
+
+    /// `refused_each`, each commit holding the line `line` gives a file, and the stub `extra`
+    /// beside the test surviving but under MARK.
+    pub(crate) fn refused_each_by(
+        &mut self,
+        head: &str,
+        breaks: &[Refusal<'_>],
+        line: &dyn Fn(&str) -> String,
+        extra: &[(&str, &str)],
+    ) -> Result<(Option<i32>, Vec<String>)> {
         let caps = format!("{head}it(\"caps\", () => {{}});\n");
         let missing: Vec<(&str, &str)> = breaks
             .iter()
@@ -221,10 +254,10 @@ impl Leg {
         self.amend_branch(&missing)?;
         let mut commits = Vec::new();
         for (file, block, _) in breaks {
-            let guard = format!("Guard: {file} › caps: marks it broken");
-            commits.push(self.guard_commit(std::slice::from_ref(block), &[&guard], "verbatim")?);
+            let line = line(file);
+            commits.push(self.guard_commit(std::slice::from_ref(block), &[&line], "verbatim")?);
         }
-        let result = self.surviving(&[("STUB_EACH", "1")])?;
+        let result = self.surviving(&[&[("STUB_EACH", "1")][..], extra].concat())?;
         let printed = breaks
             .iter()
             .map(|(file, _, _)| {
@@ -390,11 +423,8 @@ fn refuses_before_it_applies_anything_a_break_the_test_feeds_itself_through_or_n
     let unloaded = "packages/a/src/other.ts";
     let own = test_in("own");
     let (as_fixture, as_support) = (test_support(fixture), test_support(support));
-    let (as_unloaded, as_own, as_test) = (
-        not_imported(unloaded),
-        not_imported(&own),
-        not_imported(TEST),
-    );
+    let as_unloaded = not_imported(unloaded);
+    let (as_own, as_test) = (test_file(&own), test_file(TEST));
     let imports = IMPORTS.trim_end();
     let breaks: [Refusal<'_>; 5] = [
         (
@@ -614,7 +644,8 @@ fn judges_on_its_own_each_test_one_break_s_guard_lines_name() -> Result<()> {
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn fails_on_a_guard_naming_a_test_that_didn_t_survive_or_no_new_typescript_test() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    judged(&(Some(1), true, true), |leg| {
+    // The rail lists a stray with every line that names no new test.
+    judged(&(Some(1), true, false, true), |leg| {
         let stray = "Guard: tests::b_is_two: a Rust test's path";
         leg.guard_commit(&[breaks_v()], &[&guard_line(), stray], "verbatim")?;
         let result = leg.against_base(&[("STUB_FAIL_IF", MARK)])?;
@@ -624,6 +655,7 @@ fn fails_on_a_guard_naming_a_test_that_didn_t_survive_or_no_new_typescript_test(
             result
                 .output
                 .contains(&format!("{stray} (it names no new TypeScript test)")),
+            result.output.contains(&format!("{STRAYS}\n  {stray}\n")),
         ))
     })
 }
@@ -632,7 +664,8 @@ fn fails_on_a_guard_naming_a_test_that_didn_t_survive_or_no_new_typescript_test(
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn fails_on_a_guard_line_of_a_branch_with_no_new_tests() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    judged(&(Some(1), true, true), |leg| {
+    // The rail lists the line with every line that names no new test, a Control: as a Guard:.
+    judged(&(Some(1), true, false, true), |leg| {
         let base = leg.head("HEAD")?;
         leg.guarded(&[breaks_v()])?;
         let result = leg.falsify(&["--base", &base], &[])?;
@@ -646,6 +679,9 @@ fn fails_on_a_guard_line_of_a_branch_with_no_new_tests() -> Result<()> {
                 "These Guard: lines name no new TypeScript test:\n  {}",
                 guard_line()
             )),
+            result
+                .output
+                .contains(&format!("{STRAYS}\n  {}\n", guard_line())),
         ))
     })
 }

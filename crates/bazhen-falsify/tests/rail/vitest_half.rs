@@ -12,6 +12,7 @@ use bazhen_test_signal::{Signal, signal};
 use crate::fixture::{
     CONTROL, Fx, Outcome, RAIL, Result, SOURCE, TEST, lines, stops_within, write,
 };
+use crate::vitest_guards::{CONTROLLABLE, break_of, breaks_v, marked};
 
 const IMPORTS: &str = "import { v } from \"./x.ts\";\n";
 const MOVED: &str = "packages/a/src/y.test.ts";
@@ -32,7 +33,7 @@ fn moved_renamed() -> String {
     format!("Renamed: {TEST} › v -> {MOVED} › caps")
 }
 
-fn asks_control() -> String {
+pub(crate) fn asks_control() -> String {
     format!("  Control: {TEST} › caps: <what you broke> -> <how it failed>")
 }
 
@@ -198,6 +199,10 @@ pub(crate) fn judged<T: PartialEq + Debug>(
     assert_eq!(&seen, expected, "{}", leg.said.join("--- again\n"));
     Ok(())
 }
+
+/// The rail's heading over the `Guard:` and `Control:` lines that name no new test.
+pub(crate) const STRAYS: &str =
+    "These lines name no new test, so nothing checks them. Name each test as falsify prints it:";
 
 /// Whether `text` holds each of `pieces`, each after the one before.
 pub(crate) fn in_order(text: &str, pieces: &[&str]) -> bool {
@@ -723,11 +728,19 @@ fn fails_on_a_new_rust_test_until_a_control_names_it_by_its_full_path() -> Resul
     judged(&(Some(1), true, Some(1), Some(0)), |leg| {
         leg.fx.add_rust_tests(&["tests::reads_a_frame"])?;
         let before = leg.against_base(&[])?;
-        let control =
-            |fx: &Fx, line: &str| fx.commit(&["--allow-empty", "-m", "test: control", "-m", line]);
-        control(&leg.fx, "Control: reads_a_frame: x -> y")?;
+        let control = |fx: &Fx, amend: &[&str], line: &str| {
+            let mut args = vec!["--allow-empty", "-m", "test: control", "-m", line];
+            args.extend(amend);
+            fx.commit(&args)
+        };
+        control(&leg.fx, &[], "Control: reads_a_frame: x -> y")?;
         let bare_name = leg.against_base(&[])?.status;
-        control(&leg.fx, "Control: tests::reads_a_frame: x -> y")?;
+        // In place of the bare name, which the rail would still take for a line naming no test.
+        control(
+            &leg.fx,
+            &["--amend"],
+            "Control: tests::reads_a_frame: x -> y",
+        )?;
         let named = leg.against_base(&[])?.status;
         Ok((
             before.status,
@@ -743,17 +756,16 @@ fn fails_on_a_new_rust_test_until_a_control_names_it_by_its_full_path() -> Resul
 fn fails_on_an_invalid_test_until_a_commit_on_the_branch_records_a_control_naming_it() -> Result<()>
 {
     bazhen_test_signal::require_sandbox().unwrap();
+    // The rail takes the control by the break it holds failing it.
     judged(&(Some(1), true, Some(1), Some(0)), |leg| {
-        let skipped = [("STUB_STATUS", "skipped")];
-        let before = leg.against_base(&skipped)?;
+        let before = leg.against_base(&CONTROLLABLE)?;
         let another = format!("Control: {TEST} › caps twice: return v = 1 -> expected 2, got 1");
-        leg.fx
-            .commit(&["--allow-empty", "-m", "test: another", "-m", &another])?;
-        let naming_another = leg.against_base(&skipped)?.status;
-        leg.fx
-            .commit(&["--allow-empty", "-m", "test: control", "-m", CONTROL])?;
+        leg.guard_commit(&[breaks_v()], &[&another], "verbatim")?;
+        let naming_another = leg.against_base(&CONTROLLABLE)?.status;
+        leg.git(&["reset", "--quiet", "--hard", "HEAD~1"])?;
+        leg.guard_commit(&[breaks_v()], &[CONTROL], "verbatim")?;
         leg.fx.commit(&["--allow-empty", "-m", "chore: later"])?;
-        let after = leg.against_base(&skipped)?.status;
+        let after = leg.against_base(&CONTROLLABLE)?.status;
         Ok((
             before.status,
             before.output.contains(&format!("\n{}\n", asks_control())),
@@ -765,18 +777,23 @@ fn fails_on_an_invalid_test_until_a_commit_on_the_branch_records_a_control_namin
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn takes_a_control_for_another_new_test_in_the_file_as_none_for_one_whose_title_it_couldn_t_read()
--> Result<()> {
+fn asks_a_literal_title_of_a_test_whose_title_it_couldn_t_read_whatever_controls_name() -> Result<()>
+{
     bazhen_test_signal::require_sandbox().unwrap();
-    judged(&(Some(1), true), |leg| {
+    // The rail can't find a result to check a control by.
+    judged(&(Some(1), false, true), |leg| {
         let call = leg.branch_test(&format!("{UNREADABLE}\n"))?;
         leg.rename_test(&call, Some(CONTROL))?;
         let result = leg.against_base(&[])?;
         Ok((
             result.status,
             result.output.contains(&format!(
-                "\n  Control: {TEST} › <the test's title>: <what you broke> -> <how it failed>\n"
+                "\n  Control: {TEST} › <the test's title>: <what you broke> -> <how it \
+                     failed>\n"
             )),
+            result
+                .output
+                .contains(&format!("Give each test a literal title:\n  {TEST}\n")),
         ))
     })
 }
@@ -1076,21 +1093,25 @@ fn keeps_a_verdict_another_project_s_report_gives_a_file_off_its_no_report_run_s
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn passes_a_test_of_a_run_that_left_no_report_only_once_a_control_names_it() -> Result<()> {
+fn keeps_a_test_of_a_run_that_left_no_report_invalid_under_a_control_as_head_s_run_leaves_none()
+-> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    judged(&(Some(1), true, true, Some(0)), |leg| {
+    // The rail runs the control's break, and HEAD's run first.
+    judged(&(Some(1), true, true, Some(1), true), |leg| {
         let none = [("STUB_VITEST_REPORT", "none")];
         let before = leg.against_base(&none)?;
-        leg.fx
-            .commit(&["--allow-empty", "-m", "test: control", "-m", CONTROL])?;
-        let after = leg.against_base(&none)?.status;
+        leg.guard_commit(&[breaks_v()], &[CONTROL], "verbatim")?;
+        let after = leg.against_base(&none)?;
         Ok((
             before.status,
             before.output.contains(&format!("{}\n", asks_control())),
             before
                 .output
                 .contains("(no report from the unit run: it wrote no report)"),
-            after,
+            after.status,
+            after
+                .output
+                .contains("(its control doesn't hold: it doesn't pass at HEAD"),
         ))
     })
 }
@@ -1164,35 +1185,44 @@ fn fails_when_the_script_s_new_test_passes_without_the_change() -> Result<()> {
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn asks_a_control_for_a_passing_test_that_imports_no_script_the_branch_changed() -> Result<()> {
+fn asks_a_control_for_a_passing_test_that_imports_no_script_the_branch_changed_and_refuses_one_breaking_a_script_it_doesn_t_import()
+-> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    judged(&(Some(1), true, Some(1), Some(0)), |leg| {
+    // The rail refuses the control's break, of a script the test doesn't import.
+    judged(&(Some(1), true, Some(1), Some(1), true), |leg| {
         let path = "scripts/y.test.ts";
         let text = leg.branch_test("")?;
         let passed = [("STUB_STATUS", "passed")];
         let before = leg.change_script(SCRIPT, (path, &text), &passed)?;
         let base = leg.head("HEAD~1")?;
-        let again = |leg: &mut Leg| -> Result<Option<i32>> {
+        let again = |leg: &mut Leg| -> Result<Outcome> {
             let stub = [
                 ("STUB_SOURCE", SCRIPT),
                 ("STUB_TEST", path),
                 ("STUB_STATUS", "passed"),
             ];
-            Ok(leg.falsify(&["--base", &base], &stub)?.status)
+            leg.falsify(&["--base", &base], &stub)
         };
         leg.fx
             .commit(&["--allow-empty", "-m", "test: control", "-m", CONTROL])?;
-        let naming_another_file = again(leg)?;
+        let naming_another_file = again(leg)?.status;
+        leg.git(&["reset", "--quiet", "--hard", "HEAD~1"])?;
         let naming = format!("Control: {path} › caps: return s = 1 -> expected 2, got 1");
-        leg.fx
-            .commit(&["--allow-empty", "-m", "test: control", "-m", &naming])?;
+        let s2 = "export const s = 2;";
+        let commit =
+            leg.guard_commit(&[break_of(SCRIPT, s2, &marked(s2))], &[&naming], "verbatim")?;
+        let after = again(leg)?;
         Ok((
             before.status,
             before
                 .output
                 .contains("(passed; unrelated to the source change)"),
             naming_another_file,
-            again(leg)?,
+            after.status,
+            after.output.contains(&format!(
+                "(its control doesn't hold: the break in {commit}: {SCRIPT} isn't source the \
+                     test imports)"
+            )),
         ))
     })
 }

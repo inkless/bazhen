@@ -86,6 +86,46 @@ pub fn named_binaries(path: &str, source: &str) -> Result<Vec<String>, BadPatter
     Ok(named)
 }
 
+/// The binaries in the repository's `target/` the file at `path` names in its code, read as its
+/// `tokens`, comments aside: as [`named_binaries`], but for a string naming one only as a token of
+/// its own, and a `new URL` only as the tokens `new URL("<path>", import.meta.url)`.
+///
+/// # Errors
+///
+/// A pattern didn't build.
+pub fn named_in_code(path: &str, tokens: &[String]) -> Result<Vec<String>, BadPattern> {
+    let p = patterns()?;
+    let mut named = Vec::new();
+    for token in tokens {
+        for string in firsts(&p.target_string, token) {
+            push_new(&mut named, string.strip_prefix("target/").unwrap_or(string));
+        }
+    }
+    let is = |at: usize, want: &[&str]| {
+        tokens
+            .get(at..at + want.len())
+            .is_some_and(|got| got.iter().eq(want))
+    };
+    let url_after = [",", "import", ".", "meta", ".", "url", ")"];
+    for (at, token) in tokens.iter().enumerate() {
+        let url = token
+            .strip_prefix(['"', '\''])
+            .and_then(|t| t.strip_suffix(['"', '\'']))
+            .filter(|url| !url.is_empty() && !url.contains(['"', '\'', ':']));
+        if let Some(url) = url
+            && at >= 3
+            && is(at - 3, &["new", "URL", "("])
+            && is(at + 1, &url_after)
+        {
+            let resolved = joined(dirname(path), url);
+            if let Some(binary) = firsts(&p.in_target, &resolved).first() {
+                push_new(&mut named, binary);
+            }
+        }
+    }
+    Ok(named)
+}
+
 /// The names a crate's manifest gives, its package's and its binaries': what a binary in
 /// `target/` may be called. A path into `target/` with any other name, as a fixture's, names no
 /// binary.
@@ -125,6 +165,48 @@ pub fn workspace_exports(manifests: &[(&str, &str)]) -> Result<BTreeMap<String, 
         }
     }
     Ok(files)
+}
+
+/// The files `source`, the text of the file at `path`, imports at runtime that `read` finds: a
+/// relative import, or a workspace package's, as `exports` maps it to a file.
+fn imports_of(
+    path: &str,
+    source: &str,
+    read: &dyn Fn(&str) -> Option<String>,
+    exports: &BTreeMap<String, String>,
+) -> Result<Vec<String>, BadPattern> {
+    Ok(runtime_specifiers(source)?
+        .into_iter()
+        .filter_map(|specifier| {
+            if specifier.starts_with('.') {
+                named_paths(path, specifier)
+                    .into_iter()
+                    .find(|c| read(c).is_some())
+            } else {
+                exports.get(specifier).cloned()
+            }
+        })
+        .collect())
+}
+
+/// The files whose binaries the test at `test_path` names directly: itself, and each file it
+/// imports, as [`binaries_of`] follows an import.
+///
+/// # Errors
+///
+/// A pattern didn't build.
+pub fn own_files(
+    test_path: &str,
+    read: &dyn Fn(&str) -> Option<String>,
+    exports: &BTreeMap<String, String>,
+) -> Result<Vec<String>, BadPattern> {
+    let mut own = vec![test_path.to_owned()];
+    if let Some(source) = read(test_path) {
+        for imported in imports_of(test_path, &source, read, exports)? {
+            push_new(&mut own, &imported);
+        }
+    }
+    Ok(own)
 }
 
 /// The binaries a test names directly, itself or in a file it imports, and every one it reaches.
@@ -169,15 +251,8 @@ pub fn binaries_of(
                 push_new(&mut found.direct, &binary);
             }
         }
-        for specifier in runtime_specifiers(&source)? {
-            let imported = if specifier.starts_with('.') {
-                named_paths(&path, specifier)
-                    .into_iter()
-                    .find(|c| read(c).is_some())
-            } else {
-                exports.get(specifier).cloned()
-            };
-            visit(imported, own && path == test_path, &mut queue);
+        for imported in imports_of(&path, &source, read, exports)? {
+            visit(Some(imported), own && path == test_path, &mut queue);
         }
         for named in firsts(&p.root_source, &source) {
             visit(Some(named.to_owned()), false, &mut queue);
@@ -363,6 +438,54 @@ mod tests {
                 ]),
                 vec![],
             ]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn names_a_binary_by_a_string_token_or_the_tokens_of_a_new_url_call() -> Result<(), BadPattern>
+    {
+        let tokens = |text: &str| -> Vec<String> { text.split(' ').map(str::to_owned).collect() };
+        let url = r#"new URL ( "../../target/release/h" , import . meta . url ) ;"#;
+        assert_eq!(
+            [
+                named_in_code("tests/x/a.ts", &tokens(r#"const C = "target/release/c" ;"#))?,
+                named_in_code("tests/x/a.ts", &tokens(url))?,
+                named_in_code(
+                    "tests/x/a.ts",
+                    &tokens(r#"new URL ( "../../target/release/h" , base ) ;"#)
+                )?,
+                named_in_code("tests/x/a.ts", &tokens("const c = 1 ;"))?,
+            ],
+            [
+                strings(&["release/c"]),
+                strings(&["release/h"]),
+                vec![],
+                vec![],
+            ]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn takes_a_test_and_each_file_it_imports_for_its_own_and_none_they_import()
+    -> Result<(), BadPattern> {
+        let files: BTreeMap<&str, &str> = [
+            (
+                "tests/x/a.test.ts",
+                "import \"./helper.ts\";\nimport \"@bazhen/d/h\";\nimport \"./gone.ts\";",
+            ),
+            ("tests/x/helper.ts", "import \"./deep.ts\";"),
+            ("tests/x/deep.ts", ""),
+            ("apps/d/src/h.ts", ""),
+        ]
+        .into();
+        let read = |path: &str| files.get(path).map(|s| (*s).to_owned());
+        let exports: BTreeMap<String, String> =
+            [("@bazhen/d/h".to_owned(), "apps/d/src/h.ts".to_owned())].into();
+        assert_eq!(
+            own_files("tests/x/a.test.ts", &read, &exports)?,
+            strings(&["tests/x/a.test.ts", "tests/x/helper.ts", "apps/d/src/h.ts"])
         );
         Ok(())
     }
