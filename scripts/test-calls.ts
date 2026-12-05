@@ -125,7 +125,8 @@ function tokenize(source: string): Token[] | string {
     if (scanner.isUnterminated()) {
       return `an unterminated literal at offset ${scanner.getTokenStart()}`;
     }
-    if (kind === SyntaxKind.Unknown) {
+    // A `#` that starts no private name scans as an empty one, and the scanner stays on it.
+    if (kind === SyntaxKind.Unknown || scanner.getTokenEnd() === scanner.getTokenStart()) {
       return `an unreadable character at offset ${scanner.getTokenStart()}`;
     }
     tokens.push({ kind, text: scanner.getTokenText(), value: scanner.getTokenValue() });
