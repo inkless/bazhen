@@ -9,7 +9,6 @@ import { fileURLToPath } from "node:url";
 import { parse as parseToml } from "smol-toml";
 import { cssDeclarations } from "../apps/web/src/ui/token-sheet.ts";
 import { gateEnv } from "./rust-gate.ts";
-import { mergeBase } from "./falsify.ts";
 import { isMain } from "./is-main.ts";
 import { workflowJobs } from "./workflow-jobs.ts";
 import {
@@ -5361,6 +5360,35 @@ export function frozenHolderVersionFailures(rust: string): string[] {
 
 const git = (...args: string[]) =>
   execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+
+const GIT_LOCATION_VARS = [
+  "GIT_DIR",
+  "GIT_INDEX_FILE",
+  "GIT_WORK_TREE",
+  "GIT_PREFIX",
+  "GIT_OBJECT_DIRECTORY",
+  "GIT_COMMON_DIR",
+];
+
+/**
+ * The commit the branch is held to: its merge base with origin/main, or with main where there is
+ * no origin/main, so commits that landed there after the branch forked never count as its own.
+ * git's location variables, which a hook exports, are dropped, so git reads this repository.
+ */
+function mergeBase(): string {
+  const env = { ...process.env };
+  for (const name of GIT_LOCATION_VARS) delete env[name];
+  const run = (...args: string[]) =>
+    execFileSync("git", args, { cwd: root, env, encoding: "utf8", stdio: "pipe" });
+  let target = "main";
+  try {
+    run("rev-parse", "--verify", "--quiet", "origin/main^{commit}");
+    target = "origin/main";
+  } catch {
+    // No origin/main: a clone without the remote holds the branch to main.
+  }
+  return run("merge-base", target, "HEAD").trim();
+}
 
 export function checkMigrations(): void {
   const files = readdirSync(join(root, MIGRATIONS_DIR)).filter((f) => f.endsWith(".sql"));

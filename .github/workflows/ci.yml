@@ -43,10 +43,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
-      # No shells: check-ts runs no suite that starts them. The marker stays: the medium
-      # tests of falsify-base and falsify that run only on a sandbox run here and nowhere else.
-      - name: Mark the runner disposable
-        run: sudo touch /etc/bazhen-disposable-host
+      # No shells and no marker: check-ts runs no suite that starts a shell or needs a sandbox.
       # check-ts runs rustfmt on the crates (crates/), and builds the binaries the medium tests run,
       # on the toolchain rust-toolchain.toml pins.
       - name: Install the pinned Rust toolchain
@@ -327,9 +324,9 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
-  # The branch's falsify, and the base's for a branch that changes falsify (scripts/falsify-base.ts),
+  # The branch's falsify, and the base's for a branch that changes falsify (`falsify --by-base`),
   # each on a runner of its own: one triggered base run does the head's work over again, and the two
-  # in series outgrew one job's budget. The base half always runs and decides in its script whether
+  # in series outgrew one job's budget. The base half always runs and decides for itself whether
   # it is needed, so the gate never sees a half that was skipped.
   falsify-half:
     name: falsify (${{ matrix.half }})

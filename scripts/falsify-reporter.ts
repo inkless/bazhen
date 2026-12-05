@@ -18,8 +18,17 @@
 // falsify loads it from beside itself, not from its worktree, which may have reverted it.
 
 import { appendFileSync } from "node:fs";
+import { stripVTControlCharacters } from "node:util";
 import type { Reporter, TestCase, TestModule } from "vitest/node";
-import type { VitestReport } from "./falsify.ts";
+
+/** vitest's JSON report, as far as falsify reads it. */
+export type VitestReport = {
+  testResults: {
+    name: string;
+    message?: string;
+    assertionResults: { title: string; status: string; failureMessages: string[] }[];
+  }[];
+};
 
 export const RESULTS_FILE_ENV = "BZ_FALSIFY_RESULTS_FILE";
 /** The status of a collected test with no result: the JSON report's, for a test still running. */
@@ -157,4 +166,70 @@ export function partialReport(text: string): VitestReport {
     }
   }
   return { testResults: [...suites.values()] };
+}
+
+export function isReport(value: unknown): value is VitestReport {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    Array.isArray((value as { testResults?: unknown }).testResults)
+  );
+}
+
+// The verdict the rail gives a test from a report, and the line it prints of what failed it
+// (crates/bazhen-falsify/src/report.rs): what this reporter's tests judge its record by.
+
+export type Outcome = "KILLED" | "SURVIVED" | "INVALID";
+
+/** The report's one result for the test, or undefined when it has none or several. */
+function resultOf(report: VitestReport, file: string, title: string) {
+  const suite = report.testResults.find((r) => r.name.endsWith(file));
+  const matches = suite?.assertionResults.filter((a) => a.title === title) ?? [];
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+export function classify(report: VitestReport, file: string, title: string): Outcome {
+  const test = resultOf(report, file, title);
+  if (test === undefined) return "INVALID";
+  if (test.status === "passed") return "SURVIVED";
+  if (test.failureMessages.some((m) => /Test timed out/.test(m))) return "INVALID";
+  return test.status === "failed" ? "KILLED" : "INVALID";
+}
+
+const PRINTED_LINE_MAX = 300;
+
+/**
+ * The lines of what a test said, safe to print: terminal escapes dropped, and each other control
+ * character a space, since one left in, a lone \r above all, could overwrite the line in a
+ * terminal.
+ */
+const printableLines = (text: string): string[] =>
+  stripVTControlCharacters(text)
+    .split("\n")
+    .map((line) => line.replace(/\p{Cc}/gu, " "));
+
+/** The line cut short between graphemes, so a character is never cut in two. */
+function clipped(line: string): string {
+  const chars = Array.from(new Intl.Segmenter().segment(line), (s) => s.segment);
+  return chars.length > PRINTED_LINE_MAX
+    ? `${chars.slice(0, PRINTED_LINE_MAX - 1).join("")}…`
+    : line;
+}
+
+/**
+ * The first line of what failed the test: its first failure message's, or, where it has none, its
+ * file's, as a file that fails to load has. Undefined when neither says anything.
+ */
+export function failureLine(report: VitestReport, file: string, title: string): string | undefined {
+  const messages = [
+    resultOf(report, file, title)?.failureMessages[0],
+    report.testResults.find((r) => r.name.endsWith(file))?.message,
+  ];
+  for (const message of messages) {
+    const line = printableLines(message ?? "")
+      .map((l) => l.trim())
+      .find((l) => l !== "");
+    if (line !== undefined) return clipped(line);
+  }
+  return undefined;
 }

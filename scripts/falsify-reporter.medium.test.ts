@@ -16,8 +16,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { classify, failureLine, isReport, type VitestReport } from "./falsify.ts";
-import { RESULTS_FILE_ENV, partialReport } from "./falsify-reporter.ts";
+import {
+  RESULTS_FILE_ENV,
+  type VitestReport,
+  classify,
+  failureLine,
+  isReport,
+  partialReport,
+} from "./falsify-reporter.ts";
 
 const REPORTER = fileURLToPath(new URL("falsify-reporter.ts", import.meta.url));
 const VITEST = fileURLToPath(new URL("../node_modules/vitest/vitest.mjs", import.meta.url));

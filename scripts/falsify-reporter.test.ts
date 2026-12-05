@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classify, failureLine } from "./falsify.ts";
-import { partialReport } from "./falsify-reporter.ts";
+import { classify, failureLine, partialReport } from "./falsify-reporter.ts";
 
 const FILE = "packages/core/src/x.test.ts";
 const PATH = `/tmp/wt/${FILE}`;
