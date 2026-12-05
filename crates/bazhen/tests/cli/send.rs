@@ -1,0 +1,364 @@
+//! `bazhen agents send` and `tasks send`: one text, from the words or a file, sent once under a
+//! fresh key; with `--wait`, the id said before the wait so no message is lost, and an exit status
+//! that tells a script how the message stands.
+
+use std::fs;
+use std::process::Command;
+
+use bazhen::bazhen_protocol::{mail, tasks};
+use serde_json::{Value, json};
+
+use crate::support::fixtures::{AGENT, MSG, MSG2, OTHER, TASK};
+use crate::support::{KEY, Ran, Res, Scene, masked};
+
+const AS_AGENT: &[(&str, &str)] = &[("BAZHEN_AGENT_ID", AGENT)];
+const WAIT: &str = "POST /v1/messages/wait";
+
+fn to_agent(agent: &str) -> String {
+    format!("POST /v1/agents/{agent}/messages")
+}
+
+fn to_task() -> String {
+    format!("POST /v1/tasks/{TASK}/messages")
+}
+
+fn send(s: &Scene, argv: &[&str]) -> Res<Ran> {
+    s.bazhen_with(&[&["agents", "send"][..], argv].concat(), AS_AGENT)
+}
+
+fn task_send(s: &Scene, argv: &[&str]) -> Res<Ran> {
+    s.bazhen_with(&[&["tasks", "send"][..], argv].concat(), AS_AGENT)
+}
+
+/// The daemon takes a message to `agent` as MSG.
+fn takes_message(s: &Scene, agent: &str) -> Res<()> {
+    s.daemon.answer::<mail::SendMessageResponse>(
+        &to_agent(agent),
+        json!({ "messageId": MSG, "eventIds": [1] }),
+    )?;
+    Ok(())
+}
+
+/// The wait answers each message as in `state`.
+fn waited(s: &Scene, states: &[(&str, &str, &str)]) -> Res<()> {
+    let messages: Vec<Value> = states
+        .iter()
+        .map(|(id, agent, state)| json!({ "id": id, "agentId": agent, "state": state }))
+        .collect();
+    s.daemon
+        .answer::<mail::WaitMessagesResponse>(WAIT, json!({ "messages": messages }))?;
+    Ok(())
+}
+
+fn broadcast(s: &Scene, sent: &[(&str, &str)], skipped: bool) -> Res<()> {
+    let sent: Vec<Value> = sent
+        .iter()
+        .map(|(agent, id)| json!({ "agentId": agent, "messageId": id }))
+        .collect();
+    let skipped = if skipped {
+        json!([{ "agentId": AGENT, "reason": "it is closing" }])
+    } else {
+        json!([])
+    };
+    s.daemon.answer::<tasks::BroadcastMessageResponse>(
+        &to_task(),
+        json!({ "sent": sent, "skipped": skipped, "eventIds": [1] }),
+    )?;
+    Ok(())
+}
+
+fn bodies(s: &Scene, route: &str) -> Vec<Value> {
+    s.daemon
+        .calls(route)
+        .iter()
+        .filter_map(|r| r.body.as_ref())
+        .map(masked)
+        .collect()
+}
+
+#[test]
+fn agents_send_sends_the_words_as_one_message_or_a_files_text_and_says_what_it_sent() -> Res<()> {
+    let s = Scene::new()?;
+    fs::write(s.dir.join("notes.md"), "from a file\n")?;
+    takes_message(&s, OTHER)?;
+    let words = send(&s, &[OTHER, "Is", "the", "build", "green?"])?;
+    let file = send(&s, &[OTHER, "--file", "notes.md"])?;
+    assert_eq!(
+        (words.code, words.stdout),
+        (0, format!("sent {MSG} to {OTHER}\n"))
+    );
+    assert_eq!(file.code, 0);
+    assert_eq!(
+        bodies(&s, &to_agent(OTHER)),
+        [
+            json!({ "idempotencyKey": KEY, "body": "Is the build green?" }),
+            json!({ "idempotencyKey": KEY, "body": "from a file\n" }),
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn agents_send_says_the_agent_by_the_name_it_was_given() -> Res<()> {
+    let s = Scene::new()?;
+    takes_message(&s, "BZ-127")?;
+    waited(&s, &[(MSG, OTHER, "seen")])?;
+    let plain = send(&s, &["BZ-127", "hi"])?;
+    let waiting = send(&s, &["BZ-127", "hi", "--wait"])?;
+    assert_eq!(
+        [plain, waiting],
+        [
+            Ran {
+                code: 0,
+                stdout: format!("sent {MSG} to BZ-127\n"),
+                stderr: String::new()
+            },
+            Ran {
+                code: 0,
+                stdout: format!("{MSG} to BZ-127: seen\n"),
+                stderr: format!("sent {MSG} to BZ-127\nwaiting up to 60 s\n"),
+            },
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn wait_says_what_it_sent_first_waits_as_long_as_asked_from_none_to_ten_minutes() -> Res<()> {
+    let s = Scene::new()?;
+    takes_message(&s, OTHER)?;
+    waited(&s, &[(MSG, OTHER, "seen")])?;
+    let ten = send(&s, &[OTHER, "hi", "--wait", "--timeout", "10"])?;
+    for timeout in [None, Some("0"), Some("600")] {
+        let mut argv = vec![OTHER, "hi", "--wait"];
+        argv.extend(timeout.iter().flat_map(|t| ["--timeout", t]));
+        assert_eq!(send(&s, &argv)?.code, 0, "{timeout:?}");
+    }
+    assert_eq!(
+        ten,
+        Ran {
+            code: 0,
+            stdout: format!("{MSG} to {OTHER}: seen\n"),
+            stderr: format!("sent {MSG} to {OTHER}\nwaiting up to 10 s\n"),
+        }
+    );
+    let timeouts: Vec<Value> = bodies(&s, WAIT);
+    assert_eq!(
+        timeouts,
+        [10_000, 60_000, 0, 600_000].map(|ms| json!({ "messageIds": [MSG], "timeoutMs": ms }))
+    );
+    Ok(())
+}
+
+#[test]
+fn wait_says_what_it_sent_though_the_wait_then_fails() -> Res<()> {
+    let s = Scene::new()?;
+    takes_message(&s, OTHER)?;
+    s.daemon.fail(
+        WAIT,
+        503,
+        json!({ "error": "unavailable", "message": "stopping" }),
+    )?;
+    let ran = send(&s, &[OTHER, "hi", "--wait"])?;
+    assert_eq!((ran.code, ran.stdout.as_str()), (1, ""));
+    assert!(
+        ran.stderr
+            .starts_with(&format!("sent {MSG} to {OTHER}\nwaiting up to 60 s\n")),
+        "{}",
+        ran.stderr
+    );
+    Ok(())
+}
+
+/// The exit statuses triage's send gives, which scripts already read.
+#[test]
+fn wait_exits_as_the_message_stands() -> Res<()> {
+    let s = Scene::new()?;
+    takes_message(&s, OTHER)?;
+    for (state, code) in [
+        ("seen", 0),
+        ("delivered", 0),
+        ("undeliverable", 4),
+        ("queued", 5),
+        ("offered", 5),
+        ("queued_in_codex", 5),
+    ] {
+        waited(&s, &[(MSG, OTHER, state)])?;
+        let ran = send(&s, &[OTHER, "hi", "--wait"])?;
+        assert_eq!(
+            (ran.code, ran.stdout),
+            (code, format!("{MSG} to {OTHER}: {state}\n")),
+            "{state}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn tasks_send_sends_one_text_to_the_tasks_assignees_whatever_options_come_before_the_task()
+-> Res<()> {
+    let s = Scene::new()?;
+    broadcast(&s, &[(OTHER, MSG)], false)?;
+    fs::write(s.dir.join("m.md"), "file text")?;
+    let words = task_send(&s, &[TASK, "Rebase", "now."])?;
+    let file = task_send(&s, &["--file", "m.md", TASK])?;
+    let piped = s.bazhen_fed(
+        &["tasks", "send", TASK, "--file", "/dev/stdin"],
+        AS_AGENT,
+        "from a pipe\n",
+    )?;
+    assert_eq!(
+        (words.code, words.stdout),
+        (0, format!("sent {MSG} to {OTHER}\n"))
+    );
+    assert_eq!([file.code, piped.code], [0, 0]);
+    assert_eq!(
+        bodies(&s, &to_task()),
+        ["Rebase now.", "file text", "from a pipe\n"]
+            .map(|body| json!({ "idempotencyKey": KEY, "body": body }))
+    );
+    Ok(())
+}
+
+#[test]
+fn tasks_send_exits_as_bounced_when_it_skipped_anyone_and_waits_on_nothing_it_didnt_send() -> Res<()>
+{
+    let skipped = format!("skipped {AGENT}: it is closing\n");
+    let s = Scene::new()?;
+    broadcast(&s, &[(OTHER, MSG)], true)?;
+    let some = task_send(&s, &[TASK, "hi"])?;
+    waited(&s, &[(MSG, OTHER, "seen")])?;
+    let landed = task_send(&s, &[TASK, "hi", "--wait"])?;
+    broadcast(&s, &[], true)?;
+    let none = task_send(&s, &[TASK, "hi"])?;
+    let none_waiting = task_send(&s, &[TASK, "hi", "--wait"])?;
+    assert_eq!(
+        [some, landed, none, none_waiting].map(|r| (r.code, r.stdout)),
+        [
+            (4, format!("sent {MSG} to {OTHER}\n{skipped}")),
+            (4, format!("{skipped}{MSG} to {OTHER}: seen\n")),
+            (4, skipped.clone()),
+            (4, skipped.clone()),
+        ]
+    );
+    assert_eq!(s.daemon.calls(WAIT).len(), 1);
+    Ok(())
+}
+
+#[test]
+fn tasks_send_waits_on_every_message_and_exits_with_the_worst() -> Res<()> {
+    let s = Scene::new()?;
+    broadcast(&s, &[(OTHER, MSG), (AGENT, MSG2)], false)?;
+    for (first, second, code) in [
+        ("seen", "delivered", 0),
+        ("seen", "queued", 5),
+        ("queued", "undeliverable", 4),
+    ] {
+        waited(&s, &[(MSG, OTHER, first), (MSG2, AGENT, second)])?;
+        let ran = task_send(&s, &[TASK, "hi", "--wait"])?;
+        assert_eq!(
+            (ran.code, ran.stderr),
+            (
+                code,
+                format!("sent {MSG} to {OTHER}\nsent {MSG2} to {AGENT}\nwaiting up to 60 s\n")
+            ),
+            "{first} {second}"
+        );
+    }
+    assert_eq!(bodies(&s, WAIT).len(), 3);
+    assert!(
+        bodies(&s, WAIT)
+            .iter()
+            .all(|b| *b == json!({ "messageIds": [MSG, MSG2], "timeoutMs": 60_000 })),
+        "{:?}",
+        bodies(&s, WAIT)
+    );
+    Ok(())
+}
+
+#[test]
+fn tasks_send_refuses_sending_nothing_a_file_that_isnt_a_whole_readable_message() -> Res<()> {
+    let s = Scene::new()?;
+    let fifo = s.dir.join("fifo");
+    assert!(Command::new("mkfifo").arg(&fifo).status()?.success());
+    let big = s.dir.join("big");
+    fs::write(&big, "x".repeat((1 << 20) + 1))?;
+    let (fifo, big) = (fifo.display().to_string(), big.display().to_string());
+    for (path, why) in [
+        ("/dev/zero", "not a regular file"),
+        (fifo.as_str(), "not a regular file"),
+        (big.as_str(), "more than 1048576 bytes"),
+    ] {
+        let ran = task_send(&s, &[TASK, "--file", path])?;
+        assert_eq!(
+            ran,
+            Ran {
+                code: 1,
+                stdout: String::new(),
+                stderr: format!("can't read {path}: {why}\n")
+            }
+        );
+    }
+    let missing = task_send(&s, &[TASK, "--file", "missing.md"])?;
+    assert_eq!((missing.code, missing.stdout.as_str()), (1, ""));
+    assert!(missing.stderr.contains("missing.md"), "{}", missing.stderr);
+    assert_eq!(s.daemon.routes(), Vec::<String>::new());
+    Ok(())
+}
+
+/// Each is a usage error, exit 2 and nothing on stdout, said before anything reaches the daemon.
+#[test]
+fn refuses_a_send_without_one_text_or_with_another_verbs_option_as_usage() -> Res<()> {
+    let s = Scene::new()?;
+    let refused: &[(&[&str], &str)] = &[
+        (&["agents", "send"], "the agent"),
+        (&["agents", "send", OTHER], "the text"),
+        (&["agents", "send", OTHER, "hi", "--file", "f"], "not both"),
+        (
+            &["agents", "send", "../tasks", "hi"],
+            "not an agent's name or id",
+        ),
+        (
+            &["agents", "send", OTHER, "run", "it", "with", "--all"],
+            "quotes: it holds --all",
+        ),
+        (
+            &["agents", "send", OTHER, "use", "--task", TASK],
+            "agents send takes no --task: to send to a task's agents, use tasks send",
+        ),
+        (
+            &["inbox", "escalate", "Pin", "it?", "--file", "q.md"],
+            "--file is for agents send and tasks send",
+        ),
+        (
+            &["agents", "send", OTHER, "hi", "--timeout", "5"],
+            "give --wait too",
+        ),
+        (
+            &["agents", "send", OTHER, "hi", "--wait", "--timeout", "601"],
+            "at most 600",
+        ),
+        (
+            &["agents", "send", OTHER, "hi", "--wait", "--timeout", "1.5"],
+            "not 1.5",
+        ),
+        (
+            &["tasks", "list", "--wait"],
+            "--wait is for agents send and tasks send",
+        ),
+        (
+            &["tasks", "list", "--timeout", "5"],
+            "--timeout is for agents send and tasks send",
+        ),
+        (&["tasks", "send"], "missing the task to send to"),
+        (&["tasks", "send", TASK], "the text"),
+        (&["tasks", "send", TASK, "hi", "--file", "f"], "not both"),
+    ];
+    for (argv, says) in refused {
+        let ran = s.bazhen_with(argv, AS_AGENT)?;
+        assert_eq!((ran.code, ran.stdout.as_str()), (2, ""), "{argv:?}");
+        assert!(ran.stderr.contains(says), "{argv:?}: {}", ran.stderr);
+    }
+    assert_eq!(s.daemon.routes(), Vec::<String>::new());
+    Ok(())
+}

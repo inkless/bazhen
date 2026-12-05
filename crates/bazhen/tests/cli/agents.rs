@@ -1,0 +1,427 @@
+//! `bazhen agents` and `agents whoami`: the live fleet at a glance and for a program, and who the
+//! agent running a command is, as the daemon takes it.
+
+use bazhen::bazhen_protocol::agents;
+use serde_json::{Value, json};
+
+use crate::support::fixtures::{
+    AGENT, OTHER, TASK, TASK2, THIRD, agent, ago, assigned, snapshot, task,
+};
+use crate::support::{Ran, Res, Scene};
+
+const FOURTH: &str = "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6cad";
+const FIFTH: &str = "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6cbd";
+const THREAD: &str = "01a1e0f0-593e-7ae1-9d31-000000000001";
+const AS_AGENT: &[(&str, &str)] = &[("BAZHEN_AGENT_ID", AGENT)];
+const NOT_RUNNING: &str = "bazhen is not running; start it with `bazhen start`\n";
+
+/// An agent working for `signal_age` seconds, listening, with a headline `headline_age` old.
+fn working(signal_age: i64, headline_age: i64) -> Value {
+    json!({
+        "activity": { "value": "working", "source": "native", "confidence": 1, "observedAt": ago(signal_age) },
+        "listening": true,
+        "headline": { "text": "Halfway through the tests.", "taskId": TASK, "at": ago(headline_age) },
+    })
+}
+
+fn limited(resets_at: &str) -> Value {
+    json!({
+        "activity": {
+            "value": "limited", "source": "native", "confidence": 1, "observedAt": ago(125),
+            "detail": "rate_limit", "resetsAt": resets_at,
+        },
+    })
+}
+
+/// `over` with no headline.
+fn quiet(mut over: Value) -> Value {
+    if let Some(fields) = over.as_object_mut() {
+        fields.insert("headline".into(), Value::Null);
+    }
+    over
+}
+
+fn item(id: &str, state: &str) -> Value {
+    json!({
+        "id": id, "agentId": AGENT, "state": state, "closeReason": null, "summary": "Run it?",
+        "kind": "approval", "taskId": null, "messageId": null, "openedAt": ago(5), "actions": [],
+    })
+}
+
+fn state(s: &Scene, over: Value) -> Res<()> {
+    s.daemon
+        .answer::<agents::StateSnapshot>("GET /v1/state", snapshot(over))?;
+    Ok(())
+}
+
+/// An agent bound to Codex thread `on`.
+fn on_thread(id: &str, name: &str, on: &str) -> Value {
+    agent(
+        id,
+        name,
+        json!({ "externalRef": { "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d", "kind": "codex-thread", "id": on } }),
+    )
+}
+
+fn first_line(ran: &Ran) -> &str {
+    ran.stdout.lines().next().unwrap_or_default()
+}
+
+#[test]
+fn lists_the_live_agents_each_led_by_its_name_or_its_id_and_says_when_none_runs() -> Res<()> {
+    let s = Scene::new()?;
+    state(
+        &s,
+        json!({ "agents": [
+        agent(AGENT, "BZ-127", json!({})),
+        agent(OTHER, "old", json!({ "state": "closed" })),
+        agent(THIRD, "", json!({ "state": "failed" })),
+        agent(FOURTH, "", json!({})),
+    ] }),
+    )?;
+    let some = s.bazhen(&["agents"])?;
+    state(
+        &s,
+        json!({ "agents": [agent(AGENT, "x", json!({ "state": "closed" }))] }),
+    )?;
+    let none = s.bazhen(&["agents"])?;
+    assert_eq!(
+        some.stdout,
+        format!(
+            "BZ-127  {AGENT}  codex  running  bazhen  /work\n{FOURTH}  codex  running  bazhen  /work\n"
+        )
+    );
+    assert_eq!(none.stdout, "no agents\n");
+    Ok(())
+}
+
+#[test]
+fn shows_each_agents_latest_signal_with_its_age_and_its_headline_under_it() -> Res<()> {
+    let s = Scene::new()?;
+    state(
+        &s,
+        json!({ "agents": [
+        agent(AGENT, "seconds", working(5, 30)),
+        agent(OTHER, "minutes", quiet(working(125, 30))),
+        agent(THIRD, "hours", quiet(working(7300, 30))),
+        agent(FOURTH, "days", quiet(working(200_000, 30))),
+        agent(FIFTH, "quiet", json!({})),
+    ] }),
+    )?;
+    let ran = s.bazhen(&["agents"])?;
+    let (first, rest) = ran.stdout.split_once('\n').ok_or("no line")?;
+    let age = first
+        .strip_prefix(&format!("seconds  {AGENT}  codex  running  working "))
+        .and_then(|r| r.strip_suffix("s  bazhen  /work"))
+        .ok_or(format!("not the first agent: {first}"))?;
+    assert!((5..10).contains(&age.parse::<u32>()?), "{first}");
+    assert_eq!(
+        rest,
+        format!(
+            "  > Halfway through the tests.\n\
+             minutes  {OTHER}  codex  running  working 2m  bazhen  /work\n\
+             hours  {THIRD}  codex  running  working 2h  bazhen  /work\n\
+             days  {FOURTH}  codex  running  working 2d  bazhen  /work\n\
+             quiet  {FIFTH}  codex  running  bazhen  /work\n"
+        )
+    );
+    Ok(())
+}
+
+#[test]
+fn says_when_a_limited_agents_limit_resets_or_that_its_reset_has_passed() -> Res<()> {
+    let s = Scene::new()?;
+    let resets_at = ago(-3 * 3600 - 1800);
+    state(
+        &s,
+        json!({ "agents": [agent(AGENT, "waits", limited(&resets_at)), agent(OTHER, "due", limited(&ago(60)))] }),
+    )?;
+    let ran = s.bazhen(&["agents"])?;
+    assert_eq!(
+        ran.stdout,
+        format!(
+            "waits  {AGENT}  codex  running  limited 2m, resets in 3h  bazhen  /work\n\
+             due  {OTHER}  codex  running  limited 2m, reset passed  bazhen  /work\n"
+        )
+    );
+    let fleet: Value = serde_json::from_str(&s.bazhen(&["agents", "--json"])?.stdout)?;
+    let signal = &fleet[0]["signal"];
+    assert_eq!(
+        (&signal["value"], &signal["source"], &signal["resetsAt"]),
+        (&json!("limited"), &json!("native"), &json!(resets_at))
+    );
+    assert!(signal["ageSeconds"].is_u64(), "{signal}");
+    Ok(())
+}
+
+#[test]
+fn json_gives_a_program_each_live_agents_signal_listening_headline_tasks_and_open_items() -> Res<()>
+{
+    let s = Scene::new()?;
+    let open = "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
+    let mut busy = working(125, 30);
+    busy["launchedBy"] = json!(OTHER);
+    state(
+        &s,
+        json!({
+            "agents": [agent(AGENT, "BZ-127", busy), agent(OTHER, "gone", json!({ "state": "closed" }))],
+            "tasks": [task(TASK, "t", json!({}))],
+            "assignments": [assigned(TASK, AGENT, json!({})), assigned(TASK2, AGENT, json!({ "state": "ended" }))],
+            "attention": [item(open, "open"), item("attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d", "closed")],
+        }),
+    )?;
+    let mut printed: Value = serde_json::from_str(&s.bazhen(&["agents", "--json"])?.stdout)?;
+    let signal_age = printed[0]["signal"]["ageSeconds"]
+        .take()
+        .as_u64()
+        .ok_or("no signal age")?;
+    let headline_age = printed[0]["headline"]["ageSeconds"]
+        .take()
+        .as_u64()
+        .ok_or("no headline age")?;
+    assert!((125..135).contains(&signal_age), "{signal_age}");
+    assert!((30..40).contains(&headline_age), "{headline_age}");
+    assert_eq!(
+        printed,
+        json!([{
+            "id": AGENT, "name": "BZ-127", "harness": "codex", "state": "running", "project": "bazhen",
+            "cwd": "/work", "launchedBy": OTHER,
+            "signal": { "value": "working", "source": "native", "ageSeconds": null },
+            "listening": true,
+            "headline": { "text": "Halfway through the tests.", "taskId": TASK, "ageSeconds": null },
+            "tasks": [{ "taskId": TASK, "assignmentId": assigned(TASK, AGENT, json!({}))["id"], "role": "worker" }],
+            "attention": [{ "id": open, "kind": "approval" }],
+        }])
+    );
+    Ok(())
+}
+
+#[test]
+fn json_is_indented_by_two_spaces_with_nulls_for_what_an_agent_lacks_and_an_empty_fleet_is_a_list()
+-> Res<()> {
+    let s = Scene::new()?;
+    state(&s, json!({ "agents": [agent(AGENT, "quiet", json!({}))] }))?;
+    let one = s.bazhen(&["agents", "--json"])?;
+    state(&s, json!({}))?;
+    let empty = s.bazhen(&["agents", "--json"])?;
+    let field = |name: &str, value: &str| format!("    \"{name}\": {value}");
+    let fields = [
+        field("id", &format!("\"{AGENT}\"")),
+        field("name", "\"quiet\""),
+        field("harness", "\"codex\""),
+        field("state", "\"running\""),
+        field("project", "\"bazhen\""),
+        field("cwd", "\"/work\""),
+        field("launchedBy", "null"),
+        field("signal", "null"),
+        field("listening", "false"),
+        field("headline", "null"),
+        field("tasks", "[]"),
+        field("attention", "[]"),
+    ];
+    assert_eq!(
+        one.stdout,
+        format!("[\n  {{\n{}\n  }}\n]\n", fields.join(",\n"))
+    );
+    assert_eq!(empty.stdout, "[]\n");
+    Ok(())
+}
+
+#[test]
+fn json_prints_an_attention_kind_newer_than_it_knows_as_the_daemon_named_it() -> Res<()> {
+    let s = Scene::new()?;
+    let open = "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
+    let mut later = item(open, "open");
+    later["kind"] = json!("a_later_kind");
+    let state =
+        snapshot(json!({ "agents": [agent(AGENT, "quiet", json!({}))], "attention": [later] }));
+    s.daemon.raw("GET /v1/state", 200, &state.to_string());
+    let ran = s.bazhen(&["agents", "--json"])?;
+    let printed: Value = serde_json::from_str(&ran.stdout)?;
+    assert_eq!(ran.code, 0);
+    assert_eq!(
+        printed[0]["attention"],
+        json!([{ "id": open, "kind": "a_later_kind" }])
+    );
+    Ok(())
+}
+
+#[test]
+fn whoami_says_who_the_agent_is_who_launched_it_and_whom_it_reports_to_on_each_task() -> Res<()> {
+    let s = Scene::new()?;
+    let parent = assigned(TASK2, OTHER, json!({ "role": "coordinator" }));
+    s.daemon.takes(Some(AGENT))?;
+    state(
+        &s,
+        json!({
+            "tasks": [task(TASK, "Write the notes", json!({}))],
+            "assignments": [parent.clone(), assigned(TASK, AGENT, json!({ "parentAssignmentId": parent["id"] }))],
+            "agents": [agent(AGENT, "BZ-127", json!({ "launchedBy": OTHER })), agent(OTHER, "coordinator-1", json!({}))],
+        }),
+    )?;
+    assert_eq!(
+        s.bazhen_with(&["agents", "whoami"], AS_AGENT)?.stdout,
+        format!(
+            "BZ-127  {AGENT}\ncodex  running  bazhen  /work\nlaunched by coordinator-1\ntasks:\n  \
+             {TASK}  Write the notes  as worker, reporting to coordinator-1\n"
+        )
+    );
+    Ok(())
+}
+
+#[test]
+fn whoami_reports_to_a_tasks_owner_or_else_the_human_and_says_a_launch_role() -> Res<()> {
+    let s = Scene::new()?;
+    s.daemon.takes(Some(AGENT))?;
+    state(
+        &s,
+        json!({
+            "tasks": [task(TASK, "t", json!({ "ownerAgentId": OTHER }))],
+            "assignments": [assigned(TASK, AGENT, json!({}))],
+            "agents": [agent(AGENT, "BZ-127", json!({})), agent(OTHER, "coordinator-1", json!({}))],
+        }),
+    )?;
+    let owned = s.bazhen_with(&["agents", "whoami"], AS_AGENT)?;
+    state(
+        &s,
+        json!({
+            "tasks": [task(TASK, "t", json!({}))],
+            "assignments": [assigned(TASK, AGENT, json!({}))],
+            "agents": [agent(AGENT, "BZ-127", json!({ "role": "reviewer" }))],
+        }),
+    )?;
+    let human = s.bazhen_with(&["agents", "whoami"], AS_AGENT)?;
+    state(&s, json!({ "agents": [agent(AGENT, "BZ-127", json!({}))] }))?;
+    let idle = s.bazhen_with(&["agents", "whoami"], AS_AGENT)?;
+    assert!(
+        owned
+            .stdout
+            .contains("as worker, reporting to coordinator-1"),
+        "{}",
+        owned.stdout
+    );
+    assert!(
+        owned.stdout.contains("launched by the human\n"),
+        "{}",
+        owned.stdout
+    );
+    assert_eq!(
+        human.stdout.lines().nth(2),
+        Some("launched by the human, as a reviewer")
+    );
+    assert!(
+        human.stdout.contains("as worker, reporting to the human"),
+        "{}",
+        human.stdout
+    );
+    assert!(idle.stdout.ends_with("\nno tasks\n"), "{}", idle.stdout);
+    Ok(())
+}
+
+/// The daemon knows which agent a command comes from; the environment may be another agent's,
+/// inherited, or name none.
+#[test]
+fn whoami_names_the_agent_the_daemon_takes_the_command_for_whatever_the_environment_names()
+-> Res<()> {
+    let s = Scene::new()?;
+    state(
+        &s,
+        json!({ "agents": [on_thread(AGENT, "BZ-127", THREAD), agent(OTHER, "starter-1", json!({}))] }),
+    )?;
+    let codex_naming_other = [("CODEX_THREAD_ID", THREAD), ("BAZHEN_AGENT_ID", OTHER)];
+    let mut shown = Vec::new();
+    for (taken, env) in [
+        (AGENT, &codex_naming_other[..]),
+        (OTHER, &codex_naming_other[..]),
+        (AGENT, &[][..]),
+    ] {
+        s.daemon.takes(Some(taken))?;
+        let ran = s.bazhen_with(&["agents", "whoami"], env)?;
+        assert_eq!(ran.code, 0);
+        shown.push(first_line(&ran).to_owned());
+    }
+    assert_eq!(
+        shown,
+        [
+            format!("BZ-127  {AGENT}"),
+            format!("starter-1  {OTHER}"),
+            format!("BZ-127  {AGENT}")
+        ]
+    );
+    assert_eq!(s.daemon.routes()[4..], ["GET /v1/caller", "GET /v1/state"]);
+    Ok(())
+}
+
+#[test]
+fn whoami_names_no_agent_the_daemon_doesnt_take_the_command_for() -> Res<()> {
+    let s = Scene::new()?;
+    state(
+        &s,
+        json!({ "agents": [on_thread(AGENT, "BZ-127", THREAD)] }),
+    )?;
+    s.daemon.takes(None)?;
+    let human = s.bazhen_with(&["agents", "whoami"], &[("CODEX_THREAD_ID", THREAD)])?;
+    let before = s.daemon.routes().len();
+    let outside = s.bazhen(&["agents", "whoami"])?;
+    let outside_asked = s.daemon.routes().split_off(before);
+    let forbidden =
+        format!(r#"{{"error":"forbidden","message":"Codex thread {THREAD} is no live agent's"}}"#);
+    s.daemon
+        .fail("GET /v1/caller", 403, serde_json::from_str(&forbidden)?)?;
+    let refused = s.bazhen_with(&["agents", "whoami"], &[("CODEX_THREAD_ID", THREAD)])?;
+    s.daemon.takes(Some(OTHER))?;
+    let unknown = s.bazhen_with(&["agents", "whoami"], AS_AGENT)?;
+    assert_eq!(outside_asked, ["GET /v1/caller"]);
+    for ran in [&human, &outside] {
+        assert_eq!((ran.code, ran.stdout.as_str()), (2, ""));
+        assert!(
+            ran.stderr.contains("inside an agent") && !ran.stderr.contains("usage:"),
+            "{}",
+            ran.stderr
+        );
+    }
+    assert_eq!(
+        refused,
+        Ran {
+            code: 1,
+            stdout: String::new(),
+            stderr: format!("/v1/caller: HTTP 403: {forbidden}\n")
+        }
+    );
+    assert_eq!((unknown.code, unknown.stdout.as_str()), (2, ""));
+    assert!(
+        unknown
+            .stderr
+            .contains(&format!("the daemon has no agent {OTHER}")),
+        "{}",
+        unknown.stderr
+    );
+    Ok(())
+}
+
+#[test]
+fn whoami_names_no_agent_when_no_daemon_answers_whatever_the_environment_names() -> Res<()> {
+    let mut s = Scene::new()?;
+    s.daemon.stop();
+    let not_running = Ran {
+        code: 3,
+        stdout: String::new(),
+        stderr: NOT_RUNNING.into(),
+    };
+    assert_eq!(s.bazhen(&["agents", "whoami"])?, not_running);
+    assert_eq!(s.bazhen_with(&["agents", "whoami"], AS_AGENT)?, not_running);
+    Ok(())
+}
+
+#[test]
+fn json_is_for_agents_only() -> Res<()> {
+    let s = Scene::new()?;
+    let ran = s.bazhen(&["tasks", "list", "--json"])?;
+    assert_eq!((ran.code, ran.stdout.as_str()), (2, ""));
+    assert!(
+        ran.stderr.contains("--json is for agents"),
+        "{}",
+        ran.stderr
+    );
+    Ok(())
+}

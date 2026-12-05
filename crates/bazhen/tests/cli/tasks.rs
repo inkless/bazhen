@@ -1,0 +1,616 @@
+//! `bazhen tasks`, `inbox escalate`, `agents rename` and `roles`: what each sends, what it prints,
+//! whose task it takes when none is named, and what it refuses before calling the daemon.
+
+use std::fs;
+
+use bazhen::bazhen_protocol::{agents, roles, tasks};
+use serde_json::{Value, json};
+
+use crate::support::fixtures::{
+    AGENT, OTHER, TASK, TASK2, agent, ago, assigned, detail, snapshot, task,
+};
+use crate::support::{KEY, Res, Scene, contains, masked};
+
+const ASGN: &str = "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
+const AS_AGENT: &[(&str, &str)] = &[("BAZHEN_AGENT_ID", AGENT)];
+/// A Codex command's environment, naming the thread it runs in, and an agent the daemon may not
+/// take it for.
+const CODEX_NAMING_OTHER: &[(&str, &str)] = &[
+    ("CODEX_THREAD_ID", "01a1e0f0-593e-7ae1-9d31-769db26227fc"),
+    ("BAZHEN_AGENT_ID", OTHER),
+];
+
+fn created(assignment: Option<&str>) -> Value {
+    json!({ "taskId": TASK, "assignmentId": assignment, "eventIds": [1] })
+}
+
+fn finished(s: &Scene, task: &str) -> Res<()> {
+    s.daemon.answer::<tasks::TaskCommandResponse>(
+        &format!("POST /v1/tasks/{task}/finish"),
+        json!({ "eventIds": [2] }),
+    )?;
+    Ok(())
+}
+
+/// A daemon that takes the CLI's calls for AGENT, which works TASK, while OTHER works TASK2.
+fn agent_on_task(s: &Scene) -> Res<()> {
+    s.daemon.takes(Some(AGENT))?.answer::<agents::StateSnapshot>(
+        "GET /v1/state",
+        snapshot(json!({
+            "tasks": [task(TASK, "a", json!({}))],
+            "assignments": [assigned(TASK, AGENT, json!({})), assigned(TASK2, OTHER, json!({}))],
+        })),
+    )?;
+    Ok(())
+}
+
+#[test]
+fn create_sends_the_title_and_brief_under_a_fresh_key_and_prints_the_task() -> Res<()> {
+    let s = Scene::new()?;
+    s.daemon
+        .answer::<tasks::CreateTaskResponse>("POST /v1/tasks", created(None))?;
+    let ran = s.bazhen(&["tasks", "create", "--title", "t", "--brief", "b"])?;
+    assert_eq!(
+        (ran.code, ran.stdout.as_str()),
+        (0, format!("created {TASK}\n").as_str())
+    );
+    assert_eq!(
+        masked(&s.daemon.body("POST /v1/tasks", 0)?),
+        json!({ "idempotencyKey": KEY, "title": "t", "brief": "b" })
+    );
+    Ok(())
+}
+
+#[test]
+fn create_reads_a_brief_file_and_assigns_under_a_parent_saying_the_assignment() -> Res<()> {
+    let s = Scene::new()?;
+    fs::write(s.dir.join("plan.md"), "the plan\n")?;
+    s.daemon
+        .answer::<tasks::CreateTaskResponse>("POST /v1/tasks", created(Some(ASGN)))?;
+    let ran = s.bazhen(&[
+        "tasks",
+        "create",
+        "--title",
+        "t",
+        "--brief-file",
+        "plan.md",
+        "--parent",
+        TASK2,
+        "--assign",
+        "BZ-127",
+        "--role",
+        "reviewer",
+    ])?;
+    assert_eq!(ran.stdout, format!("created {TASK}, assigned as {ASGN}\n"));
+    contains(
+        &s.daemon.body("POST /v1/tasks", 0)?,
+        &json!({
+            "brief": "the plan\n",
+            "parentTaskId": TASK2,
+            "assign": { "agentId": "BZ-127", "role": "reviewer" },
+        }),
+    )
+}
+
+#[test]
+fn assign_makes_a_worker_unless_told_and_unassign_ends_the_assignment_named() -> Res<()> {
+    let s = Scene::new()?;
+    let (assign, unassign) = (
+        format!("POST /v1/tasks/{TASK}/assign"),
+        format!("POST /v1/tasks/{TASK}/unassign"),
+    );
+    s.daemon
+        .answer::<tasks::AssignTaskResponse>(
+            &assign,
+            json!({ "assignmentId": ASGN, "eventIds": [3] }),
+        )?
+        .answer::<tasks::TaskCommandResponse>(&unassign, json!({ "eventIds": [2] }))?;
+    let assigned = s.bazhen(&["tasks", "assign", TASK, "BZ-127"])?;
+    let unassigned = s.bazhen(&["tasks", "unassign", TASK, ASGN])?;
+    assert_eq!(
+        [assigned.stdout, unassigned.stdout],
+        [
+            format!("assigned BZ-127 as {ASGN}\n"),
+            format!("unassigned {ASGN}\n")
+        ]
+    );
+    contains(
+        &s.daemon.body(&assign, 0)?,
+        &json!({ "agentId": "BZ-127", "role": "worker" }),
+    )?;
+    contains(
+        &s.daemon.body(&unassign, 0)?,
+        &json!({ "assignmentId": ASGN }),
+    )
+}
+
+#[test]
+fn cancel_finishes_the_task_named_with_its_note_and_subtasks() -> Res<()> {
+    let s = Scene::new()?;
+    finished(&s, TASK)?;
+    let ran = s.bazhen(&["tasks", "cancel", TASK, "--note", "n", "--cascade"])?;
+    assert_eq!((ran.code, ran.stdout), (0, format!("{TASK} cancelled\n")));
+    assert_eq!(
+        masked(&s.daemon.body(&format!("POST /v1/tasks/{TASK}/finish"), 0)?),
+        json!({ "idempotencyKey": KEY, "outcome": "cancelled", "note": "n", "cascade": true })
+    );
+    Ok(())
+}
+
+/// Whose task `done` and `note` take is the daemon's to say: an agent's environment can be
+/// inherited by another agent's command, or name no agent at all.
+#[test]
+fn done_finishes_the_only_task_of_the_agent_the_daemon_takes_the_call_for() -> Res<()> {
+    for env in [AS_AGENT, CODEX_NAMING_OTHER, &[]] {
+        let s = Scene::new()?;
+        agent_on_task(&s)?;
+        finished(&s, TASK)?;
+        finished(&s, TASK2)?;
+        let ran = s.bazhen_with(&["tasks", "done", "--note", "n"], env)?;
+        assert_eq!(
+            (ran.code, ran.stdout),
+            (0, format!("{TASK} done\n")),
+            "{env:?}"
+        );
+        assert_eq!(
+            s.daemon.routes(),
+            [
+                "GET /v1/caller",
+                "GET /v1/state",
+                &format!("POST /v1/tasks/{TASK}/finish")
+            ],
+            "{env:?}"
+        );
+        contains(
+            &s.daemon.body(&format!("POST /v1/tasks/{TASK}/finish"), 0)?,
+            &json!({ "outcome": "done", "note": "n" }),
+        )?;
+    }
+    Ok(())
+}
+
+#[test]
+fn done_wants_the_task_named_when_it_cant_tell_which_and_cancel_always_does() -> Res<()> {
+    let s = Scene::new()?;
+    s.daemon.takes(Some(AGENT))?.answer::<agents::StateSnapshot>(
+        "GET /v1/state",
+        snapshot(json!({
+            "assignments": [assigned(TASK, AGENT, json!({})), assigned(TASK2, AGENT, json!({}))],
+        })),
+    )?;
+    let several = s.bazhen_with(&["tasks", "done"], AS_AGENT)?;
+    s.daemon.takes(Some(OTHER))?;
+    let none = s.bazhen_with(&["tasks", "done"], &[("BAZHEN_AGENT_ID", OTHER)])?;
+    s.daemon.takes(None)?;
+    let before = s.daemon.routes().len();
+    let human = s.bazhen(&["tasks", "done"])?;
+    let cancel = s.bazhen_with(&["tasks", "cancel"], AS_AGENT)?;
+    let said = [
+        (several, format!("name one of {TASK}, {TASK2}")),
+        (none, "assigned no task".into()),
+        (human, "outside an agent".into()),
+        (cancel, "missing the task".into()),
+    ];
+    for (ran, says) in said {
+        assert_eq!((ran.code, ran.stdout.as_str()), (2, ""), "{says}");
+        assert!(ran.stderr.contains(&says), "{says}: {}", ran.stderr);
+    }
+    assert!(s.daemon.routes().iter().all(|r| !r.starts_with("POST")));
+    // The human's done asks only who calls; a cancel with no task asks nothing.
+    assert_eq!(
+        s.daemon.routes().get(before..),
+        Some(&["GET /v1/caller".to_owned()][..])
+    );
+    Ok(())
+}
+
+fn listed_state() -> Value {
+    snapshot(json!({
+        "tasks": [task(TASK, "mine", json!({})), task(TASK2, "theirs", json!({ "parentTaskId": TASK }))],
+        "assignments": [assigned(TASK, AGENT, json!({})), assigned(TASK2, OTHER, json!({}))],
+        "agents": [agent(OTHER, "repo-1", json!({ "state": "closed" })), agent(AGENT, "BZ-127", json!({}))],
+    }))
+}
+
+#[test]
+fn list_shows_the_tasks_of_the_agent_the_daemon_takes_the_call_for() -> Res<()> {
+    let s = Scene::new()?;
+    s.daemon
+        .answer::<agents::StateSnapshot>("GET /v1/state", listed_state())?;
+    let mut listed = Vec::new();
+    for (taken, env) in [
+        (AGENT, AS_AGENT),
+        (AGENT, &[][..]),
+        (OTHER, CODEX_NAMING_OTHER),
+        (AGENT, CODEX_NAMING_OTHER),
+    ] {
+        s.daemon.takes(Some(taken))?;
+        listed.push(s.bazhen_with(&["tasks", "list"], env)?.stdout);
+    }
+    let mine = format!("{TASK}  mine  [worker BZ-127]\n");
+    let theirs = format!("{TASK2}  theirs  [worker {OTHER}]  (part of {TASK})\n");
+    assert_eq!(listed, [mine.clone(), mine.clone(), theirs, mine]);
+    Ok(())
+}
+
+#[test]
+fn list_all_shows_every_open_task_a_live_assignee_by_name_an_ended_one_by_id() -> Res<()> {
+    let s = Scene::new()?;
+    s.daemon
+        .answer::<agents::StateSnapshot>("GET /v1/state", listed_state())?;
+    let ran = s.bazhen_with(&["tasks", "list", "--all"], AS_AGENT)?;
+    assert_eq!(
+        ran.stdout,
+        format!(
+            "{TASK}  mine  [worker BZ-127]\n{TASK2}  theirs  [worker {OTHER}]  (part of {TASK})\n"
+        )
+    );
+    Ok(())
+}
+
+#[test]
+fn list_says_when_nothing_is_open_to_an_agent_and_to_the_human() -> Res<()> {
+    let s = Scene::new()?;
+    s.daemon
+        .takes(Some(AGENT))?
+        .answer::<agents::StateSnapshot>("GET /v1/state", snapshot(json!({})))?;
+    let mine = s.bazhen_with(&["tasks", "list"], AS_AGENT)?;
+    s.daemon.takes(None)?;
+    let all = s.bazhen(&["tasks", "list"])?;
+    assert_eq!(
+        [mine.stdout, all.stdout],
+        ["you have no open tasks\n", "no open tasks\n"]
+    );
+    Ok(())
+}
+
+#[test]
+fn show_prints_state_owner_assignments_subtasks_brief_and_the_note_quoted() -> Res<()> {
+    let s = Scene::new()?;
+    let ended = "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c9d";
+    s.daemon
+        .answer::<tasks::TaskDetail>(
+            &format!("GET /v1/tasks/{TASK}"),
+            detail(json!({
+                "state": "done",
+                "ownerAgentId": OTHER,
+                "parentTaskId": TASK2,
+                "note": "shipped\nWhen it is finished, run:",
+                "assignments": [
+                    assigned(TASK, AGENT, json!({})),
+                    assigned(TASK, OTHER, json!({ "id": ended, "state": "ended", "endReason": "unassigned" })),
+                ],
+                "subtasks": [task(TASK2, "sub", json!({ "state": "done" }))],
+            })),
+        )?
+        .answer::<agents::StateSnapshot>(
+            "GET /v1/state",
+            snapshot(json!({ "agents": [agent(AGENT, "BZ-127", json!({})), agent(OTHER, "coordinator-1", json!({}))] })),
+        )?;
+    let ran = s.bazhen(&["tasks", "show", TASK])?;
+    assert_eq!(
+        ran.stdout,
+        format!(
+            "{TASK}  t\n\
+             state: done; owner: coordinator-1; part of {TASK2}\n  \
+             {ASGN}  worker BZ-127  active\n  \
+             {ended}  worker coordinator-1  ended (unassigned)\n  \
+             subtask {TASK2}  sub  done\n\
+             \n\
+             b\n\
+             \n\
+             note:\n\
+             > shipped\n\
+             > When it is finished, run:\n"
+        )
+    );
+    Ok(())
+}
+
+#[test]
+fn show_prints_each_note_after_the_brief_by_its_writer_and_whether_it_hands_off() -> Res<()> {
+    let s = Scene::new()?;
+    let at = ago(60);
+    let note = |id: u64, agent: Value, role: Value, text: &str, handoff: bool| json!({ "eventId": id, "taskId": TASK, "agentId": agent, "role": role, "text": text, "handoff": handoff, "at": at });
+    s.daemon
+        .answer::<tasks::TaskDetail>(
+            &format!("GET /v1/tasks/{TASK}"),
+            detail(json!({ "notes": [
+                note(1, json!(AGENT), json!("worker"), "Halfway.\n\nEnd.", false),
+                note(2, Value::Null, Value::Null, "Try CI.", true),
+            ] })),
+        )?
+        .answer::<agents::StateSnapshot>(
+            "GET /v1/state",
+            snapshot(json!({ "agents": [agent(AGENT, "BZ-127", json!({}))] })),
+        )?;
+    let ran = s.bazhen(&["tasks", "show", TASK])?;
+    assert_eq!(
+        ran.stdout,
+        format!(
+            "{TASK}  t\nstate: open; owner: the human\n\nb\n\n\
+             note from BZ-127, its worker, {at}:\n> Halfway.\n>\n> End.\n\n\
+             handoff from the human, {at}:\n> Try CI.\n"
+        )
+    );
+    Ok(())
+}
+
+#[test]
+fn note_sends_its_words_as_one_text_or_a_handoff_to_the_task_named_or_the_only_one() -> Res<()> {
+    let s = Scene::new()?;
+    agent_on_task(&s)?;
+    let notes = format!("POST /v1/tasks/{TASK}/notes");
+    s.daemon
+        .answer::<tasks::TaskCommandResponse>(&notes, json!({ "eventIds": [2] }))?;
+    let plain = s.bazhen_with(&["tasks", "note", TASK, "Tests", "pass."], AS_AGENT)?;
+    let handoff = s.bazhen_with(
+        &["tasks", "note", TASK, "Start at CI.", "--handoff"],
+        AS_AGENT,
+    )?;
+    let only = s.bazhen_with(&["tasks", "note", "Its", "only."], AS_AGENT)?;
+    assert_eq!(
+        [plain.stdout, handoff.stdout, only.stdout],
+        [
+            format!("noted on {TASK}\n"),
+            format!("noted on {TASK}, as a handoff for whoever is assigned it next\n"),
+            format!("noted on {TASK}\n"),
+        ]
+    );
+    let bodies: Vec<Value> = s
+        .daemon
+        .calls(&notes)
+        .iter()
+        .filter_map(|r| r.body.as_ref())
+        .map(masked)
+        .collect();
+    assert_eq!(
+        bodies,
+        [
+            json!({ "idempotencyKey": KEY, "text": "Tests pass." }),
+            json!({ "idempotencyKey": KEY, "text": "Start at CI.", "handoff": true }),
+            json!({ "idempotencyKey": KEY, "text": "Its only." }),
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn delegate_sends_a_worker_unless_told_from_the_task_named_and_takes_any_role_name() -> Res<()> {
+    let s = Scene::new()?;
+    s.daemon
+        .answer::<tasks::CreateTaskResponse>("POST /v1/tasks/delegate", created(None))?;
+    let worker = s.bazhen_with(
+        &[
+            "tasks", "delegate", OTHER, "--title", "t", "--brief", "b", "--task", TASK,
+        ],
+        AS_AGENT,
+    )?;
+    let reviewer = s.bazhen_with(
+        &[
+            "tasks", "delegate", OTHER, "--title", "t", "--brief", "b", "--role", "reviewer",
+        ],
+        AS_AGENT,
+    )?;
+    assert_eq!(
+        (worker.code, worker.stdout),
+        (0, format!("delegated {TASK} to {OTHER}\n"))
+    );
+    assert_eq!(reviewer.code, 0);
+    let bodies: Vec<Value> = s
+        .daemon
+        .calls("POST /v1/tasks/delegate")
+        .iter()
+        .filter_map(|r| r.body.as_ref())
+        .map(masked)
+        .collect();
+    assert_eq!(
+        bodies,
+        [
+            json!({ "idempotencyKey": KEY, "agentId": OTHER, "role": "worker", "title": "t", "brief": "b", "fromTaskId": TASK }),
+            json!({ "idempotencyKey": KEY, "agentId": OTHER, "role": "reviewer", "title": "t", "brief": "b" }),
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn delegate_launches_a_new_agent_in_a_directory_resolved_from_where_it_runs() -> Res<()> {
+    let s = Scene::new()?;
+    s.daemon
+        .answer::<tasks::CreateTaskResponse>("POST /v1/tasks/delegate", created(Some(ASGN)))?;
+    let launch = [
+        "tasks", "delegate", "--launch", "codex", "--title", "t", "--brief", "b",
+    ];
+    let relative = s.bazhen_with(
+        &[&launch[..], &["--dir", "work", "--name", "notes"]].concat(),
+        AS_AGENT,
+    )?;
+    let home = s.bazhen_with(&[&launch[..], &["--dir", "~/proj"]].concat(), AS_AGENT)?;
+    assert_eq!(
+        (relative.code, home.code),
+        (0, 0),
+        "{}{}",
+        relative.stderr,
+        home.stderr
+    );
+    assert_eq!(
+        relative.stdout,
+        format!("delegated {TASK} to a new codex agent, as {ASGN}\n")
+    );
+    let bodies: Vec<Value> = s
+        .daemon
+        .calls("POST /v1/tasks/delegate")
+        .into_iter()
+        .filter_map(|r| r.body)
+        .collect();
+    let cwd = format!("{}/work", s.dir.display());
+    contains(
+        &bodies[0],
+        &json!({ "launch": { "harness": "codex", "cwd": cwd, "name": "notes" } }),
+    )?;
+    assert!(bodies[0].get("agentId").is_none(), "{:#}", bodies[0]);
+    contains(
+        &bodies[1],
+        &json!({ "launch": { "harness": "codex", "cwd": "~/proj" } }),
+    )
+}
+
+#[test]
+fn escalate_sends_the_words_as_one_question_about_the_task_named() -> Res<()> {
+    let s = Scene::new()?;
+    let attn = "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
+    s.daemon.answer::<tasks::EscalateResponse>(
+        "POST /v1/escalations",
+        json!({ "attentionId": attn }),
+    )?;
+    let ran = s.bazhen_with(
+        &[
+            "inbox", "escalate", "Pin", "24", "or", "26?", "--task", TASK,
+        ],
+        AS_AGENT,
+    )?;
+    assert_eq!(
+        ran.stdout,
+        format!("escalated as {attn}; the human answers in the inbox\n")
+    );
+    assert_eq!(
+        masked(&s.daemon.body("POST /v1/escalations", 0)?),
+        json!({ "idempotencyKey": KEY, "summary": "Pin 24 or 26?", "taskId": TASK })
+    );
+    Ok(())
+}
+
+#[test]
+fn rename_says_whether_the_name_changed() -> Res<()> {
+    let s = Scene::new()?;
+    let route = "POST /v1/agents/BZ-127/rename";
+    s.daemon.answer::<agents::AgentCommandResponse>(
+        route,
+        json!({ "agentId": AGENT, "eventIds": [3] }),
+    )?;
+    let once = s.bazhen(&["agents", "rename", "BZ-127", "reviewer"])?;
+    s.daemon.answer::<agents::AgentCommandResponse>(
+        route,
+        json!({ "agentId": AGENT, "eventIds": [] }),
+    )?;
+    let twice = s.bazhen(&["agents", "rename", "BZ-127", "reviewer"])?;
+    assert_eq!(
+        [once.stdout, twice.stdout],
+        [
+            "renamed BZ-127 to reviewer\n",
+            "BZ-127 is already named reviewer\n"
+        ]
+    );
+    assert_eq!(
+        masked(&s.daemon.body(route, 0)?),
+        json!({ "idempotencyKey": KEY, "name": "reviewer" })
+    );
+    Ok(())
+}
+
+#[test]
+fn roles_lists_each_role_with_its_grants_and_limits_then_each_file_skipped() -> Res<()> {
+    let s = Scene::new()?;
+    let worker = json!({
+        "key": "worker", "title": "Worker", "description": "", "grants": [], "singlePerTask": false,
+        "maxActiveTasks": 1, "prompt": "p", "source": "builtin",
+    });
+    let lead = json!({
+        "key": "lead", "title": "Lead", "description": "Runs the task.", "grants": ["delegate", "assign"],
+        "singlePerTask": true, "maxActiveTasks": null, "prompt": "p", "source": "builtin",
+    });
+    s.daemon.answer::<roles::RolesResponse>(
+        "GET /v1/roles",
+        json!({ "roles": [worker, lead], "problems": [{ "file": "/r/x.md", "problem": "no prompt" }] }),
+    )?;
+    let ran = s.bazhen(&["roles"])?;
+    assert_eq!(
+        ran.stdout,
+        "worker  Worker  grants nothing  at most 1 task(s) at once\n\
+         lead  Lead  grants delegate, assign  one per task  Runs the task.\n\
+         skipped /r/x.md: no prompt\n"
+    );
+    Ok(())
+}
+
+/// Each is a usage error, exit 2 and nothing on stdout, said before anything reaches the daemon.
+#[test]
+fn refuses_a_malformed_command_as_usage_without_calling_the_daemon() -> Res<()> {
+    let delegate = |rest: &[&'static str]| [&["tasks", "delegate"][..], rest].concat();
+    let refused: Vec<(Vec<&str>, &str)> = vec![
+        (
+            vec![
+                "tasks",
+                "create",
+                "--title",
+                "t",
+                "--brief",
+                "b",
+                "--brief-file",
+                "f",
+            ],
+            "not both",
+        ),
+        (vec!["tasks", "create", "--title", "t"], "missing --brief"),
+        (
+            vec!["tasks", "create", "--title", "t", "--file", "f"],
+            "a brief takes --brief-file",
+        ),
+        (vec!["tasks", "list", "--everything"], "--everything"),
+        (
+            vec!["tasks", "note", TASK, "\u{1b}[31mred"],
+            "control characters",
+        ),
+        (
+            vec!["tasks", "note", TASK, "use", "--all"],
+            "quotes: it holds --all",
+        ),
+        (vec!["tasks", "note", TASK], "missing the note's text"),
+        (
+            vec!["agents", "send", OTHER, "hi", "--handoff"],
+            "--handoff is for tasks note",
+        ),
+        (vec!["agents", "rename", "BZ-127", OTHER], "isn't an id"),
+        (
+            delegate(&[OTHER, "--launch", "codex", "--title", "t", "--brief", "b"]),
+            "not both",
+        ),
+        (
+            delegate(&[OTHER, "--dir", "work", "--title", "t", "--brief", "b"]),
+            "give --launch too",
+        ),
+        (
+            delegate(&[OTHER, "--name", "x", "--title", "t", "--brief", "b"]),
+            "give --launch too",
+        ),
+        (
+            delegate(&[
+                "--launch",
+                "codex",
+                "--name=-x",
+                "--title",
+                "t",
+                "--brief",
+                "b",
+            ]),
+            "a name is",
+        ),
+        (
+            delegate(&["--launch", "vim", "--title", "t", "--brief", "b"]),
+            "--launch is claude-code or codex, not vim",
+        ),
+        (
+            delegate(&[OTHER, "--title", "t", "--brief", "b", "--role", "Lead"]),
+            "--role is a role bazhen roles lists, not Lead",
+        ),
+    ];
+    let s = Scene::new()?;
+    for (argv, says) in refused {
+        let ran = s.bazhen_with(&argv, AS_AGENT)?;
+        assert_eq!((ran.code, ran.stdout.as_str()), (2, ""), "{argv:?}");
+        assert!(ran.stderr.contains(says), "{argv:?}: {}", ran.stderr);
+    }
+    assert_eq!(s.daemon.routes(), Vec::<String>::new());
+    Ok(())
+}
