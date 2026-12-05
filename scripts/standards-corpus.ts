@@ -167,7 +167,6 @@ export const FAMILIES: Readonly<Record<string, Family>> = {
     run: check.numberedHistoryFailures,
     params: [value("before", "array"), value("now", "array"), value("baseHasFiles", "boolean")],
   },
-  partitions: { run: check.partitionFailures, params: [FILE, TEXT] },
   "product-chokepoints": {
     run: check.productChokepointFailures,
     params: [value("chokepoints", "array"), set("product")],
@@ -188,7 +187,6 @@ export const FAMILIES: Readonly<Record<string, Family>> = {
     params: [PATHS, READ],
     lists: () => [SIGNAL_CHOKEPOINTS, ALLOWED_SIGNALS, PRODUCT_CHOKEPOINTS],
   },
-  skills: { run: check.skillFailures, params: [FILE, value("dir", "string"), TEXT] },
   suppressions: { run: check.suppressionFailures, params: [FILE, TEXT] },
   "test-signal-dependencies": { run: check.testSignalDependencyFailures, params: [FILE, TEXT] },
   "unmarked-signalling-tests": {

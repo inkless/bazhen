@@ -254,6 +254,10 @@ codex.why = "the doctor reply's field for one harness's block"
 "crates/bazhen-store/src/agents.rs".names = ["codex_agent", "\"codex", "\"codex-thread"]
 "crates/bazhen-store/src/agents.rs".why = """\
   caller identity's query, for callers.rs: the live agent bound to a Codex thread"""
+"crates/bazhen-standards/src/context.rs".names = ["\"claude", "\"CLAUDE", "\"Claude"]
+"crates/bazhen-standards/src/context.rs".why = """\
+  checks this repository's agent context: CLAUDE.md, which must import AGENTS.md for Claude Code \
+  to read it, and the .claude/skills link to the skills every harness shares"""
 "crates/bazhen-xtask/src/schema/corpus.rs".names = ["\"codex"]
 "crates/bazhen-xtask/src/schema/corpus.rs".why = """\
   a launch agentOrLaunch's cases plant, which must name a harness the protocol's HarnessId holds"""

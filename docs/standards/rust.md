@@ -327,7 +327,8 @@ run, so it can't make a gate pass. A local `make test-rust` stops at the first f
 nextest's `--partition slice:<k>/<n>`, every `n`th test of the run, counted across all its test
 binaries. It is the one option a gate takes, and it narrows the run, so CI runs every slice of
 `test-all` side by side, each a leg of the check `rust (linux)` or `rust (macos)` that passes only
-when all of them did, and between them they run each test once. xtask takes it only as two numbers
+when all of them did, and between them they run each test once
+(`crates/bazhen-standards/src/workflows.rs` checks that a job's legs name each slice once). xtask takes it only as two numbers
 with `1 <= k <= n`, and writes the argument nextest gets itself.
 
 Every gate, fmt and deny too, refuses to run under a cargo config that sets what it can't override:

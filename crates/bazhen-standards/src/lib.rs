@@ -3,6 +3,7 @@
 
 pub mod capped;
 pub mod configs;
+pub mod context;
 pub mod finding;
 pub mod flags;
 pub mod lists;
@@ -10,6 +11,7 @@ pub mod make;
 pub mod names;
 mod pattern;
 pub mod tree;
+pub mod workflows;
 
 use finding::Finding;
 use lists::Lists;
@@ -27,6 +29,8 @@ pub fn check(tree: &dyn Tree) -> Vec<Finding> {
     let (makefile, made) = make::failures(tree, &lists.tests.counted_kills_targets);
     out.extend(made);
     out.extend(names::failures(tree, &makefile.menu()));
+    out.extend(workflows::failures(tree, &makefile.targets));
+    out.extend(context::failures(tree));
     out.sort_by(|a, b| (&a.file, a.line, &a.message).cmp(&(&b.file, b.line, &b.message)));
     out
 }

@@ -11,6 +11,12 @@ pub trait Tree {
     ///
     /// The file can't be read, or the tree doesn't hold it.
     fn read(&self, path: &str) -> io::Result<Vec<u8>>;
+    /// Where the link at `path` points, if a link is there.
+    fn link(&self, path: &str) -> Option<String>;
+    /// Whether a file or a folder is at `path`, tracked or not.
+    fn exists(&self, path: &str) -> bool;
+    /// Every link the tree lists, to a file, a folder or nothing; one to a file is in `paths` too.
+    fn links(&self) -> BTreeSet<String>;
 }
 
 /// A tree held in memory.
@@ -18,6 +24,7 @@ pub trait Tree {
 pub struct MemTree {
     paths: BTreeSet<String>,
     files: BTreeMap<String, Vec<u8>>,
+    links: BTreeMap<String, String>,
 }
 
 impl MemTree {
@@ -29,6 +36,12 @@ impl MemTree {
     pub fn remove(&mut self, path: &str) {
         self.paths.remove(path);
         self.files.remove(path);
+        self.links.remove(path);
+    }
+
+    /// Puts a link at `path` to `target`, which isn't one of the tree's files.
+    pub fn link_to(&mut self, path: &str, target: &str) {
+        self.links.insert(path.to_owned(), target.to_owned());
     }
 }
 
@@ -53,6 +66,21 @@ impl Tree for MemTree {
             .cloned()
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "not in the tree"))
     }
+
+    fn link(&self, path: &str) -> Option<String> {
+        self.links.get(path).cloned()
+    }
+
+    fn exists(&self, path: &str) -> bool {
+        let folder = format!("{}/", path.trim_end_matches('/'));
+        self.links.contains_key(path)
+            || self.paths.contains(path)
+            || self.paths.iter().any(|p| p.starts_with(&folder))
+    }
+
+    fn links(&self) -> BTreeSet<String> {
+        self.links.keys().cloned().collect()
+    }
 }
 
 /// The repository's files as git sees them, tracked or not yet added but not ignored, that are
@@ -61,6 +89,7 @@ impl Tree for MemTree {
 pub struct RepoTree {
     root: PathBuf,
     paths: BTreeSet<String>,
+    links: BTreeSet<String>,
 }
 
 impl RepoTree {
@@ -80,16 +109,21 @@ impl RepoTree {
         }
         let listed = String::from_utf8(out.stdout)
             .map_err(|_| io::Error::other("git ls-files named a path that isn't UTF-8"))?;
+        let listed: Vec<&str> = listed.split('\0').filter(|path| !path.is_empty()).collect();
         let paths = listed
-            .split('\0')
-            .filter(|path| {
-                !path.is_empty() && fs::metadata(root.join(path)).is_ok_and(|m| m.is_file())
-            })
-            .map(str::to_owned)
+            .iter()
+            .filter(|path| fs::metadata(root.join(path)).is_ok_and(|m| m.is_file()))
+            .map(|path| (*path).to_owned())
+            .collect();
+        let links = listed
+            .iter()
+            .filter(|path| fs::symlink_metadata(root.join(path)).is_ok_and(|m| m.is_symlink()))
+            .map(|path| (*path).to_owned())
             .collect();
         Ok(Self {
             root: root.to_path_buf(),
             paths,
+            links,
         })
     }
 }
@@ -104,6 +138,24 @@ impl Tree for RepoTree {
             return Err(io::Error::new(io::ErrorKind::NotFound, "not in the tree"));
         }
         fs::read(self.root.join(path))
+    }
+
+    fn link(&self, path: &str) -> Option<String> {
+        let target = fs::read_link(self.root.join(path)).ok()?;
+        target.to_str().map(str::to_owned)
+    }
+
+    fn exists(&self, path: &str) -> bool {
+        Path::new(path).components().all(|c| {
+            matches!(
+                c,
+                std::path::Component::Normal(_) | std::path::Component::CurDir
+            )
+        }) && self.root.join(path).exists()
+    }
+
+    fn links(&self) -> BTreeSet<String> {
+        self.links.clone()
     }
 }
 
@@ -170,5 +222,37 @@ mod tests {
         );
         assert_eq!(tree.read("d/new file").unwrap(), b"x");
         assert!(tree.read("ignored").is_err());
+        // What is on disk, listed or not, links and folders included, is there; what is outside
+        // the root isn't, however it is named.
+        assert_eq!(
+            tree.links().iter().map(String::as_str).collect::<Vec<_>>(),
+            ["file-link", "folder-link"]
+        );
+        assert_eq!(tree.link("folder-link").as_deref(), Some("d"));
+        assert_eq!(tree.link("tracked"), None);
+        for path in ["d", "d/", "folder-link", "ignored", "./tracked"] {
+            assert!(tree.exists(path), "{path}");
+        }
+        for path in ["gone", "nothing", "../d", "/tmp", "d/../tracked"] {
+            assert!(!tree.exists(path), "{path}");
+        }
+    }
+
+    #[test]
+    fn holds_links_and_folders_in_memory() {
+        let mut tree: MemTree = [("a/b/c.md", "x"), ("ab", "y")].into_iter().collect();
+        tree.link_to("l", "a");
+        assert_eq!(tree.link("l").as_deref(), Some("a"));
+        assert_eq!(tree.links(), ["l".to_owned()].into());
+        assert_eq!(tree.link("a"), None);
+        for path in ["a", "a/", "a/b", "a/b/c.md", "ab", "l"] {
+            assert!(tree.exists(path), "{path}");
+        }
+        for path in ["a/b/c", "b", "a/c"] {
+            assert!(!tree.exists(path), "{path}");
+        }
+        tree.remove("l");
+        assert!(!tree.exists("l"));
+        assert!(!tree.paths().contains("l"));
     }
 }
