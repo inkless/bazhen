@@ -17,6 +17,7 @@ pub mod manifests;
 pub mod metadata;
 pub mod names;
 mod pattern;
+pub mod resolver;
 pub mod rust_code;
 pub mod rust_source;
 pub mod shell;
