@@ -1647,6 +1647,25 @@ checksum = "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d"
   hands /proc/meminfo to mem_total, which host-guard's containment target fuzzes"""
 "crates/bazhen-test-real/src/host.rs::Machine::cgroup_of" = """\
   hands /proc/<pid>/cgroup to cgroup_of, which host-guard's containment target fuzzes"""
+"crates/bazhen-standards/src/tree.rs::RepoTree::read" = """\
+  reads a file of the repository's own, which the standards check reads; parses nothing"""
+"crates/bazhen-standards/src/tree.rs::MemTree::read" = """\
+  hands back bytes its caller stored, a test's or the census's own files; parses nothing"""
+"crates/bazhen-standards/src/tree.rs::MemTree::insert" = """\
+  stores bytes its caller hands it, a test's or the census's own files; parses nothing"""
+"crates/bazhen-standards/src/tree.rs::MemTree::remove" = """\
+  drops a file its caller stored, a test's or the census's own; parses nothing"""
+"crates/bazhen-standards/src/lib.rs::check" = """\
+  hands the repository's own files to each family of rules; parses nothing itself"""
+"crates/bazhen-standards/src/lists.rs::one" = """\
+  reads a list under standards/, the repository's own, only through toml's serde derive, refusing \
+  any shape but the list's whole"""
+"crates/bazhen-standards/src/configs.rs::text" = """\
+  reads a pinned config of the repository's own as UTF-8 for its caller, which compares it with \
+  its pin through toml's parser; parses nothing itself"""
+"crates/bazhen-standards/src/flags.rs::failures" = """\
+  reads the repository's own files only to search them for a flag with regex-automata; parses \
+  nothing"""
 
 # A carrier's bytes are found by the methods of its own crate that use the field holding them, so
 # a field another crate can read is listed here with why its bytes aren't from outside.

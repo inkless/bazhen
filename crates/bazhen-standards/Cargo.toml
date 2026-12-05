@@ -1,0 +1,15 @@
+[package]
+name = "bazhen-standards"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+bazhen-rails = { workspace = true }
+regex-automata = { workspace = true }
+serde = { workspace = true }
+toml = { workspace = true }
+
+[lints]
+workspace = true

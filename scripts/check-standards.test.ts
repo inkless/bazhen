@@ -1,15 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
-  CARGO_CONFIG,
-  XTASK_WRAPPER,
-  CLIPPY_CONFIG,
   MAX_CAP,
-  MUTANTS_CONFIG,
   cappedScriptFailures,
   harnessNameFailures,
   ROOT_TABLES,
-  TOOLCHAIN_CONFIG,
-  DENY_CONFIG,
   RUST_GATE_TARGETS,
   WORKSPACE_LINTS,
   byteTakers,
@@ -1080,9 +1074,6 @@ describe("inheritsWorkspaceLints", () => {
   });
 });
 
-const clippyFailures = (text: string) =>
-  rustFailures(["clippy.toml"], () => text, {}).filter((f) => f.startsWith("clippy.toml"));
-
 describe("rustFailures", () => {
   const member =
     '[package]\nname = "a"\n\n[dependencies]\nproptest = { workspace = true }\n\n[lints]\nworkspace = true\n';
@@ -1098,10 +1089,6 @@ describe("rustFailures", () => {
     "crates/a/b/Cargo.toml": member,
     "apps/x/src/sneaky.rs": "#![expect(unsafe_code)]\n",
     "crates/notes/README.md": "#[allow(x)]\n",
-    "crates/a/.cargo/config.toml": "[build]\njobs = 2\n",
-    "crates/a/clippy.toml": "allow-unwrap-in-tests = true\n",
-    "rustfmt.toml": "max_width = 120\n",
-    "crates/a/rust-toolchain.toml": '[toolchain]\nchannel = "nightly"\n',
   };
   const failures = rustFailures(Object.keys(repo), (p) => repo[p] ?? "", {
     "crates/a/src/gone.rs": "a module since removed",
@@ -1138,20 +1125,6 @@ describe("rustFailures", () => {
     ]);
   });
 
-  it("refuses a cargo config, and clippy, rustfmt or toolchain files, beside the root ones", () => {
-    expect([
-      about("crates/a/.cargo/config.toml"),
-      about("crates/a/clippy.toml"),
-      about("rustfmt.toml"),
-      about("crates/a/rust-toolchain.toml"),
-    ]).toEqual([
-      [expect.stringContaining("cargo config")],
-      [expect.stringContaining("only the root clippy.toml")],
-      [expect.stringContaining("its defaults")],
-      [expect.stringContaining("one toolchain pin")],
-    ]);
-  });
-
   it("reads each listed unsafe module, and each member's harness", () => {
     expect([about("crates/b/src/pty.rs"), about("crates/c/Cargo.toml")]).toEqual([
       [expect.stringContaining("declares a child module")],
@@ -1180,14 +1153,6 @@ describe("rustFailures", () => {
     expect(about("standards/crates.toml").filter((f) => f.includes("UNSAFE"))).toEqual([
       "standards/crates.toml: UNSAFE_MODULES lists missing crates/a/src/gone.rs.",
     ]);
-  });
-
-  it("refuses a clippy.toml other than the standard's", () => {
-    const standard = CLIPPY_CONFIG.join("\n");
-    expect([
-      clippyFailures(standard),
-      clippyFailures(`${standard}\navoid-breaking-exported-api = false`),
-    ]).toEqual([[], [expect.stringContaining("differs from CLIPPY_CONFIG")]]);
   });
 });
 
@@ -1340,172 +1305,6 @@ describe("skillFailures", () => {
   ])("reports only the parse problem when %s fails to parse", (key, frontmatter) => {
     expect(skillFailures(doc, "bz-x", `---\n${frontmatter}\n---\n`)).toEqual([
       expect.stringContaining(`frontmatter ${key} starts with "*"`),
-    ]);
-  });
-});
-
-// The one nextest config the gates allow, as NEXTEST_CONFIG pins it.
-const NEXTEST_TOML = [
-  "[test-groups]",
-  "xtask-builds = { max-threads = 4 }",
-  "",
-  "[[profile.default.overrides]]",
-  'filter = "binary_id(bazhen-xtask::wrapper)"',
-  'test-group = "xtask-builds"',
-  "",
-  "[[profile.default.overrides]]",
-  'filter = "binary_id(bazhen-falsify::rail)"',
-  'test-group = "xtask-builds"',
-  "",
-  "[profile.default]",
-  'default-filter = "not binary_id(bazhen-capped::namespace)"',
-  "",
-  "[profile.namespace]",
-  'default-filter = "binary_id(bazhen-capped::namespace)"',
-  "",
-].join("\n");
-
-describe("rustFailures on the gates' own configuration", () => {
-  const standard: Record<string, string> = {
-    "deny.toml": DENY_CONFIG.join("\n"),
-    "clippy.toml": CLIPPY_CONFIG.join("\n"),
-    "rust-toolchain.toml": TOOLCHAIN_CONFIG.join("\n"),
-    ".cargo/config.toml": CARGO_CONFIG.join("\n"),
-    ".cargo/mutants.toml": MUTANTS_CONFIG.join("\n"),
-    ".config/nextest.toml": NEXTEST_TOML,
-    "scripts/xtask.sh": `#!/bin/sh\n# Why.\n\n${XTASK_WRAPPER.slice(1).join("\n  # and\n")}\n`,
-    "scripts/rust-gate.ts": "RUSTFLAGS",
-    "scripts/rust-gate.test.ts": "RUSTFLAGS",
-    "scripts/xtask-gate.medium.test.ts": "RUSTFLAGS",
-    "crates/bazhen-xtask/src/gate.rs": "RUSTFLAGS",
-    "crates/bazhen-rails/src/gate_env.rs": "RUSTFLAGS",
-    "crates/bazhen-rails/src/cargo_config.rs": "RUSTFLAGS",
-    "crates/bazhen-falsify/src/rust_half.rs": "RUSTFLAGS",
-    "crates/bazhen-xtask/tests/wrapper.rs": "RUSTFLAGS",
-    "scripts/check-standards.ts": "RUSTFLAGS",
-    "scripts/check-standards.test.ts": "RUSTFLAGS",
-    "standards/crates.toml": "RUSTFLAGS",
-    "docs/standards/rust.md": "`RUSTFLAGS` and `--cap-lints` are removed by the gate.",
-  };
-  const failures = (extra: Record<string, string>, drop: string[] = []) => {
-    const repo = { ...standard, ...extra };
-    const paths = Object.keys(repo).filter((p) => !drop.includes(p));
-    return rustFailures(paths, (p) => repo[p] ?? "", {});
-  };
-
-  it("accepts the standard's configuration, and flags named only where they are removed", () => {
-    expect(failures({})).toEqual([]);
-  });
-
-  it("refuses a deny.toml other than the standard's, or none", () => {
-    expect([
-      failures({ "deny.toml": DENY_CONFIG.join("\n").replace('"deny"', '"warn"') }),
-      failures({}, ["deny.toml"]),
-      failures({ "crates/a/deny.toml": "" }),
-    ]).toEqual([
-      [expect.stringContaining("deny.toml: differs from DENY_CONFIG")],
-      [expect.stringContaining("deny.toml is missing")],
-      [expect.stringContaining("reads only the root deny.toml")],
-    ]);
-  });
-
-  it("refuses a toolchain other than the pinned one, such as one at a path", () => {
-    const fake = '[toolchain]\npath = "/repo/crates/x/tc"\n';
-    expect([
-      failures({ "rust-toolchain.toml": fake }),
-      failures({}, ["rust-toolchain.toml"]),
-    ]).toEqual([
-      [expect.stringContaining("rust-toolchain.toml: differs from TOOLCHAIN_CONFIG")],
-      [expect.stringContaining("rust-toolchain.toml is missing")],
-    ]);
-  });
-
-  it("refuses a gate wrapper that differs from the pinned one but in comments, or none", () => {
-    const edited = XTASK_WRAPPER.join("\n").replace('exec "$link" "$@"', 'exec cargo xtask "$@"');
-    expect([failures({ "scripts/xtask.sh": edited }), failures({}, ["scripts/xtask.sh"])]).toEqual([
-      ["scripts/xtask.sh: differs from XTASK_WRAPPER in scripts/check-standards.ts."],
-      [
-        "standards/crates.toml: RUST_FLAG_EXEMPT lists missing scripts/xtask.sh.",
-        "scripts/xtask.sh is missing; the Rust gates need it.",
-      ],
-    ]);
-  });
-
-  it("refuses a .cargo/config, which cargo reads in place of the pinned one", () => {
-    expect(failures({ ".cargo/config": "[build]\njobs = 2\n" })).toEqual([
-      expect.stringContaining(".cargo/config: cargo config can pass flags"),
-    ]);
-  });
-
-  it("refuses a cargo config without the capping test runner, or none", () => {
-    expect([
-      failures({ ".cargo/config.toml": "[build]\njobs = 2\n" }),
-      failures({}, [".cargo/config.toml"]),
-    ]).toEqual([
-      [expect.stringContaining(".cargo/config.toml: differs from CARGO_CONFIG")],
-      [
-        "standards/crates.toml: RUST_FLAG_EXEMPT lists missing .cargo/config.toml.",
-        expect.stringContaining(".cargo/config.toml is missing"),
-      ],
-    ]);
-  });
-
-  it("refuses a cargo-mutants config whose test tool would run doctests uncapped", () => {
-    expect(failures({ ".cargo/mutants.toml": 'test_tool = "cargo"\n' })).toEqual([
-      expect.stringContaining(".cargo/mutants.toml: differs from MUTANTS_CONFIG"),
-    ]);
-  });
-
-  it("refuses a nextest config but NEXTEST_CONFIG, whose profiles could filter tests out", () => {
-    const pin = NEXTEST_TOML;
-    expect(
-      [
-        failures({ ".config/nextest.toml": `# Why.\n${pin}\n` }),
-        failures({
-          ".config/nextest.toml": `${pin}\n[profile.default]\ndefault-filter = "none()"\n`,
-        }),
-        failures({ ".config/nextest.toml": pin.replace("max-threads = 4", "max-threads = 1") }),
-        failures({}, [".config/nextest.toml"]),
-        failures({ "crates/bazhen-core/.config/nextest.toml": "[profile.default]\n" }),
-      ].map((f) => f.length),
-    ).toEqual([0, 1, 1, 1, 1]);
-    expect(failures({ ".config/nextest.toml": "[profile.default]\n" })).toEqual([
-      expect.stringContaining(".config/nextest.toml: differs from NEXTEST_CONFIG"),
-    ]);
-    expect(failures({ "crates/bazhen-core/.config/nextest.toml": "[profile.default]\n" })).toEqual([
-      expect.stringContaining("nextest reads only the root .config/nextest.toml"),
-    ]);
-  });
-
-  it("refuses a lint-loosening flag set anywhere a gate could run, however it is spelled", () => {
-    expect(
-      failures({
-        ".github/workflows/ci.yml": "env:\n  RUSTFLAGS: -A warnings\n",
-        "tests/real/Dockerfile": "ENV CARGO_ENCODED_RUSTFLAGS=--cap-lints=allow\n",
-        "scripts/build.ts": 'env: { CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: "" }',
-        "crates/a/run.sh": "cargo --config 'build.rustc-wrapper=\"x\"' build\n",
-        "Cargo.toml.bak": "[alias]\n# CARGO_ALIAS_CLIPPY\n",
-        "scripts/a.sh": "cargo clippy -- --cap-lints allow\n",
-        "scripts/b.sh": "RUSTDOCFLAGS=-Awarnings cargo doc\n",
-        "crates/a/x.toml": '[build]\nrustflags = ["-A", "warnings"]\n',
-        "scripts/c.sh": "RUSTC_WORKSPACE_WRAPPER=x cargo check\n",
-      }).map((f) => f.split(":")[0]),
-    ).toEqual([
-      ".github/workflows/ci.yml",
-      "tests/real/Dockerfile",
-      "scripts/build.ts",
-      "crates/a/run.sh",
-      "Cargo.toml.bak",
-      "scripts/a.sh",
-      "scripts/b.sh",
-      "crates/a/x.toml",
-      "scripts/c.sh",
-    ]);
-  });
-
-  it("names an exempt file that no longer exists", () => {
-    expect(failures({}, ["scripts/rust-gate.test.ts"])).toEqual([
-      "standards/crates.toml: RUST_FLAG_EXEMPT lists missing scripts/rust-gate.test.ts.",
     ]);
   });
 });

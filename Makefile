@@ -65,6 +65,7 @@ check-rust: ## check's Rust gates but its tests: clippy, cargo-deny and the Rust
 .PHONY: standards
 standards:
 	exec node --disable-warning=ExperimentalWarning scripts/check-standards.ts $(value ARGS)
+	exec scripts/xtask.sh standards $(value ARGS)
 
 .PHONY: schema-check
 schema-check:
