@@ -305,7 +305,7 @@ describe("signalling tests", () => {
     expect(isSignallingTest("a.rs", "#[ignore]\nfn t() {}")).toBe(false);
     const quoted = 'let a = "x"; let s = "#[ignore = \\"signals processes\\"]";';
     expect(isSignallingTest("a.rs", quoted)).toBe(false);
-    expect(isSignallingTest("tests/support/holder-setup.ts", "")).toBe(false);
+    expect(isSignallingTest("tests/support/holder-close.ts", "")).toBe(false);
   });
 
   it("matches the reason among other strings, by its position", () => {

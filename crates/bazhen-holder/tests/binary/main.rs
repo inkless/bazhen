@@ -41,8 +41,7 @@ fn ps(field: &str, pid: u32) -> Option<String> {
     (out.status.success() && !text.is_empty()).then_some(text)
 }
 
-/// How far two readings of one process's start may lie apart: host-guard's `START_SKEW_S`, since
-/// the TypeScript harness writes this ledger too, from `ps`.
+/// How far two readings of one process's start may lie apart: host-guard's `START_SKEW_S`.
 const START_SKEW_S: u64 = 2;
 
 /// When `pid` started, in epoch seconds. Read for pids no test holds too, so every use compares
@@ -73,12 +72,12 @@ fn is_holder(comm: &str) -> bool {
         .is_some_and(|name| name == "bazhen-holder")
 }
 
-/// Where the TypeScript and the Rust holder tests put their homes, and so their sockets.
-const TEST_HOMES: [&str; 2] = ["/tmp/bz-h-", "/tmp/bz-hb-"];
+/// Where the holder tests put their homes, and so their sockets.
+const TEST_HOME: &str = "/tmp/bz-hb-";
 
 /// Whether `socket` is a test holder's, so its holder is one a sweep may kill.
 fn in_test_home(socket: &str) -> bool {
-    TEST_HOMES.iter().any(|home| socket.starts_with(home)) && !socket.contains("/../")
+    socket.starts_with(TEST_HOME) && !socket.contains("/../")
 }
 
 /// What `ps` says of an entry's owner, for the sweep.
@@ -112,8 +111,7 @@ fn owner_gone(entry: &Entry, owner: Owner) -> bool {
 
 /// One ledger entry: a file named by the holder's pid, holding the holder's start, its owner's
 /// pid and its owner's start, each in epoch seconds on a line of its own.
-/// `tests/support/holder-ledger.ts` reads and writes the same, and
-/// `tests/support/fixtures/holder-ledger-entry` pins the format for both.
+/// `tests/support/fixtures/holder-ledger-entry` pins the format.
 #[derive(Debug, PartialEq, Eq)]
 struct Entry {
     holder: u32,
@@ -818,10 +816,10 @@ fn a_hundred_holders_start_from_a_spawner_whose_soft_nofile_is_256() {
     }
 }
 
-/// The TypeScript harness reads and writes this ledger too: both hold to one checked-in entry.
+/// The ledger's format, held to one checked-in entry.
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn reads_and_writes_the_ledger_entry_the_typescript_harness_does() {
+fn reads_and_writes_the_checked_in_ledger_entry() {
     bazhen_test_signal::require_sandbox().unwrap();
     let fixture = concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -836,7 +834,7 @@ fn reads_and_writes_the_ledger_entry_the_typescript_harness_does() {
             holder_start: 1_794_630_000,
             owner: 4243,
             owner_start: 1_794_629_990,
-            socket: "/tmp/bz-h-abc/run/holders/t1.sock".to_owned(),
+            socket: "/tmp/bz-hb-abc/run/holders/t1.sock".to_owned(),
         }
     );
     assert_eq!(entry.text(), text);
