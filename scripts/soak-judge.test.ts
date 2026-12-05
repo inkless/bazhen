@@ -290,6 +290,14 @@ const keptViewBehind = (ms: number): SoakEvent[] => [
   keptView(TEARDOWN, 1310),
   { kind: "marker", t: TEARDOWN - ms, name: "r1", n: 1311 },
 ];
+/**
+ * A rotating attach on r1, held 3 s, closing at teardown as a final attach does, and r1's record,
+ * `ms` before, of a marker it didn't see.
+ */
+const finalAttachBehind = (ms: number): SoakEvent[] => [
+  { ...keptView(TEARDOWN, 1310), t: TEARDOWN - 3 * SEC },
+  { kind: "marker", t: TEARDOWN - ms, name: "r1", n: 1311 },
+];
 /** Each attach's markers as one run, all in its snapshot and none left for its stream. */
 const allInSnapshot = (e: SoakEvent): SoakEvent =>
   e.kind === "attach"
@@ -889,11 +897,23 @@ describe("judge", () => {
     });
   });
 
-  it("reports the worst tail a view closed with, against its limit", () => {
+  it("reports the worst tail a view closed with, a kept view's at teardown apart", () => {
     const events = [...cleanRun().filter(notFirstAttachOfR1), ...keptViewBehind(2 * SEC)];
     expect(criterion(events, "output-loss", OPTIONS)).toMatchObject({
       status: "pass",
-      detail: expect.stringMatching(/; the worst tail at a view's close 2\.00 s, of 3 s$/),
+      detail: expect.stringMatching(
+        /; the worst tail at a close 0\.00 s, of 1\.00 s; at a kept view's at teardown 2\.00 s, of 3\.00 s$/,
+      ),
+    });
+  });
+
+  it("fails an attach that closed at teardown 2 s behind, held a few seconds as one rotating is", () => {
+    const events = [...cleanRun(), ...finalAttachBehind(2 * SEC)];
+    expect(criterion(events, "output-loss", OPTIONS)).toMatchObject({
+      status: "fail",
+      detail: expect.stringContaining(
+        `r1 at ${TEARDOWN - 3 * SEC} saw up to 1310, of 1311 written 2000 ms before it closed`,
+      ),
     });
   });
 
@@ -1188,7 +1208,27 @@ describe("judge, of the daemon's database fds", () => {
     const events = mapSamples(mapSamples(cleanRun(), withDb), dbAtMidLife(1, 0));
     expect(criterion(events, "counts", OPTIONS)).toMatchObject({
       status: "pass",
-      detail: expect.stringMatching(/; the daemon's database fds of closed connections at most 2$/),
+      detail: expect.stringMatching(
+        /; the daemon's database fds of closed connections at most 2, of 3$/,
+      ),
+    });
+  });
+
+  it("passes as many database fds of closed connections as the soak's busiest life held", () => {
+    const events = mapSamples(mapSamples(cleanRun(), withDb), dbAtMidLife(2, 0));
+    expect(criterion(events, "counts", OPTIONS)).toMatchObject({
+      status: "pass",
+      detail: expect.stringMatching(/ closed connections at most 3, of 3$/),
+    });
+  });
+
+  it("fails a database fd past its log's beyond that, which no closed connection explains", () => {
+    const events = mapSamples(mapSamples(cleanRun(), withDb), dbAtMidLife(3, 0));
+    expect(criterion(events, "counts", OPTIONS)).toMatchObject({
+      status: "fail",
+      detail: expect.stringContaining(
+        `the daemon held 4 database fds past its log's at ${MID_LIFE}, not 3 at most`,
+      ),
     });
   });
 

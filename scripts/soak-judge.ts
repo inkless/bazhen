@@ -235,15 +235,24 @@ const MIN_CHECKED_MS = 30_000;
  * marker written longer ago. A worker counts a marker written in its write's callback, once the OS
  * has taken the bytes: they are in the PTY and not yet the holder's. A write blocks while the PTY
  * is full, so the holder is behind by one PTY buffer and one flood batch at most, which a holder
- * still reading drains in milliseconds. The rest is the soak's own: it reads every view on the
- * thread that also takes apart each attach it records, so a view's bytes wait in its socket while
- * that runs, and a view closed straight after reads none of them. A flood's attach is over a
- * megabyte, about a second's work; the teardown closes the kept views straight after the last
- * batch of final attaches, two of them floods, and one run's kept view closed 2.2 s behind its
- * worker that way, whole and in order. A tail longer than this is a stream that stopped, which is
- * a fault; the worst is reported either way.
+ * still reading drains in milliseconds. One that hasn't in a second has stalled, which is a fault.
  */
-const CLOSE_LAG_MS = 3_000;
+const WRITE_LAG_MS = 1_000;
+/**
+ * How far a view the soak kept may trail its worker when the teardown closes it. The soak reads
+ * every view on the thread that also takes apart each attach it records, so a view's bytes wait in
+ * its socket while that runs, and a view closed straight after reads none of them. A flood's attach
+ * is over a megabyte, about a second's work; the teardown closes the kept views straight after the
+ * last batch of final attaches, two of them floods, and one run's kept view closed 2.2 s behind its
+ * worker that way, whole and in order. Only those: a rotating attach is held a few seconds, so a
+ * tail this long would leave its stream unchecked.
+ */
+const TEARDOWN_LAG_MS = 3_000;
+/**
+ * The least a view the soak kept is held: it opens one as each daemon life starts and holds it for
+ * that life, while a rotating attach is held a few seconds.
+ */
+const KEPT_VIEW_MS = MIN_CHECKED_MS;
 /** The fewest daemon lives whose baselines are fitted for growth across lives. */
 const MIN_LIVES = 3;
 /**
@@ -539,6 +548,9 @@ const howMany = (runs: readonly MarkerRun[]) =>
  * ended last: a terminal whose output stopped, or that no attach saw, proves nothing about loss.
  * One closed sooner than it could be checked is a fault of the run's.
  */
+/** `ms` in seconds, to the hundredth. */
+const secs = (ms: number) => `${(ms / SEC).toFixed(2)} s`;
+
 function outputLoss(run: Run) {
   const seen = ofKind(run.events, "attach").map((a) => ({
     ...a,
@@ -546,18 +558,22 @@ function outputLoss(run: Run) {
   }));
   const faults = seen.flatMap((a) => breaks(a.runs).map((b) => `${a.name} at ${a.t}: ${b}`));
   const written = Map.groupBy(ofKind(run.events, "marker"), (m) => m.name);
-  let worstTail = 0;
+  const worst = { attach: 0, teardown: 0 };
   for (const a of seen) {
     const upTo = newest(a.runs);
     const tail = tailAt(written.get(a.name) ?? [], a.until, upTo);
-    worstTail = Math.max(worstTail, tail.ms);
-    if (tail.ms >= CLOSE_LAG_MS) {
+    const atTeardown = a.until > run.to && a.until - a.t >= KEPT_VIEW_MS;
+    const which = atTeardown ? "teardown" : "attach";
+    worst[which] = Math.max(worst[which], tail.ms);
+    if (tail.ms >= (atTeardown ? TEARDOWN_LAG_MS : WRITE_LAG_MS)) {
       faults.push(
         `${a.name} at ${a.t} saw up to ${upTo}, of ${tail.n} written ${tail.ms} ms before it closed`,
       );
     }
   }
-  const tails = `the worst tail at a view's close ${(worstTail / SEC).toFixed(2)} s, of ${CLOSE_LAG_MS / SEC} s`;
+  const tails =
+    `the worst tail at a close ${secs(worst.attach)}, of ${secs(WRITE_LAG_MS)}; ` +
+    `at a kept view's at teardown ${secs(worst.teardown)}, of ${secs(TEARDOWN_LAG_MS)}`;
   if (!hasWindow(run)) {
     return faults.length > 0
       ? result("output-loss", faults, "")
@@ -747,6 +763,16 @@ const DB_KIND = "<home>/data/bazhen.db";
 const WAL_KIND = `${DB_KIND}-wal`;
 
 /**
+ * The most database fds of closed connections a daemon sample may hold. Nothing in the daemon
+ * bounds how many reads it runs at once, so this is the soak's load:
+ * at its busiest no life of two 24 h runs held more than 3. More is either a busier moment than the soak
+ * has made, or a database fd with no log beside it that isn't a closed connection's (a reader
+ * opened and never read, or the file opened outside `SQLite`), and either is worth a look: a
+ * sample over it fails.
+ */
+const MOST_CLOSED_CONNECTIONS = 3;
+
+/**
  * The daemon's fds on its database that belong to connections already closed. `SQLite` (its unix
  * VFS) won't close a connection's database fd while another connection in the process holds a
  * lock on the file, since closing any fd drops every lock the process holds on it; it keeps the
@@ -838,6 +864,12 @@ function counts(run: Run) {
     const { pidfds, children: kids } = daemon;
     const closed = closedConnections(daemon);
     mostClosed = Math.max(mostClosed, closed);
+    if (closed > MOST_CLOSED_CONNECTIONS) {
+      faults.push(
+        `the daemon held ${closed} database fds past its log's at ${sample.t}, ` +
+          `not ${MOST_CLOSED_CONNECTIONS} at most`,
+      );
+    }
     const fds = daemon.fds - closed;
     if (pidfds === undefined) {
       count("the daemon", daemon.pid, { t: sample.t, fds, ...kindsIn(daemon) });
@@ -902,7 +934,7 @@ function counts(run: Run) {
   if (faults.length === 0 && compared === 0) {
     return unmeasured("counts", "no daemon life had a settled count past its baseline");
   }
-  const closed = `the daemon's database fds of closed connections at most ${mostClosed}`;
+  const closed = `the daemon's database fds of closed connections at most ${mostClosed}, of ${MOST_CLOSED_CONNECTIONS}`;
   return result(
     "counts",
     faults,
