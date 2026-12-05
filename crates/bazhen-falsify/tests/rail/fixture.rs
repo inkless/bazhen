@@ -311,13 +311,24 @@ impl Fx {
         deadline: Duration,
         elapsed: &dyn Fn() -> Duration,
     ) -> Result<Judgement> {
+        self.judge_with(&[], max_mutants, deadline, elapsed)
+    }
+
+    /// The branch judged as `judge_within` does, with `extra` in the stubs' environment.
+    pub(crate) fn judge_with(
+        &self,
+        extra: &[(&str, &str)],
+        max_mutants: usize,
+        deadline: Duration,
+        elapsed: &dyn Fn() -> Duration,
+    ) -> Result<Judgement> {
         let head = self.git(&self.linked, &["rev-parse", "HEAD"])?;
         let branch = Branch {
             top: self.linked.clone(),
             rail_root: Path::new(RAIL_ROOT).canonicalize()?,
             base: self.base.clone(),
             head: head.trim().to_owned(),
-            env: self.env(&[]).into_iter().collect(),
+            env: self.env(extra).into_iter().collect(),
         };
         Ok(judge_within(&branch, max_mutants, deadline, elapsed)?)
     }

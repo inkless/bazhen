@@ -725,7 +725,8 @@ fn reads_the_title_of_a_chained_test_call_that_the_formatter_wrapped_onto_its_ne
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn fails_on_a_new_rust_test_until_a_control_names_it_by_its_full_path() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    judged(&(Some(1), true, Some(1), Some(0)), |leg| {
+    // The rail takes the line only with a break that fails it.
+    judged(&(Some(1), true, Some(1), Some(1), true), |leg| {
         leg.fx.add_rust_tests(&["tests::reads_a_frame"])?;
         let before = leg.against_base(&[])?;
         let control = |fx: &Fx, amend: &[&str], line: &str| {
@@ -741,12 +742,13 @@ fn fails_on_a_new_rust_test_until_a_control_names_it_by_its_full_path() -> Resul
             &["--amend"],
             "Control: tests::reads_a_frame: x -> y",
         )?;
-        let named = leg.against_base(&[])?.status;
+        let named = leg.against_base(&[])?;
         Ok((
             before.status,
             before.output.contains("Control: tests::reads_a_frame:"),
             bare_name,
-            named,
+            named.status,
+            named.output.contains("holds no ```diff block"),
         ))
     })
 }

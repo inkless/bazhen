@@ -292,6 +292,20 @@ if [ "$1" = build ]; then
   # STUB_FAIL_BUILD fails every build before it writes anything; STUB_FAIL_BUILD_IF one while a
   # crate's main.rs holds it, once it wrote its binaries, as a cargo that built some does.
   [ "${STUB_FAIL_BUILD:-}" = 1 ] && failed
+  # The Rust half's build of a test's crate, which tells it what that crate compiles outside its
+  # tests: the library's artifact and its dep-info, naming STUB_DEP_INFO's files, else the
+  # library's source.
+  case "$*" in *"--message-format json"*)
+    deps="$CARGO_TARGET_DIR/debug/deps"
+    mkdir -p "$deps"
+    {
+      printf '%s/libhook-1.rlib:' "$deps"
+      for source in ${STUB_DEP_INFO:-crates/x/src/lib.rs}; do printf ' %s/%s' "$(pwd -P)" "$source"; done
+      echo
+    } > "$deps/hook-1.d"
+    printf '{"reason":"compiler-artifact","target":{"kind":["lib"]},"filenames":["%s/libhook-1.rlib"]}\n' "$deps"
+    exit 0 ;;
+  esac
   partly=""
   if [ -n "${STUB_FAIL_BUILD_IF:-}" ] && cat crates/*/src/main.rs 2>/dev/null | grep -qF -- "$STUB_FAIL_BUILD_IF"; then
     partly=1
@@ -339,8 +353,9 @@ fi
 case "$*" in *--all-features*)
   if [ "${STUB_HANG_METADATA:-}" = 1 ]; then echo "HANGING $$" >> "$STUB_LOG"; sleep 60; fi ;;
 esac
-# A branch's own report, with the members and resolve graph the Rust half's build scope reads.
-if [ -e metadata.json ]; then cat metadata.json; exit 0; fi
+# A branch's own report, with the members and resolve graph the Rust half's build scope reads, and
+# @PWD@ for the folder it is read in.
+if [ -e metadata.json ]; then sed "s|@PWD@|$(pwd -P)|g" metadata.json; exit 0; fi
 printf '{"packages":['
 sep=""
 for manifest in crates/*/Cargo.toml; do
