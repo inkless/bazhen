@@ -34,6 +34,93 @@ fn starts_an_item(line: &str) -> bool {
             .is_none_or(|rest| rest.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_'))
 }
 
+/// Where a line of Rust starts: in code, or inside a literal or comment that rustfmt leaves as
+/// written, so its text can sit at column 0 without starting an item.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Within {
+    Code,
+    Str,
+    RawStr { hashes: usize },
+    Comment { depth: usize },
+}
+
+/// For each line of `source`, whether it starts inside a string literal or a block comment.
+fn starts_inside_literal(source: &str) -> Vec<bool> {
+    let mut within = Within::Code;
+    let mut inside = Vec::new();
+    for line in source.split('\n') {
+        inside.push(within != Within::Code);
+        let mut chars = line.chars().peekable();
+        while let Some(c) = chars.next() {
+            within = match (within, c) {
+                (Within::Code, '/') if chars.peek() == Some(&'/') => break,
+                (Within::Code, '/') if chars.peek() == Some(&'*') => {
+                    chars.next();
+                    Within::Comment { depth: 1 }
+                }
+                (Within::Code, '"') => Within::Str,
+                (Within::Code, 'r') => {
+                    let mut probe = chars.clone();
+                    let mut hashes = 0;
+                    while probe.next_if_eq(&'#').is_some() {
+                        hashes += 1;
+                    }
+                    if probe.next_if_eq(&'"').is_some() {
+                        chars = probe;
+                        Within::RawStr { hashes }
+                    } else {
+                        Within::Code
+                    }
+                }
+                // A char literal, `'"'` or `'\''` among them; a lifetime is left as code.
+                (Within::Code, '\'') => {
+                    let mut probe = chars.clone();
+                    match probe.next() {
+                        Some('\\') => {
+                            probe.next();
+                            while probe.next().is_some_and(|c| c != '\'') {}
+                            chars = probe;
+                        }
+                        Some(_) if probe.next_if_eq(&'\'').is_some() => chars = probe,
+                        _ => {}
+                    }
+                    Within::Code
+                }
+                (Within::Str, '\\') => {
+                    chars.next();
+                    Within::Str
+                }
+                (Within::Str, '"') => Within::Code,
+                (Within::RawStr { hashes }, '"') => {
+                    let mut probe = chars.clone();
+                    let mut closing = 0;
+                    while closing < hashes && probe.next_if_eq(&'#').is_some() {
+                        closing += 1;
+                    }
+                    if closing == hashes {
+                        chars = probe;
+                        Within::Code
+                    } else {
+                        within
+                    }
+                }
+                (Within::Comment { depth }, '/') if chars.next_if_eq(&'*').is_some() => {
+                    Within::Comment { depth: depth + 1 }
+                }
+                (Within::Comment { depth }, '*') if chars.next_if_eq(&'/').is_some() => {
+                    if depth == 1 {
+                        Within::Code
+                    } else {
+                        Within::Comment { depth: depth - 1 }
+                    }
+                }
+                (other, _) => other,
+            };
+        }
+    }
+    inside
+}
+
 fn is_integration_test(file: &str) -> bool {
     file.strip_prefix("crates/")
         .and_then(|rest| rest.split_once('/'))
@@ -42,8 +129,9 @@ fn is_integration_test(file: &str) -> bool {
 
 /// The test code in a Rust file: all of a file in a crate's `tests/`, and elsewhere each top-level
 /// item under a bare `#[cfg(test)]`. rustfmt, which the gates enforce, indents everything inside a
-/// top-level item, so the item ends at the next line that starts at column 0: its own closing
-/// brace, or the next item when it fits on one line. A test module nested in another item isn't
+/// top-level item but the text of a string or block comment, which it leaves as written, so the
+/// item ends at the next line that starts at column 0 outside one: its own closing brace, or the
+/// next item when it fits on one line. A test module nested in another item isn't
 /// found, which only ever costs a kill.
 #[must_use]
 pub fn test_code(file: &str, source: &str) -> Vec<LineSpan> {
@@ -56,11 +144,14 @@ pub fn test_code(file: &str, source: &str) -> Vec<LineSpan> {
     if is_integration_test(file) {
         return vec![span(1, lines.len())];
     }
+    let inside = starts_inside_literal(source);
     let line = |i: usize| lines.get(i).copied();
+    let starts_item =
+        |i: usize| line(i).is_some_and(starts_an_item) && !inside.get(i).copied().unwrap_or(false);
     let mut spans = Vec::new();
     let mut i = 0;
     while i < lines.len() {
-        if line(i) != Some("#[cfg(test)]") {
+        if line(i) != Some("#[cfg(test)]") || inside.get(i).copied().unwrap_or(false) {
             i += 1;
             continue;
         }
@@ -72,7 +163,7 @@ pub fn test_code(file: &str, source: &str) -> Vec<LineSpan> {
             break;
         }
         let mut next = item + 1;
-        while next < lines.len() && !line(next).is_some_and(starts_an_item) {
+        while next < lines.len() && !starts_item(next) {
             next += 1;
         }
         if next >= lines.len() {
@@ -320,6 +411,12 @@ mod tests {
                 vec![span("crates/bazhen-hook/tests/reply.rs", 1, 2)],
             ]
         );
+    }
+
+    #[test]
+    fn spans_a_test_module_past_the_lines_of_its_strings_that_start_at_column_0() {
+        let source = "#[cfg(test)]\nmod tests {\n    const TOML: &str = r#\"\nname = \"a\"\n}\n\"#;\n    const TEXT: &str = \"one\ntwo \\\" still\nthree\";\n    fn quote<'a>(s: &'a str) -> (char, &'a str) {\n        ('\"', s) // a \" in a comment\n    }\n}\n\npub fn after() {}\n";
+        assert_eq!(test_code(LIB, source), [span(LIB, 1, 13)]);
     }
 
     #[test]
