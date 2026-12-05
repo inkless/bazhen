@@ -1,8 +1,8 @@
-//! The branch's guards, as falsify.ts runs them: each break checked before any test runs, then,
+//! The branch's guards: each break checked before any test runs, then,
 //! for the surviving tests it names, applied alone in the worktree on HEAD, reset in between.
 //!
-//! Where it does less than falsify.ts: the files a break leaves signalling don't join a check of
-//! whether the run may judge here, since the rail runs only in the sandbox, where it always may.
+//! The files a break leaves signalling don't join a check of whether the run may judge here,
+//! since the rail runs only in the sandbox, where it always may.
 
 use std::collections::BTreeSet;
 use std::fs;

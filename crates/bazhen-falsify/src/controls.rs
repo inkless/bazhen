@@ -1,7 +1,8 @@
 //! `Control: <test>: <what you broke> -> <how it failed>`: a test falsify can't judge is kept only
 //! once a commit on the branch records a control naming it.
 //!
-//! Known limits, against `scripts/falsify.ts`'s regexes, on lines no real trailer has:
+//! Known limits, against JavaScript's regexes, which the trailers were first read with, on lines no
+//! real trailer has:
 //! - Arrows are found without overlap, so in ` -> -> ` only the first is one.
 //! - A line ends only at `\n` (or `\r\n`), where JavaScript's multiline `$` also ends one at a lone
 //!   `\r`, U+2028 or U+2029.

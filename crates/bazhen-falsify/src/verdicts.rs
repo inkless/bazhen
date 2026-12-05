@@ -1,4 +1,4 @@
-//! What falsify says of a judged branch, as `scripts/falsify.ts` says it: each verdict on
+//! What falsify says of a judged branch: each verdict on
 //! stdout, then on stderr what the branch still needs, and the exit code that follows.
 
 use std::collections::{BTreeMap, BTreeSet};

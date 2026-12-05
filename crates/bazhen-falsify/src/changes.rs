@@ -104,8 +104,7 @@ struct Generated {
 }
 
 /// When any of a generator's sources is reverted, the outputs the branch changed are reverted
-/// with it, so a test that reads an output sees what the base generated. See
-/// `scripts/falsify.ts`'s `GENERATED` for why each is listed.
+/// with it, so a test that reads an output sees what the base generated.
 const GENERATED: [Generated; 5] = [
     Generated {
         sources: &["scripts/lint-config.ts"],
@@ -115,6 +114,11 @@ const GENERATED: [Generated; 5] = [
         sources: &["scripts/protocol-schema.ts", "scripts/number-fixtures.ts"],
         outputs: &["packages/protocol/fixtures/numbers/"],
     },
+    // `cargo xtask schema` publishes the schema, and writes the protocol id and the web's zod, from
+    // the types of the Rust protocol and the holder's bodies. A crate is reverted only for a test
+    // that runs a binary, so only then are these. The zod and the TypeScript id, under src/gen/,
+    // are source the check reverts whenever it reverts TypeScript, so they are listed too: one
+    // reverted alone would leave an id that no longer hashes the schema beside it.
     Generated {
         sources: &[
             "packages/protocol/src/gen/",
@@ -128,6 +132,8 @@ const GENERATED: [Generated; 5] = [
             "crates/bazhen-protocol/src/id.rs",
         ],
     },
+    // It writes the holder protocol's fixtures from bazhen-holder-proto, and the role files' from
+    // bazhen-core's parser and the daemon's built-in roles, with the same caveat.
     Generated {
         sources: &[
             "crates/bazhen-xtask/src/schema/",
@@ -141,6 +147,8 @@ const GENERATED: [Generated; 5] = [
             "packages/protocol/fixtures/roles/",
         ],
     },
+    // And the API's fixtures from bazhen-protocol's types and the examples its emit_api_fixtures
+    // reads, under the crate's examples/api_inputs/.
     Generated {
         sources: &["crates/bazhen-xtask/src/schema/", "crates/bazhen-protocol/"],
         outputs: &["packages/protocol/fixtures/api/"],
@@ -238,39 +246,6 @@ pub fn leavable_test_files(changes: &[Change]) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn lists_the_generators_falsify_ts_lists_while_both_exist() {
-        let ts = std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../scripts/falsify.ts"
-        ))
-        .unwrap();
-        let block = ts.split("const GENERATED").nth(1).unwrap();
-        let block = block.split("\n];").next().unwrap();
-        let lists = |key: &str| -> Vec<Vec<String>> {
-            block
-                .split(&format!("{key}: ["))
-                .skip(1)
-                .map(|rest| {
-                    let list = rest.split(']').next().unwrap_or_default();
-                    list.split('"')
-                        .skip(1)
-                        .step_by(2)
-                        .map(str::to_owned)
-                        .collect()
-                })
-                .collect()
-        };
-        let owned = |paths: &[&str]| paths.iter().map(|p| (*p).to_owned()).collect::<Vec<_>>();
-        let rust: Vec<(Vec<String>, Vec<String>)> = GENERATED
-            .iter()
-            .map(|g| (owned(g.sources), owned(g.outputs)))
-            .collect();
-        let typescript: Vec<(Vec<String>, Vec<String>)> =
-            lists("sources").into_iter().zip(lists("outputs")).collect();
-        assert_eq!(rust, typescript);
-    }
 
     fn change(status: char, path: &str, old_path: Option<&str>) -> Change {
         Change {

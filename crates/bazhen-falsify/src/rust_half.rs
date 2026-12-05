@@ -1,5 +1,5 @@
 //! falsify's Rust half: it judges each Rust test a branch adds by the mutants of the code the
-//! branch changed, for `scripts/falsify.ts`, which hands it the half. It runs only in a sandbox,
+//! branch changed, in the run the vitest half starts. It runs only in a sandbox,
 //! and every run of cargo it starts goes through `scripts/xtask.sh capped`, whose time cap is the
 //! run's limit: it sends no signal itself. A SIGINT, SIGTERM or SIGHUP stops it once the command it
 //! is running ends, and it removes its worktree; a SIGKILL leaves the worktree locked under its pid,
@@ -87,8 +87,8 @@ const GIT_LOCATION_VARS: [&str; 6] = [
     "GIT_COMMON_DIR",
 ];
 const KILLS_ENV: &str = "BZ_CAPPED_KILLS";
-/// `pnpm install`'s arguments, then each mode it tries in turn, as `installArgs` and
-/// `INSTALL_MODES` in `scripts/falsify.ts` give them: a Rust test may run the tree's TypeScript.
+/// `pnpm install`'s arguments, then each mode it tries in turn, as the vitest half installs its
+/// worktree's: a Rust test may run the tree's TypeScript.
 pub(crate) const INSTALL_ARGS: [&str; 3] = ["install", "--frozen-lockfile", "--ignore-scripts"];
 pub(crate) const INSTALL_MODES: [&str; 2] = ["--offline", "--prefer-offline"];
 /// The limit on each pnpm command of the install.
@@ -131,35 +131,6 @@ pub struct Judgement {
     pub total: usize,
     /// The limit on each run under a mutant, build included, in ms.
     pub mutant_run_ms: u64,
-}
-
-impl Judgement {
-    /// The judgement as `scripts/falsify.ts` reads it.
-    #[must_use]
-    pub fn to_json(&self) -> Value {
-        let verdicts: Vec<Value> = self
-            .verdicts
-            .iter()
-            .map(|v| {
-                json!({
-                    "file": v.test.target,
-                    "title": v.test.path,
-                    "outcome": match v.outcome { Outcome::Killed | Outcome::Ported => "KILLED", Outcome::Invalid => "INVALID" },
-                    "note": v.note,
-                })
-            })
-            .collect();
-        json!({
-            "verdicts": verdicts,
-            "unapplied": self.unapplied,
-            "timedOut": self.timed_out,
-            "memoryKilled": self.memory_killed,
-            "leaked": self.leaked,
-            "ran": self.ran,
-            "total": self.total,
-            "mutantRunMs": self.mutant_run_ms,
-        })
-    }
 }
 
 /// Why the branch's Rust tests weren't judged.
@@ -599,8 +570,8 @@ impl Runner<'_> {
         Ok((!ok).then(|| indented_tail(&without_capped_report(&said))))
     }
 
-    /// Installs and builds the worktree's Node dependencies, as `scripts/falsify.ts` does its
-    /// own worktree's, when the tree has a pnpm lockfile.
+    /// Installs and builds the worktree's Node dependencies, as the vitest half does its own
+    /// worktree's, when the tree has a pnpm lockfile.
     fn install_node(&self) -> Result<(), Unjudged> {
         if !self.dir.join("package.json").exists() || !self.dir.join("pnpm-lock.yaml").exists() {
             return Ok(());

@@ -1,13 +1,13 @@
-//! The vitest half's cases of a new test that runs a Rust binary, judged twice as `vitest_half`'s
-//! are: `scripts/falsify.medium.test.ts`'s for a branch with a new CLI test, and with a new test
-//! that runs a binary. The stub cargo builds each binary as a script that says the source it was
-//! built from, and the stub vitest runs each one in the worktree's `target/`.
+//! The vitest half's cases of a new test that runs a Rust binary, judged as `vitest_half`'s are: a
+//! branch with a new CLI test, and with a new test that runs a binary. The stub cargo builds each
+//! binary as a script that says the source it was built from, and the stub vitest runs each one in
+//! the worktree's `target/`.
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
 
 use crate::fixture::{Outcome, Result};
-use crate::vitest_half::{Leg, alike, in_order, leftovers_of};
+use crate::vitest_half::{Leg, in_order, judged, leftovers_of};
 
 const CLI_MAIN: &str = "crates/bazhen/src/main.rs";
 const CLI_TEST: &str = "tests/cli/x.test.ts";
@@ -167,7 +167,7 @@ fn gave_a_verdict(output: &str) -> bool {
 fn runs_it_against_the_cli_built_from_the_base_s_rust_whatever_bazhen_cli_the_caller_set()
 -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(0), true, true, true, true, false), |leg| {
+    judged(&(Some(0), true, true, true, true, false), |leg| {
         let result = leg.change_cli(CLI_MAIN, &[("BAZHEN_CLI", "/usr/local/bin/bazhen")], &[])?;
         let log = leg.log();
         let worktrees = leg.worktrees();
@@ -196,7 +196,7 @@ fn runs_it_against_the_cli_built_from_the_base_s_rust_whatever_bazhen_cli_the_ca
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn fails_when_it_passes_against_the_base_s_cli() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(1), true), |leg| {
+    judged(&(Some(1), true), |leg| {
         let result = leg.change_cli(CLI_MAIN, &[("STUB_STATUS", "passed")], &[])?;
         Ok((
             result.status,
@@ -212,7 +212,7 @@ fn fails_when_it_passes_against_the_base_s_cli() -> Result<()> {
 fn takes_it_as_unrelated_when_it_passes_and_the_cli_isn_t_built_from_the_rust_that_changed()
 -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(1), true), |leg| {
+    judged(&(Some(1), true), |leg| {
         let result = leg.change_cli(OTHER_CRATE, &[("STUB_STATUS", "passed")], &[])?;
         Ok((
             result.status,
@@ -227,7 +227,7 @@ fn takes_it_as_unrelated_when_it_passes_and_the_cli_isn_t_built_from_the_rust_th
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn builds_the_base_s_cli_on_a_branch_that_adds_a_crate() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(0), true, true), |leg| {
+    judged(&(Some(0), true, true), |leg| {
         let added = [
             ("crates/new/Cargo.toml", "[package]\nname = \"new\"\n"),
             ("crates/new/src/lib.rs", "\n"),
@@ -247,7 +247,7 @@ fn builds_the_base_s_cli_on_a_branch_that_adds_a_crate() -> Result<()> {
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn takes_it_as_unrelated_when_it_passes_and_only_the_workspace_s_lockfile_changed() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(1), true), |leg| {
+    judged(&(Some(1), true), |leg| {
         let result = leg.change_cli("Cargo.lock", &[("STUB_STATUS", "passed")], &[])?;
         Ok((
             result.status,
@@ -262,7 +262,7 @@ fn takes_it_as_unrelated_when_it_passes_and_only_the_workspace_s_lockfile_change
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn fails_without_a_verdict_when_cargo_s_record_names_no_source_in_the_tree() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(1), true, false), |leg| {
+    judged(&(Some(1), true, false), |leg| {
         let extra = [("STUB_RELATIVE_DEPINFO", "1"), ("STUB_STATUS", "passed")];
         let result = leg.change_cli(CLI_MAIN, &extra, &[])?;
         Ok((
@@ -277,7 +277,7 @@ fn fails_without_a_verdict_when_cargo_s_record_names_no_source_in_the_tree() -> 
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn fails_without_a_verdict_naming_cargo_s_error_when_the_base_s_cli_won_t_build() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(
+    judged(
         &(Some(1), true, true, false, false, Vec::<String>::new()),
         |leg| {
             let result = leg.change_cli(CLI_MAIN, &[("STUB_FAIL_BUILD", "1")], &[])?;
@@ -300,7 +300,7 @@ fn fails_without_a_verdict_naming_cargo_s_error_when_the_base_s_cli_won_t_build(
 fn fails_without_a_verdict_when_the_build_leaves_no_record_of_what_it_was_built_from() -> Result<()>
 {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(0), Some(1), true, false), |leg| {
+    judged(&(Some(0), Some(1), true, false), |leg| {
         // The run before leaves its record behind, naming its own worktree.
         let first = leg.change_cli(CLI_MAIN, &[], &[])?.status;
         let base = leg.head("HEAD~1")?;
@@ -327,7 +327,7 @@ fn fails_without_a_verdict_when_the_build_leaves_no_record_of_what_it_was_built_
 fn runs_it_with_the_base_s_binary_where_the_test_looks_for_it_and_kills_it_on_a_failure()
 -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(0), true, true, false), |leg| {
+    judged(&(Some(0), true, true, false), |leg| {
         let result = leg.change_hook(HOOK_MAIN, &[], &HOOK)?;
         let log = leg.log();
         Ok((
@@ -345,7 +345,7 @@ fn runs_it_with_the_base_s_binary_where_the_test_looks_for_it_and_kills_it_on_a_
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn fails_when_it_passes_against_the_base_s_binary() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(1), true), |leg| {
+    judged(&(Some(1), true), |leg| {
         let result = leg.change_hook(HOOK_MAIN, &[("STUB_STATUS", "passed")], &HOOK)?;
         Ok((
             result.status,
@@ -361,7 +361,7 @@ fn fails_when_it_passes_against_the_base_s_binary() -> Result<()> {
 fn takes_it_as_unrelated_when_it_passes_and_its_binary_isn_t_built_from_the_rust_that_changed()
 -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(1), true), |leg| {
+    judged(&(Some(1), true), |leg| {
         let result = leg.change_hook(OTHER_CRATE, &[("STUB_STATUS", "passed")], &HOOK)?;
         Ok((
             result.status,
@@ -377,7 +377,7 @@ fn takes_it_as_unrelated_when_it_passes_and_its_binary_isn_t_built_from_the_rust
 fn builds_a_binary_the_test_reaches_only_through_an_import_s_import_without_relating_it()
 -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(1), true, true), |leg| {
+    judged(&(Some(1), true, true), |leg| {
         let hook = Hook {
             imports: "import { hook } from \"./via.ts\";\n",
             ..HOOK
@@ -399,7 +399,7 @@ fn builds_a_binary_the_test_reaches_only_through_an_import_s_import_without_rela
 fn takes_a_failure_for_no_verdict_when_the_test_reaches_a_binary_the_base_doesn_t_build()
 -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(1), true), |leg| {
+    judged(&(Some(1), true), |leg| {
         let hook = Hook {
             helper: "new URL(\"../../../../target/release/bazhen-new\", import.meta.url)",
             added: &[
@@ -433,7 +433,7 @@ fn builds_only_the_profiles_the_test_reaches_a_binary_in() -> Result<()> {
         ],
         true,
     );
-    alike(&expected, |leg| {
+    judged(&expected, |leg| {
         let hook = Hook {
             helper: "new URL(\"../../../../target/debug/bazhen-hook\", import.meta.url)",
             ..HOOK
@@ -460,7 +460,7 @@ fn builds_only_the_binaries_the_test_reaches_not_the_rest_of_the_workspace_s() -
         ],
         false,
     );
-    alike(&expected, |leg| {
+    judged(&expected, |leg| {
         let result = leg.change_hook(HOOK_MAIN, &[], &HOOK)?;
         let log = leg.log();
         Ok((
@@ -475,7 +475,7 @@ fn builds_only_the_binaries_the_test_reaches_not_the_rest_of_the_workspace_s() -
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn follows_a_workspace_package_s_export_to_the_binary_its_file_names() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(1), true, true), |leg| {
+    judged(&(Some(1), true, true), |leg| {
         let hook = Hook {
             imports: "import { hook } from \"@bazhen/daemon/hook\";\n",
             ..HOOK
@@ -496,7 +496,7 @@ fn follows_a_workspace_package_s_export_to_the_binary_its_file_names() -> Result
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn fails_without_a_verdict_when_cargo_can_t_list_the_base_s_binaries() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(1), true, false, false), |leg| {
+    judged(&(Some(1), true, false, false), |leg| {
         let result = leg.change_hook(HOOK_MAIN, &[("STUB_FAIL_METADATA", "1")], &HOOK)?;
         Ok((
             result.status,
@@ -511,7 +511,7 @@ fn fails_without_a_verdict_when_cargo_can_t_list_the_base_s_binaries() -> Result
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn builds_nothing_for_a_path_into_target_that_names_no_crate_s_binary() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(1), true, false), |leg| {
+    judged(&(Some(1), true, false), |leg| {
         let hook = Hook {
             helper: "new URL(\"../../../../target/release/fixture\", import.meta.url)",
             ..HOOK
@@ -531,7 +531,7 @@ fn builds_nothing_for_a_path_into_target_that_names_no_crate_s_binary() -> Resul
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn ignores_a_binary_an_earlier_build_left_behind_and_its_record() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(&(Some(0), true, false), |leg| {
+    judged(&(Some(0), true, false), |leg| {
         let linked = leg.fx.linked.clone();
         let stale = linked.join("target/falsify/debug/stale");
         leg.write("target/falsify/debug/stale", "#!/bin/sh\necho \"STALE\"\n")?;
@@ -554,7 +554,7 @@ fn ignores_a_binary_an_earlier_build_left_behind_and_its_record() -> Result<()> 
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn refuses_a_cargo_config_in_cargo_home_before_it_builds_the_base_s_binaries() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
-    alike(
+    judged(
         &(Some(1), true, false, false, Vec::<String>::new()),
         |leg| {
             let config = leg.fx.root.join("cargo-home/config.toml");
