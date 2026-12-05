@@ -227,4 +227,70 @@ mod tests {
         expected.sort_unstable();
         assert_eq!(files, expected);
     }
+
+    /// The specifiers of `text`'s static and dynamic imports, and its re-exports, that start with
+    /// `.`.
+    fn relative_imports(text: &str) -> Vec<&str> {
+        let mut found = Vec::new();
+        for line in text.lines() {
+            for opener in ["from \"", "import \"", "import(\""] {
+                let Some((_, rest)) = line.split_once(opener) else {
+                    continue;
+                };
+                if let Some((spec, _)) = rest.split_once('"')
+                    && spec.starts_with('.')
+                {
+                    found.push(spec);
+                }
+            }
+        }
+        found
+    }
+
+    /// `spec` as a path from the repository's root, imported by the file at `from`.
+    fn resolved(from: &str, spec: &str) -> String {
+        let mut parts: Vec<&str> = from.split('/').collect();
+        parts.pop();
+        for part in spec.split('/') {
+            match part {
+                "." => {}
+                ".." => {
+                    parts.pop();
+                }
+                _ => parts.push(part),
+            }
+        }
+        parts.join("/")
+    }
+
+    #[test]
+    fn lists_every_file_the_scripts_it_lists_import() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let listed = |file: &str| HARNESS.iter().any(|h| file.starts_with(h));
+        let mut seen = BTreeSet::new();
+        let mut to_read: Vec<String> = HARNESS
+            .iter()
+            .filter(|h| Path::new(h).extension().is_some_and(|e| e == "ts"))
+            .map(|h| (*h).to_owned())
+            .collect();
+        let mut unlisted = Vec::new();
+        let mut followed = 0;
+        while let Some(file) = to_read.pop() {
+            if !seen.insert(file.clone()) {
+                continue;
+            }
+            let text = std::fs::read_to_string(root.join(&file)).unwrap();
+            for spec in relative_imports(&text) {
+                let imported = resolved(&file, spec);
+                followed += 1;
+                if !listed(&imported) {
+                    unlisted.push(format!("{file} imports {imported}"));
+                }
+                to_read.push(imported);
+            }
+        }
+        assert_eq!(unlisted, Vec::<String>::new());
+        // Or no import was followed, and the check above holds of nothing.
+        assert_ne!(followed, 0, "{seen:?}");
+    }
 }
