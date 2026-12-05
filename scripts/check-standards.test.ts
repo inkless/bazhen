@@ -1,22 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
   harnessNameFailures,
-  ROOT_TABLES,
-  WORKSPACE_LINTS,
   byteTakers,
   cargoManifestFailures,
   decoderFailures,
   declaredTokens,
-  tomlTables,
+  tomlLines,
   hasRuntimeCode,
-  inheritsWorkspaceLints,
   metadataFailures,
   productChokepointFailures,
   isCargoMetadata,
   heavyDependencyFailures,
   lockGraph,
   type CargoMetadata,
-  rootManifestFailures,
   offTokenLines,
   rustFailures,
   signalChokepointFailures,
@@ -1010,27 +1006,6 @@ describe("heavyDependencyFailures", () => {
   });
 });
 
-describe("inheritsWorkspaceLints", () => {
-  it("is true for a [lints] table that says workspace = true, however it is laid out", () => {
-    const tables = [
-      '[package]\nname = "a"\n\n[lints]\nworkspace = true\n',
-      "[lints] # shared\n\n# every crate\nworkspace = true # see Cargo.toml\n",
-      "[lints]\r\nworkspace = true\r\n",
-    ];
-    expect(tables.map(inheritsWorkspaceLints)).toEqual([true, true, true]);
-  });
-
-  it("is false without one, or when it is off or in another table", () => {
-    const tables = [
-      '[package]\nname = "a"\n',
-      "[lints]\nworkspace = false\n",
-      '[lints.clippy]\npedantic = "warn"\n',
-      "[lints]\n\n[package]\nworkspace = true\n",
-    ];
-    expect(tables.map(inheritsWorkspaceLints)).toEqual([false, false, false, false]);
-  });
-});
-
 describe("rustFailures", () => {
   const member =
     '[package]\nname = "a"\n\n[dependencies]\nproptest = { workspace = true }\n\n[lints]\nworkspace = true\n';
@@ -1041,9 +1016,6 @@ describe("rustFailures", () => {
     "crates/b/src/lib.rs": "#[expect(dead_code)]\nfn f() {}\n",
     "crates/b/src/meta.rs": "macro_rules! m { ($a:meta) => { #[$a] fn g() {} } }\n",
     "crates/b/src/pty.rs": "mod ffi;\n",
-    "crates/c/Cargo.toml": `${member}\n[[test]]\nname = "t"\nharness = false\n`,
-    "apps/x/Cargo.toml": member,
-    "crates/a/b/Cargo.toml": member,
     "apps/x/src/sneaky.rs": "#![expect(unsafe_code)]\n",
     "crates/notes/README.md": "#[allow(x)]\n",
   };
@@ -1054,38 +1026,19 @@ describe("rustFailures", () => {
   const about = (path: string) =>
     failures.filter((f) => f.replace(/^([^:]+):\d+: /, "$1: ").startsWith(`${path}: `));
 
-  it("refuses a crate or Rust source anywhere but crates/<name>", () => {
+  it("names a suppression, an attribute a macro builds, and a listed unsafe module's child", () => {
     expect([
-      about("apps/x/Cargo.toml"),
-      about("crates/a/b/Cargo.toml"),
-      about("apps/x/src/sneaky.rs"),
-    ]).toEqual([
-      [expect.stringContaining("a crate lives in crates/<name>/")],
-      [expect.stringContaining("a crate lives in crates/<name>/")],
-      [expect.stringContaining("Rust source lives in a crate under crates/")],
-    ]);
-  });
-
-  it("names a manifest without the workspace lints, a suppression, and an attribute a macro builds", () => {
-    expect([
-      about("crates/a/Cargo.toml"),
-      about("crates/b/Cargo.toml"),
       about("crates/b/src/lib.rs"),
       about("crates/b/src/meta.rs"),
       about("crates/notes/README.md"),
+      about("apps/x/src/sneaky.rs"),
+      about("crates/b/src/pty.rs"),
     ]).toEqual([
-      [],
-      [expect.stringContaining("needs `[lints]`")],
       [expect.stringContaining("#[expect(dead_code)] suppresses a lint")],
       [expect.stringContaining("is built by a macro"), expect.stringContaining("defines a macro")],
       [],
-    ]);
-  });
-
-  it("reads each listed unsafe module, and each member's harness", () => {
-    expect([about("crates/b/src/pty.rs"), about("crates/c/Cargo.toml")]).toEqual([
+      [],
       [expect.stringContaining("declares a child module")],
-      [expect.stringContaining("sets a test harness")],
     ]);
   });
 
@@ -1109,97 +1062,6 @@ describe("rustFailures", () => {
   it("names an unsafe module that no longer exists", () => {
     expect(about("standards/crates.toml").filter((f) => f.includes("UNSAFE"))).toEqual([
       "standards/crates.toml: UNSAFE_MODULES lists missing crates/a/src/gone.rs.",
-    ]);
-  });
-});
-
-const table = (header: string) => [header, ...(ROOT_TABLES[header] ?? []), ""];
-
-describe("rootManifestFailures", () => {
-  const root = [
-    ...table("[workspace]"),
-    ...table("[workspace.package]"),
-    "# Pinned here.",
-    "[workspace.dependencies]",
-    'proptest = { version = "=1.12.0", default-features = false }',
-    "",
-    ...WORKSPACE_LINTS.flatMap((l) => (l.startsWith("[") ? ["", l] : [l])),
-    "",
-    ...table("[profile.release]"),
-    ...table("[profile.release-holder]"),
-    ...table("[profile.dev.package.bazhen-client]"),
-  ].join("\n");
-
-  const deps = (lines: string) =>
-    rootManifestFailures(
-      root.replace("[workspace.dependencies]\n", `[workspace.dependencies]\n${lines}\n`),
-    );
-
-  const wrapped = (version: string) =>
-    deps(`rustix = { version = "${version}", features = [\n  "std",\n  "pty",\n] }`);
-
-  it("accepts a manifest holding the standard's lints and exact pins", () => {
-    expect(rootManifestFailures(root)).toEqual([]);
-  });
-
-  it("refuses a lint level that differs from the standard's", () => {
-    const relaxed = root.replace('unwrap_used = "forbid"', 'unwrap_used = "deny"');
-    const added = root.replace(
-      "[workspace.lints.clippy]\n",
-      '[workspace.lints.clippy]\ncast_lossless = "allow"\n',
-    );
-    expect([rootManifestFailures(relaxed), rootManifestFailures(added)]).toEqual([
-      [expect.stringContaining("differs from WORKSPACE_LINTS")],
-      [expect.stringContaining("differs from WORKSPACE_LINTS")],
-    ]);
-  });
-
-  it("refuses a workspace other than the standard's: excluded crates, patches, other profiles", () => {
-    expect([
-      rootManifestFailures(
-        root.replace('resolver = "3"', 'resolver = "3"\nexclude = ["crates/x"]'),
-      ),
-      rootManifestFailures(`${root}\n[patch.crates-io]\nproptest = { path = "crates/p" }\n`),
-      rootManifestFailures(`${root}\n[profile.test]\noverflow-checks = false\n`),
-      rootManifestFailures(root.replace("lto = true", "")),
-      rootManifestFailures(root.replace(/\[profile\.release\][^[]*/, "")),
-      rootManifestFailures(root.replace('panic = "unwind"', 'panic = "abort"')),
-      rootManifestFailures(root.replace(/\[profile\.release-holder\][^[]*/, "")),
-      rootManifestFailures(root.replace("opt-level = 3", "opt-level = 1")),
-      rootManifestFailures(root.replace(/\[profile\.dev\.package\.bazhen-client\][^[]*/, "")),
-    ]).toEqual([
-      [expect.stringContaining("[workspace] differs from ROOT_TABLES")],
-      [expect.stringContaining("[patch.crates-io] isn't one of the root manifest's tables")],
-      [expect.stringContaining("[profile.test] isn't one of")],
-      [expect.stringContaining("[profile.release] differs")],
-      [expect.stringContaining("[profile.release] is missing")],
-      [expect.stringContaining("[profile.release-holder] differs")],
-      [expect.stringContaining("[profile.release-holder] is missing")],
-      [expect.stringContaining("[profile.dev.package.bazhen-client] differs")],
-      [expect.stringContaining("[profile.dev.package.bazhen-client] is missing")],
-    ]);
-  });
-
-  it("refuses a workspace dependency not pinned exactly, but takes a path to a crate of ours", () => {
-    expect([
-      deps('serde = "1.0.200"'),
-      deps('serde = { version = "^1", features = ["derive"] }'),
-      deps('serde = { version = "=1.0.200", default-features = false }'),
-      deps('holder-proto = { path = "crates/holder-proto" }'),
-      deps('evil = { path = "vendor/evil" }'),
-    ]).toEqual([
-      [expect.stringContaining('`serde = "1.0.200"` must pin an exact version')],
-      [expect.stringContaining("must pin an exact version")],
-      [],
-      [],
-      [expect.stringContaining('(`path = "crates/<name>"`)')],
-    ]);
-  });
-
-  it("reads an entry the formatter wrapped across lines as one", () => {
-    expect([wrapped("=1.1.6"), wrapped("1.1")]).toEqual([
-      [],
-      [expect.stringContaining('`rustix = { version = "1.1", features = [ "std", "pty", ] }`')],
     ]);
   });
 });
@@ -2643,74 +2505,51 @@ describe("decoderFailures", () => {
   });
 });
 
-describe("tomlTables", () => {
-  it("keeps every entry of a repeated array table", () => {
-    expect(tomlTables('[[bin]]\nname = "a"\n[[bin]]\nname = "b"\n').get("[[bin]]")).toEqual([
-      'name = "a"',
-      'name = "b"',
-    ]);
-  });
-
+describe("tomlLines", () => {
   it("joins an entry wrapped across lines, counting no bracket inside a string", () => {
-    const tables = tomlTables(
-      [
-        "[package]",
-        'description = "a [draft {"',
-        "name = 'x]'",
-        'notes = """',
-        "[dependencies]",
-        '"""',
-        "[dependencies]",
-        'serde = { version = "=1.0.229", features = [',
-        '  "derive",',
-        "] }",
-        'proptest = "=1.12.0"',
-      ].join("\n"),
-    );
-    expect([tables.get("[package]"), tables.get("[dependencies]")]).toEqual([
-      ['description = "a [draft {"', "name = 'x]'", 'notes = """ [dependencies] """'],
-      ['serde = { version = "=1.0.229", features = [ "derive", ] }', 'proptest = "=1.12.0"'],
+    expect(
+      tomlLines(
+        [
+          "[package]",
+          'description = "a [draft {"',
+          "name = 'x]'",
+          'notes = """',
+          "[dependencies]",
+          '"""',
+          "[dependencies]",
+          'serde = { version = "=1.0.229", features = [',
+          '  "derive",',
+          "] }",
+        ].join("\n"),
+      ),
+    ).toEqual([
+      "[package]",
+      'description = "a [draft {"',
+      "name = 'x]'",
+      'notes = """ [dependencies] """',
+      "[dependencies]",
+      'serde = { version = "=1.0.229", features = [ "derive", ] }',
     ]);
   });
 
   it("cuts a comment only outside a string", () => {
-    const tables = tomlTables(
-      [
-        "[package]",
-        'description = "Fixes #12"',
-        'name = "x"#\'',
-        "edition = '2024' # a comment",
-        "[dependencies]",
-        'serde = "1.0"',
-      ].join("\n"),
-    );
-    expect([tables.get("[package]"), tables.get("[dependencies]")]).toEqual([
-      ['description = "Fixes #12"', 'name = "x"', "edition = '2024'"],
-      ['serde = "1.0"'],
-    ]);
+    expect(
+      tomlLines(['description = "Fixes #12"', 'name = "x"#\'', "edition = '2024' # a"].join("\n")),
+    ).toEqual(['description = "Fixes #12"', 'name = "x"', "edition = '2024'"]);
   });
 
   it("refuses a one-line string left open at the end of its line", () => {
-    expect(() => tomlTables('[package]\nname = "x\n[dependencies]\nserde = "1.0"\n')).toThrow(
+    expect(() => tomlLines('[package]\nname = "x\n[dependencies]\nserde = "1.0"\n')).toThrow(
       /a string left open at the end of the line `name = "x`/,
     );
   });
 
   it("starts each table afresh, whatever an entry before it left open", () => {
-    const tables = tomlTables(
-      '[package]\nname = { a = [\n[dependencies]\nserde = { version = "1.0", features = [\n  "derive",\n] }\n',
-    );
-    expect([tables.get("[package]"), tables.get("[dependencies]")]).toEqual([
-      ["name = { a = ["],
-      ['serde = { version = "1.0", features = [ "derive", ] }'],
-    ]);
-  });
-
-  it("reads an array table's header as a table of its own", () => {
-    const tables = tomlTables('[dependencies]\na = "=1.0.0"\n[[bin]]\nname = "x"\n');
-    expect([tables.get("[dependencies]"), tables.get("[[bin]]")]).toEqual([
-      ['a = "=1.0.0"'],
-      ['name = "x"'],
+    expect(tomlLines('[package]\nname = { a = [\n[[bin]]\nname = "x"\n')).toEqual([
+      "[package]",
+      "name = { a = [",
+      "[[bin]]",
+      'name = "x"',
     ]);
   });
 });
@@ -2730,17 +2569,11 @@ describe("rustFailures on decoders and fuzz crates", () => {
     },
   );
 
-  it("reads each crate's decoders, and a fuzz crate's manifest as one", () => {
+  it("reads each crate's decoders, and leaves a fuzz crate's manifest to the Rust rules", () => {
     expect([
       failures.filter((f) => f.startsWith("crates/p/src/lib.rs::decode:")),
       failures.filter((f) => f.startsWith("crates/p/fuzz/Cargo.toml:")),
-    ]).toEqual([
-      [expect.stringContaining("takes bytes from outside")],
-      [
-        expect.stringContaining("cargo-fuzz = true"),
-        expect.stringContaining("a workspace of its own"),
-      ],
-    ]);
+    ]).toEqual([[expect.stringContaining("takes bytes from outside")], []]);
   });
 });
 

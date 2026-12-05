@@ -7,7 +7,7 @@ a review asks for something no check covers.
 
 | Rule                                                                                                                                    | Enforced by                                                            |
 | --------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| Crates live only in `crates/<name>`, each taking the workspace lints                                                                    | `make check` (`scripts/check-standards.ts`)                            |
+| Crates live only in `crates/<name>`, each taking the workspace lints                                                                    | `make check` (`crates/bazhen-standards`)                               |
 | Every target is built and tested from where Cargo looks by default; no build script or proc macro of ours                               | `make check` (`scripts/check-standards.ts`)                            |
 | The lint levels, test allowances, `deny.toml` and the gate tasks are the ones below, with nothing beside them to loosen them            | `make check` (`scripts/check-standards.ts`, `crates/bazhen-standards`) |
 | Clippy's pedantic group and the restriction lints below fail the build                                                                  | `make lint-rust` (`-D warnings`)                                       |
@@ -19,7 +19,7 @@ a review asks for something no check covers.
 | No `unwrap`, `expect`, `panic!` or indexing that can panic outside tests; no `todo!`, `unimplemented!`, `unreachable!` or `dbg!` at all | `make lint-rust`                                                       |
 | No `print!` or `eprint!`: stdout and stderr may be the protocol                                                                         | `make lint-rust`                                                       |
 | Every `unsafe` block has a `SAFETY:` comment, one unsafe operation each                                                                 | `make lint-rust`                                                       |
-| Dependencies are pinned exactly in `[workspace.dependencies]`, and members take them from there                                         | `make check` (`scripts/check-standards.ts`)                            |
+| Dependencies are pinned exactly in `[workspace.dependencies]`, and members take them from there                                         | `make check` (`scripts/check-standards.ts`, `crates/bazhen-standards`) |
 | Dependencies have permitted licences, no advisory, one version each                                                                     | `make deny`                                                            |
 | Tests run under nextest                                                                                                                 | `make test-rust`                                                       |
 | Every new Rust test fails on a mutant of the change, or has a `Control:` trailer naming it                                              | CI on pull requests (`make test-falsify`)                              |
@@ -229,9 +229,9 @@ helper. Only when a crate has none, lower the one lint it trips to `deny` in `Ca
 `WORKSPACE_LINTS`, in a commit that names the macro; the scan still guards it. Try a new macro
 under the workspace lints before taking its crate on.
 
-**The configuration is pinned too.** `scripts/check-standards.ts` holds `[workspace.lints]` and the
-root manifest's other tables as `WORKSPACE_LINTS` and `ROOT_TABLES`, and
-`crates/bazhen-standards/src/make.rs` the gate targets in the `Makefile` as `RUST_GATE_TARGETS`.
+**The configuration is pinned too.** `crates/bazhen-standards/src/manifests.rs` holds
+`[workspace.lints]` and the root manifest's other tables as `WORKSPACE_LINTS` and `ROOT_TABLES`,
+compared as TOML, and `crates/bazhen-standards/src/make.rs` the gate targets in the `Makefile` as `RUST_GATE_TARGETS`.
 `crates/bazhen-standards/src/configs.rs` holds
 `rust-toolchain.toml`, `clippy.toml`, `deny.toml`, the root `.cargo/config.toml` (the capping test
 runner, which caps what `cargo run` and `cargo bench` start too), `.cargo/mutants.toml`,
