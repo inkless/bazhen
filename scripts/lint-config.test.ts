@@ -20,19 +20,14 @@ const deep = (glob: string) =>
   patterns(glob).find((p) => p.group[0] === "**/host-guard/src/**")?.group ?? [];
 
 describe("generated oxlint config", () => {
-  it("bans every form of a runtime-holder import from apps/web, and no package the workspace lacks", () => {
-    const web = banned("apps/web/**/*.ts");
+  it("bans every form of a web import from packages/protocol, and no package the workspace lacks", () => {
+    const protocol = banned("packages/protocol/**/*.ts");
     expect([
-      web.filter((group) => /^@bazhen\/[^/*]+$/.test(group)),
-      web.filter((group) => group.includes("runtime-holder")),
+      protocol.filter((group) => /^@bazhen\/[^/*]+$/.test(group)),
+      protocol.filter((group) => group.includes("web")),
     ]).toEqual([
-      ["@bazhen/runtime-holder", "@bazhen/protocol"],
-      [
-        "@bazhen/runtime-holder",
-        "@bazhen/runtime-holder/**",
-        "**/packages/runtime-holder/**",
-        "**/runtime-holder/src/**",
-      ],
+      ["@bazhen/web"],
+      ["@bazhen/web", "@bazhen/web/**", "**/apps/web/**", "**/web/src/**"],
     ]);
   });
 
@@ -40,7 +35,7 @@ describe("generated oxlint config", () => {
     expect([
       banned("apps/web/**/*.ts").includes("react-aria-components"),
       banned("apps/web/src/ui/**/*.ts").includes("react-aria-components"),
-      banned("apps/web/src/ui/**/*.ts").includes("@bazhen/runtime-holder"),
+      banned("apps/web/src/ui/**/*.ts").includes("**/packages/protocol/**"),
     ]).toEqual([true, false, true]);
   });
 

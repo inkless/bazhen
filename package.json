@@ -9,7 +9,6 @@
   "devDependencies": {
     "@bazhen/host-guard": "workspace:*",
     "@bazhen/protocol": "workspace:*",
-    "@bazhen/runtime-holder": "workspace:*",
     "@types/node": "26.6.7",
     "@xterm/addon-unicode11": "0.9.0",
     "@xterm/headless": "6.0.0",

@@ -77,15 +77,6 @@
             "patterns": [
               {
                 "group": [
-                  "@bazhen/runtime-holder",
-                  "@bazhen/runtime-holder/**",
-                  "**/packages/runtime-holder/**",
-                  "**/runtime-holder/src/**"
-                ],
-                "message": "packages/protocol (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
-              {
-                "group": [
                   "@bazhen/web",
                   "@bazhen/web/**",
                   "**/apps/web/**",
@@ -122,15 +113,6 @@
           "error",
           {
             "patterns": [
-              {
-                "group": [
-                  "@bazhen/runtime-holder",
-                  "@bazhen/runtime-holder/**",
-                  "**/packages/runtime-holder/**",
-                  "**/runtime-holder/src/**"
-                ],
-                "message": "packages/protocol (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
               {
                 "group": [
                   "@bazhen/web",
@@ -199,15 +181,6 @@
             "patterns": [
               {
                 "group": [
-                  "@bazhen/runtime-holder",
-                  "@bazhen/runtime-holder/**",
-                  "**/packages/runtime-holder/**",
-                  "**/runtime-holder/src/**"
-                ],
-                "message": "packages/protocol (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
-              {
-                "group": [
                   "@bazhen/web",
                   "@bazhen/web/**",
                   "**/apps/web/**",
@@ -251,15 +224,6 @@
                   "**/protocol/src/**"
                 ],
                 "message": "packages/host-guard (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/protocol."
-              },
-              {
-                "group": [
-                  "@bazhen/runtime-holder",
-                  "@bazhen/runtime-holder/**",
-                  "**/packages/runtime-holder/**",
-                  "**/runtime-holder/src/**"
-                ],
-                "message": "packages/host-guard (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
               },
               {
                 "group": [
@@ -309,15 +273,6 @@
                   "**/protocol/src/**"
                 ],
                 "message": "packages/host-guard (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/protocol."
-              },
-              {
-                "group": [
-                  "@bazhen/runtime-holder",
-                  "@bazhen/runtime-holder/**",
-                  "**/packages/runtime-holder/**",
-                  "**/runtime-holder/src/**"
-                ],
-                "message": "packages/host-guard (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
               },
               {
                 "group": [
@@ -389,15 +344,6 @@
               },
               {
                 "group": [
-                  "@bazhen/runtime-holder",
-                  "@bazhen/runtime-holder/**",
-                  "**/packages/runtime-holder/**",
-                  "**/runtime-holder/src/**"
-                ],
-                "message": "packages/host-guard (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
-              {
-                "group": [
                   "@bazhen/web",
                   "@bazhen/web/**",
                   "**/apps/web/**",
@@ -419,145 +365,6 @@
     },
     {
       "files": [
-        "packages/runtime-holder/**/*.ts",
-        "packages/runtime-holder/**/*.tsx"
-      ],
-      "rules": {
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "group": [
-                  "@bazhen/web",
-                  "@bazhen/web/**",
-                  "**/apps/web/**",
-                  "**/web/src/**"
-                ],
-                "message": "packages/runtime-holder (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
-              },
-              {
-                "group": [
-                  "**/host-guard/src/**"
-                ],
-                "message": "packages/runtime-holder (tech-stack-and-scaffold.md §3, docs/standards/code.md) imports host-guard only as @bazhen/host-guard: its modules export forms with seams that can vouch for any pid."
-              },
-              {
-                "group": [
-                  "ws",
-                  "@xterm/*"
-                ],
-                "message": "packages/runtime-holder (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": [
-        "packages/runtime-holder/**/*.test.ts",
-        "packages/runtime-holder/**/*.test.tsx"
-      ],
-      "rules": {
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "group": [
-                  "@bazhen/web",
-                  "@bazhen/web/**",
-                  "**/apps/web/**",
-                  "**/web/src/**"
-                ],
-                "message": "packages/runtime-holder (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
-              },
-              {
-                "group": [
-                  "**/host-guard/src/**"
-                ],
-                "message": "packages/runtime-holder (tech-stack-and-scaffold.md §3, docs/standards/code.md) imports host-guard only as @bazhen/host-guard: its modules export forms with seams that can vouch for any pid."
-              },
-              {
-                "group": [
-                  "ws",
-                  "@xterm/*"
-                ],
-                "message": "packages/runtime-holder (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
-              },
-              {
-                "group": [
-                  "fs",
-                  "node:fs",
-                  "fs/promises",
-                  "node:fs/promises",
-                  "os",
-                  "node:os",
-                  "net",
-                  "node:net",
-                  "http",
-                  "node:http",
-                  "https",
-                  "node:https",
-                  "http2",
-                  "node:http2",
-                  "dgram",
-                  "node:dgram",
-                  "tls",
-                  "node:tls",
-                  "child_process",
-                  "node:child_process",
-                  "worker_threads",
-                  "node:worker_threads",
-                  "sqlite",
-                  "node:sqlite"
-                ],
-                "message": "A *.test.ts is a small test: no files, sockets, processes or databases. Rename it *.medium.test.ts (docs/standards/testing.md)."
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": [
-        "packages/runtime-holder/**/*.medium.test.ts"
-      ],
-      "rules": {
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "group": [
-                  "@bazhen/web",
-                  "@bazhen/web/**",
-                  "**/apps/web/**",
-                  "**/web/src/**"
-                ],
-                "message": "packages/runtime-holder (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
-              },
-              {
-                "group": [
-                  "**/host-guard/src/**"
-                ],
-                "message": "packages/runtime-holder (tech-stack-and-scaffold.md §3, docs/standards/code.md) imports host-guard only as @bazhen/host-guard: its modules export forms with seams that can vouch for any pid."
-              },
-              {
-                "group": [
-                  "ws",
-                  "@xterm/*"
-                ],
-                "message": "packages/runtime-holder (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": [
         "tests/api/**/*.ts",
         "tests/api/**/*.tsx"
       ],
@@ -566,15 +373,6 @@
           "error",
           {
             "patterns": [
-              {
-                "group": [
-                  "@bazhen/runtime-holder",
-                  "@bazhen/runtime-holder/**",
-                  "**/packages/runtime-holder/**",
-                  "**/runtime-holder/src/**"
-                ],
-                "message": "tests/api (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
               {
                 "group": [
                   "@bazhen/web",
@@ -605,15 +403,6 @@
           "error",
           {
             "patterns": [
-              {
-                "group": [
-                  "@bazhen/runtime-holder",
-                  "@bazhen/runtime-holder/**",
-                  "**/packages/runtime-holder/**",
-                  "**/runtime-holder/src/**"
-                ],
-                "message": "tests/api (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
               {
                 "group": [
                   "@bazhen/web",
@@ -674,15 +463,6 @@
             "patterns": [
               {
                 "group": [
-                  "@bazhen/runtime-holder",
-                  "@bazhen/runtime-holder/**",
-                  "**/packages/runtime-holder/**",
-                  "**/runtime-holder/src/**"
-                ],
-                "message": "tests/api (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
-              {
-                "group": [
                   "@bazhen/web",
                   "@bazhen/web/**",
                   "**/apps/web/**",
@@ -711,15 +491,6 @@
           "error",
           {
             "patterns": [
-              {
-                "group": [
-                  "@bazhen/runtime-holder",
-                  "@bazhen/runtime-holder/**",
-                  "**/packages/runtime-holder/**",
-                  "**/runtime-holder/src/**"
-                ],
-                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
               {
                 "group": [
                   "@bazhen/web",
@@ -758,15 +529,6 @@
             "patterns": [
               {
                 "group": [
-                  "@bazhen/runtime-holder",
-                  "@bazhen/runtime-holder/**",
-                  "**/packages/runtime-holder/**",
-                  "**/runtime-holder/src/**"
-                ],
-                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
-              {
-                "group": [
                   "@bazhen/web",
                   "@bazhen/web/**",
                   "**/apps/web/**",
@@ -795,15 +557,6 @@
           "error",
           {
             "patterns": [
-              {
-                "group": [
-                  "@bazhen/runtime-holder",
-                  "@bazhen/runtime-holder/**",
-                  "**/packages/runtime-holder/**",
-                  "**/runtime-holder/src/**"
-                ],
-                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
               {
                 "group": [
                   "@bazhen/web",
@@ -871,15 +624,6 @@
             "patterns": [
               {
                 "group": [
-                  "@bazhen/runtime-holder",
-                  "@bazhen/runtime-holder/**",
-                  "**/packages/runtime-holder/**",
-                  "**/runtime-holder/src/**"
-                ],
-                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
-              {
-                "group": [
                   "@bazhen/web",
                   "@bazhen/web/**",
                   "**/apps/web/**",
@@ -916,15 +660,6 @@
           "error",
           {
             "patterns": [
-              {
-                "group": [
-                  "@bazhen/runtime-holder",
-                  "@bazhen/runtime-holder/**",
-                  "**/packages/runtime-holder/**",
-                  "**/runtime-holder/src/**"
-                ],
-                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
               {
                 "group": [
                   "@bazhen/protocol",
@@ -971,15 +706,6 @@
           "error",
           {
             "patterns": [
-              {
-                "group": [
-                  "@bazhen/runtime-holder",
-                  "@bazhen/runtime-holder/**",
-                  "**/packages/runtime-holder/**",
-                  "**/runtime-holder/src/**"
-                ],
-                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
               {
                 "group": [
                   "@bazhen/protocol",
@@ -1056,15 +782,6 @@
             "patterns": [
               {
                 "group": [
-                  "@bazhen/runtime-holder",
-                  "@bazhen/runtime-holder/**",
-                  "**/packages/runtime-holder/**",
-                  "**/runtime-holder/src/**"
-                ],
-                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
-              {
-                "group": [
                   "@bazhen/protocol",
                   "@bazhen/protocol/**",
                   "**/packages/protocol/**",
@@ -1111,15 +828,6 @@
             "patterns": [
               {
                 "group": [
-                  "@bazhen/runtime-holder",
-                  "@bazhen/runtime-holder/**",
-                  "**/packages/runtime-holder/**",
-                  "**/runtime-holder/src/**"
-                ],
-                "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
-              {
-                "group": [
                   "@bazhen/protocol",
                   "@bazhen/protocol/**",
                   "**/packages/protocol/**",
@@ -1157,15 +865,6 @@
           "error",
           {
             "patterns": [
-              {
-                "group": [
-                  "@bazhen/runtime-holder",
-                  "@bazhen/runtime-holder/**",
-                  "**/packages/runtime-holder/**",
-                  "**/runtime-holder/src/**"
-                ],
-                "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
               {
                 "group": [
                   "@bazhen/protocol",
@@ -1233,15 +932,6 @@
           "error",
           {
             "patterns": [
-              {
-                "group": [
-                  "@bazhen/runtime-holder",
-                  "@bazhen/runtime-holder/**",
-                  "**/packages/runtime-holder/**",
-                  "**/runtime-holder/src/**"
-                ],
-                "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/runtime-holder."
-              },
               {
                 "group": [
                   "@bazhen/protocol",

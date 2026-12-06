@@ -1,6 +1,5 @@
-//! The daemon's side of its `bazhen-holder` terminals, as `packages/runtime-holder` is: a client
-//! for one holder's socket, the content-addressed installs holders run from, and where their
-//! sockets go.
+//! The daemon's side of its `bazhen-holder` terminals: a client for one holder's socket, the
+//! content-addressed installs holders run from, and where their sockets go.
 //!
 //! - `client`: one connection to a holder, past `hello`, whose replies answer the requests that
 //!   asked and whose events go to a stream of their own, ending with the connection's end;

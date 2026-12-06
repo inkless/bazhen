@@ -52,14 +52,14 @@ check rejects a pull request whose new test passes without your change.
   Rename the file `*.medium.test.ts`; don't work around the rule.
 - **Lint rejects `if`, `&&` and `??` inside a test body.** Split the cases into separate
   tests, or move the logic into a helper at module scope, as the property test does.
-- **No mocks of code we own.** Use a fake object built from the real interface, like the
-  holder fake in `packages/runtime-holder/src/testing/fake-holder.ts`. No fake timers: pass time
+- **No mocks of code we own.** Use a fake object built from the real interface. No fake
+  timers: pass time
   and IDs in.
 - **A source file with runtime code needs a sibling test.** `make check` names any that lack
   one.
 - **A guard's break may change only the reverted source the test imports directly, and must change
   its code.** Falsify refuses a break of the test, of anything in a folder named testing
-  (`packages/runtime-holder/src/testing/`) or a `*fixture*` file, of a file the test never loads,
+  or a `*fixture*` file, of a file the test never loads,
   or of comments and layout alone. A break that slows code down must fail the test's bound in
   seconds: a timeout is no verdict.
 

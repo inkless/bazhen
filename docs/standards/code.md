@@ -32,8 +32,6 @@ tests share.
 Each layer has one job:
 
 - `packages/protocol` is the shared types and schemas that cross the network.
-- `packages/runtime-holder` is a client of the holders' protocol
-  (`packages/protocol/src/holder.ts`).
 - `packages/host-guard/src/signal.ts` is the only TypeScript that sends a signal, product and tests
   alike. A signal reaches only a group this process started (`spawnGroup`), or a `bazhen-holder`
   checked by its command and start time (`vouchHolderProcess`, `killHolder`), and never 0, ±1, this

@@ -12,7 +12,6 @@ on:
   pull_request:
     paths:
       - "packages/host-guard/**"
-      - "packages/runtime-holder/**"
       - "crates/bazhen-holder/**"
       - "crates/bazhen-host-guard/**"
       - "crates/bazhen-runtime-holder/**"

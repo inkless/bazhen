@@ -36,7 +36,6 @@ export type Area = {
 const PACKAGE_DIR: Record<string, string> = {
   "@bazhen/protocol": "packages/protocol",
   "@bazhen/host-guard": "packages/host-guard",
-  "@bazhen/runtime-holder": "packages/runtime-holder",
   "@bazhen/web": "apps/web",
 };
 
@@ -51,7 +50,7 @@ const WEB_PROTOCOL = ["web", "id"];
 export const MATRIX: Area[] = [
   {
     dir: "packages/protocol",
-    banned: ["@bazhen/runtime-holder", "@bazhen/web"],
+    banned: ["@bazhen/web"],
     platformFree: true,
     thirdParty: RUNTIME_LIBS,
   },
@@ -59,29 +58,24 @@ export const MATRIX: Area[] = [
   {
     dir: "packages/host-guard",
     seamsForTestsOnly: true,
-    banned: ["@bazhen/protocol", "@bazhen/runtime-holder", "@bazhen/web"],
-    thirdParty: RUNTIME_LIBS,
-  },
-  {
-    dir: "packages/runtime-holder",
-    banned: ["@bazhen/web"],
+    banned: ["@bazhen/protocol", "@bazhen/web"],
     thirdParty: RUNTIME_LIBS,
   },
   // make dev's suite, all the TypeScript left of the api tests: it reaches the daemon only from
   // outside. It may use @bazhen/host-guard, a dependency-free safety guard, not a daemon internal.
   {
     dir: "tests/api",
-    banned: ["@bazhen/runtime-holder", "@bazhen/web"],
+    banned: ["@bazhen/web"],
   },
   // The page against the real daemon: it reaches the daemon over its public surfaces too.
   {
     dir: "tests/e2e",
     playwrightTestIn: "page.ts",
-    banned: ["@bazhen/runtime-holder", "@bazhen/web"],
+    banned: ["@bazhen/web"],
   },
   {
     dir: "apps/web",
-    banned: ["@bazhen/runtime-holder"],
+    banned: [],
     onlySubpaths: { "@bazhen/protocol": WEB_PROTOCOL },
     platformFree: true,
     thirdParty: ["ws"],
@@ -90,7 +84,7 @@ export const MATRIX: Area[] = [
   // After apps/web, whose rule it replaces for these files: the one place widgets are wrapped.
   {
     dir: "apps/web/src/ui",
-    banned: ["@bazhen/runtime-holder"],
+    banned: [],
     onlySubpaths: { "@bazhen/protocol": WEB_PROTOCOL },
     platformFree: true,
     thirdParty: ["ws"],

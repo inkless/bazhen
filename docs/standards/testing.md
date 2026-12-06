@@ -289,7 +289,7 @@ Every new test must be shown to fail without the code it covers.
   Before any test runs, falsify refuses a break that creates, deletes, renames or copies a file,
   changes a mode or is binary, that changes a file other than the reverted source the test imports
   directly (the files that made it SURVIVED), or that changes anything in a folder named testing (as
-  `packages/runtime-holder/src/testing/`) or a file whose name holds `fixture`, so the break is of
+  `crates/bazhen-daemon/src/testing/`) or a file whose name holds `fixture`, so the break is of
   the code, not of what the test feeds it. It refuses a break that leaves every file it changes with
   the tokens it has at HEAD, so a comment or a reflow can't stand in for a break under a flaky test.
   It refuses a break that doesn't apply to HEAD, a test written with `.fails`, whose result a break
@@ -321,7 +321,7 @@ Every new test must be shown to fail without the code it covers.
   The names are the limit of the support-code rule: test support that the branch also changed, in no
   folder named testing and in no file named `*fixture*`, can be broken by a guard or a control, and
   the reviewer catches it by reading the break. So put test support in a folder named testing, as
-  `packages/runtime-holder/src/testing/` is, or in a file whose name holds `fixture`.
+  `crates/bazhen-daemon/src/testing/` is, or in a file whose name holds `fixture`.
 
 - **Renamed and moved tests.** A test given a truer title, or moved to another test file, and
   nothing else isn't new. Read by title in its file, it looks new, and passing on the base it
