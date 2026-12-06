@@ -1,0 +1,734 @@
+//! Mail to a Claude Code agent: how it is woken, folded into a running turn, asked about, offered
+//! again and given up on, and what the agent's activity and status line say meanwhile.
+
+use std::thread;
+use std::time::Duration;
+
+use bazhen_holder_proto::body::Signal;
+use bazhen_protocol::agents::{
+    Activity, ActivitySource, ActivityValue, AgentState, LaunchAgentResponse,
+};
+use bazhen_protocol::events::{Event, EventFrame};
+use bazhen_protocol::mail::{
+    Attention, AttentionAction, AttentionCloseReason, AttentionKind, AttentionState, MailboxState,
+    ReplyAttentionResponse,
+};
+use bazhen_protocol::mail_events::{MailRequeued, RequeueReason};
+use bazhen_protocol::stream::AttachmentMode;
+use bazhen_testkit::fake_anthropic::{FAKE_QUESTION, FakeAnthropic};
+use serde_json::json;
+
+use crate::support::{Cursor, Daemon, EventStream, Res, UP, terminal, wait_within};
+
+/// Past a turn the fake model holds back, or one that runs a tool once allowed.
+const TURN: Duration = Duration::from_secs(60);
+
+/// Past every offer of a message whose turns all fail.
+const GIVING_UP: Duration = Duration::from_secs(90);
+
+/// How long after a read that found nothing to type the second one comes.
+const AGAIN: Duration = Duration::from_millis(500);
+
+/// A daemon on `model` whose agents take turns from it.
+fn daemon(model: &FakeAnthropic) -> Res<Daemon> {
+    Daemon::start_with(&[("ANTHROPIC_BASE_URL", model.url())])
+}
+
+/// A Claude Code agent up and running.
+fn agent(daemon: &Daemon) -> Res<LaunchAgentResponse> {
+    let launched = daemon.launch_up("mail")?;
+    daemon.agent_running(launched.agent_id.as_str())?;
+    Ok(launched)
+}
+
+/// What the agent's harness last said it is doing.
+fn doing(daemon: &Daemon, agent: &str) -> Res<Option<ActivityValue>> {
+    Ok(daemon.shown_agent(agent)?.activity.map(|a| a.value))
+}
+
+/// Waits within `within` until the agent's harness says it is doing `value`.
+fn doing_becomes(daemon: &Daemon, agent: &str, value: ActivityValue, within: Duration) -> Res<()> {
+    wait_within(&format!("{agent} {value:?}"), within, || {
+        Ok(doing(daemon, agent)? == Some(value))
+    })
+}
+
+/// Waits until an item naming `text` opens.
+fn opens(daemon: &Daemon, text: &str) -> Res<Attention> {
+    let mut item = None;
+    wait_within(&format!("an item naming {text:?}"), UP, || {
+        item = daemon.open_naming(text)?.into_iter().next();
+        Ok(item.is_some())
+    })?;
+    item.ok_or_else(|| "no item".into())
+}
+
+/// Allows the item, keyed by `key`: the status, which may be a refusal.
+fn allow_status(daemon: &Daemon, item: &Attention, key: &str) -> Res<u16> {
+    let body = json!({ "idempotencyKey": key, "decision": "allow" });
+    Ok(daemon
+        .call(
+            "POST",
+            &format!("/v1/attention/{}/answer", item.id),
+            Some(&body),
+        )?
+        .status)
+}
+
+/// The item as `/v1/state` shows it now.
+fn item_now(daemon: &Daemon, item: &Attention) -> Res<Option<Attention>> {
+    Ok(daemon
+        .state()?
+        .attention
+        .into_iter()
+        .find(|a| a.id == item.id))
+}
+
+/// Whether the agent's TUI is in the middle of a turn: its spinner, a glyph then a verb ending in
+/// "…" (a finished turn's line, "✻ Worked for 3s", has none). With a status line set, as Bazhen
+/// always sets one, the TUI shows no "esc to interrupt" hint.
+fn busy(daemon: &Daemon, terminal: &str) -> Res<bool> {
+    Ok(daemon.screen(terminal)?.lines().any(|line| {
+        let mut chars = line.trim_start().chars();
+        chars.next().is_some_and(|c| "·✢✳✶✻✽*".contains(c))
+            && chars.next() == Some(' ')
+            && chars.next().is_some_and(|c| !c.is_whitespace())
+            && line.contains('…')
+    }))
+}
+
+/// Waits until the agent's TUI is in the middle of a turn.
+fn busy_becomes(daemon: &Daemon, terminal: &str) -> Res<()> {
+    wait_within("the turn's spinner", UP, || busy(daemon, terminal))
+}
+
+/// Opens an event stream from now on.
+fn stream(daemon: &Daemon) -> Res<EventStream> {
+    daemon.socket_events(&Cursor::of(&daemon.state()?))
+}
+
+/// Every event the stream has had about `entity`, once it has every event the store holds.
+fn about(daemon: &Daemon, stream: &EventStream, entity: &str) -> Res<Vec<Event>> {
+    daemon.caught_up(stream)?;
+    Ok(stream
+        .seen()?
+        .frames
+        .into_iter()
+        .filter_map(|f| match f {
+            EventFrame::Event { event } if event.entity_id == entity => Some(event),
+            _ => None,
+        })
+        .collect())
+}
+
+/// The events' kinds, in order.
+fn kinds(events: &[Event]) -> Vec<&str> {
+    events.iter().map(|e| e.kind.as_str()).collect()
+}
+
+/// Why each requeue among the events happened, in order.
+fn requeues(events: &[Event]) -> Res<Vec<RequeueReason>> {
+    events
+        .iter()
+        .filter(|e| e.kind == "mailbox.requeued")
+        .map(|e| Ok(serde_json::from_value::<MailRequeued>(e.payload.clone())?.reason))
+        .collect()
+}
+
+/// Types what `keys` gives into the agent's TUI through a view, once a second, until it gives
+/// nothing; fails after `UP`. A keystroke a slow runner lost is sent again, and none once the
+/// screen has moved on.
+fn type_while(
+    daemon: &Daemon,
+    terminal: &str,
+    mut keys: impl FnMut() -> Res<Option<String>>,
+) -> Res<()> {
+    let view = daemon.view(terminal, AttachmentMode::Interactive)?;
+    view.drive()?;
+    let typed = wait_within("the TUI to take the keys", UP, || {
+        // A read can catch the TUI mid-redraw: the screen has moved on only once a second read,
+        // a moment later, agrees.
+        let mut next = keys()?;
+        if next.is_none() {
+            thread::sleep(AGAIN);
+            next = keys()?;
+        }
+        let Some(keys) = next else {
+            return Ok(true);
+        };
+        view.type_text(&keys)?;
+        thread::sleep(Duration::from_secs(1));
+        Ok(false)
+    });
+    view.close();
+    typed
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn keeps_the_users_status_line_and_says_what_the_agent_does_through_turns_asks_and_a_subagent() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let daemon = daemon(&model).unwrap();
+    // The user's own status line, which Bazhen's must keep drawing.
+    daemon
+        .claude_settings(json!({ "statusLine": {
+            "type": "command",
+            "command": "printf 'user line: '; cat >/dev/null; printf ok",
+        } }))
+        .unwrap();
+    let run = || -> Res<_> {
+        let launched = agent(&daemon)?;
+        let agent = launched.agent_id.to_string();
+        daemon.agent_shows(&launched, "user line: ok")?;
+        wait_within("the model from the status line", UP, || {
+            Ok(daemon
+                .shown_agent(&agent)?
+                .usage
+                .is_some_and(|u| u.model.is_some()))
+        })?;
+        let usage = daemon.shown_agent(&agent)?.usage;
+        Ok((
+            usage.and_then(|u| u.context_window_tokens).is_some(),
+            through_a_turn(&daemon, &launched)?,
+            through_an_ask(&daemon, &agent)?,
+            past_a_subagent(&daemon, &model, &agent)?,
+        ))
+    };
+    assert_eq!(
+        daemon.explained(run()).unwrap(),
+        (
+            true,
+            (Some(ActivityValue::Working), Some(ActivitySource::Native)),
+            Some(ActivityValue::NeedsApproval),
+            (
+                Some("subagent running".to_owned()),
+                Some(ActivityValue::Working),
+                true
+            ),
+        ),
+        "context use from the status line; idle, working through a turn and idle after; needing \
+         approval at an ask; and working while a background subagent runs"
+    );
+}
+
+/// Idle once started, working through a slow turn while the TUI spins, idle after: what it
+/// said mid-turn, and where its idle came from.
+fn through_a_turn(
+    daemon: &Daemon,
+    launched: &LaunchAgentResponse,
+) -> Res<(Option<ActivityValue>, Option<ActivitySource>)> {
+    let agent = launched.agent_id.as_str();
+    // A fresh agent's SessionStart says it waits for its first prompt.
+    doing_becomes(daemon, agent, ActivityValue::Idle, UP)?;
+    let message = daemon.mail(agent, "activity", "[[fake:slow:4000]] Take a moment.")?;
+    doing_becomes(daemon, agent, ActivityValue::Working, UP)?;
+    busy_becomes(daemon, &terminal(launched)?)?;
+    let mid = doing(daemon, agent)?;
+    daemon.message_becomes(&message, MailboxState::Delivered, TURN)?;
+    doing_becomes(daemon, agent, ActivityValue::Idle, UP)?;
+    let source = daemon.shown_agent(agent)?.activity.map(|a| a.source);
+    Ok((mid, source))
+}
+
+/// What the agent says while its turn asks to run a tool, which is then allowed.
+fn through_an_ask(daemon: &Daemon, agent: &str) -> Res<Option<ActivityValue>> {
+    let message = daemon.mail(agent, "activity-tool", "[[fake:bash:touch activity-tool]]")?;
+    let item = opens(daemon, "touch activity-tool")?;
+    let asking = doing(daemon, agent)?;
+    daemon.answer(&item, "activity-allow", "allow")?;
+    daemon.message_becomes(&message, MailboxState::Delivered, TURN)?;
+    doing_becomes(daemon, agent, ActivityValue::Idle, UP)?;
+    Ok(asking)
+}
+
+/// A turn that starts a background subagent and stops at once, which answers 8 s later: the
+/// detail while it runs, what the agent says 3 s on, and whether its result reached the model.
+fn past_a_subagent(
+    daemon: &Daemon,
+    model: &FakeAnthropic,
+    agent: &str,
+) -> Res<(Option<String>, Option<ActivityValue>, bool)> {
+    let message = daemon.mail(agent, "subagent", "[[fake:agent]] Start a helper.")?;
+    daemon.message_becomes(&message, MailboxState::Delivered, TURN)?;
+    doing_becomes(daemon, agent, ActivityValue::Working, UP)?;
+    let detail = daemon.shown_agent(agent)?.activity.and_then(|a| a.detail);
+    thread::sleep(Duration::from_secs(3));
+    let later = doing(daemon, agent)?;
+    // Its result starts one more main turn; when that stops, nothing is left running.
+    doing_becomes(daemon, agent, ActivityValue::Idle, UP)?;
+    let ran = model
+        .requests()
+        .iter()
+        .any(|r| r.contains("A background task."));
+    Ok((detail, later, ran))
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn wakes_the_idle_agent_asks_the_inbox_before_a_tool_and_refuses_a_closed_items_answer() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let daemon = daemon(&model).unwrap();
+    let run = || -> Res<_> {
+        let agent = agent(&daemon)?.agent_id.to_string();
+        let hello = daemon.mail(&agent, "hello", "Reply to confirm you got this.")?;
+        daemon.message_becomes(&hello, MailboxState::Delivered, TURN)?;
+        let woken = model
+            .requests()
+            .iter()
+            .any(|r| r.contains(&hello) && r.contains("Reply to confirm"));
+
+        let tool = daemon.mail(&agent, "tool", "[[fake:bash:touch approved-by-inbox]]")?;
+        let item = opens(&daemon, "touch approved-by-inbox")?;
+        daemon.answer(&item, "allow", "allow")?;
+        let ran = daemon.home.join("work/approved-by-inbox");
+        wait_within("the allowed tool to run", UP, || Ok(ran.exists()))?;
+        let closed = item_now(&daemon, &item)?.map(|a| (a.state, a.close_reason));
+        daemon.message_becomes(&tool, MailboxState::Delivered, TURN)?;
+
+        let late = daemon.mail(&agent, "late", "[[fake:bash:touch answered-once]]")?;
+        let item = opens(&daemon, "touch answered-once")?;
+        let answers = (
+            allow_status(&daemon, &item, "first")?,
+            allow_status(&daemon, &item, "second")?,
+        );
+        daemon.message_becomes(&late, MailboxState::Delivered, TURN)?;
+        Ok((woken, closed, answers))
+    };
+    assert_eq!(
+        daemon.explained(run()).unwrap(),
+        (
+            true,
+            Some((AttentionState::Closed, Some(AttentionCloseReason::Answered))),
+            (200, 409)
+        ),
+        "the message in the woken turn, the tool run once allowed and its item closed answered, \
+         and a second answer refused"
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn delivers_mail_once_respawned_on_its_session_and_follows_it_to_the_session_clear_starts() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let daemon = daemon(&model).unwrap();
+    let run = || -> Res<_> {
+        let launched = agent(&daemon)?;
+        let agent = launched.agent_id.to_string();
+        // A session with no turn on disk has nothing to resume, and a respawn is refused.
+        let first = daemon.mail(&agent, "before-respawn", "Reply to confirm.")?;
+        daemon.message_becomes(&first, MailboxState::Delivered, TURN)?;
+        wait_within("the turn in its transcript", UP, || {
+            Ok(daemon.transcript(&agent)?.contains(r#""type":"assistant""#))
+        })?;
+        // Mail reaches Claude Code only through hooks installed at launch, so this shows a
+        // respawn resumes the session with them.
+        daemon.signal_agent(&agent, Signal::Sigkill)?;
+        daemon.agent_becomes(&agent, AgentState::Exited)?;
+        let generation = daemon.shown_agent(&agent)?.generation;
+        let respawned = daemon.agent_verb(
+            &agent,
+            "respawn",
+            "respawn",
+            json!({ "generation": generation }),
+        )?;
+        // The resumed TUI replays the conversation, which can push its banner off the screen;
+        // its SessionStart says it is up, and a respawn's first activity is its own, since the
+        // store forgets the last process's.
+        doing_becomes(&daemon, &agent, ActivityValue::Idle, UP)?;
+        let after = daemon.mail(
+            &agent,
+            "after-respawn",
+            "Reply to confirm, after the respawn.",
+        )?;
+        daemon.message_becomes(&after, MailboxState::Delivered, TURN)?;
+
+        let session = |daemon: &Daemon| -> Res<Option<String>> {
+            Ok(daemon.shown_agent(&agent)?.external_ref.map(|r| r.id))
+        };
+        let before = session(&daemon)?;
+        daemon.prompt(&launched, "/clear")?;
+        // The new session's SessionStart, from the terminal's own process, moves the binding.
+        wait_within("the session /clear starts", UP, || {
+            Ok(session(&daemon)? != before)
+        })?;
+        let cleared = daemon.mail(&agent, "after-clear", "Reply to confirm, after the clear.")?;
+        daemon.message_becomes(&cleared, MailboxState::Delivered, TURN)?;
+        Ok((respawned, before.is_some()))
+    };
+    assert_eq!(
+        daemon.explained(run()).unwrap(),
+        (200, true),
+        "respawned, then mail delivered there and on the session /clear started"
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn takes_a_prompt_typed_mid_turn_as_part_of_it_and_offers_mail_again_after_an_interrupt() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let daemon = daemon(&model).unwrap();
+    let run = || -> Res<_> {
+        let launched = agent(&daemon)?;
+        let agent = launched.agent_id.to_string();
+        let terminal = terminal(&launched)?;
+
+        let events = stream(&daemon)?;
+        let typed_over = daemon.mail(&agent, "typed-over", "[[fake:slow:6000]] Take your time.")?;
+        busy_becomes(&daemon, &terminal)?;
+        daemon.prompt(&launched, "Also say hi.")?;
+        daemon.message_becomes(&typed_over, MailboxState::Delivered, TURN)?;
+        let typed = about(&daemon, &events, &typed_over)?;
+
+        let interrupted =
+            daemon.mail(&agent, "interrupted", "[[fake:slow:15000]] Take your time.")?;
+        // The last turn's spinner can still show after its Stop: the turn to interrupt is the
+        // one that took this message, under way once the message is seen.
+        daemon.message_becomes(&interrupted, MailboxState::Seen, UP)?;
+        // Mid-reply: the TUI offers to interrupt while the model's answer is held back. Esc at
+        // the prompt opens a menu, so none is sent once the turn has stopped.
+        busy_becomes(&daemon, &terminal)?;
+        type_while(&daemon, &terminal, || {
+            Ok(busy(&daemon, &terminal)?.then(|| "\x1b".to_owned()))
+        })?;
+        daemon.prompt(&launched, "Something else, please.")?;
+        daemon.message_becomes(&interrupted, MailboxState::Delivered, TURN)?;
+        let story = about(&daemon, &events, &interrupted)?;
+        Ok((
+            kinds(&typed).contains(&"mailbox.delivered"),
+            requeues(&typed)?,
+            requeues(&story)?,
+        ))
+    };
+    assert_eq!(
+        daemon.explained(run()).unwrap(),
+        (true, vec![], vec![RequeueReason::Interrupted]),
+        "a typed prompt taken into the turn, and an interrupted turn's mail offered again"
+    );
+}
+
+/// The number of the "No" choice a dialog on `screen` offers, if one shows: a digit, ". No" and
+/// no more of a word, as the rendered grid spaces it.
+fn no_choice(screen: &str) -> Option<String> {
+    screen.lines().find_map(|line| {
+        line.match_indices(". No").find_map(|(at, _)| {
+            let digit = line
+                .get(..at)?
+                .chars()
+                .last()
+                .filter(char::is_ascii_digit)?;
+            let after = line.get(at + ". No".len()..)?.chars().next();
+            after
+                .is_none_or(|c| !c.is_alphanumeric())
+                .then(|| digit.to_string())
+        })
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn delivers_mail_after_the_human_says_no_at_claude_codes_dialog_then_asks_again() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let daemon = daemon(&model).unwrap();
+    let run = || -> Res<_> {
+        let launched = agent(&daemon)?;
+        let agent = launched.agent_id.to_string();
+        let terminal = terminal(&launched)?;
+        let events = stream(&daemon)?;
+        let denied = daemon.mail(&agent, "denied", "[[fake:bash:touch denied-tool]]")?;
+        opens(&daemon, "touch denied-tool")?;
+        // The item opens on the hook, which can come before the TUI draws its dialog.
+        wait_within("Claude Code's dialog", UP, || {
+            Ok(no_choice(&daemon.screen(&terminal)?).is_some())
+        })?;
+        // "No" in Claude Code's own permission dialog, while it shows.
+        type_while(&daemon, &terminal, || {
+            Ok(no_choice(&daemon.screen(&terminal)?))
+        })?;
+        // No hook follows the No: the waiter beside the request is what takes this.
+        let next = daemon.mail(&agent, "after-deny", "Are you still there?")?;
+        daemon.message_becomes(&next, MailboxState::Delivered, TURN)?;
+        // The denied message, requeued by the turn that took the next, asks again.
+        let item = opens(&daemon, "touch denied-tool")?;
+        daemon.answer(&item, "denied-allow", "allow")?;
+        daemon.message_becomes(&denied, MailboxState::Delivered, TURN)?;
+        doing_becomes(&daemon, &agent, ActivityValue::Idle, UP)?;
+        requeues(&about(&daemon, &events, &denied)?)
+    };
+    assert_eq!(
+        daemon.explained(run()).unwrap(),
+        [RequeueReason::Interrupted],
+        "the denied message offered again once, then delivered"
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn folds_mail_sent_during_a_turn_into_it_and_leaves_mail_too_long_to_fold_for_a_wake() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let daemon = daemon(&model).unwrap();
+    // Claude Code cuts a fold's text at about 10,000 characters; a wake's arrives whole.
+    let long_body = format!("{} END-OF-LONG", "z".repeat(12_000));
+    let run = || -> Res<_> {
+        let agent = agent(&daemon)?.agent_id.to_string();
+        let events = stream(&daemon)?;
+        let folded =
+            during_a_tool_call(&daemon, &agent, "fold", "A message for the running turn.")?;
+        let folded = about(&daemon, &events, &folded)?;
+        let beside_the_result = model
+            .requests()
+            .iter()
+            .filter(|r| r.contains("tool_result"))
+            .any(|r| r.contains("A message for the running turn."));
+        let long = during_a_tool_call(&daemon, &agent, "long", &long_body)?;
+        let long = about(&daemon, &events, &long)?;
+        let whole = model.requests().iter().any(|r| r.contains(&long_body));
+        Ok((
+            kinds(&folded)
+                .into_iter()
+                .map(str::to_owned)
+                .collect::<Vec<_>>(),
+            beside_the_result,
+            kinds(&long).contains(&"mailbox.seen"),
+            whole,
+        ))
+    };
+    assert_eq!(
+        daemon.explained(run()).unwrap(),
+        (
+            // Folded, not woken: no prompt carried it, so it was never `seen`.
+            vec![
+                "mailbox.queued".to_owned(),
+                "mailbox.offered".to_owned(),
+                "mailbox.emitted".to_owned(),
+                "mailbox.delivered".to_owned()
+            ],
+            true,
+            true,
+            true
+        ),
+        "short mail folded beside the tool's result, and long mail woken and whole"
+    );
+}
+
+/// Sends `body` while the agent's turn waits for the inbox to allow a tool call, then allows it:
+/// the message's id, once it and the turn's own are delivered.
+fn during_a_tool_call(daemon: &Daemon, agent: &str, key: &str, body: &str) -> Res<String> {
+    let call = format!("touch {key}-tool-ran");
+    let first = daemon.mail(
+        agent,
+        &format!("{key}-tool"),
+        &format!("[[fake:bash:{call}]]"),
+    )?;
+    // The wake took the waiter; the turn now waits for the inbox to allow its tool call.
+    let item = opens(daemon, &call)?;
+    let sent = daemon.mail(agent, key, body)?;
+    daemon.answer(&item, &format!("{key}-allow"), "allow")?;
+    for message in [&first, &sent] {
+        daemon.message_becomes(message, MailboxState::Delivered, TURN)?;
+    }
+    Ok(sent)
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn shows_a_question_only_the_terminal_answers_until_its_answer_comes_back() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let daemon = daemon(&model).unwrap();
+    let run = || -> Res<_> {
+        let launched = agent(&daemon)?;
+        let agent = launched.agent_id.to_string();
+        let terminal = terminal(&launched)?;
+        let events = stream(&daemon)?;
+        let message = daemon.mail(&agent, "ask", "[[fake:ask]]")?;
+        let item = opens(&daemon, FAKE_QUESTION)?;
+        let shown = (item.kind.clone(), item.actions.clone());
+        let asking = doing(&daemon, &agent)?;
+        // Enter takes the question's first choice, then submits; none is typed once it closes.
+        type_while(&daemon, &terminal, || {
+            let open = daemon
+                .state()?
+                .attention
+                .iter()
+                .any(|a| a.id == item.id && a.state == AttentionState::Open);
+            Ok(open.then(|| "\r".to_owned()))
+        })?;
+        daemon.message_becomes(&message, MailboxState::Delivered, TURN)?;
+        doing_becomes(&daemon, &agent, ActivityValue::Idle, UP)?;
+        let closed = item_now(&daemon, &item)?.and_then(|a| a.close_reason);
+        Ok((
+            shown,
+            asking,
+            closed,
+            around_the_close(&daemon, &events, &agent, item.id.as_str())?,
+        ))
+    };
+    assert_eq!(
+        daemon.explained(run()).unwrap(),
+        (
+            (AttentionKind::Question, Vec::<AttentionAction>::new()),
+            Some(ActivityValue::WaitingInput),
+            Some(AttentionCloseReason::AnsweredInTui),
+            (Some(ActivityValue::Working), true)
+        ),
+        "a question with no actions while the agent waits for input, answered in the TUI, which \
+         set it working before the close and idle only after"
+    );
+}
+
+/// What the agent's activity was just before the item closed, and whether it went idle after.
+/// The answer's tool result closes the item before the turn ends.
+fn around_the_close(
+    daemon: &Daemon,
+    events: &EventStream,
+    agent: &str,
+    item: &str,
+) -> Res<(Option<ActivityValue>, bool)> {
+    daemon.caught_up(events)?;
+    let mut story = Vec::new();
+    for frame in events.seen()?.frames {
+        let EventFrame::Event { event } = frame else {
+            continue;
+        };
+        if event.entity_id == item {
+            story.push(Err(event.kind));
+        } else if event.kind == "agent.activity" && event.entity_id == agent {
+            let activity: Activity = serde_json::from_value(event.payload)?;
+            story.push(Ok(activity.value));
+        }
+    }
+    let closed = story
+        .iter()
+        .position(|e| e.as_ref().err().is_some_and(|k| k == "attention.closed"))
+        .ok_or("the item never closed")?;
+    let before = story
+        .get(..closed)
+        .and_then(|s| s.last())
+        .and_then(|e| e.as_ref().ok().copied());
+    let idle_after = story
+        .iter()
+        .skip(closed)
+        .any(|e| e.as_ref().ok() == Some(&ActivityValue::Idle));
+    Ok((before, idle_after))
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn gives_up_on_mail_after_four_failed_turns_and_sends_the_inbox_reply_as_mail() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let daemon = daemon(&model).unwrap();
+    let run = || -> Res<_> {
+        let agent = agent(&daemon)?.agent_id.to_string();
+        let events = stream(&daemon)?;
+        let message = daemon.mail(&agent, "fails", "[[fake:error]] This turn always fails.")?;
+        // Each offer is woken and seen, and its turn ends in StopFailure, which requeues it.
+        daemon.message_becomes(&message, MailboxState::Undeliverable, GIVING_UP)?;
+        let story = about(&daemon, &events, &message)?;
+        let count = |kind: &str| kinds(&story).iter().filter(|k| **k == kind).count();
+        let offers = (
+            count("mailbox.offered"),
+            count("mailbox.seen"),
+            requeues(&story)?,
+        );
+        let marked = model
+            .requests()
+            .iter()
+            .any(|r| r.contains(&format!("possible re-delivery of {message}")));
+        Ok((offers, marked, replied(&daemon, &model)?, agent))
+    };
+    let (offers, marked, replied, agent) = daemon.explained(run()).unwrap();
+    assert_eq!(
+        (offers, marked, replied),
+        (
+            (4, 4, vec![RequeueReason::StopFailed; 4]),
+            true,
+            (
+                true,
+                Some(agent),
+                Some(AttentionCloseReason::Replied),
+                Some(AttentionState::Closed)
+            )
+        ),
+        "four offers each seen and failed, marked as possible re-deliveries; then both items in \
+         the inbox, and the reply mail to the agent that reached its model, closing both"
+    );
+}
+
+/// What the human's reply to an undeliverable item comes to: whether the inbox showed it and the
+/// failed turn, open with their actions; whom the reply is for, once it reached the model; the
+/// undeliverable item's close reason; and the failed item's state.
+type Replied = (
+    bool,
+    Option<String>,
+    Option<AttentionCloseReason>,
+    Option<AttentionState>,
+);
+
+/// Replies to the open undeliverable item, beside the open failed one.
+fn replied(daemon: &Daemon, model: &FakeAnthropic) -> Res<Replied> {
+    let open: Vec<_> = daemon
+        .state()?
+        .attention
+        .into_iter()
+        .filter(|a| a.state == AttentionState::Open)
+        .collect();
+    let listed = |kind, actions: &[AttentionAction]| {
+        open.iter().any(|a| a.kind == kind && a.actions == actions)
+    };
+    let shown = listed(
+        AttentionKind::Undeliverable,
+        &[
+            AttentionAction::Reply,
+            AttentionAction::Resend,
+            AttentionAction::Dismiss,
+        ],
+    ) && listed(
+        AttentionKind::Failed,
+        &[AttentionAction::Reply, AttentionAction::Dismiss],
+    );
+    let of = |kind| {
+        open.iter()
+            .find(|a| a.kind == kind)
+            .map(|a| a.id.to_string())
+            .ok_or_else(|| format!("no open {kind:?} item"))
+    };
+    let (undeliverable, failed) = (
+        of(AttentionKind::Undeliverable)?,
+        of(AttentionKind::Failed)?,
+    );
+    let reply: ReplyAttentionResponse = daemon
+        .call(
+            "POST",
+            &format!("/v1/attention/{undeliverable}/reply"),
+            Some(&json!({ "idempotencyKey": "reply", "body": "Never mind that, just say hello." })),
+        )?
+        .json()?;
+    let reply = reply.message_id.ok_or("the reply carried no message")?;
+    // The failed prompt still sits unanswered before the reply, so the fake model fails the
+    // reply's turn too: reaching the model is as far as this agent can show it.
+    wait_within("the reply to reach the model", UP, || {
+        Ok(model
+            .requests()
+            .iter()
+            .any(|r| r.contains("Never mind that, just say hello.")))
+    })?;
+    let state = daemon.state()?;
+    let item = |id: &str| state.attention.iter().find(|a| a.id.as_str() == id);
+    Ok((
+        shown,
+        state
+            .messages
+            .iter()
+            .find(|m| m.id == reply)
+            .map(|m| m.agent_id.to_string()),
+        item(&undeliverable).and_then(|a| a.close_reason),
+        item(&failed).map(|a| a.state),
+    ))
+}

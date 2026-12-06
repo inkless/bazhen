@@ -51,7 +51,7 @@ interface Tool {
 }
 
 /** The question `[[fake:ask]]` asks. */
-export const FAKE_QUESTION = "Which database should it use?";
+const FAKE_QUESTION = "Which database should it use?";
 
 /** What the subagent `[[fake:agent]]` starts is asked to do: answer, slowly. */
 export const SUBAGENT_PROMPT = "A background task. [[fake:slow:8000]]";

@@ -11,6 +11,7 @@ mod external_origin;
 mod holder_socket;
 mod launch;
 mod lifecycle;
+mod mail;
 mod pairing;
 mod readiness;
 mod restart;
