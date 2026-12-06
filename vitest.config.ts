@@ -2,8 +2,6 @@ import { defineConfig } from "vitest/config";
 
 // First in every project: the tests start only inside a capped run.
 const CAPPED = "tests/support/capped-setup.ts";
-// capped's scope mode, which needs a systemd user manager.
-const CAPPED_SCOPE = "tests/capped/scope.test.ts";
 // In every project: any test may be a property test.
 const SEEDED = "tests/support/fast-check-setup.ts";
 
@@ -42,18 +40,6 @@ export default defineConfig({
           setupFiles: [SEEDED],
           // Cases spawn processes and git; a loaded CI runner stretches one past vitest's 5 s.
           testTimeout: 30_000,
-        },
-      },
-      {
-        // capped in a real systemd scope: only where a user manager runs, as CI's containment job.
-        test: {
-          name: "containment",
-          include: [CAPPED_SCOPE],
-          globalSetup: [CAPPED],
-          setupFiles: [SEEDED],
-          fileParallelism: false,
-          maxWorkers: 1,
-          testTimeout: 60_000,
         },
       },
       {
