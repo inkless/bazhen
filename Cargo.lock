@@ -511,6 +511,7 @@ name = "bazhen-tools"
 version = "0.1.0"
 dependencies = [
  "bazhen-hook",
+ "bazhen-pid",
  "bazhen-rails",
  "proptest",
  "serde_json",

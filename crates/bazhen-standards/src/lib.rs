@@ -3,6 +3,7 @@
 
 pub mod attributes;
 pub mod capped;
+pub mod children;
 pub mod compiled;
 pub mod configs;
 pub mod context;
@@ -92,6 +93,7 @@ pub fn check(
         &test_only,
         &lists.signals,
     ));
+    out.extend(children::failures(&sources, &test_only, metadata.ok()));
     // With no report from Cargo, or one that can't say which crates reach the holder, every
     // crate is taken to reach it.
     let reaching = match metadata.map(signalling::holder_reaching) {
