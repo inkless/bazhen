@@ -79,6 +79,23 @@ pub const TEST_BUILD: [&str; 8] = [
     "build.rustc=\"rustc\"",
 ];
 
+/// capped's flag that keeps a memory kill from failing a run whose command counts its tests' kills.
+/// The standards check allows it only on, and requires it on, the targets in
+/// `COUNTED_KILLS_TARGETS` in standards/tests.toml.
+pub const COUNTED_KILLS_FLAG: &str = "--memory-kills-counted";
+
+/// capped's flag that gives a run a scope of its own even inside a capped scope, which falsify
+/// passes each of its test runs.
+pub const OWN_SCOPE_FLAG: &str = "--own-scope";
+
+/// The variable naming the file a capped run with a memory kill appends its command to, for
+/// falsify to read.
+pub const CAPPED_KILLS_ENV: &str = "BZ_CAPPED_KILLS";
+
+/// How capped's report ends the count of what a command left running, as in "capped: stopped 2
+/// process(es) its command left running", which falsify reads.
+pub const LEFT_RUNNING: &str = " process(es) its command left running";
+
 /// The systemd slice, under the user's `bazhen.slice`, that holds every capped run and the test
 /// containers `make test-real` starts, so one memory cap holds them all together.
 pub const SLICE: &str = "bazhen-tests.slice";

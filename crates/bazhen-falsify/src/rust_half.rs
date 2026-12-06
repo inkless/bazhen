@@ -14,6 +14,7 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use bazhen_rails::LEFT_RUNNING;
 use bazhen_rails::cargo_config::{self, Read};
 use bazhen_rails::{Env, gate_env::gate_env};
 use serde_json::Value;
@@ -93,7 +94,6 @@ pub(crate) const INSTALL_TIME: &str = "120s";
 const TAIL_LINES: usize = 20;
 /// The most characters of a line falsify says.
 const LINE_MAX: usize = 300;
-const LEFT_RUNNING: &str = " process(es) its command left running";
 
 /// What a test's judging came to: a mutant killed it, every break of its controls held, or
 /// neither.

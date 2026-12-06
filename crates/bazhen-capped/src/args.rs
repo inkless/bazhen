@@ -20,8 +20,8 @@ pub const TEST_BINARY_CAP: Cap = Cap {
 
 /// The standards check allows it only on the targets in `COUNTED_KILLS_TARGETS` in
 /// standards/tests.toml.
-pub const COUNTED_KILLS_FLAG: &str = "--memory-kills-counted";
-pub const OWN_SCOPE_FLAG: &str = "--own-scope";
+pub const COUNTED_KILLS_FLAG: &str = bazhen_rails::COUNTED_KILLS_FLAG;
+pub const OWN_SCOPE_FLAG: &str = bazhen_rails::OWN_SCOPE_FLAG;
 /// Asks, alone, whether the caller is inside a capped run, and runs nothing.
 pub const ENCLOSED_FLAG: &str = "--enclosed";
 

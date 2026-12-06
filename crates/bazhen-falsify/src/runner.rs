@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use bazhen_rails::Env;
+use bazhen_rails::{CAPPED_KILLS_ENV as KILLS_ENV, Env};
 use serde_json::{Value, json};
 
 use crate::build_scope::{Scope, scope_of};
@@ -23,9 +23,6 @@ use crate::rust_half::{
     TEST_BUILD, Unjudged, built_in, git, indented_tail, isolated, left_running, say,
     unless_stopped, without_capped_report,
 };
-
-/// The variable capped writes a run's memory kills to, as bazhen-capped's `cli.rs` names it.
-const KILLS_ENV: &str = "BZ_CAPPED_KILLS";
 
 /// A run's output and what capped said of it.
 #[derive(Debug, Default)]
@@ -314,7 +311,14 @@ impl Runner {
         env.remove(&OsString::from("RUST_LIB_BACKTRACE"));
         let time = format!("{}s", limits.run_ms.div_ceil(1000));
         let mut command = self.capped();
-        command.args(["--own-scope", "--memory", RUN_MEMORY, "--time", &time, "--"]);
+        command.args([
+            bazhen_rails::OWN_SCOPE_FLAG,
+            "--memory",
+            RUN_MEMORY,
+            "--time",
+            &time,
+            "--",
+        ]);
         command.args(["cargo-nextest", "nextest", "run"]);
         command.args(scope.args());
         command.args(TEST_BUILD);

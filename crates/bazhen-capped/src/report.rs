@@ -5,6 +5,8 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::time::Duration;
 
+use bazhen_rails::LEFT_RUNNING;
+
 use crate::args::{Cap, Invocation, Kind};
 use crate::escape::{Escapee, Stopping};
 
@@ -200,9 +202,7 @@ pub fn report(ended: &Ended, cap: Cap, mode: Mode, test_binary: bool) -> Vec<Str
             _ => String::new(),
         };
         let n = ended.leftover;
-        lines.push(format!(
-            "capped: stopped {n} process(es) its command left running{names}"
-        ));
+        lines.push(format!("capped: stopped {n}{LEFT_RUNNING}{names}"));
     }
     if let Some(why) = &ended.uncounted {
         lines.push(format!("capped: {why}"));

@@ -296,7 +296,7 @@ impl Repo<'_> {
         let mut command = Command::new(self.rail_root.join("scripts/xtask.sh"));
         command.arg("capped");
         if own_scope {
-            command.arg("--own-scope");
+            command.arg(bazhen_rails::OWN_SCOPE_FLAG);
         }
         let time = format!("{}s", cap_ms.div_ceil(1000));
         command.args(["--memory", RUN_MEMORY, "--time", &time, "--"]);

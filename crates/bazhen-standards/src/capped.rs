@@ -12,7 +12,7 @@ use crate::pattern::{found, groups, regex, unbuilt};
 
 /// capped's flag that counts a memory kill as a test's outcome rather than failing the run
 /// (crates/bazhen-capped/src/args.rs).
-pub const COUNTED_KILLS_FLAG: &str = "--memory-kills-counted";
+pub use bazhen_rails::COUNTED_KILLS_FLAG;
 
 /// The largest caps a step may take, in GiB and minutes: above them a cap is too big to bite.
 pub const MAX_CAP: (u32, u32) = (24, 120);

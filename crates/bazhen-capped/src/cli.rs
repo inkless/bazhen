@@ -20,7 +20,7 @@ use crate::report::{Mode, Status, exit_status, report};
 use crate::run::{Around, RunError, enclosing_cap, run_in};
 
 /// Names the file a run with a memory kill appends its command to, for falsify to read.
-pub const KILLS_ENV: &str = "BZ_CAPPED_KILLS";
+pub const KILLS_ENV: &str = bazhen_rails::CAPPED_KILLS_ENV;
 
 /// Appends the command a memory kill ended, `command` and `args`, to the file at `path`.
 fn note_kill(path: &std::ffi::OsStr, command: &str, args: &[String]) -> std::io::Result<()> {
