@@ -2,7 +2,9 @@
 //! names are the contract: a migration changed after it shipped forks the schema of every
 //! database that ran it from new ones. So each shipped migration, its SQL and the code it runs are
 //! held to what they were at the branch's merge base with main, and `MIGRATIONS_FILE` may hold
-//! nothing that could have Rust compile it other than as this rule reads it.
+//! nothing that could have Rust compile it other than as this rule reads it. Their tests,
+//! `TESTS_FILE`, are held as append-only: each migration past the store golden adds its upgrade
+//! test there, and a shipped test never changes.
 
 use std::collections::BTreeSet;
 
@@ -18,6 +20,7 @@ use crate::tree::Tree;
 
 pub const MIGRATIONS_FILE: &str = "crates/bazhen-store/src/migrations.rs";
 pub const MIGRATIONS_DIR: &str = "crates/bazhen-store/src/migrations";
+const TESTS_FILE: &str = "crates/bazhen-store/src/migrations/tests.rs";
 const MIGRATIONS_CRATE: &str = "crates/bazhen-store";
 
 /// The two lists the file defines: the migrations, and the names the runner that numbered them
@@ -61,6 +64,14 @@ const HELD_FREE_CALLS: [&str; 3] = ["Ok", "Err", "Some"];
 const HELD_PATHS: [&str; 3] = ["String::with_capacity", "BTreeMap::new", "rusqlite::Result"];
 
 const SHIPPED: &str = "A shipped migration has run on users' databases: add a new one.";
+
+/// The one attribute an item appended to `TESTS_FILE` may have, compacted, beside doc comments.
+const APPENDED_ATTRIBUTE: &str = "#[test]";
+
+/// What an item appended to `TESTS_FILE` may be: what its tests and the store's fixture write.
+/// Anything else, an `impl`, a macro or a glob `use` among them, could change what a shipped test
+/// resolves its unchanged names to.
+const APPENDED: &str = "a fn, const, struct or use of named items, with no attribute but #[test]";
 
 /// One token of a flattened stream: a group is its opening, its tokens and its closing. An
 /// identifier is held as it names, raw or not; a literal as written.
@@ -1145,10 +1156,145 @@ fn shipped_code_failures(base: &syn::File, now: &syn::File) -> Vec<Finding> {
     out
 }
 
+/// `TESTS_FILE` in `tree`, parsed.
+fn tests_in(tree: &dyn Tree) -> Result<syn::File, String> {
+    let bytes = tree.read(TESTS_FILE).map_err(|error| error.to_string())?;
+    let text = String::from_utf8(bytes).map_err(|_| "it isn't UTF-8".to_owned())?;
+    Source::parse(&text)
+        .map(|source| source.file)
+        .map_err(|(line, why)| format!("line {line}: {why}"))
+}
+
+/// The names `tree` binds, and whether it has a glob, which binds names this rule can't read.
+fn use_names(tree: &syn::UseTree, names: &mut Vec<String>) -> bool {
+    match tree {
+        syn::UseTree::Path(path) => use_names(&path.tree, names),
+        syn::UseTree::Name(name) => {
+            names.push(name.ident.unraw().to_string());
+            false
+        }
+        syn::UseTree::Rename(rename) => {
+            names.push(rename.rename.unraw().to_string());
+            false
+        }
+        syn::UseTree::Glob(_) => true,
+        syn::UseTree::Group(group) => group
+            .items
+            .iter()
+            .fold(false, |glob, tree| use_names(tree, names) | glob),
+    }
+}
+
+/// The names `item` binds in the module, if it is one of `APPENDED`.
+fn appended_names(item: &syn::Item) -> Option<Vec<String>> {
+    let (names, attrs) = match item {
+        syn::Item::Fn(i) => (vec![i.sig.ident.unraw().to_string()], &i.attrs),
+        syn::Item::Const(i) => (vec![i.ident.unraw().to_string()], &i.attrs),
+        syn::Item::Struct(i) => (vec![i.ident.unraw().to_string()], &i.attrs),
+        syn::Item::Use(i) => {
+            let mut names = Vec::new();
+            if use_names(&i.tree, &mut names) {
+                return None;
+            }
+            (names, &i.attrs)
+        }
+        _ => return None,
+    };
+    attrs
+        .iter()
+        .all(|attr| {
+            let attr = compact(&flatten(attr.to_token_stream()));
+            attr.is_empty() || attr == APPENDED_ATTRIBUTE
+        })
+        .then_some(names)
+}
+
+/// Whether the branch's `TESTS_FILE` keeps main's: main's inner attributes, and main's items as
+/// its first, in order, each compared compacted, so a reflow or a comment passes. An item after
+/// them is one of `APPENDED`, binding no name main's items use, as one could change what a
+/// shipped test resolves that name to.
+fn shipped_test_failures(base: &dyn Tree, now: &dyn Tree) -> Vec<Finding> {
+    let finding = |message: String| Finding::new("migrations.shipped-test", TESTS_FILE, message);
+    let before = match tests_in(base) {
+        Ok(file) => file,
+        Err(why) => {
+            return vec![Finding::new(
+                "migrations.base",
+                TESTS_FILE,
+                format!(
+                    "can't read it at the merge base with main, so this rule can't hold main's \
+                     tests to it: {why}"
+                ),
+            )];
+        }
+    };
+    let now = match tests_in(now) {
+        Ok(file) => file,
+        Err(why) => return vec![finding(format!("can't be read as Rust: {why}"))],
+    };
+    let compacted = |tokens: TokenStream| compact(&flatten(tokens));
+    let mut out = Vec::new();
+    let inner = |file: &syn::File| {
+        file.attrs
+            .iter()
+            .map(|attr| compacted(attr.to_token_stream()))
+            .collect::<String>()
+    };
+    if inner(&before) != inner(&now) {
+        out.push(finding(
+            "changes main's inner attributes, which apply to every shipped test.".to_owned(),
+        ));
+    }
+    let shipped = before.items.len();
+    let changed = before
+        .items
+        .iter()
+        .zip(&now.items)
+        .position(|(b, n)| compacted(b.to_token_stream()) != compacted(n.to_token_stream()));
+    if let Some(at) = changed.or((now.items.len() < shipped).then_some(now.items.len())) {
+        let what = match before.items.get(at) {
+            Some(syn::Item::Fn(test)) => test.sig.ident.to_string(),
+            _ => format!("item {}", at + 1),
+        };
+        out.push(finding(format!(
+            "changes, moves or removes {what} from main's. A shipped test holds what a \
+             migration did to users' databases: append a new test after main's."
+        )));
+        return out;
+    }
+    let used: BTreeSet<String> = before
+        .items
+        .iter()
+        .flat_map(|item| {
+            let toks = flatten(item.to_token_stream());
+            let mut names = identifiers(&toks);
+            names.extend(format_captures(&toks));
+            names
+        })
+        .collect();
+    for (at, item) in now.items.iter().enumerate().skip(shipped) {
+        let Some(names) = appended_names(item) else {
+            out.push(finding(format!(
+                "appends item {}, which isn't {APPENDED}; ask the reviewer to grow what this \
+                 rule allows.",
+                at + 1
+            )));
+            continue;
+        };
+        for name in names.iter().filter(|name| used.contains(*name)) {
+            out.push(finding(format!(
+                "appends {name}, a name main's tests use, which it could rebind; name it otherwise."
+            )));
+        }
+    }
+    out
+}
+
 /// Whether the branch changed what main shipped, held against `base`, the tree at the merge base:
 /// a migration's file, its place in `MIGRATIONS`, its entry, the code it runs, or
-/// `NUMBERED_MIGRATIONS`. Any file in `MIGRATIONS_DIR` the base has is held, its tests too. A
-/// base whose list can't be read whole fails, rather than holds nothing.
+/// `NUMBERED_MIGRATIONS`. Any file in `MIGRATIONS_DIR` the base has is held byte for byte, but
+/// `TESTS_FILE`, which `shipped_test_failures` holds. A base whose list can't be read whole fails,
+/// rather than holds nothing.
 fn history_failures(
     base: &dyn Tree,
     now: &dyn Tree,
@@ -1205,6 +1351,10 @@ fn history_failures(
     for (path, change) in changes(base, now, |path| path.starts_with(&dir)) {
         let what = match change {
             Change::Added => continue,
+            Change::Edited if path == TESTS_FILE => {
+                out.extend(shipped_test_failures(base, now));
+                continue;
+            }
             Change::Removed => "removed",
             Change::Edited => "edited",
         };

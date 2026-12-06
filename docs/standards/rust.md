@@ -586,7 +586,8 @@ async runtime (§ Crates). A crate the CLI or the hook shares stays blocking.
 
 `crates/bazhen-store` runs every migration a Bazhen daemon has shipped, byte for byte and in its
 order, held to the store golden (`packages/protocol/fixtures/store/`), so a database any earlier
-daemon wrote opens. A migration after the golden's has an upgrade test of its own in Rust
+daemon wrote opens. A migration after the golden's has an upgrade test of its own in Rust,
+appended to `crates/bazhen-store/src/migrations/tests.rs` and never changed once it is on main
 (testing.md § Writing the test, Migrations), and the store refuses a database whose recorded
 migrations it doesn't know.
 
