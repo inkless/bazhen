@@ -955,7 +955,7 @@ mod tests {
     #[test]
     fn finds_each_case_s_decoders_and_hidden_bytes_as_written() {
         let cases = cases();
-        assert_eq!(cases.len(), 55);
+        assert_eq!(cases.len(), 198);
         let mut wrong = Vec::new();
         for Case {
             name,

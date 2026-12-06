@@ -14,7 +14,7 @@ use crate::finding::Finding;
 use crate::lists::{ForeignMacro, ReadCrate};
 use crate::product::Product;
 use crate::resolver::{ItemId, ModuleId, ModuleTable, Node, path_before};
-use crate::rust_source::is_punct;
+use crate::rust_source::{is_punct, line};
 use crate::tree::Tree;
 
 const LIST: &str = "standards/decoders.toml";
@@ -146,8 +146,23 @@ impl Macros {
     ) -> Self {
         let (pinned, mut failures) = pins(tree, foreign, manifests);
         let mut rules = BTreeSet::new();
-        for tokens in product.tokens.values() {
-            macro_rules(tokens.clone(), &mut rules);
+        for (file, tokens) in &product.tokens {
+            let mut writes = Vec::new();
+            macro_rules(tokens.clone(), &mut rules, &mut writes);
+            for (name, at) in writes {
+                failures.push(
+                    Finding::new(
+                        "decoders.macro-fn",
+                        file,
+                        format!(
+                            "macro {name} writes a function, whose signature and body the \
+                             decoder rule can't read: write the function outside the macro, and \
+                             have the macro call it."
+                        ),
+                    )
+                    .at_line(at),
+                );
+            }
         }
         let mut called = BTreeSet::new();
         let mut unread = BTreeSet::new();
@@ -334,24 +349,52 @@ fn read_reason(reason: &str) -> bool {
             .is_some_and(|what| !what.is_empty())
 }
 
-/// Each macro `stream` defines by `macro_rules!` or `macro`, at any depth.
-fn macro_rules(stream: TokenStream, out: &mut BTreeSet<String>) {
+/// Each macro `stream` defines by `macro_rules!` or `macro`, at any depth, into `out`; and, into
+/// `writes`, each one whose body writes `fn`, with the line of its first: a function a macro
+/// writes is read by no scan, so it fails closed rather than pass unread.
+fn macro_rules(stream: TokenStream, out: &mut BTreeSet<String>, writes: &mut Vec<(String, usize)>) {
     let tokens: Vec<TokenTree> = stream.into_iter().collect();
     for (i, token) in tokens.iter().enumerate() {
-        match token {
-            TokenTree::Group(g) => macro_rules(g.stream(), out),
+        // A `macro_rules!`'s body is its `{ rules }`; a `macro`'s, `(matcher) { transcriber }` or
+        // `{ rules }`.
+        let (name, body) = match token {
+            TokenTree::Group(g) => {
+                macro_rules(g.stream(), out, writes);
+                continue;
+            }
             TokenTree::Ident(word) if word == "macro_rules" && is_punct(tokens.get(i + 1), '!') => {
-                if let Some(TokenTree::Ident(name)) = tokens.get(i + 2) {
-                    out.insert(name.unraw().to_string());
-                }
+                (
+                    tokens.get(i + 2),
+                    tokens.get(i + 3..i + 4).unwrap_or_default(),
+                )
             }
-            TokenTree::Ident(word) if word == "macro" => {
-                if let Some(TokenTree::Ident(name)) = tokens.get(i + 1) {
-                    out.insert(name.unraw().to_string());
-                }
-            }
-            _ => {}
+            TokenTree::Ident(word) if word == "macro" => (
+                tokens.get(i + 1),
+                tokens.get(i + 2..i + 4).unwrap_or_default(),
+            ),
+            _ => continue,
+        };
+        let Some(TokenTree::Ident(name)) = name else {
+            continue;
+        };
+        let name = name.unraw().to_string();
+        let written = body
+            .iter()
+            .take_while(|t| matches!(t, TokenTree::Group(_)))
+            .find_map(|g| first_fn(g.clone()));
+        if let Some(at) = written {
+            writes.push((name.clone(), at));
         }
+        out.insert(name);
+    }
+}
+
+/// The line of the first `fn` in `tree`, at any depth.
+fn first_fn(tree: TokenTree) -> Option<usize> {
+    match tree {
+        TokenTree::Ident(word) if word == "fn" => Some(line(word.span())),
+        TokenTree::Group(g) => g.stream().into_iter().find_map(first_fn),
+        _ => None,
     }
 }
 
@@ -731,6 +774,36 @@ mod tests {
         let mut out: Vec<String> = findings.iter().map(ToString::to_string).collect();
         out.sort();
         out
+    }
+
+    #[test]
+    fn names_each_macro_of_the_workspace_that_writes_a_function_and_no_other() {
+        let code = "macro_rules! readers {\n    () => (\n        impl<R: Read> Reader<R> {\n            \
+            pub fn pull(&mut self) {}\n        }\n    );\n}\n\
+            macro_rules! plain { ($e:expr) => { $e + 1 }; }\n\
+            mod m {\n    macro_rules! inner { ($($t:tt)*) => { $( fn $t() {} )* }; }\n}\n\
+            macro made($x:ident) { fn $x() {} }\n\
+            macro_rules! called { () => { f() }; }\nfn f() {}\n";
+        let (macros, _) = read(&[("crates/a/src/lib.rs", code)], &[], &BTreeMap::new());
+        let names: Vec<String> = shown(&macros.failures)
+            .iter()
+            .map(|f| f.split(": ").next().unwrap_or_default().to_owned())
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "crates/a/src/lib.rs:10",
+                "crates/a/src/lib.rs:12",
+                "crates/a/src/lib.rs:4",
+            ]
+        );
+        assert!(
+            shown(&macros.failures)
+                .iter()
+                .all(|f| f.contains("writes a function")),
+            "{:?}",
+            macros.failures
+        );
     }
 
     #[test]
