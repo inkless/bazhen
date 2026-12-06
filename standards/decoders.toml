@@ -1734,6 +1734,15 @@ checksum = "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d"
 "crates/bazhen-standards/src/rust_source.rs::Sources::read" = """\
   reads the repository's own Rust source as UTF-8 text and hands it to proc-macro2's lexer and \
   syn's parser, which are the decoders and are fuzzed upstream; it walks the tokens they give"""
+"crates/bazhen-standards/src/shell.rs::Reader::end" = """\
+  closes a word of a string literal in the repository's own Rust source, a value syn decoded, \
+  as shell.rs reads that string for a command line; takes no bytes"""
+"crates/bazhen-standards/src/shell.rs::Reader::add" = """\
+  adds text to a word of a string literal in the repository's own Rust source, a value syn \
+  decoded, as shell.rs reads that string for a command line; takes no bytes"""
+"crates/bazhen-standards/src/signals.rs::test_signal_dependencies" = """\
+  reads the repository's own member manifests as UTF-8 text only to search their lines for a \
+  crate's name with str methods; parses nothing"""
 
 "crates/bazhen-testkit/src/daemon.rs::call" = """\
   hands the reply of a daemon a test started to bazhen-client's exchange and its framing's \

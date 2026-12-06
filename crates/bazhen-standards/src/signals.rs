@@ -5,8 +5,10 @@
 //! `pub use` another file could import through. A product chokepoint is exempt in its product
 //! code alone, where it may only call each by its path; its tests send through
 //! `bazhen_test_signal` like any others, and may not reach its product code's imports unread.
-//! An `ALLOWED_SIGNALS` entry lets one call through, matched against the file's code text
-//! (`rust_code`), as many times as it says.
+//! A string that runs a kill counts too (`shell`). An `ALLOWED_SIGNALS` entry lets one call
+//! through, matched against the file's code text (`rust_code`), as many times as it says; a
+//! fixture's entry lets through only a string's kill, and not one a process start is handed. And
+//! only a crate's tests may take `bazhen_test_signal`, which sends to whatever a test names.
 
 use std::collections::{BTreeSet, HashSet};
 use std::ops::Range;
@@ -19,6 +21,7 @@ use crate::lists::{AllowedSignal, Signals};
 use crate::pattern;
 use crate::rust_code::{Code, doc_comment};
 use crate::rust_source::{Lexed, Sources, flat, group, is, is_punct};
+use crate::shell::{self, Literal, Patterns};
 use crate::test_code::product;
 use crate::tree::Tree;
 
@@ -50,12 +53,15 @@ enum Held {
     Value,
 }
 
+/// A signal found in a file. `literal` marks a kill by a string that no process start in the file
+/// is handed, which a fixture may hold.
 #[derive(Debug)]
 struct Signal {
     at: usize,
     line: usize,
     call: String,
     held: Option<Held>,
+    literal: bool,
 }
 
 /// A `use` statement, `pub` and all, to its `;`: where it is in the code text, and its words.
@@ -82,7 +88,12 @@ pub fn failures(
     test_only: &BTreeSet<String>,
     signals: &Signals,
 ) -> Vec<Finding> {
+    let patterns = match Patterns::new() {
+        Ok(patterns) => patterns,
+        Err(why) => return vec![pattern::unbuilt("shell", &why)],
+    };
     let mut out = list_failures(tree, signals);
+    out.extend(test_signal_dependencies(tree));
     for (file, source) in &sources.parsed {
         let product_chokepoint = signals.product_chokepoints.contains(file);
         if signals.signal_chokepoints.contains_key(file) && !product_chokepoint {
@@ -91,9 +102,13 @@ pub fn failures(
         let code = Code::of(&source.lexed);
         let allowed = allowed_in(file, &code.text, signals, &mut out);
         let tests = TestLines::of(&source.lexed, test_only.contains(file));
-        let calls: Vec<Signal> = signals_in(&source.lexed, &code)
+        let calls: Vec<Signal> = signals_in(&source.lexed, &code, &patterns)
             .into_iter()
-            .filter(|s| !allowed.iter().any(|span| span.contains(&s.at)))
+            .filter(|s| {
+                !allowed
+                    .iter()
+                    .any(|(span, fixture)| span.contains(&s.at) && (!fixture || s.literal))
+            })
             .collect();
         for call in &calls {
             let in_test = tests.has(call.line);
@@ -252,14 +267,15 @@ fn list_failures(tree: &dyn Tree, signals: &Signals) -> Vec<Finding> {
     out
 }
 
-/// Where in `text` the `ALLOWED_SIGNALS` entries for `file` allow a signal, each entry found as
-/// many times as it says or a finding. An entry whose pattern doesn't build allows nothing.
+/// Where in `text` the `ALLOWED_SIGNALS` entries for `file` allow a signal, and whether as a
+/// fixture's, each entry found as many times as it says or a finding. An entry whose pattern
+/// doesn't build allows nothing.
 fn allowed_in(
     file: &str,
     text: &str,
     signals: &Signals,
     out: &mut Vec<Finding>,
-) -> Vec<Range<usize>> {
+) -> Vec<(Range<usize>, bool)> {
     let mut allowed = Vec::new();
     for entry in signals.allowed_signals.get(file).into_iter().flatten() {
         match spans(entry, text) {
@@ -277,10 +293,8 @@ fn allowed_in(
                         ),
                     ));
                 }
-                // A fixture's text holds kills by command line, never a raw call.
-                if entry.fixture != Some(true) {
-                    allowed.extend(spans);
-                }
+                let fixture = entry.fixture == Some(true);
+                allowed.extend(spans.into_iter().map(|span| (span, fixture)));
             }
             Err(why) => out.push(Finding::new(
                 "signal-chokepoints.allowed-pattern",
@@ -350,7 +364,7 @@ fn spans_of(stream: TokenStream, out: &mut Vec<Span>) {
 }
 
 /// Every raw signal named in a file, allowed or not.
-fn signals_in(lexed: &Lexed, code: &Code) -> Vec<Signal> {
+fn signals_in(lexed: &Lexed, code: &Code, patterns: &Patterns) -> Vec<Signal> {
     let Scan {
         mut direct, uses, ..
     } = Scan::of(lexed, code);
@@ -367,8 +381,117 @@ fn signals_in(lexed: &Lexed, code: &Code) -> Vec<Signal> {
         .filter_map(signal_import)
         .collect();
     direct.extend(imports);
+    let mut literals = Vec::new();
+    literals_in(lexed.tokens.clone(), code, &mut literals);
+    direct.extend(
+        shell::kills(&literals, &code.text, patterns)
+            .into_iter()
+            .map(|kill| Signal {
+                at: kill.at,
+                line: code.line(kill.at),
+                call: kill.call,
+                held: None,
+                literal: kill.literal,
+            }),
+    );
     direct.sort_by_key(|s| s.at);
     direct
+}
+
+/// Each string in `stream`, but a doc comment's, in order: where its `"` is in the code text, and
+/// its value, a byte or C string's read as UTF-8.
+fn literals_in(stream: TokenStream, code: &Code, out: &mut Vec<Literal>) {
+    let tokens: Vec<TokenTree> = stream.into_iter().collect();
+    let mut i = 0;
+    while let Some(token) = tokens.get(i) {
+        if let Some((_, next)) = doc_comment(&tokens, i) {
+            i = next;
+            continue;
+        }
+        match token {
+            TokenTree::Group(g) => literals_in(g.stream(), code, out),
+            TokenTree::Literal(literal) => {
+                let value = match syn::Lit::new(literal.clone()) {
+                    syn::Lit::Str(s) => Some(s.value()),
+                    syn::Lit::ByteStr(b) => Some(String::from_utf8_lossy(&b.value()).into_owned()),
+                    syn::Lit::CStr(c) => Some(c.value().to_string_lossy().into_owned()),
+                    _ => None,
+                };
+                if let (Some(value), Some(range)) = (value, code.range(literal.span())) {
+                    let quote = code
+                        .text
+                        .get(range.clone())
+                        .and_then(|t| t.find('"'))
+                        .unwrap_or_default();
+                    out.push(Literal {
+                        at: range.start + quote,
+                        value,
+                    });
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+}
+
+const TEST_SIGNAL_MANIFEST: &str = "crates/bazhen-test-signal/Cargo.toml";
+
+/// Each line of a member's manifest that names bazhen-test-signal outside a dev-dependencies
+/// table, plain or a target's: it sends signals to whatever a test names, with checks fit for a
+/// test, so no product may link it. Read by line, so any mention counts, a comment's included.
+fn test_signal_dependencies(tree: &dyn Tree) -> Vec<Finding> {
+    let mut out = Vec::new();
+    for path in tree.paths() {
+        let member = path
+            .strip_prefix("crates/")
+            .and_then(|rest| rest.strip_suffix("/Cargo.toml"))
+            .is_some_and(|name| !name.is_empty() && !name.contains('/'));
+        if !member || path == TEST_SIGNAL_MANIFEST {
+            continue;
+        }
+        let Ok(Ok(text)) = tree.read(path).map(String::from_utf8) else {
+            continue;
+        };
+        let mut table = String::new();
+        for (i, line) in text.split('\n').enumerate() {
+            let header = line
+                .trim_start()
+                .strip_prefix('[')
+                .and_then(|rest| rest.split_once(']'))
+                .map(|(name, _)| name)
+                .filter(|name| !name.is_empty());
+            if let Some(name) = header {
+                table = name.trim().replace(['"', '\''], "");
+            }
+            let dev = table.split('.').any(|part| part == "dev-dependencies");
+            if dev || !names_test_signal(line) {
+                continue;
+            }
+            out.push(
+                Finding::new(
+                    "signal-chokepoints.test-signal-dependency",
+                    path,
+                    format!(
+                        "takes bazhen-test-signal under [{table}]; only [dev-dependencies] may, as \
+                         it signals whatever a test names (docs/standards/testing.md)."
+                    ),
+                )
+                .at_line(i + 1),
+            );
+        }
+    }
+    out
+}
+
+/// Whether `line` names bazhen-test-signal as a word of its own.
+fn names_test_signal(line: &str) -> bool {
+    let word = |c: Option<char>| c.is_some_and(|c| c.is_ascii_alphanumeric() || c == '_');
+    line.match_indices("bazhen-test-signal").any(|(at, name)| {
+        let before = line.get(..at).and_then(|b| b.chars().next_back());
+        let after = line.get(at + name.len()..).and_then(|a| a.chars().next());
+        !word(before) && !word(after)
+    })
 }
 
 /// A `use` that names libc or a `signal` module and brings in `kill`, a glob or a rename, or is
@@ -398,6 +521,7 @@ fn signal_import(u: &Use) -> Option<Signal> {
         line: u.line,
         call: format!("{}, which names {what} and {how}", u.text),
         held: Some(Held::Imported),
+        literal: false,
     })
 }
 
@@ -441,6 +565,7 @@ impl Scan {
                 line: code.line(at),
                 call,
                 held: held.or((!called).then_some(Held::Value)),
+                literal: false,
             });
         };
         match name {
@@ -895,6 +1020,92 @@ why = "gone"
                 "product-not-chokepoint standards/signals.toml:0 PRODUCT_CHOKEPOINTS lists crates/x/src/gone.rs, which is no chokepoint.",
                 "missing-file standards/signals.toml:0 SIGNAL_CHOKEPOINTS lists missing packages/x/src/signal.ts.",
                 "product-unlisted standards/signals.toml:0 crates/bazhen-holder/src/guard.rs is a Rust chokepoint; list it in PRODUCT_CHOKEPOINTS, so its tests send through bazhen_test_signal like any others.",
+            ]
+        );
+    }
+
+    /// Each `source` case of `shell_cases.toml`, held as data there: in a Rust string here, its
+    /// kills would be kills by a command line in this file.
+    fn sources() -> Vec<toml::Table> {
+        let cases: toml::Table = include_str!("shell_cases.toml").parse().unwrap_or_default();
+        cases
+            .get("source")
+            .and_then(toml::Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|case| case.as_table().cloned())
+            .collect()
+    }
+
+    #[test]
+    fn finds_a_kill_a_string_runs_by_a_shell_a_start_a_wrapper_or_strings_in_a_row() {
+        let cases = sources();
+        assert_eq!(cases.len(), 14);
+        let text = |case: &toml::Table, key: &str| {
+            case.get(key)
+                .and_then(toml::Value::as_str)
+                .unwrap_or_default()
+                .to_owned()
+        };
+        for case in &cases {
+            let lists = format!("{LISTS}{}", text(case, "allowed"));
+            let body = text(case, "text");
+            let file = format!("fn f() {{\n{body}\n}}\n");
+            let want: Vec<String> = case
+                .get("calls")
+                .and_then(toml::Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(toml::Value::as_str)
+                .map(|call| {
+                    let (line, call) = call.split_once(' ').unwrap_or_default();
+                    let line = line.parse::<usize>().unwrap_or_default() + 1;
+                    format!("direct crates/x/src/a.rs:{line} {call} > crates/bazhen-host-guard")
+                })
+                .collect();
+            assert_eq!(
+                found(&lists, &[("crates/x/src/a.rs", &file)]),
+                want,
+                "{body}"
+            );
+        }
+    }
+
+    #[test]
+    fn holds_bazhen_test_signal_to_dev_dependencies_by_each_line_naming_it() {
+        let manifest = "# bazhen-test-signal\n[package]\nname = \"a\"\n[dependencies]\nbazhen-test-signal = { workspace = true }\nbazhen-test-signals = 1\n[dev-dependencies]\nbazhen-test-signal = { workspace = true }\n[target.'cfg(unix)'.dev-dependencies.bazhen-test-signal]\nworkspace = true\n[target.\"cfg(unix)\".dependencies]\nx = { package = \"bazhen-test-signal\" }\n[features]\nt = [\"dep:bazhen-test-signal\"]\n";
+        let tree: MemTree = [
+            ("crates/a/Cargo.toml", manifest),
+            (
+                "crates/bazhen-test-signal/Cargo.toml",
+                "[dependencies]\nbazhen-test-signal = 1\n",
+            ),
+            (
+                "crates/a/fuzz/Cargo.toml",
+                "[dependencies]\nbazhen-test-signal = 1\n",
+            ),
+            (
+                "Cargo.toml",
+                "[workspace.dependencies]\nbazhen-test-signal = { path = \"x\" }\n",
+            ),
+        ]
+        .into_iter()
+        .collect();
+        let found: Vec<String> = test_signal_dependencies(&tree)
+            .iter()
+            .map(|f| {
+                let table = f.message.split_once('[').map_or("", |(_, rest)| rest);
+                let table = table.split_once(']').map_or("", |(t, _)| t);
+                format!("{}:{} [{table}]", f.file, f.line.unwrap_or(0))
+            })
+            .collect();
+        assert_eq!(
+            found,
+            [
+                "crates/a/Cargo.toml:1 []",
+                "crates/a/Cargo.toml:5 [dependencies]",
+                "crates/a/Cargo.toml:12 [target.cfg(unix).dependencies]",
+                "crates/a/Cargo.toml:14 [features]",
             ]
         );
     }

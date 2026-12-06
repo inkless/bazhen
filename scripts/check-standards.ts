@@ -23,7 +23,6 @@ import { itemEnd, newlinesIn, RUST_WHITESPACE, rustCode, testModuleFiles } from 
 import {
   SIGNALS_IGNORE,
   SIGNAL_CHOKEPOINTS,
-  SIGNAL_CRATES,
   allowedSignalFailures,
   chokepointFor,
   rawSignalCalls,
@@ -2306,8 +2305,8 @@ function manifestNames(
   } = { renames: [], deps: new Map(), failures: [] };
   const unreadable = (line: string) =>
     out.failures.push(
-      `${manifest}: can't read \`${line}\` for a package's name, so neither the decoder rule nor ` +
-        "the signal scan can tell which crate it names: write it as a plain string " +
+      `${manifest}: can't read \`${line}\` for a package's name, so the decoder rule can't tell ` +
+        "which crate it names: write it as a plain string " +
         '(`package = "name"`).',
     );
   const entry = (line: string, key: string[], value: string) => {
@@ -2415,24 +2414,14 @@ function outsideDependencies(paths: string[], read: (path: string) => string, di
 }
 
 /**
- * Each crate of SIGNAL_CRATES a manifest takes under another name, which the signal scan, reading
- * that crate's kills by its name, wouldn't read; and each name a manifest gives that can't be read,
- * which may be one of those or a crate the decoder rule follows.
+ * Each name a manifest gives that can't be read, which may be a crate the decoder rule follows.
+ * One that takes libc or nix under another name is crates/bazhen-standards's (manifests.rs).
  */
 export function cargoManifestFailures(paths: string[], read: (path: string) => string): string[] {
   return paths
     .filter((p) => /(?:^|\/)Cargo\.toml$/.test(p))
     .flatMap((manifest) => {
-      const { renames, failures: unread } = manifestNames(manifest, read(manifest));
-      const hidden = renames.filter(([key, name]) => SIGNAL_CRATES.includes(name) && key !== name);
-      return [
-        ...unread,
-        ...hidden.map(
-          ([key, name]) =>
-            `${manifest}: renames ${name} to \`${key}\`, a name the signal scan doesn't read ` +
-            `${name}'s kills by; take ${name} by its own name (docs/standards/rust.md § Signals).`,
-        ),
-      ];
+      return manifestNames(manifest, read(manifest)).failures;
     });
 }
 
@@ -3138,42 +3127,13 @@ export function unmarkedSignallingTests(
   return [...unmarked, ...listedCloseFailures(nonSignallingCloses, seen)];
 }
 
-/** The lines of Rust source that are test code: under `#[cfg(test)]`. */
-function testLines(source: string): Set<number> {
-  const all = rustCode(source).split("\n");
-  const product = withoutTests(rustCode(source)).split("\n");
-  return new Set(all.flatMap((line, i) => (line === product[i] ? [] : [i + 1])));
-}
-
-/** A dev-dependencies table, plain or a target's, or a crate's own table inside one. */
-const devTable = (name: string) => /(?:^|\.)dev-dependencies(?:\.|$)/.test(name);
-
 const PRODUCT_CHOKEPOINTS = new Set(STANDARDS_LISTS.PRODUCT_CHOKEPOINTS);
-
-const TEST_SIGNAL_MANIFEST = "crates/bazhen-test-signal/Cargo.toml";
-
-/**
- * Where a member's manifest takes bazhen-test-signal for anything but its tests. It sends
- * signals to whatever a test names, with checks fit for a test, so no product may link it.
- */
-export function testSignalDependencyFailures(manifest: string, text: string): string[] {
-  let table = "";
-  return text.split("\n").flatMap((line, i) => {
-    const header = /^\s*\[([^\]]+)\]/.exec(line);
-    if (header !== null) table = (header[1] ?? "").trim().replaceAll(/["']/g, "");
-    if (!/\bbazhen-test-signal\b/.test(line) || devTable(table)) return [];
-    return [
-      `${manifest}:${i + 1}: takes bazhen-test-signal under [${table}]; only [dev-dependencies] ` +
-        "may, as it signals whatever a test names (docs/standards/testing.md).",
-    ];
-  });
-}
 
 /**
  * A raw signal call anywhere but a chokepoint (standards/signals.toml), each by file and line. A
  * pid there unchecked can end every process the user owns, so each signal goes through code that
- * checks its target. In Rust, only a kill by a command line, which crates/bazhen-standards
- * (signals.rs) doesn't read yet: it reads the rest, and the lists themselves.
+ * checks its target. Rust, and the manifests that take bazhen-test-signal, are
+ * crates/bazhen-standards's (signals.rs), with the lists themselves.
  */
 export function signalChokepointFailures(
   files: readonly string[],
@@ -3181,20 +3141,14 @@ export function signalChokepointFailures(
 ): string[] {
   const out: string[] = [];
   for (const file of files) {
-    if (file.includes("node_modules/")) continue;
-    const rust = file.endsWith(".rs");
-    // A product chokepoint is exempt in its product code alone: its tests send through the
-    // tests' own chokepoint like any others.
+    if (file.includes("node_modules/") || file.endsWith(".rs")) continue;
+    // A product chokepoint is exempt: TypeScript has no test code inside one.
     const product = PRODUCT_CHOKEPOINTS.has(file);
     if (Object.hasOwn(SIGNAL_CHOKEPOINTS, file) && !product) continue;
     const text = read(file);
-    const tests = rust ? testLines(text) : new Set<number>();
-    if (!rust) out.push(...allowedSignalFailures(file, text));
-    const calls = rawSignalCalls(file, text).filter(
-      ({ call, held }) => !rust || (held === undefined && SHELL_KILL.test(call)),
-    );
-    for (const { line, call, unread, unfollowed } of calls) {
-      if (product && !tests.has(line)) continue;
+    out.push(...allowedSignalFailures(file, text));
+    for (const { line, call, unread, unfollowed } of rawSignalCalls(file, text)) {
+      if (product) continue;
       if (unfollowed === true) {
         out.push(
           `${file}:${line}: ${call}, so the check can't read the options a start there is given, ` +
@@ -3215,19 +3169,13 @@ export function signalChokepointFailures(
       }
       out.push(
         `${file}:${line}: sends a signal directly (${call}); send it through ` +
-          `${chokepointFor(file, tests.has(line))}, which checks its target ` +
+          `${chokepointFor(file)}, which checks its target ` +
           "(docs/standards/testing.md).",
       );
-    }
-    if (/^crates\/[^/]+\/Cargo\.toml$/.test(file) && file !== TEST_SIGNAL_MANIFEST) {
-      out.push(...testSignalDependencyFailures(file, text));
     }
   }
   return out;
 }
-
-/** The calls `rawSignalCalls` gives for a kill by a command line, the ones Rust leaves here. */
-const SHELL_KILL = /^(?:a kill by "|(?:systemctl kill|loginctl kill|fuser -k)$)/;
 
 const readRepoFile = (p: string) => readFileSync(join(root, p), "utf8");
 
