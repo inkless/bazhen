@@ -1,24 +1,12 @@
-// Where Bazhen sends process signals, and where a test that does may run. A signal sent to the
-// wrong pid ends someone else's work, and one sent to -1 every process the user owns, so:
-//
-// - raw signal calls appear only in the chokepoints standards/signals.toml lists, each of which
-//   checks its target;
-// - a test that may signal processes it didn't start runs only in a sandbox, where the worst a
-//   wrong pid can reach is the sandbox itself.
+// Where Bazhen's TypeScript and JavaScript send process signals. A signal sent to the wrong pid
+// ends someone else's work, and one sent to -1 every process the user owns, so raw signal calls
+// appear only in the chokepoints standards/signals.toml lists, each of which checks its target.
+// Where a test that signals may run is @bazhen/host-guard's (packages/host-guard/src/sandbox.ts).
 //
 // Read by check-standards (the chokepoint rule).
 
-import {
-  DISPOSABLE_HOST_MARKER,
-  SANDBOX_RULE,
-  type SandboxHost,
-  inSignalSandbox,
-  thisHost,
-} from "../packages/host-guard/src/index.ts";
 import { CHILD_PROCESS_MODULES, CHILD_PROCESS_STARTS } from "./child-process.ts";
 import { STANDARDS_LISTS } from "./standards.ts";
-
-export { DISPOSABLE_HOST_MARKER, SANDBOX_RULE, type SandboxHost, inSignalSandbox, thisHost };
 
 export const SIGNAL_CHOKEPOINTS = STANDARDS_LISTS.SIGNAL_CHOKEPOINTS;
 
@@ -1098,38 +1086,4 @@ function fixtureStarts(code: string, starts: StartBindings, allowed: ReturnType<
       line: lineAt(code, m.index),
       call: `${m[1] ?? m[2] ?? "a start"} called in fixture text`,
     }));
-}
-
-/**
- * The chokepoints' own ways in: a file calling one ends processes, though it sends no signal
- * itself. And the holder client's requests that a holder signal its session, close it or start
- * its next process: the methods that make them, each taking the client's `RequestOptions`.
- */
-const TS_SENDERS = new RegExp(
-  `\\basync\\s+(?:signal|respawn|close)\\s*\\([^)]*\\bRequestOptions\\b|\\b(?:${[
-    "signalGroup",
-    "signalOwnChild",
-    "killHolder",
-    "rebindHolder",
-    "rebindHolderSocket",
-    "startHolder",
-    "runBounded",
-    "killHolderAt",
-    "rebindHolderAt",
-    "rebindHolderWith",
-    "startHolderWith",
-  ].join("|")})\\b`,
-);
-
-/**
- * Whether a file sends signals, directly or through a chokepoint. Reverting or mutating one can
- * turn a check of a target into a signal to anything, so it is changed only in a sandbox.
- */
-export function isSignallingSource(file: string, text: string): boolean {
-  if (Object.hasOwn(SIGNAL_CHOKEPOINTS, file)) return true;
-  // Read before the allowed ones are let through: an allowed signal is still a signal.
-  const { signals, allowed } = signalsIn(file, text);
-  const fixtures = allowed.filter(({ entry }) => entry.fixture === true);
-  if (signals.some((s) => !allows(fixtures, s))) return true;
-  return /\.[cm]?[jt]sx?$/.test(file) && TS_SENDERS.test(tsCode(text));
 }
