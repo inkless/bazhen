@@ -319,3 +319,60 @@ why = "a fixture"
 fixture = true
 '''
 calls = ['2 a kill by "kill -9 -1"', '3 a kill by "pkill"']
+
+# Strings the code joins, read as one string where the first of them is.
+[[source]]
+text = '''Command::new(concat!("ki", "ll")).arg("-9");
+let line = "ki".to_owned() + "ll -9 -1";
+Command::new("sh").arg("-c").arg(format!("{}ll -9 {}", "ki", pid));
+Command::new(["k", "ill"].concat());
+let all = ["kill", "-9", "-1"].join(" ");
+let mut s = String::from("pk") + "ill " + &name;
+Command::new("sh").arg(format!("{verb} -9 {pid}", verb = "kill"));'''
+calls = [
+  '1 a kill by "kill"',
+  '2 a kill by "kill -9 -1"',
+  '3 a kill by "kill -9 {}"',
+  '4 a kill by "kill"',
+  '5 a kill by "kill -9 -1"',
+  '6 a kill by "pkill {}"',
+  '7 a kill by "kill -9 {pid}"',
+]
+
+[[source]]
+text = '''f("--sk", "ill");
+let s = format!("{}-{}", name, id);
+let t = ["a", "b"].join(",");
+let u = "x".to_owned() + &y;
+let v = concat!("a", "b");
+let w = format!("{{}}ll {}", "ki");'''
+calls = []
+
+# A program's name handed to a start through a conversion, or by a binding's name.
+[[source]]
+text = '''Command::new(OsStr::new("kill")).arg(pid);
+Command::new(&PathBuf::from("/bin/kill"));
+Command::new(std::ffi::OsString::from("pkill"));
+Command::new(Path::new("ls"));'''
+calls = ['1 a kill by "kill"', '2 a kill by "/bin/kill"', '3 a kill by "pkill"']
+
+[[source]]
+text = '''const K: &str = "pkill";
+let p = Path::new("kill");
+Command::new(K).arg("x");
+Command::new(p);
+let q = concat!("ki", "ll");
+tokio::process::Command::new(q);'''
+calls = [
+  '1 a kill by "pkill", started as K',
+  '2 a kill by "kill", started as p',
+  '5 a kill by "kill", started as q',
+]
+
+[[source]]
+text = '''let k = "kill";
+let other = "ls";
+Command::new(other);
+Command::new(kill_switch);
+let names: &'static str = "kill";'''
+calls = []

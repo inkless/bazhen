@@ -19,11 +19,12 @@ use proc_macro2::{Delimiter, Span, TokenStream, TokenTree};
 use syn::ext::IdentExt as _;
 
 use crate::finding::Finding;
+use crate::joined;
 use crate::lists::{AllowedSignal, Signals};
 use crate::pattern;
 use crate::rust_code::{Code, doc_comment};
 use crate::rust_source::{Lexed, Sources, flat, group, is, is_punct};
-use crate::shell::{self, Literal, Patterns};
+use crate::shell::{self, Kill, Literal, Patterns};
 use crate::test_code::product;
 use crate::tree::Tree;
 
@@ -415,7 +416,7 @@ fn signals_in(lexed: &Lexed, code: &Code, patterns: &Patterns) -> Vec<Signal> {
     let mut literals = Vec::new();
     literals_in(lexed.tokens.clone(), code, &mut literals);
     direct.extend(
-        shell::kills(&literals, &code.text, patterns)
+        string_kills(lexed, code, patterns, &literals)
             .into_iter()
             .map(|kill| Signal {
                 at: kill.at,
@@ -427,6 +428,46 @@ fn signals_in(lexed: &Lexed, code: &Code, patterns: &Patterns) -> Vec<Signal> {
     );
     direct.sort_by_key(|s| s.at);
     direct
+}
+
+/// The kills `literals`, the file's strings, start, and those the strings its code joins start
+/// where none of its own does, and the kill program each binding to a string names that a process
+/// start in the file is handed by the binding's name.
+fn string_kills(
+    lexed: &Lexed,
+    code: &Code,
+    patterns: &Patterns,
+    literals: &[Literal],
+) -> Vec<Kill> {
+    let mut kills = shell::kills(literals, &code.text, patterns);
+    let mut built = Vec::new();
+    joined::joined(lexed.tokens.clone(), code, &mut built);
+    let own: HashSet<usize> = kills.iter().map(|k| k.at).collect();
+    kills.extend(
+        shell::kills(&built, &code.text, patterns)
+            .into_iter()
+            .filter(|k| !own.contains(&k.at)),
+    );
+    let mut bound = Vec::new();
+    joined::bindings(lexed.tokens.clone(), code, &mut bound);
+    for (name, value) in bound {
+        let named = literals
+            .iter()
+            .chain(&built)
+            .find(|l| value.contains(&l.at) && shell::names_kill_program(&l.value));
+        let Some(named) = named else { continue };
+        if kills.iter().any(|k| k.at == named.at)
+            || !shell::starts_binding(&code.text, &name).unwrap_or(true)
+        {
+            continue;
+        }
+        kills.push(Kill {
+            at: named.at,
+            call: format!("a kill by \"{}\", started as {name}", named.value),
+            literal: false,
+        });
+    }
+    kills
 }
 
 /// Each string in `stream`, but a doc comment's, in order: where its `"` is in the code text, and
@@ -441,26 +482,7 @@ fn literals_in(stream: TokenStream, code: &Code, out: &mut Vec<Literal>) {
         }
         match token {
             TokenTree::Group(g) => literals_in(g.stream(), code, out),
-            TokenTree::Literal(literal) => {
-                let value = match syn::Lit::new(literal.clone()) {
-                    syn::Lit::Str(s) => Some(s.value()),
-                    syn::Lit::ByteStr(b) => Some(String::from_utf8_lossy(&b.value()).into_owned()),
-                    syn::Lit::CStr(c) => Some(c.value().to_string_lossy().into_owned()),
-                    _ => None,
-                };
-                if let (Some(value), Some(range)) = (value, code.range(literal.span())) {
-                    let quote = code
-                        .text
-                        .get(range.clone())
-                        .and_then(|t| t.find('"'))
-                        .unwrap_or_default();
-                    out.push(Literal {
-                        at: range.start + quote,
-                        value,
-                    });
-                }
-            }
-            _ => {}
+            other => out.extend(joined::string_at(other, code)),
         }
         i += 1;
     }
@@ -1287,7 +1309,7 @@ why = "gone"
     #[test]
     fn finds_a_kill_a_string_runs_by_a_shell_a_start_a_wrapper_or_strings_in_a_row() {
         let cases = sources();
-        assert_eq!(cases.len(), 14);
+        assert_eq!(cases.len(), 19);
         let text = |case: &toml::Table, key: &str| {
             case.get(key)
                 .and_then(toml::Value::as_str)

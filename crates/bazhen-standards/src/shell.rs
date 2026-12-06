@@ -79,6 +79,13 @@ const KILL_WORDS: &[&str] = &[
 const PROGRAM_START: &str =
     r"(?:Command\s*::\s*new|\b(?:spawn\w*|exec\w*|fork|runBounded|runIn\w*|output|run))";
 
+/// What may stand between a process start and the string it is handed: a conversion of the
+/// string, or a macro joining it to others, any number deep, and a borrow.
+const WRAPPED: &str = r"(?:&?\s*(?:(?:\w+\s*::\s*)*(?:OsStr|OsString|Path|PathBuf|String|CString)\s*::\s*(?:new|from)|concat\s*!|format\s*!)\s*\(\s*)*&?\s*";
+
+/// How far before a string a process start that is handed it, wrappers and all, is looked for.
+const START_REACH: usize = 100;
+
 /// The patterns read over the code text, around a string.
 #[derive(Debug)]
 pub struct Patterns {
@@ -99,7 +106,7 @@ impl Patterns {
     /// Why a pattern didn't build.
     pub fn new() -> Result<Self, String> {
         Ok(Self {
-            starts_program: pattern::regex(&format!(r"{PROGRAM_START}\s*\(\s*\[?\s*$"))?,
+            starts_program: pattern::regex(&format!(r"{PROGRAM_START}\s*\(\s*\[?\s*{WRAPPED}$"))?,
             starts_a_program: pattern::regex(&format!(
                 r"{PROGRAM_START}\s*(?:<[^()<>;{{}}]*>\s*)?(?:\?\.\s*)?\("
             ))?,
@@ -142,7 +149,7 @@ pub fn kills(literals: &[Literal], code: &str, patterns: &Patterns) -> Vec<Kill>
     let mut out = Vec::new();
     for l in literals {
         let named = is_program(&l.value, KILL_PROGRAMS)
-            && pattern::found(&patterns.starts_program, before(code, l.at, 40));
+            && pattern::found(&patterns.starts_program, before(code, l.at, START_REACH));
         if starts_kill(&l.value) || named {
             out.push(Kill {
                 at: l.at,
@@ -188,6 +195,27 @@ pub fn kills(literals: &[Literal], code: &str, patterns: &Patterns) -> Vec<Kill>
         }
     }
     out
+}
+
+/// Whether `value` is a kill program's name, by itself or as a path's last part.
+pub fn names_kill_program(value: &str) -> bool {
+    is_program(value, KILL_PROGRAMS)
+}
+
+/// Whether `code` hands the binding `name` to a process start, as the program it runs, through
+/// any wrappers. A name that isn't a plain ASCII identifier is taken to be handed to one.
+///
+/// # Errors
+///
+/// Why the pattern didn't build.
+pub fn starts_binding(code: &str, name: &str) -> Result<bool, String> {
+    if !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+        return Ok(true);
+    }
+    let started = pattern::regex(&format!(
+        r"{PROGRAM_START}\s*\(\s*\[?\s*{WRAPPED}\b{name}\b"
+    ))?;
+    Ok(pattern::found(&started, code))
 }
 
 /// The up to `chars` characters of `code` before `at`.

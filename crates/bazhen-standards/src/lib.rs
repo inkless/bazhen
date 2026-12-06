@@ -18,6 +18,7 @@ pub mod frozen;
 pub mod harness_names;
 pub mod heavy;
 pub mod history;
+pub mod joined;
 pub mod lists;
 pub mod macros;
 pub mod make;

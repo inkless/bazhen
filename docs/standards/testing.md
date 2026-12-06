@@ -715,7 +715,10 @@ A test owns everything it touches and leaves nothing behind.
   tests a glob `use` or a bare `kill`), and a process started to
   send one (`kill`, `pkill`, `killall`, `killall5` or `skill` run directly, through a launcher
   such as `env`, `sudo` or `timeout`, or by a shell, `xargs kill`, `systemctl kill`, `loginctl
-  terminate-user` and the like, and `fuser -k`), appear only in the chokepoints
+  terminate-user` and the like, and `fuser -k`; in Rust, its name or command line joined from
+  strings by `concat!`, `+`, an array's `concat` or `join` or `format!`, handed through a
+  conversion such as `OsStr::new` or `PathBuf::from`, or by a `let`, `const` or `static` the
+  file starts by its name too), appear only in the chokepoints
   `standards/signals.toml` lists, and `make check` names any other. Every Rust signal outside
   the holder and the tests goes through `crates/bazhen-host-guard/src/lib.rs`: the daemon's, the
   holder runtime's and the stand-in daemon's (`rust.md` § Signals). For TypeScript that
