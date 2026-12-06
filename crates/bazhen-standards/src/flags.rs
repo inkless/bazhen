@@ -185,14 +185,11 @@ mod tests {
     fn passes_a_file_listed_exempt_and_names_a_listed_file_that_is_gone() {
         let tree: MemTree = [("scripts/xtask.sh", "RUSTFLAGS=\n")].into_iter().collect();
         assert_eq!(
-            failures(
-                &tree,
-                &exempt(&["scripts/xtask.sh", "scripts/rust-gate.ts"])
-            )
-            .iter()
-            .map(ToString::to_string)
-            .collect::<Vec<_>>(),
-            ["standards/crates.toml: RUST_FLAG_EXEMPT lists missing scripts/rust-gate.ts."]
+            failures(&tree, &exempt(&["scripts/xtask.sh", "scripts/gone.sh"]))
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>(),
+            ["standards/crates.toml: RUST_FLAG_EXEMPT lists missing scripts/gone.sh."]
         );
     }
 

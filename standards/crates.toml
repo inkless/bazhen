@@ -105,7 +105,7 @@ feature = ["holders", "sandbox-tripwire", "schema"]
 "scripts/xtask.sh" = """\
   builds xtask with no variable from the caller but those it names; the standards check pins it"""
 "crates/bazhen-xtask/src/gate.rs" = "overrides the wrappers in each gate's command, and tests a gate takes no flags"
-"crates/bazhen-falsify/src/rust_half.rs" = "overrides the wrappers in falsify's test runs, as the test gate does"
+"crates/bazhen-rails/src/lib.rs" = "overrides the wrappers in the test gate's and falsify's test builds"
 "crates/bazhen-rails/src/gate_env.rs" = "removes them from every gate's environment, and tests it does"
 "crates/bazhen-rails/src/cargo_config.rs" = "plants them in configs to check they are refused"
 "crates/bazhen-xtask/tests/wrapper.rs" = """\

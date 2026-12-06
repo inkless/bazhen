@@ -144,7 +144,7 @@ mod tests {
         );
     }
 
-    const REFUSED: [(&str, &str); 19] = [
+    const REFUSED: [(&str, &str); 21] = [
         (
             "/a/.cargo/config.toml",
             "[target.x86_64-unknown-linux-gnu]\nrunner = \"true\"\n",
@@ -215,9 +215,17 @@ mod tests {
             "/u/.cargo/config.toml",
             "[source.crates-io]\nreplace-with = \"mine\"\n[source.mine]\ndirectory = \"/v\"\n",
         ),
+        (
+            "/v/.cargo/config.toml",
+            "[ \"env\" . CLIPPY_ARGS ]\nvalue = \"x\"\n",
+        ),
+        (
+            "/w/.cargo/config.toml",
+            "  [profile.test]\noverflow-checks = false\n",
+        ),
     ];
 
-    const ACCEPTED: [(&str, &str); 3] = [
+    const ACCEPTED: [(&str, &str); 4] = [
         (
             "/h/.cargo/config.toml",
             "[build]\nrustc-wrapper = \"/usr/bin/sccache\"\n",
@@ -231,6 +239,7 @@ mod tests {
             "/n/.cargo/config.toml",
             "[environment]\nmyenv = 1\nprofiles = 2\nrunners = 3\n[alias]\nb = \"build\"\n",
         ),
+        ("/x/.cargo/config.toml", "x = \"a#runner = 1\"\n"),
     ];
 
     fn failures_for(configs: &BTreeMap<&str, &str>, paths: &[&str]) -> Vec<String> {

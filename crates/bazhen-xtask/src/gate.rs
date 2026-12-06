@@ -1084,6 +1084,15 @@ mod tests {
     }
 
     #[test]
+    fn builds_the_tests_as_falsify_lists_them() {
+        let built: Vec<&str> = ["--workspace"]
+            .into_iter()
+            .chain(bazhen_rails::TEST_BUILD)
+            .collect();
+        assert_eq!([&TEST[3..12], &TEST_ALL[3..12]], [built.as_slice(); 2]);
+    }
+
+    #[test]
     fn fails_as_the_tool_did_and_stops_there() {
         let mut host = Fake::new(false);
         host.status = exited(3);
