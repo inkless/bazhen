@@ -71,8 +71,8 @@ pub(super) const TRACKED: &[&str] = &[
 
 /// The hash of each older holder version's fixtures, once the protocol has moved past it. Pin a
 /// version in the commit that moves past it, from the hash a run prints, and add it to
-/// `FROZEN_HOLDER_VERSIONS` in `scripts/check-standards.ts`, which holds the version's folder to
-/// main; a pin is never changed after, as no peer can resend what that version sent.
+/// `FROZEN_HOLDER_VERSIONS` in `crates/bazhen-standards/src/frozen.rs`, which holds the version's
+/// folder to main; a pin is never changed after, as no peer can resend what that version sent.
 pub(crate) const FROZEN_HOLDER_FIXTURES: &[(&str, &str)] = &[
     (
         "1.0",
@@ -319,7 +319,7 @@ fn frozen_failures(
             None => problems.push(format!(
                 "{HOLDER}/{version}/ is frozen: pin (\"{version}\", \"{hash}\") in \
                  FROZEN_HOLDER_FIXTURES, in crates/bazhen-xtask/src/schema/fixtures.rs, and add \
-                 {version} to FROZEN_HOLDER_VERSIONS in scripts/check-standards.ts."
+                 {version} to FROZEN_HOLDER_VERSIONS in crates/bazhen-standards/src/frozen.rs."
             )),
             Some(pin) if pin != hash => {
                 problems.push(format!("{HOLDER}/{version}/ was changed after it froze."));
@@ -535,7 +535,7 @@ mod tests {
                 [format!(
                     "{HOLDER}/0.9/ is frozen: pin (\"0.9\", \"{hash}\") in \
                      FROZEN_HOLDER_FIXTURES, in crates/bazhen-xtask/src/schema/fixtures.rs, and \
-                     add 0.9 to FROZEN_HOLDER_VERSIONS in scripts/check-standards.ts."
+                     add 0.9 to FROZEN_HOLDER_VERSIONS in crates/bazhen-standards/src/frozen.rs."
                 )]
             );
         }

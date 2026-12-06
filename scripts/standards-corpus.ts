@@ -67,12 +67,6 @@ export const FAMILIES: Readonly<Record<string, Family>> = {
   },
   "crate-macros": { run: check.crateMacroFailures, params: [ENTRIES] },
   "crate-manifest": { run: check.crateManifestFailures, params: [TEXT] },
-  "frozen-fixtures": {
-    run: check.frozenFixtureFailures,
-    params: [value("changed", "array"), value("shipped", "array")],
-  },
-  "frozen-holder-versions": { run: check.frozenHolderVersionFailures, params: [TEXT] },
-
   "migration-history": {
     run: check.migrationHistoryFailures,
     params: [value("changed", "array"), value("before", "array"), value("now", "array")],
