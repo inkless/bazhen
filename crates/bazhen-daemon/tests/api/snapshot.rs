@@ -274,11 +274,13 @@ fn keeps_the_mouse_protocol_the_program_set_for_a_view_that_opens_later() {
 fn shows_the_screen_at_the_driver_s_size_after_the_driver_resizes_it() {
     bazhen_test_signal::require_sandbox().unwrap();
     let daemon = Daemon::start().unwrap();
+    // The trap only marks the size moved. A `draw` run from the trap would run between the size
+    // a `draw` it interrupts has read and its print, which then paints the old size over it.
     let terminal = daemon
         .shell_program(&[
             "sh",
             "-c",
-            r#"draw() { set -- $(stty size); printf "\033[2J\033[$1;70Hbottom of $1 rows"; }; trap draw WINCH; draw; while :; do sleep 1; done"#,
+            r#"draw() { set -- $(stty size); printf "\033[2J\033[$1;70Hbottom of $1 rows"; }; trap 'moved=1' WINCH; moved=1; while :; do if [ -n "$moved" ]; then moved=; draw; fi; sleep 1; done"#,
         ])
         .unwrap();
     let phone = Size { cols: 60, rows: 20 };
