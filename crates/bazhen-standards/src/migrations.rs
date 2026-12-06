@@ -1,0 +1,1291 @@
+//! The store's migrations. A database runs each migration it hasn't recorded by name, so the
+//! names are the contract: a migration changed after it shipped forks the schema of every
+//! database that ran it from new ones. So each shipped migration, its SQL and the code it runs are
+//! held to what they were at the branch's merge base with main, and `MIGRATIONS_FILE` may hold
+//! nothing that could have Rust compile it other than as this rule reads it.
+
+use std::collections::BTreeSet;
+
+use proc_macro2::{Delimiter, Spacing, TokenStream, TokenTree};
+use quote::ToTokens as _;
+use syn::ext::IdentExt as _;
+use syn::visit::Visit;
+
+use crate::finding::Finding;
+use crate::history::{Change, changes};
+use crate::rust_source::{Source, Sources, is};
+use crate::tree::Tree;
+
+pub const MIGRATIONS_FILE: &str = "crates/bazhen-store/src/migrations.rs";
+pub const MIGRATIONS_DIR: &str = "crates/bazhen-store/src/migrations";
+const MIGRATIONS_CRATE: &str = "crates/bazhen-store";
+
+/// The two lists the file defines: the migrations, and the names the runner that numbered them
+/// knew.
+const LISTS: [&str; 2] = ["MIGRATIONS", "NUMBERED_MIGRATIONS"];
+
+/// The one `mod` the file may have: its tests, in a file of their own.
+const TEST_MODULE: &str = "#[cfg(test)]mod tests;";
+
+/// The attributes the file may have, compacted, beside doc comments. `derive(Debug, Clone, Copy)`
+/// on `Migration` derives only std's traits, so it can't compile code out or bring a name in.
+/// `cfg(test)` is allowed only on `TEST_MODULE`.
+const ATTRIBUTES: [&str; 1] = ["#[derive(Debug,Clone,Copy)]"];
+
+/// The `use`s the file may have, compacted: a std collection and rusqlite's connection, both
+/// types from outside the crate, so nothing in it can rebind them.
+const USES: [&str; 2] = [
+    "use std::collections::BTreeMap;",
+    "use rusqlite::Connection;",
+];
+
+/// The macros the file may call: std's, which nothing can shadow without `macro_rules!`.
+const MACROS: [&str; 2] = ["include_str", "format"];
+
+/// The words that would let the file rebind a name a shipped migration uses.
+const REBINDING: [&str; 6] = ["macro_rules", "macro", "mod", "impl", "trait", "extern"];
+
+const KEYWORDS: [&str; 39] = [
+    "as", "async", "await", "break", "const", "continue", "crate", "dyn", "else", "enum", "extern",
+    "false", "fn", "for", "if", "impl", "in", "let", "loop", "match", "mod", "move", "mut", "pub",
+    "ref", "return", "self", "Self", "static", "struct", "super", "trait", "true", "type", "union",
+    "unsafe", "use", "where", "while",
+];
+
+/// The calls held code may make with no item of the file's: the prelude's variants.
+const HELD_FREE_CALLS: [&str; 3] = ["Ok", "Err", "Some"];
+
+/// The paths held code may name, compacted: std's and rusqlite's, which nothing in the crate can
+/// rebind. A path to anything else, `crate::`, `Self::`, `super::` or `<T as X>::` among them,
+/// fails, since this rule can't follow it.
+const HELD_PATHS: [&str; 3] = ["String::with_capacity", "BTreeMap::new", "rusqlite::Result"];
+
+const SHIPPED: &str = "A shipped migration has run on users' databases: add a new one.";
+
+/// One token of a flattened stream: a group is its opening, its tokens and its closing. An
+/// identifier is held as it names, raw or not; a literal as written.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Tok {
+    Ident(String),
+    Punct(char, Spacing),
+    Lit(String),
+    Open(Delimiter),
+    Close(Delimiter),
+}
+
+/// `stream` flattened, with its doc comments left out: they are comments to rustc, and
+/// `#[doc = "…"]` to the lexer.
+fn flatten(stream: TokenStream) -> Vec<Tok> {
+    let mut out = Vec::new();
+    push_flat(stream, &mut out);
+    out
+}
+
+fn push_flat(stream: TokenStream, out: &mut Vec<Tok>) {
+    let tokens: Vec<TokenTree> = stream.into_iter().collect();
+    let mut i = 0;
+    while let Some(token) = tokens.get(i) {
+        if let Some(width) = doc_attribute(&tokens, i) {
+            i += width;
+            continue;
+        }
+        match token {
+            TokenTree::Group(group) => {
+                out.push(Tok::Open(group.delimiter()));
+                push_flat(group.stream(), out);
+                out.push(Tok::Close(group.delimiter()));
+            }
+            TokenTree::Ident(ident) => out.push(Tok::Ident(ident.unraw().to_string())),
+            TokenTree::Punct(punct) => out.push(Tok::Punct(punct.as_char(), punct.spacing())),
+            TokenTree::Literal(literal) => out.push(Tok::Lit(literal.to_string())),
+        }
+        i += 1;
+    }
+}
+
+/// How many tokens the doc attribute at `i` takes, if one starts there.
+fn doc_attribute(tokens: &[TokenTree], i: usize) -> Option<usize> {
+    let hash = matches!(tokens.get(i), Some(TokenTree::Punct(p)) if p.as_char() == '#');
+    let bang =
+        usize::from(matches!(tokens.get(i + 1), Some(TokenTree::Punct(p)) if p.as_char() == '!'));
+    match tokens.get(i + 1 + bang) {
+        Some(TokenTree::Group(group))
+            if hash
+                && group.delimiter() == Delimiter::Bracket
+                && matches!(group.stream().into_iter().next(), Some(TokenTree::Ident(id)) if id == "doc") =>
+        {
+            Some(2 + bang)
+        }
+        _ => None,
+    }
+}
+
+fn is_ident(tok: Option<&Tok>, word: &str) -> bool {
+    matches!(tok, Some(Tok::Ident(id)) if id == word)
+}
+
+fn is_punct(tok: Option<&Tok>, c: char) -> bool {
+    matches!(tok, Some(Tok::Punct(p, _)) if *p == c)
+}
+
+/// Whether a `::` starts at `i`.
+fn is_path_sep(toks: &[Tok], i: usize) -> bool {
+    matches!(toks.get(i), Some(Tok::Punct(':', Spacing::Joint))) && is_punct(toks.get(i + 1), ':')
+}
+
+/// Whether `::` ends just before `i`.
+fn after_path_sep(toks: &[Tok], i: usize) -> bool {
+    i >= 2 && is_path_sep(toks, i - 2)
+}
+
+/// Just past the token closing the group that opens at `open`.
+fn closing(toks: &[Tok], open: usize) -> usize {
+    let mut depth = 0usize;
+    for (i, tok) in toks.iter().enumerate().skip(open) {
+        match tok {
+            Tok::Open(_) => depth += 1,
+            Tok::Close(_) => {
+                depth -= 1;
+                if depth == 0 {
+                    return i + 1;
+                }
+            }
+            _ => {}
+        }
+    }
+    toks.len()
+}
+
+/// `toks` as one string without whitespace or trailing commas, so two spellings rustfmt could turn
+/// one into the other read alike. A space stays only between two words or literals.
+fn compact(toks: &[Tok]) -> String {
+    let mut out = String::new();
+    let mut word = false;
+    for (i, tok) in toks.iter().enumerate() {
+        match tok {
+            Tok::Ident(text) | Tok::Lit(text) => {
+                if word {
+                    out.push(' ');
+                }
+                out.push_str(text);
+                word = true;
+                continue;
+            }
+            Tok::Punct(',', _) if matches!(toks.get(i + 1), Some(Tok::Close(_))) => {}
+            Tok::Punct(c, _) => out.push(*c),
+            Tok::Open(delimiter) => out.push_str(match delimiter {
+                Delimiter::Parenthesis => "(",
+                Delimiter::Brace => "{",
+                Delimiter::Bracket => "[",
+                Delimiter::None => "",
+            }),
+            Tok::Close(delimiter) => out.push_str(match delimiter {
+                Delimiter::Parenthesis => ")",
+                Delimiter::Brace => "}",
+                Delimiter::Bracket => "]",
+                Delimiter::None => "",
+            }),
+        }
+        word = false;
+    }
+    out
+}
+
+/// Each identifier of `stream`, in groups too, as written.
+fn idents(stream: TokenStream, out: &mut Vec<proc_macro2::Ident>) {
+    for token in stream {
+        match token {
+            TokenTree::Group(group) => idents(group.stream(), out),
+            TokenTree::Ident(ident) => out.push(ident),
+            TokenTree::Punct(_) | TokenTree::Literal(_) => {}
+        }
+    }
+}
+
+/// Each item `file` defines that has a name, where it is, by its name and with its tokens.
+fn named_items(file: &syn::File) -> Vec<(String, TokenStream)> {
+    #[derive(Default)]
+    struct Items(Vec<(String, TokenStream)>);
+    impl Items {
+        fn add(&mut self, name: &syn::Ident, item: &impl quote::ToTokens) {
+            self.0
+                .push((name.unraw().to_string(), item.to_token_stream()));
+        }
+    }
+    impl<'a> Visit<'a> for Items {
+        fn visit_item(&mut self, item: &'a syn::Item) {
+            match item {
+                syn::Item::Fn(i) => self.add(&i.sig.ident, i),
+                syn::Item::Const(i) => self.add(&i.ident, i),
+                syn::Item::Static(i) => self.add(&i.ident, i),
+                syn::Item::Struct(i) => self.add(&i.ident, i),
+                syn::Item::Enum(i) => self.add(&i.ident, i),
+                syn::Item::Union(i) => self.add(&i.ident, i),
+                syn::Item::Type(i) => self.add(&i.ident, i),
+                syn::Item::Trait(i) => self.add(&i.ident, i),
+                syn::Item::TraitAlias(i) => self.add(&i.ident, i),
+                _ => {}
+            }
+            syn::visit::visit_item(self, item);
+        }
+        fn visit_impl_item(&mut self, item: &'a syn::ImplItem) {
+            match item {
+                syn::ImplItem::Fn(i) => self.add(&i.sig.ident, i),
+                syn::ImplItem::Const(i) => self.add(&i.ident, i),
+                syn::ImplItem::Type(i) => self.add(&i.ident, i),
+                _ => {}
+            }
+            syn::visit::visit_impl_item(self, item);
+        }
+        fn visit_trait_item(&mut self, item: &'a syn::TraitItem) {
+            match item {
+                syn::TraitItem::Fn(i) => self.add(&i.sig.ident, i),
+                syn::TraitItem::Const(i) => self.add(&i.ident, i),
+                syn::TraitItem::Type(i) => self.add(&i.ident, i),
+                _ => {}
+            }
+            syn::visit::visit_trait_item(self, item);
+        }
+    }
+    let mut items = Items::default();
+    items.visit_file(file);
+    items.0
+}
+
+/// The types `file` defines, wherever it defines them.
+fn defined_types(file: &syn::File) -> BTreeSet<String> {
+    #[derive(Default)]
+    struct Types(BTreeSet<String>);
+    impl<'a> Visit<'a> for Types {
+        fn visit_item(&mut self, item: &'a syn::Item) {
+            let name = match item {
+                syn::Item::Struct(i) => Some(&i.ident),
+                syn::Item::Enum(i) => Some(&i.ident),
+                syn::Item::Union(i) => Some(&i.ident),
+                syn::Item::Type(i) => Some(&i.ident),
+                _ => None,
+            };
+            if let Some(name) = name {
+                self.0.insert(name.unraw().to_string());
+            }
+            syn::visit::visit_item(self, item);
+        }
+    }
+    let mut types = Types::default();
+    types.visit_file(file);
+    types.0
+}
+
+fn file_finding(rule: &'static str, message: impl Into<String>) -> Finding {
+    Finding::new(rule, MIGRATIONS_FILE, message)
+}
+
+/// Why Rust could read `MIGRATIONS_FILE` other than as this rule holds it, failing closed: a
+/// `macro_rules!` could rebind `include_str!` or `format!`, a `mod` with a body or a `use` could
+/// bring in another `sql` or rename one, an attribute such as `#[cfg(any())]` could compile out the
+/// definition this rule reads, an `impl` or `trait` could give a value a method, and a second
+/// `MIGRATIONS` could be the one that compiles. A raw identifier can name an item for a keyword,
+/// which the rule reads as the keyword; and rustc reads two spellings of a name outside ASCII as
+/// one, which the rule reads as two. So: no `macro_rules!`, `impl`, `trait` or `extern`; no `mod`
+/// but `TEST_MODULE`; only the attributes, `use`s and macros allowed above; names in ASCII and not
+/// raw; and one definition each of the lists. Each is read from the file's tokens, macro bodies
+/// included.
+fn file_failures(source: &Source) -> Vec<Finding> {
+    let mut toks = flatten(source.lexed.tokens.clone());
+    let test_module = flatten(TEST_MODULE.parse().unwrap_or_default());
+    let modules: Vec<usize> = (0..toks.len())
+        .filter(|&i| toks.get(i..i + test_module.len()) == Some(&test_module[..]))
+        .collect();
+    if let Some(&first) = modules.first() {
+        toks.drain(first..first + test_module.len());
+    }
+    let mut refused = token_refusals(&toks);
+    refused.extend(name_refusals(source.lexed.tokens.clone()));
+    let mut out: Vec<Finding> = refused
+        .into_iter()
+        .map(|(what, why)| file_finding("migrations.file", format!("has `{what}`; {why}.")))
+        .collect();
+    if modules.len() > 1 {
+        out.push(file_finding(
+            "migrations.file",
+            format!(
+                "has {TEST_MODULE} {} times; it may have it once.",
+                modules.len()
+            ),
+        ));
+    }
+    let items = named_items(&source.file);
+    for list in LISTS {
+        let count = items.iter().filter(|(name, _)| name == list).count();
+        if count != 1 {
+            out.push(file_finding(
+                "migrations.file",
+                format!(
+                    "defines {list} {count} times; this rule reads it only where there is one."
+                ),
+            ));
+        }
+    }
+    out
+}
+
+/// `toks` from `from` to `to`, or what of it there is.
+fn slice(toks: &[Tok], from: usize, to: usize) -> &[Tok] {
+    toks.get(from..to.min(toks.len())).unwrap_or_default()
+}
+
+/// What `file_failures` refuses in the file's tokens, its test module left out: each word, `use`,
+/// macro and attribute it may not have, once each, and why.
+fn token_refusals(toks: &[Tok]) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    let mut refuse = |what: String, why: String| {
+        if !out.iter().any(|(seen, _)| *seen == what) {
+            out.push((what, why));
+        }
+    };
+    for (i, tok) in toks.iter().enumerate() {
+        match tok {
+            Tok::Ident(word) if REBINDING.contains(&word.as_str()) => refuse(
+                word.clone(),
+                format!(
+                    "it may have no macro_rules!, impl, trait or extern, and no mod but \
+                     {TEST_MODULE}, as each could rebind a name a shipped migration uses"
+                ),
+            ),
+            Tok::Ident(word) if word == "use" => {
+                let end = slice(toks, i, toks.len())
+                    .iter()
+                    .position(|t| is_punct(Some(t), ';'))
+                    .map_or(toks.len(), |at| i + at + 1);
+                let statement = compact(slice(toks, i, end));
+                if !USES.contains(&statement.as_str()) {
+                    refuse(
+                        statement,
+                        format!(
+                            "its only uses may be {} as another could bring in a name a shipped \
+                             migration uses",
+                            USES.join(" ")
+                        ),
+                    );
+                }
+            }
+            Tok::Ident(name)
+                if is_punct(toks.get(i + 1), '!')
+                    && matches!(toks.get(i + 2), Some(Tok::Open(_)))
+                    && !KEYWORDS.contains(&name.as_str())
+                    && !MACROS.contains(&name.as_str()) =>
+            {
+                refuse(
+                    format!("{name}!"),
+                    format!("the only macros it may call are {}!", MACROS.join("!, ")),
+                );
+            }
+            Tok::Punct('#', _) => {
+                let bang = usize::from(is_punct(toks.get(i + 1), '!'));
+                let attribute =
+                    if matches!(toks.get(i + 1 + bang), Some(Tok::Open(Delimiter::Bracket))) {
+                        compact(slice(toks, i, closing(toks, i + 1 + bang)))
+                    } else {
+                        "#".to_owned()
+                    };
+                if !ATTRIBUTES.contains(&attribute.as_str()) {
+                    refuse(
+                        attribute,
+                        format!(
+                            "its only attributes may be {}, doc comments and the one on \
+                             {TEST_MODULE}, as another could compile out what this rule reads",
+                            ATTRIBUTES.join(", ")
+                        ),
+                    );
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// What `file_failures` refuses in the file's names: each raw one, and the characters outside
+/// ASCII any has, and why.
+fn name_refusals(tokens: TokenStream) -> Vec<(String, String)> {
+    let mut names = Vec::new();
+    idents(tokens, &mut names);
+    let names: Vec<String> = names.iter().map(ToString::to_string).collect();
+    let raw: BTreeSet<&String> = names.iter().filter(|name| name.starts_with("r#")).collect();
+    let mut out: Vec<(String, String)> = raw
+        .into_iter()
+        .map(|name| {
+            (
+                name.clone(),
+                "it may have no raw identifier, which could name an item for a keyword".to_owned(),
+            )
+        })
+        .collect();
+    let unread: String = names
+        .iter()
+        .flat_map(|name| name.chars())
+        .filter(|c| !c.is_ascii())
+        .collect::<BTreeSet<char>>()
+        .into_iter()
+        .collect();
+    if !unread.is_empty() {
+        out.push((
+            unread,
+            "its names may be ASCII only, as rustc reads two spellings of one outside ASCII as \
+             one name, and this rule as two"
+                .to_owned(),
+        ));
+    }
+    out
+}
+
+/// An entry of `MIGRATIONS`: its name, whether it takes its SQL from its own file, and its text,
+/// compacted.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Entry {
+    name: Option<String>,
+    own: bool,
+    text: String,
+}
+
+/// What the file's two lists hold, and why one couldn't be read.
+#[derive(Debug, Default)]
+struct Listed {
+    entries: Vec<Entry>,
+    numbered: Vec<String>,
+    unread: Vec<Finding>,
+}
+
+impl Listed {
+    fn names(&self) -> Vec<String> {
+        self.entries.iter().filter_map(|e| e.name.clone()).collect()
+    }
+}
+
+/// The items of the `&[...]` the first `const <name>` of `file` is set to.
+fn list_items<'a>(
+    file: &'a syn::File,
+    name: &str,
+) -> Option<&'a syn::punctuated::Punctuated<syn::Expr, syn::token::Comma>> {
+    struct Find<'a, 'n>(&'n str, Option<&'a syn::Expr>);
+    impl<'a> Visit<'a> for Find<'a, '_> {
+        fn visit_item_const(&mut self, item: &'a syn::ItemConst) {
+            if self.1.is_none() && is(&item.ident, self.0) {
+                self.1 = Some(&item.expr);
+            }
+            syn::visit::visit_item_const(self, item);
+        }
+    }
+    let mut find = Find(name, None);
+    find.visit_file(file);
+    match find.1? {
+        syn::Expr::Reference(reference) => match &*reference.expr {
+            syn::Expr::Array(array) => Some(&array.elems),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// The string `expr` is, if it is a plain string literal.
+fn string(expr: &syn::Expr) -> Option<String> {
+    match expr {
+        syn::Expr::Lit(syn::ExprLit {
+            lit: syn::Lit::Str(s),
+            attrs,
+        }) if attrs.is_empty() => Some(s.value()),
+        _ => None,
+    }
+}
+
+/// Whether `expr` is a path of one segment, `word`.
+fn is_path(expr: &syn::Expr, word: &str) -> bool {
+    match expr {
+        syn::Expr::Path(path) => {
+            path.attrs.is_empty()
+                && path.qself.is_none()
+                && path.path.leading_colon.is_none()
+                && path.path.segments.len() == 1
+                && path.path.segments.first().is_some_and(|s| {
+                    is(&s.ident, word) && matches!(s.arguments, syn::PathArguments::None)
+                })
+        }
+        _ => false,
+    }
+}
+
+/// The name of `sql("<name>", include_str!("migrations/<name>.sql"))`, if `expr` is that call.
+fn own_sql(expr: &syn::Expr) -> Option<String> {
+    let syn::Expr::Call(call) = expr else {
+        return None;
+    };
+    if !call.attrs.is_empty() || !is_path(&call.func, "sql") || call.args.len() != 2 {
+        return None;
+    }
+    let name = string(call.args.first()?)?;
+    let syn::Expr::Macro(included) = call.args.last()? else {
+        return None;
+    };
+    let path = &included.mac.path;
+    if !included.attrs.is_empty()
+        || path.leading_colon.is_some()
+        || path.segments.len() != 1
+        || !path
+            .segments
+            .first()
+            .is_some_and(|s| is(&s.ident, "include_str"))
+    {
+        return None;
+    }
+    let file = included
+        .mac
+        .parse_body_with(
+            syn::punctuated::Punctuated::<syn::LitStr, syn::token::Comma>::parse_terminated,
+        )
+        .ok()?;
+    let [file] = file.iter().collect::<Vec<_>>()[..] else {
+        return None;
+    };
+    (file.value() == format!("migrations/{name}.sql")).then_some(name)
+}
+
+/// Whether `entry` takes its SQL from its own file: `sql(…)` as `own_sql` reads it, alone or as
+/// the base of a `Migration` with `run: Some(<fn>)` and nothing else.
+fn takes_own_sql(entry: &syn::Expr) -> bool {
+    match entry {
+        syn::Expr::Call(_) => own_sql(entry).is_some(),
+        syn::Expr::Struct(built) => {
+            let [field] = built.fields.iter().collect::<Vec<_>>()[..] else {
+                return false;
+            };
+            let run = matches!(&field.member, syn::Member::Named(name) if is(name, "run"))
+                && field.attrs.is_empty()
+                && matches!(&field.expr, syn::Expr::Call(some)
+                    if some.attrs.is_empty()
+                        && is_path(&some.func, "Some")
+                        && some.args.len() == 1
+                        && some.args.first().is_some_and(|f| matches!(f, syn::Expr::Path(p) if p.path.get_ident().is_some() && p.qself.is_none() && p.attrs.is_empty())));
+            built.attrs.is_empty()
+                && built.qself.is_none()
+                && built
+                    .path
+                    .get_ident()
+                    .is_some_and(|name| is(name, "Migration"))
+                && run
+                && built
+                    .rest
+                    .as_deref()
+                    .is_some_and(|rest| own_sql(rest).is_some())
+        }
+        _ => false,
+    }
+}
+
+/// An entry's name: the first string `sql(` takes in it, or failing that the first string it has
+/// outside a macro.
+fn entry_name(entry: &syn::Expr) -> Option<String> {
+    #[derive(Default)]
+    struct Names {
+        sql: Option<String>,
+        first: Option<String>,
+    }
+    impl<'a> Visit<'a> for Names {
+        fn visit_expr_call(&mut self, call: &'a syn::ExprCall) {
+            if self.sql.is_none() && is_path(&call.func, "sql") {
+                self.sql = call.args.first().and_then(string);
+            }
+            syn::visit::visit_expr_call(self, call);
+        }
+        fn visit_lit_str(&mut self, lit: &'a syn::LitStr) {
+            if self.first.is_none() {
+                self.first = Some(lit.value());
+            }
+        }
+    }
+    let mut names = Names::default();
+    names.visit_expr(entry);
+    names.sql.or(names.first)
+}
+
+/// The entries of `MIGRATIONS` and the names of `NUMBERED_MIGRATIONS` in `file`, as Rust reads
+/// them.
+fn read_lists(file: &syn::File) -> Listed {
+    let mut listed = Listed::default();
+    match list_items(file, "MIGRATIONS") {
+        Some(items) => {
+            listed.entries = items
+                .iter()
+                .map(|entry| Entry {
+                    name: entry_name(entry),
+                    own: takes_own_sql(entry),
+                    text: compact(&flatten(entry.to_token_stream())),
+                })
+                .collect();
+        }
+        None => listed.unread.push(file_finding(
+            "migrations.unread-list",
+            "MIGRATIONS isn't a const set to a `&[...]` of migrations, so this rule can't read it.",
+        )),
+    }
+    match list_items(file, "NUMBERED_MIGRATIONS")
+        .and_then(|items| items.iter().map(string).collect::<Option<Vec<_>>>())
+    {
+        Some(names) => listed.numbered = names,
+        None => listed.unread.push(file_finding(
+            "migrations.unread-list",
+            "NUMBERED_MIGRATIONS isn't a const set to a `&[...]` of strings, so this rule can't \
+             read it.",
+        )),
+    }
+    listed
+}
+
+/// Whether `name` is `YYYY-MM-DD-slug`: the date's digits, then words of lower-case letters and
+/// digits, each after a `-`.
+fn dated(name: &str) -> bool {
+    let bytes = name.as_bytes();
+    let digits = |range: std::ops::Range<usize>| {
+        bytes
+            .get(range)
+            .is_some_and(|d| d.iter().all(u8::is_ascii_digit))
+    };
+    digits(0..4)
+        && bytes.get(4) == Some(&b'-')
+        && digits(5..7)
+        && bytes.get(7) == Some(&b'-')
+        && digits(8..10)
+        && bytes.get(10) == Some(&b'-')
+        && name.get(11..).is_some_and(|slug| {
+            slug.split('-').all(|word| {
+                !word.is_empty()
+                    && word
+                        .bytes()
+                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+            })
+        })
+}
+
+/// What is wrong with the migrations' names in `MIGRATIONS`, given the files in their directory.
+fn list_failures(names: &[String], files: &[String]) -> Vec<Finding> {
+    let mut out = Vec::new();
+    let mut seen = BTreeSet::new();
+    for name in names {
+        if !seen.insert(name.as_str()) {
+            out.push(file_finding(
+                "migrations.list",
+                format!("lists {name} twice."),
+            ));
+        }
+        if !dated(name) {
+            out.push(file_finding(
+                "migrations.list",
+                format!("{name} isn't named YYYY-MM-DD-slug, the day it was written."),
+            ));
+        }
+        if !files.contains(&format!("{name}.sql")) {
+            out.push(file_finding(
+                "migrations.list",
+                format!("{name} is named for no file {MIGRATIONS_DIR}/{name}.sql."),
+            ));
+        }
+    }
+    for file in files {
+        if !seen.contains(file.strip_suffix(".sql").unwrap_or(file)) {
+            out.push(Finding::new(
+                "migrations.list",
+                format!("{MIGRATIONS_DIR}/{file}"),
+                "no migration in MIGRATIONS is named for it.",
+            ));
+        }
+    }
+    out
+}
+
+/// Which entries of `MIGRATIONS` don't take their SQL from their own file, as one with its SQL
+/// written inline, included from another migration's file or overridden would: the file would be
+/// unchanged, the migration not.
+fn source_failures(entries: &[Entry]) -> Vec<Finding> {
+    entries
+        .iter()
+        .filter(|entry| !entry.own)
+        .map(|entry| {
+            file_finding(
+                "migrations.source",
+                format!(
+                    "lists {} as {}; each is sql(\"<name>\", \
+                     include_str!(\"migrations/<name>.sql\")), alone or in a Migration with run: \
+                     Some(<fn>) and nothing else.",
+                    entry.name.as_deref().unwrap_or("a migration with no name"),
+                    entry.text
+                ),
+            )
+        })
+        .collect()
+}
+
+/// Whether `MIGRATIONS` starts with the numbered migrations, in their order.
+fn numbered_failures(names: &[String], numbered: &[String]) -> Vec<Finding> {
+    if names.get(..numbered.len()) == Some(numbered) {
+        return Vec::new();
+    }
+    vec![file_finding(
+        "migrations.numbered",
+        "MIGRATIONS doesn't start with NUMBERED_MIGRATIONS in order, so a database from the \
+         runner that numbered them would record the wrong ones as run.",
+    )]
+}
+
+/// Why Rust could compile `MIGRATIONS_FILE` other than as this rule reads it, from elsewhere in
+/// its crate: a `macro_rules!` declared ahead of `mod migrations;` (or brought in by
+/// `#[macro_use]`) shadows std's `include_str!` or `format!` inside it, `include!` compiles a
+/// file this rule doesn't read, and a `path` attribute, under `cfg_attr` too, points the module at
+/// one. And why a method held code calls could be the crate's: another file may `impl` a type
+/// `MIGRATIONS_FILE` defines (`types`), inherently or with a trait such as `Deref`. Every other
+/// type a held value can have is std's or rusqlite's, which the crate can't add methods to.
+fn crate_failures(sources: &Sources, types: &BTreeSet<String>) -> Vec<Finding> {
+    let mut out = Vec::new();
+    let src = format!("{MIGRATIONS_CRATE}/src/");
+    for (path, source) in sources.parsed.range(src.clone()..) {
+        if !path.starts_with(&src) {
+            break;
+        }
+        let toks = flatten(source.lexed.tokens.clone());
+        let mut found = Vec::new();
+        let mut implemented = BTreeSet::new();
+        for (i, tok) in toks.iter().enumerate() {
+            match tok {
+                Tok::Ident(word) if word == "macro_rules" || word == "macro_use" => {
+                    found.push(word.clone());
+                }
+                Tok::Ident(word) if word == "include" && is_punct(toks.get(i + 1), '!') => {
+                    found.push("include!".to_owned());
+                }
+                Tok::Ident(word) if word == "extern" && is_ident(toks.get(i + 1), "crate") => {
+                    found.push("extern crate".to_owned());
+                }
+                Tok::Ident(word) if word == "impl" && path != MIGRATIONS_FILE => {
+                    for named in slice(&toks, i + 1, toks.len()).iter().take_while(|t| {
+                        !matches!(t, Tok::Open(Delimiter::Brace)) && !is_punct(Some(t), ';')
+                    }) {
+                        if let Tok::Ident(name) = named
+                            && types.contains(name)
+                        {
+                            implemented.insert(name.clone());
+                        }
+                    }
+                }
+                Tok::Punct('#', _) => {
+                    let bang = usize::from(is_punct(toks.get(i + 1), '!'));
+                    if !matches!(toks.get(i + 1 + bang), Some(Tok::Open(Delimiter::Bracket))) {
+                        continue;
+                    }
+                    let attribute = slice(&toks, i, closing(&toks, i + 1 + bang));
+                    let sets_path = (0..attribute.len()).any(|k| {
+                        is_ident(attribute.get(k), "path")
+                            && !is_punct(k.checked_sub(1).and_then(|b| attribute.get(b)), '.')
+                            && matches!(attribute.get(k + 1), Some(Tok::Punct('=', spacing))
+                                if *spacing == Spacing::Alone || !is_punct(attribute.get(k + 2), '='))
+                    });
+                    if sets_path {
+                        found.push(compact(attribute));
+                    }
+                }
+                _ => {}
+            }
+        }
+        out.extend(found.into_iter().map(|what| {
+            Finding::new(
+                "migrations.crate",
+                path,
+                format!(
+                    "has `{what}`; nothing in {MIGRATIONS_FILE}'s crate may declare or bring in a \
+                     macro or a crate, include a file or point a module at another, as each would \
+                     have Rust compile the migrations other than as this rule reads them."
+                ),
+            )
+        }));
+        out.extend(implemented.into_iter().map(|name| {
+            Finding::new(
+                "migrations.impl",
+                path,
+                format!(
+                    "implements {name}, which {MIGRATIONS_FILE} defines; a method held migration \
+                     code calls could be one this rule doesn't hold, so nothing may."
+                ),
+            )
+        }));
+    }
+    out
+}
+
+/// Why `MIGRATIONS_CRATE`'s manifest could compile a library other than `src/lib.rs`, which this
+/// rule reads the crate from: a `path` in `[lib]`, or in a `[[bin]]`, `[[test]]`, `[[bench]]` or
+/// `[[example]]`. A manifest that isn't TOML fails.
+fn manifest_failures(tree: &dyn Tree) -> Vec<Finding> {
+    let at = format!("{MIGRATIONS_CRATE}/Cargo.toml");
+    let table = tree
+        .read(&at)
+        .ok()
+        .and_then(|bytes| String::from_utf8(bytes).ok())
+        .and_then(|text| text.parse::<toml::Table>().ok());
+    let Some(table) = table else {
+        return vec![Finding::new(
+            "migrations.manifest",
+            at,
+            "isn't TOML this rule can read, so it can't say where the library is.",
+        )];
+    };
+    let has_path = |target: &toml::Value| target.as_table().is_some_and(|t| t.contains_key("path"));
+    let mut targets: Vec<String> = Vec::new();
+    if table.get("lib").is_some_and(has_path) {
+        targets.push("[lib]".to_owned());
+    }
+    for kind in ["bin", "test", "bench", "example"] {
+        let list = table.get(kind).and_then(toml::Value::as_array);
+        for target in list.into_iter().flatten() {
+            if has_path(target) {
+                targets.push(format!("[[{kind}]]"));
+            }
+        }
+    }
+    targets
+        .into_iter()
+        .map(|name| {
+            Finding::new(
+                "migrations.manifest",
+                &at,
+                format!(
+                    "{name} sets a path; the migration rule reads the crate as cargo finds it by \
+                     default, under src/, so a target may set none."
+                ),
+            )
+        })
+        .collect()
+}
+
+/// The `.sql` files directly in `MIGRATIONS_DIR` in `tree`, by name.
+fn sql_files(tree: &dyn Tree) -> Vec<String> {
+    let dir = format!("{MIGRATIONS_DIR}/");
+    tree.paths()
+        .iter()
+        .filter_map(|path| path.strip_prefix(&dir))
+        .filter(|name| {
+            !name.contains('/')
+                && std::path::Path::new(name)
+                    .extension()
+                    .is_some_and(|e| e == "sql")
+        })
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The identifiers `toks` names on their own, not as a field, method or path's tail.
+fn identifiers(toks: &[Tok]) -> Vec<String> {
+    toks.iter()
+        .enumerate()
+        .filter_map(|(i, tok)| match tok {
+            Tok::Ident(id)
+                if !(i > 0 && is_punct(toks.get(i - 1), '.') || after_path_sep(toks, i)) =>
+            {
+                Some(id.clone())
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// The names the `format!` strings in `toks` capture, as `{name}`, `{name:?}` or a `name$` width
+/// or precision: names the code uses, though they're in a literal.
+fn format_captures(toks: &[Tok]) -> Vec<String> {
+    let mut out = Vec::new();
+    for (i, tok) in toks.iter().enumerate() {
+        if !matches!(tok, Tok::Ident(id) if id == "format")
+            || !is_punct(toks.get(i + 1), '!')
+            || !matches!(toks.get(i + 2), Some(Tok::Open(_)))
+        {
+            continue;
+        }
+        let Some(Tok::Lit(literal)) = toks.get(i + 3) else {
+            continue;
+        };
+        let Ok(text) = syn::parse_str::<syn::LitStr>(literal) else {
+            continue;
+        };
+        let text = text.value().replace("{{", "").replace("}}", "");
+        let chars: Vec<char> = text.chars().collect();
+        let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+        let mut k = 0;
+        while k < chars.len() {
+            let c = chars.get(k).copied().unwrap_or_default();
+            let starts = (c.is_ascii_alphabetic() || c == '_')
+                && !k
+                    .checked_sub(1)
+                    .and_then(|b| chars.get(b))
+                    .is_some_and(|&b| word(b));
+            if !starts {
+                k += 1;
+                continue;
+            }
+            let end = (k..chars.len())
+                .find(|&e| !chars.get(e).is_some_and(|&e| word(e)))
+                .unwrap_or(chars.len());
+            let name: String = chars.get(k..end).unwrap_or_default().iter().collect();
+            let mut before = k;
+            while before > 0 && chars.get(before - 1).is_some_and(|c| c.is_whitespace()) {
+                before -= 1;
+            }
+            let mut after = end;
+            while chars.get(after).is_some_and(|c| c.is_whitespace()) {
+                after += 1;
+            }
+            let braced = before > 0
+                && chars.get(before - 1) == Some(&'{')
+                && matches!(chars.get(after), Some(':' | '}'));
+            if braced || chars.get(end) == Some(&'$') {
+                out.push(name);
+            }
+            k = end;
+        }
+    }
+    out
+}
+
+/// Why held `toks`, the item `name`, could run code this rule doesn't hold, failing closed. A free
+/// call must be to an item `defined` in the file (and so held in turn), to a closure the item
+/// binds with `let`, or to `HELD_FREE_CALLS`; a path must be one of `HELD_PATHS`; and `self` can't
+/// appear, as the file has no `impl`. A method call on a value is std's or rusqlite's: the file
+/// can't define a method (no `impl` or `trait`) or bring a trait in (only `USES`).
+fn held_call_failures(name: &str, item: &[Tok], defined: &BTreeSet<String>) -> Vec<Finding> {
+    // An attribute runs nothing: the file may have only `ATTRIBUTES`, whose words are no calls.
+    let toks = &without_attributes(item);
+    let mut why = Vec::new();
+    let mut add = |reason: String| {
+        if !why.contains(&reason) {
+            why.push(reason);
+        }
+    };
+    let bound = |callee: &str| {
+        (0..toks.len()).any(|i| {
+            is_ident(toks.get(i), "let")
+                && (is_ident(toks.get(i + 1), callee)
+                    || (is_ident(toks.get(i + 1), "mut") && is_ident(toks.get(i + 2), callee)))
+        })
+    };
+    for (i, tok) in toks.iter().enumerate() {
+        if let Tok::Ident(callee) = tok {
+            let called = matches!(toks.get(i + 1), Some(Tok::Open(Delimiter::Parenthesis)))
+                || (is_path_sep(toks, i + 1) && is_punct(toks.get(i + 3), '<'));
+            let member = i > 0 && is_punct(toks.get(i - 1), '.') || after_path_sep(toks, i);
+            if called
+                && !member
+                && !KEYWORDS.contains(&callee.as_str())
+                && !defined.contains(callee)
+                && !HELD_FREE_CALLS.contains(&callee.as_str())
+                && !bound(callee)
+            {
+                add(format!("calls {callee}, which isn't defined in the file"));
+            }
+            if callee == "self" || callee == "Self" {
+                add("names self".to_owned());
+            }
+            if callee == "include_str" && is_punct(toks.get(i + 1), '!') {
+                let included = toks.iter().skip(i + 2).find_map(|tok| match tok {
+                    Tok::Lit(lit) => Some(lit.as_str()),
+                    _ => None,
+                });
+                if !included.is_some_and(|lit| lit.starts_with("\"migrations/")) {
+                    add(format!(
+                        "includes {}, which isn't a file under migrations/, where this rule \
+                         holds each file to main",
+                        included.unwrap_or("nothing it reads")
+                    ));
+                }
+            }
+        }
+        if is_path_sep(toks, i) && !after_path_sep(toks, i) {
+            if is_punct(toks.get(i + 2), '<') {
+                continue;
+            }
+            let mut start = i;
+            loop {
+                if start >= 1 && matches!(toks.get(start - 1), Some(Tok::Ident(_))) {
+                    start -= 1;
+                } else if after_path_sep(toks, start) {
+                    start -= 2;
+                } else {
+                    break;
+                }
+            }
+            let mut end = i + 2;
+            loop {
+                if matches!(toks.get(end), Some(Tok::Ident(_))) {
+                    end += 1;
+                } else if is_path_sep(toks, end) && !is_punct(toks.get(end + 2), '<') {
+                    end += 2;
+                } else {
+                    break;
+                }
+            }
+            let path = compact(slice(toks, start, end)).replace(' ', "");
+            if !HELD_PATHS.contains(&path.as_str()) {
+                add(format!(
+                    "names {path}, which isn't one of {}",
+                    HELD_PATHS.join(", ")
+                ));
+            }
+        }
+    }
+    let named: BTreeSet<String> = identifiers(toks).into_iter().collect();
+    for capture in format_captures(toks) {
+        if !defined.contains(&capture) && !named.contains(&capture) {
+            add(format!(
+                "captures {capture} in format!, which isn't defined in the file or bound in it"
+            ));
+        }
+    }
+    why.into_iter()
+        .map(|why| {
+            file_finding(
+                "migrations.shipped-code",
+                format!(
+                    "{name}, which a shipped migration runs, {why}; this rule can't hold what it \
+                     would run."
+                ),
+            )
+        })
+        .collect()
+}
+
+/// `toks` less each attribute in them.
+fn without_attributes(toks: &[Tok]) -> Vec<Tok> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while let Some(tok) = toks.get(i) {
+        let bang = usize::from(is_punct(toks.get(i + 1), '!'));
+        if is_punct(Some(tok), '#')
+            && matches!(toks.get(i + 1 + bang), Some(Tok::Open(Delimiter::Bracket)))
+        {
+            i = closing(toks, i + 1 + bang);
+            continue;
+        }
+        out.push(tok.clone());
+        i += 1;
+    }
+    out
+}
+
+/// The tokens of each item `items` defines by `name`.
+fn sources_of(items: &[(String, TokenStream)], name: &str) -> Vec<Vec<Tok>> {
+    items
+        .iter()
+        .filter(|(item, _)| item == name)
+        .map(|(_, tokens)| flatten(tokens.clone()))
+        .collect()
+}
+
+/// Which items a migration the base has uses that the branch changed: the items both lists name,
+/// `sql` and each `run` among them, and each item of the file those name in turn, compared
+/// compacted. An item defined other than exactly once, at the base or here, fails, as does held
+/// code that calls out of what this rule holds (`held_call_failures`).
+fn shipped_code_failures(base: &syn::File, now: &syn::File) -> Vec<Finding> {
+    let before_items = named_items(base);
+    let now_items = named_items(now);
+    let mut defined: BTreeSet<String> = before_items
+        .iter()
+        .chain(&now_items)
+        .map(|(name, _)| name.clone())
+        .collect();
+    for list in LISTS {
+        defined.remove(list);
+    }
+    let mut held = vec!["sql".to_owned()];
+    let take = |into: &mut Vec<String>, toks: &[Tok]| {
+        for id in identifiers(toks).into_iter().chain(format_captures(toks)) {
+            if defined.contains(&id) && !into.contains(&id) {
+                into.push(id);
+            }
+        }
+    };
+    for list in LISTS {
+        for toks in sources_of(&before_items, list) {
+            take(&mut held, &toks);
+        }
+    }
+    let mut i = 0;
+    while let Some(item) = held.get(i).cloned() {
+        if let Some(toks) = sources_of(&before_items, &item).first() {
+            take(&mut held, toks);
+        }
+        i += 1;
+    }
+    let mut out = Vec::new();
+    for item in &held {
+        let before = sources_of(&before_items, item);
+        let now = sources_of(&now_items, item);
+        let ([before], [now]) = (&before[..], &now[..]) else {
+            out.push(file_finding(
+                "migrations.shipped-code",
+                format!(
+                    "defines {item} {} times, and main's {}, which a shipped migration uses; \
+                     this rule holds it only where each has exactly one.",
+                    now.len(),
+                    before.len()
+                ),
+            ));
+            continue;
+        };
+        if compact(before) != compact(now) {
+            out.push(file_finding(
+                "migrations.shipped-code",
+                format!("changes {item} from main's, which a shipped migration uses. {SHIPPED}"),
+            ));
+        }
+        out.extend(held_call_failures(item, now, &defined));
+    }
+    out
+}
+
+/// Whether the branch changed what main shipped, held against `base`, the tree at the merge base:
+/// a migration's file, its place in `MIGRATIONS`, its entry, the code it runs, or
+/// `NUMBERED_MIGRATIONS`. Any file in `MIGRATIONS_DIR` the base has is held, its tests too. A
+/// base whose list can't be read whole fails, rather than holds nothing.
+fn history_failures(
+    base: &dyn Tree,
+    now: &dyn Tree,
+    file: &syn::File,
+    listed: &Listed,
+) -> Vec<Finding> {
+    let text = base
+        .read(MIGRATIONS_FILE)
+        .map_err(|error| error.to_string())
+        .and_then(|bytes| String::from_utf8(bytes).map_err(|_| "it isn't UTF-8".to_owned()))
+        .and_then(|text| Source::parse(&text).map_err(|(line, why)| format!("line {line}: {why}")));
+    let base_source = match text {
+        Ok(source) => source,
+        Err(why) => {
+            return vec![file_finding(
+                "migrations.base",
+                format!(
+                    "can't read it at the merge base with main, so this rule can't hold main's \
+                     migrations to it: {why}"
+                ),
+            )];
+        }
+    };
+    let base_listed = read_lists(&base_source.file);
+    let before = base_listed.names();
+    let shipped = sql_files(base).len();
+    let mut out = Vec::new();
+    if before.len() != shipped {
+        out.push(file_finding(
+            "migrations.base",
+            format!(
+                "read {} migrations from main's list, which has {shipped} files; this rule \
+                 can't hold main's migrations to an unreadable list.",
+                before.len()
+            ),
+        ));
+    }
+    if base_listed.numbered.is_empty() {
+        if shipped > 0 {
+            out.push(file_finding(
+                "migrations.numbered-history",
+                "read no NUMBERED_MIGRATIONS from main's list, which has migration files; this \
+                 rule can't hold the numbered names to an unreadable list.",
+            ));
+        }
+    } else if base_listed.numbered != listed.numbered {
+        out.push(file_finding(
+            "migrations.numbered-history",
+            "NUMBERED_MIGRATIONS changed from main's; databases the numbering runner left are \
+             converted by it, so it never changes.",
+        ));
+    }
+    let dir = format!("{MIGRATIONS_DIR}/");
+    for (path, change) in changes(base, now, |path| path.starts_with(&dir)) {
+        let what = match change {
+            Change::Added => continue,
+            Change::Removed => "removed",
+            Change::Edited => "edited",
+        };
+        out.push(Finding::new(
+            "migrations.history",
+            path,
+            format!("{what} after it was on main. {SHIPPED}"),
+        ));
+    }
+    let names = listed.names();
+    let gone: Vec<&str> = before
+        .iter()
+        .filter(|name| !names.contains(name))
+        .map(String::as_str)
+        .collect();
+    if !gone.is_empty() {
+        out.push(file_finding(
+            "migrations.history",
+            format!("no longer lists {}.", gone.join(", ")),
+        ));
+    } else if names.get(..before.len()) != Some(&before[..]) {
+        out.push(file_finding(
+            "migrations.history",
+            "changes the order of the migrations that were on main; add new ones after them.",
+        ));
+    }
+    for entry in &base_listed.entries {
+        let Some(name) = &entry.name else {
+            continue;
+        };
+        let here = listed
+            .entries
+            .iter()
+            .find(|e| e.name.as_ref() == Some(name));
+        if here.is_some_and(|here| here.text != entry.text) {
+            out.push(file_finding(
+                "migrations.shipped-entry",
+                format!("changes {name}'s entry in MIGRATIONS from main's. {SHIPPED}"),
+            ));
+        }
+    }
+    out.extend(shipped_code_failures(&base_source.file, file));
+    out
+}
+
+/// Every way the branch's migrations break the contract, with `base` the tree at the branch's
+/// merge base with main, or why there is none.
+pub fn failures(tree: &dyn Tree, sources: &Sources, base: Result<&dyn Tree, &str>) -> Vec<Finding> {
+    let Some(source) = sources.parsed.get(MIGRATIONS_FILE) else {
+        // One there that doesn't parse is the rust family's finding.
+        return if sources.holds(MIGRATIONS_FILE, tree) {
+            Vec::new()
+        } else {
+            vec![file_finding(
+                "migrations.base",
+                "isn't there to list the migrations; the store's migrations are listed there.",
+            )]
+        };
+    };
+    let listed = read_lists(&source.file);
+    let names = listed.names();
+    let mut out = file_failures(source);
+    out.extend(listed.unread.iter().cloned());
+    out.extend(list_failures(&names, &sql_files(tree)));
+    out.extend(source_failures(&listed.entries));
+    out.extend(numbered_failures(&names, &listed.numbered));
+    out.extend(crate_failures(sources, &defined_types(&source.file)));
+    out.extend(manifest_failures(tree));
+    match base {
+        Ok(base) => out.extend(history_failures(base, tree, &source.file, &listed)),
+        Err(why) => out.push(Finding::new(
+            "migrations.base",
+            MIGRATIONS_DIR,
+            format!(
+                "no merge base with main to check shipped migrations against (a shallow clone \
+                 needs fetch-depth: 0): {why}"
+            ),
+        )),
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests;
