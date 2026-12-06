@@ -296,9 +296,17 @@ checksum = "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d"
 "crates/bazhen-soak/src/worker/run.rs::hang_up" = """\
   reads the wake byte signal-hook writes to the worker's own pipe on a hang-up, never bytes from \
   outside"""
-"crates/bazhen-soak/src/main.rs::judged" = """\
+"crates/bazhen-soak/src/lib.rs::judged" = """\
   hands the run's directory to run::options and run::read, each listed, and writes the verdict; \
   decodes nothing itself"""
+"crates/bazhen-soak/src/smoke.rs::smoke_run" = """\
+  runs the driver and hands its directory to judged and run::read, each listed; decodes nothing \
+  itself"""
+"crates/bazhen-soak/src/smoke.rs::evidence" = """\
+  prints the tail of the log the soak's own driver wrote, line by line, as it is"""
+"crates/bazhen-soak/src/smoke.rs::smoke" = """\
+  hands the daemon's log, which the soak's own driver kept, to clean_broke, which reads only each \
+  line's first word through jiff's parser and whether it holds the daemon's listening line"""
 "crates/bazhen-soak/src/run.rs::read_file" = """\
   splits a file the soak's own driver or one of its workers wrote into lines, and reads each only \
   through serde_json's parser and the Event derive, checking the values parsed with get and as_*; \

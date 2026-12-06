@@ -208,13 +208,13 @@ test-api: ## The black-box suite: a sandbox only
 	exec scripts/xtask.sh capped --memory 4G --time 30m -- node_modules/.bin/vitest run --project api $(value ARGS)
 
 .PHONY: test-soak
-test-soak: ## The soak's own suite: a sandbox only
+test-soak: ## A clean smoke soak that must pass and a faulty one that must fail: a sandbox only
 	$(MAKE) build-hook
 	$(MAKE) build-daemon
 	$(MAKE) build-cli
 	$(MAKE) build-holder-release
 	$(MAKE) build-soak
-	exec scripts/xtask.sh capped --memory 8G --time 60m -- node_modules/.bin/vitest run --project soak $(value ARGS)
+	exec scripts/xtask.sh capped --memory 8G --time 60m -- target/release/bazhen-soak smoke $(value ARGS)
 
 .PHONY: test-real
 test-real: ## The sandbox suites in a throwaway container: ARGS='[suite...] [--base <ref>]'
@@ -245,7 +245,7 @@ soak: ## The holder soak: ARGS='[--profile p] [--hours n] [--out dir]', a dispos
 	$(MAKE) build-cli
 	$(MAKE) build-holder-release
 	$(MAKE) build-soak
-	exec node scripts/soak.ts $(value ARGS)
+	exec target/release/bazhen-soak run $(value ARGS)
 
 .PHONY: soak-vm
 soak-vm: ## The soak on a libvirt VM: ARGS='<command>', ARGS=help lists them
@@ -297,7 +297,7 @@ build-holder-release: ## The holder's release build, which unwinds on a panic
 	exec cargo build --profile release-holder --quiet --locked -p bazhen-holder $(value ARGS)
 
 .PHONY: build-soak
-build-soak: ## The soak judge's release build
+build-soak: ## The soak's release build: its driver, worker and judge
 	exec cargo build --release --quiet --locked -p bazhen-soak $(value ARGS)
 
 .PHONY: build-bins
