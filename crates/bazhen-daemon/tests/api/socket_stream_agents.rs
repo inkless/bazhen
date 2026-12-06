@@ -58,7 +58,7 @@ fn refuses_a_stream_to_a_process_an_agent_runs_by_its_process_tree_alone_present
     // Every upgrade passes the same check, and `events follow` needs no terminal of its own.
     // One let in would follow until the daemon stops, printing nothing, so the wait fails.
     let command = "env -u BAZHEN_AGENT_ID -u BAZHEN_AGENT_AUTH_FILE bazhen events follow > follow-probe.txt 2>&1";
-    let out = daemon.home.join("work/follow-probe.txt");
+    let out = daemon.in_work("follow-probe.txt");
     let run = || -> Res<String> {
         let asker = daemon.launch_up("asker")?.agent_id.to_string();
         daemon.mail(&asker, "probe", &format!("[[fake:bash:{command}]]"))?;

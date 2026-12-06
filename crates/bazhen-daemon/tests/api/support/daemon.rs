@@ -67,6 +67,14 @@ fn fresh_home() -> Res<PathBuf> {
     Ok(fs::canonicalize(home)?)
 }
 
+/// The directory of `home`'s own for terminals to start in, named as the home is. An agent is named
+/// after the directory it starts in, and Claude Code finds a session it sends to by that name among
+/// every session on the machine, every other test's included. `fresh_home` makes a home only where
+/// nothing is, so no two live homes share a name, nor do their agents.
+fn work_dir(home: &Path) -> PathBuf {
+    home.join(home.file_name().unwrap_or_default())
+}
+
 /// What the daemon has printed, both streams as they came, and how many are still open.
 #[derive(Debug, Default)]
 struct Printed {
@@ -195,7 +203,7 @@ impl Daemon {
     /// A daemon laid out on a fresh home, with `env` over its environment, not yet started.
     pub(super) fn prepared(env: &[(&str, &str)]) -> Res<Self> {
         let home = fresh_home()?;
-        fs::create_dir(home.join("work"))?;
+        fs::create_dir(work_dir(&home))?;
         let mut daemon = Self {
             owns_home: true,
             binary: home.join("target/release/bazhen-daemon"),
@@ -347,7 +355,12 @@ impl Daemon {
 
     /// A directory of the home's own for terminals to start in.
     pub(crate) fn work(&self) -> String {
-        self.home.join("work").display().to_string()
+        work_dir(&self.home).display().to_string()
+    }
+
+    /// The file `name` in the work directory, where a command run there writes it.
+    pub(crate) fn in_work(&self, name: &str) -> PathBuf {
+        work_dir(&self.home).join(name)
     }
 
     /// The daemon and holder builds copied under the home, as `make build` lays them out: the

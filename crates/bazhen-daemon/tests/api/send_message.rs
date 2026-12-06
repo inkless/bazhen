@@ -150,7 +150,7 @@ fn knows_an_agent_that_unsets_its_environment_by_its_process_tree_so_it_cant_pai
          unset-pair.txt 2>&1",
         daemon.home.display()
     );
-    let out = daemon.home.join("work/unset-pair.txt");
+    let out = daemon.in_work("unset-pair.txt");
     let run = || -> Res<String> {
         let (sender, _) = pair(&daemon)?;
         daemon.mail(&sender, "unset", &format!("[[fake:bash:{command}]]"))?;
