@@ -5,6 +5,7 @@
 [test-groups]
 xtask-builds = { max-threads = 4 }
 chaos = { max-threads = 1 }
+make-dev = { max-threads = 1 }
 
 [[profile.default.overrides]]
 filter = "binary_id(bazhen-xtask::wrapper)"
@@ -29,10 +30,11 @@ test-group = "chaos"
 # Linux runner makes (`make test-capped-namespace`). crates/bazhen-host-guard/tests/containment.rs
 # starts holders in scopes of a systemd user manager that lingering keeps running, which only CI's
 # containment job gives (`make test-containment`), as does crates/bazhen-capped/tests/scope.rs, which
-# runs capped in scopes of its own there. Every other run leaves both out, and each one's
-# profile runs it alone.
+# runs capped in scopes of its own there. crates/bazhen-daemon/tests/make_dev.rs runs the release
+# daemon, which only `make test-api` builds before it runs them. Every other run leaves these out,
+# and each one's profile runs it alone.
 [profile.default]
-default-filter = "not (binary_id(bazhen-capped::namespace) | binary_id(bazhen-capped::scope) | binary_id(bazhen-host-guard::containment))"
+default-filter = "not (binary_id(bazhen-capped::namespace) | binary_id(bazhen-capped::scope) | binary_id(bazhen-host-guard::containment) | binary_id(bazhen-daemon::make_dev))"
 
 [profile.namespace]
 default-filter = "binary_id(bazhen-capped::namespace)"
@@ -42,3 +44,14 @@ default-filter = "binary_id(bazhen-capped::namespace)"
 # that shows whether holders do.
 default-filter = "binary_id(bazhen-host-guard::containment) | binary_id(bazhen-capped::scope)"
 success-output = "final"
+
+# Each make_dev test runs make dev, which builds the daemon, CLI and holder into the one target
+# and starts a vite: three at once wait on one another's builds, so they run one at a time. A
+# passing test's output shows how long its build before make dev took.
+[profile.make-dev]
+default-filter = "binary_id(bazhen-daemon::make_dev)"
+success-output = "final"
+
+[[profile.make-dev.overrides]]
+filter = "binary_id(bazhen-daemon::make_dev)"
+test-group = "make-dev"

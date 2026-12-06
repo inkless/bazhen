@@ -36,7 +36,7 @@ fn command() -> Command {
             Command::new("gate")
                 .about(
                     "Run one of the Rust gates: fmt, lint, deny, test, test-all, test-namespace, \
-                     test-containment or test-holder",
+                     test-containment, test-make-dev or test-holder",
                 )
                 .disable_help_flag(true)
                 .arg(
@@ -390,7 +390,7 @@ mod tests {
         for (args, why) in [
             (
                 &["gate", "lint", "--partition", "1/2"][..],
-                "Only test, test-all, test-namespace, test-containment and test-holder take \
+                "Only test, test-all, test-namespace, test-containment, test-make-dev and test-holder take \
                  --partition",
             ),
             (
