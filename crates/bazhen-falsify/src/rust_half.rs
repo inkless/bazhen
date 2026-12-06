@@ -35,6 +35,10 @@ use crate::test_code::{TestCode, failed_on_assertion};
 use crate::worktrees::Worktree;
 
 mod breaks;
+mod fallback;
+
+use fallback::base_listing;
+pub use fallback::{Fallback, ListedAt};
 
 /// The most mutants run for one branch: a count, the same on every machine, though
 /// [`RUST_DEADLINE`] can stop a slow machine sooner.
@@ -139,6 +143,8 @@ pub struct Judgement {
     pub total: usize,
     /// The limit on each run under a mutant, build included, in ms.
     pub mutant_run_ms: u64,
+    /// Where the tests were listed in place of the base, whose tests don't list.
+    pub base: Option<Fallback>,
 }
 
 /// Why the branch's Rust tests weren't judged.
@@ -717,15 +723,13 @@ pub fn judge_within(
             .get(&OsString::from(TIMEOUT_VAR))
             .is_some_and(|value| !value.is_empty()),
     };
-    let before = runner.list_tests(&Scope::Workspace)?;
+    let at_merge_base = runner.list_said(&Scope::Workspace.args())?;
     git(
         &["checkout", "--quiet", "--detach", &branch.head],
         &dir,
         &branch.env,
     )?;
-    let after = runner.list_tests(&Scope::Workspace)?;
-    let base_short: String = branch.base.chars().take(12).collect();
-    let Some(after) = after else {
+    let Some(after) = runner.list_tests(&Scope::Workspace)? else {
         return Err(Unjudged::Refused(format!(
             "falsify: `cargo-nextest nextest list` failed at HEAD, so the Rust tests the branch \
              adds are unknown. Run `make test-rust` there to see why; if cargo-nextest is \
@@ -733,18 +737,15 @@ pub fn judge_within(
             install_command(&branch.rail_root, "cargo-nextest")
         )));
     };
-    let Some(before) = before else {
-        return Err(Unjudged::Refused(format!(
-            "falsify: `cargo-nextest nextest list` failed at the base, {base_short}, so the tests \
-             the branch adds can't be told from those it keeps. Run `make test-rust` there to see \
-             why"
-        )));
-    };
-    let at_base = rust_test_ids(&before).map_err(|e| Unjudged::Refused(e.to_string()))?;
+    let (at_base, fallback) = base_listing(&runner, branch, at_merge_base, (deadline, elapsed))?;
     let at_head = rust_test_ids(&after).map_err(|e| Unjudged::Refused(e.to_string()))?;
     let added = added_rust_tests(&at_base, &at_head);
+    let at_base: BTreeSet<String> = at_base.into_iter().collect();
     if added.is_empty() {
-        return Ok(Judgement::default());
+        return Ok(Judgement {
+            base: fallback,
+            ..Judgement::default()
+        });
     }
     let log = git(
         &[
@@ -764,11 +765,14 @@ pub fn judge_within(
         branch,
         &after,
         (&added, &breaks),
-        &at_base.into_iter().collect(),
+        &at_base,
         (max_mutants, deadline, elapsed),
     );
     drop(worktree);
-    judged
+    judged.map(|judged| Judgement {
+        base: fallback,
+        ..judged
+    })
 }
 
 /// Judges each new test in the worktree at HEAD. One a Rust control names is judged by its

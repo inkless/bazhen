@@ -286,6 +286,16 @@ fn verdict_lines(found: &Found<'_>) -> Vec<String> {
     let mut out = vec![format!(
         "falsify: new tests run against the source at {base}"
     )];
+    if let Some(fallback) = &found.rust.base {
+        out.extend(fallback.listed.iter().map(|listed| {
+            format!(
+                "falsify: {} doesn't compile at {base}, so its Rust tests were listed at {}, and \
+                 each new since then is judged",
+                listed.target,
+                listed.at.get(..12).unwrap_or(&listed.at),
+            )
+        }));
+    }
     let named_by_controls = controlled(&typescript_tests(found), found.messages);
     for r in found.results {
         let by_name = match &r.by_name {
@@ -683,6 +693,46 @@ mod tests {
                 err: vec![],
                 code: 0,
             }
+        );
+    }
+
+    #[test]
+    fn says_under_its_header_where_the_rust_tests_were_listed_when_the_base_doesnt_list() {
+        let rust = Judgement {
+            verdicts: vec![Verdict {
+                test: RustTest {
+                    target: "bazhen-x".to_owned(),
+                    path: "tests::fixes_it".to_owned(),
+                },
+                outcome: rust_half::Outcome::Killed,
+                note: String::new(),
+                rename: false,
+            }],
+            base: Some(rust_half::Fallback {
+                listed: vec![rust_half::ListedAt {
+                    target: "`bazhen-x` (test \"census\")".to_owned(),
+                    at: "fedcba9876543210".to_owned(),
+                    back: 1,
+                }],
+            }),
+            ..Judgement::default()
+        };
+        let results = Judged::of_rust(&rust);
+        let renames = BTreeMap::new();
+        let told = told(&found(&results, &rust, &renames, ""));
+        assert_eq!(
+            told.out.get(..3),
+            Some(
+                &[
+                    "falsify: new tests run against the source at 0123456789ab",
+                    "falsify: `bazhen-x` (test \"census\") doesn't compile at 0123456789ab, so \
+                     its Rust tests were listed at fedcba987654, and each new since then is judged",
+                    "  KILLED   bazhen-x › tests::fixes_it",
+                ]
+                .map(str::to_owned)[..]
+            ),
+            "{:?}",
+            told.out
         );
     }
 
