@@ -282,7 +282,7 @@ fn wakes_the_idle_agent_asks_the_inbox_before_a_tool_and_refuses_a_closed_items_
         let tool = daemon.mail(&agent, "tool", "[[fake:bash:touch approved-by-inbox]]")?;
         let item = opens(&daemon, "touch approved-by-inbox")?;
         daemon.answer(&item, "allow", "allow")?;
-        let ran = daemon.home.join("work/approved-by-inbox");
+        let ran = daemon.in_work("approved-by-inbox");
         wait_within("the allowed tool to run", UP, || Ok(ran.exists()))?;
         let closed = item_now(&daemon, &item)?.map(|a| (a.state, a.close_reason));
         daemon.message_becomes(&tool, MailboxState::Delivered, TURN)?;
