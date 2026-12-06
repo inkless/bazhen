@@ -9,8 +9,8 @@
 // the Rust daemon took over, a golden the Rust store's tests read, and a migration after it is
 // tested in Rust. Nor fixtures/config/, core/, agents/, details/ or codex/: what the TypeScript
 // daemon's code made of each case, frozen when the Rust daemon took over, for the Rust tests that
-// read them. check-standards' FROZEN_FIXTURES holds them, the store's golden and the frozen holder
-// versions' fixtures as main has them.
+// read them. frozen_fixtures in crates/bazhen-standards/src/frozen.rs holds them, the store's
+// golden and the frozen holder versions' fixtures as main has them.
 
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";

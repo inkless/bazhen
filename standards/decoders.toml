@@ -1856,6 +1856,9 @@ checksum = "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d"
 "crates/bazhen-standards/src/decoders.rs::fuzz_target_failure" = """\
   reads the repository's own fuzz targets as UTF-8 text and hands them to proc-macro2's lexer, \
   which is the decoder; it looks for a call among the tokens it gets"""
+"crates/bazhen-standards/src/history.rs::changes" = """\
+  compares the bytes of the repository's own files at the merge base with main with the bytes \
+  now, as git and the disk give them; parses nothing"""
 "crates/bazhen-standards/src/heavy.rs::failures" = """\
   reads the repository's own Cargo.lock as UTF-8 text and hands it to the toml crate, whose \
   parser is the decoder; it walks the names it gets"""
