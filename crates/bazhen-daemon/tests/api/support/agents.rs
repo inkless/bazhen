@@ -39,7 +39,9 @@ impl Daemon {
         {
             request.extend(fields);
         }
-        let reply = self.call("POST", "/v1/agents", Some(&request))?;
+        // The daemon answers once the harness has set the agent up: for Codex, a thread on its
+        // app-server, which the first launch on a home starts.
+        let reply = self.call_within("POST", "/v1/agents", Some(&request), UP)?;
         if reply.status != 200 {
             return Err(format!("launching answered {}: {}", reply.status, reply.text()).into());
         }

@@ -173,7 +173,21 @@ pub(crate) fn request(
     headers: &[(&str, &str)],
     body: &[u8],
 ) -> Res<Reply> {
+    request_within(via, method, path, headers, body, BOUND)
+}
+
+/// As `request`, each read of the reply waiting up to `within`: for a route that does real work
+/// before it answers.
+pub(crate) fn request_within(
+    via: &Via,
+    method: &str,
+    path: &str,
+    headers: &[(&str, &str)],
+    body: &[u8],
+    within: Duration,
+) -> Res<Reply> {
     let mut conn = via.connect()?;
+    conn.reads_within(within)?;
     let mut head = format!(
         "{method} {path} HTTP/1.1\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\
          Connection: close\r\n",

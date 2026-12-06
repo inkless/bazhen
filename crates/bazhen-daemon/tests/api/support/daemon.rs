@@ -525,6 +525,23 @@ impl Daemon {
         http::request(&self.local(), method, path, headers, &body)
     }
 
+    /// As `call`, waiting up to `within` for each read of the answer: for a route that does real
+    /// work before it answers.
+    pub(crate) fn call_within(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<&impl Serialize>,
+        within: Duration,
+    ) -> Res<Reply> {
+        let body = body
+            .map(serde_json::to_vec)
+            .transpose()?
+            .unwrap_or_default();
+        http::request_within(&self.local(), method, path, &[], &body, within)
+            .map_err(|e| format!("{method} {path}: {e}").into())
+    }
+
     /// A request over HTTP, as a browser makes it, with `headers` and `body` as JSON when there is
     /// one. It carries no cookie unless `headers` does, as from a browser that never paired.
     pub(crate) fn browser(
