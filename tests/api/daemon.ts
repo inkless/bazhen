@@ -658,27 +658,6 @@ export class Daemon {
     return client;
   }
 
-  /**
-   * Resolves once `stream` has delivered every event the store holds now. The store goes on
-   * recording (agents report as they start, a stream's next page waits on its last write), so a
-   * stream is never compared with a snapshot at one instant: it is waited for to reach one.
-   */
-  async caughtUp(stream: EventClient): Promise<void> {
-    const { eventId } = readState(await overSocket(this.socket, "GET", "/v1/state"));
-    try {
-      await waitUntil(() => stream.last() >= eventId, "the event stream");
-    } catch (cause) {
-      throw new Error(`the event stream reached event ${stream.last()}, not ${eventId}`, { cause });
-    }
-  }
-
-  /** Adds `settings` to the user's own Claude Code settings, read at each agent's launch. */
-  claudeSettings(settings: Record<string, unknown>): void {
-    const file = join(this.home, "claude", "settings.json");
-    const current: unknown = JSON.parse(readFileSync(file, "utf8"));
-    writeFileSync(file, JSON.stringify({ ...Object(current), ...settings }));
-  }
-
   /** Whether a file exists in the agents' work directory. */
   hasFile(name: string): boolean {
     return existsSync(join(this.work, name));
@@ -1372,7 +1351,7 @@ async function refused(res: IncomingMessage, log: LogTail | undefined, before: n
 }
 
 /** One open event stream: every frame the daemon sent it. */
-export class EventClient {
+class EventClient {
   readonly frames: EventFrame[] = [];
   private closed = false;
   private readonly ws: WebSocket;

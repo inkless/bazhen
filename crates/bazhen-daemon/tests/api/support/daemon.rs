@@ -778,6 +778,20 @@ impl Daemon {
         holder::child(&self.holder_at(terminal))
     }
 
+    /// Adds `settings` to the Claude Code settings this daemon's agents start with, as the user's
+    /// own would be: for agents launched after.
+    pub(crate) fn claude_settings(&self, settings: serde_json::Value) -> Res<()> {
+        let file = self.home.join("claude/settings.json");
+        let mut current: serde_json::Value = serde_json::from_str(&fs::read_to_string(&file)?)?;
+        let (Some(current_map), serde_json::Value::Object(settings)) =
+            (current.as_object_mut(), settings)
+        else {
+            return Err("Claude Code settings are merged as JSON objects".into());
+        };
+        current_map.extend(settings);
+        Ok(fs::write(file, current.to_string())?)
+    }
+
     /// Has the terminal's holder kill its process and run `argv` in its place, from outside the
     /// daemon, as any client of the holder may: the new process's generation.
     pub(crate) fn replace_process(&self, terminal: &str, argv: &[&str]) -> Res<u64> {
