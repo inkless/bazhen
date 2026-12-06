@@ -330,7 +330,7 @@ fn only_string(tokens: &[TokenTree], code: &Code) -> Option<Literal> {
 }
 
 /// A call's or an array's arguments, split at its commas, a trailing one aside.
-fn arguments(stream: TokenStream) -> Vec<Vec<TokenTree>> {
+pub fn arguments(stream: TokenStream) -> Vec<Vec<TokenTree>> {
     let mut out = vec![Vec::new()];
     for token in stream {
         if is_punct(Some(&token), ',') {

@@ -469,7 +469,12 @@ command line is read in the strings the code joins too, `concat!`, a `+` chain, 
 handed by name, as one string; in a program's name
 handed to a start through `OsStr::new`, `Path::new`, `PathBuf::from` and the like; and in a
 `let`, `const` or `static` holding one, when a start in the same file is handed its name, or a
-path ending in it such as `Self::NAME`. The
+path ending in it such as `Self::NAME`. And in
+the text `include_str!` or `include_bytes!` brings into product code, read as a string written
+where the macro is: its path a string, or `concat!` of strings and `env!("CARGO_MANIFEST_DIR")`.
+An include whose path is anything else, or whose file the tree doesn't hold, is a finding, as
+text the scan can't read. A test's includes aren't read: a test's data is for its own
+assertions. The
 crates
 known so far whose methods signal any pid, or hold one to signal (`sysinfo`, `psutil`, `heim`,
 `kill_tree`, `pidfd`), are banned in `deny.toml`: a method call is text the scan can't tell from a child's own `kill`.

@@ -19,6 +19,7 @@ use proc_macro2::{Delimiter, Span, TokenStream, TokenTree};
 use syn::ext::IdentExt as _;
 
 use crate::finding::Finding;
+use crate::includes::{self, Included};
 use crate::joined;
 use crate::lists::{AllowedSignal, Signals};
 use crate::pattern;
@@ -125,7 +126,16 @@ pub fn failures(
         let code = Code::of(&source.lexed);
         let allowed = allowed_in(file, &code.text, signals, &mut out);
         let tests = TestLines::of(&source.lexed, test_only.contains(file));
-        let calls: Vec<Signal> = signals_in(&source.lexed, &code, &patterns)
+        let mut found = signals_in(&source.lexed, &code, &patterns);
+        found.extend(included_kills(
+            file,
+            &source.lexed,
+            &code,
+            tree,
+            &patterns,
+            test_only.contains(file),
+        ));
+        let calls: Vec<Signal> = found
             .into_iter()
             .filter(|s| {
                 !allowed
@@ -468,6 +478,49 @@ fn string_kills(
         });
     }
     kills
+}
+
+/// The kills the text an include brings into `file`'s product code starts, and each include
+/// there whose text the scan can't read. A test's includes aren't read (`includes`).
+fn included_kills(
+    file: &str,
+    lexed: &Lexed,
+    code: &Code,
+    tree: &dyn Tree,
+    patterns: &Patterns,
+    test_only: bool,
+) -> Vec<Signal> {
+    let within = file
+        .strip_prefix("crates/")
+        .and_then(|rest| rest.split_once('/'))
+        .map_or("", |(_, within)| within);
+    if test_only || within.starts_with("tests/") || within.starts_with("benches/") {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    for brought in includes::included(file, product(lexed.tokens.clone()), code, tree) {
+        match brought {
+            Included::Text { path, text } => out.extend(
+                shell::kills(std::slice::from_ref(&text), &code.text, patterns)
+                    .into_iter()
+                    .map(|kill| Signal {
+                        at: kill.at,
+                        line: code.line(kill.at),
+                        call: format!("a kill by the text {path} includes"),
+                        held: None,
+                        literal: kill.literal,
+                    }),
+            ),
+            Included::Unread { at, why } => out.push(Signal {
+                at,
+                line: code.line(at),
+                call: format!("an include of text the scan can't read, as {why}"),
+                held: None,
+                literal: false,
+            }),
+        }
+    }
+    out
 }
 
 /// Each string in `stream`, but a doc comment's, in order: where its `"` is in the code text, and
@@ -1338,6 +1391,46 @@ why = "gone"
                 "{body}"
             );
         }
+    }
+
+    #[test]
+    fn reads_the_text_product_code_includes_as_a_string_and_fails_one_it_cant_read() {
+        let code = "const RUN: &str = include_str!(\"run.sh\");\nconst PROSE: &[u8] = include_bytes!(\"../notes.md\");\nconst GONE: &str = include_str!(\"gone.sh\");\nconst BUILT: &str = include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/stop.sh\"));\nconst MADE: &str = include_str!(concat!(\"st\", \"op.sh\"));\nmacro_rules! m { ($p:literal) => { include_str!($p) }; }\n#[cfg(test)]\nmod tests {\n    const T: &str = include_str!(\"run.sh\");\n}\n";
+        let cases: toml::Table = include_str!("shell_cases.toml").parse().unwrap_or_default();
+        let included: Vec<(&str, &str)> = cases
+            .get("included")
+            .and_then(toml::Value::as_table)
+            .into_iter()
+            .flatten()
+            .filter_map(|(path, text)| Some((path.as_str(), text.as_str()?)))
+            .collect();
+        assert_eq!(included.len(), 4, "shell_cases.toml's included files");
+        let mut files = vec![
+            ("crates/x/src/a.rs", code),
+            (
+                "crates/x/tests/t.rs",
+                "const T: &str = include_str!(\"../src/run.sh\");\n",
+            ),
+        ];
+        files.extend(included);
+        let host = "crates/bazhen-host-guard";
+        assert_eq!(
+            found(LISTS, &files),
+            [
+                ("1", "a kill by the text crates/x/src/run.sh includes"),
+                (
+                    "3",
+                    "an include of text the scan can't read, as the tree holds no crates/x/src/gone.sh"
+                ),
+                ("4", "a kill by the text crates/x/stop.sh includes"),
+                ("5", "a kill by the text crates/x/src/stop.sh includes"),
+                (
+                    "6",
+                    "an include of text the scan can't read, as its path isn't a string"
+                ),
+            ]
+            .map(|(line, call)| format!("direct crates/x/src/a.rs:{line} {call} > {host}"))
+        );
     }
 
     #[test]
