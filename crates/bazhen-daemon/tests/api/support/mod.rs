@@ -9,6 +9,8 @@ mod holder;
 mod http;
 mod programs;
 mod screen;
+#[cfg(target_os = "linux")]
+mod shells;
 mod view;
 
 use std::thread;
@@ -20,6 +22,8 @@ pub(crate) use daemon::Daemon;
 pub(crate) use events::{Cursor, EventStream, Refused, Upgrade};
 pub(crate) use http::Reply;
 pub(crate) use screen::{Shown, replay};
+#[cfg(target_os = "linux")]
+pub(crate) use shells::Kind;
 pub(crate) use view::{Opening, Size, View};
 
 pub(crate) type Res<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;

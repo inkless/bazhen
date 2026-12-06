@@ -286,64 +286,6 @@ export async function waitUntil(
   throw new Error(`timed out waiting for ${what}`);
 }
 
-/** A shell Bazhen can integrate with, by the name of its snippet. */
-export type IntegratedShell = "zsh" | "bash" | "fish";
-
-/**
- * Whether the integration types a line back into `kind` as installed here: into every zsh and bash,
- * and into fish 3.7 and 4.0 only, as `apps/daemon/src/shells/integration/fish` checks.
- */
-export function typesBack(kind: IntegratedShell): boolean {
-  if (kind !== "fish") return true;
-  fishVersion ??= spawnSync("fish", ["--version"], { encoding: "utf8" }).stdout ?? "";
-  return /^fish, version (3\.7|4\.0)\./.test(fishVersion);
-}
-let fishVersion: string | undefined;
-
-/**
- * A `$SHELL` that starts `kind` with an rc file holding only `rcLine`, in a directory of its own
- * that `cleanup` removes: these tests keep the real HOME, and its rc files with it. Given a
- * function, the rc is what it makes of the path `mark` creates, so a shell started after `mark`
- * can be told from one started before, and of the path `hold` creates and `release` removes.
- */
-export function shellWithRc(
-  kind: IntegratedShell,
-  rcLine: string | ((marked: string, held: string) => string),
-) {
-  const dir = mkdtempSync("/tmp/bz-rc-");
-  const marked = join(dir, "marked");
-  const held = join(dir, "held");
-  const rc = join(dir, kind === "zsh" ? ".zshrc" : `${kind}rc`);
-  writeFileSync(rc, `${typeof rcLine === "string" ? rcLine : rcLine(marked, held)}\n`);
-  // As bash's --rcfile does, zsh skips the host's global rc files, which can stop a shell to ask
-  // something first: a CI runner's runs compinit, which asks about insecure directories and takes
-  // the first keys typed as the answer.
-  if (kind === "zsh") writeFileSync(join(dir, ".zshenv"), "unsetopt GLOBAL_RCS\n");
-  // An interactive fish that finds no generated completions in its data dir (3.x) or its cache
-  // dir (4.x) starts a completion generator it orphans on purpose, which outlives the test.
-  if (kind === "fish") {
-    for (const xdg of ["data", "cache"]) {
-      mkdirSync(join(dir, xdg, "fish/generated_completions"), { recursive: true });
-    }
-  }
-  const start: Record<IntegratedShell, string> = {
-    zsh: `ZDOTDIR='${dir}' exec zsh -i`,
-    bash: `exec bash --rcfile '${rc}' -i`,
-    fish: `XDG_DATA_HOME='${dir}/data' XDG_CACHE_HOME='${dir}/cache' exec fish -i -C "source '${rc}'"`,
-  };
-  const shell = join(dir, `${kind}-shell`);
-  writeFileSync(shell, `#!/bin/sh\n${start[kind]}\n`);
-  chmodSync(shell, 0o755);
-  return {
-    shell,
-    mark: () => writeFileSync(marked, ""),
-    unmark: () => rmSync(marked, { force: true }),
-    hold: () => writeFileSync(held, ""),
-    release: () => rmSync(held, { force: true }),
-    cleanup: () => rmSync(dir, { recursive: true, force: true }),
-  };
-}
-
 export interface DaemonOptions {
   /** The fake Anthropic API's base URL, for Claude Code. */
   readonly modelUrl?: string;
@@ -510,17 +452,6 @@ export class Daemon {
   writeConfig(toml: string): void {
     mkdirSync(join(this.home, "config"), { recursive: true });
     writeFileSync(join(this.home, "config", "config.toml"), toml);
-  }
-
-  /**
-   * The line the daemon keeps for a shell to type back, read from its database: no client is
-   * shown it, so a test that the right line was kept can only look there.
-   */
-  keptShellLine(terminalId: string): string | null {
-    const row = this.#read((db) =>
-      db.prepare("SELECT last_command FROM terminals WHERE id = ?").get(terminalId),
-    );
-    return typeof row?.last_command === "string" ? row.last_command : null;
   }
 
   /** What the daemon has printed since it last started. */
@@ -1111,28 +1042,6 @@ export class Daemon {
   }
 
   /**
-   * The `bazhen-hook shell-prompt` copies still waiting on the shell `pid` for its line editor,
-   * from /proc (Linux only).
-   */
-  static promptWaiters(pid: number): number {
-    return readdirSync("/proc")
-      .filter((name) => /^\d+$/.test(name))
-      .filter((name) => {
-        try {
-          const argv = readFileSync(`/proc/${name}/cmdline`, "utf8").split("\0");
-          const at = argv.indexOf("--shell");
-          return (
-            argv.includes("shell-prompt") &&
-            argv.includes("--detached") &&
-            argv[at + 1] === String(pid)
-          );
-        } catch {
-          return false;
-        }
-      }).length;
-  }
-
-  /**
    * Runs a second daemon on this home, straight from its entry point rather than through
    * `bazhen start`'s own check, and resolves with how it exited and what it printed.
    */
@@ -1655,13 +1564,6 @@ async function holderWriter(socket: string) {
       connection.destroy();
     },
   };
-}
-
-/** Types `input` into the program on the holder at `socket`, at once, as keys would. */
-export async function typeOnHolder(socket: string, input: string): Promise<void> {
-  const writer = await holderWriter(socket);
-  writer.type(input);
-  await writer.end();
 }
 
 /**

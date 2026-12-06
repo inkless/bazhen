@@ -31,6 +31,33 @@ pub(crate) fn greeted(socket: &Path) -> Res<(UnixStream, HelloReply)> {
 
 /// As `greeted`, with the decoder, which may hold what the holder sent past its hello.
 fn said_hello(socket: &Path) -> Res<(UnixStream, FrameDecoder<Reply>, HelloReply)> {
+    hello_as(socket, None)
+}
+
+/// Types `input` into the program on the holder at `socket`, at once, as keys would, over a
+/// writer connection of its own: for while no daemon or view holds the writer slot.
+#[cfg(target_os = "linux")]
+pub(crate) fn type_keys(socket: &Path, input: &str) -> Res<()> {
+    let (mut conn, _, hello) = hello_as(socket, Some(true))?;
+    if !hello.writer {
+        return Err(format!("{} gave its writer slot to another", socket.display()).into());
+    }
+    let request = Request::Input {
+        id: RequestId(2),
+        bytes: input.as_bytes().to_vec(),
+    };
+    conn.write_all(&request.encode()?)?;
+    conn.shutdown(std::net::Shutdown::Write)?;
+    // The holder reads up to the hang-up, so the input is in once it hangs up in turn.
+    io::copy(&mut conn, &mut io::sink())?;
+    Ok(())
+}
+
+/// Says hello to the holder at `socket`, asking for its writer slot if `writer`.
+fn hello_as(
+    socket: &Path,
+    writer: Option<bool>,
+) -> Res<(UnixStream, FrameDecoder<Reply>, HelloReply)> {
     let mut conn = UnixStream::connect(socket)?;
     conn.set_read_timeout(Some(BOUND))?;
     conn.set_write_timeout(Some(BOUND))?;
@@ -38,7 +65,7 @@ fn said_hello(socket: &Path) -> Res<(UnixStream, FrameDecoder<Reply>, HelloReply
         id: RequestId(1),
         body: HelloRequest {
             protocol: Versions::spoken(),
-            writer: None,
+            writer,
         },
     };
     conn.write_all(&request.encode()?)?;

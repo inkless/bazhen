@@ -25,6 +25,8 @@ use super::events::{Cursor, EventStream, Refused, Upgrade};
 use super::http::{self, Reply, Via};
 use super::programs::{Programs, login_shell};
 use super::screen::Shown;
+#[cfg(target_os = "linux")]
+use super::shells::{Kind, RcShell};
 use super::view::{Opening, Size, View};
 use super::{BOUND, Res, holder};
 
@@ -138,6 +140,24 @@ impl Daemon {
         daemon.write_config(toml)?;
         daemon.restart()?;
         Ok(daemon)
+    }
+
+    /// As `start`, keeping each shell's last line to type back at a restart, with `$SHELL` a
+    /// `kind` shell on the rc `rc` makes (see `RcShell::write`).
+    #[cfg(target_os = "linux")]
+    pub(crate) fn integrated(
+        kind: Kind,
+        rc: impl FnOnce(&str, &str) -> String,
+    ) -> Res<(Self, RcShell)> {
+        let mut daemon = Self::prepared(&[])?;
+        let shell = RcShell::write(&daemon.home.join("rc"), kind, rc)?;
+        daemon.env.retain(|(name, _)| name != "SHELL");
+        daemon
+            .env
+            .push(("SHELL".to_owned(), shell.shell().display().to_string()));
+        daemon.write_config("[shells]\nretype_last_command = true\n")?;
+        daemon.restart()?;
+        Ok((daemon, shell))
     }
 
     /// A daemon laid out on a fresh home, never started.
@@ -663,7 +683,40 @@ impl Daemon {
     /// The agent's process: its holder's child.
     #[cfg(target_os = "linux")]
     pub(crate) fn agent_pid(&self, agent: &str) -> Res<u64> {
-        holder::child(&self.holder_at(&self.terminal_of(agent)?))
+        self.terminal_pid(&self.terminal_of(agent)?)
+    }
+
+    /// The terminal's process: its holder's child.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn terminal_pid(&self, terminal: &str) -> Res<u64> {
+        holder::child(&self.holder_at(terminal))
+    }
+
+    /// Types `input` into the terminal straight at its holder, as keys would, from a writer of
+    /// its own: for while the daemon holds no writer there.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn type_on_holder(&self, terminal: &str, input: &str) -> Res<()> {
+        holder::type_keys(&self.holder_at(terminal), input)
+    }
+
+    /// The shell's line the daemon keeps to type back at a restart, as its store has it: none
+    /// before one has run, or once it is forgotten.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn kept_line(&self, terminal: &str) -> Res<Option<String>> {
+        use rusqlite::OptionalExtension as _;
+        let db = rusqlite::Connection::open_with_flags(
+            self.home.join("data/bazhen.db"),
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )?;
+        db.busy_timeout(BOUND)?;
+        let line = db
+            .query_row(
+                "SELECT last_command FROM terminals WHERE id = ?1",
+                [terminal],
+                |row| row.get::<_, Option<String>>(0),
+            )
+            .optional()?;
+        Ok(line.flatten())
     }
 
     /// Gives the agent's bound session a conversation to resume, as its harness would on a first
