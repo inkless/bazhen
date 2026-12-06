@@ -74,6 +74,23 @@ impl Daemon {
         )
     }
 
+    /// Asks the daemon to `verb` the agent, keyed by `key`, with `fields`: the answer's status.
+    pub(crate) fn agent_verb(
+        &self,
+        agent: &str,
+        verb: &str,
+        key: &str,
+        fields: serde_json::Value,
+    ) -> Res<u16> {
+        let mut body = serde_json::json!({ "idempotencyKey": key });
+        if let (Some(body), serde_json::Value::Object(fields)) = (body.as_object_mut(), fields) {
+            body.extend(fields);
+        }
+        Ok(self
+            .call("POST", &format!("/v1/agents/{agent}/{verb}"), Some(&body))?
+            .status)
+    }
+
     /// A task the human makes and assigns to `agent` as `role`: its id.
     pub(crate) fn task(&self, key: &str, agent: &str, role: &str) -> Res<String> {
         let created: bazhen_protocol::tasks::CreateTaskResponse = self

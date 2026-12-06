@@ -21,7 +21,7 @@ use serde::Serialize;
 
 #[cfg(target_os = "linux")]
 use super::attach::Attached;
-use super::events::{Cursor, EventStream, Refused, Upgrade};
+use super::events::{self, Cursor, EventStream, Outcome, Refused, Upgrade};
 use super::http::{self, Reply, Via};
 use super::programs::{Programs, login_shell};
 use super::screen::Shown;
@@ -602,6 +602,12 @@ impl Daemon {
         EventStream::open(&self.local(), cursor, upgrade)
     }
 
+    /// How the daemon answers an upgrade of `path` over its socket, with `headers` said beside a
+    /// client's own.
+    pub(crate) fn socket_outcome(&self, path: &str, headers: &[(&str, &str)]) -> Res<Outcome> {
+        events::outcome(&self.local(), path, headers)
+    }
+
     /// The event stream over HTTP, as a browser opens it, from the daemon's own origin unless
     /// `upgrade` names another: the stream, or the status it was refused with.
     pub(crate) fn events(
@@ -770,6 +776,12 @@ impl Daemon {
     #[cfg(target_os = "linux")]
     pub(crate) fn terminal_pid(&self, terminal: &str) -> Res<u64> {
         holder::child(&self.holder_at(terminal))
+    }
+
+    /// Has the terminal's holder kill its process and run `argv` in its place, from outside the
+    /// daemon, as any client of the holder may: the new process's generation.
+    pub(crate) fn replace_process(&self, terminal: &str, argv: &[&str]) -> Res<u64> {
+        holder::replace_child(&self.holder_at(terminal), argv)
     }
 
     /// Types `input` into the terminal straight at its holder, as keys would, from a writer of

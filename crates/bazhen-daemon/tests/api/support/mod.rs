@@ -21,7 +21,7 @@ pub(crate) use agents::{BANNER, UP, printed_after, terminal};
 #[cfg(target_os = "linux")]
 pub(crate) use attach::DETACH;
 pub(crate) use daemon::{Daemon, Ran};
-pub(crate) use events::{Cursor, EventStream, Refused, Upgrade};
+pub(crate) use events::{Cursor, EventStream, Outcome, Refused, Upgrade};
 pub(crate) use http::Reply;
 pub(crate) use screen::{Shown, replay};
 #[cfg(target_os = "linux")]
