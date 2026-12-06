@@ -21,6 +21,7 @@ use serde::Serialize;
 
 #[cfg(target_os = "linux")]
 use super::attach::Attached;
+use super::codex::codex_home;
 use super::events::{self, Cursor, EventStream, Outcome, Refused, Upgrade};
 use super::http::{self, Reply, Via};
 use super::programs::{Programs, login_shell};
@@ -110,7 +111,7 @@ pub(crate) struct Daemon {
     cli: PathBuf,
     port: u16,
     /// What the daemon runs with, but its port; the CLI reaches this daemon with it too.
-    env: Vec<(String, String)>,
+    pub(super) env: Vec<(String, String)>,
     child: Option<Child>,
     /// Whether the current daemon process is reaped, when its pid is no longer its.
     reaped: bool,
@@ -192,7 +193,7 @@ impl Daemon {
     }
 
     /// A daemon laid out on a fresh home, with `env` over its environment, not yet started.
-    fn prepared(env: &[(&str, &str)]) -> Res<Self> {
+    pub(super) fn prepared(env: &[(&str, &str)]) -> Res<Self> {
         let home = fresh_home()?;
         fs::create_dir(home.join("work"))?;
         let mut daemon = Self {
@@ -223,6 +224,7 @@ impl Daemon {
         let home = daemon.home.display().to_string();
         let shell = daemon.programs.shell().display().to_string();
         let claude = claude_home(&daemon.home.join("claude"), &daemon.work())?;
+        let codex = codex_home(&daemon.codex_dir(), &daemon.work())?;
         daemon.env = [
             ("HOME", home.as_str()),
             ("BAZHEN_HOME", &home),
@@ -230,7 +232,7 @@ impl Daemon {
             ("SHELL", &shell),
         ]
         .into_iter()
-        .chain(claude.iter().map(|(k, v)| (*k, v.as_str())))
+        .chain(claude.iter().chain(&codex).map(|(k, v)| (*k, v.as_str())))
         .chain(env.iter().copied())
         .map(|(k, v)| (k.to_owned(), v.to_owned()))
         .collect();
@@ -523,6 +525,7 @@ impl Daemon {
             .transpose()?
             .unwrap_or_default();
         http::request(&self.local(), method, path, headers, &body)
+            .map_err(|e| format!("{method} {path}: {e}").into())
     }
 
     /// As `call`, waiting up to `within` for each read of the answer: for a route that does real
@@ -800,7 +803,6 @@ impl Daemon {
 
     /// Types `input` into the terminal straight at its holder, as keys would, from a writer of
     /// its own: for while the daemon holds no writer there.
-    #[cfg(target_os = "linux")]
     pub(crate) fn type_on_holder(&self, terminal: &str, input: &str) -> Res<()> {
         holder::type_keys(&self.holder_at(terminal), input)
     }
@@ -1302,6 +1304,7 @@ impl Drop for Daemon {
             return;
         }
         let _ = self.close_holders();
+        let _ = self.stop_codex();
         let _ = fs::remove_dir_all(&self.home);
     }
 }

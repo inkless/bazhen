@@ -23,7 +23,9 @@ const ENDING: Duration = Duration::from_secs(2);
 
 /// Says hello to the holder at `socket`, as a client that writes nothing: what it answers.
 pub(crate) fn hello(socket: &Path) -> Res<HelloReply> {
-    Ok(greeted(socket)?.1)
+    let (_, hello) =
+        greeted(socket).map_err(|e| format!("saying hello to {}: {e}", socket.display()))?;
+    Ok(hello)
 }
 
 /// A connection to the holder at `socket` that has said hello, kept open, and the holder's answer.
@@ -39,7 +41,6 @@ fn said_hello(socket: &Path) -> Res<(UnixStream, FrameDecoder<Reply>, HelloReply
 
 /// Types `input` into the program on the holder at `socket`, at once, as keys would, over a
 /// writer connection of its own: for while no daemon or view holds the writer slot.
-#[cfg(target_os = "linux")]
 pub(crate) fn type_keys(socket: &Path, input: &str) -> Res<()> {
     let (mut conn, _, hello) = hello_as(socket, Some(true))?;
     if !hello.writer {
