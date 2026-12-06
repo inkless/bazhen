@@ -10,6 +10,7 @@ mod external_origin;
 mod lifecycle;
 mod pairing;
 mod runtimes;
+mod shell_integration;
 mod shells;
 mod snapshot;
 mod streams;
