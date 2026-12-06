@@ -111,9 +111,6 @@ feature = ["holders", "sandbox-tripwire", "schema"]
 "crates/bazhen-xtask/tests/wrapper.rs" = """\
   sets a host runner, RUSTFLAGS and CARGO_ALIAS_XTASK to show scripts/xtask.sh fails a run xtask \
   never saw"""
-"scripts/rust-gate.ts" = "removes them from the environment check-standards runs cargo in"
-"scripts/rust-gate.test.ts" = "sets them to check gateEnv removes them"
-"scripts/xtask-gate.medium.test.ts" = "sets them to check the tool never sees them"
 "scripts/check-standards.ts" = "names them to find them"
 "crates/bazhen-standards/src/flags.rs" = "names them to find them, and plants them to check they are found"
 "crates/bazhen-standards/src/configs.rs" = "pins the cargo config and scripts/xtask.sh, which override the wrappers"
