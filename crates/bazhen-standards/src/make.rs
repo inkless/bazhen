@@ -62,7 +62,7 @@ pub const RUST_GATE_TARGETS: [(&str, &str); 4] = [
     ("deny", "scripts/xtask.sh xtask gate deny"),
     (
         "test-rust",
-        "scripts/xtask.sh capped --memory 4G --time 30m -- scripts/xtask.sh xtask gate test",
+        "scripts/xtask.sh capped --memory 6G --time 30m -- scripts/xtask.sh xtask gate test",
     ),
 ];
 
@@ -1037,7 +1037,7 @@ deny:
 
 .PHONY: test-rust
 test-rust:
-	exec scripts/xtask.sh capped --memory 4G --time 30m -- scripts/xtask.sh xtask gate test $(value ARGS)
+	exec scripts/xtask.sh capped --memory 6G --time 30m -- scripts/xtask.sh xtask gate test $(value ARGS)
 
 .PHONY: web-build
 web-build: ## The web client

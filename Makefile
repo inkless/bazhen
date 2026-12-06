@@ -154,19 +154,19 @@ deny: ## cargo-deny's gate
 
 .PHONY: test-rust
 test-rust: ## The Rust tests, less those that signal processes
-	exec scripts/xtask.sh capped --memory 4G --time 30m -- scripts/xtask.sh xtask gate test $(value ARGS)
+	exec scripts/xtask.sh capped --memory 6G --time 30m -- scripts/xtask.sh xtask gate test $(value ARGS)
 
 .PHONY: test-rust-all
 test-rust-all: ## The Rust tests, those that signal processes too: a sandbox only
-	exec scripts/xtask.sh capped --memory 4G --time 30m -- scripts/xtask.sh xtask gate test-all $(value ARGS)
+	exec scripts/xtask.sh capped --memory 6G --time 30m -- scripts/xtask.sh xtask gate test-all $(value ARGS)
 
 .PHONY: test-capped-namespace
 test-capped-namespace: ## capped in PID namespaces of its own: CI's Linux runner only
-	exec scripts/xtask.sh capped --memory 4G --time 10m -- scripts/xtask.sh xtask gate test-namespace $(value ARGS)
+	exec scripts/xtask.sh capped --memory 6G --time 10m -- scripts/xtask.sh xtask gate test-namespace $(value ARGS)
 
 .PHONY: test-rust-containment
 test-rust-containment: ## The Rust tests of holders in real systemd scopes: CI's containment job only
-	exec scripts/xtask.sh capped --memory 4G --time 20m -- scripts/xtask.sh xtask gate test-containment $(value ARGS)
+	exec scripts/xtask.sh capped --memory 6G --time 20m -- scripts/xtask.sh xtask gate test-containment $(value ARGS)
 
 .PHONY: test
 test: ## The small tests
