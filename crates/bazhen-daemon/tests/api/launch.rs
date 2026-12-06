@@ -1,0 +1,182 @@
+//! Launching Claude Code: the directory it runs in, what it is started with, and the launches
+//! refused.
+
+#[cfg(target_os = "linux")]
+use bazhen_protocol::agents::{AgentCommand, AgentState, ExternalRefKind, HarnessId};
+#[cfg(target_os = "linux")]
+use bazhen_protocol::daemon::DoctorResponse;
+use bazhen_protocol::daemon::ErrorCode;
+use serde_json::json;
+
+#[cfg(target_os = "linux")]
+use crate::support::{BANNER, terminal};
+use crate::support::{Cursor, Daemon, Reply, Res, Upgrade};
+
+fn launch_in(daemon: &Daemon, key: &str, cwd: &str) -> Res<Reply> {
+    daemon.call(
+        "POST",
+        "/v1/agents",
+        Some(&json!({ "idempotencyKey": key, "harness": "claude-code", "cwd": cwd })),
+    )
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn refuses_a_directory_that_isnt_one_in_words_reading_a_leading_tilde_as_the_users_home() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let daemon = Daemon::start().unwrap();
+    let refused = |key: &str, cwd: &str| -> Res<(u16, ErrorCode, String)> {
+        let reply = launch_in(&daemon, key, cwd)?;
+        let error = reply.error()?;
+        Ok((reply.status, error.error, error.message))
+    };
+    let missing = "bazhen-api-no-such-dir";
+    let home = refused("home", &format!("~/{missing}")).unwrap();
+    // A file the daemon is sure to have made.
+    let file = daemon.home.join("data/bazhen.db").display().to_string();
+    let words = [("relative", "work"), ("file", file.as_str())]
+        .map(|(key, cwd)| refused(key, cwd).unwrap());
+    assert_eq!(
+        (home.0, home.2),
+        (
+            400,
+            format!("{}/{missing} does not exist", daemon.home.display())
+        )
+    );
+    assert!(
+        matches!(
+            &words,
+            [(400, ErrorCode::InvalidRequest, m1), (400, ErrorCode::InvalidRequest, m2)] if m1.contains("is not a full path")
+                && m2.contains("is not a directory")
+        ),
+        "a relative path and a file refused in words: {words:?}"
+    );
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn runs_claude_code_on_its_own_holder_through_the_hook_link_and_shows_how_to_attach() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let daemon = Daemon::start().unwrap();
+    let launched = daemon.launch_agent("first").unwrap();
+    let agent = launched.agent_id.to_string();
+    let terminal = terminal(&launched).unwrap();
+    daemon.agent_shows(&launched, BANNER).unwrap();
+    daemon.agent_running(&agent).unwrap();
+    let shown = daemon.shown_agent(&agent).unwrap();
+    let state = daemon.state().unwrap();
+    let link = daemon.home.join("state/hook/bazhen-hook");
+    let client = daemon.hook_client().unwrap();
+    let doctor: DoctorResponse = daemon
+        .call("GET", "/v1/daemon/doctor", None::<&()>)
+        .unwrap()
+        .json()
+        .unwrap();
+    let copied_as = client
+        .strip_prefix(daemon.home.join("state/hook"))
+        .unwrap()
+        .display()
+        .to_string();
+    assert_eq!(
+        (
+            daemon.holder_at(&terminal).exists(),
+            daemon.holder_tags(&terminal).unwrap().remove("agentId"),
+            daemon
+                .agent_command(&agent)
+                .unwrap()
+                .join(" ")
+                .contains(&format!("'{}'", link.display())),
+            daemon
+                .agent_env(&agent)
+                .unwrap()
+                .remove("CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL"),
+            copied_as.len() == 16 + "/bazhen-hook".len()
+                && copied_as.ends_with("/bazhen-hook")
+                && copied_as.chars().take(16).all(|c| c.is_ascii_hexdigit()),
+            doctor.hook_client.path == client.display().to_string(),
+        ),
+        (
+            true,
+            Some(agent.clone()),
+            true,
+            Some("1".to_owned()),
+            true,
+            true
+        ),
+        "its holder, the holder's agent tag, the hook link in its command, the marketplace kept \
+         off, the hook link's copy under its build, and doctor naming it: {copied_as}"
+    );
+    assert_eq!(
+        (
+            shown.harness,
+            shown.state,
+            shown.cwd,
+            shown.external_ref.map(|r| r.kind),
+            shown.commands,
+            shown.attach_command,
+            state
+                .environments
+                .iter()
+                .map(|e| e.host.as_str())
+                .collect::<Vec<_>>(),
+        ),
+        (
+            HarnessId::ClaudeCode,
+            AgentState::Running,
+            daemon.work(),
+            Some(ExternalRefKind::ClaudeSession),
+            vec![AgentCommand::Close, AgentCommand::Signal],
+            Some(format!("bazhen terminals attach {terminal}")),
+            vec![
+                rustix::system::uname()
+                    .nodename()
+                    .to_string_lossy()
+                    .as_ref()
+            ],
+        ),
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn launches_once_for_a_repeated_key_streaming_its_events_and_nothing_for_a_page_on_another_origin()
+{
+    bazhen_test_signal::require_sandbox().unwrap();
+    let daemon = Daemon::start().unwrap();
+    let before = daemon.state().unwrap();
+    let stream = daemon
+        .events(&Cursor::of(&before), Upgrade::default())
+        .unwrap()
+        .unwrap();
+    let first = daemon.launch_agent("repeat").unwrap();
+    let again = daemon.launch_agent("repeat").unwrap();
+    let holders = daemon.holder_sockets().unwrap();
+    let cross = daemon
+        .browser(
+            "POST",
+            "/v1/agents",
+            &[("Origin", "https://evil.example")],
+            Some(&json!({ "idempotencyKey": "cross-site", "harness": "claude-code", "cwd": daemon.work() })),
+        )
+        .unwrap();
+    daemon.caught_up(&stream).unwrap();
+    let seen = stream.seen().unwrap();
+    assert_eq!(
+        (
+            &again,
+            holders,
+            cross.status,
+            daemon.state().unwrap().agents.len()
+        ),
+        (&first, 1, 403, 1)
+    );
+    assert!(
+        first.event_ids.iter().all(|id| seen.ids().contains(id))
+            && seen.ids() == (before.event_id + 1..=seen.last()).collect::<Vec<_>>()
+            && seen.payloads("agent.launched").len() == 1,
+        "the launch's events {:?}, one agent.launched, streamed in order: {:?}",
+        first.event_ids,
+        seen.ids()
+    );
+}

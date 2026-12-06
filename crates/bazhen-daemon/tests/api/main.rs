@@ -4,11 +4,18 @@
 
 mod attach;
 mod budget;
+mod cli;
 mod daemon_process;
 mod events;
 mod external_origin;
+mod holder_socket;
+mod launch;
 mod lifecycle;
 mod pairing;
+mod readiness;
+mod restart;
+mod resume;
+mod roles;
 mod runtimes;
 mod shell_integration;
 mod shells;

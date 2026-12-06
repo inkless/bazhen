@@ -1,0 +1,289 @@
+//! Real Claude Code agents on the daemon under test: launching one, a turn typed as a person
+//! would, and what its store and debug log say of it.
+
+use std::fs;
+use std::os::unix::fs::PermissionsExt as _;
+use std::path::PathBuf;
+use std::time::Duration;
+
+use bazhen_protocol::agents::{
+    Agent, AgentState, ExternalRef, ExternalRefKind, LaunchAgentResponse,
+};
+use bazhen_protocol::stream::AttachmentMode;
+
+use super::daemon::Daemon;
+use super::{Res, wait_until, wait_within};
+
+/// Past what Claude Code takes to come up, and to answer a turn, on a loaded runner.
+pub(crate) const UP: Duration = Duration::from_secs(30);
+
+/// What Claude Code's TUI shows once it is up.
+pub(crate) const BANNER: &str = "Claude Code";
+
+/// How much of each Claude Code debug log `explanation` shows: its hook lines, then its end.
+const EXPLAINED_HOOK_LINES: usize = 200;
+const EXPLAINED_TAIL_LINES: usize = 60;
+
+impl Daemon {
+    /// Launches Claude Code in the work directory, keyed by `key`.
+    pub(crate) fn launch_agent(&self, key: &str) -> Res<LaunchAgentResponse> {
+        self.launch_agent_with(serde_json::json!({ "idempotencyKey": key }))
+    }
+
+    /// Launches Claude Code with `fields` over a launch in the work directory.
+    pub(crate) fn launch_agent_with(&self, fields: serde_json::Value) -> Res<LaunchAgentResponse> {
+        let mut request = serde_json::json!({ "harness": "claude-code", "cwd": self.work() });
+        if let (Some(request), serde_json::Value::Object(fields)) =
+            (request.as_object_mut(), fields)
+        {
+            request.extend(fields);
+        }
+        let reply = self.call("POST", "/v1/agents", Some(&request))?;
+        if reply.status != 200 {
+            return Err(format!("launching answered {}: {}", reply.status, reply.text()).into());
+        }
+        reply.json()
+    }
+
+    /// The agent as `/v1/state` shows it now, which must be there.
+    pub(crate) fn shown_agent(&self, agent: &str) -> Res<Agent> {
+        self.agent(agent)?
+            .ok_or_else(|| format!("no agent {agent} in the state").into())
+    }
+
+    /// Waits until the agent is in `state`, within `UP`.
+    pub(crate) fn agent_becomes(&self, agent: &str, state: AgentState) -> Res<()> {
+        wait_within(&format!("{agent} to be {state:?}"), UP, || {
+            Ok(self.shown_agent(agent)?.state == state)
+        })
+    }
+
+    /// Waits until the agent's harness has shown its first sign of life, which makes it running.
+    pub(crate) fn agent_running(&self, agent: &str) -> Res<()> {
+        self.agent_becomes(agent, AgentState::Running)
+    }
+
+    /// Waits until the agent's terminal shows `text`, within `UP`. One that never does fails
+    /// with the screen it showed last.
+    pub(crate) fn agent_shows(&self, launched: &LaunchAgentResponse, text: &str) -> Res<String> {
+        let terminal = terminal(launched)?;
+        let mut screen = String::new();
+        wait_within(&format!("{text:?} on {terminal}"), UP, || {
+            screen = self.screen(&terminal)?;
+            Ok(screen.contains(text))
+        })
+        .map_err(|e| format!("{e}, showing:\n{screen}"))?;
+        Ok(screen)
+    }
+
+    /// Submits a prompt in the agent's TUI through a view, as a person would. Until a TUI draws
+    /// the text it may still hold it as a paste and take an Enter for a newline in it, so Enter
+    /// waits for one more copy of `text` on the cursor's row, where the TUI takes input; a copy
+    /// on another row, such as a startup tip, never counts. `text` must fit on one row.
+    pub(crate) fn prompt(&self, launched: &LaunchAgentResponse, text: &str) -> Res<()> {
+        let terminal = terminal(launched)?;
+        let view = self.view(&terminal, AttachmentMode::Interactive)?;
+        view.drive()?;
+        let at_cursor = || -> Res<usize> {
+            let shown = self.holder_shows(&terminal)?;
+            let row = shown
+                .screen()
+                .get(usize::from(shown.cursor.1))
+                .cloned()
+                .unwrap_or_default();
+            Ok(row.matches(text).count())
+        };
+        let before = at_cursor()?;
+        view.type_text(text)?;
+        wait_until("the typed prompt on the cursor's row", || {
+            Ok(at_cursor()? > before)
+        })?;
+        view.type_text("\r")?;
+        view.close();
+        Ok(())
+    }
+
+    /// What the transcript the agent's Claude Code hooks last named holds, as the daemon
+    /// recorded its path: nothing while there is no path or no file.
+    pub(crate) fn transcript(&self, agent: &str) -> Res<String> {
+        Ok(self
+            .transcript_path(agent)?
+            .and_then(|path| fs::read_to_string(path).ok())
+            .unwrap_or_default())
+    }
+
+    /// Replaces what the agent's recorded transcript holds, as Claude Code would write it.
+    pub(crate) fn rewrite_transcript(&self, agent: &str, text: &str) -> Res<()> {
+        let path = self
+            .transcript_path(agent)?
+            .ok_or_else(|| format!("no transcript recorded for {agent}"))?;
+        Ok(fs::write(path, text)?)
+    }
+
+    fn transcript_path(&self, agent: &str) -> Res<Option<PathBuf>> {
+        let path: Option<String> =
+            self.store_row("SELECT transcript FROM agent_sessions WHERE id = ?1", agent)?;
+        Ok(path.map(PathBuf::from))
+    }
+
+    /// The daemon's log, then from each Claude Code agent's debug log, written when the daemon
+    /// runs with `DEBUG=1`, the hooks it ran and its last lines. A hook missing from the debug
+    /// log never ran; for one there that the daemon didn't act on, its log says why.
+    fn explanation(&self) -> String {
+        let mut parts = vec![format!("---- the daemon's log\n{}", self.log())];
+        let sessions = self.claude_sessions().unwrap_or_else(|e| {
+            parts.push(format!("---- no sessions read from the store: {e}"));
+            Vec::new()
+        });
+        for (agent, session) in sessions {
+            let file = self.home.join(format!("claude/debug/{session}.txt"));
+            let Ok(log) = fs::read_to_string(&file) else {
+                parts.push(format!(
+                    "---- agent {agent} (session {session}) wrote no debug log"
+                ));
+                continue;
+            };
+            let lines: Vec<&str> = log.lines().collect();
+            let hooks: Vec<&str> = lines
+                .iter()
+                .copied()
+                .filter(|l| l.to_lowercase().contains("hook"))
+                .collect();
+            parts.push(format!(
+                "---- agent {agent} (session {session}), the hooks in its debug log\n{}",
+                last(&hooks, EXPLAINED_HOOK_LINES).join("\n")
+            ));
+            parts.push(format!(
+                "---- agent {agent}, the end of its debug log\n{}",
+                last(&lines, EXPLAINED_TAIL_LINES).join("\n")
+            ));
+        }
+        parts.join("\n")
+    }
+
+    /// `done`'s value, or a failure that carries `explanation` after its own.
+    pub(crate) fn explained<T>(&self, done: Res<T>) -> Res<T> {
+        done.map_err(|e| format!("{e}\n{}", self.explanation()).into())
+    }
+
+    /// Each Claude Code agent's id and the session it is bound to, as the store has them.
+    fn claude_sessions(&self) -> Res<Vec<(String, String)>> {
+        let refs: Vec<(String, String)> = self.store_rows(
+            "SELECT id, external_ref FROM agent_sessions WHERE external_ref IS NOT NULL",
+        )?;
+        Ok(refs
+            .into_iter()
+            .filter_map(|(agent, external)| {
+                let external: ExternalRef = serde_json::from_str(&external).ok()?;
+                (external.kind == ExternalRefKind::ClaudeSession).then_some((agent, external.id))
+            })
+            .collect())
+    }
+
+    /// The file the hook link runs, every link resolved: the one copy under the hook directory
+    /// that is the link's file.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn hook_client(&self) -> Res<PathBuf> {
+        let dir = self.home.join("state/hook");
+        let link = dir.join("bazhen-hook");
+        let copies: Vec<PathBuf> = fs::read_dir(&dir)?
+            .filter_map(|entry| Some(entry.ok()?.path().join("bazhen-hook")))
+            .filter(|copy| same_file(copy, &link))
+            .collect();
+        match copies.as_slice() {
+            [copy] => Ok(fs::canonicalize(copy)?),
+            _ => Err(format!(
+                "the hook link is {} copies under {}",
+                copies.len(),
+                dir.display()
+            )
+            .into()),
+        }
+    }
+
+    /// The command line of the agent's process.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn agent_command(&self, agent: &str) -> Res<Vec<String>> {
+        let cmdline = fs::read(format!("/proc/{}/cmdline", self.agent_pid(agent)?))?;
+        Ok(cmdline
+            .split(|b| *b == 0)
+            .filter(|arg| !arg.is_empty())
+            .map(|arg| String::from_utf8_lossy(arg).into_owned())
+            .collect())
+    }
+
+    /// The environment the agent's process runs with, as its own tools see it.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn agent_env(&self, agent: &str) -> Res<std::collections::BTreeMap<String, String>> {
+        self.terminal_env(&self.terminal_of(agent)?)
+    }
+
+    /// Makes the holder running `terminal` unreachable, as a socket this user may not connect to
+    /// would, until the guard drops. The holder and its terminal keep running.
+    pub(crate) fn block_holder(&self, terminal: &str) -> Res<Blocked> {
+        let socket = self.holder_at(terminal);
+        let mode = fs::metadata(&socket)?.permissions().mode();
+        fs::set_permissions(&socket, fs::Permissions::from_mode(0o000))?;
+        Ok(Blocked { socket, mode })
+    }
+
+    /// The working directory of the daemon serving this home, found by its environment rather
+    /// than as a child, since `bazhen start` detaches it.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn daemon_cwd(&self) -> Res<PathBuf> {
+        let home = format!("BAZHEN_HOME={}", self.home.display());
+        let binary = self.home.join("target/release/bazhen-daemon");
+        for entry in fs::read_dir("/proc")?.flatten() {
+            let proc = entry.path();
+            // A process that ended, or isn't this user's to read, is no daemon of this home.
+            let (Ok(exe), Ok(environ)) = (
+                fs::read_link(proc.join("exe")),
+                fs::read(proc.join("environ")),
+            ) else {
+                continue;
+            };
+            if exe == binary && environ.split(|b| *b == 0).any(|var| var == home.as_bytes()) {
+                return Ok(fs::read_link(proc.join("cwd"))?);
+            }
+        }
+        Err(format!("no daemon for {}", self.home.display()).into())
+    }
+}
+
+/// The terminal a launch started.
+pub(crate) fn terminal(launched: &LaunchAgentResponse) -> Res<String> {
+    Ok(launched
+        .terminal_id
+        .as_ref()
+        .ok_or("a launch with no terminal")?
+        .to_string())
+}
+
+fn last<'a>(lines: &'a [&'a str], most: usize) -> &'a [&'a str] {
+    lines
+        .get(lines.len().saturating_sub(most)..)
+        .unwrap_or_default()
+}
+
+/// Whether `a` and `b` are one file, either a link to it or a hard link of it.
+#[cfg(target_os = "linux")]
+fn same_file(a: &std::path::Path, b: &std::path::Path) -> bool {
+    use std::os::unix::fs::MetadataExt as _;
+    match (fs::metadata(a), fs::metadata(b)) {
+        (Ok(a), Ok(b)) => a.dev() == b.dev() && a.ino() == b.ino(),
+        _ => false,
+    }
+}
+
+/// A holder socket made unreachable, put back when this drops.
+#[derive(Debug)]
+pub(crate) struct Blocked {
+    socket: PathBuf,
+    mode: u32,
+}
+
+impl Drop for Blocked {
+    fn drop(&mut self) {
+        let _ = fs::set_permissions(&self.socket, fs::Permissions::from_mode(self.mode));
+    }
+}

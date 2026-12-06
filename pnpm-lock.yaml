@@ -258,6 +258,12 @@ importers:
         specifier: 8.3.8
         version: 8.3.8(@types/node@26.6.7)(jiti@2.7.0)(yaml@2.9.1)
 
+  crates/bazhen-daemon/tests/api:
+    devDependencies:
+      '@anthropic-ai/claude-code':
+        specifier: 2.1.332
+        version: 2.1.332
+
   packages/host-guard: {}
 
   packages/protocol:
