@@ -203,24 +203,27 @@ impl Daemon {
         let terminal = terminal(launched)?;
         let view = self.view(&terminal, AttachmentMode::Interactive)?;
         view.drive()?;
-        let at_cursor = || -> Res<usize> {
-            let shown = self.holder_shows(&terminal)?;
-            let row = shown
-                .screen()
-                .get(usize::from(shown.cursor.1))
-                .cloned()
-                .unwrap_or_default();
-            Ok(row.matches(text).count())
-        };
-        let before = at_cursor()?;
+        let before = self.at_cursor(&terminal, text)?;
         view.type_text(text)?;
         wait_until("the typed prompt on the cursor's row", || {
-            Ok(at_cursor()? > before)
+            Ok(self.at_cursor(&terminal, text)? > before)
         })
         .map_err(|e| self.with_cursor(&terminal, &e))?;
         view.type_text("\r")?;
         view.close();
         Ok(())
+    }
+
+    /// As `prompt`, typed straight at the terminal's holder over a writer connection of its own:
+    /// for while no daemon holds the writer slot.
+    pub(crate) fn prompt_on_holder(&self, terminal: &str, text: &str) -> Res<()> {
+        let before = self.at_cursor(terminal, text)?;
+        self.type_on_holder(terminal, text)?;
+        wait_until("the typed prompt on the cursor's row", || {
+            Ok(self.at_cursor(terminal, text)? > before)
+        })
+        .map_err(|e| self.with_cursor(terminal, &e))?;
+        self.type_on_holder(terminal, "\r")
     }
 
     /// `e`, with the screen `terminal` shows and the row its cursor is on.
@@ -233,6 +236,15 @@ impl Daemon {
             ),
             Err(read) => format!("{e}, and the screen unread: {read}"),
         }
+    }
+
+    /// How many copies of `text` the row `terminal`'s cursor is on holds.
+    fn at_cursor(&self, terminal: &str, text: &str) -> Res<usize> {
+        let shown = self.holder_shows(terminal)?;
+        Ok(shown
+            .screen()
+            .get(usize::from(shown.cursor.1))
+            .map_or(0, |row| row.matches(text).count()))
     }
 
     /// What the transcript the agent's Claude Code hooks last named holds, as the daemon

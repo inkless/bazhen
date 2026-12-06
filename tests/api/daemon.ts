@@ -135,44 +135,6 @@ export function overSocket(
   });
 }
 
-/**
- * One GET over a daemon's socket from under a `codex app-server`, by a child of its own, as Codex
- * runs a tool call, presenting nothing. The server is a shell named `codex`; its `exit` keeps it
- * from exec'ing the child in its place.
- */
-export function overSocketUnderCodex(socket: string, path: string): unknown {
-  return underCodex({ socketPath: socket, path });
-}
-
-/** `overSocketUnderCodex`, over the daemon's loopback HTTP at `url`, to the host it serves. */
-export function overHttpUnderCodex(url: string, path: string): unknown {
-  const served = new URL(url);
-  return underCodex({ host: served.hostname, port: Number(served.port), path });
-}
-
-function underCodex(to: Record<string, string | number>): unknown {
-  const ask = `import { request } from "node:http";
-const req = request({ ...${JSON.stringify(to)}, method: "GET" }, (res) => {
-  let text = "";
-  res.on("data", (d) => (text += d));
-  res.on("end", () => console.log(JSON.stringify({ status: res.statusCode, body: JSON.parse(text) })));
-});
-req.end();
-`;
-  const asked = spawnSync(
-    "/bin/sh",
-    ["-c", '"$BZ_NODE" --input-type=module -e "$BZ_ASK"; exit $?', "app-server"],
-    {
-      argv0: "codex",
-      env: { ...process.env, BZ_NODE: process.execPath, BZ_ASK: ask },
-      encoding: "utf8",
-    },
-  );
-  if (asked.status !== 0) throw new Error(`the fake codex app-server failed: ${asked.stderr}`);
-  const reply: unknown = JSON.parse(asked.stdout);
-  return reply;
-}
-
 /** This checkout's CLI, which `make test-api` builds. */
 const CLI = join(repo, "target/release/bazhen");
 
@@ -388,12 +350,6 @@ export class Daemon {
       .filter(Boolean);
   }
 
-  /** Writes a role file of the user's, which the daemon reads at its next use of the roles. */
-  writeRole(key: string, text: string): void {
-    mkdirSync(join(this.home, "config", "roles"), { recursive: true });
-    writeFileSync(join(this.home, "config", "roles", `${key}.md`), text);
-  }
-
   /** Replaces its config.toml, which the daemon reads when it next starts. */
   writeConfig(toml: string): void {
     mkdirSync(join(this.home, "config"), { recursive: true });
@@ -403,13 +359,6 @@ export class Daemon {
   /** What the daemon has printed since it last started. */
   log(): string {
     return this.#log.text();
-  }
-
-  /** A new directory beside the work directory, which no harness has been told to trust. */
-  untrustedDirectory(name: string): string {
-    const dir = join(this.home, name);
-    mkdirSync(dir);
-    return dir;
   }
 
   /** Launches an agent in the work directory, keyed by `key`. */
@@ -1238,47 +1187,6 @@ export async function holderLook(socket: string): Promise<HolderLook> {
 
 /** The name of the machine the tests run on, as the daemon gives its local environment's host. */
 export const HOST = hostname();
-
-/**
- * A writer connection of its own to the holder at `socket`, for while no daemon holds the writer
- * slot: `type` sends input to its program as keys would, `end` resolves once the holder has it.
- */
-async function holderWriter(socket: string) {
-  const { connection, hello } = await greetHolder(socket, { writer: true });
-  if (!hello.writer) {
-    connection.destroy();
-    throw new Error(`${socket} gave its writer slot to another connection`);
-  }
-  let id = 1;
-  return {
-    type: (input: string) =>
-      connection.write(encodeHolderRequest({ type: "input", id: ++id, bytes: Buffer.from(input) })),
-    end: async () => {
-      await new Promise<void>((resolve) => connection.end(resolve));
-      connection.destroy();
-    },
-  };
-}
-
-/**
- * Submits `text` to the program on the holder at `socket` as `Daemon.prompt` does, typing over a
- * writer connection of its own: for while no daemon holds the writer slot, as when it is down.
- */
-export async function promptHolder(socket: string, text: string): Promise<void> {
-  const writer = await holderWriter(socket);
-  try {
-    const atCursor = async () => (await holderLook(socket)).cursorRow.split(text).length - 1;
-    const before = await atCursor();
-    writer.type(text);
-    await waitUntil(
-      async () => (await atCursor()) > before,
-      "the typed prompt on the cursor's row",
-    );
-    writer.type("\r");
-  } finally {
-    await writer.end();
-  }
-}
 
 /**
  * Whether a title names `threadId`. Codex cuts a long title short with an ellipsis, so the title
