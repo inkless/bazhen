@@ -22,15 +22,11 @@ import {
 /**
  * One of a family's parameters, in order: `paths` the tree's paths, sorted; `read` a reader of
  * the tree that throws on a path it doesn't hold; `file` and `text` the path and text of a tree
- * of one file; `entries` the tree as `{ path, text }`s; `arg` the case's arg of that name, as
- * TOML gives it.
+ * of one file. No family takes an arg, so a case that gives one fails.
  */
-export type Param =
-  | { kind: "paths" | "read" | "file" | "text" | "entries" }
-  | { kind: "arg"; name: string; shape: Shape };
-
-/** What TOML value an arg must be. */
-export type Shape = "string" | "number" | "boolean" | "array" | "table";
+export interface Param {
+  readonly kind: "paths" | "read" | "file" | "text";
+}
 
 /** A family: the check's function it runs, its parameters, and the lists it reads live. */
 export interface Family {
@@ -47,8 +43,6 @@ const PATHS: Param = { kind: "paths" };
 const READ: Param = { kind: "read" };
 const FILE: Param = { kind: "file" };
 const TEXT: Param = { kind: "text" };
-const ENTRIES: Param = { kind: "entries" };
-const value = (name: string, shape: Shape): Param => ({ kind: "arg", name, shape });
 
 const ALLOWED_SIGNALS = "standards/signals.toml:ALLOWED_SIGNALS";
 const SIGNAL_CHOKEPOINTS = "standards/signals.toml:SIGNAL_CHOKEPOINTS";
@@ -61,40 +55,6 @@ export const FAMILIES: Readonly<Record<string, Family>> = {
     params: [FILE, TEXT],
     lists: () => [ALLOWED_SIGNALS],
   },
-  "base-list": {
-    run: check.baseListFailures,
-    params: [value("before", "array"), value("files", "number")],
-  },
-  "crate-macros": { run: check.crateMacroFailures, params: [ENTRIES] },
-  "crate-manifest": { run: check.crateManifestFailures, params: [TEXT] },
-  "migration-history": {
-    run: check.migrationHistoryFailures,
-    params: [value("changed", "array"), value("before", "array"), value("now", "array")],
-  },
-  "migration-impl": {
-    run: check.migrationImplFailures,
-    params: [value("text", "string"), ENTRIES],
-  },
-  "migration-list": {
-    run: check.migrationListFailures,
-    params: [value("names", "array"), value("files", "array")],
-  },
-  "migration-sources": { run: check.migrationSourceFailures, params: [value("listed", "array")] },
-  "migrations-file": { run: check.migrationsFileFailures, params: [TEXT] },
-  numbered: {
-    run: check.numberedFailures,
-    params: [value("names", "array"), value("numbered", "array")],
-  },
-  "numbered-history": {
-    run: check.numberedHistoryFailures,
-    params: [value("before", "array"), value("now", "array"), value("baseHasFiles", "boolean")],
-  },
-  "rust-list-shape": { run: check.rustListShapeFailures, params: [TEXT] },
-  "shipped-code": { run: check.shippedCodeFailures, params: [value("baseText", "string"), TEXT] },
-  "shipped-entries": {
-    run: check.shippedEntryFailures,
-    params: [value("before", "array"), value("now", "array")],
-  },
   "signal-chokepoints": {
     run: check.signalChokepointFailures,
     params: [PATHS, READ],
@@ -103,24 +63,11 @@ export const FAMILIES: Readonly<Record<string, Family>> = {
   suppressions: { run: check.suppressionFailures, params: [FILE, TEXT] },
 };
 
-/** The kinds of parameter that hand the function the case's files. */
-const TREE_KINDS: ReadonlySet<Param["kind"]> = new Set([
-  "paths",
-  "read",
-  "file",
-  "text",
-  "entries",
-]);
-
 /** The arguments `family` takes for case `c`; throws on what the case can't give. */
 export function argumentsOf(c: CorpusCase, family: Family): unknown[] {
   const paths = Object.keys(c.files).toSorted();
-  const declared = new Set(family.params.flatMap((p) => (p.kind === "arg" ? [p.name] : [])));
-  const stray = Object.keys(c.args).find((name) => !declared.has(name));
+  const [stray] = Object.keys(c.args);
   if (stray !== undefined) throw new Error(`the ${c.family} family takes no arg ${stray}`);
-  if (paths.length > 0 && !family.params.some((p) => TREE_KINDS.has(p.kind))) {
-    throw new Error(`the ${c.family} family reads no files, and the case has ${paths.length}`);
-  }
   const single = () => {
     const [only, ...more] = paths;
     if (only === undefined || more.length > 0) {
@@ -142,37 +89,10 @@ export function argumentsOf(c: CorpusCase, family: Family): unknown[] {
         return single();
       case "text":
         return c.files[single()];
-      case "entries":
-        return paths.map((path) => ({ path, text: c.files[path] }));
-      case "arg":
-        return argOf(c, p);
       default:
         throw new Error("a parameter of no kind");
     }
   });
-}
-
-/** The shape of `given`, a TOML value; a date, which no family takes, is its own. */
-function shapeOf(given: unknown): Shape | "date" {
-  if (Array.isArray(given)) return "array";
-  if (given instanceof Date) return "date";
-  if (typeof given === "string") return "string";
-  if (typeof given === "number") return "number";
-  if (typeof given === "boolean") return "boolean";
-  return "table";
-}
-
-/** Case `c`'s arg for the parameter `p`, as `p` takes it. */
-function argOf(c: CorpusCase, p: Extract<Param, { kind: "arg" }>): unknown {
-  const given = c.args[p.name];
-  if (given === undefined) throw new Error(`the ${c.family} family needs the arg ${p.name}`);
-  const shape = shapeOf(given);
-  if (shape !== p.shape) {
-    throw new Error(
-      `the ${c.family} family takes TOML ${p.shape} for the arg ${p.name}, and the case's is ${shape}`,
-    );
-  }
-  return given;
 }
 
 /** A finding's file and its line or item, when its rule's pattern doesn't name them itself. */

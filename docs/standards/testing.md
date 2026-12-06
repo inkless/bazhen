@@ -836,12 +836,12 @@ A test owns everything it touches and leaves nothing behind.
   or rusqlite's; and the list starts with `NUMBERED_MIGRATIONS`, which never changes. So the check
   reads the file as Rust does, it has no `macro_rules!`, `impl`, `trait` or `mod` but its
   out-of-line tests, no attribute, `use` or macro but the few the check allows, one definition of
-  each list, and no nested comment in one, no raw identifier and no code that isn't ASCII; and no
-  other file of the crate implements a type it defines, declares or brings in a macro, uses
-  `include!`, or points a module at another file with `path`, nor does its manifest give a target a
-  `path`. A construct the file doesn't use yet (`vec!`, `params!`, `#[allow]`, a helper `impl`)
-  needs an edit to the check's allowlists in `scripts/check-standards.ts`, which goes to the
-  reviewer. `crates/bazhen-store/src/commute.rs` runs each named migration after all the others, as
+  each list, no raw identifier and no name that isn't ASCII; and no other file of the crate
+  implements a type it defines, declares or brings in a macro, uses `include!`, or points a module
+  at another file with `path`, nor does its manifest give a target a `path`. A construct the file
+  doesn't use yet (`vec!`, `params!`, `#[allow]`, a helper `impl`) needs an edit to the check's
+  allowlists in `crates/bazhen-standards/src/migrations.rs`, which goes to the reviewer.
+  `crates/bazhen-store/src/commute.rs` runs each named migration after all the others, as
   a database that missed it would, and requires a fresh database's schema, compared by each table's
   columns, keys and checks and each index, trigger and view, not by column order, so two that don't
   commute fail it. The formatter skips the directory, so a formatter upgrade can't rewrite a shipped
