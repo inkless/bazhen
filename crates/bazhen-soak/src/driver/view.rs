@@ -155,6 +155,15 @@ impl View {
         Ok(SystemTime::now())
     }
 
+    /// Waits until `ready` holds of every byte of output the view has had, within `WITHIN`.
+    pub(crate) async fn shows(
+        &mut self,
+        what: &str,
+        ready: impl Fn(&[u8]) -> bool,
+    ) -> Result<(), String> {
+        self.until(what, |seen| ready(&seen.raw)).await
+    }
+
     /// Engages the view, as a click would, and waits until it drives the terminal.
     pub(crate) async fn drive(&mut self) -> Result<(), String> {
         self.until("the attachment", |seen| seen.attached).await?;

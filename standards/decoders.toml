@@ -257,6 +257,8 @@ checksum = "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d"
 "crates/bazhen-soak/src/driver/view.rs::lock" = "locks what a view has seen; reads none of it"
 "crates/bazhen-soak/src/driver/view.rs::View::until" = """\
   waits on a test of what the view has seen, which its callers give: none reads its bytes"""
+"crates/bazhen-soak/src/driver/view.rs::View::shows" = """\
+  waits on a test its caller gives of the view's output: the driver's runs split_at_cursor, fuzzed"""
 "crates/bazhen-soak/src/driver/view.rs::View::snapshotted" = """\
   waits for the snapshot's end, a mark the daemon's frame sets; reads no bytes"""
 "crates/bazhen-soak/src/driver/view.rs::View::drive" = """\

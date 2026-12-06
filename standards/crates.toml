@@ -266,3 +266,18 @@ codex.why = "the doctor reply's field for one harness's block"
   a launch agentOrLaunch's cases plant, which must name a harness the protocol's HarnessId holds"""
 "crates/bazhen-standards/src/harness_names.rs".names = ["\"codex", "\"claude"]
 "crates/bazhen-standards/src/harness_names.rs".why = "the rule that finds the names: it spells the words it looks for"
+"crates/bazhen-soak/src/driver.rs".names = ["ClaudeCode"]
+"crates/bazhen-soak/src/driver.rs".why = """\
+  the soak launches a real Claude Code, on a fake model, for the churn of an agent exiting and respawning"""
+"crates/bazhen-soak/src/driver/daemon.rs".names = [
+  "CLAUDE_BIN",
+  "claude_home",
+  "claude_bin",
+  "claude",
+  "\"claude",
+  "\"CLAUDE_CONFIG_DIR",
+  "\"CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL",
+  "\"BAZHEN_CLAUDE_PERMISSION_MODE",
+]
+"crates/bazhen-soak/src/driver/daemon.rs".why = """\
+  lays out the config and environment the soak's Claude Code runs on, pointed at a fake model"""

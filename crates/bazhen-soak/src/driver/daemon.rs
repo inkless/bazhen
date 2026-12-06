@@ -25,6 +25,69 @@ const REAP: Duration = Duration::from_secs(10);
 /// The config every soak daemon runs on: its terminals on holders.
 const CONFIG: &str = "[runtime]\ndefault = \"holder\"\n";
 
+/// The key Claude Code is given for the fake model.
+const DUMMY_KEY: &str = "sk-ant-api-tests-00000000000000000000000000";
+/// Where `pnpm install` puts Claude Code, from the repository's root, where a soak runs.
+const CLAUDE_BIN: &str = "tests/api/node_modules/.bin";
+/// What the daemon takes of the soak's own environment, as a login session would give it.
+const LOGIN_ENV: [&str; 3] = ["USER", "LOGNAME", "LANG"];
+
+/// Claude Code's config under `dir`: onboarding done, `trusted` trusted, the dummy key approved and
+/// the default permission mode. Then the environment that points it there and at the model at
+/// `model`, never at a real one.
+fn claude_home(dir: &Path, trusted: &str, model: &str) -> Result<Vec<(String, String)>, String> {
+    let made = |e: std::io::Error| format!("laying out {}: {e}", dir.display());
+    fs::create_dir_all(dir).map_err(made)?;
+    // A key is approved by its last 20 characters.
+    let approved = DUMMY_KEY
+        .get(DUMMY_KEY.len().saturating_sub(20)..)
+        .unwrap_or(DUMMY_KEY);
+    let config = serde_json::json!({
+        "hasCompletedOnboarding": true,
+        "hasSeenAutoDefaultNudge": true,
+        "customApiKeyResponses": { "approved": [approved], "rejected": [] },
+        // Trust is keyed by the real path.
+        "projects": {
+            trusted: { "hasTrustDialogAccepted": true, "hasCompletedProjectOnboarding": true },
+        },
+    });
+    fs::write(dir.join(".claude.json"), config.to_string()).map_err(made)?;
+    let settings = serde_json::json!({ "permissions": { "defaultMode": "default" } });
+    fs::write(dir.join("settings.json"), settings.to_string()).map_err(made)?;
+    Ok([
+        ("CLAUDE_CONFIG_DIR", dir.display().to_string()),
+        ("ANTHROPIC_API_KEY", DUMMY_KEY.to_owned()),
+        ("ANTHROPIC_BASE_URL", model.to_owned()),
+        ("DISABLE_AUTOUPDATER", "1".to_owned()),
+        // Without it, a fresh config makes Claude Code fetch the official plugin marketplace in a
+        // `git` child that can outlive the agent.
+        (
+            "CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL",
+            "1".to_owned(),
+        ),
+        // Asks before tools run, whatever mode a machine's managed settings pick.
+        ("BAZHEN_CLAUDE_PERMISSION_MODE", "default".to_owned()),
+    ]
+    .into_iter()
+    .map(|(k, v)| (k.to_owned(), v))
+    .collect())
+}
+
+/// The directory holding the `claude` that `pnpm install` put in the repository the soak runs in.
+fn claude_bin() -> Result<PathBuf, String> {
+    let dir = std::env::current_dir()
+        .map_err(|e| format!("finding the repository: {e}"))?
+        .join(CLAUDE_BIN);
+    if dir.join("claude").is_file() {
+        Ok(dir)
+    } else {
+        Err(format!(
+            "no claude in {}: run the soak from the repository's root, after pnpm install",
+            dir.display()
+        ))
+    }
+}
+
 /// A binary the workspace builds beside this one: the same profile's directory, or for the holder,
 /// the `release-holder` profile's beside it.
 fn built(name: &str) -> Result<PathBuf, String> {
@@ -96,9 +159,10 @@ fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 
 impl Daemon {
     /// The daemon and its holder laid out on a fresh home, as `make build` lays them out, not yet
-    /// started; its lines go to `log`. The daemon starts holders from `release-holder` beside its
-    /// own directory, and finds that from its own path, so a link to this build would find none.
-    pub(crate) fn lay_out(log: &Path) -> Result<Self, String> {
+    /// started, with Claude Code configured for the model at `model`; its lines go to `log`. The
+    /// daemon starts holders from `release-holder` beside its own directory, and finds that from
+    /// its own path, so a link to this build would find none.
+    pub(crate) fn lay_out(log: &Path, model: &str) -> Result<Self, String> {
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
@@ -129,8 +193,20 @@ impl Daemon {
             .append(true)
             .open(log)
             .map_err(|e| format!("opening {}: {e}", log.display()))?;
-        let path = std::env::var("PATH").unwrap_or_else(|_| "/usr/bin:/bin".into());
+        let path = format!(
+            "{}:{}",
+            claude_bin()?.display(),
+            std::env::var("PATH").unwrap_or_else(|_| "/usr/bin:/bin".into())
+        );
         let at = home.display().to_string();
+        let claude = claude_home(
+            &home.join("claude"),
+            &home.join("work").display().to_string(),
+            model,
+        )?;
+        let login = LOGIN_ENV
+            .iter()
+            .filter_map(|&k| Some((k.to_owned(), std::env::var(k).ok()?)));
         let env = [
             ("HOME", at.as_str()),
             ("BAZHEN_HOME", &at),
@@ -140,6 +216,8 @@ impl Daemon {
         ]
         .into_iter()
         .map(|(k, v)| (k.to_owned(), v.to_owned()))
+        .chain(login)
+        .chain(claude)
         .collect();
         Ok(Self {
             home,

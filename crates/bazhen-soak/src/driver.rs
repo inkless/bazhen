@@ -37,10 +37,14 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use bazhen_client::Method;
 use bazhen_holder_engine::Size;
 use bazhen_holder_proto::body::{Count, Stats};
-use bazhen_protocol::agents::StateSnapshot;
+use bazhen_protocol::agents::{
+    Agent, AgentCommand, AgentCommandResponse, AgentState, HarnessId, LaunchAgentRequest,
+    LaunchAgentResponse, RespawnAgentRequest, Signal, SignalAgentRequest, StateSnapshot,
+};
 use bazhen_protocol::shells::{CloseShellRequest, OpenShellRequest, ShellCommandResponse};
 use bazhen_protocol::stream::AttachmentMode;
 use bazhen_runtime_holder::{ClientOptions, HolderClient};
+use bazhen_testkit::fake_anthropic::FakeAnthropic;
 use tokio::sync::watch;
 use tokio::task::JoinSet;
 
@@ -52,7 +56,7 @@ use crate::event::{DaemonSample, Event, HolderSample, Phase, Sample, TerminalSam
 use crate::sample::least::{LeastUse, least_fds};
 use crate::sample::read::{Host, host_names, rss_of};
 use crate::sample::{HostNames, kinds_of};
-use crate::screen::{SIZE, attach_markers, screen_of};
+use crate::screen::{SIZE, attach_markers, screen_of, split_at_cursor};
 use crate::worker::Mode;
 
 const SEC: Duration = Duration::from_secs(1);
@@ -74,6 +78,14 @@ const HOLDER_WITHIN: Duration = Duration::from_secs(5);
 const SLOW_STEP: Duration = Duration::from_secs(30);
 /// How long settling waits for every terminal to run.
 const SETTLE_WITHIN: Duration = Duration::from_secs(20);
+/// How long the agent may take to come up, or to have a session it can resume.
+const AGENT_UP: Duration = Duration::from_secs(60);
+/// How long the agent may take to exit once signalled.
+const AGENT_EXIT: Duration = Duration::from_secs(30);
+/// How often the agent's state is asked after.
+const AGENT_POLL: Duration = Duration::from_millis(250);
+/// What the agent is told, once: on the fake model, it answers with a line of text.
+const PROMPT: &str = "hello";
 
 /// Now, in ms since the epoch, as a record's time.
 pub(crate) fn now_ms() -> f64 {
@@ -111,6 +123,7 @@ enum Step {
     Rotate,
     Seam,
     Idle,
+    Agent,
     Settled,
     Fault,
 }
@@ -122,6 +135,7 @@ impl Step {
             Self::Rotate => "rotate",
             Self::Seam => "seam",
             Self::Idle => "idle",
+            Self::Agent => "agent",
             Self::Settled => "settled",
             Self::Fault => "fault",
         }
@@ -132,8 +146,24 @@ impl Step {
     fn lanes(self) -> (bool, bool) {
         match self {
             Self::Rotate | Self::Seam => (true, false),
-            Self::Idle => (false, true),
+            Self::Idle | Self::Agent => (false, true),
             Self::Restart | Self::Settled | Self::Fault => (true, true),
+        }
+    }
+}
+
+/// What a terminal runs: a worker in a mode, or the agent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Load {
+    Worker(Mode),
+    Agent,
+}
+
+impl Load {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Worker(mode) => mode.name(),
+            Self::Agent => "agent",
         }
     }
 }
@@ -141,9 +171,9 @@ impl Step {
 #[derive(Debug, Clone)]
 struct Terminal {
     name: String,
-    mode: Mode,
+    load: Load,
     id: String,
-    /// The worker's pid, once its record says so.
+    /// The worker's pid, once its record says so; the agent has no record.
     pid: Option<u32>,
     /// When the worker started, in ms since the epoch, once its record says so.
     started: Option<f64>,
@@ -186,6 +216,14 @@ fn is_alive(pid: u32) -> bool {
 /// failure is the step's own.
 fn closed_under<T>(closing: bool, error: String) -> Result<Option<T>, String> {
     if closing { Ok(None) } else { Err(error) }
+}
+
+fn running(agent: &Agent) -> bool {
+    agent.state == AgentState::Running
+}
+
+fn exited(agent: &Agent) -> bool {
+    agent.state == AgentState::Exited
 }
 
 /// The terminals `/v1/state` shows, by id, with their states.
@@ -257,6 +295,12 @@ struct Soak {
     /// True once a daemon nothing restarts has died.
     died: watch::Sender<bool>,
     names: HostNames,
+    /// The model the agent takes its turns on, kept for the run.
+    model: FakeAnthropic,
+    /// The agent's id, once it is launched.
+    agent: Mutex<Option<String>>,
+    /// Bumped for each command the agent is sent, each under a key of its own.
+    agent_commands: AtomicUsize,
 }
 
 /// The kinds of output a seam step tries a terminal of, one each: replays pause between turns,
@@ -274,7 +318,8 @@ impl Soak {
                 .open(out.join(name))
                 .map_err(|e| format!("opening {name}: {e}"))
         };
-        let daemon = Daemon::lay_out(&out.join("daemon.log"))?;
+        let model = FakeAnthropic::start().map_err(|e| e.to_string())?;
+        let daemon = Daemon::lay_out(&out.join("daemon.log"), model.url())?;
         let names = host_names(&daemon.home);
         Ok(Self {
             events: Mutex::new(append("events.jsonl")?),
@@ -300,6 +345,9 @@ impl Soak {
             echo: tokio::sync::Mutex::new(None),
             died: watch::Sender::new(false),
             names,
+            model,
+            agent: Mutex::new(None),
+            agent_commands: AtomicUsize::new(0),
         })
     }
 
@@ -341,8 +389,8 @@ impl Soak {
         self.on_daemon(Daemon::state).await
     }
 
-    fn next_name(&self, mode: Mode) -> String {
-        let load = mode.name();
+    fn next_name(&self, load: Load) -> String {
+        let load = load.name();
         let mut counts = lock(&self.counts);
         let n = counts.entry(load).or_insert(0);
         *n += 1;
@@ -403,6 +451,7 @@ impl Soak {
                 self.open_worker(mode).await?;
             }
         }
+        self.open_agent().await?;
         self.view().await?;
         self.start_echo().await
     }
@@ -437,7 +486,7 @@ impl Soak {
         let w = self.profile.worker;
         let flood_starts = lock(&self.terminals)
             .iter()
-            .filter(|t| t.mode == Mode::Flood)
+            .filter(|t| t.load == Load::Worker(Mode::Flood))
             .map(|t| t.started.unwrap_or(0.0))
             .collect();
         let echo = Echo::start(EchoOptions {
@@ -486,7 +535,7 @@ impl Soak {
 
     /// A shell running a worker in `mode`, under a name never used before.
     async fn open_worker(&self, mode: Mode) -> Result<String, String> {
-        let name = self.next_name(mode);
+        let name = self.next_name(Load::Worker(mode));
         let request = OpenShellRequest {
             idempotency_key: format!("soak-{name}"),
             linked_agent_id: None,
@@ -509,7 +558,7 @@ impl Soak {
         }
         lock(&self.terminals).push(Terminal {
             name: name.clone(),
-            mode,
+            load: Load::Worker(mode),
             id: id.clone(),
             pid: None,
             started: None,
@@ -538,6 +587,179 @@ impl Soak {
             lock(&self.idle).push_back(name.clone());
         }
         Ok(name)
+    }
+
+    /// The agent, on the fake model, given one turn, so that a respawn has a session to resume: a
+    /// TUI asked to resume a session with none exits as soon as it starts.
+    async fn open_agent(&self) -> Result<(), String> {
+        let request = LaunchAgentRequest {
+            idempotency_key: "soak-agent".to_owned(),
+            harness: HarnessId::ClaudeCode,
+            cwd: self.daemon.work(),
+            project: None,
+            theme: None,
+            name: None,
+            role: None,
+            compact_window_tokens: None,
+        };
+        let launched: LaunchAgentResponse = self
+            .on_daemon(move |d| d.call(Method::Post, "/v1/agents", Some(&request)))
+            .await?;
+        let id = launched.agent_id.to_string();
+        *lock(&self.agent) = Some(id.clone());
+        let running = self
+            .agent_until(&id, "the agent running", AGENT_UP, running)
+            .await?;
+        let terminal = running
+            .terminal_id
+            .ok_or("the running agent has no terminal")?
+            .to_string();
+        let name = self.next_name(Load::Agent);
+        lock(&self.terminals).push(Terminal {
+            name: name.clone(),
+            load: Load::Agent,
+            id: terminal.clone(),
+            pid: None,
+            started: None,
+            closing: false,
+            child_pid: None,
+            holder_pid: None,
+        });
+        self.record(&Event::Open {
+            t: now_ms(),
+            name,
+            load: Load::Agent.name().to_owned(),
+        });
+        self.prompt(&terminal, PROMPT).await?;
+        self.agent_until(&id, "the agent's session to resume", AGENT_UP, |a| {
+            a.resumable
+        })
+        .await
+        .map(drop)
+    }
+
+    /// Submits `text` in the agent's TUI through a view, as a person would. Until the TUI draws
+    /// the text it may hold it as a paste and take an Enter for a newline in it, so Enter waits for
+    /// one more copy of `text` on the cursor's row, where the TUI takes input: a copy on another
+    /// row, a startup tip say, never counts. `text` must fit on one row.
+    async fn prompt(&self, terminal: &str, text: &str) -> Result<(), String> {
+        let socket = bazhen_testkit::socket_of(&self.daemon.home);
+        let mut view = View::open(&socket, terminal, AttachmentMode::Interactive, SIZE).await?;
+        let at_cursor = |bytes: &[u8]| split_at_cursor(bytes, SIZE).1.matches(text).count();
+        let typed = async {
+            view.drive().await?;
+            view.snapshotted().await?;
+            let before = at_cursor(&view.received());
+            view.type_bytes(text.as_bytes())?;
+            view.shows("the typed prompt on the cursor's row", |bytes| {
+                at_cursor(bytes) > before
+            })
+            .await?;
+            view.type_bytes(b"\r")
+        }
+        .await;
+        view.close().await;
+        typed
+    }
+
+    /// The agent `id` once `ready` holds of it, as `/v1/state` shows it, within `within`.
+    async fn agent_until(
+        &self,
+        id: &str,
+        what: &str,
+        within: Duration,
+        ready: impl Fn(&Agent) -> bool,
+    ) -> Result<Agent, String> {
+        let asked = Instant::now();
+        loop {
+            let state = self.state().await?;
+            let agent = state.agents.into_iter().find(|a| a.id.to_string() == id);
+            if let Some(agent) = agent.filter(|a| ready(a)) {
+                return Ok(agent);
+            }
+            if asked.elapsed() > within {
+                return Err(format!("{what} took over {within:?}"));
+            }
+            tokio::time::sleep(AGENT_POLL).await;
+        }
+    }
+
+    /// Sends the agent `id` a command, `verb`, under a key of its own.
+    async fn command_agent<B: serde::Serialize + Send + 'static>(
+        &self,
+        id: &str,
+        verb: &str,
+        request: impl FnOnce(String) -> B,
+    ) -> Result<(), String> {
+        let n = self.agent_commands.fetch_add(1, Ordering::SeqCst);
+        let body = request(format!("soak-agent-{verb}-{n}"));
+        let path = format!("/v1/agents/{id}/{verb}");
+        self.on_daemon(move |d| {
+            d.call::<AgentCommandResponse>(Method::Post, &path, Some(&body))
+                .map(drop)
+        })
+        .await
+    }
+
+    /// Signals the agent `id` at `generation` with `signal`.
+    async fn signal_agent(&self, id: &str, generation: u64, signal: Signal) -> Result<(), String> {
+        self.command_agent(id, "signal", |key| SignalAgentRequest {
+            idempotency_key: key,
+            generation,
+            signal,
+        })
+        .await
+    }
+
+    /// Makes the agent exit, then respawns it, as a person restarting it would.
+    async fn cycle_agent(&self) -> Result<Outcome, String> {
+        let Some(id) = lock(&self.agent).clone() else {
+            return Ok(Outcome::Skipped);
+        };
+        let up = self
+            .agent_until(&id, "the agent running", AGENT_EXIT, running)
+            .await?;
+        let generation = up.generation.ok_or("the running agent has no generation")?;
+        self.signal_agent(&id, generation, Signal::Sigterm).await?;
+        let ended = self
+            .agent_until(&id, "the agent's exit", AGENT_EXIT, exited)
+            .await;
+        let exited = if let Ok(exited) = ended {
+            exited
+        } else {
+            self.log("the agent didn't exit on SIGTERM; sending SIGKILL");
+            self.signal_agent(&id, generation, Signal::Sigkill).await?;
+            self.agent_until(&id, "the agent's exit", AGENT_EXIT, exited)
+                .await?
+        };
+        if !exited.resumable || !exited.commands.contains(&AgentCommand::Respawn) {
+            return Err(format!(
+                "the agent exited unable to respawn: resumable {}, commands {:?}",
+                exited.resumable, exited.commands
+            ));
+        }
+        let generation = exited.generation.unwrap_or(generation);
+        self.command_agent(&id, "respawn", |key| RespawnAgentRequest {
+            idempotency_key: key,
+            generation,
+            theme: None,
+        })
+        .await?;
+        let again = self
+            .agent_until(&id, "the agent running again", AGENT_UP, running)
+            .await?;
+        if let Some(moved) = again.terminal_id.map(|t| t.to_string()) {
+            let mut terminals = lock(&self.terminals);
+            if let Some(a1) = terminals.iter_mut().find(|t| t.load == Load::Agent)
+                && a1.id != moved
+            {
+                let line = format!("the agent's terminal moved from {} to {moved}", a1.id);
+                a1.id = moved;
+                drop(terminals);
+                self.log(&line);
+            }
+        }
+        Ok(Outcome::Done)
     }
 
     /// Waits for a worker's start record: its pid and when it started.
@@ -651,6 +873,7 @@ impl Soak {
         self.every(tasks, p.rotate_every, Step::Rotate);
         self.every(tasks, p.seam_every, Step::Seam);
         self.every(tasks, p.idle_churn_every, Step::Idle);
+        self.every(tasks, p.agent_cycle_every, Step::Agent);
         self.every(tasks, p.settle_every, Step::Settled);
         let sampling = Arc::clone(&self);
         tasks.spawn(async move {
@@ -727,6 +950,7 @@ impl Soak {
             Step::Rotate => self.rotate().await,
             Step::Seam => self.seam().await,
             Step::Idle => self.churn_idle().await,
+            Step::Agent => self.cycle_agent().await,
             Step::Settled => self.settled().await,
             Step::Fault => self.close_holder().await,
         };
@@ -860,11 +1084,16 @@ impl Soak {
         }
     }
 
-    /// The workers whose holders still answer, in a fixed order.
+    /// The workers whose holders still answer, in a fixed order: never the agent, whose output no
+    /// marker counts.
     fn workers(&self) -> Vec<Terminal> {
         lock(&self.terminals)
             .iter()
-            .filter(|t| !t.closing && self.daemon.holder_socket(&t.id).exists())
+            .filter(|t| {
+                matches!(t.load, Load::Worker(_))
+                    && !t.closing
+                    && self.daemon.holder_socket(&t.id).exists()
+            })
             .cloned()
             .collect()
     }
@@ -955,7 +1184,10 @@ impl Soak {
             return Ok(Outcome::Skipped);
         }
         for (group, modes) in SEAM_GROUPS.iter().enumerate() {
-            let kind: Vec<_> = workers.iter().filter(|w| modes.contains(&w.mode)).collect();
+            let kind: Vec<_> = workers
+                .iter()
+                .filter(|w| matches!(w.load, Load::Worker(mode) if modes.contains(&mode)))
+                .collect();
             let turn = {
                 let mut turns = lock(&self.seam_turns);
                 let turn = turns.get(group).copied().unwrap_or(0);
@@ -1052,7 +1284,7 @@ impl Soak {
                             let terminal = self.by_id(&id)?;
                             Some(TerminalSample {
                                 name: terminal.name,
-                                load: terminal.mode.name().to_owned(),
+                                load: terminal.load.name().to_owned(),
                                 state,
                             })
                         })
@@ -1141,7 +1373,7 @@ impl Soak {
             holders.push(HolderSample {
                 name: terminal.name.clone(),
                 pid: number(u64::from(*pid)),
-                load: terminal.mode.name().to_owned(),
+                load: terminal.load.name().to_owned(),
                 rss: rss.map(number),
                 fds: fds.get(pid).map(|least| count(least.fds)),
                 fd_reads: fd_reads(*pid),
@@ -1294,6 +1526,10 @@ impl Soak {
             self.record(&Event::Close { t: now_ms(), name });
         }
         self.keep_holder_logs();
+        self.log(&format!(
+            "the agent's model was asked {} times",
+            self.model.requests().len()
+        ));
         self.stopping_daemon.store(true, Ordering::SeqCst);
         if let Err(e) = self.on_daemon(Daemon::stop).await {
             self.log(&format!("stopping the daemon: {e}"));
@@ -1401,7 +1637,7 @@ mod tests {
     fn counts_as_outliving_a_close_each_of_its_processes_still_alive_once() {
         let terminal = Terminal {
             name: "i1".to_owned(),
-            mode: Mode::Idle,
+            load: Load::Worker(Mode::Idle),
             id: "t".to_owned(),
             pid: Some(10),
             started: None,
