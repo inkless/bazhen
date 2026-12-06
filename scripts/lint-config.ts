@@ -61,12 +61,6 @@ export const MATRIX: Area[] = [
     banned: ["@bazhen/protocol", "@bazhen/web"],
     thirdParty: RUNTIME_LIBS,
   },
-  // make dev's suite, all the TypeScript left of the api tests: it reaches the daemon only from
-  // outside. It may use @bazhen/host-guard, a dependency-free safety guard, not a daemon internal.
-  {
-    dir: "tests/api",
-    banned: ["@bazhen/web"],
-  },
   // The page against the real daemon: it reaches the daemon over its public surfaces too.
   {
     dir: "tests/e2e",

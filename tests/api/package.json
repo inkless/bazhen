@@ -1,9 +1,0 @@
-{
-  "name": "@bazhen/api-tests",
-  "version": "0.1.0",
-  "private": true,
-  "type": "module",
-  "dependencies": {
-    "@bazhen/host-guard": "workspace:*"
-  }
-}

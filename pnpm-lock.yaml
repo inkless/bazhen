@@ -276,12 +276,6 @@ importers:
         specifier: 4.11.0
         version: 4.11.0
 
-  tests/api:
-    dependencies:
-      '@bazhen/host-guard':
-        specifier: workspace:*
-        version: link:../../packages/host-guard
-
   tests/e2e:
     dependencies:
       '@bazhen/protocol':

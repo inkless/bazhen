@@ -42,20 +42,6 @@ export default defineConfig({
           testTimeout: 30_000,
         },
       },
-      {
-        test: {
-          name: "api",
-          include: ["tests/api/**/*.test.ts"],
-          globalSetup: [CAPPED, "tests/support/global-setup.ts"],
-          setupFiles: [SEEDED],
-          fileParallelism: false,
-          maxWorkers: 1,
-          testTimeout: 60_000,
-          // make dev's suite starts make dev in a hook, which builds first, and in another stops it and
-          // waits for every process it started.
-          hookTimeout: 120_000,
-        },
-      },
     ],
   },
 });

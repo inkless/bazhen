@@ -495,8 +495,7 @@ fn wait_for_file(path: &Path, done: impl Fn(&str) -> bool) -> Result<String> {
     }
 }
 
-/// The PTYs in use, and how many the tests may take the machine to, as the TypeScript suites'
-/// setup counts them (`ptysInUse` in tests/support/ptys.ts).
+/// The PTYs in use, and how many the tests may take the machine to, from the kernel's counts.
 fn ptys() -> Result<(u64, u64)> {
     let read = |name: &str| -> Option<u64> {
         std::fs::read_to_string(format!("/proc/sys/kernel/pty/{name}"))
