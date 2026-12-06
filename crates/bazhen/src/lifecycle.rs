@@ -11,7 +11,7 @@ use bazhen_protocol::names::Role;
 use serde::Serialize;
 
 use crate::args::Parsed;
-use crate::call::{CALL, Daemon, Failed};
+use crate::call::{CALL, Daemon, Failed, START};
 use crate::fmt::{encode_uri_component, printable};
 use crate::out::Out;
 use crate::tasks::{Step, Stop, agent_ref, key, need, new_name, start_dir, usage};
@@ -29,7 +29,43 @@ fn options(verb: &str) -> &'static [&'static str] {
 
 /// Runs the lifecycle verb the command line names, and says how it went.
 pub(crate) fn run(p: &Parsed, daemon: &Daemon, out: &mut Out) -> Result<Exit, Failed> {
-    answer(verb(p, daemon), AGENTS_USAGE, out)
+    match verb(p, daemon) {
+        Ok(Said::Done(text)) => answer(Ok(text), AGENTS_USAGE, out),
+        Ok(Said::Starting {
+            json: Some(json), ..
+        }) => {
+            out.line(&json);
+            Ok(Exit::TimedOut)
+        }
+        Ok(Said::Starting { json: None, said }) => {
+            out.err(&said);
+            Ok(Exit::TimedOut)
+        }
+        Err(stop) => answer(Err(stop), AGENTS_USAGE, out),
+    }
+}
+
+/// What a verb has to say: its answer, or that the agent it starts was still starting when
+/// `START` ran out, which exits as a wait that ran out does.
+enum Said {
+    Done(String),
+    /// `said` for the person, or `json` with `--json`.
+    Starting {
+        said: String,
+        json: Option<String>,
+    },
+}
+
+impl Said {
+    fn starting(label: &str, id: &str, json: Option<String>) -> Self {
+        Self::Starting {
+            said: format!(
+                "{label} is starting still, after {} s: bazhen agents wait {id} running waits for it",
+                START.as_secs()
+            ),
+            json,
+        }
+    }
 }
 
 /// Prints what a verb answered, or why it stopped, with `usage_text` under a usage mistake.
@@ -80,10 +116,21 @@ impl Command {
         })
     }
 
-    /// Sends the command for the agent `id`, at `generation`.
-    fn send(self, daemon: &Daemon, id: &str, generation: u64) -> Step<AgentCommandResponse> {
+    /// Whether the command starts the agent's harness, which the daemon answers once it is set up.
+    fn starts(self) -> bool {
+        matches!(self, Self::Respawn | Self::Relaunch { .. })
+    }
+
+    /// Sends the command for the agent `id`, at `generation`, as `idempotency_key`.
+    fn send(
+        self,
+        daemon: &Daemon,
+        id: &str,
+        generation: u64,
+        idempotency_key: String,
+    ) -> Step<AgentCommandResponse> {
         let path = |action: &str| format!("/v1/agents/{}/{action}", encode_uri_component(id));
-        let idempotency_key = key()?;
+        let within = if self.starts() { START } else { CALL };
         let sent = match self {
             Self::Close {
                 force,
@@ -107,7 +154,7 @@ impl Command {
                     generation,
                     theme: None,
                 },
-                CALL,
+                within,
             ),
             Self::Relaunch { fresh } => daemon.post(
                 &path("relaunch"),
@@ -117,7 +164,7 @@ impl Command {
                     theme: None,
                     fresh: fresh.then_some(true),
                 },
-                CALL,
+                within,
             ),
             Self::Signal(signal) => daemon.post(
                 &path("signal"),
@@ -143,7 +190,7 @@ impl Command {
     }
 }
 
-fn verb(p: &Parsed, daemon: &Daemon) -> Step<String> {
+fn verb(p: &Parsed, daemon: &Daemon) -> Step<Said> {
     let name = p.word(0).unwrap_or_default();
     let own = options(name);
     if let Some(other) = p
@@ -159,6 +206,7 @@ fn verb(p: &Parsed, daemon: &Daemon) -> Step<String> {
     if name == "launch" {
         return launch(p, daemon);
     }
+    let json = p.has("json");
     let given = agent_ref(p.word(1), "the agent")?;
     let command = Command::parse(p, name)?;
     let state: StateSnapshot = daemon.get("/v1/state", CALL)?;
@@ -167,23 +215,63 @@ fn verb(p: &Parsed, daemon: &Daemon) -> Step<String> {
     let Some(generation) = agent.generation else {
         return Err(Stop::Refused(format!("{label} has no terminal yet")));
     };
-    let r = command
-        .send(daemon, agent.id.as_str(), generation)
-        .map_err(|stop| match command {
+    let id = agent.id.as_str();
+    let idempotency_key = key()?;
+    let r = match command.send(daemon, id, generation, idempotency_key.clone()) {
+        Err(Stop::Call(Failed::NotRunning)) if command.starts() => {
+            return unanswered(daemon, command, id, generation, idempotency_key, json);
+        }
+        sent => sent.map_err(|stop| match command {
             Command::Close { confirm_busy, .. } => how_to_close_busy(stop, confirm_busy),
             _ => stop,
-        })?;
-    if p.has("json") {
-        return pretty(&r);
-    }
-    Ok(if r.event_ids.is_empty() {
-        format!("{label}: nothing to do")
-    } else {
-        command.done(&label)
-    })
+        })?,
+    };
+    said(command, &label, &r, json)
 }
 
-fn launch(p: &Parsed, daemon: &Daemon) -> Step<String> {
+/// What `command` answered `r`, said of the agent `label`.
+fn said(command: Command, label: &str, r: &AgentCommandResponse, json: bool) -> Step<Said> {
+    Ok(Said::Done(if json {
+        pretty(r)?
+    } else if r.event_ids.is_empty() {
+        format!("{label}: nothing to do")
+    } else {
+        command.done(label)
+    }))
+}
+
+/// Where a start whose answer didn't come within `START` left the agent `id`, sent at
+/// `generation`: the daemon runs a command to its end whether or not its caller waits.
+fn unanswered(
+    daemon: &Daemon,
+    command: Command,
+    id: &str,
+    generation: u64,
+    idempotency_key: String,
+    json: bool,
+) -> Step<Said> {
+    let state: StateSnapshot = daemon.get("/v1/state", CALL)?;
+    let agent = find(&state, id)?;
+    let label = label(agent);
+    if agent.start_requested_at.is_some() {
+        let json = json.then(|| pretty(agent)).transpose()?;
+        return Ok(Said::starting(&label, id, json));
+    }
+    // Sent again with its key, a command that took is answered as it was, and one that didn't
+    // is refused for the generation that moved on. At the generation it was sent at, a start
+    // that failed records no key and would run again.
+    if agent.generation.is_some_and(|g| g > generation) {
+        let r = command.send(daemon, id, generation, idempotency_key)?;
+        return said(command, &label, &r, json);
+    }
+    Err(Stop::Refused(format!(
+        "{label}: the daemon didn't answer within {} s, and nothing shows the agent started \
+         again: bazhen agents shows where it stands",
+        START.as_secs(),
+    )))
+}
+
+fn launch(p: &Parsed, daemon: &Daemon) -> Step<Said> {
     let given = need(p.word(1), "the harness")?;
     let Some(harness) = HarnessId::parse(given) else {
         let all: Vec<&str> = HarnessId::ALL.iter().map(|h| h.as_str()).collect();
@@ -200,27 +288,36 @@ fn launch(p: &Parsed, daemon: &Daemon) -> Step<String> {
         })
         .transpose()?;
     let compact_window_tokens = p.value("compact-window").map(compact_window).transpose()?;
-    let r: LaunchAgentResponse = daemon.post(
-        "/v1/agents",
-        &LaunchAgentRequest {
-            idempotency_key: key()?,
-            harness,
-            cwd: start_dir(p.value("dir").unwrap_or(".")),
-            project: None,
-            theme: None,
-            name: name.clone(),
-            role,
-            compact_window_tokens,
-        },
-        CALL,
-    )?;
-    if p.has("json") {
-        return pretty(&r);
+    let request = LaunchAgentRequest {
+        idempotency_key: key()?,
+        harness,
+        cwd: start_dir(p.value("dir").unwrap_or(".")),
+        project: None,
+        theme: None,
+        name: name.clone(),
+        role,
+        compact_window_tokens,
+    };
+    let (r, cut): (LaunchAgentResponse, bool) = match daemon.post("/v1/agents", &request, START) {
+        Ok(r) => (r, false),
+        // The daemon launches whether or not its caller waits. Asked again with its key, it
+        // answers at once with how far the launch got, or why it failed, and never launches
+        // a second agent.
+        Err(Failed::NotRunning) => (daemon.post("/v1/agents", &request, START)?, true),
+        Err(failed) => return Err(failed.into()),
+    };
+    let label = match name {
+        Some(name) => format!("{} ({})", printable(name.as_str()), r.agent_id),
+        None => r.agent_id.to_string(),
+    };
+    let json = p.has("json").then(|| pretty(&r)).transpose()?;
+    // Until its start settles, a launch's only event is `agent.launched`.
+    if cut && r.event_ids.len() < 2 {
+        return Ok(Said::starting(&label, r.agent_id.as_str(), json));
     }
-    Ok(match name {
-        Some(name) => format!("launched {} ({})", printable(name.as_str()), r.agent_id),
-        None => format!("launched {}", r.agent_id),
-    })
+    Ok(Said::Done(
+        json.unwrap_or_else(|| format!("launched {label}")),
+    ))
 }
 
 /// The fewest and most tokens a compaction window may be: Claude Code takes no fewer.

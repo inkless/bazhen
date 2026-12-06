@@ -95,6 +95,9 @@ launch starts in --dir, else where it runs, and --compact-window sets the tokens
 harness compacts at, on every start of the agent. close --confirm-busy ends what runs in the agent's
 shells; --force records closed an agent whose terminal's server can't be shown gone, though it
 may still run. relaunch --fresh starts a new harness session when the old one can't resume.
+launch, respawn and relaunch wait up to 60 s for the harness to start, and exit 5 if the agent is
+starting still; --json then prints launch's answer so far, or the agent as the daemon's state
+holds it.
 wait exits 0 once the agent is in <state>, closed or failed for ended, running for ready (its
 harness is up), or idle: its harness ended a turn after every message sent to it arrived. It
 exits 1 if the agent ended otherwise, 4 if a --reply message bounced, and 5 if the timeout (60 s

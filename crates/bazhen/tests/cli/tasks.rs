@@ -456,6 +456,41 @@ fn delegate_launches_a_new_agent_in_a_directory_resolved_from_where_it_runs() ->
     )
 }
 
+/// The daemon answers a delegation to a new agent once the launch settles, and goes on whether or
+/// not the CLI waits: asked again with its key, it delegates once.
+#[test]
+fn delegate_asks_after_a_launch_cut_short_by_its_key() -> Res<()> {
+    let s = Scene::new()?;
+    s.daemon.answer_after_cutting::<tasks::CreateTaskResponse>(
+        "POST /v1/tasks/delegate",
+        created(Some(ASGN)),
+    )?;
+    let ran = s.bazhen_with(
+        &[
+            "tasks", "delegate", "--launch", "codex", "--title", "t", "--brief", "b",
+        ],
+        AS_AGENT,
+    )?;
+    assert_eq!(
+        (ran.code, ran.stdout.as_str()),
+        (
+            0,
+            format!("delegated {TASK} to a new codex agent, as {ASGN}\n").as_str()
+        ),
+        "{}",
+        ran.stderr
+    );
+    let keys: Vec<Value> = s
+        .daemon
+        .calls("POST /v1/tasks/delegate")
+        .into_iter()
+        .filter_map(|r| r.body?.get("idempotencyKey").cloned())
+        .collect();
+    assert_eq!(keys.len(), 2);
+    assert_eq!(keys[0], keys[1]);
+    Ok(())
+}
+
 #[test]
 fn escalate_sends_the_words_as_one_question_about_the_task_named() -> Res<()> {
     let s = Scene::new()?;

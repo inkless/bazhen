@@ -28,7 +28,7 @@ use bazhen_protocol::text::task_note_text;
 
 use crate::Exit;
 use crate::args::Parsed;
-use crate::call::{CALL, Daemon, Failed, WAIT_MARGIN};
+use crate::call::{CALL, Daemon, Failed, START, WAIT_MARGIN};
 use crate::fmt::{encode_uri_component, uuid};
 use crate::out::Out;
 use crate::printers::{active_for, fleet, list_agents, list_roles, list_tasks, show_task, whoami};
@@ -639,19 +639,28 @@ impl Verb<'_> {
         let role = self.role("worker")?;
         let title = need(self.value("title"), "--title")?.to_owned();
         let brief = self.brief()?;
-        let r: CreateTaskResponse = self.daemon.post(
-            "/v1/tasks/delegate",
-            &DelegateTaskRequest {
-                idempotency_key: key()?,
-                from_task_id: self.value("task").map(str::to_owned),
-                agent_id,
-                launch,
-                role,
-                title,
-                brief,
-            },
-            CALL,
-        )?;
+        let request = DelegateTaskRequest {
+            idempotency_key: key()?,
+            from_task_id: self.value("task").map(str::to_owned),
+            agent_id,
+            launch,
+            role,
+            title,
+            brief,
+        };
+        let r: CreateTaskResponse = if launched.is_some() {
+            // The daemon answers once the agent's launch settles, and launches whether or not
+            // its caller waits. Asked again with its key, it waits on that launch and delegates
+            // once.
+            match self.daemon.post("/v1/tasks/delegate", &request, START) {
+                Err(Failed::NotRunning) => {
+                    self.daemon.post("/v1/tasks/delegate", &request, START)?
+                }
+                sent => sent?,
+            }
+        } else {
+            self.daemon.post("/v1/tasks/delegate", &request, CALL)?
+        };
         Ok(match launched {
             None => format!("delegated {} to {}", r.task_id, sub.unwrap_or_default()),
             Some(h) => format!(

@@ -400,6 +400,14 @@ mistake in the command line, with nothing sent, and 3 when no daemon is running.
 CLI's reading of the daemon's answer: `{ agentId, eventIds }`, and a launch's `terminalId`; for a
 shell `{ terminalId, eventIds }`, and for `shells list` the shells as `/v1/state` shows them.
 
+`launch`, `respawn` and `relaunch` wait up to 60 s, since the daemon answers once the harness is
+set up, and a cold Codex app-server takes a while to start. The daemon goes on starting the agent
+whether or not the CLI waits. So when the wait is cut short, a launch asks again with the same
+idempotency key, which never launches a second agent, and a respawn or relaunch reads `/v1/state`.
+If the agent is still starting, the command says so and exits 5, as a wait that ran out does.
+`--json` then prints the launch's answer so far, `{ agentId, terminalId, eventIds }` holding only
+`agent.launched`, or for a respawn or relaunch the agent as `/v1/state` shows it.
+
 `events follow` prints a line an event, or with `--json` each event as the daemon sent it, and
 says so when events were missed and it follows on from the daemon's state. An agent's harness
 compacting its context shows as `agent.compacted`, with the context use recorded before it.
