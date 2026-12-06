@@ -1,5 +1,5 @@
-//! Rust source as falsify reads it, with comments and literals out of the way: a port of
-//! `scripts/rust-source.ts`'s reader, less what only the signal checks use. An identifier is read
+//! Rust source as falsify reads it, with comments and literals out of the way: a port of the
+//! TypeScript reader the signal checks once used, less what only they used. An identifier is read
 //! as a run of alphanumerics and `_`, not by Unicode's XID classes, which only a non-ASCII
 //! identifier beside a literal's prefix would tell apart.
 

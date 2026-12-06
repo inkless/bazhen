@@ -341,7 +341,7 @@ fn ci(env: &Env) -> bool {
 pub(crate) use bazhen_rails::Env;
 
 /// The reason a test that signals processes it didn't start is ignored outside a sandbox, as
-/// `scripts/signal-paths.ts` names it.
+/// `SIGNALS_IGNORE` in `crates/bazhen-standards/src/attributes.rs` names it.
 const SIGNALS_IGNORE: &str = "signals processes; runs in make test-real ARGS=rust";
 
 /// Why a gate won't run on this host: test-all, test-containment and test-holder run tests only a

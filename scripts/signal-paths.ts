@@ -6,7 +6,7 @@
 // - a test that may signal processes it didn't start runs only in a sandbox, where the worst a
 //   wrong pid can reach is the sandbox itself.
 //
-// Read by check-standards (the chokepoint rule) and falsify (what it may mutate here).
+// Read by check-standards (the chokepoint rule).
 
 import {
   DISPOSABLE_HOST_MARKER,
@@ -16,7 +16,6 @@ import {
   thisHost,
 } from "../packages/host-guard/src/index.ts";
 import { CHILD_PROCESS_MODULES, CHILD_PROCESS_STARTS } from "./child-process.ts";
-import { rustCode } from "./rust-source.ts";
 import { STANDARDS_LISTS } from "./standards.ts";
 
 export { DISPOSABLE_HOST_MARKER, SANDBOX_RULE, type SandboxHost, inSignalSandbox, thisHost };
@@ -28,40 +27,7 @@ export function chokepointFor(file: string, inTest = false): string {
   if (inTest || /^crates\/[^/]+\/tests\//.test(file))
     return "bazhen_test_signal (crates/bazhen-test-signal)";
   if (file.startsWith("crates/bazhen-holder/src/")) return "crates/bazhen-holder/src/guard.rs";
-  if (file.endsWith(".rs")) return "crates/bazhen-host-guard (docs/standards/rust.md § Signals)";
   return "@bazhen/host-guard (packages/host-guard/src/signal.ts)";
-}
-
-// Named, not only called, so an import or an alias counts too. `test_kill_process`, which sends
-// no signal, doesn't match: `\b` doesn't fall inside an identifier.
-// A `use` of nix's or libc's `kill` inside braces counts as one, and so do the raw syscalls and a
-// renamed `extern crate` of libc or nix.
-const RUST_RAW =
-  /\b(?:kill_process|kill_process_group|kill_current_process_group|pidfd_send_signal|killpg|tgkill|tkill|sigqueue|SYS_kill|SYS_tkill|SYS_tgkill|SYS_pidfd_send_signal|SYS_rt_sigqueueinfo)\b|\b(?:libc|signal)\s*::\s*(?:r#)?kill\b|\buse\s+(?:nix\s*::\s*sys\s*::\s*signal|libc)\s*::\s*\{[^}]*\bkill\b[^}]*\}|\bextern\s+crate\s+(?:libc|nix)\s+as\b/g;
-// A `use` that names libc or a `signal` module, at any depth of its groups, and imports `kill`, a
-// glob or a rename, brings a kill into scope under a name RUST_RAW doesn't read; a `pub use` of
-// either lets another file do the same through a path of ours. Each counts as a call, read as one
-// statement so no nesting of groups hides it.
-const RUST_USE = /\b(?:(pub)\b(?:\s*\([^)]*\))?\s*)?use\b[^;]*/g;
-
-function signalImports(code: string) {
-  return [...code.matchAll(RUST_USE)].flatMap((m) => {
-    const words = (m[0].match(/(?:r#)?[A-Za-z_]\w*|\*/g) ?? []).map((w) => w.replace(/^r#/, ""));
-    const names = words.includes("libc") || words.includes("signal");
-    const brings = m[1] !== undefined || words.some((w) => w === "kill" || w === "*" || w === "as");
-    if (!names || !brings) return [];
-    const what = words.includes("libc") ? "libc" : "a `signal` module";
-    const how =
-      m[1] !== undefined
-        ? "is a `pub use`"
-        : words.includes("kill")
-          ? "imports `kill`"
-          : words.includes("*")
-            ? "imports a glob"
-            : "renames";
-    const call = `${m[0].replaceAll(/\s+/g, " ").trim()}, which names ${what} and ${how}`;
-    return [{ index: m.index, end: m.index + m[0].length, line: lineAt(code, m.index), call }];
-  });
 }
 
 const TS_KILL = /\bprocess\s*\??\.\s*(?:_?kill|abort)\b/g;
@@ -873,7 +839,7 @@ const cook = (literal: string) =>
 
 /**
  * Whether a string literal is a shell command line that sends a signal: a best-effort reading
- * that fails closed. `cooked` says the literal is its text as written, a raw string; otherwise
+ * that fails closed. A literal is read as the program sees it:
  * its escapes are taken first. The line is read into commands at the shell's operators, and each
  * command into words, with quoted and escaped parts joined to the text they touch, so `k''ill` is
  * `kill`. The text inside each quote and substitution, each word with a quoted part and each
@@ -889,8 +855,8 @@ const cook = (literal: string) =>
  * it as a plain character. A literal holding no whitespace is a program's name rather than a
  * command line: a process started with it is caught where the literal is passed (`kills`).
  */
-export function startsKill(literal: string, cooked = false): boolean {
-  const line = cooked ? literal : cook(literal);
+export function startsKill(literal: string): boolean {
+  const line = cook(literal);
   return /\s/.test(line) && readsAsKill(line, 0, 0);
 }
 
@@ -954,10 +920,7 @@ export const ALLOWED_SIGNALS = STANDARDS_LISTS.ALLOWED_SIGNALS;
  * The literals that start a kill: a program sending one, or a shell or systemctl doing so. One
  * passed to a start is run here, so it is no fixture's text, though its file's are.
  */
-function kills(
-  literals: { index: number; body: string; cooked?: boolean | undefined }[],
-  code: string,
-) {
+function kills(literals: { index: number; body: string }[], code: string) {
   const closes = parenPairs(code);
   const started = [...code.matchAll(STARTS_A_PROGRAM)].map((m) => {
     const open = m.index + m[0].length - 1;
@@ -967,7 +930,7 @@ function kills(
   const out = literals
     .filter(
       (l) =>
-        startsKill(l.body, l.cooked) ||
+        startsKill(l.body) ||
         (KILL_PROGRAM.test(l.body) &&
           STARTS_PROGRAM.test(code.slice(Math.max(0, l.index - 40), l.index))),
     )
@@ -1016,9 +979,7 @@ function allowedIn(file: string, text: string) {
  * A signal found in a file. `unread` marks a start's options the scan can't read, which may set a
  * kill or not; `unfollowed` a start reached where the scan can't follow it to a call, or
  * child_process loaded where it can't see what is started. `literal` marks text that names a
- * kill or child_process, which a fixture may hold. `held` marks a raw Rust call named but not
- * called: brought in by a `use` or `extern crate`, or taken as a value, which a child module, the
- * file's tests, can reach by a name the scan doesn't read.
+ * kill or child_process, which a fixture may hold.
  */
 type Signal = {
   index: number;
@@ -1027,10 +988,7 @@ type Signal = {
   literal?: boolean;
   unread?: boolean;
   unfollowed?: boolean;
-  held?: Held;
 };
-
-type Held = "imported" | "a value";
 
 /** Whether one of `allowed` lets `signal` through: a fixture lets only its text's, `literal`. */
 const allows = (allowed: ReturnType<typeof allowedIn>, signal: Signal) =>
@@ -1043,9 +1001,8 @@ const allows = (allowed: ReturnType<typeof allowedIn>, signal: Signal) =>
 const asCalls = (signals: Signal[]) =>
   signals
     .toSorted((a, b) => a.index - b.index)
-    .map(({ line, call, unread, unfollowed, held }) => {
+    .map(({ line, call, unread, unfollowed }) => {
       if (unread === true) return { line, call, unread };
-      if (held !== undefined) return { line, call, held };
       return unfollowed === true ? { line, call, unfollowed } : { line, call };
     });
 
@@ -1053,7 +1010,7 @@ const asCalls = (signals: Signal[]) =>
 export function rawSignalCalls(
   file: string,
   text: string,
-): { line: number; call: string; unread?: true; unfollowed?: true; held?: Held }[] {
+): { line: number; call: string; unread?: true; unfollowed?: true }[] {
   const { signals, allowed } = signalsIn(file, text);
   return asCalls(signals.filter((s) => !allows(allowed, s)));
 }
@@ -1078,37 +1035,6 @@ function signalsIn(
   file: string,
   text: string,
 ): { signals: Signal[]; allowed: ReturnType<typeof allowedIn> } {
-  if (file.endsWith(".rs")) {
-    const strings: string[] = [];
-    const raw: boolean[] = [];
-    const code = rustCode(text, strings, raw);
-    const literals = [...code.matchAll(/""/g)].map((m, n) => ({
-      index: m.index,
-      body: strings[n] ?? "",
-      cooked: raw[n],
-    }));
-    const uses = [...code.matchAll(RUST_USE)].map((m) => [m.index, m.index + m[0].length]);
-    const direct = found(code, RUST_RAW).map((d): Signal => {
-      const imported =
-        d.call.startsWith("extern") ||
-        uses.some(([from = 0, to = 0]) => d.index >= from && d.index < to);
-      const after = code.slice(d.index + d.call.length);
-      // A syscall's number is a value by nature: it counts as called only as `syscall`'s first
-      // argument.
-      const called = d.call.startsWith("SYS_")
-        ? /\bsyscall\s*\(\s*(?:\w+\s*::\s*)*$/.test(code.slice(0, d.index)) && /^\s*,/.test(after)
-        : /^\s*(?:::\s*<[^<>]*>\s*)?\(/.test(after);
-      if (imported) return { ...d, held: "imported" };
-      return called ? d : { ...d, held: "a value" };
-    });
-    const imports = signalImports(code)
-      .filter((u) => !direct.some((d) => d.index >= u.index && d.index < u.end))
-      .map(({ index, line, call }): Signal => ({ index, line, call, held: "imported" }));
-    return {
-      signals: [...direct, ...imports, ...kills(literals, code)],
-      allowed: allowedIn(file, code),
-    };
-  }
   if (!/\.[cm]?[jt]sx?$/.test(file)) return { signals: [], allowed: allowedIn(file, "") };
   const literals: { index: number; body: string }[] = [];
   const code = tsCode(text, false, literals);
@@ -1194,13 +1120,6 @@ const TS_SENDERS = new RegExp(
     "startHolderWith",
   ].join("|")})\\b`,
 );
-// The holder's own: its child's close and signal, which reach its group and the terminal's
-// foreground group, and the guard module that floors them.
-// A session's and an ending's constructors, or an import of either from the holder's session
-// module, not the bare names: the engine has an `Ending` of its own, which ends a line of output
-// and signals nothing.
-const RUST_SENDERS =
-  /\b(?:bazhen_test_signal|bazhen_host_guard|ChildProcess|close_step|pass_among|signal_group|signal_member|guard\s*::)|\bSession\s*::\s*led_by\b|\bEnding\s*::\s*start\b|\bsession\s*::\s*(?:\{[^}]*)?\b(?:Session|Ending)\b|\b(?:child|holder|old)\s*\.\s*(?:close|signal|respawn|retire)\s*\(/;
 
 /**
  * Whether a file sends signals, directly or through a chokepoint. Reverting or mutating one can
@@ -1212,25 +1131,5 @@ export function isSignallingSource(file: string, text: string): boolean {
   const { signals, allowed } = signalsIn(file, text);
   const fixtures = allowed.filter(({ entry }) => entry.fixture === true);
   if (signals.some((s) => !allows(fixtures, s))) return true;
-  if (file.endsWith(".rs")) return RUST_SENDERS.test(rustCode(text));
   return /\.[cm]?[jt]sx?$/.test(file) && TS_SENDERS.test(tsCode(text));
-}
-
-/** The reason a Rust test that signals processes it didn't start is ignored outside a sandbox. */
-export const SIGNALS_IGNORE = "signals processes; runs in make test-real ARGS=rust";
-
-/**
- * Whether a file holds tests that may signal processes they didn't start: Rust tests ignored as
- * signalling.
- */
-export function isSignallingTest(file: string, text: string): boolean {
-  if (!file.endsWith(".rs")) return false;
-  const strings: string[] = [];
-  const code = rustCode(text, strings);
-  let literal = 0;
-  for (const m of code.matchAll(/#\s*\[\s*ignore\s*=\s*""|""/g)) {
-    if (m[0] !== '""' && strings[literal] === SIGNALS_IGNORE) return true;
-    literal++;
-  }
-  return false;
 }
