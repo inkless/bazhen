@@ -448,7 +448,10 @@ is unreaped and is reaped only through that `Child`: until then its pid can't be
 process inherits an ignored SIGCHLD, or one with `SA_NOCLDWAIT`, across `exec`, and either has the
 kernel reap the child behind its `Child`. So every binary that can run a `Child`'s `kill()` or
 `start_kill()`, or start one with `kill_on_drop` not handed `false`, from its product code, its own or its crate's or a crate it depends on, calls
-`keep_exited_children` in its main file, which `make check` reads. A `use`
+`keep_exited_children` in its `fn main`, which `make check` reads; an example is held as a
+binary is. Cargo's targets are at its default places, which `make check` holds them to, so it
+finds each. A fuzz target isn't read: cargo-fuzz builds it in a workspace of its own, never as
+a binary of ours, and one that kills a `Child` would need its own `keep_exited_children`. A `use`
 that names `libc` or a `signal` module and imports `kill`, a glob or a rename, at any depth of its
 groups, counts as a raw call, since it hides the `kill` the scan reads for. So does any
 `pub use` of either, which would let another file import one through a path of ours. `raise` is

@@ -2,8 +2,10 @@
 //! that `Child` (docs/standards/rust.md § Signals). A process inherits an ignored SIGCHLD, or one
 //! set with `SA_NOCLDWAIT`, across `exec`, and either has the kernel reap each child as it exits,
 //! behind its `Child`, whose kill then reaches whatever takes the pid. So every binary that can
-//! run a `Child`'s kill from its product code calls `keep_exited_children` in its main file. A
-//! binary runs its own files, the rest of its crate's `src`, and the crates it depends on.
+//! run a `Child`'s kill from its product code calls `keep_exited_children` in its `main`. A
+//! binary, or an example, runs its own files, the rest of its crate's `src`, and the crates it
+//! depends on. Cargo's own targets are at its default places (`metadata`); a fuzz target, built
+//! only by cargo-fuzz in a workspace of its own, isn't read.
 
 use std::collections::BTreeSet;
 
@@ -33,9 +35,7 @@ pub fn failures(
     let unkept: Vec<&str> = sources
         .parsed
         .iter()
-        .filter(|(file, source)| {
-            is_main(file) && !calls(product(source.lexed.tokens.clone()), KEEP)
-        })
+        .filter(|(file, source)| is_main(file) && !main_keeps(product(source.lexed.tokens.clone())))
         .map(|(file, _)| file.as_str())
         .collect();
     let mut out = Vec::new();
@@ -43,7 +43,9 @@ pub fn failures(
         let Some((krate, within)) = crate_of(file) else {
             continue;
         };
-        if test_only.contains(file) || !within.starts_with("src/") {
+        if test_only.contains(file)
+            || !(within.starts_with("src/") || within.starts_with("examples/"))
+        {
             continue;
         }
         let mut kills = Vec::new();
@@ -56,8 +58,8 @@ pub fn failures(
             let Some((main_crate, main_within)) = crate_of(main) else {
                 continue;
             };
-            let runs = match bin_of(within) {
-                Some(bin) => main_crate == krate && bin_of(main_within) == Some(bin),
+            let runs = match own_target(within) {
+                Some(own) => main_crate == krate && own_target(main_within) == Some(own),
                 None => running.as_ref().is_none_or(|r| r.contains(main_crate)),
             };
             if !runs {
@@ -88,25 +90,52 @@ fn crate_of(file: &str) -> Option<(&str, &str)> {
     Some((file.get(..("crates/".len() + name.len()))?, within))
 }
 
-/// Whether a path within a crate is a binary's main file, at Cargo's default place.
+/// The folders a crate's binaries and examples are in, each its own target's.
+const TARGET_FOLDERS: &[&str] = &["src/bin/", "examples/"];
+
+/// Whether a path within a crate is a binary's or an example's main file, at Cargo's default
+/// place.
 fn is_main(file: &str) -> bool {
     let Some((_, within)) = crate_of(file) else {
         return false;
     };
     within == "src/main.rs"
-        || within.strip_prefix("src/bin/").is_some_and(|bin| {
-            bin.split_once('/')
-                .is_none_or(|(_, rest)| rest == "main.rs")
+        || TARGET_FOLDERS.iter().any(|folder| {
+            within.strip_prefix(folder).is_some_and(|target| {
+                target
+                    .split_once('/')
+                    .is_none_or(|(_, rest)| rest == "main.rs")
+            })
         })
 }
 
-/// The binary under `src/bin` whose own file a path within a crate is.
-fn bin_of(within: &str) -> Option<&str> {
-    let bin = within.strip_prefix("src/bin/")?;
-    Some(
-        bin.split_once('/')
-            .map_or(bin.trim_end_matches(".rs"), |(dir, _)| dir),
-    )
+/// The folder and name of the binary under `src/bin`, or the example, whose own file a path
+/// within a crate is.
+fn own_target(within: &str) -> Option<(&str, &str)> {
+    TARGET_FOLDERS.iter().find_map(|folder| {
+        let target = within.strip_prefix(folder)?;
+        Some((
+            *folder,
+            target
+                .split_once('/')
+                .map_or(target.trim_end_matches(".rs"), |(dir, _)| dir),
+        ))
+    })
+}
+
+/// Whether the `fn main` of `stream`, a main file's, calls `keep_exited_children`.
+fn main_keeps(stream: TokenStream) -> bool {
+    let tokens: Vec<TokenTree> = stream.into_iter().collect();
+    tokens.iter().enumerate().any(|(i, token)| {
+        let named = matches!(token, TokenTree::Ident(f) if is(f, "fn"))
+            && matches!(tokens.get(i + 1), Some(TokenTree::Ident(m)) if is(m, "main"));
+        named
+            && tokens
+                .iter()
+                .skip(i + 2)
+                .find_map(|t| group(Some(t), Delimiter::Brace))
+                .is_some_and(|body| calls(body.stream(), KEEP))
+    })
 }
 
 /// The directories of `krate` and of each member that depends on it at run time, however many
@@ -245,7 +274,18 @@ mod tests {
             "crates/tools/src/bin/kept.rs",
             "fn main() {\n    bazhen_host_guard::keep_exited_children().unwrap();\n    let _ = child.start_kill();\n}\n",
         ),
-        ("crates/tools/src/bin/other.rs", "fn main() {}\n"),
+        (
+            "crates/tools/src/bin/other.rs",
+            "fn main() {}\nfn setup() { bazhen_pid::keep_exited_children().unwrap(); }\n",
+        ),
+        (
+            "crates/tools/examples/demo/main.rs",
+            "mod go;\nfn main() { go::run(); }\n",
+        ),
+        (
+            "crates/tools/examples/demo/go.rs",
+            "pub fn run(mut c: Child) {\n    c.start_kill().ok();\n}\n",
+        ),
         (
             "crates/lib/src/lib.rs",
             "pub fn stop(c: &mut Child) {\n    let _ = Child::kill(c);\n    tree.kill(pid);\n    let k = c.kill;\n    let _ = Child::kill;\n}\n",
@@ -263,8 +303,10 @@ mod tests {
             found(FILES, None),
             [
                 "crates/lib/src/lib.rs:2 Child::kill crates/app/src/main.rs",
+                "crates/lib/src/lib.rs:2 Child::kill crates/tools/examples/demo/main.rs",
                 "crates/lib/src/lib.rs:2 Child::kill crates/tools/src/bin/hook/main.rs",
                 "crates/lib/src/lib.rs:2 Child::kill crates/tools/src/bin/other.rs",
+                "crates/tools/examples/demo/go.rs:2 .start_kill() crates/tools/examples/demo/main.rs",
                 "crates/tools/src/bin/hook/run.rs:2 .kill() crates/tools/src/bin/hook/main.rs",
                 "crates/tools/src/bin/hook/run.rs:3 .kill_on_drop(true) crates/tools/src/bin/hook/main.rs",
             ]
@@ -282,6 +324,7 @@ mod tests {
             found(FILES, Some(&workspace)),
             [
                 "crates/lib/src/lib.rs:2 Child::kill crates/app/src/main.rs",
+                "crates/tools/examples/demo/go.rs:2 .start_kill() crates/tools/examples/demo/main.rs",
                 "crates/tools/src/bin/hook/run.rs:2 .kill() crates/tools/src/bin/hook/main.rs",
                 "crates/tools/src/bin/hook/run.rs:3 .kill_on_drop(true) crates/tools/src/bin/hook/main.rs",
             ]
