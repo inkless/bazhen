@@ -199,13 +199,13 @@ test-containment: ## Holders and capped in real systemd scopes, the Rust tests t
 	$(MAKE) test-rust-containment
 	exec scripts/xtask.sh capped --memory 4G --time 20m -- node_modules/.bin/vitest run --project containment $(value ARGS)
 
+# The api tests run in Rust, in test-rust-all. What is left here is make dev's suite.
 .PHONY: test-api
-test-api: ## The black-box suite: a sandbox only
-	$(MAKE) build-hook
+test-api: ## make dev's suite, in tests/api: a sandbox only
 	$(MAKE) build-daemon
 	$(MAKE) build-cli
 	$(MAKE) build-holder-release
-	exec scripts/xtask.sh capped --memory 4G --time 30m -- node_modules/.bin/vitest run --project api $(value ARGS)
+	exec scripts/xtask.sh capped --memory 4G --time 10m -- node_modules/.bin/vitest run --project api $(value ARGS)
 
 .PHONY: test-soak
 test-soak: ## A clean smoke soak that must pass and a faulty one that must fail: a sandbox only

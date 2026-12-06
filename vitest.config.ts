@@ -65,7 +65,8 @@ export default defineConfig({
           fileParallelism: false,
           maxWorkers: 1,
           testTimeout: 60_000,
-          // Setup starts real agents and Codex's managed daemon, and teardown stops that daemon.
+          // make dev's suite starts make dev in a hook, which builds first, and in another stops it and
+          // waits for every process it started.
           hookTimeout: 120_000,
         },
       },
