@@ -394,11 +394,17 @@ dependencies = [
 name = "bazhen-soak"
 version = "0.1.0"
 dependencies = [
+ "bazhen-client",
  "bazhen-holder-engine",
+ "bazhen-holder-proto",
  "bazhen-host-guard",
  "bazhen-protocol",
+ "bazhen-rails",
+ "bazhen-runtime-holder",
  "bazhen-test-signal",
+ "bazhen-testkit",
  "bazhen-tools",
+ "futures-util",
  "jiff",
  "proptest",
  "rustix",
@@ -408,6 +414,7 @@ dependencies = [
  "signal-hook",
  "thiserror",
  "tokio",
+ "tokio-tungstenite",
 ]
 
 [[package]]

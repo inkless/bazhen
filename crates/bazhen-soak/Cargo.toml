@@ -6,9 +6,14 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+bazhen-client = { workspace = true }
 bazhen-holder-engine = { workspace = true }
+bazhen-holder-proto = { workspace = true }
 bazhen-host-guard = { workspace = true, features = ["holders"] }
 bazhen-protocol = { workspace = true }
+bazhen-rails = { workspace = true }
+bazhen-runtime-holder = { workspace = true }
+bazhen-testkit = { workspace = true }
 bazhen-tools = { workspace = true }
 jiff = { workspace = true }
 rustix = { workspace = true }
@@ -16,8 +21,10 @@ ryu-js = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 signal-hook = { workspace = true }
+futures-util = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true }
+tokio-tungstenite = { workspace = true }
 
 [dev-dependencies]
 bazhen-test-signal = { workspace = true }

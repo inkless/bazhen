@@ -4,6 +4,9 @@
 //!
 //! `bazhen-soak worker <mode> <name> <jsonl> [options]`: the program each soak terminal runs
 //! (`bazhen_soak::worker`).
+//!
+//! `bazhen-soak run [--profile p] [--hours n] [--out dir] [--fault f]…`: a soak run, on a
+//! disposable host only, then its verdict, saved beside it (`bazhen_soak::soak`).
 
 use std::ffi::OsString;
 use std::io::Write as _;
@@ -13,7 +16,8 @@ use std::process::ExitCode;
 use bazhen_soak::judge::{judge, report};
 use bazhen_soak::{run, worker};
 
-const USAGE: &str = "usage: bazhen-soak --judge <dir> [--save] | bazhen-soak worker …";
+const USAGE: &str =
+    "usage: bazhen-soak run … | bazhen-soak --judge <dir> [--save] | bazhen-soak worker …";
 
 #[derive(Debug, PartialEq, Eq)]
 struct Judging {
@@ -87,15 +91,30 @@ fn work(args: &[OsString]) -> ExitCode {
 
 fn main() -> ExitCode {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
-    if let Some((first, rest)) = args.split_first()
-        && first == "worker"
-    {
-        return work(rest);
-    }
-    let Some(Judging { dir, save }) = parse(&args) else {
-        say(USAGE);
-        return ExitCode::from(2);
+    let judging = match args.split_first() {
+        Some((first, rest)) if first == "worker" => return work(rest),
+        Some((first, rest)) if first == "run" => {
+            let rest: Vec<String> = rest
+                .iter()
+                .map(|a| a.to_string_lossy().into_owned())
+                .collect();
+            match bazhen_soak::soak(&rest) {
+                Ok((dir, save)) => Judging { dir, save },
+                Err(why) => {
+                    say(&format!("bazhen-soak: {why}"));
+                    return ExitCode::from(2);
+                }
+            }
+        }
+        _ => {
+            let Some(judging) = parse(&args) else {
+                say(USAGE);
+                return ExitCode::from(2);
+            };
+            judging
+        }
     };
+    let Judging { dir, save } = judging;
     match judged(&dir, save) {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::from(1),
