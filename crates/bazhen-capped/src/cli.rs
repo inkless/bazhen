@@ -6,13 +6,16 @@ use std::path::Path;
 use std::time::Duration;
 
 use crate::args::{Cap, Invocation, Kind};
-use crate::caps::{capped_scope, cgroup_limit, clamp_memory, read_file, slice_memory};
+use crate::caps::{
+    capped_scope, cgroup_limit, clamp_memory, fallback_watchdog, is_ancestor, read_file,
+    slice_memory,
+};
 use crate::cover::{Cover, Escapes, OWNER_ENV, cover_here, escapes};
 use crate::escape::{Subreaper, counts_escapes_here};
 use crate::helper::output;
 use crate::mark::own_mark;
 use crate::owned::owned_argv;
-use crate::probe::{RunKind, choose_mode, probe_systemd};
+use crate::probe::{RunKind, choose_mode, enclosed, probe_systemd};
 use crate::report::{Mode, Status, exit_status, report};
 use crate::run::{Around, RunError, enclosing_cap, run_in};
 
@@ -67,6 +70,35 @@ fn subreaper(wanted: bool) -> (Option<Subreaper>, Option<String>) {
         Some(Err(why)) => (None, Some(why)),
         None => (None, None),
     }
+}
+
+/// The parent of `pid`, or `None` when it has none or can't be read.
+fn parent_of(pid: u32) -> Option<u32> {
+    let pid = rustix::process::Pid::from_raw(i32::try_from(pid).ok()?)?;
+    let parent = bazhen_pid::parent(pid).ok()??;
+    u32::try_from(parent.as_raw_pid()).ok()
+}
+
+/// Why this process isn't inside a capped run, or `None` when it is: what `capped --enclosed`
+/// answers a test runner that may start only inside one. A watchdog `BZ_CAPPED` names counts only
+/// as an ancestor of this process, which is alive while its line of parents holds it.
+///
+/// # Errors
+///
+/// When the memory can't be read, or the chokepoint refuses to stop a probe that hung.
+pub fn enclosed_here(capped: Option<&str>) -> Result<Option<String>, RunError> {
+    let this = std::process::id();
+    let ancestor = |pid| is_ancestor(pid, parent_of, this);
+    let probe_cap = Cap {
+        memory: 64 * 1024 * 1024,
+        time: Duration::from_secs(10),
+    };
+    let total = total_memory()?;
+    Ok(enclosed(
+        || capped_scope(&read_file).is_some(),
+        || fallback_watchdog(capped, |_| true, ancestor),
+        || probe_systemd(probe_cap, slice_memory(total)),
+    )?)
 }
 
 /// Runs `invocation`, saying what it did through `say`, and returns how the run ends.

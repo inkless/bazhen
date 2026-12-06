@@ -49,6 +49,21 @@ fn main() -> ExitCode {
         remove_link();
         return ExitCode::from(1);
     }
+    if argv == [bazhen_capped::ENCLOSED_FLAG] {
+        remove_link();
+        let capped = std::env::var(bazhen_capped::CAPPED_ENV).ok();
+        return match bazhen_capped::enclosed_here(capped.as_deref()) {
+            Ok(None) => ExitCode::SUCCESS,
+            Ok(Some(why)) => {
+                say(&format!("capped: {why}."));
+                ExitCode::from(1)
+            }
+            Err(error) => {
+                say(&format!("capped: {error}"));
+                ExitCode::from(1)
+            }
+        };
+    }
     let invocation = match bazhen_capped::parse_args(argv) {
         Ok(invocation) => invocation,
         Err(usage) => {

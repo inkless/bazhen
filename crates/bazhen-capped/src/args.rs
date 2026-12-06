@@ -22,6 +22,8 @@ pub const TEST_BINARY_CAP: Cap = Cap {
 /// standards/tests.toml.
 pub const COUNTED_KILLS_FLAG: &str = "--memory-kills-counted";
 pub const OWN_SCOPE_FLAG: &str = "--own-scope";
+/// Asks, alone, whether the caller is inside a capped run, and runs nothing.
+pub const ENCLOSED_FLAG: &str = "--enclosed";
 
 /// A run of a command, or a test binary its runner starts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,7 +49,8 @@ pub struct Invocation {
 pub enum Usage {
     #[error(
         "usage: capped [--own-scope] --memory <n>G --time <n>m [--memory-kills-counted] -- \
-         <command> [args...], or capped --test-binary [--memory <n>M] -- <binary> [args...]"
+         <command> [args...], or capped --test-binary [--memory <n>M] -- <binary> [args...], or \
+         capped --enclosed"
     )]
     Shape,
     #[error("a memory cap is a whole number of M or G, not \"{0}\"")]
