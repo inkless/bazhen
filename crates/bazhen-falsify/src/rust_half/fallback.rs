@@ -146,7 +146,8 @@ fn without_escapes(line: &str) -> String {
 /// # Errors
 ///
 /// Refused, with what [`unlisted`] says, when what the listing said names no target that doesn't
-/// build, a listing of what does build fails too, or a target lists at no ancestor tried in time;
+/// build, a listing of what does build fails too, or a target lists at no ancestor tried; refused,
+/// saying so, once `elapsed` reaches `deadline`;
 /// or git couldn't check a commit out.
 pub(super) fn base_listing(
     runner: &Runner,
@@ -165,7 +166,15 @@ pub(super) fn base_listing(
             &branch.env,
         )
     };
+    let in_time = || {
+        if elapsed() >= deadline {
+            Err(Unjudged::Refused(out_of_time(&branch.base)))
+        } else {
+            Ok(())
+        }
+    };
     let mut broken = broken_targets(&said).ok_or_else(|| refused(&[]))?;
+    in_time()?;
     checkout(&branch.base)?;
     let metadata: Metadata = runner
         .metadata()?
@@ -174,6 +183,7 @@ pub(super) fn base_listing(
         .ok_or_else(|| refused(&[]))?;
     let mut base_ids = None;
     for _ in 0..ROUNDS {
+        in_time()?;
         let (found, more) = list_what_builds(runner, &metadata, &broken)?;
         let more = more.ok_or_else(|| refused(&[]))?;
         if more.is_empty() {
@@ -204,15 +214,13 @@ pub(super) fn base_listing(
         let mut tried = Vec::new();
         let mut found = None;
         for (back, commit) in walk.lines().skip(1).enumerate() {
-            if elapsed() >= deadline {
-                break;
-            }
+            in_time()?;
             let window = git(
                 &["diff", commit, &branch.base, "--", &folder],
                 &branch.top,
                 &branch.env,
             )?;
-            if removes_a_test(&window) {
+            if may_remove_a_test(&window) {
                 return Err(Unjudged::Refused(removed(&branch.base, target, commit)));
             }
             checkout(commit)?;
@@ -366,39 +374,62 @@ impl Metadata {
     }
 }
 
-/// Whether `patch` deletes a line that could take a test away: one that declares a `fn` or a
-/// `mod`, or an attribute that makes a test or a test's case. Read loosely, as a line it takes for
-/// one only refuses a fallback that would have judged as many tests.
+/// Whether `patch` could take a test away: a line it deletes that declares a `fn` or a `mod`, or
+/// is an attribute that makes a test or a test's case; or a line it adds or deletes that holds a
+/// `cfg` attribute, a `#[path]` or an `include!`, which can turn a file or a test off. Read loosely,
+/// as a line it takes for one only refuses a fallback that would have judged as many tests.
 #[must_use]
-pub(super) fn removes_a_test(patch: &str) -> bool {
+pub(super) fn may_remove_a_test(patch: &str) -> bool {
     patch
         .lines()
-        .filter(|line| !line.starts_with("---"))
-        .filter_map(|line| line.strip_prefix('-'))
+        .filter(|line| !line.starts_with("---") && !line.starts_with("+++"))
         .any(|line| {
+            let (deleted, line) = match line.split_at_checked(1) {
+                Some(("-", rest)) => (true, rest),
+                Some(("+", rest)) => (false, rest),
+                _ => return false,
+            };
             let words = |word: &str| {
                 line.split(|c: char| !(c.is_alphanumeric() || c == '_'))
                     .any(|w| w == word)
             };
-            let attribute = line.trim_start().starts_with("#[");
-            words("fn")
-                || words("mod")
-                || (attribute && (line.contains("test") || line.contains("case")))
+            let attribute =
+                line.trim_start().starts_with("#[") || line.trim_start().starts_with("#![");
+            let turns_off = (attribute && (words("cfg") || words("cfg_attr") || words("path")))
+                || line.contains("include!");
+            turns_off
+                || (deleted
+                    && (words("fn")
+                        || words("mod")
+                        || (attribute && (line.contains("test") || line.contains("case")))))
         })
 }
 
 /// The refusal when the commits from an ancestor `at` to the base may take a test away from the
-/// package of `target`, which doesn't build at the base: its tests at `at` could include one the
-/// base doesn't have and the branch adds back.
+/// package of `target`, which doesn't build at the base ([`may_remove_a_test`]): its tests at `at`
+/// could include one the base doesn't have and the branch adds back.
 #[must_use]
 pub(super) fn removed(base: &str, target: &Target, at: &str) -> String {
     format!(
         "falsify: `cargo-nextest nextest list` failed at the base, {}, as {target} doesn't \
          compile, and the commits since {} delete a `fn`, a `mod` or a test attribute in its \
-         package, so the tests the branch adds can't be told from those it keeps. Run `make \
+         package, or change a `cfg`, a `#[path]` or an `include!` there, so the tests the branch adds can't be told from those it keeps. Run `make \
          test-rust` there to see why",
         short(base),
         short(at)
+    )
+}
+
+/// The refusal when the Rust half's time runs out before the tests of a base that doesn't compile
+/// are listed: no compile error of its own, but the time the listings took.
+#[must_use]
+pub(super) fn out_of_time(base: &str) -> String {
+    format!(
+        "falsify: `cargo-nextest nextest list` failed at the base, {}, and the Rust half's time \
+         ran out before the targets that compile there, and those that don't at the commits \
+         before it, were listed, so the tests the branch adds can't be told from those it keeps. \
+         The listings, not a compile error of the branch, took the time",
+        short(base)
     )
 }
 
@@ -491,7 +522,7 @@ mod tests {
     }
 
     #[test]
-    fn takes_a_deleted_fn_mod_or_test_attribute_for_a_test_taken_away() {
+    fn takes_a_deleted_fn_mod_or_test_attribute_or_any_changed_cfg_for_a_test_taken_away() {
         let header = "--- a/crates/a/tests/census.rs\n+++ b/crates/a/tests/census.rs\n";
         let removes = [
             "-fn counts_six() {}\n",
@@ -501,6 +532,12 @@ mod tests {
             "-#[tokio::test]\n",
             "-    #[case(1, 2)]\n",
             "-#[rstest]\n#[case(1)]\n",
+            "+#[cfg(target_os = \"linux\")]\n",
+            "+#![cfg(any())]\n",
+            "-#[cfg(unix)]\n+#[cfg(all(unix, not(unix)))]\n",
+            "+    #[cfg_attr(miri, ignore)]\n",
+            "+#[path = \"elsewhere.rs\"]\n",
+            "+include!(\"cases.rs\");\n",
         ];
         let keeps = [
             "+fn added() {}\n",
@@ -508,13 +545,26 @@ mod tests {
             "-    \"bazhen-functional\",\n",
             "-#[derive(Debug)]\n",
             " fn context() {}\n",
+            " #[cfg(unix)]\n",
+            "+#[test]\n+fn new_one() {}\n",
         ];
         assert_eq!(
             (
-                removes.map(|patch| removes_a_test(&format!("{header}{patch}"))),
-                keeps.map(|patch| removes_a_test(&format!("{header}{patch}")))
+                removes.map(|patch| may_remove_a_test(&format!("{header}{patch}"))),
+                keeps.map(|patch| may_remove_a_test(&format!("{header}{patch}")))
             ),
-            ([true; 7], [false; 5])
+            ([true; 13], [false; 7])
+        );
+    }
+
+    #[test]
+    fn says_the_time_ran_out_rather_than_that_something_doesnt_compile() {
+        assert_eq!(
+            out_of_time("0123456789abcdef"),
+            "falsify: `cargo-nextest nextest list` failed at the base, 0123456789ab, and the Rust \
+             half's time ran out before the targets that compile there, and those that don't at \
+             the commits before it, were listed, so the tests the branch adds can't be told from \
+             those it keeps. The listings, not a compile error of the branch, took the time"
         );
     }
 

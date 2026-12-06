@@ -764,10 +764,12 @@ What differs:
   compile, at most three back, saying which. No test is told the base's by its name: every test
   of such a target new since that ancestor is judged, so the fallback never judges fewer tests.
   It refuses, as when the base doesn't list, when cargo's output names no such target, a library
-  itself, or anything else; when no ancestor within three compiles the target, or the Rust
-  half's time runs out first; and when the commits from that ancestor to the base delete a `fn`,
-  a `mod` or a test attribute in the target's package, as they could take away a test the branch
-  adds back. What that misses: a test taken away only by editing a macro's list of cases.
+  itself, or anything else; when no ancestor within three compiles the target; when the commits
+  from that ancestor to the base delete a `fn`, a `mod` or a test attribute in the target's
+  package, or add or delete a `cfg` attribute, a `#[path]` or an `include!` there, as they could
+  take away a test the branch adds back; and, saying so, when the Rust half's time runs out. What
+  that misses: a test taken away by editing a macro's list of cases, by code outside the
+  package's folder, or by a build script that generates tests.
 - **Falsify judges Rust tests by mutating the change, not by reverting it.** A Rust unit test
   lives in the file it tests, so reverting the source would revert the test, and a test of a new
   function wouldn't compile without it. When a branch touches `crates/` or the Cargo files,
