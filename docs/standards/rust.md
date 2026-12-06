@@ -460,10 +460,17 @@ read as `kill` is, by a libc or `signal` module's path or a `use` that brings it
 code names functions `raise`; `pthread_kill` and `pthread_sigqueue` count wherever they are
 named. A `syscall` counts unless its first argument is a `SYS_*` name by libc's path, since a
 number, or a constant of the file's own, says nothing of what it makes, and so does `syscall`
-taken as a value, unless the file binds a local, a parameter or a field by that name. An `extern` block that declares `kill`,
-`raise` or `syscall`, a `link_name` naming a raw function, a `dlsym` or `dlvsym` handed one's
-name, and any `asm!`, or `asm` renamed by a `use`, count too: each reaches
-a signal by a symbol or an instruction, which carries no name the scan reads. The crates
+taken as a value, unless the file binds a local, a parameter or a field by that name. An `extern`
+block that declares `kill`, `raise` or `syscall`, a `link_name` naming a raw function, a `dlsym`
+or `dlvsym` handed one's name, and any `asm!`, or `asm` renamed by a `use`, count too: each
+reaches a signal by a symbol or an instruction, which carries no name the scan reads. A kill by a
+command line is read in the strings the code joins too, `concat!`, a `+` chain, an array's
+`concat` or `join` and `format!` with a string argument, or a binding to one alone captured or
+handed by name, as one string; in a program's name
+handed to a start through `OsStr::new`, `Path::new`, `PathBuf::from` and the like; and in a
+`let`, `const` or `static` holding one, when a start in the same file is handed its name, or a
+path ending in it such as `Self::NAME`. The
+crates
 known so far whose methods signal any pid, or hold one to signal (`sysinfo`, `psutil`, `heim`,
 `kill_tree`, `pidfd`), are banned in `deny.toml`: a method call is text the scan can't tell from a child's own `kill`.
 
