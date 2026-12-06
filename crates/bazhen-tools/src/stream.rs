@@ -1,6 +1,6 @@
-//! Generated terminal streams, the same on every run and byte for byte those of
-//! `tests/support/agent-stream.ts`: what an agent's session prints, and the worst case for the
-//! engine's history store.
+//! Generated terminal streams, the same on every run: what an agent's session prints, and the
+//! worst case for the engine's history store. `scripts/engine-snapshot/` holds a recording of
+//! each, which the engine's snapshot test replays in the viewer.
 
 use std::fmt::Write as _;
 
@@ -14,8 +14,9 @@ const WORDS: [&str; 17] = [
 const SPINNER: [char; 10] = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
 const TOOLS: [&str; 4] = ["Read", "Edit", "Bash", "Grep"];
 
-/// The pseudo-random numbers agent-stream.ts draws: its multiply runs in a JavaScript number, a
-/// double, which rounds once the product passes 2^53, so this does the same.
+/// The pseudo-random numbers the streams draw. The multiply runs in a double, which rounds once
+/// the product passes 2^53, as the TypeScript generator these streams came from did, so they stay
+/// the streams the recordings hold.
 struct Random(u32);
 
 impl Random {
@@ -160,8 +161,18 @@ mod tests {
         lines
     }
 
-    // The same digests as tests/support/agent-stream.test.ts: the streams are byte for byte
-    // those the TypeScript makes, which soak and the holder's contract tests still replay.
+    // The recordings the engine's snapshot test replays in the viewer are these streams.
+    #[test]
+    fn the_engine_snapshot_recordings_are_these_streams_byte_for_byte() {
+        let recordings =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/engine-snapshot");
+        let read = |name: &str| std::fs::read(recordings.join(name)).unwrap();
+        assert_eq!(read("agent-stream.bin"), agent_stream(400).into_bytes());
+        assert_eq!(read("sgr-stream.bin"), sgr_stream(300).into_bytes());
+    }
+
+    // These digests were the TypeScript generator's, which these streams replaced byte for byte;
+    // they hold a change to either stream to a deliberate one.
     #[test]
     fn makes_the_same_streams_as_the_typescript_byte_for_byte() {
         let digests: Vec<(usize, String, String)> = [1, 50, 10_050]

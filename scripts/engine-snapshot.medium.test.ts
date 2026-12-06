@@ -12,7 +12,6 @@ import { fileURLToPath } from "node:url";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
 import headless from "@xterm/headless";
 import { afterAll, describe, expect, it } from "vitest";
-import { agentStream, sgrStream } from "../tests/support/agent-stream.ts";
 
 const BINARY = fileURLToPath(new URL("../target/release/bazhen-holder-replay", import.meta.url));
 const RECORDINGS = fileURLToPath(new URL("engine-snapshot/", import.meta.url));
@@ -228,11 +227,11 @@ describe("a viewer given the engine's snapshot draws what it would have drawn fr
   });
 
   it("for an agent's output, its history included", async () => {
-    expect(await differencesInAViewer(text(agentStream(400)), 120, 40)).toEqual(SAME);
+    expect(await differencesInAViewer(recording("agent-stream"), 120, 40)).toEqual(SAME);
   });
 
   it("for a colour on every word, 160 columns wide", async () => {
-    expect(await differencesInAViewer(text(sgrStream(300)), 160, 50)).toEqual(SAME);
+    expect(await differencesInAViewer(recording("sgr-stream"), 160, 50)).toEqual(SAME);
   });
 
   it("for a scroll region still set, scrolled inside", async () => {
