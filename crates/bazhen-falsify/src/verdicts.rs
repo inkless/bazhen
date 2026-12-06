@@ -286,6 +286,14 @@ fn verdict_lines(found: &Found<'_>) -> Vec<String> {
     let mut out = vec![format!(
         "falsify: new tests run against the source at {base}"
     )];
+    if let Some(fallback) = &found.rust.base {
+        out.push(format!(
+            "falsify: the Rust tests were listed at {}, as {base}'s don't list; of those new since \
+             then, the {} {base} adds aren't judged",
+            fallback.at.get(..12).unwrap_or(&fallback.at),
+            fallback.mains.len()
+        ));
+    }
     let named_by_controls = controlled(&typescript_tests(found), found.messages);
     for r in found.results {
         let by_name = match &r.by_name {
@@ -683,6 +691,47 @@ mod tests {
                 err: vec![],
                 code: 0,
             }
+        );
+    }
+
+    #[test]
+    fn says_under_its_header_where_the_rust_tests_were_listed_when_the_base_doesnt_list() {
+        let rust = Judgement {
+            verdicts: vec![Verdict {
+                test: RustTest {
+                    target: "bazhen-x".to_owned(),
+                    path: "tests::fixes_it".to_owned(),
+                },
+                outcome: rust_half::Outcome::Killed,
+                note: String::new(),
+                rename: false,
+            }],
+            base: Some(rust_half::Fallback {
+                at: "fedcba9876543210".to_owned(),
+                back: 1,
+                mains: vec![RustTest {
+                    target: "bazhen-x::census".to_owned(),
+                    path: "counts_six".to_owned(),
+                }],
+            }),
+            ..Judgement::default()
+        };
+        let results = Judged::of_rust(&rust);
+        let renames = BTreeMap::new();
+        let told = told(&found(&results, &rust, &renames, ""));
+        assert_eq!(
+            told.out.get(..3),
+            Some(
+                &[
+                    "falsify: new tests run against the source at 0123456789ab",
+                    "falsify: the Rust tests were listed at fedcba987654, as 0123456789ab's don't \
+                     list; of those new since then, the 1 0123456789ab adds aren't judged",
+                    "  KILLED   bazhen-x › tests::fixes_it",
+                ]
+                .map(str::to_owned)[..]
+            ),
+            "{:?}",
+            told.out
         );
     }
 

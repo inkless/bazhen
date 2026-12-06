@@ -756,9 +756,14 @@ What differs:
     -max_total_time=600`. `make capped` can't take its place: it runs from the root, where
     cargo-fuzz finds no `fuzz` directory. cargo-fuzz starts its target without cargo's test
     runner, so the cap and libFuzzer's own limits are given by hand.
-- **A base whose Rust tests cannot be listed is refused.** Falsify lists the tests at the base
-  and at HEAD, and has no fallback when the base fails: repair the base first, in a PR of its own,
-  then judge the branch against the repaired base.
+- **A base whose Rust tests cannot be listed is listed one commit back, at most three.** Falsify
+  lists the tests at the base and at HEAD. When main itself doesn't compile, HEAD doesn't list
+  either, so every branch is refused there, but the one that repairs main. For that one, falsify
+  lists the tests at the newest of the base's first-parent ancestors that lists, at most three
+  back, and says which. It then judges only the tests the branch adds: a test new since that
+  ancestor is the base's, and not judged again, when the base's own commits declare a `fn` of its
+  name and the branch's don't. The mutants, the controls and the ports are the branch's, from the
+  base to HEAD, as always. When no ancestor within three lists, the branch is refused.
 - **Falsify judges Rust tests by mutating the change, not by reverting it.** A Rust unit test
   lives in the file it tests, so reverting the source would revert the test, and a test of a new
   function wouldn't compile without it. When a branch touches `crates/` or the Cargo files,

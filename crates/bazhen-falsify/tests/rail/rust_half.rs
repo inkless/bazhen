@@ -152,12 +152,93 @@ fn lists_the_base_and_head_and_asks_a_control_only_for_the_test_head_adds() -> R
     })
 }
 
+/// How many times falsify had nextest list the workspace's tests.
+fn listings(log: &str) -> usize {
+    log.lines()
+        .filter(|l| l.starts_with("NEXTEST: nextest list ") && l.contains("--all-features"))
+        .count()
+}
+
+/// Gives main a commit whose tests don't list: those of `names`, and `tests::<name>`, which it
+/// adds with its `fn`.
+fn broken_main(fx: &mut crate::fixture::Fx, names: &[String], name: &str) -> Result<()> {
+    let added = format!("tests::{name}");
+    let all: Vec<&str> = names
+        .iter()
+        .map(String::as_str)
+        .chain([added.as_str()])
+        .collect();
+    let source = format!("#[test]\nfn {name}() {{}}\n");
+    fx.rust_on_main(
+        &all,
+        &[
+            ("nextest-fails", ""),
+            (&format!("tests/{name}.rs"), &source),
+        ],
+    )
+}
+
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn fails_and_leaves_nothing_behind_when_the_bases_tests_cant_be_listed() -> Result<()> {
+fn lists_at_the_newest_ancestor_that_lists_when_the_base_doesnt_and_judges_only_the_branchs_tests()
+-> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
     with_fixture(|fx| {
-        fx.rust_on_main(&["tests::kept"], &[("nextest-fails", "")])?;
+        fx.rust_on_main(&["tests::kept"], &[])?;
+        let listed_at = fx.base.clone();
+        broken_main(fx, &["tests::kept".to_owned()], "counts_six")?;
+        let linked = fx.linked.clone();
+        fx.git(&linked, &["rm", "--quiet", "nextest-fails"])?;
+        write(
+            &linked,
+            "rust-tests.txt",
+            "tests::kept\ntests::counts_six\ntests::fixes_it\n",
+        )?;
+        write(&linked, LIB, "// a change\nfn fixes_it() {}\n")?;
+        fx.git(&linked, &["add", "rust-tests.txt", LIB])?;
+        fx.commit(&["-m", "build: fix", "-m", CONTROL])?;
+        let result = fx.against_base(&[])?;
+        let short = |commit: &str| commit.get(..12).unwrap_or(commit).to_owned();
+        assert_eq!(
+            (
+                result.status,
+                result.output.contains(&format!(
+                    "failed at the base, {}, so the Rust tests are listed at {}, the newest of \
+                     its ancestors whose tests list, 1 commit back",
+                    short(&fx.base),
+                    short(&listed_at)
+                )),
+                result
+                    .output
+                    .contains("not judged, as the base adds it: hook tests::counts_six"),
+                result.output.contains("Control: tests::fixes_it:"),
+                result.output.contains("Control: tests::counts_six:"),
+                listings(&fx.stub_log()),
+                fx.leftovers()?
+            ),
+            (Some(1), true, true, true, false, 3, vec![]),
+            "{}",
+            result.output
+        );
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn fails_and_leaves_nothing_behind_when_no_ancestor_within_three_lists_either() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    with_fixture(|fx| {
+        let mut names = vec!["tests::kept".to_owned()];
+        fx.rust_on_main(&["tests::kept"], &[])?;
+        let mut oldest = String::new();
+        for name in ["one", "two", "three", "four"] {
+            broken_main(fx, &names, name)?;
+            if oldest.is_empty() {
+                oldest.clone_from(&fx.base);
+            }
+            names.push(format!("tests::{name}"));
+        }
         let linked = fx.linked.clone();
         fx.git(&linked, &["rm", "--quiet", "nextest-fails"])?;
         write(&linked, LIB, "// a change\n")?;
@@ -167,10 +248,42 @@ fn fails_and_leaves_nothing_behind_when_the_bases_tests_cant_be_listed() -> Resu
         assert_eq!(
             (
                 result.status,
-                result.output.contains("nextest list` failed at the base"),
+                result.output.contains(&format!(
+                    "failed at the base, {}, nor at the 3 commits before it, back to {}",
+                    fx.base.get(..12).unwrap_or_default(),
+                    oldest.get(..12).unwrap_or_default()
+                )),
+                listings(&fx.stub_log()),
                 fx.leftovers()?
             ),
-            (Some(1), true, vec![]),
+            (Some(1), true, 5, vec![]),
+            "{}",
+            result.output
+        );
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn looks_no_further_back_than_the_base_when_head_doesnt_list_either() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    with_fixture(|fx| {
+        fx.rust_on_main(&["tests::kept"], &[])?;
+        broken_main(fx, &["tests::kept".to_owned()], "counts_six")?;
+        let linked = fx.linked.clone();
+        write(&linked, LIB, "// a change\n")?;
+        fx.git(&linked, &["add", LIB])?;
+        fx.commit(&["-m", "build: x", "-m", CONTROL])?;
+        let result = fx.against_base(&[])?;
+        assert_eq!(
+            (
+                result.status,
+                result.output.contains("nextest list` failed at HEAD"),
+                listings(&fx.stub_log()),
+                fx.leftovers()?
+            ),
+            (Some(1), true, 2, vec![]),
             "{}",
             result.output
         );
