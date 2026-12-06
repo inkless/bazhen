@@ -2,18 +2,27 @@
 //! the thread its TUI titles its terminal with.
 
 use std::fs::{self, File};
+use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use bazhen_protocol::agents::LaunchAgentResponse;
+use bazhen_protocol::mail::Attention;
 use bazhen_testkit::fake_responses::FakeResponses;
+use serde_json::{Value, json};
+use tungstenite::{Message, WebSocket};
 
 use super::daemon::Daemon;
-use super::{Res, holder, wait_within};
+use super::{Res, SETTLE, UP, holder, wait_within};
 
 /// What Codex's TUI shows once it is up.
 pub(crate) const CODEX_BANNER: &str = "OpenAI Codex";
+
+/// What Codex's footer shows once its session is set up, on the model the tests configure. Until
+/// then the footer offers `? for shortcuts`, and a `?` typed into the empty-looking prompt opens
+/// them rather than going in, though Codex may already be holding the keys typed before it.
+const CODEX_READY: &str = "fake-model default";
 
 /// The Codex pinned beside these tests (`package.json`), which `pnpm install` puts here.
 pub(super) const CODEX: &str = concat!(
@@ -21,8 +30,8 @@ pub(super) const CODEX: &str = concat!(
     "/tests/api/node_modules/.bin/codex"
 );
 
-/// How long Codex's own stop of its app-server may take, as the TS harness allowed it.
-const STOP_WITHIN: Duration = Duration::from_secs(90);
+/// How long a run of the Codex CLI, such as its own stop of its app-server, may take.
+const CLI_WITHIN: Duration = Duration::from_secs(90);
 
 /// A dead port, for a model endpoint a test never means to reach.
 const NOWHERE: &str = "http://127.0.0.1:9";
@@ -87,7 +96,17 @@ impl Daemon {
     /// As `configured`, with the Codex home's model provider on `model`, so its Codex agents take
     /// turns from it.
     pub(crate) fn codex_on(model: &FakeResponses, toml: &str) -> Res<Self> {
-        let mut daemon = Self::prepared(&[])?;
+        Self::codex_on_with(model, &[], toml)
+    }
+
+    /// As `codex_on`, with `env` over the daemon's environment, which the app-server it starts
+    /// has too.
+    pub(crate) fn codex_on_with(
+        model: &FakeResponses,
+        env: &[(&str, &str)],
+        toml: &str,
+    ) -> Res<Self> {
+        let mut daemon = Self::prepared(env)?;
         // Codex, as a user's PATH would have it, for the daemon to run. Only here: doctor runs
         // the `codex` it finds, which would slow every other daemon's doctor.
         std::os::unix::fs::symlink(CODEX, daemon.home.join("cli/codex"))?;
@@ -98,14 +117,14 @@ impl Daemon {
     }
 
     /// Launches Codex in the work directory, keyed by `key`, in `role` if one is given, and waits
-    /// for its TUI.
+    /// for its TUI to be ready for a prompt.
     pub(crate) fn launch_codex(&self, key: &str, role: Option<&str>) -> Res<LaunchAgentResponse> {
         let mut fields = serde_json::json!({ "idempotencyKey": key, "harness": "codex" });
         if let (Some(fields), Some(role)) = (fields.as_object_mut(), role) {
             fields.insert("role".to_owned(), role.into());
         }
         let launched = self.launch_agent_with(fields)?;
-        self.agent_shows(&launched, CODEX_BANNER)?;
+        self.agent_shows(&launched, CODEX_READY)?;
         Ok(launched)
     }
 
@@ -115,42 +134,157 @@ impl Daemon {
     }
 
     /// Where the daemon's Codex home is.
-    pub(super) fn codex_dir(&self) -> PathBuf {
+    pub(crate) fn codex_dir(&self) -> PathBuf {
         self.home.join("codex")
     }
 
     /// Stops the managed app-server a Codex agent started on this home, if one did: it outlives
-    /// its clients, and only its own stop ends it. A stop that hangs is left running past
-    /// `STOP_WITHIN`, never signalled, and the drop goes on. Its stderr goes to a file, which a
-    /// process it leaves behind can't hold the drop up on as it could a pipe.
+    /// its clients, and only its own stop ends it.
     pub(super) fn stop_codex(&self) -> Res<()> {
-        let dir = self.codex_dir();
-        if !dir.join("app-server-daemon/daemon.pid").exists() {
-            return Ok(());
+        if self
+            .codex_dir()
+            .join("app-server-daemon/daemon.pid")
+            .exists()
+        {
+            self.codex(&[], &["app-server", "daemon", "stop"])
+        } else {
+            Ok(())
         }
-        let said = dir.join("stop.stderr");
-        let mut stop = Command::new(CODEX)
-            .args(["app-server", "daemon", "stop"])
+    }
+
+    /// Runs the Codex CLI on this daemon's Codex home as its user would, with `extra` over its
+    /// environment: without Bazhen's own variables, as the daemon runs it, since an app-server it
+    /// starts hands its environment to every command it runs. One that takes past `CLI_WITHIN` is
+    /// left running, never signalled. Its stderr goes to a file, which a server it starts can't
+    /// hold the wait up on as it could a pipe.
+    pub(crate) fn codex(&self, extra: &[(&str, &str)], args: &[&str]) -> Res<()> {
+        let said = self.codex_dir().join("cli.stderr");
+        let mut cli = Command::new(CODEX)
+            .args(args)
             .env_clear()
-            .envs(self.env.iter().map(|(k, v)| (k, v)))
+            .envs(
+                self.env
+                    .iter()
+                    .filter(|(k, _)| !k.starts_with("BAZHEN_"))
+                    .map(|(k, v)| (k, v)),
+            )
+            .envs(extra.iter().copied())
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(File::create(&said)?)
             .spawn()?;
+        let what = format!("codex {}", args.join(" "));
         let mut status = None;
-        wait_within("Codex's app-server stopped", STOP_WITHIN, || {
-            status = stop.try_wait()?;
+        wait_within(&what, CLI_WITHIN, || {
+            status = cli.try_wait()?;
             Ok(status.is_some())
         })?;
         if status.is_some_and(|s| s.success()) {
             Ok(())
         } else {
-            Err(format!(
-                "stopping Codex's app-server: {}",
-                fs::read_to_string(&said).unwrap_or_default()
-            )
-            .into())
+            Err(format!("{what}: {}", fs::read_to_string(&said).unwrap_or_default()).into())
         }
+    }
+
+    /// Rewrites the Codex home's `config.toml` through `edit`, as its user would edit it: what it
+    /// held.
+    pub(crate) fn edit_codex_config(&self, edit: impl FnOnce(&str) -> String) -> Res<String> {
+        let file = self.codex_dir().join("config.toml");
+        let before = fs::read_to_string(&file)?;
+        fs::write(&file, edit(&before))?;
+        Ok(before)
+    }
+
+    /// Gives the work directory a project Codex config holding `config`, as its user would write
+    /// one, or takes it away again with none.
+    pub(crate) fn project_codex_config(&self, config: Option<&str>) -> Res<()> {
+        let dir = Path::new(&self.work()).join(".codex");
+        match config {
+            Some(config) => {
+                fs::create_dir_all(&dir)?;
+                Ok(fs::write(dir.join("config.toml"), config)?)
+            }
+            None if dir.exists() => Ok(fs::remove_dir_all(dir)?),
+            None => Ok(()),
+        }
+    }
+
+    /// One request to Codex's managed app-server on this home, as a client of its own: it
+    /// initializes, asks `method` with `params` and hangs up: the reply.
+    pub(crate) fn codex_request(&self, method: &str, params: &Value) -> Res<Value> {
+        let conn = UnixStream::connect(
+            self.codex_dir()
+                .join("app-server-control/app-server-control.sock"),
+        )?;
+        conn.set_read_timeout(Some(SETTLE))?;
+        let (mut ws, _) = tungstenite::client("ws://localhost/", conn)
+            .map_err(|e| format!("opening Codex's app-server: {e}"))?;
+        let hello = json!({ "clientInfo": { "name": "bazhen-test", "version": "0" } });
+        asked(&mut ws, 0, "initialize", &hello)?;
+        ws.send(Message::text(
+            json!({ "method": "initialized" }).to_string(),
+        ))?;
+        let reply = asked(&mut ws, 1, method, params)?;
+        ws.close(None)?;
+        Ok(reply)
+    }
+
+    /// The environment Codex's managed app-server on this home runs with.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn codex_server_env(&self) -> Res<std::collections::BTreeMap<String, String>> {
+        let file = self.codex_dir().join("app-server-daemon/daemon.pid");
+        let said: Value = serde_json::from_str(&fs::read_to_string(file)?)?;
+        holder::env(said.get("pid").and_then(Value::as_u64).ok_or("no pid")?)
+    }
+
+    /// `terminal`'s screen with its colours and attributes as escape sequences: the snapshot a
+    /// view of it is opened on.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn styled_screen(&self, terminal: &str) -> Res<String> {
+        let view = self.view(terminal, bazhen_protocol::stream::AttachmentMode::Observe)?;
+        let seen = view.wait_for("the view's snapshot", |s| s.snapshot().is_some());
+        view.close();
+        Ok(String::from_utf8_lossy(seen?.snapshot().unwrap_or_default()).into_owned())
+    }
+
+    /// Whether the work directory holds `name`.
+    pub(crate) fn has_file(&self, name: &str) -> bool {
+        Path::new(&self.work()).join(name).exists()
+    }
+
+    /// The open item whose summary names `text`, once there is one.
+    pub(crate) fn open_item_for(&self, text: &str) -> Res<Attention> {
+        let mut item = None;
+        wait_within(&format!("an item for {text:?}"), UP, || {
+            item = self.open_naming(text)?.into_iter().next();
+            Ok(item.is_some())
+        })?;
+        item.ok_or_else(|| format!("no item for {text:?}").into())
+    }
+
+    /// Has `launched` run `command` outside the sandbox, allowed from the inbox, then
+    /// `echo <tag>=$?`: the call's output, once the model is sent it. The prompt must fit one row
+    /// of the TUI.
+    pub(crate) fn ran_allowed(
+        &self,
+        model: &FakeResponses,
+        launched: &LaunchAgentResponse,
+        (command, tag): (&str, &str),
+    ) -> Res<String> {
+        self.prompt(
+            launched,
+            &format!("[[fake:shell:{command}; echo {tag}=$?]]"),
+        )?;
+        let item = self.open_item_for(&format!("echo {tag}="))?;
+        self.answer(&item, &format!("allow-{tag}"), "allow")?;
+        let mut output = None;
+        wait_within(&format!("the output of {command:?}"), UP, || {
+            output = tool_outputs(model)
+                .into_iter()
+                .find(|o| o.contains(&format!("{tag}=")));
+            Ok(output.is_some())
+        })?;
+        output.ok_or_else(|| format!("no output of {command:?}").into())
     }
 }
 
@@ -163,4 +297,60 @@ pub(crate) fn shows_thread(title: &str, thread: &str) -> bool {
         .or_else(|| title.strip_suffix('…'))
         .unwrap_or(title);
     shown.len() >= 20 && thread.starts_with(shown)
+}
+
+/// Whether `title` names a thread, as the TUI sets it: an id's first characters, perhaps cut
+/// with an ellipsis.
+pub(crate) fn names_a_thread(title: &str) -> bool {
+    let id = title
+        .strip_suffix("...")
+        .or_else(|| title.strip_suffix('…'))
+        .unwrap_or(title);
+    let (head, rest) = id.split_at_checked(8).unwrap_or_default();
+    let hex = |b: u8| b.is_ascii_digit() || (b'a'..=b'f').contains(&b);
+    head.len() == 8
+        && head.bytes().all(hex)
+        && rest.starts_with('-')
+        && (21..=28).contains(&rest.len())
+        && rest.bytes().all(|b| b == b'-' || hex(b))
+}
+
+/// Asks the app-server on `ws` for `method` with `params`, as request `id`: its reply, past the
+/// notifications it sends meanwhile.
+fn asked(ws: &mut WebSocket<UnixStream>, id: u64, method: &str, params: &Value) -> Res<Value> {
+    let request = json!({ "id": id, "method": method, "params": params });
+    ws.send(Message::text(request.to_string()))?;
+    let started = Instant::now();
+    loop {
+        // A server that only ever notifies would keep each read in time.
+        if started.elapsed() > SETTLE {
+            return Err(format!("{method} wasn't answered within {SETTLE:?}").into());
+        }
+        if let Message::Text(text) = ws.read()? {
+            let reply: Value = serde_json::from_str(text.as_str())?;
+            if reply.get("id") == Some(&json!(id)) {
+                return Ok(reply);
+            }
+        }
+    }
+}
+
+/// Every tool call's output the model was sent, as JSON text.
+pub(crate) fn tool_outputs(model: &FakeResponses) -> Vec<String> {
+    input_items(model)
+        .into_iter()
+        .filter(|i| i.get("type").and_then(Value::as_str) == Some("function_call_output"))
+        .map(|i| i.to_string())
+        .collect()
+}
+
+/// Every input item of every request the model was sent.
+pub(crate) fn input_items(model: &FakeResponses) -> Vec<Value> {
+    model
+        .requests()
+        .iter()
+        .filter_map(|r| serde_json::from_str::<Value>(r).ok())
+        .filter_map(|r| r.get("input").and_then(Value::as_array).cloned())
+        .flatten()
+        .collect()
 }

@@ -1,0 +1,239 @@
+//! A Codex agent's thread across a crash, a respawn, a `/new` or `/fork` in its TUI, and a respawn
+//! Codex refuses.
+
+use bazhen_holder_proto::body::Signal;
+use bazhen_protocol::agents::{AgentState, ExternalRefKind, LaunchAgentResponse};
+use bazhen_testkit::fake_responses::FakeResponses;
+use serde_json::{Value, json};
+
+use crate::support::{
+    CODEX_BANNER, Cursor, Daemon, Res, UP, names_a_thread, shows_thread, terminal, wait_within,
+};
+
+/// The thread the daemon has the agent bound to.
+fn thread_of(daemon: &Daemon, launched: &LaunchAgentResponse) -> Res<String> {
+    Ok(daemon
+        .shown_agent(launched.agent_id.as_str())?
+        .external_ref
+        .ok_or("no thread bound")?
+        .id)
+}
+
+/// Respawns the exited agent from the generation it exited at: the answer's status and body, a
+/// refusal's as much as a success's.
+fn respawn(daemon: &Daemon, launched: &LaunchAgentResponse, key: &str) -> Res<(u16, Value)> {
+    let agent = launched.agent_id.as_str();
+    let generation = daemon.shown_agent(agent)?.generation.unwrap_or_default();
+    let reply = daemon.call(
+        "POST",
+        &format!("/v1/agents/{agent}/respawn"),
+        Some(&json!({ "idempotencyKey": key, "generation": generation })),
+    )?;
+    let body = serde_json::from_slice(&reply.body)
+        .map_err(|e| format!("{e}, reading {}", reply.text()))?;
+    Ok((reply.status, body))
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn resumes_its_thread_itself_after_a_kill_with_no_tui_and_respawns_on_it_with_the_tui_back() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeResponses::start().unwrap();
+    let mut daemon = Daemon::codex_on(&model, "").unwrap();
+    let run = |daemon: &mut Daemon| -> Res<_> {
+        let launched = daemon.launch_codex("codex", None)?;
+        let agent = launched.agent_id.to_string();
+        let terminal = terminal(&launched)?;
+        let thread = thread_of(daemon, &launched)?;
+        // With nothing but Bazhen to subscribe, a restarted Codex has the thread loaded only if
+        // Bazhen resumed it: while the daemon is down, its TUI is killed and something else takes
+        // its terminal.
+        daemon.crash()?;
+        daemon.replace_process(&terminal, &["sleep", "600"])?;
+        // A stop and a start, not a restart: a restarted server reloads its threads by itself.
+        daemon.codex(&[], &["app-server", "daemon", "stop"])?;
+        daemon.codex(&[], &["app-server", "daemon", "start"])?;
+        daemon.restart()?;
+        // Until the new server is up, asking it fails.
+        let mut unanswered = String::new();
+        wait_within(
+            "the thread loaded on the new app-server",
+            UP,
+            || match daemon.codex_request("thread/loaded/list", &json!({})) {
+                Ok(loaded) => Ok(loaded.to_string().contains(&thread)),
+                Err(e) => {
+                    unanswered = e.to_string();
+                    Ok(false)
+                }
+            },
+        )
+        .map_err(|e| format!("{e}, last asked: {unanswered}"))?;
+        daemon.signal_agent(&agent, Signal::Sigkill)?;
+        daemon.agent_becomes(&agent, AgentState::Exited)?;
+        let exited_at = daemon.shown_agent(&agent)?.generation;
+        let (status, _) = respawn(daemon, &launched, "respawn")?;
+        daemon.agent_shows(&launched, CODEX_BANNER)?;
+        daemon.agent_running(&agent)?;
+        // The TUI titles its terminal with the thread it shows: the same thread, not a new one.
+        wait_within("the TUI titled with its thread", UP, || {
+            Ok(shows_thread(&daemon.title(&terminal)?, &thread))
+        })?;
+        let after = daemon.shown_agent(&agent)?;
+        Ok((
+            status,
+            after.state,
+            after.generation.zip(exited_at).map(|(a, e)| a - e),
+            after.external_ref.map(|r| (r.kind, r.id))
+                == Some((ExternalRefKind::CodexThread, thread)),
+        ))
+    };
+    let result = run(&mut daemon);
+    assert_eq!(
+        daemon.explained(result).unwrap(),
+        (200, AgentState::Running, Some(1), true),
+        "the thread loaded again by Bazhen alone, then respawned on it in the next generation"
+    );
+}
+
+/// Has the TUI run `command`, a `/new` or `/fork`, and a first prompt, which saves the thread it
+/// starts; returns once the agent is bound to that thread and the TUI shows it.
+fn switched(daemon: &Daemon, launched: &LaunchAgentResponse, command: &str) -> Res<()> {
+    let terminal = terminal(launched)?;
+    let before = thread_of(daemon, launched)?;
+    daemon.prompt(launched, command)?;
+    wait_within(
+        &format!("the TUI off its thread after {command}"),
+        UP,
+        || {
+            let title = daemon.title(&terminal)?;
+            Ok(names_a_thread(&title) && !shows_thread(&title, &before))
+        },
+    )?;
+    daemon.prompt(launched, &format!("hello after {command}"))?;
+    wait_within(
+        &format!("the agent bound to the thread {command} started"),
+        UP,
+        || {
+            let now = thread_of(daemon, launched)?;
+            Ok(now != before && shows_thread(&daemon.title(&terminal)?, &now))
+        },
+    )
+}
+
+/// What a command sees of two variables: `BZ_HIDE`, in the app-server's environment, and `BZ_SET`,
+/// which only a policy sets; `u` for one it lacks.
+const PROBE: &str = r#"echo "p=${BZ_HIDE-u}/${BZ_SET-u}""#;
+
+// The TUI loads the threads it starts itself, so only its own flags can give them the socket: the
+// daemon's resume of a loaded thread changes nothing. These pin a Codex whose `--remote` TUI sends
+// its `-c` flags with each thread it starts. No BAZHEN_HOME: the socket must come from the thread.
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn gives_a_thread_a_new_or_fork_starts_the_daemons_socket_keeping_the_users_shell_policy() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeResponses::start().unwrap();
+    // BZ_HIDE reaches the app-server as the user's own variable, for a policy to exclude.
+    let daemon = Daemon::codex_on_with(&model, &[("BZ_HIDE", "leaked")], "").unwrap();
+    let run = || -> Res<_> {
+        let launched = daemon.launch_codex("codex", None)?;
+        let id = launched.agent_id.as_str();
+        // Before the policy names it, the variable reaches the agent's commands.
+        let before = daemon.ran_allowed(&model, &launched, (PROBE, "pold"))?;
+        daemon.edit_codex_config(|config| {
+            format!(
+                "{config}\n[shell_environment_policy]\nexclude = [\"BZ_HIDE\"]\n\
+                 \n[shell_environment_policy.set]\nBZ_SET = \"kept\"\n"
+            )
+        })?;
+        switched(&daemon, &launched, "/new")?;
+        let new = daemon.ran_allowed(
+            &model,
+            &launched,
+            (&format!("{PROBE}; ../cli/bazhen agents whoami"), "pnew"),
+        )?;
+        switched(&daemon, &launched, "/fork")?;
+        let fork =
+            daemon.ran_allowed(&model, &launched, ("../cli/bazhen agents whoami", "pfork"))?;
+        Ok((
+            before.contains("p=leaked/u"),
+            (
+                new.contains("p=u/kept"),
+                new.contains(id),
+                new.contains("pnew=0"),
+            ),
+            (fork.contains(id), fork.contains("pfork=0")),
+        ))
+    };
+    assert_eq!(
+        daemon.explained(run()).unwrap(),
+        (true, (true, true, true), (true, true)),
+        "the user's variable reaching a command until the policy excludes it; then the policy kept \
+         on the thread /new started, with the agent known there, and on the one /fork started"
+    );
+}
+
+/// Whether `text` names the model provider `fake`, quoted any way.
+fn names_fake_provider(text: &str) -> bool {
+    text.match_indices("provider ").any(|(at, word)| {
+        let mut rest = text.get(at + word.len()..).unwrap_or_default().chars();
+        rest.next().is_some()
+            && rest.as_str().starts_with("fake")
+            && rest.as_str().chars().nth(4).is_some()
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn answers_a_respawn_codex_refuses_with_codexs_own_reason_and_records_it() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeResponses::start().unwrap();
+    let daemon = Daemon::codex_on(&model, "").unwrap();
+    let run = || -> Res<_> {
+        let quitter = daemon.launch_codex("codex-refused", None)?;
+        let agent = quitter.agent_id.as_str();
+        daemon.prompt(&quitter, "/quit")?;
+        daemon.agent_becomes(agent, AgentState::Exited)?;
+        // The provider the thread started on is taken out of the user's config, and a server
+        // started after that must load the thread from disk to resume it.
+        daemon.edit_codex_config(|config| {
+            config
+                .replace(r#"model_provider = "fake""#, r#"model_provider = "other""#)
+                .replace("[model_providers.fake]", "[model_providers.other]")
+        })?;
+        daemon.codex(&[], &["app-server", "daemon", "stop"])?;
+        daemon.codex(&[], &["app-server", "daemon", "start"])?;
+        let events = daemon.socket_events(&Cursor::of(&daemon.state()?))?;
+        let (status, body) = respawn(&daemon, &quitter, "respawn-refused")?;
+        let seen = events.wait_for("the respawn rejected", |seen| {
+            !seen.payloads("agent.respawn_rejected").is_empty()
+        })?;
+        let rejected = seen.payloads("agent.respawn_rejected");
+        let said = |v: &Value, field: &str| {
+            v.get(field)
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned()
+        };
+        Ok((
+            (
+                status,
+                said(&body, "error"),
+                names_fake_provider(&said(&body, "message")),
+                body.as_object().map(serde_json::Map::len),
+            ),
+            rejected
+                .iter()
+                .map(|r| (said(r, "reason"), names_fake_provider(&said(r, "detail"))))
+                .collect::<Vec<_>>(),
+        ))
+    };
+    assert_eq!(
+        daemon.explained(run()).unwrap(),
+        (
+            (502, "launch_failed".to_owned(), true, Some(2)),
+            vec![("harness_refused".to_owned(), true)]
+        ),
+        "refused with Codex's reason, naming the provider it lost, and recorded once as the \
+         harness's refusal"
+    );
+}
