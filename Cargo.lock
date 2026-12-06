@@ -232,7 +232,6 @@ dependencies = [
  "serde_json",
  "signal-hook",
  "thiserror",
- "toml",
  "unicode-segmentation",
 ]
 

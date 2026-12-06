@@ -8,7 +8,6 @@ pub mod by_base;
 pub mod calls;
 pub mod changes;
 pub mod controls;
-pub mod corpus;
 pub mod guards;
 pub mod holder_mutants;
 pub mod mutants;

@@ -108,7 +108,10 @@ pub(crate) mod fake {
     use std::collections::{BTreeMap, HashMap};
 
     use crate::Unreadable;
-    use crate::calls::{FileRefs, NewTests, Read, Reader, TestCall, TestLiterals};
+    use crate::calls::{
+        ChangedCase, FileRefs, NewTests, Read, Reader, Side, TestCall, TestLiterals,
+    };
+    use crate::new_tests::FileSides;
 
     /// A call titled `title` whose body is `body`; `None` for a title that can't be read, which is
     /// counted by `body` as its title's tokens.
@@ -143,17 +146,6 @@ pub(crate) mod fake {
 
         pub(crate) fn with_calls(mut self, source: &str, calls: Read<Vec<TestCall>>) -> Self {
             self.calls.insert(source.to_owned(), calls);
-            self
-        }
-
-        pub(crate) fn with_literals(
-            mut self,
-            source: &str,
-            title: &str,
-            found: Read<TestLiterals>,
-        ) -> Self {
-            self.literals
-                .insert((source.to_owned(), title.to_owned()), found);
             self
         }
     }
@@ -200,6 +192,15 @@ pub(crate) mod fake {
 
         fn manifest_names(&self, _manifest: &str) -> Result<Vec<String>, Unreadable> {
             Ok(Vec::new())
+        }
+
+        fn corpus_cases(
+            &self,
+            _base: &BTreeMap<String, String>,
+            _head: &BTreeMap<String, String>,
+            _olds: &BTreeMap<String, FileSides>,
+        ) -> Result<Result<Vec<ChangedCase>, (Side, String)>, Unreadable> {
+            Ok(Ok(Vec::new()))
         }
     }
 }

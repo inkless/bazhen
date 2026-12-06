@@ -3,6 +3,8 @@
 import { isMain } from "./is-main.ts";
 import {
   changesCode,
+  corpusCases,
+  type FileSides,
   failsTest,
   fileRefs,
   manifestNames,
@@ -21,6 +23,7 @@ export const READERS = {
   fileRefs,
   workspaceExports,
   manifestNames,
+  corpusCases,
 };
 
 /**
@@ -36,6 +39,22 @@ function wellFormed(found: unknown): string {
 
 type Field = (key: string) => unknown;
 const text = (value: unknown): value is string => typeof value === "string";
+const isTexts = (value: unknown): value is Record<string, string> =>
+  typeof value === "object" &&
+  value !== null &&
+  !Array.isArray(value) &&
+  Object.values(value).every(text);
+const orNull = (value: unknown) => value === null || text(value);
+const isSides = (value: unknown): value is FileSides =>
+  typeof value === "object" &&
+  value !== null &&
+  text(Reflect.get(value, "file")) &&
+  ["base", "head", "counterpart"].every((key) => orNull(Reflect.get(value, key)));
+const isOlds = (value: unknown): value is Record<string, FileSides> =>
+  typeof value === "object" &&
+  value !== null &&
+  !Array.isArray(value) &&
+  Object.values(value).every(isSides);
 const isPair = (value: unknown): value is [string, string] =>
   Array.isArray(value) && value.length === 2 && value.every(text);
 
@@ -94,6 +113,15 @@ const KINDS: [string, (field: Field, read: typeof READERS) => unknown][] = [
       const pairs = Array.isArray(manifests) ? manifests.filter(isPair) : [];
       return Array.isArray(manifests) && pairs.length === manifests.length
         ? read.workspaceExports(pairs)
+        : undefined;
+    },
+  ],
+  [
+    "corpusCases",
+    (field, read) => {
+      const [head, base, olds] = [field("corpusCases"), field("base"), field("olds")];
+      return isTexts(head) && isTexts(base) && isOlds(olds)
+        ? read.corpusCases(base, head, olds)
         : undefined;
     },
   ],

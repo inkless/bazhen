@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use serde_json::{Value, json};
 
 use crate::Unreadable;
+use crate::new_tests::FileSides;
 
 /// One `it`/`test` call.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -43,6 +44,22 @@ pub struct TestLiterals {
 pub struct NewTests {
     pub titles: Vec<Option<String>>,
     pub formatted: Vec<String>,
+}
+
+/// Which copy of the corpus couldn't be read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Side {
+    Base,
+    Head,
+}
+
+/// A corpus case new on the branch: its name, the test its `from` names, and why that doesn't
+/// show it moved out of that test, if it doesn't.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChangedCase {
+    pub name: String,
+    pub from: Option<String>,
+    pub refusal: Option<String>,
 }
 
 /// An import a file makes at run time: a relative one, as the paths it may name in the order
@@ -144,6 +161,21 @@ pub trait Reader {
     ///
     /// As [`Reader::calls`].
     fn manifest_names(&self, manifest: &str) -> Result<Vec<String>, Unreadable>;
+
+    /// The corpus's cases that are new on the branch, read by the corpus runner's own parser,
+    /// each with why its `from` doesn't show it moved; or the side whose copy can't be read, and
+    /// why, HEAD's first. `base` and `head` hold each side's files under the corpus folder by
+    /// path; `olds`, the test files the branch changed, by their path at the base.
+    ///
+    /// # Errors
+    ///
+    /// As [`Reader::calls`].
+    fn corpus_cases(
+        &self,
+        base: &BTreeMap<String, String>,
+        head: &BTreeMap<String, String>,
+        olds: &BTreeMap<String, FileSides>,
+    ) -> Result<Result<Vec<ChangedCase>, (Side, String)>, Unreadable>;
 }
 
 /// The request line for the calls of `source`.
@@ -181,6 +213,25 @@ pub fn exports_request(manifests: &[(String, String)]) -> String {
 #[must_use]
 pub fn manifest_names_request(manifest: &str) -> String {
     json!({ "manifestNames": manifest }).to_string()
+}
+
+/// The request line for the corpus's new cases.
+#[must_use]
+pub fn corpus_cases_request(
+    base: &BTreeMap<String, String>,
+    head: &BTreeMap<String, String>,
+    olds: &BTreeMap<String, FileSides>,
+) -> String {
+    let olds: serde_json::Map<String, Value> = olds
+        .iter()
+        .map(|(path, s)| {
+            let sides = json!({
+                "file": s.file, "base": s.base, "head": s.head, "counterpart": s.counterpart,
+            });
+            (path.clone(), sides)
+        })
+        .collect();
+    json!({ "corpusCases": head, "base": base, "olds": olds }).to_string()
 }
 
 /// The request line for whether `after` changes the code of `before`.
@@ -361,6 +412,53 @@ pub fn exports_answer(line: &str) -> Result<Read<BTreeMap<String, String>>, Unre
             file.as_str()
                 .map(|file| (specifier.clone(), file.to_owned()))
                 .ok_or_else(|| not_answer("an export whose file isn't a string"))
+        })
+        .collect::<Result<_, _>>()
+        .map(Ok)
+}
+
+/// The cases an answer to [`corpus_cases_request`] gives, or the side it couldn't read.
+///
+/// # Errors
+///
+/// As [`refs_answer`].
+pub fn corpus_cases_answer(
+    line: &str,
+) -> Result<Result<Vec<ChangedCase>, (Side, String)>, Unreadable> {
+    let found = answered(line)?.map_err(|why| not_answer(&why))?;
+    if let Some(side) = found.get("side") {
+        let side = match side.as_str() {
+            Some("base") => Side::Base,
+            Some("head") => Side::Head,
+            _ => return Err(not_answer("a corpus side that is neither base nor head")),
+        };
+        let why = found
+            .get("why")
+            .and_then(Value::as_str)
+            .ok_or_else(|| not_answer("an unreadable corpus with no why"))?;
+        return Ok(Err((side, why.to_owned())));
+    }
+    let maybe = |case: &Value, key: &str| match case.get(key) {
+        Some(Value::Null) => Ok(None),
+        Some(Value::String(text)) => Ok(Some(text.clone())),
+        _ => Err(not_answer(&format!(
+            "a case whose {key} isn't a string or null"
+        ))),
+    };
+    found
+        .as_array()
+        .ok_or_else(|| not_answer("cases that aren't a list"))?
+        .iter()
+        .map(|case| {
+            let name = case
+                .get("name")
+                .and_then(Value::as_str)
+                .ok_or_else(|| not_answer("a case whose name isn't a string"))?;
+            Ok(ChangedCase {
+                name: name.to_owned(),
+                from: maybe(case, "from")?,
+                refusal: maybe(case, "refusal")?,
+            })
         })
         .collect::<Result<_, _>>()
         .map(Ok)
@@ -609,6 +707,55 @@ mod tests {
                     r#"{"exports":[["d","t"]]}"#.to_owned(),
                     r#"{"manifestNames":"m"}"#.to_owned(),
                 ),
+            )
+        );
+    }
+
+    #[test]
+    fn asks_for_the_corpus_s_new_cases_and_reads_them_or_the_side_it_can_t_read() {
+        let one = |path: &str, text: &str| BTreeMap::from([(path.to_owned(), text.to_owned())]);
+        let olds = BTreeMap::from([(
+            "a.test.ts".to_owned(),
+            FileSides {
+                file: "b.test.ts".to_owned(),
+                base: Some("x".to_owned()),
+                head: None,
+                counterpart: Some("a.test.ts".to_owned()),
+            },
+        )]);
+        assert_eq!(
+            (
+                corpus_cases_request(&one("c/b.toml", "1"), &one("c/h.toml", "2"), &olds),
+                corpus_cases_answer(
+                    r#"{"ok":[{"name":"n","from":"f","refusal":null},{"name":"m","from":null,"refusal":null}]}"#
+                )
+                .ok(),
+                corpus_cases_answer(r#"{"ok":{"side":"head","why":"bad"}}"#).ok(),
+                [
+                    r#"{"ok":{"side":"left","why":"bad"}}"#,
+                    r#"{"ok":{"side":"base"}}"#,
+                    r#"{"ok":[{"name":1,"from":null,"refusal":null}]}"#,
+                    r#"{"ok":[{"name":"n","refusal":null}]}"#,
+                    r#"{"unreadable":"x"}"#,
+                ]
+                .map(|line| corpus_cases_answer(line).is_err()),
+            ),
+            (
+                r#"{"base":{"c/b.toml":"1"},"corpusCases":{"c/h.toml":"2"},"olds":{"a.test.ts":{"base":"x","counterpart":"a.test.ts","file":"b.test.ts","head":null}}}"#.to_owned(),
+                Some(Ok(vec![
+                    ChangedCase {
+                        name: "n".to_owned(),
+                        from: Some("f".to_owned()),
+                        refusal: None,
+                    },
+                    ChangedCase {
+                        name: "m".to_owned(),
+                        from: None,
+                        refusal: None,
+                    },
+                ])),
+                Some(Err((Side::Head, "bad".to_owned()))),
+                [true, true, true, true, true],
             )
         );
     }
