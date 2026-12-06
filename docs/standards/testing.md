@@ -832,8 +832,8 @@ A test owns everything it touches and leaves nothing behind.
   keep both. A migration on main is never edited, renamed or removed. `make check` holds those in
   the Rust store's list, `MIGRATIONS` in `crates/bazhen-store/src/migrations.rs`, against the merge
   base with main: each name is listed once, with its SQL from its own file in
-  `crates/bazhen-store/src/migrations/`; files on main are unchanged byte for byte and keep their
-  order, each entry on main keeps its text, and so does the code its `run` calls and `sql`'s, each
+  `crates/bazhen-store/src/migrations/`; each file on main there but `tests.rs` is unchanged byte
+  for byte, the migrations on main keep their order, each entry on main keeps its text, and so does the code its `run` calls and `sql`'s, each
   item of it (a `format!` capture among them) defined once and calling only items of the file, std's
   or rusqlite's; and the list starts with `NUMBERED_MIGRATIONS`, which never changes. So the check
   reads the file as Rust does, it has no `macro_rules!`, `impl`, `trait` or `mod` but its
@@ -864,7 +864,17 @@ A test owns everything it touches and leaves nothing behind.
   golden that the table doesn't list in order, or whose test isn't `#[test]` alone, takes arguments,
   returns other than a `Result`, or doesn't call `upgrades_through` with that name as a statement of
   its own body, outside any block, closure, comment or string. It reads the file as text, so it
-  holds the test's shape; review holds the rest.
+  holds the test's shape; review holds the rest. `tests.rs` is append-only, and `make check`
+  holds it so against the merge base with main: main's items stay its first, in order, token for
+  token (a reflow or a comment passes), and its inner attributes don't change, so a shipped test
+  is never edited, moved or removed, and `migrations.rs` keeps the `#[cfg(test)] mod tests;` that
+  compiles them. Each item after main's is a `fn`, `const`, `struct` or `use` of named items, with
+  no attribute but `#[test]` (doc comments aside) and no `impl` or `trait` anywhere in it, and
+  binds no name main's items use, a `self` import or a capture in any macro's string among them,
+  since one could rebind what a shipped test resolves an unchanged name to. An
+  `impl`, a macro, a glob `use` or another attribute fails: one a new test needs is an edit to
+  the check's allowlist in `crates/bazhen-standards/src/migrations.rs`, which goes to the
+  reviewer.
 - **Frozen fixtures.** `frozen_fixtures` in `crates/bazhen-standards/src/frozen.rs` lists the
   fixtures nothing writes, each a file or a folder: the store golden above; what the TypeScript
   daemon's code recorded, case by case, in `packages/protocol/fixtures/core/`,

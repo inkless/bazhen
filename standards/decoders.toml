@@ -1866,6 +1866,10 @@ checksum = "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d"
   reads the repository's own migrations.rs at the merge base with main as UTF-8 text and hands \
   it to proc-macro2's lexer and syn's parser, which are the decoders and are fuzzed upstream; it \
   walks the items they give"""
+"crates/bazhen-standards/src/migrations.rs::tests_in" = """\
+  reads the repository's own migrations/tests.rs, at the merge base with main and now, as UTF-8 \
+  text and hands it to proc-macro2's lexer and syn's parser, which are the decoders and are \
+  fuzzed upstream; it walks the items they give"""
 "crates/bazhen-standards/src/migrations.rs::manifest_failures" = """\
   reads the store crate's own Cargo.toml as UTF-8 text and hands it to the toml crate, whose \
   parser is the decoder and is fuzzed upstream; it looks for a path in the tables it gets"""

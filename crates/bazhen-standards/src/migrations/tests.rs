@@ -1155,7 +1155,7 @@ fn holds_a_const_a_format_string_captures_and_refuses_a_capture_the_file_doesnt_
 }
 
 #[test]
-fn reads_the_names_a_format_string_captures_and_only_those() {
+fn reads_the_names_a_macros_strings_capture_and_only_those() {
     let toks = flatten(
         "format!(\"{a} {b:?} {c:>w$.p$} {{d}} {0} {:e$} x$ {f}\", g)"
             .parse()
@@ -1165,7 +1165,13 @@ fn reads_the_names_a_format_string_captures_and_only_those() {
         format_captures(&toks),
         ["a", "b", "c", "w", "p", "e", "x", "f"]
     );
-    let elsewhere = flatten("println!(\"{a}\"); format!(A)".parse().unwrap());
+    let macros = flatten(
+        "println!(\"{a}\"); assert_eq!(x, (y), \"{b}\"); write!(f, \"{c}\")"
+            .parse()
+            .unwrap(),
+    );
+    assert_eq!(format_captures(&macros), ["a", "b", "c"]);
+    let elsewhere = flatten("let s = \"{a}\"; format!(A, [\"{b}\"])".parse().unwrap());
     assert_eq!(format_captures(&elsewhere), Vec::<String>::new());
 }
 
@@ -1362,7 +1368,7 @@ fn reads_past_comments_in_the_bases_list_whatever_they_hold() {
     assert_eq!(lists_of(&text).numbered, [A, B]);
 }
 
-// The git half of checkMigrations
+// What a branch changed of main's migrations directory
 
 fn history_of(now: &MemTree, base: &MemTree) -> Vec<String> {
     of(&found(now, base), "migrations.history")
@@ -1370,8 +1376,7 @@ fn history_of(now: &MemTree, base: &MemTree) -> Vec<String> {
 
 #[test]
 fn reads_each_change_by_its_path_a_rename_as_its_old_path_removed_and_the_new_one_added() {
-    // TS read git's rename as one change at its new path, "renamed"; this rule compares the trees,
-    // so a rename is the old path removed and the new one added, which the list then refuses.
+    // A rename is the old path removed and the new one added, which the list then refuses.
     let base = store(&store_rs(&(entry(A) + &entry(B)), &[A]), &[A, B]);
     let mut now = store(
         &store_rs(&(entry(A) + &entry(B) + &entry(C)), &[A]),
@@ -1382,9 +1387,6 @@ fn reads_each_change_by_its_path_a_rename_as_its_old_path_removed_and_the_new_on
         &format!("{MIGRATIONS_DIR}/x.sql"),
         base.read(&sql_path(B)).unwrap(),
     );
-    now.insert(&format!("{MIGRATIONS_DIR}/tests.rs"), "// new\n");
-    let mut base = base;
-    base.insert(&format!("{MIGRATIONS_DIR}/tests.rs"), "// old\n");
     assert_eq!(
         history_of(&now, &base),
         [
@@ -1396,7 +1398,264 @@ fn reads_each_change_by_its_path_a_rename_as_its_old_path_removed_and_the_new_on
                 "{}: removed after it was on main. {SHIPPED_MESSAGE}",
                 sql_path(B)
             ),
-            format!("{MIGRATIONS_DIR}/tests.rs: edited after it was on main. {SHIPPED_MESSAGE}"),
+        ]
+    );
+}
+
+// The migrations' tests, append-only
+
+const SHIPPED_TESTS: &str = "use super::*;
+
+#[test]
+fn first() {
+    for (project, base) in [(\"a\", \"a\")] {
+        assert_eq!(base_at_24(project), base);
+    }
+}
+
+#[test]
+fn second() {
+    assert_eq!(format!(\"{LIMIT}\"), \"24\");
+    assert!(true, \"{WIDTH}\");
+}
+";
+
+/// What the rule finds of `TESTS_FILE` from `base` to `now`, either missing where `None`.
+fn tests_change(base: Option<&str>, now: Option<&str>) -> Vec<String> {
+    let tree = |tests: Option<&str>| {
+        let mut tree = store(&store_rs(&entry(A), &[A]), &[A]);
+        if let Some(tests) = tests {
+            tree.insert(TESTS_FILE, tests);
+        }
+        tree
+    };
+    found(&tree(now), &tree(base))
+        .iter()
+        .filter(|f| f.file == TESTS_FILE && f.rule != "migrations.crate")
+        .map(ToString::to_string)
+        .collect()
+}
+
+/// What the rule finds of `SHIPPED_TESTS` with `added` after them.
+fn appending(added: &str) -> Vec<String> {
+    tests_change(
+        Some(SHIPPED_TESTS),
+        Some(&format!("{SHIPPED_TESTS}\n{added}")),
+    )
+}
+
+fn at_tests(message: &str) -> String {
+    format!("{TESTS_FILE}: {message}")
+}
+
+fn changed_test(what: &str) -> String {
+    at_tests(&format!(
+        "changes, moves or removes {what} from main's. A shipped test holds what a migration did \
+         to users' databases: append a new test after main's."
+    ))
+}
+
+fn refused_item(at: usize) -> String {
+    at_tests(&format!(
+        "appends item {at}, which isn't a fn, const, struct or use of named items, with no \
+         attribute but #[test] and no impl or trait in it; ask the reviewer to grow what this rule \
+         allows."
+    ))
+}
+
+fn rebinding(name: &str) -> String {
+    at_tests(&format!(
+        "appends {name}, a name main's tests use, which it could rebind; name it otherwise."
+    ))
+}
+
+#[test]
+fn takes_tests_appended_after_mains_and_mains_reflowed_or_commented() {
+    let reflowed = SHIPPED_TESTS
+        .replace("#[test]\nfn first", "/// The base.\n#[test]\nfn first")
+        .replace("\"24\");", "\"24\",); // a limit");
+    assert_eq!(
+        [
+            tests_change(Some(SHIPPED_TESTS), Some(SHIPPED_TESTS)),
+            tests_change(None, Some(SHIPPED_TESTS)),
+            tests_change(Some(SHIPPED_TESTS), Some(&reflowed)),
+            appending(
+                "use std::collections::{BTreeMap, btree_map::Entry as Slot};\n\n\
+                 const NAME: &str = \"x\";\n\n\
+                 struct Up;\n\n\
+                 /// A helper.\n\
+                 fn helper() -> BTreeMap<u8, Up> {\n    BTreeMap::new()\n}\n\n\
+                 #[test]\n\
+                 fn upgrades() -> Result<(), String> {\n    \
+                     crate::fixture::upgrades_through(\"x\");\n    Ok(())\n}\n"
+            ),
+        ],
+        [(); 4].map(|()| Vec::<String>::new())
+    );
+}
+
+#[test]
+fn refuses_a_test_on_main_edited_removed_moved_or_with_an_item_ahead_of_it() {
+    let second = SHIPPED_TESTS.find("#[test]\nfn second").unwrap();
+    let (head, tail) = SHIPPED_TESTS.split_at(second);
+    let first = head.find("#[test]").unwrap();
+    let (uses, first_test) = head.split_at(first);
+    assert_eq!(
+        [
+            tests_change(
+                Some(SHIPPED_TESTS),
+                Some(&SHIPPED_TESTS.replace("\"24\"", "\"25\""))
+            ),
+            tests_change(Some(SHIPPED_TESTS), Some(head)),
+            tests_change(
+                Some(SHIPPED_TESTS),
+                Some(&format!("{uses}{tail}\n{first_test}"))
+            ),
+            tests_change(
+                Some(SHIPPED_TESTS),
+                Some(&format!("{uses}fn early() {{}}\n\n{first_test}{tail}"))
+            ),
+            tests_change(
+                Some(SHIPPED_TESTS),
+                Some(&SHIPPED_TESTS.replace("use super::*;", "use super::base_at_24;"))
+            ),
+        ],
+        [
+            vec![changed_test("second")],
+            vec![changed_test("second")],
+            vec![changed_test("first")],
+            vec![changed_test("first")],
+            vec![changed_test("item 1")],
+        ]
+    );
+}
+
+#[test]
+fn refuses_the_tests_removed_or_an_inner_attribute_over_them() {
+    assert_eq!(
+        [
+            tests_change(Some(SHIPPED_TESTS), None),
+            tests_change(
+                Some(SHIPPED_TESTS),
+                Some(&format!("#![cfg(any())]\n{SHIPPED_TESTS}"))
+            ),
+            tests_change(
+                Some(SHIPPED_TESTS),
+                Some(&format!("//! The migrations' tests.\n{SHIPPED_TESTS}"))
+            ),
+        ],
+        [
+            vec![at_tests(&format!(
+                "removed after it was on main. {SHIPPED_MESSAGE}"
+            ))],
+            vec![at_tests(
+                "changes main's inner attributes, which apply to every shipped test."
+            )],
+            vec![],
+        ]
+    );
+}
+
+#[test]
+fn refuses_an_appended_item_but_a_fn_const_struct_or_named_use_with_only_test_and_no_impl_or_trait()
+{
+    assert_eq!(
+        [
+            appending("struct Up;\n\nimpl Up {\n    fn up() {}\n}\n"),
+            appending("macro_rules! up {\n    () => {};\n}\n"),
+            appending("mod up {}\n"),
+            appending("static UP: u8 = 1;\n"),
+            appending("use std::collections::*;\n"),
+            appending("use std::collections::{BTreeMap, btree_map::*};\n"),
+            appending("#[test]\n#[ignore]\nfn up() {}\n"),
+            appending("#[cfg(test)]\nfn up() {}\n"),
+            appending(
+                "const _: () = {\n    impl crate::Store {\n        fn len(&self) -> usize {\n            \
+                 0\n        }\n    }\n};\n"
+            ),
+            appending("fn up() {\n    trait Len {\n        fn len(&self) -> usize;\n    }\n}\n"),
+        ],
+        [
+            vec![refused_item(5)],
+            vec![refused_item(4)],
+            vec![refused_item(4)],
+            vec![refused_item(4)],
+            vec![refused_item(4)],
+            vec![refused_item(4)],
+            vec![refused_item(4)],
+            vec![refused_item(4)],
+            vec![refused_item(4)],
+            vec![refused_item(4)],
+        ]
+    );
+}
+
+#[test]
+fn refuses_an_appended_item_binding_a_name_mains_tests_use_a_macros_capture_or_self_among_them() {
+    assert_eq!(
+        [
+            appending("fn base_at_24(_: &str) -> &str {\n    \"\"\n}\n"),
+            appending("const base: &str = \"a\";\n"),
+            appending("use std::convert::identity as project;\n"),
+            appending("use std::{collections::BTreeMap, u8::MAX as LIMIT};\n"),
+            appending("struct r#first;\n"),
+            appending("use super::base_at_24::{self};\n"),
+            appending("const WIDTH: usize = 1;\n"),
+        ],
+        [
+            vec![rebinding("base_at_24")],
+            vec![rebinding("base")],
+            vec![rebinding("project")],
+            vec![rebinding("LIMIT")],
+            vec![rebinding("first")],
+            vec![rebinding("base_at_24")],
+            vec![rebinding("WIDTH")],
+        ]
+    );
+}
+
+#[test]
+fn refuses_the_test_module_dropped_from_the_migrations_file_where_main_has_it() {
+    let with = store_rs(&entry(A), &[A]);
+    let without = with.replace("#[cfg(test)]\nmod tests;\n", "");
+    let change = |base: &str, now: &str| {
+        of(
+            &found(&store(now, &[A]), &store(base, &[A])),
+            "migrations.shipped-test",
+        )
+    };
+    assert_eq!(
+        [
+            change(&with, &without),
+            change(&with, &with),
+            change(&without, &without),
+        ],
+        [
+            vec![at_file(
+                "no longer has #[cfg(test)]mod tests;, which compiles main's tests of the \
+                 migrations; keep it."
+            )],
+            vec![],
+            vec![],
+        ]
+    );
+}
+
+#[test]
+fn fails_rather_than_holds_nothing_on_tests_it_cant_read() {
+    assert_eq!(
+        [
+            tests_change(Some("fn () {}\n"), Some(SHIPPED_TESTS)),
+            tests_change(Some(SHIPPED_TESTS), Some("fn () {}\n")),
+        ],
+        [
+            vec![at_tests(
+                "can't read it at the merge base with main, so this rule can't hold main's tests \
+                 to it: line 1: expected identifier"
+            )],
+            vec![at_tests(
+                "can't be read as Rust: line 1: expected identifier"
+            )],
         ]
     );
 }
