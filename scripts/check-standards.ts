@@ -24,10 +24,8 @@ import {
   SIGNALS_IGNORE,
   SIGNAL_CHOKEPOINTS,
   SIGNAL_CRATES,
-  ALLOWED_SIGNALS,
   allowedSignalFailures,
   chokepointFor,
-  chokepointReaches,
   rawSignalCalls,
 } from "./signal-paths.ts";
 import { STANDARDS_LISTS } from "./standards.ts";
@@ -3155,32 +3153,6 @@ const PRODUCT_CHOKEPOINTS = new Set(STANDARDS_LISTS.PRODUCT_CHOKEPOINTS);
 const TEST_SIGNAL_MANIFEST = "crates/bazhen-test-signal/Cargo.toml";
 
 /**
- * A Rust chokepoint outside the tests' own crate that PRODUCT_CHOKEPOINTS doesn't list, and an
- * entry there that is no chokepoint. Unlisted, a chokepoint is exempt whole, so a test in its
- * `#[cfg(test)]` module could send a raw signal without bazhen_test_signal's checks.
- */
-export function productChokepointFailures(
-  chokepoints: readonly string[],
-  product: ReadonlySet<string>,
-): string[] {
-  const unlisted = chokepoints.filter(
-    (f) => f.endsWith(".rs") && !f.startsWith("crates/bazhen-test-signal/") && !product.has(f),
-  );
-  return [
-    ...unlisted.map(
-      (f) =>
-        `standards/signals.toml: ${f} is a Rust chokepoint; list it in PRODUCT_CHOKEPOINTS, ` +
-        "so its tests send through bazhen_test_signal like any others.",
-    ),
-    ...[...product]
-      .filter((f) => !chokepoints.includes(f))
-      .map(
-        (f) => `standards/signals.toml: PRODUCT_CHOKEPOINTS lists ${f}, which is no chokepoint.`,
-      ),
-  ];
-}
-
-/**
  * Where a member's manifest takes bazhen-test-signal for anything but its tests. It sends
  * signals to whatever a test names, with checks fit for a test, so no product may link it.
  */
@@ -3198,9 +3170,10 @@ export function testSignalDependencyFailures(manifest: string, text: string): st
 }
 
 /**
- * A raw signal call anywhere but a chokepoint (standards/signals.toml), each by file and line,
- * and a chokepoint that no longer exists. A pid there unchecked can end every process the user
- * owns, so each signal goes through code that checks its target.
+ * A raw signal call anywhere but a chokepoint (standards/signals.toml), each by file and line. A
+ * pid there unchecked can end every process the user owns, so each signal goes through code that
+ * checks its target. In Rust, only a kill by a command line, which crates/bazhen-standards
+ * (signals.rs) doesn't read yet: it reads the rest, and the lists themselves.
  */
 export function signalChokepointFailures(
   files: readonly string[],
@@ -3209,25 +3182,19 @@ export function signalChokepointFailures(
   const out: string[] = [];
   for (const file of files) {
     if (file.includes("node_modules/")) continue;
+    const rust = file.endsWith(".rs");
     // A product chokepoint is exempt in its product code alone: its tests send through the
     // tests' own chokepoint like any others.
     const product = PRODUCT_CHOKEPOINTS.has(file);
     if (Object.hasOwn(SIGNAL_CHOKEPOINTS, file) && !product) continue;
     const text = read(file);
-    const tests = file.endsWith(".rs") ? testLines(text) : new Set<number>();
-    out.push(...allowedSignalFailures(file, text));
-    const calls = rawSignalCalls(file, text);
-    for (const { line, call, unread, unfollowed, held } of calls) {
-      if (product && !tests.has(line)) {
-        if (held !== undefined) {
-          out.push(
-            `${file}:${line}: ${held === "imported" ? "imports a raw signal" : "takes a raw signal as a value"} ` +
-              `(${call}); a chokepoint calls each by its path where it names it, as a name it ` +
-              "imports or holds reaches the file's tests (docs/standards/rust.md § Signals).",
-          );
-        }
-        continue;
-      }
+    const tests = rust ? testLines(text) : new Set<number>();
+    if (!rust) out.push(...allowedSignalFailures(file, text));
+    const calls = rawSignalCalls(file, text).filter(
+      ({ call, held }) => !rust || (held === undefined && SHELL_KILL.test(call)),
+    );
+    for (const { line, call, unread, unfollowed } of calls) {
+      if (product && !tests.has(line)) continue;
       if (unfollowed === true) {
         out.push(
           `${file}:${line}: ${call}, so the check can't read the options a start there is given, ` +
@@ -3252,43 +3219,20 @@ export function signalChokepointFailures(
           "(docs/standards/testing.md).",
       );
     }
-    if (product) {
-      const reaches = chokepointReaches(text).filter(
-        (r) => tests.has(r.line) && !calls.some((c) => c.line === r.line),
-      );
-      for (const { line, call } of reaches) {
-        out.push(
-          `${file}:${line}: a test in a chokepoint reaches its product code's imports through ` +
-            `${call}, which the scan doesn't read; name what it takes, and send through ` +
-            "bazhen_test_signal (docs/standards/rust.md § Signals).",
-        );
-      }
-    }
     if (/^crates\/[^/]+\/Cargo\.toml$/.test(file) && file !== TEST_SIGNAL_MANIFEST) {
       out.push(...testSignalDependencyFailures(file, text));
-    }
-  }
-  for (const chokepoint of Object.keys(SIGNAL_CHOKEPOINTS)) {
-    if (!files.includes(chokepoint)) {
-      out.push(`standards/signals.toml: SIGNAL_CHOKEPOINTS lists missing ${chokepoint}.`);
     }
   }
   return out;
 }
 
-/** An ALLOWED_SIGNALS file that no longer exists, whose entries would allow a copy put there. */
-export function allowedSignalFileFailures(files: readonly string[]): string[] {
-  return Object.keys(ALLOWED_SIGNALS)
-    .filter((file) => !files.includes(file))
-    .map((file) => `standards/signals.toml: ALLOWED_SIGNALS lists missing ${file}.`);
-}
+/** The calls `rawSignalCalls` gives for a kill by a command line, the ones Rust leaves here. */
+const SHELL_KILL = /^(?:a kill by "|(?:systemctl kill|loginctl kill|fuser -k)$)/;
 
 const readRepoFile = (p: string) => readFileSync(join(root, p), "utf8");
 
 function checkSignalChokepoints(): void {
   failures.push(...signalChokepointFailures(repoFiles(), readRepoFile));
-  failures.push(...allowedSignalFileFailures(repoFiles()));
-  failures.push(...productChokepointFailures(Object.keys(SIGNAL_CHOKEPOINTS), PRODUCT_CHOKEPOINTS));
   // With no report from Cargo, or one that can't say which crates reach the holder, every crate
   // is taken to reach it.
   const metadata = cargoMetadata();

@@ -6,12 +6,10 @@ import {
   declaredTokens,
   tomlLines,
   hasRuntimeCode,
-  productChokepointFailures,
   type CargoMetadata,
   offTokenLines,
   rustFailures,
   signalChokepointFailures,
-  allowedSignalFileFailures,
   holderReachingCrates,
   unmarkedSignallingTests,
   suppressionFailures,
@@ -40,7 +38,6 @@ import {
   checkMigrations,
   STANDARDS_CHECKS,
 } from "./check-standards.ts";
-import { ALLOWED_SIGNALS } from "./signal-paths.ts";
 
 const A = "2026-11-01-first";
 const B = "2026-11-02-second";
@@ -2349,13 +2346,6 @@ describe("the signal chokepoints", () => {
   const failures = (sources: Record<string, string>) =>
     signalChokepointFailures([...CHOKEPOINTS, ...Object.keys(sources)], (f) => sources[f] ?? "");
 
-  it("fails an allowed signal listed for a file that no longer exists", () => {
-    expect(allowedSignalFileFailures(["packages/host-guard/src/scope.ts"])).toContainEqual(
-      "standards/signals.toml: ALLOWED_SIGNALS lists missing packages/host-guard/src/ps.ts.",
-    );
-    expect(allowedSignalFileFailures(Object.keys(ALLOWED_SIGNALS))).toEqual([]);
-  });
-
   it("names each raw signal call outside them, and where to send it instead", () => {
     expect(
       failures({
@@ -2363,32 +2353,7 @@ describe("the signal chokepoints", () => {
         "crates/bazhen-holder/src/b.rs": "unsafe { libc::killpg(g, 9) };",
         "scripts/c.ts": "process.kill(pid);",
       }),
-    ).toEqual([
-      expect.stringMatching(
-        /^crates\/bazhen-holder\/tests\/a\.rs:2: .*kill_process.*bazhen_test_signal/,
-      ),
-      expect.stringMatching(/^crates\/bazhen-holder\/src\/b\.rs:1: .*killpg.*src\/guard\.rs/),
-      expect.stringMatching(/^scripts\/c\.ts:1: .*process[.]kill.*@bazhen\/host-guard/),
-    ]);
-  });
-
-  it("holds every Rust chokepoint but the tests' own crate to PRODUCT_CHOKEPOINTS", () => {
-    const listed = new Set(["crates/bazhen-holder/src/guard.rs", "crates/gone/src/x.rs"]);
-    expect(
-      productChokepointFailures(
-        [
-          "packages/host-guard/src/signal.ts",
-          "crates/bazhen-holder/src/guard.rs",
-          "crates/bazhen-host-guard/src/signal.rs",
-          "crates/bazhen-test-signal/src/lib.rs",
-        ],
-        listed,
-      ),
-    ).toEqual([
-      "standards/signals.toml: crates/bazhen-host-guard/src/signal.rs is a Rust chokepoint; " +
-        "list it in PRODUCT_CHOKEPOINTS, so its tests send through bazhen_test_signal like any others.",
-      "standards/signals.toml: PRODUCT_CHOKEPOINTS lists crates/gone/src/x.rs, which is no chokepoint.",
-    ]);
+    ).toEqual([expect.stringMatching(/^scripts\/c\.ts:1: .*process[.]kill.*@bazhen\/host-guard/)]);
   });
 });
 

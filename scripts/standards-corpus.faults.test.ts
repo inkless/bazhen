@@ -108,9 +108,9 @@ describe("findingsOf", () => {
       "standards/signals.toml:ALLOWED_SIGNALS",
       "standards/signals.toml:PRODUCT_CHOKEPOINTS",
     ];
-    const missing = rule("signal-chokepoints.missing-chokepoint", /lists missing/u);
+    const direct = rule("signal-chokepoints.direct", /sends a signal directly/u);
     const run = (uses: string[]) =>
-      findingsOf(aCase("signal-chokepoints", { "a.ts": "" }, {}, uses), [missing]);
+      findingsOf(aCase("signal-chokepoints", { "a.ts": "process.kill(p);" }, {}, uses), [direct]);
     expect(
       lists.map((left) => {
         try {
@@ -125,7 +125,7 @@ describe("findingsOf", () => {
           `Error: the signal-chokepoints family reads ${left} live, so the case must name it in uses`,
       ),
     );
-    expect(new Set(run(lists).map((f) => f.rule))).toEqual(new Set([missing.id]));
+    expect(new Set(run(lists).map((f) => f.rule))).toEqual(new Set([direct.id]));
   });
 
   it("keys each message the check gives, in its order", () => {
@@ -233,19 +233,19 @@ describe("argumentsOf", () => {
   });
 
   it("gives a set arg as a Set, a json arg parsed, and leaves out an optional arg not given", () => {
-    const product = argumentsOf(
-      aCase("product-chokepoints", {}, { chokepoints: [], product: ["t"] }),
-      familyNamed("product-chokepoints"),
-    );
+    const sets = argumentsOf(
+      aCase("unmarked-signalling-tests", {}, { holderCrates: ["t"] }),
+      familyNamed("unmarked-signalling-tests"),
+    ).slice(2);
     // The paths and the reader before them are the case's files, shown in the test above.
     const rust = (args: Record<string, unknown>) =>
       argumentsOf(aCase("rust", {}, args), familyNamed("rust")).slice(2);
     expect({
-      product,
+      sets,
       given: rust({ options: '{"fuzzed":null}' }),
       left: rust({}),
     }).toEqual({
-      product: [[], new Set(["t"])],
+      sets: [undefined, new Set(["t"])],
       given: [{ fuzzed: null }],
       left: [undefined],
     });

@@ -47,24 +47,6 @@ const RUST_USE = /\b(?:(pub)\b(?:\s*\([^)]*\))?\s*)?use\b[^;]*/g;
 /** The crates whose kills RUST_RAW reads by the crate's name, which a Cargo rename would hide. */
 export const SIGNAL_CRATES: readonly string[] = ["libc", "nix"];
 
-/**
- * Each glob `use` and each bare `kill`, not a method's, in Rust source. In a chokepoint's tests
- * either reaches a name its product code imports, which the scan doesn't read there.
- */
-export function chokepointReaches(text: string): { line: number; call: string }[] {
-  const code = rustCode(text);
-  const globs = [...code.matchAll(RUST_USE)]
-    .filter((m) => m[0].includes("*"))
-    .map((m) => ({ index: m.index, call: m[0].replaceAll(/\s+/g, " ").trim() }));
-  const bare = [...code.matchAll(/(?<!\.\s*(?:r#)?)\b(?:r#)?kill\b/g)].map((m) => ({
-    index: m.index,
-    call: "a bare `kill`",
-  }));
-  return [...globs, ...bare]
-    .toSorted((a, b) => a.index - b.index)
-    .map(({ index, call }) => ({ line: lineAt(code, index), call }));
-}
-
 function signalImports(code: string) {
   return [...code.matchAll(RUST_USE)].flatMap((m) => {
     const words = (m[0].match(/(?:r#)?[A-Za-z_]\w*|\*/g) ?? []).map((w) => w.replace(/^r#/, ""));
