@@ -183,7 +183,7 @@ export interface ExitStatus {
 }
 
 /** Runs `bazhen <args>` with `env`, and resolves with how it exited and what it printed. */
-export function bazhen(
+function bazhen(
   args: readonly string[],
   env: Record<string, string>,
 ): Promise<{ code: number; out: string }> {
@@ -879,24 +879,6 @@ export class Daemon {
   /** The environment the agent's process runs with, as its own tools see it (Linux only). */
   async agentEnv(agentId: string): Promise<Record<string, string>> {
     return this.terminalEnv(this.requireTerminal(agentId));
-  }
-
-  /**
-   * The file holding the agent's token, for an agent this daemon started once:
-   * each start mints a file of its own.
-   */
-  tokenFile(agentId: string): string {
-    const dir = join(this.home, "run", "agents");
-    const files = readdirSync(dir).filter(
-      (f) => f.startsWith(`${agentId}.`) && f.endsWith(".token"),
-    );
-    if (files.length !== 1) throw new Error(`agent ${agentId} has ${files.length} token files`);
-    return join(dir, String(files[0]));
-  }
-
-  /** The agent's token, from `tokenFile`. */
-  tokenOf(agentId: string): string {
-    return readFileSync(this.tokenFile(agentId), "utf8").trim();
   }
 
   /** The token the agent's process presents, from the file its environment names (Linux only). */

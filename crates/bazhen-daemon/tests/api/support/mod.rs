@@ -17,7 +17,7 @@ mod view;
 use std::thread;
 use std::time::{Duration, Instant};
 
-pub(crate) use agents::{BANNER, UP, terminal};
+pub(crate) use agents::{BANNER, UP, printed_after, terminal};
 #[cfg(target_os = "linux")]
 pub(crate) use attach::DETACH;
 pub(crate) use daemon::{Daemon, Ran};

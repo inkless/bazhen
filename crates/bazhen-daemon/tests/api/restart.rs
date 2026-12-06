@@ -4,10 +4,9 @@ use std::thread;
 use std::time::Duration;
 
 use bazhen_protocol::agents::{ActivityValue, AgentState, LaunchAgentResponse};
-use bazhen_protocol::mail::{MailboxState, SendMessageResponse};
+use bazhen_protocol::mail::MailboxState;
 use bazhen_protocol::stream::AttachmentMode;
 use bazhen_testkit::fake_anthropic::FakeAnthropic;
-use serde_json::json;
 
 use crate::support::{BANNER, Daemon, Res, Size, UP, replay, terminal, wait_within};
 
@@ -16,13 +15,6 @@ const SIZE: Size = Size {
     cols: 120,
     rows: 40,
 };
-
-/// A Claude Code agent, once its TUI is up.
-fn launch(daemon: &Daemon, key: &str) -> Res<LaunchAgentResponse> {
-    let launched = daemon.launch_agent(key)?;
-    daemon.agent_shows(&launched, BANNER)?;
-    Ok(launched)
-}
 
 /// The agent's activity as the state shows it: its value and detail.
 fn activity(
@@ -40,26 +32,6 @@ fn activity_value(daemon: &Daemon, launched: &LaunchAgentResponse) -> Res<Option
     Ok(activity(daemon, launched)?.map(|a| a.0))
 }
 
-fn send(daemon: &Daemon, launched: &LaunchAgentResponse, key: &str, body: &str) -> Res<String> {
-    let reply = daemon.call(
-        "POST",
-        &format!("/v1/agents/{}/messages", launched.agent_id),
-        Some(&json!({ "idempotencyKey": key, "body": body })),
-    )?;
-    Ok(reply.json::<SendMessageResponse>()?.message_id.to_string())
-}
-
-/// Waits until the message is in `state`.
-fn message_becomes(daemon: &Daemon, id: &str, state: MailboxState) -> Res<()> {
-    wait_within(&format!("message {id} {state:?}"), UP, || {
-        Ok(daemon
-            .state()?
-            .messages
-            .into_iter()
-            .any(|m| m.id.as_str() == id && m.state == state))
-    })
-}
-
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn reads_agents_unknown_until_a_turn_says_runs_the_one_whose_terminal_outlived_it_and_delivers_its_mail()
@@ -69,22 +41,21 @@ fn reads_agents_unknown_until_a_turn_says_runs_the_one_whose_terminal_outlived_i
     let mut daemon =
         Daemon::start_with(&[("ANTHROPIC_BASE_URL", model.url()), ("DEBUG", "1")]).unwrap();
     let setup = || -> Res<_> {
-        let survivor = launch(&daemon, "survivor")?;
-        let victim = launch(&daemon, "victim")?;
-        let quiet = launch(&daemon, "quiet")?;
+        let survivor = daemon.launch_up("survivor")?;
+        let victim = daemon.launch_up("victim")?;
+        let quiet = daemon.launch_up("quiet")?;
         // Started, with no mail: idle, its SessionStart waiter held open across the kill.
         wait_within("the quiet agent idle", UP, || {
             Ok(activity_value(&daemon, &quiet)? == Some(ActivityValue::Idle))
         })?;
         // A message mid-turn when the daemon dies: seen, with the turn that would deliver it
         // still running.
-        let held = send(
-            &daemon,
-            &survivor,
+        let held = daemon.mail(
+            &survivor.agent_id.to_string(),
             "held",
             "[[fake:slow:15000]] Hold on to this.",
         )?;
-        message_becomes(&daemon, &held, MailboxState::Seen)?;
+        daemon.message_becomes(&held, MailboxState::Seen, UP)?;
         Ok((survivor, victim, quiet, held))
     };
     let (survivor, victim, quiet, held) = daemon.explained(setup()).unwrap();
@@ -100,7 +71,7 @@ fn reads_agents_unknown_until_a_turn_says_runs_the_one_whose_terminal_outlived_i
         // which must not read it idle.
         thread::sleep(Duration::from_secs(5));
         let quiet_after = activity_value(&daemon, &quiet)?;
-        message_becomes(&daemon, &held, MailboxState::Delivered)?;
+        daemon.message_becomes(&held, MailboxState::Delivered, UP)?;
         wait_within("the survivor idle", UP, || {
             Ok(activity_value(&daemon, &survivor)? == Some(ActivityValue::Idle))
         })?;
@@ -124,8 +95,12 @@ fn reads_agents_unknown_until_a_turn_says_runs_the_one_whose_terminal_outlived_i
             .requests()
             .concat()
             .contains(&format!("possible re-delivery of {held}"));
-        let new = send(&daemon, &survivor, "after-restart", "Still there?")?;
-        message_becomes(&daemon, &new, MailboxState::Delivered)?;
+        let new = daemon.mail(
+            &survivor.agent_id.to_string(),
+            "after-restart",
+            "Still there?",
+        )?;
+        daemon.message_becomes(&new, MailboxState::Delivered, UP)?;
         Ok((quiet_after, agents, redelivered))
     };
     let (quiet_after, agents, redelivered) = daemon.explained(run()).unwrap();
