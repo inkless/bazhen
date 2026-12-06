@@ -8,7 +8,10 @@ use std::path::Path;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use bazhen_holder_proto::body::{HelloReply, HelloRequest, Signal, SignalRequest, Versions};
+use bazhen_holder_proto::body::{
+    Argv, Env, Generation, HelloReply, HelloRequest, NonEmpty, ProcessSpec, Signal, SignalRequest,
+    Versions,
+};
 use bazhen_holder_proto::{FrameDecoder, Reply, Request, RequestId, reply_decoder};
 
 use super::screen::{self, Shown};
@@ -138,6 +141,50 @@ pub(crate) fn signal(socket: &Path, signal: Signal) -> Res<()> {
     match ask(socket, &request)? {
         (_, Reply::Ok { .. }) => Ok(()),
         (_, other) => Err(format!("a signal was answered {other:?}").into()),
+    }
+}
+
+/// Has the holder at `socket` end its child and run `argv` in its place, in `/`, as any client of
+/// it may: the new process's generation.
+pub(crate) fn replace_child(socket: &Path, argv: &[&str]) -> Res<u64> {
+    let (mut conn, mut decoder, _) = said_hello(socket)?;
+    let kill = Request::Signal {
+        id: RequestId(2),
+        body: SignalRequest {
+            signal: Signal::Sigkill,
+            generation: None,
+        },
+    };
+    conn.write_all(&kill.encode()?)?;
+    let mut chunk = vec![0u8; 1 << 16];
+    loop {
+        while let Some(reply) = decoder.next_frame()? {
+            match reply {
+                Reply::Exited(exited) => {
+                    let spec = ProcessSpec {
+                        argv: Argv::new(argv.iter().map(|&a| a.to_owned()).collect())?,
+                        cwd: NonEmpty::new("/")?,
+                        env: Env::new(BTreeMap::new())?,
+                        generation: Generation::new(exited.generation.get() + 1)?,
+                        theme: None,
+                    };
+                    let respawn = Request::Respawn {
+                        id: RequestId(3),
+                        body: spec,
+                    };
+                    conn.write_all(&respawn.encode()?)?;
+                }
+                Reply::Respawned(respawned) => return Ok(respawned.generation.get()),
+                Reply::Error { .. } => {
+                    return Err(format!("{} refused: {reply:?}", socket.display()).into());
+                }
+                _ => {}
+            }
+        }
+        match conn.read(&mut chunk)? {
+            0 => return Err(format!("{} hung up before respawning", socket.display()).into()),
+            n => decoder.push(chunk.get(..n).unwrap_or_default()),
+        }
     }
 }
 

@@ -405,22 +405,6 @@ export class Daemon {
     return this.#log.text();
   }
 
-  /**
-   * What the transcript the agent's Claude Code hooks last named holds, as the daemon recorded
-   * the path: nothing while there is no path or no file.
-   */
-  transcript(agentId: string): string {
-    const path = this.transcriptPath(agentId);
-    return path === null || !existsSync(path) ? "" : readFileSync(path, "utf8");
-  }
-
-  private transcriptPath(agentId: string): string | null {
-    const row = this.#read((db) =>
-      db.prepare(`SELECT transcript FROM agent_sessions WHERE id = ?`).get(agentId),
-    );
-    return typeof row?.transcript === "string" ? row.transcript : null;
-  }
-
   /** A new directory beside the work directory, which no harness has been told to trust. */
   untrustedDirectory(name: string): string {
     const dir = join(this.home, name);
@@ -636,21 +620,6 @@ export class Daemon {
       cookie: cookie ?? (await this.cookie()),
       log: this.#log,
     });
-  }
-
-  /** Opens a view of a terminal over the daemon's socket, as `bazhen terminals attach` does. */
-  async socketView(
-    terminalId: string,
-    mode: "observe" | "interactive",
-    headers: Record<string, string> = {},
-  ): Promise<View> {
-    const ws = new WebSocket(`ws+unix://${this.socket}:/v1/terminals/${terminalId}/stream`, {
-      headers,
-    });
-    const view = new View(ws);
-    await opened(ws, this.#log);
-    view.frame({ type: "hello", protocolId: await protocolId(), mode, cols: 100, rows: 30 });
-    return view;
   }
 
   /** Opens the event stream as a browser would, resuming after `cursor`. */
@@ -881,24 +850,11 @@ export class Daemon {
     return this.terminalEnv(this.requireTerminal(agentId));
   }
 
-  /** The token the agent's process presents, from the file its environment names (Linux only). */
-  async agentToken(agentId: string): Promise<string> {
-    const file = (await this.agentEnv(agentId))["BAZHEN_AGENT_AUTH_FILE"];
-    if (file === undefined) throw new Error(`agent ${agentId} runs with no token file`);
-    return readFileSync(file, "utf8").trim();
-  }
-
   /** The environment Codex's managed app-server on this daemon's Codex home runs with (Linux only). */
   codexServerEnv(): Record<string, string> {
     const file = join(this.home, "codex", "app-server-daemon", "daemon.pid");
     const pid: unknown = Reflect.get(Object(JSON.parse(readFileSync(file, "utf8"))), "pid");
     return processEnv(Number(pid));
-  }
-
-  /** What a file in the work directory holds, or null when there is none. */
-  workFile(name: string): string | null {
-    const path = join(this.work, name);
-    return existsSync(path) ? readFileSync(path, "utf8") : null;
   }
 
   /**
@@ -1166,46 +1122,6 @@ export class Daemon {
       // The agents' processes may still be writing their state as the server goes down.
       rmSync(this.home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     }
-  }
-}
-
-/**
- * Replaces the program on the holder at `socket` with `argv`, from outside the daemon and over the
- * holder's own protocol, as any client of its socket can: asks the holder to end its child, then
- * to start `argv` at the next generation. Resolves with what the holder says it started.
- */
-export async function replaceHolderChild(
-  socket: string,
-  argv: string[],
-): Promise<{ generation: number; childPid: number }> {
-  const connection = createConnection(socket);
-  connection.on("error", () => {});
-  const decoder = holderReplyDecoder();
-  const send = (frame: Parameters<typeof encodeHolderRequest>[0]) =>
-    connection.write(encodeHolderRequest(frame));
-  const respawned = new Promise<{ generation: number; childPid: number }>((resolve, reject) => {
-    connection.on("data", (chunk: Buffer) => {
-      const { frames, malformed } = decoder.push(new Uint8Array(chunk));
-      for (const frame of frames) {
-        if (frame.type === "hello") send({ type: "signal", id: 2, body: { signal: "SIGKILL" } });
-        if (frame.type === "exited") {
-          const generation = frame.body.generation + 1;
-          send({ type: "respawn", id: 3, body: { argv, cwd: "/", env: {}, generation } });
-        }
-        if (frame.type === "respawned") resolve(frame.body);
-        if (frame.type === "error") reject(new Error(`${socket} refused: ${frame.body.message}`));
-      }
-      if (malformed !== null) reject(new Error(`${socket} sent ${malformed}`));
-    });
-    connection.on("close", () => reject(new Error(`${socket} hung up before respawning`)));
-  });
-  send({ type: "hello", id: 1, body: { protocol: [HOLDER_PROTOCOL_VERSION] } });
-  const timer = setTimeout(() => connection.destroy(new Error(`${socket} didn't respawn`)), 10_000);
-  try {
-    return await respawned;
-  } finally {
-    clearTimeout(timer);
-    connection.end();
   }
 }
 

@@ -5,13 +5,51 @@ use std::thread::{self, JoinHandle};
 use std::time::Instant;
 
 use bazhen_protocol::agents::StateSnapshot;
+use bazhen_protocol::daemon::ErrorResponse;
 use bazhen_protocol::events::EventFrame;
 use tungstenite::client::IntoClientRequest as _;
-use tungstenite::http::HeaderValue;
+use tungstenite::http::{HeaderName, HeaderValue};
 use tungstenite::{HandshakeError, Message};
 
 use super::http::{Conn, Via};
 use super::{BOUND, Res};
+
+/// How the daemon answers an upgrade: it opens, or refuses with a status and its message.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Outcome {
+    Open,
+    Refused(u16, String),
+}
+
+/// Asks to upgrade `path` over `via`, saying `headers` beside a client's own, and hangs up: how
+/// the daemon answered. Unlike `EventStream::open`, it reads a refusal's message, and opens any
+/// route.
+pub(crate) fn outcome(via: &Via, path: &str, headers: &[(&str, &str)]) -> Res<Outcome> {
+    let mut request = format!("ws://localhost{path}").into_client_request()?;
+    let sent = request.headers_mut();
+    sent.insert("host", HeaderValue::from_str(&via.host())?);
+    for (name, value) in headers {
+        sent.insert(
+            HeaderName::from_bytes(name.as_bytes())?,
+            HeaderValue::from_str(value)?,
+        );
+    }
+    match tungstenite::client(request, via.connect()?) {
+        Ok(_) => Ok(Outcome::Open),
+        Err(HandshakeError::Failure(tungstenite::Error::Http(response))) => {
+            let status = response.status().as_u16();
+            let body = response.body().as_deref().unwrap_or_default();
+            let said: ErrorResponse = serde_json::from_slice(body).map_err(|e| {
+                format!(
+                    "{path} was refused {status}: {e}: {}",
+                    String::from_utf8_lossy(body)
+                )
+            })?;
+            Ok(Outcome::Refused(status, said.message))
+        }
+        Err(e) => Err(format!("upgrading {path}: {e}").into()),
+    }
+}
 
 /// Where a stream resumes: after `after` in store `epoch`.
 #[derive(Debug, Clone, PartialEq, Eq)]
