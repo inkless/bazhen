@@ -447,7 +447,15 @@ a caller of a chokepoint included, and judges only in a sandbox (`testing.md` §
 is unreaped and is reaped only through that `Child`: until then its pid can't be reused. A `use`
 that names `libc` or a `signal` module and imports `kill`, a glob or a rename, at any depth of its
 groups, counts as a raw call, since it hides the `kill` the scan reads for. So does any
-`pub use` of either, which would let another file import one through a path of ours. The crates
+`pub use` of either, which would let another file import one through a path of ours. `raise` is
+read as `kill` is, by a libc or `signal` module's path or a `use` that brings it in, since other
+code names functions `raise`; `pthread_kill` and `pthread_sigqueue` count wherever they are
+named. A `syscall` counts unless its first argument is a `SYS_*` name by libc's path, since a
+number, or a constant of the file's own, says nothing of what it makes, and so does `syscall`
+taken as a value, unless the file binds a local, a parameter or a field by that name. An `extern` block that declares `kill`,
+`raise` or `syscall`, a `link_name` naming a raw function, a `dlsym` or `dlvsym` handed one's
+name, and any `asm!`, or `asm` renamed by a `use`, count too: each reaches
+a signal by a symbol or an instruction, which carries no name the scan reads. The crates
 known so far whose methods signal any pid, or hold one to signal (`sysinfo`, `psutil`, `heim`,
 `kill_tree`, `pidfd`), are banned in `deny.toml`: a method call is text the scan can't tell from a child's own `kill`.
 

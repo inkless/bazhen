@@ -1,8 +1,10 @@
 //! Nothing in the workspace's Rust sends a signal but the chokepoints `standards/signals.toml`
 //! lists, which check the target (docs/standards/rust.md § Signals): a pid unchecked can end
 //! every process the user owns. A raw call counts wherever it is named, as is the import of one,
-//! and a `use` of libc or a `signal` module that brings in `kill`, a glob or a rename, or is a
-//! `pub use` another file could import through. A product chokepoint is exempt in its product
+//! and a `use` of libc or a `signal` module that brings in `kill`, `raise`, a glob or a rename, or
+//! is a `pub use` another file could import through. `kill` and `raise` count by a libc or
+//! `signal` module's path; a `syscall` by a number, a raw function an `extern` block declares or
+//! a `link_name` names, and `asm!` count too. A product chokepoint is exempt in its product
 //! code alone, where it may only call each by its path; its tests send through
 //! `bazhen_test_signal` like any others, and may not reach its product code's imports unread.
 //! A string that runs a kill counts too (`shell`). An `ALLOWED_SIGNALS` entry lets one call
@@ -37,12 +39,28 @@ const RAW: &[&str] = &[
     "tgkill",
     "tkill",
     "sigqueue",
+    "pthread_kill",
+    "pthread_sigqueue",
     "SYS_kill",
     "SYS_tkill",
     "SYS_tgkill",
     "SYS_pidfd_send_signal",
     "SYS_rt_sigqueueinfo",
+    "SYS_rt_tgsigqueueinfo",
 ];
+
+/// The raw calls whose names other code uses too, read only by a `libc` or `signal` module's
+/// path, in a `use` of one, or as a symbol.
+const NAMED_BY_PATH: &[&str] = &["kill", "raise"];
+
+/// The call whose first argument is the syscall it makes.
+const SYSCALL: &str = "syscall";
+
+/// The macros whose code is machine instructions, a syscall among them, which carry no name.
+const ASM: &[&str] = &["asm", "global_asm", "naked_asm"];
+
+/// A syscall made by its number, which says nothing of what it does.
+const BY_NUMBER: &str = "a syscall by a number the scan can't read";
 
 /// How a raw call is named without being called: brought in by a `use` or an `extern crate`, or
 /// taken as a value. Either way a child module, the file's tests, can reach it by a name the
@@ -80,6 +98,10 @@ struct Scan {
     uses: Vec<Use>,
     bare_kills: Vec<usize>,
     syscalled: HashSet<usize>,
+    /// Where `syscall` is taken as a value by itself, not by a path.
+    bare_syscalls: HashSet<usize>,
+    /// Whether the file binds a local, a parameter or a field named `syscall`.
+    names_syscall: bool,
 }
 
 pub fn failures(
@@ -366,8 +388,17 @@ fn spans_of(stream: TokenStream, out: &mut Vec<Span>) {
 /// Every raw signal named in a file, allowed or not.
 fn signals_in(lexed: &Lexed, code: &Code, patterns: &Patterns) -> Vec<Signal> {
     let Scan {
-        mut direct, uses, ..
+        mut direct,
+        uses,
+        bare_syscalls,
+        names_syscall,
+        ..
     } = Scan::of(lexed, code);
+    direct.retain(|s| {
+        s.call != SYSCALL
+            || !(uses.iter().any(|u| u.range.contains(&s.at))
+                || names_syscall && bare_syscalls.contains(&s.at))
+    });
     for signal in &mut direct {
         let imported =
             signal.call.starts_with("extern") || uses.iter().any(|u| u.range.contains(&signal.at));
@@ -505,14 +536,15 @@ fn signal_import(u: &Use) -> Option<Signal> {
     } else {
         return None;
     };
+    let imported = NAMED_BY_PATH.iter().find(|name| has(name));
     let how = if u.public {
-        "is a `pub use`"
-    } else if has("kill") {
-        "imports kill"
+        "is a `pub use`".to_owned()
+    } else if let Some(name) = imported {
+        format!("imports {name}")
     } else if has("*") {
-        "imports a glob"
+        "imports a glob".to_owned()
     } else if has("as") {
-        "renames"
+        "renames".to_owned()
     } else {
         return None;
     };
@@ -554,6 +586,9 @@ impl Scan {
         let at = start(token, code);
         let ident_at = |k: usize, word: &str| matches!(tokens.get(k), Some(TokenTree::Ident(w)) if is(w, word));
         let path = |k: usize| is_punct(tokens.get(k), ':') && is_punct(tokens.get(k + 1), ':');
+        let before = i.checked_sub(1).and_then(|b| tokens.get(b));
+        let ident_at_before =
+            |word: &str| matches!(before, Some(TokenTree::Ident(w)) if is(w, word));
         let found = |call: String, after: usize, held: Option<Held>, this: &mut Self| {
             let called = if call.starts_with("SYS_") {
                 this.syscalled.contains(&at) && is_punct(tokens.get(after), ',')
@@ -595,28 +630,160 @@ impl Scan {
                     self,
                 );
             }
-            "libc" | "signal" if path(i + 1) && ident_at(i + 3, "kill") => {
-                found(format!("{name}::kill"), i + 4, None, self);
-            }
-            "syscall" => {
-                if let Some(args) = group(tokens.get(i + 1), Delimiter::Parenthesis) {
-                    let args: Vec<TokenTree> = args.stream().into_iter().collect();
-                    let mut k = 0;
-                    while matches!(args.get(k), Some(TokenTree::Ident(_))) && path(k + 1) {
-                        k += 3;
-                    }
-                    if let Some(number) = args.get(k) {
-                        self.syscalled.insert(start(number, code));
-                    }
+            "libc" | "signal" if path(i + 1) => {
+                if let Some(raw) = NAMED_BY_PATH.iter().find(|raw| ident_at(i + 3, raw)) {
+                    found(format!("{name}::{raw}"), i + 4, None, self);
                 }
             }
-            "kill" if !is_punct(i.checked_sub(1).and_then(|b| tokens.get(b)), '.') => {
+            "extern" => self.extern_block(tokens, i, code),
+            "link_name" if is_punct(tokens.get(i + 1), '=') => {
+                if let Some(symbol) = tokens.get(i + 2).and_then(read_symbol) {
+                    self.symbol(at, format!("link_name of {symbol}"), code);
+                }
+            }
+            "dlsym" | "dlvsym" => {
+                let args = group(tokens.get(i + 1), Delimiter::Parenthesis);
+                if let Some(symbol) = args.and_then(|a| symbol_in(a.stream())) {
+                    self.symbol(at, format!("{name} of {symbol}"), code);
+                }
+            }
+            SYSCALL if !is_punct(before, '.') && !ident_at_before("fn") => {
+                let bound = ["let", "mut", "ref"].iter().any(|w| ident_at_before(w));
+                if bound || (is_punct(tokens.get(i + 1), ':') && !path(i + 1)) {
+                    self.names_syscall = true;
+                } else {
+                    self.syscall(tokens, i, code);
+                }
+            }
+            _ if ASM.contains(&name)
+                && (is_punct(tokens.get(i + 1), '!') || ident_at(i + 1, "as")) =>
+            {
+                let how = if ident_at(i + 1, "as") { " as" } else { "!" };
+                self.direct.push(Signal {
+                    at,
+                    line: code.line(at),
+                    call: format!("{name}{how}, whose syscalls the scan can't read"),
+                    held: None,
+                    literal: false,
+                });
+            }
+            "kill" if !is_punct(before, '.') => {
                 self.bare_kills.push(at);
             }
             _ if RAW.contains(&name) => found(name.to_owned(), i + 1, None, self),
             _ => {}
         }
     }
+
+    /// The `fn`s an `extern` block at `tokens[i]` declares by a name the scan reads but finds
+    /// only by its path. A `RAW` name is found wherever it is written.
+    fn extern_block(&mut self, tokens: &[TokenTree], i: usize, code: &Code) {
+        let abi = usize::from(matches!(tokens.get(i + 1), Some(TokenTree::Literal(_))));
+        let Some(body) = group(tokens.get(i + 1 + abi), Delimiter::Brace) else {
+            return;
+        };
+        let items: Vec<TokenTree> = body.stream().into_iter().collect();
+        for pair in items.windows(2) {
+            let [TokenTree::Ident(f), declared @ TokenTree::Ident(name)] = pair else {
+                continue;
+            };
+            let name = name.unraw().to_string();
+            if is(f, "fn") && (NAMED_BY_PATH.contains(&name.as_str()) || name == SYSCALL) {
+                let at = start(declared, code);
+                self.direct.push(Signal {
+                    at,
+                    line: code.line(at),
+                    call: format!("extern fn {name}"),
+                    held: Some(Held::Imported),
+                    literal: false,
+                });
+            }
+        }
+    }
+
+    /// A raw symbol named at `at` by a string, which reaches it by no name the scan reads.
+    fn symbol(&mut self, at: usize, call: String, code: &Code) {
+        self.direct.push(Signal {
+            at,
+            line: code.line(at),
+            call,
+            held: Some(Held::Imported),
+            literal: false,
+        });
+    }
+
+    /// `syscall` at `tokens[i]`: called, its number, which counts unless it is a `SYS_*` name by
+    /// libc's path; otherwise taken as a value, unless a `use` brings it in.
+    fn syscall(&mut self, tokens: &[TokenTree], i: usize, code: &Code) {
+        let Some(token) = tokens.get(i) else { return };
+        let at = start(token, code);
+        let Some(args) = group(tokens.get(i + 1), Delimiter::Parenthesis) else {
+            if !is_punct(i.checked_sub(1).and_then(|b| tokens.get(b)), ':') {
+                self.bare_syscalls.insert(at);
+            }
+            if !called_at(tokens, i + 1) {
+                self.direct.push(Signal {
+                    at,
+                    line: code.line(at),
+                    call: SYSCALL.to_owned(),
+                    held: Some(Held::Value),
+                    literal: false,
+                });
+            }
+            return;
+        };
+        let args: Vec<TokenTree> = args.stream().into_iter().collect();
+        let mut k = usize::from(is_punct(args.first(), ':')) * 2;
+        let mut by_libc = false;
+        while let Some(TokenTree::Ident(segment)) = args.get(k)
+            && is_punct(args.get(k + 1), ':')
+            && is_punct(args.get(k + 2), ':')
+        {
+            by_libc = is(segment, "libc");
+            k += 3;
+        }
+        let named = by_libc
+            && matches!(args.get(k), Some(TokenTree::Ident(n)) if n.unraw().to_string().starts_with("SYS_"))
+            && (args.get(k + 1).is_none() || is_punct(args.get(k + 1), ','));
+        if let Some(number) = args.get(k) {
+            self.syscalled.insert(start(number, code));
+        }
+        if !named {
+            self.direct.push(Signal {
+                at,
+                line: code.line(at),
+                call: BY_NUMBER.to_owned(),
+                held: None,
+                literal: false,
+            });
+        }
+    }
+}
+
+/// The first symbol the scan reads that a string in `stream` names.
+fn symbol_in(stream: TokenStream) -> Option<String> {
+    stream.into_iter().find_map(|token| match &token {
+        TokenTree::Group(g) => symbol_in(g.stream()),
+        other => read_symbol(other),
+    })
+}
+
+/// The name a string literal gives a symbol, a C or byte string's less its trailing NULs, when it
+/// is one the scan reads.
+fn read_symbol(token: &TokenTree) -> Option<String> {
+    let TokenTree::Literal(literal) = token else {
+        return None;
+    };
+    let value = match syn::Lit::new(literal.clone()) {
+        syn::Lit::Str(s) => s.value(),
+        syn::Lit::ByteStr(b) => String::from_utf8_lossy(&b.value()).into_owned(),
+        syn::Lit::CStr(c) => c.value().to_string_lossy().into_owned(),
+        _ => return None,
+    };
+    let name = value.trim_end_matches('\0').to_owned();
+    let read =
+        RAW.contains(&name.as_str()) || NAMED_BY_PATH.contains(&name.as_str()) || name == SYSCALL;
+    read.then_some(name)
 }
 
 /// The `use` statement whose `use` is `tokens[i]`, with a `pub` before it.
@@ -816,6 +983,86 @@ PRODUCT_CHOKEPOINTS = ["crates/bazhen-holder/src/guard.rs"]
                 ("13", "kill_process"),
             ]
             .map(|(line, call)| format!("direct crates/a/src/lib.rs:{line} {call} > {host}"))
+        );
+    }
+
+    #[test]
+    fn finds_pthread_kill_and_pthread_sigqueue_anywhere_and_raise_only_by_a_signal_path() {
+        let text = "use libc::{getpid, raise};\nuse nix::sys::signal::raise as r;\nfn f() {\n    unsafe { libc::pthread_kill(t, 9) };\n    unsafe { libc::pthread_sigqueue(t, 9, v) };\n    nix::sys::pthread::pthread_kill(t, Signal::SIGKILL);\n    unsafe { libc::raise(libc::SIGKILL) };\n    nix::sys::signal::raise(Signal::SIGTERM);\n    let p = libc::pthread_kill;\n    crate::descriptors::raise();\n    granting.raise(store);\n    unsafe { libc::syscall(libc::SYS_rt_tgsigqueueinfo, a, b, c, d) };\n}\n";
+        let host = "crates/bazhen-host-guard";
+        assert_eq!(
+            found(LISTS, &[("crates/a/src/lib.rs", text)]),
+            [
+                (
+                    "1",
+                    "use libc::{getpid, raise}, which names libc and imports raise"
+                ),
+                ("2", "signal::raise"),
+                ("4", "pthread_kill"),
+                ("5", "pthread_sigqueue"),
+                ("6", "pthread_kill"),
+                ("7", "libc::raise"),
+                ("8", "signal::raise"),
+                ("9", "pthread_kill"),
+                ("12", "SYS_rt_tgsigqueueinfo"),
+            ]
+            .map(|(line, call)| format!("direct crates/a/src/lib.rs:{line} {call} > {host}"))
+        );
+    }
+
+    #[test]
+    fn finds_a_syscall_by_number_a_raw_symbol_an_extern_block_declares_and_asm() {
+        let text = "extern \"C\" {\n    fn kill(pid: i32, sig: i32) -> i32;\n    #[link_name = \"kill\"]\n    fn harmless(pid: i32, sig: i32) -> i32;\n    #[link_name = \"getpid\"]\n    fn getpid() -> i32;\n}\nunsafe extern \"C\" { fn raise(sig: i32) -> i32; fn syscall(n: c_long) -> c_long; }\nfn f() {\n    unsafe { libc::syscall(62, pid, 9) };\n    unsafe { syscall(n, pid, 9) };\n    unsafe { libc::syscall(libc::SYS_exit, 0) };\n    unsafe { libc::syscall(libc::SYS_getpid) };\n    unsafe { libc::syscall(libc::SYS_kill + 0, pid, 9) };\n    let s = libc::syscall;\n    unsafe { core::arch::asm!(\"syscall\", in(\"rax\") 62) };\n    x.syscall(1);\n}\nuse libc::syscall;\nfn syscall_of(n: i64) {}\nextern crate alloc;\n";
+        let host = "crates/bazhen-host-guard";
+        let number = "a syscall by a number the scan can't read";
+        assert_eq!(
+            found(LISTS, &[("crates/a/src/lib.rs", text)]),
+            [
+                ("2", "extern fn kill"),
+                ("3", "link_name of kill"),
+                ("8", "extern fn raise"),
+                ("8", "extern fn syscall"),
+                ("10", number),
+                ("11", number),
+                ("14", "SYS_kill"),
+                ("14", number),
+                ("15", "syscall"),
+                ("16", "asm!, whose syscalls the scan can't read"),
+            ]
+            .map(|(line, call)| format!("direct crates/a/src/lib.rs:{line} {call} > {host}"))
+        );
+    }
+
+    #[test]
+    fn finds_a_raw_symbol_dlsym_looks_up_an_asm_renamed_and_a_syscall_numbered_by_no_libc_path() {
+        let text = "fn f(&self) {\n    let p = unsafe { libc::dlsym(libc::RTLD_DEFAULT, c\"raise\".as_ptr()) };\n    let q = unsafe { dlvsym(h, CString::new(\"tgkill\").unwrap().as_ptr(), v) };\n    let r = unsafe { libc::dlsym(h, b\"getpid\\0\".as_ptr().cast()) };\n    unsafe { libc::syscall(SYS_getpid) };\n    unsafe { libc::syscall(nix::libc::SYS_getpid) };\n    unsafe { libc::syscall(::libc::SYS_gettid) };\n    let syscall = 3;\n    g(syscall, self.syscall);\n}\nstruct S { syscall: u32 }\nuse std::arch::asm as emit;\nfn h(syscall: i32) {}\n";
+        let host = "crates/bazhen-host-guard";
+        assert_eq!(
+            found(LISTS, &[("crates/a/src/lib.rs", text)]),
+            [
+                ("2", "dlsym of raise"),
+                ("3", "dlvsym of tgkill"),
+                ("5", "a syscall by a number the scan can't read"),
+                ("12", "asm as, whose syscalls the scan can't read"),
+            ]
+            .map(|(line, call)| format!("direct crates/a/src/lib.rs:{line} {call} > {host}"))
+        );
+        assert_eq!(
+            found(
+                LISTS,
+                &[("crates/a/src/lib.rs", "fn f() { g(syscall); }\n")]
+            ),
+            [format!("direct crates/a/src/lib.rs:1 syscall > {host}")]
+        );
+    }
+
+    #[test]
+    fn holds_a_product_chokepoint_to_raw_symbols_it_declares_and_lets_its_path_calls_be() {
+        let guard = "fn f() {\n    unsafe { libc::raise(9) };\n    unsafe { libc::syscall(62, p, 9) };\n    unsafe { libc::pthread_kill(t, 9) };\n}\nextern \"C\" { fn raise(s: i32) -> i32; }\n";
+        let g = "crates/bazhen-holder/src/guard.rs";
+        assert_eq!(
+            found(LISTS, &[(g, guard)]),
+            [format!("held {g}:6 imports extern fn raise")]
         );
     }
 
