@@ -23,11 +23,12 @@ pub enum ItemKind {
     Trait,
 }
 
-/// The syn node an item is: a module's item, or an associated type of an impl or a trait.
+/// The syn node an item is: a module's item, or an associated type of an impl, with the impl, or
+/// of a trait.
 #[derive(Clone, Copy)]
 pub enum Node<'a> {
     Item(&'a syn::Item),
-    ImplType(&'a syn::ImplItemType),
+    ImplType(&'a syn::ImplItemType, &'a syn::ItemImpl),
     TraitType(&'a syn::TraitItemType),
 }
 
@@ -36,7 +37,7 @@ impl fmt::Debug for Node<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::Item(_) => "Item",
-            Self::ImplType(_) => "ImplType",
+            Self::ImplType(..) => "ImplType",
             Self::TraitType(_) => "TraitType",
         })
     }
@@ -549,7 +550,7 @@ impl<'a> ModuleTable<'a> {
                 for inner in &i.items {
                     match inner {
                         syn::ImplItem::Type(ty) => {
-                            self.assoc(module, &ty.ident, Node::ImplType(ty));
+                            self.assoc(module, &ty.ident, Node::ImplType(ty, i));
                         }
                         syn::ImplItem::Fn(f) => self.visit_block(module, region, &f.block, reached),
                         _ => {}
