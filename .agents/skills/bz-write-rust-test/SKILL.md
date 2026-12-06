@@ -56,7 +56,7 @@ runs.
 - [ ] I watched each new test fail on an assertion, and each one falsify didn't kill with a
       mutant has a control commit whose break falsify runs and the test fails under.
 - [ ] A behaviour the daemon or a user can observe also has its test in the black-box suite
-      (`tests/api`), which drives the binary from outside.
+      (`crates/bazhen-daemon/tests/api`), which drives the binary from outside.
 - [ ] `make check` passes.
 
 ## Gotchas

@@ -25,7 +25,7 @@ a review asks for something no check covers.
 | Every new Rust test fails on a mutant of the change, or under a control's break that falsify runs                                       | CI on pull requests (`make test-falsify`)                 |
 | Library errors are typed with thiserror; long-running processes log with tracing                                                        | review                                                    |
 | Every function that takes bytes from outside is fuzzed, or listed with why it is no decoder                                             | `make check` (`crates/bazhen-standards`)                  |
-| Rust components are certified black-box, by the TypeScript suites                                                                       | review                                                    |
+| Rust components are certified black-box, by suites that drive them from outside                                                         | review                                                    |
 | Crates split by dependency weight and I/O boundary, not one per module                                                                  | review                                                    |
 | No crate builds an async runtime, HTTP stack or SQLite unless `HEAVY_ALLOWED` lists it                                                  | `make check` (`crates/bazhen-standards`)                  |
 | Rust signals only from the chokepoint for its role; an import that hides a `kill` counts as a raw call                                  | `make check` (`crates/bazhen-standards`)                  |
@@ -489,9 +489,9 @@ rules match its command line. So:
 
 The CLI's gate is black-box (§ Tests, Black-box first): `crates/bazhen/tests/cli` runs the built
 binary as a process and holds its verbs, output and exit codes against a fake daemon on its
-socket, and `tests/api` runs it against the real one. Neither reaches inside the CLI, so they
-certify its behaviour, not its code. Where jj, uv and ruff snapshot a CLI's output, those suites
-assert it line by line here.
+socket, and `crates/bazhen-daemon/tests/api` runs it against the real one. Neither reaches inside
+the CLI, so they certify its behaviour, not its code. Where jj, uv and ruff snapshot a CLI's
+output, those suites assert it line by line here.
 
 ## Protocol types
 
@@ -841,9 +841,9 @@ What differs:
   `cargo install --locked cargo-mutants@27.1.0`; the `make test-real` image carries it, and
   cargo-nextest, at the versions `crates/bazhen-xtask/rust-tools.json` pins.
 
-**Black-box first.** A Rust component is certified by the TypeScript suites that drive it from
-outside, as `testing.md` § Black-box behaviour tests describes: `tests/api` delivers mail to
-real harness CLIs through the hook, and a program that holds terminals gets a contract suite that
-drives it over its socket. Rust's own tests pin the internals; a behaviour a user or the daemon
+**Black-box first.** A Rust component is certified by the suites that drive it from outside, as
+`testing.md` § Black-box behaviour tests describes: `crates/bazhen-daemon/tests/api` delivers
+mail to real harness CLIs through the hook, and a program that holds terminals gets a contract
+suite that drives it over its socket. Rust's own tests pin the internals; a behaviour a user or the daemon
 can observe gets its test in those suites, so they keep certifying it if the other side is
 rewritten.
