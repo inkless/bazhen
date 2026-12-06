@@ -181,6 +181,10 @@ describe("keyOf", () => {
   });
 });
 
+/** The rust family's args after its paths and reader, as `args` gives them. */
+const rust = (args: Record<string, unknown>) =>
+  argumentsOf(aCase("rust", {}, args), familyNamed("rust")).slice(2);
+
 describe("argumentsOf", () => {
   it("refuses an arg the family doesn't take, one it needs, and a tree of the wrong size", () => {
     expect([
@@ -232,20 +236,12 @@ describe("argumentsOf", () => {
     expect(() => reader("constructor")).toThrow("the check read constructor, which the case lacks");
   });
 
-  it("gives a set arg as a Set, a json arg parsed, and leaves out an optional arg not given", () => {
-    const sets = argumentsOf(
-      aCase("unmarked-signalling-tests", {}, { holderCrates: ["t"] }),
-      familyNamed("unmarked-signalling-tests"),
-    ).slice(2);
+  it("gives a json arg parsed, and leaves out an optional arg not given", () => {
     // The paths and the reader before them are the case's files, shown in the test above.
-    const rust = (args: Record<string, unknown>) =>
-      argumentsOf(aCase("rust", {}, args), familyNamed("rust")).slice(2);
     expect({
-      sets,
       given: rust({ options: '{"fuzzed":null}' }),
       left: rust({}),
     }).toEqual({
-      sets: [undefined, new Set(["t"])],
       given: [{ fuzzed: null }],
       left: [undefined],
     });

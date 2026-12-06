@@ -23,15 +23,15 @@ import {
  * One of a family's parameters, in order: `paths` the tree's paths, sorted; `read` a reader of
  * the tree that throws on a path it doesn't hold; `file` and `text` the path and text of a tree
  * of one file; `entries` the tree as `{ path, text }`s; `arg` the case's arg of that name, as
- * TOML gives it, a `set` of a TOML array, or the `json` a TOML string holds (for values with
- * nulls, such as cargo metadata). An optional arg the case leaves out is passed as undefined, so
+ * TOML gives it, or the `json` a TOML string holds (for values with nulls, such as cargo
+ * metadata). An optional arg the case leaves out is passed as undefined, so
  * the function's own default holds.
  */
 export type Param =
   | { kind: "paths" | "read" | "file" | "text" | "entries" }
-  | { kind: "arg"; name: string; as: "value" | "set" | "json"; shape: Shape; optional: boolean };
+  | { kind: "arg"; name: string; as: "value" | "json"; shape: Shape; optional: boolean };
 
-/** What TOML value an arg must be: a value arg's own shape, a set's array, a json's string. */
+/** What TOML value an arg must be: a value arg's own shape, a json's string. */
 export type Shape = "string" | "number" | "boolean" | "array" | "table";
 
 /** A family: the check's function it runs, its parameters, and the lists it reads live. */
@@ -55,13 +55,6 @@ const value = (name: string, shape: Shape, optional = false): Param => ({
   name,
   as: "value",
   shape,
-  optional,
-});
-const set = (name: string, optional = false): Param => ({
-  kind: "arg",
-  name,
-  as: "set",
-  shape: "array",
   optional,
 });
 const json = (name: string, optional = false): Param => ({
@@ -145,10 +138,6 @@ export const FAMILIES: Readonly<Record<string, Family>> = {
     lists: () => [SIGNAL_CHOKEPOINTS, ALLOWED_SIGNALS, PRODUCT_CHOKEPOINTS],
   },
   suppressions: { run: check.suppressionFailures, params: [FILE, TEXT] },
-  "unmarked-signalling-tests": {
-    run: check.unmarkedSignallingTests,
-    params: [PATHS, READ, value("nonSignallingCloses", "table", true), set("holderCrates", true)],
-  },
 };
 
 /** The kinds of parameter that hand the function the case's files. */
@@ -223,7 +212,6 @@ function argOf(c: CorpusCase, p: Extract<Param, { kind: "arg" }>): unknown {
       `the ${c.family} family takes TOML ${p.shape} for the arg ${p.name}, and the case's is ${shape}`,
     );
   }
-  if (p.as === "set" && Array.isArray(given)) return new Set(given);
   if (p.as === "json" && typeof given === "string") {
     const parsed: unknown = JSON.parse(given);
     return parsed;
