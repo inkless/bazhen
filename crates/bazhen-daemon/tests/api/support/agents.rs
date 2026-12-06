@@ -197,10 +197,23 @@ impl Daemon {
         view.type_text(text)?;
         wait_until("the typed prompt on the cursor's row", || {
             Ok(at_cursor()? > before)
-        })?;
+        })
+        .map_err(|e| self.with_cursor(&terminal, &e))?;
         view.type_text("\r")?;
         view.close();
         Ok(())
+    }
+
+    /// `e`, with the screen `terminal` shows and the row its cursor is on.
+    fn with_cursor(&self, terminal: &str, e: &dyn std::fmt::Display) -> String {
+        match self.holder_shows(terminal) {
+            Ok(shown) => format!(
+                "{e}, the cursor on row {} of:\n{}",
+                shown.cursor.1,
+                shown.screen().join("\n")
+            ),
+            Err(read) => format!("{e}, and the screen unread: {read}"),
+        }
     }
 
     /// What the transcript the agent's Claude Code hooks last named holds, as the daemon
