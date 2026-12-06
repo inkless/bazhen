@@ -3,6 +3,9 @@
 
 use std::collections::{BTreeMap, HashMap};
 
+pub(crate) mod least;
+pub(crate) mod read;
+
 /// The flag in `/proc/net/unix` of a socket that accepts connections.
 const ACCEPTS: u32 = 0x1_00_00;
 

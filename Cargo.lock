@@ -394,6 +394,9 @@ dependencies = [
 name = "bazhen-soak"
 version = "0.1.0"
 dependencies = [
+ "bazhen-holder-engine",
+ "bazhen-host-guard",
+ "bazhen-protocol",
  "bazhen-test-signal",
  "bazhen-tools",
  "jiff",
@@ -404,6 +407,7 @@ dependencies = [
  "serde_json",
  "signal-hook",
  "thiserror",
+ "tokio",
 ]
 
 [[package]]

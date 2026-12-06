@@ -142,6 +142,9 @@ checksum = "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d"
 "crates/bazhen-soak/src/worker.rs::take_replies" = "replies"
 "crates/bazhen-soak/src/worker.rs::Replies::then" = "replies"
 "crates/bazhen-soak/src/worker.rs::printable" = "replies"
+"crates/bazhen-soak/src/screen.rs::split_at_cursor" = "screens"
+"crates/bazhen-soak/src/screen.rs::screen_of" = "screens"
+"crates/bazhen-soak/src/screen.rs::attach_markers" = "screens"
 "crates/bazhen-hook/src/lib.rs::is_late" = "parse_reply"
 "crates/bazhen/src/reply.rs::decode" = "reply"
 "crates/bazhen/src/attach/attachment.rs::Attachment::keys" = "attach"
@@ -210,6 +213,23 @@ checksum = "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d"
 # The functions that take or read bytes and aren't decoders, each with why (FUZZED_DECODERS above).
 [NOT_DECODERS]
 "crates/bazhen-soak/src/worker.rs::reply" = "reached only through take_replies, fuzzed"
+"crates/bazhen-soak/src/screen.rs::drawn" = "reached only through split_at_cursor and screen_of, fuzzed"
+"crates/bazhen-soak/src/sample/read.rs::output" = """\
+  runs ps, lsof or ss on the soak's own processes and returns their output whole, as text, to \
+  ps_rss, lsof_names and ss_peers"""
+"crates/bazhen-soak/src/sample/read.rs::process_use" = """\
+  reads the kernel's /proc text of one of the soak's processes, or ps and lsof's, and hands it to \
+  rss_in, ps_rss, lsof_names, pty_masters and pidfds"""
+"crates/bazhen-soak/src/sample/read.rs::rss_of" = """\
+  reads the kernel's /proc status of one of the soak's processes, or ps's, and hands it to rss_in \
+  or ps_rss"""
+"crates/bazhen-soak/src/sample/read.rs::live_children" = """\
+  reads the kernel's /proc stat of each process and hands it to parent_in"""
+"crates/bazhen-soak/src/sample/read.rs::socket_table" = """\
+  reads the kernel's /proc/net tables and ss's output and hands them to unix_sockets, tcp_sockets \
+  and ss_peers"""
+"crates/bazhen-soak/src/sample/read.rs::host_names" = """\
+  reads /etc/passwd and hands it to user_named, for the name to take out of a run's paths"""
 "crates/bazhen-soak/src/worker/run.rs::Worker::write" = "an encoder: it writes what the worker prints"
 "crates/bazhen-soak/src/worker/run.rs::read_input" = """\
   reads the terminal's input only to hand it to take_replies and printable, fuzzed"""

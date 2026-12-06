@@ -7,4 +7,5 @@ pub mod judge;
 pub mod profile;
 pub mod run;
 pub mod sample;
+pub mod screen;
 pub mod worker;
