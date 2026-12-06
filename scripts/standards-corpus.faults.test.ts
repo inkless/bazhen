@@ -182,36 +182,20 @@ describe("keyOf", () => {
 });
 
 describe("argumentsOf", () => {
-  it("refuses an arg the family doesn't take, one it needs, and a tree of the wrong size", () => {
+  it("refuses any arg, as no family takes one, and a tree of the wrong size", () => {
     expect([
       refusal(aCase("suppressions", { "a.ts": "" }, { extra: 1 }), familyNamed("suppressions")),
-      refusal(aCase("base-list", {}, { before: [] }), familyNamed("base-list")),
+      refusal(
+        aCase("signal-chokepoints", { "a.rs": "" }, { before: [] }),
+        familyNamed("signal-chokepoints"),
+      ),
       refusal(aCase("suppressions", { "a.ts": "", "b.ts": "" }), familyNamed("suppressions")),
       refusal(aCase("suppressions", {}), familyNamed("suppressions")),
     ]).toEqual([
       "Error: the suppressions family takes no arg extra",
-      "Error: the base-list family needs the arg files",
+      "Error: the signal-chokepoints family takes no arg before",
       "Error: the suppressions family reads one file, and the case has 2",
       "Error: the suppressions family reads one file, and the case has 0",
-    ]);
-  });
-
-  it("refuses files given to a family that reads none", () => {
-    expect(
-      refusal(
-        aCase("base-list", { "a.ts": "" }, { before: [], files: 1 }),
-        familyNamed("base-list"),
-      ),
-    ).toBe("Error: the base-list family reads no files, and the case has 1");
-  });
-
-  it("refuses an arg of another shape than its family takes", () => {
-    expect([
-      refusal(aCase("base-list", {}, { before: {}, files: 1 }), familyNamed("base-list")),
-      refusal(aCase("base-list", {}, { before: [], files: "1" }), familyNamed("base-list")),
-    ]).toEqual([
-      "Error: the base-list family takes TOML array for the arg before, and the case's is table",
-      "Error: the base-list family takes TOML number for the arg files, and the case's is string",
     ]);
   });
 

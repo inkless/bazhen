@@ -22,6 +22,7 @@ pub mod macros;
 pub mod make;
 pub mod manifests;
 pub mod metadata;
+pub mod migrations;
 pub mod names;
 mod pattern;
 pub mod product;
@@ -107,6 +108,7 @@ pub fn check(
         &lists.signals.non_signalling_closes,
         reaching.as_ref(),
     ));
+    out.extend(migrations::failures(tree, &sources, base));
     out.extend(frozen::failures(&sources, base, tree));
     match metadata {
         Ok(meta) => {
