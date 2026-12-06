@@ -6,6 +6,8 @@ pub mod capped;
 pub mod compiled;
 pub mod configs;
 pub mod context;
+pub mod crate_names;
+pub mod decoder_macros;
 pub mod finding;
 pub mod flags;
 pub mod harness_names;
@@ -17,6 +19,7 @@ pub mod manifests;
 pub mod metadata;
 pub mod names;
 mod pattern;
+pub mod product;
 pub mod resolver;
 pub mod rust_code;
 pub mod rust_source;
@@ -71,6 +74,19 @@ pub fn check(tree: &dyn Tree, metadata: Result<&Metadata, &str>) -> Vec<Finding>
         &lists.crates,
     ));
     out.extend(compiled::failures(&sources, &test_only));
+    let product = product::Product::read(&sources, &test_only);
+    out.extend(product.failures.iter().cloned());
+    let manifest_names = crate_names::Manifests::read(tree);
+    out.extend(manifest_names.failures.iter().cloned());
+    let table = resolver::ModuleTable::new(&product.files, &manifest_names.crates(&product.crates));
+    let macros = decoder_macros::Macros::read(
+        tree,
+        &table,
+        &product,
+        &lists.decoders.foreign_macros,
+        &manifest_names,
+    );
+    out.extend(macros.failures);
     out.extend(signals::failures(
         tree,
         &sources,

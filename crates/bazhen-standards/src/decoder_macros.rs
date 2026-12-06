@@ -1,0 +1,906 @@
+//! What in the workspace's product Rust may write an impl the decoder rule can't read: a macro
+//! that is neither std's nor one `FOREIGN_MACROS` pins, or an attribute that isn't the compiler's
+//! own or a derive's helper. Such an impl may answer a call the rule would clear, so a file with
+//! one lets any type answer any name, and a type an unread attribute is on may answer any.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use proc_macro2::{Delimiter, LineColumn, TokenStream, TokenTree};
+use syn::ext::IdentExt as _;
+use toml::{Table, Value};
+
+use crate::crate_names::Manifests;
+use crate::finding::Finding;
+use crate::lists::{ForeignMacro, ReadCrate};
+use crate::product::Product;
+use crate::resolver::{ItemId, ModuleId, ModuleTable, Node, path_before};
+use crate::rust_source::is_punct;
+use crate::tree::Tree;
+
+const LIST: &str = "standards/decoders.toml";
+
+/// Where Cargo.lock says a package from crates.io comes from. A git or path source, or a path
+/// `[patch]`, has another or none, and code no review read; a `[replace]` keeps it, and adds a
+/// `replace` naming the package built instead.
+const CRATES_IO: &str = "registry+https://github.com/rust-lang/crates.io-index";
+
+/// The macros of std, none of which writes an impl. `include!` isn't one: it brings in code the
+/// scan doesn't read.
+const STD_MACROS: [&str; 37] = [
+    "addr_of",
+    "addr_of_mut",
+    "assert",
+    "assert_eq",
+    "assert_ne",
+    "cfg",
+    "column",
+    "compile_error",
+    "concat",
+    "dbg",
+    "debug_assert",
+    "debug_assert_eq",
+    "debug_assert_ne",
+    "env",
+    "eprint",
+    "eprintln",
+    "file",
+    "format",
+    "format_args",
+    "include_bytes",
+    "include_str",
+    "line",
+    "matches",
+    "module_path",
+    "option_env",
+    "panic",
+    "pin",
+    "print",
+    "println",
+    "stringify",
+    "thread_local",
+    "todo",
+    "unimplemented",
+    "unreachable",
+    "vec",
+    "write",
+    "writeln",
+];
+
+/// The macros of `STD_MACROS` a file names only by a path or a `use`: the rest are in its prelude.
+const UNPRELUDED_MACROS: [&str; 3] = ["addr_of", "addr_of_mut", "pin"];
+
+/// The attributes the compiler reads itself, which write no item.
+const BUILTIN_ATTRIBUTES: [&str; 17] = [
+    "allow",
+    "cfg",
+    "cold",
+    "deny",
+    "deprecated",
+    "doc",
+    "expect",
+    "forbid",
+    "ignore",
+    "inline",
+    "must_use",
+    "non_exhaustive",
+    "repr",
+    "should_panic",
+    "test",
+    "track_caller",
+    "warn",
+];
+
+/// The derives of std. Each writes an impl, for the type derived only, of a trait whose methods
+/// a carrier's own can't lose a call to.
+const STD_DERIVES: [&str; 9] = [
+    "Clone",
+    "Copy",
+    "Debug",
+    "Default",
+    "Eq",
+    "Hash",
+    "Ord",
+    "PartialEq",
+    "PartialOrd",
+];
+
+/// The helper attributes of the derives the workspace uses (serde's, thiserror's, Default's,
+/// schemars'), which the derive reads and the compiler drops.
+const DERIVE_HELPERS: [&str; 7] = [
+    "backtrace",
+    "default",
+    "error",
+    "from",
+    "schemars",
+    "serde",
+    "source",
+];
+
+/// Words that may come right before a `!` that negates, as `if !(x)` does.
+const KEYWORDS: [&str; 15] = [
+    "as", "break", "else", "if", "in", "let", "loop", "match", "move", "mut", "return", "unsafe",
+    "where", "while", "yield",
+];
+
+/// What the decoder rule takes from the workspace's macros and attributes.
+#[derive(Debug, Default)]
+pub struct Macros {
+    /// The macros of `FOREIGN_MACROS` held to the source a review read.
+    pub pinned: BTreeSet<String>,
+    /// The product files a macro or attribute may write an impl in that the scan can't read.
+    pub unread: BTreeSet<String>,
+    /// The structs an attribute the scan can't read is on: a derive not std's, or one that isn't
+    /// the compiler's own, which may write any impl or rewrite the type whole.
+    pub opaque: BTreeSet<ItemId>,
+    /// Why a pin doesn't hold, and each entry no product code calls.
+    pub failures: Vec<Finding>,
+}
+
+impl Macros {
+    pub fn read(
+        tree: &dyn Tree,
+        table: &ModuleTable<'_>,
+        product: &Product,
+        foreign: &BTreeMap<String, ForeignMacro>,
+        manifests: &Manifests,
+    ) -> Self {
+        let (pinned, mut failures) = pins(tree, foreign, manifests);
+        let mut rules = BTreeSet::new();
+        for tokens in product.tokens.values() {
+            macro_rules(tokens.clone(), &mut rules);
+        }
+        let mut called = BTreeSet::new();
+        let mut unread = BTreeSet::new();
+        for (file, tokens) in &product.tokens {
+            let mut scan = Scan {
+                table,
+                file,
+                pinned: &pinned,
+                rules: &rules,
+                called: &mut called,
+                unread: false,
+            };
+            scan.stream(tokens.clone());
+            if scan.unread {
+                unread.insert(file.clone());
+            }
+        }
+        let opaque = table
+            .item_ids()
+            .filter(|id| {
+                table.item(*id).is_some_and(|item| match item.node {
+                    Node::Item(syn::Item::Struct(s)) => !s
+                        .attrs
+                        .iter()
+                        .all(|a| known_on_type(table, &item.file, item.at, a)),
+                    _ => false,
+                })
+            })
+            .collect();
+        for key in foreign.keys().filter(|k| !called.contains(*k)) {
+            failures.push(Finding::new(
+                "decoders.foreign-uncalled",
+                LIST,
+                format!("FOREIGN_MACROS lists {key}, which no product code calls."),
+            ));
+        }
+        Self {
+            pinned,
+            unread,
+            opaque,
+            failures,
+        }
+    }
+}
+
+/// A package Cargo.lock locks.
+struct Locked {
+    version: String,
+    source: Option<String>,
+    checksum: Option<String>,
+    replace: Option<String>,
+}
+
+/// Each package Cargo.lock locks, by name; none when it can't be read.
+fn locked(tree: &dyn Tree) -> BTreeMap<String, Vec<Locked>> {
+    let mut out: BTreeMap<String, Vec<Locked>> = BTreeMap::new();
+    let lock = tree
+        .read("Cargo.lock")
+        .ok()
+        .and_then(|bytes| String::from_utf8(bytes).ok())
+        .and_then(|text| text.parse::<Table>().ok());
+    let packages = lock
+        .as_ref()
+        .and_then(|l| l.get("package"))
+        .and_then(Value::as_array);
+    for package in packages.into_iter().flatten().filter_map(Value::as_table) {
+        let field = |key: &str| package.get(key).and_then(Value::as_str).map(str::to_owned);
+        if let (Some(name), Some(version)) = (field("name"), field("version")) {
+            out.entry(name).or_default().push(Locked {
+                version,
+                source: field("source"),
+                checksum: field("checksum"),
+                replace: field("replace"),
+            });
+        }
+    }
+    out
+}
+
+/// The paths of `foreign` whose every crate read is the one package Cargo.lock locks, at the
+/// version and with the checksum read, from crates.io; whose reason says it read each; and no
+/// crate of which a manifest renames, or takes under its name. Why each other isn't.
+fn pins(
+    tree: &dyn Tree,
+    foreign: &BTreeMap<String, ForeignMacro>,
+    manifests: &Manifests,
+) -> (BTreeSet<String>, Vec<Finding>) {
+    let lock = locked(tree);
+    let renamed = manifests.renamed();
+    let mut pinned = BTreeSet::new();
+    let mut out = Vec::new();
+    for (path, entry) in foreign {
+        let mut held = !entry.read.is_empty() && manifests.readable;
+        let first = path.split("::").next().unwrap_or_default();
+        let names: BTreeSet<&str> = std::iter::once(first)
+            .chain(entry.read.keys().map(String::as_str))
+            .collect();
+        for name in names {
+            if let Some(manifest) = renamed.get(&name.replace('-', "_")) {
+                held = false;
+                out.push(Finding::new(
+                    "decoders.foreign-renamed",
+                    *manifest,
+                    format!(
+                        "renames a crate to or from {name}, which FOREIGN_MACROS trusts {path} \
+                         by, so the name may be another crate's: take the crate by its own name."
+                    ),
+                ));
+            }
+        }
+        for (name, ReadCrate { version, checksum }) in &entry.read {
+            let found = lock.get(name).map_or(&[][..], Vec::as_slice);
+            match found {
+                [one] if one.version == *version => {
+                    if one.source.as_deref() != Some(CRATES_IO)
+                        || one.checksum.as_deref() != Some(checksum.as_str())
+                        || one.replace.is_some()
+                    {
+                        held = false;
+                        let replaced = one
+                            .replace
+                            .as_ref()
+                            .map_or_else(String::new, |r| format!(", replaced by {r}"));
+                        out.push(Finding::new(
+                            "decoders.foreign-source",
+                            LIST,
+                            format!(
+                                "FOREIGN_MACROS read {path} in {name} {version} from crates.io \
+                                 with checksum {checksum}, but Cargo.lock takes it from {} with \
+                                 checksum {}{replaced}: read the expansion of the source it \
+                                 takes, and pin that if it still writes no impl.",
+                                one.source.as_deref().unwrap_or("no registry"),
+                                one.checksum.as_deref().unwrap_or("none"),
+                            ),
+                        ));
+                    }
+                }
+                _ => {
+                    held = false;
+                    let locks = if found.is_empty() {
+                        format!("no {name}")
+                    } else {
+                        let versions: Vec<&str> =
+                            found.iter().map(|l| l.version.as_str()).collect();
+                        format!("{name} {}", versions.join(", "))
+                    };
+                    out.push(Finding::new(
+                        "decoders.foreign-unlocked",
+                        LIST,
+                        format!(
+                            "FOREIGN_MACROS read {path} in {name} {version}, but Cargo.lock \
+                             locks {locks}: read its expansion at the locked version again, and \
+                             pin that version if it still writes no impl."
+                        ),
+                    ));
+                }
+            }
+            if !entry.reason.contains(&format!("{name}@{version} ")) || !read_reason(&entry.reason)
+            {
+                held = false;
+                out.push(Finding::new(
+                    "decoders.foreign-reason",
+                    LIST,
+                    format!(
+                        "FOREIGN_MACROS's reason for {path} doesn't say it read {name}@{version}: \
+                         write it as `read <crate>@<version> <file>: expansion writes no impl`."
+                    ),
+                ));
+            }
+        }
+        if held {
+            pinned.insert(path.clone());
+        }
+    }
+    (pinned, out)
+}
+
+/// Whether a reason has the form `read <what>: expansion writes no impl`, on one line.
+fn read_reason(reason: &str) -> bool {
+    !reason.contains('\n')
+        && reason
+            .strip_prefix("read ")
+            .and_then(|r| r.strip_suffix(": expansion writes no impl"))
+            .is_some_and(|what| !what.is_empty())
+}
+
+/// Each macro `stream` defines by `macro_rules!` or `macro`, at any depth.
+fn macro_rules(stream: TokenStream, out: &mut BTreeSet<String>) {
+    let tokens: Vec<TokenTree> = stream.into_iter().collect();
+    for (i, token) in tokens.iter().enumerate() {
+        match token {
+            TokenTree::Group(g) => macro_rules(g.stream(), out),
+            TokenTree::Ident(word) if word == "macro_rules" && is_punct(tokens.get(i + 1), '!') => {
+                if let Some(TokenTree::Ident(name)) = tokens.get(i + 2) {
+                    out.insert(name.unraw().to_string());
+                }
+            }
+            TokenTree::Ident(word) if word == "macro" => {
+                if let Some(TokenTree::Ident(name)) = tokens.get(i + 1) {
+                    out.insert(name.unraw().to_string());
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// One file's scan for what may write an impl the decoder rule can't read.
+struct Scan<'s, 't> {
+    table: &'s ModuleTable<'t>,
+    file: &'s str,
+    pinned: &'s BTreeSet<String>,
+    /// The workspace's own macros, by name: a call of one is never known, since its body may
+    /// assemble an impl from the tokens it is handed.
+    rules: &'s BTreeSet<String>,
+    /// Each path a macro of another crate is called by.
+    called: &'s mut BTreeSet<String>,
+    unread: bool,
+}
+
+impl Scan<'_, '_> {
+    fn stream(&mut self, stream: TokenStream) {
+        let tokens: Vec<TokenTree> = stream.into_iter().collect();
+        for (i, token) in tokens.iter().enumerate() {
+            match token {
+                TokenTree::Group(g) => self.stream(g.stream()),
+                TokenTree::Punct(p) if p.as_char() == '!' => self.call(&tokens, i),
+                TokenTree::Punct(p) if p.as_char() == '#' => self.attribute(&tokens, i),
+                _ => {}
+            }
+        }
+    }
+
+    /// A macro call: a name, its `!` at `i`, and a bracket. A word that may negate (`if !(x)`)
+    /// isn't one.
+    fn call(&mut self, tokens: &[TokenTree], i: usize) {
+        if !matches!(tokens.get(i + 1), Some(TokenTree::Group(_))) {
+            return;
+        }
+        let Some(name_at) = i.checked_sub(1) else {
+            return;
+        };
+        let Some(TokenTree::Ident(name)) = tokens.get(name_at) else {
+            return;
+        };
+        let written = name.to_string();
+        if !written.starts_with("r#") && KEYWORDS.contains(&written.as_str()) {
+            return;
+        }
+        let at = tokens.get(i).map(|t| t.span().start());
+        let known = match (path_before(tokens, name_at), at) {
+            (Some(path), Some(at)) => self.known_macro(at, &path),
+            _ => false,
+        };
+        self.unread |= !known;
+    }
+
+    fn known_macro(&mut self, at: LineColumn, path: &[String]) -> bool {
+        let (rules, pinned) = (self.rules, self.pinned);
+        let called = &mut *self.called;
+        known_in(self.table, self.file, at, path, |origin| {
+            let (from, name) = ends(origin);
+            match from {
+                "prelude" => {
+                    STD_MACROS.contains(&name)
+                        && !UNPRELUDED_MACROS.contains(&name)
+                        && !rules.contains(name)
+                }
+                "std" | "core" | "alloc" => STD_MACROS.contains(&name),
+                _ => {
+                    called.insert(origin.to_owned());
+                    pinned.contains(origin)
+                }
+            }
+        })
+    }
+
+    /// An attribute: its `#` at `i`, maybe a `!`, and a `[…]`.
+    fn attribute(&mut self, tokens: &[TokenTree], i: usize) {
+        let open = if is_punct(tokens.get(i + 1), '!') {
+            i + 2
+        } else {
+            i + 1
+        };
+        let Some(TokenTree::Group(g)) = tokens.get(open) else {
+            return;
+        };
+        if g.delimiter() != Delimiter::Bracket {
+            return;
+        }
+        let at = tokens.get(i).map(|t| t.span().start());
+        let body: Vec<TokenTree> = g.stream().into_iter().collect();
+        let (path, args) = parts(&body);
+        let known = at.is_some_and(|at| {
+            known_attribute(self.table, self.file, at, &path, &args, &|name, _| {
+                BUILTIN_ATTRIBUTES.contains(&name)
+                    || DERIVE_HELPERS.contains(&name)
+                    || name == "derive"
+            })
+        });
+        self.unread |= !known;
+    }
+}
+
+/// An origin's first and last names: `std::format` is `std` and `format`.
+fn ends(origin: &str) -> (&str, &str) {
+    let (from, rest) = origin.split_once("::").unwrap_or((origin, ""));
+    (from, rest.rsplit("::").next().unwrap_or_default())
+}
+
+/// An attribute's body, `path(args)` or `path = value`, as its path and its `(…)`'s tokens; a
+/// path it can't read is empty.
+fn parts(body: &[TokenTree]) -> (Vec<String>, Vec<TokenTree>) {
+    let mut path = Vec::new();
+    let mut i = 0;
+    while let Some(TokenTree::Ident(name)) = body.get(i) {
+        path.push(name.unraw().to_string());
+        if is_punct(body.get(i + 1), ':') && is_punct(body.get(i + 2), ':') {
+            i += 3;
+        } else {
+            i += 1;
+            break;
+        }
+    }
+    let args = match body.get(i) {
+        Some(TokenTree::Group(g))
+            if !path.is_empty() && g.delimiter() == Delimiter::Parenthesis =>
+        {
+            g.stream().into_iter().collect()
+        }
+        _ => Vec::new(),
+    };
+    (path, args)
+}
+
+/// `tokens` split at their commas.
+fn by_comma(tokens: &[TokenTree]) -> Vec<&[TokenTree]> {
+    tokens
+        .split(|t| is_punct(Some(t), ','))
+        .filter(|part| !part.is_empty())
+        .collect()
+}
+
+/// Whether an attribute `path(args)`, in a module at `at` in `file`, is one `name` accepts by its
+/// bare name: the compiler's own, or a `cfg_attr` adding only such, read by a name no `use`
+/// rebinds.
+fn known_attribute(
+    table: &ModuleTable<'_>,
+    file: &str,
+    at: LineColumn,
+    path: &[String],
+    args: &[TokenTree],
+    name: &dyn Fn(&str, &[TokenTree]) -> bool,
+) -> bool {
+    if path.is_empty() {
+        return false;
+    }
+    if path == ["cfg_attr"] {
+        return by_comma(args).into_iter().skip(1).all(|part| {
+            let (path, args) = parts(part);
+            known_attribute(table, file, at, &path, &args, name)
+        });
+    }
+    known_in(table, file, at, path, |origin| {
+        origin
+            .strip_prefix("prelude::")
+            .is_some_and(|bare| name(bare, args))
+    })
+}
+
+/// Whether an attribute on a type is one the scan reads: the compiler's own, or a derive of std's
+/// only, which writes no impl whose methods a carrier's own may lose a call to.
+fn known_on_type(
+    table: &ModuleTable<'_>,
+    file: &str,
+    at: LineColumn,
+    attr: &syn::Attribute,
+) -> bool {
+    let meta_path = attr.path();
+    if meta_path.leading_colon.is_some() {
+        return false;
+    }
+    let path: Vec<String> = meta_path
+        .segments
+        .iter()
+        .map(|s| s.ident.unraw().to_string())
+        .collect();
+    let args: Vec<TokenTree> = match &attr.meta {
+        syn::Meta::List(list) if matches!(list.delimiter, syn::MacroDelimiter::Paren(_)) => {
+            list.tokens.clone().into_iter().collect()
+        }
+        _ => Vec::new(),
+    };
+    known_attribute(table, file, at, &path, &args, &|name, args| {
+        if name != "derive" {
+            return BUILTIN_ATTRIBUTES.contains(&name);
+        }
+        by_comma(args).into_iter().all(|derive| {
+            let (path, _) = parts(derive);
+            !path.is_empty()
+                && known_in(table, file, at, &path, |origin| {
+                    let (from, last) = ends(origin);
+                    STD_DERIVES.contains(&last) && matches!(from, "prelude" | "std" | "core")
+                })
+        })
+    })
+}
+
+/// Whether every module the code at `at` in `file` is in takes `path` to names `known` accepts.
+fn known_in(
+    table: &ModuleTable<'_>,
+    file: &str,
+    at: LineColumn,
+    path: &[String],
+    mut known: impl FnMut(&str) -> bool,
+) -> bool {
+    table
+        .modules_at(file, at)
+        .into_iter()
+        .all(|m| origins(table, m, path, true, 0).is_some_and(|all| all.iter().all(|o| known(o))))
+}
+
+/// Where a macro or attribute written as `path` in `module` comes from: each path outside the
+/// workspace it may name (`std::format`, `tracing::warn`), or `prelude::<name>` for a bare name no
+/// `use` binds where `prelude` allows one. `None` when it may be the workspace's own, or the scan
+/// can't tell: a glob in a module on the way may bring the name in, a `use` binds a crate's name
+/// to another path, or a re-export goes round.
+fn origins(
+    table: &ModuleTable<'_>,
+    module: ModuleId,
+    path: &[String],
+    prelude: bool,
+    depth: usize,
+) -> Option<Vec<String>> {
+    if depth > 16 {
+        return None;
+    }
+    let here = table.module_of(module);
+    let (first, rest) = path.split_first()?;
+    let (last, holder) = path.split_last()?;
+    if rest.is_empty() {
+        if here.has_globs() {
+            return None;
+        }
+        let uses = here.uses_of(first);
+        if uses.is_empty() {
+            return prelude.then(|| vec![format!("prelude::{first}")]);
+        }
+        return all_of(
+            uses.iter()
+                .map(|u| origins(table, module, &u.path, false, depth + 1)),
+        );
+    }
+    if !matches!(first.as_str(), "crate" | "self" | "super") {
+        if here.has_globs() {
+            return None;
+        }
+        if here
+            .uses_of(first)
+            .iter()
+            .any(|u| joined(&u.path) != *first)
+        {
+            return None;
+        }
+    }
+    let found = table.resolve(module, holder, false);
+    if !found.items.is_empty() || !found.unresolved.is_empty() {
+        return None;
+    }
+    if found.modules.is_empty() {
+        return Some(vec![joined(path)]);
+    }
+    all_of(
+        found
+            .modules
+            .iter()
+            .map(|m| origins(table, *m, std::slice::from_ref(last), false, depth + 1)),
+    )
+}
+
+/// A path's names joined by `::`, a root path's leading `""` left out.
+fn joined(path: &[String]) -> String {
+    let names: Vec<&str> = path
+        .iter()
+        .map(String::as_str)
+        .filter(|p| !p.is_empty())
+        .collect();
+    names.join("::")
+}
+
+/// Every list's names, or `None` when any one is.
+fn all_of(lists: impl Iterator<Item = Option<Vec<String>>>) -> Option<Vec<String>> {
+    let mut out = Vec::new();
+    for list in lists {
+        out.extend(list?);
+    }
+    Some(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::rust_source::Sources;
+    use crate::tree::MemTree;
+
+    const LOCK: &str = "version = 4\n\n[[package]]\nname = \"tracing\"\nversion = \"0.1.44\"\n\
+        source = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"aa\"\n\n\
+        [[package]]\nname = \"tracing-core\"\nversion = \"0.1.36\"\n\
+        source = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"bb\"\n";
+
+    const MANIFEST: &str = "[package]\nname = \"a\"\n[dependencies]\ntracing = \"0.1\"\n\
+        tokio = \"1\"\nserde = \"1\"\n";
+
+    /// A path, each crate read as its name, version and checksum, and the reason.
+    type Entry<'e> = (&'e str, &'e [(&'e str, &'e str, &'e str)], &'e str);
+
+    fn foreign(entries: &[Entry<'_>]) -> BTreeMap<String, ForeignMacro> {
+        entries
+            .iter()
+            .map(|(path, read, reason)| {
+                let read = read
+                    .iter()
+                    .map(|(name, version, checksum)| {
+                        let pin = ReadCrate {
+                            version: (*version).to_owned(),
+                            checksum: (*checksum).to_owned(),
+                        };
+                        ((*name).to_owned(), pin)
+                    })
+                    .collect();
+                let reason = (*reason).to_owned();
+                ((*path).to_owned(), ForeignMacro { read, reason })
+            })
+            .collect()
+    }
+
+    fn warn() -> BTreeMap<String, ForeignMacro> {
+        foreign(&[(
+            "tracing::warn",
+            &[
+                ("tracing", "0.1.44", "aa"),
+                ("tracing-core", "0.1.36", "bb"),
+            ],
+            "read tracing@0.1.44 src/macros.rs and tracing-core@0.1.36 src/lib.rs: expansion \
+             writes no impl",
+        )])
+    }
+
+    /// The macros of a workspace of `files` with `extra` beside them, and what they say.
+    fn read(
+        files: &[(&str, &str)],
+        extra: &[(&str, &str)],
+        foreign: &BTreeMap<String, ForeignMacro>,
+    ) -> (Macros, Vec<String>) {
+        let mut tree = MemTree::default();
+        tree.insert("Cargo.lock", LOCK);
+        tree.insert("crates/a/Cargo.toml", MANIFEST);
+        for (path, text) in files.iter().chain(extra) {
+            tree.insert(path, *text);
+        }
+        let sources = Sources::read(&tree);
+        assert!(sources.failures.is_empty(), "{:?}", sources.failures);
+        let product = Product::read(&sources, &BTreeSet::new());
+        let manifests = Manifests::read(&tree);
+        let table = ModuleTable::new(&product.files, &manifests.crates(&product.crates));
+        let macros = Macros::read(&tree, &table, &product, foreign, &manifests);
+        let opaque = macros
+            .opaque
+            .iter()
+            .filter_map(|id| table.item(*id).map(|i| i.name.clone()))
+            .collect();
+        (macros, opaque)
+    }
+
+    fn unread(code: &str) -> bool {
+        let (macros, _) = read(&[("crates/a/src/lib.rs", code)], &[], &warn());
+        !macros.unread.is_empty()
+    }
+
+    fn shown(findings: &[Finding]) -> Vec<String> {
+        let mut out: Vec<String> = findings.iter().map(ToString::to_string).collect();
+        out.sort();
+        out
+    }
+
+    #[test]
+    fn reads_a_macro_of_std_or_one_pinned_and_no_other_however_named() {
+        for code in [
+            "fn f() { let v = vec![1]; println!(\"{v:?}\"); if !(true) {} let _ = 1 != (2); }",
+            "fn f() { std::println!(\"x\"); ::core::assert!(true); core::pin!(x); }",
+            "fn f() { tracing::warn!(\"x\"); }",
+            "use tracing::warn;\nfn f() { warn!(\"x\"); }",
+            "#[derive(Debug, Clone)]\n#[serde(rename_all = \"x\")]\n/// Docs.\nstruct S;",
+            "enum E {\n    #[error(\"x\")]\n    A(#[source] B),\n}",
+            "#[cfg_attr(test, allow(dead_code), inline)]\nfn f() {}",
+            "#![allow(unused)]\nfn f() {}",
+        ] {
+            assert!(!unread(code), "{code}");
+        }
+        for code in [
+            "fn f() { tokio::select! {} }",
+            "macro_rules! vec { () => {} }\nfn f() { vec![]; }",
+            "fn f() { pin!(x); }",
+            "use tracing as t;\nfn f() { t::warn!(\"x\"); }",
+            "use other::*;\nfn f() { println!(\"x\"); }",
+            "use other::println;\nfn f() { println!(\"x\"); }",
+            "fn f() { r#if!(x); }",
+            "#[tokio::main]\nfn f() {}",
+            "#[unsafe(no_mangle)]\nfn f() {}",
+            "#[cfg_attr(test, tokio::main)]\nfn f() {}",
+            "#[::core::prelude::v1::test]\nfn f() {}",
+            "macro_rules! m { ($(#[$a:meta])*) => {} }",
+            "fn f() { tracing::info!(\"x\"); }",
+        ] {
+            assert!(unread(code), "{code}");
+        }
+    }
+
+    #[test]
+    fn follows_a_macro_through_the_workspaces_modules_to_where_it_comes_from() {
+        let (macros, _) = read(
+            &[
+                (
+                    "crates/a/src/lib.rs",
+                    "mod log;\nfn f() { log::warn!(\"x\"); }\n",
+                ),
+                ("crates/a/src/log.rs", "pub use tracing::warn;\n"),
+            ],
+            &[],
+            &warn(),
+        );
+        assert!(macros.unread.is_empty());
+        let (macros, _) = read(
+            &[
+                (
+                    "crates/a/src/lib.rs",
+                    "mod log;\nfn f() { log::warn!(\"x\"); }\n",
+                ),
+                ("crates/a/src/log.rs", "pub fn warn() {}\n"),
+            ],
+            &[],
+            &warn(),
+        );
+        assert_eq!(
+            macros.unread,
+            BTreeSet::from(["crates/a/src/lib.rs".to_owned()])
+        );
+    }
+
+    #[test]
+    fn takes_a_struct_with_an_attribute_it_cant_read_as_opaque() {
+        let code = "#[derive(Debug, std::fmt::Debug, PartialEq)]\nstruct Plain;\n\
+            #[derive(serde::Serialize)]\nstruct Derived;\n#[serde(rename = \"x\")]\nstruct Helped;\n\
+            #[tokio::main]\nstruct Rewritten;\nuse other::Clone;\n#[derive(Clone)]\nstruct Shadowed;\n\
+            #[cfg_attr(test, derive(Debug))]\n#[repr(C)]\nstruct Builtin;\nenum NotAStruct { A }\n";
+        let (_, opaque) = read(&[("crates/a/src/lib.rs", code)], &[], &warn());
+        assert_eq!(opaque, ["Derived", "Helped", "Rewritten", "Shadowed"]);
+    }
+
+    #[test]
+    fn pins_a_foreign_macro_only_to_the_source_a_review_read() {
+        let code = [("crates/a/src/lib.rs", "fn f() { tracing::warn!(\"x\"); }\n")];
+        let (macros, _) = read(&code, &[], &warn());
+        assert_eq!(macros.pinned, BTreeSet::from(["tracing::warn".to_owned()]));
+        assert!(macros.failures.is_empty(), "{:?}", macros.failures);
+        let stale = foreign(&[
+            (
+                "tracing::warn",
+                &[
+                    ("tracing", "0.1.43", "aa"),
+                    ("tracing-core", "0.1.36", "zz"),
+                ],
+                "read tracing@0.1.43 src/macros.rs: expansion writes no impl",
+            ),
+            (
+                "tracing::info",
+                &[],
+                "read nothing: expansion writes no impl",
+            ),
+            ("serde::json", &[("serde", "1.0.0", "cc")], "trust me"),
+        ]);
+        let renames = [(
+            "crates/b/Cargo.toml",
+            "[dependencies]\ntr = { package = \"tracing\" }\n",
+        )];
+        let (macros, _) = read(&code, &renames, &stale);
+        assert!(macros.pinned.is_empty());
+        let list = "standards/decoders.toml: ";
+        assert_eq!(
+            shown(&macros.failures),
+            [
+                "crates/b/Cargo.toml: renames a crate to or from tracing, which FOREIGN_MACROS \
+                 trusts tracing::info by, so the name may be another crate's: take the crate by \
+                 its own name."
+                    .to_owned(),
+                "crates/b/Cargo.toml: renames a crate to or from tracing, which FOREIGN_MACROS \
+                 trusts tracing::warn by, so the name may be another crate's: take the crate by \
+                 its own name."
+                    .to_owned(),
+                format!("{list}FOREIGN_MACROS lists serde::json, which no product code calls."),
+                format!("{list}FOREIGN_MACROS lists tracing::info, which no product code calls."),
+                format!(
+                    "{list}FOREIGN_MACROS read serde::json in serde 1.0.0, but Cargo.lock locks \
+                     no serde: read its expansion at the locked version again, and pin that \
+                     version if it still writes no impl."
+                ),
+                format!(
+                    "{list}FOREIGN_MACROS read tracing::warn in tracing 0.1.43, but Cargo.lock \
+                     locks tracing 0.1.44: read its expansion at the locked version again, and \
+                     pin that version if it still writes no impl."
+                ),
+                format!(
+                    "{list}FOREIGN_MACROS read tracing::warn in tracing-core 0.1.36 from \
+                     crates.io with checksum zz, but Cargo.lock takes it from \
+                     registry+https://github.com/rust-lang/crates.io-index with checksum bb: read \
+                     the expansion of the source it takes, and pin that if it still writes no \
+                     impl."
+                ),
+                format!(
+                    "{list}FOREIGN_MACROS's reason for serde::json doesn't say it read \
+                     serde@1.0.0: write it as `read <crate>@<version> <file>: expansion writes no \
+                     impl`."
+                ),
+                format!(
+                    "{list}FOREIGN_MACROS's reason for tracing::warn doesn't say it read \
+                     tracing-core@0.1.36: write it as `read <crate>@<version> <file>: expansion \
+                     writes no impl`."
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn holds_no_pin_against_a_lock_that_replaces_or_a_manifest_it_cant_read() {
+        let code = [("crates/a/src/lib.rs", "fn f() { tracing::warn!(\"x\"); }\n")];
+        let replaced = LOCK.replace(
+            "checksum = \"aa\"\n",
+            "checksum = \"aa\"\nreplace = \"t 1\"\n",
+        );
+        let (macros, _) = read(&code, &[("Cargo.lock", &replaced)], &warn());
+        assert!(macros.pinned.is_empty());
+        assert_eq!(macros.failures.len(), 1);
+        assert!(
+            macros
+                .failures
+                .iter()
+                .all(|f| f.message.contains(", replaced by t 1:"))
+        );
+        let unreadable = [("crates/b/Cargo.toml", "[package]\nname = 2\n")];
+        let (macros, _) = read(&code, &unreadable, &warn());
+        assert!(macros.pinned.is_empty());
+        assert_eq!(shown(&macros.failures), Vec::<String>::new());
+        let (macros, _) = read(&code, &[("Cargo.lock", "not toml [")], &warn());
+        assert_eq!(macros.failures.len(), 2, "{:?}", macros.failures);
+    }
+}

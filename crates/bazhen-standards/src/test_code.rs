@@ -103,7 +103,7 @@ fn outer_attribute(tokens: &[TokenTree], i: usize) -> Option<bool> {
 }
 
 /// `stream` without what only tests compile: each item, field, variant or element under
-/// `#[cfg(test)]`, its attributes with it, in every group. The tokens kept keep their spans, so
+/// `#[cfg(test)]`, its attributes before and after with it, in every group. The tokens kept keep their spans, so
 /// their lines.
 pub fn product(stream: TokenStream) -> TokenStream {
     product_in(stream, Delimiter::None)
@@ -114,11 +114,24 @@ fn product_in(stream: TokenStream, delimiter: Delimiter) -> TokenStream {
     let tokens: Vec<TokenTree> = stream.into_iter().collect();
     let list = matches!(delimiter, Delimiter::Parenthesis | Delimiter::Bracket);
     let mut out = Vec::new();
+    // Where in `out` the outer attributes just before `i` start.
+    let mut attributes: Option<usize> = None;
     let mut i = 0;
     while let Some(token) = tokens.get(i) {
-        if outer_attribute(&tokens, i) == Some(true) {
-            i = test_item_end(&tokens, i + 2, list);
-            continue;
+        match outer_attribute(&tokens, i) {
+            Some(true) => {
+                if let Some(start) = attributes.take() {
+                    out.truncate(start);
+                }
+                i = test_item_end(&tokens, i + 2, list);
+                continue;
+            }
+            Some(false) => {
+                attributes.get_or_insert(out.len());
+            }
+            // The attribute's `[…]` continues the run its `#` began.
+            None if i > 0 && outer_attribute(&tokens, i - 1).is_some() => {}
+            None => attributes = None,
         }
         out.push(match token {
             TokenTree::Group(g) => {
@@ -143,6 +156,7 @@ fn test_item_end(tokens: &[TokenTree], from: usize, list: bool) -> usize {
         start += 2;
     }
     let element = list || is_element(tokens.get(start..).unwrap_or_default());
+    let to_semicolon = ends_at_semicolon(tokens.get(start..).unwrap_or_default());
     let mut angles = 0usize;
     let mut previous: Option<&TokenTree> = None;
     let mut i = start;
@@ -160,12 +174,39 @@ fn test_item_end(tokens: &[TokenTree], from: usize, list: bool) -> usize {
             }
             TokenTree::Punct(p) if element && angles == 0 && p.as_char() == ',' => break,
             TokenTree::Punct(p) if p.as_char() == ';' => break,
-            TokenTree::Group(g) if !element && g.delimiter() == Delimiter::Brace => break,
+            TokenTree::Group(g)
+                if !element && !to_semicolon && g.delimiter() == Delimiter::Brace =>
+            {
+                break;
+            }
             _ => {}
         }
         previous = Some(token);
     }
     i
+}
+
+/// Whether `tokens` start an item or statement that ends only at its `;`, whatever `{…}` it
+/// holds before: `use a::{b};`, `const C: S = S {};`, `static`, `type` or `let`, but not a
+/// `const fn`.
+fn ends_at_semicolon(tokens: &[TokenTree]) -> bool {
+    let mut words = tokens.iter().filter_map(|t| match t {
+        TokenTree::Ident(word) => Some(word.to_string()),
+        _ => None,
+    });
+    let mut first = words.next();
+    if first.as_deref() == Some("pub") {
+        // `pub(crate)`'s `crate` is in its group, so the next word is the item's.
+        first = words.next();
+    }
+    match first.as_deref() {
+        Some("use" | "static" | "type" | "let") => true,
+        Some("const") => !matches!(
+            words.next().as_deref(),
+            Some("fn" | "unsafe" | "async" | "extern")
+        ),
+        _ => false,
+    }
 }
 
 /// Whether `tokens` start an element of a list in braces, or of a file, not an item: a named
@@ -269,6 +310,21 @@ mod tests {
             kept(text),
             "fn keep struct S kept u8 fn g S S kept 1 const D u8 1"
         );
+    }
+
+    /// An attribute before `#[cfg(test)]` is the item's as much as one after it, and a `{…}` in a
+    /// `use`, `const` or `static` doesn't end it: either left behind would leave what is kept
+    /// unparseable, or put the attribute on the next item.
+    #[test]
+    fn leaves_out_the_attributes_before_a_test_item_and_reads_a_use_to_its_end() {
+        let text = "/// Doc.\n#[derive(Debug)]\n#[cfg(test)]\nstruct T;\nfn keep() {}\n\
+            #[cfg(test)]\nuse a::{B, C};\n#[cfg(test)]\npub(crate) const S: X = X { a: 1 };\n\
+            #[cfg(test)]\nconst fn f() {}\nfn g() { #[cfg(test)] let s = S { a }; kept(); }\n\
+            #[cfg(test)]\nstatic Z: u8 = { 1 };\nimpl I {\n    #![allow(x)]\n    /// Doc.\n    \
+            #[cfg(test)]\n    fn t(&self) {}\n}\n/// Last.\n#[cfg(test)]\nfn last() {}\n";
+        assert_eq!(kept(text), "fn keep fn g kept impl I allow x");
+        let file = syn::parse2::<syn::File>(product(lexed(text).tokens));
+        assert!(file.is_ok(), "what is kept parses");
     }
 
     #[test]

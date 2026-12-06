@@ -149,7 +149,7 @@ fn place(path: &str) -> Option<Place> {
 }
 
 /// `table`'s value at the dotted `path`, if each step is a table.
-fn at<'t>(table: &'t Table, path: &[&str]) -> Option<&'t Value> {
+pub(crate) fn at<'t>(table: &'t Table, path: &[&str]) -> Option<&'t Value> {
     let (last, steps) = path.split_last()?;
     let mut here = table;
     for step in steps {
@@ -189,7 +189,7 @@ fn signal_renames(path: &str, manifest: &Table) -> Vec<Finding> {
 }
 
 /// Every dependencies table of a manifest, by its header: its own and each target's.
-fn dependency_tables(manifest: &Table) -> Vec<(String, &Table)> {
+pub(crate) fn dependency_tables(manifest: &Table) -> Vec<(String, &Table)> {
     let mut out: Vec<(String, &Table)> = DEPENDENCY_TABLES
         .iter()
         .filter_map(|name| Some(((*name).to_owned(), manifest.get(*name)?.as_table()?)))
