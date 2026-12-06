@@ -5,7 +5,7 @@
 // permission mode, and a model endpoint where nothing listens. Never a different HOME (it
 // reaches the keychain).
 
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const DUMMY_KEY = "sk-ant-api-tests-00000000000000000000000000";
@@ -22,7 +22,7 @@ export function loginEnv(): Record<string, string> {
 }
 
 /** Writes the configuration under `dir` and returns the environment that points Claude Code at it. */
-export function claudeHome(dir: string, trusted: string): Record<string, string> {
+function claudeHome(dir: string, trusted: string): Record<string, string> {
   mkdirSync(dir, { recursive: true });
   writeFileSync(
     join(dir, ".claude.json"),
@@ -64,11 +64,7 @@ const CODEX_KEY_VAR = "FAKE_RESPONSES_KEY";
  * repo. No proxy variable is set: every agent shares the daemon's environment, and one changes
  * how Claude Code starts.
  */
-export function codexHome(
-  dir: string,
-  trusted: string,
-  providerUrl: string,
-): Record<string, string> {
+function codexHome(dir: string, trusted: string, providerUrl: string): Record<string, string> {
   mkdirSync(join(dir, "app-server-daemon"), { recursive: true });
   writeFileSync(
     join(dir, "config.toml"),
@@ -130,9 +126,4 @@ export function agentHomes(
     ...(urls.anthropic === undefined ? {} : { ANTHROPIC_BASE_URL: urls.anthropic }),
     ...codexHome(join(dir, "codex"), trusted, NOWHERE),
   };
-}
-
-/** Whether a Codex managed daemon was started on a home that `agentHomes` made. */
-export function codexDaemonStarted(dir: string): boolean {
-  return existsSync(join(dir, "codex", "app-server-daemon", "daemon.pid"));
 }

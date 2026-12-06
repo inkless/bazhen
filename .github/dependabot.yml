@@ -27,7 +27,7 @@ updates:
       security:
         applies-to: security-updates
         patterns: ["*"]
-      # The real agent CLIs that tests/api and tests/e2e drive: released almost daily, and a
+      # The real agent CLIs that the daemon's api tests and tests/e2e drive: released almost daily, and a
       # break in one must not hold back the rest.
       harness-clis:
         patterns: ["@anthropic-ai/claude-code", "@openai/codex"]
