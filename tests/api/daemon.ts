@@ -18,7 +18,6 @@ import {
   readlinkSync,
   realpathSync,
   rmSync,
-  statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -40,7 +39,6 @@ import {
 } from "@bazhen/protocol/holder";
 import {
   EventFrame,
-  ExternalRef,
   type HolderSignal,
   LaunchAgentResponse,
   StreamServerFrame,
@@ -51,7 +49,7 @@ import {
 } from "@bazhen/protocol/web";
 import { protocolId } from "@bazhen/protocol/id";
 import { agentHomes, codexDaemonStarted, loginEnv } from "../support/agent-env.ts";
-import { closeHolderAt, closeHoldersUnder, leftBehind } from "../support/holder-close.ts";
+import { closeHoldersUnder, leftBehind } from "../support/holder-close.ts";
 import { giveTranscript } from "../support/transcript.ts";
 import { LogTail } from "../support/log-tail.ts";
 import { readState } from "../support/read-state.ts";
@@ -70,10 +68,9 @@ const run = promisify(execFile);
 /** What each harness's TUI shows once it has started. */
 export const BANNER = { "claude-code": "Claude Code", codex: "OpenAI Codex" } as const;
 
-/** How much of each agent's debug log `explanation` shows: its hook lines, and its last lines. */
-const EXPLAINED_HOOK_LINES = 200;
 /** How much of the daemon's log is kept: a soak's one daemon may write for days. */
 const LOG_KEPT = 4 * 1024 * 1024;
+/** How many of the daemon log's last lines a failure shows. */
 const EXPLAINED_TAIL_LINES = 60;
 
 /** The size the daemon gives every agent's terminal. */
@@ -81,9 +78,6 @@ const SIZE = { cols: 120, rows: 40 };
 
 const repo = fileURLToPath(new URL("../..", import.meta.url));
 const bin = fileURLToPath(new URL("node_modules/.bin", import.meta.url));
-/** A stand-in login shell for `agents.shell = "login"`. */
-export const LOGIN_SHELL = fileURLToPath(new URL("fixtures/login-shell.sh", import.meta.url));
-
 export async function freePort(): Promise<number> {
   const server = createServer();
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -200,18 +194,6 @@ export function bazhen(
   });
 }
 
-/** `bazhen events follow` against `daemon`, left running: what it printed, and how it ended. */
-export function followEvents(daemon: Daemon) {
-  const child = spawn(CLI, ["events", "follow"], { env: daemon.env });
-  let printed = "";
-  child.stdout.on("data", (chunk: Buffer) => (printed += chunk.toString("utf8")));
-  child.stderr.on("data", (chunk: Buffer) => (printed += chunk.toString("utf8")));
-  const exited = new Promise<ExitStatus>((resolve) =>
-    child.once("exit", (code, signal) => resolve({ code, signal })),
-  );
-  return { child, printed: () => printed, exited };
-}
-
 /**
  * A directory under `home` holding a `bazhen` that runs this checkout's CLI, so an agent finds
  * the command by name, as it would where Bazhen is installed.
@@ -259,20 +241,6 @@ export function homeEnv(home: string): Record<string, string> {
   };
 }
 
-/**
- * A fresh home and port for the CLI to start a daemon of its own in, and the cleanup that ends
- * whatever it started there.
- */
-export async function cliHome() {
-  const home = realpathSync(mkdtempSync("/tmp/bz-cli-"));
-  const env = { ...homeEnv(home), BAZHEN_PORT: String(await freePort()) };
-  const cleanup = async () => {
-    await bazhen(["stop"], env);
-    rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-  };
-  return { env, cleanup };
-}
-
 /** Waits for a condition outside a test, where `expect.poll` can't run. */
 export async function waitUntil(
   condition: () => boolean | Promise<boolean>,
@@ -295,11 +263,6 @@ export interface DaemonOptions {
   readonly env?: Record<string, string>;
   /** The daemon's config.toml. */
   readonly config?: string;
-  /**
-   * Whether each Claude Code agent writes its debug log, for `explained` to show. Off unless asked
-   * for, since a TUI in debug mode says so on its screen.
-   */
-  readonly claudeDebugLog?: boolean;
   /**
    * Puts a `tmux` first on its PATH that fails as a missing one would and records every command
    * it was given, for `tmuxRan`, as on a machine without tmux.
@@ -364,7 +327,6 @@ export class Daemon {
       SHELL: this.#programShell,
       PATH: `${first.join(":")}:${bin}:${process.env["PATH"] ?? "/usr/bin:/bin"}`,
       ...agentHomes(home, this.work, { anthropic: opts.modelUrl, responses: opts.responsesUrl }),
-      ...(opts.claudeDebugLog === true && { DEBUG: "1" }),
       ...opts.env,
     };
   }
@@ -419,22 +381,6 @@ export class Daemon {
     return { exited: { ...first.status, out: first.d.#log.text() }, serving, both };
   }
 
-  /**
-   * A daemon started as a user starts it: `bazhen start`, from a shell whose environment adds
-   * `env`, with `config` as its config.toml. `stop` ends it with `bazhen stop`.
-   */
-  static async startWithCli(config: string, env: Record<string, string>): Promise<Daemon> {
-    const daemon = new Daemon(realpathSync(mkdtempSync("/tmp/bz-api-")), { config });
-    daemon.port = await freePort();
-    Object.assign(daemon.env, { BAZHEN_PORT: String(daemon.port) });
-    const started = await bazhen(["start"], { ...daemon.env, ...env });
-    if (started.code !== 0) {
-      await daemon.stop();
-      throw new Error(`bazhen start failed:\n${started.out}`);
-    }
-    return daemon;
-  }
-
   /** Each command line a daemon started `withoutTmux` gave tmux, in order. */
   tmuxRan(): string[] {
     return readFileSync(join(this.home, "no-tmux", "ran"), "utf8")
@@ -460,74 +406,12 @@ export class Daemon {
   }
 
   /**
-   * Runs `work`, and when it throws, as a wait that times out does, prints what would explain it
-   * first: the daemon's log, and each Claude Code agent's debug log, if `claudeDebugLog` was on.
-   */
-  async explained<T>(work: () => Promise<T>): Promise<T> {
-    try {
-      return await work();
-    } catch (err) {
-      // Whatever goes wrong in explaining it, the failure itself is what the test reports.
-      try {
-        console.error(this.explanation());
-      } catch (unexplained) {
-        console.error(`couldn't explain the failure: ${String(unexplained)}`);
-      }
-      throw err;
-    }
-  }
-
-  /**
-   * The daemon's log, then from each Claude Code agent's debug log the hooks it ran and its last
-   * lines. A hook missing from the debug log never ran; for one there that the daemon didn't act
-   * on, the daemon's log says why it dropped it.
-   */
-  explanation(): string {
-    const parts = [`---- the daemon's log\n${this.#log.text()}`];
-    const debug = join(this.home, "claude", "debug");
-    for (const [agentId, session] of this.claudeSessions()) {
-      const file = join(debug, `${session}.txt`);
-      if (!existsSync(file)) {
-        parts.push(`---- agent ${agentId} (session ${session}) wrote no debug log`);
-        continue;
-      }
-      const lines = readFileSync(file, "utf8").split("\n");
-      const hooks = lines.filter((l) => /hook/i.test(l)).slice(-EXPLAINED_HOOK_LINES);
-      parts.push(
-        `---- agent ${agentId} (session ${session}), the hooks in its debug log\n${hooks.join("\n")}`,
-        `---- agent ${agentId}, the end of its debug log\n${lines.slice(-EXPLAINED_TAIL_LINES).join("\n")}`,
-      );
-    }
-    return parts.join("\n");
-  }
-
-  /** Each Claude Code agent's id and the session it is bound to, as the daemon recorded them. */
-  private claudeSessions(): [string, string][] {
-    return this.#read((db) =>
-      db
-        .prepare(`SELECT id, external_ref FROM agent_sessions WHERE external_ref IS NOT NULL`)
-        .all()
-        .flatMap((row): [string, string][] => {
-          const ref = ExternalRef.parse(JSON.parse(String(row.external_ref)));
-          return ref.kind === "claude-session" ? [[String(row.id), ref.id]] : [];
-        }),
-    );
-  }
-
-  /**
    * What the transcript the agent's Claude Code hooks last named holds, as the daemon recorded
    * the path: nothing while there is no path or no file.
    */
   transcript(agentId: string): string {
     const path = this.transcriptPath(agentId);
     return path === null || !existsSync(path) ? "" : readFileSync(path, "utf8");
-  }
-
-  /** Replaces what the agent's recorded transcript holds, as Claude Code would write it. */
-  rewriteTranscript(agentId: string, text: string): void {
-    const path = this.transcriptPath(agentId);
-    if (path === null) throw new Error(`no transcript recorded for ${agentId}`);
-    writeFileSync(path, text);
   }
 
   private transcriptPath(agentId: string): string | null {
@@ -886,12 +770,6 @@ export class Daemon {
     }
   }
 
-  /** Whether the agent's terminal is still open. */
-  async hasTerminal(agentId: string): Promise<boolean> {
-    const terminalId = this.terminalOf(agentId);
-    return terminalId !== undefined && (await this.terminalOpen(terminalId));
-  }
-
   /** The agent a shell terminal is linked to, by the tag Bazhen wrote on it; none if unlinked. */
   async linkedAgentOf(terminalId: string): Promise<string | undefined> {
     return (await this.holderTags(terminalId))["linkedAgentId"];
@@ -1058,47 +936,6 @@ export class Daemon {
     });
   }
 
-  /**
-   * The working directory of the daemon serving this home, found by its environment rather than
-   * as a child, since `bazhen start` detaches it (Linux only).
-   */
-  daemonCwd(): string {
-    // The daemon's binary, as `bazhen start` runs it from beside the CLI.
-    const entry = daemonCommand().at(-1) ?? "";
-    for (const pid of readdirSync("/proc").filter((name) => /^\d+$/.test(name))) {
-      try {
-        const cmdline = readFileSync(`/proc/${pid}/cmdline`, "utf8");
-        const environ = readFileSync(`/proc/${pid}/environ`, "utf8").split("\0");
-        if (cmdline.includes(entry) && environ.includes(`BAZHEN_HOME=${this.home}`))
-          return readlinkSync(`/proc/${pid}/cwd`);
-      } catch {
-        // The process ended, or isn't ours to read.
-      }
-    }
-    throw new Error(`no daemon for ${this.home}`);
-  }
-
-  /**
-   * The file the hook link runs, every link resolved: the one copy under the hook directory that
-   * is the link's file, whether the link is a symlink to it or a hard link of it.
-   */
-  hookClient(): string {
-    const dir = join(this.home, "state", "hook");
-    const link = statSync(join(dir, "bazhen-hook"));
-    const copies = readdirSync(dir, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => join(dir, entry.name, "bazhen-hook"))
-      .filter((path) => {
-        const copy = statSync(path, { throwIfNoEntry: false });
-        return copy?.dev === link.dev && copy.ino === link.ino;
-      });
-    const [copy] = copies;
-    if (copy === undefined || copies.length > 1) {
-      throw new Error(`the hook link is ${copies.length} copies under ${dir}`);
-    }
-    return realpathSync(copy);
-  }
-
   /** The command line of the agent's process (Linux only). */
   async agentCommand(agentId: string): Promise<string[]> {
     return readFileSync(`/proc/${await this.agentPid(agentId)}/cmdline`, "utf8")
@@ -1184,17 +1021,6 @@ export class Daemon {
   }
 
   /**
-   * Makes the holder running `terminalId` unreachable, as a socket it may not connect to would,
-   * until the returned function puts it back. The holder and its terminal keep running.
-   */
-  blockHolder(terminalId: string): () => void {
-    const socket = this.holderAt(terminalId);
-    const mode = statSync(socket).mode;
-    chmodSync(socket, 0);
-    return () => chmodSync(socket, mode);
-  }
-
-  /**
    * Crowds the terminal's holder with idle connections, as other clients of it would, until
    * `until` holds, opening at most `most`. A full holder drops its oldest connection that doesn't
    * hold the writer slot for each one that comes, never one younger than its grace for newcomers,
@@ -1215,15 +1041,6 @@ export class Daemon {
     } finally {
       for (const connection of crowd) connection.destroy();
     }
-  }
-
-  /**
-   * Ends the terminal from outside the daemon, as a user would by hand: its holder closed by its
-   * own protocol.
-   */
-  async endTerminal(of: ScreenOf): Promise<void> {
-    const terminalId = typeof of === "string" ? this.requireTerminal(of) : of.terminalId;
-    await closeHolderAt(this.holderAt(terminalId));
   }
 
   /** Rewrites the Codex home's config.toml as its user would edit it; returns what it held. */

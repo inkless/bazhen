@@ -10,7 +10,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, mpsc};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use bazhen_protocol::agents::{Agent, LaunchAgentResponse, StateSnapshot};
+use bazhen_protocol::agents::{Agent, StateSnapshot};
 use bazhen_protocol::mail::HOOK_PROTOCOL_VERSION;
 use bazhen_protocol::notices::{PairRequest, PairingCodeResponse};
 use bazhen_protocol::shells::{Shell, ShellCommandResponse};
@@ -119,6 +119,8 @@ pub(crate) struct Daemon {
     log: Log,
     /// The stand-in `claude` and `$SHELL` it runs, which run what a test queues.
     programs: Programs,
+    /// Whether `bazhen start` started it, detached, so `bazhen stop` is what ends it.
+    by_cli: bool,
 }
 
 impl Daemon {
@@ -136,9 +138,29 @@ impl Daemon {
 
     /// As `start`, with `toml` as its config file.
     pub(crate) fn configured(toml: &str) -> Res<Self> {
-        let mut daemon = Self::prepared(&[])?;
+        Self::configured_with(&[], toml)
+    }
+
+    /// As `start`, with `env` over the daemon's environment and `toml` as its config file.
+    pub(crate) fn configured_with(env: &[(&str, &str)], toml: &str) -> Res<Self> {
+        let mut daemon = Self::prepared(env)?;
         daemon.write_config(toml)?;
         daemon.restart()?;
+        Ok(daemon)
+    }
+
+    /// A daemon laid out on a fresh home with `toml` as its config file, for `bazhen start` to
+    /// start as a user would, with the CLI beside the daemon's binary as an install has it. It is
+    /// ended with `bazhen stop` when this drops.
+    pub(crate) fn by_cli(toml: &str) -> Res<Self> {
+        let mut daemon = Self::prepared(&[])?;
+        daemon.write_config(toml)?;
+        daemon.cli = daemon.binary.with_file_name("bazhen");
+        fs::copy(beside_daemon("bazhen")?, &daemon.cli)?;
+        daemon.port = std::net::TcpListener::bind("127.0.0.1:0")?
+            .local_addr()?
+            .port();
+        daemon.by_cli = true;
         Ok(daemon)
     }
 
@@ -179,7 +201,8 @@ impl Daemon {
             reaped: false,
             status: None,
             log: Log::default(),
-            programs: Programs::lay_out(&home, NO_CLAUDE, &login_shell())?,
+            programs: Programs::lay_out(&home, CLAUDE, &login_shell())?,
+            by_cli: false,
             home,
         };
         daemon.lay_out()?;
@@ -190,6 +213,7 @@ impl Daemon {
         );
         let home = daemon.home.display().to_string();
         let shell = daemon.programs.shell().display().to_string();
+        let claude = claude_home(&daemon.home.join("claude"), &daemon.work())?;
         daemon.env = [
             ("HOME", home.as_str()),
             ("BAZHEN_HOME", &home),
@@ -197,6 +221,7 @@ impl Daemon {
             ("SHELL", &shell),
         ]
         .into_iter()
+        .chain(claude.iter().map(|(k, v)| (*k, v.as_str())))
         .chain(env.iter().copied())
         .map(|(k, v)| (k.to_owned(), v.to_owned()))
         .collect();
@@ -218,6 +243,7 @@ impl Daemon {
             status: None,
             log: Log::default(),
             programs: self.programs.clone(),
+            by_cli: false,
         }
     }
 
@@ -472,11 +498,22 @@ impl Daemon {
         path: &str,
         body: Option<&impl Serialize>,
     ) -> Res<Reply> {
+        self.call_with(method, path, &[], body)
+    }
+
+    /// As `call`, with `headers`.
+    pub(crate) fn call_with(
+        &self,
+        method: &str,
+        path: &str,
+        headers: &[(&str, &str)],
+        body: Option<&impl Serialize>,
+    ) -> Res<Reply> {
         let body = body
             .map(serde_json::to_vec)
             .transpose()?
             .unwrap_or_default();
-        http::request(&self.local(), method, path, &[], &body)
+        http::request(&self.local(), method, path, headers, &body)
     }
 
     /// A request over HTTP, as a browser makes it, with `headers` and `body` as JSON when there is
@@ -576,9 +613,26 @@ impl Daemon {
         self.holders().join(format!("{terminal}.sock"))
     }
 
+    /// How many holder sockets the home's holders have made.
+    pub(crate) fn holder_sockets(&self) -> Res<usize> {
+        Ok(fs::read_dir(self.holders())?
+            .filter_map(Result::ok)
+            .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "sock"))
+            .count())
+    }
+
     /// Whether `terminal` is still open: its holder answers.
     pub(crate) fn terminal_open(&self, terminal: &str) -> Res<bool> {
         holder::open(&self.holder_at(terminal))
+    }
+
+    /// The tags `terminal`'s holder carries, as the daemon set them.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn holder_tags(
+        &self,
+        terminal: &str,
+    ) -> Res<std::collections::BTreeMap<String, String>> {
+        holder::tags(&self.holder_at(terminal))
     }
 
     /// The agent a shell is linked to, by the tag the daemon wrote on its holder.
@@ -663,7 +717,7 @@ impl Daemon {
     }
 
     /// The terminal the agent runs in now.
-    fn terminal_of(&self, agent: &str) -> Res<String> {
+    pub(crate) fn terminal_of(&self, agent: &str) -> Res<String> {
         self.agent(agent)?
             .and_then(|a| a.terminal_id)
             .map(|t| t.to_string())
@@ -703,20 +757,44 @@ impl Daemon {
     /// before one has run, or once it is forgotten.
     #[cfg(target_os = "linux")]
     pub(crate) fn kept_line(&self, terminal: &str) -> Res<Option<String>> {
-        use rusqlite::OptionalExtension as _;
+        self.store_row("SELECT last_command FROM terminals WHERE id = ?1", terminal)
+    }
+
+    /// The daemon's store, opened read-only.
+    fn store(&self) -> Res<rusqlite::Connection> {
         let db = rusqlite::Connection::open_with_flags(
             self.home.join("data/bazhen.db"),
             rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
         )?;
         db.busy_timeout(BOUND)?;
-        let line = db
-            .query_row(
-                "SELECT last_command FROM terminals WHERE id = ?1",
-                [terminal],
-                |row| row.get::<_, Option<String>>(0),
-            )
+        Ok(db)
+    }
+
+    /// The first column of the row `sql` finds for `id`: none if no row does, or it is null.
+    pub(crate) fn store_row<T: rusqlite::types::FromSql>(
+        &self,
+        sql: &str,
+        id: &str,
+    ) -> Res<Option<T>> {
+        use rusqlite::OptionalExtension as _;
+        let value = self
+            .store()?
+            .query_row(sql, [id], |row| row.get::<_, Option<T>>(0))
             .optional()?;
-        Ok(line.flatten())
+        Ok(value.flatten())
+    }
+
+    /// The first two columns of each row `sql` finds.
+    pub(crate) fn store_rows<A: rusqlite::types::FromSql, B: rusqlite::types::FromSql>(
+        &self,
+        sql: &str,
+    ) -> Res<Vec<(A, B)>> {
+        let db = self.store()?;
+        let mut query = db.prepare(sql)?;
+        let rows = query
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+            .collect::<Result<_, _>>()?;
+        Ok(rows)
     }
 
     /// Gives the agent's bound session a conversation to resume, as its harness would on a first
@@ -850,22 +928,9 @@ impl Daemon {
     fn launched(&self, argv: &[&str], running: bool) -> Res<(String, String)> {
         let mut terminal = String::new();
         let launch = || {
-            let request = serde_json::json!({
-                "idempotencyKey": key("program"),
-                "harness": "claude-code",
-                "cwd": self.work(),
-            });
-            let reply = self.call("POST", "/v1/agents", Some(&request))?;
-            if reply.status != 200 {
-                return Err(
-                    format!("launching answered {}: {}", reply.status, reply.text()).into(),
-                );
-            }
-            let launched: LaunchAgentResponse = reply.json()?;
-            terminal = launched
-                .terminal_id
-                .ok_or("a launch with no terminal")?
-                .to_string();
+            let launched =
+                self.launch_agent_with(serde_json::json!({ "idempotencyKey": key("program") }))?;
+            terminal = super::terminal(&launched)?;
             Ok(launched.agent_id.to_string())
         };
         let agent = if running {
@@ -1000,21 +1065,75 @@ impl Daemon {
 
     /// As `bazhen`, with `env` over the daemon's environment.
     pub(crate) fn bazhen_with(&self, args: &[&str], env: &[(&str, &str)]) -> Res<Ran> {
+        let mut command = self.cli_command(args);
+        command.envs(env.iter().copied());
+        ran(&mut command, BOUND, &format!("bazhen {}", args.join(" ")))
+    }
+
+    /// The CLI with `args`, reaching this daemon, from its home, not yet run.
+    pub(crate) fn cli_command(&self, args: &[&str]) -> Command {
         let mut command = Command::new(&self.cli);
         command
             .args(args)
             .env_clear()
             .envs(self.env.iter().map(|(k, v)| (k, v)))
             .env("BAZHEN_PORT", self.port.to_string())
-            .envs(env.iter().copied())
             .current_dir(&self.home);
-        ran(&mut command, BOUND, &format!("bazhen {}", args.join(" ")))
+        command
     }
 }
 
-/// What the stand-in `claude` runs when no program is queued: no Claude Code is installed for
-/// these tests yet.
-const NO_CLAUDE: &str = "false";
+/// What the stand-in `claude` runs when no program is queued: the Claude Code pinned beside these
+/// tests (`package.json`), which `pnpm install` puts here.
+const CLAUDE: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/api/node_modules/.bin/claude"
+);
+
+/// The key Claude Code is given, which no model server checks.
+const DUMMY_KEY: &str = "sk-ant-api-tests-00000000000000000000000000";
+
+/// Writes a throwaway Claude Code configuration under `dir`, with onboarding done, `trusted`
+/// trusted, the dummy key approved and the default permission mode, and gives the environment
+/// that points Claude Code at it, through `CLAUDE_CONFIG_DIR`, with a model endpoint where
+/// nothing listens.
+fn claude_home(dir: &Path, trusted: &str) -> Res<Vec<(&'static str, String)>> {
+    fs::create_dir_all(dir)?;
+    let approved = DUMMY_KEY
+        .get(DUMMY_KEY.len() - 20..)
+        .ok_or("a key shorter than 20")?;
+    fs::write(
+        dir.join(".claude.json"),
+        serde_json::json!({
+            "hasCompletedOnboarding": true,
+            "hasSeenAutoDefaultNudge": true,
+            "customApiKeyResponses": { "approved": [approved], "rejected": [] },
+            // Trust is keyed by the real path.
+            "projects": {
+                trusted: { "hasTrustDialogAccepted": true, "hasCompletedProjectOnboarding": true }
+            },
+        })
+        .to_string(),
+    )?;
+    fs::write(
+        dir.join("settings.json"),
+        serde_json::json!({ "permissions": { "defaultMode": "default" } }).to_string(),
+    )?;
+    Ok(vec![
+        ("CLAUDE_CONFIG_DIR", dir.display().to_string()),
+        ("ANTHROPIC_API_KEY", DUMMY_KEY.to_owned()),
+        ("ANTHROPIC_BASE_URL", "http://127.0.0.1:9".to_owned()),
+        ("DISABLE_AUTOUPDATER", "1".to_owned()),
+        // Without this, a fresh config dir makes Claude Code fetch the official plugin
+        // marketplace in a `git` child that can outlive the test and the daemon that started it.
+        (
+            "CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL",
+            "1".to_owned(),
+        ),
+        // Ask before tools run, even where a machine's managed settings pick another mode.
+        ("BAZHEN_CLAUDE_PERMISSION_MODE", "default".to_owned()),
+    ])
+}
 
 /// Past `NEW_GRACE` in bazhen-holder's server.rs, under which a holder drops no connection.
 const PAST_HOLDER_NEW_GRACE: Duration = Duration::from_millis(400);
@@ -1094,6 +1213,9 @@ fn drained(mut from: impl Read + Send + 'static) -> mpsc::Receiver<Result<String
 
 impl Drop for Daemon {
     fn drop(&mut self) {
+        if self.by_cli {
+            let _ = self.bazhen(&["stop"]);
+        }
         if self.running() {
             let _ = self.signal(Signal::TERM);
             let _ = self.ended();
