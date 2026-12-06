@@ -155,7 +155,7 @@ fn reach_the_daemon_s_binaries_through_the_daemon_an_api_test_spawns() -> Result
     let read = |path: &str| files.get(path).cloned();
     let reader = reader()?;
     let mut reached =
-        binaries_of("tests/api/prompt.test.ts", &read, &BTreeMap::new(), &reader)?.reached;
+        binaries_of("tests/api/dev.test.ts", &read, &BTreeMap::new(), &reader)?.reached;
     reached.sort();
     assert_eq!(
         reached,
