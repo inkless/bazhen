@@ -2,7 +2,7 @@
 // in: a family that reads a list it doesn't declare would let a case leave the list out of its
 // uses. Medium, since it reads those files and the modules they import.
 
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { FAMILIES } from "./standards-corpus.ts";
 import { type Graph, liveLists, topLevel, unfollowed } from "./standards-walk.ts";
@@ -10,15 +10,9 @@ import { type Graph, liveLists, topLevel, unfollowed } from "./standards-walk.ts
 /** The files the families' functions sit in, beside this one. */
 const SOURCES = ["check-standards.ts", "signal-paths.ts"];
 
-// Its tests stay in check-standards.test.ts until crates/bazhen-standards takes the family over,
-// as it took its config pins and flag ban. So it runs no case, and needs no lists.
-const unmoved = (family: string) =>
-  family === "rust" && !existsSync(new URL("../standards/corpus/rust.toml", import.meta.url));
-
-/** Each family, but an unmoved one, whose live lists in `graph` aren't the lists it declares. */
+/** Each family whose live lists in `graph` aren't the lists it declares. */
 function undeclared(graph: Graph): string[] {
   return Object.entries(FAMILIES).flatMap(([family, { run, lists }]) => {
-    if (unmoved(family)) return [];
     const read = liveLists(graph, run.name);
     const c = { family, name: "c", uses: [], args: {}, files: {}, findings: [], patterns: {} };
     const declared = [...(lists?.(c) ?? [])].toSorted();

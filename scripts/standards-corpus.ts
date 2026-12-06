@@ -23,15 +23,13 @@ import {
  * One of a family's parameters, in order: `paths` the tree's paths, sorted; `read` a reader of
  * the tree that throws on a path it doesn't hold; `file` and `text` the path and text of a tree
  * of one file; `entries` the tree as `{ path, text }`s; `arg` the case's arg of that name, as
- * TOML gives it, or the `json` a TOML string holds (for values with nulls, such as cargo
- * metadata). An optional arg the case leaves out is passed as undefined, so
- * the function's own default holds.
+ * TOML gives it.
  */
 export type Param =
   | { kind: "paths" | "read" | "file" | "text" | "entries" }
-  | { kind: "arg"; name: string; as: "value" | "json"; shape: Shape; optional: boolean };
+  | { kind: "arg"; name: string; shape: Shape };
 
-/** What TOML value an arg must be: a value arg's own shape, a json's string. */
+/** What TOML value an arg must be. */
 export type Shape = "string" | "number" | "boolean" | "array" | "table";
 
 /** A family: the check's function it runs, its parameters, and the lists it reads live. */
@@ -50,20 +48,7 @@ const READ: Param = { kind: "read" };
 const FILE: Param = { kind: "file" };
 const TEXT: Param = { kind: "text" };
 const ENTRIES: Param = { kind: "entries" };
-const value = (name: string, shape: Shape, optional = false): Param => ({
-  kind: "arg",
-  name,
-  as: "value",
-  shape,
-  optional,
-});
-const json = (name: string, optional = false): Param => ({
-  kind: "arg",
-  name,
-  as: "json",
-  shape: "string",
-  optional,
-});
+const value = (name: string, shape: Shape): Param => ({ kind: "arg", name, shape });
 
 const ALLOWED_SIGNALS = "standards/signals.toml:ALLOWED_SIGNALS";
 const SIGNAL_CHOKEPOINTS = "standards/signals.toml:SIGNAL_CHOKEPOINTS";
@@ -80,20 +65,8 @@ export const FAMILIES: Readonly<Record<string, Family>> = {
     run: check.baseListFailures,
     params: [value("before", "array"), value("files", "number")],
   },
-  "cargo-manifests": { run: check.cargoManifestFailures, params: [PATHS, READ] },
   "crate-macros": { run: check.crateMacroFailures, params: [ENTRIES] },
   "crate-manifest": { run: check.crateManifestFailures, params: [TEXT] },
-  decoders: {
-    run: check.decoderFailures,
-    params: [
-      PATHS,
-      READ,
-      value("fuzzed", "table"),
-      value("notDecoders", "table"),
-      value("publicByteFields", "table", true),
-      value("foreignMacros", "table", true),
-    ],
-  },
   "frozen-fixtures": {
     run: check.frozenFixtureFailures,
     params: [value("changed", "array"), value("shipped", "array")],
@@ -121,10 +94,6 @@ export const FAMILIES: Readonly<Record<string, Family>> = {
   "numbered-history": {
     run: check.numberedHistoryFailures,
     params: [value("before", "array"), value("now", "array"), value("baseHasFiles", "boolean")],
-  },
-  rust: {
-    run: check.rustFailures,
-    params: [PATHS, READ, json("options", true)],
   },
   "rust-list-shape": { run: check.rustListShapeFailures, params: [TEXT] },
   "shipped-code": { run: check.shippedCodeFailures, params: [value("baseText", "string"), TEXT] },
@@ -202,19 +171,12 @@ function shapeOf(given: unknown): Shape | "date" {
 /** Case `c`'s arg for the parameter `p`, as `p` takes it. */
 function argOf(c: CorpusCase, p: Extract<Param, { kind: "arg" }>): unknown {
   const given = c.args[p.name];
-  if (given === undefined) {
-    if (p.optional) return undefined;
-    throw new Error(`the ${c.family} family needs the arg ${p.name}`);
-  }
+  if (given === undefined) throw new Error(`the ${c.family} family needs the arg ${p.name}`);
   const shape = shapeOf(given);
   if (shape !== p.shape) {
     throw new Error(
       `the ${c.family} family takes TOML ${p.shape} for the arg ${p.name}, and the case's is ${shape}`,
     );
-  }
-  if (p.as === "json" && typeof given === "string") {
-    const parsed: unknown = JSON.parse(given);
-    return parsed;
   }
   return given;
 }
