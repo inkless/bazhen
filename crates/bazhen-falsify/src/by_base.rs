@@ -27,11 +27,12 @@ use crate::worktrees::{Worktree, sweep_stale};
 
 /// falsify's own files, which `--harness` lists: the rail's crates, the script that builds and
 /// runs it, and the scripts it runs.
-pub const HARNESS: [&str; 9] = [
+pub const HARNESS: [&str; 10] = [
     "crates/bazhen-falsify/",
     "crates/bazhen-host-guard/",
     "crates/bazhen-pid/",
     "crates/bazhen-rails/",
+    "scripts/falsify-read.ts",
     "scripts/falsify-reporter.ts",
     "scripts/falsify-serve.ts",
     "scripts/is-main.ts",

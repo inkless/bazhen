@@ -1,9 +1,7 @@
 //! A branch's new TypeScript tests: the titles a test file has more of at HEAD than at the base.
 
-use std::collections::HashMap;
-
 use crate::Unreadable;
-use crate::calls::{Reader, TestCall};
+use crate::calls::Reader;
 use crate::changes::{ONLY_TYPESCRIPT, reads_as_typescript};
 
 /// A test: its file and its title.
@@ -51,28 +49,19 @@ pub fn unparsed_in(file: &str) -> String {
     format!("<unparsed test in {file}>")
 }
 
-/// What a test is counted by: its title, or the tokens of one that can't be read.
-fn counted_by(call: &TestCall) -> String {
-    call.title
-        .clone()
-        .unwrap_or_else(|| format!("\0{}", call.title_tokens))
-}
-
 /// The new tests of a file, and why it couldn't be read when it couldn't.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewTitles {
     pub titles: Vec<String>,
-    /// Those of `titles` a new call titles each case from ([`TestCall::titles_each_case`]).
+    /// Those of `titles` a new call titles each case from, as vitest's `.each` and `.for` do.
     pub formatted: Vec<String>,
     pub unreadable: Option<String>,
 }
 
-/// The titles of the tests in a test file that HEAD has more of than the base, read from both
-/// sides' test calls, so a test that only moved, or whose body or layout changed under its
-/// title, isn't new. A test whose title can't be read counts by its title's tokens, and each new
-/// one adds an [`unparsed_in`] marker. So does a side that can't be read at all, with why, and a
-/// file whose path on either side isn't plain TypeScript. A new title a new call titles each case
-/// from is `formatted` too. `sides.file` is the path at HEAD.
+/// The titles of the tests in a test file that HEAD has more of than the base, as the reader
+/// counts them, each whose title it can't read as one [`unparsed_in`] marker. So is a side that
+/// can't be read at all, with why, and a file whose path on either side isn't plain TypeScript.
+/// `sides.file` is the path at HEAD.
 ///
 /// # Errors
 ///
@@ -93,39 +82,21 @@ pub fn changed_tests(sides: &FileSides, reader: &dyn Reader) -> Result<NewTitles
             "{ONLY_TYPESCRIPT}, and its base copy is {counterpart}"
         )));
     }
-    let before = match &sides.base {
-        None => Vec::new(),
-        Some(text) => match reader.calls(text)? {
-            Ok(calls) => calls,
-            Err(why) => return Ok(unparsed(format!("the base's copy has {why}"))),
-        },
+    let head = sides.head.as_deref().unwrap_or_default();
+    let found = match reader.new_tests(sides.base.as_deref(), head)? {
+        Ok(found) => found,
+        Err(why) => return Ok(unparsed(why)),
     };
-    let after = match reader.calls(sides.head.as_deref().unwrap_or_default())? {
-        Ok(calls) => calls,
-        Err(why) => return Ok(unparsed(format!("HEAD's copy has {why}"))),
-    };
-    let mut left: HashMap<String, i64> = HashMap::new();
-    for call in &before {
-        *left.entry(counted_by(call)).or_default() += 1;
-    }
     let mut titles: Vec<String> = Vec::new();
-    let mut formatted: Vec<String> = Vec::new();
-    for call in &after {
-        let count = left.entry(counted_by(call)).or_default();
-        if *count <= 0 {
-            let title = call.title.clone().unwrap_or_else(|| unparsed_in(file));
-            if call.title.is_some() && call.titles_each_case() && !formatted.contains(&title) {
-                formatted.push(title.clone());
-            }
-            if !titles.contains(&title) {
-                titles.push(title);
-            }
+    for title in found.titles {
+        let title = title.unwrap_or_else(|| unparsed_in(file));
+        if !titles.contains(&title) {
+            titles.push(title);
         }
-        *count -= 1;
     }
     Ok(NewTitles {
         titles,
-        formatted,
+        formatted: found.formatted,
         unreadable: None,
     })
 }
@@ -137,7 +108,7 @@ pub(crate) mod fake {
     use std::collections::HashMap;
 
     use crate::Unreadable;
-    use crate::calls::{Read, Reader, TestCall, TestLiterals};
+    use crate::calls::{NewTests, Read, Reader, TestCall, TestLiterals};
 
     /// A call titled `title` whose body is `body`; `None` for a title that can't be read, which is
     /// counted by `body` as its title's tokens.
@@ -153,7 +124,8 @@ pub(crate) mod fake {
     pub(crate) struct Fake {
         pub(crate) calls: HashMap<String, Read<Vec<TestCall>>>,
         pub(crate) literals: HashMap<(String, String), Read<TestLiterals>>,
-        pub(crate) tokens: HashMap<String, Read<Vec<String>>>,
+        /// By HEAD's copy: none new for one it doesn't hold.
+        pub(crate) new_tests: HashMap<String, Read<NewTests>>,
     }
 
     impl Fake {
@@ -197,20 +169,29 @@ pub(crate) mod fake {
                 .unwrap_or(Ok(TestLiterals::default())))
         }
 
-        fn tokens(&self, source: &str) -> Result<Read<Vec<String>>, Unreadable> {
+        fn new_tests(&self, _base: Option<&str>, head: &str) -> Result<Read<NewTests>, Unreadable> {
             Ok(self
-                .tokens
-                .get(source)
+                .new_tests
+                .get(head)
                 .cloned()
-                .unwrap_or_else(|| Ok(source.split_whitespace().map(str::to_owned).collect())))
+                .unwrap_or_else(|| Ok(NewTests::default())))
+        }
+
+        fn fails_test(&self, _source: &str, _title: &str) -> Result<bool, Unreadable> {
+            Ok(false)
+        }
+
+        fn changes_code(&self, before: &str, after: &str) -> Result<bool, Unreadable> {
+            Ok(before != after)
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::fake::{Fake, call};
+    use super::fake::Fake;
     use super::*;
+    use crate::calls::NewTests;
 
     fn sides(file: &str, base: Option<&str>, head: &str, counterpart: Option<&str>) -> FileSides {
         FileSides {
@@ -222,82 +203,38 @@ mod tests {
     }
 
     #[test]
-    fn counts_a_title_new_only_when_head_has_more_of_it_than_the_base() -> Result<(), Unreadable> {
-        let reader = Fake::default()
-            .with("base", &["a", "b", "b"])
-            .with("head", &["b", "c", "a", "b", "b", "c"]);
-        let found = changed_tests(&sides("x.test.ts", Some("base"), "head", None), &reader)?;
-        let added = changed_tests(&sides("x.test.ts", None, "head", None), &reader)?;
-        assert_eq!(
-            (found.titles, found.unreadable, added.titles),
-            (
-                vec!["c".to_owned(), "b".to_owned()],
-                None,
-                vec!["b".to_owned(), "c".to_owned(), "a".to_owned()]
-            )
+    fn names_the_new_tests_whose_titles_can_t_be_read_once_unparsed() -> Result<(), Unreadable> {
+        let mut reader = Fake::default();
+        reader.new_tests.insert(
+            "head".to_owned(),
+            Ok(NewTests {
+                titles: vec![
+                    Some("a".to_owned()),
+                    None,
+                    Some(unparsed_in("x.test.ts")),
+                    Some("b %s".to_owned()),
+                ],
+                formatted: vec!["b %s".to_owned()],
+            }),
         );
-        Ok(())
-    }
-
-    #[test]
-    fn counts_a_title_it_can_t_read_by_its_tokens_and_names_each_new_one_unparsed()
-    -> Result<(), Unreadable> {
-        let reader = Fake::default()
-            .with_calls(
-                "base",
-                Ok(vec![
-                    call(None, "name"),
-                    call(None, "gone"),
-                    call(None, "left"),
-                ]),
-            )
-            .with_calls(
-                "head",
-                Ok(vec![
-                    call(None, "name"),
-                    call(None, "other"),
-                    call(None, "more"),
-                ]),
-            );
-        let found = changed_tests(&sides("x.test.ts", Some("base"), "head", None), &reader)?;
-        assert_eq!(found.titles, [unparsed_in("x.test.ts")]);
-        Ok(())
-    }
-
-    #[test]
-    fn marks_a_new_title_formatted_when_a_new_call_of_it_titles_each_case() -> Result<(), Unreadable>
-    {
-        let each = |title: &str| TestCall {
-            body: serde_json::json!(["it", ".", "each", "(", "rows", ")", "(", "\0", ")"])
-                .to_string(),
-            ..call(Some(title), "")
-        };
-        let reader = Fake::default()
-            .with_calls("base", Ok(vec![each("old %s")]))
-            .with_calls(
-                "head",
-                Ok(vec![
-                    each("old %s"),
-                    each("new %s"),
-                    call(Some("plain"), "plain()"),
-                ]),
-            );
         let found = changed_tests(&sides("x.test.ts", Some("base"), "head", None), &reader)?;
         assert_eq!(
-            (found.titles, found.formatted),
-            (
-                vec!["new %s".to_owned(), "plain".to_owned()],
-                vec!["new %s".to_owned()]
-            )
+            found,
+            NewTitles {
+                titles: vec!["a".to_owned(), unparsed_in("x.test.ts"), "b %s".to_owned()],
+                formatted: vec!["b %s".to_owned()],
+                unreadable: None,
+            }
         );
         Ok(())
     }
 
     #[test]
     fn counts_a_file_it_can_t_read_as_one_unparsed_test_saying_why() -> Result<(), Unreadable> {
-        let reader = Fake::default()
-            .with_calls("bad", Err("an unterminated literal at offset 3".to_owned()))
-            .with("good", &["a"]);
+        let mut reader = Fake::default();
+        reader
+            .new_tests
+            .insert("bad".to_owned(), Err("HEAD's copy has x".to_owned()));
         let why = |s: &FileSides| -> Result<_, Unreadable> {
             let found = changed_tests(s, &reader)?;
             Ok((found.titles == [unparsed_in(&s.file)], found.unreadable))
@@ -305,7 +242,6 @@ mod tests {
         let t = |why: &str| (true, Some(why.to_owned()));
         assert_eq!(
             [
-                why(&sides("x.test.ts", Some("bad"), "good", None))?,
                 why(&sides("x.test.ts", Some("good"), "bad", None))?,
                 why(&sides("x.test.tsx", None, "good", None))?,
                 why(&sides(
@@ -316,8 +252,7 @@ mod tests {
                 ))?,
             ],
             [
-                t("the base's copy has an unterminated literal at offset 3"),
-                t("HEAD's copy has an unterminated literal at offset 3"),
+                t("HEAD's copy has x"),
                 t(ONLY_TYPESCRIPT),
                 t(&format!(
                     "{ONLY_TYPESCRIPT}, and its base copy is x.test.tsx"

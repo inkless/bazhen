@@ -18,31 +18,6 @@ pub struct TestCall {
     pub body: String,
 }
 
-impl TestCall {
-    /// Whether vitest titles each of the call's cases from its title: its chain, before the call
-    /// that takes the title, has an `.each` or a `.for` outside any brackets, as
-    /// `it.concurrent.each(rows)("t %s", f)` has. No result of the run then has the title as
-    /// written, so the test is found by none. A body that isn't a JSON list of tokens has neither.
-    #[must_use]
-    pub fn titles_each_case(&self) -> bool {
-        let Ok(tokens) = serde_json::from_str::<Vec<String>>(&self.body) else {
-            return false;
-        };
-        let mut depth = 0_usize;
-        let mut member = false;
-        for token in tokens.iter().take_while(|t| *t != "\0") {
-            match token.as_str() {
-                "(" | "[" | "{" => depth += 1,
-                ")" | "]" | "}" => depth = depth.saturating_sub(1),
-                "each" | "for" if member && depth == 0 => return true,
-                _ => {}
-            }
-            member = depth == 0 && matches!(token.as_str(), "." | "?.");
-        }
-        false
-    }
-}
-
 /// A string written in code: a literal's text as one part, or a template's text between its
 /// `${…}`, in order.
 pub type Literal = Vec<String>;
@@ -58,6 +33,14 @@ pub struct TestLiterals {
     pub others: Vec<Literal>,
     /// Everywhere in the file.
     pub all: Vec<Literal>,
+}
+
+/// A test file's new tests: each title, `None` for those whose titles can't be read, and those a
+/// new call titles each case from, as vitest's `.each` and `.for` do.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct NewTests {
+    pub titles: Vec<Option<String>>,
+    pub formatted: Vec<String>,
 }
 
 /// What `scripts/test-calls.ts` reads of a source: the calls, or why it can't be read (an
@@ -80,12 +63,28 @@ pub trait Reader {
     /// As [`Reader::calls`].
     fn literals(&self, source: &str, title: &str) -> Result<Read<TestLiterals>, Unreadable>;
 
-    /// The source's code tokens, comments and layout aside.
+    /// The tests of a test file that HEAD has more of than the base, `base` `None` for a file
+    /// the base hasn't.
     ///
     /// # Errors
     ///
     /// As [`Reader::calls`].
-    fn tokens(&self, source: &str) -> Result<Read<Vec<String>>, Unreadable>;
+    fn new_tests(&self, base: Option<&str>, head: &str) -> Result<Read<NewTests>, Unreadable>;
+
+    /// Whether a test's call in `source`, under `title`, is written with `.fails`.
+    ///
+    /// # Errors
+    ///
+    /// As [`Reader::calls`].
+    fn fails_test(&self, source: &str, title: &str) -> Result<bool, Unreadable>;
+
+    /// Whether `after` holds code `before` doesn't: other tokens, comments and layout aside, or,
+    /// for a file that isn't TypeScript the reader can read, other text once whitespace is gone.
+    ///
+    /// # Errors
+    ///
+    /// As [`Reader::calls`].
+    fn changes_code(&self, before: &str, after: &str) -> Result<bool, Unreadable>;
 }
 
 /// The request line for the calls of `source`.
@@ -94,10 +93,23 @@ pub fn calls_request(source: &str) -> String {
     json!({ "calls": source }).to_string()
 }
 
-/// The request line for the code tokens of `source`.
+/// The request line for the new tests of a test file whose base copy is `base` and HEAD's
+/// `head`.
 #[must_use]
-pub fn tokens_request(source: &str) -> String {
-    json!({ "tokens": source }).to_string()
+pub fn new_tests_request(base: Option<&str>, head: &str) -> String {
+    json!({ "newTests": head, "base": base }).to_string()
+}
+
+/// The request line for whether the tests titled `title` in `source` are written with `.fails`.
+#[must_use]
+pub fn fails_test_request(source: &str, title: &str) -> String {
+    json!({ "failsTest": source, "title": title }).to_string()
+}
+
+/// The request line for whether `after` changes the code of `before`.
+#[must_use]
+pub fn changes_code_request(before: &str, after: &str) -> String {
+    json!({ "changesCode": before, "after": after }).to_string()
 }
 
 /// The request line for the literals of `source` around the tests titled `title`.
@@ -160,28 +172,53 @@ pub fn calls_answer(line: &str) -> Result<Read<Vec<TestCall>>, Unreadable> {
         .map(Ok)
 }
 
-/// The tokens an answer to [`tokens_request`] gives.
+/// The new tests an answer to [`new_tests_request`] gives.
 ///
 /// # Errors
 ///
-/// An answer that isn't one: falsify fails rather than read code as unchanged.
-pub fn tokens_answer(line: &str) -> Result<Read<Vec<String>>, Unreadable> {
-    let tokens = match answered(line)? {
-        Ok(tokens) => tokens,
+/// As [`calls_answer`].
+pub fn new_tests_answer(line: &str) -> Result<Read<NewTests>, Unreadable> {
+    let found = match answered(line)? {
+        Ok(found) => found,
         Err(why) => return Ok(Err(why)),
     };
-    tokens
-        .as_array()
-        .ok_or_else(|| not_answer("tokens that aren't a list"))?
+    let list = |key: &str| {
+        found
+            .get(key)
+            .and_then(Value::as_array)
+            .ok_or_else(|| not_answer(&format!("new tests whose {key} isn't a list")))
+    };
+    let titles = list("titles")?
         .iter()
-        .map(|token| {
-            token
+        .map(|title| match title {
+            Value::Null => Ok(None),
+            Value::String(title) => Ok(Some(title.clone())),
+            _ => Err(not_answer("a new test whose title isn't a string or null")),
+        })
+        .collect::<Result<_, _>>()?;
+    let formatted = list("formatted")?
+        .iter()
+        .map(|title| {
+            title
                 .as_str()
                 .map(str::to_owned)
-                .ok_or_else(|| not_answer("a token that isn't a string"))
+                .ok_or_else(|| not_answer("a formatted title that isn't a string"))
         })
-        .collect::<Result<_, _>>()
-        .map(Ok)
+        .collect::<Result<_, _>>()?;
+    Ok(Ok(NewTests { titles, formatted }))
+}
+
+/// The yes or no an answer to [`fails_test_request`] or [`changes_code_request`] gives.
+///
+/// # Errors
+///
+/// An answer that isn't one, or says a source can't be read, which neither question has.
+pub fn bool_answer(line: &str) -> Result<bool, Unreadable> {
+    match answered(line)? {
+        Ok(Value::Bool(yes)) => Ok(yes),
+        Ok(_) => Err(not_answer("an answer that isn't true or false")),
+        Err(why) => Err(not_answer(&why)),
+    }
 }
 
 /// The literals an answer to [`literals_request`] gives.
@@ -251,45 +288,6 @@ mod tests {
     }
 
     #[test]
-    fn tells_a_call_whose_chain_titles_each_case_from_one_whose_title_is_its_own() {
-        let titled = |body: &[&str]| TestCall {
-            title: Some("t %s".to_owned()),
-            title_tokens: "[]".to_owned(),
-            body: serde_json::to_string(body).unwrap_or_default(),
-        };
-        let calls = [
-            titled(&["it", ".", "each", "(", "rows", ")", "(", "\0", ")"]),
-            titled(&[
-                "test",
-                ".",
-                "concurrent",
-                ".",
-                "for",
-                "(",
-                "rows",
-                ")",
-                "(",
-                "\0",
-                ")",
-            ]),
-            titled(&["it", ".", "each", "`a`", "(", "\0", ")"]),
-            titled(&["it", "(", "\0", ",", "(", ")", "=>", "x", ".", "each", ")"]),
-            titled(&[
-                "it", ".", "runIf", "(", "x", ".", "for", ")", "(", "\0", ")",
-            ]),
-            titled(&["it", "(", "\0", ")"]),
-            TestCall {
-                body: "it.each(rows)".to_owned(),
-                ..titled(&[])
-            },
-        ];
-        assert_eq!(
-            calls.map(|c| c.titles_each_case()),
-            [true, true, true, false, false, false, false]
-        );
-    }
-
-    #[test]
     fn passes_on_why_a_source_can_t_be_read_and_refuses_what_isn_t_an_answer() {
         let refused = [
             "{",
@@ -344,21 +342,45 @@ mod tests {
     }
 
     #[test]
-    fn asks_for_a_source_s_tokens_and_reads_them_refusing_a_list_of_anything_else() {
+    fn asks_for_new_tests_and_yes_or_no_and_refuses_an_answer_of_another_shape() {
         assert_eq!(
             (
-                tokens_request("a\n"),
-                tokens_answer(r#"{"ok":["const","v","=","2"]}"#).ok(),
-                tokens_answer(r#"{"unreadable":"unterminated"}"#).ok(),
-                tokens_answer(r#"{"ok":["a",1]}"#).is_err(),
-                tokens_answer(r#"{"ok":"a"}"#).is_err(),
+                [
+                    new_tests_request(None, "h"),
+                    new_tests_request(Some("b"), "h"),
+                    fails_test_request("s", "t"),
+                    changes_code_request("a", "b"),
+                ],
+                new_tests_answer(r#"{"ok":{"titles":["a",null],"formatted":["a"]}}"#).ok(),
+                new_tests_answer(r#"{"unreadable":"HEAD's copy has x"}"#).ok(),
+                [
+                    r#"{"ok":{"titles":[1],"formatted":[]}}"#,
+                    r#"{"ok":{"titles":[]}}"#,
+                    r#"{"ok":{"titles":[],"formatted":[null]}}"#,
+                ]
+                .map(|line| new_tests_answer(line).is_err()),
+                [
+                    r#"{"ok":true}"#,
+                    r#"{"ok":false}"#,
+                    r#"{"ok":1}"#,
+                    r#"{"unreadable":"x"}"#
+                ]
+                .map(|line| bool_answer(line).ok()),
             ),
             (
-                r#"{"tokens":"a\n"}"#.to_owned(),
-                Some(Ok(["const", "v", "=", "2"].map(str::to_owned).to_vec())),
-                Some(Err("unterminated".to_owned())),
-                true,
-                true,
+                [
+                    r#"{"base":null,"newTests":"h"}"#.to_owned(),
+                    r#"{"base":"b","newTests":"h"}"#.to_owned(),
+                    r#"{"failsTest":"s","title":"t"}"#.to_owned(),
+                    r#"{"after":"b","changesCode":"a"}"#.to_owned(),
+                ],
+                Some(Ok(NewTests {
+                    titles: vec![Some("a".to_owned()), None],
+                    formatted: vec!["a".to_owned()],
+                })),
+                Some(Err("HEAD's copy has x".to_owned())),
+                [true, true, true],
+                [Some(true), Some(false), None, None],
             )
         );
     }

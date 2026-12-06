@@ -1,22 +1,34 @@
 import { describe, expect, it } from "vitest";
 import { answer, READERS, serve } from "./falsify-serve.ts";
-import { codeTokens, testCalls } from "./test-calls.ts";
+import { changesCode, failsTest, newTests } from "./falsify-read.ts";
+import { testCalls } from "./test-calls.ts";
 
 const lines = (...text: string[]) => `${text.join("\n")}\n`;
 
 const asked = (request: unknown) => JSON.parse(answer(JSON.stringify(request))) as unknown;
 
 describe("answer", () => {
-  it("answers a request for calls, tokens or literals with what each reads", () => {
+  it("answers each kind of request with what its reader reads", () => {
     const source = lines('it("a", () => expect(f("x.ts")).toBe(1));');
+    const other = lines('it.fails("b", () => {});');
     expect(asked({ calls: source })).toEqual({ ok: testCalls(source) });
-    expect(asked({ tokens: source })).toEqual({ ok: codeTokens(source) });
     expect(asked({ literals: source, title: "a" })).toMatchObject({ ok: { own: [["x.ts"]] } });
+    expect(asked({ newTests: other, base: source })).toEqual({ ok: newTests(source, other) });
+    expect(asked({ newTests: other, base: null })).toEqual({ ok: newTests(undefined, other) });
+    expect(asked({ failsTest: other, title: "b" })).toEqual({ ok: failsTest(other, "b") });
+    expect(asked({ changesCode: source, after: other })).toEqual({
+      ok: changesCode(source, other),
+    });
   });
 
   it("answers a source it can't read with why, and a request of no such shape as refused", () => {
     expect(asked({ calls: "it(`a" })).toEqual({ unreadable: testCalls("it(`a") });
+    expect(asked({ newTests: "it(`a", base: null })).toEqual({
+      unreadable: newTests(undefined, "it(`a"),
+    });
     expect(asked({ literals: "it('a', () => {})" })).toHaveProperty("refused");
+    expect(asked({ newTests: "x" })).toHaveProperty("refused");
+    expect(asked({ tokens: "x" })).toHaveProperty("refused");
     expect(asked({ calls: 1 })).toHaveProperty("refused");
     expect(JSON.parse(answer("{"))).toHaveProperty("refused");
   });

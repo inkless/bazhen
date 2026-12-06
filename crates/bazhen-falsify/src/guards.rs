@@ -4,10 +4,6 @@
 
 use std::collections::BTreeMap;
 
-use serde_json::Value;
-
-use crate::Unreadable;
-use crate::calls::Reader;
 use crate::changes::is_test_file;
 use crate::controls::{control_subject, holds_path, named_by};
 use crate::new_tests::TestRef;
@@ -223,43 +219,6 @@ pub fn numstat_paths(numstat: &str) -> Option<Vec<String>> {
     Some(paths)
 }
 
-/// Whether a test's call in `source`, under `title`, is written with `.fails`.
-///
-/// # Errors
-///
-/// The reader itself failed, or gave a call whose body isn't JSON.
-pub fn is_fails_test(source: &str, title: &str, reader: &dyn Reader) -> Result<bool, Unreadable> {
-    let Ok(calls) = reader.calls(source)? else {
-        return Ok(false);
-    };
-    for call in calls.iter().filter(|c| c.title.as_deref() == Some(title)) {
-        let body: Value = serde_json::from_str(&call.body).map_err(Unreadable::AnswerNotJson)?;
-        let tokens: Vec<&str> = body.as_array().map_or_else(Vec::new, |items| {
-            items.iter().filter_map(Value::as_str).collect()
-        });
-        let open = tokens.iter().position(|t| *t == "(").unwrap_or(0);
-        if tokens.iter().take(open).any(|t| *t == "fails") {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
-
-/// Whether `after` holds code `before` doesn't: other tokens, comments and layout aside, or, for a
-/// file that isn't TypeScript the reader can read, other text once whitespace is gone. A break
-/// that changes neither leaves the code it claims to break as it was.
-///
-/// # Errors
-///
-/// The reader itself failed.
-pub fn changes_code(before: &str, after: &str, reader: &dyn Reader) -> Result<bool, Unreadable> {
-    if let (Ok(was), Ok(now)) = (reader.tokens(before)?, reader.tokens(after)?) {
-        return Ok(was != now);
-    }
-    let bare = |s: &str| s.split_whitespace().collect::<String>();
-    Ok(bare(before) != bare(after))
-}
-
 /// Whether a failure is an assertion of the test's own: an `AssertionError`, chai's or
 /// `node:assert`'s, thrown where the test file's code is the first frame outside node and its
 /// modules. A `TypeError`, a throw at load or a helper's throw isn't.
@@ -440,7 +399,6 @@ pub fn unused_controls(plans: &[BreakPlan], results: &[Judged]) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::new_tests::fake::{Fake, call};
 
     /// A commit's `git log --format=%H%x00%B%x00` record of `lines`.
     fn commit(hash: &str, lines: &[&str]) -> String {
@@ -592,15 +550,6 @@ mod tests {
     }
 
     #[test]
-    fn refuses_a_call_of_the_test_whose_body_isn_t_json() {
-        let reader = Fake::default().with_calls("s", Ok(vec![call(Some("t"), "not json")]));
-        assert!(matches!(
-            is_fails_test("s", "t", &reader),
-            Err(Unreadable::AnswerNotJson(_))
-        ));
-    }
-
-    #[test]
     fn reads_nothing_in_a_commit_without_a_guard_or_control_line_nor_one_a_block_holds() {
         let log = commit(
             "c1",
@@ -708,74 +657,6 @@ mod tests {
             ],
             [None, None]
         );
-    }
-
-    #[test]
-    fn tells_a_test_written_with_fails_from_one_that_isn_t() -> Result<(), Unreadable> {
-        let tokens = |head: &[&str]| {
-            let mut all: Vec<&str> = head.to_vec();
-            all.extend(["(", "\"t\"", ",", "(", ")", "=>", "{", "}", ")"]);
-            serde_json::to_string(&all).unwrap_or_default()
-        };
-        let reader = Fake::default().with_calls(
-            "s",
-            Ok(vec![
-                call(Some("inverted"), &tokens(&["it", ".", "fails"])),
-                call(
-                    Some("too"),
-                    &tokens(&["test", ".", "concurrent", ".", "fails"]),
-                ),
-                call(Some("plain"), &tokens(&["it"])),
-            ]),
-        );
-        let seen = ["inverted", "too", "plain"]
-            .map(|title| is_fails_test("s", title, &reader))
-            .into_iter()
-            .collect::<Result<Vec<_>, _>>()?;
-        assert_eq!(seen, [true, true, false]);
-        Ok(())
-    }
-
-    #[test]
-    fn compares_code_by_its_tokens_or_unreadable_text_without_whitespace() -> Result<(), Unreadable>
-    {
-        let mut reader = Fake::default();
-        for (source, tokens) in [
-            (
-                "export const v = 2;\n",
-                vec!["export", "const", "v", "=", "2", ";"],
-            ),
-            (
-                "export const v = 2; // BROKEN\n",
-                vec!["export", "const", "v", "=", "2", ";"],
-            ),
-            (
-                "export const v = 3;\n",
-                vec!["export", "const", "v", "=", "3", ";"],
-            ),
-        ] {
-            reader.tokens.insert(
-                source.to_owned(),
-                Ok(tokens.into_iter().map(str::to_owned).collect()),
-            );
-        }
-        for unreadable in ["\"a", "\"a ", "\"b"] {
-            reader
-                .tokens
-                .insert(unreadable.to_owned(), Err("unterminated".to_owned()));
-        }
-        let pairs = [
-            ("export const v = 2;\n", "export const v = 2; // BROKEN\n"),
-            ("export const v = 2;\n", "export const v = 3;\n"),
-            ("\"a", "\"a "),
-            ("\"a", "\"b"),
-        ];
-        let seen = pairs
-            .map(|(before, after)| changes_code(before, after, &reader))
-            .into_iter()
-            .collect::<Result<Vec<_>, _>>()?;
-        assert_eq!(seen, [false, true, false, true]);
-        Ok(())
     }
 
     const FILE: &str = "packages/a/src/x.test.ts";
