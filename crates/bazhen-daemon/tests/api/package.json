@@ -4,6 +4,7 @@
   "private": true,
   "description": "The real agent CLIs the daemon's Rust api tests run, pinned here so the suite finds them at node_modules/.bin.",
   "devDependencies": {
-    "@anthropic-ai/claude-code": "2.1.332"
+    "@anthropic-ai/claude-code": "2.1.332",
+    "@openai/codex": "0.172.0"
   }
 }
