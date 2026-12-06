@@ -71,13 +71,13 @@ Never rename, remove or tighten anything that has shipped: every client on `/v1`
    `crates/bazhen-daemon/src/shell_routes.rs`), the domain's behaviour beside the domain, and the
    caller rule in `crates/bazhen-daemon/src/callers.rs`' tests if it is new. Run
    `make test-rust ARGS='<name>'`.
-9. **Black-box tests** in `tests/api`, through the built daemon: success, a malformed body, and
-   each expected failure, with `overSocket` from `tests/api/daemon.ts` (exemplar:
-   `tests/api/callers.test.ts`, which reads a route's status and body over the socket; a refusal
-   reads the same way). They start real holders, so they run only through
-   `make test-real ARGS=api`, never on the host. The example's rename route has none yet: its cover
-   is the Rust tests of step 8. If the web client calls the route, it imports the type from
-   `@bazhen/protocol/web`, and an e2e test in `tests/e2e` covers it (`make test-real ARGS=e2e`).
+9. **Black-box tests** in `crates/bazhen-daemon/tests/api`, through the built daemon: success, a
+   malformed body, and each expected failure, with `Daemon::call` from its `support` (exemplar:
+   `crates/bazhen-daemon/tests/api/budget.rs`, which reads a route's status, and a refusal's, over
+   the socket). They start real holders, so they run only through `make test-real ARGS=rust`,
+   never on the host. The example's rename route has none yet: its cover is the Rust tests of
+   step 8. If the web client calls the route, it imports the type from `@bazhen/protocol/web`, and
+   an e2e test in `tests/e2e` covers it (`make test-real ARGS=e2e`).
 10. Run `make check`. Before pushing, run `make test-real ARGS=falsify` and handle what it reports as in
     `bz-write-rust-test` step 6.
 
@@ -87,8 +87,8 @@ Never rename, remove or tighten anything that has shipped: every client on `/v1`
 - [ ] The request is read and edge-checked in the handler, and the route is in `ROUTES`.
 - [ ] `AGENT_OPEN` or `HUMANS_ONLY` says who may call it.
 - [ ] Each expected failure is a typed variant with its own status and `ErrorCode`.
-- [ ] Tests cover success, a malformed request and each expected failure, in Rust and in
-      `tests/api`.
+- [ ] Tests cover success, a malformed request and each expected failure, in the handler's
+      and domain's Rust tests and in `crates/bazhen-daemon/tests/api`.
 
 ## Gotchas
 
@@ -102,10 +102,10 @@ Never rename, remove or tighten anything that has shipped: every client on `/v1`
 
 ## Rationalizations
 
-| Thought                                     | Answer                                                                                     |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| "Renaming the field is cleaner"             | It breaks every client on `/v1`. Add the new field, and deprecate the old one in a comment |
-| "serde already refuses a bad body"          | serde checks the shape. The edge check holds the rules zod holds the web to                |
-| "A `Value` answer is quicker"               | The response type is what the fixtures and the web's zod are held to                       |
-| "The schema can be regenerated later"       | `make check` fails without it, and its hash is what tells a client the daemon changed      |
-| "The Rust test covers it, skip `tests/api`" | Only the black-box suite runs the daemon with its holders, its socket and its guards       |
+| Thought                                       | Answer                                                                                     |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| "Renaming the field is cleaner"               | It breaks every client on `/v1`. Add the new field, and deprecate the old one in a comment |
+| "serde already refuses a bad body"            | serde checks the shape. The edge check holds the rules zod holds the web to                |
+| "A `Value` answer is quicker"                 | The response type is what the fixtures and the web's zod are held to                       |
+| "The schema can be regenerated later"         | `make check` fails without it, and its hash is what tells a client the daemon changed      |
+| "The unit test covers it, skip the api suite" | Only the black-box suite runs the daemon with its holders, its socket and its guards       |
