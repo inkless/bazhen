@@ -9,9 +9,10 @@ use std::time::Duration;
 use bazhen_protocol::agents::{
     Agent, AgentState, ExternalRef, ExternalRefKind, LaunchAgentResponse,
 };
+use bazhen_protocol::mail::{Attention, AttentionState, MailboxState, SendMessageResponse};
 use bazhen_protocol::stream::AttachmentMode;
 
-use super::daemon::Daemon;
+use super::daemon::{Daemon, Ran};
 use super::{Res, wait_until, wait_within};
 
 /// Past what Claude Code takes to come up, and to answer a turn, on a loaded runner.
@@ -38,11 +39,112 @@ impl Daemon {
         {
             request.extend(fields);
         }
-        let reply = self.call("POST", "/v1/agents", Some(&request))?;
+        // The daemon answers once the harness has set the agent up: for Codex, a thread on its
+        // app-server, which the first launch on a home starts.
+        let reply = self.call_within("POST", "/v1/agents", Some(&request), UP)?;
         if reply.status != 200 {
             return Err(format!("launching answered {}: {}", reply.status, reply.text()).into());
         }
         reply.json()
+    }
+
+    /// Launches Claude Code keyed by `key` and waits for its TUI.
+    pub(crate) fn launch_up(&self, key: &str) -> Res<LaunchAgentResponse> {
+        let launched = self.launch_agent(key)?;
+        self.agent_shows(&launched, BANNER)?;
+        Ok(launched)
+    }
+
+    /// The agent's name, as the state shows it.
+    pub(crate) fn name_of(&self, agent: &str) -> Res<String> {
+        Ok(self.shown_agent(agent)?.name)
+    }
+
+    /// `bazhen <args>` with the agent's id and token file, as its terminal would give them,
+    /// given `UP` to end.
+    pub(crate) fn as_agent(&self, agent: &str, args: &[&str]) -> Res<Ran> {
+        let file = self.token_file(agent)?.display().to_string();
+        self.bazhen_within(
+            args,
+            &[
+                ("BAZHEN_AGENT_ID", agent),
+                ("BAZHEN_AGENT_AUTH_FILE", &file),
+            ],
+            UP,
+        )
+    }
+
+    /// A task the human makes and assigns to `agent` as `role`: its id.
+    pub(crate) fn task(&self, key: &str, agent: &str, role: &str) -> Res<String> {
+        let created: bazhen_protocol::tasks::CreateTaskResponse = self
+            .call(
+                "POST",
+                "/v1/tasks",
+                Some(&serde_json::json!({
+                    "idempotencyKey": key,
+                    "title": format!("task {key}"),
+                    "brief": "The brief.",
+                    "assign": { "agentId": agent, "role": role },
+                })),
+            )?
+            .json()?;
+        Ok(created.task_id.to_string())
+    }
+
+    /// Mail from the human to the agent, keyed by `key`: the message's id.
+    pub(crate) fn mail(&self, agent: &str, key: &str, body: &str) -> Res<String> {
+        let reply = self.call(
+            "POST",
+            &format!("/v1/agents/{agent}/messages"),
+            Some(&serde_json::json!({ "idempotencyKey": key, "body": body })),
+        )?;
+        Ok(reply.json::<SendMessageResponse>()?.message_id.to_string())
+    }
+
+    /// Waits within `within` until the message is in `state`.
+    pub(crate) fn message_becomes(
+        &self,
+        id: &str,
+        state: MailboxState,
+        within: Duration,
+    ) -> Res<()> {
+        wait_within(&format!("message {id} {state:?}"), within, || {
+            Ok(self
+                .state()?
+                .messages
+                .into_iter()
+                .any(|m| m.id.as_str() == id && m.state == state))
+        })
+    }
+
+    /// The open attention items whose summaries name `text`.
+    pub(crate) fn open_naming(&self, text: &str) -> Res<Vec<Attention>> {
+        Ok(self
+            .state()?
+            .attention
+            .into_iter()
+            .filter(|a| a.state == AttentionState::Open && a.summary.contains(text))
+            .collect())
+    }
+
+    /// Answers the attention item with `decision`, as the human would.
+    pub(crate) fn answer(&self, item: &Attention, key: &str, decision: &str) -> Res<()> {
+        let reply = self.call(
+            "POST",
+            &format!("/v1/attention/{}/answer", item.id),
+            Some(&serde_json::json!({ "idempotencyKey": key, "decision": decision })),
+        )?;
+        if reply.status == 200 {
+            Ok(())
+        } else {
+            Err(format!(
+                "answering {} answered {}: {}",
+                item.id,
+                reply.status,
+                reply.text()
+            )
+            .into())
+        }
     }
 
     /// The agent as `/v1/state` shows it now, which must be there.
@@ -97,10 +199,23 @@ impl Daemon {
         view.type_text(text)?;
         wait_until("the typed prompt on the cursor's row", || {
             Ok(at_cursor()? > before)
-        })?;
+        })
+        .map_err(|e| self.with_cursor(&terminal, &e))?;
         view.type_text("\r")?;
         view.close();
         Ok(())
+    }
+
+    /// `e`, with the screen `terminal` shows and the row its cursor is on.
+    fn with_cursor(&self, terminal: &str, e: &dyn std::fmt::Display) -> String {
+        match self.holder_shows(terminal) {
+            Ok(shown) => format!(
+                "{e}, the cursor on row {} of:\n{}",
+                shown.cursor.1,
+                shown.screen().join("\n")
+            ),
+            Err(read) => format!("{e}, and the screen unread: {read}"),
+        }
     }
 
     /// What the transcript the agent's Claude Code hooks last named holds, as the daemon
@@ -286,4 +401,13 @@ impl Drop for Blocked {
     fn drop(&mut self) {
         let _ = fs::set_permissions(&self.socket, fs::Permissions::from_mode(self.mode));
     }
+}
+
+/// The word `out` has right after `lead`, such as the id in "sent msg_…".
+pub(crate) fn printed_after(out: &str, lead: &str) -> Res<String> {
+    out.split(lead)
+        .nth(1)
+        .and_then(|rest| rest.split_whitespace().next())
+        .map(str::to_owned)
+        .ok_or_else(|| format!("no {lead:?} in {out:?}").into())
 }

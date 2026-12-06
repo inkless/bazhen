@@ -157,6 +157,10 @@ impl Daemon {
         daemon.write_config(toml)?;
         daemon.cli = daemon.binary.with_file_name("bazhen");
         fs::copy(beside_daemon("bazhen")?, &daemon.cli)?;
+        // The agents' `bazhen` is the copy, beside the daemon it starts.
+        let link = daemon.home.join("cli/bazhen");
+        fs::remove_file(&link)?;
+        std::os::unix::fs::symlink(&daemon.cli, link)?;
         daemon.port = std::net::TcpListener::bind("127.0.0.1:0")?
             .local_addr()?
             .port();
@@ -206,8 +210,13 @@ impl Daemon {
             home,
         };
         daemon.lay_out()?;
+        // The `bazhen` an agent's commands run, as a user's PATH would have it.
+        let cli = daemon.home.join("cli");
+        fs::create_dir(&cli)?;
+        std::os::unix::fs::symlink(&daemon.cli, cli.join("bazhen"))?;
         let path = format!(
-            "{}:{}",
+            "{}:{}:{}",
+            cli.display(),
             daemon.programs.dir().display(),
             std::env::var("PATH").unwrap_or_else(|_| "/usr/bin:/bin".into())
         );
@@ -514,6 +523,23 @@ impl Daemon {
             .transpose()?
             .unwrap_or_default();
         http::request(&self.local(), method, path, headers, &body)
+    }
+
+    /// As `call`, waiting up to `within` for each read of the answer: for a route that does real
+    /// work before it answers.
+    pub(crate) fn call_within(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<&impl Serialize>,
+        within: Duration,
+    ) -> Res<Reply> {
+        let body = body
+            .map(serde_json::to_vec)
+            .transpose()?
+            .unwrap_or_default();
+        http::request_within(&self.local(), method, path, &[], &body, within)
+            .map_err(|e| format!("{method} {path}: {e}").into())
     }
 
     /// A request over HTTP, as a browser makes it, with `headers` and `body` as JSON when there is
@@ -844,7 +870,14 @@ impl Daemon {
     }
 
     /// The token of the agent's latest start, as the file its environment names holds it.
-    fn token_of(&self, agent: &str) -> Res<String> {
+    pub(crate) fn token_of(&self, agent: &str) -> Res<String> {
+        Ok(fs::read_to_string(self.token_file(agent)?)?
+            .trim()
+            .to_owned())
+    }
+
+    /// The newest file holding a token of the agent's, its latest start's.
+    pub(crate) fn token_file(&self, agent: &str) -> Res<PathBuf> {
         let latest = fs::read_dir(self.home.join("run/agents"))?
             .flatten()
             .filter(|f| {
@@ -854,7 +887,7 @@ impl Daemon {
             })
             .max_by_key(|f| f.metadata().and_then(|m| m.modified()).ok())
             .ok_or_else(|| format!("no token file for {agent}"))?;
-        Ok(fs::read_to_string(latest.path())?.trim().to_owned())
+        Ok(latest.path())
     }
 
     /// `bazhen terminals attach` with `args`, in a terminal of its own, reaching this daemon.
@@ -1065,9 +1098,19 @@ impl Daemon {
 
     /// As `bazhen`, with `env` over the daemon's environment.
     pub(crate) fn bazhen_with(&self, args: &[&str], env: &[(&str, &str)]) -> Res<Ran> {
+        self.bazhen_within(args, env, BOUND)
+    }
+
+    /// As `bazhen_with`, given up to `bound` to end.
+    pub(crate) fn bazhen_within(
+        &self,
+        args: &[&str],
+        env: &[(&str, &str)],
+        bound: Duration,
+    ) -> Res<Ran> {
         let mut command = self.cli_command(args);
         command.envs(env.iter().copied());
-        ran(&mut command, BOUND, &format!("bazhen {}", args.join(" ")))
+        ran(&mut command, bound, &format!("bazhen {}", args.join(" ")))
     }
 
     /// The CLI with `args`, reaching this daemon, from its home, not yet run.
@@ -1164,6 +1207,13 @@ pub(crate) struct Ran {
     pub(crate) code: Option<i32>,
     pub(crate) stdout: String,
     pub(crate) stderr: String,
+}
+
+impl Ran {
+    /// What it printed, its stdout then its stderr.
+    pub(crate) fn out(&self) -> String {
+        format!("{}{}", self.stdout, self.stderr)
+    }
 }
 
 /// How long a run's output may take to arrive once its process has exited, however near the bound

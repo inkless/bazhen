@@ -1,0 +1,171 @@
+//! What a Claude Code agent's own tools do with Bazhen: its `SendMessage` to another agent, and
+//! the `bazhen` verbs it is taught to run without asking.
+
+use std::fs;
+use std::time::Duration;
+
+use bazhen_protocol::mail::MailboxState;
+use bazhen_testkit::fake_anthropic::FakeAnthropic;
+
+use crate::support::{Daemon, Res, UP, wait_within};
+
+/// Past a turn that runs a command, once the human has answered it.
+const TURN: Duration = Duration::from_secs(60);
+
+/// A sender and a peer up: their ids.
+fn pair(daemon: &Daemon) -> Res<(String, String)> {
+    let sender = daemon.launch_up("sender")?.agent_id.to_string();
+    let peer = daemon.launch_up("peer")?.agent_id.to_string();
+    Ok((sender, peer))
+}
+
+/// Whether the message has been delivered.
+fn delivered(daemon: &Daemon, message: &str) -> Res<bool> {
+    Ok(daemon
+        .state()?
+        .messages
+        .iter()
+        .any(|m| m.id.as_str() == message && m.state == MailboxState::Delivered))
+}
+
+/// Whether the sender's turn running `command` asked before it ran, with `shown` in the ask; the
+/// ask is denied, and the turn left to end.
+fn asks(daemon: &Daemon, sender: &str, key: &str, command: &str, shown: &str) -> Res<bool> {
+    let message = daemon.mail(sender, key, &format!("[[fake:bash:{command}]]"))?;
+    // It asks, or its turn ends without asking.
+    wait_within(
+        &format!("an ask naming {shown:?}, or the turn's end"),
+        UP,
+        || Ok(daemon.open_naming(shown)?.len() == 1 || delivered(daemon, &message)?),
+    )?;
+    let opened = daemon.open_naming(shown)?.len() == 1;
+    for item in daemon.open_naming(shown)? {
+        daemon.answer(&item, &format!("deny-{key}"), "deny")?;
+    }
+    daemon.message_becomes(&message, MailboxState::Delivered, TURN)?;
+    Ok(opened)
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn records_claude_codes_own_send_message_as_sent_to_the_agent_its_name_reaches() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let daemon = Daemon::start_with(&[("ANTHROPIC_BASE_URL", model.url())]).unwrap();
+    let run = || -> Res<_> {
+        let (sender, peer) = pair(&daemon)?;
+        let to = daemon.name_of(&peer)?;
+        let message = daemon.mail(
+            &sender,
+            "send",
+            &format!("[[fake:send:{to}:Rebased and green.]]"),
+        )?;
+        wait_within("the send observed", UP, || {
+            Ok(!daemon.state()?.observed.is_empty())
+        })?;
+        let observed = daemon
+            .state()?
+            .observed
+            .into_iter()
+            .map(|o| (o.from.to_string(), o.to.to_string(), o.summary, o.accepted))
+            .collect::<Vec<_>>();
+        daemon.message_becomes(&message, MailboxState::Delivered, UP)?;
+        Ok((observed, sender, peer))
+    };
+    let (observed, sender, peer) = daemon.explained(run()).unwrap();
+    assert_eq!(
+        observed,
+        [(sender, peer, "A test message".to_owned(), true)]
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn runs_the_taught_verbs_without_asking_and_asks_for_other_commands_files_and_substitutions() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let daemon = Daemon::start_with(&[("ANTHROPIC_BASE_URL", model.url())]).unwrap();
+    let run = || -> Res<_> {
+        let (sender, peer) = pair(&daemon)?;
+        let whoami = "bazhen agents whoami";
+        let message = daemon.mail(&sender, "whoami", &format!("[[fake:bash:{whoami}]]"))?;
+        // The turn ends, or stops at an ask, which is the one thing the verb must not do.
+        wait_within("the whoami turn to end or ask", UP, || {
+            Ok(!daemon.open_naming(whoami)?.is_empty() || delivered(&daemon, &message)?)
+        })?;
+        let asked = daemon.open_naming(whoami)?.len();
+        let ran = model
+            .requests()
+            .into_iter()
+            .rfind(|r| r.contains("tool_result"))
+            .unwrap_or_default();
+        let name = daemon.name_of(&sender)?;
+        let to = daemon.name_of(&peer)?;
+        let others = [
+            ("status", "bazhen status".to_owned(), "bazhen status"),
+            (
+                "file",
+                format!("bazhen agents send {to} --file notes.txt"),
+                "--file notes.txt",
+            ),
+            (
+                "brief",
+                "bazhen tasks create --title t --brief-file brief.md".to_owned(),
+                "brief.md",
+            ),
+            (
+                "compound",
+                "bazhen agents whoami && touch compound-x".to_owned(),
+                "touch compound-x",
+            ),
+            (
+                "substitution",
+                format!("bazhen agents send {to} \"$(cat secret-x)\""),
+                "cat secret-x",
+            ),
+        ]
+        .into_iter()
+        .map(|(key, command, shown)| asks(&daemon, &sender, key, &command, shown))
+        .collect::<Res<Vec<bool>>>()?;
+        Ok((asked, ran.contains(&format!("{name}  {sender}")), others))
+    };
+    let seen = daemon.explained(run()).unwrap();
+    assert_eq!(
+        seen,
+        (0, true, vec![true; 5]),
+        "whoami run unasked and its answer handed back, then status, a file, a brief file, a \
+         compound command and a substitution each asked"
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn knows_an_agent_that_unsets_its_environment_by_its_process_tree_so_it_cant_pair_a_browser() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let daemon = Daemon::start_with(&[("ANTHROPIC_BASE_URL", model.url())]).unwrap();
+    // `devices pair` finds the daemon by its home, which agents aren't given.
+    let command = format!(
+        "env -u BAZHEN_AGENT_ID -u BAZHEN_AGENT_AUTH_FILE BAZHEN_HOME={} bazhen devices pair > \
+         unset-pair.txt 2>&1",
+        daemon.home.display()
+    );
+    let out = daemon.home.join("work/unset-pair.txt");
+    let run = || -> Res<String> {
+        let (sender, _) = pair(&daemon)?;
+        daemon.mail(&sender, "unset", &format!("[[fake:bash:{command}]]"))?;
+        wait_within("the ask to run it", UP, || {
+            Ok(daemon.open_naming(&command)?.len() == 1)
+        })?;
+        for item in daemon.open_naming(&command)? {
+            daemon.answer(&item, "allow-unset", "allow")?;
+        }
+        let mut printed = String::new();
+        wait_within("its output", TURN, || {
+            printed = fs::read_to_string(&out).unwrap_or_default();
+            Ok(printed.contains("an agent can't pair a device"))
+        })?;
+        Ok(printed)
+    };
+    daemon.explained(run()).unwrap();
+}
