@@ -186,18 +186,35 @@ impl Runner {
     /// The nextest list report of `scope` in the tree as it stands, or `None` when it couldn't
     /// list the tests. A tree with no Cargo workspace has none.
     pub(crate) fn list_tests(&self, scope: &Scope) -> Result<Option<Value>, Unjudged> {
+        Ok(self.list_said(&scope.args())?.0)
+    }
+
+    /// As [`Runner::list_tests`], of the tests cargo's arguments `selection` select, with what the
+    /// listing said on stderr, which it says on falsify's too.
+    pub(crate) fn list_said(
+        &self,
+        selection: &[&str],
+    ) -> Result<(Option<Value>, String), Unjudged> {
         if !self.dir.join("Cargo.toml").exists() {
-            return Ok(Some(json!({ "rust-suites": {} })));
+            return Ok((Some(json!({ "rust-suites": {} })), String::new()));
         }
         let mut command = self.capped();
         command.args(["--memory", RUN_MEMORY, "--time", LIST_TIME, "--"]);
         command.args(["cargo-nextest", "nextest", "list"]);
-        command.args(scope.args());
+        command.args(selection);
         command.args(TEST_BUILD);
         command.args(["--message-format", "json"]);
-        let (ok, out, _) = self.capture(command, self.rust_env(), "falsify-nextest.json", None)?;
+        let (ok, out, said) = self.capture(
+            command,
+            self.rust_env(),
+            "falsify-nextest.json",
+            Some("falsify-nextest.err"),
+        )?;
+        if !said.trim().is_empty() {
+            say(said.trim_end());
+        }
         let report = serde_json::from_str::<Value>(&out).ok();
-        Ok(report.filter(|r| ok && rust_test_ids(r).is_ok()))
+        Ok((report.filter(|r| ok && rust_test_ids(r).is_ok()), said))
     }
 
     /// The mutants cargo-mutants lists with `selection`, each file's in turn.

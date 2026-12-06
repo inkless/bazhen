@@ -174,6 +174,32 @@ pub(crate) const STUB_NEXTEST: &str = r#"#!/bin/sh
 echo "NEXTEST: $*" >> "$STUB_LOG"
 [ "${STUB_NEXTEST_FAIL:-}" = 1 ] && exit 1
 [ -e nextest-fails ] && exit 1
+# Whether the arguments select the target `$1` (package) `$2` (lib, bin or test) `$3` (name): the
+# workspace but the packages it excludes, or a package, with its targets named or all of them.
+args="$* "
+selects() {
+  case "$args" in
+    *--workspace*) case "$args" in *"--exclude $1 "*) return 1 ;; esac; return 0 ;;
+    *"--package $1 "*)
+      case "$args" in *--lib*|*--bin\ *|*--test\ *) ;; *) return 0 ;; esac
+      case "$2" in
+        lib) case "$args" in *--lib*) return 0 ;; esac ;;
+        *) case "$args" in *"--$2 $3 "*) return 0 ;; esac ;;
+      esac
+      return 1 ;;
+  esac
+  return 1
+}
+# A target that doesn't compile, `package kind name` in nextest-breaks: a listing that selects it
+# fails as cargo says.
+if [ "$2" = list ] && [ -e nextest-breaks ]; then
+  read -r package kind name < nextest-breaks
+  if selects "$package" "$kind" "$name"; then
+    echo "error[E0308]: mismatched types" >&2
+    echo "error: could not compile \`$package\` ($kind \"$name\") due to 1 previous error" >&2
+    exit 101
+  fi
+fi
 if [ -f crates/x/src/lib.rs ] && grep -Fq "harnesses, // broken" crates/x/src/lib.rs; then exit 1; fi
 if [ "$2" = run ]; then
   [ "${NEXTEST_EXPERIMENTAL_LIBTEST_JSON:-}" = 1 ] || exit 101
@@ -256,12 +282,15 @@ suite() {
   done < "$2"
   printf '}}'
 }
+# With a target that doesn't compile, a listing lists only the targets it selects.
+listed() { [ ! -e nextest-breaks ] || selects "$@"; }
 printf '{"rust-suites":{'
-suite hook rust-tests.txt
+sep=""
+if listed hook lib hook; then suite hook rust-tests.txt; sep=","; fi
 # The crate's binary, whose tests share the library's target.
-if [ -e bin-tests.txt ]; then printf ','; suite hook::bin/hook bin-tests.txt; fi
+if [ -e bin-tests.txt ] && listed hook bin hook; then printf '%s' "$sep"; suite hook::bin/hook bin-tests.txt; sep=","; fi
 # An integration test binary of crate x, whose tests a Port: commit adds.
-if [ -e port-tests.txt ]; then printf ','; suite x::port port-tests.txt x port; fi
+if [ -e port-tests.txt ] && listed x test port; then printf '%s' "$sep"; suite x::port port-tests.txt x port; fi
 printf '}}'
 "#;
 

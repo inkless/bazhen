@@ -8,7 +8,7 @@ use crate::guards::BreakKind;
 use crate::new_tests::{IN_FILE, TestRef, unparsed_in};
 use crate::renames::MOVED_OR_RENAMED;
 use crate::report::Outcome;
-use crate::rust_half::{self, Judgement, MAX_MUTANTS, counted};
+use crate::rust_half::{self, Judgement, MAX_MUTANTS};
 
 /// The line a guard is recorded by, which the advice to a surviving test names.
 pub const GUARD_FORM: &str = "Guard: <file> › <title>: <what the break does>";
@@ -287,17 +287,14 @@ fn verdict_lines(found: &Found<'_>) -> Vec<String> {
         "falsify: new tests run against the source at {base}"
     )];
     if let Some(fallback) = &found.rust.base {
-        out.push(format!(
-            "falsify: the Rust tests were listed at {}, as {base}'s don't list; {} new since \
-             then that {base} adds {} judged",
-            fallback.at.get(..12).unwrap_or(&fallback.at),
-            counted(fallback.mains.len(), "test"),
-            if fallback.mains.len() == 1 {
-                "isn't"
-            } else {
-                "aren't"
-            }
-        ));
+        out.extend(fallback.listed.iter().map(|listed| {
+            format!(
+                "falsify: {} doesn't compile at {base}, so its Rust tests were listed at {}, and \
+                 each new since then is judged",
+                listed.target,
+                listed.at.get(..12).unwrap_or(&listed.at),
+            )
+        }));
     }
     let named_by_controls = controlled(&typescript_tests(found), found.messages);
     for r in found.results {
@@ -712,11 +709,10 @@ mod tests {
                 rename: false,
             }],
             base: Some(rust_half::Fallback {
-                at: "fedcba9876543210".to_owned(),
-                back: 1,
-                mains: vec![RustTest {
-                    target: "bazhen-x::census".to_owned(),
-                    path: "counts_six".to_owned(),
+                listed: vec![rust_half::ListedAt {
+                    target: "`bazhen-x` (test \"census\")".to_owned(),
+                    at: "fedcba9876543210".to_owned(),
+                    back: 1,
                 }],
             }),
             ..Judgement::default()
@@ -729,8 +725,8 @@ mod tests {
             Some(
                 &[
                     "falsify: new tests run against the source at 0123456789ab",
-                    "falsify: the Rust tests were listed at fedcba987654, as 0123456789ab's don't \
-                     list; 1 test new since then that 0123456789ab adds isn't judged",
+                    "falsify: `bazhen-x` (test \"census\") doesn't compile at 0123456789ab, so \
+                     its Rust tests were listed at fedcba987654, and each new since then is judged",
                     "  KILLED   bazhen-x › tests::fixes_it",
                 ]
                 .map(str::to_owned)[..]

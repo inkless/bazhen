@@ -178,45 +178,112 @@ fn broken_main(fx: &mut crate::fixture::Fx, names: &[String], name: &str) -> Res
     )
 }
 
+/// A `cargo metadata` report of `hook`, a library, and `x`, whose one target of tests is `port`.
+fn hook_and_x() -> String {
+    serde_json::json!({
+        "packages": [
+            { "name": "hook", "manifest_path": "@PWD@/hook/Cargo.toml",
+              "targets": [{ "name": "hook", "kind": ["lib"], "test": true }] },
+            { "name": "x", "manifest_path": "@PWD@/crates/x/Cargo.toml",
+              "targets": [{ "name": "port", "kind": ["test"], "test": true }] },
+        ],
+    })
+    .to_string()
+}
+
+const PORT: &str = "crates/x/tests/port.rs";
+
+/// Gives main a commit that lists: `hook`'s tests `hook_tests`, `x`'s `port` target's `port_tests`,
+/// and `port`, its source; then, with `broken`, one in which `port` doesn't compile, with
+/// `hook_tests_after`, `port_tests_after` and `port_after`. The commit before the broken one.
+fn port_breaks(
+    fx: &mut Fx,
+    (hook_tests, port_tests, port): (&[&str], &str, &str),
+    (hook_tests_after, port_tests_after, port_after): (&[&str], &str, &str),
+    hook_after: &[(&str, &str)],
+) -> Result<String> {
+    let metadata = hook_and_x();
+    let manifest = "[package]\nname = \"x\"\n";
+    fx.rust_on_main(
+        hook_tests,
+        &[
+            ("metadata.json", &metadata),
+            ("crates/x/Cargo.toml", manifest),
+            ("port-tests.txt", port_tests),
+            (PORT, port),
+        ],
+    )?;
+    let listed_at = fx.base.clone();
+    let mut extra = vec![
+        ("nextest-breaks", "x test port\n"),
+        ("port-tests.txt", port_tests_after),
+        (PORT, port_after),
+    ];
+    extra.extend(hook_after);
+    fx.rust_on_main(hook_tests_after, &extra)?;
+    Ok(listed_at)
+}
+
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn lists_at_the_newest_ancestor_that_lists_when_the_base_doesnt_and_judges_only_the_branchs_tests()
+fn lists_only_the_target_that_doesnt_compile_back_and_judges_each_test_the_base_doesnt_list()
 -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
     with_fixture(|fx| {
-        fx.rust_on_main(&["tests::kept"], &[])?;
-        let listed_at = fx.base.clone();
-        broken_main(fx, &["tests::kept".to_owned()], "counts_six")?;
+        // main's broken commit adds port_b, and `fn`s named as the branch's tests, which telling
+        // tests by name would take for main's: none of them is.
+        let listed_at = port_breaks(
+            fx,
+            (
+                &["tests::kept", "old::moved", "tests::back"],
+                "port_a\n",
+                "fn port_a() {}\n",
+            ),
+            (
+                &["tests::kept", "old::moved"],
+                "port_a\nport_b\n",
+                "fn port_a() {}\nfn port_b() {}\nfn moved() {}\nfn turned_on() {}\nfn back() {}\n",
+            ),
+            &[
+                ("hook/old.rs", "fn moved() {}\n"),
+                ("hook/on.rs", "fn turned_on() {}\n"),
+                ("hook/lib.rs", "mod old;\n"),
+            ],
+        )?;
         let linked = fx.linked.clone();
-        fx.git(&linked, &["rm", "--quiet", "nextest-fails"])?;
+        fx.git(&linked, &["rm", "--quiet", "nextest-breaks"])?;
+        // A pure rename, a `mod` that turns on a file main has, and a test main took away.
+        fx.git(&linked, &["mv", "hook/old.rs", "hook/new.rs"])?;
+        write(
+            &linked,
+            "hook/lib.rs",
+            "mod new;\nmod on;\n#[test]\nfn back() {}\n",
+        )?;
         write(
             &linked,
             "rust-tests.txt",
-            "tests::kept\ntests::counts_six\ntests::fixes_it\n",
+            "tests::kept\nnew::moved\non::turned_on\ntests::back\n",
         )?;
-        write(&linked, LIB, "// a change\nfn fixes_it() {}\n")?;
-        fx.git(&linked, &["add", "rust-tests.txt", LIB])?;
+        fx.git(&linked, &["add", "rust-tests.txt", "hook/lib.rs"])?;
         fx.commit(&["-m", "build: fix", "-m", CONTROL])?;
         let result = fx.against_base(&[])?;
         let short = |commit: &str| commit.get(..12).unwrap_or(commit).to_owned();
+        let asked = |test: &str| result.output.contains(&format!("Control: {test}:"));
         assert_eq!(
             (
                 result.status,
                 result.output.contains(&format!(
-                    "failed at the base, {}, so the Rust tests are listed at {}, the newest of \
-                     its ancestors whose tests list, 1 commit back",
+                    "falsify: `x` (test \"port\") doesn't compile at the base, {}, so its tests \
+                     are listed at {}, 1 commit back",
                     short(&fx.base),
                     short(&listed_at)
                 )),
-                result
-                    .output
-                    .contains("not judged, as the base adds it: hook tests::counts_six"),
-                result.output.contains("Control: tests::fixes_it:"),
-                result.output.contains("Control: tests::counts_six:"),
+                ["new::moved", "on::turned_on", "tests::back", "port_b"].map(asked),
+                ["tests::kept", "port_a"].map(asked),
                 listings(&fx.stub_log()),
                 fx.leftovers()?
             ),
-            (Some(1), true, true, true, false, 3, vec![]),
+            (Some(1), true, [true; 4], [false; 2], 4, vec![]),
             "{}",
             result.output
         );
@@ -226,21 +293,66 @@ fn lists_at_the_newest_ancestor_that_lists_when_the_base_doesnt_and_judges_only_
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn fails_and_leaves_nothing_behind_when_no_ancestor_within_three_lists_either() -> Result<()> {
+fn fails_and_leaves_nothing_behind_when_the_commits_since_the_ancestor_delete_a_fn_there()
+-> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
     with_fixture(|fx| {
-        let mut names = vec!["tests::kept".to_owned()];
-        fx.rust_on_main(&["tests::kept"], &[])?;
-        let mut oldest = String::new();
-        for name in ["one", "two", "three", "four"] {
-            broken_main(fx, &names, name)?;
-            if oldest.is_empty() {
-                oldest.clone_from(&fx.base);
-            }
-            names.push(format!("tests::{name}"));
+        let listed_at = port_breaks(
+            fx,
+            (
+                &["tests::kept"],
+                "port_a\ngone\n",
+                "fn port_a() {}\nfn gone() {}\n",
+            ),
+            (&["tests::kept"], "port_a\n", "fn port_a() {}\n"),
+            &[],
+        )?;
+        let linked = fx.linked.clone();
+        fx.git(&linked, &["rm", "--quiet", "nextest-breaks"])?;
+        write(&linked, "port-tests.txt", "port_a\ngone\n")?;
+        write(&linked, PORT, "fn port_a() {}\nfn gone() {}\n")?;
+        fx.git(&linked, &["add", "port-tests.txt", PORT])?;
+        fx.commit(&["-m", "build: fix", "-m", CONTROL])?;
+        let result = fx.against_base(&[])?;
+        assert_eq!(
+            (
+                result.status,
+                result.output.contains(&format!(
+                    "as `x` (test \"port\") doesn't compile, and the commits since {} delete a \
+                     `fn`, a `mod` or a test attribute in its package",
+                    listed_at.get(..12).unwrap_or_default()
+                )),
+                listings(&fx.stub_log()),
+                fx.leftovers()?
+            ),
+            (Some(1), true, 3, vec![]),
+            "{}",
+            result.output
+        );
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn fails_and_leaves_nothing_behind_when_no_ancestor_within_three_compiles_the_target() -> Result<()>
+{
+    bazhen_test_signal::require_sandbox().unwrap();
+    with_fixture(|fx| {
+        port_breaks(
+            fx,
+            (&["tests::kept"], "port_a\n", "fn port_a() {}\n"),
+            (&["tests::kept"], "port_a\n", "fn port_a() {}\n"),
+            &[],
+        )?;
+        let oldest = fx.base.clone();
+        let mut source = vec!["fn port_a() {}".to_owned()];
+        for name in ["one", "two", "three"] {
+            source.push(format!("fn {name}() {{}}"));
+            fx.rust_on_main(&["tests::kept"], &[(PORT, &(source.join("\n") + "\n"))])?;
         }
         let linked = fx.linked.clone();
-        fx.git(&linked, &["rm", "--quiet", "nextest-fails"])?;
+        fx.git(&linked, &["rm", "--quiet", "nextest-breaks"])?;
         write(&linked, LIB, "// a change\n")?;
         fx.git(&linked, &["add", LIB])?;
         fx.commit(&["-m", "build: fix", "-m", CONTROL])?;
@@ -256,7 +368,39 @@ fn fails_and_leaves_nothing_behind_when_no_ancestor_within_three_lists_either() 
                 listings(&fx.stub_log()),
                 fx.leftovers()?
             ),
-            (Some(1), true, 5, vec![]),
+            (Some(1), true, 6, vec![]),
+            "{}",
+            result.output
+        );
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn fails_and_looks_no_further_back_when_what_the_bases_listing_said_names_no_target() -> Result<()>
+{
+    bazhen_test_signal::require_sandbox().unwrap();
+    with_fixture(|fx| {
+        fx.rust_on_main(&["tests::kept"], &[])?;
+        broken_main(fx, &["tests::kept".to_owned()], "counts_six")?;
+        let linked = fx.linked.clone();
+        fx.git(&linked, &["rm", "--quiet", "nextest-fails"])?;
+        write(&linked, LIB, "// a change\n")?;
+        fx.git(&linked, &["add", LIB])?;
+        fx.commit(&["-m", "build: fix", "-m", CONTROL])?;
+        let result = fx.against_base(&[])?;
+        assert_eq!(
+            (
+                result.status,
+                result.output.contains(&format!(
+                    "failed at the base, {}, so the tests the branch adds can't be told",
+                    fx.base.get(..12).unwrap_or_default()
+                )),
+                listings(&fx.stub_log()),
+                fx.leftovers()?
+            ),
+            (Some(1), true, 2, vec![]),
             "{}",
             result.output
         );

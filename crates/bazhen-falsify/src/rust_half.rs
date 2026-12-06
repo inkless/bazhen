@@ -37,8 +37,8 @@ use crate::worktrees::Worktree;
 mod breaks;
 mod fallback;
 
-pub use fallback::Fallback;
-use fallback::{base_listing, leave_out_bases};
+use fallback::base_listing;
+pub use fallback::{Fallback, ListedAt};
 
 /// The most mutants run for one branch: a count, the same on every machine, though
 /// [`RUST_DEADLINE`] can stop a slow machine sooner.
@@ -723,7 +723,7 @@ pub fn judge_within(
             .get(&OsString::from(TIMEOUT_VAR))
             .is_some_and(|value| !value.is_empty()),
     };
-    let at_merge_base = runner.list_tests(&Scope::Workspace)?;
+    let at_merge_base = runner.list_said(&Scope::Workspace.args())?;
     git(
         &["checkout", "--quiet", "--detach", &branch.head],
         &dir,
@@ -737,12 +737,10 @@ pub fn judge_within(
             install_command(&branch.rail_root, "cargo-nextest")
         )));
     };
-    let (before, ancestor) = base_listing(&runner, branch, at_merge_base)?;
-    let at_base = rust_test_ids(&before).map_err(|e| Unjudged::Refused(e.to_string()))?;
+    let (at_base, fallback) = base_listing(&runner, branch, at_merge_base, (deadline, elapsed))?;
     let at_head = rust_test_ids(&after).map_err(|e| Unjudged::Refused(e.to_string()))?;
-    let mut added = added_rust_tests(&at_base, &at_head);
-    let mut at_base: BTreeSet<String> = at_base.into_iter().collect();
-    let fallback = leave_out_bases(branch, ancestor, &mut added, &mut at_base)?;
+    let added = added_rust_tests(&at_base, &at_head);
+    let at_base: BTreeSet<String> = at_base.into_iter().collect();
     if added.is_empty() {
         return Ok(Judgement {
             base: fallback,
