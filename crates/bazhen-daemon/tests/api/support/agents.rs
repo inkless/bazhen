@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use bazhen_protocol::agents::{
-    Agent, AgentState, ExternalRef, ExternalRefKind, LaunchAgentResponse,
+    ActivityValue, Agent, AgentState, ExternalRef, ExternalRefKind, LaunchAgentResponse,
 };
 use bazhen_protocol::mail::{Attention, AttentionState, MailboxState, SendMessageResponse};
 use bazhen_protocol::stream::AttachmentMode;
@@ -180,6 +180,23 @@ impl Daemon {
     /// Waits until the agent's harness has shown its first sign of life, which makes it running.
     pub(crate) fn agent_running(&self, agent: &str) -> Res<()> {
         self.agent_becomes(agent, AgentState::Running)
+    }
+
+    /// What the agent's harness last said it is doing.
+    pub(crate) fn doing(&self, agent: &str) -> Res<Option<ActivityValue>> {
+        Ok(self.shown_agent(agent)?.activity.map(|a| a.value))
+    }
+
+    /// Waits within `within` until the agent's harness says it is doing `value`.
+    pub(crate) fn doing_becomes(
+        &self,
+        agent: &str,
+        value: ActivityValue,
+        within: Duration,
+    ) -> Res<()> {
+        wait_within(&format!("{agent} {value:?}"), within, || {
+            Ok(self.doing(agent)? == Some(value))
+        })
     }
 
     /// Waits until the agent's terminal shows `text`, within `UP`. One that never does fails

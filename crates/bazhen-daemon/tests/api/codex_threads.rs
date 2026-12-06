@@ -2,7 +2,7 @@
 //! Codex refuses.
 
 use bazhen_holder_proto::body::Signal;
-use bazhen_protocol::agents::{AgentState, ExternalRefKind, LaunchAgentResponse};
+use bazhen_protocol::agents::{ActivityValue, AgentState, ExternalRefKind, LaunchAgentResponse};
 use bazhen_testkit::fake_responses::FakeResponses;
 use serde_json::{Value, json};
 
@@ -95,20 +95,30 @@ fn resumes_its_thread_itself_after_a_kill_with_no_tui_and_respawns_on_it_with_th
     );
 }
 
-/// Has the TUI run `command`, a `/new` or `/fork`, and a first prompt, which saves the thread it
-/// starts; returns once the agent is bound to that thread and the TUI shows it.
+/// Has the TUI run `command`, a `/new` or `/fork`, once its turn is over, and a first prompt,
+/// which saves the thread it starts; returns once the agent is bound to that thread and the TUI
+/// shows it.
 fn switched(daemon: &Daemon, launched: &LaunchAgentResponse, command: &str) -> Res<()> {
     let terminal = terminal(launched)?;
     let before = thread_of(daemon, launched)?;
+    // The TUI refuses a `/new` or `/fork` typed while a turn runs, and drops it.
+    daemon.doing_becomes(launched.agent_id.as_str(), ActivityValue::Idle, UP)?;
     daemon.prompt(launched, command)?;
+    let mut title = String::new();
     wait_within(
         &format!("the TUI off its thread after {command}"),
         UP,
         || {
-            let title = daemon.title(&terminal)?;
+            title = daemon.title(&terminal)?;
             Ok(names_a_thread(&title) && !shows_thread(&title, &before))
         },
-    )?;
+    )
+    .map_err(|e| {
+        let screen = daemon
+            .screen(&terminal)
+            .unwrap_or_else(|read| format!("unread: {read}"));
+        format!("{e}, titled {title:?} and showing:\n{screen}")
+    })?;
     daemon.prompt(launched, &format!("hello after {command}"))?;
     wait_within(
         &format!("the agent bound to the thread {command} started"),

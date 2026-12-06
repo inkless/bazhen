@@ -41,18 +41,6 @@ fn agent(daemon: &Daemon) -> Res<LaunchAgentResponse> {
     Ok(launched)
 }
 
-/// What the agent's harness last said it is doing.
-fn doing(daemon: &Daemon, agent: &str) -> Res<Option<ActivityValue>> {
-    Ok(daemon.shown_agent(agent)?.activity.map(|a| a.value))
-}
-
-/// Waits within `within` until the agent's harness says it is doing `value`.
-fn doing_becomes(daemon: &Daemon, agent: &str, value: ActivityValue, within: Duration) -> Res<()> {
-    wait_within(&format!("{agent} {value:?}"), within, || {
-        Ok(doing(daemon, agent)? == Some(value))
-    })
-}
-
 /// Waits until an item naming `text` opens.
 fn opens(daemon: &Daemon, text: &str) -> Res<Attention> {
     let mut item = None;
@@ -220,13 +208,13 @@ fn through_a_turn(
 ) -> Res<(Option<ActivityValue>, Option<ActivitySource>)> {
     let agent = launched.agent_id.as_str();
     // A fresh agent's SessionStart says it waits for its first prompt.
-    doing_becomes(daemon, agent, ActivityValue::Idle, UP)?;
+    daemon.doing_becomes(agent, ActivityValue::Idle, UP)?;
     let message = daemon.mail(agent, "activity", "[[fake:slow:4000]] Take a moment.")?;
-    doing_becomes(daemon, agent, ActivityValue::Working, UP)?;
+    daemon.doing_becomes(agent, ActivityValue::Working, UP)?;
     busy_becomes(daemon, &terminal(launched)?)?;
-    let mid = doing(daemon, agent)?;
+    let mid = daemon.doing(agent)?;
     daemon.message_becomes(&message, MailboxState::Delivered, TURN)?;
-    doing_becomes(daemon, agent, ActivityValue::Idle, UP)?;
+    daemon.doing_becomes(agent, ActivityValue::Idle, UP)?;
     let source = daemon.shown_agent(agent)?.activity.map(|a| a.source);
     Ok((mid, source))
 }
@@ -235,10 +223,10 @@ fn through_a_turn(
 fn through_an_ask(daemon: &Daemon, agent: &str) -> Res<Option<ActivityValue>> {
     let message = daemon.mail(agent, "activity-tool", "[[fake:bash:touch activity-tool]]")?;
     let item = opens(daemon, "touch activity-tool")?;
-    let asking = doing(daemon, agent)?;
+    let asking = daemon.doing(agent)?;
     daemon.answer(&item, "activity-allow", "allow")?;
     daemon.message_becomes(&message, MailboxState::Delivered, TURN)?;
-    doing_becomes(daemon, agent, ActivityValue::Idle, UP)?;
+    daemon.doing_becomes(agent, ActivityValue::Idle, UP)?;
     Ok(asking)
 }
 
@@ -251,12 +239,12 @@ fn past_a_subagent(
 ) -> Res<(Option<String>, Option<ActivityValue>, bool)> {
     let message = daemon.mail(agent, "subagent", "[[fake:agent]] Start a helper.")?;
     daemon.message_becomes(&message, MailboxState::Delivered, TURN)?;
-    doing_becomes(daemon, agent, ActivityValue::Working, UP)?;
+    daemon.doing_becomes(agent, ActivityValue::Working, UP)?;
     let detail = daemon.shown_agent(agent)?.activity.and_then(|a| a.detail);
     thread::sleep(Duration::from_secs(3));
-    let later = doing(daemon, agent)?;
+    let later = daemon.doing(agent)?;
     // Its result starts one more main turn; when that stops, nothing is left running.
-    doing_becomes(daemon, agent, ActivityValue::Idle, UP)?;
+    daemon.doing_becomes(agent, ActivityValue::Idle, UP)?;
     let ran = model
         .requests()
         .iter()
@@ -337,7 +325,7 @@ fn delivers_mail_once_respawned_on_its_session_and_follows_it_to_the_session_cle
         // The resumed TUI replays the conversation, which can push its banner off the screen;
         // its SessionStart says it is up, and a respawn's first activity is its own, since the
         // store forgets the last process's.
-        doing_becomes(&daemon, &agent, ActivityValue::Idle, UP)?;
+        daemon.doing_becomes(&agent, ActivityValue::Idle, UP)?;
         let after = daemon.mail(
             &agent,
             "after-respawn",
@@ -456,7 +444,7 @@ fn delivers_mail_after_the_human_says_no_at_claude_codes_dialog_then_asks_again(
         let item = opens(&daemon, "touch denied-tool")?;
         daemon.answer(&item, "denied-allow", "allow")?;
         daemon.message_becomes(&denied, MailboxState::Delivered, TURN)?;
-        doing_becomes(&daemon, &agent, ActivityValue::Idle, UP)?;
+        daemon.doing_becomes(&agent, ActivityValue::Idle, UP)?;
         requeues(&about(&daemon, &events, &denied)?)
     };
     assert_eq!(
@@ -549,7 +537,7 @@ fn shows_a_question_only_the_terminal_answers_until_its_answer_comes_back() {
         let message = daemon.mail(&agent, "ask", "[[fake:ask]]")?;
         let item = opens(&daemon, FAKE_QUESTION)?;
         let shown = (item.kind.clone(), item.actions.clone());
-        let asking = doing(&daemon, &agent)?;
+        let asking = daemon.doing(&agent)?;
         // Enter takes the question's first choice, then submits; none is typed once it closes.
         type_while(&daemon, &terminal, || {
             let open = daemon
@@ -560,7 +548,7 @@ fn shows_a_question_only_the_terminal_answers_until_its_answer_comes_back() {
             Ok(open.then(|| "\r".to_owned()))
         })?;
         daemon.message_becomes(&message, MailboxState::Delivered, TURN)?;
-        doing_becomes(&daemon, &agent, ActivityValue::Idle, UP)?;
+        daemon.doing_becomes(&agent, ActivityValue::Idle, UP)?;
         let closed = item_now(&daemon, &item)?.and_then(|a| a.close_reason);
         Ok((
             shown,
