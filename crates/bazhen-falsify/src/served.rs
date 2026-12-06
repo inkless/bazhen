@@ -6,7 +6,7 @@
 //! ends one that never does.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io::{self, BufRead as _, BufReader, Write as _};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::thread;
@@ -17,9 +17,10 @@ use rustix::io::Errno;
 
 use crate::Unreadable;
 use crate::calls::{
-    NewTests, Read, Reader, TestCall, TestLiterals, bool_answer, calls_answer, calls_request,
-    changes_code_request, fails_test_request, literals_answer, literals_request, new_tests_answer,
-    new_tests_request,
+    FileRefs, NewTests, Read, Reader, TestCall, TestLiterals, bool_answer, calls_answer,
+    calls_request, changes_code_request, exports_answer, exports_request, fails_test_request,
+    literals_answer, literals_request, manifest_names_answer, manifest_names_request,
+    new_tests_answer, new_tests_request, refs_answer, refs_request,
 };
 
 /// The longest falsify waits for one answer: the server reads a test file in milliseconds, and
@@ -166,6 +167,21 @@ impl Reader for Served {
 
     fn changes_code(&self, before: &str, after: &str) -> Result<bool, Unreadable> {
         bool_answer(&self.answer(&changes_code_request(before, after))?)
+    }
+
+    fn refs(&self, path: &str, source: &str) -> Result<FileRefs, Unreadable> {
+        refs_answer(&self.answer(&refs_request(path, source))?)
+    }
+
+    fn exports(
+        &self,
+        manifests: &[(String, String)],
+    ) -> Result<Read<BTreeMap<String, String>>, Unreadable> {
+        exports_answer(&self.answer(&exports_request(manifests))?)
+    }
+
+    fn manifest_names(&self, manifest: &str) -> Result<Vec<String>, Unreadable> {
+        manifest_names_answer(&self.answer(&manifest_names_request(manifest))?)
     }
 }
 

@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { changesCode, failsTest, newTests, titlesEachCase } from "./falsify-read.ts";
+import {
+  changesCode,
+  failsTest,
+  fileRefs,
+  manifestNames,
+  newTests,
+  titlesEachCase,
+  workspaceExports,
+} from "./falsify-read.ts";
 import type { TestCall } from "./test-calls.ts";
 
 const lines = (...text: string[]) => `${text.join("\n")}\n`;
@@ -93,5 +101,126 @@ describe("changesCode", () => {
       false,
       true,
     ]);
+  });
+});
+
+// The repository's target/, spelt so this file's own source names no binary in it.
+const TARGET = ["tar", "get"].join("");
+const named = (path: string, ...source: string[]) => fileRefs(path, source.join("\n")).binaries;
+const opens = (source: string) => fileRefs("scripts/x.ts", source).opensStandards;
+
+describe("fileRefs", () => {
+  const TEST = "packages/core/src/terminal.test.ts";
+  const imports = (source: string) => fileRefs(TEST, source).imports;
+
+  it("reads each runtime import, a relative one as the paths node may take it for", () => {
+    expect(imports('import { a } from "./terminal.ts";\nimport { b } from "../lib/y.ts";')).toEqual(
+      [{ relative: ["packages/core/src/terminal.ts"] }, { relative: ["packages/core/lib/y.ts"] }],
+    );
+    expect(imports('import { a } from "./util";')).toEqual([
+      {
+        relative: [
+          "packages/core/src/util",
+          "packages/core/src/util.ts",
+          "packages/core/src/util.tsx",
+          "packages/core/src/util/index.ts",
+        ],
+      },
+    ]);
+    expect(
+      imports(
+        'import { s } from "@bazhen/protocol/messages";\nimport "vitest";\nexport * from "@bazhen/";',
+      ),
+    ).toEqual([
+      { bare: "@bazhen/protocol/messages", workspace: "@bazhen/protocol" },
+      { bare: "@bazhen/", workspace: null },
+      { bare: "vitest", workspace: null },
+    ]);
+    expect(
+      imports('const m = await import("../../protocol/src/x.ts");\nimport "./setup.ts";'),
+    ).toEqual([
+      { relative: ["packages/protocol/src/x.ts"] },
+      { relative: ["packages/core/src/setup.ts"] },
+    ]);
+    expect(imports('import type { T } from "@bazhen/protocol";')).toEqual([]);
+  });
+
+  it("reads a path joined to the repository and a URL resolving into its target as a binary", () => {
+    expect(
+      named(
+        "apps/daemon/src/terminals/x.ts",
+        `const CLI = join(repo, "${TARGET}/release/bazhen");`,
+        `const H = new URL('../../../../${TARGET}/release-holder/bazhen-holder', import.meta.url);`,
+        `const R = \`${TARGET}/debug/bazhen-holder-replay\`;`,
+        `const again = "${TARGET}/release/bazhen";`,
+      ),
+    ).toEqual(["release/bazhen", "debug/bazhen-holder-replay", "release-holder/bazhen-holder"]);
+    expect(
+      named(
+        "tests/cli/x.test.ts",
+        `hookClient: { path: "/repo/${TARGET}/release/bazhen-hook" },`,
+        `new URL("../${TARGET}/release/bazhen", import.meta.url);`,
+        `const built = "${TARGET}/falsify/release/bazhen";`,
+      ),
+    ).toEqual([]);
+  });
+
+  it("reads the files a test runs, the sources it names from the root, and what it opens", () => {
+    const found = fileRefs(
+      "scripts/falsify.medium.test.ts",
+      [
+        'const SCRIPT = fileURLToPath(new URL("falsify.ts", import.meta.url));',
+        'const MAIN = join(repo, "apps/d/src/main.ts");',
+        'const MAKEFILE = join(repo, "Makefile");',
+      ].join("\n"),
+    );
+    expect(found).toMatchObject({
+      urls: ["scripts/falsify.ts"],
+      rootSources: ["apps/d/src/main.ts"],
+      namesMakefile: true,
+      opensStandards: false,
+    });
+    expect(
+      [
+        "const path = new URL(`../standards/${file}`, import.meta.url);",
+        'const config = new URL("../standards.json", import.meta.url);',
+      ].map(opens),
+    ).toEqual([true, false]);
+    expect(fileRefs(TEST, 'const README = join(repo, "README.md");').namesMakefile).toBe(false);
+  });
+});
+
+describe("manifestNames", () => {
+  it("gives a manifest's package and binary names and no dependency's", () => {
+    const manifest = [
+      "[package]",
+      'name = "bazhen-holder-engine"',
+      "[dependencies]",
+      'vt = { package = "alacritty", version = "1" }',
+      "[[bin]]",
+      'name = "bazhen-holder-replay"',
+      'path = "src/bin/replay.rs"',
+    ].join("\n");
+    expect(manifestNames(manifest)).toEqual(["bazhen-holder-engine", "bazhen-holder-replay"]);
+  });
+});
+
+describe("workspaceExports", () => {
+  it("maps each package specifier its exports name to the file, and refuses what isn't JSON", () => {
+    const protocol = JSON.stringify({
+      name: "@bazhen/protocol",
+      exports: { ".": "./src/index.ts", "./id": "./src/id.ts", "./x": { import: "./x.ts" } },
+    });
+    expect(
+      workspaceExports([
+        ["packages/protocol", protocol],
+        ["apps/web", '{"name":"@bazhen/web"}'],
+        ["apps/list", '{"name":"@bazhen/list","exports":["./a.ts"]}'],
+      ]),
+    ).toEqual({
+      "@bazhen/protocol": "packages/protocol/src/index.ts",
+      "@bazhen/protocol/id": "packages/protocol/src/id.ts",
+    });
+    expect(workspaceExports([["apps/bad", "{"]])).toMatch(/^apps\/bad\/package\.json isn't JSON: /);
   });
 });

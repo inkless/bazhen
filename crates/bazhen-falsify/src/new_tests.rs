@@ -105,10 +105,10 @@ pub fn changed_tests(sides: &FileSides, reader: &dyn Reader) -> Result<NewTitles
 pub(crate) mod fake {
     //! A [`Reader`] over sources the test names, for the modules that read tests.
 
-    use std::collections::HashMap;
+    use std::collections::{BTreeMap, HashMap};
 
     use crate::Unreadable;
-    use crate::calls::{NewTests, Read, Reader, TestCall, TestLiterals};
+    use crate::calls::{FileRefs, NewTests, Read, Reader, TestCall, TestLiterals};
 
     /// A call titled `title` whose body is `body`; `None` for a title that can't be read, which is
     /// counted by `body` as its title's tokens.
@@ -126,6 +126,8 @@ pub(crate) mod fake {
         pub(crate) literals: HashMap<(String, String), Read<TestLiterals>>,
         /// By HEAD's copy: none new for one it doesn't hold.
         pub(crate) new_tests: HashMap<String, Read<NewTests>>,
+        /// By path: nothing named for one it doesn't hold.
+        pub(crate) refs: HashMap<String, FileRefs>,
     }
 
     impl Fake {
@@ -183,6 +185,21 @@ pub(crate) mod fake {
 
         fn changes_code(&self, before: &str, after: &str) -> Result<bool, Unreadable> {
             Ok(before != after)
+        }
+
+        fn refs(&self, path: &str, _source: &str) -> Result<FileRefs, Unreadable> {
+            Ok(self.refs.get(path).cloned().unwrap_or_default())
+        }
+
+        fn exports(
+            &self,
+            _manifests: &[(String, String)],
+        ) -> Result<Read<BTreeMap<String, String>>, Unreadable> {
+            Ok(Ok(BTreeMap::new()))
+        }
+
+        fn manifest_names(&self, _manifest: &str) -> Result<Vec<String>, Unreadable> {
+            Ok(Vec::new())
         }
     }
 }

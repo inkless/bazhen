@@ -11,7 +11,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use bazhen_falsify::binaries::{binaries_of, manifest_names, named_binaries};
+use bazhen_falsify::binaries::binaries_of;
+use bazhen_falsify::calls::Reader as _;
+use bazhen_falsify::served::{ANSWER_WAIT, Served};
 
 type Result<T, E = Box<dyn Error>> = std::result::Result<T, E>;
 
@@ -37,13 +39,14 @@ const RUNS_BINARIES: [(&str, &[&str]); 6] = [
 
 /// Files whose paths into a target/ are data, not binaries they run: the corpus the gate writes
 /// into its test's scratch repository, the corpus the generated zod is judged on, and the text of
-/// scripts/xtask.sh that the standards check pins; and those that name a `target` in a comment's
-/// prose or a test's fixture.
-const MENTIONS_TARGET: [&str; 5] = [
+/// scripts/xtask.sh that the standards check pins; the patterns falsify reads paths into
+/// `target/` with; and those that name a `target` in a comment's prose or a test's fixture.
+const MENTIONS_TARGET: [&str; 6] = [
     "apps/web/src/terminal/takeover.test.ts",
     "packages/host-guard/src/signal.ts",
     "packages/protocol/src/gen-protocol.medium.test.ts",
     "scripts/check-standards.ts",
+    "scripts/falsify-read.ts",
     "scripts/xtask-gate.medium.test.ts",
 ];
 
@@ -78,9 +81,19 @@ fn files() -> Result<BTreeMap<String, String>> {
         .collect()
 }
 
+/// The reader falsify reads files with.
+fn reader() -> Result<Served> {
+    let mut serve = Command::new("node");
+    serve
+        .arg(root().join("scripts/falsify-serve.ts"))
+        .arg("--serve")
+        .current_dir(root());
+    Ok(Served::start(serve, ANSWER_WAIT)?)
+}
+
 /// The binaries a file names.
-fn named(path: &str, text: &str) -> Result<Vec<String>> {
-    let mut named = named_binaries(path, text)?;
+fn named(reader: &Served, path: &str, text: &str) -> Result<Vec<String>> {
+    let mut named = reader.refs(path, text)?.binaries;
     named.sort();
     Ok(named)
 }
@@ -117,9 +130,10 @@ fn mentions_target(text: &str) -> bool {
 
 #[test]
 fn name_each_binary_where_falsify_finds_it() -> Result<()> {
+    let reader = reader()?;
     let mut naming = BTreeMap::new();
     for (path, text) in &files()? {
-        let binaries = named(path, text)?;
+        let binaries = named(&reader, path, text)?;
         if !binaries.is_empty() {
             naming.insert(path.clone(), binaries);
         }
@@ -141,7 +155,14 @@ fn name_each_binary_where_falsify_finds_it() -> Result<()> {
 fn reach_the_daemon_s_binaries_through_the_daemon_an_api_test_spawns() -> Result<()> {
     let files = files()?;
     let read = |path: &str| files.get(path).cloned();
-    let mut reached = binaries_of("tests/api/lifecycle.test.ts", &read, &BTreeMap::new())?.reached;
+    let reader = reader()?;
+    let mut reached = binaries_of(
+        "tests/api/lifecycle.test.ts",
+        &read,
+        &BTreeMap::new(),
+        &reader,
+    )?
+    .reached;
     reached.sort();
     assert_eq!(
         reached,
@@ -157,9 +178,10 @@ fn reach_the_daemon_s_binaries_through_the_daemon_an_api_test_spawns() -> Result
 
 #[test]
 fn name_binaries_the_workspace_s_crates_declare() -> Result<()> {
+    let reader = reader()?;
     let mut declared = Vec::new();
     for manifest in git_files(&["crates/*/Cargo.toml"])? {
-        declared.extend(manifest_names(&fs::read_to_string(root().join(manifest))?)?);
+        declared.extend(reader.manifest_names(&fs::read_to_string(root().join(manifest))?)?);
     }
     let undeclared: Vec<&str> = RUNS_BINARIES
         .iter()

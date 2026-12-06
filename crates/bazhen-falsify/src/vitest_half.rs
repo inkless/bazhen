@@ -21,8 +21,8 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use bazhen_rails::Env;
 
 use crate::binaries::{
-    Binaries, PROFILES, binaries_of, binary_inputs, cargo_errors, dep_info_sources, manifest_names,
-    profile_of, workspace_bins, workspace_exports,
+    Binaries, PROFILES, binaries_of, binary_inputs, cargo_errors, dep_info_sources, profile_of,
+    workspace_bins,
 };
 use crate::calls::Reader;
 use crate::changes::{
@@ -660,6 +660,7 @@ impl Reached {
 /// The binaries each of `to_run` names or reaches at HEAD, with the tests `matched` by name.
 fn reached_binaries(
     repo: &Repo<'_>,
+    reader: &dyn Reader,
     to_run: &[&TestRef],
     matched: &BTreeMap<TestRef, ByName>,
 ) -> Result<Reached, Unjudged> {
@@ -684,7 +685,7 @@ fn reached_binaries(
         let parts: Vec<&str> = path.split('/').collect();
         match parts.as_slice() {
             ["crates", _, "Cargo.toml"] => {
-                crates.extend(manifest_names(&at_head(path).unwrap_or_default())?);
+                crates.extend(reader.manifest_names(&at_head(path).unwrap_or_default())?);
             }
             ["apps" | "packages", dir, "package.json"] => {
                 let folder = format!("{}/{dir}", parts.first().copied().unwrap_or_default());
@@ -693,11 +694,9 @@ fn reached_binaries(
             _ => {}
         }
     }
-    let manifests: Vec<(&str, &str)> = manifests
-        .iter()
-        .map(|(d, t)| (d.as_str(), t.as_str()))
-        .collect();
-    let exports = workspace_exports(&manifests).map_err(|e| refused(format!("falsify: {e}")))?;
+    let exports = reader
+        .exports(&manifests)?
+        .map_err(|e| refused(format!("falsify: {e}")))?;
     let is_binary = |binary: &String| {
         binary
             .split_once('/')
@@ -708,7 +707,7 @@ fn reached_binaries(
         ..Reached::default()
     };
     for t in to_run {
-        let found = binaries_of(&t.file, &at_head, &exports)?;
+        let found = binaries_of(&t.file, &at_head, &exports, reader)?;
         let binaries = Binaries {
             direct: found.direct.into_iter().filter(is_binary).collect(),
             reached: found.reached.into_iter().filter(is_binary).collect(),
@@ -814,7 +813,7 @@ fn judged(repo: &Repo<'_>, reader: &dyn Reader, found: &Targets) -> Result<u8, U
         .iter()
         .chain(found.moved.iter().map(|m| &m.test))
         .collect();
-    let reached = reached_binaries(repo, &to_run, &found.by_name)?;
+    let reached = reached_binaries(repo, reader, &to_run, &found.by_name)?;
     // Before any test runs, Rust's included: the TS side would refuse after the mutants had run.
     let reverts = reverts_of(&found.changes, !reached.wanted.is_empty());
     let Some(planned) = checked_breaks(repo, reader, found, &reverts, &reached)? else {
@@ -858,7 +857,7 @@ fn judged(repo: &Repo<'_>, reader: &dyn Reader, found: &Targets) -> Result<u8, U
             ..Judged::new(t.clone(), Outcome::Invalid)
         }));
     } else {
-        let ran = in_worktree(repo, found, &reverts, &reached, plans)?;
+        let ran = in_worktree(repo, reader, found, &reverts, &reached, plans)?;
         results.extend(ran.results);
         unmoved = ran.unmoved;
     }
@@ -963,8 +962,9 @@ fn head_files(repo: &Repo<'_>) -> Result<Vec<String>, Unjudged> {
 }
 
 /// The standards files at HEAD that read a test's files, as `related_reverts` takes them.
-fn head_readers(repo: &Repo<'_>) -> Result<Vec<String>, Unjudged> {
-    let readers = standards_readers(&head_files(repo)?, &|path| repo.text_at(&repo.head, path))?;
+fn head_readers(repo: &Repo<'_>, reader: &dyn Reader) -> Result<Vec<String>, Unjudged> {
+    let read = |path: &str| repo.text_at(&repo.head, path);
+    let readers = standards_readers(&head_files(repo)?, &read, reader)?;
     repo.checked(readers)
 }
 
@@ -974,6 +974,7 @@ fn head_readers(repo: &Repo<'_>) -> Result<Vec<String>, Unjudged> {
 /// breaks run there.
 fn in_worktree(
     repo: &Repo<'_>,
+    reader: &dyn Reader,
     found: &Targets,
     reverts: &[Change],
     reached: &Reached,
@@ -1035,6 +1036,7 @@ fn in_worktree(
     let (report, unreported) = runs.run_projects(&judged_runs, "", "")?;
     let mut ran = verdicts_of(
         repo,
+        reader,
         found,
         &Setup {
             reverts,
@@ -1125,6 +1127,7 @@ struct Setup<'a> {
 /// and each moved case the base's check doesn't pass.
 fn verdicts_of(
     repo: &Repo<'_>,
+    reader: &dyn Reader,
     found: &Targets,
     setup: &Setup<'_>,
     report: &Report,
@@ -1138,7 +1141,7 @@ fn verdicts_of(
     } = *setup;
     let reverted = reverted_paths(reverts);
     let packages = workspace_packages(dir);
-    let readers = head_readers(repo)?;
+    let readers = head_readers(repo, reader)?;
     let mut results = Vec::new();
     for t in &found.tests {
         if reverts.is_empty() {
@@ -1163,7 +1166,8 @@ fn verdicts_of(
             .iter()
             .flat_map(|b| built.get(b).cloned().unwrap_or_default())
             .collect();
-        let related = related_reverts(&t.file, &source, &reverted, &packages, &inputs, &readers)?;
+        let refs = reader.refs(&t.file, &source)?;
+        let related = related_reverts(&refs, &reverted, &packages, &inputs, &readers);
         if outcome == Outcome::Survived && related.is_empty() {
             results.push(Judged {
                 unrelated: true,

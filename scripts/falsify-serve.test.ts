@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { answer, READERS, serve } from "./falsify-serve.ts";
-import { changesCode, failsTest, newTests } from "./falsify-read.ts";
+import { changesCode, failsTest, fileRefs, newTests } from "./falsify-read.ts";
 import { testCalls } from "./test-calls.ts";
 
 const lines = (...text: string[]) => `${text.join("\n")}\n`;
@@ -19,6 +19,14 @@ describe("answer", () => {
     expect(asked({ changesCode: source, after: other })).toEqual({
       ok: changesCode(source, other),
     });
+    expect(asked({ refs: source, path: "a/x.ts" })).toEqual({ ok: fileRefs("a/x.ts", source) });
+    expect(asked({ manifestNames: 'name = "a"' })).toEqual({ ok: ["a"] });
+    const manifest = '{"name":"@bazhen/a","exports":{".":"./i.ts"}}';
+    expect(asked({ exports: [["apps/a", manifest]] })).toEqual({
+      ok: { "@bazhen/a": "apps/a/i.ts" },
+    });
+    expect(asked({ exports: [["apps/a", "{"]] })).toHaveProperty("unreadable");
+    expect(asked({ exports: [["apps/a"]] })).toHaveProperty("refused");
   });
 
   it("answers a source it can't read with why, and a request of no such shape as refused", () => {
