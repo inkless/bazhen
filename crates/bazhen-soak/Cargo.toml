@@ -17,7 +17,6 @@ bazhen-testkit = { workspace = true }
 bazhen-tools = { workspace = true }
 jiff = { workspace = true }
 rustix = { workspace = true }
-ryu-js = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 signal-hook = { workspace = true }

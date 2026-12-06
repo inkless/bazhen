@@ -5,7 +5,6 @@ use std::path::{Path, PathBuf};
 
 mod driver;
 pub mod event;
-mod js;
 pub mod judge;
 pub mod profile;
 pub mod run;

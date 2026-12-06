@@ -408,7 +408,6 @@ dependencies = [
  "jiff",
  "proptest",
  "rustix",
- "ryu-js",
  "serde",
  "serde_json",
  "signal-hook",
