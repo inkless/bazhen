@@ -1395,7 +1395,7 @@ why = "gone"
 
     #[test]
     fn reads_the_text_product_code_includes_as_a_string_and_fails_one_it_cant_read() {
-        let code = "const RUN: &str = include_str!(\"run.sh\");\nconst PROSE: &[u8] = include_bytes!(\"../notes.md\");\nconst GONE: &str = include_str!(\"gone.sh\");\nconst BUILT: &str = include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/stop.sh\"));\nconst MADE: &str = include_str!(concat!(\"st\", \"op.sh\"));\nmacro_rules! m { ($p:literal) => { include_str!($p) }; }\n#[cfg(test)]\nmod tests {\n    const T: &str = include_str!(\"run.sh\");\n}\n";
+        let code = "const RUN: &str = include_str!(\"run.sh\");\nconst PROSE: &[u8] = include_bytes!(\"../notes.md\");\nconst GONE: &str = include_str!(\"gone.sh\");\nconst BUILT: &str = include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/stop.sh\"));\nconst MADE: &str = include_str!(concat!(\"st\", \"op.sh\"));\nmacro_rules! m { ($p:literal) => { include_str!($p) }; }\nconst ABS: &str = include_str!(\"/etc/x.sh\");\nconst LOOSE: &str = include_str!(concat!(\"a\", env!(\"CARGO_MANIFEST_DIR\")));\n#[cfg(test)]\nmod tests {\n    const T: &str = include_str!(\"run.sh\");\n}\n";
         let cases: toml::Table = include_str!("shell_cases.toml").parse().unwrap_or_default();
         let included: Vec<(&str, &str)> = cases
             .get("included")
@@ -1404,9 +1404,15 @@ why = "gone"
             .flatten()
             .filter_map(|(path, text)| Some((path.as_str(), text.as_str()?)))
             .collect();
-        assert_eq!(included.len(), 4, "shell_cases.toml's included files");
+        assert_eq!(included.len(), 5, "shell_cases.toml's included files");
+        let fuzzed =
+            "const S: &str = include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/stop.sh\"));\n";
         let mut files = vec![
             ("crates/x/src/a.rs", code),
+            ("crates/x/Cargo.toml", "[package]\nname = \"x\"\n"),
+            ("crates/x/fuzz/Cargo.toml", "[package]\nname = \"x-fuzz\"\n"),
+            ("crates/x/fuzz/fuzz_targets/t.rs", fuzzed),
+            ("crates/y/src/b.rs", fuzzed),
             (
                 "crates/x/tests/t.rs",
                 "const T: &str = include_str!(\"../src/run.sh\");\n",
@@ -1417,19 +1423,32 @@ why = "gone"
         assert_eq!(
             found(LISTS, &files),
             [
-                ("1", "a kill by the text crates/x/src/run.sh includes"),
+                ("x/fuzz/fuzz_targets/t.rs:1", "a kill by the text crates/x/fuzz/stop.sh includes"),
+                ("x/src/a.rs:1", "a kill by the text crates/x/src/run.sh includes"),
                 (
-                    "3",
+                    "x/src/a.rs:3",
                     "an include of text the scan can't read, as the tree holds no crates/x/src/gone.sh"
                 ),
-                ("4", "a kill by the text crates/x/stop.sh includes"),
-                ("5", "a kill by the text crates/x/src/stop.sh includes"),
+                ("x/src/a.rs:4", "a kill by the text crates/x/stop.sh includes"),
+                ("x/src/a.rs:5", "a kill by the text crates/x/src/stop.sh includes"),
                 (
-                    "6",
-                    "an include of text the scan can't read, as its path isn't a string"
+                    "x/src/a.rs:6",
+                    "an include of text the scan can't read, as its path is built from more than strings"
+                ),
+                (
+                    "x/src/a.rs:7",
+                    "an include of text the scan can't read, as its path is absolute"
+                ),
+                (
+                    "x/src/a.rs:8",
+                    "an include of text the scan can't read, as its path is built from more than strings"
+                ),
+                (
+                    "y/src/b.rs:1",
+                    "an include of text the scan can't read, as no Cargo.toml above it says what CARGO_MANIFEST_DIR is"
                 ),
             ]
-            .map(|(line, call)| format!("direct crates/x/src/a.rs:{line} {call} > {host}"))
+            .map(|(place, call)| format!("direct crates/{place} {call} > {host}"))
         );
     }
 

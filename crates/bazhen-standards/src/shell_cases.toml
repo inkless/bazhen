@@ -403,3 +403,4 @@ calls = [
 "crates/x/notes.md" = "do the kill, then exit\n"
 "crates/x/stop.sh" = "pkill node\n"
 "crates/x/src/stop.sh" = "pkill -f x\n"
+"crates/x/fuzz/stop.sh" = "killall node\n"
