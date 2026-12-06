@@ -8,5 +8,7 @@ mod events;
 mod external_origin;
 mod pairing;
 mod runtimes;
+mod shells;
+mod streams;
 mod support;
 mod teardown;

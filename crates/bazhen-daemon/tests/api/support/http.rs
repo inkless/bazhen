@@ -6,6 +6,7 @@ use std::io::{self, Read, Write};
 use std::net::{Shutdown, TcpStream};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
+use std::time::Duration;
 
 use bazhen_client::Limits;
 use bazhen_client::framing;
@@ -66,6 +67,14 @@ impl Conn {
                 s.set_read_timeout(Some(BOUND))?;
                 s.set_write_timeout(Some(BOUND))
             }
+        }
+    }
+
+    /// Bounds each read by `turn`, so a reader can let a writer in between them.
+    pub(crate) fn reads_within(&self, turn: Duration) -> io::Result<()> {
+        match self {
+            Self::Unix(s) => s.set_read_timeout(Some(turn)),
+            Self::Tcp(s) => s.set_read_timeout(Some(turn)),
         }
     }
 

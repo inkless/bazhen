@@ -1,0 +1,125 @@
+//! What a terminal's holder says of it: whether it is open, its process and its tags, asked over
+//! the holder's own socket as any of its clients would.
+
+use std::collections::BTreeMap;
+use std::io::{self, Read as _, Write as _};
+use std::os::unix::net::UnixStream;
+use std::path::Path;
+use std::thread;
+use std::time::{Duration, Instant};
+
+use bazhen_holder_proto::body::{HelloReply, HelloRequest, Versions};
+use bazhen_holder_proto::{Reply, Request, RequestId, reply_decoder};
+
+use super::{BOUND, Res};
+
+/// How long a holder that has stopped answering may keep its socket before it counts as closed.
+const ENDING: Duration = Duration::from_secs(2);
+
+/// Says hello to the holder at `socket`, as a client that writes nothing: what it answers.
+pub(crate) fn hello(socket: &Path) -> Res<HelloReply> {
+    Ok(greeted(socket)?.1)
+}
+
+/// A connection to the holder at `socket` that has said hello, kept open, and the holder's answer.
+pub(crate) fn greeted(socket: &Path) -> Res<(UnixStream, HelloReply)> {
+    let mut conn = UnixStream::connect(socket)?;
+    conn.set_read_timeout(Some(BOUND))?;
+    conn.set_write_timeout(Some(BOUND))?;
+    let request = Request::Hello {
+        id: RequestId(1),
+        body: HelloRequest {
+            protocol: Versions::spoken(),
+            writer: None,
+        },
+    };
+    conn.write_all(&request.encode()?)?;
+    let mut decoder = reply_decoder();
+    let mut chunk = vec![0u8; 1 << 16];
+    loop {
+        if let Some(reply) = decoder.next_frame()? {
+            return match reply {
+                Reply::Hello { body, .. } => Ok((conn, body)),
+                other => Err(format!("hello was answered {other:?}").into()),
+            };
+        }
+        match conn.read(&mut chunk)? {
+            0 => return Err(format!("{} hung up before hello", socket.display()).into()),
+            n => decoder.push(chunk.get(..n).unwrap_or_default()),
+        }
+    }
+}
+
+/// Whether the holder at `socket` still holds its terminal: it answers. One that is ending may
+/// take its socket's file away a moment before it stops listening, so a holder that listens but
+/// doesn't answer is given a moment to stop.
+pub(crate) fn open(socket: &Path) -> Res<bool> {
+    if hello(socket).is_ok() {
+        return Ok(true);
+    }
+    let started = Instant::now();
+    while started.elapsed() < ENDING {
+        match UnixStream::connect(socket) {
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
+                ) =>
+            {
+                return Ok(false);
+            }
+            Err(e) => return Err(e.into()),
+            Ok(_) => thread::sleep(Duration::from_millis(50)),
+        }
+    }
+    Ok(true)
+}
+
+/// The tags the holder at `socket` carries, as the daemon set them.
+pub(crate) fn tags(socket: &Path) -> Res<BTreeMap<String, String>> {
+    Ok(hello(socket)?
+        .tags
+        .as_map()
+        .iter()
+        .map(|(k, v)| (k.as_str().to_owned(), v.as_str().to_owned()))
+        .collect())
+}
+
+/// The terminal's process: the holder's child.
+#[cfg(target_os = "linux")]
+pub(crate) fn child(socket: &Path) -> Res<u64> {
+    Ok(hello(socket)?.child_pid.into())
+}
+
+/// The directory the process `pid` is in now.
+#[cfg(target_os = "linux")]
+pub(crate) fn cwd(pid: u64) -> Res<String> {
+    Ok(std::fs::read_link(format!("/proc/{pid}/cwd"))?
+        .display()
+        .to_string())
+}
+
+/// The environment the process `pid` runs with. One in the middle of an exec briefly shows none,
+/// which no terminal's process has once it runs, since each is given a TERM.
+#[cfg(target_os = "linux")]
+pub(crate) fn env(pid: u64) -> Res<BTreeMap<String, String>> {
+    let started = Instant::now();
+    loop {
+        let raw = std::fs::read(format!("/proc/{pid}/environ"))?;
+        let env: BTreeMap<String, String> = raw
+            .split(|b| *b == 0)
+            .filter_map(|entry| {
+                let entry = String::from_utf8_lossy(entry);
+                let (k, v) = entry.split_once('=')?;
+                Some((k.to_owned(), v.to_owned()))
+            })
+            .collect();
+        if !env.is_empty() {
+            return Ok(env);
+        }
+        if started.elapsed() > BOUND {
+            return Err(format!("process {pid} shows no environment").into());
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+}

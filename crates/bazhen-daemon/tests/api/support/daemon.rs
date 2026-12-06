@@ -10,14 +10,19 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, mpsc};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use bazhen_protocol::agents::StateSnapshot;
+use bazhen_protocol::agents::{LaunchAgentResponse, StateSnapshot};
 use bazhen_protocol::notices::{PairRequest, PairingCodeResponse};
+use bazhen_protocol::shells::{Shell, ShellCommandResponse};
+use bazhen_protocol::stream::AttachmentMode;
+use bazhen_protocol::terminals::TerminalScreen;
 use bazhen_test_signal::Signal;
 use serde::Serialize;
 
 use super::events::{Cursor, EventStream, Refused, Upgrade};
 use super::http::{self, Reply, Via};
-use super::{BOUND, Res};
+use super::programs::{Programs, login_shell};
+use super::view::{Opening, View};
+use super::{BOUND, Res, holder};
 
 /// Past any start a daemon under test makes, slow as a debug build hashing its holder is.
 const START: Duration = Duration::from_secs(30);
@@ -106,6 +111,8 @@ pub(crate) struct Daemon {
     /// How it exited, once reaped; `None` if it was killed at the bound.
     status: Option<ExitStatus>,
     log: Log,
+    /// The stand-in `claude` and `$SHELL` it runs, which run what a test queues.
+    programs: Programs,
 }
 
 impl Daemon {
@@ -148,15 +155,22 @@ impl Daemon {
             reaped: false,
             status: None,
             log: Log::default(),
+            programs: Programs::lay_out(&home, NO_CLAUDE, &login_shell())?,
             home,
         };
         daemon.lay_out()?;
-        let path = std::env::var("PATH").unwrap_or_else(|_| "/usr/bin:/bin".into());
+        let path = format!(
+            "{}:{}",
+            daemon.programs.dir().display(),
+            std::env::var("PATH").unwrap_or_else(|_| "/usr/bin:/bin".into())
+        );
         let home = daemon.home.display().to_string();
+        let shell = daemon.programs.shell().display().to_string();
         daemon.env = [
             ("HOME", home.as_str()),
             ("BAZHEN_HOME", &home),
             ("PATH", &path),
+            ("SHELL", &shell),
         ]
         .into_iter()
         .chain(env.iter().copied())
@@ -179,6 +193,7 @@ impl Daemon {
             reaped: false,
             status: None,
             log: Log::default(),
+            programs: self.programs.clone(),
         }
     }
 
@@ -283,6 +298,11 @@ impl Daemon {
         fs::create_dir_all(target.join("release"))?;
         fs::create_dir_all(target.join("release-holder"))?;
         fs::copy(DAEMON, &self.binary)?;
+        // Agents report through the hook client, which the daemon looks for beside itself.
+        fs::copy(
+            beside_daemon("bazhen-hook")?,
+            self.binary.with_file_name("bazhen-hook"),
+        )?;
         fs::copy(holder, target.join("release-holder/bazhen-holder"))?;
         Ok(())
     }
@@ -519,6 +539,220 @@ impl Daemon {
         Ok(())
     }
 
+    /// Where the home's holders keep their sockets.
+    fn holders(&self) -> PathBuf {
+        bazhen_client::paths::holders_dir(
+            &self.home.join("run"),
+            rustix::process::getuid().as_raw(),
+        )
+    }
+
+    /// The socket of the holder `terminal` runs on, or ran on once it is closed.
+    pub(crate) fn holder_at(&self, terminal: &str) -> PathBuf {
+        self.holders().join(format!("{terminal}.sock"))
+    }
+
+    /// Whether `terminal` is still open: its holder answers.
+    pub(crate) fn terminal_open(&self, terminal: &str) -> Res<bool> {
+        holder::open(&self.holder_at(terminal))
+    }
+
+    /// The agent a shell is linked to, by the tag the daemon wrote on its holder.
+    pub(crate) fn linked_agent_of(&self, terminal: &str) -> Res<Option<String>> {
+        Ok(holder::tags(&self.holder_at(terminal))?.remove("linkedAgentId"))
+    }
+
+    /// The directory `terminal`'s process is in now.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn terminal_cwd(&self, terminal: &str) -> Res<String> {
+        holder::cwd(holder::child(&self.holder_at(terminal))?)
+    }
+
+    /// The environment `terminal`'s process runs with.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn terminal_env(
+        &self,
+        terminal: &str,
+    ) -> Res<std::collections::BTreeMap<String, String>> {
+        holder::env(holder::child(&self.holder_at(terminal))?)
+    }
+
+    /// What `terminal` shows, as the daemon reads it for a client; nothing once it has no such
+    /// terminal.
+    pub(crate) fn screen(&self, terminal: &str) -> Res<String> {
+        let reply = self.call(
+            "GET",
+            &format!("/v1/terminals/{terminal}/screen?history=0"),
+            None::<&()>,
+        )?;
+        match reply.status {
+            404 => Ok(String::new()),
+            200 => Ok(reply.json::<TerminalScreen>()?.text),
+            status => {
+                Err(format!("{terminal}'s screen answered {status}: {}", reply.text()).into())
+            }
+        }
+    }
+
+    /// Opens a shell in the work directory, with `body`'s fields over the request's: its terminal.
+    pub(crate) fn open_shell(&self, body: serde_json::Value) -> Res<String> {
+        let mut request = serde_json::json!({ "idempotencyKey": key("open"), "cwd": self.work() });
+        merge(&mut request, body);
+        let reply = self.call("POST", "/v1/shells", Some(&request))?;
+        if reply.status != 200 {
+            return Err(format!(
+                "opening a shell answered {}: {}",
+                reply.status,
+                reply.text()
+            )
+            .into());
+        }
+        Ok(reply
+            .json::<ShellCommandResponse>()?
+            .terminal_id
+            .to_string())
+    }
+
+    /// Asks to close the shell of `terminal`, with `body`'s fields over the request's.
+    pub(crate) fn close_shell(&self, terminal: &str, body: serde_json::Value) -> Res<Reply> {
+        let mut request = serde_json::json!({ "idempotencyKey": key("close"), "generation": 0 });
+        merge(&mut request, body);
+        self.call(
+            "POST",
+            &format!("/v1/shells/{terminal}/close"),
+            Some(&request),
+        )
+    }
+
+    /// The shell of `terminal` as `/v1/state` has it, if it has it.
+    pub(crate) fn shell_of(&self, terminal: &str) -> Res<Option<Shell>> {
+        Ok(self
+            .state()?
+            .shells
+            .into_iter()
+            .find(|s| s.id.to_string() == terminal))
+    }
+
+    /// An agent running `argv` in place of Claude Code: its id and its terminal's.
+    pub(crate) fn program(&self, argv: &[&str]) -> Res<(String, String)> {
+        let mut terminal = String::new();
+        let agent = self.programs.as_next_agent(argv, || {
+            let request = serde_json::json!({
+                "idempotencyKey": key("program"),
+                "harness": "claude-code",
+                "cwd": self.work(),
+            });
+            let reply = self.call("POST", "/v1/agents", Some(&request))?;
+            if reply.status != 200 {
+                return Err(
+                    format!("launching answered {}: {}", reply.status, reply.text()).into(),
+                );
+            }
+            let launched: LaunchAgentResponse = reply.json()?;
+            terminal = launched
+                .terminal_id
+                .ok_or("a launch with no terminal")?
+                .to_string();
+            Ok(launched.agent_id.to_string())
+        })?;
+        Ok((agent, terminal))
+    }
+
+    /// A shell terminal running `argv` in place of the shell: its terminal.
+    pub(crate) fn shell_program(&self, argv: &[&str]) -> Res<String> {
+        self.programs
+            .as_next_shell(argv, || self.open_shell(serde_json::json!({})))
+    }
+
+    /// A view of `terminal` over HTTP, as a browser on the daemon's own page opens it.
+    pub(crate) fn view(&self, terminal: &str, mode: AttachmentMode) -> Res<View> {
+        self.view_with(terminal, mode, Opening::default())?
+            .map_err(|Refused(status)| format!("the view was refused {status}").into())
+    }
+
+    /// As `view`, opened as `opening` says: the view, or the status it was refused with.
+    pub(crate) fn view_with(
+        &self,
+        terminal: &str,
+        mode: AttachmentMode,
+        opening: Opening<'_>,
+    ) -> Res<Result<View, Refused>> {
+        let url = self.url();
+        let opening = Opening {
+            origin: opening.origin.or(Some(&url)),
+            ..opening
+        };
+        View::open(&self.tcp(), terminal, mode, opening)
+    }
+
+    /// A view of `terminal` over the socket, as `bazhen terminals attach` opens it.
+    pub(crate) fn socket_view(&self, terminal: &str, mode: AttachmentMode) -> Res<View> {
+        View::open(&self.local(), terminal, mode, Opening::default())?
+            .map_err(|Refused(status)| format!("the view was refused {status}").into())
+    }
+
+    /// Closes every holder under the home, by the holders' own protocol, as one would by hand
+    /// after the daemon is gone; fails naming one still answering after.
+    pub(crate) fn close_holders(&self) -> Res<()> {
+        Ok(bazhen_testkit::holders::close_holders_under(&self.home)?)
+    }
+
+    /// Ends `terminal` from outside the daemon, as a user would by hand: its holder closed by its
+    /// own protocol.
+    pub(crate) fn end_terminal(&self, terminal: &str) -> Res<()> {
+        if bazhen_testkit::holders::close_holder(&self.holder_at(terminal))? {
+            Ok(())
+        } else {
+            Err(format!("no holder serves {terminal}").into())
+        }
+    }
+
+    /// Crowds `terminal`'s holder with idle connections, as other clients of it would, until
+    /// `until` holds, opening at most `most`. A full holder drops its oldest connection that holds
+    /// no writer slot for each newcomer, never one younger than its grace, so each waits out the
+    /// grace before the next: the daemon's own connections, older than these, go first.
+    pub(crate) fn crowd_holder(
+        &self,
+        terminal: &str,
+        until: impl Fn() -> bool,
+        most: usize,
+    ) -> Res<()> {
+        let socket = self.holder_at(terminal);
+        let mut crowd = Vec::new();
+        while !until() {
+            if crowd.len() == most {
+                return Err(format!(
+                    "{most} connections to {}, and still not what was waited for",
+                    socket.display()
+                )
+                .into());
+            }
+            crowd.push(holder::greeted(&socket)?);
+            thread::sleep(PAST_HOLDER_NEW_GRACE);
+        }
+        Ok(())
+    }
+
+    /// A count of the sockets `terminal`'s holder has open: its listener, and one per connection.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn holder_socket_count(&self, terminal: &str) -> Res<impl Fn() -> usize> {
+        let fds = PathBuf::from(format!(
+            "/proc/{}/fd",
+            u64::from(holder::hello(&self.holder_at(terminal))?.holder_pid)
+        ));
+        Ok(move || {
+            fs::read_dir(&fds)
+                .into_iter()
+                .flatten()
+                .flatten()
+                .filter(|fd| {
+                    fs::read_link(fd.path())
+                        .is_ok_and(|to| to.to_string_lossy().starts_with("socket:"))
+                })
+                .count()
+        })
+    }
+
     /// Runs the CLI with `args`, reaching this daemon, to its end.
     pub(crate) fn bazhen(&self, args: &[&str]) -> Res<Ran> {
         self.bazhen_with(args, &[])
@@ -535,6 +769,33 @@ impl Daemon {
             .envs(env.iter().copied())
             .current_dir(&self.home);
         ran(&mut command, BOUND, &format!("bazhen {}", args.join(" ")))
+    }
+}
+
+/// What the stand-in `claude` runs when no program is queued: no Claude Code is installed for
+/// these tests yet.
+const NO_CLAUDE: &str = "false";
+
+/// Past `NEW_GRACE` in bazhen-holder's server.rs, under which a holder drops no connection.
+const PAST_HOLDER_NEW_GRACE: Duration = Duration::from_millis(400);
+
+/// Idempotency keys, one per call the harness makes for a test.
+fn key(what: &str) -> String {
+    static KEYS: AtomicU32 = AtomicU32::new(0);
+    format!("{what}-{}", KEYS.fetch_add(1, Ordering::Relaxed))
+}
+
+/// Sets each of `fields`' fields on `request`, and leaves out each one `fields` sets to null: the
+/// daemon takes an absent field as unset, and refuses a null.
+fn merge(request: &mut serde_json::Value, fields: serde_json::Value) {
+    if let (Some(request), serde_json::Value::Object(fields)) = (request.as_object_mut(), fields) {
+        for (name, value) in fields {
+            if value.is_null() {
+                request.remove(&name);
+            } else {
+                request.insert(name, value);
+            }
+        }
     }
 }
 
@@ -602,7 +863,7 @@ impl Drop for Daemon {
         if !self.owns_home {
             return;
         }
-        let _ = bazhen_testkit::holders::close_holders_under(&self.home);
+        let _ = self.close_holders();
         let _ = fs::remove_dir_all(&self.home);
     }
 }

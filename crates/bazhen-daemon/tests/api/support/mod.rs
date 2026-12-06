@@ -1,16 +1,20 @@
 //! A real daemon on a home of a test's own, and the clients that reach it: its socket, HTTP, its
-//! event stream and the CLI.
+//! event stream, views of its terminals, their holders and the CLI.
 
 mod daemon;
 mod events;
+mod holder;
 mod http;
+mod programs;
+mod view;
 
 use std::thread;
 use std::time::{Duration, Instant};
 
 pub(crate) use daemon::Daemon;
-pub(crate) use events::{Cursor, Refused, Upgrade};
+pub(crate) use events::{Cursor, EventStream, Refused, Upgrade};
 pub(crate) use http::Reply;
+pub(crate) use view::{Opening, Size, View};
 
 pub(crate) type Res<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
@@ -19,13 +23,22 @@ pub(crate) const BOUND: Duration = Duration::from_secs(10);
 
 /// Longer than the daemon takes to settle what a test waits on: a terminal starting, a stream
 /// ending.
-const SETTLE: Duration = Duration::from_secs(20);
+pub(crate) const SETTLE: Duration = Duration::from_secs(20);
 
 /// Waits until `done` holds, failing with `what` once `SETTLE` has passed.
-pub(crate) fn wait_until(what: &str, mut done: impl FnMut() -> Res<bool>) -> Res<()> {
+pub(crate) fn wait_until(what: &str, done: impl FnMut() -> Res<bool>) -> Res<()> {
+    wait_within(what, SETTLE, done)
+}
+
+/// Waits until `done` holds, failing with `what` once `within` has passed.
+pub(crate) fn wait_within(
+    what: &str,
+    within: Duration,
+    mut done: impl FnMut() -> Res<bool>,
+) -> Res<()> {
     let started = Instant::now();
     while !done()? {
-        if started.elapsed() > SETTLE {
+        if started.elapsed() > within {
             return Err(format!("timed out waiting for {what}").into());
         }
         thread::sleep(Duration::from_millis(100));
