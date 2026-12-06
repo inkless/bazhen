@@ -1577,8 +1577,9 @@ mod tests {
             thread.finish();
         }
         /// Shells with the integration on, on real holders, reporting over a socket served as the
-        /// daemon serves its own (`tests/api/shell-integration.test.ts`): each runs real zsh, bash
-        /// and fish, and starts and closes holders, so each runs only in the sandbox.
+        /// daemon serves its own (`crates/bazhen-daemon/tests/api/shell_integration.rs`): each runs
+        /// real zsh, bash and fish, and starts and closes holders, so each runs only in the
+        /// sandbox.
         mod integrated {
             use std::collections::BTreeMap;
             use std::path::{Path, PathBuf};
@@ -1699,7 +1700,8 @@ mod tests {
                 );
             }
 
-            /// A script starting `kind` interactive with `rc` alone, as `shellWithRc` does.
+            /// A script starting `kind` interactive with `rc` alone, as the api suite's `RcShell`
+            /// does.
             fn shell_with_rc(dir: &Path, kind: &str, rc: &str) -> String {
                 let rcs = dir.join(format!("rc-{kind}"));
                 std::fs::create_dir_all(&rcs).unwrap();
