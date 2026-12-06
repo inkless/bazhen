@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use crate::changes::is_test_file;
 use crate::controls::{control_subject, holds_path, named_by};
 use crate::new_tests::TestRef;
-use crate::report::{Outcome, failed_in_test};
+use crate::report::Outcome;
 use crate::verdicts::Judged;
 
 /// The most commits with a guard's break falsify runs, each a vitest run of its own.
@@ -221,19 +221,14 @@ pub fn numstat_paths(numstat: &str) -> Option<Vec<String>> {
 
 /// Whether a failure is an assertion of the test's own: an `AssertionError`, chai's or
 /// `node:assert`'s, thrown where the test file's code is the first frame outside node and its
-/// modules. A `TypeError`, a throw at load or a helper's throw isn't.
+/// modules. `frames` holds, for each of the test's `AssertionError`s, that frame's file, as the
+/// reader found it. A `TypeError`, a throw at load or a helper's throw isn't.
 #[must_use]
-pub fn failed_on_own_assertion(messages: &[String], file: &str) -> bool {
-    messages.iter().any(|m| {
-        m.trim_start()
-            .strip_prefix("AssertionError")
-            .is_some_and(|rest| {
-                rest.chars()
-                    .next()
-                    .is_none_or(|c| !(c.is_ascii_alphanumeric() || c == '_'))
-            })
-            && failed_in_test(m, file)
-    })
+pub fn failed_on_own_assertion(frames: &[Option<String>], file: &str) -> bool {
+    frames
+        .iter()
+        .flatten()
+        .any(|own| own == file || own.ends_with(&format!("/{file}")))
 }
 
 /// A commit's break, the tests its lines name, and why it can't run for each test it can't.
@@ -661,46 +656,23 @@ mod tests {
 
     const FILE: &str = "packages/a/src/x.test.ts";
 
-    fn at(place: &str) -> String {
-        format!("    at {place}:3:5")
-    }
-
     #[test]
-    fn takes_an_assertion_error_at_the_test_s_own_frame_for_its_own() {
-        let own = at(&format!("/w/{FILE}"));
+    fn takes_an_assertion_at_the_test_file_s_own_frame_and_no_other_for_its_own() {
+        let own = |frames: &[Option<&str>]| {
+            let frames: Vec<Option<String>> = frames.iter().map(|f| f.map(str::to_owned)).collect();
+            failed_on_own_assertion(&frames, FILE)
+        };
         assert_eq!(
             [
-                failed_on_own_assertion(
-                    &[format!("AssertionError: expected 1 to be 2\n{own}")],
-                    FILE
-                ),
-                failed_on_own_assertion(
-                    &[format!(
-                        "AssertionError [ERR_ASSERTION]: false == true\n{own}"
-                    )],
-                    FILE
-                ),
+                own(&[Some(&format!("/w/{FILE}"))]),
+                own(&[None, Some(&format!("file:///w/{FILE}"))]),
+                own(&[Some(FILE)]),
+                own(&[Some("/w/packages/a/src/helper.ts")]),
+                own(&[Some(&format!("/w/x{FILE}"))]),
+                own(&[None]),
+                own(&[]),
             ],
-            [true, true]
-        );
-    }
-
-    #[test]
-    fn takes_neither_another_error_at_the_test_s_frame_nor_a_helper_s_assertion_for_its_own() {
-        let own = at(&format!("/w/{FILE}"));
-        assert_eq!(
-            [
-                failed_on_own_assertion(&[format!("TypeError: x is undefined\n{own}")], FILE),
-                failed_on_own_assertion(
-                    &[format!(
-                        "AssertionError: expected 1 to be 2\n{}\n{own}",
-                        at("/w/packages/a/src/helper.ts")
-                    )],
-                    FILE
-                ),
-                failed_on_own_assertion(&[], FILE),
-            ],
-            [false, false, false]
+            [true, true, true, false, false, false, false]
         );
     }
 

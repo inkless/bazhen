@@ -176,8 +176,8 @@ export function isReport(value: unknown): value is VitestReport {
   );
 }
 
-// The verdict the rail gives a test from a report, and the line it prints of what failed it
-// (crates/bazhen-falsify/src/report.rs): what this reporter's tests judge its record by.
+// The verdict the rail gives a test from a report, and the line it prints of what failed it, as
+// falsify's server reads them for the rail (falsify-read.ts's readReport).
 
 export type Outcome = "KILLED" | "SURVIVED" | "INVALID";
 
@@ -188,12 +188,19 @@ function resultOf(report: VitestReport, file: string, title: string) {
   return matches.length === 1 ? matches[0] : undefined;
 }
 
-export function classify(report: VitestReport, file: string, title: string): Outcome {
-  const test = resultOf(report, file, title);
-  if (test === undefined) return "INVALID";
+type Result = VitestReport["testResults"][number]["assertionResults"][number];
+
+/** A test's verdict by its own result: SURVIVED when it passed, KILLED when it failed but for a
+ * timeout, and INVALID for a timeout or a skip. */
+export function outcomeOf(test: Result): Outcome {
   if (test.status === "passed") return "SURVIVED";
   if (test.failureMessages.some((m) => /Test timed out/.test(m))) return "INVALID";
   return test.status === "failed" ? "KILLED" : "INVALID";
+}
+
+export function classify(report: VitestReport, file: string, title: string): Outcome {
+  const test = resultOf(report, file, title);
+  return test === undefined ? "INVALID" : outcomeOf(test);
 }
 
 const PRINTED_LINE_MAX = 300;
@@ -226,10 +233,16 @@ export function failureLine(report: VitestReport, file: string, title: string): 
     report.testResults.find((r) => r.name.endsWith(file))?.message,
   ];
   for (const message of messages) {
-    const line = printableLines(message ?? "")
-      .map((l) => l.trim())
-      .find((l) => l !== "");
-    if (line !== undefined) return clipped(line);
+    const line = firstLine(message);
+    if (line !== undefined) return line;
   }
   return undefined;
+}
+
+/** The first line of `message` with anything printed on it, clipped; undefined for none. */
+export function firstLine(message: string | undefined): string | undefined {
+  const line = printableLines(message ?? "")
+    .map((l) => l.trim())
+    .find((l) => l !== "");
+  return line === undefined ? undefined : clipped(line);
 }

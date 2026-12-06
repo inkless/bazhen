@@ -19,11 +19,12 @@ use crate::Unreadable;
 use crate::calls::{
     ChangedCase, FileRefs, NewTests, Read, Reader, Side, TestCall, TestLiterals, bool_answer,
     calls_answer, calls_request, changes_code_request, corpus_cases_answer, corpus_cases_request,
-    exports_answer, exports_request, fails_test_request, literals_answer, literals_request,
-    manifest_names_answer, manifest_names_request, new_tests_answer, new_tests_request,
-    refs_answer, refs_request,
+    exports_answer, exports_request, fails_test_request, listing_answer, listing_request,
+    literals_answer, literals_request, manifest_names_answer, manifest_names_request,
+    new_tests_answer, new_tests_request, refs_answer, refs_request, report_answer, report_request,
 };
 use crate::new_tests::FileSides;
+use crate::report::{Listing, RunReport};
 
 /// The longest falsify waits for one answer: the server reads a test file in milliseconds, and
 /// gives its first answer once node has started, in seconds.
@@ -138,6 +139,11 @@ impl Served {
 }
 
 impl Served {
+    /// The answer line to `request`, asked now, as for a file a later run may write again.
+    fn fresh(&self, request: &str) -> Result<String, Unreadable> {
+        Self::ask(&mut self.pipes.borrow_mut(), request)
+    }
+
     /// The answer line to `request`, asked once.
     fn answer(&self, request: &str) -> Result<String, Unreadable> {
         let mut pipes = self.pipes.borrow_mut();
@@ -193,6 +199,14 @@ impl Reader for Served {
         olds: &BTreeMap<String, FileSides>,
     ) -> Result<Result<Vec<ChangedCase>, (Side, String)>, Unreadable> {
         corpus_cases_answer(&self.answer(&corpus_cases_request(base, head, olds))?)
+    }
+
+    fn report(&self, report: &str, records: &str) -> Result<RunReport, Unreadable> {
+        report_answer(&self.fresh(&report_request(report, records))?)
+    }
+
+    fn listing(&self, listing: &str, roots: &[&str]) -> Result<Listing, Unreadable> {
+        listing_answer(&self.fresh(&listing_request(listing, roots))?)
     }
 }
 

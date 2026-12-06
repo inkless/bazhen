@@ -1,7 +1,15 @@
 // What falsify reads of TypeScript beyond each file's test calls, read here so the Rust falsify
 // never re-implements JavaScript: `scripts/falsify-serve.ts` answers it with these.
 import { Buffer } from "node:buffer";
+import { readFileSync } from "node:fs";
 import { posix } from "node:path";
+import {
+  firstLine,
+  type Outcome,
+  outcomeOf,
+  partialReport,
+  type VitestReport,
+} from "./falsify-reporter.ts";
 import { type CorpusCase, caseContent, FROM_FORM, parseCorpus } from "./standards-corpus-cases.ts";
 import {
   codeTokens,
@@ -394,4 +402,177 @@ export function movedRefusal(
     return `that test doesn't name ${[...new Set(unnamed)].join(", ")}, where its findings are, as a string literal, nor hold their text in its own call`;
   }
   return undefined;
+}
+
+/** What a JSON file a command was to write holds: JSON, or why it isn't there to read. */
+export type Written = "json" | "missing" | "notJson" | { unreadable: string };
+
+const isText = (value: unknown): value is string => typeof value === "string";
+const keyOf = (value: unknown, key: string): unknown =>
+  typeof value === "object" && value !== null
+    ? Object.entries(value).find(([k]) => k === key)?.[1]
+    : undefined;
+
+/** The text of the file at `path` as UTF-8, a byte-order mark kept; an error for any other. */
+function utf8At(path: string): string | { code: unknown } {
+  let bytes: Buffer;
+  try {
+    bytes = readFileSync(path);
+  } catch (error) {
+    return { code: keyOf(error, "code") ?? String(error) };
+  }
+  try {
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    return { code: undefined };
+  }
+}
+
+/** What the JSON file at `path` holds, with the value when it is JSON. A file that isn't UTF-8
+ * isn't JSON: vitest writes UTF-8. */
+function readWritten(path: string): { written: Written; value?: unknown } {
+  const text = utf8At(path);
+  if (!isText(text)) {
+    if (text.code === "ENOENT") return { written: "missing" };
+    return isText(text.code) ? { written: { unreadable: text.code } } : { written: "notJson" };
+  }
+  try {
+    return { written: "json", value: JSON.parse(text) as unknown };
+  } catch {
+    return { written: "notJson" };
+  }
+}
+
+/** `value` as a vitest JSON report: `testResults`, each with a `name` and `assertionResults` of a
+ * title, a status and failure messages. Undefined for anything else. */
+function wholeReport(value: unknown): VitestReport | undefined {
+  const suites = keyOf(value, "testResults");
+  if (!Array.isArray(suites)) return undefined;
+  const read: VitestReport["testResults"] = [];
+  for (const suite of suites) {
+    const [name, tests, message] = ["name", "assertionResults", "message"].map((k) =>
+      keyOf(suite, k),
+    );
+    if (!isText(name) || !Array.isArray(tests)) return undefined;
+    const results = [];
+    for (const t of tests) {
+      const [title, status, failureMessages] = ["title", "status", "failureMessages"].map((k) =>
+        keyOf(t, k),
+      );
+      if (!isText(title) || !isText(status)) return undefined;
+      if (!Array.isArray(failureMessages) || !failureMessages.every(isText)) return undefined;
+      results.push({ title, status, failureMessages });
+    }
+    read.push(
+      isText(message)
+        ? { name, message, assertionResults: results }
+        : { name, assertionResults: results },
+    );
+  }
+  return { testResults: read };
+}
+
+/**
+ * The file a stack's line is at: `at name (path:line:col)`, `at path:line:col`, either maybe
+ * `async`, the path maybe a file URL, kept as written. Undefined for a line that isn't a frame or
+ * has no place, as `at async Promise.all (index 0)`.
+ */
+export function framePath(line: string): string | undefined {
+  const at = line.trimStart();
+  if (!at.startsWith("at ")) return undefined;
+  const frame = at.slice("at ".length).trimEnd();
+  if (frame === "" || /[\r\u2028\u2029]/u.test(frame)) return undefined;
+  const open = frame.endsWith(")") ? frame.lastIndexOf("(") : -1;
+  const inside = open === -1 ? undefined : frame.slice(open + 1, -1);
+  const place =
+    inside !== undefined && !inside.includes(")")
+      ? inside
+      : frame.startsWith("async ")
+        ? frame.slice("async ".length)
+        : frame;
+  const found = /^(.+):(\d+):(\d+)$/su.exec(place);
+  return found?.[1];
+}
+
+/** A failure message from an `AssertionError`, as an `expect` throws. */
+const ASSERTION = /^AssertionError(?![A-Za-z0-9_])/u;
+
+/** The file of a stack's first frame outside node and `node_modules`, which an `expect` in the
+ * test's body puts in the test file, and a helper's throw elsewhere; null for none. */
+function ownFrame(message: string): string | null {
+  const own = message
+    .split("\n")
+    .map(framePath)
+    .find((p) => p !== undefined && !p.startsWith("node:") && !p.includes("/node_modules/"));
+  return own ?? null;
+}
+
+/** One test's result as falsify judges it. */
+export type ReadTest = {
+  title: string;
+  status: string;
+  outcome: Outcome;
+  /** The first line of its first failure message. */
+  failureLine: string | null;
+  /** For each failure message from an `AssertionError`, the file its stack is first in. */
+  assertionFrames: (string | null)[];
+};
+
+/** One test file's results, and the first line of why it failed to load. */
+export type ReadSuite = { name: string; messageLine: string | null; tests: ReadTest[] };
+
+const readSuites = (report: VitestReport): ReadSuite[] =>
+  report.testResults.map((suite) => ({
+    name: suite.name,
+    messageLine: suite.message === undefined ? null : (firstLine(suite.message) ?? null),
+    tests: suite.assertionResults.map((t) => ({
+      title: t.title,
+      status: t.status,
+      outcome: outcomeOf(t),
+      failureLine: firstLine(t.failureMessages[0]) ?? null,
+      assertionFrames: t.failureMessages.filter((m) => ASSERTION.test(m.trimStart())).map(ownFrame),
+    })),
+  }));
+
+/**
+ * What one vitest run left: its JSON report at `reportPath`, whole when it is one; else what
+ * falsify's reporter recorded at `recordsPath` (nothing, when that can't be read).
+ */
+export function readReport(
+  reportPath: string,
+  recordsPath: string,
+): { written: Written; whole: ReadSuite[] | null; recorded: ReadSuite[] } {
+  const { written, value } = readWritten(reportPath);
+  const whole = written === "json" ? wholeReport(value) : undefined;
+  if (whole !== undefined) return { written, whole: readSuites(whole), recorded: [] };
+  const records = utf8At(recordsPath);
+  return {
+    written,
+    whole: null,
+    recorded: readSuites(partialReport(isText(records) ? records : "")),
+  };
+}
+
+/**
+ * The test files a `vitest list --filesOnly --json=<file>` listing at `path` names, by the project
+ * each runs in, in the order the listing first names each project, relative to whichever of
+ * `roots` holds them. Null for anything that isn't such a listing, or names a file outside them.
+ */
+export function readListing(
+  path: string,
+  roots: string[],
+): { written: Written; projects: [string, string[]][] | null } {
+  const { written, value } = readWritten(path);
+  if (written !== "json" || !Array.isArray(value)) return { written, projects: null };
+  const projects = new Map<string, string[]>();
+  for (const listed of value) {
+    const [file, project] = ["file", "projectName"].map((k) => keyOf(listed, k));
+    if (!isText(file) || !isText(project)) return { written, projects: null };
+    const root = roots.find((r) => file.startsWith(`${r}/`));
+    if (root === undefined) return { written, projects: null };
+    const files = projects.get(project) ?? [];
+    files.push(file.slice(root.length + 1));
+    projects.set(project, files);
+  }
+  return { written, projects: [...projects] };
 }

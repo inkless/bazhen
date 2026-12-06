@@ -523,15 +523,15 @@ fn under_break(
     short: &str,
     r: &mut Judged,
     under: &mut Vec<(String, Option<String>)>,
-) -> Result<(), Unjudged> {
+) {
     let (file, title) = (r.test.file.as_str(), r.test.title.as_str());
     let outcome = broken.classify(file, title);
-    let failures = broken
+    let frames = broken
         .result_of(file, title)
-        .map_or(&[][..], |a| a.failure_messages.as_slice());
-    if outcome == Outcome::Killed && failed_on_own_assertion(failures, file) {
-        under.push((short.to_owned(), broken.failure_line(file, title)?));
-        return Ok(());
+        .map_or(&[][..], |a| a.assertion_frames.as_slice());
+    if outcome == Outcome::Killed && failed_on_own_assertion(frames, file) {
+        under.push((short.to_owned(), broken.failure_line(file, title)));
+        return;
     }
     let why = match outcome {
         Outcome::Survived => format!("it passes under the break in {short}"),
@@ -543,7 +543,6 @@ fn under_break(
         }
     };
     r.unheld.get_or_insert(why);
-    Ok(())
 }
 
 /// Runs the breaks of each test of `results` that `runs_breaks` takes: HEAD must pass it, and each
@@ -639,7 +638,7 @@ pub(super) fn run_breaks(
         binaries.restore(&rebuilt)?;
         let (broken, _) = ran?;
         for (r, under) in named {
-            under_break(&broken, short, r, under)?;
+            under_break(&broken, short, r, under);
         }
     }
     for (r, u) in results.iter_mut().zip(unders) {

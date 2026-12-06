@@ -38,10 +38,7 @@ use crate::related::{related_reverts, standards_readers};
 use crate::renames::{
     Reading, applied_renames, left_after, rename_trailers, renamed_from, renamed_line, test_ref,
 };
-use crate::report::{
-    Ended, Outcome, Report, UNFINISHED, Written, no_output_reason, partial_report, projects_of,
-    read_written, report_of,
-};
+use crate::report::{Ended, Outcome, Report, UNFINISHED, Written, no_output_reason};
 use crate::rust_half::{
     self, Branch, Judgement, Unjudged, WORKTREE_PREFIX, cargo_config_refused, cargo_env, counted,
     git, isolated, run_timeout_ms, say, stop_on_signals, timeout_from, unless_stopped,
@@ -1018,9 +1015,10 @@ fn in_worktree(
         .filter(|t| !reverts.is_empty() || controlled(t))
         .chain(moved.iter().copied())
         .collect();
-    let projects = listed_projects(repo, &dir, &in_worktree, cap_ms, &env)?;
+    let projects = listed_projects(repo, reader, &dir, &in_worktree, (cap_ms, &env))?;
     let runs = Runs {
         repo,
+        reader,
         dir: &dir,
         env: &env,
         cap_ms,
@@ -1150,7 +1148,7 @@ fn verdicts_of(
         let failure = if outcome == Outcome::Survived {
             None
         } else {
-            report.failure_line(&t.file, &t.title)?
+            report.failure_line(&t.file, &t.title)
         };
         let source = fs::read_to_string(dir.join(&t.file)).map_err(|e| {
             refused(format!(
@@ -1204,7 +1202,7 @@ fn verdicts_of(
         if report.classify(file, title) == Outcome::Survived {
             continue;
         }
-        let failure = match report.failure_line(file, title)? {
+        let failure = match report.failure_line(file, title) {
             Some(line) => Some(line),
             None if report.finished(file, title) => None,
             None => unreported.get(file).cloned(),
@@ -1605,10 +1603,10 @@ fn install(repo: &Repo<'_>, dir: &Path) -> Result<(), Unjudged> {
 /// The projects each of `tests`' files runs in, as `vitest list` names them.
 fn listed_projects(
     repo: &Repo<'_>,
+    reader: &dyn Reader,
     dir: &Path,
     tests: &[&TestRef],
-    cap_ms: u64,
-    env: &Env,
+    (cap_ms, env): (u64, &Env),
 ) -> Result<Vec<(String, Vec<String>)>, Unjudged> {
     let list_file = dir.join("falsify-projects.json");
     let mut json_flag = OsString::from("--json=");
@@ -1626,22 +1624,17 @@ fn listed_projects(
     }
     args.extend(files.iter().map(OsStr::new));
     let listed = repo.logged(dir, &args, "falsify-vitest-list.log", cap_ms, env, false)?;
-    let listing = read_written(&list_file);
     let real = fs::canonicalize(dir).unwrap_or_else(|_| dir.to_owned());
-    let roots = [dir.to_string_lossy(), real.to_string_lossy()];
-    let roots: Vec<&str> = roots.iter().map(AsRef::as_ref).collect();
-    let projects = match &listing {
-        Written::Json(value) => projects_of(value, &roots),
-        _ => None,
-    };
-    if let Some(projects) = projects {
+    let roots = [utf8(dir)?, utf8(&real)?];
+    let listing = reader.listing(utf8(&list_file)?, &roots)?;
+    if let Some(projects) = listing.projects {
         return Ok(projects);
     }
     // Listing only globs the config's include patterns, so a failure is a fault, not a verdict.
-    let reason = if listed.ok && matches!(listing, Written::Json(_)) {
+    let reason = if listed.ok && listing.written == Written::Json {
         "not a vitest file listing".to_owned()
     } else {
-        no_output_reason(&listed.ended, &listing, "listing", cap_ms)
+        no_output_reason(&listed.ended, &listing.written, "listing", cap_ms)
     };
     Err(refused(format!(
         "falsify: `vitest list` couldn't name the projects of the tests to judge ({reason}), so \
@@ -1650,9 +1643,20 @@ fn listed_projects(
     )))
 }
 
+/// `path` as the text the reader takes; the temporary worktree's paths are falsify's own.
+fn utf8(path: &Path) -> Result<&str, Unjudged> {
+    path.to_str().ok_or_else(|| {
+        refused(format!(
+            "falsify: the path {} isn't UTF-8, so what vitest wrote there can't be read",
+            path.display()
+        ))
+    })
+}
+
 /// The vitest runs of one worktree.
 struct Runs<'a> {
     repo: &'a Repo<'a>,
+    reader: &'a dyn Reader,
     dir: &'a Path,
     env: &'a Env,
     cap_ms: u64,
@@ -1682,16 +1686,16 @@ impl Runs<'_> {
             let report_file = self.dir.join(format!("falsify-report-{label}.json"));
             let results_file = self.dir.join(format!("falsify-results-{label}.jsonl"));
             let ran = self.run(project, files, &label, on, &report_file, &results_file)?;
-            let written = read_written(&report_file);
-            if let Written::Json(value) = &written
-                && let Some(whole) = report_of(value)
-            {
+            let read = self
+                .reader
+                .report(utf8(&report_file)?, utf8(&results_file)?)?;
+            if let Some(whole) = read.whole {
                 report.extend(whole);
                 continue;
             }
             // The run's tests that finished are judged from what the reporter recorded; each of
             // its targets that didn't is INVALID: say why once, and name it on each.
-            let recorded = partial_report(&fs::read_to_string(&results_file).unwrap_or_default());
+            let (recorded, written) = (read.recorded, read.written);
             let collected: Vec<&str> = recorded
                 .suites
                 .iter()

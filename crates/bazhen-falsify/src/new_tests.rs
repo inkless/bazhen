@@ -112,6 +112,7 @@ pub(crate) mod fake {
         ChangedCase, FileRefs, NewTests, Read, Reader, Side, TestCall, TestLiterals,
     };
     use crate::new_tests::FileSides;
+    use crate::report::{Listing, Report, RunReport, Written};
 
     /// A call titled `title` whose body is `body`; `None` for a title that can't be read, which is
     /// counted by `body` as its title's tokens.
@@ -201,6 +202,21 @@ pub(crate) mod fake {
             _olds: &BTreeMap<String, FileSides>,
         ) -> Result<Result<Vec<ChangedCase>, (Side, String)>, Unreadable> {
             Ok(Ok(Vec::new()))
+        }
+
+        fn report(&self, _report: &str, _records: &str) -> Result<RunReport, Unreadable> {
+            Ok(RunReport {
+                written: Written::Missing,
+                whole: None,
+                recorded: Report::default(),
+            })
+        }
+
+        fn listing(&self, _listing: &str, _roots: &[&str]) -> Result<Listing, Unreadable> {
+            Ok(Listing {
+                written: Written::Missing,
+                projects: None,
+            })
         }
     }
 }

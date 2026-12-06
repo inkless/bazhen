@@ -814,8 +814,6 @@ checksum = "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d"
 "crates/bazhen-falsify/src/related.rs::standards_readers" = """\
   hands the branch's own scripts to the Reader, scripts/falsify-serve.ts, which reads what they \
   import and open; compares the paths it gives back"""
-"crates/bazhen-falsify/src/report.rs::read_written" = """\
-  reads back the JSON report vitest wrote for falsify's own run, through serde_json"""
 "crates/bazhen-falsify/src/binaries.rs::binaries_of" = """\
   hands the branch's own sources to the Reader, scripts/falsify-serve.ts, which reads what they \
   import and name; looks up the paths it gives back"""
@@ -850,6 +848,14 @@ checksum = "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d"
 "crates/bazhen-falsify/src/served.rs::Served::manifest_names" = """\
   hands the child's output, the answer line ask read, to manifest_names_answer, which parses it \
   through serde_json; parses nothing itself"""
+"crates/bazhen-falsify/src/served.rs::Served::report" = """\
+  hands the child's output, the answer line ask read, to report_answer, which parses it through \
+  serde_json; parses nothing itself"""
+"crates/bazhen-falsify/src/served.rs::Served::listing" = """\
+  hands the child's output, the answer line ask read, to listing_answer, which parses it through \
+  serde_json; parses nothing itself"""
+"crates/bazhen-falsify/src/served.rs::Served::fresh" = """\
+  hands the child's output, the answer line ask read, back to its caller; parses nothing"""
 "crates/bazhen-falsify/src/served.rs::Served::corpus_cases" = """\
   hands the child's output, the answer line ask read, to corpus_cases_answer, which parses it \
   through serde_json; parses nothing itself"""
@@ -882,12 +888,25 @@ checksum = "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d"
 "crates/bazhen-falsify/src/vitest_half.rs::in_worktree" = """\
   hands the Reader to verdicts_of, which hands it the worktree's own test files; parses nothing \
   itself"""
+"crates/bazhen-falsify/src/vitest_half/guard_runs.rs::HeadBinaries::build" = """\
+  hands its runs to Runs::run_projects, which hands the paths of what each run wrote to the Reader; \
+  parses nothing itself"""
+"crates/bazhen-falsify/src/vitest_half/guard_runs.rs::rebuild" = """\
+  hands its runs to Runs::run_projects, which hands the paths of what each run wrote to the Reader; \
+  parses nothing itself"""
+"crates/bazhen-falsify/src/vitest_half/guard_runs.rs::run_breaks" = """\
+  hands each break's runs to Runs::run_projects, which hands the paths of what each run wrote to the Reader; \
+  parses nothing itself"""
 "crates/bazhen-falsify/src/vitest_half/guard_runs.rs::check_plans" = """\
   hands the branch's own test files and the break's files, read through git, to \
   related_reverts, is_fails_test and changes_code, and through break_paths hands git apply's \
   --numstat and --summary output to numstat_paths and reshapes; parses nothing itself"""
 "crates/bazhen-falsify/src/vitest_half.rs::Runs::run_projects" = """\
-  reads back what falsify's reporter wrote for its own run, through partial_report"""
+  hands the paths of what vitest and falsify's reporter wrote for its own run to the Reader, \
+  scripts/falsify-serve.ts, which reads them; parses nothing itself"""
+"crates/bazhen-falsify/src/vitest_half.rs::listed_projects" = """\
+  hands the path of the listing vitest wrote to the Reader, scripts/falsify-serve.ts, which \
+  reads it; parses nothing itself"""
 "crates/bazhen-falsify/src/vitest_half.rs::workspace_packages" = """\
   reads the worktree's own package.json files through serde_json for each package's name"""
 "crates/bazhen-falsify/src/vitest_half.rs::cargo" = """\

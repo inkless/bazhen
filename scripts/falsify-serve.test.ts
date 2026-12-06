@@ -34,6 +34,8 @@ describe("answer", () => {
     expect(asked({ corpusCases: corpus, base: {}, olds: { a: { file: 1 } } })).toHaveProperty(
       "refused",
     );
+    expect(asked({ report: "/none/r.json" })).toHaveProperty("refused");
+    expect(asked({ listing: "/none/l.json", roots: [1] })).toHaveProperty("refused");
   });
 
   it("answers a source it can't read with why, and a request of no such shape as refused", () => {
