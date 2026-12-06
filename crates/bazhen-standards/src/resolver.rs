@@ -324,6 +324,19 @@ impl<'a> ModuleTable<'a> {
         (0..self.items.len()).map(ItemId)
     }
 
+    /// Whether a `cfg`, or a block, may leave out the module `id` or one it is in.
+    pub fn conditional(&self, id: ModuleId) -> bool {
+        let Some(parent) = self.module_of(id).parent else {
+            return false;
+        };
+        self.module_of(parent)
+            .children
+            .values()
+            .flatten()
+            .any(|b| b.value == id && b.conditional)
+            || self.conditional(parent)
+    }
+
     /// The item `id` is.
     pub fn item(&self, id: ItemId) -> Option<&Item<'a>> {
         self.items.get(id.0)
@@ -1033,8 +1046,8 @@ const KEYWORDS: [&str; 39] = [
 ];
 
 /// Each path in `stream` that ends at a name and isn't a keyword, a lifetime or a name `=` binds
-/// in generic arguments: `Vec<direct::Step>` has `Vec` and `direct::Step`, `Future<Output = T>`
-/// has `Future` and `T`. A raw name is its name (`r#Frame` is `Frame`) and never a keyword.
+/// or `:` bounds in generic arguments: `Vec<direct::Step>` has `Vec` and `direct::Step`,
+/// `Future<Output = T>` has `Future` and `T`, and `Future<Output: Send>` has `Future` and `Send`. A raw name is its name (`r#Frame` is `Frame`) and never a keyword.
 pub fn type_paths(stream: TokenStream) -> Vec<Named> {
     let mut out = Vec::new();
     paths_in(stream, false, &mut out);
@@ -1079,8 +1092,8 @@ fn path_sep(tokens: &[TokenTree], i: usize) -> bool {
         && is_punct(tokens.get(i + 1), ':')
 }
 
-/// Whether the tokens from `i` are an `=` that binds the name before them, past its own generic
-/// arguments (`Item<'a> = T`): not `==` or `=>`.
+/// Whether the tokens from `i` are an `=` that binds the name before them, or a `:` that bounds
+/// it, past its own generic arguments (`Item<'a> = T`, `Output: Send`): not `==`, `=>` or `::`.
 fn binds(tokens: &[TokenTree], mut i: usize) -> bool {
     if is_punct(tokens.get(i), '<') {
         let mut depth = 0usize;
@@ -1097,7 +1110,7 @@ fn binds(tokens: &[TokenTree], mut i: usize) -> bool {
         }
         i += 1;
     }
-    matches!(tokens.get(i), Some(TokenTree::Punct(p)) if p.as_char() == '=' && p.spacing() == Spacing::Alone)
+    matches!(tokens.get(i), Some(TokenTree::Punct(p)) if matches!(p.as_char(), '=' | ':') && p.spacing() == Spacing::Alone)
 }
 
 /// Whether a `<` before `i` in its group is still open there: the name is in generic arguments.

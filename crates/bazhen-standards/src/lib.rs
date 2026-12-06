@@ -7,8 +7,10 @@ pub mod compiled;
 pub mod configs;
 pub mod context;
 pub mod crate_names;
+pub mod decoder_fns;
 pub mod decoder_macros;
 pub mod decoder_types;
+pub mod decoders;
 pub mod finding;
 pub mod flags;
 pub mod harness_names;
@@ -75,26 +77,7 @@ pub fn check(tree: &dyn Tree, metadata: Result<&Metadata, &str>) -> Vec<Finding>
         &lists.crates,
     ));
     out.extend(compiled::failures(&sources, &test_only));
-    let product = product::Product::read(&sources, &test_only);
-    out.extend(product.failures.iter().cloned());
-    let manifest_names = crate_names::Manifests::read(tree);
-    out.extend(manifest_names.failures.iter().cloned());
-    let table = resolver::ModuleTable::new(&product.files, &manifest_names.crates(&product.crates));
-    let macros = decoder_macros::Macros::read(
-        tree,
-        &table,
-        &product,
-        &lists.decoders.foreign_macros,
-        &manifest_names,
-    );
-    out.extend(macros.failures);
-    let carriers = decoder_types::Carriers::of(&table);
-    out.extend(decoder_types::item_failures(
-        &table,
-        &carriers,
-        &product,
-        &lists.decoders.public_byte_fields,
-    ));
+    out.extend(decoders::rule(tree, &sources, &test_only, &lists.decoders));
     out.extend(signals::failures(
         tree,
         &sources,

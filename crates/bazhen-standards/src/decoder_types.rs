@@ -152,7 +152,11 @@ fn u8_at(tokens: &[TokenTree], i: usize) -> Option<usize> {
 }
 
 /// What `named`, written in `module`, names.
-fn resolve_named(table: &ModuleTable<'_>, module: ModuleId, named: &Named) -> Resolution {
+pub(crate) fn resolve_named(
+    table: &ModuleTable<'_>,
+    module: ModuleId,
+    named: &Named,
+) -> Resolution {
     match &named.path {
         Some(path) => table.resolve(module, path, false),
         None => Resolution {
@@ -480,7 +484,7 @@ fn carries(r: &Resolution, found: &BTreeSet<Ty>, names: &BTreeSet<String>) -> bo
         || r.unresolved.iter().any(|n| names.contains(n))
 }
 
-fn from_std(path: &[String]) -> bool {
+pub(crate) fn from_std(path: &[String]) -> bool {
     matches!(
         path.first().map(String::as_str),
         Some("std" | "core" | "alloc")
