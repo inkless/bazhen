@@ -1,5 +1,6 @@
-// The standards lists as the repository's standards/ holds them, read once on import. Kept apart
-// from the parser (scripts/standards-lists.ts), so that what tests the parser loads no file.
+// The standards lists the TypeScript check reads, as the repository's standards/ holds them, read
+// once on import. Kept apart from the parser (scripts/standards-lists.ts), so that what tests the
+// parser loads no file.
 
 import { readFileSync } from "node:fs";
 import { STANDARDS_FILES, type StandardsLists, parseLists } from "./standards-lists.ts";

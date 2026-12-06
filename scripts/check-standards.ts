@@ -1,5 +1,7 @@
-// Repository standards that no linter covers (docs/standards/code.md, testing.md). Runs first in
-// `make check`; every failure names the file and the fix.
+// Repository standards that no linter covers (docs/standards/code.md, testing.md, ui.md), in the
+// TypeScript, JavaScript, CSS and HTML alone: Rust, the manifests, the Makefile, the workflows and
+// the standards lists' shape are crates/bazhen-standards's. `make check` runs both, this one first;
+// every failure names the file and the fix.
 
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";

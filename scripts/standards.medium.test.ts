@@ -22,8 +22,8 @@ function listsWithout(left: string, asDir = false): URL {
 describe("readLists", () => {
   it("reads the repository's own lists on import", () => {
     expect([
-      STANDARDS_LISTS.HEAVY_CRATES.includes("tokio"),
-      "crates/bazhen-harness/src/js.rs::Js::parse" in STANDARDS_LISTS.NOT_DECODERS,
+      STANDARDS_LISTS.PRODUCT_CHOKEPOINTS.includes("crates/bazhen-holder/src/guard.rs"),
+      "apps/web/src/App.tsx" in STANDARDS_LISTS.COVERED_ELSEWHERE,
     ]).toEqual([true, true]);
   });
 
@@ -32,6 +32,6 @@ describe("readLists", () => {
   });
 
   it("throws a list it can't read as it came, not as missing", () => {
-    expect(() => readLists(listsWithout("crates.toml", true))).toThrow(/EISDIR/);
+    expect(() => readLists(listsWithout("signals.toml", true))).toThrow(/EISDIR/);
   });
 });

@@ -5,7 +5,8 @@ const VALID: Readonly<Record<string, string>> = {
   "signals.toml": [
     'PRODUCT_CHOKEPOINTS = ["crates/a/src/guard.rs"]',
     "[SIGNAL_CHOKEPOINTS]",
-    '"crates/a/src/guard.rs" = "checks the target"',
+    '"packages/a/src/signal.ts" = "checks the target"',
+    '"crates/a/src/guard.rs" = "checks it too"',
     '[[ALLOWED_SIGNALS."scripts/a.ts"]]',
     "code = 'run\\(\"ps\", \\{ timeout \\}'",
     "at = '\\btimeout\\b'",
@@ -15,44 +16,10 @@ const VALID: Readonly<Record<string, string>> = {
     "code = '[\\s\\S]*'",
     'why = "fixtures"',
     "fixture = true",
-    "[NON_SIGNALLING_CLOSES]",
   ].join("\n"),
-  "decoders.toml": [
-    '[FOREIGN_MACROS."tracing::debug"]',
-    'reason = "read it"',
-    '[FOREIGN_MACROS."tracing::debug".read.tracing]',
-    'version = "0.1.44"',
-    'checksum = "63e7"',
-    "[FUZZED_DECODERS]",
-    '"crates/a/src/lib.rs::decode" = "frame"',
-    "[NOT_DECODERS]",
-    '"crates/a/src/lib.rs::second" = "parses nothing"',
-    '"crates/a/src/lib.rs::first" = "reads no bytes"',
-    "[PUBLIC_BYTE_FIELDS]",
-  ].join("\n"),
-  "crates.toml": [
-    'HEAVY_CRATES = ["tokio", "hyper"]',
-    "[UNSAFE_MODULES]",
-    "[CFG_ALLOWED]",
-    'test = "nextest builds it"',
-    "[CFG_VALUES]",
-    'target_os = ["linux", "macos"]',
-    "[MACRO_MODULES]",
-    "[RUST_FLAG_EXEMPT]",
-    "[HEAVY_ALLOWED]",
-    "[HARNESS_CRATES]",
-    "[HARNESS_VOCABULARY]",
-    "Codex.free = false",
-    'Codex.why = "a HarnessId variant"',
-    "[HARNESS_NAMED]",
-    '"crates/a/src/lib.rs".names = ["Codex"]',
-    '"crates/a/src/lib.rs".why = "names it"',
-  ].join("\n"),
-  "tests.toml": [
-    'COUNTED_KILLS_TARGETS = ["test-falsify"]',
-    "[COVERED_ELSEWHERE]",
-    '"apps/web/src/App.tsx" = "tests/e2e/health.spec.ts"',
-  ].join("\n"),
+  "tests.toml": ["[COVERED_ELSEWHERE]", '"apps/web/src/App.tsx" = "tests/e2e/health.spec.ts"'].join(
+    "\n",
+  ),
 };
 
 /** VALID with `file`'s text passed through `edit`, or dropped when `edit` gives undefined. */
@@ -64,10 +31,11 @@ const withFile = (file: string, edit: (text: string) => string | undefined) => (
 describe("parseLists", () => {
   it("reads each table from its file, in the order the file lists it", () => {
     const lists = parseLists(VALID);
-    expect(Object.keys(lists.NOT_DECODERS)).toEqual([
-      "crates/a/src/lib.rs::second",
-      "crates/a/src/lib.rs::first",
+    expect(Object.keys(lists.SIGNAL_CHOKEPOINTS)).toEqual([
+      "packages/a/src/signal.ts",
+      "crates/a/src/guard.rs",
     ]);
+    expect(lists.PRODUCT_CHOKEPOINTS).toEqual(["crates/a/src/guard.rs"]);
     expect(lists.ALLOWED_SIGNALS["scripts/a.ts"]).toEqual([
       {
         code: /run\("ps", \{ timeout \}/,
@@ -77,21 +45,9 @@ describe("parseLists", () => {
       },
       { code: /[\s\S]*/, why: "fixtures", fixture: true },
     ]);
-    expect(lists.FOREIGN_MACROS).toEqual({
-      "tracing::debug": {
-        read: { tracing: { version: "0.1.44", checksum: "63e7" } },
-        reason: "read it",
-      },
+    expect(lists.COVERED_ELSEWHERE).toEqual({
+      "apps/web/src/App.tsx": "tests/e2e/health.spec.ts",
     });
-    expect(lists.HEAVY_CRATES).toEqual(["tokio", "hyper"]);
-    expect(lists.CFG_VALUES).toEqual({ target_os: ["linux", "macos"] });
-    expect(lists.HARNESS_VOCABULARY).toEqual({
-      Codex: { free: false, why: "a HarnessId variant" },
-    });
-    expect(lists.HARNESS_NAMED).toEqual({
-      "crates/a/src/lib.rs": { names: ["Codex"], why: "names it" },
-    });
-    expect(lists.MACRO_MODULES).toEqual({});
   });
 
   it("refuses a missing file", () => {
@@ -101,28 +57,32 @@ describe("parseLists", () => {
   });
 
   it("refuses a file that isn't TOML", () => {
-    expect(() => parseLists(withFile("crates.toml", (t) => `${t}\n[UNSAFE_MODULES`))).toThrow(
-      /^standards\/crates\.toml isn't TOML: /,
-    );
-  });
-
-  it("refuses a table no rule reads", () => {
-    expect(() => parseLists(withFile("tests.toml", (t) => `${t}\n[COVERED_ELSEWHER]`))).toThrow(
-      "standards/tests.toml has COVERED_ELSEWHER, which no rule reads.",
-    );
-  });
-
-  it("refuses a file that lacks one of its tables", () => {
     expect(() =>
-      parseLists(withFile("decoders.toml", (t) => t.replace("[PUBLIC_BYTE_FIELDS]", ""))),
-    ).toThrow("standards/decoders.toml lacks PUBLIC_BYTE_FIELDS.");
+      parseLists(withFile("signals.toml", (t) => `${t}\n[NON_SIGNALLING_CLOSES`)),
+    ).toThrow(/^standards\/signals\.toml isn't TOML: /);
+  });
+
+  it("passes a table it doesn't read through unread, which the Rust reader holds", () => {
+    // A Rust rule's list of the wrong shape, and a table no rule reads: each file's Rust reader,
+    // crates/bazhen-standards/src/lists.rs, refuses both.
+    const beside = withFile(
+      "tests.toml",
+      (t) => `COUNTED_KILLS_TARGETS = [1]\n${t}\n[COVERED_ELSEWHER]`,
+    );
+    expect(parseLists(beside)).toEqual(parseLists(VALID));
+  });
+
+  it("refuses a file that lacks one of the tables it reads", () => {
+    expect(() =>
+      parseLists(withFile("signals.toml", (t) => t.replace(/^PRODUCT_CHOKEPOINTS = .*\n/, ""))),
+    ).toThrow("standards/signals.toml lacks PRODUCT_CHOKEPOINTS.");
   });
 
   it("refuses a reason that isn't a string", () => {
     expect(() =>
-      parseLists(withFile("decoders.toml", (t) => t.replace('= "parses nothing"', "= 1"))),
+      parseLists(withFile("signals.toml", (t) => t.replace('= "checks it too"', "= 1"))),
     ).toThrow(
-      'standards/decoders.toml: NOT_DECODERS."crates/a/src/lib.rs::second" must be a string.',
+      'standards/signals.toml: SIGNAL_CHOKEPOINTS."crates/a/src/guard.rs" must be a string.',
     );
   });
 
@@ -138,8 +98,12 @@ describe("parseLists", () => {
 
   it("refuses a list that holds anything but strings", () => {
     expect(() =>
-      parseLists(withFile("crates.toml", (t) => t.replace('["tokio", "hyper"]', '["tokio", 1]'))),
-    ).toThrow("standards/crates.toml: HEAVY_CRATES[1] must be a string.");
+      parseLists(
+        withFile("signals.toml", (t) =>
+          t.replace('["crates/a/src/guard.rs"]', '["crates/a/src/guard.rs", 1]'),
+        ),
+      ),
+    ).toThrow("standards/signals.toml: PRODUCT_CHOKEPOINTS[1] must be a string.");
   });
 
   it("refuses a key an allowed signal doesn't have", () => {
@@ -190,21 +154,5 @@ describe("parseLists", () => {
     ).toThrow(
       'standards/signals.toml: ALLOWED_SIGNALS."scripts/a.ts"[1].fixture must be true or false.',
     );
-  });
-
-  it("refuses a foreign macro whose crate lacks its checksum", () => {
-    expect(() =>
-      parseLists(withFile("decoders.toml", (t) => t.replace('checksum = "63e7"\n', ""))),
-    ).toThrow(
-      'standards/decoders.toml: FOREIGN_MACROS."tracing::debug".read.tracing lacks checksum.',
-    );
-  });
-
-  it("refuses a harness name whose freedom isn't true or false", () => {
-    expect(() =>
-      parseLists(
-        withFile("crates.toml", (t) => t.replace("Codex.free = false", 'Codex.free = "no"')),
-      ),
-    ).toThrow("standards/crates.toml: HARNESS_VOCABULARY.Codex.free must be true or false.");
   });
 });
