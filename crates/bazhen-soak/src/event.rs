@@ -11,6 +11,14 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+/// A count as a record's number: exact below 2^53, as every count a run makes is.
+#[must_use]
+pub fn number(n: u64) -> f64 {
+    let high = u32::try_from(n >> 32).unwrap_or(u32::MAX);
+    let low = u32::try_from(n & u64::from(u32::MAX)).unwrap_or(0);
+    f64::from(high) * 4_294_967_296.0 + f64::from(low)
+}
+
 /// Consecutive marker numbers, from the first to the last.
 pub type MarkerRun = [f64; 2];
 

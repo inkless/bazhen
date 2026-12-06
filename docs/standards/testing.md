@@ -46,7 +46,7 @@ Engineering at Google_.
 | large  | `tests/api/*.test.ts`                           | the daemon as a process, holders, CLIs | `make test-real ARGS=api`                          |
 | large  | `crates/bazhen-daemon/tests/api`                | the daemon as a process, holders, CLI  | `make test-real ARGS=rust`                         |
 | large  | `tests/e2e/*.spec.ts`                           | a daemon on holders, web, browser      | `make test-real ARGS=e2e`                          |
-| large  | `tests/soak/*.test.ts`                          | a daemon on holders, for minutes       | `make test-real ARGS=soak`                         |
+| large  | `bazhen-soak smoke` (`crates/bazhen-soak`)      | a daemon on holders, for minutes       | `make test-real ARGS=soak`                         |
 
 Rust tests take their size from the same rule, in the places `rust.md` § Tests names: a
 `#[cfg(test)] mod tests` or a crate's `tests/` that touches memory, temporary files or its own
@@ -184,9 +184,6 @@ Every new test must be shown to fail without the code it covers.
     end of what vitest printed. The run's tests that had finished are judged from what
     falsify's own reporter (`scripts/falsify-reporter.ts`, loaded from beside falsify, not from
     the worktree) recorded as each ended, just as the run's report would have judged them.
-    Every new test of the `soak` project is INVALID too: falsify doesn't run that project,
-    since its runs outlast the 300 s cap, and the timeout ends the run's process group but not
-    the holders, which setsid out of it and would be left running.
     Every test of a brand-new function is INVALID, because the function doesn't exist before
     the change.
   - **CONTROLLED** — it was INVALID, and fails under every break a `Control:` commit gives it
@@ -493,18 +490,19 @@ known and each attach is checked whole.
 The chaos suite proves each fault once, for seconds. The soak proves that hours of ordinary load
 and repeated faults leave no slow leak, no lost line and no dead terminal.
 
-`scripts/soak.ts` runs a real daemon on holders under this load: 25 terminals, as
-15 agent-stream replays, 5 floods, 3 idle shells, a shell that echoes, and a Claude Code agent on
-the fake model. Every shell runs `scripts/soak-worker.ts`, which prints numbered marker lines and
-probes its terminal with CPR and DA. The churn kills the daemon with -9 and restarts it every
+`bazhen-soak run` (`crates/bazhen-soak`) runs a real daemon on holders under this load: 25
+terminals, as 15 agent-stream replays, 5 floods, 3 idle shells, a shell that echoes, and a Claude
+Code agent on the fake model. Every shell runs `bazhen-soak worker`, which prints numbered marker
+lines and probes its terminal with CPR and DA. The churn kills the daemon with -9 and restarts it every
 10 minutes. It attaches a view every 5 s, closes an idle shell and opens another every minute, and
 makes the agent exit and respawns it every 5 minutes. Two terminals stay viewed throughout, and a
-keystroke a second is timed through one of them until it echoes. The driver samples every 30 s:
+keystroke a second is timed through one of them until it echoes, on a thread and a runtime of
+its own, so nothing else the driver does delays its timing. The driver samples every 30 s:
 the daemon, every holder over its own protocol (so also while the daemon is down), the terminals'
 states and the machine's PTYs. Every 2½ minutes it holds the churn and takes a settled sample,
 whose counts must be back at their baselines.
 
-The soak judge, `crates/bazhen-soak`, turns the records into a verdict per criterion. Its
+Its judge turns the records into a verdict per criterion. The crate's
 `judge` module gives the criteria, and its `event` module the contract the driver keeps. Nothing passes for want of data, and what only a
 longer run can judge is `unmeasured`, which fails the gate. A run writes everything to its
 directory as it happens, so one cut short keeps its evidence: the driver's records, each
@@ -523,8 +521,10 @@ Probes aren't required while the daemon is down, since it never is.
 
 It runs three ways:
 
-- **`make test-real ARGS=soak`** runs the smoke profile in the container: the same load with the
-  churn compressed, for minutes. A clean run must pass every criterion but the slopes, which only
+- **`make test-real ARGS=soak`** runs `bazhen-soak smoke` in the container: the smoke profile,
+  the same load with the churn compressed, for minutes. It is a subcommand, not a test binary,
+  so neither the Rust suite nor falsify runs it; the functions that check its verdicts have tests
+  of their own. A clean run must pass every criterion but the slopes, which only
   hours show. Then a run with two faults injected must fail on the criteria they break and no
   others: a holder closed behind the daemon's back, and a worker that reads its probe replies late.
   It takes about half an hour.

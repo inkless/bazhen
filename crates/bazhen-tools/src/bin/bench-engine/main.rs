@@ -3,8 +3,6 @@
 //! replays generated streams through `target/release/bazhen-holder-replay`, which
 //! `make bench-engine` builds first, and reads each run's resident set from `ps`.
 
-mod stream;
-
 use std::fmt::Write as _;
 use std::fs::{self, File};
 use std::io::{self, BufRead as _, BufReader, Write as _};
@@ -175,8 +173,11 @@ fn bench(binary: &Path, dir: &Path) -> Result<String, String> {
     for (name, counts) in streams {
         let file = dir.join(name);
         match name {
-            "agent" => fs::write(&file, stream::agent_stream(HISTORY_ROWS + ROWS)),
-            "sgr160" => fs::write(&file, stream::sgr_stream(HISTORY_ROWS + ROWS)),
+            "agent" => fs::write(
+                &file,
+                bazhen_tools::stream::agent_stream(HISTORY_ROWS + ROWS),
+            ),
+            "sgr160" => fs::write(&file, bazhen_tools::stream::sgr_stream(HISTORY_ROWS + ROWS)),
             "yes" => write_flood(&file, "y\r\n", 64),
             _ => write_flood(&file, &hundred, 256),
         }

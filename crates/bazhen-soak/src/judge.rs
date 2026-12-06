@@ -24,7 +24,6 @@ use std::fmt::Write as _;
 use serde::{Deserialize, Serialize};
 
 use crate::event::{DaemonSample, Event, HolderSample, MarkerRun, Phase, Sample, TerminalSample};
-use crate::js::{self, fixed, num};
 use crate::profile::{HOUR, Lives, MIB, Options, SEC};
 
 /// Probe intervals a worker may miss before it counts as stopped: one slow reply isn't silence.
@@ -88,6 +87,29 @@ pub struct Criterion {
 pub struct Verdict {
     pub pass: bool,
     pub criteria: Vec<Criterion>,
+}
+
+/// `x` as a verdict writes it: the shortest digits that read back as `x`.
+fn num(x: f64) -> String {
+    x.to_string()
+}
+
+/// `x` to `digits` places.
+fn fixed(x: f64, digits: usize) -> String {
+    format!("{x:.digits$}")
+}
+
+/// `t`, milliseconds since the epoch, as a UTC time to the millisecond.
+fn iso(t: f64) -> String {
+    // Written whole, the time reads back as an i64 with no cast that could wrap.
+    format!("{:.0}", t.trunc())
+        .parse::<i64>()
+        .ok()
+        .and_then(|ms| jiff::Timestamp::from_millisecond(ms).ok())
+        .map_or_else(
+            || "an invalid time".to_owned(),
+            |at| at.strftime("%Y-%m-%dT%H:%M:%S%.3fZ").to_string(),
+        )
 }
 
 fn result(name: &str, faults: &[String], measured: &str) -> Criterion {
@@ -743,7 +765,7 @@ fn seams(run: &Run<'_>) -> Criterion {
     let rate_per_hour = if hours == 0.0 {
         0.0
     } else {
-        js::round(count(measured) / hours)
+        (count(measured) / hours).round()
     };
     let rate = format!(
         "{measured} seams in {} measured hours, {} an hour, of {tries} tries",
@@ -1337,7 +1359,7 @@ fn daemon_in_one_life(run: &Run<'_>) -> Criterion {
         .filter_map(|e| match e {
             Event::Daemon { t, up: false, why } => Some(format!(
                 "the daemon went down at {}{}",
-                js::iso(*t),
+                iso(*t),
                 why.as_ref()
                     .map_or_else(String::new, |why| format!(": {why}"))
             )),
@@ -1357,7 +1379,7 @@ fn daemon_in_one_life(run: &Run<'_>) -> Criterion {
             "the daemon went unread in {} of the window's {} samples, first at {}",
             unanswered.len(),
             samples.len(),
-            js::iso(first.t)
+            iso(first.t)
         ));
     }
     let readings: Vec<Point> = samples

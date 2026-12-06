@@ -139,6 +139,12 @@ checksum = "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d"
 "crates/bazhen-harness/src/codex/mod.rs::Codex::ingest" = "codex_ingest"
 "crates/bazhen-harness/src/codex/mod.rs::Codex::route" = "codex_ingest"
 "crates/bazhen-hook/src/lib.rs::parse_reply" = "parse_reply"
+"crates/bazhen-soak/src/worker.rs::take_replies" = "replies"
+"crates/bazhen-soak/src/worker.rs::Replies::then" = "replies"
+"crates/bazhen-soak/src/worker.rs::printable" = "replies"
+"crates/bazhen-soak/src/screen.rs::split_at_cursor" = "screens"
+"crates/bazhen-soak/src/screen.rs::screen_of" = "screens"
+"crates/bazhen-soak/src/screen.rs::attach_markers" = "screens"
 "crates/bazhen-hook/src/lib.rs::is_late" = "parse_reply"
 "crates/bazhen/src/reply.rs::decode" = "reply"
 "crates/bazhen/src/attach/attachment.rs::Attachment::keys" = "attach"
@@ -206,9 +212,103 @@ checksum = "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d"
 
 # The functions that take or read bytes and aren't decoders, each with why (FUZZED_DECODERS above).
 [NOT_DECODERS]
-"crates/bazhen-soak/src/main.rs::judged" = """\
+"crates/bazhen-soak/src/worker.rs::reply" = "reached only through take_replies, fuzzed"
+"crates/bazhen-soak/src/driver.rs::Soak::run" = """\
+  runs the driver's steps, each listed or reading no bytes; decodes nothing itself"""
+"crates/bazhen-soak/src/driver.rs::Soak::begin" = """\
+  opens the load and the kept views; hands a view's bytes, as they came, to screen's functions, \
+  fuzzed by the screens target, and decodes nothing itself"""
+"crates/bazhen-soak/src/driver.rs::Soak::started" = """\
+  reads a worker's own record file, which the soak's worker wrote, only through serde_json's \
+  parser and a derive, for its pid"""
+"crates/bazhen-soak/src/driver.rs::Soak::view" = """\
+  opens the kept view, whose bytes unview hands to screen's functions, fuzzed by the screens \
+  target"""
+"crates/bazhen-soak/src/driver.rs::Soak::unview" = """\
+  hands a view's bytes, as they came, to screen's functions, fuzzed by the screens target"""
+"crates/bazhen-soak/src/driver.rs::Soak::record_attach" = """\
+  hands a view's bytes, as they came, to screen's functions, fuzzed by the screens target"""
+"crates/bazhen-soak/src/driver.rs::Soak::soak" = """\
+  starts the churn's timers, each step listed or reading no bytes; decodes nothing itself"""
+"crates/bazhen-soak/src/driver.rs::Soak::every" = """\
+  runs a churn step on a timer, each step listed or reading no bytes; decodes nothing itself"""
+"crates/bazhen-soak/src/driver.rs::Soak::run_step" = """\
+  runs a churn step, each listed or reading no bytes; decodes nothing itself"""
+"crates/bazhen-soak/src/driver.rs::Soak::settled" = """\
+  takes a settled sample; reads holder stats only through the holder client, whose frames \
+  bazhen-holder-proto's frame target fuzzes"""
+"crates/bazhen-soak/src/driver.rs::Soak::restart" = """\
+  closes the kept views through unview and opens them again through view, each listed; decodes \
+  nothing itself"""
+"crates/bazhen-soak/src/driver.rs::Soak::panics" = """\
+  reads the logs the run's own holders write, line by line, only for the word panicked, which it \
+  records cut short"""
+"crates/bazhen-soak/src/driver.rs::Soak::end" = """\
+  closes the kept views and attaches once more through unview and attach, each listed; decodes \
+  nothing itself"""
+"crates/bazhen-soak/src/driver.rs::holder_snapshot" = """\
+  a holder's snapshot through the holder client, whose frames bazhen-holder-proto's frame target \
+  fuzzes; reads nothing itself"""
+"crates/bazhen-soak/src/screen.rs::drawn" = "reached only through split_at_cursor and screen_of, fuzzed"
+"crates/bazhen-soak/src/driver/daemon.rs::keep" = """\
+  copies the soak's own daemon's output into its log a line at a time, stamped, decoding nothing"""
+"crates/bazhen-soak/src/driver/echo.rs::time" = """\
+  types an x and waits on View::echoed, listed; reads no bytes itself"""
+"crates/bazhen-soak/src/driver/view.rs::lock" = "locks what a view has seen; reads none of it"
+"crates/bazhen-soak/src/driver/view.rs::View::until" = """\
+  waits on a test of what the view has seen, which its callers give: none reads its bytes"""
+"crates/bazhen-soak/src/driver/view.rs::View::shows" = """\
+  waits on a test its caller gives of the view's output: the driver's runs split_at_cursor, fuzzed"""
+"crates/bazhen-soak/src/driver/view.rs::View::snapshotted" = """\
+  waits for the snapshot's end, a mark the daemon's frame sets; reads no bytes"""
+"crates/bazhen-soak/src/driver/view.rs::View::drive" = """\
+  waits for the attachment and lease, which the daemon's frames set; reads no bytes"""
+"crates/bazhen-soak/src/driver/view.rs::View::type_bytes" = """\
+  an encoder: it sends what the soak types"""
+"crates/bazhen-soak/src/driver/view.rs::View::taken" = """\
+  hands a view's bytes, as they came, to screen's functions, fuzzed by the screens target"""
+"crates/bazhen-soak/src/driver/view.rs::View::received" = """\
+  hands a view's bytes, as they came, to screen's functions, fuzzed by the screens target"""
+"crates/bazhen-soak/src/driver/view.rs::View::echoes" = "reads a count of echoes, not the bytes"
+"crates/bazhen-soak/src/driver/view.rs::View::echoed" = """\
+  waits for a count of echoes to rise; reads no bytes"""
+"crates/bazhen-soak/src/driver/view.rs::read" = """\
+  reads the soak's own daemon's frames only through serde_json's parser and the protocol's \
+  derives, keeps its output whole for screen's functions, fuzzed by the screens target, and \
+  counts an echo by whether a chunk holds an x"""
+"crates/bazhen-soak/src/sample/read.rs::output" = """\
+  runs ps, lsof or ss on the soak's own processes and returns their output whole, as text, to \
+  ps_rss, lsof_names and ss_peers"""
+"crates/bazhen-soak/src/sample/read.rs::process_use" = """\
+  reads the kernel's /proc text of one of the soak's processes, or ps and lsof's, and hands it to \
+  rss_in, ps_rss, lsof_names, pty_masters and pidfds"""
+"crates/bazhen-soak/src/sample/read.rs::rss_of" = """\
+  reads the kernel's /proc status of one of the soak's processes, or ps's, and hands it to rss_in \
+  or ps_rss"""
+"crates/bazhen-soak/src/sample/read.rs::live_children" = """\
+  reads the kernel's /proc stat of each process and hands it to parent_in"""
+"crates/bazhen-soak/src/sample/read.rs::socket_table" = """\
+  reads the kernel's /proc/net tables and ss's output and hands them to unix_sockets, tcp_sockets \
+  and ss_peers"""
+"crates/bazhen-soak/src/sample/read.rs::host_names" = """\
+  reads /etc/passwd and hands it to user_named, for the name to take out of a run's paths"""
+"crates/bazhen-soak/src/worker/run.rs::Worker::write" = "an encoder: it writes what the worker prints"
+"crates/bazhen-soak/src/worker/run.rs::read_input" = """\
+  reads the terminal's input only to hand it to take_replies and printable, fuzzed"""
+"crates/bazhen-soak/src/worker/run.rs::hang_up" = """\
+  reads the wake byte signal-hook writes to the worker's own pipe on a hang-up, never bytes from \
+  outside"""
+"crates/bazhen-soak/src/lib.rs::judged" = """\
   hands the run's directory to run::options and run::read, each listed, and writes the verdict; \
   decodes nothing itself"""
+"crates/bazhen-soak/src/smoke.rs::smoke_run" = """\
+  runs the driver and hands its directory to judged and run::read, each listed; decodes nothing \
+  itself"""
+"crates/bazhen-soak/src/smoke.rs::evidence" = """\
+  prints the tail of the log the soak's own driver wrote, line by line, as it is"""
+"crates/bazhen-soak/src/smoke.rs::smoke" = """\
+  hands the daemon's log, which the soak's own driver kept, to clean_broke, which reads only each \
+  line's first word through jiff's parser and whether it holds the daemon's listening line"""
 "crates/bazhen-soak/src/run.rs::read_file" = """\
   splits a file the soak's own driver or one of its workers wrote into lines, and reads each only \
   through serde_json's parser and the Event derive, checking the values parsed with get and as_*; \

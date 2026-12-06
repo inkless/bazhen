@@ -2,8 +2,6 @@
 //! over a warm-up hour and the hours measured), the long-life one (the gate's with the daemon never
 //! restarted), or the smoke run's (the same load with the churn compressed, over minutes).
 
-use crate::js;
-
 pub(crate) const SEC: f64 = 1_000.0;
 pub(crate) const MIN: f64 = 60.0 * SEC;
 pub(crate) const HOUR: f64 = 60.0 * MIN;
@@ -93,7 +91,7 @@ fn gate() -> Options {
 /// The bars for a run of profile `name` that measured `hours`, or none for a profile there is no
 /// such.
 pub fn options(name: &str, hours: f64) -> Option<Options> {
-    let min_measured_ms = js::round(hours * HOUR);
+    let min_measured_ms = (hours * HOUR).round();
     match name {
         "gate" => Some(Options {
             min_measured_ms,

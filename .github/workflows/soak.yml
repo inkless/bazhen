@@ -1,6 +1,6 @@
 name: Holder soak
 
-# The holder soak (scripts/soak.ts): a real daemon on holders under design §12.4's load and churn
+# The holder soak (bazhen-soak run): a real daemon on holders under design §12.4's load and churn
 # for hours, then a verdict per criterion. Hours of runner time, so it runs only when someone
 # starts it, never on a push or a pull request. Its holders signal every process in their sessions
 # as they close, so it runs only on a runner marked disposable. A hosted job is cut off at 6 h:
@@ -57,6 +57,7 @@ jobs:
           cache: pnpm
       - name: Install the pinned Rust toolchain
         run: rustup toolchain install
+      # Claude Code, which the soak's agent terminal runs.
       - run: pnpm install --frozen-lockfile
       - name: Soak
         env:
