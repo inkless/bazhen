@@ -8,8 +8,9 @@ use std::process::{Command, ExitCode};
 use bazhen_rails::gate_env::gate_env;
 use bazhen_rails::{Env, remove_own_link, root_of};
 use bazhen_standards::check;
+use bazhen_standards::history::{BaseTree, merge_base};
 use bazhen_standards::metadata::Metadata;
-use bazhen_standards::tree::RepoTree;
+use bazhen_standards::tree::{RepoTree, Tree};
 
 /// The workspace as Cargo reads it, through the Rust gates' clean environment.
 fn cargo_metadata(env: &Env, root: &Path) -> Result<Metadata, String> {
@@ -57,7 +58,14 @@ fn main() -> ExitCode {
         }
     };
     let metadata = cargo_metadata(&env, &root);
-    let found = check(&tree, metadata.as_ref().map_err(String::as_str));
+    let base = merge_base(&root).and_then(|commit| BaseTree::at(&root, &commit));
+    let found = check(
+        &tree,
+        metadata.as_ref().map_err(String::as_str),
+        base.as_ref()
+            .map(|base| base as &dyn Tree)
+            .map_err(String::as_str),
+    );
     if found.is_empty() {
         return ExitCode::SUCCESS;
     }

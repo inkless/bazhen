@@ -13,8 +13,10 @@ pub mod decoder_types;
 pub mod decoders;
 pub mod finding;
 pub mod flags;
+pub mod frozen;
 pub mod harness_names;
 pub mod heavy;
+pub mod history;
 pub mod lists;
 pub mod macros;
 pub mod make;
@@ -41,9 +43,14 @@ use rust_source::Sources;
 use tree::Tree;
 
 /// Every rule broken in `tree`, with `metadata` as `cargo metadata` reports the workspace or why
-/// it couldn't, in file order. Lists that can't be read are the one finding: no rule that reads
-/// them can be judged.
-pub fn check(tree: &dyn Tree, metadata: Result<&Metadata, &str>) -> Vec<Finding> {
+/// it couldn't, and `base` the tree at the branch's merge base with main or why there is none, in
+/// file order. Lists that can't be read are the one finding: no rule that reads them can be
+/// judged.
+pub fn check(
+    tree: &dyn Tree,
+    metadata: Result<&Metadata, &str>,
+    base: Result<&dyn Tree, &str>,
+) -> Vec<Finding> {
     let lists = match Lists::read(tree) {
         Ok(lists) => lists,
         Err(finding) => return vec![finding],
@@ -100,6 +107,7 @@ pub fn check(tree: &dyn Tree, metadata: Result<&Metadata, &str>) -> Vec<Finding>
         &lists.signals.non_signalling_closes,
         reaching.as_ref(),
     ));
+    out.extend(frozen::failures(&sources, base, tree));
     match metadata {
         Ok(meta) => {
             out.extend(metadata::failures(meta, tree));
