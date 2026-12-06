@@ -197,7 +197,7 @@ const PORT: &str = "crates/x/tests/port.rs";
 /// and `port`, its source; then, with `broken`, one in which `port` doesn't compile, with
 /// `hook_tests_after`, `port_tests_after` and `port_after`. The commit before the broken one.
 fn port_breaks(
-    fx: &mut Fx,
+    fx: &mut crate::fixture::Fx,
     (hook_tests, port_tests, port): (&[&str], &str, &str),
     (hook_tests_after, port_tests_after, port_after): (&[&str], &str, &str),
     hook_after: &[(&str, &str)],
