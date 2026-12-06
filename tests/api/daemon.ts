@@ -41,7 +41,6 @@ import {
   LaunchAgentResponse,
   StreamServerFrame,
   PairingCodeResponse,
-  ShellCommandResponse,
   StateSnapshot,
   TerminalScreen,
 } from "@bazhen/protocol/web";
@@ -52,12 +51,7 @@ import { giveTranscript } from "../support/transcript.ts";
 import { LogTail } from "../support/log-tail.ts";
 import { readState } from "../support/read-state.ts";
 import { readText, StampedLines } from "../support/stamped-lines.ts";
-import {
-  programShell,
-  programsOnPath,
-  runAsNextAgent,
-  runAsNextShell,
-} from "../support/programs.ts";
+import { programsOnPath } from "../support/programs.ts";
 import { replay } from "./fixtures/browser.ts";
 import { refusal } from "./upgrade-outcome.ts";
 
@@ -82,12 +76,7 @@ export async function freePort(): Promise<number> {
   return address.port;
 }
 
-let programs = 0;
-
-/**
- * An agent, by its id, or a terminal, by an object naming it, as `program` and `shellProgram`
- * answer one.
- */
+/** An agent, by its id, or a terminal, by an object naming it. */
 export type ScreenOf = string | { readonly terminalId: string };
 
 /** The shell a login session's `$SHELL` names, as the daemon would run it: `/bin/sh` if none. */
@@ -245,8 +234,6 @@ export class Daemon {
   readonly work: string;
   /** What the daemon runs with; the CLI reaches this daemon with it too. */
   readonly env: Record<string, string>;
-  /** The `$SHELL` that runs what `shellProgram` queues. */
-  readonly #programShell: string;
   private port = 0;
   private process: ChildProcess | undefined;
   #exited: Promise<ExitStatus> | undefined;
@@ -265,10 +252,9 @@ export class Daemon {
       programsOnPath(home, join(bin, "claude")),
       ...(opts.withoutTmux === true ? [absentTmux(home)] : []),
     ];
-    this.#programShell = programShell(home, loginShell());
     this.env = {
       ...homeEnv(home),
-      SHELL: this.#programShell,
+      SHELL: loginShell(),
       PATH: `${first.join(":")}:${bin}:${process.env["PATH"] ?? "/usr/bin:/bin"}`,
       ...agentHomes(home, this.work, { anthropic: opts.modelUrl }),
       ...opts.env,
@@ -725,50 +711,6 @@ export class Daemon {
   /** Gives the agent's bound Claude Code session a conversation to resume (`giveTranscript`). */
   giveTranscript(agentId: string, sessionId: string): Promise<void> {
     return giveTranscript(this.home, agentId, sessionId);
-  }
-
-  /**
-   * A terminal running `argv` as an agent's process: the agent's launch runs the `claude` on the
-   * daemon's PATH, which runs `argv` instead of Claude Code. The terminal is one the daemon knows
-   * and streams, and `argv` is the process it records.
-   */
-  async program(argv: readonly string[]): Promise<{ agentId: string; terminalId: string }> {
-    let terminalId = "";
-    const agentId = await runAsNextAgent(
-      this.home,
-      argv,
-      async () => {
-        const launched = await this.launch(`program-${++programs}`);
-        terminalId = String(launched.terminalId);
-        return launched.agentId;
-      },
-      waitUntil,
-    );
-    return { agentId, terminalId };
-  }
-
-  /**
-   * A shell terminal running `argv` in place of the shell: the shell the daemon opens is its
-   * `$SHELL`, which runs `argv` instead of the login shell. The terminal is one the daemon knows and
-   * streams, with no agent, so it works on a daemon that launches none.
-   */
-  async shellProgram(argv: readonly string[]): Promise<{ terminalId: string }> {
-    if (this.env["SHELL"] !== this.#programShell) {
-      throw new Error("this daemon's $SHELL isn't the one that runs a queued program");
-    }
-    const terminalId = await runAsNextShell(
-      this.home,
-      argv,
-      async () => {
-        const shell = await this.request("/v1/shells", {
-          method: "POST",
-          body: { idempotencyKey: `shell-program-${++programs}`, cwd: this.work },
-        });
-        return ShellCommandResponse.parse(shell.body).terminalId;
-      },
-      waitUntil,
-    );
-    return { terminalId };
   }
 
   /**

@@ -200,15 +200,19 @@ impl Daemon {
     /// waits for one more copy of `text` on the cursor's row, where the TUI takes input; a copy
     /// on another row, such as a startup tip, never counts. `text` must fit on one row.
     pub(crate) fn prompt(&self, launched: &LaunchAgentResponse, text: &str) -> Res<()> {
-        let terminal = terminal(launched)?;
-        let view = self.view(&terminal, AttachmentMode::Interactive)?;
+        self.prompt_in(&terminal(launched)?, text)
+    }
+
+    /// As `prompt`, in `terminal`, whatever program runs there.
+    pub(crate) fn prompt_in(&self, terminal: &str, text: &str) -> Res<()> {
+        let view = self.view(terminal, AttachmentMode::Interactive)?;
         view.drive()?;
-        let before = self.at_cursor(&terminal, text)?;
+        let before = self.at_cursor(terminal, text)?;
         view.type_text(text)?;
         wait_until("the typed prompt on the cursor's row", || {
-            Ok(self.at_cursor(&terminal, text)? > before)
+            Ok(self.at_cursor(terminal, text)? > before)
         })
-        .map_err(|e| self.with_cursor(&terminal, &e))?;
+        .map_err(|e| self.with_cursor(terminal, &e))?;
         view.type_text("\r")?;
         view.close();
         Ok(())

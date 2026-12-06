@@ -9,6 +9,7 @@ mod daemon;
 mod events;
 mod holder;
 mod http;
+mod keys;
 mod programs;
 mod screen;
 #[cfg(target_os = "linux")]
@@ -25,10 +26,11 @@ pub(crate) use codex::{CODEX_BANNER, input_items, names_a_thread, shows_thread, 
 pub(crate) use daemon::{Daemon, Ran};
 pub(crate) use events::{Cursor, EventStream, Outcome, Refused, Upgrade};
 pub(crate) use http::Reply;
+pub(crate) use keys::{KEY_PROBE, KeyLog, PROBE_READY, now_ms};
 pub(crate) use screen::{Shown, replay};
 #[cfg(target_os = "linux")]
 pub(crate) use shells::Kind;
-pub(crate) use view::{Opening, Size, View};
+pub(crate) use view::{Opening, Seen, Size, View};
 
 pub(crate) type Res<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
