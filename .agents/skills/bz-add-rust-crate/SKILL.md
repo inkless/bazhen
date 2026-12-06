@@ -47,9 +47,9 @@ boundary a check pins by path. Anything else is a module in an existing crate.
 7. **List what the checks pin by path:** an FFI module in `UNSAFE_MODULES` (§ Unsafe) and a crate
    that may build an async runtime, an HTTP stack or SQLite in `HEAVY_ALLOWED`, with why, in
    `standards/crates.toml`; a signal chokepoint in `SIGNAL_CHOKEPOINTS` and `PRODUCT_CHOKEPOINTS`
-   in `standards/signals.toml`, and its crate's name in `RUST_SENDERS` in `scripts/signal-paths.ts`
-   (§ Signals). A change to what `standards/signals.toml` or `scripts/signal-paths.ts` allows is
-   the repository owner's to approve. Each entry says why in one line.
+   in `standards/signals.toml` (§ Signals). A change to what `standards/signals.toml` or
+   `scripts/signal-paths.ts` allows is the repository owner's to approve. Each entry says why in
+   one line.
 8. **Write its first test before its code** (bz-write-rust-test).
 9. **Run the gates:** `make check`, `make lint-rust`, `make test-rust`,
    `make deny` and `make format-check`. Fix each failure in the code.

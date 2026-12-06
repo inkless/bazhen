@@ -440,8 +440,8 @@ the chokepoint for its role, which each failure of `make check` names:
 The host-guard crate's file joins `PRODUCT_CHOKEPOINTS` in `standards/signals.toml` too, which
 `make check` requires of every Rust chokepoint outside the tests' crate: its product code is
 exempt, and its own tests send through `bazhen-test-signal` like any others. A caller names it as
-`bazhen_host_guard`, which `RUST_SENDERS` in `scripts/signal-paths.ts` reads, so falsify changes a
-caller only in a sandbox.
+`bazhen_host_guard`. Nothing tells falsify which code signals: it reverts and mutates any code,
+a caller of a chokepoint included, and judges only in a sandbox (`testing.md` § Falsification).
 
 `Child::kill`, std's or tokio's, needs no chokepoint on a child the code started, while that child
 is unreaped and is reaped only through that `Child`: until then its pid can't be reused. A `use`

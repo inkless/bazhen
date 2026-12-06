@@ -5091,8 +5091,4 @@ uses = [
 ]
 [case.files]
 "packages/host-guard/src/signal.ts" = 'kill_process(pid, Signal::KILL); process.kill(pid);'
-"crates/bazhen-holder/src/guard.rs" = 'kill_process(pid, Signal::KILL); process.kill(pid);'
-"crates/bazhen-holder/src/linux.rs" = 'kill_process(pid, Signal::KILL); process.kill(pid);'
-"crates/bazhen-host-guard/src/lib.rs" = 'kill_process(pid, Signal::KILL); process.kill(pid);'
-"crates/bazhen-test-signal/src/lib.rs" = 'kill_process(pid, Signal::KILL); process.kill(pid);'
 "node_modules/x/a.ts" = 'kill_process(pid, Signal::KILL); process.kill(pid);'
