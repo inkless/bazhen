@@ -182,7 +182,7 @@ fn broken_main(fx: &mut crate::fixture::Fx, names: &[String], name: &str) -> Res
 fn hook_and_x() -> String {
     serde_json::json!({
         "packages": [
-            { "name": "hook", "manifest_path": "@PWD@/hook/Cargo.toml",
+            { "name": "hook", "manifest_path": "@PWD@/crates/hook/Cargo.toml",
               "targets": [{ "name": "hook", "kind": ["lib"], "test": true }] },
             { "name": "x", "manifest_path": "@PWD@/crates/x/Cargo.toml",
               "targets": [{ "name": "port", "kind": ["test"], "test": true }] },
@@ -209,6 +209,7 @@ fn port_breaks(
         &[
             ("metadata.json", &metadata),
             ("crates/x/Cargo.toml", manifest),
+            ("crates/hook/Cargo.toml", "[package]\nname = \"hook\"\n"),
             ("port-tests.txt", port_tests),
             (PORT, port),
         ],
@@ -245,18 +246,21 @@ fn lists_only_the_target_that_doesnt_compile_back_and_judges_each_test_the_base_
                 "fn port_a() {}\nfn port_b() {}\nfn moved() {}\nfn turned_on() {}\nfn back() {}\n",
             ),
             &[
-                ("hook/old.rs", "fn moved() {}\n"),
-                ("hook/on.rs", "fn turned_on() {}\n"),
-                ("hook/lib.rs", "mod old;\n"),
+                ("crates/hook/src/old.rs", "fn moved() {}\n"),
+                ("crates/hook/src/on.rs", "fn turned_on() {}\n"),
+                ("crates/hook/src/lib.rs", "mod old;\n"),
             ],
         )?;
         let linked = fx.linked.clone();
         fx.git(&linked, &["rm", "--quiet", "nextest-breaks"])?;
         // A pure rename, a `mod` that turns on a file main has, and a test main took away.
-        fx.git(&linked, &["mv", "hook/old.rs", "hook/new.rs"])?;
+        fx.git(
+            &linked,
+            &["mv", "crates/hook/src/old.rs", "crates/hook/src/new.rs"],
+        )?;
         write(
             &linked,
-            "hook/lib.rs",
+            "crates/hook/src/lib.rs",
             "mod new;\nmod on;\n#[test]\nfn back() {}\n",
         )?;
         write(
@@ -264,7 +268,10 @@ fn lists_only_the_target_that_doesnt_compile_back_and_judges_each_test_the_base_
             "rust-tests.txt",
             "tests::kept\nnew::moved\non::turned_on\ntests::back\n",
         )?;
-        fx.git(&linked, &["add", "rust-tests.txt", "hook/lib.rs"])?;
+        fx.git(
+            &linked,
+            &["add", "rust-tests.txt", "crates/hook/src/lib.rs"],
+        )?;
         fx.commit(&["-m", "build: fix", "-m", CONTROL])?;
         let result = fx.against_base(&[])?;
         let short = |commit: &str| commit.get(..12).unwrap_or(commit).to_owned();

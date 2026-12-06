@@ -282,8 +282,11 @@ suite() {
   done < "$2"
   printf '}}'
 }
-# With a target that doesn't compile, a listing lists only the targets it selects.
-listed() { [ ! -e nextest-breaks ] || selects "$@"; }
+# A listing that names targets, or with a target that doesn't compile, lists only those it selects.
+listed() {
+  case "$args" in *--exclude*|*--lib*|*--bin\ *|*--test\ *) selects "$@"; return ;; esac
+  [ ! -e nextest-breaks ] || selects "$@"
+}
 printf '{"rust-suites":{'
 sep=""
 if listed hook lib hook; then suite hook rust-tests.txt; sep=","; fi
