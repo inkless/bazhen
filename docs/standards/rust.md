@@ -24,7 +24,7 @@ a review asks for something no check covers.
 | Tests run under nextest                                                                                                                 | `make test-rust`                                                       |
 | Every new Rust test fails on a mutant of the change, or under a control's break that falsify runs                                       | CI on pull requests (`make test-falsify`)                              |
 | Library errors are typed with thiserror; long-running processes log with tracing                                                        | review                                                                 |
-| Every function that takes bytes from outside is fuzzed, or listed with why it is no decoder                                             | `make check` (`scripts/check-standards.ts`)                            |
+| Every function that takes bytes from outside is fuzzed, or listed with why it is no decoder                                             | `make check` (`crates/bazhen-standards`)                               |
 | Rust components are certified black-box, by the TypeScript suites                                                                       | review                                                                 |
 | Crates split by dependency weight and I/O boundary, not one per module                                                                  | review                                                                 |
 | No crate builds an async runtime, HTTP stack or SQLite unless `HEAVY_ALLOWED` lists it                                                  | `make check` (`crates/bazhen-standards`)                               |

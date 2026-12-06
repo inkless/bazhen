@@ -1,4 +1,4 @@
-# The decoder rule's lists, read by scripts/check-standards.ts (docs/standards/rust.md § Tests).
+# The decoder rule's lists, read by crates/bazhen-standards (docs/standards/rust.md § Tests).
 
 # The macros of other crates the decoder rule trusts to write no impl, by path, each held to the
 # versions of the crates whose source was read: each crate read, by name, with its version and its

@@ -181,20 +181,16 @@ describe("keyOf", () => {
   });
 });
 
-/** The rust family's args after its paths and reader, as `args` gives them. */
-const rust = (args: Record<string, unknown>) =>
-  argumentsOf(aCase("rust", {}, args), familyNamed("rust")).slice(2);
-
 describe("argumentsOf", () => {
   it("refuses an arg the family doesn't take, one it needs, and a tree of the wrong size", () => {
     expect([
       refusal(aCase("suppressions", { "a.ts": "" }, { extra: 1 }), familyNamed("suppressions")),
-      refusal(aCase("decoders", {}, { fuzzed: {} }), familyNamed("decoders")),
+      refusal(aCase("base-list", {}, { before: [] }), familyNamed("base-list")),
       refusal(aCase("suppressions", { "a.ts": "", "b.ts": "" }), familyNamed("suppressions")),
       refusal(aCase("suppressions", {}), familyNamed("suppressions")),
     ]).toEqual([
       "Error: the suppressions family takes no arg extra",
-      "Error: the decoders family needs the arg notDecoders",
+      "Error: the base-list family needs the arg files",
       "Error: the suppressions family reads one file, and the case has 2",
       "Error: the suppressions family reads one file, and the case has 0",
     ]);
@@ -211,14 +207,9 @@ describe("argumentsOf", () => {
 
   it("refuses an arg of another shape than its family takes", () => {
     expect([
-      refusal(
-        aCase("decoders", { "a.rs": "" }, { fuzzed: [], notDecoders: {} }),
-        familyNamed("decoders"),
-      ),
       refusal(aCase("base-list", {}, { before: {}, files: 1 }), familyNamed("base-list")),
       refusal(aCase("base-list", {}, { before: [], files: "1" }), familyNamed("base-list")),
     ]).toEqual([
-      "Error: the decoders family takes TOML table for the arg fuzzed, and the case's is array",
       "Error: the base-list family takes TOML array for the arg before, and the case's is table",
       "Error: the base-list family takes TOML number for the arg files, and the case's is string",
     ]);
@@ -226,25 +217,14 @@ describe("argumentsOf", () => {
 
   it("gives a reader of only what the case holds, and fails a read of anything else", () => {
     const [paths, read] = argumentsOf(
-      aCase("cargo-manifests", { "b.toml": "b", "Cargo.toml": "m" }),
-      familyNamed("cargo-manifests"),
+      aCase("signal-chokepoints", { "b.toml": "b", "Cargo.toml": "m" }),
+      familyNamed("signal-chokepoints"),
     );
     const reader = (path: string): unknown => asFunction(read)(path);
     expect(paths).toEqual(["Cargo.toml", "b.toml"]);
     expect(reader("b.toml")).toBe("b");
     expect(() => reader("c.toml")).toThrow("the check read c.toml, which the case lacks");
     expect(() => reader("constructor")).toThrow("the check read constructor, which the case lacks");
-  });
-
-  it("gives a json arg parsed, and leaves out an optional arg not given", () => {
-    // The paths and the reader before them are the case's files, shown in the test above.
-    expect({
-      given: rust({ options: '{"fuzzed":null}' }),
-      left: rust({}),
-    }).toEqual({
-      given: [{ fuzzed: null }],
-      left: [undefined],
-    });
   });
 });
 
