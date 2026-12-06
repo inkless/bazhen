@@ -13,6 +13,8 @@ use crate::test_code::product;
 pub struct Product {
     pub tokens: BTreeMap<String, TokenStream>,
     pub files: BTreeMap<String, syn::File>,
+    /// Each product file's text, which its tokens' byte ranges index.
+    pub code: BTreeMap<String, String>,
     /// Each crate a product file is in, as its directory (`crates/<name>`).
     pub crates: Vec<String>,
     pub failures: Vec<Finding>,
@@ -33,6 +35,7 @@ impl Product {
         let mut out = Self {
             tokens: BTreeMap::new(),
             files: BTreeMap::new(),
+            code: BTreeMap::new(),
             crates: Vec::new(),
             failures: Vec::new(),
         };
@@ -48,6 +51,8 @@ impl Product {
                 Ok(file) => {
                     out.files.insert(path.clone(), file);
                     out.tokens.insert(path.clone(), tokens);
+                    out.code
+                        .insert(path.clone(), source.lexed.source().to_owned());
                     if !out.crates.iter().any(|c| c == dir) {
                         out.crates.push(dir.to_owned());
                     }

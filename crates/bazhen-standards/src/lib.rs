@@ -8,6 +8,7 @@ pub mod configs;
 pub mod context;
 pub mod crate_names;
 pub mod decoder_macros;
+pub mod decoder_types;
 pub mod finding;
 pub mod flags;
 pub mod harness_names;
@@ -87,6 +88,13 @@ pub fn check(tree: &dyn Tree, metadata: Result<&Metadata, &str>) -> Vec<Finding>
         &manifest_names,
     );
     out.extend(macros.failures);
+    let carriers = decoder_types::Carriers::of(&table);
+    out.extend(decoder_types::item_failures(
+        &table,
+        &carriers,
+        &product,
+        &lists.decoders.public_byte_fields,
+    ));
     out.extend(signals::failures(
         tree,
         &sources,

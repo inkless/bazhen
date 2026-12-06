@@ -442,6 +442,7 @@ version = "0.1.0"
 dependencies = [
  "bazhen-rails",
  "proc-macro2",
+ "quote",
  "regex-automata",
  "serde",
  "serde_json",
