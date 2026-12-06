@@ -123,21 +123,16 @@ const NOWHERE = "http://127.0.0.1:9";
 export function agentHomes(
   dir: string,
   trusted: string,
-  urls: { readonly anthropic?: string | undefined; readonly responses?: string | undefined } = {},
+  urls: { readonly anthropic?: string | undefined } = {},
 ): Record<string, string> {
   return {
     ...claudeHome(join(dir, "claude"), trusted),
     ...(urls.anthropic === undefined ? {} : { ANTHROPIC_BASE_URL: urls.anthropic }),
-    ...codexHome(join(dir, "codex"), trusted, urls.responses ?? NOWHERE),
+    ...codexHome(join(dir, "codex"), trusted, NOWHERE),
   };
 }
 
 /** Whether a Codex managed daemon was started on a home that `agentHomes` made. */
 export function codexDaemonStarted(dir: string): boolean {
   return existsSync(join(dir, "codex", "app-server-daemon", "daemon.pid"));
-}
-
-/** Whether a Codex on a home that `agentHomes` made began syncing its curated plugins repo. */
-export function codexPluginsSynced(dir: string): boolean {
-  return existsSync(join(dir, "codex", ".tmp", "plugins.sync.lock"));
 }

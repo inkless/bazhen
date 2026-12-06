@@ -4,7 +4,6 @@
 
 import { execFile, spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { hostname } from "node:os";
-import { once } from "node:events";
 import {
   chmodSync,
   closeSync,
@@ -39,7 +38,6 @@ import {
 } from "@bazhen/protocol/holder";
 import {
   EventFrame,
-  type HolderSignal,
   LaunchAgentResponse,
   StreamServerFrame,
   PairingCodeResponse,
@@ -64,9 +62,6 @@ import { replay } from "./fixtures/browser.ts";
 import { refusal } from "./upgrade-outcome.ts";
 
 const run = promisify(execFile);
-
-/** What each harness's TUI shows once it has started. */
-export const BANNER = { "claude-code": "Claude Code", codex: "OpenAI Codex" } as const;
 
 /** How much of the daemon's log is kept: a soak's one daemon may write for days. */
 const LOG_KEPT = 4 * 1024 * 1024;
@@ -219,8 +214,6 @@ export async function waitUntil(
 export interface DaemonOptions {
   /** The fake Anthropic API's base URL, for Claude Code. */
   readonly modelUrl?: string;
-  /** The fake Responses API's base URL, for Codex. */
-  readonly responsesUrl?: string;
   /** More of the daemon's environment, such as a setting's variable. */
   readonly env?: Record<string, string>;
   /** The daemon's config.toml. */
@@ -245,17 +238,6 @@ function listeningAt(path: string): boolean {
   return readFileSync("/proc/net/unix", "utf8")
     .split("\n")
     .some((line) => line.endsWith(` ${path}`));
-}
-
-/** A process's environment, from /proc (Linux only). */
-function processEnv(pid: number): Record<string, string> {
-  const environ = readFileSync(`/proc/${pid}/environ`, "utf8");
-  return Object.fromEntries(
-    environ
-      .split("\0")
-      .filter((entry) => entry.includes("="))
-      .map((entry) => [entry.slice(0, entry.indexOf("=")), entry.slice(entry.indexOf("=") + 1)]),
-  );
 }
 
 export class Daemon {
@@ -288,7 +270,7 @@ export class Daemon {
       ...homeEnv(home),
       SHELL: this.#programShell,
       PATH: `${first.join(":")}:${bin}:${process.env["PATH"] ?? "/usr/bin:/bin"}`,
-      ...agentHomes(home, this.work, { anthropic: opts.modelUrl, responses: opts.responsesUrl }),
+      ...agentHomes(home, this.work, { anthropic: opts.modelUrl }),
       ...opts.env,
     };
   }
@@ -607,11 +589,6 @@ export class Daemon {
     return client;
   }
 
-  /** Whether a file exists in the agents' work directory. */
-  hasFile(name: string): boolean {
-    return existsSync(join(this.work, name));
-  }
-
   /** Reads the daemon's database, which no client is shown, for what only it records. */
   #read<T>(query: (db: DatabaseSync) => T): T {
     const db = new DatabaseSync(join(this.home, "data", "bazhen.db"), {
@@ -642,12 +619,6 @@ export class Daemon {
   /** The socket of the holder the terminal runs on, or ran on once it is closed. */
   holderAt(terminalId: string): string {
     return join(this.home, "run", "holders", `${terminalId}.sock`);
-  }
-
-  /** The socket of the holder the agent's terminal runs on; none before it has one. */
-  holderOf(agentId: string): string | undefined {
-    const terminalId = this.terminalOf(agentId);
-    return terminalId === undefined ? undefined : this.holderAt(terminalId);
   }
 
   /** Whether the terminal is still open: its holder answers. */
@@ -684,29 +655,9 @@ export class Daemon {
     return pid;
   }
 
-  /** The agent's process, as the agent's own tools would find it. */
-  agentPid(agentId: string): Promise<number> {
-    return this.terminalPid(this.requireTerminal(agentId));
-  }
-
   /** The directory the terminal's process is in now (Linux only). */
   async terminalCwd(terminalId: string): Promise<string> {
     return readlinkSync(`/proc/${await this.terminalPid(terminalId)}/cwd`);
-  }
-
-  /**
-   * The environment the terminal's process runs with (Linux only). A process in the middle of an
-   * exec, as the agent's `claude` shim is, briefly shows an empty one, which no terminal's process
-   * has once it runs, since each is given a TERM.
-   */
-  async terminalEnv(terminalId: string): Promise<Record<string, string>> {
-    const pid = await this.terminalPid(terminalId);
-    for (const start = Date.now(); Date.now() - start < 5_000;) {
-      const env = processEnv(pid);
-      if (Object.keys(env).length > 0) return env;
-      await new Promise((r) => setTimeout(r, 20));
-    }
-    throw new Error(`process ${pid} of ${terminalId} shows no environment`);
   }
 
   /**
@@ -722,20 +673,6 @@ export class Daemon {
       );
     }
     return TerminalScreen.parse(res.body).text;
-  }
-
-  /**
-   * The agent's screen with its colours and attributes as escape sequences: the snapshot a view
-   * of its terminal is opened on.
-   */
-  async styledScreen(agentId: string): Promise<string> {
-    const view = await this.view(this.requireTerminal(agentId), "observe");
-    try {
-      await waitUntil(() => view.hasSnapshot(), "the view's snapshot");
-      return view.snapshot().toString("utf8");
-    } finally {
-      view.close();
-    }
   }
 
   /** What the terminal shows, after up to `history` rows above it; nothing before it has one. */
@@ -763,26 +700,9 @@ export class Daemon {
     );
   }
 
-  /** The title the agent's TUI set, from its holder. */
-  async title(agentId: string): Promise<string> {
-    return (await holderLook(this.holderAt(this.requireTerminal(agentId)))).title;
-  }
-
   /** The screen row the agent's program has its cursor on. */
   async cursorRow(agentId: string): Promise<string> {
     return (await holderLook(this.holderAt(this.requireTerminal(agentId)))).cursorRow;
-  }
-
-  /** The environment the agent's process runs with, as its own tools see it (Linux only). */
-  async agentEnv(agentId: string): Promise<Record<string, string>> {
-    return this.terminalEnv(this.requireTerminal(agentId));
-  }
-
-  /** The environment Codex's managed app-server on this daemon's Codex home runs with (Linux only). */
-  codexServerEnv(): Record<string, string> {
-    const file = join(this.home, "codex", "app-server-daemon", "daemon.pid");
-    const pid: unknown = Reflect.get(Object(JSON.parse(readFileSync(file, "utf8"))), "pid");
-    return processEnv(Number(pid));
   }
 
   /**
@@ -800,41 +720,6 @@ export class Daemon {
           resolve({ code: err === null ? 0 : Number(err.code ?? 1), out: stdout + stderr }),
       );
     });
-  }
-
-  /** The command line of the agent's process (Linux only). */
-  async agentCommand(agentId: string): Promise<string[]> {
-    return readFileSync(`/proc/${await this.agentPid(agentId)}/cmdline`, "utf8")
-      .split("\0")
-      .filter(Boolean);
-  }
-
-  /**
-   * Signals the agent's process group from outside the daemon, as a user's `kill` would: its
-   * holder sends it through its own guard, to the child it started.
-   */
-  async signalAgent(agentId: string, signal: HolderSignal): Promise<void> {
-    const holder = this.holderAt(this.requireTerminal(agentId));
-    await askHolder(holder, (_, id) => ({ type: "signal", id, body: { signal } }));
-  }
-
-  /**
-   * Starts `argv` on the agent's holder once its process has exited, as a new generation the
-   * daemon didn't ask for: what a terminal looks like to a daemon that was down while its program
-   * was replaced.
-   */
-  async respawnOnHolder(agentId: string, argv: readonly string[]): Promise<void> {
-    const holder = this.holderOf(agentId);
-    if (holder === undefined) throw new Error(`agent ${agentId}'s terminal is on no holder`);
-    await waitUntil(
-      async () => (await askHolder(holder)).hello.exit !== null,
-      `agent ${agentId}'s process to exit`,
-    );
-    await askHolder(holder, (hello, id) => ({
-      type: "respawn",
-      id,
-      body: { argv: [...argv], cwd: this.work, env: {}, generation: hello.generation + 1 },
-    }));
   }
 
   /** Gives the agent's bound Claude Code session a conversation to resume (`giveTranscript`). */
@@ -907,77 +792,6 @@ export class Daemon {
     } finally {
       for (const connection of crowd) connection.destroy();
     }
-  }
-
-  /** Rewrites the Codex home's config.toml as its user would edit it; returns what it held. */
-  editCodexConfig(edit: (config: string) => string): string {
-    const file = join(this.home, "codex", "config.toml");
-    const before = readFileSync(file, "utf8");
-    writeFileSync(file, edit(before));
-    return before;
-  }
-
-  /**
-   * Gives the work directory a project Codex config holding `config`, as its user would write one,
-   * or takes it away again when `config` is undefined.
-   */
-  projectCodexConfig(config: string | undefined): void {
-    const dir = join(this.work, ".codex");
-    if (config === undefined) {
-      rmSync(dir, { recursive: true, force: true });
-      return;
-    }
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, "config.toml"), config);
-  }
-
-  /**
-   * Runs the Codex CLI on this daemon's Codex home, as its user would: without Bazhen's settings,
-   * as the daemon runs it, since an app-server it starts would hand them to every command it runs.
-   */
-  async codex(...args: string[]): Promise<void> {
-    await this.codexWith({}, ...args);
-  }
-
-  /**
-   * The Codex CLI as `codex()` runs it, with `extra` in its environment, as a command run inside
-   * an agent's terminal would have its variables.
-   */
-  async codexWith(extra: Readonly<Record<string, string>>, ...args: string[]): Promise<void> {
-    const env = {
-      ...Object.fromEntries(
-        Object.entries(this.env).filter(([name]) => !name.startsWith("BAZHEN_")),
-      ),
-      ...extra,
-    };
-    await run("codex", args, { env, timeout: 90_000 });
-  }
-
-  /**
-   * One request to Codex's managed app-server on this daemon's Codex home, as a client of its
-   * own: it initializes, asks and disconnects.
-   */
-  async codexRequest(method: string, params: unknown): Promise<unknown> {
-    const socket = join(this.home, "codex", "app-server-control", "app-server-control.sock");
-    const ws = new WebSocket(`ws+unix://${socket}:/`);
-    await once(ws, "open");
-    const replies = new Map<number, unknown>();
-    ws.on("message", (data: Buffer) => {
-      const m: unknown = JSON.parse(data.toString("utf8"));
-      if (typeof m === "object" && m !== null && "id" in m && typeof m.id === "number") {
-        replies.set(m.id, m);
-      }
-    });
-    const ask = async (id: number, m: string, p: unknown) => {
-      ws.send(JSON.stringify({ id, method: m, params: p }));
-      await waitUntil(() => replies.has(id), `the app-server's reply to ${m}`);
-      return replies.get(id);
-    };
-    await ask(0, "initialize", { clientInfo: { name: "bazhen-test", version: "0" } });
-    ws.send(JSON.stringify({ method: "initialized" }));
-    const reply = await ask(1, method, params);
-    ws.close();
-    return reply;
   }
 
   /** Kills the daemon outright, as a crash would; its agents keep running on their holders. */
@@ -1187,16 +1001,6 @@ export async function holderLook(socket: string): Promise<HolderLook> {
 
 /** The name of the machine the tests run on, as the daemon gives its local environment's host. */
 export const HOST = hostname();
-
-/**
- * Whether a title names `threadId`. Codex cuts a long title short with an ellipsis, so the title
- * is a long enough prefix of it: thread ids are UUIDv7, and a thread started later differs well
- * within 20 characters.
- */
-export const showsThread = (title: string, threadId: string) => {
-  const shown = title.replace(/(\.\.\.|…)$/, "");
-  return shown.length >= 20 && threadId.startsWith(shown);
-};
 
 /**
  * Opens a view of a terminal on the daemon at `url`, as a paired browser at `origin` would: what

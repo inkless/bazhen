@@ -6,7 +6,13 @@ mod attach;
 mod budget;
 mod callers;
 mod cli;
+mod codex_agent;
+mod codex_approvals;
+mod codex_env;
 mod codex_holder;
+#[cfg(target_os = "linux")]
+mod codex_launch;
+mod codex_threads;
 mod daemon_process;
 mod events;
 mod external_origin;
