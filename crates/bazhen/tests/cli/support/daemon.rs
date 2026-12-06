@@ -46,7 +46,7 @@ impl Received {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 struct Reply {
     status: u16,
     kind: &'static str,
@@ -68,6 +68,8 @@ enum Answer {
     Hang,
     /// After a while, as a long poll does.
     After(Duration, Reply),
+    /// Never: the connection is shut unanswered, as a call the CLI gave up on ends.
+    Cut,
 }
 
 fn not_found() -> Reply {
@@ -261,6 +263,57 @@ impl FakeDaemon {
             }
         });
         Ok(self)
+    }
+
+    /// Answers `route` with `value`, a `T`, `delay` after each call, as the daemon answers a
+    /// launch once the harness is set up.
+    pub(crate) fn answer_late<T: DeserializeOwned + Serialize>(
+        &self,
+        route: &str,
+        delay: Duration,
+        value: Value,
+    ) -> Res<&Self> {
+        let body = typed::<T>(value).map_err(|e| format!("{route}'s answer: {e}"))?;
+        self.route(route, move |_| {
+            Answer::After(delay, json_reply(200, body.clone()))
+        });
+        Ok(self)
+    }
+
+    /// Cuts the first call to `route` short unanswered, then answers with `value`, a `T`.
+    pub(crate) fn answer_after_cutting<T: DeserializeOwned + Serialize>(
+        &self,
+        route: &str,
+        value: Value,
+    ) -> Res<&Self> {
+        let body = typed::<T>(value).map_err(|e| format!("{route}'s answer: {e}"))?;
+        self.cutting_first(route, json_reply(200, body));
+        Ok(self)
+    }
+
+    /// Cuts the first call to `route` short unanswered, then refuses it as `fail` does.
+    pub(crate) fn fail_after_cutting(&self, route: &str, status: u16, error: Value) -> Res<&Self> {
+        let body =
+            typed::<daemon::ErrorResponse>(error).map_err(|e| format!("{route}'s refusal: {e}"))?;
+        self.cutting_first(route, json_reply(status, body));
+        Ok(self)
+    }
+
+    fn cutting_first(&self, route: &str, reply: Reply) {
+        let asked = AtomicUsize::new(0);
+        self.route(route, move |_| {
+            if asked.fetch_add(1, Ordering::SeqCst) == 0 {
+                Answer::Cut
+            } else {
+                Answer::Now(reply.clone())
+            }
+        });
+    }
+
+    /// Cuts every call to `route` short unanswered, as a daemon that went away mid-call does.
+    pub(crate) fn cut(&self, route: &str) -> &Self {
+        self.route(route, |_| Answer::Cut);
+        self
     }
 
     /// Never answers `route`, as a wedged daemon doesn't.
@@ -470,6 +523,7 @@ fn serve(stream: UnixStream, shared: &Mutex<Shared>) -> Res<()> {
             thread::sleep(delay);
             write(stream, reply)
         }
+        Answer::Cut => Ok(stream.shutdown(Shutdown::Both)?),
     }
 }
 

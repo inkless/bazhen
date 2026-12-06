@@ -3,11 +3,11 @@
 
 use std::fs;
 
-use bazhen::bazhen_protocol::{agents, roles, tasks};
+use bazhen::bazhen_protocol::{agents, daemon, roles, tasks};
 use serde_json::{Value, json};
 
 use crate::support::fixtures::{
-    AGENT, OTHER, TASK, TASK2, agent, ago, assigned, detail, snapshot, task,
+    AGENT, OTHER, TASK, TASK2, agent, ago, assigned, detail, health, snapshot, task,
 };
 use crate::support::{KEY, Res, Scene, contains, masked};
 
@@ -454,6 +454,88 @@ fn delegate_launches_a_new_agent_in_a_directory_resolved_from_where_it_runs() ->
         &bodies[1],
         &json!({ "launch": { "harness": "codex", "cwd": "~/proj" } }),
     )
+}
+
+/// The daemon answers a delegation to a new agent once the launch settles, and goes on whether or
+/// not the CLI waits: asked again with its key, it delegates once.
+#[test]
+fn delegate_asks_after_a_launch_cut_short_by_its_key() -> Res<()> {
+    let s = Scene::new()?;
+    s.daemon.answer_after_cutting::<tasks::CreateTaskResponse>(
+        "POST /v1/tasks/delegate",
+        created(Some(ASGN)),
+    )?;
+    let ran = s.bazhen_with(
+        &[
+            "tasks", "delegate", "--launch", "codex", "--title", "t", "--brief", "b",
+        ],
+        AS_AGENT,
+    )?;
+    assert_eq!(
+        (ran.code, ran.stdout.as_str()),
+        (
+            0,
+            format!("delegated {TASK} to a new codex agent, as {ASGN}\n").as_str()
+        ),
+        "{}",
+        ran.stderr
+    );
+    let keys: Vec<Value> = s
+        .daemon
+        .calls("POST /v1/tasks/delegate")
+        .into_iter()
+        .filter_map(|r| r.body?.get("idempotencyKey").cloned())
+        .collect();
+    assert_eq!(keys.len(), 2);
+    assert_eq!(keys[0], keys[1]);
+    Ok(())
+}
+
+/// Neither call came back, but the daemon answers: it goes on launching and delegating, so the
+/// CLI says it is under way, not that no daemon runs; and exits 3 when none answers.
+#[test]
+fn delegate_says_a_launch_neither_call_saw_settle_is_under_way() -> Res<()> {
+    let s = Scene::new()?;
+    let route = "POST /v1/tasks/delegate";
+    s.daemon.cut(route);
+    s.daemon
+        .answer::<daemon::HealthResponse>("GET /v1/health", health(json!({})))?;
+    let launch = [
+        "tasks", "delegate", "--launch", "codex", "--title", "t", "--brief", "b",
+    ];
+    let named = s.bazhen_with(&[&launch[..], &["--name", "notes"]].concat(), AS_AGENT)?;
+    let unnamed = s.bazhen_with(&launch, AS_AGENT)?;
+    s.daemon.cut("GET /v1/health");
+    let gone = s.bazhen_with(&launch, AS_AGENT)?;
+    let said = |watch: &str| {
+        (
+            5,
+            String::new(),
+            format!(
+                "delegating to a new codex agent, under way still: {watch}, and bazhen tasks \
+                 lists the task\n"
+            ),
+        )
+    };
+    assert_eq!(
+        [&named, &unnamed].map(|r| (r.code, r.stdout.clone(), r.stderr.clone())),
+        [
+            said("bazhen agents wait notes running waits for it"),
+            said("bazhen agents lists the agent as it starts"),
+        ]
+    );
+    assert_eq!(gone.code, 3, "{}", gone.stderr);
+    let keys: Vec<Value> = s
+        .daemon
+        .calls(route)
+        .into_iter()
+        .filter_map(|r| r.body?.get("idempotencyKey").cloned())
+        .collect();
+    assert_eq!(keys.len(), 6);
+    for pair in keys.chunks(2) {
+        assert_eq!(pair[0], pair[1]);
+    }
+    Ok(())
 }
 
 #[test]
