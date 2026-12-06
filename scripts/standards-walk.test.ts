@@ -4,8 +4,8 @@
 import { describe, expect, it } from "vitest";
 import { liveLists, topLevel, unfollowed } from "./standards-walk.ts";
 
-const CFG_ALLOWED = "standards/crates.toml:CFG_ALLOWED";
-const CFG_VALUES = "standards/crates.toml:CFG_VALUES";
+const SIGNAL_CHOKEPOINTS = "standards/signals.toml:SIGNAL_CHOKEPOINTS";
+const COVERED_ELSEWHERE = "standards/tests.toml:COVERED_ELSEWHERE";
 /** The lists `f` reads in a graph of `a.ts` holding `text`, and `b.ts` holding `b`. */
 const readsOf = (text: string, b = "export function g() {}\n") =>
   liveLists(topLevel({ "a.ts": text, "b.ts": b }), "f");
@@ -20,48 +20,48 @@ const readerOf = (files: Readonly<Record<string, string>>) => (url: URL) => {
 
 describe("the walk", () => {
   it("counts a read in the family's function itself", () => {
-    expect(readsOf("export function f() {\n  return STANDARDS_LISTS.CFG_VALUES;\n}\n")).toEqual([
-      CFG_VALUES,
-    ]);
+    expect(
+      readsOf("export function f() {\n  return STANDARDS_LISTS.COVERED_ELSEWHERE;\n}\n"),
+    ).toEqual([COVERED_ELSEWHERE]);
   });
 
   it("counts every read in a binding, not only its first", () => {
     const text =
-      "const S = [...STANDARDS_LISTS.CFG_VALUES, ...STANDARDS_LISTS.CFG_ALLOWED];\n" +
+      "const S = [...STANDARDS_LISTS.COVERED_ELSEWHERE, ...STANDARDS_LISTS.SIGNAL_CHOKEPOINTS];\n" +
       "export function f() {\n  return S;\n}\n";
-    expect(readsOf(text)).toEqual([CFG_ALLOWED, CFG_VALUES]);
+    expect(readsOf(text)).toEqual([SIGNAL_CHOKEPOINTS, COVERED_ELSEWHERE]);
   });
 
   it("walks on past a binding that reads a list, to the bindings it names", () => {
     const text =
-      "const B = STANDARDS_LISTS.CFG_ALLOWED;\nconst A = [...STANDARDS_LISTS.CFG_VALUES, ...B];\n" +
+      "const B = STANDARDS_LISTS.SIGNAL_CHOKEPOINTS;\nconst A = [...STANDARDS_LISTS.COVERED_ELSEWHERE, ...B];\n" +
       "export function f() {\n  return A;\n}\n";
-    expect(readsOf(text)).toEqual([CFG_ALLOWED, CFG_VALUES]);
+    expect(readsOf(text)).toEqual([SIGNAL_CHOKEPOINTS, COVERED_ELSEWHERE]);
   });
 
   it("follows a name one file imports from the other, under another name", () => {
     const a = 'import { g as h } from "./b.ts";\nexport function f() {\n  return h();\n}\n';
-    const b = "export function g() {\n  return STANDARDS_LISTS.CFG_VALUES;\n}\n";
-    expect(readsOf(a, b)).toEqual([CFG_VALUES]);
+    const b = "export function g() {\n  return STANDARDS_LISTS.COVERED_ELSEWHERE;\n}\n";
+    expect(readsOf(a, b)).toEqual([COVERED_ELSEWHERE]);
   });
 
   it("refuses a read of STANDARDS_LISTS other than by a list's name", () => {
     expect(() =>
-      readsOf('export function f() {\n  return STANDARDS_LISTS["CFG_VALUES"];\n}\n'),
-    ).toThrow('a.ts: STANDARDS_LISTS["CFG_VALUES" is no read of a list by name');
+      readsOf('export function f() {\n  return STANDARDS_LISTS["COVERED_ELSEWHERE"];\n}\n'),
+    ).toThrow('a.ts: STANDARDS_LISTS["COVERED_ELSEWHERE" is no read of a list by name');
     expect(() => readsOf("export function f() {\n  return STANDARDS_LISTS.NOPE;\n}\n")).toThrow(
       "a.ts: STANDARDS_LISTS.NOPE is no read of a list by name",
     );
   });
 
   it("refuses a top-level declaration of no single name, as destructuring binds", () => {
-    expect(() => readsOf("const { CFG_VALUES: V } = STANDARDS_LISTS;\n")).toThrow(
+    expect(() => readsOf("const { COVERED_ELSEWHERE: V } = STANDARDS_LISTS;\n")).toThrow(
       "binds no single name",
     );
   });
 
   it("refuses a top-level declaration of a second name, though not a type's comma", () => {
-    expect(() => readsOf("const a = 1, B = STANDARDS_LISTS.CFG_VALUES;\n")).toThrow(
+    expect(() => readsOf("const a = 1, B = STANDARDS_LISTS.COVERED_ELSEWHERE;\n")).toThrow(
       "declares more than one name",
     );
     expect(readsOf("const m: Map<string, number> = new Map();\nexport function f() {}\n")).toEqual(
@@ -85,14 +85,14 @@ describe("the walk", () => {
 
   it("refuses a top-level statement that declares nothing, but for the command's isMain", () => {
     const loop =
-      "const S = new Set();\nconst Z = 1;\nfor (const x of STANDARDS_LISTS.CFG_VALUES) S.add(x);\n" +
+      "const S = new Set();\nconst Z = 1;\nfor (const x of STANDARDS_LISTS.COVERED_ELSEWHERE) S.add(x);\n" +
       "export function f() {\n  return S;\n}\n";
     expect(() => readsOf(loop)).toThrow("is a top-level statement that declares nothing");
-    expect(() => readsOf("const S = [];\nS.push(...STANDARDS_LISTS.CFG_VALUES);\n")).toThrow(
+    expect(() => readsOf("const S = [];\nS.push(...STANDARDS_LISTS.COVERED_ELSEWHERE);\n")).toThrow(
       "is a top-level statement that declares nothing",
     );
     expect(() =>
-      readsOf("function g() {}\n{\n  S.push(...STANDARDS_LISTS.CFG_VALUES);\n}\n"),
+      readsOf("function g() {}\n{\n  S.push(...STANDARDS_LISTS.COVERED_ELSEWHERE);\n}\n"),
     ).toThrow("is a top-level statement that declares nothing");
     const fine =
       "const O = { a: 1 } as const;\nconst T: { a: 1 }[] = [];\n" +
@@ -127,7 +127,7 @@ describe("the walk", () => {
 
   it("finds a module the files reach that imports a list's reader back from one of them", () => {
     const a =
-      'import { c } from "./c.ts";\nexport const L = STANDARDS_LISTS.CFG_VALUES;\n' +
+      'import { c } from "./c.ts";\nexport const L = STANDARDS_LISTS.COVERED_ELSEWHERE;\n' +
       "export function g() {}\n";
     const read = readerOf({
       [`${R}a.ts`]: a,
@@ -135,7 +135,7 @@ describe("the walk", () => {
         'import { L, g as h } from "./a.ts";\nimport * as all from "./a.ts";\nexport const c = 1;\n',
     });
     expect(unfollowed({ "a.ts": new URL("a.ts", R) }, read, topLevel({ "a.ts": a }))).toEqual([
-      "/r/c.ts imports L, which reads standards/crates.toml:CFG_VALUES",
+      "/r/c.ts imports L, which reads standards/tests.toml:COVERED_ELSEWHERE",
       "/r/c.ts imports a.ts other than by name",
     ]);
   });

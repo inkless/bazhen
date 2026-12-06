@@ -3,24 +3,24 @@
 A test is worth keeping when it would fail if the behaviour it names broke. Everything on this
 page serves that rule, or keeps tests from hurting the machine and each other.
 
-| Rule                                                                              | Enforced by                                 |
-| --------------------------------------------------------------------------------- | ------------------------------------------- |
-| A test that passes without the change it accompanies is rejected                  | CI on pull requests (`make test-falsify`)   |
-| Each test falsify can't judge needs a `Control:` whose break falsify runs         | CI on pull requests (`make test-falsify`)   |
-| Small tests (`*.test.ts`) touch no files, sockets, processes or databases         | `make lint`, but not in `tests/support`     |
-| No `.only`, `.skip`, assertion-free tests, or conditionals inside tests           | `make lint` (vitest rules)                  |
-| Every source file with runtime code has a sibling test, or a named covering test  | `make check` (`scripts/check-standards.ts`) |
-| Test files type-check                                                             | `make typecheck` (`tsconfig.dev.json`)      |
-| Tests that run the daemon and real agents start only on a disposable host         | api and e2e setup                           |
-| Tests can't reach the user's tmux servers                                         | api and e2e setup                           |
-| Test runs refuse to start when the machine is short of PTYs                       | api setup; the holder's binary tests        |
-| Holder tests use only their own home, reach no tmux, and leave no holder running  | the holder's binary tests and their ledger  |
-| A signal is sent only from a chokepoint that checks its target                    | `make check` (`scripts/check-standards.ts`) |
-| A test that may signal processes it didn't start runs only in a sandbox           | `make test-rust-all`; `require_sandbox()`   |
-| Suites never synthesise CPU load on a shared machine                              | review; `--cpus` quota on each container    |
-| Every test runs under a memory and time cap                                       | `make check`; vitest setup; cargo's runner  |
-| Fakes over mocks; behaviour-named tests; no snapshots of terminal output          | review                                      |
-| Behaviour tests are black-box: they reach the daemon only through public surfaces | review                                      |
+| Rule                                                                              | Enforced by                                                                     |
+| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| A test that passes without the change it accompanies is rejected                  | CI on pull requests (`make test-falsify`)                                       |
+| Each test falsify can't judge needs a `Control:` whose break falsify runs         | CI on pull requests (`make test-falsify`)                                       |
+| Small tests (`*.test.ts`) touch no files, sockets, processes or databases         | `make lint`, but not in `tests/support`                                         |
+| No `.only`, `.skip`, assertion-free tests, or conditionals inside tests           | `make lint` (vitest rules)                                                      |
+| Every source file with runtime code has a sibling test, or a named covering test  | `make check` (`scripts/check-standards.ts`)                                     |
+| Test files type-check                                                             | `make typecheck` (`tsconfig.dev.json`)                                          |
+| Tests that run the daemon and real agents start only on a disposable host         | api and e2e setup                                                               |
+| Tests can't reach the user's tmux servers                                         | api and e2e setup                                                               |
+| Test runs refuse to start when the machine is short of PTYs                       | api setup; the holder's binary tests                                            |
+| Holder tests use only their own home, reach no tmux, and leave no holder running  | the holder's binary tests and their ledger                                      |
+| A signal is sent only from a chokepoint that checks its target                    | `make check` (`scripts/check-standards.ts`; `crates/bazhen-standards` for Rust) |
+| A test that may signal processes it didn't start runs only in a sandbox           | `make test-rust-all`; `require_sandbox()`                                       |
+| Suites never synthesise CPU load on a shared machine                              | review; `--cpus` quota on each container                                        |
+| Every test runs under a memory and time cap                                       | `make check`; vitest setup; cargo's runner                                      |
+| Fakes over mocks; behaviour-named tests; no snapshots of terminal output          | review                                                                          |
+| Behaviour tests are black-box: they reach the daemon only through public surfaces | review                                                                          |
 
 Rust tests follow this page too, with the differences in `rust.md` § Tests: nextest, proptest,
 insta for protocol frames, cargo-fuzz for every function that takes bytes from outside, and

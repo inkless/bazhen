@@ -1,7 +1,9 @@
-// The standards gate's allow-lists, which live in standards/*.toml so that every tool that checks
-// the standards reads the one copy. Each table is held to its shape here before any rule reads
-// it: a list that can't be read fails the gate rather than reading as one that allows nothing.
-// This parses text alone; scripts/standards.ts reads the repository's files.
+// The allow-lists the TypeScript standards check reads, from standards/*.toml, where every tool
+// that checks the standards reads the one copy. Each list read here is held to its shape before
+// any rule reads it: a list that can't be read fails the gate rather than reading as one that
+// allows nothing. The files hold the Rust rules' lists too, which this reads none of:
+// crates/bazhen-standards/src/lists.rs holds each file whole, every table's shape and no table
+// beside them. This parses text alone; scripts/standards.ts reads the repository's files.
 
 import { parse } from "smol-toml";
 
@@ -21,64 +23,19 @@ export interface AllowedSignal {
   readonly at?: RegExp;
 }
 
-/** A macro of another crate whose expansion a review read: the crates read, at their versions. */
-export interface ForeignMacro {
-  /** Each crate whose source was read, by name: the version, and its crates.io checksum. */
-  readonly read: Readonly<Record<string, { readonly version: string; readonly checksum: string }>>;
-  readonly reason: string;
-}
-
 type Reasons = Readonly<Record<string, string>>;
 
 export interface StandardsLists {
   readonly SIGNAL_CHOKEPOINTS: Reasons;
   readonly PRODUCT_CHOKEPOINTS: readonly string[];
   readonly ALLOWED_SIGNALS: Readonly<Record<string, readonly AllowedSignal[]>>;
-  readonly NON_SIGNALLING_CLOSES: Reasons;
-  readonly FOREIGN_MACROS: Readonly<Record<string, ForeignMacro>>;
-  readonly FUZZED_DECODERS: Reasons;
-  readonly NOT_DECODERS: Reasons;
-  readonly PUBLIC_BYTE_FIELDS: Reasons;
-  readonly HEAVY_CRATES: readonly string[];
-  readonly UNSAFE_MODULES: Reasons;
-  readonly MACRO_MODULES: Reasons;
-  readonly CFG_ALLOWED: Reasons;
-  readonly CFG_VALUES: Readonly<Record<string, readonly string[]>>;
-  readonly RUST_FLAG_EXEMPT: Reasons;
-  readonly HEAVY_ALLOWED: Reasons;
-  readonly HARNESS_CRATES: Reasons;
-  readonly HARNESS_VOCABULARY: Readonly<
-    Record<string, { readonly free: boolean; readonly why: string }>
-  >;
-  readonly HARNESS_NAMED: Readonly<
-    Record<string, { readonly names: readonly string[]; readonly why: string }>
-  >;
-  readonly COUNTED_KILLS_TARGETS: readonly string[];
   readonly COVERED_ELSEWHERE: Reasons;
 }
 
-/** Each file under standards/, and the tables it holds, in the order it holds them. */
+/** Each file under standards/ the TypeScript check reads, and the tables it reads there. */
 export const STANDARDS_FILES = {
-  "signals.toml": [
-    "PRODUCT_CHOKEPOINTS",
-    "SIGNAL_CHOKEPOINTS",
-    "ALLOWED_SIGNALS",
-    "NON_SIGNALLING_CLOSES",
-  ],
-  "decoders.toml": ["FOREIGN_MACROS", "FUZZED_DECODERS", "NOT_DECODERS", "PUBLIC_BYTE_FIELDS"],
-  "crates.toml": [
-    "HEAVY_CRATES",
-    "UNSAFE_MODULES",
-    "CFG_ALLOWED",
-    "CFG_VALUES",
-    "MACRO_MODULES",
-    "RUST_FLAG_EXEMPT",
-    "HEAVY_ALLOWED",
-    "HARNESS_CRATES",
-    "HARNESS_VOCABULARY",
-    "HARNESS_NAMED",
-  ],
-  "tests.toml": ["COUNTED_KILLS_TARGETS", "COVERED_ELSEWHERE"],
+  "signals.toml": ["PRODUCT_CHOKEPOINTS", "SIGNAL_CHOKEPOINTS", "ALLOWED_SIGNALS"],
+  "tests.toml": ["COVERED_ELSEWHERE"],
 } as const satisfies Record<string, readonly (keyof StandardsLists)[]>;
 
 /** A TOML table: an object that is neither a list nor a date, which TOML also parses to objects. */
@@ -185,24 +142,10 @@ function allowedSignal(entry: Table): AllowedSignal {
   };
 }
 
-function foreignMacro(entry: Table): ForeignMacro {
-  entry.only(["read", "reason"]);
-  return {
-    read: entry.at("read").map((crate) => {
-      crate.only(["version", "checksum"]);
-      return {
-        version: crate.at("version").string(),
-        checksum: crate.at("checksum").string(),
-      };
-    }),
-    reason: entry.at("reason").string(),
-  };
-}
-
 /**
- * The lists, from the text of each file under standards/ by its name. A file missing, unreadable
- * as TOML, holding a table no rule reads or lacking one, or an entry of the wrong shape, throws,
- * naming the file and the key.
+ * The lists, from the text of each file of STANDARDS_FILES by its name. A file missing, unreadable
+ * as TOML or lacking a table read here, or an entry of the wrong shape, throws, naming the file
+ * and the key. A table beside those read here passes unread: the Rust reader refuses it.
  */
 export function parseLists(texts: Readonly<Record<string, string | undefined>>): StandardsLists {
   const tables = new Map<string, Table>();
@@ -220,7 +163,8 @@ export function parseLists(texts: Readonly<Record<string, string | undefined>>):
       );
     }
     const root = new Table(where, parsed);
-    root.only(names);
+    const missing = names.filter((name) => !Object.hasOwn(root.entries(), name));
+    if (missing.length > 0) root.fail(`lacks ${missing.join(", ")}.`);
     for (const name of names)
       tables.set(name, new Table(`${where}: ${name}`, root.entries()[name]));
   }
@@ -234,28 +178,6 @@ export function parseLists(texts: Readonly<Record<string, string | undefined>>):
     SIGNAL_CHOKEPOINTS: table("SIGNAL_CHOKEPOINTS").reasons(),
     PRODUCT_CHOKEPOINTS: table("PRODUCT_CHOKEPOINTS").strings(),
     ALLOWED_SIGNALS: table("ALLOWED_SIGNALS").map((file) => file.list().map(allowedSignal)),
-    NON_SIGNALLING_CLOSES: table("NON_SIGNALLING_CLOSES").reasons(),
-    FOREIGN_MACROS: table("FOREIGN_MACROS").map(foreignMacro),
-    FUZZED_DECODERS: table("FUZZED_DECODERS").reasons(),
-    NOT_DECODERS: table("NOT_DECODERS").reasons(),
-    PUBLIC_BYTE_FIELDS: table("PUBLIC_BYTE_FIELDS").reasons(),
-    HEAVY_CRATES: table("HEAVY_CRATES").strings(),
-    UNSAFE_MODULES: table("UNSAFE_MODULES").reasons(),
-    MACRO_MODULES: table("MACRO_MODULES").reasons(),
-    CFG_ALLOWED: table("CFG_ALLOWED").reasons(),
-    CFG_VALUES: table("CFG_VALUES").map((values) => values.strings()),
-    RUST_FLAG_EXEMPT: table("RUST_FLAG_EXEMPT").reasons(),
-    HEAVY_ALLOWED: table("HEAVY_ALLOWED").reasons(),
-    HARNESS_CRATES: table("HARNESS_CRATES").reasons(),
-    HARNESS_VOCABULARY: table("HARNESS_VOCABULARY").map((name) => {
-      name.only(["free", "why"]);
-      return { free: name.at("free").boolean(), why: name.at("why").string() };
-    }),
-    HARNESS_NAMED: table("HARNESS_NAMED").map((file) => {
-      file.only(["names", "why"]);
-      return { names: file.at("names").strings(), why: file.at("why").string() };
-    }),
-    COUNTED_KILLS_TARGETS: table("COUNTED_KILLS_TARGETS").strings(),
     COVERED_ELSEWHERE: table("COVERED_ELSEWHERE").reasons(),
   };
 }
