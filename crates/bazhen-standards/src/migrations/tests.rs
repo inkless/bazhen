@@ -1155,7 +1155,7 @@ fn holds_a_const_a_format_string_captures_and_refuses_a_capture_the_file_doesnt_
 }
 
 #[test]
-fn reads_the_names_a_format_string_captures_and_only_those() {
+fn reads_the_names_a_macros_strings_capture_and_only_those() {
     let toks = flatten(
         "format!(\"{a} {b:?} {c:>w$.p$} {{d}} {0} {:e$} x$ {f}\", g)"
             .parse()
@@ -1165,7 +1165,13 @@ fn reads_the_names_a_format_string_captures_and_only_those() {
         format_captures(&toks),
         ["a", "b", "c", "w", "p", "e", "x", "f"]
     );
-    let elsewhere = flatten("println!(\"{a}\"); format!(A)".parse().unwrap());
+    let macros = flatten(
+        "println!(\"{a}\"); assert_eq!(x, (y), \"{b}\"); write!(f, \"{c}\")"
+            .parse()
+            .unwrap(),
+    );
+    assert_eq!(format_captures(&macros), ["a", "b", "c"]);
+    let elsewhere = flatten("let s = \"{a}\"; format!(A, [\"{b}\"])".parse().unwrap());
     assert_eq!(format_captures(&elsewhere), Vec::<String>::new());
 }
 
@@ -1410,6 +1416,7 @@ fn first() {
 #[test]
 fn second() {
     assert_eq!(format!(\"{LIMIT}\"), \"24\");
+    assert!(true, \"{WIDTH}\");
 }
 ";
 
@@ -1451,7 +1458,8 @@ fn changed_test(what: &str) -> String {
 fn refused_item(at: usize) -> String {
     at_tests(&format!(
         "appends item {at}, which isn't a fn, const, struct or use of named items, with no \
-         attribute but #[test]; ask the reviewer to grow what this rule allows."
+         attribute but #[test] and no impl or trait in it; ask the reviewer to grow what this rule \
+         allows."
     ))
 }
 
@@ -1549,7 +1557,8 @@ fn refuses_the_tests_removed_or_an_inner_attribute_over_them() {
 }
 
 #[test]
-fn refuses_an_appended_item_but_a_fn_const_struct_or_named_use_with_no_attribute_but_test() {
+fn refuses_an_appended_item_but_a_fn_const_struct_or_named_use_with_only_test_and_no_impl_or_trait()
+{
     assert_eq!(
         [
             appending("struct Up;\n\nimpl Up {\n    fn up() {}\n}\n"),
@@ -1560,9 +1569,16 @@ fn refuses_an_appended_item_but_a_fn_const_struct_or_named_use_with_no_attribute
             appending("use std::collections::{BTreeMap, btree_map::*};\n"),
             appending("#[test]\n#[ignore]\nfn up() {}\n"),
             appending("#[cfg(test)]\nfn up() {}\n"),
+            appending(
+                "const _: () = {\n    impl crate::Store {\n        fn len(&self) -> usize {\n            \
+                 0\n        }\n    }\n};\n"
+            ),
+            appending("fn up() {\n    trait Len {\n        fn len(&self) -> usize;\n    }\n}\n"),
         ],
         [
             vec![refused_item(5)],
+            vec![refused_item(4)],
+            vec![refused_item(4)],
             vec![refused_item(4)],
             vec![refused_item(4)],
             vec![refused_item(4)],
@@ -1575,7 +1591,7 @@ fn refuses_an_appended_item_but_a_fn_const_struct_or_named_use_with_no_attribute
 }
 
 #[test]
-fn refuses_an_appended_item_binding_a_name_mains_tests_use_a_format_capture_among_them() {
+fn refuses_an_appended_item_binding_a_name_mains_tests_use_a_macros_capture_or_self_among_them() {
     assert_eq!(
         [
             appending("fn base_at_24(_: &str) -> &str {\n    \"\"\n}\n"),
@@ -1583,6 +1599,8 @@ fn refuses_an_appended_item_binding_a_name_mains_tests_use_a_format_capture_amon
             appending("use std::convert::identity as project;\n"),
             appending("use std::{collections::BTreeMap, u8::MAX as LIMIT};\n"),
             appending("struct r#first;\n"),
+            appending("use super::base_at_24::{self};\n"),
+            appending("const WIDTH: usize = 1;\n"),
         ],
         [
             vec![rebinding("base_at_24")],
@@ -1590,6 +1608,35 @@ fn refuses_an_appended_item_binding_a_name_mains_tests_use_a_format_capture_amon
             vec![rebinding("project")],
             vec![rebinding("LIMIT")],
             vec![rebinding("first")],
+            vec![rebinding("base_at_24")],
+            vec![rebinding("WIDTH")],
+        ]
+    );
+}
+
+#[test]
+fn refuses_the_test_module_dropped_from_the_migrations_file_where_main_has_it() {
+    let with = store_rs(&entry(A), &[A]);
+    let without = with.replace("#[cfg(test)]\nmod tests;\n", "");
+    let change = |base: &str, now: &str| {
+        of(
+            &found(&store(now, &[A]), &store(base, &[A])),
+            "migrations.shipped-test",
+        )
+    };
+    assert_eq!(
+        [
+            change(&with, &without),
+            change(&with, &with),
+            change(&without, &without),
+        ],
+        [
+            vec![at_file(
+                "no longer has #[cfg(test)]mod tests;, which compiles main's tests of the \
+                 migrations; keep it."
+            )],
+            vec![],
+            vec![],
         ]
     );
 }

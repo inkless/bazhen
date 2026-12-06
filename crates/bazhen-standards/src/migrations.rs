@@ -71,7 +71,8 @@ const APPENDED_ATTRIBUTE: &str = "#[test]";
 /// What an item appended to `TESTS_FILE` may be: what its tests and the store's fixture write.
 /// Anything else, an `impl`, a macro or a glob `use` among them, could change what a shipped test
 /// resolves its unchanged names to.
-const APPENDED: &str = "a fn, const, struct or use of named items, with no attribute but #[test]";
+const APPENDED: &str = "a fn, const, struct or use of named items, with no attribute but #[test] and no impl or trait \
+     in it";
 
 /// One token of a flattened stream: a group is its opening, its tokens and its closing. An
 /// identifier is held as it names, raw or not; a literal as written.
@@ -291,6 +292,18 @@ fn file_finding(rule: &'static str, message: impl Into<String>) -> Finding {
     Finding::new(rule, MIGRATIONS_FILE, message)
 }
 
+fn test_module() -> Vec<Tok> {
+    flatten(TEST_MODULE.parse().unwrap_or_default())
+}
+
+/// Where `TEST_MODULE` starts in `toks`.
+fn test_modules(toks: &[Tok]) -> Vec<usize> {
+    let module = test_module();
+    (0..toks.len())
+        .filter(|&i| toks.get(i..i + module.len()) == Some(&module[..]))
+        .collect()
+}
+
 /// Why Rust could read `MIGRATIONS_FILE` other than as this rule holds it, failing closed: a
 /// `macro_rules!` could rebind `include_str!` or `format!`, a `mod` with a body or a `use` could
 /// bring in another `sql` or rename one, an attribute such as `#[cfg(any())]` could compile out the
@@ -303,12 +316,9 @@ fn file_finding(rule: &'static str, message: impl Into<String>) -> Finding {
 /// included.
 fn file_failures(source: &Source) -> Vec<Finding> {
     let mut toks = flatten(source.lexed.tokens.clone());
-    let test_module = flatten(TEST_MODULE.parse().unwrap_or_default());
-    let modules: Vec<usize> = (0..toks.len())
-        .filter(|&i| toks.get(i..i + test_module.len()) == Some(&test_module[..]))
-        .collect();
+    let modules = test_modules(&toks);
     if let Some(&first) = modules.first() {
-        toks.drain(first..first + test_module.len());
+        toks.drain(first..first + test_module().len());
     }
     let mut refused = token_refusals(&toks);
     refused.extend(name_refusals(source.lexed.tokens.clone()));
@@ -905,60 +915,72 @@ fn identifiers(toks: &[Tok]) -> Vec<String> {
         .collect()
 }
 
-/// The names the `format!` strings in `toks` capture, as `{name}`, `{name:?}` or a `name$` width
-/// or precision: names the code uses, though they're in a literal.
+/// The names the strings each macro call in `toks` passes capture, as `{name}`, `{name:?}` or a
+/// `name$` width or precision: names the code uses, though they're in a literal. Any macro's, since
+/// `format!`, `assert!`, `write!`, `panic!` and the like each take a format string, and not only
+/// first.
 fn format_captures(toks: &[Tok]) -> Vec<String> {
     let mut out = Vec::new();
     for (i, tok) in toks.iter().enumerate() {
-        if !matches!(tok, Tok::Ident(id) if id == "format")
+        if !matches!(tok, Tok::Ident(_))
             || !is_punct(toks.get(i + 1), '!')
             || !matches!(toks.get(i + 2), Some(Tok::Open(_)))
         {
             continue;
         }
-        let Some(Tok::Lit(literal)) = toks.get(i + 3) else {
-            continue;
-        };
-        let Ok(text) = syn::parse_str::<syn::LitStr>(literal) else {
-            continue;
-        };
-        let text = text.value().replace("{{", "").replace("}}", "");
-        let chars: Vec<char> = text.chars().collect();
-        let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
-        let mut k = 0;
-        while k < chars.len() {
-            let c = chars.get(k).copied().unwrap_or_default();
-            let starts = (c.is_ascii_alphabetic() || c == '_')
-                && !k
-                    .checked_sub(1)
-                    .and_then(|b| chars.get(b))
-                    .is_some_and(|&b| word(b));
-            if !starts {
-                k += 1;
-                continue;
+        let mut depth = 0usize;
+        for arg in toks.get(i + 3..closing(toks, i + 2)).unwrap_or_default() {
+            match arg {
+                Tok::Open(_) => depth += 1,
+                Tok::Close(_) => depth = depth.saturating_sub(1),
+                Tok::Lit(literal) if depth == 0 => captures_in(literal, &mut out),
+                _ => {}
             }
-            let end = (k..chars.len())
-                .find(|&e| !chars.get(e).is_some_and(|&e| word(e)))
-                .unwrap_or(chars.len());
-            let name: String = chars.get(k..end).unwrap_or_default().iter().collect();
-            let mut before = k;
-            while before > 0 && chars.get(before - 1).is_some_and(|c| c.is_whitespace()) {
-                before -= 1;
-            }
-            let mut after = end;
-            while chars.get(after).is_some_and(|c| c.is_whitespace()) {
-                after += 1;
-            }
-            let braced = before > 0
-                && chars.get(before - 1) == Some(&'{')
-                && matches!(chars.get(after), Some(':' | '}'));
-            if braced || chars.get(end) == Some(&'$') {
-                out.push(name);
-            }
-            k = end;
         }
     }
     out
+}
+
+/// The names the string `literal`, read as a format string, captures, onto `out`.
+fn captures_in(literal: &str, out: &mut Vec<String>) {
+    let Ok(text) = syn::parse_str::<syn::LitStr>(literal) else {
+        return;
+    };
+    let text = text.value().replace("{{", "").replace("}}", "");
+    let chars: Vec<char> = text.chars().collect();
+    let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let mut k = 0;
+    while k < chars.len() {
+        let c = chars.get(k).copied().unwrap_or_default();
+        let starts = (c.is_ascii_alphabetic() || c == '_')
+            && !k
+                .checked_sub(1)
+                .and_then(|b| chars.get(b))
+                .is_some_and(|&b| word(b));
+        if !starts {
+            k += 1;
+            continue;
+        }
+        let end = (k..chars.len())
+            .find(|&e| !chars.get(e).is_some_and(|&e| word(e)))
+            .unwrap_or(chars.len());
+        let name: String = chars.get(k..end).unwrap_or_default().iter().collect();
+        let mut before = k;
+        while before > 0 && chars.get(before - 1).is_some_and(|c| c.is_whitespace()) {
+            before -= 1;
+        }
+        let mut after = end;
+        while chars.get(after).is_some_and(|c| c.is_whitespace()) {
+            after += 1;
+        }
+        let braced = before > 0
+            && chars.get(before - 1) == Some(&'{')
+            && matches!(chars.get(after), Some(':' | '}'));
+        if braced || chars.get(end) == Some(&'$') {
+            out.push(name);
+        }
+        k = end;
+    }
 }
 
 /// Why held `toks`, the item `name`, could run code this rule doesn't hold, failing closed. A free
@@ -1165,12 +1187,16 @@ fn tests_in(tree: &dyn Tree) -> Result<syn::File, String> {
         .map_err(|(line, why)| format!("line {line}: {why}"))
 }
 
-/// The names `tree` binds, and whether it has a glob, which binds names this rule can't read.
-fn use_names(tree: &syn::UseTree, names: &mut Vec<String>) -> bool {
+/// The names `tree`, under the path segment `parent`, binds, and whether it has a glob, which
+/// binds names this rule can't read. A `self` binds its parent's name.
+fn use_names(tree: &syn::UseTree, parent: Option<&syn::Ident>, names: &mut Vec<String>) -> bool {
     match tree {
-        syn::UseTree::Path(path) => use_names(&path.tree, names),
+        syn::UseTree::Path(path) => use_names(&path.tree, Some(&path.ident), names),
         syn::UseTree::Name(name) => {
-            names.push(name.ident.unraw().to_string());
+            let bound = parent
+                .filter(|_| name.ident == "self")
+                .unwrap_or(&name.ident);
+            names.push(bound.unraw().to_string());
             false
         }
         syn::UseTree::Rename(rename) => {
@@ -1181,19 +1207,27 @@ fn use_names(tree: &syn::UseTree, names: &mut Vec<String>) -> bool {
         syn::UseTree::Group(group) => group
             .items
             .iter()
-            .fold(false, |glob, tree| use_names(tree, names) | glob),
+            .fold(false, |glob, tree| use_names(tree, parent, names) | glob),
     }
 }
 
-/// The names `item` binds in the module, if it is one of `APPENDED`.
+/// The names `item` binds in the module, if it is one of `APPENDED`. An `impl` or `trait` is
+/// refused anywhere in it, a block's or a macro's body among them: an inherent method beats a
+/// trait's of the same name, so one could change what a shipped test calls.
 fn appended_names(item: &syn::Item) -> Option<Vec<String>> {
+    if flatten(item.to_token_stream())
+        .iter()
+        .any(|tok| is_ident(Some(tok), "impl") || is_ident(Some(tok), "trait"))
+    {
+        return None;
+    }
     let (names, attrs) = match item {
         syn::Item::Fn(i) => (vec![i.sig.ident.unraw().to_string()], &i.attrs),
         syn::Item::Const(i) => (vec![i.ident.unraw().to_string()], &i.attrs),
         syn::Item::Struct(i) => (vec![i.ident.unraw().to_string()], &i.attrs),
         syn::Item::Use(i) => {
             let mut names = Vec::new();
-            if use_names(&i.tree, &mut names) {
+            if use_names(&i.tree, None, &mut names) {
                 return None;
             }
             (names, &i.attrs)
@@ -1290,6 +1324,23 @@ fn shipped_test_failures(base: &dyn Tree, now: &dyn Tree) -> Vec<Finding> {
     out
 }
 
+/// Whether the branch's `MIGRATIONS_FILE` dropped the `TEST_MODULE` main's has, which would leave
+/// every shipped test uncompiled with `TESTS_FILE` unchanged.
+fn dropped_test_module(base: &syn::File, now: &syn::File) -> Vec<Finding> {
+    let tested = |file: &syn::File| !test_modules(&flatten(file.to_token_stream())).is_empty();
+    if tested(base) && !tested(now) {
+        vec![file_finding(
+            "migrations.shipped-test",
+            format!(
+                "no longer has {TEST_MODULE}, which compiles main's tests of the migrations; keep \
+                 it."
+            ),
+        )]
+    } else {
+        Vec::new()
+    }
+}
+
 /// Whether the branch changed what main shipped, held against `base`, the tree at the merge base:
 /// a migration's file, its place in `MIGRATIONS`, its entry, the code it runs, or
 /// `NUMBERED_MIGRATIONS`. Any file in `MIGRATIONS_DIR` the base has is held byte for byte, but
@@ -1318,10 +1369,10 @@ fn history_failures(
             )];
         }
     };
+    let mut out = dropped_test_module(&base_source.file, file);
     let base_listed = read_lists(&base_source.file);
     let before = base_listed.names();
     let shipped = sql_files(base).len();
-    let mut out = Vec::new();
     if before.len() != shipped {
         out.push(file_finding(
             "migrations.base",

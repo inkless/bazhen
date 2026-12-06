@@ -868,9 +868,11 @@ A test owns everything it touches and leaves nothing behind.
   holds the test's shape; review holds the rest. `tests.rs` is append-only, and `make check`
   holds it so against the merge base with main: main's items stay its first, in order, token for
   token (a reflow or a comment passes), and its inner attributes don't change, so a shipped test
-  is never edited, moved or removed. Each item after main's is a `fn`, `const`, `struct` or `use`
-  of named items, with no attribute but `#[test]` (doc comments aside), and binds no name main's
-  items use, since one could rebind what a shipped test resolves an unchanged name to. An
+  is never edited, moved or removed, and `migrations.rs` keeps the `#[cfg(test)] mod tests;` that
+  compiles them. Each item after main's is a `fn`, `const`, `struct` or `use` of named items, with
+  no attribute but `#[test]` (doc comments aside) and no `impl` or `trait` anywhere in it, and
+  binds no name main's items use, a `self` import or a capture in any macro's string among them,
+  since one could rebind what a shipped test resolves an unchanged name to. An
   `impl`, a macro, a glob `use` or another attribute fails: one a new test needs is an edit to
   the check's allowlist in `crates/bazhen-standards/src/migrations.rs`, which goes to the
   reviewer.
