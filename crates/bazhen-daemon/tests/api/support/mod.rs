@@ -1,19 +1,25 @@
 //! A real daemon on a home of a test's own, and the clients that reach it: its socket, HTTP, its
 //! event stream, views of its terminals, their holders and the CLI.
 
+#[cfg(target_os = "linux")]
+mod attach;
 mod daemon;
 mod events;
 mod holder;
 mod http;
 mod programs;
+mod screen;
 mod view;
 
 use std::thread;
 use std::time::{Duration, Instant};
 
+#[cfg(target_os = "linux")]
+pub(crate) use attach::DETACH;
 pub(crate) use daemon::Daemon;
 pub(crate) use events::{Cursor, EventStream, Refused, Upgrade};
 pub(crate) use http::Reply;
+pub(crate) use screen::{Shown, replay};
 pub(crate) use view::{Opening, Size, View};
 
 pub(crate) type Res<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;

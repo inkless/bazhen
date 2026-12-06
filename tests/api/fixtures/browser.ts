@@ -39,11 +39,6 @@ export async function replay(
   return result;
 }
 
-/** tmux's capture, trimmed the same way as a replay, so the two compare line for line. */
-export function captured(text: string): string[] {
-  return withoutTrailingBlanks(text.split("\n").map((line) => line.trimEnd()));
-}
-
 function withoutTrailingBlanks(lines: string[]): string[] {
   let end = lines.length;
   while (end > 0 && lines[end - 1] === "") end--;

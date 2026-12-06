@@ -8,9 +8,11 @@ use std::path::Path;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use bazhen_holder_proto::body::{HelloReply, HelloRequest, Versions};
-use bazhen_holder_proto::{Reply, Request, RequestId, reply_decoder};
+use bazhen_holder_proto::body::{HelloReply, HelloRequest, Signal, SignalRequest, Versions};
+use bazhen_holder_proto::{FrameDecoder, Reply, Request, RequestId, reply_decoder};
 
+use super::screen::{self, Shown};
+use super::view::Size;
 use super::{BOUND, Res};
 
 /// How long a holder that has stopped answering may keep its socket before it counts as closed.
@@ -23,6 +25,12 @@ pub(crate) fn hello(socket: &Path) -> Res<HelloReply> {
 
 /// A connection to the holder at `socket` that has said hello, kept open, and the holder's answer.
 pub(crate) fn greeted(socket: &Path) -> Res<(UnixStream, HelloReply)> {
+    let (conn, _, hello) = said_hello(socket)?;
+    Ok((conn, hello))
+}
+
+/// As `greeted`, with the decoder, which may hold what the holder sent past its hello.
+fn said_hello(socket: &Path) -> Res<(UnixStream, FrameDecoder<Reply>, HelloReply)> {
     let mut conn = UnixStream::connect(socket)?;
     conn.set_read_timeout(Some(BOUND))?;
     conn.set_write_timeout(Some(BOUND))?;
@@ -39,7 +47,7 @@ pub(crate) fn greeted(socket: &Path) -> Res<(UnixStream, HelloReply)> {
     loop {
         if let Some(reply) = decoder.next_frame()? {
             return match reply {
-                Reply::Hello { body, .. } => Ok((conn, body)),
+                Reply::Hello { body, .. } => Ok((conn, decoder, body)),
                 other => Err(format!("hello was answered {other:?}").into()),
             };
         }
@@ -47,6 +55,62 @@ pub(crate) fn greeted(socket: &Path) -> Res<(UnixStream, HelloReply)> {
             0 => return Err(format!("{} hung up before hello", socket.display()).into()),
             n => decoder.push(chunk.get(..n).unwrap_or_default()),
         }
+    }
+}
+
+/// Asks the holder at `socket` `request`, after hello: its hello and its answer. What it sends
+/// unasked, its terminal's output and changes, is passed over.
+fn ask(socket: &Path, request: &Request) -> Res<(HelloReply, Reply)> {
+    let (mut conn, mut decoder, hello) = said_hello(socket)?;
+    conn.write_all(&request.encode()?)?;
+    let mut chunk = vec![0u8; 1 << 16];
+    loop {
+        while let Some(reply) = decoder.next_frame()? {
+            match reply {
+                Reply::Data { .. }
+                | Reply::Gap(_)
+                | Reply::Resized(_)
+                | Reply::Title(_)
+                | Reply::Alternate(_)
+                | Reply::Exited(_)
+                | Reply::Respawned(_) => {}
+                answer => return Ok((hello, answer)),
+            }
+        }
+        match conn.read(&mut chunk)? {
+            0 => return Err(format!("{} hung up before answering", socket.display()).into()),
+            n => decoder.push(chunk.get(..n).unwrap_or_default()),
+        }
+    }
+}
+
+/// What the holder at `socket` shows, read from its snapshot as a view would read it.
+pub(crate) fn shown(socket: &Path) -> Res<Shown> {
+    match ask(socket, &Request::Snapshot { id: RequestId(2) })? {
+        (hello, Reply::Snapshot { bytes, .. }) => screen::replay(
+            &bytes,
+            Size {
+                cols: u16::try_from(hello.size.cols.get())?,
+                rows: u16::try_from(hello.size.rows.get())?,
+            },
+        ),
+        (_, other) => Err(format!("a snapshot was answered {other:?}").into()),
+    }
+}
+
+/// Has the holder at `socket` send its child `signal`, as one would by hand: the holder checks
+/// the child is its own.
+pub(crate) fn signal(socket: &Path, signal: Signal) -> Res<()> {
+    let request = Request::Signal {
+        id: RequestId(2),
+        body: SignalRequest {
+            signal,
+            generation: None,
+        },
+    };
+    match ask(socket, &request)? {
+        (_, Reply::Ok { .. }) => Ok(()),
+        (_, other) => Err(format!("a signal was answered {other:?}").into()),
     }
 }
 
