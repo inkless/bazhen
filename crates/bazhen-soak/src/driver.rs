@@ -309,8 +309,22 @@ const SEAM_GROUPS: [&[Mode]; 3] = [&[Mode::Replay], &[Mode::Flood], &[Mode::Idle
 
 impl Soak {
     fn new(profile: Profile, out: PathBuf, faults: Vec<Fault>) -> Result<Self, String> {
-        fs::create_dir_all(out.join("workers"))
-            .map_err(|e| format!("making {}: {e}", out.display()))?;
+        let made = |e: std::io::Error| format!("making {}: {e}", out.display());
+        if let Some(parent) = out.parent() {
+            fs::create_dir_all(parent).map_err(made)?;
+        }
+        // A directory of its own: records appended to an earlier run's would be judged with them.
+        fs::create_dir(&out).map_err(|e| {
+            if e.kind() == std::io::ErrorKind::AlreadyExists {
+                format!(
+                    "{} already exists: a run writes into a new directory",
+                    out.display()
+                )
+            } else {
+                made(e)
+            }
+        })?;
+        fs::create_dir(out.join("workers")).map_err(made)?;
         let append = |name: &str| {
             OpenOptions::new()
                 .create(true)
@@ -1154,7 +1168,8 @@ impl Soak {
         let (closed_at, closing) = match churned {
             Ok(done) => done,
             Err(e) => {
-                lock(&self.terminals).retain(|t| t.name != name);
+                // Its close was never asked for: it still runs, and goes back to the pool's head.
+                lock(&self.idle).push_front(name);
                 return Err(e);
             }
         };
@@ -1239,10 +1254,14 @@ impl Soak {
                 let compared = async {
                     view.snapshotted().await?;
                     tokio::time::sleep(Duration::from_millis(300)).await;
+                    // Taken before the holder is asked again: output after that ask moves the
+                    // holder's offset, but output between it and a later read would reach the view
+                    // alone, unseen by the offsets.
+                    let viewed = view.received();
                     let second = holder_snapshot(&client).await?;
                     Ok::<_, String>(
                         (first.offset == second.offset && first.generation == second.generation)
-                            .then(|| view.received()),
+                            .then_some(viewed),
                     )
                 }
                 .await;

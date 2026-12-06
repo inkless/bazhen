@@ -61,6 +61,29 @@ fn play(
     answered: usize,
     typed: &[u8],
 ) -> Res<String> {
+    let played = played(child, master, run, answered, typed);
+    if played.is_err() {
+        end(child);
+    }
+    played
+}
+
+/// Kills a worker the test gave up on, and reaps it. Unreaped, its pid is still the one the test
+/// started.
+fn end(child: &mut Child) {
+    if matches!(child.try_wait(), Ok(None)) {
+        let _ = bazhen_test_signal::signal(child.id(), bazhen_test_signal::Signal::KILL);
+        let _ = child.wait();
+    }
+}
+
+fn played(
+    child: &mut Child,
+    master: OwnedFd,
+    run: Duration,
+    answered: usize,
+    typed: &[u8],
+) -> Res<String> {
     let mut shown = Vec::new();
     let mut probes = 0;
     let mut chunk = [0_u8; 4096];

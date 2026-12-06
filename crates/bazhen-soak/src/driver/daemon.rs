@@ -333,10 +333,9 @@ impl Daemon {
             if let Err(e) = bazhen_testkit::daemon::stop(&self.home) {
                 failed.push(e.to_string());
             }
-            // One that didn't stop is killed with its group as this drops.
-            if group.ended().ok().flatten().is_some()
-                && let Err(e) = reaped(group)
-            {
+            // Given its time to stop, with its last lines; one that still hasn't is killed with
+            // its group as it drops.
+            if let Err(e) = reaped(group) {
                 failed.push(e);
             }
         }
@@ -382,12 +381,13 @@ impl Daemon {
     }
 }
 
-/// Reaps a group's leader that was signalled to end, within `REAP`.
+/// Reaps a group's leader that was asked or signalled to end, within `REAP`; one that doesn't end
+/// in time is killed with its group as it drops.
 fn reaped(group: SpawnedGroup) -> Result<(), String> {
     let asked = Instant::now();
     while group.ended().ok().flatten().is_none() {
         if asked.elapsed() > REAP {
-            return Err(format!("the daemon outlived its kill by {REAP:?}"));
+            return Err(format!("the daemon didn't end within {REAP:?}"));
         }
         thread::sleep(Duration::from_millis(20));
     }
