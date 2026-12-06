@@ -28,10 +28,11 @@ test-group = "chaos"
 # crates/bazhen-capped/tests/namespace.rs runs capped in PID namespaces of its own, which only CI's
 # Linux runner makes (`make test-capped-namespace`). crates/bazhen-host-guard/tests/containment.rs
 # starts holders in scopes of a systemd user manager that lingering keeps running, which only CI's
-# containment job gives (`make test-containment`). Every other run leaves both out, and each one's
+# containment job gives (`make test-containment`), as does crates/bazhen-capped/tests/scope.rs, which
+# runs capped in scopes of its own there. Every other run leaves both out, and each one's
 # profile runs it alone.
 [profile.default]
-default-filter = "not (binary_id(bazhen-capped::namespace) | binary_id(bazhen-host-guard::containment))"
+default-filter = "not (binary_id(bazhen-capped::namespace) | binary_id(bazhen-capped::scope) | binary_id(bazhen-host-guard::containment))"
 
 [profile.namespace]
 default-filter = "binary_id(bazhen-capped::namespace)"
@@ -39,5 +40,5 @@ default-filter = "binary_id(bazhen-capped::namespace)"
 [profile.containment]
 # A holder that hangs up on a hello at its cap is said on stderr, and a run that passes is where
 # that shows whether holders do.
-default-filter = "binary_id(bazhen-host-guard::containment)"
+default-filter = "binary_id(bazhen-host-guard::containment) | binary_id(bazhen-capped::scope)"
 success-output = "final"
