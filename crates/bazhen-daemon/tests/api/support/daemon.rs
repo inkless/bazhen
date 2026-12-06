@@ -10,7 +10,8 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, mpsc};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use bazhen_protocol::agents::{LaunchAgentResponse, StateSnapshot};
+use bazhen_protocol::agents::{Agent, LaunchAgentResponse, StateSnapshot};
+use bazhen_protocol::mail::HOOK_PROTOCOL_VERSION;
 use bazhen_protocol::notices::{PairRequest, PairingCodeResponse};
 use bazhen_protocol::shells::{Shell, ShellCommandResponse};
 use bazhen_protocol::stream::AttachmentMode;
@@ -18,10 +19,13 @@ use bazhen_protocol::terminals::TerminalScreen;
 use bazhen_test_signal::Signal;
 use serde::Serialize;
 
+#[cfg(target_os = "linux")]
+use super::attach::Attached;
 use super::events::{Cursor, EventStream, Refused, Upgrade};
 use super::http::{self, Reply, Via};
 use super::programs::{Programs, login_shell};
-use super::view::{Opening, View};
+use super::screen::Shown;
+use super::view::{Opening, Size, View};
 use super::{BOUND, Res, holder};
 
 /// Past any start a daemon under test makes, slow as a debug build hashing its holder is.
@@ -580,9 +584,14 @@ impl Daemon {
     /// What `terminal` shows, as the daemon reads it for a client; nothing once it has no such
     /// terminal.
     pub(crate) fn screen(&self, terminal: &str) -> Res<String> {
+        self.screen_after(terminal, 0)
+    }
+
+    /// As `screen`, after up to `history` rows of the history above it.
+    pub(crate) fn screen_after(&self, terminal: &str, history: u32) -> Res<String> {
         let reply = self.call(
             "GET",
-            &format!("/v1/terminals/{terminal}/screen?history=0"),
+            &format!("/v1/terminals/{terminal}/screen?history={history}"),
             None::<&()>,
         )?;
         match reply.status {
@@ -592,6 +601,147 @@ impl Daemon {
                 Err(format!("{terminal}'s screen answered {status}: {}", reply.text()).into())
             }
         }
+    }
+
+    /// What `terminal`'s holder shows, its cursor with it, read from its snapshot.
+    pub(crate) fn holder_shows(&self, terminal: &str) -> Res<Shown> {
+        holder::shown(&self.holder_at(terminal))
+    }
+
+    /// Respawns the exited `agent` at `generation`, running `argv` as its process: the answer.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn respawn_as(&self, agent: &str, generation: u64, argv: &[&str]) -> Res<Reply> {
+        let mut answer = None;
+        self.programs.as_next_agent(argv, || {
+            let request = serde_json::json!({
+                "idempotencyKey": key("respawn"),
+                "generation": generation,
+            });
+            let reply = self.call(
+                "POST",
+                &format!("/v1/agents/{agent}/respawn"),
+                Some(&request),
+            )?;
+            if reply.status != 200 {
+                return Err(
+                    format!("respawning answered {}: {}", reply.status, reply.text()).into(),
+                );
+            }
+            answer = Some(reply);
+            Ok(agent.to_owned())
+        })?;
+        answer.ok_or_else(|| "no respawn".into())
+    }
+
+    /// The agent as `/v1/state` shows it now.
+    pub(crate) fn agent(&self, agent: &str) -> Res<Option<Agent>> {
+        Ok(self
+            .state()?
+            .agents
+            .into_iter()
+            .find(|a| a.id.as_str() == agent))
+    }
+
+    /// The terminal the agent runs in now.
+    fn terminal_of(&self, agent: &str) -> Res<String> {
+        self.agent(agent)?
+            .and_then(|a| a.terminal_id)
+            .map(|t| t.to_string())
+            .ok_or_else(|| format!("{agent} has no terminal").into())
+    }
+
+    /// Signals the agent's process from outside the daemon, as a user's `kill` would: its holder
+    /// sends it, to the child it started.
+    pub(crate) fn signal_agent(
+        &self,
+        agent: &str,
+        signal: bazhen_holder_proto::body::Signal,
+    ) -> Res<()> {
+        holder::signal(&self.holder_at(&self.terminal_of(agent)?), signal)
+    }
+
+    /// The agent's process: its holder's child.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn agent_pid(&self, agent: &str) -> Res<u64> {
+        holder::child(&self.holder_at(&self.terminal_of(agent)?))
+    }
+
+    /// Gives the agent's bound session a conversation to resume, as its harness would on a first
+    /// prompt: a transcript on disk, named by a hook of that session, posted with the agent's
+    /// token. Sent from outside the agent's terminal, it is no sign of life: see `running_program`.
+    pub(crate) fn give_transcript(&self, agent: &str) -> Res<()> {
+        let session = self
+            .agent(agent)?
+            .and_then(|a| a.external_ref)
+            .ok_or_else(|| format!("{agent} has no session"))?
+            .id;
+        let transcript = self.home.join(format!("{session}.jsonl"));
+        fs::write(
+            &transcript,
+            format!(
+                "{}\n",
+                serde_json::json!({ "type": "user", "sessionId": session })
+            ),
+        )?;
+        let pid = std::process::id();
+        let body = serde_json::json!({
+            "protocolVersion": HOOK_PROTOCOL_VERSION,
+            "agentId": agent,
+            "event": "UserPromptSubmit",
+            "pid": pid,
+            "ppid": pid,
+            "payload": {
+                "session_id": session,
+                "transcript_path": transcript,
+                "prompt": "",
+                "prompt_id": "p-1",
+            },
+        });
+        let token = self.token_of(agent)?;
+        let reply = http::request(
+            &self.local(),
+            "POST",
+            "/v1/hooks",
+            &[("bazhen-agent-token", &token)],
+            &serde_json::to_vec(&body)?,
+        )?;
+        if (200..300).contains(&reply.status) {
+            Ok(())
+        } else {
+            Err(format!("the hook answered {}: {}", reply.status, reply.text()).into())
+        }
+    }
+
+    /// The token of the agent's latest start, as the file its environment names holds it.
+    fn token_of(&self, agent: &str) -> Res<String> {
+        let latest = fs::read_dir(self.home.join("run/agents"))?
+            .flatten()
+            .filter(|f| {
+                let name = f.file_name();
+                let name = name.to_string_lossy();
+                name.starts_with(&format!("{agent}.")) && name.ends_with(".token")
+            })
+            .max_by_key(|f| f.metadata().and_then(|m| m.modified()).ok())
+            .ok_or_else(|| format!("no token file for {agent}"))?;
+        Ok(fs::read_to_string(latest.path())?.trim().to_owned())
+    }
+
+    /// `bazhen terminals attach` with `args`, in a terminal of its own, reaching this daemon.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn attach(&self, args: &[&str]) -> Res<Attached> {
+        let mut command = Command::new("script");
+        command
+            .env_clear()
+            .envs(self.env.iter().map(|(k, v)| (k, v)))
+            .env("BAZHEN_PORT", self.port.to_string())
+            .current_dir(&self.home);
+        let words: Vec<String> = [self.cli.display().to_string()]
+            .into_iter()
+            .chain(["terminals", "attach"].map(str::to_owned))
+            .chain(args.iter().map(|a| (*a).to_owned()))
+            .map(|w| super::programs::shell_word(&w))
+            .collect();
+        Attached::start(command, &words.join(" "))
     }
 
     /// Opens a shell in the work directory, with `body`'s fields over the request's: its terminal.
@@ -635,8 +785,18 @@ impl Daemon {
 
     /// An agent running `argv` in place of Claude Code: its id and its terminal's.
     pub(crate) fn program(&self, argv: &[&str]) -> Res<(String, String)> {
+        self.launched(argv, false)
+    }
+
+    /// As `program`, with the program first giving the sign of life Claude Code's first prompt
+    /// gives, from inside its terminal, so the daemon shows the agent running.
+    pub(crate) fn running_program(&self, argv: &[&str]) -> Res<(String, String)> {
+        self.launched(argv, true)
+    }
+
+    fn launched(&self, argv: &[&str], running: bool) -> Res<(String, String)> {
         let mut terminal = String::new();
-        let agent = self.programs.as_next_agent(argv, || {
+        let launch = || {
             let request = serde_json::json!({
                 "idempotencyKey": key("program"),
                 "harness": "claude-code",
@@ -654,7 +814,13 @@ impl Daemon {
                 .ok_or("a launch with no terminal")?
                 .to_string();
             Ok(launched.agent_id.to_string())
-        })?;
+        };
+        let agent = if running {
+            let hook = self.binary.with_file_name("bazhen-hook");
+            self.programs.as_next_running_agent(&hook, argv, launch)?
+        } else {
+            self.programs.as_next_agent(argv, launch)?
+        };
         Ok((agent, terminal))
     }
 
@@ -668,6 +834,27 @@ impl Daemon {
     pub(crate) fn view(&self, terminal: &str, mode: AttachmentMode) -> Res<View> {
         self.view_with(terminal, mode, Opening::default())?
             .map_err(|Refused(status)| format!("the view was refused {status}").into())
+    }
+
+    /// A view of `terminal` of `size`, once the daemon has attached it.
+    pub(crate) fn attached_view(
+        &self,
+        terminal: &str,
+        mode: AttachmentMode,
+        size: Size,
+    ) -> Res<View> {
+        let view = self
+            .view_with(
+                terminal,
+                mode,
+                Opening {
+                    size,
+                    ..Opening::default()
+                },
+            )?
+            .map_err(|Refused(status)| format!("the view was refused {status}"))?;
+        view.attached()?;
+        Ok(view)
     }
 
     /// As `view`, opened as `opening` says: the view, or the status it was refused with.

@@ -38,22 +38,6 @@ const PAST_ANY_BUFFER: usize = 256 * 1024 * 1024;
 /// Longer than a debug build of the daemon takes to send another view `PAST_ANY_BUFFER`.
 const EVICTED_WITHIN: Duration = Duration::from_secs(60);
 
-/// A view of `terminal` once the daemon has attached it.
-fn opened(daemon: &Daemon, terminal: &str, mode: AttachmentMode, size: Size) -> Res<View> {
-    let view = daemon
-        .view_with(
-            terminal,
-            mode,
-            Opening {
-                size,
-                ..Opening::default()
-            },
-        )?
-        .map_err(|Refused(status)| format!("the view was refused {status}"))?;
-    view.attached()?;
-    Ok(view)
-}
-
 /// The daemon's event stream, from the next event on.
 fn events_from_now(daemon: &Daemon) -> Res<EventStream> {
     let stream = daemon.events(&Cursor::of(&daemon.state()?), Upgrade::default())?;
@@ -178,7 +162,9 @@ fn carries_the_program_s_switches_of_screen_in_a_view_s_bytes() {
             "read go; printf '\\033[?1049hfull screen'; read go; printf '\\033[?1049lback'; sleep 600",
         ])
         .unwrap();
-    let view = opened(&daemon, &terminal, Interactive, Size::default()).unwrap();
+    let view = daemon
+        .attached_view(&terminal, Interactive, Size::default())
+        .unwrap();
     view.drive().unwrap();
     // Each switch comes only once the view is attached, so it is in the view's bytes, not its
     // snapshot.
@@ -207,8 +193,8 @@ fn ends_a_view_whose_socket_stops_reading_and_keeps_serving_the_others() {
     bazhen_test_signal::require_sandbox().unwrap();
     let daemon = Daemon::start().unwrap();
     let terminal = daemon.shell_program(&FLOOD).unwrap();
-    let stalled = opened(&daemon, &terminal, Observe, BIG).unwrap();
-    let live = opened(&daemon, &terminal, Interactive, BIG).unwrap();
+    let stalled = daemon.attached_view(&terminal, Observe, BIG).unwrap();
+    let live = daemon.attached_view(&terminal, Interactive, BIG).unwrap();
     let events = events_from_now(&daemon).unwrap();
     stalled.stall();
     evicted(&events, &stalled, &live).unwrap();
@@ -234,7 +220,9 @@ fn ends_a_view_as_disconnected_when_its_holder_drops_the_daemon_s_stream_and_ser
     bazhen_test_signal::require_sandbox().unwrap();
     let daemon = Daemon::start().unwrap();
     let terminal = daemon.shell_program(&["sleep", "600"]).unwrap();
-    let lost = opened(&daemon, &terminal, Observe, Size::default()).unwrap();
+    let lost = daemon
+        .attached_view(&terminal, Observe, Size::default())
+        .unwrap();
     let id = lost.attachment_id().unwrap();
     let events = events_from_now(&daemon).unwrap();
     daemon
@@ -244,7 +232,9 @@ fn ends_a_view_as_disconnected_when_its_holder_drops_the_daemon_s_stream_and_ser
         ended_for(&events, &id, "disconnected")
     })
     .unwrap();
-    let next = opened(&daemon, &terminal, Observe, Size::default()).unwrap();
+    let next = daemon
+        .attached_view(&terminal, Observe, Size::default())
+        .unwrap();
     next.wait_for("the next view's snapshot", |seen| seen.snapshot().is_some())
         .unwrap();
     assert_eq!(
@@ -286,16 +276,24 @@ fn leaves_its_holder_no_connection_of_a_view_after_views_come_go_and_fall_behind
     bazhen_test_signal::require_sandbox().unwrap();
     let daemon = Daemon::start().unwrap();
     let terminal = daemon.shell_program(&FLOOD).unwrap();
-    drop(opened(&daemon, &terminal, Observe, Size::default()).unwrap());
+    drop(
+        daemon
+            .attached_view(&terminal, Observe, Size::default())
+            .unwrap(),
+    );
     let sockets = daemon.holder_socket_count(&terminal).unwrap();
     let settled = steady(&sockets).unwrap();
     for _ in 0..20 {
-        drop(opened(&daemon, &terminal, Observe, Size::default()).unwrap());
+        drop(
+            daemon
+                .attached_view(&terminal, Observe, Size::default())
+                .unwrap(),
+        );
     }
-    let stalled = opened(&daemon, &terminal, Interactive, BIG).unwrap();
+    let stalled = daemon.attached_view(&terminal, Interactive, BIG).unwrap();
     let events = events_from_now(&daemon).unwrap();
     stalled.stall();
-    let live = opened(&daemon, &terminal, Observe, BIG).unwrap();
+    let live = daemon.attached_view(&terminal, Observe, BIG).unwrap();
     evicted(&events, &stalled, &live).unwrap();
     drop(live);
     stalled.resume();

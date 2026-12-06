@@ -1062,12 +1062,6 @@ export class Daemon {
     return (await holderLook(this.holderAt(this.requireTerminal(agentId)))).title;
   }
 
-  /** Where the terminal's program has its cursor: column and row on the screen, from zero. */
-  async cursor(of: ScreenOf): Promise<[number, number]> {
-    const terminalId = typeof of === "string" ? this.requireTerminal(of) : of.terminalId;
-    return (await holderLook(this.holderAt(terminalId))).cursor;
-  }
-
   /** The screen row the agent's program has its cursor on. */
   async cursorRow(agentId: string): Promise<string> {
     return (await holderLook(this.holderAt(this.requireTerminal(agentId)))).cursorRow;
@@ -1935,34 +1929,4 @@ export class View {
   close(): void {
     this.ws.close();
   }
-}
-
-/** `Ctrl-]` twice: what detaches unless the person names other keys. */
-export const DETACH = "\x1d\x1d";
-
-/**
- * `bazhen terminals attach <target>` in a terminal of its own, which util-linux's `script` gives it, sized
- * as a person's would be: what it shows, keys to type into it, and how it exits.
- */
-export function attachInScript(daemon: Daemon, target: string) {
-  const child = spawn(
-    "script",
-    ["-qfec", `stty cols 100 rows 30 && exec bazhen terminals attach ${target}`, "/dev/null"],
-    { env: daemon.env, stdio: ["pipe", "pipe", "inherit"] },
-  );
-  let shown = "";
-  child.stdout.on("data", (chunk: Buffer) => (shown += chunk.toString("utf8")));
-  const exited = new Promise<number | null>((resolve) => child.once("exit", resolve));
-  return {
-    shown: () => shown,
-    /** Waits until it has shown `text`, saying what it showed instead if it never does. */
-    shows: (text: string, what: string) =>
-      waitUntil(() => shown.includes(text), what).catch((err: unknown) => {
-        throw new Error(`${String(err)}; it showed ${JSON.stringify(shown)}`);
-      }),
-    type: (keys: string) => child.stdin.write(keys),
-    exited,
-    /** Detaches, should a test have left it attached. */
-    leave: () => child.stdin.end(DETACH),
-  };
 }

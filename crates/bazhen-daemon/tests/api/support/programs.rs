@@ -44,7 +44,7 @@ impl Programs {
                 "#!/bin/sh\n\
                  if [ -n \"${{BAZHEN_AGENT_ID-}}\" ] &&\n\
                  \x20 mv {next} {quoted}\"/taken-$BAZHEN_AGENT_ID\" 2>/dev/null; then\n\
-                 \x20 exec /bin/sh {quoted}\"/taken-$BAZHEN_AGENT_ID\"\n\
+                 \x20 exec /bin/sh {quoted}\"/taken-$BAZHEN_AGENT_ID\" \"$@\"\n\
                  fi\n\
                  exec {claude} \"$@\"\n",
                 next = at("next"),
@@ -85,7 +85,25 @@ impl Programs {
         argv: &[&str],
         launch: impl FnOnce() -> Res<String>,
     ) -> Res<String> {
-        self.queued("next", argv, launch)
+        self.queued("next", "", argv, launch)
+    }
+
+    /// As `as_next_agent`, with the program first telling the daemon, through `hook`, that a
+    /// prompt was submitted in the session the launch gave it, as Claude Code's hook does from
+    /// inside its terminal: the sign of life that makes the agent run.
+    pub(crate) fn as_next_running_agent(
+        &self,
+        hook: &Path,
+        argv: &[&str],
+        launch: impl FnOnce() -> Res<String>,
+    ) -> Res<String> {
+        let report = format!(
+            "for arg; do [ \"${{prev-}}\" = --session-id ] && session=$arg; prev=$arg; done\n\
+             printf '{{\"session_id\":\"%s\",\"prompt\":\"\",\"prompt_id\":\"p-0\"}}' \"$session\" |\n\
+             \x20 {} UserPromptSubmit\n",
+            shell_word(&hook.display().to_string())
+        );
+        self.queued("next", &report, argv, launch)
     }
 
     /// Queues `argv` for the next shell the daemon opens, which runs it in place of the shell;
@@ -95,21 +113,23 @@ impl Programs {
         argv: &[&str],
         open: impl FnOnce() -> Res<String>,
     ) -> Res<String> {
-        self.queued("next-shell", argv, open)
+        self.queued("next-shell", "", argv, open)
     }
 
-    /// Queues `argv` in `queue`, runs `open`, and answers the id it answered once the program has
-    /// gone to it. If it went nowhere the queue is emptied, since a program left queued would run
-    /// in place of the next Claude Code or shell.
+    /// Queues `argv` in `queue`, after `prelude`, runs `open`, and answers the id it answered once
+    /// the program has gone to it. The stand-in runs the queued script with the arguments it was
+    /// given, which `prelude` may read. If it went nowhere the queue is emptied, since a program
+    /// left queued would run in place of the next Claude Code or shell.
     fn queued(
         &self,
         queue: &str,
+        prelude: &str,
         argv: &[&str],
         open: impl FnOnce() -> Res<String>,
     ) -> Res<String> {
         let next = self.dir.join(queue);
         let words: Vec<String> = argv.iter().map(|arg| shell_word(arg)).collect();
-        fs::write(&next, format!("exec {}\n", words.join(" ")))?;
+        fs::write(&next, format!("{prelude}exec {}\n", words.join(" ")))?;
         let id = open().and_then(|id| {
             wait_until("a launch to take the program", || Ok(!next.exists()))?;
             Ok(id)
