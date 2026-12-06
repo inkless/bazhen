@@ -1,0 +1,335 @@
+//! A stand-in for the Responses API, so the real Codex TUI can take turns in a test without
+//! an account. Each reply is picked by the latest user text:
+//!
+//! - `[[fake:shell:<command>]]`: a call to the shell tool Codex offers, running `<command>` outside
+//!   the sandbox, which raises an approval request; then `done` once it has run.
+//! - `[[fake:slow:<ms>]]`: the reply, sent `<ms>` milliseconds late.
+//! - `[[fake:ask]]`: a `request_user_input` call, one question with two choices; then `done`.
+//! - Anything else: a short text reply echoing it.
+//!
+//! Every Responses request is kept, so a test can check what the model was sent.
+
+use std::sync::Mutex;
+
+use serde_json::{Value, json};
+
+use crate::Error;
+use crate::fake_http::{Reply, Server, keep, markers, next_id};
+
+/// The question `[[fake:ask]]` asks.
+pub const FAKE_QUESTION: &str = "Which branch should it work on?";
+
+/// Codex's shell tools, in the order the fake prefers them.
+const SHELL_TOOLS: [&str; 3] = ["shell_command", "exec_command", "shell"];
+
+/// The fake, serving on a free loopback port until it is dropped.
+#[derive(Debug)]
+pub struct FakeResponses {
+    server: Server,
+}
+
+impl FakeResponses {
+    /// Starts the fake on a free loopback port.
+    ///
+    /// # Errors
+    ///
+    /// When no loopback port can be bound.
+    pub fn start() -> Result<Self, Error> {
+        Ok(Self {
+            server: Server::start("the fake Responses API", reply_to)?,
+        })
+    }
+
+    /// Its base URL, for a Codex model provider's `base_url` less its `/v1`.
+    pub fn url(&self) -> &str {
+        self.server.url()
+    }
+
+    /// The body of every Responses request so far, in the order they came.
+    pub fn requests(&self) -> Vec<String> {
+        self.server.requests()
+    }
+}
+
+/// The reply to a request for `path` with `body`, keeping the body of each Responses request.
+fn reply_to(path: &str, body: &[u8], requests: &Mutex<Vec<String>>) -> Reply {
+    if !path.ends_with("/responses") {
+        return Reply::json("404 Not Found", &json!({}));
+    }
+    let text = String::from_utf8_lossy(body).into_owned();
+    keep(requests, &text);
+    let Ok(request) = serde_json::from_str::<Value>(&text) else {
+        return Reply::json(
+            "400 Bad Request",
+            &json!({ "error": "the body is not JSON" }),
+        );
+    };
+    let items = request
+        .get("input")
+        .and_then(Value::as_array)
+        .map_or(&[][..], Vec::as_slice);
+    let user = items
+        .iter()
+        .rev()
+        .find(|i| i.get("role").and_then(Value::as_str) == Some("user"))
+        .map_or_else(String::new, text_of);
+    let output = if items
+        .last()
+        .and_then(|i| i.get("type"))
+        .and_then(Value::as_str)
+        == Some("function_call_output")
+    {
+        message("done")
+    } else if let Some(command) = markers(&user, "shell").first() {
+        shell_call(request.get("tools"), command)
+    } else if user.contains("[[fake:ask]]") {
+        ask_call()
+    } else {
+        let tail: String = {
+            let chars: Vec<char> = user.chars().collect();
+            chars
+                .get(chars.len().saturating_sub(80)..)
+                .unwrap_or_default()
+                .iter()
+                .collect()
+        };
+        message(&format!("echo: {tail}"))
+    };
+    respond(&output).slowed_by(&user)
+}
+
+/// An input item's text, whether its content is a string or a list of parts.
+fn text_of(item: &Value) -> String {
+    match item.get("content") {
+        Some(Value::String(text)) => text.clone(),
+        Some(Value::Array(parts)) => parts
+            .iter()
+            .filter_map(|p| p.get("text").and_then(Value::as_str))
+            .collect(),
+        _ => String::new(),
+    }
+}
+
+/// One response's stream around the events of its one output item, as Codex reads a provider's.
+fn respond(output: &[Value]) -> Reply {
+    let id = next_id("resp");
+    let mut events = vec![json!({
+        "type": "response.created",
+        "response": { "id": id, "status": "in_progress" },
+    })];
+    events.extend_from_slice(output);
+    events.push(json!({
+        "type": "response.completed",
+        "response": {
+            "id": id,
+            "status": "completed",
+            "usage": {
+                "input_tokens": 10,
+                "input_tokens_details": { "cached_tokens": 0 },
+                "output_tokens": 5,
+                "output_tokens_details": { "reasoning_tokens": 0 },
+                "total_tokens": 15,
+            },
+        },
+    }));
+    Reply::events(&events)
+}
+
+/// An assistant message of `text`, in one delta.
+fn message(text: &str) -> Vec<Value> {
+    let id = next_id("msg");
+    let item = |status: &str, content: Value| json!({ "type": "message", "id": id, "role": "assistant", "status": status, "content": content });
+    vec![
+        json!({ "type": "response.output_item.added", "output_index": 0, "item": item("in_progress", json!([])) }),
+        json!({
+            "type": "response.output_text.delta",
+            "item_id": id,
+            "output_index": 0,
+            "content_index": 0,
+            "delta": text,
+        }),
+        json!({
+            "type": "response.output_item.done",
+            "output_index": 0,
+            "item": item("completed", json!([{ "type": "output_text", "text": text, "annotations": [] }])),
+        }),
+    ]
+}
+
+/// A call to the tool `name` with `arguments`, added and done at once.
+fn function_call(name: &str, arguments: &Value) -> Vec<Value> {
+    let item = json!({
+        "type": "function_call",
+        "id": next_id("fc"),
+        "call_id": next_id("call"),
+        "name": name,
+        "arguments": arguments.to_string(),
+        "status": "completed",
+    });
+    vec![
+        json!({ "type": "response.output_item.added", "output_index": 0, "item": item }),
+        json!({ "type": "response.output_item.done", "output_index": 0, "item": item }),
+    ]
+}
+
+/// A call to whichever shell tool Codex offered in `tools`, asking to run `command` outside the
+/// sandbox, which under `approval_policy = "on-request"` raises an approval request.
+fn shell_call(tools: Option<&Value>, command: &str) -> Vec<Value> {
+    let offered: Vec<&str> = tools
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|t| {
+            t.get("name")
+                .or_else(|| t.get("type"))
+                .and_then(Value::as_str)
+        })
+        .collect();
+    let name = SHELL_TOOLS
+        .into_iter()
+        .find(|n| offered.contains(n))
+        .unwrap_or("shell");
+    let mut arguments = match name {
+        "shell_command" => json!({ "command": command }),
+        "exec_command" => json!({ "cmd": command }),
+        _ => json!({ "command": ["bash", "-lc", command] }),
+    };
+    if let Some(arguments) = arguments.as_object_mut() {
+        arguments.insert("sandbox_permissions".to_owned(), json!("require_escalated"));
+        arguments.insert("justification".to_owned(), json!("the test asks"));
+    }
+    function_call(name, &arguments)
+}
+
+/// A `request_user_input` call, Codex's tool for asking the human, with one question.
+fn ask_call() -> Vec<Value> {
+    let question = json!({
+        "id": "branch",
+        "header": "Branch",
+        "question": FAKE_QUESTION,
+        "options": [
+            { "label": "main (Recommended)", "description": "The default branch" },
+            { "label": "dev", "description": "Work in progress" },
+        ],
+    });
+    function_call("request_user_input", &json!({ "questions": [question] }))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::*;
+
+    /// The output item a request with `input` and `tools` is answered with, and the delay.
+    fn answered(input: &Value, tools: &Value) -> (Value, Duration) {
+        let requests = Mutex::new(Vec::new());
+        let body = json!({ "input": input, "tools": tools }).to_string();
+        let reply = reply_to("/v1/responses", body.as_bytes(), &requests);
+        assert_eq!(reply.status, "200 OK");
+        let events: Vec<Value> = reply
+            .body
+            .split("\n\n")
+            .filter_map(|e| e.split_once("data: "))
+            .map(|(_, data)| serde_json::from_str(data).unwrap())
+            .collect();
+        let done = events
+            .iter()
+            .find(|e| e.get("type") == Some(&json!("response.output_item.done")))
+            .and_then(|e| e.get("item"))
+            .cloned()
+            .unwrap();
+        assert_eq!(
+            [events.first(), events.last()].map(|e| e.and_then(|e| e.get("type")).cloned()),
+            [
+                Some(json!("response.created")),
+                Some(json!("response.completed"))
+            ]
+        );
+        (done, reply.delay)
+    }
+
+    fn user(text: &str) -> Value {
+        json!({ "role": "user", "content": [{ "type": "input_text", "text": text }] })
+    }
+
+    fn arguments(item: &Value) -> Value {
+        serde_json::from_str(item.get("arguments").and_then(Value::as_str).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn calls_the_shell_tool_codex_offers_for_a_shell_marker_and_says_done_once_it_ran() {
+        let shell = json!([user("[[fake:shell:touch x]]")]);
+        let (call, _) = answered(
+            &shell,
+            &json!([{ "name": "exec_command" }, { "name": "shell" }]),
+        );
+        assert_eq!(
+            (call.get("name"), arguments(&call)),
+            (
+                Some(&json!("exec_command")),
+                json!({ "cmd": "touch x", "sandbox_permissions": "require_escalated", "justification": "the test asks" })
+            )
+        );
+        let (fallback, _) = answered(&shell, &json!([]));
+        assert_eq!(
+            arguments(&fallback).get("command"),
+            Some(&json!(["bash", "-lc", "touch x"]))
+        );
+        let ran = json!([user("[[fake:shell:touch x]]"), { "type": "function_call_output", "output": "ok" }]);
+        let (done, _) = answered(&ran, &json!([]));
+        assert_eq!(done.pointer("/content/0/text"), Some(&json!("done")));
+    }
+
+    #[test]
+    fn asks_one_question_for_an_ask_marker_and_echoes_anything_else_late_if_slow() {
+        let (ask, _) = answered(&json!([user("[[fake:ask]]")]), &json!([]));
+        assert_eq!(
+            (
+                ask.get("name"),
+                arguments(&ask).pointer("/questions/0/question")
+            ),
+            (
+                Some(&json!("request_user_input")),
+                Some(&json!(FAKE_QUESTION))
+            )
+        );
+        let long = format!("{} tail", "x".repeat(100));
+        let earlier = json!({ "role": "user", "content": "earlier" });
+        let (echo, delay) = answered(
+            &json!([earlier, { "role": "assistant", "content": "hi" }, user(&format!("[[fake:slow:30]] {long}"))]),
+            &json!([]),
+        );
+        let text = echo
+            .pointer("/content/0/text")
+            .and_then(Value::as_str)
+            .unwrap();
+        assert_eq!(
+            (
+                text.strip_prefix("echo: ").map(|t| t.chars().count()),
+                text.ends_with(" tail"),
+                delay
+            ),
+            (Some(80), true, Duration::from_millis(30))
+        );
+    }
+
+    #[test]
+    fn keeps_each_responses_request_and_answers_others_not_found() {
+        let requests = Mutex::new(Vec::new());
+        let other = reply_to("/v1/models", b"", &requests);
+        let garbled = reply_to("/v1/responses", b"{not json", &requests);
+        assert_eq!(
+            (
+                other.status,
+                garbled.status,
+                requests.lock().unwrap().clone()
+            ),
+            (
+                "404 Not Found",
+                "400 Bad Request",
+                vec!["{not json".to_owned()]
+            )
+        );
+    }
+}

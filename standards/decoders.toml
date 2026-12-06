@@ -1887,12 +1887,24 @@ checksum = "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d"
 "crates/bazhen-testkit/src/holders.rs::close_holder" = """\
   writes a hello and a close to a holder a test's daemon started, then reads its socket to the end \
   and drops what it read, unparsed"""
-"crates/bazhen-testkit/src/fake_anthropic.rs::read_request" = """\
-  hands a request the Claude Code a test started sends to bazhen-client's Framing::end_of, \
-  split_head, content_length and body, which the client crate's framing target fuzzes, and takes \
-  the request line's second word, cut at its query, as the path"""
 "crates/bazhen-testkit/src/fake_anthropic.rs::reply_to" = """\
   compares a path read_request gave with two suffixes, and hands a Messages request's body to \
+  serde_json, which is the decoder; it reads the Values it gives through get and as_*, and scans \
+  the strings among them for [[fake:...]] markers with str's find and starts_with, taking a \
+  slow marker's milliseconds only as ASCII digits, through str::parse"""
+"crates/bazhen-testkit/src/fake_http.rs::Server::start" = """\
+  takes the fake's answer as a function of a request's body, and hands it to accept unread"""
+"crates/bazhen-testkit/src/fake_http.rs::accept" = """\
+  takes the fake's answer as a function of a request's body, and hands it to serve unread"""
+"crates/bazhen-testkit/src/fake_http.rs::serve" = """\
+  hands the body read_request gave to the fake's answer, which is listed on its own, and writes \
+  what that gives back"""
+"crates/bazhen-testkit/src/fake_http.rs::read_request" = """\
+  hands a request the Claude Code or Codex a test started sends to bazhen-client's \
+  Framing::end_of, split_head, content_length and body, which the client crate's framing target \
+  fuzzes, and takes the request line's second word, cut at its query, as the path"""
+"crates/bazhen-testkit/src/fake_responses.rs::reply_to" = """\
+  compares a path read_request gave with a suffix, and hands a Responses request's body to \
   serde_json, which is the decoder; it reads the Values it gives through get and as_*, and scans \
   the strings among them for [[fake:...]] markers with str's find and starts_with, taking a \
   slow marker's milliseconds only as ASCII digits, through str::parse"""

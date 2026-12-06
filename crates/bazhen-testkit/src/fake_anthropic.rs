@@ -13,18 +13,12 @@
 //!
 //! Every Messages request is kept, so a test can check what the model was sent.
 
-use std::fmt::Write as _;
-use std::io::{self, Read as _, Write as _};
-use std::net::{SocketAddr, TcpListener, TcpStream};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
-use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::sync::Mutex;
 
-use bazhen_client::framing::{self, Framing, Limits};
 use serde_json::{Value, json};
 
 use crate::Error;
+use crate::fake_http::{Reply, Server, keep, markers, next_id};
 
 /// The question `[[fake:ask]]` asks.
 pub const FAKE_QUESTION: &str = "Which database should it use?";
@@ -33,16 +27,10 @@ pub const FAKE_QUESTION: &str = "Which database should it use?";
 pub const SUBAGENT_PROMPT: &str = "A background task. [[fake:slow:8000]]";
 
 /// How long a connection may send nothing before the fake drops it.
-const IDLE: Duration = Duration::from_secs(60);
-
 /// The fake, serving on a free loopback port until it is dropped.
 #[derive(Debug)]
 pub struct FakeAnthropic {
-    url: String,
-    address: SocketAddr,
-    requests: Arc<Mutex<Vec<String>>>,
-    stopping: Arc<AtomicBool>,
-    accepting: Option<JoinHandle<()>>,
+    server: Server,
 }
 
 impl FakeAnthropic {
@@ -52,146 +40,19 @@ impl FakeAnthropic {
     ///
     /// When no loopback port can be bound.
     pub fn start() -> Result<Self, Error> {
-        let listener = TcpListener::bind("127.0.0.1:0")
-            .map_err(Error::io("binding the fake Anthropic API"))?;
-        let address = listener
-            .local_addr()
-            .map_err(Error::io("the fake Anthropic API's address"))?;
-        let requests = Arc::new(Mutex::new(Vec::new()));
-        let stopping = Arc::new(AtomicBool::new(false));
-        let accepting = {
-            let (requests, stopping) = (Arc::clone(&requests), Arc::clone(&stopping));
-            thread::spawn(move || accept(&listener, &requests, &stopping))
-        };
         Ok(Self {
-            url: format!("http://{address}"),
-            address,
-            requests,
-            stopping,
-            accepting: Some(accepting),
+            server: Server::start("the fake Anthropic API", reply_to)?,
         })
     }
 
     /// Its base URL, for Claude Code's `ANTHROPIC_BASE_URL`.
     pub fn url(&self) -> &str {
-        &self.url
+        self.server.url()
     }
 
     /// The body of every Messages request so far, in the order they came.
     pub fn requests(&self) -> Vec<String> {
-        self.requests
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
-    }
-}
-
-impl Drop for FakeAnthropic {
-    /// Stops accepting connections; one already open is answered all the same.
-    fn drop(&mut self) {
-        self.stopping.store(true, Ordering::SeqCst);
-        // Wakes the accept, which then sees it is stopping. One that can't be woken is left to
-        // end with the process rather than waited on for ever.
-        let woken = TcpStream::connect(self.address).is_ok();
-        if let Some(accepting) = self.accepting.take()
-            && woken
-        {
-            let _ = accepting.join();
-        }
-    }
-}
-
-fn accept(listener: &TcpListener, requests: &Arc<Mutex<Vec<String>>>, stopping: &AtomicBool) {
-    for conn in listener.incoming() {
-        if stopping.load(Ordering::SeqCst) {
-            return;
-        }
-        match conn {
-            Ok(conn) => {
-                let requests = Arc::clone(requests);
-                thread::spawn(move || serve(conn, &requests));
-            }
-            // Out of descriptors, say: let some close rather than spin.
-            Err(_) => thread::sleep(Duration::from_millis(10)),
-        }
-    }
-}
-
-/// Answers the one request on `conn`, then hangs up: each reply says it closes the connection.
-fn serve(mut conn: TcpStream, requests: &Mutex<Vec<String>>) -> io::Result<()> {
-    conn.set_read_timeout(Some(IDLE))?;
-    let Some((path, body)) = read_request(&mut conn)? else {
-        return Ok(());
-    };
-    let reply = reply_to(&path, &body, requests);
-    thread::sleep(reply.delay);
-    // One write, so no part of the reply waits on the ACK of another.
-    let whole = format!(
-        "HTTP/1.1 {}\r\ncontent-type: {}\r\ncontent-length: {}\r\ncache-control: no-cache\r\n\
-         connection: close\r\n\r\n{}",
-        reply.status,
-        reply.content_type,
-        reply.body.len(),
-        reply.body
-    );
-    conn.write_all(whole.as_bytes())?;
-    conn.flush()
-}
-
-/// One HTTP/1.1 request's path, less its query, and its body, its chunks joined if it sent them;
-/// `None` if the peer hung up before sending any. Where it ends, and what its head and body are, is
-/// bazhen-client's framing's to say, as for the daemon's replies.
-fn read_request(conn: &mut TcpStream) -> io::Result<Option<(String, Vec<u8>)>> {
-    let limits = Limits {
-        head: 64 << 10,
-        body: 64 << 20,
-        chunked: true,
-    };
-    let refused = |what: &str| io::Error::new(io::ErrorKind::InvalidData, what.to_owned());
-    let mut framing = Framing::new(limits);
-    let mut bytes = Vec::new();
-    let mut chunk = vec![0; 64 << 10];
-    let end = loop {
-        if let Some(end) = framing.end_of(&bytes) {
-            break end;
-        }
-        match conn.read(&mut chunk)? {
-            0 if bytes.is_empty() => return Ok(None),
-            0 => return Err(io::ErrorKind::UnexpectedEof.into()),
-            n => bytes.extend_from_slice(chunk.get(..n).unwrap_or_default()),
-        }
-    };
-    let request = bytes.get(..end).unwrap_or_default();
-    let (head, _) = framing::split_head(request).ok_or_else(|| refused("no head"))?;
-    if head.len() > limits.head {
-        return Err(refused("a head over its limit"));
-    }
-    if framing::content_length(head).is_some_and(|n| n > limits.body) {
-        return Err(refused("a body over its limit"));
-    }
-    let body = framing::body(request, limits).ok_or_else(|| refused("bad chunks"))?;
-    let target = head.split(' ').nth(1).unwrap_or_default();
-    let path = target.split('?').next().unwrap_or_default().to_owned();
-    Ok(Some((path, body)))
-}
-
-/// What the fake sends back, and how long it waits first.
-#[derive(Debug)]
-struct Reply {
-    status: &'static str,
-    content_type: &'static str,
-    body: String,
-    delay: Duration,
-}
-
-impl Reply {
-    fn json(status: &'static str, body: &Value) -> Self {
-        Self {
-            status,
-            content_type: "application/json",
-            body: body.to_string(),
-            delay: Duration::ZERO,
-        }
+        self.server.requests()
     }
 }
 
@@ -204,10 +65,7 @@ fn reply_to(path: &str, body: &[u8], requests: &Mutex<Vec<String>>) -> Reply {
         return Reply::json("404 Not Found", &json!({}));
     }
     let text = String::from_utf8_lossy(body).into_owned();
-    requests
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .push(text.clone());
+    keep(requests, &text);
     let request = if text.is_empty() {
         Ok(json!({}))
     } else {
@@ -220,19 +78,12 @@ fn reply_to(path: &str, body: &[u8], requests: &Mutex<Vec<String>>) -> Reply {
     if text_of(latest).contains("[[fake:error]]") {
         return api_error("fake error");
     }
-    let mut reply = if request.get("stream").and_then(Value::as_bool) == Some(true) {
+    let reply = if request.get("stream").and_then(Value::as_bool) == Some(true) {
         streamed(&request, &answer(&request))
     } else {
         whole(&request, &answer(&request))
     };
-    reply.delay = Duration::from_millis(
-        markers(&text_of(latest), "slow")
-            .into_iter()
-            .find(|ms| ms.bytes().all(|b| b.is_ascii_digit()))
-            .and_then(|ms| ms.parse().ok())
-            .unwrap_or(0),
-    );
-    reply
+    reply.slowed_by(&text_of(latest))
 }
 
 /// An error the API sends for a request it refuses, which Claude Code doesn't retry.
@@ -383,43 +234,6 @@ fn text_of(content: Option<&Value>) -> String {
     }
 }
 
-/// The argument of each `[[fake:<kind>:<argument>]]` in `text`, in order: an argument holds no
-/// `]` and is never empty.
-fn markers<'a>(text: &'a str, kind: &str) -> Vec<&'a str> {
-    let opening = format!("[[fake:{kind}:");
-    let mut found = Vec::new();
-    let mut from = 0;
-    // As a regex would: an opening inside a marker already found is part of its argument.
-    while let Some(at) = text.get(from..).and_then(|rest| rest.find(&opening)) {
-        let start = from + at + opening.len();
-        let argument = text
-            .get(start..)
-            .and_then(|rest| rest.get(..rest.find(']')?))
-            .filter(|argument| !argument.is_empty())
-            .filter(|argument| {
-                text.get(start + argument.len()..)
-                    .is_some_and(|rest| rest.starts_with("]]"))
-            });
-        match argument {
-            Some(argument) => {
-                found.push(argument);
-                from = start + argument.len() + 2;
-            }
-            None => from += at + 1,
-        }
-    }
-    found
-}
-
-/// A fresh id for a message or a tool call.
-fn next_id(prefix: &str) -> String {
-    static IDS: AtomicU64 = AtomicU64::new(0);
-    format!(
-        "{prefix}_fake{:06}",
-        IDS.fetch_add(1, Ordering::Relaxed) + 1
-    )
-}
-
 fn stop_reason(answer: &Answer) -> &'static str {
     match answer {
         Answer::Tool { .. } => "tool_use",
@@ -487,19 +301,17 @@ fn streamed(request: &Value, answer: &Answer) -> Reply {
         }),
         json!({ "type": "message_stop" }),
     ];
-    Reply {
-        status: "200 OK",
-        content_type: "text/event-stream",
-        body: events.iter().fold(String::new(), |mut body, event| {
-            let _ = write!(body, "event: {}\ndata: {event}\n\n", type_of(event));
-            body
-        }),
-        delay: Duration::ZERO,
-    }
+    Reply::events(&events)
 }
 
 #[cfg(test)]
 mod tests {
+    use std::io::{Read as _, Write as _};
+    use std::net::TcpStream;
+    use std::time::Duration;
+
+    use bazhen_client::framing::{self, Limits};
+
     use super::*;
 
     fn user(content: &Value) -> Value {
@@ -605,16 +417,6 @@ mod tests {
     }
 
     #[test]
-    fn finds_markers_whose_argument_is_closed_and_not_empty_as_a_regex_would() {
-        let text = "[[fake:bash:a]] [[fake:bash:]] [[fake:bash:b] c]] [[fake:bash:d]]";
-        assert_eq!(markers(text, "bash"), ["a", "d"]);
-        assert_eq!(
-            markers("[[fake:bash:a [[fake:bash:b]]", "bash"),
-            ["a [[fake:bash:b"]
-        );
-    }
-
-    #[test]
     fn refuses_an_error_marker_and_delays_a_slow_one_and_keeps_each_messages_request() {
         let requests = Mutex::new(Vec::new());
         let body = |text: &str| json!({ "messages": [user(&json!(text))] }).to_string();
@@ -671,7 +473,7 @@ mod tests {
     /// Sends `request`, raw, to `fake` and reads the whole reply, which must end where its head
     /// says, as an HTTP client would take it.
     fn exchange(fake: &FakeAnthropic, request: &str) -> String {
-        let mut conn = TcpStream::connect(fake.address).unwrap();
+        let mut conn = TcpStream::connect(fake.server.address).unwrap();
         conn.set_read_timeout(Some(Duration::from_secs(10)))
             .unwrap();
         conn.write_all(request.as_bytes()).unwrap();
@@ -769,16 +571,5 @@ mod tests {
         let bare = exchange(&fake, "POST /v1/messages HTTP/1.1\r\nHost: x\r\n\r\n");
         assert!(bare.contains("\"text\":\"ok\""), "{bare}");
         assert_eq!(fake.requests().len(), 4);
-    }
-
-    #[test]
-    fn stops_accepting_once_dropped() {
-        let fake = FakeAnthropic::start().unwrap();
-        let address = fake.address;
-        drop(fake);
-        assert_eq!(
-            TcpStream::connect(address).map_err(|e| e.kind()).err(),
-            Some(io::ErrorKind::ConnectionRefused)
-        );
     }
 }

@@ -5,6 +5,8 @@
 
 pub mod daemon;
 pub mod fake_anthropic;
+mod fake_http;
+pub mod fake_responses;
 pub mod holders;
 pub mod run;
 pub mod sandbox;
