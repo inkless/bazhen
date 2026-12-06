@@ -177,18 +177,18 @@ pub fn kills(literals: &[Literal], code: &str, patterns: &Patterns) -> Vec<Kill>
         };
         let value = l.value.as_str();
         if is_program(value, &[SYSTEMCTL]) && any(&|a| SYSTEMCTL_KILLS.contains(&a)) {
-            hit(format!("{SYSTEMCTL} kill"));
+            hit(format!("a kill by {SYSTEMCTL}"));
         }
         if SYSTEMCTL_KILLS.contains(&value)
             && pattern::found(&patterns.systemctl_call, before(code, l.at, 200))
         {
-            hit(format!("{SYSTEMCTL} kill"));
+            hit(format!("a kill by {SYSTEMCTL}"));
         }
         if is_program(value, &[LOGINCTL]) && any(&|a| LOGINCTL_KILLS.contains(&a)) {
-            hit(format!("{LOGINCTL} kill"));
+            hit(format!("a kill by {LOGINCTL}"));
         }
         if is_program(value, &[FUSER]) && any(&fuser_kill) {
-            hit(format!("{FUSER} -k"));
+            hit(format!("a kill by {FUSER}"));
         }
         if is_program(value, LAUNCHERS) && any(&|a| is_program(a, KILL_PROGRAMS)) {
             hit(format!("a kill by \"{value}\""));
@@ -203,7 +203,7 @@ pub fn names_kill_program(value: &str) -> bool {
 }
 
 /// Whether `code` hands the binding `name` to a process start, as the program it runs, through
-/// any wrappers. A name that isn't a plain ASCII identifier is taken to be handed to one.
+/// any wrappers, by its name or a path ending in it (`Self::NAME`, `consts::NAME`). A name that isn't a plain ASCII identifier is taken to be handed to one.
 ///
 /// # Errors
 ///
@@ -213,7 +213,7 @@ pub fn starts_binding(code: &str, name: &str) -> Result<bool, String> {
         return Ok(true);
     }
     let started = pattern::regex(&format!(
-        r"{PROGRAM_START}\s*\(\s*\[?\s*{WRAPPED}\b{name}\b"
+        r"{PROGRAM_START}\s*\(\s*\[?\s*{WRAPPED}(?:\w+\s*::\s*)*\b{name}\b"
     ))?;
     Ok(pattern::found(&started, code))
 }

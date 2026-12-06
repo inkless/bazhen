@@ -220,13 +220,13 @@ systemctl(vec!["stop".into(), unit], LIMIT)?;
 systemctl(&["--no-block", "stop", unit], LIMIT)?;
 SYSTEMCTL(&["--user", "--no-block", "restart", unit])?;'''
 calls = [
-  "1 systemctl kill",
-  "2 systemctl kill",
-  "3 systemctl kill",
-  "4 systemctl kill",
-  "5 systemctl kill",
-  "6 systemctl kill",
-  "7 systemctl kill",
+  "1 a kill by systemctl",
+  "2 a kill by systemctl",
+  "3 a kill by systemctl",
+  "4 a kill by systemctl",
+  "5 a kill by systemctl",
+  "6 a kill by systemctl",
+  "7 a kill by systemctl",
 ]
 
 [[source]]
@@ -269,9 +269,9 @@ Command::new("env").args(["pkill", "x"]);
 Command::new("timeout").arg("5").arg("kill");
 Command::new("loginctl").args(["list-users"]);'''
 calls = [
-  "1 systemctl kill",
-  "2 loginctl kill",
-  "3 fuser -k",
+  "1 a kill by systemctl",
+  "2 a kill by loginctl",
+  "3 a kill by fuser",
   '4 a kill by "env"',
   '5 a kill by "timeout"',
 ]
@@ -376,3 +376,22 @@ Command::new(other);
 Command::new(kill_switch);
 let names: &'static str = "kill";'''
 calls = []
+
+# A binding handed to a start by a path ending in its name, and bindings to a string a format
+# captures or is handed by name.
+[[source]]
+text = '''impl S { const PROG: &str = "pkill"; }
+mod consts { pub const KILL: &str = "/usr/bin/kill"; }
+Command::new(Self::PROG).arg("x");
+std::process::Command::new(&consts::KILL);
+let k = "kill";
+let a = format!("{k} -9 {pid}");
+let b = format!("{} -9 {}", k, pid);
+let c = format!("{k:>4} {}", "-9");'''
+calls = [
+  '1 a kill by "pkill", started as PROG',
+  '2 a kill by "/usr/bin/kill", started as KILL',
+  '6 a kill by "kill -9 {pid}"',
+  '7 a kill by "kill -9 {}"',
+  '8 a kill by "kill -9"',
+]

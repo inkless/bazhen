@@ -1,10 +1,12 @@
 //! The strings a file's code builds out of strings, for the kill scan (`shell`) to read as it
 //! reads one string, each where its first string is: `concat!` of strings, a `+` chain that
 //! starts with one, an array of strings joined, and `format!` with a string argument put in its
-//! place. A part that isn't a string stands as `{}`, which reads as no target of the shell's own.
+//! place, a binding to one string, by name or captured, standing for it. A part that isn't a
+//! string stands as `{}`, which reads as no target of the shell's own.
 //! Only these forms are read, never an expression in general. And the bindings a `let`, `const`
 //! or `static` gives a value, with where that value is in the code text.
 
+use std::collections::HashMap;
 use std::ops::Range;
 
 use proc_macro2::{Delimiter, TokenStream, TokenTree};
@@ -46,8 +48,18 @@ pub fn string_at(token: &TokenTree, code: &Code) -> Option<Literal> {
     })
 }
 
+/// The value of each `let`, `const` or `static` in a file bound to one string alone, by its name:
+/// the first, where a name is bound more than once.
+type Strings = HashMap<String, String>;
+
 /// Each string `stream` builds out of strings, in order.
 pub fn joined(stream: TokenStream, code: &Code, out: &mut Vec<Literal>) {
+    let mut strings = Strings::new();
+    bound_strings(stream.clone(), code, &mut strings);
+    joined_with(stream, code, &strings, out);
+}
+
+fn joined_with(stream: TokenStream, code: &Code, strings: &Strings, out: &mut Vec<Literal>) {
     let tokens: Vec<TokenTree> = stream.into_iter().collect();
     let mut i = 0;
     while let Some(token) = tokens.get(i) {
@@ -56,14 +68,14 @@ pub fn joined(stream: TokenStream, code: &Code, out: &mut Vec<Literal>) {
             continue;
         }
         if let TokenTree::Group(g) = token {
-            joined(g.stream(), code, out);
+            joined_with(g.stream(), code, strings, out);
         }
         let chained = || {
             let head = !is_punct(i.checked_sub(1).and_then(|b| tokens.get(b)), '+');
             head.then(|| chain(&tokens, i, code)).flatten()
         };
         out.extend(
-            macro_joined(&tokens, i, code)
+            macro_joined(&tokens, i, code, strings)
                 .or_else(|| array_joined(&tokens, i, code))
                 .or_else(chained),
         );
@@ -88,9 +100,43 @@ pub fn bindings(stream: TokenStream, code: &Code, out: &mut Vec<(String, Range<u
     }
 }
 
+/// Each binding in `stream` to one string alone, as `Strings` holds it.
+fn bound_strings(stream: TokenStream, code: &Code, out: &mut Strings) {
+    let tokens: Vec<TokenTree> = stream.into_iter().collect();
+    for (i, token) in tokens.iter().enumerate() {
+        match token {
+            TokenTree::Group(g) => bound_strings(g.stream(), code, out),
+            TokenTree::Ident(word) if ["let", "const", "static"].iter().any(|w| is(word, w)) => {
+                let Some((name, equals, end)) = binding_at(&tokens, i) else {
+                    continue;
+                };
+                let value = tokens
+                    .get(equals + 1..end)
+                    .and_then(|v| only_string(v, code));
+                if let Some(value) = value {
+                    out.entry(name).or_insert(value.value);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 /// The binding whose `let`, `const` or `static` is `tokens[i]`: its name, and its value's range,
 /// from its `=` to its `;`.
 fn binding(tokens: &[TokenTree], i: usize, code: &Code) -> Option<(String, Range<usize>)> {
+    let (name, equals, end) = binding_at(tokens, i)?;
+    let from = place(tokens.get(equals)?, code)?;
+    let to = tokens
+        .get(end)
+        .and_then(|t| place(t, code))
+        .unwrap_or(code.text.len());
+    Some((name, from..to))
+}
+
+/// The name of the binding whose `let`, `const` or `static` is `tokens[i]`, and the places of its
+/// `=` and of its `;`, or the end.
+fn binding_at(tokens: &[TokenTree], i: usize) -> Option<(String, usize, usize)> {
     let mut k = i + 1;
     while matches!(tokens.get(k), Some(TokenTree::Ident(w)) if is(w, "mut") || is(w, "ref")) {
         k += 1;
@@ -102,12 +148,7 @@ fn binding(tokens: &[TokenTree], i: usize, code: &Code) -> Option<(String, Range
         .find(|&e| is_punct(tokens.get(e), ';'))
         .unwrap_or(tokens.len());
     let equals = (k..end).find(|&e| is_punct(tokens.get(e), '='))?;
-    let from = place(tokens.get(equals)?, code)?;
-    let to = tokens
-        .get(end)
-        .and_then(|t| place(t, code))
-        .unwrap_or(code.text.len());
-    Some((syn::ext::IdentExt::unraw(name).to_string(), from..to))
+    Some((syn::ext::IdentExt::unraw(name).to_string(), equals, end))
 }
 
 /// Where `token` starts in the code text.
@@ -164,8 +205,9 @@ fn chain(tokens: &[TokenTree], i: usize, code: &Code) -> Option<Literal> {
     })
 }
 
-/// `concat!` of strings, or `format!` with a string argument, at `tokens[i]`.
-fn macro_joined(tokens: &[TokenTree], i: usize, code: &Code) -> Option<Literal> {
+/// `concat!` of strings, or `format!` with a string argument, at `tokens[i]`: a string, or a
+/// binding to one by its name, captured or handed.
+fn macro_joined(tokens: &[TokenTree], i: usize, code: &Code, strings: &Strings) -> Option<Literal> {
     let Some(TokenTree::Ident(name)) = tokens.get(i) else {
         return None;
     };
@@ -186,25 +228,30 @@ fn macro_joined(tokens: &[TokenTree], i: usize, code: &Code) -> Option<Literal> 
         return None;
     }
     let format = only_string(args.first()?, code)?;
+    let value_of = |value: &[TokenTree]| match value {
+        [TokenTree::Ident(n)] => strings.get(&n.to_string()).cloned(),
+        _ => only_string(value, code).map(|l| l.value),
+    };
     let mut positional = Vec::new();
     let mut named = Vec::new();
     for arg in args.iter().skip(1) {
         match arg.as_slice() {
             [TokenTree::Ident(n), TokenTree::Punct(p), value @ ..] if p.as_char() == '=' => {
-                named.push((n.to_string(), only_string(value, code)));
+                named.push((n.to_string(), value_of(value)));
             }
-            value => positional.push(only_string(value, code)),
+            value => positional.push(value_of(value)),
         }
     }
     let value = formatted(&format.value, |key, next| {
-        let arg = if key.is_empty() {
-            positional.get(next)
+        if key.is_empty() {
+            positional.get(next).cloned().flatten()
         } else if let Ok(n) = key.parse::<usize>() {
-            positional.get(n)
+            positional.get(n).cloned().flatten()
+        } else if let Some((_, given)) = named.iter().find(|(n, _)| n == key) {
+            given.clone()
         } else {
-            named.iter().find(|(n, _)| n == key).map(|(_, v)| v)
-        };
-        arg.and_then(Option::as_ref).map(|l| l.value.clone())
+            strings.get(key).cloned()
+        }
     })?;
     Some(Literal {
         at: format.at,
