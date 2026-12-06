@@ -317,7 +317,8 @@ runner makes. Like `test-all`, it refuses to run off a sandbox. `test-containmen
 nextest's `containment` profile, which runs only `crates/bazhen-host-guard/tests/containment.rs`,
 also left out of every other profile: its tests start holders in scopes of a systemd user manager,
 which only CI's containment job gives, and are ignored as signalling processes, as every test that
-starts a holder is. It refuses to run off a sandbox too. `test-holder` is `test-all` narrowed by a
+starts a holder is. Its profile prints a passing test's output too, so the job's log shows a holder
+that hung up on a hello at its cap. It refuses to run off a sandbox too. `test-holder` is `test-all` narrowed by a
 filterset fixed in xtask to the packages `bazhen-holder` and `bazhen-stand-in-daemon`: the
 holder's tests, its binary's among them, and the chaos tests (`make test-holder`, which
 `make test-real ARGS=holder` runs). It refuses to run off a sandbox as `test-all` does.

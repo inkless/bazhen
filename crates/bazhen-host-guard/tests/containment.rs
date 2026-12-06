@@ -11,7 +11,7 @@ use std::cell::RefCell;
 use std::error::Error;
 use std::fmt::Write as _;
 use std::fs;
-use std::io::Read as _;
+use std::io::{self, Read as _, Write as _};
 use std::os::unix::fs::{PermissionsExt as _, symlink};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -29,7 +29,10 @@ use bazhen_host_guard::scope::{
     Containment, Scoped, TerminalCaps, cgroup_of, in_terminal_scope, is_terminal_scope,
     probe_containment, terminal_scope,
 };
-use bazhen_runtime_holder::{ClientOptions, HELLO, REQUEST, connect};
+use bazhen_runtime_holder::{
+    ClientOptions, ConnectError, HELLO, HolderDisconnected, HolderEnd, REQUEST, RequestError,
+    connect,
+};
 use bazhen_test_signal::{Refused, Signal};
 use rustix::process::Pid;
 use serde_json::json;
@@ -152,6 +155,31 @@ fn holder_binary() -> Result<PathBuf> {
         })
 }
 
+/// Whether the holder hung up on `error`'s connection: before taking it, or before answering its
+/// hello. A hello it refused or answered with a broken frame is no hangup.
+fn hung_up(error: &ConnectError) -> bool {
+    match error {
+        ConnectError::Connect { source, .. } => source.kind() == io::ErrorKind::ConnectionReset,
+        ConnectError::Hello { source, .. } => match &**source {
+            RequestError::Disconnected(HolderDisconnected { end }) => match end {
+                HolderEnd::Eof => true,
+                HolderEnd::Io { kind, .. } => matches!(
+                    kind,
+                    io::ErrorKind::ConnectionReset | io::ErrorKind::BrokenPipe
+                ),
+                HolderEnd::Malformed(_)
+                | HolderEnd::OverCap { .. }
+                | HolderEnd::Abandoned { .. }
+                | HolderEnd::Refused(_) => false,
+            },
+            RequestError::Refused(_)
+            | RequestError::Unsendable(_)
+            | RequestError::Unanswered { .. } => false,
+        },
+        ConnectError::Timeout { .. } => false,
+    }
+}
+
 fn client_options() -> ClientOptions {
     ClientOptions {
         connect: WAIT,
@@ -188,6 +216,15 @@ async fn closed_by_protocol(socket: &Path, holder: HolderProcess) -> bool {
     closed && ended
 }
 
+/// What the holder at `socket` says, once.
+async fn say_hello(socket: &Path) -> Result<HelloReply, ConnectError> {
+    let (client, events) = connect(socket, &client_options()).await?;
+    drop(events);
+    let hello = client.hello().clone();
+    client.end();
+    Ok(hello)
+}
+
 /// A directory of the case's own under `/tmp`, short enough for a socket in it to bind, mode
 /// 0700, as a holders' root must be, removed when the case ends.
 #[derive(Debug)]
@@ -214,13 +251,14 @@ impl Drop for TempDir {
     }
 }
 
-/// A holder a case started: what the start returned, what it was recorded under as it ran, and
-/// its socket.
+/// A holder a case started: what the start returned, what it was recorded under as it ran, its
+/// socket, and when the start returned.
 #[derive(Debug, Clone)]
 struct Started {
     holder: HolderProcess,
     recorded: Option<HolderProcess>,
     socket: PathBuf,
+    at: Instant,
 }
 
 /// A holder still to be ended, with the handle that reaps it.
@@ -319,6 +357,7 @@ impl Case {
             holder: handle.holder,
             recorded: recorded.get().copied(),
             socket: socket.clone(),
+            at: Instant::now(),
         };
         self.kept.borrow_mut().push(Kept { handle, socket });
         Ok(started)
@@ -330,15 +369,33 @@ impl Case {
         self.start(terminal_id, argv, &self.binary, Some(&self.scoped))
     }
 
-    /// What the holder says at its socket.
+    /// What the holder says at its socket. A holder that hangs up is asked again within `WAIT`,
+    /// each time said on stderr, while the kernel still shows it as the process started; a
+    /// hangup from one that is gone, or any other failure, fails the hello.
     fn hello(&self, started: &Started) -> Result<HelloReply> {
-        self.tokio.block_on(async {
-            let (client, events) = connect(&started.socket, &client_options()).await?;
-            drop(events);
-            let hello = client.hello().clone();
-            client.end();
-            Ok(hello)
-        })
+        let asked = Instant::now();
+        loop {
+            let error = match self.tokio.block_on(say_hello(&started.socket)) {
+                Ok(hello) => return Ok(hello),
+                Err(error) if hung_up(&error) => error,
+                Err(error) => return Err(error.into()),
+            };
+            let holder = started.holder;
+            if !is_vouchable(holder) {
+                return Err(format!("{holder:?} hung up and is gone: {error:?}").into());
+            }
+            if asked.elapsed() > WAIT {
+                return Err(
+                    format!("{holder:?} hung up on every hello for {WAIT:?}: {error:?}").into(),
+                );
+            }
+            writeln!(
+                io::stderr(),
+                "{holder:?} hung up on a hello {:?} after its start, and still runs: {error:?}",
+                started.at.elapsed()
+            )?;
+            thread::sleep(POLL);
+        }
     }
 
     /// A property of the user manager's unit for `cgroup`'s scope.

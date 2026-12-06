@@ -37,4 +37,7 @@ default-filter = "not (binary_id(bazhen-capped::namespace) | binary_id(bazhen-ho
 default-filter = "binary_id(bazhen-capped::namespace)"
 
 [profile.containment]
+# A holder that hangs up on a hello at its cap is said on stderr, and a run that passes is where
+# that shows whether holders do.
 default-filter = "binary_id(bazhen-host-guard::containment)"
+success-output = "final"
