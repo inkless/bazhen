@@ -45,8 +45,8 @@ pub(crate) fn run(p: &Parsed, daemon: &Daemon, out: &mut Out) -> Result<Exit, Fa
     }
 }
 
-/// What a verb has to say: its answer, or that the agent it starts was still starting when
-/// `START` ran out, which exits as a wait that ran out does.
+/// What a verb has to say: its answer, or that the agent it starts is starting still, or may
+/// yet start, once its call ended unanswered, which exits as a wait that ran out does.
 enum Said {
     Done(String),
     /// `said` for the person, or `json` with `--json`.
@@ -60,8 +60,7 @@ impl Said {
     fn starting(label: &str, id: &str, json: Option<String>) -> Self {
         Self::Starting {
             said: format!(
-                "{label} is starting still, after {} s: bazhen agents wait {id} running waits for it",
-                START.as_secs()
+                "{label} is starting still: bazhen agents wait {id} running waits for it"
             ),
             json,
         }
@@ -240,8 +239,8 @@ fn said(command: Command, label: &str, r: &AgentCommandResponse, json: bool) -> 
     }))
 }
 
-/// Where a start whose answer didn't come within `START` left the agent `id`, sent at
-/// `generation`: the daemon runs a command to its end whether or not its caller waits.
+/// Where a start whose call ended unanswered left the agent `id`, sent at `generation`: the
+/// daemon runs a command to its end whether or not its caller waits.
 fn unanswered(
     daemon: &Daemon,
     command: Command,
@@ -258,17 +257,25 @@ fn unanswered(
         return Ok(Said::starting(&label, id, json));
     }
     // Sent again with its key, a command that took is answered as it was, and one that didn't
-    // is refused for the generation that moved on. At the generation it was sent at, a start
-    // that failed records no key and would run again.
+    // is refused, as the agent has moved on. At the generation it was sent at, a start that
+    // failed records no key and would run again, and one queued behind the agent's turn may yet
+    // run: neither is sent again, nor called failed.
     if agent.generation.is_some_and(|g| g > generation) {
         let r = command.send(daemon, id, generation, idempotency_key)?;
         return said(command, &label, &r, json);
     }
-    Err(Stop::Refused(format!(
-        "{label}: the daemon didn't answer within {} s, and nothing shows the agent started \
-         again: bazhen agents shows where it stands",
-        START.as_secs(),
-    )))
+    let asked = if matches!(command, Command::Relaunch { .. }) {
+        "relaunch"
+    } else {
+        "respawn"
+    };
+    Ok(Said::Starting {
+        said: format!(
+            "{label}: the daemon hasn't answered the {asked}, and may still start the agent: \
+             bazhen agents shows where it stands"
+        ),
+        json: json.then(|| pretty(agent)).transpose()?,
+    })
 }
 
 fn launch(p: &Parsed, daemon: &Daemon) -> Step<Said> {

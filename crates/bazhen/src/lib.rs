@@ -96,8 +96,8 @@ harness compacts at, on every start of the agent. close --confirm-busy ends what
 shells; --force records closed an agent whose terminal's server can't be shown gone, though it
 may still run. relaunch --fresh starts a new harness session when the old one can't resume.
 launch, respawn and relaunch wait up to 60 s for the harness to start, and exit 5 if the agent is
-starting still; --json then prints launch's answer so far, or the agent as the daemon's state
-holds it.
+starting still, or may yet start; --json then prints launch's answer so far, or the agent as the
+daemon's state holds it.
 wait exits 0 once the agent is in <state>, closed or failed for ended, running for ready (its
 harness is up), or idle: its harness ended a turn after every message sent to it arrived. It
 exits 1 if the agent ended otherwise, 4 if a --reply message bounced, and 5 if the timeout (60 s
@@ -118,7 +118,8 @@ pub(crate) const TASKS_USAGE: &str = "usage:
 <agent> is an agent's name or id, and <role> one of the roles bazhen roles lists. send sends to
 everyone else on the task, and exits 4 if it skipped anyone; with --wait, as agents send --wait.
 wait exits 0 once the task is done, or no one is still on it and someone completed their part, 1
-if it is cancelled, and 5 if the timeout runs out, as agents wait.";
+if it is cancelled, and 5 if the timeout runs out, as agents wait. delegate --launch waits for the
+agent's harness to start, as agents launch, and exits 5 if the delegation is under way still.";
 
 pub(crate) const INBOX_USAGE: &str = "usage:
   bazhen inbox escalate <question> [--task <task>]";

@@ -395,18 +395,23 @@ The verbs the web client's agent controls use, for a terminal or a script:
 All but `shells list`, which only reads, are yours alone: the daemon refuses them to an agent, and
 the CLI prints its refusal. A command acts on the agent or shell as `/v1/state` shows it at that
 moment, by its id; if it moved on before the command arrived, the daemon refuses it as stale and
-nothing is tried again. Each exits 0 when done (or there was nothing to do), 1 when refused, 2 on a
+the CLI doesn't send it again. Only a start whose call ended unanswered is asked after, as below.
+Each exits 0 when done (or there was nothing to do), 1 when refused, 2 on a
 mistake in the command line, with nothing sent, and 3 when no daemon is running. `--json` prints the
 CLI's reading of the daemon's answer: `{ agentId, eventIds }`, and a launch's `terminalId`; for a
 shell `{ terminalId, eventIds }`, and for `shells list` the shells as `/v1/state` shows them.
 
 `launch`, `respawn` and `relaunch` wait up to 60 s, since the daemon answers once the harness is
 set up, and a cold Codex app-server takes a while to start. The daemon goes on starting the agent
-whether or not the CLI waits. So when the wait is cut short, a launch asks again with the same
-idempotency key, which never launches a second agent, and a respawn or relaunch reads `/v1/state`.
-If the agent is still starting, the command says so and exits 5, as a wait that ran out does.
+whether or not the CLI waits. So when the call ends unanswered, a launch asks again with the same
+idempotency key, which never launches a second agent, and a respawn or relaunch reads `/v1/state`;
+asked again, a respawn or relaunch could run a start that failed a second time. If the agent is
+still starting, or may yet start, the command says so and exits 5, as a wait that ran out does.
 `--json` then prints the launch's answer so far, `{ agentId, terminalId, eventIds }` holding only
 `agent.launched`, or for a respawn or relaunch the agent as `/v1/state` shows it.
+`tasks delegate --launch` waits as long, since the daemon delegates once the launch settles. Cut
+short, it asks again with the same key, which the daemon delegates once, and if that ends
+unanswered too while the daemon still answers, it says the delegation is under way and exits 5.
 
 `events follow` prints a line an event, or with `--json` each event as the daemon sent it, and
 says so when events were missed and it follows on from the daemon's state. An agent's harness

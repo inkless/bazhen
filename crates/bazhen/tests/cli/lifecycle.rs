@@ -335,9 +335,18 @@ const SLOW_START: Duration = Duration::from_secs(6);
 
 /// What the CLI says of an agent still starting once its 60 s ran out.
 fn starting_still(label: &str) -> String {
-    format!(
-        "{label} is starting still, after 60 s: bazhen agents wait {AGENT} running waits for it\n"
-    )
+    format!("{label} is starting still: bazhen agents wait {AGENT} running waits for it\n")
+}
+
+/// Fails unless the last two calls to `route` carry one idempotency key: a call cut short, and
+/// the same call asked again.
+fn sent_again(s: &Scene, route: &str) -> Res<()> {
+    let sent = keys(s, route);
+    let [.., cut, again] = sent.as_slice() else {
+        return Err(format!("{route} wasn't sent again").into());
+    };
+    assert_eq!(cut, again, "{route}");
+    Ok(())
 }
 
 /// The idempotency key of each call to `route`, as sent.
@@ -406,23 +415,27 @@ fn asks_after_a_launch_cut_short_by_its_key_saying_whether_it_is_starting_still(
     s.daemon
         .answer_after_cutting::<agents::LaunchAgentResponse>(LAUNCH, so_far.clone())?;
     let starting = s.bazhen(&["agents", "launch", "codex", "--name", "reviewer"])?;
-    let sent = keys(&s, LAUNCH);
+    sent_again(&s, LAUNCH)?;
     s.daemon
         .answer_after_cutting::<agents::LaunchAgentResponse>(LAUNCH, so_far.clone())?;
     let json = s.bazhen(&["agents", "launch", "codex", "--json"])?;
+    sent_again(&s, LAUNCH)?;
     s.daemon
         .answer_after_cutting::<agents::LaunchAgentResponse>(
             LAUNCH,
             json!({ "agentId": AGENT, "terminalId": TERM, "eventIds": [1, 2] }),
         )?;
     let settled = s.bazhen(&["agents", "launch", "codex"])?;
+    sent_again(&s, LAUNCH)?;
     let failure =
         r#"{"error":"launch_failed","message":"an earlier attempt failed: codex exited"}"#;
     s.daemon
         .fail_after_cutting(LAUNCH, 502, serde_json::from_str(failure)?)?;
     let refused = s.bazhen(&["agents", "launch", "codex"])?;
+    sent_again(&s, LAUNCH)?;
     s.daemon.cut(LAUNCH);
     let gone = s.bazhen(&["agents", "launch", "codex"])?;
+    sent_again(&s, LAUNCH)?;
     assert_eq!(
         starting,
         Ran {
@@ -441,73 +454,78 @@ fn asks_after_a_launch_cut_short_by_its_key_saying_whether_it_is_starting_still(
         failed(format!("/v1/agents: HTTP 502: {failure}\n"))
     );
     assert_eq!(gone.code, 3, "{}", gone.stderr);
-    assert_eq!(sent.len(), 2);
-    assert_eq!(sent[0], sent[1]);
     assert_eq!(s.daemon.calls(LAUNCH).len(), 10);
     Ok(())
 }
 
+/// Runs `agents <verb> reviewer` with `extra`, its post cut short and asked after once with
+/// `answer`, the agent reading as `after` once the cut is seen.
+fn cut_short(
+    s: &Scene,
+    verb: &str,
+    extra: &[&str],
+    after: &Value,
+    answer: Result<Value, Value>,
+) -> Res<Ran> {
+    let route = format!("POST /v1/agents/{AGENT}/{verb}");
+    holding(s, &[running()], &[7])?;
+    then_reads(s, after)?;
+    match answer {
+        Ok(answered) => {
+            s.daemon
+                .answer_after_cutting::<agents::AgentCommandResponse>(&route, answered)?;
+        }
+        Err(refusal) => {
+            s.daemon.fail_after_cutting(&route, 409, refusal)?;
+        }
+    }
+    s.bazhen(&[&["agents", verb, "reviewer"][..], extra].concat())
+}
+
+fn answered() -> Value {
+    json!({ "agentId": AGENT, "eventIds": [7] })
+}
+
+/// The agent at the next generation, its start settled.
+fn moved_on() -> Value {
+    agent(
+        AGENT,
+        "reviewer",
+        json!({ "generation": 4, "terminalId": TERM }),
+    )
+}
+
 /// A respawn or relaunch asked again would wait on the first, or run a start that failed again,
-/// so the CLI reads where the agent stands instead.
+/// so the CLI reads where the agent stands, and asks again only once it has moved on.
 #[test]
 fn reads_where_a_respawn_or_relaunch_cut_short_left_the_agent() -> Res<()> {
     let s = Scene::new()?;
     let respawn = format!("POST /v1/agents/{AGENT}/respawn");
-    let relaunch = format!("POST /v1/agents/{AGENT}/relaunch");
-    let answered = json!({ "agentId": AGENT, "eventIds": [7] });
     let starting = agent(
         AGENT,
         "reviewer",
         json!({ "state": "starting", "generation": 4, "terminalId": TERM, "startRequestedAt": "2026-12-06T11:00:00Z" }),
     );
-    let mut runs = Vec::new();
-    for json in [false, true] {
-        holding(&s, &[running()], &[7])?;
-        then_reads(&s, &starting)?;
-        s.daemon
-            .answer_after_cutting::<agents::AgentCommandResponse>(&respawn, answered.clone())?;
-        let argv = [
-            &["agents", "respawn", "reviewer"][..],
-            if json { &["--json"] } else { &[] },
-        ]
-        .concat();
-        runs.push(s.bazhen(&argv)?);
-    }
-    let first_respawns = s.daemon.calls(&respawn).len();
+    let still = cut_short(&s, "respawn", &[], &starting, Ok(answered()))?;
+    let json = cut_short(&s, "respawn", &["--json"], &starting, Ok(answered()))?;
+    let unsent = s.daemon.calls(&respawn).len();
     let mut took = Vec::new();
-    for (route, verb) in [(&respawn, "respawn"), (&relaunch, "relaunch")] {
-        holding(&s, &[running()], &[7])?;
-        then_reads(
-            &s,
-            &agent(
-                AGENT,
-                "reviewer",
-                json!({ "generation": 4, "terminalId": TERM }),
-            ),
-        )?;
-        s.daemon
-            .answer_after_cutting::<agents::AgentCommandResponse>(route, answered.clone())?;
-        took.push(s.bazhen(&["agents", verb, "reviewer"])?);
-        let sent = keys(&s, route);
-        let [.., cut, again] = sent.as_slice() else {
-            return Err(format!("{route} wasn't sent again").into());
-        };
-        assert_eq!(cut, again, "{route}");
+    for verb in ["respawn", "relaunch"] {
+        took.push(cut_short(&s, verb, &[], &moved_on(), Ok(answered()))?);
+        sent_again(&s, &format!("POST /v1/agents/{AGENT}/{verb}"))?;
     }
-    holding(&s, &[running()], &[7])?;
-    then_reads(
+    // Moved on by someone else's command: the daemon's refusal of the repeat is printed.
+    let moved = r#"{"error":"conflict","message":"agent is running"}"#;
+    let refused = cut_short(
         &s,
-        &agent(
-            AGENT,
-            "reviewer",
-            json!({ "state": "exited", "generation": 3, "terminalId": TERM }),
-        ),
+        "respawn",
+        &[],
+        &moved_on(),
+        Err(serde_json::from_str(moved)?),
     )?;
-    s.daemon
-        .answer_after_cutting::<agents::AgentCommandResponse>(&respawn, answered.clone())?;
-    let unknown = s.bazhen(&["agents", "respawn", "reviewer"])?;
+    sent_again(&s, &respawn)?;
     assert_eq!(
-        runs[0],
+        still,
         Ran {
             code: 5,
             stdout: String::new(),
@@ -515,13 +533,10 @@ fn reads_where_a_respawn_or_relaunch_cut_short_left_the_agent() -> Res<()> {
         }
     );
     assert_eq!(
-        (
-            runs[1].code,
-            serde_json::from_str::<Value>(&runs[1].stdout)?
-        ),
+        (json.code, serde_json::from_str::<Value>(&json.stdout)?),
         (5, starting)
     );
-    assert_eq!(first_respawns, 2);
+    assert_eq!(unsent, 2);
     assert_eq!(
         took,
         [
@@ -530,13 +545,43 @@ fn reads_where_a_respawn_or_relaunch_cut_short_left_the_agent() -> Res<()> {
         ]
     );
     assert_eq!(
-        unknown,
-        failed(format!(
-            "reviewer ({AGENT}): the daemon didn't answer within 60 s, and nothing shows the \
-             agent started again: bazhen agents shows where it stands\n"
-        ))
+        refused,
+        failed(format!("/v1/agents/{AGENT}/respawn: HTTP 409: {moved}\n"))
     );
-    assert_eq!(s.daemon.calls(&respawn).len(), first_respawns + 2 + 1);
+    Ok(())
+}
+
+/// Not started again, at the generation it was sent at: it may be queued behind the agent's
+/// turn, or its call broke off before the daemon had it, so it isn't called failed, nor sent
+/// again, which would run a start that failed a second time.
+#[test]
+fn says_a_respawn_or_relaunch_nothing_shows_took_may_still_start() -> Res<()> {
+    let s = Scene::new()?;
+    let exited = agent(
+        AGENT,
+        "reviewer",
+        json!({ "state": "exited", "generation": 3, "terminalId": TERM }),
+    );
+    let mut runs = Vec::new();
+    for verb in ["respawn", "relaunch"] {
+        runs.push(cut_short(&s, verb, &[], &exited, Ok(answered()))?);
+        assert_eq!(
+            s.daemon
+                .calls(&format!("POST /v1/agents/{AGENT}/{verb}"))
+                .len(),
+            1,
+            "{verb}"
+        );
+    }
+    let may_yet = |verb: &str| Ran {
+        code: 5,
+        stdout: String::new(),
+        stderr: format!(
+            "reviewer ({AGENT}): the daemon hasn't answered the {verb}, and may still start the \
+             agent: bazhen agents shows where it stands\n"
+        ),
+    };
+    assert_eq!(runs, [may_yet("respawn"), may_yet("relaunch")]);
     Ok(())
 }
 

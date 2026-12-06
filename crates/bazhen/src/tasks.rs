@@ -29,7 +29,7 @@ use bazhen_protocol::text::task_note_text;
 use crate::Exit;
 use crate::args::Parsed;
 use crate::call::{CALL, Daemon, Failed, START, WAIT_MARGIN};
-use crate::fmt::{encode_uri_component, uuid};
+use crate::fmt::{encode_uri_component, printable, uuid};
 use crate::out::Out;
 use crate::printers::{active_for, fleet, list_agents, list_roles, list_tasks, show_task, whoami};
 use crate::waits;
@@ -74,6 +74,25 @@ impl From<String> for Answer {
             exit: Exit::Done,
         }
     }
+}
+
+const DELEGATE: &str = "/v1/tasks/delegate";
+
+/// A delegation to a new agent the daemon goes on with though neither call came back.
+fn delegating_still(harness: HarnessId, name: Option<&str>) -> String {
+    let watch = name.map_or_else(
+        || "bazhen agents lists the agent as it starts".to_owned(),
+        |name| {
+            format!(
+                "bazhen agents wait {} running waits for it",
+                printable(name)
+            )
+        },
+    );
+    format!(
+        "delegating to a new {} agent, under way still: {watch}, and bazhen tasks lists the task",
+        harness.as_str()
+    )
 }
 
 /// The options `agents send` and `tasks send` take beside their text; `--home` and `--port` are
@@ -319,7 +338,7 @@ impl Verb<'_> {
             "rename" => self.rename(),
             "escalate" => self.escalate(),
             "send" => self.send(out),
-            "delegate" => self.delegate(),
+            "delegate" => self.delegate(out),
             _ => self.task(out),
         }
     }
@@ -598,7 +617,7 @@ impl Verb<'_> {
         })
     }
 
-    fn delegate(&self) -> Step<Answer> {
+    fn delegate(&self, out: &mut Out) -> Step<Answer> {
         let harness = self.value("launch");
         let sub = self.word(1);
         if harness.is_some() && sub.is_some() {
@@ -648,18 +667,27 @@ impl Verb<'_> {
             title,
             brief,
         };
-        let r: CreateTaskResponse = if launched.is_some() {
-            // The daemon answers once the agent's launch settles, and launches whether or not
-            // its caller waits. Asked again with its key, it waits on that launch and delegates
-            // once.
-            match self.daemon.post("/v1/tasks/delegate", &request, START) {
-                Err(Failed::NotRunning) => {
-                    self.daemon.post("/v1/tasks/delegate", &request, START)?
+        let r: CreateTaskResponse = match launched {
+            None => self.daemon.post(DELEGATE, &request, CALL)?,
+            Some(harness) => {
+                // The daemon answers once the agent's launch settles, and launches whether or
+                // not its caller waits. Asked again with its key, it waits on that launch and
+                // delegates once.
+                let sent = match self.daemon.post(DELEGATE, &request, START) {
+                    Err(Failed::NotRunning) => self.daemon.post(DELEGATE, &request, START),
+                    sent => sent,
+                };
+                match sent {
+                    Err(Failed::NotRunning) if self.daemon.answers()? => {
+                        out.err(&delegating_still(harness, self.value("name")));
+                        return Ok(Answer {
+                            text: None,
+                            exit: Exit::TimedOut,
+                        });
+                    }
+                    sent => sent?,
                 }
-                sent => sent?,
             }
-        } else {
-            self.daemon.post("/v1/tasks/delegate", &request, CALL)?
         };
         Ok(match launched {
             None => format!("delegated {} to {}", r.task_id, sub.unwrap_or_default()),
