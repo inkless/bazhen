@@ -8,7 +8,7 @@ use crate::guards::BreakKind;
 use crate::new_tests::{IN_FILE, TestRef, unparsed_in};
 use crate::renames::MOVED_OR_RENAMED;
 use crate::report::Outcome;
-use crate::rust_half::{self, Judgement, MAX_MUTANTS};
+use crate::rust_half::{self, Judgement, MAX_MUTANTS, counted};
 
 /// The line a guard is recorded by, which the advice to a surviving test names.
 pub const GUARD_FORM: &str = "Guard: <file> › <title>: <what the break does>";
@@ -288,10 +288,15 @@ fn verdict_lines(found: &Found<'_>) -> Vec<String> {
     )];
     if let Some(fallback) = &found.rust.base {
         out.push(format!(
-            "falsify: the Rust tests were listed at {}, as {base}'s don't list; of those new since \
-             then, the {} {base} adds aren't judged",
+            "falsify: the Rust tests were listed at {}, as {base}'s don't list; {} new since \
+             then that {base} adds {} judged",
             fallback.at.get(..12).unwrap_or(&fallback.at),
-            fallback.mains.len()
+            counted(fallback.mains.len(), "test"),
+            if fallback.mains.len() == 1 {
+                "isn't"
+            } else {
+                "aren't"
+            }
         ));
     }
     let named_by_controls = controlled(&typescript_tests(found), found.messages);
@@ -725,7 +730,7 @@ mod tests {
                 &[
                     "falsify: new tests run against the source at 0123456789ab",
                     "falsify: the Rust tests were listed at fedcba987654, as 0123456789ab's don't \
-                     list; of those new since then, the 1 0123456789ab adds aren't judged",
+                     list; 1 test new since then that 0123456789ab adds isn't judged",
                     "  KILLED   bazhen-x › tests::fixes_it",
                 ]
                 .map(str::to_owned)[..]

@@ -150,7 +150,7 @@ pub(super) fn fallback_lines(base: &str, fallback: &Fallback) -> Vec<String> {
     lines
 }
 
-/// The refusal when neither the base nor any ancestor [`listed_ancestor`] tried lists.
+/// The refusal when neither the base nor any ancestor [`base_listing`] tried lists.
 #[must_use]
 pub(super) fn unlisted(base: &str, tried: &[String]) -> String {
     let ancestors = tried.last().map_or_else(String::new, |oldest| {
