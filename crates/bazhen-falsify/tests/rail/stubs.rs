@@ -49,7 +49,7 @@ case "$1" in
         case "$arg" in
           *.test.ts)
             project=unit
-            case "$arg" in *.soak.test.ts) project=soak ;; tests/api/*) project=api ;; esac
+            case "$arg" in tests/api/*) project=api ;; esac
             printf '%s{"file":"%s/%s","projectName":"%s"}' "$sep" "$(pwd)" "$arg" "$project" >> "$listing"
             sep=","
             # As when two projects' include patterns both match a file.

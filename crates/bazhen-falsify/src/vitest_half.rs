@@ -68,11 +68,6 @@ const CARGO_TIMEOUT_MS: u64 = 900_000;
 const RUN_MEMORY: &str = "8G";
 /// Offline first: in the test container, the store the image fetched is all there is.
 const INSTALL_MODES: [&str; 2] = ["--offline", "--prefer-offline"];
-/// The one vitest project falsify doesn't run: its runs outlast the cap, and leave holders
-/// running in sessions of their own.
-const UNRUN_PROJECT: &str = "soak";
-const UNRUN_WHY: &str =
-    "the soak project, which falsify doesn't run: its runs outlast falsify's cap";
 const TAIL_LINES: usize = 20;
 /// The reading server's time cap: the whole run's, as `make test-falsify` caps it.
 const SERVE_TIME: &str = "120m";
@@ -1677,15 +1672,6 @@ impl Runs<'_> {
         let mut unreported = BTreeMap::new();
         for (index, (project, files)) in runs.iter().enumerate() {
             let counted_files = counted(files.len(), "file");
-            if project == UNRUN_PROJECT {
-                say(&format!(
-                    "falsify: not running the {project} project{on} ({counted_files}): {UNRUN_WHY}"
-                ));
-                for file in files {
-                    unreported.insert(file.clone(), UNRUN_WHY.to_owned());
-                }
-                continue;
-            }
             say(&format!(
                 "falsify: running the {project} project{on} ({counted_files})"
             ));

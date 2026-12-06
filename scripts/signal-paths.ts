@@ -1221,10 +1221,9 @@ export const SIGNALS_IGNORE = "signals processes; runs in make test-real ARGS=ru
 
 /**
  * Whether a file holds tests that may signal processes they didn't start: Rust tests ignored as
- * signalling, and the soak suite, whose holders signal whole sessions when they close.
+ * signalling.
  */
 export function isSignallingTest(file: string, text: string): boolean {
-  if (file.startsWith("tests/soak/")) return true;
   if (!file.endsWith(".rs")) return false;
   const strings: string[] = [];
   const code = rustCode(text, strings);

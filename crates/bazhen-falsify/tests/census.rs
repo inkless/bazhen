@@ -17,12 +17,11 @@ use bazhen_falsify::served::{ANSWER_WAIT, Served};
 
 type Result<T, E = Box<dyn Error>> = std::result::Result<T, E>;
 
-const RUNS_BINARIES: [(&str, &[&str]); 6] = [
+const RUNS_BINARIES: [(&str, &[&str]); 5] = [
     (
         "scripts/engine-snapshot.medium.test.ts",
         &["release/bazhen-holder-replay"],
     ),
-    ("scripts/soak.ts", &["release/bazhen-soak"]),
     (
         "tests/api/daemon.ts",
         &[

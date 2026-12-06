@@ -1772,44 +1772,6 @@ fn runs_each_project_s_targets_in_a_run_of_its_own_and_judges_them_all() -> Resu
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn doesn_t_run_the_soak_project_whose_runs_outlast_its_cap_and_asks_a_control_of_its_tests()
--> Result<()> {
-    bazhen_test_signal::require_sandbox().unwrap();
-    // The project, not the path, is what falsify keys on.
-    let soak = "tests/api/z.soak.test.ts";
-    let why = "the soak project, which falsify doesn't run: its runs outlast falsify's cap";
-    let expected = (
-        Some(1),
-        vec![
-            format!("VITEST: exec vitest run --project unit {TEST}"),
-            format!("VITEST: exec vitest run --project api {API}"),
-        ],
-        true,
-        true,
-        true,
-        true,
-    );
-    judged(&expected, |leg| {
-        leg.api_tests(&[API, soak])?;
-        let result = leg.against_base(&[("STUB_EACH", "1")])?;
-        let out = &result.output;
-        Ok((
-            result.status,
-            vitest_runs(&leg.log()),
-            out.contains(&format!(
-                "falsify: not running the soak project (1 file): {why}\n"
-            )),
-            out.contains(&format!("INVALID  {soak} › caps (no report from {why})")),
-            out.contains(&format!("KILLED   {API} › caps")),
-            out.contains(&format!(
-                "Control: {soak} › caps: <what you broke> -> <how it failed>"
-            )),
-        ))
-    })
-}
-
-#[test]
-#[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn says_as_it_goes_which_project_s_run_it_starts_and_how_long_each_took() -> Result<()> {
     bazhen_test_signal::require_sandbox().unwrap();
     let expected: Vec<String> = Vec::from([
