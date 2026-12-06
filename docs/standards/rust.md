@@ -630,12 +630,12 @@ What differs:
 - **Property tests with proptest** for every decoder and state machine: a round trip through
   the encoder, and the decoder's answer for every malformed input, such as every truncation
   (`crates/bazhen-hook/src/lib.rs`, `mod properties`).
-  - **A pull request tests the change, not the draw.** xtask's gates, and `gateEnv` in `scripts/rust-gate.ts`, fix
-    `PROPTEST_RNG_SEED` for every gate and for falsify, and drops `PROPTEST_CASES`, so each
-    `proptest!` block runs the case count its code gives (proptest's 256 where it gives none). A
-    run sees the cases the last one saw, so a property that fails on a pull request failed
-    because of what changed. Changing the seed changes every property's cases at once: do it on
-    purpose, never to get past a failure.
+  - **A pull request tests the change, not the draw.** xtask's gates (`gate_env` in
+    `crates/bazhen-rails`) fix `PROPTEST_RNG_SEED` for every gate and for falsify, and drop
+    `PROPTEST_CASES`, so each `proptest!` block runs the case count its code gives (proptest's
+    256 where it gives none). A run sees the cases the last one saw, so a property that fails on
+    a pull request failed because of what changed. Changing the seed changes every property's
+    cases at once: do it on purpose, never to get past a failure.
   - **New cases are drawn nightly**, by the `properties` job in `.github/workflows/fuzz.yml`,
     round after round on random seeds that it prints. A red run fails with the commit and the
     command that replay it, and GitHub emails it to whoever last edited the job's `cron` line.

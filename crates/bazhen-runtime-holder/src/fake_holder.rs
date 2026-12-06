@@ -1,5 +1,4 @@
-//! The holder's end of one connection, knowing nothing of what a holder does, as
-//! `testing/fake-holder.ts` is: the test reads the requests in order and writes the answers and
+//! The holder's end of one connection, knowing nothing of what a holder does: the test reads the requests in order and writes the answers and
 //! events. It reads only when the test asks it to, so between reads it is a holder that has
 //! stopped reading.
 

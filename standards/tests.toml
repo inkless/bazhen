@@ -12,7 +12,6 @@ COUNTED_KILLS_TARGETS = ["test-falsify", "test-falsify-base", "test-mutants-hold
 "packages/protocol/src/gen/id.ts" = "scripts/protocol-schema.medium.test.ts"
 "packages/protocol/src/gen/protocol.ts" = "packages/protocol/src/gen-protocol.medium.test.ts"
 "scripts/child-process.ts" = "scripts/signal-paths.test.ts"
-"packages/runtime-holder/src/testing/fake-holder.ts" = "packages/runtime-holder/src/client.test.ts"
 "packages/protocol/src/holder-fixtures.ts" = "scripts/protocol-schema.medium.test.ts"
 "apps/web/src/App.tsx" = "tests/e2e/health.spec.ts"
 "apps/web/src/main.tsx" = "tests/e2e/health.spec.ts"

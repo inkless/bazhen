@@ -149,6 +149,18 @@ mod tests {
     }
 
     #[test]
+    fn runs_nothing_and_says_how_to_run_it_without_a_root() {
+        let gate: Vec<OsString> = ["gate", "test"].map(OsString::from).to_vec();
+        for vars in [&[][..], &[(ROOT_VAR, "rel/repo")][..]] {
+            let mut err = Vec::new();
+            let exit = start(env(vars), &gate, &mut err);
+            let err = String::from_utf8(err).unwrap_or_default();
+            assert_eq!(exit.code(), 2, "{vars:?}");
+            assert!(err.contains("run it as `cargo xtask`"), "{vars:?}: {err}");
+        }
+    }
+
+    #[test]
     fn finds_cargo_home_only_at_a_full_path() {
         let home = || Some(PathBuf::from("/home/u"));
         let at = |vars: &[(&str, &str)], home: Option<PathBuf>| cargo_home(&env(vars), home);

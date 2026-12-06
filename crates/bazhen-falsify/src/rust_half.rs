@@ -73,18 +73,7 @@ pub(crate) const LIST_TIME: &str = "900s";
 pub(crate) const RUN_MEMORY: &str = "8G";
 /// nextest's libtest JSON is experimental; the version pins its shape.
 pub(crate) const LIBTEST_JSON_VERSION: &str = "0.1";
-/// The test gate's build options but its `--workspace`, so the tests falsify lists are the ones
-/// the gate runs.
-pub(crate) const TEST_BUILD: [&str; 8] = [
-    "--all-features",
-    "--locked",
-    "--config",
-    "build.rustc-wrapper=\"\"",
-    "--config",
-    "build.rustc-workspace-wrapper=\"\"",
-    "--config",
-    "build.rustc=\"rustc\"",
-];
+pub(crate) use bazhen_rails::TEST_BUILD;
 /// git's location variables, which would point git elsewhere.
 const GIT_LOCATION_VARS: [&str; 6] = [
     "GIT_DIR",

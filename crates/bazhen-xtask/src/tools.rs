@@ -1,6 +1,5 @@
-//! The version of each cargo tool the gates and falsify run, from `rust-tools.json`, which the
-//! TypeScript rails read too. CI, the test container and the docs install these, and a test holds
-//! them to this list.
+//! The version of each cargo tool the gates and falsify run, from `rust-tools.json`. CI, the test
+//! container and the docs install these, and `tests/pins.rs` holds them to this list.
 
 use std::collections::BTreeMap;
 

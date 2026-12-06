@@ -105,15 +105,12 @@ feature = ["holders", "sandbox-tripwire", "schema"]
 "scripts/xtask.sh" = """\
   builds xtask with no variable from the caller but those it names; the standards check pins it"""
 "crates/bazhen-xtask/src/gate.rs" = "overrides the wrappers in each gate's command, and tests a gate takes no flags"
-"crates/bazhen-falsify/src/rust_half.rs" = "overrides the wrappers in falsify's test runs, as the test gate does"
+"crates/bazhen-rails/src/lib.rs" = "overrides the wrappers in the test gate's and falsify's test builds"
 "crates/bazhen-rails/src/gate_env.rs" = "removes them from every gate's environment, and tests it does"
 "crates/bazhen-rails/src/cargo_config.rs" = "plants them in configs to check they are refused"
 "crates/bazhen-xtask/tests/wrapper.rs" = """\
   sets a host runner, RUSTFLAGS and CARGO_ALIAS_XTASK to show scripts/xtask.sh fails a run xtask \
   never saw"""
-"scripts/rust-gate.ts" = "removes them from the environment check-standards runs cargo in"
-"scripts/rust-gate.test.ts" = "sets them to check gateEnv removes them"
-"scripts/xtask-gate.medium.test.ts" = "sets them to check the tool never sees them"
 "scripts/check-standards.ts" = "names them to find them"
 "crates/bazhen-standards/src/flags.rs" = "names them to find them, and plants them to check they are found"
 "crates/bazhen-standards/src/configs.rs" = "pins the cargo config and scripts/xtask.sh, which override the wrappers"

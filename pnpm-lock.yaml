@@ -172,9 +172,6 @@ importers:
       '@bazhen/protocol':
         specifier: workspace:*
         version: link:packages/protocol
-      '@bazhen/runtime-holder':
-        specifier: workspace:*
-        version: link:packages/runtime-holder
       '@types/node':
         specifier: 26.6.7
         version: 26.6.7
@@ -278,12 +275,6 @@ importers:
       fast-check:
         specifier: 4.11.0
         version: 4.11.0
-
-  packages/runtime-holder:
-    dependencies:
-      '@bazhen/protocol':
-        specifier: workspace:*
-        version: link:../protocol
 
   tests/api:
     dependencies:

@@ -31,12 +31,11 @@ const RUNS_BINARIES: [(&str, &[&str]); 4] = [
 /// into its test's scratch repository, the corpus the generated zod is judged on, and the text of
 /// scripts/xtask.sh that the standards check pins; the patterns falsify reads paths into
 /// `target/` with; and those that name a `target` in a comment's prose or a test's fixture.
-const MENTIONS_TARGET: [&str; 5] = [
+const MENTIONS_TARGET: [&str; 4] = [
     "apps/web/src/terminal/takeover.test.ts",
     "packages/host-guard/src/signal.ts",
     "packages/protocol/src/gen-protocol.medium.test.ts",
     "scripts/falsify-read.ts",
-    "scripts/xtask-gate.medium.test.ts",
 ];
 
 fn root() -> PathBuf {

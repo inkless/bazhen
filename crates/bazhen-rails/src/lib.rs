@@ -65,6 +65,20 @@ fn own_link(env: &Env, root: &Path) -> Option<(PathBuf, PathBuf)> {
     (is_dir(&runs) && is_dir(&folder) && same).then_some((folder, link))
 }
 
+/// The test gate's build options but its `--workspace`, which `cargo xtask gate test` passes
+/// nextest after it, and falsify passes when it lists and runs tests, so the tests falsify lists
+/// are the ones the gate runs. Each wrapper and compiler a config could set is overridden.
+pub const TEST_BUILD: [&str; 8] = [
+    "--all-features",
+    "--locked",
+    "--config",
+    "build.rustc-wrapper=\"\"",
+    "--config",
+    "build.rustc-workspace-wrapper=\"\"",
+    "--config",
+    "build.rustc=\"rustc\"",
+];
+
 /// The systemd slice, under the user's `bazhen.slice`, that holds every capped run and the test
 /// containers `make test-real` starts, so one memory cap holds them all together.
 pub const SLICE: &str = "bazhen-tests.slice";

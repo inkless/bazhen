@@ -14,10 +14,10 @@ import { MATRIX } from "./lint-config.ts";
 const repo = fileURLToPath(new URL("..", import.meta.url));
 
 const FIXTURES: Record<string, string> = {
-  "apps/web/src/a.ts":
-    'export { a } from "../../../packages/runtime-holder/src/client.ts";\n' +
-    'export { b } from "../../runtime-holder/src/client.ts";\n',
-  "packages/runtime-holder/src/b.medium.test.ts":
+  "packages/protocol/src/a.ts":
+    'export { a } from "../../../apps/web/src/api.ts";\n' +
+    'export { b } from "../../web/src/api.ts";\n',
+  "tests/e2e/b.medium.test.ts":
     'export { readFileSync } from "node:fs";\nexport { web } from "@bazhen/web";\n',
   "packages/protocol/src/c.test.ts": 'export { readFileSync } from "node:fs";\n',
   "apps/web/src/d.tsx": 'export { Button } from "react-aria-components";\n',
@@ -38,8 +38,8 @@ const FIXTURES: Record<string, string> = {
   "apps/web/src/storage.ts": "export const storage = () => window.localStorage ?? localStorage;\n",
   "tests/e2e/h.spec.ts":
     'export { isAlive } from "@bazhen/host-guard";\n' +
-    'export { connectHolder } from "@bazhen/runtime-holder";\n' +
-    'export { a } from "../../packages/runtime-holder/src/client.ts";\n',
+    'export { web } from "@bazhen/web";\n' +
+    'export { a } from "../../apps/web/src/api.ts";\n',
   "tests/support/i.ts":
     'export { startHolderWith } from "../../packages/host-guard/src/holder.ts";\n',
   "tests/soak/j.ts": 'export { killHolderAt } from "../../packages/host-guard/src/signal.ts";\n',
@@ -105,8 +105,11 @@ function ruleHits(): Record<string, string[]> {
 describe("the generated oxlint config, run by oxlint", () => {
   it("enforces the import matrix and the small-test bans by path", () => {
     expect(ruleHits()).toEqual({
-      "apps/web/src/a.ts": ["eslint(no-restricted-imports)", "eslint(no-restricted-imports)"],
-      "packages/runtime-holder/src/b.medium.test.ts": ["eslint(no-restricted-imports)"],
+      "packages/protocol/src/a.ts": [
+        "eslint(no-restricted-imports)",
+        "eslint(no-restricted-imports)",
+      ],
+      "tests/e2e/b.medium.test.ts": ["eslint(no-restricted-imports)"],
       "packages/protocol/src/c.test.ts": [
         "eslint(no-restricted-imports)",
         "import(no-nodejs-modules)",
@@ -171,7 +174,6 @@ describe("each package.json, against the import matrix", () => {
     expect(bannedDeclarations()).toEqual({
       "packages/protocol": [],
       "packages/host-guard": [],
-      "packages/runtime-holder": [],
       "apps/web": [],
       "tests/api": [],
       "tests/e2e": [],
