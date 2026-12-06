@@ -1,5 +1,5 @@
 // `make dev` as a developer's terminal runs it: in a pty, stopped with Ctrl-C. Linux only, for
-// /proc and util-linux `script`: like every api helper, it runs on a disposable host.
+// /proc and util-linux `script`. It signals what make dev started, so it runs on a disposable host.
 
 import type { ChildProcess } from "node:child_process";
 import {
@@ -11,12 +11,39 @@ import {
   realpathSync,
   rmSync,
 } from "node:fs";
+import { createServer } from "node:net";
 import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 import { signalGroup, spawnGroup } from "@bazhen/host-guard";
-import { freePort, homeEnv, waitUntil } from "./daemon.ts";
+import { loginEnv } from "../support/agent-env.ts";
 
 const repo = fileURLToPath(new URL("../..", import.meta.url));
+
+/** A port free on loopback when asked. */
+async function freePort(): Promise<number> {
+  const server = createServer();
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  await new Promise((resolve) => server.close(resolve));
+  if (address === null || typeof address === "string") throw new Error("no port");
+  return address.port;
+}
+
+/** The environment a login session would give a daemon on `home`. */
+const homeEnv = (home: string): Record<string, string> => ({
+  ...loginEnv(),
+  PATH: process.env["PATH"] ?? "/usr/bin:/bin",
+  BAZHEN_HOME: home,
+});
+
+/** Waits for a condition outside a test, where `expect.poll` can't run. */
+async function waitUntil(condition: () => boolean, what: string, timeoutMs = 20_000) {
+  for (const start = Date.now(); Date.now() - start < timeoutMs;) {
+    if (condition()) return;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error(`timed out waiting for ${what}`);
+}
 
 /** Reads a /proc entry of a process that may exit at any moment; undefined once it has. */
 const proc = <T>(read: () => T): T | undefined => {

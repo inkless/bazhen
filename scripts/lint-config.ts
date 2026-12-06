@@ -67,8 +67,8 @@ export const MATRIX: Area[] = [
     banned: ["@bazhen/web"],
     thirdParty: RUNTIME_LIBS,
   },
-  // The black-box suite: it reaches the daemon only over its public surfaces. It may use
-  // @bazhen/host-guard, a dependency-free safety guard rather than a daemon internal.
+  // make dev's suite, all the TypeScript left of the api tests: it reaches the daemon only from
+  // outside. It may use @bazhen/host-guard, a dependency-free safety guard, not a daemon internal.
   {
     dir: "tests/api",
     banned: ["@bazhen/runtime-holder", "@bazhen/web"],

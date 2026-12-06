@@ -27,8 +27,9 @@ const CONFIG: &str = "[runtime]\ndefault = \"holder\"\n";
 
 /// The key Claude Code is given for the fake model.
 const DUMMY_KEY: &str = "sk-ant-api-tests-00000000000000000000000000";
-/// Where `pnpm install` puts Claude Code, from the repository's root, where a soak runs.
-const CLAUDE_BIN: &str = "tests/api/node_modules/.bin";
+/// Where `pnpm install` puts Claude Code, from the repository's root, where a soak runs: the one
+/// pinned beside the daemon's api tests.
+const CLAUDE_BIN: &str = "crates/bazhen-daemon/tests/api/node_modules/.bin";
 /// What the daemon takes of the soak's own environment, as a login session would give it.
 const LOGIN_ENV: [&str; 3] = ["USER", "LOGNAME", "LANG"];
 

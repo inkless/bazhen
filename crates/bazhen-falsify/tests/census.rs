@@ -17,19 +17,10 @@ use bazhen_falsify::served::{ANSWER_WAIT, Served};
 
 type Result<T, E = Box<dyn Error>> = std::result::Result<T, E>;
 
-const RUNS_BINARIES: [(&str, &[&str]); 5] = [
+const RUNS_BINARIES: [(&str, &[&str]); 4] = [
     (
         "scripts/engine-snapshot.medium.test.ts",
         &["release/bazhen-holder-replay"],
-    ),
-    (
-        "tests/api/daemon.ts",
-        &[
-            "release-holder/bazhen-holder",
-            "release/bazhen",
-            "release/bazhen-daemon",
-            "release/bazhen-hook",
-        ],
     ),
     ("tests/api/dev.ts", &["release/bazhen-daemon"]),
     ("tests/e2e/playwright.config.ts", &["release/bazhen-daemon"]),
@@ -150,22 +141,12 @@ fn name_each_binary_where_falsify_finds_it() -> Result<()> {
 }
 
 #[test]
-fn reach_the_daemon_s_binaries_through_the_daemon_an_api_test_spawns() -> Result<()> {
+fn reach_the_binary_a_test_s_helper_names() -> Result<()> {
     let files = files()?;
     let read = |path: &str| files.get(path).cloned();
     let reader = reader()?;
-    let mut reached =
-        binaries_of("tests/api/dev.test.ts", &read, &BTreeMap::new(), &reader)?.reached;
-    reached.sort();
-    assert_eq!(
-        reached,
-        [
-            "release-holder/bazhen-holder",
-            "release/bazhen",
-            "release/bazhen-daemon",
-            "release/bazhen-hook",
-        ]
-    );
+    let found = binaries_of("tests/api/dev.test.ts", &read, &BTreeMap::new(), &reader)?;
+    assert_eq!(found.reached, ["release/bazhen-daemon"]);
     Ok(())
 }
 

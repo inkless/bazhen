@@ -43,7 +43,7 @@ Engineering at Google_.
 | medium | `crates/bazhen-holder/tests/binary/**`          | holders and real PTYs                  | `make test-real ARGS=holder`                       |
 | medium | `crates/bazhen-stand-in-daemon/tests/chaos.rs`  | holders under a daemon's faults        | `make test-real ARGS=holder`                       |
 | medium | `crates/bazhen-host-guard/tests/containment.rs` | holders in real systemd scopes         | `make test-containment`, CI's containment job only |
-| large  | `tests/api/*.test.ts`                           | the daemon as a process, holders, CLIs | `make test-real ARGS=api`                          |
+| large  | `tests/api/dev.test.ts`                         | `make dev`'s daemon and vite, a pty    | `make test-real ARGS=api`                          |
 | large  | `crates/bazhen-daemon/tests/api`                | the daemon as a process, holders, CLI  | `make test-real ARGS=rust`                         |
 | large  | `tests/e2e/*.spec.ts`                           | a daemon on holders, web, browser      | `make test-real ARGS=e2e`                          |
 | large  | `bazhen-soak smoke` (`crates/bazhen-soak`)      | a daemon on holders, for minutes       | `make test-real ARGS=soak`                         |
@@ -63,11 +63,12 @@ tests and the stand-in daemon's chaos tests, `make test-holder`) and `make test-
 (all of them), or CI. The api and e2e tests run the daemon and real agents, so they
 run only on a disposable host too: the test container (`make test-real`, which builds it from the
 worktree without mounting it) or a CI runner. A disposable host carries a root-owned
-`/etc/bazhen-disposable-host`, and for the api and e2e tests is Linux; their setup refuses to
+`/etc/bazhen-disposable-host`. The api tests check that alone, and CI runs them on Linux and
+macOS; for the e2e tests and `make dev`'s suite the host must also be Linux. Each refuses to
 start anywhere else. Never create that file on a machine you work on. Inside a container or CI
-they are the `make test-api` and `make test-e2e` targets, one worker each. An api test runs
-on holders. The e2e suite starts one daemon, on holders, as a Playwright project
-named for its runtime, and every spec runs on it. Every agent is a real Claude Code, so the `test`
+they are the `make test-rust-all` and `make test-e2e` targets, and `make test-api` for the suite
+of `make dev`. An api test runs on holders. The e2e suite starts one daemon, on holders, as a
+Playwright project named for its runtime, and every spec runs on it. Every agent is a real Claude Code, so the `test`
 that `tests/e2e/page.ts` exports closes the agents a test opened when it ends, and every one left
 on its daemon when its worker stops. Each run's containers
 have no network and get a CPU quota of half the machine (`BZ_TEST_CPUS` overrides it), because a
@@ -99,25 +100,23 @@ crosses processes; a behaviour that a medium test can reach belongs in a medium 
 Behaviour tests are written against the daemon's public surfaces, never its internals, so a
 suite holds the daemon to its behaviour whatever language either is written in.
 
-- **The black-box suite is its own package.** It depends only on `@bazhen/protocol`, and on
-  `@bazhen/host-guard` to start and signal processes: a dependency-free safety guard, not a daemon
-  internal. It starts the daemon as a separate process, and drives it only over HTTP, WebSocket
-  and the CLI. A behaviour a user or an agent can observe gets its test there.
+- **The black-box suite is a test binary of its own,** `crates/bazhen-daemon/tests/api`. It uses
+  none of the daemon's own code: the wire's types from `bazhen-protocol`, `bazhen-holder-proto` and
+  `bazhen-client`, `bazhen-holder-engine` as the screen a terminal's output draws, and
+  `bazhen-test-signal` and `bazhen-testkit` to signal and close what it started. It starts the daemon as a separate process, and drives it only over its socket, HTTP,
+  the event stream and the CLI. A behaviour a user or an agent can observe gets its test there.
+- Its `support` starts the daemon and holder cargo built for the tests, copied under a temporary
+  home as `make build` lays them out, and runs the real harness CLIs pinned in its `package.json`.
+  No agent reaches a real model, and the daemon never sees the developer's own credentials: its
+  environment is built from a short allowlist. It sends any signal through `bazhen-test-signal`,
+  to the daemon it started, and closes the holders a test left by their own protocol. Each test
+  that starts a daemon is ignored as signalling processes, so it runs in
+  `make test-real ARGS=rust` or CI, never on the host.
 - **Unit and medium tests may be internal.** They import the packages they test, and
   would be rewritten with the code.
-- `tests/api` is that suite. It starts the daemon under a temporary `BAZHEN_HOME` and runs the
-  real harness CLIs pinned in its `package.json`. No agent reaches a real model, and the daemon
-  never sees the developer's own credentials: its environment is built from a short allowlist.
-- **The release daemon runs it.** The suite, the e2e config and the soak start the daemon's release
-  build, which their make targets build first with `make build-daemon`, and `bazhen start` starts
-  the `bazhen-daemon` beside the CLI.
-- `crates/bazhen-daemon/tests/api` is the same suite in Rust, which its TypeScript files move
-  into. Its `support` starts the daemon and holder cargo built for the tests, copied under a
-  temporary home as `make build` lays them out, and reaches the daemon over its socket, HTTP, the
-  event stream and the CLI, with `bazhen-protocol`'s types. It sends any signal through
-  `bazhen-test-signal`, to the daemon it started, and closes the holders a test left by their own
-  protocol. Each test that starts a daemon is ignored as signalling processes, so it runs in
-  `make test-real ARGS=rust` or CI, never on the host.
+- **The release daemon runs the rest.** The e2e config, the soak and `make dev`'s suite in
+  `tests/api` start the daemon's release build, which their make targets build first with
+  `make build-daemon`, and `bazhen start` starts the `bazhen-daemon` beside the CLI.
 - **The e2e suite's process work is `bazhen-testkit`'s** (`crates/bazhen-testkit`), which
   `make build-testkit` builds: the sandbox gate, starting each web server with exactly the
   environment the config built, and the teardown that stops the daemons and closes the holders they
@@ -148,7 +147,7 @@ Every new test must be shown to fail without the code it covers.
   `crates/bazhen-falsify/src/changes.rs`, and the protocol id the Rust crates speak with them.
   A test that runs a Rust binary finds it in the repository's target folder. When a judged test,
   or anything its imports (relative, or a workspace package's exports) or the source paths it
-  names lead to, names one (`target/<profile>/<name>`, as `tests/api`, the e2e config and
+  names lead to, names one (`target/<profile>/<name>`, as `tests/api/dev.ts`, the e2e config and
   `scripts/engine-snapshot.medium.test.ts` do), the branch's
   Rust changes are reverted too. Each binary reached that the base has is then built there with
   `cargo build --quiet --locked --profile <profile> -p <package> --bin <name>` and copied to the
