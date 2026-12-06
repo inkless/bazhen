@@ -98,6 +98,10 @@ struct Scan {
     uses: Vec<Use>,
     bare_kills: Vec<usize>,
     syscalled: HashSet<usize>,
+    /// Where `syscall` is taken as a value by itself, not by a path.
+    bare_syscalls: HashSet<usize>,
+    /// Whether the file binds a local, a parameter or a field named `syscall`.
+    names_syscall: bool,
 }
 
 pub fn failures(
@@ -384,9 +388,17 @@ fn spans_of(stream: TokenStream, out: &mut Vec<Span>) {
 /// Every raw signal named in a file, allowed or not.
 fn signals_in(lexed: &Lexed, code: &Code, patterns: &Patterns) -> Vec<Signal> {
     let Scan {
-        mut direct, uses, ..
+        mut direct,
+        uses,
+        bare_syscalls,
+        names_syscall,
+        ..
     } = Scan::of(lexed, code);
-    direct.retain(|s| s.call != SYSCALL || !uses.iter().any(|u| u.range.contains(&s.at)));
+    direct.retain(|s| {
+        s.call != SYSCALL
+            || !(uses.iter().any(|u| u.range.contains(&s.at))
+                || names_syscall && bare_syscalls.contains(&s.at))
+    });
     for signal in &mut direct {
         let imported =
             signal.call.starts_with("extern") || uses.iter().any(|u| u.range.contains(&signal.at));
@@ -626,23 +638,31 @@ impl Scan {
             "extern" => self.extern_block(tokens, i, code),
             "link_name" if is_punct(tokens.get(i + 1), '=') => {
                 if let Some(symbol) = tokens.get(i + 2).and_then(read_symbol) {
-                    self.direct.push(Signal {
-                        at,
-                        line: code.line(at),
-                        call: format!("link_name of {symbol}"),
-                        held: Some(Held::Imported),
-                        literal: false,
-                    });
+                    self.symbol(at, format!("link_name of {symbol}"), code);
+                }
+            }
+            "dlsym" | "dlvsym" => {
+                let args = group(tokens.get(i + 1), Delimiter::Parenthesis);
+                if let Some(symbol) = args.and_then(|a| symbol_in(a.stream())) {
+                    self.symbol(at, format!("{name} of {symbol}"), code);
                 }
             }
             SYSCALL if !is_punct(before, '.') && !ident_at_before("fn") => {
-                self.syscall(tokens, i, code);
+                let bound = ["let", "mut", "ref"].iter().any(|w| ident_at_before(w));
+                if bound || (is_punct(tokens.get(i + 1), ':') && !path(i + 1)) {
+                    self.names_syscall = true;
+                } else {
+                    self.syscall(tokens, i, code);
+                }
             }
-            _ if ASM.contains(&name) && is_punct(tokens.get(i + 1), '!') => {
+            _ if ASM.contains(&name)
+                && (is_punct(tokens.get(i + 1), '!') || ident_at(i + 1, "as")) =>
+            {
+                let how = if ident_at(i + 1, "as") { " as" } else { "!" };
                 self.direct.push(Signal {
                     at,
                     line: code.line(at),
-                    call: format!("{name}!, whose syscalls the scan can't read"),
+                    call: format!("{name}{how}, whose syscalls the scan can't read"),
                     held: None,
                     literal: false,
                 });
@@ -681,12 +701,26 @@ impl Scan {
         }
     }
 
-    /// `syscall` at `tokens[i]`: called, its number, which counts unless it is a `SYS_*` name;
-    /// otherwise taken as a value, unless a `use` brings it in.
+    /// A raw symbol named at `at` by a string, which reaches it by no name the scan reads.
+    fn symbol(&mut self, at: usize, call: String, code: &Code) {
+        self.direct.push(Signal {
+            at,
+            line: code.line(at),
+            call,
+            held: Some(Held::Imported),
+            literal: false,
+        });
+    }
+
+    /// `syscall` at `tokens[i]`: called, its number, which counts unless it is a `SYS_*` name by
+    /// libc's path; otherwise taken as a value, unless a `use` brings it in.
     fn syscall(&mut self, tokens: &[TokenTree], i: usize, code: &Code) {
         let Some(token) = tokens.get(i) else { return };
         let at = start(token, code);
         let Some(args) = group(tokens.get(i + 1), Delimiter::Parenthesis) else {
+            if !is_punct(i.checked_sub(1).and_then(|b| tokens.get(b)), ':') {
+                self.bare_syscalls.insert(at);
+            }
             if !called_at(tokens, i + 1) {
                 self.direct.push(Signal {
                     at,
@@ -699,14 +733,17 @@ impl Scan {
             return;
         };
         let args: Vec<TokenTree> = args.stream().into_iter().collect();
-        let mut k = 0;
-        while matches!(args.get(k), Some(TokenTree::Ident(_)))
+        let mut k = usize::from(is_punct(args.first(), ':')) * 2;
+        let mut by_libc = false;
+        while let Some(TokenTree::Ident(segment)) = args.get(k)
             && is_punct(args.get(k + 1), ':')
             && is_punct(args.get(k + 2), ':')
         {
+            by_libc = is(segment, "libc");
             k += 3;
         }
-        let named = matches!(args.get(k), Some(TokenTree::Ident(n)) if n.unraw().to_string().starts_with("SYS_"))
+        let named = by_libc
+            && matches!(args.get(k), Some(TokenTree::Ident(n)) if n.unraw().to_string().starts_with("SYS_"))
             && (args.get(k + 1).is_none() || is_punct(args.get(k + 1), ','));
         if let Some(number) = args.get(k) {
             self.syscalled.insert(start(number, code));
@@ -723,15 +760,27 @@ impl Scan {
     }
 }
 
-/// The name a string literal gives a symbol, when it is one the scan reads.
+/// The first symbol the scan reads that a string in `stream` names.
+fn symbol_in(stream: TokenStream) -> Option<String> {
+    stream.into_iter().find_map(|token| match &token {
+        TokenTree::Group(g) => symbol_in(g.stream()),
+        other => read_symbol(other),
+    })
+}
+
+/// The name a string literal gives a symbol, a C or byte string's less its trailing NULs, when it
+/// is one the scan reads.
 fn read_symbol(token: &TokenTree) -> Option<String> {
     let TokenTree::Literal(literal) = token else {
         return None;
     };
-    let syn::Lit::Str(s) = syn::Lit::new(literal.clone()) else {
-        return None;
+    let value = match syn::Lit::new(literal.clone()) {
+        syn::Lit::Str(s) => s.value(),
+        syn::Lit::ByteStr(b) => String::from_utf8_lossy(&b.value()).into_owned(),
+        syn::Lit::CStr(c) => c.value().to_string_lossy().into_owned(),
+        _ => return None,
     };
-    let name = s.value();
+    let name = value.trim_end_matches('\0').to_owned();
     let read =
         RAW.contains(&name.as_str()) || NAMED_BY_PATH.contains(&name.as_str()) || name == SYSCALL;
     read.then_some(name)
@@ -981,6 +1030,29 @@ PRODUCT_CHOKEPOINTS = ["crates/bazhen-holder/src/guard.rs"]
                 ("16", "asm!, whose syscalls the scan can't read"),
             ]
             .map(|(line, call)| format!("direct crates/a/src/lib.rs:{line} {call} > {host}"))
+        );
+    }
+
+    #[test]
+    fn finds_a_raw_symbol_dlsym_looks_up_an_asm_renamed_and_a_syscall_numbered_by_no_libc_path() {
+        let text = "fn f(&self) {\n    let p = unsafe { libc::dlsym(libc::RTLD_DEFAULT, c\"raise\".as_ptr()) };\n    let q = unsafe { dlvsym(h, CString::new(\"tgkill\").unwrap().as_ptr(), v) };\n    let r = unsafe { libc::dlsym(h, b\"getpid\\0\".as_ptr().cast()) };\n    unsafe { libc::syscall(SYS_getpid) };\n    unsafe { libc::syscall(nix::libc::SYS_getpid) };\n    unsafe { libc::syscall(::libc::SYS_gettid) };\n    let syscall = 3;\n    g(syscall, self.syscall);\n}\nstruct S { syscall: u32 }\nuse std::arch::asm as emit;\nfn h(syscall: i32) {}\n";
+        let host = "crates/bazhen-host-guard";
+        assert_eq!(
+            found(LISTS, &[("crates/a/src/lib.rs", text)]),
+            [
+                ("2", "dlsym of raise"),
+                ("3", "dlvsym of tgkill"),
+                ("5", "a syscall by a number the scan can't read"),
+                ("12", "asm as, whose syscalls the scan can't read"),
+            ]
+            .map(|(line, call)| format!("direct crates/a/src/lib.rs:{line} {call} > {host}"))
+        );
+        assert_eq!(
+            found(
+                LISTS,
+                &[("crates/a/src/lib.rs", "fn f() { g(syscall); }\n")]
+            ),
+            [format!("direct crates/a/src/lib.rs:1 syscall > {host}")]
         );
     }
 

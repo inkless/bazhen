@@ -708,9 +708,9 @@ A test owns everything it touches and leaves nothing behind.
   `libc::killpg`, `tgkill` and `tkill`, `pthread_kill` and `pthread_sigqueue`, `kill` and `raise`
   by a libc or `signal` module's path, a `use` naming `libc` or a `signal` module that imports
   `kill`, `raise`, a glob or a rename at any depth of its groups, any `pub use` of either,
-  `sigqueue` and the kill syscalls, a `syscall` by any number but a `SYS_*` name or taken as a
-  value, an `extern` block's `kill`, `raise` or `syscall`, a `link_name` of a raw function, any
-  `asm!`, a renamed `extern crate` of libc or nix, and libc or nix renamed in a manifest; in a
+  `sigqueue` and the kill syscalls, a `syscall` by any number but a `SYS_*` name by libc's path
+  or taken as a value, an `extern` block's `kill`, `raise` or `syscall`, a `link_name` of a raw
+  function, a `dlsym` or `dlvsym` of one, any `asm!` or renamed `asm`, a renamed `extern crate` of libc or nix, and libc or nix renamed in a manifest; in a
   Rust chokepoint, any of them imported or taken as
   a value rather than called (a syscall number only as `syscall`'s first argument), and in its
   tests a glob `use` or a bare `kill`), and a process started to
