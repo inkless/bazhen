@@ -147,17 +147,17 @@ case $1 in
   bench-engine)
     package=bazhen-tools
     bin="bench-engine"
-    members="bazhen-tools bazhen-rails"
+    members="bazhen-tools bazhen-pid bazhen-rails"
     ;;
   bench-hook)
     package=bazhen-tools
     bin="bench-hook"
-    members="bazhen-tools bazhen-rails"
+    members="bazhen-tools bazhen-pid bazhen-rails"
     ;;
   build-notify)
     package=bazhen-tools
     bin="build-notify"
-    members="bazhen-tools bazhen-rails"
+    members="bazhen-tools bazhen-pid bazhen-rails"
     ;;
   capped)
     package=bazhen-capped

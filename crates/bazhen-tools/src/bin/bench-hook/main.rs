@@ -367,8 +367,18 @@ fn run(root: &Path, args: &[OsString], on_ci: bool) -> Result<(String, bool), St
 }
 
 fn main() -> ExitCode {
-    let env: Env = std::env::vars_os().collect();
     let mut stderr = io::stderr().lock();
+    // Before any client starts, so an ignored SIGCHLD it inherits can't reap one behind the
+    // `Child` that later kills it.
+    if let Err(error) = bazhen_pid::keep_exited_children() {
+        writeln!(
+            stderr,
+            "bench-hook: couldn't keep its clients' ends to wait for: {error}"
+        )
+        .ok();
+        return ExitCode::from(2);
+    }
+    let env: Env = std::env::vars_os().collect();
     let Some(root) = root_of(&env) else {
         // Nowhere left to report a write to stderr that failed.
         writeln!(stderr, "bench-hook: run it as make bench-hook.").ok();

@@ -444,7 +444,11 @@ exempt, and its own tests send through `bazhen-test-signal` like any others. A c
 a caller of a chokepoint included, and judges only in a sandbox (`testing.md` § Falsification).
 
 `Child::kill`, std's or tokio's, needs no chokepoint on a child the code started, while that child
-is unreaped and is reaped only through that `Child`: until then its pid can't be reused. A `use`
+is unreaped and is reaped only through that `Child`: until then its pid can't be reused. A
+process inherits an ignored SIGCHLD, or one with `SA_NOCLDWAIT`, across `exec`, and either has the
+kernel reap the child behind its `Child`. So every binary that can run a `Child`'s `kill()` or
+`start_kill()`, or start one with `kill_on_drop` not handed `false`, from its product code, its own or its crate's or a crate it depends on, calls
+`keep_exited_children` in its main file, which `make check` reads. A `use`
 that names `libc` or a `signal` module and imports `kill`, a glob or a rename, at any depth of its
 groups, counts as a raw call, since it hides the `kill` the scan reads for. So does any
 `pub use` of either, which would let another file import one through a path of ours. `raise` is
