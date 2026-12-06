@@ -74,7 +74,7 @@ const UNRUN_PROJECT: &str = "soak";
 const UNRUN_WHY: &str =
     "the soak project, which falsify doesn't run: its runs outlast falsify's cap";
 const TAIL_LINES: usize = 20;
-/// The test-calls server's time cap: the whole run's, as `make test-falsify` caps it.
+/// The reading server's time cap: the whole run's, as `make test-falsify` caps it.
 const SERVE_TIME: &str = "120m";
 const USAGE: &str =
     "usage: scripts/xtask.sh falsify [--base <ref> | --by-base --base <ref> | --harness]";
@@ -410,7 +410,7 @@ pub fn judge_branch(rail_root: &Path, env: &Env, base: Option<&str>) -> Result<u
         .args([
             "capped", "--memory", RUN_MEMORY, "--time", SERVE_TIME, "--", "node",
         ])
-        .arg(rail_root.join("scripts/test-calls.ts"))
+        .arg(rail_root.join("scripts/falsify-serve.ts"))
         .arg("--serve")
         .current_dir(&top)
         .env_clear()

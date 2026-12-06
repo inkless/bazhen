@@ -732,9 +732,9 @@ checksum = "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d"
   reads the branch's own sources only to match import specifiers in them with fixed patterns; \
   builds nothing from them but paths it looks up"""
 "crates/bazhen-falsify/src/served.rs::Served::start" = """\
-  starts scripts/test-calls.ts and keeps its stdout in a BufReader for ask; reads nothing"""
+  starts scripts/falsify-serve.ts and keeps its stdout in a BufReader for ask; reads nothing"""
 "crates/bazhen-falsify/src/served.rs::Served::ask" = """\
-  writes a request to the scripts/test-calls.ts it started and reads back one answer line as \
+  writes a request to the scripts/falsify-serve.ts it started and reads back one answer line as \
   text, waiting a bounded time; parses nothing"""
 "crates/bazhen-falsify/src/served.rs::Served::calls" = """\
   hands the child's output, the answer line ask read, to calls_answer, which parses it through \

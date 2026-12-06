@@ -1,11 +1,10 @@
 //! The test calls of a TypeScript test file, as `scripts/test-calls.ts` reads them: falsify asks
-//! it through `node scripts/test-calls.ts --serve`, one JSON request a line, so both falsifies read
-//! a test file with the same scanner.
+//! it through `node scripts/falsify-serve.ts --serve`, one JSON request a line, whose answers
+//! hold no lone surrogate.
 
 use serde_json::{Value, json};
 
 use crate::Unreadable;
-use crate::text::lone_surrogates_replaced;
 
 /// One `it`/`test` call.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -113,8 +112,7 @@ fn not_answer(why: &str) -> Unreadable {
 
 /// The `ok` of an answer line, or the source's `unreadable`.
 fn answered(line: &str) -> Result<Read<Value>, Unreadable> {
-    let value: Value =
-        serde_json::from_str(&lone_surrogates_replaced(line)).map_err(Unreadable::AnswerNotJson)?;
+    let value: Value = serde_json::from_str(line).map_err(Unreadable::AnswerNotJson)?;
     if let Some(ok) = value.get("ok") {
         return Ok(Ok(ok.clone()));
     }
@@ -234,7 +232,7 @@ mod tests {
 
     #[test]
     fn reads_the_calls_an_answer_gives_one_with_an_unreadable_title_titled_none() {
-        let line = r#"{"ok":[{"title":"a","titleTokens":"[\"\\\"a\\\"\"]","body":"[\"it\"]"},{"titleTokens":"[\"name\"]","body":"[]"},{"title":"\ud800x","titleTokens":"[]","body":"[]"}]}"#;
+        let line = r#"{"ok":[{"title":"a","titleTokens":"[\"\\\"a\\\"\"]","body":"[\"it\"]"},{"titleTokens":"[\"name\"]","body":"[]"}]}"#;
         assert_eq!(
             calls_answer(line).ok(),
             Some(Ok(vec![
@@ -246,12 +244,6 @@ mod tests {
                 TestCall {
                     title: None,
                     title_tokens: r#"["name"]"#.to_owned(),
-                    body: "[]".to_owned(),
-                },
-                // JSON.stringify writes a lone surrogate as an escape, which reads as U+FFFD.
-                TestCall {
-                    title: Some("\u{fffd}x".to_owned()),
-                    title_tokens: "[]".to_owned(),
                     body: "[]".to_owned(),
                 },
             ]))

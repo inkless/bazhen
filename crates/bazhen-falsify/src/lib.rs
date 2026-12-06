@@ -41,14 +41,14 @@ pub enum Unreadable {
     /// A nextest list report without the suites, test cases or names it has.
     #[error("not a nextest list report: {0}")]
     NotListReport(String),
-    /// `scripts/test-calls.ts --serve` answered with a line that isn't JSON.
-    #[error("an answer of scripts/test-calls.ts that isn't JSON")]
+    /// `scripts/falsify-serve.ts --serve` answered with a line that isn't JSON.
+    #[error("an answer of scripts/falsify-serve.ts that isn't JSON")]
     AnswerNotJson(#[source] serde_json::Error),
-    /// `scripts/test-calls.ts --serve` gave no answer, for the reason it holds.
-    #[error("scripts/test-calls.ts --serve gave no answer: {0}")]
+    /// `scripts/falsify-serve.ts --serve` gave no answer, for the reason it holds.
+    #[error("scripts/falsify-serve.ts --serve gave no answer: {0}")]
     NoAnswer(String),
-    /// `scripts/test-calls.ts --serve` answered something that isn't an answer.
-    #[error("not an answer of scripts/test-calls.ts: {0}")]
+    /// `scripts/falsify-serve.ts --serve` answered something that isn't an answer.
+    #[error("not an answer of scripts/falsify-serve.ts: {0}")]
     NotTestCalls(String),
     /// A `cargo metadata` report without the members, packages or resolve graph it has.
     #[error("not a cargo metadata report: {0}")]

@@ -1,5 +1,5 @@
-//! The [`Reader`] falsify reads tests with: one `node scripts/test-calls.ts --serve`, started for
-//! the run and asked one JSON line at a time, each answer read once per source.
+//! The [`Reader`] falsify reads tests with: one `node scripts/falsify-serve.ts --serve`, started
+//! for the run and asked one JSON line at a time, each answer read once per source.
 //!
 //! falsify signals nothing, so it can't end a server that hangs: it waits a bounded time for each
 //! answer, and for the server to exit, and the caller runs the server under capped, whose time cap
@@ -220,7 +220,7 @@ mod tests {
                 Ok(vec![Some("a\u{2028}b".to_owned())]),
                 Ok(vec![Some("a\u{2028}b".to_owned())]),
                 Err("an unterminated literal at offset 3".to_owned()),
-                Err("scripts/test-calls.ts --serve gave no answer: it exited".to_owned()),
+                Err("scripts/falsify-serve.ts --serve gave no answer: it exited".to_owned()),
             )
         );
         Ok(())
@@ -242,11 +242,11 @@ mod tests {
             (
                 [
                     Err(
-                        "scripts/test-calls.ts --serve gave no answer: it gave none within 200ms"
+                        "scripts/falsify-serve.ts --serve gave no answer: it gave none within 200ms"
                             .to_owned()
                     ),
                     Err(
-                        "scripts/test-calls.ts --serve gave no answer: its input is closed"
+                        "scripts/falsify-serve.ts --serve gave no answer: its input is closed"
                             .to_owned()
                     ),
                 ],
