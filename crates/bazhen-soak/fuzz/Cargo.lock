@@ -140,6 +140,7 @@ dependencies = [
 name = "bazhen-protocol"
 version = "0.1.0"
 dependencies = [
+ "bazhen-json",
  "ryu-js",
  "serde",
  "serde_json",

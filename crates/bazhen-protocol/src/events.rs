@@ -262,6 +262,7 @@ pub struct Event {
     #[serde(deserialize_with = "Option::deserialize")]
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
     pub correlation_id: Option<String>,
+    #[serde(deserialize_with = "bazhen_json::value")]
     pub payload: serde_json::Value,
 }
 
@@ -562,7 +563,7 @@ pub struct LeaseGranted {
 mod tests {
     use serde_json::{Value, json};
 
-    use super::TaskCreated;
+    use super::{EventFrame, TaskCreated};
 
     #[test]
     fn a_task_created_keeps_its_delegated_from_absent_null_or_a_value_as_it_came() {
@@ -587,5 +588,27 @@ mod tests {
             let decoded: TaskCreated = serde_json::from_value(payload.clone()).unwrap();
             assert_eq!(serde_json::to_value(&decoded).unwrap(), payload);
         }
+    }
+
+    #[test]
+    fn an_event_payload_keyed_like_serde_json_raw_value_is_that_object() {
+        let payload = json!({ "$serde_json::private::RawValue": r#"{"a":1}"# });
+        let frame = json!({
+            "type": "event",
+            "event": {
+                "id": 1,
+                "ts": "2026-12-07T00:00:00.000Z",
+                "type": "task.noted",
+                "entityType": "task",
+                "entityId": "task_1",
+                "actor": "user",
+                "causationId": null,
+                "correlationId": null,
+                "payload": payload,
+            },
+        });
+        let read: EventFrame =
+            crate::wire::from_slice(&serde_json::to_vec(&frame).unwrap()).unwrap();
+        assert_eq!(serde_json::to_value(&read).unwrap(), frame);
     }
 }

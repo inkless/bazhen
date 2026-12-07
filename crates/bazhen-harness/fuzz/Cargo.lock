@@ -45,9 +45,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "bazhen-json"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "bazhen-protocol"
 version = "0.1.0"
 dependencies = [
+ "bazhen-json",
  "ryu-js",
  "serde",
  "serde_json",

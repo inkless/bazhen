@@ -130,6 +130,7 @@ version = "0.1.0"
 dependencies = [
  "bazhen-client",
  "bazhen-holder-proto",
+ "bazhen-json",
  "bazhen-protocol",
  "bazhen-test-signal",
  "clap",
@@ -362,6 +363,7 @@ name = "bazhen-protocol"
 version = "0.1.0"
 dependencies = [
  "bazhen-holder-proto",
+ "bazhen-json",
  "bazhen-protocol",
  "proptest",
  "regex-automata",
