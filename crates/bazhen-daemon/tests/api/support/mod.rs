@@ -22,7 +22,9 @@ use std::time::{Duration, Instant};
 pub(crate) use agents::{BANNER, UP, printed_after, terminal};
 #[cfg(target_os = "linux")]
 pub(crate) use attach::DETACH;
-pub(crate) use codex::{CODEX_BANNER, input_items, names_a_thread, shows_thread, tool_outputs};
+pub(crate) use codex::{
+    CODEX_BANNER, input_items, names_a_thread, shows_thread, tool_outputs, turn_over_on_screen,
+};
 pub(crate) use daemon::{Daemon, Ran};
 pub(crate) use events::{Cursor, EventStream, Outcome, Refused, Upgrade};
 pub(crate) use http::Reply;

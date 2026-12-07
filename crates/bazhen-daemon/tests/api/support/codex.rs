@@ -315,6 +315,18 @@ pub(crate) fn names_a_thread(title: &str) -> bool {
         && rest.bytes().all(|b| b == b'-' || hex(b))
 }
 
+/// Whether the TUI on `screen` has ended its last turn: a `Worked for` line, which it draws only
+/// once it has ended the turn, below every item the turn shows (`• Ran`, the model's `• done`), so
+/// an earlier turn's line, above them, never counts.
+pub(crate) fn turn_over_on_screen(screen: &str) -> bool {
+    let lines: Vec<&str> = screen.lines().collect();
+    let last_item = lines
+        .iter()
+        .rposition(|line| line.trim_start().starts_with("• "));
+    let last_end = lines.iter().rposition(|line| line.contains("Worked for"));
+    last_end > last_item
+}
+
 /// Asks the app-server on `ws` for `method` with `params`, as request `id`: its reply, past the
 /// notifications it sends meanwhile.
 fn asked(ws: &mut WebSocket<UnixStream>, id: u64, method: &str, params: &Value) -> Res<Value> {
