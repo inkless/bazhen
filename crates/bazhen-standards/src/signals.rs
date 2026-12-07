@@ -3,19 +3,20 @@
 //! every process the user owns. A raw call counts wherever it is named, as is the import of one,
 //! and a `use` of libc or a `signal` module that brings in `kill`, `raise`, a glob or a rename, or
 //! is a `pub use` another file could import through. `kill` and `raise` count by a libc or
-//! `signal` module's path; a `syscall` by a number, a raw function an `extern` block declares or
-//! a `link_name` names, and `asm!` count too. A product chokepoint is exempt in its product
-//! code alone, where it may only call each by its path; its tests send through
-//! `bazhen_test_signal` like any others, and may not reach its product code's imports unread.
+//! `signal` module's path; a `syscall` or an `ioctl` by a number, a raw function an `extern`
+//! block declares or a `link_name` names, and `asm!` count too, as does any ptrace. A product
+//! chokepoint is exempt in its product code alone, where it may only call each by its path; its
+//! tests send through `bazhen_test_signal` like any others, and may not reach its product code's
+//! imports unread.
 //! A string that runs a kill counts too (`shell`). An `ALLOWED_SIGNALS` entry lets one call
 //! through, matched against the file's code text (`rust_code`), as many times as it says; a
 //! fixture's entry lets through only a string's kill, and not one a process start is handed. And
 //! only a crate's tests may take `bazhen_test_signal`, which sends to whatever a test names.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ops::Range;
 
-use proc_macro2::{Delimiter, Span, TokenStream, TokenTree};
+use proc_macro2::{Delimiter, Group, Ident, Span, TokenStream, TokenTree};
 use syn::ext::IdentExt as _;
 
 use crate::finding::Finding;
@@ -50,7 +51,7 @@ const RAW: &[&str] = &[
     "SYS_pidfd_send_signal",
     "SYS_rt_sigqueueinfo",
     "SYS_rt_tgsigqueueinfo",
-    "TIOCSIG",
+    TERMINAL_SIGNAL,
     "ptrace",
     "SYS_ptrace",
 ];
@@ -59,14 +60,52 @@ const RAW: &[&str] = &[
 /// path, in a `use` of one, or as a symbol.
 const NAMED_BY_PATH: &[&str] = &["kill", "raise"];
 
-/// The call whose first argument is the syscall it makes.
-const SYSCALL: &str = "syscall";
+/// The ioctl's request that signals a terminal's foreground process group.
+const TERMINAL_SIGNAL: &str = "TIOCSIG";
+
+/// A call read by one of its arguments, the syscall or the request it makes: its name, the
+/// argument's place, the prefix a name for it by libc's path takes, and what a call by one the
+/// scan can't read is found as.
+struct ReadBy {
+    name: &'static str,
+    arg: usize,
+    prefix: &'static str,
+    unread: &'static str,
+}
+
+const SYSCALL: ReadBy = ReadBy {
+    name: "syscall",
+    arg: 0,
+    prefix: "SYS_",
+    unread: "a syscall by a number the scan can't read",
+};
+
+const IOCTL: ReadBy = ReadBy {
+    name: "ioctl",
+    arg: 1,
+    prefix: "",
+    unread: "an ioctl by a request the scan can't read",
+};
+
+const READ_BY: &[ReadBy] = &[SYSCALL, IOCTL];
+
+fn read_by(name: &str) -> Option<&'static ReadBy> {
+    READ_BY.iter().find(|read| read.name == name)
+}
+
+/// The call a raw request number counts as called by, as the argument that call is read by.
+fn reader(raw: &str) -> Option<&'static str> {
+    if raw.starts_with(SYSCALL.prefix) {
+        Some(SYSCALL.name)
+    } else if raw == TERMINAL_SIGNAL {
+        Some(IOCTL.name)
+    } else {
+        None
+    }
+}
 
 /// The macros whose code is machine instructions, a syscall among them, which carry no name.
 const ASM: &[&str] = &["asm", "global_asm", "naked_asm"];
-
-/// A syscall made by its number, which says nothing of what it does.
-const BY_NUMBER: &str = "a syscall by a number the scan can't read";
 
 /// How a raw call is named without being called: brought in by a `use` or an `extern crate`, or
 /// taken as a value. Either way a child module, the file's tests, can reach it by a name the
@@ -103,11 +142,12 @@ struct Scan {
     direct: Vec<Signal>,
     uses: Vec<Use>,
     bare_kills: Vec<usize>,
-    syscalled: HashSet<usize>,
-    /// Where `syscall` is taken as a value by itself, not by a path.
-    bare_syscalls: HashSet<usize>,
-    /// Whether the file binds a local, a parameter or a field named `syscall`.
-    names_syscall: bool,
+    /// Where each argument a `ReadBy` call is read by is a name, by the call's name.
+    requested: HashMap<usize, &'static str>,
+    /// Where a `ReadBy` call is taken as a value by itself, not by a path.
+    bare_values: HashSet<usize>,
+    /// The `ReadBy` calls the file binds a local, a parameter or a field by the name of.
+    bound: HashSet<&'static str>,
 }
 
 pub fn failures(
@@ -405,14 +445,14 @@ fn signals_in(lexed: &Lexed, code: &Code, patterns: &Patterns) -> Vec<Signal> {
     let Scan {
         mut direct,
         uses,
-        bare_syscalls,
-        names_syscall,
+        bare_values,
+        bound,
         ..
     } = Scan::of(lexed, code);
     direct.retain(|s| {
-        s.call != SYSCALL
+        read_by(&s.call).is_none()
             || !(uses.iter().any(|u| u.range.contains(&s.at))
-                || names_syscall && bare_syscalls.contains(&s.at))
+                || bound.contains(s.call.as_str()) && bare_values.contains(&s.at))
     });
     for signal in &mut direct {
         let imported =
@@ -669,10 +709,9 @@ impl Scan {
         let ident_at_before =
             |word: &str| matches!(before, Some(TokenTree::Ident(w)) if is(w, word));
         let found = |call: String, after: usize, held: Option<Held>, this: &mut Self| {
-            let called = if call.starts_with("SYS_") {
-                this.syscalled.contains(&at) && is_punct(tokens.get(after), ',')
-            } else {
-                called_at(tokens, after)
+            let called = match reader(&call) {
+                Some(reader) => this.requested.get(&at) == Some(&reader),
+                None => called_at(tokens, after),
             };
             this.direct.push(Signal {
                 at,
@@ -726,13 +765,15 @@ impl Scan {
                     self.symbol(at, format!("{name} of {symbol}"), code);
                 }
             }
-            SYSCALL if !is_punct(before, '.') && !ident_at_before("fn") => {
-                let bound = ["let", "mut", "ref"].iter().any(|w| ident_at_before(w));
-                if bound || (is_punct(tokens.get(i + 1), ':') && !path(i + 1)) {
-                    self.names_syscall = true;
-                } else {
-                    self.syscall(tokens, i, code);
-                }
+            _ if read_by(name).is_some()
+                && !is_punct(before, '.')
+                && !ident_at_before("fn")
+                && !path(i + 1) =>
+            {
+                self.read_name(tokens, i, name, code);
+            }
+            _ if name.starts_with("ioctl_") && is_punct(tokens.get(i + 1), '!') => {
+                self.ioctl_macro(tokens, i, name, code);
             }
             _ if ASM.contains(&name)
                 && (is_punct(tokens.get(i + 1), '!') || ident_at(i + 1, "as")) =>
@@ -750,8 +791,9 @@ impl Scan {
                 self.bare_kills.push(at);
             }
             "ptrace" if path(i + 1) && matches!(tokens.get(i + 3), Some(TokenTree::Ident(_))) => {
-                let function = tokens.get(i + 3).map(ToString::to_string).unwrap_or_default();
-                found(format!("ptrace::{function}"), i + 4, None, self);
+                if let Some(function) = tokens.get(i + 3) {
+                    found(format!("ptrace::{function}"), i + 4, None, self);
+                }
             }
             _ if RAW.contains(&name) => {
                 let declared = ident_at_before("fn").then_some(Held::Imported);
@@ -774,7 +816,7 @@ impl Scan {
                 continue;
             };
             let name = name.unraw().to_string();
-            if is(f, "fn") && (NAMED_BY_PATH.contains(&name.as_str()) || name == SYSCALL) {
+            if is(f, "fn") && (NAMED_BY_PATH.contains(&name.as_str()) || read_by(&name).is_some()) {
                 let at = start(declared, code);
                 self.direct.push(Signal {
                     at,
@@ -798,52 +840,111 @@ impl Scan {
         });
     }
 
-    /// `syscall` at `tokens[i]`: called, its number, which counts unless it is a `SYS_*` name by
-    /// libc's path; otherwise taken as a value, unless a `use` brings it in.
-    fn syscall(&mut self, tokens: &[TokenTree], i: usize, code: &Code) {
+    /// A `ReadBy` call's `name` at `tokens[i]`: a local, a parameter or a field bound by it, or
+    /// the call.
+    fn read_name(&mut self, tokens: &[TokenTree], i: usize, name: &str, code: &Code) {
+        let Some(read) = read_by(name) else { return };
+        let before = i.checked_sub(1).and_then(|b| tokens.get(b));
+        let bound = ["let", "mut", "ref"]
+            .iter()
+            .any(|w| matches!(before, Some(TokenTree::Ident(b)) if is(b, w)));
+        if bound || is_punct(tokens.get(i + 1), ':') {
+            self.bound.insert(read.name);
+        } else {
+            self.read_call(tokens, i, read, code);
+        }
+    }
+
+    /// nix's ioctl macro `name` at `tokens[i]`, which builds its request from numbers, but for a
+    /// `_bad` one handed a request the scan reads.
+    fn ioctl_macro(&mut self, tokens: &[TokenTree], i: usize, name: &str, code: &Code) {
+        let Some(token) = tokens.get(i) else { return };
+        let args = group(tokens.get(i + 2), Delimiter::Parenthesis);
+        let named = name.ends_with("_bad") && args.is_some_and(|a| self.request(a, &IOCTL, code));
+        if !named {
+            self.unread(start(token, code), &IOCTL, code);
+        }
+    }
+
+    /// `read` at `tokens[i]`: called, the argument it is read by, which counts unless it is a
+    /// name by libc's path; otherwise taken as a value, unless a `use` brings it in.
+    fn read_call(&mut self, tokens: &[TokenTree], i: usize, read: &ReadBy, code: &Code) {
         let Some(token) = tokens.get(i) else { return };
         let at = start(token, code);
         let Some(args) = group(tokens.get(i + 1), Delimiter::Parenthesis) else {
             if !is_punct(i.checked_sub(1).and_then(|b| tokens.get(b)), ':') {
-                self.bare_syscalls.insert(at);
+                self.bare_values.insert(at);
             }
             if !called_at(tokens, i + 1) {
                 self.direct.push(Signal {
                     at,
                     line: code.line(at),
-                    call: SYSCALL.to_owned(),
+                    call: read.name.to_owned(),
                     held: Some(Held::Value),
                     literal: false,
                 });
             }
             return;
         };
-        let args: Vec<TokenTree> = args.stream().into_iter().collect();
-        let mut k = usize::from(is_punct(args.first(), ':')) * 2;
-        let mut by_libc = false;
-        while let Some(TokenTree::Ident(segment)) = args.get(k)
-            && is_punct(args.get(k + 1), ':')
-            && is_punct(args.get(k + 2), ':')
-        {
-            by_libc = is(segment, "libc");
-            k += 3;
-        }
-        let named = by_libc
-            && matches!(args.get(k), Some(TokenTree::Ident(n)) if n.unraw().to_string().starts_with("SYS_"))
-            && (args.get(k + 1).is_none() || is_punct(args.get(k + 1), ','));
-        if let Some(number) = args.get(k) {
-            self.syscalled.insert(start(number, code));
-        }
-        if !named {
-            self.direct.push(Signal {
-                at,
-                line: code.line(at),
-                call: BY_NUMBER.to_owned(),
-                held: None,
-                literal: false,
-            });
+        if !self.request(args, read, code) {
+            self.unread(at, read, code);
         }
     }
+
+    /// Whether the argument `read` is read by among `args` is a name by libc's path that takes
+    /// `read`'s prefix. Where it is a name by any path, `requested` holds.
+    fn request(&mut self, args: &Group, read: &ReadBy, code: &Code) -> bool {
+        let args: Vec<TokenTree> = args.stream().into_iter().collect();
+        let Some((by_libc, name)) = args
+            .split(|t| is_punct(Some(t), ','))
+            .nth(read.arg)
+            .and_then(constant)
+        else {
+            return false;
+        };
+        let at = code.range(name.span()).map_or(0, |r| r.start);
+        self.requested.insert(at, read.name);
+        by_libc && name.unraw().to_string().starts_with(read.prefix)
+    }
+
+    /// A call to `read` at `at` by an argument the scan can't read.
+    fn unread(&mut self, at: usize, read: &ReadBy, code: &Code) {
+        self.direct.push(Signal {
+            at,
+            line: code.line(at),
+            call: read.unread.to_owned(),
+            held: None,
+            literal: false,
+        });
+    }
+}
+
+/// The name `arg` is, by a path or none and cast by `as` or not, and whether that path's last
+/// module is libc.
+fn constant(arg: &[TokenTree]) -> Option<(bool, &Ident)> {
+    let mut k = usize::from(is_punct(arg.first(), ':')) * 2;
+    let mut by_libc = false;
+    while let Some(TokenTree::Ident(segment)) = arg.get(k)
+        && is_punct(arg.get(k + 1), ':')
+        && is_punct(arg.get(k + 2), ':')
+    {
+        by_libc = is(segment, "libc");
+        k += 3;
+    }
+    let Some(TokenTree::Ident(name)) = arg.get(k) else {
+        return None;
+    };
+    let plain = match arg.get(k + 1..).unwrap_or_default() {
+        [] => true,
+        [TokenTree::Ident(word), ty @ ..] if is(word, "as") => {
+            !ty.is_empty()
+                && ty
+                    .iter()
+                    .all(|t| matches!(t, TokenTree::Ident(_)) || is_punct(Some(t), ':'))
+        }
+        _ => false,
+    };
+    plain.then_some((by_libc, name))
 }
 
 /// The first symbol the scan reads that a string in `stream` names.
@@ -867,8 +968,9 @@ fn read_symbol(token: &TokenTree) -> Option<String> {
         _ => return None,
     };
     let name = value.trim_end_matches('\0').to_owned();
-    let read =
-        RAW.contains(&name.as_str()) || NAMED_BY_PATH.contains(&name.as_str()) || name == SYSCALL;
+    let read = RAW.contains(&name.as_str())
+        || NAMED_BY_PATH.contains(&name.as_str())
+        || read_by(&name).is_some();
     read.then_some(name)
 }
 
