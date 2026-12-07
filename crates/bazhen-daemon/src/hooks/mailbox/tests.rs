@@ -757,6 +757,24 @@ fn leaves_mail_sent_while_an_approval_is_held_to_fold_into_the_turn_the_inbox_le
 }
 
 #[test]
+fn offers_mail_sent_after_the_inbox_answers_an_approval_to_the_waiter_beside_it() {
+    let f = fixture(long());
+    let (approval, item) = f.ask();
+    let waiter = f.hold(&asking());
+    f.decide(&item, "allow");
+    let answered = f.until(|| approval.is_finished());
+    let id = f.send("hello");
+    let offered = f.answered(waiter).map(|reply| reply.offered);
+    assert_eq!(
+        (
+            answered,
+            offered.is_some_and(|o| o.len() == 1 && o[0].starts_with(&format!("{id}-")))
+        ),
+        (true, true)
+    );
+}
+
+#[test]
 fn offers_no_mail_to_an_agent_closing_and_calls_a_forgotten_agents_deadlines_off() {
     let f = fixture(Deadlines {
         ack: SHORT,

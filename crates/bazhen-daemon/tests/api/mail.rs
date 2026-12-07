@@ -15,6 +15,7 @@ use bazhen_protocol::mail::{
 };
 use bazhen_protocol::mail_events::{MailRequeued, RequeueReason};
 use bazhen_protocol::stream::AttachmentMode;
+use bazhen_protocol::tasks::CreateTaskResponse;
 use bazhen_testkit::fake_anthropic::{FAKE_QUESTION, FakeAnthropic};
 use serde_json::json;
 
@@ -504,23 +505,47 @@ fn folds_mail_sent_during_a_turn_into_it_and_leaves_mail_too_long_to_fold_for_a_
     );
 }
 
-/// Sends `body` while the agent's turn waits for the inbox to allow a tool call, then allows it:
-/// the message's id, once it and the turn's own are delivered.
+/// Sends `body` while the agent's turn runs a tool call that waits for a task, then finishes the
+/// task: the message's id, once it and the turn's own are delivered.
+///
+/// The call is one Claude Code runs without asking. A permission request would start a waiter
+/// beside it, and that waiter takes any offer that runs after the inbox's answer, so whether the
+/// message folded would depend on timing.
 fn during_a_tool_call(daemon: &Daemon, agent: &str, key: &str, body: &str) -> Res<String> {
-    let call = format!("touch {key}-tool-ran");
+    let task = unassigned_task(daemon, &format!("{key}-gate"))?;
     let first = daemon.mail(
         agent,
         &format!("{key}-tool"),
-        &format!("[[fake:bash:{call}]]"),
+        &format!("[[fake:bash:bazhen tasks wait {task} done --timeout 60]]"),
     )?;
-    // The wake took the waiter; the turn now waits for the inbox to allow its tool call.
-    let item = opens(daemon, &call)?;
+    // Its wake took the only waiter, and the turn it started waits in the tool call.
+    daemon.message_becomes(&first, MailboxState::Seen, TURN)?;
     let sent = daemon.mail(agent, key, body)?;
-    daemon.answer(&item, &format!("{key}-allow"), "allow")?;
+    finish(daemon, &task, &format!("{key}-done"))?;
     for message in [&first, &sent] {
         daemon.message_becomes(message, MailboxState::Delivered, TURN)?;
     }
     Ok(sent)
+}
+
+/// A task the human makes and assigns to nobody, so no mail goes out about it: its id.
+fn unassigned_task(daemon: &Daemon, key: &str) -> Res<String> {
+    let body = json!({ "idempotencyKey": key, "title": format!("task {key}"), "brief": "A gate." });
+    let created: CreateTaskResponse = daemon.call("POST", "/v1/tasks", Some(&body))?.json()?;
+    Ok(created.task_id.to_string())
+}
+
+/// The human finishes `task` as done.
+fn finish(daemon: &Daemon, task: &str, key: &str) -> Res<()> {
+    let body = json!({ "idempotencyKey": key, "outcome": "done" });
+    let status = daemon
+        .call("POST", &format!("/v1/tasks/{task}/finish"), Some(&body))?
+        .status;
+    if status == 200 {
+        Ok(())
+    } else {
+        Err(format!("finishing {task} answered {status}").into())
+    }
 }
 
 #[test]
