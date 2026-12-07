@@ -2003,7 +2003,8 @@ mod tests {
                         }
                         assert!(
                             Instant::now() < deadline,
-                            "the screen still shows:\n{screen}"
+                            "the screen still shows:\n{screen}\n{}",
+                            self.said_tail()
                         );
                         tokio::time::sleep(Duration::from_millis(100)).await;
                     }
@@ -2023,16 +2024,22 @@ mod tests {
                                         "(no screen: the holder didn't answer in 5 s)".to_owned()
                                     }
                                 };
-                            let said = self.said.text();
-                            let lines: Vec<&str> = said.lines().collect();
-                            let tail = lines[lines.len().saturating_sub(200)..].join("\n");
                             panic!(
-                                "kept {:?}, not {line:?}\nthe screen shows:\n{screen}\nthe daemon's last 200 lines said:\n{tail}",
+                                "kept {:?}, not {line:?}\nthe screen shows:\n{screen}\n{}",
                                 self.kept(id),
+                                self.said_tail(),
                             );
                         }
                         tokio::time::sleep(Duration::from_millis(50)).await;
                     }
+                }
+
+                /// The daemon's last 200 lines of log, for a wait that timed out to say why.
+                fn said_tail(&self) -> String {
+                    let said = self.said.text();
+                    let lines: Vec<&str> = said.lines().collect();
+                    let tail = lines[lines.len().saturating_sub(200)..].join("\n");
+                    format!("the daemon's last 200 lines said:\n{tail}")
                 }
 
                 /// The shell's own token, as its start script found it in its environment.
