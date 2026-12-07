@@ -24,8 +24,10 @@ const LIST: &str = "standards/decoders.toml";
 /// `replace` naming the package built instead.
 const CRATES_IO: &str = "registry+https://github.com/rust-lang/crates.io-index";
 
-/// The stable macros of std that write no impl. `include!` isn't one: it brings in code the scan
-/// doesn't read. Nor is `cfg_select!`: it writes its arm's tokens as they are, impls included.
+/// The stable macros of std whose expansion writes no impl. The scan doesn't parse the tokens a
+/// call is handed, though, so an impl written there, as in a block argument, is one it doesn't
+/// read. `include!` isn't one: it brings in code the scan doesn't read. Nor is `cfg_select!`: it
+/// writes its arm's tokens as they are, impls included.
 const STD_MACROS: [&str; 49] = [
     "addr_of",
     "addr_of_mut",
@@ -875,6 +877,33 @@ mod tests {
             "fn f() { tracing::info!(\"x\"); }",
         ] {
             assert!(unread(code), "{code}");
+        }
+        for path in [
+            "std::task::ready",
+            "std::mem::offset_of",
+            "std::assert_matches",
+            "std::debug_assert_matches",
+            "std::arch::asm",
+            "std::arch::naked_asm",
+            "std::arch::global_asm",
+            "std::arch::is_x86_feature_detected",
+            "std::arch::is_aarch64_feature_detected",
+            "std::arch::is_loongarch_feature_detected",
+            "std::arch::is_riscv_feature_detected",
+            "std::arch::is_s390x_feature_detected",
+        ] {
+            let name = path.rsplit("::").next().unwrap_or_default();
+            assert!(!unread(&format!("fn f() {{ {path}!(x); }}")), "{path}");
+            assert!(
+                !unread(&format!("use {path};\nfn f() {{ {name}!(x); }}")),
+                "{path}"
+            );
+            let preluded = name == "is_x86_feature_detected";
+            assert_eq!(
+                unread(&format!("fn f() {{ {name}!(x); }}")),
+                !preluded,
+                "{name}"
+            );
         }
     }
 
