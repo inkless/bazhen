@@ -6,16 +6,18 @@ use std::time::Duration;
 
 use bazhen_protocol::mail::MailboxState;
 use bazhen_testkit::fake_anthropic::FakeAnthropic;
+use serde_json::Value;
 
 use crate::support::{Daemon, Res, UP, wait_within};
 
 /// Past a turn that runs a command, once the human has answered it.
 const TURN: Duration = Duration::from_secs(60);
 
-/// A sender and a peer up: their ids.
+/// A sender, and a peer up and reachable by name: their ids.
 fn pair(daemon: &Daemon) -> Res<(String, String)> {
     let sender = daemon.launch_up("sender")?.agent_id.to_string();
     let peer = daemon.launch_up("peer")?.agent_id.to_string();
+    daemon.reachable_by_name(&daemon.name_of(&peer)?)?;
     Ok((sender, peer))
 }
 
@@ -60,23 +62,54 @@ fn records_claude_codes_own_send_message_as_sent_to_the_agent_its_name_reaches()
             "send",
             &format!("[[fake:send:{to}:Rebased and green.]]"),
         )?;
-        wait_within("the send observed", UP, || {
-            Ok(!daemon.state()?.observed.is_empty())
-        })?;
+        // Recorded whole by the sender's PostToolUse hook, which Claude Code waits on before the
+        // turn can end.
+        daemon.message_becomes(&message, MailboxState::Delivered, UP)?;
         let observed = daemon
             .state()?
             .observed
             .into_iter()
             .map(|o| (o.from.to_string(), o.to.to_string(), o.summary, o.accepted))
             .collect::<Vec<_>>();
-        daemon.message_becomes(&message, MailboxState::Delivered, UP)?;
         Ok((observed, sender, peer))
     };
     let (observed, sender, peer) = daemon.explained(run()).unwrap();
     assert_eq!(
         observed,
-        [(sender, peer, "A test message".to_owned(), true)]
+        [(sender, peer, "A test message".to_owned(), true)],
+        "Claude Code answered the SendMessage with {}\n{}",
+        send_result(&model),
+        daemon.explanation()
     );
+}
+
+/// What Claude Code answered the `SendMessage` call with, as the model was next sent it.
+fn send_result(model: &FakeAnthropic) -> String {
+    let blocks = |m: &Value| -> Vec<Value> {
+        m.get("content")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default()
+    };
+    model
+        .requests()
+        .iter()
+        .filter_map(|r| serde_json::from_str::<Value>(r).ok())
+        .find_map(|request| {
+            let said: Vec<Value> = request
+                .get("messages")?
+                .as_array()?
+                .iter()
+                .flat_map(blocks)
+                .collect();
+            let call = said
+                .iter()
+                .find(|b| b["type"] == "tool_use" && b["name"] == "SendMessage")?;
+            said.iter()
+                .find(|b| b["type"] == "tool_result" && b["tool_use_id"] == call["id"])
+                .map(|b| b["content"].to_string())
+        })
+        .unwrap_or_else(|| "nothing the model was sent".to_owned())
 }
 
 #[test]
