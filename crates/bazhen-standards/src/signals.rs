@@ -1177,6 +1177,42 @@ PRODUCT_CHOKEPOINTS = ["crates/bazhen-holder/src/guard.rs"]
     }
 
     #[test]
+    fn finds_an_ioctl_by_a_request_not_named_by_libcs_path_taken_as_a_value_or_built_by_nix() {
+        let text = "use libc::ioctl;\nfn f(x: &X) {\n    unsafe { libc::ioctl(fd, 0x5436, 9) };\n    unsafe { ioctl(fd.as_raw_fd(), REQUEST, sig) };\n    unsafe { rustix::ioctl::ioctl(&fd, Setter::<OP, c_int>::new(9)) };\n    let f = libc::ioctl;\n    unsafe { libc::ioctl(fd, libc::TIOCSWINSZ, &ws) };\n    unsafe { libc::ioctl(f(a, b), ::libc::TIOCSWINSZ as _, &ws) };\n    unsafe { libc::ioctl(fd, libc::TIOCSWINSZ | 1, &ws) };\n    x.ioctl(1);\n    let d = unsafe { libc::dlsym(h, c\"ioctl\".as_ptr()) };\n}\nfn ioctl() {}\nioctl_write_int!(tiocsig, b'T', 0x36);\nioctl_write_int_bad!(winsz, nix::libc::TIOCSWINSZ);\nioctl_write_int_bad!(sig, request_code_none!(b'T', 0x36));\nextern \"C\" { fn ioctl(fd: i32, r: u64) -> i32; }\nfn g(ioctl: i32) -> i32 { h(ioctl) }\n";
+        let host = "crates/bazhen-host-guard";
+        let unread = "an ioctl by a request the scan can't read";
+        assert_eq!(
+            found(LISTS, &[("crates/a/src/lib.rs", text)]),
+            [
+                ("3", unread),
+                ("4", unread),
+                ("5", unread),
+                ("6", "ioctl"),
+                ("9", unread),
+                ("11", "dlsym of ioctl"),
+                ("14", unread),
+                ("16", unread),
+                ("17", "extern fn ioctl"),
+            ]
+            .map(|(line, call)| format!("direct crates/a/src/lib.rs:{line} {call} > {host}"))
+        );
+    }
+
+    #[test]
+    fn holds_a_product_chokepoint_to_tiocsig_called_only_as_an_ioctls_request() {
+        let guard = "fn f() {\n    unsafe { libc::ioctl(fd, libc::TIOCSIG, 9) };\n    unsafe { libc::ioctl(fd, libc::TIOCSIG as _, 9) };\n    unsafe { libc::ioctl(fd, 0x5436, 9) };\n    unsafe { libc::syscall(libc::SYS_ptrace, 8, p, 0, 0) };\n}\nconst R: c_ulong = libc::TIOCSIG;\nfn g() { unsafe { libc::syscall(libc::TIOCSIG, 0) } }\nfn h() { unsafe { libc::ioctl(fd, libc::SYS_kill, 9) } }\n";
+        let g = "crates/bazhen-holder/src/guard.rs";
+        assert_eq!(
+            found(LISTS, &[(g, guard)]),
+            [
+                format!("held {g}:7 takes TIOCSIG"),
+                format!("held {g}:8 takes TIOCSIG"),
+                format!("held {g}:9 takes SYS_kill"),
+            ]
+        );
+    }
+
+    #[test]
     fn holds_a_product_chokepoint_to_raw_symbols_it_declares_and_lets_its_path_calls_be() {
         let guard = "fn f() {\n    unsafe { libc::raise(9) };\n    unsafe { libc::syscall(62, p, 9) };\n    unsafe { libc::pthread_kill(t, 9) };\n}\nextern \"C\" { fn raise(s: i32) -> i32; }\n";
         let g = "crates/bazhen-holder/src/guard.rs";
