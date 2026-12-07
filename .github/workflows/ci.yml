@@ -116,7 +116,7 @@ jobs:
         env:
           TOOL: ${{ matrix.tool }}
         run: test -n "$TOOL" || { echo "::error::this leg's matrix entry names no tool"; exit 1; }
-      - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: ${{ matrix.tool }}
       - run: pnpm install --frozen-lockfile
@@ -182,7 +182,7 @@ jobs:
       - name: Install the pinned Rust toolchain
         run: rustup toolchain install
       - if: matrix.partition
-        uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: cargo-nextest@0.9.152
       # The suites that signal processes they didn't start run only on a host carrying the marker,
@@ -282,7 +282,7 @@ jobs:
         run: sudo touch /etc/bazhen-disposable-host
       - name: Install the pinned Rust toolchain
         run: rustup toolchain install
-      - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: cargo-nextest@0.9.152
       - run: pnpm install --frozen-lockfile
@@ -374,7 +374,7 @@ jobs:
       # and runs them against the mutants cargo-mutants lists in the code the branch changed.
       - name: Install the pinned Rust toolchain
         run: rustup toolchain install
-      - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: cargo-nextest@0.9.152,cargo-mutants@27.1.0
       - run: pnpm install --frozen-lockfile
