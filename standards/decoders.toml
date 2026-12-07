@@ -1828,6 +1828,9 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-standards/src/flags.rs::failures" = """\
   reads the repository's own files only to search them for a flag with regex-automata; parses \
   nothing"""
+"crates/bazhen-standards/src/includes.rs::read" = """\
+  reads a file of the repository's own that its code includes, as UTF-8 text for the kill scan, \
+  which takes any text; parses nothing itself"""
 "crates/bazhen-standards/src/make.rs::read_root" = """\
   reads the repository's own Makefile as UTF-8 text for make::read, which takes it line by line \
   with str methods"""

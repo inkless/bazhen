@@ -395,3 +395,12 @@ calls = [
   '7 a kill by "kill -9 {}"',
   '8 a kill by "kill -9"',
 ]
+
+# The files an include test's code brings in, by path: in a Rust string, a kill here would be a
+# kill by a command line in that file.
+[included]
+"crates/x/src/run.sh" = "#!/bin/sh\nkill -9 -1\n"
+"crates/x/notes.md" = "do the kill, then exit\n"
+"crates/x/stop.sh" = "pkill node\n"
+"crates/x/src/stop.sh" = "pkill -f x\n"
+"crates/x/fuzz/stop.sh" = "killall node\n"
