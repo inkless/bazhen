@@ -7,7 +7,8 @@ use bazhen_testkit::fake_responses::FakeResponses;
 use serde_json::{Value, json};
 
 use crate::support::{
-    CODEX_BANNER, Cursor, Daemon, Res, UP, names_a_thread, shows_thread, terminal, wait_within,
+    CODEX_BANNER, Cursor, Daemon, Res, UP, names_a_thread, shows_thread, terminal,
+    turn_over_on_screen, wait_within,
 };
 
 /// The thread the daemon has the agent bound to.
@@ -101,8 +102,16 @@ fn resumes_its_thread_itself_after_a_kill_with_no_tui_and_respawns_on_it_with_th
 fn switched(daemon: &Daemon, launched: &LaunchAgentResponse, command: &str) -> Res<()> {
     let terminal = terminal(launched)?;
     let before = thread_of(daemon, launched)?;
-    // The TUI refuses a `/new` or `/fork` typed while a turn runs, and drops it.
+    // The TUI refuses a `/new` or `/fork` typed while a turn runs, and drops it. It hears the turn
+    // end on its own connection to the app-server, not through the daemon, so it can still be in
+    // the turn once the daemon has the agent idle.
     daemon.doing_becomes(launched.agent_id.as_str(), ActivityValue::Idle, UP)?;
+    let mut screen = String::new();
+    wait_within(&format!("the TUI's turn over before {command}"), UP, || {
+        screen = daemon.screen(&terminal)?;
+        Ok(turn_over_on_screen(&screen))
+    })
+    .map_err(|e| format!("{e}, showing:\n{screen}"))?;
     daemon.prompt(launched, command)?;
     let mut title = String::new();
     wait_within(
