@@ -13,7 +13,7 @@ cargo-fuzz = true
 bazhen-protocol = { path = ".." }
 libfuzzer-sys = "=0.4.13"
 serde = "=1.0.229"
-serde_json = "=1.0.154"
+serde_json = "=1.0.157"
 
 [[bin]]
 name = "detach_keys"
