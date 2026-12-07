@@ -29,6 +29,7 @@ dependencies = [
 name = "bazhen-store"
 version = "0.1.0"
 dependencies = [
+ "bazhen-json",
  "bazhen-protocol",
  "jiff",
  "libc",

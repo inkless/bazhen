@@ -408,7 +408,7 @@ impl Writer<'_> {
             )
             .optional()?;
         kept.map(|kept| {
-            serde_json::from_str(&kept).map_err(|source| OnceError::Unreadable {
+            bazhen_json::from_slice(kept.as_bytes()).map_err(|source| OnceError::Unreadable {
                 key: key.to_owned(),
                 source,
             })
@@ -713,8 +713,9 @@ struct Answer<'a, R> {
 
 #[derive(serde::Deserialize)]
 struct Kept {
-    #[serde(default)]
-    request: Option<serde_json::Value>,
+    #[serde(default, deserialize_with = "bazhen_json::value")]
+    request: serde_json::Value,
+    #[serde(deserialize_with = "bazhen_json::value")]
     response: serde_json::Value,
 }
 
@@ -737,7 +738,7 @@ pub(crate) fn replay<R: DeserializeOwned>(
         source,
     };
     let kept: Kept = serde_json::from_str(&kept).map_err(unreadable)?;
-    if kept.request.as_ref().and_then(serde_json::Value::as_str) != Some(request) {
+    if kept.request.as_str() != Some(request) {
         return Err(OnceError::Conflict(key.to_owned()));
     }
     serde_json::from_value(kept.response)
@@ -1469,6 +1470,68 @@ mod tests {
             #[test]
             fn refuses_or_frames_any_text_without_panicking(payload in ".{0,40}") {
                 let _ = stored("task.created", "task", &payload).frame();
+            }
+        }
+    }
+
+    #[test]
+    fn replays_an_answer_holding_a_key_named_like_serde_json_raw_value_as_it_was_given() {
+        type Env = std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>;
+        let dir = TempDir::new("once-raw-value-key");
+        let mut store = Store::open(&dir.db("bazhen.db")).unwrap();
+        let env = |value: &str| -> Env {
+            [(
+                "env".to_owned(),
+                [
+                    (
+                        "$serde_json::private::RawValue".to_owned(),
+                        value.to_owned(),
+                    ),
+                    ("A".to_owned(), "1".to_owned()),
+                ]
+                .into(),
+            )]
+            .into()
+        };
+        for (n, value) in ["[", r#"{"A":"1"}"#].into_iter().enumerate() {
+            let key = format!("k{n}");
+            let first: Env = store
+                .once(&key, "{}", |_| Ok::<_, OnceError>(env(value)))
+                .unwrap();
+            let again: Env = store
+                .once(&key, "{}", |_| -> Result<Env, OnceError> {
+                    panic!("a repeat runs nothing")
+                })
+                .unwrap();
+            assert_eq!(again, first, "{value}");
+        }
+    }
+
+    #[test]
+    fn replays_a_kept_answer_only_for_the_request_its_row_names_as_rows_kept_before_read() {
+        let dir = TempDir::new("once-kept-rows");
+        let mut store = Store::open(&dir.db("bazhen.db")).unwrap();
+        let rows = [
+            (r#"{"request":"{}","response":5}"#, Some(5)),
+            (r#"{"response":5}"#, None),
+            (r#"{"request":null,"response":5}"#, None),
+            (r#"{"request":7,"response":5}"#, None),
+            (r#"{"request":"{\"caller\":null}","response":5}"#, None),
+        ];
+        for (n, (row, replays)) in rows.into_iter().enumerate() {
+            let key = format!("k{n}");
+            store
+                .db
+                .execute(
+                    "INSERT INTO idempotency_keys (key, response) VALUES (?, ?)",
+                    (&key, row),
+                )
+                .unwrap();
+            let replayed: Result<u64, OnceError> =
+                store.once(&key, "{}", |_| panic!("a repeat runs nothing"));
+            match replays {
+                Some(answer) => assert_eq!(replayed.unwrap(), answer, "{row}"),
+                None => assert!(matches!(replayed, Err(OnceError::Conflict(_))), "{row}"),
             }
         }
     }

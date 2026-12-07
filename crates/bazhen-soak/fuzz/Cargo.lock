@@ -162,6 +162,7 @@ dependencies = [
  "bazhen-holder",
  "bazhen-holder-proto",
  "bazhen-host-guard",
+ "bazhen-json",
  "bazhen-protocol",
  "futures-util",
  "rustix",

@@ -11,6 +11,7 @@ bazhen-fs-trust = { workspace = true }
 bazhen-holder = { workspace = true }
 bazhen-holder-proto = { workspace = true }
 bazhen-host-guard = { workspace = true, features = ["holders"] }
+bazhen-json = { workspace = true }
 bazhen-protocol = { workspace = true }
 futures-util = { workspace = true }
 rustix = { workspace = true }

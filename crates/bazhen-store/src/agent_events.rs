@@ -578,7 +578,7 @@ fn stored_ref(tx: &Transaction<'_>, id: &str) -> rusqlite::Result<Option<StoredR
 fn session_id_of(stored: Option<&str>) -> Result<Option<serde_json::Value>, String> {
     match stored {
         None => Ok(Some(serde_json::Value::Null)),
-        Some(json) => serde_json::from_str::<serde_json::Value>(json)
+        Some(json) => bazhen_json::from_slice(json.as_bytes())
             .map(|value| value.get("id").cloned())
             .map_err(|e| format!("the stored external ref isn't JSON: {e}")),
     }
@@ -880,5 +880,17 @@ mod tests {
                 "{json}: {got:?}"
             );
         }
+    }
+
+    #[test]
+    fn reads_a_stored_external_ref_s_id_past_a_key_named_like_serde_json_raw_value() {
+        use super::session_id_of;
+        let beside = r#"{"$serde_json::private::RawValue":"[","id":"s"}"#;
+        assert_eq!(
+            session_id_of(Some(beside)),
+            Ok(Some(serde_json::json!("s")))
+        );
+        let wrapped = r#"{"$serde_json::private::RawValue":"{\"id\":\"s\"}"}"#;
+        assert_eq!(session_id_of(Some(wrapped)), Ok(None));
     }
 }

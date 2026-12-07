@@ -398,7 +398,7 @@ impl Reads<'_> {
             agent_id,
         )?;
         Ok(payload
-            .and_then(|payload| serde_json::from_str::<serde_json::Value>(&payload).ok())
+            .and_then(|payload| bazhen_json::from_slice(payload.as_bytes()).ok())
             .and_then(|payload| payload.get("detail")?.as_str().map(str::to_owned)))
     }
 
@@ -1686,5 +1686,38 @@ mod tests {
                 None
             ]
         );
+    }
+
+    #[test]
+    fn reads_a_failure_and_a_record_past_a_key_named_like_serde_json_raw_value() {
+        let dir = TempDir::new("raw-value-key");
+        let mut store = store(&dir);
+        store
+            .db
+            .execute_batch(
+                r#"INSERT INTO events (host_id, ts, type, entity_type, entity_id, actor, payload)
+                   SELECT id, '2026-11-20T00:00:00.000Z', 'agent.failed', 'agent', 'agent_01',
+                     'system', '{"$serde_json::private::RawValue":"[","detail":"why"}' FROM host;
+                 INSERT INTO events (host_id, ts, type, entity_type, entity_id, actor, payload)
+                   SELECT id, '2026-11-20T00:00:00.000Z', 'agent.failed', 'agent', 'agent_02',
+                     'system', '{"$serde_json::private::RawValue":"{\"detail\":\"forged\"}"}'
+                     FROM host;"#,
+            )
+            .unwrap();
+        let reads = store.reads();
+        assert_eq!(
+            ["agent_01", "agent_02"].map(|id| reads.agent_failure_detail(id).unwrap()),
+            [Some("why".to_owned()), None]
+        );
+        let record = serde_json::json!({
+            "request": { "env": { "$serde_json::private::RawValue": "[1]", "A": "1" } },
+        });
+        let recalled = store
+            .write(|w| -> Result<_, crate::OnceError> {
+                w.remember("launch", &record)?;
+                w.recall("launch")
+            })
+            .unwrap();
+        assert_eq!(recalled, Some(record));
     }
 }

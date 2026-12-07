@@ -391,6 +391,7 @@ dependencies = [
  "bazhen-holder",
  "bazhen-holder-proto",
  "bazhen-host-guard",
+ "bazhen-json",
  "bazhen-protocol",
  "bazhen-test-signal",
  "futures-util",
@@ -469,6 +470,7 @@ version = "0.1.0"
 dependencies = [
  "bazhen-core",
  "bazhen-holder-proto",
+ "bazhen-json",
  "bazhen-protocol",
  "jiff",
  "libc",
