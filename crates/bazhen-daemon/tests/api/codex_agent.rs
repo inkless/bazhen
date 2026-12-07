@@ -3,10 +3,11 @@
 use std::time::Duration;
 
 use bazhen_protocol::mail::MailboxState;
+use bazhen_protocol::stream::AttachmentMode;
 use bazhen_testkit::fake_responses::FakeResponses;
 use serde_json::Value;
 
-use crate::support::{Daemon, Res, UP, input_items, wait_within};
+use crate::support::{BOUND, Daemon, Res, UP, input_items, terminal, wait_within};
 
 /// Each user input item the model was sent, as JSON text.
 fn user_inputs(model: &FakeResponses) -> Vec<String> {
@@ -64,4 +65,24 @@ fn takes_a_turn_and_mail_through_codexs_queue_one_input_item_a_message_at_one_bo
         "a turn, then mail sent labelled with its id, and two messages waiting on one turn each \
          sent in an input item of its own, never both in one"
     );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn submits_a_prompt_typed_with_its_enter_in_one_write() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeResponses::start().unwrap();
+    let daemon = Daemon::codex_on(&model, "").unwrap();
+    let run = || -> Res<_> {
+        let launched = daemon.launch_codex("codex", None)?;
+        daemon.agent_running(launched.agent_id.as_str())?;
+        let view = daemon.view(&terminal(&launched)?, AttachmentMode::Interactive)?;
+        view.drive()?;
+        view.type_text("typed at once\r")?;
+        view.close();
+        wait_within("the model asked about the prompt", BOUND, || {
+            Ok(model.requests().iter().any(|r| r.contains("typed at once")))
+        })
+    };
+    daemon.explained(run()).unwrap();
 }
