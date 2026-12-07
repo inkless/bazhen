@@ -1,5 +1,14 @@
 import type { Browser, BrowserContextOptions, Page } from "@playwright/test";
-import { expect, launch, screen, status, test, uniqueName, viewportTop } from "./page.ts";
+import {
+  expect,
+  launch,
+  screen,
+  status,
+  test,
+  twoFrames,
+  uniqueName,
+  viewportTop,
+} from "./page.ts";
 import { workDir } from "./env.ts";
 
 // The page is an app the size of the screen: the document never scrolls, and the terminal is in
@@ -597,10 +606,6 @@ async function holdAfterGeometry(page: Page, told: string[]): Promise<void> {
 }
 
 const sorted = (values: readonly string[]) => values.toSorted((a, b) => a.localeCompare(b));
-
-/** Resolves once the page has drawn two frames, so a resize observer has seen what changed. */
-const twoFrames = (page: Page) =>
-  page.evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))");
 
 test("draws each terminal at its pane's size until the daemon answers, and asks it for none", async ({
   browser,

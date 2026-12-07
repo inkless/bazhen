@@ -124,6 +124,10 @@ export async function viewportTop(page: Page, terminalId?: string): Promise<numb
   return typeof top === "number" ? top : -1;
 }
 
+/** Resolves once the page has drawn two frames, so a resize observer has seen what changed. */
+export const twoFrames = (page: Page) =>
+  page.evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))");
+
 /** Whether the view shows the terminal's live screen, not the page's scrollback above it. */
 export const atBottom = async (page: Page, terminalId?: string) =>
   (await read(page, "atBottom", terminalId)) === true;
