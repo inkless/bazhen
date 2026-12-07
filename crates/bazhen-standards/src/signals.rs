@@ -32,8 +32,9 @@ use crate::tree::Tree;
 
 const LISTS: &str = "standards/signals.toml";
 
-/// The raw calls, by name: each sends a signal, or is a syscall's or an ioctl's number for one.
-/// Any ptrace counts: each request controls the tracee, and several deliver a signal.
+/// The raw calls, by name: each sends a signal, or is a syscall's number for one, `SYS_ioctl`'s
+/// request being one the scan doesn't read. Any ptrace counts: each request controls the tracee,
+/// and several deliver a signal.
 const RAW: &[&str] = &[
     "kill_process",
     "kill_process_group",
@@ -51,17 +52,24 @@ const RAW: &[&str] = &[
     "SYS_pidfd_send_signal",
     "SYS_rt_sigqueueinfo",
     "SYS_rt_tgsigqueueinfo",
-    TERMINAL_SIGNAL,
     "ptrace",
     "SYS_ptrace",
+    "vhangup",
+    "SYS_vhangup",
+    "SYS_ioctl",
 ];
 
 /// The raw calls whose names other code uses too, read only by a `libc` or `signal` module's
 /// path, in a `use` of one, or as a symbol.
 const NAMED_BY_PATH: &[&str] = &["kill", "raise"];
 
-/// The ioctl's request that signals a terminal's foreground process group.
-const TERMINAL_SIGNAL: &str = "TIOCSIG";
+/// The ioctl requests that signal a terminal's foreground process group: `TIOCSIG` any signal,
+/// and `TIOCNOTTY` from a session leader and `TIOCVHANGUP` SIGHUP. Each is raw.
+const TERMINAL_REQUESTS: &[&str] = &["TIOCSIG", "TIOCNOTTY", "TIOCVHANGUP"];
+
+fn is_raw(name: &str) -> bool {
+    RAW.contains(&name) || TERMINAL_REQUESTS.contains(&name)
+}
 
 /// A call read by one of its arguments, the syscall or the request it makes: its name, the
 /// argument's place, the prefix a name for it by libc's path takes, and what a call by one the
@@ -97,7 +105,7 @@ fn read_by(name: &str) -> Option<&'static ReadBy> {
 fn reader(raw: &str) -> Option<&'static str> {
     if raw.starts_with(SYSCALL.prefix) {
         Some(SYSCALL.name)
-    } else if raw == TERMINAL_SIGNAL {
+    } else if TERMINAL_REQUESTS.contains(&raw) {
         Some(IOCTL.name)
     } else {
         None
@@ -644,33 +652,43 @@ fn names_test_signal(line: &str) -> bool {
     })
 }
 
-/// A `use` that names libc or a `signal` module and brings in `kill`, a glob or a rename, or is
-/// a `pub use`: a name for a kill the scan doesn't read, here or in a file importing it.
+/// A `use` that renames `syscall` or `ioctl`, from whatever crate, or that names libc or a
+/// `signal` module and brings in `kill`, a glob or a rename, or is a `pub use`: a name for a kill
+/// the scan doesn't read, here or in a file importing it.
 fn signal_import(u: &Use) -> Option<Signal> {
     let has = |word: &str| u.words.iter().any(|w| w == word);
-    let what = if has("libc") {
-        "libc"
-    } else if has("signal") {
-        "a `signal` module"
+    let renamed = u.words.windows(2).find_map(|pair| match pair {
+        [name, word] if word == "as" && read_by(name).is_some() => Some(name),
+        _ => None,
+    });
+    let call = if let Some(name) = renamed {
+        format!("{}, which renames {name}", u.text)
     } else {
-        return None;
-    };
-    let imported = NAMED_BY_PATH.iter().find(|name| has(name));
-    let how = if u.public {
-        "is a `pub use`".to_owned()
-    } else if let Some(name) = imported {
-        format!("imports {name}")
-    } else if has("*") {
-        "imports a glob".to_owned()
-    } else if has("as") {
-        "renames".to_owned()
-    } else {
-        return None;
+        let what = if has("libc") {
+            "libc"
+        } else if has("signal") {
+            "a `signal` module"
+        } else {
+            return None;
+        };
+        let imported = NAMED_BY_PATH.iter().find(|name| has(name));
+        let how = if u.public {
+            "is a `pub use`".to_owned()
+        } else if let Some(name) = imported {
+            format!("imports {name}")
+        } else if has("*") {
+            "imports a glob".to_owned()
+        } else if has("as") {
+            "renames".to_owned()
+        } else {
+            return None;
+        };
+        format!("{}, which names {what} and {how}", u.text)
     };
     Some(Signal {
         at: u.range.start,
         line: u.line,
-        call: format!("{}, which names {what} and {how}", u.text),
+        call,
         held: Some(Held::Imported),
         literal: false,
     })
@@ -795,7 +813,7 @@ impl Scan {
                     found(format!("ptrace::{function}"), i + 4, None, self);
                 }
             }
-            _ if RAW.contains(&name) => {
+            _ if is_raw(name) => {
                 let declared = ident_at_before("fn").then_some(Held::Imported);
                 found(name.to_owned(), i + 1, declared, self);
             }
@@ -968,9 +986,7 @@ fn read_symbol(token: &TokenTree) -> Option<String> {
         _ => return None,
     };
     let name = value.trim_end_matches('\0').to_owned();
-    let read = RAW.contains(&name.as_str())
-        || NAMED_BY_PATH.contains(&name.as_str())
-        || read_by(&name).is_some();
+    let read = is_raw(&name) || NAMED_BY_PATH.contains(&name.as_str()) || read_by(&name).is_some();
     read.then_some(name)
 }
 
