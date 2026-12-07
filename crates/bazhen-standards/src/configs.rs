@@ -107,14 +107,16 @@ test_tool = "nextest"
 "#;
 
 /// nextest's one config. It sets no profile key that chooses which tests run but the filters
-/// that keep capped's namespace tests to a profile of their own, and host-guard's containment
-/// tests and capped's scope tests to another, and runs the chaos cases, each flooding holders, one
-/// at a time. The containment profile prints what a passing test wrote, so a run that passes still
-/// shows a holder hanging up at its cap.
+/// that keep capped's namespace tests to a profile of their own, host-guard's containment tests
+/// and capped's scope tests to another, and `make dev`'s tests to a third, and runs the chaos
+/// cases, each flooding holders, and `make dev`'s, each building into the one target, one at a
+/// time. The containment and make-dev profiles print what a passing test wrote, so a run that
+/// passes still shows a holder hanging up at its cap, and how long a build before `make dev` took.
 const NEXTEST_CONFIG: &str = r#"
 [test-groups]
 xtask-builds = { max-threads = 4 }
 chaos = { max-threads = 1 }
+make-dev = { max-threads = 1 }
 [[profile.default.overrides]]
 filter = "binary_id(bazhen-xtask::wrapper)"
 test-group = "xtask-builds"
@@ -125,12 +127,18 @@ test-group = "xtask-builds"
 filter = "binary_id(bazhen-stand-in-daemon::chaos)"
 test-group = "chaos"
 [profile.default]
-default-filter = "not (binary_id(bazhen-capped::namespace) | binary_id(bazhen-capped::scope) | binary_id(bazhen-host-guard::containment))"
+default-filter = "not (binary_id(bazhen-capped::namespace) | binary_id(bazhen-capped::scope) | binary_id(bazhen-host-guard::containment) | binary_id(bazhen-daemon::make_dev))"
 [profile.namespace]
 default-filter = "binary_id(bazhen-capped::namespace)"
 [profile.containment]
 default-filter = "binary_id(bazhen-host-guard::containment) | binary_id(bazhen-capped::scope)"
 success-output = "final"
+[profile.make-dev]
+default-filter = "binary_id(bazhen-daemon::make_dev)"
+success-output = "final"
+[[profile.make-dev.overrides]]
+filter = "binary_id(bazhen-daemon::make_dev)"
+test-group = "make-dev"
 "#;
 
 const XTASK_SCRIPT: &str = "scripts/xtask.sh";

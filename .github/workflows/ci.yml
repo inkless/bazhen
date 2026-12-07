@@ -28,7 +28,7 @@ jobs:
       fail-fast: false
       matrix:
         # Linux only: the real suites refuse any host but a marked Linux one, so on macOS they
-        # need a Linux container or a change to tests/support/disposable-host.ts. The Rust crates
+        # need a Linux container or a change to bazhen-test-signal's sandbox check. The Rust crates
         # run in `rust-linux` and `rust-macos`.
         os: [ubuntu-latest]
         # "pinned" is the version in .nvmrc, so a bump never renames the check.

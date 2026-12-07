@@ -198,13 +198,14 @@ test-containment: ## Holders and capped in real systemd scopes: CI's containment
 	$(MAKE) build-holder
 	$(MAKE) test-rust-containment
 
-# The api tests run in Rust, in test-rust-all. What is left here is make dev's suite.
+# make dev's suite: the daemon's make_dev tests, which run the release daemon built here first.
+# nextest's make-dev profile runs them, and every other profile leaves them out.
 .PHONY: test-api
-test-api: ## make dev's suite, in tests/api: a sandbox only
+test-api: ## make dev's suite: a sandbox only
 	$(MAKE) build-daemon
 	$(MAKE) build-cli
 	$(MAKE) build-holder-release
-	exec scripts/xtask.sh capped --memory 4G --time 10m -- node_modules/.bin/vitest run --project api $(value ARGS)
+	exec scripts/xtask.sh capped --memory 6G --time 20m -- scripts/xtask.sh xtask gate test-make-dev $(value ARGS)
 
 .PHONY: test-soak
 test-soak: ## A clean smoke soak that must pass and a faulty one that must fail: a sandbox only

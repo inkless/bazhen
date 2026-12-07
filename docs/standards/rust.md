@@ -318,20 +318,25 @@ nextest's `containment` profile, which runs only `crates/bazhen-host-guard/tests
 also left out of every other profile: its tests start holders in scopes of a systemd user manager,
 which only CI's containment job gives, and are ignored as signalling processes, as every test that
 starts a holder is. Its profile prints a passing test's output too, so the job's log shows a holder
-that hung up on a hello at its cap. It refuses to run off a sandbox too. `test-holder` is `test-all` narrowed by a
+that hung up on a hello at its cap. It refuses to run off a sandbox too. `test-make-dev` is
+`test-all` in nextest's `make-dev` profile, which runs only the daemon's `make_dev` test binary,
+left out of every other profile: its tests run `make dev`, whose release daemon only
+`make test-api` builds before it runs them. It refuses to run off a sandbox too. `test-holder` is
+`test-all` narrowed by a
 filterset fixed in xtask to the packages `bazhen-holder` and `bazhen-stand-in-daemon`: the
 holder's tests, its binary's among them, and the chaos tests (`make test-holder`, which
 `make test-real ARGS=holder` runs). It refuses to run off a sandbox as `test-all` does.
 
-`test-all`, `test-namespace`, `test-containment` and `test-holder` pass `--no-fail-fast`, so a run
+`test-all`, `test-namespace`, `test-containment`, `test-make-dev` and `test-holder` pass
+`--no-fail-fast`, so a run
 reports every failing test, not the first: they run only in a sandbox, CI's runner or `make
 test-real`, where a run backs `Control:` trailers or a check rather than someone watching it. `CI`,
 set and non-empty, is the one variable that changes a gate's arguments: `test` then passes it too.
 It only widens the run, so it can't make a gate pass. A local `make test-rust` stops at the first
 failure.
 
-`--partition <k>/<n>`, given to `test`, `test-all`, `test-namespace`, `test-containment` or
-`test-holder`, runs the `k`th of `n` slices of the tests:
+`--partition <k>/<n>`, given to `test`, `test-all`, `test-namespace`, `test-containment`,
+`test-make-dev` or `test-holder`, runs the `k`th of `n` slices of the tests:
 nextest's `--partition slice:<k>/<n>`, every `n`th test of the run, counted across all its test
 binaries. It is the one option a gate takes, and it narrows the run, so CI runs every slice of
 `test-all` side by side, each a leg of the check `rust (linux)` or `rust (macos)` that passes only

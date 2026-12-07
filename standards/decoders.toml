@@ -960,6 +960,9 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   their pin; parses nothing"""
 "crates/bazhen-xtask/src/main.rs::Real::read" = """\
   reads a cargo config's text for config_failures; parses nothing"""
+"crates/bazhen-xtask/src/main.rs::Real::write" = """\
+  reads the file it is about to write only to compare its bytes with the text, and leaves it as it \
+  is when they match; parses nothing"""
 "crates/bazhen-tools/src/bin/bench-engine/main.rs::replay" = """\
   reads the one report line the replay binary it runs prints, and hands it to replay_report, which \
   reads it through serde_json; reads nothing from outside the repository's own build"""

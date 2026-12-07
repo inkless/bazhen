@@ -43,7 +43,7 @@ Engineering at Google_.
 | medium | `crates/bazhen-holder/tests/binary/**`          | holders and real PTYs                  | `make test-real ARGS=holder`                       |
 | medium | `crates/bazhen-stand-in-daemon/tests/chaos.rs`  | holders under a daemon's faults        | `make test-real ARGS=holder`                       |
 | medium | `crates/bazhen-host-guard/tests/containment.rs` | holders in real systemd scopes         | `make test-containment`, CI's containment job only |
-| large  | `tests/api/dev.test.ts`                         | `make dev`'s daemon and vite, a pty    | `make test-real ARGS=api`                          |
+| large  | `crates/bazhen-daemon/tests/make_dev.rs`        | `make dev`'s daemon and vite, a pty    | `make test-real ARGS=api`                          |
 | large  | `crates/bazhen-daemon/tests/api`                | the daemon as a process, holders, CLI  | `make test-real ARGS=rust`                         |
 | large  | `tests/e2e/*.spec.ts`                           | a daemon on holders, web, browser      | `make test-real ARGS=e2e`                          |
 | large  | `bazhen-soak smoke` (`crates/bazhen-soak`)      | a daemon on holders, for minutes       | `make test-real ARGS=soak`                         |
@@ -115,7 +115,7 @@ suite holds the daemon to its behaviour whatever language either is written in.
 - **Unit and medium tests may be internal.** They import the packages they test, and
   would be rewritten with the code.
 - **The release daemon runs the rest.** The e2e config, the soak and `make dev`'s suite in
-  `tests/api` start the daemon's release build, which their make targets build first with
+  `crates/bazhen-daemon/tests/make_dev.rs` start the daemon's release build, which their make targets build first with
   `make build-daemon`, and `bazhen start` starts the `bazhen-daemon` beside the CLI.
 - **The e2e suite's process work is `bazhen-testkit`'s** (`crates/bazhen-testkit`), which
   `make build-testkit` builds: the sandbox gate, starting each web server with exactly the
@@ -147,7 +147,7 @@ Every new test must be shown to fail without the code it covers.
   `crates/bazhen-falsify/src/changes.rs`, and the protocol id the Rust crates speak with them.
   A test that runs a Rust binary finds it in the repository's target folder. When a judged test,
   or anything its imports (relative, or a workspace package's exports) or the source paths it
-  names lead to, names one (`target/<profile>/<name>`, as `tests/api/dev.ts`, the e2e config and
+  names lead to, names one (`target/<profile>/<name>`, as the e2e config and
   `scripts/engine-snapshot.medium.test.ts` do), the branch's
   Rust changes are reverted too. Each binary reached that the base has is then built there with
   `cargo build --quiet --locked --profile <profile> -p <package> --bin <name>` and copied to the
@@ -798,8 +798,8 @@ A test owns everything it touches and leaves nothing behind.
   in the test's `Scratch` or `Home` exists (`HUP_IGNORING_GRANDCHILD` in
   `crates/bazhen-holder/tests/process.rs`).
 - **PTYs are a machine-wide resource.** macOS has 511, and a leak starves every terminal on the
-  machine. The setup refuses to run above 420 in use (`requirePtyHeadroom()` in
-  `tests/support/ptys.ts`).
+  machine. The holder's tests refuse to take it above 420 in use (`require_ptys()` in
+  `crates/bazhen-holder/tests/binary/main.rs`).
   A holder change that opens PTYs needs a lifecycle test that repeats the operation and asserts
   the holder's PTY count returns to its baseline (`ptys_held()` in
   `crates/bazhen-holder/tests/binary/socket/respawn.rs`). Linux uses the same fraction of

@@ -32,12 +32,16 @@ pub(crate) enum Gate {
     /// containment job gives: `test-all` in nextest's `containment` profile, which selects them,
     /// where every other run leaves them out.
     TestContainment,
+    /// `make dev`'s tests, which run the release daemon that their make target builds first:
+    /// `test-all` in nextest's `make-dev` profile, which selects them, where every other run leaves
+    /// them out.
+    TestMakeDev,
     /// The holder's tests and the chaos tests of its stand-in daemon, ignored ones included: what
     /// `test-all` runs of the two crates, which only a sandbox runs.
     TestHolder,
 }
 
-pub(crate) const NAMES: [&str; 8] = [
+pub(crate) const NAMES: [&str; 9] = [
     "fmt",
     "lint",
     "deny",
@@ -45,6 +49,7 @@ pub(crate) const NAMES: [&str; 8] = [
     "test-all",
     "test-namespace",
     "test-containment",
+    "test-make-dev",
     "test-holder",
 ];
 
@@ -152,6 +157,9 @@ const NAMESPACE_PROFILE: [&str; 2] = ["--profile", "namespace"];
 /// containment tests, which are ignored as signalling processes, as every test that starts a
 /// holder is.
 const CONTAINMENT_PROFILE: [&str; 2] = ["--profile", "containment"];
+/// What `test-make-dev` adds to `test-all`: the profile `.config/nextest.toml` gives `make dev`'s
+/// tests, which are ignored as signalling processes, as every test that starts a daemon is.
+const MAKE_DEV_PROFILE: [&str; 2] = ["--profile", "make-dev"];
 /// What `test-holder` adds to `test-all`: the holder's crate, whose `tests/binary` runs the holder
 /// through its binary, and the stand-in daemon's, whose `tests/chaos.rs` deals holders a daemon's
 /// faults.
@@ -173,6 +181,7 @@ impl Gate {
             "test-all" => Some(Self::TestAll),
             "test-namespace" => Some(Self::TestNamespace),
             "test-containment" => Some(Self::TestContainment),
+            "test-make-dev" => Some(Self::TestMakeDev),
             "test-holder" => Some(Self::TestHolder),
             _ => None,
         }
@@ -188,6 +197,7 @@ impl Gate {
             Self::TestAll => vec![TEST_ALL.to_vec()],
             Self::TestNamespace => vec![[TEST, &NAMESPACE_PROFILE[..]].concat()],
             Self::TestContainment => vec![[TEST_ALL, &CONTAINMENT_PROFILE[..]].concat()],
+            Self::TestMakeDev => vec![[TEST_ALL, &MAKE_DEV_PROFILE[..]].concat()],
             Self::TestHolder => vec![[TEST_ALL, &HOLDER_FILTER[..]].concat()],
         }
     }
@@ -202,6 +212,7 @@ impl Gate {
             | Self::TestAll
             | Self::TestNamespace
             | Self::TestContainment
+            | Self::TestMakeDev
             | Self::TestHolder => &["cargo-nextest", "nextest", "--version"],
         }
     }
@@ -215,6 +226,7 @@ impl Gate {
             | Self::TestAll
             | Self::TestNamespace
             | Self::TestContainment
+            | Self::TestMakeDev
             | Self::TestHolder => format!(
                 "The Rust gates need cargo-nextest and cargo-deny. Install them once: {}",
                 tools::install_command(&["cargo-nextest", "cargo-deny"])
@@ -229,6 +241,7 @@ impl Gate {
                 | Self::TestAll
                 | Self::TestNamespace
                 | Self::TestContainment
+                | Self::TestMakeDev
                 | Self::TestHolder
         )
     }
@@ -238,7 +251,11 @@ impl Gate {
     fn sandbox_only(self) -> bool {
         matches!(
             self,
-            Self::TestAll | Self::TestNamespace | Self::TestContainment | Self::TestHolder
+            Self::TestAll
+                | Self::TestNamespace
+                | Self::TestContainment
+                | Self::TestMakeDev
+                | Self::TestHolder
         )
     }
 }
@@ -246,7 +263,7 @@ impl Gate {
 fn usage() -> String {
     format!(
         "usage: cargo xtask gate <{}>, or test [--partition <k>/<n>] <name>... test-all, \
-         test-namespace, test-containment and test-holder take them too. A gate takes no other \
+         test-namespace, test-containment, test-make-dev and test-holder take them too. A gate takes no other \
          arguments: its command is fixed in crates/bazhen-xtask/src/gate.rs.",
         NAMES.join("|")
     )
@@ -298,7 +315,7 @@ pub(crate) fn partition(gate: Gate, given: Option<&OsStr>) -> Result<Option<Part
     };
     if !gate.takes_tests() {
         return Err(format!(
-            "Only test, test-all, test-namespace, test-containment and test-holder take \
+            "Only test, test-all, test-namespace, test-containment, test-make-dev and test-holder take \
              --partition: no other gate runs tests. {}",
             usage()
         ));
@@ -344,8 +361,8 @@ pub(crate) use bazhen_rails::Env;
 /// `SIGNALS_IGNORE` in `crates/bazhen-standards/src/attributes.rs` names it.
 const SIGNALS_IGNORE: &str = "signals processes; runs in make test-real ARGS=rust";
 
-/// Why a gate won't run on this host: test-all, test-containment and test-holder run tests only a
-/// sandbox may, and test-namespace tests that pass only where capped sees a sandbox.
+/// Why a gate won't run on this host: test-all, test-containment, test-make-dev and test-holder run
+/// tests only a sandbox may, and test-namespace tests that pass only where capped sees a sandbox.
 fn sandbox_refusal(gate: Gate, sandboxed: bool) -> Option<String> {
     if sandboxed || !gate.sandbox_only() {
         return None;
@@ -361,6 +378,13 @@ fn sandbox_refusal(gate: Gate, sandboxed: bool) -> Option<String> {
              systemd user manager, and its tests are ignored as \"{SIGNALS_IGNORE}\", so it runs \
              only on CI's containment runner, which carries a root-owned \
              /etc/bazhen-disposable-host. Never create that file on a machine you work on."
+        ),
+        Gate::TestMakeDev => format!(
+            "Refusing to run: cargo xtask gate test-make-dev runs make dev, whose daemon signals \
+             the sessions it closes, and its tests are ignored as \"{SIGNALS_IGNORE}\", so it runs \
+             only on a host that exists to be thrown away: the test container (make test-real \
+             ARGS=api) or a CI runner, each carrying a root-owned /etc/bazhen-disposable-host. \
+             Never create that file on a machine you work on."
         ),
         Gate::TestHolder => format!(
             "Refusing to run: cargo xtask gate test-holder runs the holder's tests, ignored as \
@@ -412,7 +436,8 @@ pub(crate) trait Host {
     fn run(&mut self, argv: &[&str], env: &Env, quiet: bool) -> std::io::Result<Status>;
     /// What `argv` printed to stdout, run as `run` does, `None` when it did not exit 0.
     fn output(&mut self, argv: &[&str], env: &Env) -> std::io::Result<Option<String>>;
-    /// Writes `text` to `path`, making the folders it is in.
+    /// Writes `text` to `path`, making the folders it is in. A file that already holds `text` is
+    /// left as it is, its mtime with it, so a build that reads it stays fresh.
     fn write(&mut self, path: &Path, text: &str) -> std::io::Result<()>;
     /// Removes the file at `path`; one already gone is no error.
     fn remove(&mut self, path: &Path) -> std::io::Result<()>;
@@ -567,6 +592,7 @@ mod tests {
                 Gate::TestAll,
                 Gate::TestNamespace,
                 Gate::TestContainment,
+                Gate::TestMakeDev,
                 Gate::TestHolder
             ]
         );
@@ -621,6 +647,7 @@ mod tests {
                 "cargo-fmt",
                 "cargo-clippy",
                 "cargo-deny",
+                "cargo-nextest",
                 "cargo-nextest",
                 "cargo-nextest",
                 "cargo-nextest",
@@ -782,7 +809,12 @@ mod tests {
 
     #[test]
     fn tells_nextest_to_run_every_test_of_the_sandbox_gates_with_or_without_ci() {
-        for name in ["test-namespace", "test-containment", "test-holder"] {
+        for name in [
+            "test-namespace",
+            "test-containment",
+            "test-make-dev",
+            "test-holder",
+        ] {
             for ci in [None, Some(""), Some("true")] {
                 let runs = runs_with_ci(ci, name, &["a_test"]);
                 assert!(reports_every_failure(&runs), "{name} {ci:?}: {runs:?}");
@@ -847,6 +879,18 @@ mod tests {
     }
 
     #[test]
+    fn starts_nothing_for_test_make_dev_off_a_sandbox_and_exits_2() {
+        let (exit, runs, err) = ran(&mut Fake::new(false), "test-make-dev", &[]);
+        assert_eq!((exit, runs), (Exit::Usage, vec![]));
+        assert!(
+            err.starts_with("Refusing to run: ")
+                && err.contains("make test-real ARGS=api")
+                && err.contains(&format!("\"{SIGNALS_IGNORE}\"")),
+            "{err}"
+        );
+    }
+
+    #[test]
     fn starts_nothing_for_test_holder_off_a_sandbox_and_exits_2() {
         let (exit, runs, err) = ran(&mut Fake::new(false), "test-holder", &[]);
         assert_eq!((exit, runs), (Exit::Usage, vec![]));
@@ -890,6 +934,19 @@ mod tests {
     }
 
     #[test]
+    fn runs_test_make_dev_as_test_all_with_its_ignored_tests_in_the_make_dev_profile() {
+        let command = &Gate::TestMakeDev.commands()[0];
+        let extra: Vec<&str> = command
+            .iter()
+            .copied()
+            .filter(|a| !TEST_ALL.contains(a))
+            .collect();
+        assert_eq!(extra, ["--profile", "make-dev"]);
+        assert_eq!(command[..TEST_ALL.len()], *TEST_ALL);
+        assert!(command.windows(2).any(|w| w == ["--run-ignored", "all"]));
+    }
+
+    #[test]
     fn runs_test_namespace_as_test_in_the_namespace_profile() {
         let extra: Vec<&str> = Gate::TestNamespace.commands()[0]
             .iter()
@@ -906,6 +963,7 @@ mod tests {
             "test-all",
             "test-namespace",
             "test-containment",
+            "test-make-dev",
             "test-holder",
         ] {
             assert_eq!(ran(&mut Fake::new(true), name, &[]).0, Exit::Done, "{name}");
@@ -998,6 +1056,7 @@ mod tests {
             "test-all",
             "test-namespace",
             "test-containment",
+            "test-make-dev",
             "test-holder",
         ] {
             assert_eq!(

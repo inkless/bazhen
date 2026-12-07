@@ -11,18 +11,16 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use bazhen_falsify::binaries::binaries_of;
 use bazhen_falsify::calls::Reader as _;
 use bazhen_falsify::served::{ANSWER_WAIT, Served};
 
 type Result<T, E = Box<dyn Error>> = std::result::Result<T, E>;
 
-const RUNS_BINARIES: [(&str, &[&str]); 4] = [
+const RUNS_BINARIES: [(&str, &[&str]); 3] = [
     (
         "scripts/engine-snapshot.medium.test.ts",
         &["release/bazhen-holder-replay"],
     ),
-    ("tests/api/dev.ts", &["release/bazhen-daemon"]),
     ("tests/e2e/playwright.config.ts", &["release/bazhen-daemon"]),
     ("tests/e2e/support/testkit.ts", &["release/bazhen-testkit"]),
 ];
@@ -136,16 +134,6 @@ fn name_each_binary_where_falsify_finds_it() -> Result<()> {
         })
         .collect();
     assert_eq!(naming, expected);
-    Ok(())
-}
-
-#[test]
-fn reach_the_binary_a_test_s_helper_names() -> Result<()> {
-    let files = files()?;
-    let read = |path: &str| files.get(path).cloned();
-    let reader = reader()?;
-    let found = binaries_of("tests/api/dev.test.ts", &read, &BTreeMap::new(), &reader)?;
-    assert_eq!(found.reached, ["release/bazhen-daemon"]);
     Ok(())
 }
 

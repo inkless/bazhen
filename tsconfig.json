@@ -11,9 +11,6 @@
       "path": "apps/web"
     },
     {
-      "path": "tests/api"
-    },
-    {
       "path": "tests/e2e"
     },
     {
