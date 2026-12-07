@@ -24,10 +24,9 @@ const LIST: &str = "standards/decoders.toml";
 /// `replace` naming the package built instead.
 const CRATES_IO: &str = "registry+https://github.com/rust-lang/crates.io-index";
 
-/// The stable macros of std whose expansion writes no impl. The scan doesn't parse the tokens a
-/// call is handed, though, so an impl written there, as in a block argument, is one it doesn't
-/// read. `include!` isn't one: it brings in code the scan doesn't read. Nor is `cfg_select!`: it
-/// writes its arm's tokens as they are, impls included.
+/// The stable macros of std whose expansion writes no impl but one it is handed, which the scan
+/// names (`Scan::handed`). `include!` isn't one: it brings in code the scan doesn't read. Nor is
+/// `cfg_select!`: it writes its arm's tokens as they are, impls included.
 const STD_MACROS: [&str; 49] = [
     "addr_of",
     "addr_of_mut",
@@ -203,10 +202,24 @@ impl Macros {
                 rules: &rules,
                 called: &mut called,
                 unread: false,
+                handed: Vec::new(),
             };
-            scan.stream(tokens.clone());
+            scan.stream(tokens.clone(), false);
             if scan.unread {
                 unread.insert(file.clone());
+            }
+            for (name, (item, the), at) in scan.handed {
+                failures.push(
+                    Finding::new(
+                        "decoders.macro-item",
+                        file,
+                        format!(
+                            "macro {name}! is handed {item}, which the decoder rule can't read: \
+                             write {the} outside the macro call."
+                        ),
+                    )
+                    .at_line(at),
+                );
             }
         }
         let opaque = table
@@ -427,6 +440,30 @@ fn first_fn(tree: TokenTree) -> Option<usize> {
     }
 }
 
+/// An item, as a finding names it: with `a` and with `the`.
+type Item = (&'static str, &'static str);
+
+/// The first item in `stream`, at any depth, with its line: an `impl`, or a `fn` with a name, as a
+/// fn-pointer type (`fn(u8)`) has none.
+fn first_item(stream: TokenStream) -> Option<(Item, usize)> {
+    let tokens: Vec<TokenTree> = stream.into_iter().collect();
+    tokens
+        .iter()
+        .enumerate()
+        .find_map(|(i, token)| match token {
+            TokenTree::Ident(word) if word == "impl" => {
+                Some((("an impl", "the impl"), line(word.span())))
+            }
+            TokenTree::Ident(word)
+                if word == "fn" && matches!(tokens.get(i + 1), Some(TokenTree::Ident(_))) =>
+            {
+                Some((("a function", "the function"), line(word.span())))
+            }
+            TokenTree::Group(g) => first_item(g.stream()),
+            _ => None,
+        })
+}
+
 /// One file's scan for what may write an impl the decoder rule can't read.
 struct Scan<'s, 't> {
     table: &'s ModuleTable<'t>,
@@ -438,15 +475,31 @@ struct Scan<'s, 't> {
     /// Each path a macro of another crate is called by.
     called: &'s mut BTreeSet<String>,
     unread: bool,
+    /// Each item a macro call is handed, which syn leaves as tokens and so no scan reads: the
+    /// macro's name, the item and its line. Only the outermost call of a nest names it.
+    handed: Vec<(String, Item, usize)>,
 }
 
 impl Scan<'_, '_> {
-    fn stream(&mut self, stream: TokenStream) {
+    /// `stream`'s macros and attributes; `in_args` when it is inside a macro call's arguments.
+    fn stream(&mut self, stream: TokenStream, in_args: bool) {
         let tokens: Vec<TokenTree> = stream.into_iter().collect();
+        let mut args: Option<(usize, String)> = None;
         for (i, token) in tokens.iter().enumerate() {
             match token {
-                TokenTree::Group(g) => self.stream(g.stream()),
-                TokenTree::Punct(p) if p.as_char() == '!' => self.call(&tokens, i),
+                TokenTree::Group(g) => {
+                    let call = args.take_if(|(at, _)| *at == i);
+                    if let Some((_, name)) = &call
+                        && !in_args
+                        && let Some((item, at)) = first_item(g.stream())
+                    {
+                        self.handed.push((name.clone(), item, at));
+                    }
+                    self.stream(g.stream(), in_args || call.is_some());
+                }
+                TokenTree::Punct(p) if p.as_char() == '!' => {
+                    args = self.call(&tokens, i).map(|name| (i + 1, name));
+                }
                 TokenTree::Punct(p) if p.as_char() == '#' => self.attribute(&tokens, i),
                 _ => {}
             }
@@ -454,20 +507,18 @@ impl Scan<'_, '_> {
     }
 
     /// A macro call: a name, its `!` at `i`, and a bracket. A word that may negate (`if !(x)`)
-    /// isn't one.
-    fn call(&mut self, tokens: &[TokenTree], i: usize) {
+    /// isn't one. The macro's name, when it is one.
+    fn call(&mut self, tokens: &[TokenTree], i: usize) -> Option<String> {
         if !matches!(tokens.get(i + 1), Some(TokenTree::Group(_))) {
-            return;
+            return None;
         }
-        let Some(name_at) = i.checked_sub(1) else {
-            return;
-        };
+        let name_at = i.checked_sub(1)?;
         let Some(TokenTree::Ident(name)) = tokens.get(name_at) else {
-            return;
+            return None;
         };
         let written = name.to_string();
         if !written.starts_with("r#") && KEYWORDS.contains(&written.as_str()) {
-            return;
+            return None;
         }
         let at = tokens.get(i).map(|t| t.span().start());
         let known = match (path_before(tokens, name_at), at) {
@@ -475,6 +526,7 @@ impl Scan<'_, '_> {
             _ => false,
         };
         self.unread |= !known;
+        Some(name.unraw().to_string())
     }
 
     fn known_macro(&mut self, at: LineColumn, path: &[String]) -> bool {
@@ -833,6 +885,41 @@ mod tests {
             "{:?}",
             macros.failures
         );
+    }
+
+    #[test]
+    fn names_an_impl_or_function_handed_to_a_macro_and_nothing_else_there() {
+        let items = |code: &str| {
+            let (macros, _) = read(&[("crates/a/src/lib.rs", code)], &[], &BTreeMap::new());
+            let mut lines: Vec<usize> = macros
+                .failures
+                .iter()
+                .filter(|f| f.rule == "decoders.macro-item")
+                .filter_map(|f| f.line)
+                .collect();
+            lines.sort_unstable();
+            lines
+        };
+        assert_eq!(items("fn f() { assert!({ impl S {} true }); }"), [1]);
+        assert_eq!(items("fn f() {\n    vec![{ fn g() {} 0 }];\n}"), [2]);
+        assert_eq!(
+            items("fn f() { assert!(format!(\"{}\", { impl S {} 0 }).is_empty()); }"),
+            [1]
+        );
+        assert_eq!(
+            items("fn f() { assert!({ impl S {} true }); }\nfn g() { dbg!({ fn h() {} }); }"),
+            [1, 2]
+        );
+        for code in [
+            "fn f() { assert_eq!(g as fn(u8) -> u8, h as unsafe extern \"C\" fn(u8) -> u8); }",
+            "fn f() { assert!(r#fn(r#impl)); }",
+            "macro_rules! m { ($t:ident) => { impl $t {} fn $t() {} }; }\n",
+            "impl S { fn f() { assert!(true); } }\nfn g() { println!(\"x\"); }",
+            "fn f() { if !{ fn g() -> bool { true } g() } {} }",
+            "#![allow(unused)]\nfn f() { let _ = { impl S {} 0 }; }",
+        ] {
+            assert!(items(code).is_empty(), "{code}");
+        }
     }
 
     #[test]

@@ -739,7 +739,9 @@ What differs:
     for it: `shell_report::micros` takes the `$EPOCHREALTIME` a shell passes as an argument, so
     `crates/bazhen-hook/fuzz/fuzz_targets/shell_report.rs` drives it.
   - **The rule is a reviewer's net, not a proof.** It reads signatures and the names of reads in a
-    body, so it can't see a function a macro generates, a read through a wrapper whose method isn't
+    body, so it can't see a function a macro generates. Nor can it read an impl or a function
+    written in a macro call's arguments, which syn leaves as tokens, so it names each one, and fails
+    until it is written outside the call. Nor can it see a read through a wrapper whose method isn't
     named as a read (a `next_message()`), or a trait's default method reading through a method the
     trait requires (`fn kind(&self) -> u8 { self.raw()[0] }`). A read is a method given something
     to read into, so a channel's `recv()`, an iterator's `peek()` and `OpenOptions::read(true)`
