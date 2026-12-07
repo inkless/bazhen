@@ -739,10 +739,9 @@ A test owns everything it touches and leaves nothing behind.
   `sandbox-tripwire` feature), and a test build of the holder refuses to start there, with exit
   code 9. The one process
   started to send a signal is `systemctl --user kill` or `stop` of capped's own scope
-  (`crates/bazhen-capped/src/run.rs`). It and the kill Node sends a child it started on a
-  start's timeout are allowed only at the calls `ALLOWED_SIGNALS` names, each with its reason and
-  how many times it appears. Another signal in the same file still counts, and so does a copy of an
-  allowed call, an entry whose call has gone, and any option but `timeout` at an allowed start. A
+  (`crates/bazhen-capped/src/run.rs`). It is allowed only at the calls `ALLOWED_SIGNALS` names,
+  each with its reason and how many times it appears. Another signal in the same file still counts,
+  and so does a copy of an allowed call, and an entry whose call has gone. A
   file listed only for its fixtures, text that names kills and runs none, has the kills on its
   command lines allowed, but not one passed to a call named like a start (`spawn…`, `exec…`,
   `fork`, `run…`, `output`), nor `child_process` loaded by `require`, `import()` or a re-export,

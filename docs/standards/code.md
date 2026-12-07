@@ -36,13 +36,12 @@ Each layer has one job:
   `bazhen-test-signal` in tests, `crates/bazhen-host-guard/src/lib.rs` in the daemon and
   everything else outside the holder, and `crates/bazhen-holder/src/guard.rs` in the holder, which
   sends only to the holder's own unreaped child's group or a process in the session that child leads
-  (`rust.md` § Signals, `testing.md` § Hermeticity). A TypeScript start's `timeout`, which Node
-  enforces with a kill, is allowed only where `standards/signals.toml` lists it. That scan and the
-  import matrix read a start where it is called, so one from `child_process` used other than as a
-  call (`Reflect.apply`, a seam object, an export), or the module loaded other than by a static
-  `import` (`require`, `import()`, a re-export), is an error. A child's stdio streams are sockets
-  this process holds, and one that fails with no `error` listener ends it, so product source starts
-  no async child process at all.
+  (`rust.md` § Signals, `testing.md` § Hermeticity). The signal scan and the import matrix read a
+  start where it is called, so one from `child_process` used other than as a call
+  (`Reflect.apply`, a seam object, an export), or the module loaded other than by a static `import`
+  (`require`, `import()`, a re-export), is an error. A child's stdio streams are sockets this
+  process holds, and one that fails with no `error` listener ends it, so product source starts no
+  async child process at all.
 - `apps/web` is the client: it talks to the daemon only through the protocol.
 
 The allowlist is each package's `package.json` dependencies: pnpm lets a package import only

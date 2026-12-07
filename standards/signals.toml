@@ -39,10 +39,6 @@ PRODUCT_CHOKEPOINTS = [
 # that is allowed, its first match within it, when not all of it; and `fixture`, for text that names
 # kills or child_process and runs or loads none: it allows only a kill by a command line and
 # child_process named outside an import, and doesn't make its file one that signals.
-#
-# An entry whose `at` is `\btimeout\b` allows a start whose `timeout` Node enforces by killing the
-# child it started, through that child's own handle, which reaches nothing once the child is
-# reaped. Only the `timeout` key is allowed, so another option at the same call still counts.
 [[ALLOWED_SIGNALS."scripts/signal-paths.ts"]]
 code = '[\s\S]*'
 why = "the patterns that find kills, which start nothing"
