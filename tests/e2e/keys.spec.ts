@@ -13,6 +13,7 @@ import {
   status,
   terminalGrid,
   test,
+  twoFrames,
   viewportTop,
 } from "./page.ts";
 import { workDir } from "./env.ts";
@@ -368,6 +369,30 @@ test("stops a quick swipe where the finger lifts when the system asks for less m
     moved: [true, true],
   });
   await context.close();
+});
+
+const gridRows = async (page: Page) => Number((await terminalGrid(page))?.split("x")[1]);
+
+/**
+ * Makes the page 100 px shorter and waits for the terminal's grid to follow: with nobody driving,
+ * the view's size is the terminal's.
+ */
+async function shorten(page: Page): Promise<void> {
+  const rows = await gridRows(page);
+  const { width, height } = page.viewportSize() ?? { width: 1280, height: 720 };
+  await page.setViewportSize({ width, height: height - 100 });
+  await expect.poll(() => gridRows(page)).toBeLessThan(rows);
+}
+
+test("keeps the terminal's top in view when its grid shrinks under the cursor", async ({
+  page,
+}) => {
+  await launchProbe(page, "--lines=400");
+  await reopen(page);
+  await shorten(page);
+  await twoFrames(page);
+  const host = page.getByRole("region", { name: "terminal" }).locator(".terminal-host");
+  expect(await host.evaluate((element) => element.scrollTop)).toBe(0);
 });
 
 /**

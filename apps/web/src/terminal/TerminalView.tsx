@@ -16,6 +16,7 @@ import { Heartbeat, PING_EVERY_MS } from "./heartbeat.ts";
 import { barBytes, keyBar, withCtrl, type BarTarget } from "./bar-keys.ts";
 import { guardClose } from "./close-guard.ts";
 import { holdsTerminalFocus } from "./focus.ts";
+import { keepInputAtCursor, watchSize } from "./input-at-cursor.ts";
 import { swallowAnswered } from "./queries.ts";
 import { closeNotice, offersInstall, pageNow, thisPlatform } from "../install.ts";
 import { isApple, matchKey } from "./keymap.ts";
@@ -130,6 +131,8 @@ function connect(
   term.loadAddon(new Unicode11Addon());
   term.unicode.activeVersion = "11";
   term.open(element);
+  const screen = element.querySelector(".xterm-screen");
+  const releaseInput = screen === null ? () => {} : keepInputAtCursor(term, screen, watchSize);
   notAFormField(term);
   loadRenderer(term);
   const measureViewport = () => {
@@ -432,6 +435,7 @@ function connect(
     unregister();
     unguard();
     scroll.detach();
+    releaseInput();
     observer.disconnect();
     typed.dispose();
     binary.dispose();
