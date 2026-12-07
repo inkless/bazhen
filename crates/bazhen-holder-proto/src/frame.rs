@@ -508,7 +508,7 @@ fn split_offset<'a>(what: &str, payload: &'a [u8]) -> Result<(Offset, &'a [u8]),
 }
 
 fn parse(what: &str, body: &[u8]) -> Result<serde_json::Value, Malformed> {
-    serde_json::from_slice(body).map_err(|e| Malformed::new(format!("{what}: {e}")))
+    json::read(body).map_err(|e| Malformed::new(format!("{what}: {e}")))
 }
 
 fn read<T: DeserializeOwned>(what: &str, value: serde_json::Value) -> Result<T, Malformed> {
@@ -795,8 +795,8 @@ mod tests {
 
     use super::*;
     use crate::body::{
-        Bounded, SetThemeRequest, Signal, SubscribeFrom, TagName, TagValue, Tags, Theme,
-        VersionText, Versions,
+        Bounded, SetTagsRequest, SetThemeRequest, Signal, SubscribeFrom, TagName, TagValue, Tags,
+        Theme, VersionText, Versions,
     };
 
     /// Every frame `chunks` hold. Each frame the decoder returns must move its cursor on: one that
@@ -919,6 +919,28 @@ mod tests {
         let reason = decoder.next_frame().unwrap_err().reason().to_owned();
         assert!(!reason.contains('\u{1b}'), "{reason}");
         assert!(reason.chars().count() <= 200, "{}", reason.len());
+    }
+
+    #[test]
+    fn a_tag_named_serde_json_raw_value_token_is_only_a_name() {
+        let tags = BTreeMap::from([
+            ("A", "1"),
+            ("$serde_json::private::RawValue", r#"{"A":"1"}"#),
+        ])
+        .into_iter()
+        .map(|(name, value)| (TagName::new(name).unwrap(), TagValue::new(value).unwrap()))
+        .collect();
+        let frame = Request::SetTags {
+            id: RequestId(1),
+            body: SetTagsRequest {
+                tags: Tags::new(tags).unwrap(),
+            },
+        };
+        let encoded = frame.encode().unwrap();
+        assert_eq!(
+            decode_all(request_decoder(), &[&encoded]).unwrap(),
+            vec![frame]
+        );
     }
 
     #[test]
