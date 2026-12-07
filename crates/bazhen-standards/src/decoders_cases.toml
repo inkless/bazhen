@@ -4251,6 +4251,95 @@ file = "standards/decoders.toml"
 text = "standards/decoders.toml: FOREIGN_MACROS lists ext::name, which no product code calls."
 
 [[case]]
+name = "takes a field's method for a decoder where rustc may call another of its name: std's ready!, which it reads by a path or a use only (1 of 2)"
+[case.args]
+fuzzed = { "crates/p/src/lib.rs::decode" = "decode" }
+notDecoders = { "crates/p/src/lib.rs::send" = "an encoder" }
+publicByteFields = {}
+foreignMacros = {}
+[case.files]
+"crates/r/Cargo.toml" = '''
+[package]
+name = "r"
+'''
+"crates/r/src/lib.rs" = '''
+use std::sync::Arc;
+use std::task::ready;
+pub struct Controls { tx: Vec<u8> }
+impl Controls { pub fn size(&self) -> usize { self.tx.len() } }
+pub struct Runtime { controls: Controls }
+pub struct Holder { runtime: Arc<Runtime> }
+impl Holder { pub fn leak(&self) -> usize { self.runtime.size() } }
+impl Runtime { pub fn size(&self) -> usize { 0 } }
+pub fn pulled(p: std::task::Poll<usize>) -> std::task::Poll<usize> { std::task::Poll::Ready(ready!(p) + 1) }
+pub fn pushed(p: std::task::Poll<usize>) -> std::task::Poll<usize> { std::task::Poll::Ready(std::task::ready!(p) + 1) }'''
+[[case.finding]]
+rule = "decoders.unlisted"
+file = "crates/r/src/lib.rs"
+item = "Controls::size"
+text = "crates/r/src/lib.rs::Controls::size: takes bytes from outside, so it is a decoder: add a cargo-fuzz target that calls it and list it in FUZZED_DECODERS, or list it in NOT_DECODERS with why it isn't one (standards/decoders.toml, docs/standards/rust.md § Tests)."
+
+[[case]]
+name = "takes a field's method for a decoder where rustc may call another of its name: std's ready!, which it reads by a path or a use only (2 of 2)"
+[case.args]
+fuzzed = { "crates/p/src/lib.rs::decode" = "decode" }
+notDecoders = { "crates/p/src/lib.rs::send" = "an encoder" }
+publicByteFields = {}
+foreignMacros = {}
+[case.files]
+"crates/r/Cargo.toml" = '''
+[package]
+name = "r"
+'''
+"crates/r/src/lib.rs" = '''
+use std::sync::Arc;
+pub struct Controls { tx: Vec<u8> }
+impl Controls { pub fn size(&self) -> usize { self.tx.len() } }
+pub struct Runtime { controls: Controls }
+pub struct Holder { runtime: Arc<Runtime> }
+impl Holder { pub fn leak(&self) -> usize { self.runtime.size() } }
+impl Runtime { pub fn size(&self) -> usize { 0 } }
+pub fn pulled(p: std::task::Poll<usize>) -> std::task::Poll<usize> { std::task::Poll::Ready(ready!(p) + 1) }'''
+[[case.finding]]
+rule = "decoders.unlisted"
+file = "crates/r/src/lib.rs"
+item = "Controls::size"
+text = "crates/r/src/lib.rs::Controls::size: takes bytes from outside, so it is a decoder: add a cargo-fuzz target that calls it and list it in FUZZED_DECODERS, or list it in NOT_DECODERS with why it isn't one (standards/decoders.toml, docs/standards/rust.md § Tests)."
+[[case.finding]]
+rule = "decoders.unlisted"
+file = "crates/r/src/lib.rs"
+item = "Holder::leak"
+text = "crates/r/src/lib.rs::Holder::leak: takes bytes from outside, so it is a decoder: add a cargo-fuzz target that calls it and list it in FUZZED_DECODERS, or list it in NOT_DECODERS with why it isn't one (standards/decoders.toml, docs/standards/rust.md § Tests)."
+
+[[case]]
+name = "takes a field's method for a decoder where rustc may call another of its name: no trait in std::task's types a use brings in"
+[case.args]
+fuzzed = { "crates/p/src/lib.rs::decode" = "decode" }
+notDecoders = { "crates/p/src/lib.rs::send" = "an encoder" }
+publicByteFields = {}
+foreignMacros = {}
+[case.files]
+"crates/r/Cargo.toml" = '''
+[package]
+name = "r"
+'''
+"crates/r/src/lib.rs" = '''
+use std::sync::Arc;
+use std::task::{Context, Poll, Waker};
+pub struct Controls { tx: Vec<u8> }
+impl Controls { pub fn size(&self) -> usize { self.tx.len() } }
+pub struct Runtime { controls: Controls }
+pub struct Holder { runtime: Arc<Runtime> }
+impl Holder { pub fn leak(&self) -> usize { self.runtime.size() } }
+impl Runtime { pub fn size(&self) -> usize { 0 } }
+pub fn polled(cx: &mut Context<'_>) -> Poll<Waker> { Poll::Ready(cx.waker().clone()) }'''
+[[case.finding]]
+rule = "decoders.unlisted"
+file = "crates/r/src/lib.rs"
+item = "Controls::size"
+text = "crates/r/src/lib.rs::Controls::size: takes bytes from outside, so it is a decoder: add a cargo-fuzz target that calls it and list it in FUZZED_DECODERS, or list it in NOT_DECODERS with why it isn't one (standards/decoders.toml, docs/standards/rust.md § Tests)."
+
+[[case]]
 name = "takes a field's method for a decoder where rustc may call another of its name: a macro called by a raw path (1 of 2)"
 [case.args]
 fuzzed = { "crates/p/src/lib.rs::decode" = "decode" }

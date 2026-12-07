@@ -90,7 +90,7 @@ const STD_TRAITS: [&str; 19] = [
 
 /// Types of std a `use` may bring in that aren't traits. Any other name from outside the workspace
 /// a `use` brings in may be a trait, whose methods the scan can't read.
-const STD_TYPES: [&str; 35] = [
+const STD_TYPES: [&str; 38] = [
     "Arc",
     "AtomicBool",
     "AtomicI64",
@@ -102,6 +102,7 @@ const STD_TYPES: [&str; 35] = [
     "BinaryHeap",
     "Cell",
     "Condvar",
+    "Context",
     "Cow",
     "Duration",
     "HashMap",
@@ -120,11 +121,13 @@ const STD_TYPES: [&str; 35] = [
     "PhantomData",
     "Pin",
     "PoisonError",
+    "Poll",
     "Rc",
     "RefCell",
     "RwLock",
     "SystemTime",
     "VecDeque",
+    "Waker",
     "Weak",
 ];
 
@@ -955,7 +958,7 @@ mod tests {
     #[test]
     fn finds_each_case_s_decoders_and_hidden_bytes_as_written() {
         let cases = cases();
-        assert_eq!(cases.len(), 198);
+        assert_eq!(cases.len(), 201);
         let mut wrong = Vec::new();
         for Case {
             name,
