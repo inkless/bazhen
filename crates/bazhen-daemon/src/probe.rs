@@ -85,7 +85,7 @@ fn spoken(response: &[u8]) -> Option<String> {
         return None;
     }
     let body = framing::body(response, LIMITS)?;
-    let health: serde_json::Value = serde_json::from_slice(&body).ok()?;
+    let health = bazhen_json::from_slice(&body).ok()?;
     health.get("protocolId")?.as_str().map(str::to_owned)
 }
 
@@ -184,5 +184,11 @@ mod tests {
             ),
             "the probe took a full backlog for no daemon, or for one that answered"
         );
+    }
+
+    #[test]
+    fn reads_no_protocol_from_one_wrapped_in_a_key_named_like_serde_json_raw_value() {
+        let wrapped = r#"{"$serde_json::private::RawValue":"{\"protocolId\":\"abc\"}"}"#;
+        assert_eq!(spoken(&response("200 OK", wrapped)), None);
     }
 }

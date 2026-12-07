@@ -142,6 +142,7 @@ dependencies = [
  "bazhen-harness",
  "bazhen-holder-proto",
  "bazhen-host-guard",
+ "bazhen-json",
  "bazhen-peer",
  "bazhen-protocol",
  "bazhen-runtime-holder",

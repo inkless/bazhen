@@ -261,9 +261,14 @@ fn server_result(
         key: &entry.key,
     };
     match harness.answer(&to, with) {
-        Answer::Rpc(result) => serde_json::from_str(&result).ok(),
+        Answer::Rpc(result) => rpc_result(&result),
         Answer::Hook(_) | Answer::Unavailable => None,
     }
+}
+
+/// The result an `Answer::Rpc`'s JSON text holds.
+fn rpc_result(text: &str) -> Option<serde_json::Value> {
+    bazhen_json::from_slice(text.as_bytes()).ok()
 }
 
 /// The reply the hook held for the item `id` gives for `decision`, from its agent's harness; none

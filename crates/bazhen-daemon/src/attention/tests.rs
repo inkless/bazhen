@@ -398,3 +398,9 @@ fn offers_a_dismissal_of_all_but_a_harness_request_and_a_reply_while_its_agent_t
         ]
     );
 }
+
+#[test]
+fn answers_a_question_whose_id_is_named_like_serde_json_raw_value() {
+    let result = json!({ "answers": { "$serde_json::private::RawValue": { "answers": ["yes"] } } });
+    assert_eq!(rpc_result(&result.to_string()), Some(result));
+}

@@ -99,7 +99,7 @@ pub enum Frame {
 /// a number or a string, and a notification when it has none. Any other frame is a reply. `None`
 /// for a frame that is neither, which is dropped, as is a reply to an id the daemon never sent.
 pub fn decode(text: &str) -> Option<Frame> {
-    let Ok(Value::Object(mut fields)) = serde_json::from_str::<Value>(text) else {
+    let Ok(Value::Object(mut fields)) = bazhen_json::from_slice(text.as_bytes()) else {
         return None;
     };
     if let Some(method) = fields.remove("method") {
@@ -1107,5 +1107,21 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_key_named_like_serde_json_raw_value_is_only_a_key() {
+        let token = "$serde_json::private::RawValue";
+        let wrapped = json!({ token: r#"{"method":"item/started","id":7}"# }).to_string();
+        assert_eq!(decode(&wrapped), None, "{wrapped}");
+        let params = json!({ token: "[1]" });
+        let notified = json!({ "method": "item/started", "params": params }).to_string();
+        assert_eq!(
+            decode(&notified),
+            Some(Frame::Inbound(Inbound::Notification {
+                method: "item/started".to_owned(),
+                params: Some(params),
+            }))
+        );
     }
 }
