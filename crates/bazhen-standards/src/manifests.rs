@@ -272,6 +272,14 @@ fn member_failures(path: &str, text: &str, manifest: &Table) -> Vec<Finding> {
     out
 }
 
+/// Whether a fuzz crate's dependency `path` names a crate under `crates/` beside the one it fuzzes:
+/// `../../<crate>`, one plain name.
+fn is_sibling_crate(path: &str) -> bool {
+    path.strip_prefix("../../").is_some_and(|name| {
+        !name.is_empty() && name != "." && name != ".." && !name.contains(['/', '\\'])
+    })
+}
+
 fn fuzz_failures(path: &str, manifest: &Table) -> Vec<Finding> {
     let mut out = Vec::new();
     if at(manifest, &["package", "metadata", "cargo-fuzz"]) != Some(&Value::Boolean(true)) {
@@ -299,16 +307,22 @@ fn fuzz_failures(path: &str, manifest: &Table) -> Vec<Finding> {
         }
         for (name, value) in deps {
             let pinned = value.as_str().is_some_and(|v| v.starts_with('='));
-            let parent = value.as_table().is_some_and(|entry| {
-                entry.len() == 1 && entry.get("path").and_then(Value::as_str) == Some("..")
+            // The crate it fuzzes, or a crate of ours beside it: the commit pins either.
+            let ours = value.as_table().is_some_and(|entry| {
+                entry.len() == 1
+                    && entry
+                        .get("path")
+                        .and_then(Value::as_str)
+                        .is_some_and(|path| path == ".." || is_sibling_crate(path))
             });
-            if !pinned && !parent {
+            if !pinned && !ours {
                 out.push(Finding::new(
                     "fuzz-manifest.unpinned",
                     path,
                     format!(
-                        "[dependencies] {name} must pin an exact version (`\"=x.y.z\"`) or be the \
-                         crate it fuzzes (`path = \"..\"`)."
+                        "[dependencies] {name} must pin an exact version (`\"=x.y.z\"`), be the \
+                         crate it fuzzes (`path = \"..\"`) or be another crate of ours \
+                         (`path = \"../../<crate>\"`)."
                     ),
                 ));
             }
@@ -831,11 +845,21 @@ mod tests {
             )),
             ["fuzz-manifest.dependency-table"]
         );
+        let sibling = FUZZ.replace(
+            "libfuzzer-sys = \"=0.4.13\"",
+            "bazhen-json = { path = \"../../bazhen-json\" }\nlibfuzzer-sys = \"=0.4.13\"",
+        );
+        assert_eq!(fuzz(sibling), NONE);
         for dep in [
             "libfuzzer-sys = \"0.4.13\"",
             "libfuzzer-sys = { version = \"=0.4.13\" }",
             "libfuzzer-sys = { path = \"../..\" }",
+            "libfuzzer-sys = { path = \"../../\" }",
+            "libfuzzer-sys = { path = \"../../..\" }",
+            "libfuzzer-sys = { path = \"../../b/c\" }",
+            "libfuzzer-sys = { path = \"/crates/b\" }",
             "libfuzzer-sys = { path = \"..\", features = [] }",
+            "libfuzzer-sys = { path = \"../../b\", features = [] }",
         ] {
             let text = FUZZ.replace("libfuzzer-sys = \"=0.4.13\"", dep);
             assert_eq!(fuzz(text), ["fuzz-manifest.unpinned"], "{dep}");
