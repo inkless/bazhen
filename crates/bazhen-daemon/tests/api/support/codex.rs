@@ -133,6 +133,30 @@ impl Daemon {
         Ok(holder::hello(&self.holder_at(terminal))?.title)
     }
 
+    /// Waits until the TUI on `terminal` is titled with a thread other than `before` and its
+    /// composer takes a prompt: its title, read from the holder, so with or without a daemon.
+    ///
+    /// The title isn't enough after a `/new`: the TUI titles the new thread while a stand-in
+    /// composer still has the keys, which echoes what is typed but drops its Enter, so a prompt
+    /// typed then is never sent and the thread never saved. The status line, under the cursor's
+    /// row, is the real composer's and is drawn only once it has the keys.
+    pub(crate) fn on_another_thread(&self, terminal: &str, before: &str) -> Res<String> {
+        let mut title = String::new();
+        let mut screen = Vec::new();
+        wait_within("the TUI on another thread, taking a prompt", UP, || {
+            title = self.title(terminal)?;
+            let shown = self.holder_shows(terminal)?;
+            screen = shown.screen().to_vec();
+            let status_line = screen
+                .iter()
+                .skip(usize::from(shown.cursor.1) + 1)
+                .any(|row| row.contains(CODEX_READY));
+            Ok(names_a_thread(&title) && !shows_thread(&title, before) && status_line)
+        })
+        .map_err(|e| format!("{e}, titled {title:?} and showing:\n{}", screen.join("\n")))?;
+        Ok(title)
+    }
+
     /// Where the daemon's Codex home is.
     pub(crate) fn codex_dir(&self) -> PathBuf {
         self.home.join("codex")
@@ -301,7 +325,7 @@ pub(crate) fn shows_thread(title: &str, thread: &str) -> bool {
 
 /// Whether `title` names a thread, as the TUI sets it: an id's first characters, perhaps cut
 /// with an ellipsis.
-pub(crate) fn names_a_thread(title: &str) -> bool {
+fn names_a_thread(title: &str) -> bool {
     let id = title
         .strip_suffix("...")
         .or_else(|| title.strip_suffix('…'))
