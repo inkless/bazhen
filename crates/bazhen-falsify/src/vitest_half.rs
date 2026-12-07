@@ -839,7 +839,7 @@ fn judged(repo: &Repo<'_>, reader: &dyn Reader, found: &Targets) -> Result<u8, U
     let rust_timeout_ms = run_timeout_ms(&repo.env)?;
     let rust_paths: Vec<&str> = rust.verdicts.iter().map(|v| v.test.path.as_str()).collect();
     let strays = planned.strays(&rust_paths);
-    if to_run.is_empty() && rust.verdicts.is_empty() {
+    if to_run.is_empty() && rust.verdicts.is_empty() && rust.skipped.is_empty() {
         return Ok(no_new_tests(&repo.base, &strays));
     }
     let mut results = Judged::of_rust(&rust);

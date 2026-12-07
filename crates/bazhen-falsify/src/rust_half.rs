@@ -24,8 +24,8 @@ use crate::build_scope::Scope;
 use crate::guards::breaks_of;
 use crate::mutants::unmutate;
 use crate::nextest::{
-    RustTest, TestEvent, added_rust_tests, filterable, libtest_targets, nextest_filter,
-    packages_of, rust_test_ids, test_events, test_filter,
+    RustTest, TestEvent, added_rust_tests, filterable, left_out_ids, libtest_targets,
+    nextest_filter, packages_of, rust_test_ids, test_events, test_filter,
 };
 use crate::port::{
     added_fn_names, changed_files, is_product_rust, package_name, port_paths, port_refusal,
@@ -134,6 +134,9 @@ pub struct Judgement {
     pub mutant_run_ms: u64,
     /// Where the tests were listed in place of the base, whose tests don't list.
     pub base: Option<Fallback>,
+    /// New tests the default filter leaves out, which no run of the default profile runs, so
+    /// they are neither run nor judged.
+    pub skipped: Vec<RustTest>,
 }
 
 /// Why the branch's Rust tests weren't judged.
@@ -728,11 +731,18 @@ pub fn judge_within(
     };
     let (at_base, fallback) = base_listing(&runner, branch, at_merge_base, (deadline, elapsed))?;
     let at_head = rust_test_ids(&after).map_err(|e| Unjudged::Refused(e.to_string()))?;
-    let added = added_rust_tests(&at_base, &at_head);
+    let left_out: BTreeSet<String> = left_out_ids(&after)
+        .map_err(|e| Unjudged::Refused(e.to_string()))?
+        .into_iter()
+        .collect();
+    let (skipped, added): (Vec<RustTest>, Vec<RustTest>) = added_rust_tests(&at_base, &at_head)
+        .into_iter()
+        .partition(|t| left_out.contains(&t.key()));
     let at_base: BTreeSet<String> = at_base.into_iter().collect();
     if added.is_empty() {
         return Ok(Judgement {
             base: fallback,
+            skipped,
             ..Judgement::default()
         });
     }
@@ -760,6 +770,7 @@ pub fn judge_within(
     drop(worktree);
     judged.map(|judged| Judgement {
         base: fallback,
+        skipped,
         ..judged
     })
 }
