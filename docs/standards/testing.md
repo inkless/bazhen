@@ -728,11 +728,8 @@ A test owns everything it touches and leaves nothing behind.
   `include_bytes!` too), appear only in the chokepoints
   `standards/signals.toml` lists, and `make check` names any other. Every Rust signal outside
   the holder and the tests goes through `crates/bazhen-host-guard/src/lib.rs`: the daemon's, the
-  holder runtime's and the stand-in daemon's (`rust.md` § Signals). For TypeScript that
-  is `packages/host-guard/src/signal.ts`, which refuses 0, ±1, this process, its parent and its
-  group before it sends, and signals itself only in `dieBy`, on purpose. A child this process
-  spawned and still holds is signalled through its `signalOwnChild`, and an API whose `kill`
-  sends no signal of its own is named for what it does. Rust tests use the
+  holder runtime's and the stand-in daemon's (`rust.md` § Signals). TypeScript sends none, and
+  an API whose `kill` sends no signal of its own is named for what it does. Rust tests use the
   `bazhen-test-signal` crate, a dev-dependency only, which refuses the same and checks a holder's
   start time and command once a pidfd pins it. The holder itself sends only from
   `crates/bazhen-holder/src/guard.rs`, which holds each process by a pidfd (an exit watch on

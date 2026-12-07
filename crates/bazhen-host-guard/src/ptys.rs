@@ -1,5 +1,4 @@
-//! How many PTYs the machine has in use, and the most it allows, as `ptys.ts` in
-//! packages/host-guard reads them. A PTY leak starves every terminal on the machine, Bazhen's and
+//! How many PTYs the machine has in use, and the most it allows. A PTY leak starves every terminal on the machine, Bazhen's and
 //! the user's own, so the daemon keeps some free.
 
 use std::io;
