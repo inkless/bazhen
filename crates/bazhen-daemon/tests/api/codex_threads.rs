@@ -7,8 +7,7 @@ use bazhen_testkit::fake_responses::FakeResponses;
 use serde_json::{Value, json};
 
 use crate::support::{
-    CODEX_BANNER, Cursor, Daemon, Res, UP, names_a_thread, shows_thread, terminal,
-    turn_over_on_screen, wait_within,
+    CODEX_BANNER, Cursor, Daemon, Res, UP, shows_thread, terminal, turn_over_on_screen, wait_within,
 };
 
 /// The thread the daemon has the agent bound to.
@@ -113,30 +112,27 @@ fn switched(daemon: &Daemon, launched: &LaunchAgentResponse, command: &str) -> R
     })
     .map_err(|e| format!("{e}, showing:\n{screen}"))?;
     daemon.prompt(launched, command)?;
-    let mut title = String::new();
+    daemon
+        .on_another_thread(&terminal, &before)
+        .map_err(|e| format!("after {command}: {e}"))?;
+    daemon.prompt(launched, &format!("hello after {command}"))?;
+    let (mut now, mut title) = (String::new(), String::new());
     wait_within(
-        &format!("the TUI off its thread after {command}"),
+        &format!("the agent bound to the thread {command} started"),
         UP,
         || {
+            now = thread_of(daemon, launched)?;
             title = daemon.title(&terminal)?;
-            Ok(names_a_thread(&title) && !shows_thread(&title, &before))
+            Ok(now != before && shows_thread(&title, &now))
         },
     )
     .map_err(|e| {
         let screen = daemon
             .screen(&terminal)
             .unwrap_or_else(|read| format!("unread: {read}"));
-        format!("{e}, titled {title:?} and showing:\n{screen}")
+        format!("{e}: bound to {now}, titled {title:?} and showing:\n{screen}")
     })?;
-    daemon.prompt(launched, &format!("hello after {command}"))?;
-    wait_within(
-        &format!("the agent bound to the thread {command} started"),
-        UP,
-        || {
-            let now = thread_of(daemon, launched)?;
-            Ok(now != before && shows_thread(&daemon.title(&terminal)?, &now))
-        },
-    )
+    Ok(())
 }
 
 /// What a command sees of two variables: `BZ_HIDE`, in the app-server's environment, and `BZ_SET`,

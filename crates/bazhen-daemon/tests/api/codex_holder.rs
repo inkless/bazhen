@@ -6,22 +6,6 @@ use bazhen_testkit::fake_responses::FakeResponses;
 
 use crate::support::{Daemon, Res, UP, shows_thread, terminal, wait_within};
 
-/// Whether `title` names a thread, as the TUI sets it: an id's first characters, perhaps cut
-/// with an ellipsis.
-fn names_a_thread(title: &str) -> bool {
-    let id = title
-        .strip_suffix("...")
-        .or_else(|| title.strip_suffix('…'))
-        .unwrap_or(title);
-    let (head, rest) = id.split_at_checked(8).unwrap_or_default();
-    let hex = |b: u8| b.is_ascii_digit() || (b'a'..=b'f').contains(&b);
-    head.len() == 8
-        && head.bytes().all(hex)
-        && rest.starts_with('-')
-        && (21..=28).contains(&rest.len())
-        && rest.bytes().all(|b| b == b'-' || hex(b))
-}
-
 /// The thread the daemon has the agent bound to.
 fn bound(daemon: &Daemon, launched: &LaunchAgentResponse) -> Res<String> {
     daemon
@@ -40,9 +24,17 @@ fn follows_to_another(
 ) -> Res<String> {
     let terminal = terminal(launched)?;
     let mut now = String::new();
+    let mut title = String::new();
     wait_within("the agent bound to the TUI's new thread", UP, || {
         now = bound(daemon, launched)?;
-        Ok(now != before && shows_thread(&daemon.title(&terminal)?, &now))
+        title = daemon.title(&terminal)?;
+        Ok(now != before && shows_thread(&title, &now))
+    })
+    .map_err(|e| {
+        let screen = daemon
+            .screen(&terminal)
+            .unwrap_or_else(|read| format!("unread: {read}"));
+        format!("{e}: bound to {now}, titled {title:?} and showing:\n{screen}")
     })?;
     Ok(now)
 }
@@ -75,10 +67,7 @@ fn titles_its_terminal_with_its_thread_and_follows_its_tui_to_the_one_a_new_star
             Ok(shows_thread(&daemon.title(&terminal)?, &first))
         })?;
         daemon.prompt(&launched, "/new")?;
-        wait_within("the TUI on a new thread", UP, || {
-            let title = daemon.title(&terminal)?;
-            Ok(names_a_thread(&title) && !shows_thread(&title, &first))
-        })?;
+        daemon.on_another_thread(&terminal, &first)?;
         daemon.prompt(&launched, "hello from the new thread")?;
         let now = follows_to_another(&daemon, &launched, &first)?;
         let body = "mail for the new thread";
@@ -113,10 +102,7 @@ fn binds_it_once_the_daemon_is_back_to_the_thread_its_tui_went_to_meanwhile_hold
         })?;
         daemon.crash()?;
         daemon.prompt_on_holder(&terminal, "/new")?;
-        wait_within("the TUI titled with a new thread", UP, || {
-            let title = daemon.title(&terminal)?;
-            Ok(names_a_thread(&title) && !shows_thread(&title, &before))
-        })?;
+        daemon.on_another_thread(&terminal, &before)?;
         daemon.restart()?;
         let body = "mail sent as the daemon came back";
         daemon.mail(launched.agent_id.as_str(), "mail-after-restart", body)?;
