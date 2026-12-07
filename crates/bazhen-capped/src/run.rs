@@ -6,6 +6,7 @@
 //! unreaped (only peeked at, `WNOWAIT`) until the group's last stop is done, and a scope through
 //! systemd.
 
+use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::process::Command;
 use std::time::{Duration, Instant};
@@ -396,6 +397,7 @@ pub fn run_in_scope(
         stopping: None,
         unseen,
         unweighed: None,
+        foreign: Vec::new(),
     })
 }
 
@@ -452,6 +454,9 @@ fn memory_of(
 struct Sample {
     bytes: u64,
     unread: Option<String>,
+    /// The processes of another user it left out of the bytes, by pid and name: macOS reads only
+    /// this user's memory. Their children's memory is in the bytes.
+    foreign: Vec<(u32, String)>,
 }
 
 /// What a run's watchdog has read of its memory: its peak, and why it couldn't read all of it,
@@ -460,6 +465,8 @@ struct Sample {
 struct Weighed {
     peak: u64,
     unread: Option<String>,
+    /// Each process of another user a sample left out, by pid, with its name.
+    foreign: BTreeMap<u32, String>,
 }
 
 impl Weighed {
@@ -467,6 +474,7 @@ impl Weighed {
     fn took(&mut self, sample: Sample) -> u64 {
         self.peak = self.peak.max(sample.bytes);
         self.unread = self.unread.take().or(sample.unread);
+        self.foreign.extend(sample.foreign);
         sample.bytes
     }
 }
@@ -484,6 +492,7 @@ fn tree_memory(
     let mut sample = Sample {
         bytes: 0,
         unread: None,
+        foreign: Vec::new(),
     };
     let mut seen = Vec::new();
     let mut stack = vec![(root, own)];
@@ -529,28 +538,60 @@ fn sent(sending: Result<bool, bazhen_host_guard::Error>) -> Result<(), RunError>
 /// machine can hold past its limit leaves a sample unread. `only_root` reads the root's alone.
 #[cfg(target_os = "macos")]
 fn sample_tree(root: u32, only_root: bool) -> Sample {
-    if !only_root {
-        return tree_memory(
+    weigh_tree(
+        root,
+        only_root,
+        crate::macos::children,
+        crate::macos::resident,
+        crate::macos::name,
+    )
+}
+
+/// The memory of `root` and, unless `only_root`, its tree, from each process's `children` and its
+/// `resident` memory. A process of another user is left out of the bytes and named, by `name`, in
+/// `foreign`; its children are still weighed.
+#[cfg(target_os = "macos")]
+fn weigh_tree(
+    root: u32,
+    only_root: bool,
+    children: impl Fn(u32) -> std::io::Result<Vec<u32>>,
+    resident: impl Fn(u32) -> std::io::Result<u64>,
+    name: impl Fn(u32) -> std::io::Result<String>,
+) -> Sample {
+    let foreign = std::cell::RefCell::new(Vec::new());
+    let weigh = |pid: u32| {
+        held_by(pid, resident(pid)).map(|held| match held {
+            Held::Bytes(bytes) => Some(bytes),
+            Held::Foreign => {
+                let named = name(pid).unwrap_or_else(|_| format!("pid {pid}"));
+                foreign.borrow_mut().push((pid, named));
+                Some(0)
+            }
+        })
+    };
+    let mut sample = if only_root {
+        match weigh(root) {
+            Ok(bytes) => Sample {
+                bytes: bytes.unwrap_or_default(),
+                unread: None,
+                foreign: Vec::new(),
+            },
+            Err(why) => Sample {
+                bytes: 0,
+                unread: Some(why),
+                foreign: Vec::new(),
+            },
+        }
+    } else {
+        tree_memory(
             std::process::id(),
             root,
-            |pid| {
-                crate::macos::children(pid)
-                    .map(Some)
-                    .map_err(|e| e.to_string())
-            },
-            |pid| held_by(pid, crate::macos::resident(pid)),
-        );
-    }
-    match held_by(root, crate::macos::resident(root)) {
-        Ok(bytes) => Sample {
-            bytes: bytes.unwrap_or_default(),
-            unread: None,
-        },
-        Err(why) => Sample {
-            bytes: 0,
-            unread: Some(why),
-        },
-    }
+            |pid| children(pid).map(Some).map_err(|e| e.to_string()),
+            weigh,
+        )
+    };
+    sample.foreign = foreign.into_inner();
+    sample
 }
 
 /// The memory of `root` and its tree, from `/proc`. Linux reads each process's own memory, so it
@@ -563,21 +604,28 @@ fn sample_tree(root: u32, _only_root: bool) -> Sample {
     })
 }
 
-/// The memory process `pid` holds, from `read`, its resident memory as libproc gave it. One that
-/// reads gone (`ESRCH`) is a zombie its parent still lists, or a process that has just ended, and
-/// holds none: macOS hides no live process from its user, so it never needs `gone_from`'s check.
+/// What libproc read of a process's memory.
+#[cfg(target_os = "macos")]
+#[derive(Debug, PartialEq, Eq)]
+enum Held {
+    Bytes(u64),
+    /// Another user's, such as a setuid `ps`: libproc reads only this user's memory.
+    Foreign,
+}
+
+/// What process `pid` holds, from `read`, its resident memory as libproc gave it. One that reads
+/// gone (`ESRCH`) is a zombie its parent still lists, or a process that has just ended, and holds
+/// none: macOS hides no live process from its user, so it never needs `gone_from`'s check.
 ///
 /// # Errors
 ///
-/// Why its memory couldn't be read, naming another user's process as one.
+/// Why its memory couldn't be read, for any reason but that it belongs to another user.
 #[cfg(target_os = "macos")]
-fn held_by(pid: u32, read: std::io::Result<u64>) -> Result<Option<u64>, String> {
+fn held_by(pid: u32, read: std::io::Result<u64>) -> Result<Held, String> {
     match read {
-        Ok(bytes) => Ok(Some(bytes)),
-        Err(e) if e.raw_os_error() == Some(libc::ESRCH) => Ok(Some(0)),
-        Err(e) if e.raw_os_error() == Some(libc::EPERM) => Err(format!(
-            "it can't read the memory of process {pid}, which belongs to another user: {e}"
-        )),
+        Ok(bytes) => Ok(Held::Bytes(bytes)),
+        Err(e) if e.raw_os_error() == Some(libc::ESRCH) => Ok(Held::Bytes(0)),
+        Err(e) if e.raw_os_error() == Some(libc::EPERM) => Ok(Held::Foreign),
         Err(e) => Err(format!("it can't read the memory of process {pid}: {e}")),
     }
 }
@@ -641,6 +689,7 @@ fn not_started() -> Ended {
         stopping: None,
         unseen: None,
         unweighed: None,
+        foreign: Vec::new(),
     }
 }
 
@@ -757,6 +806,7 @@ pub fn run_group(
         stopping: None,
         unseen,
         unweighed: weighed.unread,
+        foreign: weighed.foreign.into_values().collect(),
     })
 }
 
@@ -1000,15 +1050,18 @@ mod tests {
             [
                 Sample {
                     bytes: 46,
-                    unread: None
+                    unread: None,
+                    foreign: Vec::new()
                 },
                 Sample {
                     bytes: 35,
-                    unread: Some("emfile".to_owned())
+                    unread: Some("emfile".to_owned()),
+                    foreign: Vec::new()
                 },
                 Sample {
                     bytes: 34,
-                    unread: Some("it can't list process 11's children: denied".to_owned())
+                    unread: Some("it can't list process 11's children: denied".to_owned()),
+                    foreign: Vec::new()
                 },
             ]
         );
@@ -1047,18 +1100,21 @@ mod tests {
                     unread: Some(
                         "/proc hides process 11, which process 10 still lists, from it (hidepid)"
                             .to_owned()
-                    )
+                    ),
+                    foreign: Vec::new()
                 },
                 Sample {
                     bytes: 36,
                     unread: Some(
                         "/proc hides process 10, which process 1 still lists, from it (hidepid)"
                             .to_owned()
-                    )
+                    ),
+                    foreign: Vec::new()
                 },
                 Sample {
                     bytes: 23,
-                    unread: None
+                    unread: None,
+                    foreign: Vec::new()
                 },
             ]
         );
@@ -1125,7 +1181,7 @@ mod tests {
 
     #[cfg(target_os = "macos")]
     #[test]
-    fn holds_none_for_a_zombie_and_names_another_users_process_it_cant_weigh() {
+    fn holds_none_for_a_zombie_and_tells_another_users_process_from_one_it_cant_read() {
         let os = io::Error::from_raw_os_error;
         assert_eq!(
             [
@@ -1135,16 +1191,51 @@ mod tests {
                 held_by(7, Err(os(libc::EIO))),
             ],
             [
-                Ok(Some(4096)),
-                Ok(Some(0)),
-                Err(format!(
-                    "it can't read the memory of process 7, which belongs to another user: {}",
-                    os(libc::EPERM)
-                )),
+                Ok(Held::Bytes(4096)),
+                Ok(Held::Bytes(0)),
+                Ok(Held::Foreign),
                 Err(format!(
                     "it can't read the memory of process 7: {}",
                     os(libc::EIO)
                 )),
+            ]
+        );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn leaves_out_another_users_process_but_weighs_its_children() {
+        let children = |pid: u32| {
+            Ok(match pid {
+                10 => vec![11, 12],
+                11 => vec![13],
+                _ => vec![],
+            })
+        };
+        let resident = |pid: u32| match pid {
+            11 | 12 => Err(io::Error::from_raw_os_error(libc::EPERM)),
+            _ => Ok(u64::from(pid)),
+        };
+        let name = |pid: u32| match pid {
+            11 => Ok("ps".to_owned()),
+            _ => Err(io::Error::from_raw_os_error(libc::EPERM)),
+        };
+        assert_eq!(
+            [
+                weigh_tree(10, false, children, resident, name),
+                weigh_tree(11, true, children, resident, name),
+            ],
+            [
+                Sample {
+                    bytes: 23,
+                    unread: None,
+                    foreign: vec![(12, "pid 12".to_owned()), (11, "ps".to_owned())],
+                },
+                Sample {
+                    bytes: 0,
+                    unread: None,
+                    foreign: vec![(11, "ps".to_owned())],
+                },
             ]
         );
     }

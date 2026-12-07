@@ -9,6 +9,11 @@
 
 //! What a run reads of its processes on macOS, from libproc in this process: no `ps` to start, so
 //! none that a loaded machine can hold past its limit.
+//!
+//! libproc reads a process's memory only for its own user, where `ps`, which is setuid root, read
+//! any. A process of another user in a run, such as a `ps` the run starts, is therefore left out of
+//! the run's memory, and the run says so but still passes: the cap misses that process's own
+//! memory. Its children, listed for any user, are still weighed.
 
 use std::io;
 use std::mem::MaybeUninit;
