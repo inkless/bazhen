@@ -14,7 +14,7 @@ bazhen-harness = { path = ".." }
 libfuzzer-sys = "=0.4.13"
 serde = "=1.0.229"
 # With the unbounded_depth feature bazhen-harness takes, which the target reads tool keys with.
-serde_json = "=1.0.154"
+serde_json = "=1.0.157"
 
 [[bin]]
 name = "ingest"
