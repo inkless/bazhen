@@ -598,8 +598,10 @@ of its own, and a runaway dies alone.
   watches its test in a process group it started, since nextest gives each test a group of its own
   that a run's watchdog can't reach. cargo-mutants runs its tests with nextest
   (`.cargo/mutants.toml`), because rustdoc starts doctests without the runner.
-- **vitest** refuses to start outside a capped run. Under systemd it reads that from the kernel,
-  so setting the variable a watched run hands its children doesn't count.
+- **vitest** refuses to start outside a capped run. Its setup asks `capped --enclosed`, through
+  `scripts/capped-runner.sh`, which inside a run starts that run's own capped. Under systemd that
+  reads the run's scope from the kernel, so setting the variable a watched run hands its children
+  doesn't count; it counts only where systemd can't cap, and only when it names an ancestor.
 - **How a run is capped.** Where a systemd user manager enforces caps (systemd 254 or later, with
   the memory controller delegated: a probe reads the caps back from inside a scope), each run is a
   scope in `bazhen-tests.slice`, with no swap. Past its cap the kernel kills only the scope's

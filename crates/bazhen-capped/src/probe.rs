@@ -8,7 +8,7 @@ use bazhen_host_guard::scope::{PROBE_SCRIPT, ProbeReading, parse_probe, systemd_
 use bazhen_rails::SLICE;
 
 use crate::args::Cap;
-use crate::caps::scope_argv;
+use crate::caps::{CAPPED_ENV, scope_argv};
 use crate::helper::output;
 use crate::report::Mode;
 
@@ -114,6 +114,32 @@ pub fn probe_systemd(cap: Cap, slice: u64) -> Result<Verdict, bazhen_host_guard:
         return Ok(Err("a probe scope wouldn't start".to_owned()));
     };
     Ok(judge_probe(cap, slice, version, &reading))
+}
+
+/// Why the caller isn't inside a capped run, or `None` when it is: inside a capped scope, whose cap
+/// holds it, or below the watchdog a watched run names in `BZ_CAPPED`, where systemd can't cap. A
+/// watchdog where systemd can cap doesn't count: a run here would have had a scope, so a watchdog
+/// named here is a variable set by hand, or one a run elsewhere left.
+///
+/// # Errors
+///
+/// `probe`'s.
+pub fn enclosed<E>(
+    in_scope: impl FnOnce() -> bool,
+    watchdog: impl FnOnce() -> Option<u32>,
+    probe: impl FnOnce() -> Result<Verdict, E>,
+) -> Result<Option<String>, E> {
+    if in_scope() {
+        return Ok(None);
+    }
+    if watchdog().is_none() {
+        return Ok(Some("it isn't inside a capped run".to_owned()));
+    }
+    Ok(probe()?.is_ok().then(|| {
+        format!(
+            "{CAPPED_ENV} names a watchdog, but systemd can cap a run here, so it doesn't count"
+        )
+    }))
 }
 
 /// What is being capped: a test binary its runner starts, a run, or a run that needs a scope of its
@@ -280,5 +306,36 @@ mod tests {
             chosen(RunKind::OwnScope, false, no()),
             Ok((Mode::Watched, why))
         );
+    }
+
+    fn told(in_scope: bool, watchdog: Option<u32>, probe: Verdict) -> Option<String> {
+        let probed = || Ok::<_, ()>(probe);
+        enclosed(|| in_scope, || watchdog, probed).unwrap_or_default()
+    }
+
+    #[test]
+    fn counts_a_capped_scope_or_a_watchdog_where_systemd_cant_cap_as_enclosed() {
+        let cant = || Err("systemd-run is missing".to_owned());
+        assert_eq!(told(true, None, Ok(())), None);
+        assert_eq!(told(false, Some(42), cant()), None);
+        assert_eq!(
+            told(false, None, cant()).as_deref(),
+            Some("it isn't inside a capped run")
+        );
+        assert_eq!(
+            told(false, Some(42), Ok(())).as_deref(),
+            Some("BZ_CAPPED names a watchdog, but systemd can cap a run here, so it doesn't count")
+        );
+    }
+
+    #[test]
+    fn neither_probes_nor_looks_for_a_watchdog_inside_a_scope() {
+        let probe = || Err::<Verdict, _>("probed");
+        assert_eq!(enclosed(|| true, || Some(42), probe), Ok(None));
+        assert_eq!(
+            enclosed(|| false, || None, probe),
+            Ok(Some("it isn't inside a capped run".to_owned()))
+        );
+        assert_eq!(enclosed(|| false, || Some(42), probe), Err("probed"));
     }
 }

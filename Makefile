@@ -165,7 +165,7 @@ test-capped-namespace: ## capped in PID namespaces of its own: CI's Linux runner
 	exec scripts/xtask.sh capped --memory 6G --time 10m -- scripts/xtask.sh xtask gate test-namespace $(value ARGS)
 
 .PHONY: test-rust-containment
-test-rust-containment: ## The Rust tests of holders in real systemd scopes: CI's containment job only
+test-rust-containment: ## The Rust tests of holders and capped in real systemd scopes: CI's containment job only
 	exec scripts/xtask.sh capped --memory 6G --time 20m -- scripts/xtask.sh xtask gate test-containment $(value ARGS)
 
 .PHONY: test
@@ -194,10 +194,9 @@ test-holder: ## The holder's Rust tests and the stand-in daemon's chaos tests: a
 	exec scripts/xtask.sh capped --memory 4G --time 30m -- scripts/xtask.sh xtask gate test-holder $(value ARGS)
 
 .PHONY: test-containment
-test-containment: ## Holders and capped in real systemd scopes, the Rust tests then vitest's: CI's containment job
+test-containment: ## Holders and capped in real systemd scopes: CI's containment job
 	$(MAKE) build-holder
 	$(MAKE) test-rust-containment
-	exec scripts/xtask.sh capped --memory 4G --time 20m -- node_modules/.bin/vitest run --project containment $(value ARGS)
 
 # The api tests run in Rust, in test-rust-all. What is left here is make dev's suite.
 .PHONY: test-api

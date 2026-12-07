@@ -21,14 +21,14 @@ mod sys;
 mod wakeups;
 
 pub use args::{
-    COUNTED_KILLS_FLAG, Cap, Invocation, Kind, OWN_SCOPE_FLAG, TEST_BINARY_CAP, Usage, parse_args,
-    parse_duration, parse_size,
+    COUNTED_KILLS_FLAG, Cap, ENCLOSED_FLAG, Invocation, Kind, OWN_SCOPE_FLAG, TEST_BINARY_CAP,
+    Usage, parse_args, parse_duration, parse_size,
 };
 pub use caps::{
     CAPPED_ENV, Read, capped_scope, cgroup_limit, clamp_memory, fallback_watchdog, is_ancestor,
     read_file, scope_argv, slice_memory,
 };
-pub use cli::{KILLS_ENV, run};
+pub use cli::{KILLS_ENV, enclosed_here, run};
 pub use cover::{
     Cover, Escapes, INITS, Namespace, OWNER_ENV, OWNS_ENV, Owns, children_in, cover, cover_here,
     hides_pids, judge_claim, owner_above,
@@ -40,7 +40,9 @@ pub use escape::{
 pub use helper::output;
 pub use mark::{EXE_ENV, EXE_FD_FLAG, RUN_ENV, split_exe_fd, start_token, take_exe_fd};
 pub use owned::{cpu_limit, owned_argv};
-pub use probe::{RunKind, Verdict, choose_mode, judge_probe, probe_systemd, random, unit_name};
+pub use probe::{
+    RunKind, Verdict, choose_mode, enclosed, judge_probe, probe_systemd, random, unit_name,
+};
 pub use read::{
     ProcessRow, UNNAMED, journal_args, journal_kills, oom_kills, parse_ps, ps_group_names,
     smaps_shmem, stat_anon, stat_comm, stat_in_group, status_anon, status_shmem, tree_rows,
