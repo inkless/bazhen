@@ -378,12 +378,16 @@ Every new test must be shown to fail without the code it covers.
   cases from both copies of the corpus whenever the branch changes a file under
   `standards/corpus/`. A case is new when the base has no case of its name, or when what it
   checks differs from the base's case of that name: its family, its args, files and findings,
-  and the patterns of its findings' rules, compared after the base, drops and edits are applied,
-  so how the case is written and its `from` don't count. Nor does `uses`: the runner checks it
-  against the lists its family reads but never feeds the lists to the check, so naming another
-  list changes nothing the case checks, and a family that comes to read a list can have its cases
-  name it without each counting as new. A new case runs in the reverted worktree and is judged
-  as any new test is: KILLED, SURVIVED (a `Guard:`) or INVALID (a `Control:` naming
+  and the patterns of its findings' rules. Its files count as what they are after the base, drops
+  and edits are applied, but only those that differ from its file's `[base.files]` and those its
+  findings name. So a change to the base counts only for the cases whose files it changes or
+  whose findings name the file, not for every case that shares the base. Its `from` doesn't
+  count, and an edit counts the same as the whole file it makes, but moving a file between the
+  case and the base, or removing from the base a file the case drops, can make it new though it
+  checks the same tree. Nor does `uses`: the runner checks it against the lists its family reads
+  but never feeds the lists to the check, so naming another list changes nothing the case
+  checks, and a family that comes to read a list can have its cases name it without each
+  counting as new. A new case runs in the reverted worktree and is judged as any new test is: KILLED, SURVIVED (a `Guard:`) or INVALID (a `Control:` naming
   `scripts/standards-corpus.test.ts › <name>`). The
   runner's tests are its cases alone, never the calls in its source, so a change to how the
   runner runs a case, with no change to the corpus, is judged by nothing new: it must come with a

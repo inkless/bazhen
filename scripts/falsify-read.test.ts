@@ -302,6 +302,28 @@ describe("corpusCases", () => {
     expect(corpusCases({ x: "" }, base, {})).toMatchObject({ side: "base" });
   });
 
+  it("takes no case as new for a change to the base it leaves as it was", () => {
+    const names = (head: string) =>
+      caseNames(corpusCases({ [MACROS_FILE]: MACROS }, { [MACROS_FILE]: head }, {}));
+    expect([
+      names(MACROS.replace('"a.rs" = "base"', '"a.rs" = "base"\n"c.rs" = ""')),
+      names(MACROS.replace('"a.rs" = "base"', '"a.rs" = "bake"')),
+    ]).toEqual([[], ["edits the base"]]);
+  });
+
+  it("takes a case as new when a base file one of its findings names changed", () => {
+    const flagsBase = MACROS.replace(
+      'files = { "b.rs" = "macro_rules!" }\ndrop = ["a.rs"]',
+      'files = { "b.rs" = "" }',
+    ).replace('file = "b.rs"\nline = 1\ntext = "b.rs:1', 'file = "a.rs"\nline = 1\ntext = "a.rs:1');
+    const names = (head: string) =>
+      caseNames(corpusCases({ [MACROS_FILE]: flagsBase }, { [MACROS_FILE]: head }, {}));
+    expect([
+      names(flagsBase.replace('"a.rs" = "base"', '"a.rs" = "base"\n"c.rs" = ""')),
+      names(flagsBase.replace('"a.rs" = "base"', '"a.rs" = "bake"')),
+    ]).toEqual([[], ["flags a macro", "edits the base"]]);
+  });
+
   it("gives each changed case its from, and why it isn't moved", () => {
     expect(corpusCases({}, { [MACROS_FILE]: MACROS }, {})).toEqual([
       {

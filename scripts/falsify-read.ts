@@ -239,9 +239,10 @@ export type ChangedCase = { name: string; from: string | null; refusal: string |
 /**
  * The corpus's cases that are new on the branch, read by the runner's own parser: a name the
  * base's corpus doesn't have, or a case that checks something else than the base's case of its
- * name (`caseContent`). Each with a `from` has why it isn't moved from that test (`movedRefusal`),
- * or null. `base` and `head` hold each side's case files by path; a copy that can't be read is
- * the side and why, HEAD's first.
+ * name (`caseContent`), whose files count only as far as they differ from its file's base. Each
+ * with a `from` has why it isn't moved from that test (`movedRefusal`), or null. `base` and `head`
+ * hold each side's case files by path; a copy that can't be read is the side and why, HEAD's
+ * first.
  */
 export function corpusCases(
   base: Readonly<Record<string, string>>,

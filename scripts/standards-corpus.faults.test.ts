@@ -20,7 +20,7 @@ const aCase = (
   files: Record<string, string>,
   args: Record<string, unknown> = {},
   uses: string[] = [],
-): CorpusCase => ({ family, name: "c", uses, args, files, findings: [], patterns: {} });
+): CorpusCase => ({ family, name: "c", uses, args, files, own: files, findings: [], patterns: {} });
 
 const rule = (id: string, pattern: RegExp): CorpusRule => ({
   family: id.slice(0, id.indexOf(".")),
