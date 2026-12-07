@@ -206,6 +206,8 @@ impl Runner {
         command.args(selection);
         command.args(TEST_BUILD);
         command.args(["--message-format", "json"]);
+        // As the runs have it, so a test's filter-match says whether they run it.
+        command.args(["--run-ignored", "all"]);
         let err_path = self.scratch.join(LIST_ERR);
         // An earlier listing's stderr would be told again.
         match fs::remove_file(&err_path) {

@@ -174,6 +174,13 @@ pub(crate) const STUB_NEXTEST: &str = r#"#!/bin/sh
 echo "NEXTEST: $*" >> "$STUB_LOG"
 [ "${STUB_NEXTEST_FAIL:-}" = 1 ] && exit 1
 [ -e nextest-fails ] && exit 1
+# A test the default filter leaves out: one left-out-tests.txt names, or an #[ignore]d one
+# ignored-left-out-tests.txt names.
+ignored_left_out() { [ -e ignored-left-out-tests.txt ] && grep -qxF "$1" ignored-left-out-tests.txt; }
+left_out() {
+  { [ -e left-out-tests.txt ] && grep -qxF "$1" left-out-tests.txt; } || ignored_left_out "$1"
+}
+all_run() { case "$args" in *"--run-ignored all "*) return 0 ;; esac; return 1; }
 # Whether the arguments select the target `$1` (package) `$2` (lib, bin or test) `$3` (name): the
 # workspace but the packages it excludes, or a package, with its targets named or all of them.
 args="$* "
@@ -240,6 +247,8 @@ if [ "$2" = run ]; then
   { sed 's/^/hook::hook /' rust-tests.txt; [ -e port-tests.txt ] && sed 's/^/x::port /' port-tests.txt; } |
   while read -r id name; do
     case "$*" in *"test(=$name)"*) ;; *) continue ;; esac
+    # As the default filter, which the falsify profile inherits, leaves the test out of the run.
+    left_out "$name" && continue
     at=""
     if [ -e kills.txt ]; then
       while IFS='|' read -r marker test location; do
@@ -277,7 +286,15 @@ suite() {
   printf '"%s":{"package-name":"%s","binary-name":"%s","testcases":{' "$1" "${3:-hook}" "${4:-hook}"
   sep=""
   while read -r name; do
-    printf '%s"%s":{}' "$sep" "$name"
+    if ! left_out "$name"; then
+      matched='{"status":"matches"}'
+    elif ignored_left_out "$name" && ! all_run; then
+      # nextest gives the ignore as the reason ahead of the default filter.
+      matched='{"status":"mismatch","reason":"ignored"}'
+    else
+      matched='{"status":"mismatch","reason":"default-filter"}'
+    fi
+    printf '%s"%s":{"filter-match":%s}' "$sep" "$name" "$matched"
     sep=","
   done < "$2"
   printf '}}'

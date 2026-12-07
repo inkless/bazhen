@@ -336,6 +336,13 @@ fn verdict_lines(found: &Found<'_>) -> Vec<String> {
             out.push(format!("           under the break in {commit}: {failure}"));
         }
     }
+    out.extend(found.rust.skipped.iter().map(|t| {
+        format!(
+            "  SKIPPED  {} (Rust: nextest's default filter leaves it out, so falsify doesn't \
+             run it)",
+            named(&TestRef::new(&t.target, &t.path))
+        )
+    }));
     for m in found
         .moved
         .iter()
@@ -635,6 +642,10 @@ mod tests {
             timed_out: vec!["m.rs:1: replace a".to_owned()],
             ran: 2,
             total: 3,
+            skipped: vec![RustTest {
+                target: "bazhen-x".to_owned(),
+                path: "m::left_out".to_owned(),
+            }],
             ..Judgement::default()
         };
         let mut results = Judged::of_rust(&rust);
@@ -684,6 +695,7 @@ mod tests {
                     "  INVALID  b.test.ts › other (passed; unrelated to the source change) (controlled by name: vitest titles each case from its title)",
                     "  INVALID  c.test.ts › runs (failed; the base builds no target/release/bazhen-new, target/debug/x) (controlled by name: vitest titles each case from its title)",
                     "           failed: spawn ENOENT",
+                    "  SKIPPED  bazhen-x › m::left_out (Rust: nextest's default filter leaves it out, so falsify doesn't run it)",
                     "  MOVED    scripts/standards-corpus.test.ts › case (from scripts/x.test.ts › old; the base passes it)",
                     "falsify: 2 of the change's 3 Rust mutants run (at most 100)",
                     "  INVALID  mutant m.rs:1: replace a (its run timed out after 1.5 s)",

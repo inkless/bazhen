@@ -911,6 +911,83 @@ fn doesnt_judge_a_new_test_named_as_one_the_base_has_elsewhere_in_its_crate() ->
 }
 
 /// A case with a cargo config in `dir`, relative to the fixture's root, that sets `[env]`.
+/// falsify's run of a branch that adds `tests::left_out`, which a mutant kills, with the stub's
+/// default filter leaving out the names `filtered` gives, as `(file, names)`.
+fn left_out_by(filtered: Option<(&str, &str)>) -> Result<(Option<i32>, String, bool)> {
+    let mut ran = None;
+    with_fixture(|fx| {
+        let killing = kill("MUTATED", "tests::left_out", ASSERTION);
+        let extra: Vec<(&str, &str)> = filtered.into_iter().collect();
+        fx.mutated_branch(
+            &["tests::left_out"],
+            &[mutant_of_b(ZERO)],
+            &[&killing],
+            &extra,
+        )?;
+        let result = fx.against_base(&[])?;
+        let selected = fx.stub_log().contains("test(=tests::left_out)");
+        ran = Some((result.status, result.output, selected));
+        Ok(())
+    })?;
+    Ok(ran.ok_or("the fixture didn't run falsify")?)
+}
+
+const SKIPPED: &str = "SKIPPED  hook › tests::left_out (Rust: nextest's default filter leaves it \
+                       out, so falsify doesn't run it)";
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn skips_a_new_test_the_default_filter_leaves_out_rather_than_run_or_judge_it() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let (status, output, selected) =
+        left_out_by(Some(("left-out-tests.txt", "tests::left_out\n")))?;
+    assert_eq!(
+        (
+            status,
+            output.contains(SKIPPED),
+            output.matches("hook › tests::left_out").count(),
+            selected
+        ),
+        (Some(0), true, 1, false),
+        "{output}"
+    );
+    Ok(())
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn skips_an_ignored_new_test_the_default_filter_leaves_out_too() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let (status, output, selected) =
+        left_out_by(Some(("ignored-left-out-tests.txt", "tests::left_out\n")))?;
+    assert_eq!(
+        (status, output.contains(SKIPPED), selected),
+        (Some(0), true, false),
+        "{output}"
+    );
+    Ok(())
+}
+
+/// Control for the two above: the same branch with the test in the default filter is run and
+/// judged, so the fixture can run it.
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn runs_and_judges_the_same_new_test_when_the_default_filter_keeps_it() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let (status, output, selected) = left_out_by(None)?;
+    assert_eq!(
+        (
+            status,
+            output.contains("KILLED   hook › tests::left_out"),
+            output.contains("SKIPPED"),
+            selected
+        ),
+        (Some(0), true, false, true),
+        "{output}"
+    );
+    Ok(())
+}
+
 fn refuses_a_cargo_config_in(dir: &str) -> Result<()> {
     with_fixture(|fx| {
         fx.mutated_branch(&["tests::b_is_two"], &[mutant_of_b(ZERO)], &[], &[])?;

@@ -44,16 +44,53 @@ fn target_of(binary: &str) -> &str {
 ///
 /// Anything that isn't such a report, so a list that went wrong is never read as empty.
 pub fn rust_test_ids(report: &Value) -> Result<Vec<String>, Unreadable> {
-    let mut ids = Vec::new();
+    Ok(testcases(report)?.into_iter().map(|(id, _)| id).collect())
+}
+
+/// Each test in a list report as `<target> <path>`, with what the report says of it.
+fn testcases(report: &Value) -> Result<Vec<(String, &Value)>, Unreadable> {
+    let mut found = Vec::new();
     for (binary, suite) in suites(report)? {
         let cases = suite
             .get("testcases")
             .and_then(Value::as_object)
             .ok_or_else(|| Unreadable::NotListReport(format!("{binary} has no testcases")))?;
         let target = target_of(binary);
-        ids.extend(cases.keys().map(|name| format!("{target} {name}")));
+        found.extend(
+            cases
+                .iter()
+                .map(|(name, case)| (format!("{target} {name}"), case)),
+        );
     }
-    Ok(ids)
+    Ok(found)
+}
+
+/// Each test of a list report, as `<target> <path>`, that the profile's default filter leaves
+/// out, so no run of that profile runs it. The report is a listing with `--run-ignored all`, as
+/// falsify's runs have it: without it an ignored test the filter leaves out is said to be left out
+/// as ignored, which is a reason nextest gives ahead of the filter.
+///
+/// # Errors
+///
+/// A report that isn't a list report, or a test it says nothing falsify reads of whether it
+/// runs: no `filter-match`, or one that leaves the test out for any reason but the default filter.
+pub fn left_out_ids(report: &Value) -> Result<Vec<String>, Unreadable> {
+    let mut left_out = Vec::new();
+    for (id, case) in testcases(report)? {
+        let matched = case.get("filter-match");
+        let field = |key: &str| matched.and_then(|m| m.get(key)).and_then(Value::as_str);
+        match (field("status"), field("reason")) {
+            (Some("matches"), _) => {}
+            (Some("mismatch"), Some("default-filter")) => left_out.push(id),
+            _ => {
+                return Err(Unreadable::NotListReport(format!(
+                    "{id} has a filter-match falsify doesn't read: {}",
+                    matched.map_or_else(|| "none".to_owned(), Value::to_string)
+                )));
+            }
+        }
+    }
+    Ok(left_out)
 }
 
 /// The tests listed at HEAD that weren't at the base. Counted, not compared as sets: a crate's
@@ -308,6 +345,42 @@ mod tests {
         assert!(reports.iter().all(|r| {
             rust_test_ids(r).is_err_and(|e| e.to_string().starts_with("not a nextest list report"))
         }));
+    }
+
+    #[test]
+    fn names_each_test_the_default_filter_leaves_out_and_none_it_runs() -> Result<(), Unreadable> {
+        let report = json!({ "rust-suites": {
+            "bazhen-hook::bin/bazhen-hook": { "testcases": {
+                "m::left_out": { "filter-match": { "status": "mismatch", "reason": "default-filter" } },
+                "m::runs": { "filter-match": { "status": "matches" } },
+            }},
+            "holder-proto::contract": { "testcases": {
+                "decodes": { "filter-match": { "status": "matches" } },
+            }},
+        }});
+        assert_eq!(left_out_ids(&report)?, ["bazhen-hook m::left_out"]);
+        Ok(())
+    }
+
+    #[test]
+    fn refuses_a_test_whose_filter_match_is_missing_or_leaves_it_out_for_a_reason_it_didn_t_ask() {
+        let with = |case: Value| json!({ "rust-suites": { "x": { "testcases": { "t": case } } } });
+        let reports = [
+            with(json!({})),
+            with(json!({ "filter-match": { "status": "mismatch", "reason": "ignored" } })),
+            with(json!({ "filter-match": { "status": "mismatch" } })),
+            with(json!({ "filter-match": { "status": "maybe" } })),
+        ];
+        let refused: Vec<bool> = reports
+            .iter()
+            .map(|r| {
+                left_out_ids(r).is_err_and(|e| {
+                    e.to_string()
+                        .starts_with("not a nextest list report: x t has a filter-match")
+                })
+            })
+            .collect();
+        assert_eq!(refused, [true; 4]);
     }
 
     #[test]

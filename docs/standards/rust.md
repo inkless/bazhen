@@ -805,7 +805,10 @@ What differs:
   lives in the file it tests, so reverting the source would revert the test, and a test of a new
   function wouldn't compile without it. When a branch touches `crates/` or the Cargo files,
   `make test-falsify` has nextest list the tests at the base and at HEAD, so it finds every new
-  test however it is declared (`#[test]`, proptest, a macro of the crate's own). It then has
+  test however it is declared (`#[test]`, proptest, a macro of the crate's own). A new test the
+  default profile's `default-filter` (`.config/nextest.toml`) leaves out is SKIPPED: no run of
+  that profile runs it, so falsify neither runs nor judges it. That isn't a pass, and it doesn't
+  fail the check. It then has
   cargo-mutants list the mutants of the code the branch changed, and runs the new tests against
   them, one mutant at a time, in a throwaway worktree. A test that passes unmutated, fails
   twice under one mutant by panicking in test code, and passes again once the mutant is undone,
