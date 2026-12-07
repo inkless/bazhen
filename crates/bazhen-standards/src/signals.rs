@@ -31,7 +31,8 @@ use crate::tree::Tree;
 
 const LISTS: &str = "standards/signals.toml";
 
-/// The raw calls, by name: each sends a signal, or is a syscall's number for one.
+/// The raw calls, by name: each sends a signal, or is a syscall's or an ioctl's number for one.
+/// Any ptrace counts: each request controls the tracee, and several deliver a signal.
 const RAW: &[&str] = &[
     "kill_process",
     "kill_process_group",
@@ -49,6 +50,9 @@ const RAW: &[&str] = &[
     "SYS_pidfd_send_signal",
     "SYS_rt_sigqueueinfo",
     "SYS_rt_tgsigqueueinfo",
+    "TIOCSIG",
+    "ptrace",
+    "SYS_ptrace",
 ];
 
 /// The raw calls whose names other code uses too, read only by a `libc` or `signal` module's
@@ -745,7 +749,14 @@ impl Scan {
             "kill" if !is_punct(before, '.') => {
                 self.bare_kills.push(at);
             }
-            _ if RAW.contains(&name) => found(name.to_owned(), i + 1, None, self),
+            "ptrace" if path(i + 1) && matches!(tokens.get(i + 3), Some(TokenTree::Ident(_))) => {
+                let function = tokens.get(i + 3).map(ToString::to_string).unwrap_or_default();
+                found(format!("ptrace::{function}"), i + 4, None, self);
+            }
+            _ if RAW.contains(&name) => {
+                let declared = ident_at_before("fn").then_some(Held::Imported);
+                found(name.to_owned(), i + 1, declared, self);
+            }
             _ => {}
         }
     }
