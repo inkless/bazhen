@@ -166,9 +166,6 @@ importers:
 
   .:
     devDependencies:
-      '@bazhen/host-guard':
-        specifier: workspace:*
-        version: link:packages/host-guard
       '@bazhen/protocol':
         specifier: workspace:*
         version: link:packages/protocol
@@ -263,8 +260,6 @@ importers:
       '@openai/codex':
         specifier: 0.172.0
         version: 0.172.0
-
-  packages/host-guard: {}
 
   packages/protocol:
     dependencies:

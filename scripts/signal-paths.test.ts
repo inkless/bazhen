@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { allowedSignalFailures, rawSignalCalls } from "./signal-paths.ts";
 
-const calls = (file: string, text: string) => rawSignalCalls(file, text).map((c) => c.call);
-
 describe("raw signal calls in TypeScript", () => {
   it("reads an alias, a division and a start's arguments after a long stretch of object keys", () => {
     const keys = Array.from({ length: 20_000 }, (_, i) => `  k${i}: v${i},`);
@@ -41,18 +39,5 @@ describe("starts the scan can't follow to a call", () => {
 describe("kills by a process started to send them", () => {
   it("counts a whole-file entry once, so its own count holds", () => {
     expect(allowedSignalFailures("scripts/signal-paths.test.ts", "const a = 1;\n")).toEqual([]);
-  });
-
-  it("allows host-guard's cap no systemctl kill or stop, since it runs no scope of its own", () => {
-    const cap = "packages/host-guard/src/cap.ts";
-    const kill = 'output("systemctl", ["--user", "kill", `--signal=${signal}`, unit]);';
-    const stop = 'output("systemctl", ["--user", "stop", unit], STOP_GRACE_MS + STEP_TIMEOUT_MS);';
-    expect([calls(cap, kill), calls(cap, stop)]).toEqual([["systemctl kill"], ["systemctl kill"]]);
-    expect(calls(cap, "process.kill(pid);")).toEqual(["process.kill"]);
-  });
-
-  it("allows host-guard's scope the start it times out, since Node kills that child itself", () => {
-    const scope = 'execFile(file, args, { env, timeout, encoding: "utf8" }, done);';
-    expect(rawSignalCalls("packages/host-guard/src/scope.ts", scope)).toEqual([]);
   });
 });

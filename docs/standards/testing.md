@@ -728,11 +728,8 @@ A test owns everything it touches and leaves nothing behind.
   `include_bytes!` too), appear only in the chokepoints
   `standards/signals.toml` lists, and `make check` names any other. Every Rust signal outside
   the holder and the tests goes through `crates/bazhen-host-guard/src/lib.rs`: the daemon's, the
-  holder runtime's and the stand-in daemon's (`rust.md` § Signals). For TypeScript that
-  is `packages/host-guard/src/signal.ts`, which refuses 0, ±1, this process, its parent and its
-  group before it sends, and signals itself only in `dieBy`, on purpose. A child this process
-  spawned and still holds is signalled through its `signalOwnChild`, and an API whose `kill`
-  sends no signal of its own is named for what it does. Rust tests use the
+  holder runtime's and the stand-in daemon's (`rust.md` § Signals). TypeScript sends none, and
+  an API whose `kill` sends no signal of its own is named for what it does. Rust tests use the
   `bazhen-test-signal` crate, a dev-dependency only, which refuses the same and checks a holder's
   start time and command once a pidfd pins it. The holder itself sends only from
   `crates/bazhen-holder/src/guard.rs`, which holds each process by a pidfd (an exit watch on
@@ -742,10 +739,9 @@ A test owns everything it touches and leaves nothing behind.
   `sandbox-tripwire` feature), and a test build of the holder refuses to start there, with exit
   code 9. The one process
   started to send a signal is `systemctl --user kill` or `stop` of capped's own scope
-  (`crates/bazhen-capped/src/run.rs`). It and the kill Node sends a child it started on a
-  start's timeout are allowed only at the calls `ALLOWED_SIGNALS` names, each with its reason and
-  how many times it appears. Another signal in the same file still counts, and so does a copy of an
-  allowed call, an entry whose call has gone, and any option but `timeout` at an allowed start. A
+  (`crates/bazhen-capped/src/run.rs`). It is allowed only at the calls `ALLOWED_SIGNALS` names,
+  each with its reason and how many times it appears. Another signal in the same file still counts,
+  and so does a copy of an allowed call, and an entry whose call has gone. A
   file listed only for its fixtures, text that names kills and runs none, has the kills on its
   command lines allowed, but not one passed to a call named like a start (`spawn…`, `exec…`,
   `fork`, `run…`, `output`), nor `child_process` loaded by `require`, `import()` or a re-export,

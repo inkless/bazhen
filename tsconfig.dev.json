@@ -17,9 +17,6 @@
       "path": "packages/protocol"
     },
     {
-      "path": "packages/host-guard"
-    },
-    {
       "path": "apps/web"
     }
   ]

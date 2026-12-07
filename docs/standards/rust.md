@@ -437,7 +437,7 @@ the chokepoint for its role, which each failure of `make check` names:
 - the holder's: `crates/bazhen-holder/src/guard.rs`;
 - tests': the `bazhen-test-signal` crate, a dev-dependency only;
 - everything else's: `crates/bazhen-host-guard/src/lib.rs`, listed in `SIGNAL_CHOKEPOINTS` in
-  `standards/signals.toml`. It checks what `packages/host-guard/src/signal.ts` checks, and more:
+  `standards/signals.toml`. It checks that its target is one of its own:
   never 0, ±1 or any pid ≤ 1, never itself, any of its ancestors or its own group, and a group
   only while the kernel says it holds the leader unreaped. A new way to signal goes into that
   crate, with its rules re-proved there: a holder's, once one is signalled from here, also checks

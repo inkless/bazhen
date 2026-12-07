@@ -1,13 +1,11 @@
 // Oxlint rules no built-in rule covers, loaded through `jsPlugins` (scripts/lint-config.ts).
 //
-// `signal-guard`: only host-guard's signal.ts sends a signal; elsewhere, host-guard's other
-// modules included, any way of reaching `kill` or `abort` on `process` is an error. One wrong pid
-// ends someone else's work, so it is checked in one place and banned everywhere else.
-// `start-guard`: outside host-guard, a start from child_process or host-guard is called where it
-// is named, and either module is loaded only by a static import, so the import matrix and the
-// signal scan read each start.
-// `stdio-guard`: in product source, each async child_process start is wrapped in host-guard's
-// `heard()` where it is made.
+// `signal-guard`: TypeScript sends no signal: any way of reaching `kill` or `abort` on `process`
+// is an error. One wrong pid ends someone else's work, so signals are Rust's, checked in the
+// chokepoints standards/signals.toml lists.
+// `start-guard`: a start from child_process is called where it is named, and child_process is
+// loaded only by a static import, so the import matrix and the signal scan read each start.
+// `stdio-guard`: product source starts no async child process.
 
 import { CHILD_PROCESS_MODULES, CHILD_PROCESS_STARTS } from "./child-process.ts";
 
@@ -30,14 +28,9 @@ interface Context {
 }
 
 const KILL =
-  "Send signals only through @bazhen/host-guard (spawnGroup, signalGroup, signalOwnChild, " +
-  "isAlive) (docs/standards/code.md).";
+  "TypeScript sends no signal: Rust does, through bazhen_host_guard, which checks its target " +
+  "(docs/standards/code.md).";
 const CHILD_PROCESS = new Set<string>(CHILD_PROCESS_MODULES);
-/** host-guard by its package, a subpath of it, or a relative path into its sources. */
-const isHostGuard = (source: string) =>
-  source === "@bazhen/host-guard" ||
-  source.startsWith("@bazhen/host-guard/") ||
-  (source.startsWith(".") && /(?:^|\/)host-guard\/src(?:\/|$)/.test(source));
 const PROCESS = new Set(["process", "node:process"]);
 const GLOBALS = new Set(["globalThis", "global", "window", "self"]);
 /** What on `process` sends a signal: `kill` and `_kill` to any pid, `abort` SIGABRT to this one. */
@@ -96,7 +89,7 @@ const isExported = (declarator: Node) => {
   return declaration !== undefined && parentOf(declaration)?.type === "ExportNamedDeclaration";
 };
 
-/** `signal-guard`: any way of reaching `kill` or `abort` on `process`, outside signal.ts. */
+/** `signal-guard`: any way of reaching `kill` or `abort` on `process`. */
 const signalGuard = {
   create(context: Context) {
     const processes = new Set(["process"]);
@@ -167,19 +160,13 @@ const signalGuard = {
 
 const UNFOLLOWED =
   "Call a process start by its name, or as a member of its module imported statically, and load " +
-  "child_process and @bazhen/host-guard only by a static import: the import matrix and the " +
+  "child_process only by a static import: the import matrix and the " +
   "signal scan read starts no other way (docs/standards/code.md).";
 
-/** host-guard's own process starts. */
-const HOST_GUARD_STARTS = new Set(["spawnGroup", "runBounded", "linuxNotifier", "macNotifier"]);
 const CHILD_PROCESS_STARTERS = new Set<string>(CHILD_PROCESS_STARTS);
-/** The starts a module exports, if it is child_process or host-guard. */
+/** The starts a module exports, if it is child_process. */
 const startsOf = (source: string): ReadonlySet<string> | undefined =>
-  CHILD_PROCESS.has(source)
-    ? CHILD_PROCESS_STARTERS
-    : isHostGuard(source)
-      ? HOST_GUARD_STARTS
-      : undefined;
+  CHILD_PROCESS.has(source) ? CHILD_PROCESS_STARTERS : undefined;
 /** Whether `node` is the callee of a call, or the object of a `.call` or `.apply` that is called. */
 const isCalled = (node: Node): boolean => {
   const parent = parentOf(node);
@@ -194,13 +181,12 @@ const isCalled = (node: Node): boolean => {
 };
 
 /**
- * `start-guard`: the import matrix keeps child_process and host-guard out of the places that may
- * not start processes, and it reads static imports only; the signal scan finds a start's options,
- * and a file that ends processes through host-guard, where the start is called by name. So a start
- * from either module is called by its name, an alias or `promisify` of it followed in turn, or as a
- * member of its module imported whole. Used other than as a call (`Reflect.apply`, a seam object,
- * an export), or either module loaded other than by a static import (`require`, `import()`, a
- * re-export), it is an error.
+ * `start-guard`: the import matrix keeps child_process out of the places that may not start
+ * processes, and it reads static imports only; the signal scan finds a start's options where the
+ * start is called by name. So a start from child_process is called by its name, an alias or
+ * `promisify` of it followed in turn, or as a member of the module imported whole. Used other than
+ * as a call (`Reflect.apply`, a seam object, an export), or the module loaded other than by a
+ * static import (`require`, `import()`, a re-export), it is an error.
  */
 const startGuard = {
   create(context: Context) {
@@ -356,9 +342,9 @@ const startGuard = {
   },
 };
 
-const UNHEARD =
-  "Wrap a child_process start in heard() from @bazhen/host-guard where it is made, so a stdio " +
-  "stream that breaks can't end this process (docs/standards/code.md).";
+const ASYNC_START =
+  "Product source starts no async child process: a stdio stream of one that breaks with no " +
+  "listener ends this process, and processes are Rust's to start (docs/standards/code.md).";
 /** The starts that return a child with streams: the sync ones return when the child has gone. */
 const ASYNC_STARTS = new Set(["spawn", "exec", "execFile", "fork"]);
 
@@ -376,77 +362,29 @@ const loadsChildProcess = loadsOneOf(CHILD_PROCESS);
 
 /**
  * `stdio-guard`: a child's stdio streams are sockets this process holds, and one that fails with
- * no listener throws out of the event loop, so each async child_process start is called as the
- * one argument of host-guard's `heard(`. The rule follows every reference to a start: by its
- * import, a member of child_process imported whole, or a `const` aliasing or promisifying it,
- * which is followed in turn. Any other use is an error, since what it reaches can't be read:
- * `.call`, `.apply`, `(0, spawn)`, an object, a conditional, an argument, an export, a promisify
- * called on the spot, a `ChildProcess` made by hand. So is child_process loaded other than by a
- * static import, and a `heard` that isn't host-guard's own binding, though named like it.
+ * no listener throws out of the event loop, so product source starts no async child_process start.
+ * Every reference to one is an error, its type aside: by its import, or as a member of
+ * child_process imported whole. So is a `ChildProcess` made by hand, and child_process loaded other
+ * than by a static import, whose starts can't be read.
  */
 const stdioGuard = {
   create(context: Context) {
-    /** Variables bound to host-guard's `heard`, and to host-guard whole. */
-    const heards: Variable[] = [];
-    const hostGuards: Variable[] = [];
     /** Variables bound to a start, to child_process whole, and to its `ChildProcess`. */
     const starts: Variable[] = [];
     const modules: Variable[] = [];
     const classes: Variable[] = [];
-    /** Each identifier that reads one of `variables`: a name shadowing it reads its own. */
-    const readers = (variables: Variable[]) =>
-      new Set(variables.flatMap((v) => v.references.map((r) => r.identifier)));
-    let heardReads = new Set<Node>();
-    let hostGuardReads = new Set<Node>();
-    const seen = new Set<Variable>();
     const bind = (node: Node, into: Variable[]) => {
-      for (const variable of context.sourceCode.getDeclaredVariables(node))
-        if (!seen.has(variable) && seen.add(variable)) into.push(variable);
+      into.push(...context.sourceCode.getDeclaredVariables(node));
     };
-    const report = (node: Node) => context.report({ node, message: UNHEARD });
-    /** host-guard by its package, or, inside host-guard, the module `heard` lives in. */
-    const offersHeard = (source: string) =>
-      isHostGuard(source) ||
-      (source === "./child.ts" && /packages\/host-guard\/src\/[^/]+$/.test(context.filename ?? ""));
-    /** Whether a callee is host-guard's `heard` itself, by its binding, not its name. */
-    const isHeardCallee = (callee: unknown) =>
-      isNode(callee) &&
-      ((callee.type === "Identifier" && heardReads.has(callee)) ||
-        (callee.type === "MemberExpression" &&
-          isNode(callee["object"]) &&
-          hostGuardReads.has(callee["object"]) &&
-          memberName(callee) === "heard"));
-    /** Judges one place a start is reached, `node` being the name or member that reaches it. */
-    const judge = (node: Node) => {
-      const parent = parentOf(node);
-      if (parent?.type === "CallExpression" && parent["callee"] === node) {
-        const outer = parentOf(parent);
-        const args = nodes(outer?.["arguments"]);
-        const heard =
-          outer?.type === "CallExpression" &&
-          isHeardCallee(outer["callee"]) &&
-          args.length === 1 &&
-          args[0] === parent;
-        if (!heard) report(parent);
-        return;
-      }
-      const declarator = aliasing(node);
-      if (declarator !== undefined && !isExported(declarator)) bind(declarator, starts);
-      else report(node);
-    };
+    const report = (node: Node) => context.report({ node, message: ASYNC_START });
     return {
       ImportDeclaration(node: Node) {
         const source = isNode(node["source"]) ? String(node["source"]["value"]) : "";
-        if (node["importKind"] === "type") return;
+        if (node["importKind"] === "type" || !CHILD_PROCESS.has(source)) return;
         for (const spec of nodes(node["specifiers"])) {
           if (spec["importKind"] === "type") continue;
           const imported = nameOf(spec["imported"]);
           const named = spec.type === "ImportSpecifier" && imported !== "default";
-          if (offersHeard(source)) {
-            if (named && imported === "heard") bind(spec, heards);
-            else if (!named) bind(spec, hostGuards);
-          }
-          if (!CHILD_PROCESS.has(source)) continue;
           if (!named) bind(spec, modules);
           else if (ASYNC_STARTS.has(imported ?? "")) bind(spec, starts);
           else if (imported === "ChildProcess") bind(spec, classes);
@@ -469,10 +407,8 @@ const stdioGuard = {
         if (node["exportKind"] !== "type" && loadsChildProcess(node["source"])) report(node);
       },
       "Program:exit"() {
-        heardReads = readers(heards);
-        hostGuardReads = readers(hostGuards);
         // A ChildProcess made by hand starts a process by its `spawn`, which can't be followed.
-        for (const { identifier: id } of classes.flatMap((v) => v.references))
+        for (const { identifier: id } of [...starts, ...classes].flatMap((v) => v.references))
           if (!isTypeOf(id)) report(id);
         for (const variable of modules) {
           for (const { identifier: id } of variable.references) {
@@ -483,14 +419,7 @@ const stdioGuard = {
             const name = member === undefined ? undefined : memberName(member);
             const unread = name === undefined || name === "default" || name === "ChildProcess";
             if (member === undefined || unread) report(id);
-            else if (ASYNC_STARTS.has(name)) judge(member);
-          }
-        }
-        // Judging a reference may bind an alias, whose own references are judged in turn.
-        for (let i = 0; i < starts.length; i++) {
-          for (const reference of starts[i]?.references ?? []) {
-            if (reference.isWrite() && !reference.isRead()) continue;
-            if (!isTypeOf(reference.identifier)) judge(reference.identifier);
+            else if (ASYNC_STARTS.has(name)) report(member);
           }
         }
       },

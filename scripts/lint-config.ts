@@ -22,10 +22,6 @@ export type Area = {
   medium?: boolean;
   /** Libraries it may use only through the wrappers in `via`, which is an area of its own. */
   onlyThrough?: { packages: string[]; via: string };
-  /** host-guard modules it may import by path, where the rest go only through the package. */
-  hostGuardModules?: string[];
-  /** Its `*At` and `*With` forms, which take a clock or replace a check, are for its tests alone. */
-  seamsForTestsOnly?: boolean;
   /**
    * Its module that alone imports Playwright's `test`, extending it with the teardown every test
    * needs; its other files take `test` from that module.
@@ -35,7 +31,6 @@ export type Area = {
 
 const PACKAGE_DIR: Record<string, string> = {
   "@bazhen/protocol": "packages/protocol",
-  "@bazhen/host-guard": "packages/host-guard",
   "@bazhen/web": "apps/web",
 };
 
@@ -52,13 +47,6 @@ export const MATRIX: Area[] = [
     dir: "packages/protocol",
     banned: ["@bazhen/web"],
     platformFree: true,
-    thirdParty: RUNTIME_LIBS,
-  },
-  // The one place that sends a signal; it depends on nothing of Bazhen's.
-  {
-    dir: "packages/host-guard",
-    seamsForTestsOnly: true,
-    banned: ["@bazhen/protocol", "@bazhen/web"],
     thirdParty: RUNTIME_LIBS,
   },
   // The page against the real daemon: it reaches the daemon over its public surfaces too.
@@ -84,9 +72,8 @@ export const MATRIX: Area[] = [
     thirdParty: ["ws"],
   },
   // Repository scripts: Node tools with no package bans, listed so their small tests get the
-  // small-test bans. The signal-path rules take host-guard by its index's path, as they run where
-  // the workspace's packages may not resolve.
-  { dir: "scripts", banned: [], hostGuardModules: ["index.ts"] },
+  // small-test bans.
+  { dir: "scripts", banned: [] },
 ];
 // Small tests (`*.test.ts`) run in process with no I/O; anything that needs a file, a database or
 // a subprocess is a `*.medium.test.ts`.
@@ -115,8 +102,6 @@ export type Override = {
   rules: {
     "import/no-nodejs-modules"?: "error";
     "no-restricted-imports"?: Restriction;
-    "bazhen/signal-guard"?: "off";
-    "bazhen/start-guard"?: "off";
     "bazhen/stdio-guard"?: "error" | "off";
     "no-restricted-globals"?: ["error", ...{ name: string; message: string }[]] | "off";
     "no-restricted-properties"?: ["error", ...{ property: string; message: string }[]] | "off";
@@ -141,48 +126,10 @@ function packagePatterns(name: string, message: string): Pattern {
   };
 }
 
-/**
- * Bans importing host-guard by a module's path, outside host-guard: its modules export forms with
- * seams that can vouch for any pid, which only its index leaves out. Known gaps, accepted: a path
- * with a `./` segment in it, a `.mts` or `.js` specifier for the same file, and a dynamic
- * `import()`, none of which the pattern matches.
- */
-function hostGuardByPath(where: string, area?: Area): Pattern {
-  const allowed = (area?.hostGuardModules ?? []).map((m) => `!**/host-guard/src/${m}`);
-  return {
-    group: ["**/host-guard/src/**", ...allowed],
-    message: `${where} imports host-guard only as @bazhen/host-guard: its modules export forms with seams that can vouch for any pid.`,
-  };
-}
-
-/**
- * Bans a module's own seams from its siblings' product code: a `*At` form spends or makes a proof
- * at a time its caller picks, so a stale one passes for fresh, and a `*With` form swaps out the
- * check it exists for. Outside the package, `hostGuardByPath` already keeps them out. Named
- * imports, re-exports, `import * as` and `export *` are all caught, by any relative path. Known
- * gaps, accepted: a dynamic `import()` or `require`, and a seam a module exports under a name
- * without the suffix, none of which the pattern matches.
- */
-function seamsPattern(where: string): Pattern {
-  return {
-    group: ["./**", "../**", "**/host-guard/src/**"],
-    importNamePattern: "(?:At|With)$",
-    message:
-      `${where} imports no *At or *With form of a sibling module: those take a clock or replace ` +
-      "a check, for tests only. Call the product form; a helper that only happens to end in At " +
-      "or With is renamed, not exempted.",
-  };
-}
-
 /** Files an area exempts from one of its bans, as they're the ones it allows that import in. */
 type Exempt = { extendsPlaywrightTest?: boolean };
 
-function restrictions(
-  area: Area,
-  smallTest: boolean,
-  test: boolean,
-  exempt: Exempt = {},
-): Restriction {
+function restrictions(area: Area, smallTest: boolean, exempt: Exempt = {}): Restriction {
   const where = `${area.dir} (tech-stack-and-scaffold.md §3, docs/standards/code.md)`;
   const patterns: Pattern[] = [
     ...area.banned.map((p) => packagePatterns(p, `${where} must not import ${p}.`)),
@@ -194,8 +141,6 @@ function restrictions(
       return { ...pattern, group: [...pattern.group, ...allowed.map((a) => `!${p}/${a}`)] };
     }),
   ];
-  if (area.dir !== "packages/host-guard") patterns.push(hostGuardByPath(where, area));
-  if (area.seamsForTestsOnly === true && !test) patterns.push(seamsPattern(where));
   if (area.playwrightTestIn !== undefined && exempt.extendsPlaywrightTest !== true) {
     patterns.push({
       group: ["@playwright/test"],
@@ -233,7 +178,7 @@ function overrides(): Override[] {
         files: [`${area.dir}/**/*.ts`, `${area.dir}/**/*.tsx`],
         rules: {
           ...base,
-          "no-restricted-imports": restrictions(area, false, false),
+          "no-restricted-imports": restrictions(area, false),
         },
       },
       ...(area.playwrightTestIn === undefined
@@ -243,7 +188,7 @@ function overrides(): Override[] {
               files: [`${area.dir}/${area.playwrightTestIn}`],
               rules: {
                 ...base,
-                "no-restricted-imports": restrictions(area, false, false, {
+                "no-restricted-imports": restrictions(area, false, {
                   extendsPlaywrightTest: true,
                 }),
               },
@@ -253,33 +198,20 @@ function overrides(): Override[] {
         files: [`${area.dir}/**/*.test.ts`, `${area.dir}/**/*.test.tsx`],
         rules: {
           ...base,
-          "no-restricted-imports": restrictions(area, area.medium !== true, true),
+          "no-restricted-imports": restrictions(area, area.medium !== true),
         },
       },
       {
         files: [`${area.dir}/**/*.medium.test.ts`],
         rules: {
           ...base,
-          "no-restricted-imports": restrictions(area, false, true),
+          "no-restricted-imports": restrictions(area, false),
         },
       },
     ];
   });
-  // Everything no area covers, tests/support and the root's files among them, gets the ban on
-  // host-guard by path; an area's own override, later, replaces it for the area's files.
-  const rest: Override = {
-    files: ["**/*.ts", "**/*.tsx"],
-    rules: {
-      "no-restricted-imports": ["error", { patterns: [hostGuardByPath("this file")] }],
-    },
-  };
-  // The package that makes the starts and hands them to its seams, and within it the one module
-  // allowed to send signals.
   return [
-    rest,
     ...areas,
-    { files: ["packages/host-guard/src/**"], rules: { "bazhen/start-guard": "off" } },
-    { files: ["packages/host-guard/src/signal.ts"], rules: { "bazhen/signal-guard": "off" } },
     // Product source only: a test's or a script's child ends with the run it belongs to.
     { files: ["apps/*/src/**", "packages/*/src/**"], rules: { "bazhen/stdio-guard": "error" } },
     {

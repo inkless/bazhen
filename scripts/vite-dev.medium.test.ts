@@ -1,7 +1,6 @@
 // The web dev server as `make dev` runs it, its own config and plugins included, in front of a
 // stub daemon: what it refuses must never reach the daemon, over HTTP or as a WebSocket.
 
-import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import { request, createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
@@ -9,29 +8,35 @@ import type { Duplex } from "node:stream";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { signalGroup, spawnGroup } from "@bazhen/host-guard";
+
+type Vite = typeof import("../apps/web/node_modules/vite/dist/node/index.js");
+type DevServer = Awaited<ReturnType<Vite["createServer"]>>;
 
 const web = fileURLToPath(new URL("../apps/web/", import.meta.url));
 const vite = new URL("../apps/web/node_modules/vite/dist/node/index.js", import.meta.url).href;
 const LAN = "192.168.1.20";
 const STOP_MS = 5000;
 
+/** Whether `module` is Vite's Node API: what the web app's own vite exports. */
+const isVite = (module: unknown): module is Vite =>
+  typeof module === "object" &&
+  module !== null &&
+  "createServer" in module &&
+  "createLogger" in module;
+
 /**
- * Starts the dev server with the repository's own config, but its dependency cache in `cacheDir`:
- * a `make dev` running alongside shares the default one, and would find its optimized
- * dependencies swapped under it.
+ * The variables `make dev` runs the dev server with, which its config reads as it loads. The test
+ * runner's own are put back once the server has stopped.
  */
-const START = `
-const { createServer } = await import(${JSON.stringify(vite)});
-const server = await createServer({
-  root: ${JSON.stringify(web)},
-  configFile: ${JSON.stringify(join(web, "vite.config.ts"))},
-  cacheDir: process.env.BZ_VITE_CACHE,
-  clearScreen: false,
-  logLevel: "error",
-});
-await server.listen();
-`;
+function setEnv(vars: Record<string, string | undefined>): Record<string, string | undefined> {
+  const before: Record<string, string | undefined> = {};
+  for (const [name, value] of Object.entries(vars)) {
+    before[name] = process.env[name];
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
+  return before;
+}
 
 /** What reached the stub daemon behind the dev server's proxy. */
 const reached: string[] = [];
@@ -141,22 +146,16 @@ function openStream(port: number): Promise<Duplex> {
 
 /**
  * Waits until this dev server, not some other process that took the port, answers this machine
- * with its page. Fails at once, with what it printed, if it exits first.
+ * with its page.
  */
-async function ready(port: number, child: ReturnType<typeof spawnGroup>, stderr: () => string) {
-  const exited = once(child, "exit").then(([code]) => {
-    throw new Error(`the web dev server exited (${String(code)}): ${stderr()}`);
-  });
+async function ready(port: number, stderr: () => string) {
   const deadline = Date.now() + 30_000;
-  const answered = (async () => {
-    for (;;) {
-      const [status, body] = await fetchAs(port, "/", `127.0.0.1:${port}`);
-      if (status === 200 && body.includes("/@vite/client")) return;
-      if (Date.now() > deadline) throw new Error(`the web dev server didn't start: ${stderr()}`);
-      await new Promise((resolve) => setTimeout(resolve, 200));
-    }
-  })();
-  await Promise.race([answered, exited]);
+  for (;;) {
+    const [status, body] = await fetchAs(port, "/", `127.0.0.1:${port}`);
+    if (status === 200 && body.includes("/@vite/client")) return;
+    if (Date.now() > deadline) throw new Error(`the web dev server didn't start: ${stderr()}`);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
 }
 
 describe("the web dev server", () => {
@@ -195,38 +194,46 @@ describe("the web dev server", () => {
   });
   const cache = mkdtempSync(join(tmpdir(), "bz-vite-cache-"));
   let port = 0;
-  let child: ReturnType<typeof spawnGroup> | undefined;
+  let server: DevServer | undefined;
+  let runnerEnv: Record<string, string | undefined> = {};
+  // What the dev server logs as an error, which `make dev` shows on its terminal.
   let stderr = "";
 
   beforeAll(async () => {
     const daemonPort = await listen(daemon);
     port = await freePort();
-    child = spawnGroup(process.execPath, ["--input-type=module", "-e", START], {
-      cwd: web,
-      stdio: ["ignore", "ignore", "pipe"],
-      env: {
-        ...process.env,
-        // As `make dev` runs it, not as the test runner it was started from.
-        NODE_ENV: "development",
-        BZ_VITE_CACHE: cache,
-        BAZHEN_PORT: String(daemonPort),
-        BAZHEN_WEB_PORT: String(port),
-      },
+    runnerEnv = setEnv({
+      // As `make dev` runs it, not as the test runner it runs in.
+      NODE_ENV: "development",
+      BAZHEN_PORT: String(daemonPort),
+      BAZHEN_WEB_PORT: String(port),
     });
-    child.stderr?.on("data", (d: Buffer) => (stderr += d.toString()));
-    await ready(port, child, () => stderr);
+    const loaded: unknown = await import(vite);
+    if (!isVite(loaded)) throw new Error(`${vite} isn't Vite's Node API`);
+    const { createLogger, createServer: createDevServer } = loaded;
+    // The config's own filter wraps this logger's `error` as it wraps the one Vite would make.
+    const logger = createLogger("error", { allowClearScreen: false });
+    logger.error = (msg) => {
+      stderr += `${msg}\n`;
+    };
+    // The repository's own config, but a dependency cache of the test's own: a `make dev` running
+    // alongside shares the default one, and would find its optimized dependencies swapped under
+    // it.
+    server = await createDevServer({
+      root: web,
+      configFile: join(web, "vite.config.ts"),
+      cacheDir: cache,
+      clearScreen: false,
+      customLogger: logger,
+    });
+    await server.listen();
+    await ready(port, () => stderr);
   }, 40_000);
 
   afterAll(async () => {
-    if (child !== undefined && child.exitCode === null) {
-      const exited = once(child, "exit");
-      signalGroup(child, "SIGTERM");
-      const stopped = await Promise.race([
-        exited.then(() => true),
-        new Promise<boolean>((resolve) => setTimeout(() => resolve(false), STOP_MS)),
-      ]);
-      if (!stopped) signalGroup(child, "SIGKILL");
-    }
+    const stopping = server?.close();
+    await Promise.race([stopping, new Promise((resolve) => setTimeout(resolve, STOP_MS))]);
+    setEnv(runnerEnv);
     await new Promise((resolve) => daemon.close(resolve));
     rmSync(cache, { recursive: true, force: true });
   }, STOP_MS + 5000);
