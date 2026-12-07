@@ -28,8 +28,7 @@ HEAVY_CRATES = [
   proc_pidinfo, which reads a process's resident memory and its name, are what ps calls, so the \
   memory watchdog reads them in its own process, with no ps a loaded machine can hold past its \
   limit; rustix covers neither. libproc answers 0 for an error, so this thread's errno, which \
-  only __error reaches, is written 0 before each call, and a list it wrote is given its length by \
-  Vec::set_len"""
+  only __error reaches, is written 0 before each call"""
 "crates/bazhen-capped/src/sys.rs" = """\
   libc's close, since closing a descriptor by number, the one scripts/capped-runner.sh runs capped \
   through, is unsafe in std and rustix alike; prctl's PR_SET_NAME on Linux, which rustix covers \

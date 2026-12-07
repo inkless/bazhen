@@ -4,16 +4,17 @@
               proc_pidinfo, which reads a process's resident memory and its name, are what ps \
               calls; rustix covers neither, and only unsafe can call them; libproc answers 0 for \
               an error, so this thread's errno, which only __error reaches, is written 0 before \
-              each call, and a list it wrote is given its length by Vec::set_len"
+              each call"
 )]
 
 //! What a run reads of its processes on macOS, from libproc in this process: no `ps` to start, so
 //! none that a loaded machine can hold past its limit.
 //!
 //! libproc reads a process's memory only for its own user, where `ps`, which is setuid root, read
-//! any. A process of another user in a run, such as a `ps` the run starts, is therefore left out of
-//! the run's memory, and the run says so but still passes: the cap misses that process's own
-//! memory. Its children, listed for any user, are still weighed.
+//! any. A process that runs as another user, such as a `ps` the run starts, or one it starts that
+//! keeps that user, is therefore left out of the run's memory, and the run names it. One that
+//! lives through `FOREIGN_SAMPLES` of the watchdog's samples fails the run, so the cap misses only
+//! the memory of a short-lived one, such as `ps`. Its children that run as this user are weighed.
 
 use std::io;
 use std::mem::MaybeUninit;
@@ -23,8 +24,6 @@ use std::ptr;
 /// doesn't define.
 const PROC_PGRP_ONLY: u32 = 2;
 const PROC_PPID_ONLY: u32 = 6;
-/// How many times a list is asked for again when it filled the room it was given.
-const LIST_TRIES: usize = 4;
 
 /// The processes whose parent is `pid`, zombies included.
 pub(crate) fn children(pid: u32) -> io::Result<Vec<u32>> {
@@ -43,6 +42,12 @@ pub(crate) fn resident(pid: u32) -> io::Result<u64> {
     info::<libc::proc_taskinfo>(pid).map(|task| task.pti_resident_size)
 }
 
+/// The user `pid` runs as, its effective uid, which libproc gives for any user's process. The error
+/// is the call's own: `ESRCH` for a pid with no process or a zombie's.
+pub(crate) fn owner(pid: u32) -> io::Result<u32> {
+    info::<libc::proc_bsdshortinfo>(pid).map(|short| short.pbsi_uid)
+}
+
 /// `pid`'s name, as the kernel cut it to 16 bytes. The error is the call's own: `ESRCH` for a pid
 /// with no process or a zombie's.
 pub(crate) fn name(pid: u32) -> io::Result<String> {
@@ -58,10 +63,19 @@ pub(crate) fn name(pid: u32) -> io::Result<String> {
 
 /// The processes `proc_listpids` lists of `kind` for `of`.
 fn listed(kind: u32, of: u32) -> io::Result<Vec<u32>> {
-    let pids = list::<libc::pid_t>(|buffer, size| {
-        // SAFETY: `buffer` is null, for the size the answer needs, or writable for `size` bytes,
-        // which the call writes no more than, and it returns how many it wrote.
-        unsafe { libc::proc_listpids(kind, of, buffer, size) }
+    let pids = crate::read::grown(|room| {
+        let (buffer, size) = match room {
+            Some(room) => (
+                room.as_mut_ptr().cast(),
+                libc::c_int::try_from(std::mem::size_of_val(room)).map_err(io::Error::other)?,
+            ),
+            None => (ptr::null_mut(), 0),
+        };
+        answered(|| {
+            // SAFETY: `buffer` is null, for the size the answer needs, or writable for `size`
+            // bytes, which the call writes no more than, and it returns how many it wrote.
+            unsafe { libc::proc_listpids(kind, of, buffer, size) }
+        })
     })?;
     Ok(pids
         .into_iter()
@@ -70,17 +84,24 @@ fn listed(kind: u32, of: u32) -> io::Result<Vec<u32>> {
         .collect())
 }
 
-/// A record `proc_pidinfo` writes whole: each field an integer or an array of them, so any bytes
-/// it writes are a valid value.
-trait Info: Copy {
+/// A record `proc_pidinfo` writes whole for its `FLAVOR`.
+///
+/// # Safety
+///
+/// Each field of the type is an integer or an array of them, so any bytes are a valid value, and
+/// `FLAVOR` is the flavor whose record it is.
+unsafe trait Info: Copy {
     const FLAVOR: libc::c_int;
 }
 
-impl Info for libc::proc_taskinfo {
+// SAFETY: `proc_taskinfo` is integers alone, and `PROC_PIDTASKINFO`'s record.
+unsafe impl Info for libc::proc_taskinfo {
     const FLAVOR: libc::c_int = libc::PROC_PIDTASKINFO;
 }
 
-impl Info for libc::proc_bsdshortinfo {
+// SAFETY: `proc_bsdshortinfo` is integers and arrays of them alone, and `PROC_PIDT_SHORTBSDINFO`'s
+// record.
+unsafe impl Info for libc::proc_bsdshortinfo {
     const FLAVOR: libc::c_int = libc::PROC_PIDT_SHORTBSDINFO;
 }
 
@@ -101,39 +122,6 @@ fn info<T: Info>(pid: u32) -> io::Result<T> {
     }
     // SAFETY: the call wrote the whole record, and `T` is an `Info`, which any bytes make valid.
     Ok(unsafe { record.assume_init() })
-}
-
-/// The `T`s a libproc list `call` gives, asked first for the size it needs, then again with more
-/// room while the answer fills what it was given, which may have cut it short.
-fn list<T: Copy>(
-    mut call: impl FnMut(*mut libc::c_void, libc::c_int) -> libc::c_int,
-) -> io::Result<Vec<T>> {
-    let item = std::mem::size_of::<T>();
-    let mut room = answered(|| call(ptr::null_mut(), 0))? / item + 16;
-    for _ in 0..LIST_TRIES {
-        let mut listed = Vec::<T>::with_capacity(room);
-        let size = room
-            .checked_mul(item)
-            .and_then(|size| libc::c_int::try_from(size).ok())
-            .ok_or_else(|| io::Error::other(format!("a list of {room} entries")))?;
-        let written = answered(|| call(listed.as_mut_ptr().cast(), size))?;
-        if !written.is_multiple_of(item) {
-            return Err(io::Error::other(format!(
-                "a list of {written} bytes, not a whole number of {item}"
-            )));
-        }
-        let count = written / item;
-        if count < room {
-            // SAFETY: the call wrote `written` bytes from the start of `listed`'s room, `count`
-            // whole `T`s, each plain integers.
-            unsafe { listed.set_len(count) };
-            return Ok(listed);
-        }
-        room = room.saturating_mul(2);
-    }
-    Err(io::Error::other(
-        "the list filled the room it was given each time it was asked",
-    ))
 }
 
 /// The bytes a libproc `call` wrote, or its error. libproc answers 0 for an error, with `errno`

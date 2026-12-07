@@ -31,7 +31,7 @@ use crate::probe::unit_name;
 use crate::read::{UNNAMED, journal_args, journal_kills, oom_kills, stat_anon, stat_in_group};
 #[cfg(target_os = "linux")]
 use crate::read::{smaps_shmem, stat_comm, status_anon, status_shmem};
-use crate::report::{Ended, Mode, Status};
+use crate::report::{Ended, Mode, Status, format_duration, printable};
 use crate::sys::with_default_signals;
 
 const STOP_GRACE: Duration = Duration::from_secs(10);
@@ -45,6 +45,12 @@ pub const LEFTOVER_SETTLE: Duration = Duration::from_millis(500);
 const SCOPE_SAMPLE: Duration = Duration::from_millis(20);
 const GROUP_SAMPLE: Duration =
     Duration::from_millis(if cfg!(target_os = "macos") { 500 } else { 100 });
+/// How many of its watchdog's samples a process of another user, whose memory it can't read, may
+/// live through before it fails the run: 10 s of macOS's samples, the bound the run's own `ps` had.
+/// macOS's `ps` is setuid root, so each one a run starts is such a process, and one a loaded machine
+/// slows must not fail the run; one that lives longer, such as `sudo node`, holds memory the cap
+/// can't see.
+pub(crate) const FOREIGN_SAMPLES: u32 = 20;
 // Under nextest's own grace of 10 s, so the group's kill lands before nextest kills the runner and
 // leaves the group with no one watching it.
 const FORWARD_GRACE: Duration = Duration::from_secs(5);
@@ -454,8 +460,8 @@ fn memory_of(
 struct Sample {
     bytes: u64,
     unread: Option<String>,
-    /// The processes of another user it left out of the bytes, by pid and name: macOS reads only
-    /// this user's memory. Their children's memory is in the bytes.
+    /// The processes that run as another user it left out of the bytes, by pid and name: macOS
+    /// reads only this user's memory.
     foreign: Vec<(u32, String)>,
 }
 
@@ -465,8 +471,9 @@ struct Sample {
 struct Weighed {
     peak: u64,
     unread: Option<String>,
-    /// Each process of another user a sample left out, by pid, with its name.
-    foreign: BTreeMap<u32, String>,
+    /// Each process of another user a sample left out, by pid, with its name and how many samples
+    /// left it out.
+    foreign: BTreeMap<u32, (String, u32)>,
 }
 
 impl Weighed {
@@ -474,7 +481,20 @@ impl Weighed {
     fn took(&mut self, sample: Sample) -> u64 {
         self.peak = self.peak.max(sample.bytes);
         self.unread = self.unread.take().or(sample.unread);
-        self.foreign.extend(sample.foreign);
+        for (pid, name) in sample.foreign {
+            let (named, samples) = self.foreign.entry(pid).or_insert((name, 0));
+            *samples += 1;
+            if *samples == FOREIGN_SAMPLES {
+                self.unread.get_or_insert_with(|| {
+                    format!(
+                        "process {pid} ({}), which runs as another user, was in the run for {} \
+                         and it can't read its memory",
+                        printable(named),
+                        format_duration(GROUP_SAMPLE * FOREIGN_SAMPLES)
+                    )
+                });
+            }
+        }
         sample.bytes
     }
 }
@@ -541,26 +561,31 @@ fn sample_tree(root: u32, only_root: bool) -> Sample {
     weigh_tree(
         root,
         only_root,
+        rustix::process::geteuid().as_raw(),
         crate::macos::children,
         crate::macos::resident,
+        crate::macos::owner,
         crate::macos::name,
     )
 }
 
 /// The memory of `root` and, unless `only_root`, its tree, from each process's `children` and its
-/// `resident` memory. A process of another user is left out of the bytes and named, by `name`, in
-/// `foreign`; its children are still weighed.
+/// `resident` memory. A process whose `owner` isn't `euid`, this process's user, is left out of the
+/// bytes and named, by `name`, in `foreign`; its children are walked, and weighed when they run as
+/// this user.
 #[cfg(target_os = "macos")]
 fn weigh_tree(
     root: u32,
     only_root: bool,
+    euid: u32,
     children: impl Fn(u32) -> std::io::Result<Vec<u32>>,
     resident: impl Fn(u32) -> std::io::Result<u64>,
+    owner: impl Fn(u32) -> std::io::Result<u32>,
     name: impl Fn(u32) -> std::io::Result<String>,
 ) -> Sample {
     let foreign = std::cell::RefCell::new(Vec::new());
     let weigh = |pid: u32| {
-        held_by(pid, resident(pid)).map(|held| match held {
+        held_by(pid, resident(pid), || owner(pid), euid).map(|held| match held {
             Held::Bytes(bytes) => Some(bytes),
             Held::Foreign => {
                 let named = name(pid).unwrap_or_else(|_| format!("pid {pid}"));
@@ -609,7 +634,7 @@ fn sample_tree(root: u32, _only_root: bool) -> Sample {
 #[derive(Debug, PartialEq, Eq)]
 enum Held {
     Bytes(u64),
-    /// Another user's, such as a setuid `ps`: libproc reads only this user's memory.
+    /// One that runs as another user, such as a setuid `ps`: libproc reads only this user's memory.
     Foreign,
 }
 
@@ -617,15 +642,31 @@ enum Held {
 /// gone (`ESRCH`) is a zombie its parent still lists, or a process that has just ended, and holds
 /// none: macOS hides no live process from its user, so it never needs `gone_from`'s check.
 ///
+/// A read refused (`EPERM`) is another user's process only when `owner` says it runs as a user
+/// that isn't `euid`, this process's: a sandbox's policy refuses this user's own as well.
+///
 /// # Errors
 ///
-/// Why its memory couldn't be read, for any reason but that it belongs to another user.
+/// Why its memory couldn't be read, for any reason but that it runs as another user.
 #[cfg(target_os = "macos")]
-fn held_by(pid: u32, read: std::io::Result<u64>) -> Result<Held, String> {
+fn held_by(
+    pid: u32,
+    read: std::io::Result<u64>,
+    owner: impl FnOnce() -> std::io::Result<u32>,
+    euid: u32,
+) -> Result<Held, String> {
     match read {
         Ok(bytes) => Ok(Held::Bytes(bytes)),
         Err(e) if e.raw_os_error() == Some(libc::ESRCH) => Ok(Held::Bytes(0)),
-        Err(e) if e.raw_os_error() == Some(libc::EPERM) => Ok(Held::Foreign),
+        Err(e) if e.raw_os_error() == Some(libc::EPERM) => match owner() {
+            Ok(uid) if uid != euid => Ok(Held::Foreign),
+            Ok(_) => Err(format!(
+                "it can't read the memory of process {pid}, though it runs as its own user: {e}"
+            )),
+            Err(whose) => Err(format!(
+                "it can't read the memory of process {pid}, nor whose it is: {e}; {whose}"
+            )),
+        },
         Err(e) => Err(format!("it can't read the memory of process {pid}: {e}")),
     }
 }
@@ -806,7 +847,11 @@ pub fn run_group(
         stopping: None,
         unseen,
         unweighed: weighed.unread,
-        foreign: weighed.foreign.into_values().collect(),
+        foreign: weighed
+            .foreign
+            .into_values()
+            .map(|(name, _)| name)
+            .collect(),
     })
 }
 
@@ -1179,21 +1224,61 @@ mod tests {
         );
     }
 
+    #[test]
+    fn fails_a_run_on_a_process_of_another_user_that_lived_through_its_bound_but_not_a_brief_one() {
+        let sample = |pids: &[u32]| Sample {
+            bytes: 1,
+            unread: None,
+            foreign: pids.iter().map(|&pid| (pid, format!("p{pid}"))).collect(),
+        };
+        let mut weighed = Weighed::default();
+        weighed.took(sample(&[7, 8]));
+        for _ in 1..FOREIGN_SAMPLES - 1 {
+            weighed.took(sample(&[8]));
+        }
+        let before = weighed.unread.clone();
+        weighed.took(sample(&[8, 9]));
+        weighed.took(sample(&[8]));
+        assert_eq!(
+            [before, weighed.unread],
+            [
+                None,
+                Some(format!(
+                    "process 8 (p8), which runs as another user, was in the run for {} and it \
+                     can't read its memory",
+                    format_duration(GROUP_SAMPLE * FOREIGN_SAMPLES)
+                )),
+            ]
+        );
+    }
+
     #[cfg(target_os = "macos")]
     #[test]
-    fn holds_none_for_a_zombie_and_tells_another_users_process_from_one_it_cant_read() {
+    fn takes_a_refused_read_for_another_users_process_only_when_it_runs_as_one() {
         let os = io::Error::from_raw_os_error;
+        let held = |read: io::Result<u64>, owner: io::Result<u32>| held_by(7, read, || owner, 501);
         assert_eq!(
             [
-                held_by(7, Ok(4096)),
-                held_by(7, Err(os(libc::ESRCH))),
-                held_by(7, Err(os(libc::EPERM))),
-                held_by(7, Err(os(libc::EIO))),
+                held(Ok(4096), Ok(501)),
+                held(Err(os(libc::ESRCH)), Ok(501)),
+                held(Err(os(libc::EPERM)), Ok(0)),
+                held(Err(os(libc::EPERM)), Ok(501)),
+                held(Err(os(libc::EPERM)), Err(os(libc::ESRCH))),
+                held(Err(os(libc::EIO)), Ok(0)),
             ],
             [
                 Ok(Held::Bytes(4096)),
                 Ok(Held::Bytes(0)),
                 Ok(Held::Foreign),
+                Err(format!(
+                    "it can't read the memory of process 7, though it runs as its own user: {}",
+                    os(libc::EPERM)
+                )),
+                Err(format!(
+                    "it can't read the memory of process 7, nor whose it is: {}; {}",
+                    os(libc::EPERM),
+                    os(libc::ESRCH)
+                )),
                 Err(format!(
                     "it can't read the memory of process 7: {}",
                     os(libc::EIO)
@@ -1204,37 +1289,46 @@ mod tests {
 
     #[cfg(target_os = "macos")]
     #[test]
-    fn leaves_out_another_users_process_but_weighs_its_children() {
+    fn leaves_out_a_process_of_another_user_but_weighs_its_children_that_run_as_this_one() {
         let children = |pid: u32| {
             Ok(match pid {
                 10 => vec![11, 12],
-                11 => vec![13],
+                11 => vec![13, 14],
                 _ => vec![],
             })
         };
-        let resident = |pid: u32| match pid {
-            11 | 12 => Err(io::Error::from_raw_os_error(libc::EPERM)),
-            _ => Ok(u64::from(pid)),
+        let owner =
+            |pid: u32| -> io::Result<u32> { Ok(if matches!(pid, 11 | 12 | 14) { 0 } else { 501 }) };
+        let resident = |pid: u32| {
+            if owner(pid)? == 501 {
+                Ok(u64::from(pid))
+            } else {
+                Err(io::Error::from_raw_os_error(libc::EPERM))
+            }
         };
         let name = |pid: u32| match pid {
-            11 => Ok("ps".to_owned()),
+            11 => Ok("sudo".to_owned()),
             _ => Err(io::Error::from_raw_os_error(libc::EPERM)),
         };
         assert_eq!(
             [
-                weigh_tree(10, false, children, resident, name),
-                weigh_tree(11, true, children, resident, name),
+                weigh_tree(10, false, 501, children, resident, owner, name),
+                weigh_tree(11, true, 501, children, resident, owner, name),
             ],
             [
                 Sample {
                     bytes: 23,
                     unread: None,
-                    foreign: vec![(12, "pid 12".to_owned()), (11, "ps".to_owned())],
+                    foreign: vec![
+                        (12, "pid 12".to_owned()),
+                        (11, "sudo".to_owned()),
+                        (14, "pid 14".to_owned()),
+                    ],
                 },
                 Sample {
                     bytes: 0,
                     unread: None,
-                    foreign: vec![(11, "ps".to_owned())],
+                    foreign: vec![(11, "sudo".to_owned())],
                 },
             ]
         );

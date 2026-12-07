@@ -55,9 +55,9 @@ pub struct Ended {
     /// Why its watchdog couldn't read all the run's memory, when it couldn't: its cap may then have
     /// fired late, and the run, a test binary's too, fails.
     pub unweighed: Option<String>,
-    /// The names of the processes of another user in the run, each once, whose own memory its
-    /// watchdog left out: macOS reads only this user's. It weighed their children. The run still
-    /// passes.
+    /// The names of the processes in the run that ran as another user, each once, whose memory its
+    /// watchdog left out: macOS reads only this user's. One that lived long enough to hold memory
+    /// the cap should have seen is in `unweighed` as well; the rest leave the run passing.
     pub foreign: Vec<String>,
 }
 
@@ -129,7 +129,7 @@ const FORMAT: &[(u32, u32)] = &[
 
 /// A process's name with its control and format characters escaped, so it can't forge a line of
 /// output or reorder one (a bidi override).
-fn printable(name: &str) -> String {
+pub(crate) fn printable(name: &str) -> String {
     let mut out = String::with_capacity(name.len());
     for c in name.chars() {
         let code = u32::from(c);
@@ -250,8 +250,8 @@ pub fn report(ended: &Ended, cap: Cap, mode: Mode, test_binary: bool) -> Vec<Str
     }
     if !ended.foreign.is_empty() {
         lines.push(format!(
-            "capped: its watchdog left out the memory of {} process(es) of another user, which it \
-             can't read, though not their children's: {}",
+            "capped: its watchdog left out the memory of {} process(es) that ran as another user, \
+             which it can't read: {}",
             ended.foreign.len(),
             name_counts(&ended.foreign)
         ));
@@ -602,8 +602,8 @@ mod tests {
             (
                 vec![
                     "capped: peak 3.0 GiB of 8.0 GiB".to_owned(),
-                    "capped: its watchdog left out the memory of 3 process(es) of another user, \
-                     which it can't read, though not their children's: ps ×2, sudo ×1"
+                    "capped: its watchdog left out the memory of 3 process(es) that ran as another \
+                     user, which it can't read: ps ×2, sudo ×1"
                         .to_owned(),
                 ],
                 (Status::Code(0), None),

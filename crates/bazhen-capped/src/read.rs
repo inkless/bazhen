@@ -136,9 +136,110 @@ pub fn journal_args(unit: &str, since: u64) -> Vec<String> {
     .to_vec()
 }
 
+/// How many times a list is asked for again when it filled the room it was given.
+#[cfg(target_os = "macos")]
+const LIST_TRIES: usize = 4;
+
+/// The pids a list `call` gives: given no room, it answers the bytes it needs; given room, the
+/// bytes it wrote there. It is asked first for the size, then again with more room while its
+/// answer fills what it was given, which may have cut it short.
+///
+/// # Errors
+///
+/// The call's own, or that its answer ended mid-pid or filled its room each time it was asked.
+#[cfg(target_os = "macos")]
+pub(crate) fn grown(
+    mut call: impl FnMut(Option<&mut [libc::pid_t]>) -> std::io::Result<usize>,
+) -> std::io::Result<Vec<libc::pid_t>> {
+    let item = std::mem::size_of::<libc::pid_t>();
+    let mut room = call(None)? / item + 16;
+    for _ in 0..LIST_TRIES {
+        let mut listed = vec![0; room];
+        let written = call(Some(&mut listed))?;
+        if !written.is_multiple_of(item) {
+            return Err(std::io::Error::other(format!(
+                "a list of {written} bytes, not a whole number of {item}"
+            )));
+        }
+        let count = written / item;
+        if count < room {
+            listed.truncate(count);
+            return Ok(listed);
+        }
+        room = room.saturating_mul(2);
+    }
+    Err(std::io::Error::other(
+        "the list filled the room it was given each time it was asked",
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A list call over `pids`, which writes as many as fit the room it is given and answers the
+    /// bytes it wrote, or, given no room, the bytes `sized` says it needs, counting each call.
+    #[cfg(target_os = "macos")]
+    fn lister(
+        pids: &[libc::pid_t],
+        sized: usize,
+        calls: &std::cell::Cell<usize>,
+    ) -> impl FnMut(Option<&mut [libc::pid_t]>) -> std::io::Result<usize> {
+        move |room| {
+            calls.set(calls.get() + 1);
+            let Some(room) = room else {
+                return Ok(sized);
+            };
+            let fit = pids.len().min(room.len());
+            room[..fit].copy_from_slice(&pids[..fit]);
+            Ok(fit * size_of::<libc::pid_t>())
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn asks_again_with_more_room_when_a_list_fills_what_it_was_given() {
+        let pids: Vec<libc::pid_t> = (1..=20).collect();
+        let calls = std::cell::Cell::new(0);
+        assert_eq!(
+            (grown(lister(&pids, 0, &calls)).ok(), calls.get()),
+            (Some(pids.clone()), 3)
+        );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn refuses_a_list_that_fills_its_room_each_time_or_ends_mid_pid() {
+        let pids: Vec<libc::pid_t> = (1..=4096).collect();
+        let calls = std::cell::Cell::new(0);
+        let full = grown(lister(&pids, 0, &calls)).map_err(|e| e.to_string());
+        let ragged =
+            grown(|room| Ok(if room.is_some() { 6 } else { 0 })).map_err(|e| e.to_string());
+        assert_eq!(
+            (full, calls.get(), ragged),
+            (
+                Err("the list filled the room it was given each time it was asked".to_owned()),
+                1 + LIST_TRIES,
+                Err(format!(
+                    "a list of 6 bytes, not a whole number of {}",
+                    size_of::<libc::pid_t>()
+                )),
+            )
+        );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn answers_an_empty_list_as_empty_and_passes_on_the_calls_error() {
+        let denied = || std::io::Error::from_raw_os_error(libc::EPERM);
+        assert_eq!(
+            (
+                grown(|_| Ok(0)).ok(),
+                grown(|_| Err(denied())).map_err(|e| e.to_string()),
+            ),
+            (Some(Vec::new()), Err(denied().to_string()))
+        );
+    }
 
     #[test]
     fn reads_a_cgroups_anonymous_bytes_and_its_kills() {
