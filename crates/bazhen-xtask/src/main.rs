@@ -58,6 +58,9 @@ impl Host for Real {
     }
 
     fn write(&mut self, path: &Path, text: &str) -> io::Result<()> {
+        if std::fs::read(path).is_ok_and(|held| held == text.as_bytes()) {
+            return Ok(());
+        }
         if let Some(folder) = path.parent() {
             std::fs::create_dir_all(folder)?;
         }
@@ -146,6 +149,41 @@ mod tests {
             .iter()
             .map(|(k, v)| ((*k).into(), (*v).into()))
             .collect()
+    }
+
+    /// A folder of the test's own, removed when the test ends.
+    struct Scratch(PathBuf);
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            std::fs::remove_dir_all(&self.0).ok();
+        }
+    }
+
+    // The schema's run writes the protocol's id into a crate every Rust build includes: a run
+    // that rewrote it unchanged would leave each of those builds stale.
+    #[test]
+    fn writes_a_file_only_when_its_bytes_differ_so_one_unchanged_keeps_its_mtime()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let scratch = Scratch(
+            std::env::temp_dir().join(format!("bazhen-xtask-write-{}", std::process::id())),
+        );
+        let path = scratch.0.join("src/id.rs");
+        let mut real = Real {
+            root: scratch.0.clone(),
+        };
+        real.write(&path, "one")?;
+        let then = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
+        std::fs::File::options()
+            .write(true)
+            .open(&path)?
+            .set_modified(then)?;
+        real.write(&path, "one")?;
+        assert_eq!(std::fs::metadata(&path)?.modified()?, then);
+        real.write(&path, "two")?;
+        assert_eq!(std::fs::read_to_string(&path)?, "two");
+        assert_ne!(std::fs::metadata(&path)?.modified()?, then);
+        Ok(())
     }
 
     #[test]

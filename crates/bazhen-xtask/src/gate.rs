@@ -412,7 +412,8 @@ pub(crate) trait Host {
     fn run(&mut self, argv: &[&str], env: &Env, quiet: bool) -> std::io::Result<Status>;
     /// What `argv` printed to stdout, run as `run` does, `None` when it did not exit 0.
     fn output(&mut self, argv: &[&str], env: &Env) -> std::io::Result<Option<String>>;
-    /// Writes `text` to `path`, making the folders it is in.
+    /// Writes `text` to `path`, making the folders it is in. A file that already holds `text` is
+    /// left as it is, its mtime with it, so a build that reads it stays fresh.
     fn write(&mut self, path: &Path, text: &str) -> std::io::Result<()>;
     /// Removes the file at `path`; one already gone is no error.
     fn remove(&mut self, path: &Path) -> std::io::Result<()>;
