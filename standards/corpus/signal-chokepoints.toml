@@ -17,8 +17,6 @@
 "crates/bazhen-holder/src/linux.rs" = ''
 "crates/bazhen-host-guard/src/lib.rs" = ''
 "crates/bazhen-test-signal/src/lib.rs" = ''
-# No chokepoint now, as no TypeScript is one; it stays so each case reads the files it always has.
-"packages/host-guard/src/signal.ts" = ''
 
 [[case]]
 name = "finds process.kill however it is reached"
