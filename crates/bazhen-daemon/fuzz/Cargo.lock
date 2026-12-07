@@ -223,6 +223,7 @@ dependencies = [
 name = "bazhen-holder-proto"
 version = "0.1.0"
 dependencies = [
+ "bazhen-json",
  "serde",
  "serde_json",
  "thiserror",
@@ -242,6 +243,14 @@ dependencies = [
  "serde_json",
  "thiserror",
  "tokio",
+]
+
+[[package]]
+name = "bazhen-json"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

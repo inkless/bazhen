@@ -32,6 +32,7 @@ a review asks for something no check covers.
 | No dependency that signals any pid through a method: the crates `deny.toml` bans (§ Signals)                                            | `make deny`                                               |
 | A command line is parsed by clap's builder API: long flags only, nothing inferred                                                       | review; the api suites                                    |
 | API message types are hand-written serde, with examples that cover every field, enum value and tagged branch of their schema            | `make check` (`crates/bazhen-xtask/src/schema`)           |
+| JSON from outside becomes a `serde_json::Value` only through `bazhen_json`                                                              | review                                                    |
 | Async code owns every task, cancels through one token tree and never blocks the runtime                                                 | review                                                    |
 
 ## Layout
@@ -82,7 +83,8 @@ The crates this gives, by what builds them:
   `bazhen-client`, std only: one HTTP/1.1 exchange over the daemon's Unix socket, finding the
   socket, deadlines. It has no serde, so the hook, which forwards bytes it never parses, can share
   it. `bazhen-protocol`, the API's messages as serde types, with no I/O. `bazhen-pid`, what the
-  kernel says a process's session, group or socket peer is.
+  kernel says a process's session, group or socket peer is. `bazhen-json`, JSON read into a
+  `serde_json::Value` whose keys are only keys, which the holder shares with the daemon and the CLI.
 - **The daemon.** `bazhen-daemon`, the binary, which wires the rest together under tokio and serves
   the API with axum. `bazhen-core`, what Bazhen decides about agents, mail, tasks and roles,
   without I/O. `bazhen-store`, the home's SQLite database. `bazhen-harness`, the harness adapters,
@@ -585,6 +587,13 @@ rather than passing over its places: teach the check the keyword first.
 `protocolId()`, so the Rust crates and the web speak one id. `make check` holds both to the schema,
 and a test in `crates/bazhen` hashes the schema itself, so neither side drifts. The CLI compares
 it with the daemon's `protocolId`, and calls one that differs another build.
+
+A `serde_json::Value` read from JSON from outside, whole or as a field, goes through `bazhen_json`:
+`from_slice` for bytes and `#[serde(deserialize_with = "bazhen_json::value")]` for a field. With the
+`raw_value` feature, which axum turns on, `serde_json`'s own `Value` reads an object whose first key
+is `$serde_json::private::RawValue` as that key's string parsed again as JSON; a map `serde_json`
+writes sorts its keys, `$` before any letter, so a user's key of that name comes back first. No lint
+can tell a `Value` read from a typed one, so review holds this.
 
 The Rust types are the source, and the schema and the web's types are generated from them, as
 Oxide's dropshot and progenitor do. The other way was tried: typify, on every schema, fails on the

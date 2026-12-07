@@ -58,6 +58,8 @@ Contributing, for people and agents: [AGENTS.md](AGENTS.md) and [docs/standards/
   agents find none, or one that isn't this checkout's build
 - `crates/bazhen-hook` — `bazhen-hook`, the hook client harnesses run (Rust)
 - `crates/bazhen-holder-proto` — `holder/1`, what the daemon and a PTY holder say (Rust)
+- `crates/bazhen-json` — JSON read into a `Value` with every object key only a key, as a
+  JavaScript peer reads it (Rust)
 - `crates/bazhen-holder` — `bazhen-holder`, the process that holds one terminal's PTY and child (Rust)
 - `crates/bazhen-holder-engine` — a terminal's screen and compact history, for the PTY holder (Rust)
 - `crates/bazhen-pid` — a process's session, group and socket peer as the kernel answers them,

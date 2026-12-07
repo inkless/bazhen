@@ -23,6 +23,7 @@ on:
       - "crates/bazhen-pid/**"
       - "crates/bazhen-rails/**"
       - "crates/bazhen-holder-proto/**"
+      - "crates/bazhen-json/**"
       - "crates/bazhen-holder-engine/**"
       - "crates/bazhen-test-signal/**"
       - "crates/bazhen-xtask/src/gate.rs"

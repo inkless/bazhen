@@ -36,8 +36,8 @@ if [ -z "${BZ_CAPPED_RUN+set}" ]; then
   if [ -x "$built" ] && [ -z "$(find "$root/Cargo.toml" "$root/Cargo.lock" \
     "$root/rust-toolchain.toml" "$root/scripts/xtask.sh" \
     "$root/crates/bazhen-capped" "$root/crates/bazhen-holder" "$root/crates/bazhen-holder-engine" \
-    "$root/crates/bazhen-holder-proto" "$root/crates/bazhen-host-guard" "$root/crates/bazhen-pid" \
-    "$root/crates/bazhen-rails" -name target -prune -o -newer "$built" -print | head -n 1)" ]; then
+    "$root/crates/bazhen-holder-proto" "$root/crates/bazhen-host-guard" "$root/crates/bazhen-json" \
+    "$root/crates/bazhen-pid" "$root/crates/bazhen-rails" -name target -prune -o -newer "$built" -print | head -n 1)" ]; then
     exec "$built" "$@"
   fi
   exec "$root/scripts/xtask.sh" capped "$@"
