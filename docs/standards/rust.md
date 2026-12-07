@@ -460,13 +460,17 @@ read as `kill` is, by a libc or `signal` module's path or a `use` that brings it
 code names functions `raise`; `pthread_kill` and `pthread_sigqueue` count wherever they are
 named. So do `ptrace` and `SYS_ptrace`, since every ptrace request controls the tracee and
 `PTRACE_KILL`, `PTRACE_CONT` and others deliver a signal; a path through a `ptrace` module, as
-`nix::sys::ptrace::kill`, is a call by that path. And so does `TIOCSIG`, the `ioctl` request that
-signals a terminal's foreground process group, which in a holder is every job the user runs. A
-`syscall` counts unless its first argument is a `SYS_*` name by libc's path, since a number, or a
+`nix::sys::ptrace::kill`, is a call by that path. And so do the `ioctl` requests that signal a
+terminal's foreground process group, which in a holder is every job the user runs: `TIOCSIG`,
+`TIOCNOTTY` (from a session leader) and `TIOCVHANGUP`, with `vhangup` and `SYS_vhangup`, which
+hang up a terminal as `TIOCVHANGUP` does, and `SYS_ioctl`, whose request a syscall's arguments
+hide. A `syscall` counts unless its first argument is a `SYS_*` name by libc's path, since a number, or a
 constant of the file's own, says nothing of what it makes, and so does `syscall` taken as a
 value, unless the file binds a local, a parameter or a field by that name. An `ioctl` is read the
 same way by its request, its second argument, which may be cast by `as`: a number, or rustix's
-`ioctl` and its opcode, would send `TIOCSIG` by no name. nix's `ioctl_*!` macros count, as they
+`ioctl` and its opcode, would send `TIOCSIG` by no name. A `use` that renames `syscall` or
+`ioctl` counts too, from whatever crate, since the call is then made by a name the scan doesn't
+read. nix's `ioctl_*!` macros count, as they
 build a request from numbers, but for a `_bad` one handed a name by libc's path. An `extern`
 block that declares `kill`, `raise`, `syscall` or `ioctl`, a `link_name` naming a raw function, a `dlsym`
 or `dlvsym` handed one's name, and any `asm!`, or `asm` renamed by a `use`, count too: each
@@ -491,7 +495,7 @@ A chokepoint's product code is exempt only where it calls a raw function by its 
 imports, declares as a function (as an `extern` block does), or takes as a value (a `const`
 holding it, say), fails, since the file's tests reach that name through `super::` with nothing in
 sight the scan reads; a syscall number counts as called only as `syscall`'s first argument, and
-`TIOCSIG` only as an `ioctl`'s request. Its tests take no glob `use` and name no bare `kill`, a method's
+a terminal's request only as an `ioctl`'s. Its tests take no glob `use` and name no bare `kill`, a method's
 `.kill()` aside, so they reach nothing the product code imports. And no manifest takes `libc` or
 `nix` under another name (`package = "libc"`), which the scan, reading their kills by the crate's
 name, wouldn't read; a `package` it can't read as a plain string fails too.
