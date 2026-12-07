@@ -172,10 +172,15 @@ fn probe_times(records: &[Value]) -> Vec<Option<&Value>> {
     of(records, "probe").iter().map(|r| r.get("ms")).collect()
 }
 
+/// An empty records file for worker `name`. Made before the worker starts, which opens it to
+/// append, so a test that reads it before the worker has opened it finds no records rather than
+/// no file.
 fn scratch(name: &str) -> Res<PathBuf> {
     let dir = std::env::temp_dir().join(format!("bz-soak-worker-{}-{name}", std::process::id()));
     std::fs::create_dir_all(&dir)?;
-    Ok(dir.join(format!("{name}.jsonl")))
+    let out = dir.join(format!("{name}.jsonl"));
+    std::fs::File::create(&out)?;
+    Ok(out)
 }
 
 #[test]
