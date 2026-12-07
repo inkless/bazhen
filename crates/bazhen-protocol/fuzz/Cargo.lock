@@ -30,6 +30,7 @@ dependencies = [
 name = "bazhen-protocol-fuzz"
 version = "0.0.0"
 dependencies = [
+ "bazhen-json",
  "bazhen-protocol",
  "libfuzzer-sys",
  "serde",

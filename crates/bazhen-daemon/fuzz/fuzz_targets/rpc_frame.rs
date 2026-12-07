@@ -14,11 +14,11 @@ fuzz_target!(|bytes: &[u8]| {
         Some(Frame::Inbound(
             Inbound::Request { method, .. } | Inbound::Notification { method, .. },
         )) => {
-            let value: serde_json::Value = serde_json::from_str(text).unwrap();
+            let value = bazhen_json::from_slice(text.as_bytes()).unwrap();
             assert_eq!(value["method"], method.as_str());
         }
         Some(Frame::Reply { id, .. }) => {
-            let value: serde_json::Value = serde_json::from_str(text).unwrap();
+            let value = bazhen_json::from_slice(text.as_bytes()).unwrap();
             assert_eq!(value["id"].as_u64(), Some(id));
             assert!(value.get("method").is_none());
         }

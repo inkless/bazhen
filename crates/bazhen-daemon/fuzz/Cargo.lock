@@ -173,6 +173,7 @@ name = "bazhen-daemon-fuzz"
 version = "0.0.0"
 dependencies = [
  "bazhen-daemon",
+ "bazhen-json",
  "libfuzzer-sys",
  "serde_json",
  "unicode-segmentation",
