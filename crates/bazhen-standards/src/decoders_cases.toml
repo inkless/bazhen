@@ -4340,6 +4340,87 @@ item = "Controls::size"
 text = "crates/r/src/lib.rs::Controls::size: takes bytes from outside, so it is a decoder: add a cargo-fuzz target that calls it and list it in FUZZED_DECODERS, or list it in NOT_DECODERS with why it isn't one (standards/decoders.toml, docs/standards/rust.md § Tests)."
 
 [[case]]
+name = "names an item handed to a macro, which it can't read: an impl in a block std's ready! takes"
+[case.args]
+fuzzed = { "crates/p/src/lib.rs::decode" = "decode" }
+notDecoders = { "crates/p/src/lib.rs::send" = "an encoder" }
+publicByteFields = {}
+foreignMacros = {}
+[case.files]
+"crates/r/Cargo.toml" = '''
+[package]
+name = "r"
+'''
+"crates/r/src/lib.rs" = '''
+use std::sync::Arc;
+pub trait Peek { fn size(&self) -> usize; }
+pub struct Controls { tx: Vec<u8> }
+impl Controls { pub fn size(&self) -> usize { self.tx.len() } }
+pub struct Runtime { controls: Controls }
+pub struct Holder { runtime: Arc<Runtime> }
+impl Holder { pub fn leak(&self) -> usize { self.runtime.size() } }
+impl Runtime { pub fn size(&self) -> usize { 0 } }
+pub fn setup(p: std::task::Poll<usize>) -> std::task::Poll<usize> {
+    std::task::Poll::Ready(std::task::ready!({
+        impl Peek for Arc<Runtime> { fn size(&self) -> usize { self.controls.size() } }
+        p
+    }))
+}'''
+[[case.finding]]
+rule = "decoders.unlisted"
+file = "crates/r/src/lib.rs"
+item = "Controls::size"
+text = "crates/r/src/lib.rs::Controls::size: takes bytes from outside, so it is a decoder: add a cargo-fuzz target that calls it and list it in FUZZED_DECODERS, or list it in NOT_DECODERS with why it isn't one (standards/decoders.toml, docs/standards/rust.md § Tests)."
+[[case.finding]]
+rule = "decoders.macro-item"
+file = "crates/r/src/lib.rs"
+line = 11
+text = "crates/r/src/lib.rs:11: macro ready! is handed an impl, which the decoder rule can't read: write the impl outside the macro call."
+
+[[case]]
+name = "names an item handed to a macro, which it can't read: a function that takes bytes, in a block assert! takes"
+[case.args]
+fuzzed = { "crates/p/src/lib.rs::decode" = "decode" }
+notDecoders = { "crates/p/src/lib.rs::send" = "an encoder" }
+publicByteFields = {}
+foreignMacros = {}
+[case.files]
+"crates/p/src/t.rs" = '''
+pub fn check() {
+    assert!({
+        fn parse(b: &[u8]) -> bool { b.is_empty() }
+        parse(&[])
+    });
+}'''
+[[case.finding]]
+rule = "decoders.macro-item"
+file = "crates/p/src/t.rs"
+line = 3
+text = "crates/p/src/t.rs:3: macro assert! is handed a function, which the decoder rule can't read: write the function outside the macro call."
+
+[[case]]
+name = "names an item handed to a macro, which it can't read: once, by the outermost call, when macros nest"
+[case.args]
+fuzzed = { "crates/p/src/lib.rs::decode" = "decode" }
+notDecoders = { "crates/p/src/lib.rs::send" = "an encoder" }
+publicByteFields = {}
+foreignMacros = {}
+[case.files]
+"crates/p/src/t.rs" = '''
+pub trait Look { fn look(&self) -> u32 { 0 } }
+pub fn check(x: u8) {
+    assert!(matches!(x, _ if {
+        impl Look for u8 {}
+        true
+    }));
+}'''
+[[case.finding]]
+rule = "decoders.macro-item"
+file = "crates/p/src/t.rs"
+line = 4
+text = "crates/p/src/t.rs:4: macro assert! is handed an impl, which the decoder rule can't read: write the impl outside the macro call."
+
+[[case]]
 name = "takes a field's method for a decoder where rustc may call another of its name: a macro called by a raw path (1 of 2)"
 [case.args]
 fuzzed = { "crates/p/src/lib.rs::decode" = "decode" }
@@ -6435,6 +6516,11 @@ file = "crates/r/src/lib.rs"
 item = "Holder::leak"
 text = "crates/r/src/lib.rs::Holder::leak: takes bytes from outside, so it is a decoder: add a cargo-fuzz target that calls it and list it in FUZZED_DECODERS, or list it in NOT_DECODERS with why it isn't one (standards/decoders.toml, docs/standards/rust.md § Tests)."
 [[case.finding]]
+rule = "decoders.macro-item"
+file = "crates/r/src/lib.rs"
+line = 10
+text = "crates/r/src/lib.rs:10: macro items! is handed an impl, which the decoder rule can't read: write the impl outside the macro call."
+[[case.finding]]
 rule = "decoders.foreign-uncalled"
 file = "standards/decoders.toml"
 text = "standards/decoders.toml: FOREIGN_MACROS lists ext::name, which no product code calls."
@@ -6527,6 +6613,11 @@ rule = "decoders.unlisted"
 file = "crates/r/src/lib.rs"
 item = "Holder::leak"
 text = "crates/r/src/lib.rs::Holder::leak: takes bytes from outside, so it is a decoder: add a cargo-fuzz target that calls it and list it in FUZZED_DECODERS, or list it in NOT_DECODERS with why it isn't one (standards/decoders.toml, docs/standards/rust.md § Tests)."
+[[case.finding]]
+rule = "decoders.macro-item"
+file = "crates/r/src/lib.rs"
+line = 10
+text = "crates/r/src/lib.rs:10: macro vec! is handed an impl, which the decoder rule can't read: write the impl outside the macro call."
 [[case.finding]]
 rule = "decoders.foreign-uncalled"
 file = "standards/decoders.toml"
@@ -7460,6 +7551,11 @@ rule = "decoders.unlisted"
 file = "crates/r/src/lib.rs"
 item = "Holder::leak"
 text = "crates/r/src/lib.rs::Holder::leak: takes bytes from outside, so it is a decoder: add a cargo-fuzz target that calls it and list it in FUZZED_DECODERS, or list it in NOT_DECODERS with why it isn't one (standards/decoders.toml, docs/standards/rust.md § Tests)."
+[[case.finding]]
+rule = "decoders.macro-item"
+file = "crates/r/src/lib.rs"
+line = 10
+text = "crates/r/src/lib.rs:10: macro vec! is handed an impl, which the decoder rule can't read: write the impl outside the macro call."
 [[case.finding]]
 rule = "decoders.foreign-uncalled"
 file = "standards/decoders.toml"
