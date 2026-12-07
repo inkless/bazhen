@@ -10,6 +10,7 @@ publish = false
 cargo-fuzz = true
 
 [dependencies]
+bazhen-json = { path = "../../bazhen-json" }
 bazhen-protocol = { path = ".." }
 libfuzzer-sys = "=0.4.13"
 serde = "=1.0.229"

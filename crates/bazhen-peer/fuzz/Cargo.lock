@@ -87,9 +87,18 @@ dependencies = [
 name = "bazhen-holder-proto"
 version = "0.1.0"
 dependencies = [
+ "bazhen-json",
  "serde",
  "serde_json",
  "thiserror",
+]
+
+[[package]]
+name = "bazhen-json"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

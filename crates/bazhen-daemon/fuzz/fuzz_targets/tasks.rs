@@ -11,7 +11,7 @@ fuzz_target!(|bytes: &[u8]| {
         assert!((1..=200).contains(&task.key.chars().count()));
         assert!((1..=200).contains(&task.title.chars().count()));
         assert_eq!(task.title.trim(), task.title);
-        let kept: serde_json::Value = serde_json::from_str(&task.request_text().unwrap()).unwrap();
+        let kept = bazhen_json::from_slice(task.request_text().unwrap().as_bytes()).unwrap();
         assert_eq!(kept["caller"], serde_json::Value::Null);
     }
 });

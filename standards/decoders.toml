@@ -139,6 +139,7 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-harness/src/codex/mod.rs::Codex::ingest" = "codex_ingest"
 "crates/bazhen-harness/src/codex/mod.rs::Codex::route" = "codex_ingest"
 "crates/bazhen-hook/src/lib.rs::parse_reply" = "parse_reply"
+"crates/bazhen-json/src/lib.rs::from_slice" = "read"
 "crates/bazhen-soak/src/worker.rs::take_replies" = "replies"
 "crates/bazhen-soak/src/worker.rs::Replies::then" = "replies"
 "crates/bazhen-soak/src/worker.rs::printable" = "replies"
@@ -1348,8 +1349,6 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   reached only through FrameDecoder::next_frame, fuzzed"""
 "crates/bazhen-holder-proto/src/frame.rs::FrameDecoder::take" = """\
   reached only through FrameDecoder::next_frame, fuzzed"""
-"crates/bazhen-holder-proto/src/json.rs::read" = """\
-  reached only through decode_spawn_spec and FrameDecoder::next_frame, both fuzzed"""
 "crates/bazhen-holder-engine/src/lib.rs::Engine::parse" = """\
   reached only through Engine::advance, which is fuzzed"""
 "crates/bazhen-holder-engine/src/lib.rs::whole_chars" = """\

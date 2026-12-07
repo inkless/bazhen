@@ -34,15 +34,24 @@ fn settled<T: DeserializeOwned + Serialize + EdgeCheck + PartialEq + std::fmt::D
     }
 }
 
+/// A JSON value read as `bazhen_json` reads one, each key only a key.
+struct Plain;
+
+impl<'de> serde::Deserialize<'de> for Plain {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        bazhen_json::value(d).map(|_| Plain)
+    }
+}
+
 /// Whatever JSON `body` is, the edge calls it an object exactly when it is one, and reads exactly
 /// those.
 fn objects_alone(body: &[u8]) {
-    let read = serde_json::from_slice::<Value>(body).ok();
+    let read = bazhen_json::from_slice(body).ok();
     if let Some(read) = &read {
         assert_eq!(is_object(body), read.is_object(), "{read}");
     }
     assert_eq!(
-        object::<Value>(body).is_ok(),
+        object::<Plain>(body).is_ok(),
         read.as_ref().is_some_and(Value::is_object)
     );
 }

@@ -60,7 +60,7 @@ impl Rejection {
     /// Whether the daemon refused the call as `busy`: a close that would end what runs.
     pub(crate) fn busy(&self) -> bool {
         self.status == 409
-            && serde_json::from_str::<serde_json::Value>(&self.body)
+            && bazhen_json::from_slice(self.body.as_bytes())
                 .is_ok_and(|b| b.get("error").and_then(serde_json::Value::as_str) == Some("busy"))
     }
 }
@@ -252,5 +252,26 @@ pub(crate) fn upgrade(
             })))
         }
         Err(_) => Err(Failed::NotRunning),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Rejection;
+
+    fn rejected(body: &str) -> Rejection {
+        Rejection {
+            path: "/v1/agents/a/close".to_owned(),
+            status: 409,
+            body: body.to_owned(),
+        }
+    }
+
+    #[test]
+    fn only_a_conflict_whose_error_is_busy_is_busy() {
+        assert!(rejected(r#"{"error":"busy","message":"m"}"#).busy());
+        assert!(!rejected(r#"{"error":"conflict"}"#).busy());
+        let wrapped = r#"{"$serde_json::private::RawValue":"{\"error\":\"busy\"}"}"#;
+        assert!(!rejected(wrapped).busy(), "{wrapped}");
     }
 }

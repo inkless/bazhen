@@ -130,6 +130,7 @@ version = "0.1.0"
 dependencies = [
  "bazhen-client",
  "bazhen-holder-proto",
+ "bazhen-json",
  "bazhen-protocol",
  "bazhen-test-signal",
  "clap",
@@ -188,6 +189,7 @@ dependencies = [
  "bazhen-holder-engine",
  "bazhen-holder-proto",
  "bazhen-host-guard",
+ "bazhen-json",
  "bazhen-peer",
  "bazhen-protocol",
  "bazhen-runtime-holder",
@@ -290,6 +292,7 @@ name = "bazhen-holder-proto"
 version = "0.1.0"
 dependencies = [
  "bazhen-holder-proto",
+ "bazhen-json",
  "proptest",
  "schemars",
  "serde",
@@ -327,6 +330,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "bazhen-json"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "bazhen-peer"
 version = "0.1.0"
 dependencies = [
@@ -353,6 +364,7 @@ name = "bazhen-protocol"
 version = "0.1.0"
 dependencies = [
  "bazhen-holder-proto",
+ "bazhen-json",
  "bazhen-protocol",
  "proptest",
  "regex-automata",
@@ -379,6 +391,7 @@ dependencies = [
  "bazhen-holder",
  "bazhen-holder-proto",
  "bazhen-host-guard",
+ "bazhen-json",
  "bazhen-protocol",
  "bazhen-test-signal",
  "futures-util",
@@ -457,6 +470,7 @@ version = "0.1.0"
 dependencies = [
  "bazhen-core",
  "bazhen-holder-proto",
+ "bazhen-json",
  "bazhen-protocol",
  "jiff",
  "libc",

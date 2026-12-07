@@ -654,7 +654,7 @@ pub(crate) fn terminal_pids(terminals: &[LiveTerminal]) -> TerminalPids {
 /// A locator's root process, its holder's child, and the holder that runs it, each where it
 /// records one.
 fn pids_of(locator: &str) -> (Option<i32>, Option<i32>) {
-    let at = match serde_json::from_str(locator) {
+    let at = match bazhen_json::from_slice(locator.as_bytes()) {
         Ok(Value::Object(at)) => at,
         _ => serde_json::Map::new(),
     };
@@ -2097,5 +2097,14 @@ mod tests {
         let peer = PeerSocket::accepted_at(ours.as_fd(), before_this_process);
         let read = runtime().block_on(Peers::default().read(&peer));
         assert!(matches!(read, PeerRead::Retry(_)), "{read:?}");
+    }
+
+    #[test]
+    fn reads_a_locator_s_pids_past_a_key_named_like_serde_json_raw_value() {
+        let token = serde_json::to_string("$serde_json::private::RawValue").unwrap();
+        let beside = format!(r#"{{{token}:"[","childPid":42,"holderPid":43}}"#);
+        assert_eq!(pids_of(&beside), (Some(42), Some(43)), "{beside}");
+        let wrapped = format!(r#"{{{token}:"{{\"childPid\":42,\"holderPid\":43}}"}}"#);
+        assert_eq!(pids_of(&wrapped), (None, None), "{wrapped}");
     }
 }

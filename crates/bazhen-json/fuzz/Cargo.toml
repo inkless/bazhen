@@ -1,0 +1,24 @@
+# The key-blind JSON reader's fuzz target. libFuzzer needs nightly, so this crate is a workspace of
+# its own, built only by `cargo +nightly fuzz` (.github/workflows/fuzz.yml).
+[package]
+name = "bazhen-json-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+bazhen-json = { path = ".." }
+libfuzzer-sys = "=0.4.13"
+serde_json = "=1.0.157"
+
+[[bin]]
+name = "read"
+path = "fuzz_targets/read.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]

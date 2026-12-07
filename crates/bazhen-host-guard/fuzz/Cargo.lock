@@ -87,6 +87,7 @@ dependencies = [
 name = "bazhen-holder-proto"
 version = "0.1.0"
 dependencies = [
+ "bazhen-json",
  "serde",
  "serde_json",
  "thiserror",
@@ -114,6 +115,14 @@ version = "0.0.0"
 dependencies = [
  "bazhen-host-guard",
  "libfuzzer-sys",
+]
+
+[[package]]
+name = "bazhen-json"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

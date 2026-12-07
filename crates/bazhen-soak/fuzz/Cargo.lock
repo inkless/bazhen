@@ -98,6 +98,7 @@ dependencies = [
 name = "bazhen-holder-proto"
 version = "0.1.0"
 dependencies = [
+ "bazhen-json",
  "serde",
  "serde_json",
  "thiserror",
@@ -119,6 +120,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "bazhen-json"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "bazhen-pid"
 version = "0.1.0"
 dependencies = [
@@ -131,6 +140,7 @@ dependencies = [
 name = "bazhen-protocol"
 version = "0.1.0"
 dependencies = [
+ "bazhen-json",
  "ryu-js",
  "serde",
  "serde_json",
@@ -152,6 +162,7 @@ dependencies = [
  "bazhen-holder",
  "bazhen-holder-proto",
  "bazhen-host-guard",
+ "bazhen-json",
  "bazhen-protocol",
  "futures-util",
  "rustix",

@@ -20,6 +20,7 @@ version = "0.1.0"
 dependencies = [
  "bazhen-client",
  "bazhen-holder-proto",
+ "bazhen-json",
  "bazhen-protocol",
  "clap",
  "jiff",
@@ -46,15 +47,25 @@ dependencies = [
 name = "bazhen-holder-proto"
 version = "0.1.0"
 dependencies = [
+ "bazhen-json",
  "serde",
  "serde_json",
  "thiserror",
 ]
 
 [[package]]
+name = "bazhen-json"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "bazhen-protocol"
 version = "0.1.0"
 dependencies = [
+ "bazhen-json",
  "serde",
  "serde_json",
 ]

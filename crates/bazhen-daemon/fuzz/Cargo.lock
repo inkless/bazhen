@@ -142,6 +142,7 @@ dependencies = [
  "bazhen-harness",
  "bazhen-holder-proto",
  "bazhen-host-guard",
+ "bazhen-json",
  "bazhen-peer",
  "bazhen-protocol",
  "bazhen-runtime-holder",
@@ -172,6 +173,7 @@ name = "bazhen-daemon-fuzz"
 version = "0.0.0"
 dependencies = [
  "bazhen-daemon",
+ "bazhen-json",
  "libfuzzer-sys",
  "serde_json",
  "unicode-segmentation",
@@ -223,6 +225,7 @@ dependencies = [
 name = "bazhen-holder-proto"
 version = "0.1.0"
 dependencies = [
+ "bazhen-json",
  "serde",
  "serde_json",
  "thiserror",
@@ -242,6 +245,14 @@ dependencies = [
  "serde_json",
  "thiserror",
  "tokio",
+]
+
+[[package]]
+name = "bazhen-json"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -267,6 +278,7 @@ dependencies = [
 name = "bazhen-protocol"
 version = "0.1.0"
 dependencies = [
+ "bazhen-json",
  "ryu-js",
  "serde",
  "serde_json",
@@ -281,6 +293,7 @@ dependencies = [
  "bazhen-holder",
  "bazhen-holder-proto",
  "bazhen-host-guard",
+ "bazhen-json",
  "bazhen-protocol",
  "futures-util",
  "rustix",
@@ -297,6 +310,7 @@ version = "0.1.0"
 dependencies = [
  "bazhen-core",
  "bazhen-holder-proto",
+ "bazhen-json",
  "bazhen-protocol",
  "jiff",
  "libc",

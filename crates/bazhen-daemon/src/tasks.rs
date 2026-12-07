@@ -25,7 +25,7 @@ pub enum Refused {
 ///
 /// [`Refused`], saying why.
 pub fn asked(body: &[u8]) -> Result<(NewTask, Option<Grant>), Refused> {
-    let Ok(Value::Object(body)) = serde_json::from_slice::<Value>(body) else {
+    let Ok(Value::Object(body)) = bazhen_json::from_slice(body) else {
         return Err(Refused::Invalid(OBJECT_RULE.to_owned()));
     };
     let text = |key: &str| match body.get(key) {
@@ -196,5 +196,16 @@ mod tests {
         assert!(
             matches!(asked(&body(&request)), Err(Refused::Invalid(m)) if m.starts_with("brief"))
         );
+    }
+
+    #[test]
+    fn makes_no_task_of_one_wrapped_in_a_key_named_like_serde_json_raw_value() {
+        let token = "$serde_json::private::RawValue";
+        assert!(asked(&body(&valid())).is_ok());
+        let wrapped = json!({ token: valid().to_string() });
+        assert!(asked(&body(&wrapped)).is_err(), "{wrapped}");
+        let grant = json!({ "agentId": "reviewer-1", "role": "worker" });
+        let assign = with("assign", json!({ token: grant.to_string() }));
+        assert!(asked(&assign).is_err());
     }
 }

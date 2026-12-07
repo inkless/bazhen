@@ -36,17 +36,17 @@ case $1 in
   capped)
     package=bazhen-capped
     bin=bazhen-capped
-    members="bazhen-capped bazhen-holder bazhen-holder-engine bazhen-holder-proto bazhen-host-guard bazhen-pid bazhen-rails"
+    members="bazhen-capped bazhen-holder bazhen-holder-engine bazhen-holder-proto bazhen-host-guard bazhen-json bazhen-pid bazhen-rails"
     ;;
   falsify)
     package=bazhen-falsify
     bin=bazhen-falsify
-    members="bazhen-falsify bazhen-holder bazhen-holder-engine bazhen-holder-proto bazhen-host-guard bazhen-pid bazhen-rails"
+    members="bazhen-falsify bazhen-holder bazhen-holder-engine bazhen-holder-proto bazhen-host-guard bazhen-json bazhen-pid bazhen-rails"
     ;;
   holder-mutants)
     package=bazhen-falsify
     bin="holder-mutants"
-    members="bazhen-falsify bazhen-holder bazhen-holder-engine bazhen-holder-proto bazhen-host-guard bazhen-pid bazhen-rails"
+    members="bazhen-falsify bazhen-holder bazhen-holder-engine bazhen-holder-proto bazhen-host-guard bazhen-json bazhen-pid bazhen-rails"
     ;;
   standards)
     package=bazhen-standards
@@ -56,7 +56,7 @@ case $1 in
   test-real)
     package=bazhen-test-real
     bin=bazhen-test-real
-    members="bazhen-test-real bazhen-holder bazhen-holder-engine bazhen-holder-proto bazhen-host-guard bazhen-pid bazhen-rails"
+    members="bazhen-test-real bazhen-holder bazhen-holder-engine bazhen-holder-proto bazhen-host-guard bazhen-json bazhen-pid bazhen-rails"
     ;;
   xtask)
     package=bazhen-xtask

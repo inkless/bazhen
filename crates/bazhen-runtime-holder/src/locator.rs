@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use bazhen_holder_proto::body::{Generation, HelloReply, Pid, StartTime};
 use bazhen_host_guard::holder::HolderProcess;
 use bazhen_protocol::ids::TerminalId;
-use serde_json::{Map, Value};
+use serde_json::Value;
 
 const SOCKET: &str = "socket";
 const HOLDER_PID: &str = "holderPid";
@@ -89,7 +89,7 @@ impl HolderLocator {
     /// When it isn't a JSON object of strings naming a socket, a holder and its child.
     pub fn decode(text: &str) -> Result<Self, LocatorError> {
         let refuse = |why: String| LocatorError { why };
-        let fields: Map<String, Value> = match serde_json::from_str(text) {
+        let fields = match bazhen_json::from_slice(text.as_bytes()) {
             Ok(Value::Object(fields)) => fields,
             Ok(_) => return Err(refuse("it isn't a JSON object".to_owned())),
             Err(e) => return Err(refuse(e.to_string())),
@@ -219,5 +219,20 @@ mod tests {
                 Err("its childPid 0 is out of range".to_owned()),
             ]
         );
+    }
+
+    #[test]
+    fn reads_a_locator_past_a_key_named_like_serde_json_raw_value_and_none_wrapped_in_one() {
+        let written = locator(Some(3)).encode().unwrap();
+        let token = serde_json::to_string("$serde_json::private::RawValue").unwrap();
+        let beside = written.replacen('{', &format!(r#"{{{token}:"[","#), 1);
+        assert_eq!(
+            HolderLocator::decode(&beside),
+            Ok(locator(Some(3))),
+            "{beside}"
+        );
+        let quoted = serde_json::to_string(&written).unwrap();
+        let wrapped = format!("{{{token}:{quoted}}}");
+        assert!(HolderLocator::decode(&wrapped).is_err(), "{wrapped}");
     }
 }
