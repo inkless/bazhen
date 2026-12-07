@@ -46,7 +46,7 @@ pub enum SpawnSpecError {
 /// the spec isn't one.
 pub fn decode_spawn_spec(bytes: &[u8]) -> Result<SpawnSpec, SpawnSpecError> {
     let invalid = |e: serde_json::Error| SpawnSpecError::Invalid(Malformed::new(e.to_string()));
-    let value: serde_json::Value = serde_json::from_slice(bytes).map_err(invalid)?;
+    let value = json::read(bytes).map_err(invalid)?;
     let frozen: FrozenProtocol = json::from_ref(&value).map_err(invalid)?;
     if !version::speaks(&frozen.protocol.texts()) {
         return Err(SpawnSpecError::NoSharedVersion {
@@ -54,4 +54,57 @@ pub fn decode_spawn_spec(bytes: &[u8]) -> Result<SpawnSpec, SpawnSpecError> {
         });
     }
     json::from_value(value).map_err(invalid)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    /// The name `serde_json`'s `Value` gives a raw value: with the workspace's `raw_value`, it
+    /// reads an object whose first key is this as that key's value, read again as JSON text.
+    const RAW_VALUE_TOKEN: &str = "$serde_json::private::RawValue";
+
+    fn spec_with(env: &str, size: &str) -> Vec<u8> {
+        format!(
+            r#"{{"protocol":["1.0"],"terminalId":"t","socket":"/s","tags":{{}},"size":{size},"argv":["sh"],"cwd":"/","env":{env},"generation":1}}"#
+        )
+        .into_bytes()
+    }
+
+    fn spec_with_env(env: &str) -> Vec<u8> {
+        spec_with(env, r#"{"cols":1,"rows":1}"#)
+    }
+
+    #[test]
+    fn an_env_name_equal_to_serde_json_raw_value_token_is_only_a_name() {
+        let token = serde_json::to_string(RAW_VALUE_TOKEN).unwrap();
+        for (env, value) in [
+            (format!(r#"{{"A":"1",{token}:"[2e233t"}}"#), "[2e233t"),
+            (format!(r#"{{{token}:"[2e233t","A":"1"}}"#), "[2e233t"),
+            (
+                format!(r#"{{{token}:"{{\"A\":\"1\"}}","A":"1"}}"#),
+                r#"{"A":"1"}"#,
+            ),
+        ] {
+            let spec = decode_spawn_spec(&spec_with_env(&env)).expect(&env);
+            let expected = BTreeMap::from([
+                ("A".to_owned(), "1".to_owned()),
+                (RAW_VALUE_TOKEN.to_owned(), value.to_owned()),
+            ]);
+            assert_eq!(spec.env.as_map(), &expected, "{env}");
+            let json = serde_json::to_vec(&spec).unwrap();
+            assert_eq!(decode_spawn_spec(&json), Ok(spec), "{env}");
+        }
+    }
+
+    #[test]
+    fn a_struct_field_keyed_by_serde_json_raw_value_token_is_not_json_text() {
+        let token = serde_json::to_string(RAW_VALUE_TOKEN).unwrap();
+        let size = format!(r#"{{{token}:"{{\"cols\":1,\"rows\":1}}"}}"#);
+        assert!(
+            decode_spawn_spec(&spec_with("{}", &size)).is_err(),
+            "{size}"
+        );
+    }
 }

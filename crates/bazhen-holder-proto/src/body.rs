@@ -1306,6 +1306,9 @@ mod tests {
         );
         assert!(hello(Some(json!(["unknown"]))).is_err());
         assert!(hello(None).is_err());
+        let keyed_by_raw_value_token =
+            json!({ "$serde_json::private::RawValue": r#"{"type":"unknown"}"# });
+        assert!(hello(Some(keyed_by_raw_value_token)).is_err());
     }
 
     #[test]

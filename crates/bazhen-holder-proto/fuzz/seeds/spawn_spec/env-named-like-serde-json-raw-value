@@ -1,0 +1,1 @@
+{"protocol":["1.0"],"terminalId":"t","socket":"/s","tags":{"kind":"agent"},"size":{"cols":80,"rows":24},"argv":["sh"],"cwd":"/","env":{"TERM":"xterm-256color","$serde_json::private::RawValue":"[2e233t"},"generation":1}
