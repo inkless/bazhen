@@ -1315,6 +1315,55 @@ PRODUCT_CHOKEPOINTS = ["crates/bazhen-holder/src/guard.rs"]
     }
 
     #[test]
+    fn finds_an_ioctl_a_syscall_makes_by_its_number() {
+        let text = "fn f() {\n    unsafe { libc::syscall(libc::SYS_ioctl, fd, 0x40045436, 9) };\n    unsafe { libc::syscall(libc::SYS_getpid) };\n}\n";
+        let host = "crates/bazhen-host-guard";
+        assert_eq!(
+            found(LISTS, &[("crates/a/src/lib.rs", text)]),
+            [format!("direct crates/a/src/lib.rs:2 SYS_ioctl > {host}")]
+        );
+    }
+
+    #[test]
+    fn finds_a_use_that_renames_ioctl_from_any_crate() {
+        let text = "use rustix::ioctl::ioctl as io;\nuse rustix::ioctl::{Setter, ioctl as set};\npub use rustix::ioctl::ioctl as request;\nuse rustix::ioctl::{Setter, ioctl};\nuse rustix::ioctl;\npub use rustix::ioctl::ioctl;\nfn f() { unsafe { io(&fd, Setter::<0x40045436, c_int>::new(9)) }; }\n";
+        let host = "crates/bazhen-host-guard";
+        assert_eq!(
+            found(LISTS, &[("crates/a/src/lib.rs", text)]),
+            [
+                ("1", "use rustix::ioctl::ioctl as io, which renames ioctl"),
+                (
+                    "2",
+                    "use rustix::ioctl::{Setter, ioctl as set}, which renames ioctl"
+                ),
+                (
+                    "3",
+                    "pub use rustix::ioctl::ioctl as request, which renames ioctl"
+                ),
+            ]
+            .map(|(line, call)| format!("direct crates/a/src/lib.rs:{line} {call} > {host}"))
+        );
+    }
+
+    #[test]
+    fn finds_a_terminal_hangup_and_holds_a_chokepoint_to_its_request() {
+        let text = "fn f() {\n    unsafe { libc::ioctl(fd, libc::TIOCNOTTY) };\n    unsafe { libc::ioctl(fd, libc::TIOCVHANGUP) };\n    unsafe { libc::vhangup() };\n    unsafe { libc::syscall(libc::SYS_vhangup) };\n}\n";
+        let guard = "fn f() {\n    unsafe { libc::ioctl(fd, libc::TIOCNOTTY) };\n    unsafe { libc::ioctl(fd, libc::TIOCVHANGUP) };\n}\nconst H: c_ulong = libc::TIOCVHANGUP;\n";
+        let host = "crates/bazhen-host-guard";
+        let g = "crates/bazhen-holder/src/guard.rs";
+        assert_eq!(
+            found(LISTS, &[("crates/a/src/lib.rs", text), (g, guard)]),
+            [
+                format!("direct crates/a/src/lib.rs:2 TIOCNOTTY > {host}"),
+                format!("direct crates/a/src/lib.rs:3 TIOCVHANGUP > {host}"),
+                format!("direct crates/a/src/lib.rs:4 vhangup > {host}"),
+                format!("direct crates/a/src/lib.rs:5 SYS_vhangup > {host}"),
+                format!("held {g}:5 takes TIOCVHANGUP"),
+            ]
+        );
+    }
+
+    #[test]
     fn holds_a_product_chokepoint_to_raw_symbols_it_declares_and_lets_its_path_calls_be() {
         let guard = "fn f() {\n    unsafe { libc::raise(9) };\n    unsafe { libc::syscall(62, p, 9) };\n    unsafe { libc::pthread_kill(t, 9) };\n}\nextern \"C\" { fn raise(s: i32) -> i32; }\n";
         let g = "crates/bazhen-holder/src/guard.rs";
