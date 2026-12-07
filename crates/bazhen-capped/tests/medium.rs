@@ -338,7 +338,7 @@ impl Drop for NofileRestored {
     }
 }
 
-// Linux only: macOS's watchdog reads `ps`, and only Linux lets a process set another's limits.
+// Linux only: only Linux lets a process set another's limits.
 #[cfg(target_os = "linux")]
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
@@ -647,8 +647,8 @@ fn an_owned_test_is_killed_with_a_runaway_it_started_which_the_kill_leaves_not_b
     );
     let ended = owned("sh", &["-c", &format!("node -e '{named}'; true")]).unwrap();
     let pid = pid_in(&pid_file).unwrap();
-    // macOS samples an owned test's root alone, as a `ps -A` each sample of every test costs too
-    // much there: its child runs on to the 1 GiB it stops at, and leaves.
+    // macOS samples an owned test's root alone (`Watch::Root`): its child runs on to the 1 GiB it
+    // stops at, and leaves.
     let kills = u32::from(cfg!(target_os = "linux"));
     assert_eq!(
         (

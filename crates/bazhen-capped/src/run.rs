@@ -19,14 +19,17 @@ use bazhen_rails::SLICE;
 
 use crate::args::Cap;
 use crate::caps::{CAPPED_ENV, Read, capped_scope, read_file, scope_argv};
-use crate::cover::{OWNS_ENV, gone};
-use crate::escape::{Escapee, Listing, Subreaper, children_listed, gone_from, read_proc};
-use crate::helper::{answer, output};
+use crate::cover::OWNS_ENV;
+#[cfg(target_os = "linux")]
+use crate::cover::gone;
+use crate::escape::{Escapee, Listing, Subreaper, gone_from};
+#[cfg(target_os = "linux")]
+use crate::escape::{children_listed, read_proc};
+use crate::helper::output;
 use crate::probe::unit_name;
-use crate::read::{
-    UNNAMED, journal_args, journal_kills, oom_kills, parse_ps, ps_group_names, smaps_shmem,
-    stat_anon, stat_comm, stat_in_group, status_anon, status_shmem, tree_rows,
-};
+use crate::read::{UNNAMED, journal_args, journal_kills, oom_kills, stat_anon, stat_in_group};
+#[cfg(target_os = "linux")]
+use crate::read::{smaps_shmem, stat_comm, status_anon, status_shmem};
 use crate::report::{Ended, Mode, Status};
 use crate::sys::with_default_signals;
 
@@ -417,6 +420,7 @@ pub enum Watch {
 /// # Errors
 ///
 /// Why a file it needs can't be read.
+#[cfg(target_os = "linux")]
 fn memory_of(
     pid: u32,
     read: impl Fn(&str) -> std::io::Result<String>,
@@ -521,50 +525,75 @@ fn sent(sending: Result<bool, bazhen_host_guard::Error>) -> Result<(), RunError>
     }
 }
 
-/// The memory of `root` and its tree, but for macOS's `only_root`: `/proc`, or `ps` on macOS.
-fn sample_tree(root: u32, only_root: bool) -> Result<Sample, RunError> {
-    if cfg!(target_os = "macos") {
-        let which = if only_root {
-            vec!["-p".to_owned(), root.to_string()]
-        } else {
-            vec!["-A".to_owned()]
-        };
-        let args: Vec<String> = which
-            .into_iter()
-            .chain(["-o".to_owned(), "pid=,ppid=,rss=".to_owned()])
-            .collect();
-        return Ok(match answer("ps", &args, STEP_TIMEOUT)? {
-            Ok(ps) => Sample {
-                bytes: tree_rows(&parse_ps(&ps), root)
-                    .iter()
-                    .fold(0, |sum, r| sum.saturating_add(r.bytes)),
-                unread: None,
+/// The memory of `root` and its tree, read in this process from libproc, so no `ps` a loaded
+/// machine can hold past its limit leaves a sample unread. `only_root` reads the root's alone.
+#[cfg(target_os = "macos")]
+fn sample_tree(root: u32, only_root: bool) -> Sample {
+    if !only_root {
+        return tree_memory(
+            std::process::id(),
+            root,
+            |pid| {
+                crate::macos::children(pid)
+                    .map(Some)
+                    .map_err(|e| e.to_string())
             },
-            Err(why) => Sample {
-                bytes: 0,
-                unread: Some(why),
-            },
-        });
+            |pid| held_by(pid, crate::macos::resident(pid)),
+        );
     }
-    // Linux reads each process's own memory, so it sums the whole tree whatever `only_root` says:
-    // a test binary's runaway child counts against its cap.
-    Ok(tree_memory(
-        std::process::id(),
-        root,
-        children_listed,
-        |pid| memory_of(pid, |file| read_proc(pid, file)),
-    ))
+    match held_by(root, crate::macos::resident(root)) {
+        Ok(bytes) => Sample {
+            bytes: bytes.unwrap_or_default(),
+            unread: None,
+        },
+        Err(why) => Sample {
+            bytes: 0,
+            unread: Some(why),
+        },
+    }
 }
 
-/// The names of the live processes in group `pgid`: a read of `/proc` or `ps`, no signal. Each
-/// name comes from the same read that put its process in the group. None when `ps` couldn't be
-/// read.
-fn group_members(pgid: u32) -> Option<Vec<String>> {
-    if cfg!(target_os = "macos") {
-        let args = ["-A", "-o", "pgid=,stat=,comm="].map(str::to_owned);
-        let ps = output("ps", &args, STEP_TIMEOUT).ok().flatten()?;
-        return Some(ps_group_names(&ps, pgid));
+/// The memory of `root` and its tree, from `/proc`. Linux reads each process's own memory, so it
+/// sums the whole tree whatever `only_root` says: a test binary's runaway child counts against its
+/// cap.
+#[cfg(target_os = "linux")]
+fn sample_tree(root: u32, _only_root: bool) -> Sample {
+    tree_memory(std::process::id(), root, children_listed, |pid| {
+        memory_of(pid, |file| read_proc(pid, file))
+    })
+}
+
+/// The memory process `pid` holds, from `read`, its resident memory as libproc gave it. One that
+/// reads gone (`ESRCH`) is a zombie its parent still lists, or a process that has just ended, and
+/// holds none: macOS hides no live process from its user, so it never needs `gone_from`'s check.
+///
+/// # Errors
+///
+/// Why its memory couldn't be read, naming another user's process as one.
+#[cfg(target_os = "macos")]
+fn held_by(pid: u32, read: std::io::Result<u64>) -> Result<Option<u64>, String> {
+    match read {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(e) if e.raw_os_error() == Some(libc::ESRCH) => Ok(Some(0)),
+        Err(e) if e.raw_os_error() == Some(libc::EPERM) => Err(format!(
+            "it can't read the memory of process {pid}, which belongs to another user: {e}"
+        )),
+        Err(e) => Err(format!("it can't read the memory of process {pid}: {e}")),
     }
+}
+
+/// The names of the live processes in group `pgid`, from libproc: no signal. None when the group
+/// can't be listed.
+#[cfg(target_os = "macos")]
+fn group_members(pgid: u32) -> Option<Vec<String>> {
+    let listed = crate::macos::group(pgid).ok()?;
+    Some(live_names(&listed, crate::macos::name))
+}
+
+/// The names of the live processes in group `pgid`: a read of `/proc`, no signal. Each name comes
+/// from the same read that put its process in the group. None when `/proc` can't be listed.
+#[cfg(target_os = "linux")]
+fn group_members(pgid: u32) -> Option<Vec<String>> {
     let entries = std::fs::read_dir("/proc").ok()?;
     let mut names = Vec::new();
     for entry in entries.flatten() {
@@ -581,6 +610,21 @@ fn group_members(pgid: u32) -> Option<Vec<String>> {
         }
     }
     Some(names)
+}
+
+/// The names of `pids`' processes, as `name` reads each, leaving out one that reads gone
+/// (`ESRCH`): a zombie, which macOS still lists in its group, or one that has ended. One whose name
+/// can't be read for any other reason, or reads empty, counts as unnamed.
+#[cfg(target_os = "macos")]
+fn live_names(pids: &[u32], name: impl Fn(u32) -> std::io::Result<String>) -> Vec<String> {
+    pids.iter()
+        .filter_map(|&pid| match name(pid) {
+            Ok(name) if name.trim().is_empty() => Some(UNNAMED.to_owned()),
+            Ok(name) => Some(name),
+            Err(e) if e.raw_os_error() == Some(libc::ESRCH) => None,
+            Err(_) => Some(UNNAMED.to_owned()),
+        })
+        .collect()
 }
 
 /// The end of a command that couldn't be started.
@@ -651,7 +695,7 @@ pub fn run_group(
         }
         let now = Instant::now();
         if let Some(at) = next_sample.filter(|&at| now >= at) {
-            let bytes = weighed.took(sample_tree(raw, watching == Watch::Root)?);
+            let bytes = weighed.took(sample_tree(raw, watching == Watch::Root));
             if bytes > cap.memory && kills == 0 {
                 kills = 1;
                 stop(libc::SIGKILL)?;
@@ -833,6 +877,7 @@ mod tests {
 
     /// Reads each `/proc` file `files` names its answer for, an `errno` where it names one, and
     /// finds no other: `ENOENT`, as one gone.
+    #[cfg(target_os = "linux")]
     fn proc_files(
         files: &[(&'static str, Result<&'static str, rustix::io::Errno>)],
     ) -> impl Fn(&str) -> std::io::Result<String> {
@@ -843,9 +888,12 @@ mod tests {
         }
     }
 
+    #[cfg(target_os = "linux")]
     const PLAIN: &str = "RssAnon:\t 2 kB\nRssShmem:\t 0 kB\n";
+    #[cfg(target_os = "linux")]
     const SHARES: &str = "RssAnon:\t 2 kB\nRssShmem:\t 8 kB\n";
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn reads_a_processs_memory_as_gone_or_unread_but_never_as_none_held() {
         let rollup = "Pss_Shmem:\t 4 kB\n";
@@ -882,6 +930,7 @@ mod tests {
 
     /// One whose share it may not read counts all the shared memory it maps; one whose memory is
     /// released as it exits, between its two reads, holds what its `status` read, as it was then.
+    #[cfg(target_os = "linux")]
     #[test]
     fn counts_all_a_processs_shared_memory_where_it_cant_read_its_share_and_none_once_released() {
         use rustix::io::Errno;
@@ -1072,5 +1121,43 @@ mod tests {
             ),
             [UNNAMED, UNNAMED, "tmux"]
         );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn holds_none_for_a_zombie_and_names_another_users_process_it_cant_weigh() {
+        let os = io::Error::from_raw_os_error;
+        assert_eq!(
+            [
+                held_by(7, Ok(4096)),
+                held_by(7, Err(os(libc::ESRCH))),
+                held_by(7, Err(os(libc::EPERM))),
+                held_by(7, Err(os(libc::EIO))),
+            ],
+            [
+                Ok(Some(4096)),
+                Ok(Some(0)),
+                Err(format!(
+                    "it can't read the memory of process 7, which belongs to another user: {}",
+                    os(libc::EPERM)
+                )),
+                Err(format!(
+                    "it can't read the memory of process 7: {}",
+                    os(libc::EIO)
+                )),
+            ]
+        );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn names_each_live_group_member_but_leaves_out_a_zombie() {
+        let name = |pid: u32| match pid {
+            7 => Ok("tmux".to_owned()),
+            8 => Err(io::Error::from_raw_os_error(libc::ESRCH)),
+            9 => Err(io::Error::from_raw_os_error(libc::EPERM)),
+            _ => Ok(" ".to_owned()),
+        };
+        assert_eq!(live_names(&[7, 8, 9, 10], name), ["tmux", UNNAMED, UNNAMED]);
     }
 }

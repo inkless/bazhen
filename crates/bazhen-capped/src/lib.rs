@@ -10,6 +10,8 @@ mod cli;
 mod cover;
 mod escape;
 mod helper;
+#[cfg(target_os = "macos")]
+mod macos;
 mod mark;
 mod owned;
 mod probe;
@@ -44,8 +46,8 @@ pub use probe::{
     RunKind, Verdict, choose_mode, enclosed, judge_probe, probe_systemd, random, unit_name,
 };
 pub use read::{
-    ProcessRow, UNNAMED, journal_args, journal_kills, oom_kills, parse_ps, ps_group_names,
-    smaps_shmem, stat_anon, stat_comm, stat_in_group, status_anon, status_shmem, tree_rows,
+    UNNAMED, journal_args, journal_kills, oom_kills, smaps_shmem, stat_anon, stat_comm,
+    stat_in_group, status_anon, status_shmem,
 };
 pub use report::{
     Ended, Mode, Status, exit_status, format_bytes, format_duration, name_counts, report,

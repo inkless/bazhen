@@ -23,6 +23,13 @@ HEAVY_CRATES = [
 # The modules that may hold `unsafe` code, each with why it must (docs/standards/rust.md § Unsafe).
 # Each may set `#![expect(unsafe_code, reason = "...")]`, and nothing else in crates/ may.
 [UNSAFE_MODULES]
+"crates/bazhen-capped/src/macos.rs" = """\
+  libproc's proc_listpids, which lists a process's children or a group's members, and \
+  proc_pidinfo, which reads a process's resident memory and its name, are what ps calls, so the \
+  memory watchdog reads them in its own process, with no ps a loaded machine can hold past its \
+  limit; rustix covers neither. libproc answers 0 for an error, so this thread's errno, which \
+  only __error reaches, is written 0 before each call, and a list it wrote is given its length by \
+  Vec::set_len"""
 "crates/bazhen-capped/src/sys.rs" = """\
   libc's close, since closing a descriptor by number, the one scripts/capped-runner.sh runs capped \
   through, is unsafe in std and rustix alike; prctl's PR_SET_NAME on Linux, which rustix covers \
