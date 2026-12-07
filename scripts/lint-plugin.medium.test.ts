@@ -284,7 +284,7 @@ describe("the stdio-guard rule", () => {
     ).toEqual([5, 6, 7, 8, 9, 12, 13]);
   });
 
-  it("flags every other reach of one, a ChildProcess made by hand, and child_process loaded at run time", () => {
+  it("flags every other reach of one, a ChildProcess made by hand, child_process loaded at run time, and a start host-guard's heard() let through", () => {
     expect(
       asyncStarts(
         [
@@ -310,8 +310,10 @@ describe("the stdio-guard rule", () => {
           "void [o, pick, s2, r, t, kept];",
           "function f(spawn: () => void) { spawn(); }",
           "void f;",
+          'import * as hg from "@bazhen/host-guard";',
+          'hg.heard(cp.spawn("ps", []));',
         ].join("\n"),
       ),
-    ).toEqual([5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 16, 17, 18]);
+    ).toEqual([5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 16, 17, 18, 24]);
   });
 });
