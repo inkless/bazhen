@@ -10,6 +10,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, mpsc};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use bazhen_host_guard::holder::{HolderProcess, holder_running};
 use bazhen_protocol::agents::{Agent, StateSnapshot};
 use bazhen_protocol::mail::HOOK_PROTOCOL_VERSION;
 use bazhen_protocol::notices::{PairRequest, PairingCodeResponse};
@@ -29,7 +30,7 @@ use super::screen::Shown;
 #[cfg(target_os = "linux")]
 use super::shells::{Kind, RcShell};
 use super::view::{Opening, Size, View};
-use super::{BOUND, Res, holder};
+use super::{BOUND, Res, holder, wait_within};
 
 /// Past any start a daemon under test makes, slow as a debug build hashing its holder is.
 const START: Duration = Duration::from_secs(30);
@@ -1138,13 +1139,37 @@ impl Daemon {
     }
 
     /// Ends `terminal` from outside the daemon, as a user would by hand: its holder closed by its
-    /// own protocol.
+    /// own protocol. Returns once the holder's process is gone, not when it hangs up: it hangs up,
+    /// then exits, then the daemon, its parent, reaps it, and until then its pid still reads as the
+    /// holder, which the daemon can't call gone.
     pub(crate) fn end_terminal(&self, terminal: &str) -> Res<()> {
-        if bazhen_testkit::holders::close_holder(&self.holder_at(terminal))? {
-            Ok(())
-        } else {
-            Err(format!("no holder serves {terminal}").into())
+        let socket = self.holder_at(terminal);
+        let hello = holder::hello(&socket)?;
+        if !bazhen_testkit::holders::close_holder(&socket)? {
+            return Err(format!("no holder serves {terminal}").into());
         }
+        let pid = hello.holder_pid.get();
+        let holder = HolderProcess {
+            pid: i32::try_from(pid)
+                .ok()
+                .and_then(rustix::process::Pid::from_raw)
+                .ok_or_else(|| format!("{terminal}'s holder said its pid is {pid}"))?,
+            start: hello.holder_start.get(),
+        };
+        let mut read = None;
+        let gone = wait_within("the holder to be gone", BOUND, || {
+            read = holder_running(holder);
+            Ok(read == Some(false))
+        });
+        gone.map_err(|_| {
+            let read = read.map_or("unreadable", |_| "still the holder");
+            format!(
+                "{terminal}'s holder, pid {pid}, isn't gone {} s after it closed: its pid last \
+                 read as {read}",
+                BOUND.as_secs()
+            )
+            .into()
+        })
     }
 
     /// Crowds `terminal`'s holder with idle connections, as other clients of it would, until
