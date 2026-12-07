@@ -37,30 +37,7 @@ const FIXTURES: Record<string, string> = {
     "export const e = (localStorage: { k: string }) => localStorage.k;\n",
   "apps/web/src/storage.ts": "export const storage = () => window.localStorage ?? localStorage;\n",
   "tests/e2e/h.spec.ts":
-    'export { isAlive } from "@bazhen/host-guard";\n' +
-    'export { web } from "@bazhen/web";\n' +
-    'export { a } from "../../apps/web/src/api.ts";\n',
-  "tests/support/i.ts":
-    'export { startHolderWith } from "../../packages/host-guard/src/holder.ts";\n',
-  "tests/soak/j.ts": 'export { killHolderAt } from "../../packages/host-guard/src/signal.ts";\n',
-  "k.ts": 'export { vouchHolderWith } from "./packages/host-guard/src/holder.ts";\n',
-  "scripts/l.ts":
-    'export { dieBy } from "../packages/host-guard/src/index.ts";\n' +
-    'export { killHolderAt } from "../packages/host-guard/src/signal.ts";\n',
-  "packages/host-guard/src/m.ts": 'export { startHolder } from "./holder.ts";\n',
-  "packages/host-guard/src/n.ts":
-    'export { killHolderAt } from "./signal.ts";\n' +
-    'export { startHolderWith as start } from "./holder";\n',
-  "packages/host-guard/src/o.ts": 'import * as signal from "./signal.ts";\nexport { signal };\n',
-  "packages/host-guard/src/r.ts": 'export * from "./signal.ts";\n',
-  "packages/host-guard/src/s.ts":
-    'export { rebindHolderAt } from "../src/signal.ts";\n' +
-    'export { killHolderAt } from "../../host-guard/src/signal.ts";\n',
-  "packages/host-guard/src/t.ts":
-    'export { isAlive } from "./signal.ts";\nexport { formatWith } from "node:util";\n',
-  "packages/host-guard/src/p.test.ts":
-    'export { killHolderAt } from "./signal.ts";\nexport { vouchHolderWith } from "./holder.ts";\n',
-  "packages/host-guard/src/q.medium.test.ts": 'export { killHolderAt } from "./signal.ts";\n',
+    'export { web } from "@bazhen/web";\nexport { a } from "../../apps/web/src/api.ts";\n',
 };
 
 type Diagnostic = { code?: string; filename?: string };
@@ -129,25 +106,6 @@ describe("the generated oxlint config, run by oxlint", () => {
       // @playwright/test's default export is its `test`.
       "tests/e2e/w.spec.ts": ["eslint(no-restricted-imports)", "eslint(no-restricted-imports)"],
       "tests/e2e/page.ts": [],
-      "tests/support/i.ts": ["eslint(no-restricted-imports)"],
-      "tests/soak/j.ts": ["eslint(no-restricted-imports)"],
-      "k.ts": ["eslint(no-restricted-imports)"],
-      "scripts/l.ts": ["eslint(no-restricted-imports)"],
-      "packages/host-guard/src/m.ts": [],
-      // A clock or a check swapped out is for host-guard's tests, never its product modules.
-      "packages/host-guard/src/n.ts": [
-        "eslint(no-restricted-imports)",
-        "eslint(no-restricted-imports)",
-      ],
-      "packages/host-guard/src/o.ts": ["eslint(no-restricted-imports)"],
-      "packages/host-guard/src/r.ts": ["eslint(no-restricted-imports)"],
-      "packages/host-guard/src/s.ts": [
-        "eslint(no-restricted-imports)",
-        "eslint(no-restricted-imports)",
-      ],
-      "packages/host-guard/src/t.ts": [],
-      "packages/host-guard/src/p.test.ts": [],
-      "packages/host-guard/src/q.medium.test.ts": [],
     });
   });
 });
@@ -173,7 +131,6 @@ describe("each package.json, against the import matrix", () => {
   it("declares no workspace package that its area bans", () => {
     expect(bannedDeclarations()).toEqual({
       "packages/protocol": [],
-      "packages/host-guard": [],
       "apps/web": [],
       "tests/e2e": [],
     });

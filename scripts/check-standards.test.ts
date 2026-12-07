@@ -95,7 +95,6 @@ describe("offTokenLines in scripts and markup", () => {
 
 describe("the signal chokepoints", () => {
   const CHOKEPOINTS = [
-    "packages/host-guard/src/signal.ts",
     "crates/bazhen-holder/src/guard.rs",
     "crates/bazhen-holder/src/linux.rs",
     "crates/bazhen-host-guard/src/lib.rs",
@@ -111,7 +110,7 @@ describe("the signal chokepoints", () => {
         "crates/bazhen-holder/src/b.rs": "unsafe { libc::killpg(g, 9) };",
         "scripts/c.ts": "process.kill(pid);",
       }),
-    ).toEqual([expect.stringMatching(/^scripts\/c\.ts:1: .*process[.]kill.*@bazhen\/host-guard/)]);
+    ).toEqual([expect.stringMatching(/^scripts\/c\.ts:1: .*process[.]kill.*bazhen_host_guard/)]);
   });
 });
 

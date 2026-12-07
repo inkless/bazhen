@@ -17,6 +17,7 @@
 "crates/bazhen-holder/src/linux.rs" = ''
 "crates/bazhen-host-guard/src/lib.rs" = ''
 "crates/bazhen-test-signal/src/lib.rs" = ''
+# No chokepoint now, as no TypeScript is one; it stays so each case reads the files it always has.
 "packages/host-guard/src/signal.ts" = ''
 
 [[case]]
@@ -38,27 +39,27 @@ import { kill as k } from "node:process";'''
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (process.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (process.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 2
-text = "a.ts:2: sends a signal directly (process.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:2: sends a signal directly (process.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 3
-text = "a.ts:3: sends a signal directly (process?.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:3: sends a signal directly (process?.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 4
-text = "a.ts:4: sends a signal directly ({ kill } =); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:4: sends a signal directly ({ kill } =); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 5
-text = "a.ts:5: sends a signal directly (import { kill as k } from \"node:process\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:5: sends a signal directly (import { kill as k } from \"node:process\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "ignores one in a comment, a string or a template, but not a child's kill beside them"
@@ -80,7 +81,7 @@ const c = 'pty.kill()'; child.kill();'''
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 6
-text = "a.ts:6: sends a signal directly (child.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:6: sends a signal directly (child.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "reads a template's substitutions as code, nested ones included"
@@ -101,27 +102,27 @@ const e = `${ { a: 1 }.a + child.kill() }`;'''
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (child.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (child.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 2
-text = "a.ts:2: sends a signal directly (proc.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:2: sends a signal directly (proc.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 3
-text = "a.ts:3: sends a signal directly (timeout option of spawn); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:3: sends a signal directly (timeout option of spawn); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 4
-text = "a.ts:4: sends a signal directly (process.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:4: sends a signal directly (process.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 5
-text = "a.ts:5: sends a signal directly (child.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:5: sends a signal directly (child.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "reads past a regular expression holding a quote, and not a division as one (1 of 2)"
@@ -142,27 +143,27 @@ if (ok) return /'/.test(s); child.kill();'''
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (child.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (child.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 2
-text = "a.ts:2: sends a signal directly (process.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:2: sends a signal directly (process.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 3
-text = "a.ts:3: sends a signal directly (child.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:3: sends a signal directly (child.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 4
-text = "a.ts:4: sends a signal directly (process.abort); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:4: sends a signal directly (process.abort); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 5
-text = "a.ts:5: sends a signal directly (child.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:5: sends a signal directly (child.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "reads past a regular expression holding a quote, and not a division as one (2 of 2)"
@@ -195,32 +196,32 @@ const o = map ?. delete / 2; child.kill(); const q = m / 3;'''
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (child.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (child.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 2
-text = "a.ts:2: sends a signal directly (child.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:2: sends a signal directly (child.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 3
-text = "a.ts:3: sends a signal directly (child.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:3: sends a signal directly (child.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 4
-text = "a.ts:4: sends a signal directly (child.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:4: sends a signal directly (child.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 5
-text = "a.ts:5: sends a signal directly (child.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:5: sends a signal directly (child.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 6
-text = "a.ts:6: sends a signal directly (child.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:6: sends a signal directly (child.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "tells a regular expression after a prefix !, a lone + or - or a keyword from a division after a postfix one (1 of 2)"
@@ -247,57 +248,57 @@ if (a) !/\/\//.test(s) || child.kill();'''
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (child.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (child.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 2
-text = "a.ts:2: sends a signal directly (child.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:2: sends a signal directly (child.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 3
-text = "a.ts:3: sends a signal directly (child.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:3: sends a signal directly (child.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 4
-text = "a.ts:4: sends a signal directly (child.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:4: sends a signal directly (child.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 5
-text = "a.ts:5: sends a signal directly (child.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:5: sends a signal directly (child.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 6
-text = "a.ts:6: sends a signal directly (child.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:6: sends a signal directly (child.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 7
-text = "a.ts:7: sends a signal directly (child.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:7: sends a signal directly (child.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 8
-text = "a.ts:8: sends a signal directly (child.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:8: sends a signal directly (child.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 9
-text = "a.ts:9: sends a signal directly (child.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:9: sends a signal directly (child.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 10
-text = "a.ts:10: sends a signal directly (child.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:10: sends a signal directly (child.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 11
-text = "a.ts:11: sends a signal directly (child.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:11: sends a signal directly (child.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "tells a regular expression after a prefix !, a lone + or - or a keyword from a division after a postfix one (2 of 2)"
@@ -330,27 +331,27 @@ const e = 'x';'''
 rule = "signal-chokepoints.direct"
 file = "a.tsx"
 line = 1
-text = "a.tsx:1: sends a signal directly (child.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.tsx:1: sends a signal directly (child.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.tsx"
 line = 2
-text = "a.tsx:2: sends a signal directly (child.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.tsx:2: sends a signal directly (child.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.tsx"
 line = 3
-text = "a.tsx:3: sends a signal directly (child.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.tsx:3: sends a signal directly (child.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.tsx"
 line = 4
-text = "a.tsx:4: sends a signal directly (child.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.tsx:4: sends a signal directly (child.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.tsx"
 line = 5
-text = "a.tsx:5: sends a signal directly (child.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.tsx:5: sends a signal directly (child.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "reads a quote closed on its line, or continued past it, as a string, and one left open as code"
@@ -366,32 +367,32 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (child.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (child.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 2
-text = "a.ts:2: sends a signal directly (child.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:2: sends a signal directly (child.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 4
-text = "a.ts:4: sends a signal directly (child.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:4: sends a signal directly (child.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 6
-text = "a.ts:6: sends a signal directly (child.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:6: sends a signal directly (child.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 7
-text = "a.ts:7: sends a signal directly (child.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:7: sends a signal directly (child.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 8
-text = "a.ts:8: sends a signal directly (child.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:8: sends a signal directly (child.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds kill or abort imported beside process's default"
@@ -411,12 +412,12 @@ kill(1, 9);'''
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (import P, { kill } from 'node:process'); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (import P, { kill } from 'node:process'); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 2
-text = "a.ts:2: sends a signal directly (import Q, { pid, abort as a } from \"process\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:2: sends a signal directly (import Q, { pid, abort as a } from \"process\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds process._kill, and a re-export of process's kill"
@@ -436,17 +437,17 @@ export { kill } from "./mine.ts";'''
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (process._kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (process._kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 2
-text = "a.ts:2: sends a signal directly (export { kill } from \"node:process\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:2: sends a signal directly (export { kill } from \"node:process\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 3
-text = "a.ts:3: sends a signal directly (export { abort as die } from \"process\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:3: sends a signal directly (export { abort as die } from \"process\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds process re-exported whole, or exported under a name of this file's"
@@ -482,67 +483,67 @@ export default ( p5 );'''
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (export * from \"node:process\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (export * from \"node:process\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 2
-text = "a.ts:2: sends a signal directly (export * as nsp from \"process\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:2: sends a signal directly (export * as nsp from \"process\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 3
-text = "a.ts:3: sends a signal directly (export { default } from \"node:process\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:3: sends a signal directly (export { default } from \"node:process\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 4
-text = "a.ts:4: sends a signal directly (export { pid, default as dp } from \"process\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:4: sends a signal directly (export { pid, default as dp } from \"process\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 5
-text = "a.ts:5: sends a signal directly (export const p3 = process); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:5: sends a signal directly (export const p3 = process); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 6
-text = "a.ts:6: sends a signal directly (export let p4 = globalThis.process); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:6: sends a signal directly (export let p4 = globalThis.process); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 8
-text = "a.ts:8: sends a signal directly (export { p5 }); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:8: sends a signal directly (export { p5 }); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 9
-text = "a.ts:9: sends a signal directly (export { p5 as p6, other }); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:9: sends a signal directly (export { p5 as p6, other }); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 10
-text = "a.ts:10: sends a signal directly (export default process); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:10: sends a signal directly (export default process); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 11
-text = "a.ts:11: sends a signal directly (export = globalThis.process); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:11: sends a signal directly (export = globalThis.process); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 12
-text = "a.ts:12: sends a signal directly (export default p5); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:12: sends a signal directly (export default p5); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 19
-text = "a.ts:19: sends a signal directly (export default (process); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:19: sends a signal directly (export default (process); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 20
-text = "a.ts:20: sends a signal directly (export default ( p5); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:20: sends a signal directly (export default ( p5); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "reads process imported by the name default, or beside named imports, as an alias"
@@ -574,37 +575,37 @@ p7 == process; p7 === process;'''
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 4
-text = "a.ts:4: sends a signal directly (p1.abort); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:4: sends a signal directly (p1.abort); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 5
-text = "a.ts:5: sends a signal directly (p2._kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:5: sends a signal directly (p2._kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 6
-text = "a.ts:6: sends a signal directly (p3.abort); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:6: sends a signal directly (p3.abort); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 7
-text = "a.ts:7: sends a signal directly (p4[\"abort\"]); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:7: sends a signal directly (p4[\"abort\"]); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 9
-text = "a.ts:9: sends a signal directly (p5.abort); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:9: sends a signal directly (p5.abort); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 12
-text = "a.ts:12: sends a signal directly (p6.abort); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:12: sends a signal directly (p6.abort); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 15
-text = "a.ts:15: sends a signal directly (p7.abort); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:15: sends a signal directly (p7.abort); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds process.abort however it is reached"
@@ -627,32 +628,32 @@ proc.abort();'''
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (process.abort); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (process.abort); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 2
-text = "a.ts:2: sends a signal directly (process?.abort); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:2: sends a signal directly (process?.abort); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 3
-text = "a.ts:3: sends a signal directly (process[\"abort\"]); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:3: sends a signal directly (process[\"abort\"]); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 4
-text = "a.ts:4: sends a signal directly ({ abort } = process); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:4: sends a signal directly ({ abort } = process); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 5
-text = "a.ts:5: sends a signal directly (import { abort } from \"node:process\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:5: sends a signal directly (import { abort } from \"node:process\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 7
-text = "a.ts:7: sends a signal directly (proc.abort); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:7: sends a signal directly (proc.abort); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds a kill on any object, since text can't tell a child's from another's"
@@ -677,47 +678,47 @@ child . kill ();'''
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (child.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (child.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 2
-text = "a.ts:2: sends a signal directly (child?.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:2: sends a signal directly (child?.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 3
-text = "a.ts:3: sends a signal directly (.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:3: sends a signal directly (.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 4
-text = "a.ts:4: sends a signal directly (pty[\"kill\"]); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:4: sends a signal directly (pty[\"kill\"]); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 5
-text = "a.ts:5: sends a signal directly (]?.['kill']); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:5: sends a signal directly (]?.['kill']); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 6
-text = "a.ts:6: sends a signal directly ({ kill } =); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:6: sends a signal directly ({ kill } =); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 7
-text = "a.ts:7: sends a signal directly ({ pid, kill: stop } =); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:7: sends a signal directly ({ pid, kill: stop } =); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 8
-text = "a.ts:8: sends a signal directly (child.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:8: sends a signal directly (child.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 9
-text = "a.ts:9: sends a signal directly (child . kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:9: sends a signal directly (child . kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "counts process.kill once, not again as a member named kill, as it does a child's"
@@ -736,17 +737,17 @@ child.kill();'''
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (process.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (process.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 2
-text = "a.ts:2: sends a signal directly (process?.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:2: sends a signal directly (process?.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 3
-text = "a.ts:3: sends a signal directly (child.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:3: sends a signal directly (child.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "ignores what only names kill: a definition, a key, a function, a longer name"
@@ -771,7 +772,7 @@ child.kill();'''
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 9
-text = "a.ts:9: sends a signal directly (child.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:9: sends a signal directly (child.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "reads no other kind of file"
@@ -798,7 +799,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (timeout option of spawn); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (timeout option of spawn); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds a timeout, killSignal or signal passed to each child_process start (2 of 21)"
@@ -814,7 +815,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (killSignal); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (killSignal); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds a timeout, killSignal or signal passed to each child_process start (3 of 21)"
@@ -830,7 +831,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (signal option of spawn); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (signal option of spawn); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds a timeout, killSignal or signal passed to each child_process start (4 of 21)"
@@ -846,7 +847,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (timeout option of spawnSync); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (timeout option of spawnSync); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds a timeout, killSignal or signal passed to each child_process start (5 of 21)"
@@ -862,7 +863,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (killSignal); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (killSignal); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds a timeout, killSignal or signal passed to each child_process start (6 of 21)"
@@ -878,7 +879,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (signal option of spawnSync); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (signal option of spawnSync); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds a timeout, killSignal or signal passed to each child_process start (7 of 21)"
@@ -894,7 +895,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (timeout option of execFile); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (timeout option of execFile); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds a timeout, killSignal or signal passed to each child_process start (8 of 21)"
@@ -910,7 +911,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (killSignal); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (killSignal); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds a timeout, killSignal or signal passed to each child_process start (9 of 21)"
@@ -926,7 +927,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (signal option of execFile); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (signal option of execFile); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds a timeout, killSignal or signal passed to each child_process start (10 of 21)"
@@ -942,7 +943,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (timeout option of execFileSync); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (timeout option of execFileSync); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds a timeout, killSignal or signal passed to each child_process start (11 of 21)"
@@ -958,7 +959,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (killSignal); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (killSignal); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds a timeout, killSignal or signal passed to each child_process start (12 of 21)"
@@ -974,7 +975,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (signal option of execFileSync); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (signal option of execFileSync); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds a timeout, killSignal or signal passed to each child_process start (13 of 21)"
@@ -990,7 +991,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (timeout option of fork); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (timeout option of fork); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds a timeout, killSignal or signal passed to each child_process start (14 of 21)"
@@ -1006,7 +1007,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (killSignal); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (killSignal); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds a timeout, killSignal or signal passed to each child_process start (15 of 21)"
@@ -1022,7 +1023,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (signal option of fork); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (signal option of fork); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds a timeout, killSignal or signal passed to each child_process start (16 of 21)"
@@ -1038,7 +1039,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (timeout option of exec); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (timeout option of exec); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds a timeout, killSignal or signal passed to each child_process start (17 of 21)"
@@ -1054,7 +1055,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (killSignal); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (killSignal); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds a timeout, killSignal or signal passed to each child_process start (18 of 21)"
@@ -1070,7 +1071,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (signal option of exec); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (signal option of exec); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds a timeout, killSignal or signal passed to each child_process start (19 of 21)"
@@ -1086,7 +1087,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (timeout option of execSync); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (timeout option of execSync); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds a timeout, killSignal or signal passed to each child_process start (20 of 21)"
@@ -1102,7 +1103,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (killSignal); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (killSignal); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds a timeout, killSignal or signal passed to each child_process start (21 of 21)"
@@ -1118,7 +1119,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (signal option of execSync); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (signal option of execSync); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "names the option and the start"
@@ -1134,7 +1135,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (timeout option of execFile); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (timeout option of execFile); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds one through a promisify, an import alias or a child_process namespace"
@@ -1160,27 +1161,27 @@ childProcess.fork(mod, [], { signal });'''
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 6
-text = "a.ts:6: sends a signal directly (timeout option of execFile); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:6: sends a signal directly (timeout option of execFile); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 7
-text = "a.ts:7: sends a signal directly (timeout option of exec); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:7: sends a signal directly (timeout option of exec); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 8
-text = "a.ts:8: sends a signal directly (timeout option of execFile); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:8: sends a signal directly (timeout option of execFile); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 9
-text = "a.ts:9: sends a signal directly (timeout option of spawnSync); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:9: sends a signal directly (timeout option of spawnSync); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 10
-text = "a.ts:10: sends a signal directly (signal option of fork); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:10: sends a signal directly (signal option of fork); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds a killSignal anywhere, as nothing else uses that name"
@@ -1196,7 +1197,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (killSignal); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (killSignal); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "ignores the same keys anywhere but a child_process start's arguments"
@@ -1227,7 +1228,7 @@ execFile(cmd, [], { timeout: 1 });'''
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 15
-text = "a.ts:15: sends a signal directly (timeout option of execFile); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:15: sends a signal directly (timeout option of execFile); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "reads a start's arguments to its own closing paren, past parens in strings"
@@ -1247,7 +1248,7 @@ spawn(cmd, [f(x), g(y)],
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 4
-text = "a.ts:4: sends a signal directly (timeout option of spawn); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:4: sends a signal directly (timeout option of spawn); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds a timeout set by a getter or a method"
@@ -1263,7 +1264,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (timeout option of spawn); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (timeout option of spawn); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds options passed through a constant, which could hold a timeout"
@@ -1925,33 +1926,12 @@ execFileSync(file, args, opts);'''
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 21
-text = "a.ts:21: sends a signal directly (timeout option of execFile); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:21: sends a signal directly (timeout option of execFile); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.unread-options"
 file = "a.ts"
 line = 28
 text = "a.ts:28: options of execFileSync not written inline, so the check can't tell whether they set a timeout, killSignal or signal, which Node enforces with a kill; write the args as an array and the options as an object literal in the call, `[...args]` and `{}` included (docs/standards/testing.md)."
-
-[[case]]
-name = "names options it can't read at a start whose timeout is allowed"
-from = "scripts/signal-paths.test.ts › names options it can't read at a start whose timeout is allowed"
-uses = [
-  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
-  "standards/signals.toml:ALLOWED_SIGNALS",
-  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
-]
-[case.files]
-"packages/host-guard/src/ptys.ts" = '''
-execFileSync("/usr/sbin/sysctl", ["-n", "kern.tty.ptmx_max"], {
-  encoding: "utf8",
-  timeout: 5_000,
-  ...extra,
-});'''
-[[case.finding]]
-rule = "signal-chokepoints.unread-options"
-file = "packages/host-guard/src/ptys.ts"
-line = 4
-text = "packages/host-guard/src/ptys.ts:4: options of execFileSync not written inline, so the check can't tell whether they set a timeout, killSignal or signal, which Node enforces with a kill; write the args as an array and the options as an object literal in the call, `[...args]` and `{}` included (docs/standards/testing.md)."
 
 [[case]]
 name = "finds a start imported by name, used as anything but a call"
@@ -2134,7 +2114,7 @@ text = "a.ts:5: ex (execFile) used other than in a call, so the check can't read
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 6
-text = "a.ts:6: sends a signal directly (timeout option of execFile); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:6: sends a signal directly (timeout option of execFile); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "reads child_process imported by the name default as imported whole"
@@ -2155,12 +2135,12 @@ const c = cp;'''
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 3
-text = "a.ts:3: sends a signal directly (timeout option of execFile); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:3: sends a signal directly (timeout option of execFile); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 4
-text = "a.ts:4: sends a signal directly (timeout option of spawn); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:4: sends a signal directly (timeout option of spawn); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.unfollowed-start"
 file = "a.ts"
@@ -2413,37 +2393,37 @@ const text = "import { spawn } from 'child_process'";
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 6
-text = "a.ts:6: sends a signal directly (timeout option of spawn); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:6: sends a signal directly (timeout option of spawn); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 7
-text = "a.ts:7: sends a signal directly (timeout option of spawn); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:7: sends a signal directly (timeout option of spawn); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 8
-text = "a.ts:8: sends a signal directly (timeout option of execFile); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:8: sends a signal directly (timeout option of execFile); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 9
-text = "a.ts:9: sends a signal directly (timeout option of spawn); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:9: sends a signal directly (timeout option of spawn); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 10
-text = "a.ts:10: sends a signal directly (timeout option of spawn); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:10: sends a signal directly (timeout option of spawn); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 11
-text = "a.ts:11: sends a signal directly (timeout option of fork); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:11: sends a signal directly (timeout option of fork); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 12
-text = "a.ts:12: sends a signal directly (timeout option of fork); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:12: sends a signal directly (timeout option of fork); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "reads a start's options in a call whose result is spread"
@@ -2459,7 +2439,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (timeout option of execFileSync); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (timeout option of execFileSync); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "reads a start's options in a call with type arguments or ?."
@@ -2511,7 +2491,7 @@ text = "a.ts:2: ef (execFile) used other than in a call, so the check can't read
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 3
-text = "a.ts:3: sends a signal directly (timeout option of execFile); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:3: sends a signal directly (timeout option of execFile); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds a start imported under a name opening with $, called or not"
@@ -2535,7 +2515,7 @@ text = "a.ts:2: $sp (spawn) used other than in a call, so the check can't read t
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 3
-text = "a.ts:3: sends a signal directly (timeout option of spawn); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:3: sends a signal directly (timeout option of spawn); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds a start imported only as a type, used as a value"
@@ -2595,7 +2575,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"/usr/bin/pkill\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"/usr/bin/pkill\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds a kill program run directly, by a shell, or through systemctl (3 of 5)"
@@ -2611,7 +2591,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"sleep 1; kill -TERM -$pid\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"sleep 1; kill -TERM -$pid\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds a kill program run directly, by a shell, or through systemctl (4 of 5)"
@@ -2627,7 +2607,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"killall node\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"killall node\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds a kill program run directly, by a shell, or through systemctl (5 of 5)"
@@ -2643,7 +2623,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (systemctl kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (systemctl kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other (1 of 21)"
@@ -2659,7 +2639,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (systemctl kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (systemctl kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other (2 of 21)"
@@ -2675,7 +2655,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (systemctl kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (systemctl kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other (3 of 21)"
@@ -2691,7 +2671,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (systemctl kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (systemctl kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other (4 of 21)"
@@ -2707,7 +2687,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (systemctl kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (systemctl kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other (5 of 21)"
@@ -2723,7 +2703,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (systemctl kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (systemctl kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds systemctl's stop and restarts, and its verbs passed to a wrapper named for it, and no other (8 of 21)"
@@ -2739,7 +2719,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (systemctl kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (systemctl kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "lets a shell end itself, its own last job, or a pid in a plain variable, and a word in prose (2 of 2)"
@@ -2964,7 +2944,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"time kill > x -9 -1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"time kill > x -9 -1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (2 of 30)"
@@ -2980,7 +2960,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"time pkill node\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"time pkill node\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (3 of 30)"
@@ -2996,7 +2976,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"coproc killall node\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"coproc killall node\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (4 of 30)"
@@ -3012,7 +2992,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"x pkill \\\"$(pgrep -f y)\\\"\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"x pkill \\\"$(pgrep -f y)\\\"\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (5 of 30)"
@@ -3028,7 +3008,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"coproc kill > x -9 -1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"coproc kill > x -9 -1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (6 of 30)"
@@ -3044,7 +3024,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"time -p kill > x -9 -1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"time -p kill > x -9 -1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (7 of 30)"
@@ -3060,7 +3040,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"kill > x -9 -1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"kill > x -9 -1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (8 of 30)"
@@ -3076,7 +3056,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"kill $pid >| x -1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"kill $pid >| x -1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (9 of 30)"
@@ -3092,7 +3072,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"kill $pid >& x -1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"kill $pid >& x -1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (10 of 30)"
@@ -3108,7 +3088,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"kill $pid &> x -1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"kill $pid &> x -1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (11 of 30)"
@@ -3124,7 +3104,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"kill $pid 2> x -1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"kill $pid 2> x -1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (12 of 30)"
@@ -3140,7 +3120,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"kill $pid '>' -1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"kill $pid '>' -1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (13 of 30)"
@@ -3156,7 +3136,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"kill $pid '#' -1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"kill $pid '#' -1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (14 of 30)"
@@ -3172,7 +3152,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"time kill $((-1))\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"time kill $((-1))\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (15 of 30)"
@@ -3188,7 +3168,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"time kill $(printf -- -1)\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"time kill $(printf -- -1)\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (16 of 30)"
@@ -3204,7 +3184,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"time kill '-1'\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"time kill '-1'\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (17 of 30)"
@@ -3220,7 +3200,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"coproc kill \\\"-1\\\"\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"coproc kill \\\"-1\\\"\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (18 of 30)"
@@ -3236,7 +3216,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"kill $pid '-1'\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"kill $pid '-1'\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (19 of 30)"
@@ -3252,7 +3232,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"kill $pid $(echo -1)\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"kill $pid $(echo -1)\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (20 of 30)"
@@ -3268,7 +3248,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"kill $pid \\\"$(echo -1)\\\"\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"kill $pid \\\"$(echo -1)\\\"\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (21 of 30)"
@@ -3284,7 +3264,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"kill $pid `echo -1`\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"kill $pid `echo -1`\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (22 of 30)"
@@ -3300,7 +3280,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"kill -9 $e'-1'\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"kill -9 $e'-1'\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (23 of 30)"
@@ -3316,7 +3296,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"k''ill -9 -1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"k''ill -9 -1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (24 of 30)"
@@ -3332,7 +3312,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"\\\"k\\\"ill -9 -1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"\\\"k\\\"ill -9 -1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (25 of 30)"
@@ -3348,7 +3328,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"pk''ill node\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"pk''ill node\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (26 of 30)"
@@ -3364,7 +3344,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"'kill' -9 -1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"'kill' -9 -1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (27 of 30)"
@@ -3380,7 +3360,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"x; \\\"env\\\" kill -9 -1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"x; \\\"env\\\" kill -9 -1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (28 of 30)"
@@ -3396,7 +3376,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"echo $(kill -9 -1)\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"echo $(kill -9 -1)\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (29 of 30)"
@@ -3412,7 +3392,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"echo \\\"$(kill -9 -1)\\\"\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"echo \\\"$(kill -9 -1)\\\"\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a kill program cut by quotes, or an operand in quotes or a substitution (30 of 30)"
@@ -3428,7 +3408,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"echo `kill -9 -1`\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"echo `kill -9 -1`\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a line it can't parse: an unterminated substitution, or an unclosed quote either way (1 of 9)"
@@ -3444,7 +3424,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"kill $pid $(echo -1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"kill $pid $(echo -1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a line it can't parse: an unterminated substitution, or an unclosed quote either way (2 of 9)"
@@ -3460,7 +3440,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"kill $pid $((1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"kill $pid $((1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a line it can't parse: an unterminated substitution, or an unclosed quote either way (3 of 9)"
@@ -3476,7 +3456,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"kill $pid `echo -1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"kill $pid `echo -1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a line it can't parse: an unterminated substitution, or an unclosed quote either way (4 of 9)"
@@ -3492,7 +3472,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"kill $pid \\\"`echo -1\\\"\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"kill $pid \\\"`echo -1\\\"\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a line it can't parse: an unterminated substitution, or an unclosed quote either way (5 of 9)"
@@ -3508,7 +3488,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"kill $pid '-1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"kill $pid '-1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a line it can't parse: an unterminated substitution, or an unclosed quote either way (6 of 9)"
@@ -3524,7 +3504,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"kill' -9 -1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"kill' -9 -1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a line it can't parse: an unterminated substitution, or an unclosed quote either way (7 of 9)"
@@ -3540,7 +3520,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"echo x'kill -9 -1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"echo x'kill -9 -1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a line it can't parse: an unterminated substitution, or an unclosed quote either way (8 of 9)"
@@ -3556,7 +3536,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"echo \\\"x; kill -9 -1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"echo \\\"x; kill -9 -1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a line it can't parse: an unterminated substitution, or an unclosed quote either way (9 of 9)"
@@ -3572,7 +3552,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"it's a kill -9 -1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"it's a kill -9 -1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "lets a fixture file name command-line kills, but not send a signal itself (1 of 2)"
@@ -3592,22 +3572,22 @@ process.kill(pid);'''
 rule = "signal-chokepoints.direct"
 file = "scripts/signal-paths.test.ts"
 line = 1
-text = "scripts/signal-paths.test.ts:1: sends a signal directly (child.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "scripts/signal-paths.test.ts:1: sends a signal directly (child.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "scripts/signal-paths.test.ts"
 line = 2
-text = "scripts/signal-paths.test.ts:2: sends a signal directly (spawn called in fixture text); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "scripts/signal-paths.test.ts:2: sends a signal directly (spawn called in fixture text); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "scripts/signal-paths.test.ts"
 line = 2
-text = "scripts/signal-paths.test.ts:2: sends a signal directly (timeout option of spawn); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "scripts/signal-paths.test.ts:2: sends a signal directly (timeout option of spawn); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "scripts/signal-paths.test.ts"
 line = 4
-text = "scripts/signal-paths.test.ts:4: sends a signal directly (process.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "scripts/signal-paths.test.ts:4: sends a signal directly (process.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "lets a fixture file name command-line kills, but not send a signal itself (2 of 2)"
@@ -3627,22 +3607,22 @@ process.kill(pid);'''
 rule = "signal-chokepoints.direct"
 file = "scripts/signal-paths.ts"
 line = 1
-text = "scripts/signal-paths.ts:1: sends a signal directly (child.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "scripts/signal-paths.ts:1: sends a signal directly (child.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "scripts/signal-paths.ts"
 line = 2
-text = "scripts/signal-paths.ts:2: sends a signal directly (spawn called in fixture text); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "scripts/signal-paths.ts:2: sends a signal directly (spawn called in fixture text); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "scripts/signal-paths.ts"
 line = 2
-text = "scripts/signal-paths.ts:2: sends a signal directly (timeout option of spawn); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "scripts/signal-paths.ts:2: sends a signal directly (timeout option of spawn); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "scripts/signal-paths.ts"
 line = 4
-text = "scripts/signal-paths.ts:4: sends a signal directly (process.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "scripts/signal-paths.ts:4: sends a signal directly (process.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds a kill a fixture file runs, or child_process it loads, as no fixture (1 of 2)"
@@ -3669,27 +3649,27 @@ expect(calls("a.ts", 'execSync("kill -9 -1")')).toEqual([]);'''
 rule = "signal-chokepoints.direct"
 file = "scripts/signal-paths.test.ts"
 line = 1
-text = "scripts/signal-paths.test.ts:1: sends a signal directly (execSync called in fixture text); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "scripts/signal-paths.test.ts:1: sends a signal directly (execSync called in fixture text); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "scripts/signal-paths.test.ts"
 line = 1
-text = "scripts/signal-paths.test.ts:1: sends a signal directly (a kill by \"kill -9 -1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "scripts/signal-paths.test.ts:1: sends a signal directly (a kill by \"kill -9 -1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "scripts/signal-paths.test.ts"
 line = 2
-text = "scripts/signal-paths.test.ts:2: sends a signal directly (spawnSync called in fixture text); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "scripts/signal-paths.test.ts:2: sends a signal directly (spawnSync called in fixture text); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "scripts/signal-paths.test.ts"
 line = 2
-text = "scripts/signal-paths.test.ts:2: sends a signal directly (a kill by \"kill -9 -1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "scripts/signal-paths.test.ts:2: sends a signal directly (a kill by \"kill -9 -1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "scripts/signal-paths.test.ts"
 line = 3
-text = "scripts/signal-paths.test.ts:3: sends a signal directly (a kill by \"pkill node\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "scripts/signal-paths.test.ts:3: sends a signal directly (a kill by \"pkill node\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.unfollowed-start"
 file = "scripts/signal-paths.test.ts"
@@ -3709,7 +3689,7 @@ text = "scripts/signal-paths.test.ts:6: child_process named outside an import, s
 rule = "signal-chokepoints.direct"
 file = "scripts/signal-paths.test.ts"
 line = 7
-text = "scripts/signal-paths.test.ts:7: sends a signal directly (execSync called in fixture text); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "scripts/signal-paths.test.ts:7: sends a signal directly (execSync called in fixture text); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds a kill a fixture file runs, or child_process it loads, as no fixture (2 of 2)"
@@ -3736,27 +3716,27 @@ expect(calls("a.ts", 'execSync("kill -9 -1")')).toEqual([]);'''
 rule = "signal-chokepoints.direct"
 file = "scripts/signal-paths.ts"
 line = 1
-text = "scripts/signal-paths.ts:1: sends a signal directly (execSync called in fixture text); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "scripts/signal-paths.ts:1: sends a signal directly (execSync called in fixture text); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "scripts/signal-paths.ts"
 line = 1
-text = "scripts/signal-paths.ts:1: sends a signal directly (a kill by \"kill -9 -1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "scripts/signal-paths.ts:1: sends a signal directly (a kill by \"kill -9 -1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "scripts/signal-paths.ts"
 line = 2
-text = "scripts/signal-paths.ts:2: sends a signal directly (spawnSync called in fixture text); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "scripts/signal-paths.ts:2: sends a signal directly (spawnSync called in fixture text); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "scripts/signal-paths.ts"
 line = 2
-text = "scripts/signal-paths.ts:2: sends a signal directly (a kill by \"kill -9 -1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "scripts/signal-paths.ts:2: sends a signal directly (a kill by \"kill -9 -1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "scripts/signal-paths.ts"
 line = 3
-text = "scripts/signal-paths.ts:3: sends a signal directly (a kill by \"pkill node\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "scripts/signal-paths.ts:3: sends a signal directly (a kill by \"pkill node\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.unfollowed-start"
 file = "scripts/signal-paths.ts"
@@ -3776,7 +3756,7 @@ text = "scripts/signal-paths.ts:6: child_process named outside an import, so the
 rule = "signal-chokepoints.direct"
 file = "scripts/signal-paths.ts"
 line = 7
-text = "scripts/signal-paths.ts:7: sends a signal directly (execSync called in fixture text); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "scripts/signal-paths.ts:7: sends a signal directly (execSync called in fixture text); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds a start called inside a fixture's span, and lets one outside it be"
@@ -3797,34 +3777,7 @@ const FIXTURE = [
 rule = "signal-chokepoints.direct"
 file = "scripts/lint-plugin.medium.test.ts"
 line = 4
-text = "scripts/lint-plugin.medium.test.ts:4: sends a signal directly (execSync called in fixture text); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
-
-[[case]]
-name = "allows a start's timeout, and no other option at that call"
-from = "scripts/signal-paths.test.ts › allows a start's timeout, and no other option at that call"
-uses = [
-  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
-  "standards/signals.toml:ALLOWED_SIGNALS",
-  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
-]
-[case.files]
-"packages/host-guard/src/ptys.ts" = '''
-execFileSync("/usr/sbin/sysctl", ["-n", "kern.tty.ptmx_max"], {
-  encoding: "utf8",
-  timeout: 5_000,
-  killSignal: "SIGKILL",
-  signal: abort.signal,
-});'''
-[[case.finding]]
-rule = "signal-chokepoints.direct"
-file = "packages/host-guard/src/ptys.ts"
-line = 4
-text = "packages/host-guard/src/ptys.ts:4: sends a signal directly (killSignal); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
-[[case.finding]]
-rule = "signal-chokepoints.direct"
-file = "packages/host-guard/src/ptys.ts"
-line = 5
-text = "packages/host-guard/src/ptys.ts:5: sends a signal directly (signal option of execFileSync); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "scripts/lint-plugin.medium.test.ts:4: sends a signal directly (execSync called in fixture text); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (1 of 36)"
@@ -3840,7 +3793,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"kill -- -1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"kill -- -1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (2 of 36)"
@@ -3856,7 +3809,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"kill -KILL -- -1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"kill -KILL -- -1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (3 of 36)"
@@ -3872,7 +3825,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"kill -s TERM -- -$pid\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"kill -s TERM -- -$pid\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (4 of 36)"
@@ -3888,7 +3841,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"kill -s KILL -1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"kill -s KILL -1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (5 of 36)"
@@ -3904,7 +3857,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"kill -n 9 -1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"kill -n 9 -1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (6 of 36)"
@@ -3920,7 +3873,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"kill -9 -1 2>/dev/null\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"kill -9 -1 2>/dev/null\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (7 of 36)"
@@ -3936,7 +3889,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"kill -KILL -1 2>&1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"kill -KILL -1 2>&1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (8 of 36)"
@@ -3952,7 +3905,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"kill -9 -1 </dev/null\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"kill -9 -1 </dev/null\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (9 of 36)"
@@ -3968,7 +3921,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"kill -9 -1 # x\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"kill -9 -1 # x\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (10 of 36)"
@@ -3984,7 +3937,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"/bin/kill -9 -1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"/bin/kill -9 -1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (11 of 36)"
@@ -4000,7 +3953,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"/usr/bin/kill -KILL -1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"/usr/bin/kill -KILL -1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (12 of 36)"
@@ -4016,7 +3969,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"sh -c \\\"kill -9 -1\\\"\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"sh -c \\\"kill -9 -1\\\"\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (13 of 36)"
@@ -4032,7 +3985,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"bash -c 'kill -s KILL 0'\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"bash -c 'kill -s KILL 0'\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (14 of 36)"
@@ -4048,7 +4001,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"kill -0 $$ && kill 0\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"kill -0 $$ && kill 0\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (15 of 36)"
@@ -4064,7 +4017,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"kill -TERM -{pid}\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"kill -TERM -{pid}\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (16 of 36)"
@@ -4080,7 +4033,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"kill -9 {}\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"kill -9 {}\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (17 of 36)"
@@ -4096,7 +4049,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"kill -9\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"kill -9\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (18 of 36)"
@@ -4112,7 +4065,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"pgrep x | xargs kill\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"pgrep x | xargs kill\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (19 of 36)"
@@ -4128,7 +4081,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"xargs -n 1 kill\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"xargs -n 1 kill\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (20 of 36)"
@@ -4144,7 +4097,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"xargs -P 4 kill -9\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"xargs -P 4 kill -9\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (21 of 36)"
@@ -4160,7 +4113,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"killall5 -9\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"killall5 -9\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (22 of 36)"
@@ -4176,7 +4129,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"skill -KILL u\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"skill -KILL u\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (23 of 36)"
@@ -4192,7 +4145,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"loginctl terminate-user $USER\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"loginctl terminate-user $USER\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (24 of 36)"
@@ -4208,7 +4161,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"fuser -k 8080/tcp\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"fuser -k 8080/tcp\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (25 of 36)"
@@ -4224,7 +4177,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"fuser --kill 8080/tcp\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"fuser --kill 8080/tcp\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (26 of 36)"
@@ -4240,7 +4193,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"sudo -u root kill -9 -1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"sudo -u root kill -9 -1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (27 of 36)"
@@ -4256,7 +4209,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"timeout -s KILL 5 kill -9 -1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"timeout -s KILL 5 kill -9 -1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (28 of 36)"
@@ -4272,7 +4225,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"env -u HOME kill -9 -1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"env -u HOME kill -9 -1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (29 of 36)"
@@ -4288,7 +4241,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"flock /tmp/l kill -9 -1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"flock /tmp/l kill -9 -1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (30 of 36)"
@@ -4304,7 +4257,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"sudo -u me pkill node\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"sudo -u me pkill node\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (31 of 36)"
@@ -4320,7 +4273,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"env -i A=1 kill -9 -1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"env -i A=1 kill -9 -1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (32 of 36)"
@@ -4336,7 +4289,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"kill\\t-9\\t-1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"kill\\t-9\\t-1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (33 of 36)"
@@ -4352,7 +4305,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"kill $!; kill 0\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"kill $!; kill 0\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (34 of 36)"
@@ -4368,7 +4321,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"kill 0\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"kill 0\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (35 of 36)"
@@ -4384,7 +4337,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"kill -- -$pid\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"kill -- -$pid\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on a shell kill: one past --, a redirect or a comment, by path, nested, or second (36 of 36)"
@@ -4400,7 +4353,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"kill $((pid))\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"kill $((pid))\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program (1 of 23)"
@@ -4416,7 +4369,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"sh <<< kill\\\\ -9\\\\ -1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"sh <<< kill\\\\ -9\\\\ -1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program (2 of 23)"
@@ -4432,7 +4385,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"sh <<<kill\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"sh <<<kill\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program (3 of 23)"
@@ -4448,7 +4401,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"bash <<< \\\"kill -9 -1\\\"\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"bash <<< \\\"kill -9 -1\\\"\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program (4 of 23)"
@@ -4464,7 +4417,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"/bin/kill $pid \\\\> -1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"/bin/kill $pid \\\\> -1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program (5 of 23)"
@@ -4480,7 +4433,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"kill $pid \\\\# -1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"kill $pid \\\\# -1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program (6 of 23)"
@@ -4496,7 +4449,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"kill $pid \\\\; -1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"kill $pid \\\\; -1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program (7 of 23)"
@@ -4512,7 +4465,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"kill $pid \\\\| -1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"kill $pid \\\\| -1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program (8 of 23)"
@@ -4528,7 +4481,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"kill $pid \\\\& -1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"kill $pid \\\\& -1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program (9 of 23)"
@@ -4544,7 +4497,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"# setup\\nkill -9 -1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"# setup\\nkill -9 -1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program (10 of 23)"
@@ -4560,7 +4513,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"kill $pid \\\\\\n-1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"kill $pid \\\\\\n-1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program (11 of 23)"
@@ -4576,7 +4529,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"ki\\\\\\nll -9 -1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"ki\\\\\\nll -9 -1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program (12 of 23)"
@@ -4592,7 +4545,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"sh -c \\\"kill $pid \\\"-1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"sh -c \\\"kill $pid \\\"-1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program (13 of 23)"
@@ -4608,7 +4561,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"sh -c 'kill $PPID '-1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"sh -c 'kill $PPID '-1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program (14 of 23)"
@@ -4624,7 +4577,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"$'k'ill -9 -1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"$'k'ill -9 -1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program (15 of 23)"
@@ -4640,7 +4593,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"$\\\"k\\\"ill -9 -1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"$\\\"k\\\"ill -9 -1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program (16 of 23)"
@@ -4656,7 +4609,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"$'\\\\x6bill' -9 -1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"$'\\\\x6bill' -9 -1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program (17 of 23)"
@@ -4672,7 +4625,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"$'\\\\153ill' -9 -1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"$'\\\\153ill' -9 -1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program (18 of 23)"
@@ -4688,7 +4641,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"kill $pid $'\\\\x2d1'\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"kill $pid $'\\\\x2d1'\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program (19 of 23)"
@@ -4704,7 +4657,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"ki`:`ll -9 -1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"ki`:`ll -9 -1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program (20 of 23)"
@@ -4720,7 +4673,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"ki$(:)ll -9 -1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"ki$(:)ll -9 -1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program (21 of 23)"
@@ -4736,7 +4689,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"$(printf kill) -9 -1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"$(printf kill) -9 -1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program (22 of 23)"
@@ -4752,7 +4705,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"\\\"$(echo kill)\\\" -9 -1\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"\\\"$(echo kill)\\\" -9 -1\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "fails closed on an escape, a here-string, a joined word, an ANSI-C quote or a substituted program (23 of 23)"
@@ -4768,7 +4721,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"time $(printf pkill) node\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"time $(printf pkill) node\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds a kill program handed to a launcher, or a kill verb, as separate arguments (1 of 8)"
@@ -4784,7 +4737,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"env\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"env\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds a kill program handed to a launcher, or a kill verb, as separate arguments (2 of 8)"
@@ -4800,7 +4753,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"sudo\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"sudo\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds a kill program handed to a launcher, or a kill verb, as separate arguments (3 of 8)"
@@ -4816,7 +4769,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"timeout\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"timeout\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds a kill program handed to a launcher, or a kill verb, as separate arguments (4 of 8)"
@@ -4832,7 +4785,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"/usr/bin/setsid\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"/usr/bin/setsid\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds a kill program handed to a launcher, or a kill verb, as separate arguments (5 of 8)"
@@ -4848,7 +4801,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"busybox\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"busybox\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds a kill program handed to a launcher, or a kill verb, as separate arguments (6 of 8)"
@@ -4864,7 +4817,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (a kill by \"xargs\"); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (a kill by \"xargs\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds a kill program handed to a launcher, or a kill verb, as separate arguments (7 of 8)"
@@ -4880,7 +4833,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (loginctl kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (loginctl kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds a kill program handed to a launcher, or a kill verb, as separate arguments (8 of 8)"
@@ -4896,7 +4849,7 @@ uses = [
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (fuser -k); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:1: sends a signal directly (fuser -k); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds process.kill through an alias of process, by import or constant"
@@ -4919,17 +4872,17 @@ const s = 'proc.kill(3)';'''
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 4
-text = "a.ts:4: sends a signal directly (proc.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:4: sends a signal directly (proc.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 5
-text = "a.ts:5: sends a signal directly (nproc.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:5: sends a signal directly (nproc.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case.finding]]
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 6
-text = "a.ts:6: sends a signal directly (p[\"kill\"]); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "a.ts:6: sends a signal directly (p[\"kill\"]); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "finds a computed process['kill'], but not one in a string"
@@ -4947,98 +4900,7 @@ const s = 'process["kill"]';'''
 rule = "signal-chokepoints.direct"
 file = "a.ts"
 line = 1
-text = "a.ts:1: sends a signal directly (process[\"kill\"]); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
-
-[[case]]
-name = "allows only the exact call an allowed signal names, not another in the same file (1 of 3)"
-from = "scripts/check-standards.test.ts › allows only the exact call an allowed signal names, not another in the same file"
-uses = [
-  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
-  "standards/signals.toml:ALLOWED_SIGNALS",
-  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
-]
-[case.files]
-"packages/host-guard/src/scope.ts" = 'execFile(file, args, { env, timeout, encoding: "utf8" }, (error, stdout) => {});'
-
-[[case]]
-name = "allows only the exact call an allowed signal names, not another in the same file (2 of 3)"
-from = "scripts/check-standards.test.ts › allows only the exact call an allowed signal names, not another in the same file"
-uses = [
-  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
-  "standards/signals.toml:ALLOWED_SIGNALS",
-  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
-]
-[case.files]
-"packages/host-guard/src/scope.ts" = '''
-execFile(file, args, { env, timeout, encoding: "utf8" }, (error, stdout) => {});
-execFile(file, args, { env, timeout: 1, encoding: "utf8" }, done);
-child.kill();
-execFile(other, args, { env, timeout, encoding: "utf8" }, done);'''
-[[case.finding]]
-rule = "signal-chokepoints.direct"
-file = "packages/host-guard/src/scope.ts"
-line = 2
-text = "packages/host-guard/src/scope.ts:2: sends a signal directly (timeout option of execFile); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
-[[case.finding]]
-rule = "signal-chokepoints.direct"
-file = "packages/host-guard/src/scope.ts"
-line = 3
-text = "packages/host-guard/src/scope.ts:3: sends a signal directly (child.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
-[[case.finding]]
-rule = "signal-chokepoints.direct"
-file = "packages/host-guard/src/scope.ts"
-line = 4
-text = "packages/host-guard/src/scope.ts:4: sends a signal directly (timeout option of execFile); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
-
-[[case]]
-name = "allows only the exact call an allowed signal names, not another in the same file (3 of 3)"
-from = "scripts/check-standards.test.ts › allows only the exact call an allowed signal names, not another in the same file"
-uses = [
-  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
-  "standards/signals.toml:ALLOWED_SIGNALS",
-  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
-]
-[case.files]
-"packages/host-guard/src/scope.ts" = '''
-execFile(file, args, { env, timeout, encoding: "utf8" }, (error, stdout) => {});
-const pty = { hangUp: () => proc.kill() };'''
-[[case.finding]]
-rule = "signal-chokepoints.direct"
-file = "packages/host-guard/src/scope.ts"
-line = 2
-text = "packages/host-guard/src/scope.ts:2: sends a signal directly (proc.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
-
-[[case]]
-name = "fails an allowed signal found more or fewer times than it says, a copy or none (1 of 2)"
-from = "scripts/check-standards.test.ts › fails an allowed signal found more or fewer times than it says, a copy or none"
-uses = [
-  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
-  "standards/signals.toml:ALLOWED_SIGNALS",
-  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
-]
-[case.files]
-"packages/host-guard/src/scope.ts" = '''
-execFile(file, args, { env, timeout, encoding: "utf8" }, (error, stdout) => {});
-execFile(file, args, { env, timeout, encoding: "utf8" }, (error, stdout) => {});'''
-[[case.finding]]
-rule = "signal-chokepoints.allowed-count"
-file = "packages/host-guard/src/scope.ts"
-text = "packages/host-guard/src/scope.ts: an allowed signal (each systemd-run and systemctl step it runs, which Node kills through its own handle once it outlives its timeout) is found 2 times, not 1; list each call it allows in standards/signals.toml."
-
-[[case]]
-name = "fails an allowed signal found more or fewer times than it says, a copy or none (2 of 2)"
-from = "scripts/check-standards.test.ts › fails an allowed signal found more or fewer times than it says, a copy or none"
-uses = [
-  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
-  "standards/signals.toml:ALLOWED_SIGNALS",
-  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
-]
-[case.files]
-"packages/host-guard/src/scope.ts" = 'export {};'
-[[case.finding]]
-rule = "signal-chokepoints.allowed-count"
-file = "packages/host-guard/src/scope.ts"
-text = "packages/host-guard/src/scope.ts: an allowed signal (each systemd-run and systemctl step it runs, which Node kills through its own handle once it outlives its timeout) is found 0 times, not 1; list each call it allows in standards/signals.toml."
+text = "a.ts:1: sends a signal directly (process[\"kill\"]); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "asks for a start's unread options to be written in the call, not sent elsewhere"
@@ -5061,7 +4923,7 @@ text = "scripts/a.ts:1: options of execFileSync not written inline, so the check
 rule = "signal-chokepoints.direct"
 file = "scripts/a.ts"
 line = 2
-text = "scripts/a.ts:2: sends a signal directly (child.kill); send it through @bazhen/host-guard (packages/host-guard/src/signal.ts), which checks its target (docs/standards/testing.md)."
+text = "scripts/a.ts:2: sends a signal directly (child.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
 name = "asks for a start the scan can't follow to be called by name, not sent elsewhere"
@@ -5082,7 +4944,7 @@ line = 2
 text = "scripts/a.ts:2: execFile used other than in a call, so the check can't read the options a start there is given, which may set a timeout, killSignal or signal that Node enforces with a kill; call each start by the name it's imported as, or as a member of child_process imported with `import … from`, with its options in the call (docs/standards/testing.md)."
 
 [[case]]
-name = "allows them in the chokepoints, and leaves installed packages alone"
+name = "takes no TypeScript file as a chokepoint, host-guard's old one included, and leaves installed packages alone"
 from = "scripts/check-standards.test.ts › allows them in the chokepoints, and leaves installed packages alone"
 uses = [
   "standards/signals.toml:SIGNAL_CHOKEPOINTS",
@@ -5092,3 +4954,9 @@ uses = [
 [case.files]
 "packages/host-guard/src/signal.ts" = 'kill_process(pid, Signal::KILL); process.kill(pid);'
 "node_modules/x/a.ts" = 'kill_process(pid, Signal::KILL); process.kill(pid);'
+
+[[case.finding]]
+rule = "signal-chokepoints.direct"
+file = "packages/host-guard/src/signal.ts"
+line = 1
+text = "packages/host-guard/src/signal.ts:1: sends a signal directly (process.kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."

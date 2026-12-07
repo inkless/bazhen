@@ -11,10 +11,6 @@ PRODUCT_CHOKEPOINTS = [
 
 # The files allowed a raw signal call, each with what it checks before it sends.
 [SIGNAL_CHOKEPOINTS]
-"packages/host-guard/src/signal.ts" = """\
-  every TypeScript signal: a group this process started, a child it spawned and hasn't reaped, or \
-  a target checked to be one of Bazhen's own, a holder by its command and start time, never 0, ±1, \
-  this process or its parent"""
 "crates/bazhen-holder/src/linux.rs" = """\
   signal 0, which sends nothing, through the holder's own pidfd, to learn at start whether it may \
   send through one"""
@@ -46,8 +42,7 @@ PRODUCT_CHOKEPOINTS = [
 #
 # An entry whose `at` is `\btimeout\b` allows a start whose `timeout` Node enforces by killing the
 # child it started, through that child's own handle, which reaches nothing once the child is
-# reaped: what `signalOwnChild` checks. Only the `timeout` key is allowed, so another option at the
-# same call still counts.
+# reaped. Only the `timeout` key is allowed, so another option at the same call still counts.
 [[ALLOWED_SIGNALS."scripts/signal-paths.ts"]]
 code = '[\s\S]*'
 why = "the patterns that find kills, which start nothing"
@@ -97,40 +92,6 @@ why = """\
   `systemctl --user kill` and `stop` of the scope unit this process named and started with \
   systemd-run, which reach only that scope's processes"""
 count = 4
-
-[[ALLOWED_SIGNALS."packages/host-guard/src/cap.ts"]]
-code = 'execFile\(command, args, \{ timeout \}'
-at = '\btimeout\b'
-why = """\
-  each systemd and cgroup step it runs, which Node kills through its own handle once it outlives \
-  its timeout"""
-count = 1
-
-[[ALLOWED_SIGNALS."packages/host-guard/src/scope.ts"]]
-code = 'execFile\(file, args, \{ env, timeout, encoding: "utf8" \}'
-at = '\btimeout\b'
-why = """\
-  each systemd-run and systemctl step it runs, which Node kills through its own handle once it \
-  outlives its timeout"""
-count = 1
-
-[[ALLOWED_SIGNALS."packages/host-guard/src/cwd.ts"]]
-code = 'run\("lsof", args, \{\s*env: LSOF_ENV,\s*timeout: TIMEOUT_MS,'
-at = '\btimeout\b'
-why = "lsof, which Node kills through its own handle once it outlives its timeout"
-count = 1
-
-[[ALLOWED_SIGNALS."packages/host-guard/src/ptys.ts"]]
-code = 'execFileSync\("\/usr\/sbin\/sysctl", \["-n", "kern\.tty\.ptmx_max"\], \{\s*encoding: "utf8",\s*timeout: 5_000,'
-at = '\btimeout\b'
-why = "sysctl, which Node kills through its own handle once it outlives its timeout"
-count = 1
-
-[[ALLOWED_SIGNALS."packages/host-guard/src/ps.ts"]]
-code = 'run\("ps", args, \{ env: PS_ENV, timeout: TIMEOUT_MS \}\)'
-at = '\btimeout\b'
-why = "ps, reading a holder, which Node kills through its own handle once it outlives its timeout"
-count = 1
 
 # Closes the signal scan passes over, by the function they are in (`file::Type::fn`), each with
 # why it signals nothing. The scan matches methods by name, so without this a close that only

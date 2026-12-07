@@ -15,10 +15,6 @@ const patterns = (glob: string) => {
 
 const banned = (glob: string) => patterns(glob).flatMap((p) => p.group);
 
-/** The group of the pattern that bans host-guard by module path, empty where there is none. */
-const deep = (glob: string) =>
-  patterns(glob).find((p) => p.group[0] === "**/host-guard/src/**")?.group ?? [];
-
 describe("generated oxlint config", () => {
   it("bans every form of a web import from packages/protocol, and no package the workspace lacks", () => {
     const protocol = banned("packages/protocol/**/*.ts");
@@ -39,40 +35,20 @@ describe("generated oxlint config", () => {
     ]).toEqual([true, false, true]);
   });
 
-  it("lets host-guard be imported by path nowhere outside it, but by its index from the scripts", () => {
-    expect([
-      deep("apps/web/**/*.ts"),
-      deep("scripts/**/*.ts"),
-      deep("**/*.ts"),
-      deep("packages/host-guard/**/*.ts"),
-    ]).toEqual([
-      ["**/host-guard/src/**"],
-      ["**/host-guard/src/**", "!**/host-guard/src/index.ts"],
-      ["**/host-guard/src/**"],
-      [],
-    ]);
-  });
-
-  it("puts the ban for files no area covers first, so each area's own override replaces it", () => {
-    expect(config.overrides[0]?.files).toEqual(["**/*.ts", "**/*.tsx"]);
-  });
-
   it("applies the small-test bans to *.test.ts but not *.medium.test.ts", () => {
     expect([
       banned("scripts/**/*.test.ts").includes("node:child_process"),
       banned("packages/protocol/**/*.test.ts").includes("node:http"),
-      banned("packages/host-guard/**/*.medium.test.ts").includes("node:fs"),
+      banned("scripts/**/*.medium.test.ts").includes("node:fs"),
     ]).toEqual([true, true, false]);
   });
 });
 
-const offFor = (rule: "bazhen/start-guard" | "bazhen/signal-guard") =>
-  config.overrides.filter((o) => o.rules[rule] === "off").flatMap((o) => o.files);
-
 describe("the guards' exemptions", () => {
-  it("lets all of host-guard pass its starts around, but only its signal module send a signal", () => {
-    expect(offFor("bazhen/start-guard")).toEqual(["packages/host-guard/src/**"]);
-    expect(offFor("bazhen/signal-guard")).toEqual(["packages/host-guard/src/signal.ts"]);
+  it("exempts no file from the signal and start guards: no TypeScript sends a signal", () => {
+    const guards = ["bazhen/signal-guard", "bazhen/start-guard"];
+    const set = config.overrides.flatMap((o) => Object.keys(o.rules));
+    expect(set.filter((rule) => guards.includes(rule))).toEqual([]);
   });
 });
 

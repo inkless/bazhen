@@ -45,27 +45,6 @@
   "overrides": [
     {
       "files": [
-        "**/*.ts",
-        "**/*.tsx"
-      ],
-      "rules": {
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "group": [
-                  "**/host-guard/src/**"
-                ],
-                "message": "this file imports host-guard only as @bazhen/host-guard: its modules export forms with seams that can vouch for any pid."
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": [
         "packages/protocol/**/*.ts",
         "packages/protocol/**/*.tsx"
       ],
@@ -83,12 +62,6 @@
                   "**/web/src/**"
                 ],
                 "message": "packages/protocol (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
-              },
-              {
-                "group": [
-                  "**/host-guard/src/**"
-                ],
-                "message": "packages/protocol (tech-stack-and-scaffold.md §3, docs/standards/code.md) imports host-guard only as @bazhen/host-guard: its modules export forms with seams that can vouch for any pid."
               },
               {
                 "group": [
@@ -121,12 +94,6 @@
                   "**/web/src/**"
                 ],
                 "message": "packages/protocol (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
-              },
-              {
-                "group": [
-                  "**/host-guard/src/**"
-                ],
-                "message": "packages/protocol (tech-stack-and-scaffold.md §3, docs/standards/code.md) imports host-guard only as @bazhen/host-guard: its modules export forms with seams that can vouch for any pid."
               },
               {
                 "group": [
@@ -190,173 +157,10 @@
               },
               {
                 "group": [
-                  "**/host-guard/src/**"
-                ],
-                "message": "packages/protocol (tech-stack-and-scaffold.md §3, docs/standards/code.md) imports host-guard only as @bazhen/host-guard: its modules export forms with seams that can vouch for any pid."
-              },
-              {
-                "group": [
                   "ws",
                   "@xterm/*"
                 ],
                 "message": "packages/protocol (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": [
-        "packages/host-guard/**/*.ts",
-        "packages/host-guard/**/*.tsx"
-      ],
-      "rules": {
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "group": [
-                  "@bazhen/protocol",
-                  "@bazhen/protocol/**",
-                  "**/packages/protocol/**",
-                  "**/protocol/src/**"
-                ],
-                "message": "packages/host-guard (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/protocol."
-              },
-              {
-                "group": [
-                  "@bazhen/web",
-                  "@bazhen/web/**",
-                  "**/apps/web/**",
-                  "**/web/src/**"
-                ],
-                "message": "packages/host-guard (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
-              },
-              {
-                "group": [
-                  "./**",
-                  "../**",
-                  "**/host-guard/src/**"
-                ],
-                "importNamePattern": "(?:At|With)$",
-                "message": "packages/host-guard (tech-stack-and-scaffold.md §3, docs/standards/code.md) imports no *At or *With form of a sibling module: those take a clock or replace a check, for tests only. Call the product form; a helper that only happens to end in At or With is renamed, not exempted."
-              },
-              {
-                "group": [
-                  "ws",
-                  "@xterm/*"
-                ],
-                "message": "packages/host-guard (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": [
-        "packages/host-guard/**/*.test.ts",
-        "packages/host-guard/**/*.test.tsx"
-      ],
-      "rules": {
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "group": [
-                  "@bazhen/protocol",
-                  "@bazhen/protocol/**",
-                  "**/packages/protocol/**",
-                  "**/protocol/src/**"
-                ],
-                "message": "packages/host-guard (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/protocol."
-              },
-              {
-                "group": [
-                  "@bazhen/web",
-                  "@bazhen/web/**",
-                  "**/apps/web/**",
-                  "**/web/src/**"
-                ],
-                "message": "packages/host-guard (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
-              },
-              {
-                "group": [
-                  "ws",
-                  "@xterm/*"
-                ],
-                "message": "packages/host-guard (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
-              },
-              {
-                "group": [
-                  "fs",
-                  "node:fs",
-                  "fs/promises",
-                  "node:fs/promises",
-                  "os",
-                  "node:os",
-                  "net",
-                  "node:net",
-                  "http",
-                  "node:http",
-                  "https",
-                  "node:https",
-                  "http2",
-                  "node:http2",
-                  "dgram",
-                  "node:dgram",
-                  "tls",
-                  "node:tls",
-                  "child_process",
-                  "node:child_process",
-                  "worker_threads",
-                  "node:worker_threads",
-                  "sqlite",
-                  "node:sqlite"
-                ],
-                "message": "A *.test.ts is a small test: no files, sockets, processes or databases. Rename it *.medium.test.ts (docs/standards/testing.md)."
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": [
-        "packages/host-guard/**/*.medium.test.ts"
-      ],
-      "rules": {
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "group": [
-                  "@bazhen/protocol",
-                  "@bazhen/protocol/**",
-                  "**/packages/protocol/**",
-                  "**/protocol/src/**"
-                ],
-                "message": "packages/host-guard (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/protocol."
-              },
-              {
-                "group": [
-                  "@bazhen/web",
-                  "@bazhen/web/**",
-                  "**/apps/web/**",
-                  "**/web/src/**"
-                ],
-                "message": "packages/host-guard (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
-              },
-              {
-                "group": [
-                  "ws",
-                  "@xterm/*"
-                ],
-                "message": "packages/host-guard (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
               }
             ]
           }
@@ -381,12 +185,6 @@
                   "**/web/src/**"
                 ],
                 "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
-              },
-              {
-                "group": [
-                  "**/host-guard/src/**"
-                ],
-                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) imports host-guard only as @bazhen/host-guard: its modules export forms with seams that can vouch for any pid."
               },
               {
                 "group": [
@@ -417,12 +215,6 @@
                   "**/web/src/**"
                 ],
                 "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
-              },
-              {
-                "group": [
-                  "**/host-guard/src/**"
-                ],
-                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) imports host-guard only as @bazhen/host-guard: its modules export forms with seams that can vouch for any pid."
               }
             ]
           }
@@ -447,12 +239,6 @@
                   "**/web/src/**"
                 ],
                 "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import @bazhen/web."
-              },
-              {
-                "group": [
-                  "**/host-guard/src/**"
-                ],
-                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) imports host-guard only as @bazhen/host-guard: its modules export forms with seams that can vouch for any pid."
               },
               {
                 "group": [
@@ -515,12 +301,6 @@
               },
               {
                 "group": [
-                  "**/host-guard/src/**"
-                ],
-                "message": "tests/e2e (tech-stack-and-scaffold.md §3, docs/standards/code.md) imports host-guard only as @bazhen/host-guard: its modules export forms with seams that can vouch for any pid."
-              },
-              {
-                "group": [
                   "@playwright/test"
                 ],
                 "importNamePattern": "^(?:test|default)$",
@@ -552,12 +332,6 @@
                   "!@bazhen/protocol/id"
                 ],
                 "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
-              },
-              {
-                "group": [
-                  "**/host-guard/src/**"
-                ],
-                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) imports host-guard only as @bazhen/host-guard: its modules export forms with seams that can vouch for any pid."
               },
               {
                 "group": [
@@ -598,12 +372,6 @@
                   "!@bazhen/protocol/id"
                 ],
                 "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
-              },
-              {
-                "group": [
-                  "**/host-guard/src/**"
-                ],
-                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) imports host-guard only as @bazhen/host-guard: its modules export forms with seams that can vouch for any pid."
               },
               {
                 "group": [
@@ -675,12 +443,6 @@
               },
               {
                 "group": [
-                  "**/host-guard/src/**"
-                ],
-                "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) imports host-guard only as @bazhen/host-guard: its modules export forms with seams that can vouch for any pid."
-              },
-              {
-                "group": [
                   "ws"
                 ],
                 "message": "apps/web (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
@@ -721,12 +483,6 @@
               },
               {
                 "group": [
-                  "**/host-guard/src/**"
-                ],
-                "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) imports host-guard only as @bazhen/host-guard: its modules export forms with seams that can vouch for any pid."
-              },
-              {
-                "group": [
                   "ws"
                 ],
                 "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
@@ -757,12 +513,6 @@
                   "!@bazhen/protocol/id"
                 ],
                 "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) may import from @bazhen/protocol only @bazhen/protocol/web, @bazhen/protocol/id."
-              },
-              {
-                "group": [
-                  "**/host-guard/src/**"
-                ],
-                "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) imports host-guard only as @bazhen/host-guard: its modules export forms with seams that can vouch for any pid."
               },
               {
                 "group": [
@@ -827,12 +577,6 @@
               },
               {
                 "group": [
-                  "**/host-guard/src/**"
-                ],
-                "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) imports host-guard only as @bazhen/host-guard: its modules export forms with seams that can vouch for any pid."
-              },
-              {
-                "group": [
                   "ws"
                 ],
                 "message": "apps/web/src/ui (tech-stack-and-scaffold.md §3, docs/standards/code.md) must not import runtime libraries."
@@ -851,15 +595,7 @@
         "no-restricted-imports": [
           "error",
           {
-            "patterns": [
-              {
-                "group": [
-                  "**/host-guard/src/**",
-                  "!**/host-guard/src/index.ts"
-                ],
-                "message": "scripts (tech-stack-and-scaffold.md §3, docs/standards/code.md) imports host-guard only as @bazhen/host-guard: its modules export forms with seams that can vouch for any pid."
-              }
-            ]
+            "patterns": []
           }
         ]
       }
@@ -874,13 +610,6 @@
           "error",
           {
             "patterns": [
-              {
-                "group": [
-                  "**/host-guard/src/**",
-                  "!**/host-guard/src/index.ts"
-                ],
-                "message": "scripts (tech-stack-and-scaffold.md §3, docs/standards/code.md) imports host-guard only as @bazhen/host-guard: its modules export forms with seams that can vouch for any pid."
-              },
               {
                 "group": [
                   "fs",
@@ -923,33 +652,9 @@
         "no-restricted-imports": [
           "error",
           {
-            "patterns": [
-              {
-                "group": [
-                  "**/host-guard/src/**",
-                  "!**/host-guard/src/index.ts"
-                ],
-                "message": "scripts (tech-stack-and-scaffold.md §3, docs/standards/code.md) imports host-guard only as @bazhen/host-guard: its modules export forms with seams that can vouch for any pid."
-              }
-            ]
+            "patterns": []
           }
         ]
-      }
-    },
-    {
-      "files": [
-        "packages/host-guard/src/**"
-      ],
-      "rules": {
-        "bazhen/start-guard": "off"
-      }
-    },
-    {
-      "files": [
-        "packages/host-guard/src/signal.ts"
-      ],
-      "rules": {
-        "bazhen/signal-guard": "off"
       }
     },
     {

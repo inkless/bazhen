@@ -11,7 +11,6 @@ on:
     - cron: "17 3 * * *"
   pull_request:
     paths:
-      - "packages/host-guard/**"
       - "crates/bazhen-holder/**"
       - "crates/bazhen-host-guard/**"
       - "crates/bazhen-runtime-holder/**"

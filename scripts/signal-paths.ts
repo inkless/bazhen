@@ -1,7 +1,7 @@
 // Where Bazhen's TypeScript and JavaScript send process signals. A signal sent to the wrong pid
 // ends someone else's work, and one sent to -1 every process the user owns, so raw signal calls
 // appear only in the chokepoints standards/signals.toml lists, each of which checks its target.
-// Where a test that signals may run is @bazhen/host-guard's (packages/host-guard/src/sandbox.ts).
+// None is TypeScript: a TypeScript file that wants to signal is told to do it in Rust.
 //
 // Read by check-standards (the chokepoint rule).
 
@@ -15,7 +15,7 @@ export function chokepointFor(file: string, inTest = false): string {
   if (inTest || /^crates\/[^/]+\/tests\//.test(file))
     return "bazhen_test_signal (crates/bazhen-test-signal)";
   if (file.startsWith("crates/bazhen-holder/src/")) return "crates/bazhen-holder/src/guard.rs";
-  return "@bazhen/host-guard (packages/host-guard/src/signal.ts)";
+  return "bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs)";
 }
 
 const TS_KILL = /\bprocess\s*\??\.\s*(?:_?kill|abort)\b/g;
@@ -580,7 +580,8 @@ const found = (code: string, pattern: RegExp) =>
   }));
 
 const KILL_PROGRAM = /^(?:\S*\/)?(?:kill|pkill|killall|killall5|skill)$/;
-// What starts a program: Rust's Command, and Node's and host-guard's process starts.
+// What starts a program: Rust's Command, Node's process starts, and the names a wrapper of one
+// goes by.
 const PROGRAM_START = String.raw`(?:Command\s*::\s*new|\b(?:spawn\w*|exec\w*|fork|runBounded|runIn\w*|output|run))`;
 // What runs a program named by the literal that follows.
 const STARTS_PROGRAM = new RegExp(String.raw`${PROGRAM_START}\s*\(\s*\[?\s*$`);
