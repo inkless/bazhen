@@ -24,13 +24,17 @@ const LIST: &str = "standards/decoders.toml";
 /// `replace` naming the package built instead.
 const CRATES_IO: &str = "registry+https://github.com/rust-lang/crates.io-index";
 
-/// The macros of std, none of which writes an impl. `include!` isn't one: it brings in code the
-/// scan doesn't read.
-const STD_MACROS: [&str; 37] = [
+/// The stable macros of std whose expansion writes no impl. The scan doesn't parse the tokens a
+/// call is handed, though, so an impl written there, as in a block argument, is one it doesn't
+/// read. `include!` isn't one: it brings in code the scan doesn't read. Nor is `cfg_select!`: it
+/// writes its arm's tokens as they are, impls included.
+const STD_MACROS: [&str; 49] = [
     "addr_of",
     "addr_of_mut",
+    "asm",
     "assert",
     "assert_eq",
+    "assert_matches",
     "assert_ne",
     "cfg",
     "column",
@@ -39,6 +43,7 @@ const STD_MACROS: [&str; 37] = [
     "dbg",
     "debug_assert",
     "debug_assert_eq",
+    "debug_assert_matches",
     "debug_assert_ne",
     "env",
     "eprint",
@@ -46,16 +51,25 @@ const STD_MACROS: [&str; 37] = [
     "file",
     "format",
     "format_args",
+    "global_asm",
     "include_bytes",
     "include_str",
+    "is_aarch64_feature_detected",
+    "is_loongarch_feature_detected",
+    "is_riscv_feature_detected",
+    "is_s390x_feature_detected",
+    "is_x86_feature_detected",
     "line",
     "matches",
     "module_path",
+    "naked_asm",
+    "offset_of",
     "option_env",
     "panic",
     "pin",
     "print",
     "println",
+    "ready",
     "stringify",
     "thread_local",
     "todo",
@@ -67,7 +81,22 @@ const STD_MACROS: [&str; 37] = [
 ];
 
 /// The macros of `STD_MACROS` a file names only by a path or a `use`: the rest are in its prelude.
-const UNPRELUDED_MACROS: [&str; 3] = ["addr_of", "addr_of_mut", "pin"];
+const UNPRELUDED_MACROS: [&str; 14] = [
+    "addr_of",
+    "addr_of_mut",
+    "asm",
+    "assert_matches",
+    "debug_assert_matches",
+    "global_asm",
+    "is_aarch64_feature_detected",
+    "is_loongarch_feature_detected",
+    "is_riscv_feature_detected",
+    "is_s390x_feature_detected",
+    "naked_asm",
+    "offset_of",
+    "pin",
+    "ready",
+];
 
 /// The attributes the compiler reads itself, which write no item.
 const BUILTIN_ATTRIBUTES: [&str; 17] = [
@@ -811,6 +840,11 @@ mod tests {
         for code in [
             "fn f() { let v = vec![1]; println!(\"{v:?}\"); if !(true) {} let _ = 1 != (2); }",
             "fn f() { std::println!(\"x\"); ::core::assert!(true); core::pin!(x); }",
+            "fn f() { std::task::ready!(p); std::mem::offset_of!(S, a); }",
+            "fn f() { std::assert_matches!(x, _); core::debug_assert_matches!(x, _); }",
+            "use core::task::ready;\nfn f() { ready!(p); }",
+            "use std::task::{Poll, ready};\nfn f() { ready!(p); }",
+            "fn f() { if is_x86_feature_detected!(\"avx2\") {} std::arch::asm!(\"nop\"); }",
             "fn f() { tracing::warn!(\"x\"); }",
             "use tracing::warn;\nfn f() { warn!(\"x\"); }",
             "#[derive(Debug, Clone)]\n#[serde(rename_all = \"x\")]\n/// Docs.\nstruct S;",
@@ -824,6 +858,13 @@ mod tests {
             "fn f() { tokio::select! {} }",
             "macro_rules! vec { () => {} }\nfn f() { vec![]; }",
             "fn f() { pin!(x); }",
+            "fn f() { ready!(p); }",
+            "fn f() { offset_of!(S, a); }",
+            "fn f() { assert_matches!(x, _); }",
+            "fn f() { asm!(\"nop\"); }",
+            "cfg_select! { unix => { impl Read for S {} } _ => {} }",
+            "fn f() { std::cfg_select! { unix => {} _ => {} } }",
+            "fn f() { std::include!(\"x.rs\"); }",
             "use tracing as t;\nfn f() { t::warn!(\"x\"); }",
             "use other::*;\nfn f() { println!(\"x\"); }",
             "use other::println;\nfn f() { println!(\"x\"); }",
@@ -836,6 +877,33 @@ mod tests {
             "fn f() { tracing::info!(\"x\"); }",
         ] {
             assert!(unread(code), "{code}");
+        }
+        for path in [
+            "std::task::ready",
+            "std::mem::offset_of",
+            "std::assert_matches",
+            "std::debug_assert_matches",
+            "std::arch::asm",
+            "std::arch::naked_asm",
+            "std::arch::global_asm",
+            "std::arch::is_x86_feature_detected",
+            "std::arch::is_aarch64_feature_detected",
+            "std::arch::is_loongarch_feature_detected",
+            "std::arch::is_riscv_feature_detected",
+            "std::arch::is_s390x_feature_detected",
+        ] {
+            let name = path.rsplit("::").next().unwrap_or_default();
+            assert!(!unread(&format!("fn f() {{ {path}!(x); }}")), "{path}");
+            assert!(
+                !unread(&format!("use {path};\nfn f() {{ {name}!(x); }}")),
+                "{path}"
+            );
+            let preluded = name == "is_x86_feature_detected";
+            assert_eq!(
+                unread(&format!("fn f() {{ {name}!(x); }}")),
+                !preluded,
+                "{name}"
+            );
         }
     }
 
