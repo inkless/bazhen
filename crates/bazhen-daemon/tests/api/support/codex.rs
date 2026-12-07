@@ -69,6 +69,9 @@ sandbox_mode = "read-only"
 check_for_update_on_startup = false
 cli_auth_credentials_store = "file"
 mcp_oauth_credentials_store = "file"
+# Codex takes keys that come within 8 ms of each other for a paste, and an Enter up to 120 ms
+# after them for a newline in it. The tests type a prompt in one write, then its Enter.
+disable_paste_burst = true
 
 [model_providers.fake]
 name = "fake"
