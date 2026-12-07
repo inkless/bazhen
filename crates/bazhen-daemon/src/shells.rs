@@ -2878,30 +2878,37 @@ pub(crate) mod tests {
         });
     }
 
-    /// Creates wait until the test lets each through.
-    fn held(h: &Harness) -> Arc<tokio::sync::Semaphore> {
+    /// Creates wait until the test lets each through with a permit of the gate.
+    fn held(h: &Harness) -> (Arc<tokio::sync::Semaphore>, crate::terminals::fake::Held) {
         let gate = Arc::new(tokio::sync::Semaphore::new(0));
         let held = crate::terminals::fake::Held::gated(Arc::clone(&gate));
-        h.fake.set(|state| state.hold_creates = Some(held));
-        gate
+        h.fake.set(|state| state.hold_creates = Some(held.clone()));
+        (gate, held)
     }
 
-    /// Asks for `command` and stops waiting for its answer while its create is held.
-    async fn gone_mid_command<F>(h: &Harness, command: impl FnOnce(Arc<Shells>) -> F)
-    where
+    /// Asks for `command` and stops waiting for its answer once its create is held, by which
+    /// time its shell is recorded.
+    async fn gone_mid_command<F>(
+        h: &Harness,
+        held: &crate::terminals::fake::Held,
+        command: impl FnOnce(Arc<Shells>) -> F,
+    ) where
         F: Future<Output = Result<ShellCommandResponse, ShellError>> + Send + 'static,
     {
-        let asked = h.shells.completing(command);
-        let answered = tokio::time::timeout(Duration::from_millis(50), asked).await;
-        assert!(answered.is_err(), "{answered:?}");
+        tokio::select! {
+            answered = h.shells.completing(command) => {
+                panic!("answered with its create held: {answered:?}")
+            }
+            () = held.reached() => {}
+        }
     }
 
     #[test]
     fn records_running_a_shell_whose_caller_went_away_while_it_opened() {
         let h = setup(100);
         runtime().block_on(async {
-            let gate = held(&h);
-            gone_mid_command(&h, |shells| async move {
+            let (gate, held) = held(&h);
+            gone_mid_command(&h, &held, |shells| async move {
                 shells.open(&opening("o"), None).await
             })
             .await;
@@ -2917,9 +2924,9 @@ pub(crate) mod tests {
         let h = setup(100);
         runtime().block_on(async {
             let lost = h.lost(TuiTheme::Light).await;
-            let gate = held(&h);
+            let (gate, held) = held(&h);
             let old = lost.clone();
-            gone_mid_command(&h, |shells| async move {
+            gone_mid_command(&h, &held, |shells| async move {
                 shells.restart(&old, &restarting("r"), None).await
             })
             .await;
