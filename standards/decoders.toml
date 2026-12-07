@@ -337,6 +337,18 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   runs `codex --version` through the RunPort and calls policy::read, which receives Codex's \
   config/read answer already parsed by the channel's frame decoder, which the rpc_frame target \
   fuzzes; reads no bytes"""
+"crates/bazhen-daemon/src/accept.rs::Lingering::poll_read" = """\
+  hands a connection's bytes to hyper as they came, which parses them; reads nothing itself"""
+"crates/bazhen-daemon/src/accept.rs::Lingering::poll_write" = """\
+  writes the bytes hyper hands it to the connection; reads none"""
+"crates/bazhen-daemon/src/accept.rs::Lingering::poll_write_vectored" = """\
+  writes the bytes hyper hands it to the connection; reads none"""
+"crates/bazhen-daemon/src/accept.rs::Lingering::is_write_vectored" = """\
+  says whether the connection takes vectored writes; reads no bytes"""
+"crates/bazhen-daemon/src/accept.rs::Lingering::poll_flush" = """\
+  flushes the connection; reads no bytes"""
+"crates/bazhen-daemon/src/accept.rs::Lingering::poll_shutdown" = """\
+  reads what a closing client still sends only to drop it, counting its length; parses nothing"""
 "crates/bazhen-daemon/src/doctor.rs::server_marked" = """\
   connects to a server and hands the connection to Peers::read, which asks the kernel for the \
   peer; reads no bytes"""
