@@ -2,7 +2,7 @@
 //! would, and what its store and debug log say of it.
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt as _;
+use std::os::unix::fs::{FileTypeExt as _, PermissionsExt as _};
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -53,6 +53,41 @@ impl Daemon {
         let launched = self.launch_agent(key)?;
         self.agent_shows(&launched, BANNER)?;
         Ok(launched)
+    }
+
+    /// Waits until another Claude Code session can reach the agent named `name` with
+    /// `SendMessage`. Claude Code draws its banner before then: a send by name finds no one
+    /// until the session's record, `sessions/<pid>.json` under `CLAUDE_CONFIG_DIR` as Claude Code
+    /// 2.1.332 keeps it, names it and holds the path of its messaging socket, which is up.
+    pub(crate) fn reachable_by_name(&self, name: &str) -> Res<()> {
+        let sessions = self.home.join("claude/sessions");
+        let records = || -> Vec<serde_json::Value> {
+            fs::read_dir(&sessions)
+                .into_iter()
+                .flatten()
+                .filter_map(|entry| fs::read_to_string(entry.ok()?.path()).ok())
+                .filter_map(|text| serde_json::from_str(&text).ok())
+                .collect()
+        };
+        let reachable = |record: &serde_json::Value| {
+            record["name"] == name
+                && record["messagingSocketPath"]
+                    .as_str()
+                    .and_then(|socket| fs::metadata(socket).ok())
+                    .is_some_and(|socket| socket.file_type().is_socket())
+        };
+        wait_within(&format!("{name} reachable by name"), UP, || {
+            Ok(records().iter().any(reachable))
+        })
+        .map_err(|e| {
+            format!(
+                "{e}: no record in {} names it with a messaging socket that is up. Claude Code may \
+                 keep its session records in another form than 2.1.332 did. The records: {:?}",
+                sessions.display(),
+                records()
+            )
+            .into()
+        })
     }
 
     /// The agent's name, as the state shows it.

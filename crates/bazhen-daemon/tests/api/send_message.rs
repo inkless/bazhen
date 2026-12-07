@@ -13,10 +13,11 @@ use crate::support::{Daemon, Res, UP, wait_within};
 /// Past a turn that runs a command, once the human has answered it.
 const TURN: Duration = Duration::from_secs(60);
 
-/// A sender and a peer up: their ids.
+/// A sender, and a peer up and reachable by name: their ids.
 fn pair(daemon: &Daemon) -> Res<(String, String)> {
     let sender = daemon.launch_up("sender")?.agent_id.to_string();
     let peer = daemon.launch_up("peer")?.agent_id.to_string();
+    daemon.reachable_by_name(&daemon.name_of(&peer)?)?;
     Ok((sender, peer))
 }
 
