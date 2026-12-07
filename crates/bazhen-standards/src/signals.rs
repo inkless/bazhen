@@ -1132,6 +1132,40 @@ PRODUCT_CHOKEPOINTS = ["crates/bazhen-holder/src/guard.rs"]
     }
 
     #[test]
+    fn finds_any_ptrace_and_tiocsig_wherever_they_are_named() {
+        let text = "use nix::sys::ptrace;\nfn f() {\n    unsafe { libc::ptrace(libc::PTRACE_KILL, pid, 0, 0) };\n    nix::sys::ptrace::kill(pid);\n    ptrace::cont(pid, Signal::SIGKILL);\n    unsafe { libc::ioctl(fd, libc::TIOCSIG, 9) };\n    unsafe { libc::syscall(libc::SYS_ptrace, 8, pid, 0, 0) };\n    let p = unsafe { libc::dlsym(h, c\"ptrace\".as_ptr()) };\n    let w = libc::TIOCSWINSZ;\n    prctl::set_ptracer(PTracer::Any);\n}\nextern \"C\" { fn ptrace(r: c_int, p: pid_t) -> c_long; }\n";
+        let host = "crates/bazhen-host-guard";
+        assert_eq!(
+            found(LISTS, &[("crates/a/src/lib.rs", text)]),
+            [
+                ("1", "ptrace"),
+                ("3", "ptrace"),
+                ("4", "ptrace::kill"),
+                ("5", "ptrace::cont"),
+                ("6", "TIOCSIG"),
+                ("7", "SYS_ptrace"),
+                ("8", "dlsym of ptrace"),
+                ("12", "ptrace"),
+            ]
+            .map(|(line, call)| format!("direct crates/a/src/lib.rs:{line} {call} > {host}"))
+        );
+    }
+
+    #[test]
+    fn holds_a_product_chokepoint_to_ptrace_it_imports_or_declares_and_lets_its_path_calls_be() {
+        let guard = "fn f() {\n    unsafe { libc::ptrace(libc::PTRACE_KILL, p, 0, 0) };\n    nix::sys::ptrace::kill(p);\n    nix::sys::ptrace::cont::<P>(p, s);\n}\nuse nix::sys::ptrace;\nuse nix::sys::ptrace::{cont, detach};\nextern \"C\" { fn killpg(g: i32, s: i32) -> i32; }\n";
+        let g = "crates/bazhen-holder/src/guard.rs";
+        assert_eq!(
+            found(LISTS, &[(g, guard)]),
+            [
+                format!("held {g}:6 imports ptrace"),
+                format!("held {g}:7 imports ptrace"),
+                format!("held {g}:8 imports killpg"),
+            ]
+        );
+    }
+
+    #[test]
     fn holds_a_product_chokepoint_to_raw_symbols_it_declares_and_lets_its_path_calls_be() {
         let guard = "fn f() {\n    unsafe { libc::raise(9) };\n    unsafe { libc::syscall(62, p, 9) };\n    unsafe { libc::pthread_kill(t, 9) };\n}\nextern \"C\" { fn raise(s: i32) -> i32; }\n";
         let g = "crates/bazhen-holder/src/guard.rs";
