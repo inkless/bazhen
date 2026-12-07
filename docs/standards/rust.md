@@ -458,10 +458,17 @@ groups, counts as a raw call, since it hides the `kill` the scan reads for. So d
 `pub use` of either, which would let another file import one through a path of ours. `raise` is
 read as `kill` is, by a libc or `signal` module's path or a `use` that brings it in, since other
 code names functions `raise`; `pthread_kill` and `pthread_sigqueue` count wherever they are
-named. A `syscall` counts unless its first argument is a `SYS_*` name by libc's path, since a
-number, or a constant of the file's own, says nothing of what it makes, and so does `syscall`
-taken as a value, unless the file binds a local, a parameter or a field by that name. An `extern`
-block that declares `kill`, `raise` or `syscall`, a `link_name` naming a raw function, a `dlsym`
+named. So do `ptrace` and `SYS_ptrace`, since every ptrace request controls the tracee and
+`PTRACE_KILL`, `PTRACE_CONT` and others deliver a signal; a path through a `ptrace` module, as
+`nix::sys::ptrace::kill`, is a call by that path. And so does `TIOCSIG`, the `ioctl` request that
+signals a terminal's foreground process group, which in a holder is every job the user runs. A
+`syscall` counts unless its first argument is a `SYS_*` name by libc's path, since a number, or a
+constant of the file's own, says nothing of what it makes, and so does `syscall` taken as a
+value, unless the file binds a local, a parameter or a field by that name. An `ioctl` is read the
+same way by its request, its second argument, which may be cast by `as`: a number, or rustix's
+`ioctl` and its opcode, would send `TIOCSIG` by no name. nix's `ioctl_*!` macros count, as they
+build a request from numbers, but for a `_bad` one handed a name by libc's path. An `extern`
+block that declares `kill`, `raise`, `syscall` or `ioctl`, a `link_name` naming a raw function, a `dlsym`
 or `dlvsym` handed one's name, and any `asm!`, or `asm` renamed by a `use`, count too: each
 reaches a signal by a symbol or an instruction, which carries no name the scan reads. A kill by a
 command line is read in the strings the code joins too, `concat!`, a `+` chain, an array's
@@ -481,9 +488,10 @@ known so far whose methods signal any pid, or hold one to signal (`sysinfo`, `ps
 `kill_tree`, `pidfd`), are banned in `deny.toml`: a method call is text the scan can't tell from a child's own `kill`.
 
 A chokepoint's product code is exempt only where it calls a raw function by its path. One it
-imports, or takes as a value (a `const` holding it, say), fails, since the file's tests reach that
-name through `super::` with nothing in sight the scan reads; a syscall number counts as called
-only as `syscall`'s first argument. Its tests take no glob `use` and name no bare `kill`, a method's
+imports, declares as a function (as an `extern` block does), or takes as a value (a `const`
+holding it, say), fails, since the file's tests reach that name through `super::` with nothing in
+sight the scan reads; a syscall number counts as called only as `syscall`'s first argument, and
+`TIOCSIG` only as an `ioctl`'s request. Its tests take no glob `use` and name no bare `kill`, a method's
 `.kill()` aside, so they reach nothing the product code imports. And no manifest takes `libc` or
 `nix` under another name (`package = "libc"`), which the scan, reading their kills by the crate's
 name, wouldn't read; a `package` it can't read as a plain string fails too.

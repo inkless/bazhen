@@ -709,11 +709,14 @@ A test owns everything it touches and leaves nothing behind.
   `libc::killpg`, `tgkill` and `tkill`, `pthread_kill` and `pthread_sigqueue`, `kill` and `raise`
   by a libc or `signal` module's path, a `use` naming `libc` or a `signal` module that imports
   `kill`, `raise`, a glob or a rename at any depth of its groups, any `pub use` of either,
-  `sigqueue` and the kill syscalls, a `syscall` by any number but a `SYS_*` name by libc's path
-  or taken as a value, an `extern` block's `kill`, `raise` or `syscall`, a `link_name` of a raw
+  `sigqueue` and the kill syscalls, any `ptrace` or `SYS_ptrace`, `TIOCSIG`, a `syscall` by any
+  number but a `SYS_*` name by libc's path or taken as a value, an `ioctl` by any request but a
+  name by libc's path or taken as a value, nix's `ioctl_*!` macros but a `_bad` one handed such a
+  name, an `extern` block's `kill`, `raise`, `syscall` or `ioctl`, a `link_name` of a raw
   function, a `dlsym` or `dlvsym` of one, any `asm!` or renamed `asm`, a renamed `extern crate` of libc or nix, and libc or nix renamed in a manifest; in a
   Rust chokepoint, any of them imported or taken as
-  a value rather than called (a syscall number only as `syscall`'s first argument), and in its
+  a value rather than called, or declared as a function (a syscall number only as `syscall`'s
+  first argument, `TIOCSIG` only as an `ioctl`'s request), and in its
   tests a glob `use` or a bare `kill`), and a process started to
   send one (`kill`, `pkill`, `killall`, `killall5` or `skill` run directly, through a launcher
   such as `env`, `sudo` or `timeout`, or by a shell, `xargs kill`, `systemctl kill`, `loginctl
