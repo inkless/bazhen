@@ -70,14 +70,6 @@ impl<'de> Visitor<'de> for PlainValue {
         Ok(Value::Null)
     }
 
-    fn visit_none<E>(self) -> Result<Value, E> {
-        Ok(Value::Null)
-    }
-
-    fn visit_some<D: Deserializer<'de>>(self, d: D) -> Result<Value, D::Error> {
-        self.deserialize(d)
-    }
-
     fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Value, A::Error> {
         let mut values = Vec::new();
         while let Some(value) = seq.next_element_seed(PlainValue)? {
@@ -165,5 +157,20 @@ pub(crate) fn nullable_object<'de, D: Deserializer<'de>, T: DeserializeOwned>(
     match PlainValue.deserialize(d)? {
         Value::Null => Ok(None),
         value => from_value(value).map(Some).map_err(D::Error::custom),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_every_kind_of_json_value_as_serde_json_does() {
+        let text =
+            r#"{"b":[true,false],"n":[-1,18446744073709551615,0.5],"s":"x","z":null,"o":{"k":[]}}"#;
+        let expected: Value = serde_json::from_str(text).unwrap();
+        assert_eq!(read(text.as_bytes()).unwrap(), expected);
+        assert_eq!(PlainValue.deserialize(&expected).unwrap(), expected);
+        assert_eq!(PlainValue.deserialize(expected.clone()).unwrap(), expected);
     }
 }
