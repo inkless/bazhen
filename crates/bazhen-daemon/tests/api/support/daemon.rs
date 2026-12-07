@@ -1,7 +1,7 @@
 //! The daemon under test, run as `make build` lays it out, on a home of the test's own.
 
 use std::fs::{self, DirBuilder};
-use std::io::Read;
+use std::io::{Read, Write as _};
 use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
@@ -34,6 +34,10 @@ use super::{BOUND, Res, holder};
 /// Past any start a daemon under test makes, slow as a debug build hashing its holder is.
 const START: Duration = Duration::from_secs(30);
 
+/// How many ports a start tries. Another test's daemon can bind the port a start picked before its
+/// own daemon does.
+const PORT_TRIES: usize = 3;
+
 /// How much of what the daemon prints `log` keeps: its latest.
 const LOG_KEPT: usize = 256 * 1024;
 
@@ -52,6 +56,21 @@ fn beside_daemon(name: &str) -> Res<PathBuf> {
         )
         .into())
     }
+}
+
+/// A port nothing listens on now, which any process may still take before the daemon does.
+fn free_port() -> Res<u16> {
+    Ok(std::net::TcpListener::bind("127.0.0.1:0")?
+        .local_addr()?
+        .port())
+}
+
+/// How a launched daemon's start ended, short of an error.
+#[derive(Debug, PartialEq, Eq)]
+enum Started {
+    Answering,
+    /// It exited because another process holds the port it was given.
+    PortTaken,
 }
 
 /// A directory under `/tmp` of this process's own: short, as a socket's path must be.
@@ -170,9 +189,7 @@ impl Daemon {
         let link = daemon.home.join("cli/bazhen");
         fs::remove_file(&link)?;
         std::os::unix::fs::symlink(&daemon.cli, link)?;
-        daemon.port = std::net::TcpListener::bind("127.0.0.1:0")?
-            .local_addr()?
-            .port();
+        daemon.port = free_port()?;
         daemon.by_cli = true;
         Ok(daemon)
     }
@@ -291,7 +308,7 @@ impl Daemon {
             .write(true)
             .open(&config)?;
         for daemon in &mut both {
-            daemon.launch()?;
+            daemon.launch(free_port()?)?;
         }
         super::wait_until("both daemons to open their config", || {
             Ok(both.iter().all(|d| d.holds_open(&config)))
@@ -303,11 +320,11 @@ impl Daemon {
         loop {
             if first.exited()?.is_some() {
                 (first.owns_home, second.owns_home) = (false, true);
-                second.answering()?;
+                second.answered()?;
                 return Ok((second, first));
             }
             if second.exited()?.is_some() {
-                first.answering()?;
+                first.answered()?;
                 return Ok((first, second));
             }
             if started.elapsed() > START {
@@ -383,18 +400,48 @@ impl Daemon {
 
     /// Starts the daemon on its home, on a port it is free to take, and waits until it answers.
     pub(crate) fn restart(&mut self) -> Res<()> {
-        self.launch()?;
-        self.answering()
+        self.start_on(free_port()?)
     }
 
-    /// Starts the daemon on its home, on a port it is free to take.
-    fn launch(&mut self) -> Res<()> {
+    /// A daemon on a fresh home, started first on the port `other` holds, as one is when another
+    /// test's daemon takes the port it picked before it can.
+    pub(crate) fn start_on_port_of(other: &Self) -> Res<Self> {
+        let mut daemon = Self::prepared(&[])?;
+        daemon.start_on(other.port)?;
+        Ok(daemon)
+    }
+
+    /// Starts the daemon on its home on `port`, then on a newly picked port each time it finds
+    /// its port taken, `PORT_TRIES` in all, and waits until it answers.
+    fn start_on(&mut self, port: u16) -> Res<()> {
+        let (mut port, mut tried) = (port, 1);
+        loop {
+            self.launch(port)?;
+            if self.answering()? == Started::Answering {
+                return Ok(());
+            }
+            if tried == PORT_TRIES {
+                return Err(format!(
+                    "the daemon found its port taken on each of {PORT_TRIES} tries:\n{}",
+                    self.log()
+                )
+                .into());
+            }
+            writeln!(
+                std::io::stderr(),
+                "the daemon on {} found port {port} taken; starting it on another",
+                self.home.display()
+            )?;
+            (port, tried) = (free_port()?, tried + 1);
+        }
+    }
+
+    /// Starts the daemon on its home, on `port`.
+    fn launch(&mut self, port: u16) -> Res<()> {
         if self.running() {
             return Err("the daemon is still running".into());
         }
-        self.port = std::net::TcpListener::bind("127.0.0.1:0")?
-            .local_addr()?
-            .port();
+        self.port = port;
         let mut child = Command::new(&self.binary)
             .env_clear()
             .envs(self.env.iter().map(|(k, v)| (k, v)))
@@ -412,21 +459,24 @@ impl Daemon {
         Ok(())
     }
 
-    /// Waits for the daemon to answer over HTTP, with its socket where its holders' are looked
-    /// for.
-    fn answering(&mut self) -> Res<()> {
+    /// Waits for the daemon to answer on its socket. The socket is in its own home, so only it
+    /// can answer there, and it binds the socket only once it holds its port. Over TCP, another
+    /// test's daemon could answer on a port this one found taken.
+    fn answering(&mut self) -> Res<Started> {
         let started = Instant::now();
         loop {
             if let Some(status) = self.exited()? {
-                return Err(format!("the daemon exited, {status}:\n{}", self.log()).into());
-            }
-            let health = http::request(&self.tcp(), "GET", "/v1/health", &[], b"");
-            // An unpaired caller is answered 401, which is answer enough that the daemon is up.
-            if health.is_ok_and(|r| matches!(r.status, 200 | 401)) {
-                if self.socket().exists() {
-                    return Ok(());
+                self.ended()
+                    .map_err(|e| format!("{e}; it exited, {status}:\n{}", self.log()))?;
+                let log = self.log();
+                if log.contains(&format!("can't listen on {}: ", self.url())) {
+                    return Ok(Started::PortTaken);
                 }
-                return Err(format!("no socket at {}", self.socket().display()).into());
+                return Err(format!("the daemon exited, {status}:\n{log}").into());
+            }
+            let health = self.call("GET", "/v1/health", None::<&()>);
+            if health.is_ok_and(|r| r.status == 200) {
+                return Ok(Started::Answering);
             }
             if started.elapsed() > START {
                 return Err(
@@ -434,6 +484,17 @@ impl Daemon {
                 );
             }
             thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    /// As `answering`, with its port taken an error.
+    #[cfg(target_os = "linux")]
+    fn answered(&mut self) -> Res<()> {
+        match self.answering()? {
+            Started::Answering => Ok(()),
+            Started::PortTaken => {
+                Err(format!("port {} was taken:\n{}", self.port, self.log()).into())
+            }
         }
     }
 

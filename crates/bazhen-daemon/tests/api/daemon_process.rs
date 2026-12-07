@@ -25,6 +25,23 @@ fn exits_already_running_when_a_second_starts_on_its_home_and_leaves_the_first_a
 }
 
 #[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn starts_on_another_port_when_another_daemon_holds_the_one_it_was_given() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let holder = Daemon::start().unwrap();
+    let daemon = Daemon::start_on_port_of(&holder).unwrap();
+    assert_ne!(daemon.url(), holder.url());
+    for daemon in [&holder, &daemon] {
+        let health = daemon.call("GET", "/v1/health", None::<&()>).unwrap();
+        assert_eq!(health.status, 200, "{}", health.text());
+        let health = daemon
+            .browser("GET", "/v1/health", &[], None::<&()>)
+            .unwrap();
+        assert!(matches!(health.status, 200 | 401), "{}", health.text());
+    }
+}
+
+#[test]
 #[cfg(target_os = "linux")]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn serves_with_one_of_two_daemons_started_at_once_on_a_home_and_the_other_exits_1() {
