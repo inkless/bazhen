@@ -260,10 +260,11 @@ function readCorpus(corpus: Readonly<Record<string, string>>): {
  * What a case checks, as text that two copies of the case share only when it is the same: its
  * name and `from` don't count, and nor do the live lists it names (`uses`), which the runner
  * checks against its family's but never feeds to the check; its rules' patterns do. Of its files,
- * only those it changes from its file's base count, so a change to the base that every case of
- * the file shares changes only the cases that edit what changed.
+ * only those it changes from its file's base count, and those its findings name, so a change to
+ * the base that every case of the file shares changes only the cases that edit what changed or
+ * expect a finding in it.
  */
-export function caseContent({ family, args, own, findings, patterns }: CorpusCase): string {
+export function caseContent({ family, args, files, own, findings, patterns }: CorpusCase): string {
   const sorted = (value: unknown): unknown =>
     Array.isArray(value)
       ? value.map(sorted)
@@ -274,5 +275,6 @@ export function caseContent({ family, args, own, findings, patterns }: CorpusCas
               .map((key) => [key, sorted(value[key])]),
           )
         : value;
-  return JSON.stringify(sorted({ family, args, own, findings, patterns }));
+  const named = Object.fromEntries(findings.map((f) => [f.file, files[f.file] ?? null]));
+  return JSON.stringify(sorted({ family, args, own, named, findings, patterns }));
 }
