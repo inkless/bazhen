@@ -4,6 +4,7 @@
 
 use std::convert::Infallible;
 use std::future::Future as _;
+use std::io;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -18,6 +19,7 @@ use hyper::body::{Body, Bytes, Frame, Incoming, SizeHint};
 use hyper::server::conn::http1;
 use hyper::service::service_fn;
 use hyper_util::rt::{TokioIo, TokioTimer};
+use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, watch};
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
@@ -42,6 +44,8 @@ pub(crate) struct Limits {
     /// How many connections are served at once. A later one waits in the backlog until one
     /// ends, so connections to one listener can't take the descriptors the other needs.
     pub(crate) connections: usize,
+    /// How long a connection hyper ends still reads what its client sends: [`LINGER`].
+    pub(crate) linger: Duration,
 }
 
 /// The loopback HTTP listener's limits: Node's defaults.
@@ -50,6 +54,7 @@ pub(crate) const HTTP: Limits = Limits {
     request: Some(Duration::from_secs(300)),
     head_bytes: 16 * 1024,
     connections: 128,
+    linger: LINGER,
 };
 
 /// The fewest connections the socket serves at once, however few descriptors the daemon has.
@@ -236,7 +241,7 @@ pub(crate) async fn serve_on<L>(
             .timer(TokioTimer::new())
             .header_read_timeout(limits.head)
             .max_header_size(limits.head_bytes)
-            .serve_connection(TokioIo::new(io), service)
+            .serve_connection(TokioIo::new(Lingering::new(io, limits.linger)), service)
             .with_upgrades();
         let stopping = stop.clone();
         tracker.spawn(async move {
@@ -336,6 +341,104 @@ fn timed_out() -> Response {
         .into_response()
 }
 
+/// How long a closing connection still reads what its client sends: closed sooner, a body that
+/// arrives after its answer draws a reset (RST), which on macOS discards the unread answer.
+const LINGER: Duration = Duration::from_millis(500);
+
+/// The most a closing connection reads and drops before it closes anyway.
+const LINGER_BYTES: usize = 256 * 1024;
+
+/// A connection's stream, closed as a lingering close when hyper ends the connection: its
+/// shutdown shuts the write half, so the client sees its answer end, then reads and drops what the
+/// client still sends until the client closes its own half, for at most `linger` and
+/// [`LINGER_BYTES`]. A request refused before its body is read leaves that body on its way, and
+/// hyper reads no more of it.
+struct Lingering<I> {
+    io: I,
+    linger: Duration,
+    closing: Option<Closing>,
+}
+
+struct Closing {
+    by: Pin<Box<tokio::time::Sleep>>,
+    dropped: usize,
+}
+
+impl<I> Lingering<I> {
+    fn new(io: I, linger: Duration) -> Self {
+        Self {
+            io,
+            linger,
+            closing: None,
+        }
+    }
+}
+
+impl<I: AsyncRead + Unpin> AsyncRead for Lingering<I> {
+    fn poll_read(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.get_mut().io).poll_read(cx, buf)
+    }
+}
+
+impl<I: AsyncRead + AsyncWrite + Unpin> AsyncWrite for Lingering<I> {
+    fn poll_write(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        Pin::new(&mut self.get_mut().io).poll_write(cx, buf)
+    }
+
+    fn poll_write_vectored(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        bufs: &[io::IoSlice<'_>],
+    ) -> Poll<io::Result<usize>> {
+        Pin::new(&mut self.get_mut().io).poll_write_vectored(cx, bufs)
+    }
+
+    fn is_write_vectored(&self) -> bool {
+        self.io.is_write_vectored()
+    }
+
+    fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.get_mut().io).poll_flush(cx)
+    }
+
+    fn poll_shutdown(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        let Self {
+            io,
+            linger,
+            closing,
+        } = self.get_mut();
+        if closing.is_none() {
+            match Pin::new(&mut *io).poll_shutdown(cx) {
+                Poll::Ready(Ok(())) => {}
+                not_shut => return not_shut,
+            }
+        }
+        let closing = closing.get_or_insert_with(|| Closing {
+            by: Box::pin(tokio::time::sleep(*linger)),
+            dropped: 0,
+        });
+        let mut scratch = [0; 8 * 1024];
+        while closing.dropped < LINGER_BYTES {
+            let mut read = ReadBuf::new(&mut scratch);
+            match Pin::new(&mut *io).poll_read(cx, &mut read) {
+                Poll::Ready(Ok(())) if read.filled().is_empty() => return Poll::Ready(Ok(())),
+                Poll::Ready(Ok(())) => closing.dropped += read.filled().len(),
+                Poll::Ready(Err(_)) => return Poll::Ready(Ok(())),
+                Poll::Pending => return closing.by.as_mut().poll(cx).map(Ok),
+            }
+        }
+        Poll::Ready(Ok(()))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::Instant;
@@ -380,6 +483,7 @@ mod tests {
         request: Some(Duration::from_millis(300)),
         head_bytes: 16 * 1024,
         connections: 1,
+        linger: LINGER,
     };
 
     fn runtime() -> tokio::runtime::Runtime {
@@ -399,6 +503,7 @@ mod tests {
             .route("/echo", post(|body: Bytes| async move { body }))
             .route("/held", post(held))
             .route("/later", post(read_later))
+            .route("/refused", post(refused))
             .route("/ws", get(held_open));
         let stop = CancellationToken::new();
         let tracker = TaskTracker::new();
@@ -428,6 +533,11 @@ mod tests {
         axum::body::to_bytes(request.into_body(), 1024)
             .await
             .unwrap()
+    }
+
+    /// A refusal that leaves the body unread, as the daemon's guards refuse a request.
+    async fn refused() -> StatusCode {
+        StatusCode::FORBIDDEN
     }
 
     /// A WebSocket that holds its connection's place until the client closes it.
@@ -574,6 +684,80 @@ mod tests {
             // Closed once answered, not left open until the client gives up.
             assert!(waited < Duration::from_secs(2), "{waited:?}");
         });
+    }
+
+    #[test]
+    fn reads_a_body_that_arrives_after_its_refusal_rather_than_resetting_the_client() {
+        runtime().block_on(async {
+            // Past any stall between the client's reads and writes, so only its close ends the
+            // linger.
+            let (address, stop, tracker) = serving(Limits {
+                linger: Duration::from_secs(60),
+                ..SHORT
+            })
+            .await;
+            let mut client = TcpStream::connect(address).await.unwrap();
+            client
+                .write_all(b"POST /refused HTTP/1.1\r\nhost: x\r\nconnection: close\r\ncontent-length: 2\r\n\r\n")
+                .await
+                .unwrap();
+            let said = read_for(&mut client, Duration::from_secs(5)).await;
+            client.write_all(b"{}").await.unwrap();
+            let shut = client.shutdown().await.map_err(|err| err.kind());
+            stop.cancel();
+            tracker.close();
+            tokio::time::timeout(Duration::from_secs(5), tracker.wait())
+                .await
+                .unwrap();
+            let reset = client.take_error().unwrap().map(|err| err.kind());
+            assert!(said.starts_with("HTTP/1.1 403"), "{said}");
+            assert_eq!((shut, reset), (Ok(()), None));
+        });
+    }
+
+    /// How long `Lingering` over one end of a pipe takes to shut down, on a paused clock, once
+    /// `client` has had its end, and what `client` read from it.
+    fn lingered(client: impl AsyncFnOnce(&mut tokio::io::DuplexStream)) -> (Duration, Vec<u8>) {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .start_paused(true)
+            .build()
+            .unwrap()
+            .block_on(async {
+                let (server, mut peer) = tokio::io::duplex(2 * LINGER_BYTES);
+                let mut server = Lingering::new(server, LINGER);
+                server.write_all(b"answer").await.unwrap();
+                client(&mut peer).await;
+                let started = tokio::time::Instant::now();
+                server.shutdown().await.unwrap();
+                let took = started.elapsed();
+                let mut read = Vec::new();
+                peer.read_to_end(&mut read).await.unwrap();
+                (took, read)
+            })
+    }
+
+    #[test]
+    fn lingers_until_the_client_closes_its_half() {
+        let (took, read) = lingered(async |peer| {
+            peer.write_all(b"{}").await.unwrap();
+            peer.shutdown().await.unwrap();
+        });
+        assert_eq!((took, read.as_slice()), (Duration::ZERO, &b"answer"[..]));
+    }
+
+    #[test]
+    fn lingers_no_longer_than_its_limit_for_a_client_that_keeps_its_half_open() {
+        let (took, read) = lingered(async |peer| peer.write_all(b"{}").await.unwrap());
+        assert_eq!((took, read.as_slice()), (LINGER, &b"answer"[..]));
+    }
+
+    #[test]
+    fn lingers_no_longer_than_its_byte_limit_for_a_client_that_sends_without_end() {
+        let (took, _) = lingered(async |peer| {
+            peer.write_all(&vec![0; LINGER_BYTES]).await.unwrap();
+        });
+        assert_eq!(took, Duration::ZERO);
     }
 
     #[test]
