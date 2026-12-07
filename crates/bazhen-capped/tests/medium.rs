@@ -282,6 +282,51 @@ fn fails_a_run_whose_command_passed_but_left_a_process_running_and_names_it() {
     );
 }
 
+/// The capped binary as a task's run, as `as_run`, with a `ps` first on its `PATH` that fails
+/// whatever it is asked, as one a loaded machine runs too late would.
+#[cfg(target_os = "macos")]
+fn as_run_without_ps(name: &str, script: &str) -> Result<(Option<i32>, String)> {
+    use std::os::unix::fs::PermissionsExt as _;
+    let scratch = Scratch::new(name)?;
+    let ps = scratch.path("ps");
+    std::fs::write(&ps, "#!/bin/sh\nexit 1\n")?;
+    std::fs::set_permissions(&ps, std::fs::Permissions::from_mode(0o755))?;
+    let path = format!(
+        "{}:{}",
+        scratch.0.display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let ran = capped(&["--memory", "1G", "--time", "1m", "--", "sh", "-c", script])
+        .env("PATH", path)
+        .output()?;
+    Ok((
+        ran.status.code(),
+        String::from_utf8_lossy(&ran.stderr).into_owned(),
+    ))
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_watched_run_reads_its_memory_with_no_ps_to_answer() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let (code, stderr) = as_run_without_ps("no-ps-memory", "sleep 1").unwrap();
+    assert!(
+        code == Some(0) && !stderr.contains("watchdog couldn't read"),
+        "{stderr}"
+    );
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_watched_run_names_what_its_command_left_running_with_no_ps_to_answer() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let (code, stderr) = as_run_without_ps("no-ps-left", LEAVES_ONE).unwrap();
+    let named = "capped: stopped 1 process(es) its command left running: sleep ×1";
+    assert!(code == Some(1) && stderr.contains(named), "{stderr}");
+}
+
 /// Sets this process's file limit back to what it held, as it drops.
 #[cfg(target_os = "linux")]
 struct NofileRestored(rustix::process::Rlimit);
