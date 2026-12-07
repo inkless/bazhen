@@ -14,7 +14,16 @@ const SOURCES = ["check-standards.ts", "signal-paths.ts"];
 function undeclared(graph: Graph): string[] {
   return Object.entries(FAMILIES).flatMap(([family, { run, lists }]) => {
     const read = liveLists(graph, run.name);
-    const c = { family, name: "c", uses: [], args: {}, files: {}, findings: [], patterns: {} };
+    const c = {
+      family,
+      name: "c",
+      uses: [],
+      args: {},
+      files: {},
+      own: {},
+      findings: [],
+      patterns: {},
+    };
     const declared = [...(lists?.(c) ?? [])].toSorted();
     return read.join() === declared.join()
       ? []

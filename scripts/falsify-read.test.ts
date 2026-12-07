@@ -302,6 +302,15 @@ describe("corpusCases", () => {
     expect(corpusCases({ x: "" }, base, {})).toMatchObject({ side: "base" });
   });
 
+  it("takes no case as new for a change to the base it leaves as it was", () => {
+    const names = (head: string) =>
+      caseNames(corpusCases({ [MACROS_FILE]: MACROS }, { [MACROS_FILE]: head }, {}));
+    expect([
+      names(MACROS.replace('"a.rs" = "base"', '"a.rs" = "base"\n"c.rs" = ""')),
+      names(MACROS.replace('"a.rs" = "base"', '"a.rs" = "bake"')),
+    ]).toEqual([[], ["edits the base"]]);
+  });
+
   it("gives each changed case its from, and why it isn't moved", () => {
     expect(corpusCases({}, { [MACROS_FILE]: MACROS }, {})).toEqual([
       {

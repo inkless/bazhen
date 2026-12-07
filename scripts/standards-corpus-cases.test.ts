@@ -46,6 +46,12 @@ const editing = (old: string) =>
 const written = (...lines: string[]) =>
   parseCorpus({ [DECODERS]: ["[[case]]", ...lines].join("\n") }).map(caseContent);
 
+/** What each case of the decoders file checks, with `base` for its api.rs line of the base. */
+const over = (base: string) =>
+  parseCorpus({
+    [DECODERS]: decoders.replace('"crates/p/tests/api.rs" = "fn helper() {}"', base),
+  }).map(caseContent);
+
 /** Which part of the case a refusal names, parsing the decoders file with `line` added. */
 function refusedAt(line: string): string {
   try {
@@ -77,6 +83,11 @@ describe("parseCorpus", () => {
           "crates/p/src/lib.rs": "pub fn decode(b: &[u8]) {}\npub fn send(b: &[u8]) {}\n",
           "crates/p/src/two.rs": "impl A {}",
         },
+        own: {
+          "crates/p/src/lib.rs": "pub fn decode(b: &[u8]) {}\npub fn send(b: &[u8]) {}\n",
+          "crates/p/src/two.rs": "impl A {}",
+          "crates/p/tests/api.rs": null,
+        },
         findings: [
           {
             rule: "decoders.unlisted",
@@ -98,6 +109,7 @@ describe("parseCorpus", () => {
           "crates/p/src/lib.rs": "pub fn decode(b: &[u8]) {}\nfn send(b: &[u8]) {}\n",
           "crates/p/tests/api.rs": "fn helper() {}",
         },
+        own: {},
         findings: [],
         patterns: {},
       },
@@ -240,13 +252,20 @@ describe("caseContent", () => {
     const content = caseContent(one);
     expect(
       [
-        { ...one, files: { ...one.files, "crates/p/src/two.rs": "impl B {}" } },
+        { ...one, own: { ...one.own, "crates/p/src/two.rs": "impl B {}" } },
+        { ...one, own: { ...one.own, "crates/p/tests/api.rs": "fn helper() {}" } },
         { ...one, args: {} },
         { ...one, patterns: { "decoders.unlisted": "takes bytes" } },
         { ...one, findings: one.findings.map((f) => ({ ...f, item: "decode" })) },
         { ...one, family: "attributes" },
       ].map((changed) => caseContent(changed) === content),
-    ).toEqual([false, false, false, false, false]);
+    ).toEqual([false, false, false, false, false, false]);
     expect(caseContent({ ...one, uses: ["standards/signals.toml:ALLOWED_SIGNALS"] })).toBe(content);
+  });
+
+  it("is the same over another base, but for the files the case changes from it", () => {
+    expect(over('"crates/p/tests/api.rs" = "fn other() {}"\n"crates/p/src/three.rs" = ""')).toEqual(
+      over('"crates/p/tests/api.rs" = "fn helper() {}"'),
+    );
   });
 });
