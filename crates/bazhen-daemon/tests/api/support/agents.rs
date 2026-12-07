@@ -294,7 +294,7 @@ impl Daemon {
     /// The daemon's log, then from each Claude Code agent's debug log, written when the daemon
     /// runs with `DEBUG=1`, the hooks it ran and its last lines. A hook missing from the debug
     /// log never ran; for one there that the daemon didn't act on, its log says why.
-    fn explanation(&self) -> String {
+    pub(crate) fn explanation(&self) -> String {
         let mut parts = vec![format!("---- the daemon's log\n{}", self.log())];
         let sessions = self.claude_sessions().unwrap_or_else(|e| {
             parts.push(format!("---- no sessions read from the store: {e}"));
