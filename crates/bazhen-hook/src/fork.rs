@@ -4,16 +4,21 @@
               ran, which no restart renaming another build over the hook's path can change, as \
               re-running the hook by its path can; std and rustix have no fork. And on macOS \
               proc_pidinfo's PROC_PIDTASKINFO, the one call that counts this process's threads, \
-              which a fork needs to be one; rustix doesn't cover it"
+              which a fork needs to be one; rustix doesn't cover it. And libc's _exit, so a copy \
+              that can't leave the shell's group or stdio ends without running what the process \
+              it was forked from registered to run at exit"
 )]
 
 //! A copy of this process, to carry on with a command's work once the process the shell ran has
 //! exited.
+//!
+//! Where this process's threads can't be counted, as with no `/proc` mounted or a `/proc/self` that
+//! names no process, nothing is forked and nothing reported: the count fails closed.
 
 use std::fs::File;
 use std::io;
 
-use rustix::process::setpgid;
+use rustix::process::{Pid, setpgid};
 use rustix::stdio::{dup2_stderr, dup2_stdin, dup2_stdout};
 
 /// Which side of the fork a caller is on.
@@ -31,8 +36,8 @@ pub(crate) enum Forked {
 ///
 /// Only a process with one thread is forked: a copy of one with more could find a lock, malloc's
 /// among them, held by a thread the copy doesn't have, and wait on it forever. None, with nothing
-/// forked, when another thread runs or the count can't be read, or the fork fails; and in a copy
-/// that can't leave the group or the shell's stdio, which then has nothing to do but exit.
+/// forked, when another thread runs or the count can't be read, or the fork fails: None is only
+/// ever the process the shell ran. A copy that can't leave the group or the shell's stdio exits.
 pub(crate) fn detach() -> Option<Forked> {
     if threads().ok()? != 1 {
         return None;
@@ -43,10 +48,27 @@ pub(crate) fn detach() -> Option<Forked> {
     // carries on in the child as it was.
     let pid = unsafe { libc::fork() };
     match pid {
-        0 => on_its_own().ok().map(|()| Forked::Child),
-        pid if pid > 0 => Some(Forked::Parent),
+        0 => match on_its_own() {
+            Ok(()) => Some(Forked::Child),
+            Err(_) => exit_now(0),
+        },
+        pid if pid > 0 => {
+            // Set from both sides, so the copy is out of the shell's group before the parent
+            // exits, whichever runs first: until then a Ctrl-C, or the hangup as the shell exits,
+            // reaches it. The copy's own call is the one whose failure ends it, so the parent's
+            // is ignored: EACCES or ESRCH only say the copy got there first or has already gone.
+            let _ = Pid::from_raw(pid).map(|copy| setpgid(Some(copy), Some(copy)));
+            Some(Forked::Parent)
+        }
         _ => None,
     }
+}
+
+/// Ends this process at once with `code`, running nothing registered to run at exit: in a copy,
+/// those are the original's.
+pub(crate) fn exit_now(code: i32) -> ! {
+    // SAFETY: _exit takes a status by value, touches no memory of this process and never returns.
+    unsafe { libc::_exit(code) }
 }
 
 /// Puts the copy in a process group of its own and points its stdio at `/dev/null`.
@@ -61,7 +83,7 @@ fn on_its_own() -> io::Result<()> {
 
 /// How many threads this process has, from field 20 of its `/proc/self/stat`.
 #[cfg(target_os = "linux")]
-fn threads() -> io::Result<usize> {
+pub(crate) fn threads() -> io::Result<usize> {
     let stat = std::fs::read("/proc/self/stat")?;
     bazhen_pid::stat::stat_field(&stat, 20)
         .and_then(|field| std::str::from_utf8(field).ok())
@@ -71,7 +93,7 @@ fn threads() -> io::Result<usize> {
 
 /// How many threads this process has, from its `proc_taskinfo`.
 #[cfg(target_os = "macos")]
-fn threads() -> io::Result<usize> {
+pub(crate) fn threads() -> io::Result<usize> {
     let mut info = std::mem::MaybeUninit::<libc::proc_taskinfo>::zeroed();
     let size = libc::c_int::try_from(std::mem::size_of::<libc::proc_taskinfo>())
         .map_err(io::Error::other)?;

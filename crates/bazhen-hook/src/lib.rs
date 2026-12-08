@@ -497,17 +497,19 @@ mod tests {
 
     #[test]
     fn forks_nothing_while_another_thread_runs() {
+        let before = fork::threads().unwrap();
         let (release, released) = std::sync::mpsc::channel::<()>();
         let other = std::thread::spawn(move || {
             let _ = released.recv();
         });
+        let during = fork::threads().unwrap();
         let forked = fork::detach();
-        // A copy has no `other` to join: it leaves at once, and the test fails in the parent.
+        // A copy has no `other` to join, and may find a lock held by a thread it lacks.
         if forked == Some(fork::Forked::Child) {
-            std::process::exit(1);
+            fork::exit_now(1);
         }
         drop(release);
         other.join().unwrap();
-        assert_eq!(forked, None);
+        assert_eq!((during.checked_sub(before), forked), (Some(1), None));
     }
 }

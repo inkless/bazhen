@@ -173,8 +173,9 @@ fn reports_the_line_from_the_build_that_read_it_once_a_restart_points_the_path_e
         .take()
         .ok_or("no stdin")?
         .write_all(b"make test")?;
-    assert_eq!(ended(&mut shell)?.code(), Some(0));
-    let request = stub.next()?;
+    // Unwrapped here, not passed up, so a report that never arrives panics in the test's own code.
+    assert_eq!(ended(&mut shell).unwrap().code(), Some(0));
+    let request = stub.next().unwrap();
     assert_eq!(
         (request.path, request.body),
         (
@@ -197,8 +198,8 @@ fn sent_by_a_copy_in_a_group_of_its_own(shell: &Child, request: &Request) -> (bo
 }
 
 #[test]
-fn hands_a_line_to_a_copy_in_a_group_of_its_own() -> Result<()> {
-    let (status, shell, request) = report(&["shell-report"], b"ls", "line")?;
+fn hands_a_line_to_a_copy_in_a_group_of_its_own() {
+    let (status, shell, request) = report(&["shell-report"], b"ls", "line").unwrap();
     assert_eq!(
         (
             status.code(),
@@ -215,12 +216,12 @@ fn hands_a_line_to_a_copy_in_a_group_of_its_own() -> Result<()> {
         sent_by_a_copy_in_a_group_of_its_own(&shell, &request),
         (true, true, true)
     );
-    Ok(())
 }
 
 #[test]
-fn hands_a_decline_to_a_copy_in_a_group_of_its_own() -> Result<()> {
-    let (status, shell, request) = report(&["shell-prompt", "--no-retype"], b"", "decline")?;
+fn hands_a_decline_to_a_copy_in_a_group_of_its_own() {
+    let (status, shell, request) =
+        report(&["shell-prompt", "--no-retype"], b"", "decline").unwrap();
     assert_eq!(
         (status.code(), request.path.as_str(), &request.body),
         (
@@ -233,5 +234,4 @@ fn hands_a_decline_to_a_copy_in_a_group_of_its_own() -> Result<()> {
         sent_by_a_copy_in_a_group_of_its_own(&shell, &request),
         (true, true, true)
     );
-    Ok(())
 }

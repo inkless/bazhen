@@ -1397,7 +1397,8 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-hook/src/lib.rs::run" = """\
   reads stdin for hook_request, which forwards it unparsed; the reply goes to parse_reply, fuzzed"""
 "crates/bazhen-hook/src/shell_report.rs::read_line" = """\
-  reads at most MAX_LINE + 1 bytes of stdin for the copy to send, parsing none of them"""
+  reads at most MAX_LINE + 1 bytes of stdin, before the fork, for report_body, which \
+  shell_report fuzzes; parses none of them"""
 "crates/bazhen-hook/src/fork.rs::threads" = """\
   hands /proc/self/stat to stat_field, which bazhen-pid's proc_stat target fuzzes, and takes the \
   field only as a whole number"""
