@@ -65,13 +65,27 @@ case "$1" in
     echo "VITEST: $*" >> "$STUB_LOG"
     ran_said=""
     for bin in target/*/*; do
-      if [ -f "$bin" ]; then
+      if [ -f "$bin" ] && [ -x "$bin" ]; then
         said="$("$bin")"
         echo "RAN $bin: $said" >> "$STUB_LOG"
         ran_said="$ran_said$said
 "
       fi
     done
+    # A test that reads STUB_READS, as one reads a file `cargo xtask schema` generates: what it read
+    # joins what the binaries said, and while the file is missing it fails as it loads.
+    missing=""
+    if [ -n "${STUB_READS:-}" ]; then
+      if [ -f "$STUB_READS" ]; then
+        read_said="$(cat "$STUB_READS")"
+        echo "READ $STUB_READS: $read_said" >> "$STUB_LOG"
+        ran_said="$ran_said$read_said
+"
+      else
+        echo "MISSING $STUB_READS" >> "$STUB_LOG"
+        missing=1
+      fi
+    fi
     if [ "${STUB_HANG_VITEST:-}" = 1 ]; then
       # What falsify's reporter records of a run stopped while its second test ran, mid-write.
       if [ "${STUB_RECORD:-}" = 1 ]; then
@@ -135,6 +149,11 @@ case "$1" in
       msg="$messages"
       # A test of a symbol the source lacks: while a file under packages/ holds STUB_LOAD_IF, each
       # file run throws as it loads.
+      if [ -n "$missing" ]; then
+        printf '%s{"name":"%s/%s","status":"failed","message":"Error: Cannot find module %s","assertionResults":[]}' "$sep" "$(pwd)" "$file" "$STUB_READS" >> "$out"
+        sep=","
+        continue
+      fi
       if [ -n "${STUB_LOAD_IF:-}" ] && grep -rqsF -- "$STUB_LOAD_IF" packages; then
         printf '%s{"name":"%s/%s","status":"failed","message":"SyntaxError: no export named w","assertionResults":[]}' "$sep" "$(pwd)" "$file" >> "$out"
         sep=","
