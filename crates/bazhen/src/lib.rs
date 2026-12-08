@@ -31,6 +31,8 @@ mod waits;
 pub use bazhen_holder_proto;
 /// The protocol's messages, for the fuzz targets to name what they decode.
 pub use bazhen_protocol;
+/// How long the CLI waits on a call that starts a harness, for its tests to hold a run past.
+pub use call::START;
 
 use std::ffi::OsString;
 use std::path::Path;
