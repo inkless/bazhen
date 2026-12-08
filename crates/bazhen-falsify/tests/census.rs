@@ -6,7 +6,7 @@
 //! (crates/bazhen-tools) that runs `target/release` binaries isn't followed, so a test that runs
 //! one through `scripts/xtask.sh` needs a control.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -14,6 +14,7 @@ use std::process::Command;
 
 use bazhen_falsify::binaries::SHADOW;
 use bazhen_falsify::calls::Reader as _;
+use bazhen_falsify::changes::SHADOW_INPUTS;
 use bazhen_falsify::served::{ANSWER_WAIT, Served};
 
 type Result<T, E = Box<dyn Error>> = std::result::Result<T, E>;
@@ -154,6 +155,90 @@ fn read_the_shadow_where_falsify_finds_it() -> Result<()> {
         }
     }
     assert_eq!(reading, READS_SHADOW);
+    Ok(())
+}
+
+/// The `emit_schema` example's crate.
+const SCHEMA_EXAMPLE_CRATE: &str = "bazhen-protocol";
+
+/// The folder of each workspace crate the schema example is built from, as `crates/<name>/`: its
+/// crate, and the workspace crates it depends on, its dev-dependencies too, which an example may
+/// use, and theirs but for their dev-dependencies, as cargo's metadata names them.
+fn schema_example_crates() -> Result<BTreeSet<String>> {
+    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+    let out = Command::new(cargo)
+        .args([
+            "metadata",
+            "--no-deps",
+            "--offline",
+            "--format-version",
+            "1",
+        ])
+        .current_dir(root())
+        .output()?;
+    if !out.status.success() {
+        return Err(String::from_utf8_lossy(&out.stderr).into());
+    }
+    let metadata: serde_json::Value = serde_json::from_slice(&out.stdout)?;
+    let top = root().canonicalize()?;
+    let folder = |path: &Path| -> Option<String> {
+        let rel = path.strip_prefix(&top).ok()?.to_str()?;
+        Some(format!("{rel}/"))
+    };
+    let packages = metadata
+        .get("packages")
+        .and_then(serde_json::Value::as_array)
+        .ok_or("no packages")?;
+    let mut by_folder: BTreeMap<String, &serde_json::Value> = BTreeMap::new();
+    let mut start = None;
+    for package in packages {
+        let manifest = Path::new(
+            package
+                .get("manifest_path")
+                .and_then(serde_json::Value::as_str)
+                .ok_or("no manifest")?,
+        );
+        let dir = manifest
+            .parent()
+            .and_then(folder)
+            .ok_or("a manifest outside the repository")?;
+        if package.get("name").and_then(serde_json::Value::as_str) == Some(SCHEMA_EXAMPLE_CRATE) {
+            start = Some(dir.clone());
+        }
+        by_folder.insert(dir, package);
+    }
+    let start = start.ok_or("no schema example crate")?;
+    let mut found = BTreeSet::new();
+    let mut queue = vec![(start, true)];
+    while let Some((dir, is_start)) = queue.pop() {
+        if !found.insert(dir.clone()) {
+            continue;
+        }
+        let deps = by_folder
+            .get(&dir)
+            .and_then(|p| p.get("dependencies"))
+            .and_then(serde_json::Value::as_array)
+            .ok_or("a dependency the workspace doesn't list")?;
+        for dep in deps {
+            let dev = dep.get("kind").and_then(serde_json::Value::as_str) == Some("dev");
+            if let Some(path) = dep.get("path").and_then(serde_json::Value::as_str)
+                && (is_start || !dev)
+            {
+                queue.push((folder(Path::new(path)).ok_or("a path outside")?, false));
+            }
+        }
+    }
+    Ok(found)
+}
+
+#[test]
+fn list_each_crate_the_shadow_is_generated_from_as_its_input() -> Result<()> {
+    let listed: BTreeSet<String> = SHADOW_INPUTS
+        .iter()
+        .filter(|i| i.starts_with("crates/") && i.matches('/').count() == 2)
+        .map(|i| (*i).to_owned())
+        .collect();
+    assert_eq!(schema_example_crates()?, listed);
     Ok(())
 }
 

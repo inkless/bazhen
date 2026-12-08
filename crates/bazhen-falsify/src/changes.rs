@@ -115,8 +115,9 @@ const GENERATED: [Generated; 5] = [
         outputs: &["packages/protocol/fixtures/numbers/"],
     },
     // `cargo xtask schema` publishes the schema, and writes the protocol id and the web's zod, from
-    // the types of the Rust protocol and the holder's bodies. A crate is reverted only for a test
-    // that runs a binary, so only then are these. The zod and the TypeScript id, under src/gen/,
+    // the types of the Rust protocol and the holder's bodies, and both read bazhen-json. A crate is
+    // reverted only for a test that runs a binary or reads the protocol's shadow, so only then are
+    // these. The zod and the TypeScript id, under src/gen/,
     // are source the check reverts whenever it reverts TypeScript, so they are listed too: one
     // reverted alone would leave an id that no longer hashes the schema beside it.
     Generated {
@@ -125,6 +126,7 @@ const GENERATED: [Generated; 5] = [
             "crates/bazhen-xtask/src/schema/",
             "crates/bazhen-protocol/",
             "crates/bazhen-holder-proto/",
+            "crates/bazhen-json/",
         ],
         outputs: &[
             "packages/protocol/schema/",
@@ -140,6 +142,7 @@ const GENERATED: [Generated; 5] = [
             "crates/bazhen-holder-proto/",
             "crates/bazhen-core/",
             "crates/bazhen-protocol/",
+            "crates/bazhen-json/",
             "crates/bazhen-daemon/roles/",
         ],
         outputs: &[
@@ -150,10 +153,33 @@ const GENERATED: [Generated; 5] = [
     // And the API's fixtures from bazhen-protocol's types and the examples its emit_api_fixtures
     // reads, under the crate's examples/api_inputs/.
     Generated {
-        sources: &["crates/bazhen-xtask/src/schema/", "crates/bazhen-protocol/"],
+        sources: &[
+            "crates/bazhen-xtask/src/schema/",
+            "crates/bazhen-protocol/",
+            "crates/bazhen-json/",
+        ],
         outputs: &["packages/protocol/fixtures/api/"],
     },
 ];
+
+/// What `cargo xtask schema` writes the protocol's shadow from, each a path or a folder ending in
+/// `/`: its schema module; the crates the example it runs is built from, `bazhen-protocol` and the
+/// workspace's crates it depends on, dev-dependencies included, which the census holds to cargo's;
+/// and the published schema and API fixtures it plants the corpus in.
+pub const SHADOW_INPUTS: [&str; 6] = [
+    "crates/bazhen-xtask/src/schema/",
+    "crates/bazhen-protocol/",
+    "crates/bazhen-holder-proto/",
+    "crates/bazhen-json/",
+    "packages/protocol/schema/",
+    "packages/protocol/fixtures/api/",
+];
+
+/// Whether `path` is one of `SHADOW_INPUTS`.
+#[must_use]
+pub fn is_shadow_input(path: &str) -> bool {
+    within(path, &SHADOW_INPUTS)
+}
 
 fn within(path: &str, entries: &[&str]) -> bool {
     entries
