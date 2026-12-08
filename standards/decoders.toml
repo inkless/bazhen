@@ -1287,6 +1287,10 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-hook/src/lib.rs::hook_request" = "an encoder: it writes the request"
 "crates/bazhen/src/call.rs::Daemon::call" = """\
   writes a request; the reply goes to reply::decode, fuzzed"""
+"crates/bazhen/src/call.rs::Daemon::ask" = """\
+  writes a request and returns the reply's bytes unread, for call::read"""
+"crates/bazhen/src/call.rs::read" = """\
+  hands the reply to reply::decode, fuzzed, and maps what it refused; parses no bytes itself"""
 "crates/bazhen-client/src/sha256.rs::sha256" = """\
   a hash of the run directory's path, which the caller made from its own settings; it reads its \
   input as data only"""
