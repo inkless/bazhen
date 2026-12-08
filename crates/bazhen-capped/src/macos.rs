@@ -2,9 +2,7 @@
     unsafe_code,
     reason = "libproc's proc_listpids, which lists a process's children or a group's members, and \
               proc_pidinfo, which reads a process's resident memory and its name, are what ps \
-              calls; rustix covers neither, and only unsafe can call them; libproc answers 0 for \
-              an error, so this thread's errno, which only __error reaches, is written 0 before \
-              each call"
+              calls; rustix covers neither, and only unsafe can call them"
 )]
 
 //! What a run reads of its processes on macOS, from libproc in this process: no `ps` to start, so
@@ -71,7 +69,7 @@ fn listed(kind: u32, of: u32) -> io::Result<Vec<u32>> {
             ),
             None => (ptr::null_mut(), 0),
         };
-        answered(|| {
+        bazhen_pid::answered(|| {
             // SAFETY: `buffer` is null, for the size the answer needs, or writable for `size`
             // bytes, which the call writes no more than, and it returns how many it wrote.
             unsafe { libc::proc_listpids(kind, of, buffer, size) }
@@ -110,7 +108,7 @@ fn info<T: Info>(pid: u32) -> io::Result<T> {
     let raw = libc::c_int::try_from(pid).map_err(io::Error::other)?;
     let mut record = MaybeUninit::<T>::uninit();
     let size = libc::c_int::try_from(std::mem::size_of::<T>()).map_err(io::Error::other)?;
-    let written = answered(|| {
+    let written = bazhen_pid::answered(|| {
         // SAFETY: `record` is writable for `size` bytes, which the call writes no more than, and
         // it returns how many it wrote.
         unsafe { libc::proc_pidinfo(raw, T::FLAVOR, 0, record.as_mut_ptr().cast(), size) }
@@ -122,20 +120,4 @@ fn info<T: Info>(pid: u32) -> io::Result<T> {
     }
     // SAFETY: the call wrote the whole record, and `T` is an `Info`, which any bytes make valid.
     Ok(unsafe { record.assume_init() })
-}
-
-/// The bytes a libproc `call` wrote, or its error. libproc answers 0 for an error, with `errno`
-/// set, so `errno` is cleared first and 0 with none is an empty answer.
-fn answered(call: impl FnOnce() -> libc::c_int) -> io::Result<usize> {
-    // SAFETY: `__error` takes nothing and gives this thread's `errno`.
-    let errno = unsafe { libc::__error() };
-    // SAFETY: it points at this thread's `errno`, an int it may write for as long as it runs.
-    unsafe { *errno = 0 };
-    let written = call();
-    let error = io::Error::last_os_error();
-    match usize::try_from(written) {
-        Ok(0) if error.raw_os_error().is_some_and(|errno| errno != 0) => Err(error),
-        Ok(written) => Ok(written),
-        Err(_) => Err(error),
-    }
 }

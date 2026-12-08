@@ -9,7 +9,9 @@
               doesn't cover; and libc's sigaction, the one call that sets a signal's disposition \
               and reads SIGCHLD's SA_NOCLDWAIT flag, and sigemptyset, sigaddset and \
               pthread_sigmask, which unblock a signal, none of which rustix covers; and on macOS \
-              proc_pidinfo, the one call that names another process's parent; and \
+              proc_pidinfo, the one call that names another process's parent, user and name, \
+              which answers 0 for an error, so this thread's errno, which only __error reaches, is \
+              written 0 before each libproc call; and \
               Command::pre_exec, to make a child the leader of a session of its own between fork \
               and exec, which std's process_group can't"
 )]
@@ -148,36 +150,73 @@ pub(crate) fn peer_pid(socket: BorrowedFd<'_>) -> io::Result<RawPid> {
     Ok(pid)
 }
 
-/// `pid`'s parent, from `proc_pidinfo`'s `proc_bsdshortinfo`, which, unlike `proc_bsdinfo`, it
-/// gives for another user's process too. The error is the call's own: `ESRCH` for a pid with no
-/// process, or a zombie's.
+/// `pid`'s parent, from its `proc_bsdshortinfo`.
 #[cfg(target_os = "macos")]
 pub(crate) fn parent(pid: Pid) -> io::Result<RawPid> {
+    RawPid::try_from(short_info(pid)?.pbsi_ppid).map_err(io::Error::other)
+}
+
+/// `pid`'s `proc_bsdshortinfo`, which `proc_pidinfo`, unlike `proc_bsdinfo`, gives for another
+/// user's process too.
+#[cfg(target_os = "macos")]
+pub(crate) fn short_info(pid: Pid) -> io::Result<libc::proc_bsdshortinfo> {
+    short_info_with(pid, |buffer, size| {
+        // SAFETY: `buffer` is writable for `size` bytes, which the call writes no more than, and
+        // it returns how many it wrote.
+        unsafe {
+            libc::proc_pidinfo(
+                pid.as_raw_pid(),
+                libc::PROC_PIDT_SHORTBSDINFO,
+                0,
+                buffer,
+                size,
+            )
+        }
+    })
+}
+
+/// `pid`'s `proc_bsdshortinfo` as `call` writes it into a buffer of a size it is given. Short of
+/// the whole record, an empty answer with no `errno` included, what the call meant is unknown, and
+/// the error names no `errno`.
+#[cfg(target_os = "macos")]
+pub(crate) fn short_info_with(
+    pid: Pid,
+    call: impl FnOnce(*mut libc::c_void, libc::c_int) -> libc::c_int,
+) -> io::Result<libc::proc_bsdshortinfo> {
     let mut info = MaybeUninit::<libc::proc_bsdshortinfo>::uninit();
     let size = libc::c_int::try_from(std::mem::size_of::<libc::proc_bsdshortinfo>())
         .map_err(io::Error::other)?;
-    // SAFETY: `info` is writable for `size` bytes, which the call writes no more than, and it
-    // returns how many it wrote.
-    let written = unsafe {
-        libc::proc_pidinfo(
-            pid.as_raw_pid(),
-            libc::PROC_PIDT_SHORTBSDINFO,
-            0,
-            info.as_mut_ptr().cast(),
-            size,
-        )
-    };
-    if written <= 0 {
-        return Err(io::Error::last_os_error());
-    }
-    if written != size {
+    let written = answered(|| call(info.as_mut_ptr().cast(), size))?;
+    if usize::try_from(size).ok() != Some(written) {
         return Err(io::Error::other(format!(
             "process {pid:?}'s record came short: {written} of {size} bytes"
         )));
     }
     // SAFETY: the call wrote the whole struct, which is plain integers and bytes.
-    let info = unsafe { info.assume_init() };
-    RawPid::try_from(info.pbsi_ppid).map_err(io::Error::other)
+    Ok(unsafe { info.assume_init() })
+}
+
+/// The bytes a libproc `call` wrote, or its error. libproc answers 0 for an error, with `errno`
+/// set, so `errno` is cleared first and 0 with none is an empty answer.
+#[cfg(target_os = "macos")]
+pub(crate) fn answered(call: impl FnOnce() -> libc::c_int) -> io::Result<usize> {
+    set_errno(0);
+    let written = call();
+    let error = io::Error::last_os_error();
+    match usize::try_from(written) {
+        Ok(0) if error.raw_os_error().is_some_and(|errno| errno != 0) => Err(error),
+        Ok(written) => Ok(written),
+        Err(_) => Err(error),
+    }
+}
+
+/// Sets this thread's `errno`, which only `__error` reaches.
+#[cfg(target_os = "macos")]
+pub(crate) fn set_errno(errno: libc::c_int) {
+    // SAFETY: `__error` takes nothing and gives this thread's `errno`.
+    let at = unsafe { libc::__error() };
+    // SAFETY: it points at this thread's `errno`, an int it may write for as long as it runs.
+    unsafe { *at = errno };
 }
 
 /// Has `command`'s child call setsid between fork and exec, so it leads a session, and with it a
