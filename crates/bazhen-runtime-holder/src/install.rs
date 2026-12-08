@@ -1266,7 +1266,7 @@ mod tests {
                 std::time::Instant::now() < deadline,
                 "the sleeper never exec'd"
             );
-            std::thread::yield_now();
+            std::thread::sleep(Duration::from_millis(5));
         }
         fs::write(&home.source, "the next build, which nothing here runs").unwrap();
         let next = home.install();
