@@ -26,6 +26,9 @@
 //! from its start, also ends the row before it, history's newest for the first: xterm.js makes
 //! the erased line start a line of its own, where alacritty leaves the row above wrapping into it.
 //!
+//! It cancels a wrap pending at ECH, which xterm.js does by moving the cursor back onto the last
+//! cell, so the next char overwrites it; alacritty keeps the wait and wraps that char.
+//!
 //! It answers colour queries itself, as alacritty leaves them to a window that knows its colours:
 //! the program's own colour, if it set one, else what the engine was given.
 //!
@@ -403,11 +406,17 @@ impl Handler for Capped<'_> {
         <Term<Sink> as Handler>::delete_lines(self.0, a);
     }
 
+    /// With a wrap pending the cursor stands back on the last cell, as in xterm.js, so the next
+    /// char overwrites it; alacritty keeps the wait and wraps that char to the next row.
     fn erase_chars(&mut self, a: usize) {
+        let waiting = self.0.grid().cursor.input_needs_wrap;
         let ending = self.take_line_ending();
         <Term<Sink> as Handler>::erase_chars(self.0, a);
         self.mend_wide_chars();
         self.keep_line_ending(ending, true);
+        if waiting {
+            self.0.grid_mut().cursor.input_needs_wrap = false;
+        }
     }
 
     /// The row keeps its line ending, as in xterm.js, the web client's renderer, so that what the
@@ -713,6 +722,25 @@ mod tests {
         assert_eq!(row("ab中cd\x1b[5G\x1b[K"), "ab中>..");
         assert_eq!(row("ab中cd\x1b[2G\x1b[1K"), "..中>cd");
         assert_eq!(row("ab中cd\x1b[1G\x1b[2X"), "..中>cd");
+    }
+
+    #[test]
+    fn an_erase_of_chars_with_a_wrap_pending_cancels_the_wait() {
+        // xterm.js moves the cursor back onto the last cell, so the next char overwrites it;
+        // alacritty keeps waiting and wraps it to the next row.
+        let term = fed(2, "abcdef\x1b[X");
+        assert_eq!(cells(&term, 0), "abcde.");
+        assert!(!term.grid().cursor.input_needs_wrap);
+        let term = fed(2, "abcdef\x1b[XZ");
+        assert_eq!(
+            (cells(&term, 0), cells(&term, 1)),
+            ("abcdeZ".into(), "......".into())
+        );
+        assert!(term.grid().cursor.input_needs_wrap);
+        // With none pending, the next char is written where the cursor stands.
+        let term = fed(2, "abcde\x1b[XZ");
+        assert_eq!(cells(&term, 0), "abcdeZ");
+        assert!(term.grid().cursor.input_needs_wrap);
     }
 
     #[test]
