@@ -374,7 +374,10 @@ clean runner, and that run decides.
 `O_CLOEXEC` (`rustix::fs::open`, `rustix::fs::openat`, `rustix::io::dup`): a child would inherit
 it, and the PTY holder takes any fd without the flag for one it inherited, and closes it. std's
 `OpenOptions` and `try_clone` set the flag; a crate that turns on another rustix module that makes
-fds (`pipe`, `net`) adds its flag-less calls to the list in the same commit.
+fds (`pipe`, `net`) adds its flag-less calls to the list in the same commit. The `rustix::net`
+entries set `allow-invalid = true`: the per-crate lint builds a crate whose rustix has no `net`
+feature, where the path doesn't resolve and clippy would warn; wherever it resolves, the ban holds.
+A new entry for a module not every crate enables does the same.
 
 **The allow-list** is in `[workspace.lints.clippy]` only, one line each, with its reason beside
 it. It holds `must_use_candidate`, which fires on nearly every pure function; `#[must_use]` goes
