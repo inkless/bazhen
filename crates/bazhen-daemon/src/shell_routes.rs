@@ -10,7 +10,7 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use bazhen_protocol::daemon::{ErrorCode, ErrorResponse};
-use bazhen_protocol::edge::{EdgeCheck, OBJECT_RULE, Refused, is_object};
+use bazhen_protocol::edge::{EdgeCheck, OBJECT_RULE, Refused, edge, is_object};
 use bazhen_protocol::ids::DeviceId;
 use bazhen_protocol::nullable::Nullable;
 use bazhen_protocol::shells::{
@@ -236,21 +236,16 @@ impl Unread {
     }
 }
 
-/// A shell's report as its integration sends it over the socket, held to its bounds.
-fn reported<R: DeserializeOwned>(
+/// A shell's report as its integration sends it over the socket, held to the edge's bounds.
+fn reported<R: DeserializeOwned + EdgeCheck>(
     body: Result<Bytes, BytesRejection>,
-    bounded: fn(&R) -> bool,
 ) -> Result<R, Unread> {
     let body = match body {
         Ok(body) => body,
         Err(err) if err.status() == StatusCode::PAYLOAD_TOO_LARGE => return Err(Unread::TooLarge),
         Err(_) => return Err(Unread::Malformed),
     };
-    is_object(&body)
-        .then(|| serde_json::from_slice(&body).ok())
-        .flatten()
-        .filter(bounded)
-        .ok_or(Unread::Malformed)
+    edge::<R>(&body).map_err(|_| Unread::Malformed)
 }
 
 fn not_its_token() -> Response {
@@ -269,7 +264,7 @@ pub(crate) async fn report(
     Path(id): Path<String>,
     body: Result<Bytes, BytesRejection>,
 ) -> Response {
-    let req: ShellReport = match reported(body, ShellReport::bounded) {
+    let req: ShellReport = match reported(body) {
         Ok(req) => req,
         Err(unread) => return unread.answer("expected { token, at, command }"),
     };
@@ -297,7 +292,7 @@ pub(crate) async fn prompt(
     Path(id): Path<String>,
     body: Result<Bytes, BytesRejection>,
 ) -> Response {
-    let req: ShellPrompt = match reported(body, ShellPrompt::bounded) {
+    let req: ShellPrompt = match reported(body) {
         Ok(req) => req,
         Err(unread) => return unread.answer("expected { token }"),
     };
@@ -321,7 +316,7 @@ pub(crate) async fn decline(
     Path(id): Path<String>,
     body: Result<Bytes, BytesRejection>,
 ) -> Response {
-    let req: ShellDecline = match reported(body, ShellDecline::bounded) {
+    let req: ShellDecline = match reported(body) {
         Ok(req) => req,
         Err(unread) => return unread.answer("expected { token }"),
     };
@@ -682,6 +677,99 @@ mod tests {
         let over_http = ["report", "prompt", "decline"]
             .map(|verb| posted(&runtime, http.clone(), &at(verb), own.clone()).0);
         assert_eq!(over_http, [404; 3]);
+    }
+
+    #[test]
+    fn refuses_a_field_past_its_bound_on_each_report() {
+        use crate::shells::tests::{integration, setup_with};
+        let h = setup_with(100, Some(integration()));
+        let runtime = crate::testing::runtime();
+        let id = runtime.block_on(h.open("o")).unwrap();
+        let token = h.token_of(&id).unwrap();
+        let shared = Shared {
+            shells: Some(Arc::clone(&h.shells)),
+            ..Shared::new(
+                "f".repeat(64).as_str(),
+                crate::routes::Stop::default(),
+                h.store.clone(),
+            )
+        };
+        let socket = || crate::routes::socket_router(shared.clone());
+        let at = |verb: &str| format!("/v1/shells/{id}/{verb}");
+        let json = |value: serde_json::Value| value.to_string().into_bytes();
+        let expected = "expected { token, at, command }";
+        let over = |field: serde_json::Value| {
+            let mut body = serde_json::json!({ "token": token, "at": 5, "command": "make" });
+            body.as_object_mut()
+                .unwrap()
+                .extend(field.as_object().unwrap().clone());
+            json(body)
+        };
+        let invalid = |message: &str| said("invalid_request", message);
+        assert_eq!(
+            [
+                posted(
+                    &runtime,
+                    socket(),
+                    &at("report"),
+                    over(serde_json::json!({ "token": "x".repeat(129) }))
+                ),
+                posted(
+                    &runtime,
+                    socket(),
+                    &at("report"),
+                    over(serde_json::json!({ "token": "" }))
+                ),
+                posted(
+                    &runtime,
+                    socket(),
+                    &at("report"),
+                    over(serde_json::json!({ "at": 9_007_199_254_740_992_u64 }))
+                ),
+                posted(
+                    &runtime,
+                    socket(),
+                    &at("report"),
+                    over(serde_json::json!({ "command": "x".repeat(2049) }))
+                ),
+                posted(
+                    &runtime,
+                    socket(),
+                    &at("prompt"),
+                    json(serde_json::json!({ "token": "x".repeat(129) }))
+                ),
+                posted(
+                    &runtime,
+                    socket(),
+                    &at("prompt"),
+                    json(serde_json::json!({ "token": "" }))
+                ),
+                posted(
+                    &runtime,
+                    socket(),
+                    &at("decline"),
+                    json(serde_json::json!({ "token": "x".repeat(129) }))
+                ),
+                posted(
+                    &runtime,
+                    socket(),
+                    &at("decline"),
+                    json(serde_json::json!({ "token": "" }))
+                ),
+            ],
+            [
+                invalid(expected),
+                invalid(expected),
+                invalid(expected),
+                invalid(expected),
+                invalid("expected { token }"),
+                invalid("expected { token }"),
+                invalid("expected { token }"),
+                invalid("expected { token }"),
+            ],
+            "a field past its bound is refused on each body"
+        );
+        assert_eq!(h.last_command(&id), None, "none of them was kept");
     }
 
     #[test]

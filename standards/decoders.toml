@@ -479,8 +479,8 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-daemon/src/shell_routes.rs::rename" = """\
   hands its body to rename_request; decodes nothing itself"""
 "crates/bazhen-daemon/src/shell_routes.rs::reported" = """\
-  reads a body only as serde_json's derive for the shell report it names, then holds it to its \
-  bounds; refuses anything else whole"""
+  hands its body to edge::edge for the shell report it names, which the protocol's edge target \
+  fuzzes; decodes nothing itself"""
 "crates/bazhen-daemon/src/shell_routes.rs::report" = """\
   hands its body to reported; decodes nothing itself"""
 "crates/bazhen-daemon/src/shell_routes.rs::prompt" = """\
