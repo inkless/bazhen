@@ -2616,6 +2616,84 @@ fn reads_at_start_the_title_of_each_running_agent_whose_tui_titles_its_terminal(
 }
 
 #[test]
+fn waits_with_a_move_told_before_the_channels_start_holding_its_mail_and_moves_once_they_have() {
+    let (f, queues) = quick(100, 600_000);
+    let after = runtime().block_on(async {
+        let bound = format!(
+            "external_ref = json_set(external_ref, '$.kind', 'codex-thread', '$.id', '{THREAD}')"
+        );
+        set_now(&f, &bound).await;
+        let found = f
+            .shared
+            .store
+            .reader()
+            .unwrap()
+            .reads()
+            .agent_terminal(f.agent.as_str())
+            .unwrap()
+            .unwrap();
+        let (terminal, generation) = (found.terminal_id.unwrap(), found.generation.unwrap());
+        f.fake.start_unseen(terminal.as_str(), &f.agent, generation);
+        // Its follow clock runs before the channels are handed to the agents, as at the daemon's
+        // start.
+        f.tracker.spawn(super::follow::drive(
+            f.shared.clone(),
+            HarnessId::Codex,
+            f.stop.clone(),
+        ));
+        titled(&f, &terminal, generation, OTHER);
+        mailed(&f, &f.agent).await;
+        within_wait(Duration::from_millis(500), || detail(&f).is_some()).await;
+        let before = (detail(&f), queues.threads());
+        let listener = f.started();
+        let mut server = f.handshaken(&listener).await;
+        tokio::select! {
+            () = following_through(&mut server, &[OTHER]) => {}
+            _ = within_wait(Duration::from_secs(3), || !queues.threads().is_empty()) => {}
+        }
+        (before, f.bound_to(&f.agent), queues.threads())
+    });
+    assert_eq!(
+        after,
+        (
+            (None, vec![]),
+            Some(OTHER.to_owned()),
+            vec![OTHER.to_owned()]
+        )
+    );
+}
+
+#[test]
+fn says_once_in_its_log_what_a_move_still_waits_on_once_it_has_waited_a_while() {
+    let said = crate::shells::tests::Said::default();
+    let _logging = said.logging();
+    let follows = super::follow::Follows::timed(Duration::from_millis(100), NEVER)
+        .still(Duration::from_millis(250));
+    let (f, _queues) = queueing_timed(follows);
+    runtime().block_on(async {
+        let (mut server, terminal, generation) = up_on_thread(&f).await;
+        titled(&f, &terminal, generation, OTHER);
+        tokio::select! {
+            () = following_through(&mut server, &[]) => {}
+            () = tokio::time::sleep(Duration::from_millis(1600)) => {}
+        }
+    });
+    let waits = format!(
+        "bazhen: agent {}'s move still waits after ",
+        f.agent.as_str()
+    );
+    let why = "s: its harness's server hasn't found the session its title names";
+    assert_eq!(
+        (
+            said.times("still waits"),
+            said.times(&waits),
+            said.times(why)
+        ),
+        (1, 1, 1)
+    );
+}
+
+#[test]
 fn leaves_an_agent_whose_holder_cant_be_asked_for_its_title_untracked_letting_its_mail_go() {
     let (f, queues) = quick(100, 600_000);
     let after = runtime().block_on(async {
