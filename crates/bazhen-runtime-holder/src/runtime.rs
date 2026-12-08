@@ -1609,25 +1609,25 @@ impl HolderRuntime {
             })
     }
 
-    /// The foreground of the holder `listed` found, if it is one of `terminal_ids`, runs, and
-    /// answers in time, with `at`, where it was in the listing. One that doesn't answer is left
-    /// out and is watched all the same.
+    /// The foreground of the holder `listed` found, with `at`, where it was in the listing, if it
+    /// answers in time. Its connection goes to its watch once the ask has settled, whichever way:
+    /// one that doesn't answer is left out of the answer and is watched all the same.
     async fn ask_foreground(
         &self,
         at: usize,
-        listed: &Listed,
-        terminal_ids: &HashSet<TerminalId>,
+        listed: Listed,
     ) -> Option<(usize, HolderRef, ForegroundProcess)> {
-        let entry = &listed.entry;
-        if entry.exit.is_some() || !terminal_ids.contains(&entry.terminal.terminal_id) {
-            return None;
-        }
-        let group = self
-            .bounded(&entry.terminal.terminal_id, listed.client.foreground())
+        let read = self
+            .bounded(
+                &listed.entry.terminal.terminal_id,
+                listed.client.foreground(),
+            )
             .await
-            .ok()?;
-        let foreground = self.leader_of(&group)?;
-        Some((at, entry.terminal.clone(), foreground))
+            .ok()
+            .and_then(|group| self.leader_of(&group));
+        let terminal = listed.entry.terminal.clone();
+        drop(self.adopt_listed(vec![listed]));
+        read.map(|foreground| (at, terminal, foreground))
     }
 
     /// The foregrounds of the running terminals among `terminal_ids`, leaving out each whose
@@ -1644,19 +1644,24 @@ impl HolderRuntime {
             return Ok(Vec::new());
         }
         let (found, _) = self.found_holders().await?;
-        // Each holder is asked on the connection that found it, so no other is opened, and each
-        // answer is in before the connection goes to its watch, which never sees a reply to it.
-        let asks: Vec<_> = found
-            .iter()
-            .enumerate()
-            .map(|(at, listed)| self.ask_foreground(at, listed, terminal_ids))
+        // Each holder is asked on the connection that found it, so no other is opened. A holder
+        // not asked is watched at once, and each asked, once its own ask has settled, so none
+        // waits on another's, and a watch never sees a reply to an ask.
+        let (asked, unasked): (Vec<_>, Vec<_>) =
+            found.into_iter().enumerate().partition(|(_, listed)| {
+                listed.entry.exit.is_none()
+                    && terminal_ids.contains(&listed.entry.terminal.terminal_id)
+            });
+        drop(self.adopt_listed(unasked.into_iter().map(|(_, listed)| listed).collect()));
+        let asks: Vec<_> = asked
+            .into_iter()
+            .map(|(at, listed)| self.ask_foreground(at, listed))
             .collect();
         let mut read: Vec<(usize, HolderRef, ForegroundProcess)> = futures_util::stream::iter(asks)
             .buffer_unordered(FOREGROUND_ASKS)
             .filter_map(std::future::ready)
             .collect()
             .await;
-        drop(self.adopt_listed(found));
         read.sort_by_key(|(at, ..)| *at);
         Ok(read
             .into_iter()
@@ -2834,8 +2839,10 @@ mod tests {
     enum Asked {
         /// Answers after this long.
         After(Duration),
-        /// Never answers in time: says an exit, and then the answer, once `released`.
+        /// Never answers in time: says its answer late and then an exit, once `released`.
         Hangs,
+        /// Says it has exited as soon as it has spoken: not meant to be asked.
+        Exits,
     }
 
     /// What the fakes of `foregrounds`' tests see together.
@@ -2869,6 +2876,13 @@ mod tests {
                 connections.spawn(async move {
                     let mut holder = FakeHolder::new(stream);
                     drop(holder.answer_hello_with(|h| *h = hello).await);
+                    if matches!(asked, Asked::Exits) {
+                        let exited = bazhen_holder_proto::body::Exited {
+                            generation: Generation::new(0).unwrap(),
+                            status: bazhen_holder_proto::body::ExitStatus::Unknown,
+                        };
+                        holder.send(&[Reply::Exited(exited)]).await;
+                    }
                     while let Some(request) = holder.next().await {
                         if !matches!(request, Request::Foreground { .. }) {
                             holder.send(&answers(&request)).await;
@@ -2883,17 +2897,19 @@ mod tests {
                                 holder.send(&answers(&request)).await;
                                 seen.answered.lock().unwrap().push(Instant::now());
                             }
+                            Asked::Exits => holder.send(&answers(&request)).await,
                             Asked::Hangs => {
                                 *seen.hung_asked.lock().unwrap() = Some(Instant::now());
                                 seen.released.notified().await;
-                                // The answer comes late, after the exit, on a connection the
-                                // runtime has given to its watch by now.
+                                // The answer comes late, and then an exit, on a connection the
+                                // runtime has given to its watch by now: the exit is told only
+                                // if the watch lived through the stale answer.
                                 let exited = bazhen_holder_proto::body::Exited {
                                     generation: Generation::new(0).unwrap(),
                                     status: bazhen_holder_proto::body::ExitStatus::Unknown,
                                 };
-                                let mut replies = vec![Reply::Exited(exited)];
-                                replies.extend(answers(&request));
+                                let mut replies = answers(&request);
+                                replies.push(Reply::Exited(exited));
                                 holder.send(&replies).await;
                             }
                         }
@@ -3000,6 +3016,43 @@ mod tests {
         assert!(
             matches!(told, Some(RuntimeEvent::Exited { ref terminal_id, .. }) if *terminal_id == id(1)),
             "{told:?}"
+        );
+    }
+
+    #[test]
+    fn watches_a_holder_it_doesnt_ask_while_an_ask_of_another_is_still_pending() {
+        let (mut fixture, _) = Fixture::new(vim_host(), |o| o.request = Duration::from_millis(600));
+        let seen = Arc::new(Seen::default());
+        let (watched_after, read_after) = block_on(async {
+            serve_asked(&mut fixture, &id(1), Asked::Hangs, &seen);
+            serve_asked(&mut fixture, &id(2), Asked::Exits, &seen);
+            let mut events = fixture.runtime.events();
+            // Of the two, only the first is asked.
+            let asked = HashSet::from([id(1)]);
+            let started = Instant::now();
+            let read = async {
+                let read = fixture.runtime.foregrounds(&asked).await.unwrap();
+                (read.len(), started.elapsed())
+            };
+            let watched = async {
+                while let Ok(event) = events.recv().await {
+                    if matches!(event, RuntimeEvent::Exited { ref terminal_id, .. } if *terminal_id == id(2))
+                    {
+                        return Some(started.elapsed());
+                    }
+                }
+                None
+            };
+            let ((read, took), watched) = futures_util::future::join(read, watched).await;
+            seen.released.notify_waiters();
+            fixture.runtime.shutdown().await;
+            assert_eq!(read, 0);
+            (watched, took)
+        });
+        let watched_after = watched_after.expect("the holder not asked was never watched");
+        assert!(
+            watched_after + Duration::from_millis(300) < read_after,
+            "watched after {watched_after:?}, with the read taking {read_after:?}"
         );
     }
 
