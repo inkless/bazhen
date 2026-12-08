@@ -24,6 +24,7 @@ use bazhen_host_guard::scope::{
     CapsRefused, Containment, ScopeLaunch, TerminalCaps, terminal_scope,
 };
 use bazhen_protocol::ids::TerminalId;
+use futures_util::StreamExt as _;
 use tokio::sync::{OnceCell, broadcast};
 use tokio::task::JoinSet;
 
@@ -44,6 +45,8 @@ use crate::watch::{Running, RuntimeEvent, Watches};
 pub const HELLO: Duration = Duration::from_secs(2);
 /// How long a holder has to answer a request once past `hello`.
 pub const REQUEST: Duration = Duration::from_secs(10);
+/// The most foreground reads `foregrounds` has in flight at once.
+const FOREGROUND_ASKS: usize = 8;
 const DEFAULT_COLORTERM: &str = "truecolor";
 
 #[derive(Debug, Clone)]
@@ -332,6 +335,13 @@ pub enum RuntimeError {
 enum Reached {
     Holder(Box<Answered>),
     Not(Unreached),
+}
+
+/// A holder `found_holders` found: its entry, and the connection and events it was found on.
+struct Listed {
+    entry: InventoryEntry,
+    client: HolderClient,
+    events: HolderEvents,
 }
 
 /// A holder that answered, on the connection kept open for a caller that watches it.
@@ -1034,6 +1044,14 @@ impl HolderRuntime {
     /// or not the kernel vouches for its pid: one in another pid namespace names a pid this one
     /// can't read, and refusing it would refuse every inventory for as long as it runs.
     async fn listed(&self) -> Result<(Vec<InventoryEntry>, Vec<PathBuf>), RuntimeError> {
+        let (found, unreadable) = self.found_holders().await?;
+        let entries = self.adopt_listed(found);
+        Ok((entries, unreadable))
+    }
+
+    /// Each holder `listed` finds, with the connection that found it and its events, none of them
+    /// watched yet, and the sockets that couldn't be read.
+    async fn found_holders(&self) -> Result<(Vec<Listed>, Vec<PathBuf>), RuntimeError> {
         let all = self.reach_all(false).await?;
         {
             let listed: HashSet<&PathBuf> = all.iter().map(|(socket, _)| socket).collect();
@@ -1066,11 +1084,26 @@ impl HolderRuntime {
                 .unwrap_or_else(PoisonError::into_inner)
                 .remove(&socket);
             if let Some(entry) = self.entry(&socket, hello) {
-                self.watches.adopt(entry.terminal.clone(), client, events);
-                entries.push(entry);
+                entries.push(Listed {
+                    entry,
+                    client,
+                    events,
+                });
             }
         }
         Ok((entries, unreadable))
+    }
+
+    /// Watches each holder found, on the connection that found it, and gives their entries.
+    fn adopt_listed(&self, found: Vec<Listed>) -> Vec<InventoryEntry> {
+        found
+            .into_iter()
+            .map(|listed| {
+                self.watches
+                    .adopt(listed.entry.terminal.clone(), listed.client, listed.events);
+                listed.entry
+            })
+            .collect()
     }
 
     /// A holder answers at its own terminal's socket only, with tags this runtime wrote;
@@ -1576,6 +1609,27 @@ impl HolderRuntime {
             })
     }
 
+    /// The foreground of the holder `listed` found, if it is one of `terminal_ids`, runs, and
+    /// answers in time, with `at`, where it was in the listing. One that doesn't answer is left
+    /// out and is watched all the same.
+    async fn ask_foreground(
+        &self,
+        at: usize,
+        listed: &Listed,
+        terminal_ids: &HashSet<TerminalId>,
+    ) -> Option<(usize, HolderRef, ForegroundProcess)> {
+        let entry = &listed.entry;
+        if entry.exit.is_some() || !terminal_ids.contains(&entry.terminal.terminal_id) {
+            return None;
+        }
+        let group = self
+            .bounded(&entry.terminal.terminal_id, listed.client.foreground())
+            .await
+            .ok()?;
+        let foreground = self.leader_of(&group)?;
+        Some((at, entry.terminal.clone(), foreground))
+    }
+
     /// The foregrounds of the running terminals among `terminal_ids`, leaving out each whose
     /// foreground can't be read.
     ///
@@ -1589,20 +1643,25 @@ impl HolderRuntime {
         if terminal_ids.is_empty() {
             return Ok(Vec::new());
         }
-        let (entries, _) = self.listed().await?;
-        let mut read = Vec::new();
-        for entry in entries {
-            if entry.exit.is_some() || !terminal_ids.contains(&entry.terminal.terminal_id) {
-                continue;
-            }
-            let Ok(group) = self.foreground_group(&entry.terminal).await else {
-                continue;
-            };
-            if let Some(foreground) = self.leader_of(&group) {
-                read.push((entry.terminal, foreground));
-            }
-        }
-        Ok(read)
+        let (found, _) = self.found_holders().await?;
+        // Each holder is asked on the connection that found it, so no other is opened, and each
+        // answer is in before the connection goes to its watch, which never sees a reply to it.
+        let asks: Vec<_> = found
+            .iter()
+            .enumerate()
+            .map(|(at, listed)| self.ask_foreground(at, listed, terminal_ids))
+            .collect();
+        let mut read: Vec<(usize, HolderRef, ForegroundProcess)> = futures_util::stream::iter(asks)
+            .buffer_unordered(FOREGROUND_ASKS)
+            .filter_map(std::future::ready)
+            .collect()
+            .await;
+        drop(self.adopt_listed(found));
+        read.sort_by_key(|(at, ..)| *at);
+        Ok(read
+            .into_iter()
+            .map(|(_, terminal, foreground)| (terminal, foreground))
+            .collect())
     }
 
     /// `Unreachable` while a holder can't be read, or while one `recorded` names still runs with
@@ -1755,6 +1814,7 @@ impl HolderRuntime {
 #[cfg(test)]
 mod tests {
     use std::ffi::OsString;
+    use std::sync::atomic::AtomicUsize;
 
     use bazhen_holder_proto::body::{
         ErrorBody, Foreground, OkBody, ProtocolVersion, StartTime, Tags, VersionText,
@@ -2767,6 +2827,180 @@ mod tests {
             cwd: Some(PathBuf::from("/src")),
         };
         assert_eq!(read, [(Some(vim.clone()), vec![vim]), (None, vec![])]);
+    }
+
+    /// What a fake holder does when asked its foreground.
+    #[derive(Clone, Copy)]
+    enum Asked {
+        /// Answers after this long.
+        After(Duration),
+        /// Never answers in time: says an exit, and then the answer, once `released`.
+        Hangs,
+    }
+
+    /// What the fakes of `foregrounds`' tests see together.
+    #[derive(Default)]
+    struct Seen {
+        accepted: AtomicUsize,
+        asking: AtomicUsize,
+        most_asking: AtomicUsize,
+        /// When each fake that answered did.
+        answered: Mutex<Vec<Instant>>,
+        /// When the one that hangs was asked.
+        hung_asked: Mutex<Option<Instant>>,
+        released: tokio::sync::Notify,
+    }
+
+    /// A fake holder at `terminal_id`'s socket, which takes each connection as `asked` says.
+    fn serve_asked(
+        fixture: &mut Fixture,
+        terminal_id: &TerminalId,
+        asked: Asked,
+        seen: &Arc<Seen>,
+    ) {
+        let listener = UnixListener::bind(fixture.socket(terminal_id)).unwrap();
+        let hello = hello_of(terminal_id);
+        let seen = Arc::clone(seen);
+        fixture.servers.spawn(async move {
+            let mut connections = JoinSet::new();
+            while let Ok((stream, _)) = listener.accept().await {
+                seen.accepted.fetch_add(1, Ordering::SeqCst);
+                let (hello, seen) = (hello.clone(), Arc::clone(&seen));
+                connections.spawn(async move {
+                    let mut holder = FakeHolder::new(stream);
+                    drop(holder.answer_hello_with(|h| *h = hello).await);
+                    while let Some(request) = holder.next().await {
+                        if !matches!(request, Request::Foreground { .. }) {
+                            holder.send(&answers(&request)).await;
+                            continue;
+                        }
+                        match asked {
+                            Asked::After(wait) => {
+                                let now = seen.asking.fetch_add(1, Ordering::SeqCst) + 1;
+                                seen.most_asking.fetch_max(now, Ordering::SeqCst);
+                                tokio::time::sleep(wait).await;
+                                seen.asking.fetch_sub(1, Ordering::SeqCst);
+                                holder.send(&answers(&request)).await;
+                                seen.answered.lock().unwrap().push(Instant::now());
+                            }
+                            Asked::Hangs => {
+                                *seen.hung_asked.lock().unwrap() = Some(Instant::now());
+                                seen.released.notified().await;
+                                // The answer comes late, after the exit, on a connection the
+                                // runtime has given to its watch by now.
+                                let exited = bazhen_holder_proto::body::Exited {
+                                    generation: Generation::new(0).unwrap(),
+                                    status: bazhen_holder_proto::body::ExitStatus::Unknown,
+                                };
+                                let mut replies = vec![Reply::Exited(exited)];
+                                replies.extend(answers(&request));
+                                holder.send(&replies).await;
+                            }
+                        }
+                    }
+                });
+            }
+        });
+    }
+
+    fn vim_host() -> FakeHost {
+        FakeHost {
+            leader: Some(Leader {
+                comm: "/usr/bin/vim".into(),
+                start: START + 5,
+                cwd: Some(PathBuf::from("/src")),
+            }),
+            running: Some(true),
+            ..FakeHost::default()
+        }
+    }
+
+    #[test]
+    fn reads_foregrounds_together_on_one_connection_each_never_more_than_its_bound_at_once() {
+        const HOLDERS: u8 = 20;
+        let (mut fixture, _) = Fixture::new(vim_host(), |_| {});
+        let seen = Arc::new(Seen::default());
+        let read = block_on(async {
+            for n in 1..=HOLDERS {
+                serve_asked(
+                    &mut fixture,
+                    &id(n),
+                    Asked::After(Duration::from_millis(100)),
+                    &seen,
+                );
+            }
+            let asked: HashSet<TerminalId> = (1..=HOLDERS).map(id).collect();
+            let started = Instant::now();
+            let read = fixture.runtime.foregrounds(&asked).await.unwrap();
+            let took = started.elapsed();
+            fixture.runtime.shutdown().await;
+            (read, took)
+        });
+        let (read, took) = read;
+        let ids: Vec<TerminalId> = read.iter().map(|(t, _)| t.terminal_id.clone()).collect();
+        let mut sorted = ids.clone();
+        sorted.sort_by_key(|t| fixture.socket(t));
+        assert_eq!(ids, sorted, "answers are in the listing's order");
+        assert_eq!(ids.len(), usize::from(HOLDERS));
+        assert_eq!(seen.accepted.load(Ordering::SeqCst), usize::from(HOLDERS));
+        assert_eq!(
+            seen.most_asking.load(Ordering::SeqCst),
+            FOREGROUND_ASKS,
+            "as many in flight as the bound lets, and no more"
+        );
+        // Serial, 20 asks of 100 ms take 2 s; at 8 at once, 3 rounds.
+        assert!(took < Duration::from_millis(1500), "{took:?}");
+    }
+
+    #[test]
+    fn a_holder_that_never_answers_its_foreground_holds_up_no_other_and_is_still_watched() {
+        let (mut fixture, _) = Fixture::new(vim_host(), |o| o.request = Duration::from_millis(600));
+        let seen = Arc::new(Seen::default());
+        let (read, told) = block_on(async {
+            // First in the listing, as a serial read would stop at it.
+            serve_asked(&mut fixture, &id(1), Asked::Hangs, &seen);
+            for n in 2..=4 {
+                serve_asked(
+                    &mut fixture,
+                    &id(n),
+                    Asked::After(Duration::from_millis(10)),
+                    &seen,
+                );
+            }
+            let mut events = fixture.runtime.events();
+            let asked: HashSet<TerminalId> = (1..=4).map(id).collect();
+            let read = fixture.runtime.foregrounds(&asked).await.unwrap();
+            seen.released.notify_waiters();
+            let told = tokio::time::timeout(Duration::from_secs(5), async {
+                while let Ok(event) = events.recv().await {
+                    if matches!(event, RuntimeEvent::Exited { .. }) {
+                        return Some(event);
+                    }
+                }
+                None
+            })
+            .await
+            .ok()
+            .flatten();
+            fixture.runtime.shutdown().await;
+            (read, told)
+        });
+        let ids: Vec<TerminalId> = read.into_iter().map(|(t, _)| t.terminal_id).collect();
+        assert_eq!(ids, [id(2), id(3), id(4)]);
+        let hung = seen.hung_asked.lock().unwrap().unwrap();
+        for answered in seen.answered.lock().unwrap().iter() {
+            assert!(
+                answered.duration_since(hung) < Duration::from_millis(300),
+                "answered only after the hung holder's bound: {:?}",
+                answered.duration_since(hung)
+            );
+        }
+        assert_eq!(seen.accepted.load(Ordering::SeqCst), 4);
+        // The hung one's exit reached its watch, and its late answer did no harm.
+        assert!(
+            matches!(told, Some(RuntimeEvent::Exited { ref terminal_id, .. }) if *terminal_id == id(1)),
+            "{told:?}"
+        );
     }
 
     #[test]
