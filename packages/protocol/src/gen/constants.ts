@@ -7,6 +7,8 @@ export const BUILTIN_ROLES = ["coordinator","lead","worker","reviewer"] as const
 
 export const EVENT_FRAME_MAX_BYTES = 1024;
 
+export const HARNESS_IDS = ["claude-code","codex"] as const;
+
 export const HISTORY_LINES = 10000;
 
 export const HOLDER_ERROR_CODES = ["unknown-request","stale-generation","out-of-range","invalid","no-shared-version","not-writer","input-full","exited","snapshot-too-large","failed","running","unavailable","not-ready"] as const;

@@ -660,6 +660,17 @@ mod tests {
     use crate::wire::from_slice;
 
     #[test]
+    fn every_harness_is_listed_once_in_all() {
+        // No wildcard arm: a new variant fails to compile here until it is counted.
+        let position = |h: HarnessId| match h {
+            HarnessId::ClaudeCode => 0,
+            HarnessId::Codex => 1,
+        };
+        let positions: Vec<usize> = HarnessId::ALL.into_iter().map(position).collect();
+        assert_eq!(positions, (0..positions.len()).collect::<Vec<_>>());
+    }
+
+    #[test]
     fn a_caller_is_an_agent_or_the_human_and_a_refusal_is_neither() {
         let agent = "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
         let read = |json: &str| from_slice::<CallerResponse>(json.as_bytes()).ok();
