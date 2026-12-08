@@ -269,3 +269,68 @@ fn stop_says_it_stopped_when_another_daemon_answers_before_the_stopped_one_lets_
     assert!(s.daemon.calls(STOP).is_empty());
     Ok(())
 }
+
+/// Runs `bazhen stop` against a daemon that answers its health but cuts the stop short
+/// unanswered, as one already stopping may, and returns once stop has asked its health after the
+/// cut: it took the cut as a stop that may have been taken, not as no daemon. Then the daemon
+/// goes, while `_lock` is still held.
+fn stop_with_its_answer_cut(s: &mut Scene) -> Res<Running> {
+    s.daemon
+        .answer::<daemon::HealthResponse>(HEALTH, health(json!({})))?;
+    s.daemon.cut(STOP);
+    let mut run = s.start(&["stop"])?;
+    let asked = |d: &FakeDaemon| {
+        d.routes()
+            .iter()
+            .skip_while(|r| *r != STOP)
+            .skip(1)
+            .any(|r| r == HEALTH)
+    };
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut ended = None;
+    while !asked(&s.daemon) && Instant::now() < deadline {
+        if !run.still_running()? {
+            ended = Some(run.ended()?);
+            break;
+        }
+        thread::sleep(Duration::from_millis(5));
+    }
+    assert!(
+        asked(&s.daemon),
+        "stop never asked its health after the cut stop: it ended as {ended:?}"
+    );
+    assert!(run.still_running()?, "stop ended at the cut answer");
+    s.daemon.stop();
+    Ok(run)
+}
+
+#[test]
+fn stop_whose_answer_is_cut_says_it_stopped_once_the_daemon_lets_go_of_its_lock() -> Res<()> {
+    let mut s = Scene::new()?;
+    let lock = hold_lock(&s.socket)?;
+    let mut run = stop_with_its_answer_cut(&mut s)?;
+    assert!(run.still_running()?, "stop ended with the lock held");
+    drop(lock);
+    assert_eq!(run.ended()?, ok(STOPPED));
+    Ok(())
+}
+
+#[test]
+fn stop_whose_answer_is_cut_fails_as_still_stopping_when_the_lock_outlasts_the_wait() -> Res<()> {
+    let mut s = Scene::new()?;
+    let _lock = hold_lock(&s.socket)?;
+    let mut run = stop_with_its_answer_cut(&mut s)?;
+    assert_eq!(
+        run.ended()?,
+        Ran {
+            code: 1,
+            stdout: String::new(),
+            stderr: format!(
+                "bazhen took the stop but hasn't finished stopping: a daemon still holds {}.lock \
+                 and has no socket; try again in a moment\n",
+                s.socket.display()
+            ),
+        }
+    );
+    Ok(())
+}
