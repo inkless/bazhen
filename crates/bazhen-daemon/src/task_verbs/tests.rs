@@ -1749,13 +1749,10 @@ fn finishes_nothing_when_a_lift_in_its_write_fails_and_hands_nothing_over() {
     ));
     under_a_worker(&f, &task, &f.to, &worker, &f.peer);
     f.hand_over();
-    sql(&f, |db| {
-        db.execute_batch(
-            "CREATE TEMP TRIGGER failing BEFORE INSERT ON events
-               WHEN NEW.type = 'task.owner_changed'
-             BEGIN SELECT RAISE(ABORT, 'an append this test fails'); END",
-        )
-    });
+    f.runtime.block_on(crate::testing::failing_appends(
+        &f.shared.store,
+        "task.owner_changed",
+    ));
     let before = (events(&f), assignments(&f));
     let answer = finish_as(&f, Some(&f.to), &task, &finishing("f", "done", None, false));
     assert_eq!(

@@ -24,6 +24,19 @@ pub(crate) fn on_an_empty_store(
     router(writer).layer(axum::Extension(std::sync::Arc::new(dir)))
 }
 
+/// Makes every later write to `store` that appends an event of `kind` fail at that append.
+pub(crate) async fn failing_appends(store: &crate::writer::Writer, kind: &str) {
+    let sql = format!(
+        "CREATE TEMP TRIGGER failing BEFORE INSERT ON events WHEN NEW.type = '{kind}'
+         BEGIN SELECT RAISE(ABORT, 'an append this test fails'); END;"
+    );
+    store
+        .run(move |s| s.write(|w| w.connection().execute_batch(&sql)))
+        .await
+        .unwrap()
+        .unwrap();
+}
+
 /// `router` as the loopback listener serves it: each request carries its connection's socket, as
 /// `accept` gives it. Here that is one end of a pair this test holds both ends of, so the caller
 /// reads as the test's own process, outside every terminal: the human.

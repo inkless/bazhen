@@ -170,6 +170,15 @@ impl PendingRetypes {
         skipped(terminal_id, DECLINED);
     }
 
+    /// The shell started, but its start couldn't be recorded, so it will never be told where it
+    /// runs: its line is dropped now, saying why, not once its time to report runs out.
+    pub(crate) fn unrecorded(&self, terminal_id: &str, cause: &dyn std::fmt::Display) {
+        if let Some(held) = self.lock().remove(terminal_id) {
+            held.expiry.cancel();
+            skipped(terminal_id, &format!("its start wasn't recorded: {cause}"));
+        }
+    }
+
     /// Forgets the shell's line, as for one that failed to open.
     pub(crate) fn drop(&self, terminal_id: &str) {
         if let Some(held) = self.lock().remove(terminal_id) {
@@ -234,7 +243,7 @@ mod tests {
     use crate::shells::ShellError;
     use crate::shells::tests::{Harness, Said, integration, setup_with};
     use crate::terminals::TerminalError;
-    use crate::testing::runtime;
+    use crate::testing::{failing_appends, runtime};
 
     const LINE: &str = r#"echo "$HOME" 'a  b' TOKEN=s3cret"#;
 
@@ -532,6 +541,41 @@ mod tests {
             settle().await;
             assert_eq!((early, expired, h.pasted()), (0, 1, vec![]));
             assert_eq!(said.times("not retyped"), 1);
+            assert_eq!(said.times("s3cret"), 0);
+        });
+    }
+
+    #[test]
+    fn drops_the_line_at_once_when_the_new_shell_s_start_isn_t_recorded_and_logs_why_without_the_line()
+     {
+        let h = setup_with(100, Some(integration()));
+        let said = Said::default();
+        let _logging = said.logging();
+        runtime().block_on(async {
+            let (lost, _) = lost_shell(&h, Some(LINE)).await;
+            failing_appends(&h.store, "terminal.running").await;
+            let failed = h
+                .shells
+                .restart(&lost, &restarting("r", true), None)
+                .await
+                .unwrap_err();
+            let id = h
+                .listed()
+                .into_iter()
+                .map(|shell| shell.id.as_str().to_owned())
+                .find(|id| *id != lost)
+                .unwrap();
+            h.prompt(&id, None, None).await;
+            settle().await;
+            let at_once = said.times(&not_retyped(
+                &id,
+                &format!("its start wasn't recorded: {failed}"),
+            ));
+            tokio::time::pause();
+            pass(RETYPE_WITHIN + Duration::from_secs(1)).await;
+            assert_eq!((at_once, h.pasted()), (1, vec![]));
+            assert_eq!(said.times("not retyped"), 1);
+            assert_eq!(said.times("no prompt reported"), 0);
             assert_eq!(said.times("s3cret"), 0);
         });
     }
