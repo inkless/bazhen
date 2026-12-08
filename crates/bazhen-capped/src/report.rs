@@ -168,7 +168,7 @@ const fn killed(mode: Mode) -> &'static str {
         Mode::Scope => "killed N process(es) at the",
         Mode::Watched => "stopped the run at the",
         Mode::Owned => "killed the test process at the",
-        Mode::Through => "killed by the enclosing run's",
+        Mode::Through => "killed N process(es) in the enclosing run while it ran, at its",
     }
 }
 
@@ -406,8 +406,11 @@ mod tests {
             names(&["capped: killed the test process at the 8.0 GiB memory cap"])
         );
         assert_eq!(
-            kills(1, Mode::Through, true),
-            names(&["capped: killed by the enclosing run's 8.0 GiB memory cap"])
+            kills(2, Mode::Through, true),
+            names(&[
+                "capped: killed 2 process(es) in the enclosing run while it ran, at its 8.0 GiB \
+                 memory cap"
+            ])
         );
     }
 
