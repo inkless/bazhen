@@ -266,6 +266,12 @@ fn place(options: &InstallOptions, temp: &Path, seams: &Seams<'_>) -> io::Result
     let copy = temp.join(command);
     let digest = {
         let mut from = fs::File::open(source)?;
+        if !from.metadata()?.is_file() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("{} isn't a regular file", source.display()),
+            ));
+        }
         let mut to = fs::OpenOptions::new()
             .write(true)
             .create_new(true)
@@ -837,13 +843,37 @@ mod tests {
     }
 
     #[test]
-    fn records_no_build_and_leaves_no_copy_when_the_source_can_t_be_read_to_its_end() {
+    fn refuses_a_source_that_isn_t_a_regular_file_and_leaves_no_build_or_copy() {
         let home = home();
         fs::remove_file(&home.source).unwrap();
-        fs::create_dir(&home.source).unwrap();
-        let failed = install_holder(&home.options()).unwrap_err();
-        assert!(matches!(failed, InstallError::Failed { .. }), "{failed}");
-        assert_eq!(home.ls(), Vec::<String>::new());
+        let mut refused = Vec::new();
+        for (name, make) in [
+            (
+                "a directory",
+                Box::new(|p: &Path| fs::create_dir(p).unwrap()) as Box<dyn Fn(&Path)>,
+            ),
+            (
+                "a link to /dev/null",
+                Box::new(|p: &Path| std::os::unix::fs::symlink("/dev/null", p).unwrap()),
+            ),
+        ] {
+            make(&home.source);
+            let err = install_holder(&home.options()).unwrap_err();
+            let InstallError::Failed { source, .. } = err else {
+                panic!("{name}: {err}");
+            };
+            refused.push((name, source.kind(), home.ls()));
+            fs::remove_file(&home.source)
+                .or_else(|_| fs::remove_dir(&home.source))
+                .unwrap();
+        }
+        assert_eq!(
+            refused,
+            vec![
+                ("a directory", io::ErrorKind::InvalidInput, vec![]),
+                ("a link to /dev/null", io::ErrorKind::InvalidInput, vec![]),
+            ]
+        );
     }
 
     /// A writer that takes `room` bytes, at most `step` at a time, then fails.

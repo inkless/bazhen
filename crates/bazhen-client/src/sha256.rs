@@ -1,5 +1,7 @@
-//! SHA-256 (FIPS 180-4), for the one name the daemon derives with it: the short directory its
-//! socket moves to when the usual path is too long. Not used to protect anything.
+//! SHA-256 (FIPS 180-4). It names the short directory the daemon's socket moves to when the usual
+//! path is too long, and it is the build's identity: install names an installed holder by its
+//! digest and `holds` refuses a holder build whose bytes no longer match, so it must stay a
+//! cryptographic hash.
 
 const K: [u32; 64] = [
     0x428a_2f98,
