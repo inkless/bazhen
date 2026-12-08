@@ -19,7 +19,7 @@ use bazhen_host_guard::{Leads, SpawnedGroup};
 use bazhen_rails::SLICE;
 
 use crate::args::Cap;
-use crate::caps::{CAPPED_ENV, Read, capped_scope, read_file, scope_argv};
+use crate::caps::{CAPPED_ENV, Read, capped_scope, own_cgroup, read_file, scope_argv};
 use crate::cover::OWNS_ENV;
 #[cfg(target_os = "linux")]
 use crate::cover::gone;
@@ -59,6 +59,7 @@ const NOT_STARTED: i32 = 127;
 /// systemd's journal may log a kill a moment after the scope's last process has gone.
 const JOURNAL_TRIES: u32 = 5;
 const JOURNAL_UNREAD: &str = "journalctl couldn't be read, so a memory kill logged after the scope had gone may have gone uncounted";
+const SCOPE_UNREAD: &str = "the enclosing run's memory.events couldn't be read, so a memory kill in it may have gone uncounted";
 
 /// Why a run couldn't be carried through.
 #[derive(Debug, thiserror::Error)]
@@ -207,13 +208,24 @@ pub fn names_of(
         .collect()
 }
 
-/// The OOM kills the capped scope this process runs in has counted so far.
-fn scope_kills(read: Read<'_>) -> u64 {
-    let path = read("/proc/self/cgroup")
-        .and_then(|text| bazhen_host_guard::scope::cgroup_of(text.as_bytes()).map(str::to_owned));
-    path.map_or(0, |p| {
-        oom_kills(&read(&format!("/sys/fs/cgroup{p}/memory.events")).unwrap_or_default())
-    })
+/// The OOM kills the capped scope this process runs in has counted so far, or `None` when its
+/// cgroup or that cgroup's `memory.events` can't be read.
+fn scope_kills(read: Read<'_>) -> Option<u64> {
+    let path = own_cgroup(read)?;
+    read(&format!("/sys/fs/cgroup{path}/memory.events")).map(|text| oom_kills(&text))
+}
+
+/// The memory kills a run through counts: every OOM kill its enclosing scope counted between
+/// `before` and `after`, whichever of the scope's processes it took, or none, and why, when either
+/// count is missing. The kernel names no process in its count, so one of a sibling's counts too.
+fn kills_through(before: Option<u64>, after: Option<u64>) -> (u32, Option<String>) {
+    match (before, after) {
+        (Some(before), Some(after)) => (
+            u32::try_from(after.saturating_sub(before)).unwrap_or(u32::MAX),
+            None,
+        ),
+        _ => (0, Some(SCOPE_UNREAD.to_owned())),
+    }
 }
 
 /// What a scope's run reads of its journal: the kills systemd logged, or why it couldn't tell.
@@ -735,11 +747,7 @@ pub fn run_group(
     reaper: Option<&Subreaper>,
 ) -> Result<Ended, RunError> {
     let heard = Heard::new()?;
-    let kills_before = if watching == Watch::None {
-        scope_kills(&read_file)
-    } else {
-        0
-    };
+    let kills_before = (watching == Watch::None).then(|| scope_kills(&read_file));
     let mut command = Command::new(bin);
     handed(command.args(argv), mark);
     with_default_signals(&mut command);
@@ -808,13 +816,9 @@ pub fn run_group(
     // Its end was peeked at already; this reaps it.
     let _ = spawned.reap();
     let (escaped, unseen) = escaped_from(reaper, |_, stat: &str| stat_in_group(stat, raw));
-    // A run through dies of the enclosing scope's cap: one that died by SIGKILL while the scope
-    // counted an OOM kill is taken as that kill.
-    if watching == Watch::None
-        && status == Status::Signal(libc::SIGKILL)
-        && scope_kills(&read_file) > kills_before
-    {
-        kills = 1;
+    let mut uncounted = None;
+    if let Some(before) = kills_before {
+        (kills, uncounted) = kills_through(before, scope_kills(&read_file));
     }
     Ok(Ended {
         status,
@@ -823,7 +827,7 @@ pub fn run_group(
         timed_out,
         leftover: left.as_ref().map_or(0, Vec::len),
         left,
-        uncounted: None,
+        uncounted,
         escaped,
         stopping: None,
         unseen,
@@ -890,6 +894,45 @@ mod tests {
     use std::io;
 
     use super::*;
+
+    #[test]
+    fn reads_the_oom_kills_of_the_scope_it_runs_in_or_none_when_it_cant() {
+        let cgroup = || {
+            (
+                "/proc/self/cgroup",
+                Ok("0::/bazhen.slice/bazhen-capped-42-1.scope\n"),
+            )
+        };
+        let events = || {
+            (
+                "/sys/fs/cgroup/bazhen.slice/bazhen-capped-42-1.scope/memory.events",
+                Ok("low 0\nhigh 0\nmax 9\noom 3\noom_kill 2\n"),
+            )
+        };
+        let kills = |files: &[(&'static str, io::Result<&'static str>)]| {
+            let read = reader(files);
+            scope_kills(&|path| read(path).ok())
+        };
+        assert_eq!(kills(&[cgroup(), events()]), Some(2));
+        assert_eq!(kills(&[cgroup()]), None);
+        assert_eq!(kills(&[events()]), None);
+    }
+
+    #[test]
+    fn counts_every_oom_kill_its_enclosing_scope_counted_while_a_run_through_ran() {
+        assert_eq!(kills_through(Some(3), Some(3)), (0, None));
+        assert_eq!(kills_through(Some(3), Some(4)), (1, None));
+        assert_eq!(kills_through(Some(0), Some(2)), (2, None));
+        assert_eq!(kills_through(Some(5), Some(2)), (0, None));
+    }
+
+    #[test]
+    fn says_a_kill_may_have_gone_uncounted_when_either_count_is_missing() {
+        let unread = (0, Some(SCOPE_UNREAD.to_owned()));
+        assert_eq!(kills_through(None, Some(4)), unread);
+        assert_eq!(kills_through(Some(4), None), unread);
+        assert_eq!(kills_through(None, None), unread);
+    }
 
     #[test]
     fn hands_a_command_the_runs_mark_and_never_the_claim_to_its_namespace() {

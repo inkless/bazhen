@@ -1994,7 +1994,8 @@ mod tests {
                 ]),
                 report(&[
                     "capped: under the enclosing run's 8.0 GiB memory cap",
-                    "capped: killed by the enclosing run's 8.0 GiB memory cap"
+                    "capped: killed 1 process(es) in the enclosing run while it ran, at its 8.0 \
+                     GiB memory cap"
                 ]),
                 report(&["capped: under the enclosing run's 8.0 GiB memory cap"]),
                 report(&[
@@ -2005,7 +2006,11 @@ mod tests {
             .map(|said| memory_cap(&said)),
             [
                 Some("capped: stopped the run at the 8.0 GiB memory cap".to_owned()),
-                Some("capped: killed by the enclosing run's 8.0 GiB memory cap".to_owned()),
+                Some(
+                    "capped: killed 1 process(es) in the enclosing run while it ran, at its 8.0 \
+                     GiB memory cap"
+                        .to_owned()
+                ),
                 None,
                 None,
             ]

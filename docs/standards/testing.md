@@ -621,7 +621,7 @@ of its own, and a runaway dies alone.
   run in scopes. Elsewhere (macOS, containers, older systemd) a watchdog sums the anonymous
   memory of the run's process tree, and past the cap kills the whole run. A run prints its peak,
   and the cap that fired, if one did: `capped: peak 1.2 GiB of 8 GiB`.
-- **What a run's counts miss.** Three known limits, left as they are:
+- **What a run's counts miss.** Four known limits, left as they are:
   - The leftover count reads `/proc` leniently: an entry it can't read counts as no leftover. On a
     host mounted with `hidepid=1` or `2`, another user's process in the run's group (one that went
     through `sudo`, say) goes uncounted. A strict count can't tell a hidden process from one that
@@ -631,6 +631,10 @@ of its own, and a runaway dies alone.
     memory isn't counted against the cap. The group's kill still reaches it.
   - A process whose leader thread has exited while other threads run has no `RssAnon` in its
     leader's `status`, so the watchdog counts its memory as zero.
+  - A run inside a capped scope counts every OOM kill the scope's `memory.events` counted while it
+    ran, since the kernel's count names no process. So it counts a kill of a process it didn't
+    start, such as a parallel run's in the same scope, too. A plain run fails on it; a test binary
+    ends as its test did, and a run with `--memory-kills-counted` isn't failed by it.
 - **A run fails when a cap fired,** even when its command passed: a process in it was killed at its
   memory cap, it reached its time cap, or its command left processes running in the run's own scope
   or process group half a second after it, which the run counts and stops. On Linux, on the host (or

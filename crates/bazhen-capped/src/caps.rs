@@ -64,7 +64,7 @@ fn limit(text: Option<String>) -> Option<u64> {
         .filter(|&n| n > 0 && n <= SAFE_MAX)
 }
 
-fn own_cgroup(read: Read<'_>) -> Option<String> {
+pub(crate) fn own_cgroup(read: Read<'_>) -> Option<String> {
     cgroup_of(read("/proc/self/cgroup")?.as_bytes()).map(str::to_owned)
 }
 

@@ -175,6 +175,31 @@ fn fails_a_run_whose_command_passed_after_a_memory_kill_in_its_own_scope() -> Re
     Ok(())
 }
 
+#[test]
+fn fails_a_run_through_whose_command_passed_after_it_lost_a_child_to_the_enclosing_cap()
+-> Result<()> {
+    let child = std::env::temp_dir().join(format!("bz-capped-through-{}.sh", std::process::id()));
+    std::fs::write(&child, format!("{}\nexit 0\n", runaway()))?;
+    let inner = format!(
+        "'{}' --memory 128M --time 1m -- sh '{}'; echo \"inner exited $?\"; exit 0",
+        env!("CARGO_BIN_EXE_bazhen-capped"),
+        child.display()
+    );
+    let out = as_task("128M", &[], &inner);
+    let _ = std::fs::remove_file(&child);
+    let out = out?;
+    let said = stderr(&out);
+    assert_eq!(stdout(&out).trim(), "inner exited 1", "{said}");
+    assert!(
+        said.contains(
+            "capped: killed 1 process(es) in the enclosing run while it ran, at its 128 MiB \
+             memory cap"
+        ),
+        "{said}"
+    );
+    Ok(())
+}
+
 // Said once either way: by the task's run, which then fails, or by the inner run that stopped it,
 // so the task's run finds nothing left.
 #[test]
