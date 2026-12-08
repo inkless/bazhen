@@ -74,7 +74,7 @@ mod tests {
 
     #[test]
     fn drops_terminal_escapes_and_makes_every_other_control_a_space() -> Result<(), BadPattern> {
-        // Each input's escapes as node 26.13's stripVTControlCharacters drops them.
+        // Each input's escapes as node 26's stripVTControlCharacters drops them.
         assert_eq!(
             [
                 printable_lines("Error: \u{1b}[31mglobal setup failed\u{1b}[39m\r\nnext")?,
