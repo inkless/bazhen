@@ -26,7 +26,7 @@ use axum::http::{HeaderMap, header};
 use axum::response::{IntoResponse, Response};
 use bazhen_harness::{
     Gate, HarnessActivity, HarnessId, Harnesses, Held, IngestContext, Key, Observed, Origin, Reply,
-    Report, SessionRef, Settled, ToolKey, UNTRACKED,
+    Report, SessionRef, Settled, ToolKey,
 };
 use bazhen_peer::Peer;
 use bazhen_protocol::agent_events::{CompactedHook, ReadySign};
@@ -48,6 +48,7 @@ use self::mailbox::{Deadlines, Mailbox};
 use self::waiters::{Waiters, Waiting};
 use crate::accept::Holdable;
 use crate::callers::{Identity, Presented, identified, presented_by};
+use crate::channels::follow::shows_untracked;
 use crate::peer::{PeerRead, PeerSocket, root_of};
 use crate::readiness::Signs;
 use crate::routes::{Shared, retry_soon};
@@ -1318,7 +1319,7 @@ fn restated(latest: Option<&Activity>, activity: Activity) -> Activity {
         Some(latest)
             if latest.value == activity.value
                 && activity.detail.is_none()
-                && latest.detail.as_deref() == Some(UNTRACKED) =>
+                && shows_untracked(latest.detail.as_deref()) =>
         {
             Activity {
                 detail: latest.detail.clone(),

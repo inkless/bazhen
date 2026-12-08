@@ -1,5 +1,6 @@
 use std::sync::Mutex as StdMutex;
 
+use bazhen_harness::UNTRACKED;
 use bazhen_protocol::agents::LaunchAgentRequest;
 use rustix::process::Pid;
 use serde_json::{Value, json};
@@ -1113,6 +1114,20 @@ fn keeps_an_untracked_agent_untracked_over_an_activity_that_says_only_what_it_al
             None,
             None,
         ]
+    );
+}
+
+#[test]
+fn keeps_naming_the_agent_that_holds_the_thread_over_an_activity_that_says_only_what_it_already_does()
+ {
+    let held = "thread switches are not being tracked: thread t-1 is held by bob (agent_1), \
+                which is lost; closing it frees the thread";
+    let restating = activity(ActivityValue::Idle, None);
+    assert_eq!(
+        restated(Some(&activity(ActivityValue::Idle, Some(held))), restating)
+            .detail
+            .as_deref(),
+        Some(held)
     );
 }
 

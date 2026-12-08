@@ -2071,15 +2071,8 @@ fn lets_held_mail_go_when_the_tui_exits_while_the_agent_waits_to_move() {
 }
 
 #[test]
-fn never_moves_an_agent_onto_a_thread_another_agent_is_bound_to() {
-    let f = fixture();
-    let bob = f.launched("k-2", "bob");
-    f.set_on(
-        &bob,
-        &format!(
-            "external_ref = json_set(external_ref, '$.kind', 'codex-thread', '$.id', '{OTHER}')"
-        ),
-    );
+fn never_moves_an_agent_onto_a_thread_another_agent_is_bound_to_and_names_that_agent() {
+    let (f, bob) = with_bob_on_other("running");
     let after = runtime().block_on(async {
         let (mut server, terminal, generation) = up_on_thread(&f).await;
         titled(&f, &terminal, generation, OTHER);
@@ -2094,9 +2087,70 @@ fn never_moves_an_agent_onto_a_thread_another_agent_is_bound_to() {
         after,
         (
             Some(THREAD.to_owned()),
-            Some(bazhen_harness::UNTRACKED.to_owned())
+            Some(format!(
+                "thread switches are not being tracked: thread {OTHER} is held by bob ({bob}), \
+                 which is running; closing it frees the thread"
+            ))
         )
     );
+}
+
+#[test]
+fn says_a_lost_or_exited_agent_holds_the_thread_a_move_was_refused_onto() {
+    let shown = ["lost", "exited"].map(|state| {
+        let (f, bob) = with_bob_on_other(state);
+        let shown = runtime().block_on(async {
+            let (mut server, terminal, generation) = up_on_thread(&f).await;
+            titled(&f, &terminal, generation, OTHER);
+            tokio::select! {
+                () = following_through(&mut server, &[OTHER]) => {}
+                _ = within_wait(Duration::from_secs(2), || detail(&f).is_some()) => {}
+            }
+            detail(&f)
+        });
+        let wanted = format!(
+            "thread switches are not being tracked: thread {OTHER} is held by bob ({bob}), \
+             which is {state}; closing it frees the thread"
+        );
+        (shown, Some(wanted))
+    });
+    let [(lost, lost_wanted), (exited, exited_wanted)] = shown;
+    assert_eq!((lost, exited), (lost_wanted, exited_wanted));
+}
+
+#[test]
+fn clears_the_holder_it_named_once_the_title_goes_back_to_the_agents_thread() {
+    let (f, _bob) = with_bob_on_other("lost");
+    let shown = runtime().block_on(async {
+        let (mut server, terminal, generation) = up_on_thread(&f).await;
+        let follows = async {
+            titled(&f, &terminal, generation, OTHER);
+            within_wait(Duration::from_secs(2), || detail(&f).is_some()).await;
+            let held = detail(&f);
+            titled(&f, &terminal, generation, THREAD);
+            within_wait(Duration::from_secs(2), || detail(&f).is_none()).await;
+            (held.is_some(), detail(&f))
+        };
+        tokio::select! {
+            () = following_through(&mut server, &[OTHER]) => unreachable!(),
+            shown = follows => shown,
+        }
+    });
+    assert_eq!(shown, (true, None));
+}
+
+/// The fixture, with another agent, bob, in `state` and bound to `OTHER`; bob's id.
+fn with_bob_on_other(state: &str) -> (Fixture, AgentId) {
+    let f = fixture();
+    let bob = f.launched("k-2", "bob");
+    f.set_on(
+        &bob,
+        &format!(
+            "external_ref = json_set(external_ref, '$.kind', 'codex-thread', '$.id', '{OTHER}'), \
+             state = '{state}'"
+        ),
+    );
+    (f, bob)
 }
 
 #[test]

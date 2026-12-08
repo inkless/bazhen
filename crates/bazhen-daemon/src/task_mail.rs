@@ -36,10 +36,15 @@ pub(crate) struct Handoff<'a> {
 }
 
 fn agent_named(agent: Agent<'_>) -> String {
-    if agent.name.is_empty() {
-        format!("agent {}", agent.id)
+    named(agent.id.as_str(), agent.name)
+}
+
+/// An agent as a person knows it: by its name and its id, or by its id alone when it has none.
+pub(crate) fn named(id: &str, name: &str) -> String {
+    if name.is_empty() {
+        format!("agent {id}")
     } else {
-        format!("{} ({})", agent.name, agent.id)
+        format!("{name} ({id})")
     }
 }
 
