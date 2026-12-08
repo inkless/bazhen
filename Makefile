@@ -82,7 +82,7 @@ rust-schema:
 	exec scripts/xtask.sh xtask schema $(value ARGS)
 
 .PHONY: rust-schema-check
-rust-schema-check:
+rust-schema-check: ## Check the published schema and generated protocol are current; writes target/protocol-shadow
 	exec scripts/xtask.sh xtask schema --check $(value ARGS)
 
 .PHONY: dev
