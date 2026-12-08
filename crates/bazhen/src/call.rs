@@ -128,6 +128,20 @@ impl Daemon {
         self.call(Method::Post, path, &[], within)
     }
 
+    /// A POST with no body whose answer may be lost: `None` when the request reached the daemon
+    /// but its connection broke or its answer was cut short, as a daemon that is stopping may.
+    pub(crate) fn post_empty_or_dropped<T: DeserializeOwned>(
+        &self,
+        path: &str,
+        within: Duration,
+    ) -> Result<Option<T>, Failed> {
+        match self.ask(Method::Post, path, &[], within) {
+            Ok(response) => read(&response, path).map(Some),
+            Err(Error::Broken(_) | Error::Truncated) => Ok(None),
+            Err(e) => Err(unreached(&e)),
+        }
+    }
+
     fn call<T: DeserializeOwned>(
         &self,
         method: Method,
@@ -135,7 +149,20 @@ impl Daemon {
         body: &[u8],
         within: Duration,
     ) -> Result<T, Failed> {
-        let response = exchange(
+        let response = self
+            .ask(method, path, body, within)
+            .map_err(|e| unreached(&e))?;
+        read(&response, path)
+    }
+
+    fn ask(
+        &self,
+        method: Method,
+        path: &str,
+        body: &[u8],
+        within: Duration,
+    ) -> Result<Vec<u8>, Error> {
+        exchange(
             &self.socket,
             method,
             path,
@@ -144,26 +171,6 @@ impl Daemon {
             LIMITS,
             within,
         )
-        .map_err(|e| match e {
-            Error::Header { name } => Failed::Unsendable(format!(
-                "{} holds a character outside printable ASCII",
-                env_name(name)
-            )),
-            Error::Unreachable { .. } | Error::Broken(_) | Error::Truncated => Failed::NotRunning,
-        })?;
-        decode(&response, LIMITS).map_err(|e| match e {
-            Unread::Garbled => Failed::NotRunning,
-            // A refusal is read by its caller; a success this build can't read, or a route the
-            // daemon doesn't have, came from another.
-            Unread::Refused { status, body } if status < 300 || no_such_route(status, &body) => {
-                Failed::Refused(format!("{path}: HTTP {status}: {body}\n{ANOTHER_BUILD}"))
-            }
-            Unread::Refused { status, body } => Failed::Rejected(Rejection {
-                path: path.to_owned(),
-                status,
-                body,
-            }),
-        })
     }
 
     /// Whether a daemon answers on the socket at all. Only its status is read, so `stop` still
@@ -182,6 +189,34 @@ impl Daemon {
             Err(e) => Err(e),
         }
     }
+}
+
+/// Why an exchange that never brought an answer failed.
+fn unreached(e: &Error) -> Failed {
+    match e {
+        Error::Header { name } => Failed::Unsendable(format!(
+            "{} holds a character outside printable ASCII",
+            env_name(name)
+        )),
+        Error::Unreachable { .. } | Error::Broken(_) | Error::Truncated => Failed::NotRunning,
+    }
+}
+
+/// The answer to a call to `path`, read as the message the call expects.
+fn read<T: DeserializeOwned>(response: &[u8], path: &str) -> Result<T, Failed> {
+    decode(response, LIMITS).map_err(|e| match e {
+        Unread::Garbled => Failed::NotRunning,
+        // A refusal is read by its caller; a success this build can't read, or a route the
+        // daemon doesn't have, came from another.
+        Unread::Refused { status, body } if status < 300 || no_such_route(status, &body) => {
+            Failed::Refused(format!("{path}: HTTP {status}: {body}\n{ANOTHER_BUILD}"))
+        }
+        Unread::Refused { status, body } => Failed::Rejected(Rejection {
+            path: path.to_owned(),
+            status,
+            body,
+        }),
+    })
 }
 
 /// Whether a refusal is the daemon's answer to a route it doesn't have. It refuses a request on a

@@ -70,6 +70,8 @@ fn beside(name: &str) -> Option<PathBuf> {
 /// Idempotent: a daemon that isn't running is already stopped. One that holds the start-up lock
 /// with no socket is stopping or still starting, so `stop` waits, for as long as a stopping daemon
 /// drains and a little more, until the lock frees, or the socket answers and it can be told to stop.
+/// Once told, it is stopped when it no longer answers and has let go of the lock, whether or not
+/// it acknowledged the stop.
 pub(crate) fn stop(daemon: &Daemon, out: &mut Out) -> Result<Exit, Failed> {
     let socket = daemon.socket();
     let begun = Instant::now();
@@ -107,7 +109,7 @@ pub(crate) fn stop(daemon: &Daemon, out: &mut Out) -> Result<Exit, Failed> {
         }
         doubted = false;
     }
-    let _: StopResponse = daemon.post_empty("/v1/daemon/stop", SLOW_CALL)?;
+    let _: Option<StopResponse> = daemon.post_empty_or_dropped("/v1/daemon/stop", SLOW_CALL)?;
     let begun = Instant::now();
     while begun.elapsed() < STOPPED_WITHIN {
         if !daemon.answers()? {
