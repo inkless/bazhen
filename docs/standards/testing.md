@@ -632,8 +632,9 @@ of its own, and a runaway dies alone.
   - A process whose leader thread has exited while other threads run has no `RssAnon` in its
     leader's `status`, so the watchdog counts its memory as zero.
   - A run inside a capped scope counts every OOM kill the scope's `memory.events` counted while it
-    ran, since the kernel's count names no process. So a kill of a process it didn't start, such
-    as a parallel run's in the same scope, fails it too.
+    ran, since the kernel's count names no process. So it counts a kill of a process it didn't
+    start, such as a parallel run's in the same scope, too. A plain run fails on it; a test binary
+    ends as its test did, and a run with `--memory-kills-counted` isn't failed by it.
 - **A run fails when a cap fired,** even when its command passed: a process in it was killed at its
   memory cap, it reached its time cap, or its command left processes running in the run's own scope
   or process group half a second after it, which the run counts and stops. On Linux, on the host (or
