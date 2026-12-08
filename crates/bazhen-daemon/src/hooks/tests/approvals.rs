@@ -589,6 +589,27 @@ fn matches_requests_to_calls_in_order_and_never_to_one_that_settled_unasked() {
 }
 
 #[test]
+fn answers_the_old_waiter_quiet_when_a_session_start_fails_settling_another_sessions_request() {
+    let f = fixture();
+    let (hooks, agent) = (&f.shared.hooks, f.agent.clone());
+    let (start, peer) = (f.session_started("session-1"), peer_on(&[(ROOT, "claude")]));
+    let (failed, old, held) = runtime().block_on(async {
+        let mut elsewhere = event(call("ls", None), "PermissionRequest", None);
+        elsewhere["session_id"] = json!("session-0");
+        let _asked = asked(&f, elsewhere).await;
+        let mut old = hooks.waiter(&agent);
+        crate::testing::failing_appends(&f.shared.store, "attention.closed").await;
+        let ingested = hooks.ingest(&f.shared, &agent, &start, Some(&peer)).await;
+        (
+            ingested.is_err(),
+            old.try_answered(),
+            hooks.holds_waiter(&agent),
+        )
+    });
+    assert_eq!((failed, old, held), (true, Some(quiet()), false));
+}
+
+#[test]
 fn answers_the_agents_other_hooks_while_an_approval_is_held() {
     let f = fixture();
     let (answered_meanwhile, held_still) = runtime().block_on(async {

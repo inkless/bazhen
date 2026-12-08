@@ -611,17 +611,17 @@ impl Mailbox {
     }
 
     /// `agent`'s session started over, as /clear, a fork or a resume start one: what was handed
-    /// over and not yet seen can't reach it. The waiter it held may be the old session's, so it is
-    /// answered first, and the requeued mail waits for the new session's. Unless the session only
-    /// compacted, the turn under way is over too, and with it what that turn saw. A compaction
-    /// keeps the turn, and what was folded into it, which the model has read.
+    /// over and not yet seen can't reach it, and the requeued mail waits for the new session's
+    /// waiter. Whatever started the session over has answered the old session's waiter already.
+    /// Unless the session only compacted, the turn under way is over too, and with it what that
+    /// turn saw. A compaction keeps the turn, and what was folded into it, which the model has
+    /// read.
     async fn session_started_step(
         &self,
         shared: &Shared,
         agent: &AgentId,
         compacted: bool,
     ) -> Result<(), String> {
-        self.waiters.answer(agent, quiet());
         let Some(mut mail) = self.held(agent).await else {
             return Ok(());
         };

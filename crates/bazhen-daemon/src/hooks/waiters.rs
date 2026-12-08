@@ -88,6 +88,13 @@ impl Waiting {
     pub(crate) async fn answered(&mut self) -> HookReply {
         (&mut self.answer).await.unwrap_or_else(|_| quiet())
     }
+
+    /// What the wait was answered with, if it was: none for one still unanswered, and none for
+    /// one whose answer was dropped unsent, which [`Self::answered`] reads as quiet.
+    #[cfg(test)]
+    pub(crate) fn try_answered(&mut self) -> Option<HookReply> {
+        self.answer.try_recv().ok()
+    }
 }
 
 impl Drop for Waiting {

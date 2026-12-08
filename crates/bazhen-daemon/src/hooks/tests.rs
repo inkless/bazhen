@@ -271,14 +271,60 @@ fn takes_a_waiters_word_again_once_the_agent_the_daemon_restarted_under_is_repla
         .unwrap();
     f.wait(&stop_in("session-1"), its_tui());
     let passed_over = f.doing();
-    let _waiting = f.shared.hooks.waiter(&f.agent);
+    let mut waiting = f.shared.hooks.waiter(&f.agent);
     runtime().block_on(replaced(&f.shared, &f.agent));
-    let answered = !f.shared.hooks.waiters.holds(&f.agent);
+    let answered = (
+        waiting.try_answered(),
+        f.shared.hooks.waiters.holds(&f.agent),
+    );
     f.wait(&stop_in("session-1"), its_tui());
     let idle = json!(["idle", "native", 1, null]);
     assert_eq!(
         (passed_over, answered, f.doing()),
-        (vec![restart_mark()], true, vec![restart_mark(), idle])
+        (
+            vec![restart_mark()],
+            (Some(quiet()), false),
+            vec![restart_mark(), idle]
+        )
+    );
+}
+
+#[test]
+fn answers_the_old_waiter_quiet_and_holds_the_new_one_when_the_agents_session_starts_over() {
+    let f = fixture();
+    let (hooks, agent) = (&f.shared.hooks, f.agent.clone());
+    let (start, peer) = (f.session_started("session-1"), peer_on(&[(ROOT, "claude")]));
+    let (old, held) = runtime().block_on(async {
+        let mut old = hooks.waiter(&agent);
+        let ingested = hooks.ingest(&f.shared, &agent, &start, Some(&peer)).await;
+        let held = matches!(ingested, Ok(Answering::Held(_))) && hooks.holds_waiter(&agent);
+        (old.try_answered(), held)
+    });
+    assert_eq!((old, held), (Some(quiet()), true));
+}
+
+#[test]
+fn answers_the_old_waiter_quiet_and_fails_a_session_start_whose_transcript_cant_be_recorded() {
+    let f = fixture();
+    let (hooks, agent) = (&f.shared.hooks, f.agent.clone());
+    let (start, peer) = (f.session_started("session-1"), peer_on(&[(ROOT, "claude")]));
+    let (failed, old, held) = runtime().block_on(async {
+        let mut old = hooks.waiter(&agent);
+        crate::testing::failing_appends(&f.shared.store, "agent.transcript_recorded").await;
+        let ingested = hooks.ingest(&f.shared, &agent, &start, Some(&peer)).await;
+        (
+            ingested.err(),
+            old.try_answered(),
+            hooks.holds_waiter(&agent),
+        )
+    });
+    assert_eq!(
+        (failed, old, held),
+        (
+            Some("an append this test fails".to_owned()),
+            Some(quiet()),
+            false
+        )
     );
 }
 
