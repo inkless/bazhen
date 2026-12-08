@@ -10,7 +10,8 @@
 use serde::de::DeserializeOwned;
 
 use crate::agents::{
-    CloseAgentRequest, RelaunchAgentRequest, RespawnAgentRequest, SignalAgentRequest,
+    COMPACT_WINDOW_TOKENS, CloseAgentRequest, LaunchAgentRequest, RelaunchAgentRequest,
+    RenameAgentRequest, RespawnAgentRequest, SignalAgentRequest,
 };
 use crate::daemon::EnvRefreshRequest;
 use crate::ids::{AssignmentId, TaskId};
@@ -427,6 +428,27 @@ impl EdgeCheck for CloseAgentRequest {
                 .all(|busy| chars(&busy.program) <= CONFIRMED_PROGRAM_MAX_CHARS),
             "each program confirmedBusy names is at most 200 characters",
         )?;
+        Ok(self)
+    }
+}
+
+impl EdgeCheck for LaunchAgentRequest {
+    fn checked(self) -> Result<Self, Refused> {
+        keyed(&self.idempotency_key)?;
+        holds(!self.cwd.is_empty(), "cwd is a path")?;
+        holds(self.project.as_deref() != Some(""), "project is a name")?;
+        holds(
+            self.compact_window_tokens
+                .is_none_or(|tokens| COMPACT_WINDOW_TOKENS.contains(&tokens)),
+            "compactWindowTokens is from 100000 to 10000000",
+        )?;
+        Ok(self)
+    }
+}
+
+impl EdgeCheck for RenameAgentRequest {
+    fn checked(self) -> Result<Self, Refused> {
+        keyed(&self.idempotency_key)?;
         Ok(self)
     }
 }
@@ -1057,6 +1079,84 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_launch_holds_its_key_cwd_project_and_compaction_window_to_the_protocol() {
+        let launch = |extra: Value| {
+            let mut body = json!({ "idempotencyKey": KEY, "harness": "claude-code", "cwd": "~/r" });
+            body.as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            verdict::<LaunchAgentRequest>(&body).err()
+        };
+        let window = Some("compactWindowTokens is from 100000 to 10000000".to_owned());
+        assert_eq!(
+            [
+                launch(json!({})),
+                launch(json!({ "project": "p", "compactWindowTokens": 100_000 })),
+                launch(json!({ "compactWindowTokens": 10_000_000 })),
+                launch(json!({ "idempotencyKey": "\u{1f600}".repeat(200) })),
+                launch(json!({ "compactWindowTokens": 300_000.0 })),
+                launch(json!({ "compactWindowTokens": 99_999 })),
+                launch(json!({ "compactWindowTokens": 10_000_001 })),
+                launch(json!({ "project": "" })),
+                launch(json!({ "cwd": "" })),
+                launch(json!({ "idempotencyKey": "" })),
+                launch(json!({ "idempotencyKey": "\u{1f600}".repeat(201) })),
+            ],
+            [
+                None,
+                None,
+                None,
+                None,
+                None,
+                window.clone(),
+                window,
+                Some("project is a name".to_owned()),
+                Some("cwd is a path".to_owned()),
+                Some(KEY_RULE.to_owned()),
+                Some(KEY_RULE.to_owned()),
+            ]
+        );
+        assert!(refused::<LaunchAgentRequest>(&json!({
+            "idempotencyKey": KEY, "harness": "vim", "cwd": "/"
+        })));
+        for field in ["project", "theme", "name", "role", "compactWindowTokens"] {
+            assert!(launch(json!({ field: null })).is_some(), "{field}: null");
+        }
+        assert_eq!(
+            edge::<LaunchAgentRequest>(
+                br#"{"idempotencyKey":"k","harness":"codex","cwd":"/","compactWindowTokens":3e5}"#
+            )
+            .map(|launch| launch.compact_window_tokens),
+            Ok(Some(300_000))
+        );
+    }
+
+    #[test]
+    fn a_rename_of_an_agent_holds_its_key_and_its_name_to_the_protocol() {
+        let rename = |key: &str, name: &str| {
+            verdict::<RenameAgentRequest>(&json!({ "idempotencyKey": key, "name": name })).err()
+        };
+        assert_eq!(
+            [
+                rename(KEY, "reviewer"),
+                rename(&"\u{1f600}".repeat(200), "reviewer"),
+                rename("", "reviewer"),
+                rename(&"\u{1f600}".repeat(201), "reviewer"),
+            ],
+            [
+                None,
+                None,
+                Some(KEY_RULE.to_owned()),
+                Some(KEY_RULE.to_owned())
+            ]
+        );
+        assert!(rename(KEY, "-x").is_some());
+        assert!(refused::<RenameAgentRequest>(
+            &json!({ "idempotencyKey": KEY })
+        ));
+    }
+
     /// Whether serde alone reads `body` as a `T`, and the edge's verdict on it.
     fn read_and_judged<T: DeserializeOwned + EdgeCheck>(body: &str) -> (bool, Result<(), String>) {
         (
@@ -1086,6 +1186,14 @@ mod tests {
         );
         assert_eq!(read_and_judged::<DismissNoticeRequest>(r#"["k"]"#), refused);
         assert_eq!(read_and_judged::<PairRequest>(r#" ["c"]"#), refused);
+        assert_eq!(
+            read_and_judged::<LaunchAgentRequest>(r#"["k","claude-code","/"]"#),
+            refused
+        );
+        assert_eq!(
+            read_and_judged::<RenameAgentRequest>(r#"["k","reviewer"]"#),
+            refused
+        );
     }
 
     #[test]

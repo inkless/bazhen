@@ -295,8 +295,8 @@ impl JsonSchema for CompactWindowTokens {
         schemars::json_schema!({
             "type": "integer",
             "format": "uint32",
-            "minimum": 100_000,
-            "maximum": 10_000_000,
+            "minimum": *crate::agents::COMPACT_WINDOW_TOKENS.start(),
+            "maximum": *crate::agents::COMPACT_WINDOW_TOKENS.end(),
         })
     }
 }
@@ -574,6 +574,7 @@ pub fn verdict(name: &str, body: &[u8]) -> Option<Result<serde_json::Value, Stri
         "BroadcastMessageRequest" => given(edge::<BroadcastMessageRequest>(body)),
         "EnvRefreshRequest" => given(edge::<EnvRefreshRequest>(body)),
         "CloseAgentRequest" => given(edge::<CloseAgentRequest>(body)),
+        "LaunchAgentRequest" => given(edge::<LaunchAgentRequest>(body)),
         "CloseShellRequest" => given(edge::<CloseShellRequest>(body)),
         "CreateTaskRequest" => given(edge::<CreateTaskRequest>(body)),
         "DelegateTaskRequest" => given(edge::<DelegateTaskRequest>(body)),
@@ -584,6 +585,7 @@ pub fn verdict(name: &str, body: &[u8]) -> Option<Result<serde_json::Value, Stri
         "OpenShellRequest" => given(edge::<OpenShellRequest>(body)),
         "PairRequest" => given(edge::<PairRequest>(body)),
         "RelaunchAgentRequest" => given(edge::<RelaunchAgentRequest>(body)),
+        "RenameAgentRequest" => given(edge::<RenameAgentRequest>(body)),
         "RenameShellRequest" => given(edge::<RenameShellRequest>(body)),
         "ReplyAttentionRequest" => given(edge::<ReplyAttentionRequest>(body)),
         "ResendAttentionRequest" => given(edge::<ResendAttentionRequest>(body)),

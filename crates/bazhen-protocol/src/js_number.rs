@@ -85,6 +85,27 @@ pub fn whole<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<u64, D
     deserializer.deserialize_any(Whole)
 }
 
+/// A field's deserializer for zod's `.int().optional()`, called only when the field is there:
+/// absent comes from its default, null is refused, and the number is read as [`whole`] reads one,
+/// then held to `T`.
+///
+/// # Errors
+///
+/// [`whole`]'s, and a whole number past `T`.
+pub fn optional_whole<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: TryFrom<u64>,
+{
+    let n = whole(deserializer)?;
+    T::try_from(n).map(Some).map_err(|_| {
+        <D::Error as serde::de::Error>::invalid_value(
+            serde::de::Unexpected::Unsigned(n),
+            &"a whole number in range",
+        )
+    })
+}
+
 /// Deserializes a whole number that may be negative, as [`whole`] does a non-negative one: `-2`,
 /// `-2.0` and `-2e0` are the same number. One written with a fraction or exponent is taken within
 /// the safe integers; one written as digits as it is, and held to them by the edge.
@@ -182,6 +203,42 @@ mod tests {
         ] {
             assert_eq!(read(text), expected, "{text}");
         }
+    }
+
+    #[derive(serde::Deserialize)]
+    struct Optional {
+        #[serde(default, deserialize_with = "optional_whole")]
+        n: Option<u32>,
+    }
+
+    #[test]
+    fn reads_an_optional_whole_number_held_to_its_type_and_refuses_null() {
+        let read = |text: &str| {
+            serde_json::from_str::<Optional>(&format!(r#"{{"n":{text}}}"#))
+                .map(|o| o.n)
+                .ok()
+        };
+        for (text, expected) in [
+            ("300000", Some(Some(300_000))),
+            ("300000.0", Some(Some(300_000))),
+            ("3e5", Some(Some(300_000))),
+            ("-0.0", Some(Some(0))),
+            ("4294967295", Some(Some(u32::MAX))),
+            ("4294967295.0", Some(Some(u32::MAX))),
+            ("4294967296", None),
+            ("4294967296.0", None),
+            ("1.5", None),
+            ("-1", None),
+            ("-1.0", None),
+            ("\"2\"", None),
+            ("null", None),
+        ] {
+            assert_eq!(read(text), expected, "{text}");
+        }
+        assert_eq!(
+            serde_json::from_str::<Optional>("{}").map(|o| o.n).ok(),
+            Some(None)
+        );
     }
 
     fn written(x: f64) -> String {

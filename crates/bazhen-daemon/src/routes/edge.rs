@@ -79,6 +79,8 @@ const ROUTES: &[(&str, &str, bool)] = &[
     ("RestartShellRequest", "/v1/shells/term_1/restart", false),
     ("RenameShellRequest", "/v1/shells/term_1/rename", false),
     ("UnlinkShellRequest", "/v1/shells/term_1/unlink", false),
+    ("LaunchAgentRequest", "/v1/agents", false),
+    ("RenameAgentRequest", "/v1/agents/agent_1/rename", false),
     ("CloseAgentRequest", "/v1/agents/agent_1/close", false),
     ("SignalAgentRequest", "/v1/agents/agent_1/signal", false),
     ("RespawnAgentRequest", "/v1/agents/agent_1/respawn", false),
@@ -249,4 +251,59 @@ fn each_route_refuses_as_invalid_what_the_edge_refuses_and_nothing_it_takes() {
         }
     }
     assert!(found.is_empty(), "{}", found.join("\n"));
+}
+
+#[test]
+fn an_agent_s_launch_or_rename_written_as_an_array_is_refused_as_invalid() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let answered = [
+        ("/v1/agents", r#"["k","claude-code","/"]"#),
+        ("/v1/agents/agent_1/rename", r#"["k","reviewer"]"#),
+    ]
+    .map(|(path, body)| {
+        let (invalid, status, answer) = runtime.block_on(refused(path, false, body));
+        (invalid, status, answer["message"].clone())
+    });
+    let refused = (true, 400, Value::from("the body is not a JSON object"));
+    assert_eq!(answered, [refused.clone(), refused]);
+}
+
+/// How the launch route answers `extra` merged into a launch it would otherwise take: whether as
+/// invalid, with the status and message.
+fn launched_with(extra: &str) -> (bool, u16, Value) {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let body = format!(r#"{{"idempotencyKey":"k","harness":"codex","cwd":"/"{extra}}}"#);
+    let (invalid, status, answer) = runtime.block_on(refused("/v1/agents", false, &body));
+    (invalid, status, answer["message"].clone())
+}
+
+#[test]
+fn a_launch_naming_an_optional_field_null_is_refused_as_invalid() {
+    for field in ["project", "theme", "name", "role", "compactWindowTokens"] {
+        let (invalid, status, message) = launched_with(&format!(r#","{field}":null"#));
+        assert_eq!((invalid, status), (true, 400), "{field}: {message}");
+    }
+}
+
+#[test]
+fn a_launch_takes_a_whole_compaction_window_however_json_writes_it() {
+    let past_u32 = launched_with(r#","compactWindowTokens":4294967296"#);
+    assert_eq!(
+        [
+            launched_with(r#","compactWindowTokens":3e5"#),
+            launched_with(r#","compactWindowTokens":300000.0"#),
+        ],
+        [
+            launched_with(r#","compactWindowTokens":300000"#),
+            launched_with(r#","compactWindowTokens":300000"#),
+        ]
+    );
+    assert_eq!(launched_with("").1, 503);
+    assert_eq!((past_u32.0, past_u32.1), (true, 400), "{}", past_u32.2);
 }

@@ -1745,7 +1745,11 @@ mod tests {
                     json!("conflict"),
                     json!("another agent is named PEER; close it or pick another name")
                 ),
-                (400, json!("invalid_request"), answered[1].2.clone()),
+                (
+                    400,
+                    json!("invalid_request"),
+                    json!("not an agent's name: -x at line 1 column 34")
+                ),
                 (404, json!("not_found"), json!(format!("no agent {gone}"))),
                 (
                     404,
@@ -1758,14 +1762,6 @@ mod tests {
                     json!("idempotency key k was first used for a different request")
                 ),
             ]
-        );
-        assert!(
-            answered[1]
-                .2
-                .as_str()
-                .is_some_and(|m| m.starts_with("the body is not a rename")),
-            "{:?}",
-            answered[1]
         );
         assert_eq!(renamed(&path).len(), 1);
     }
