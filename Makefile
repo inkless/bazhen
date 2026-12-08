@@ -159,6 +159,7 @@ deny: ## cargo-deny's gate
 
 .PHONY: test-rust
 test-rust: ## The Rust tests, less those that signal processes
+	$(MAKE) install
 	exec scripts/xtask.sh capped --memory 6G --time 30m -- scripts/xtask.sh xtask gate test $(value ARGS)
 
 .PHONY: test-rust-all

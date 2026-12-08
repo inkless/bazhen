@@ -66,6 +66,11 @@ pub const RUST_GATE_TARGETS: [(&str, &str); 4] = [
     ),
 ];
 
+/// The deps of a gate target, which has none else: `test-rust`'s census tests read the repository's
+/// TypeScript through node, which needs the packages installed, so a fresh checkout passes it
+/// with no step before it. The install is a no-op where the lockfile is current.
+pub const GATE_DEPS: [(&str, &[&str]); 1] = [("test-rust", &["install"])];
+
 /// The steps of `check` and `format-check` that run each gate. `check` also runs
 /// `rust-schema-check`, the Rust schema's generator and its leak checks, which nothing else after a
 /// merge runs.
@@ -906,15 +911,18 @@ fn pinned_failures(targets: &BTreeMap<String, Target>) -> Vec<Finding> {
     for (name, command) in RUST_GATE_TARGETS {
         let want = format!("exec {command} {OWN_ARGS}");
         let target = targets.get(name);
-        if target.is_none_or(|t| t.command.as_deref() != Some(want.as_str()) || !t.deps.is_empty())
-        {
+        let deps: &[&str] = GATE_DEPS
+            .iter()
+            .find(|(gate, _)| *gate == name)
+            .map_or(&[], |(_, deps)| deps);
+        if target.is_none_or(|t| t.command.as_deref() != Some(want.as_str()) || t.deps != deps) {
             out.push(Finding::new(
                 "makefile.gate-command",
                 MAKEFILE,
                 format!(
-                    "the \"{name}\" target must run `{want}` and nothing else (RUST_GATE_TARGETS in \
-                     crates/bazhen-standards/src/make.rs); a gate's command changes in \
-                     crates/bazhen-xtask/src/gate.rs."
+                    "the \"{name}\" target must run `{want}` after its deps {deps:?} and nothing else \
+                     (RUST_GATE_TARGETS and GATE_DEPS in crates/bazhen-standards/src/make.rs); a \
+                     gate's command changes in crates/bazhen-xtask/src/gate.rs."
                 ),
             ));
         }
@@ -1019,6 +1027,10 @@ format-check: ## Formatting
 	$(MAKE) gate-fmt
 	exec oxfmt --check $(value ARGS)
 
+.PHONY: install
+install:
+	exec pnpm install --frozen-lockfile $(value ARGS)
+
 .PHONY: rust-schema-check
 rust-schema-check:
 	exec scripts/xtask.sh xtask schema --check $(value ARGS)
@@ -1037,6 +1049,7 @@ deny:
 
 .PHONY: test-rust
 test-rust:
+	$(MAKE) install
 	exec scripts/xtask.sh capped --memory 6G --time 30m -- scripts/xtask.sh xtask gate test $(value ARGS)
 
 .PHONY: web-build
@@ -1287,6 +1300,10 @@ web-build: ## The web client
         assert_eq!(
             broken("\t$(MAKE) gate-fmt\n", ""),
             ["makefile.required-dep"]
+        );
+        assert_eq!(
+            broken("test-rust:\n\t$(MAKE) install\n", "test-rust:\n"),
+            ["makefile.gate-command"]
         );
         assert_eq!(
             broken(
