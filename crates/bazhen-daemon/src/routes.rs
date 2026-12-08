@@ -295,7 +295,7 @@ pub(crate) fn internal(err: &dyn std::fmt::Display) -> Response {
 /// What a `/v1/state` snapshot is read with, as the daemon stands when it is taken.
 pub(crate) struct Snapshotter {
     view: SnapshotView,
-    agents: Option<crate::agents::view::AgentsView>,
+    agents: Option<Arc<crate::agents::Agents>>,
     inbox: crate::attention::Inbox,
 }
 
@@ -313,15 +313,18 @@ impl Snapshotter {
                     .as_ref()
                     .is_some_and(|shells| shells.reports()),
             },
-            agents: shared.agents.as_ref().map(crate::agents::Agents::view),
+            agents: shared.agents.clone(),
             inbox: crate::attention::Inbox(Arc::clone(&shared.hooks.approvals)),
         }
     }
 
-    /// The snapshot, as the owner sees it, read through `reads`.
+    /// The snapshot, as the owner sees it, read through `reads`. The agents' roles are read here,
+    /// from their directory, so a caller takes it off the async thread.
     pub(crate) fn take(&self, reads: Reads<'_>) -> Result<StateSnapshot, SnapshotError> {
         match &self.agents {
-            Some(agents) => reads.snapshot_with_agents(&self.view, agents, Some(&self.inbox)),
+            Some(agents) => {
+                reads.snapshot_with_agents(&self.view, &agents.view(), Some(&self.inbox))
+            }
             None => reads.snapshot(&self.view),
         }
     }
@@ -2067,5 +2070,22 @@ mod tests {
             assert_eq!(send(router(), request("GET", "/v1/health", &human)).0, 200);
         }
         thread.finish();
+    }
+
+    #[test]
+    fn reads_the_roles_for_the_state_off_the_routes_thread() {
+        let f = crate::mail::tests::fixture(crate::mail::tests::pull());
+        f.roles_read_on();
+        let status = f
+            .runtime
+            .block_on(state(State(f.shared.clone()), None))
+            .status();
+        let read_on = f.roles_read_on();
+        assert_eq!(status, StatusCode::OK);
+        assert!(!read_on.is_empty(), "the state read no roles");
+        assert!(
+            !read_on.contains(&std::thread::current().id()),
+            "the state read the roles on the route's thread"
+        );
     }
 }
