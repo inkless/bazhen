@@ -14,7 +14,7 @@ fn broadcast_as(
     let response = f.runtime.block_on(broadcast(
         State(f.shared.clone()),
         Some(Extension(Caller(caller.cloned()))),
-        Path(task.to_owned()),
+        PathId(task.to_owned()),
         Bytes::from(request.to_string()),
     ));
     let status = response.status().as_u16();
@@ -358,7 +358,7 @@ fn sends_for_any_open_caller_on_the_task_or_not_and_refuses_what_it_cant_send() 
     let unserved = f.runtime.block_on(broadcast(
         State(unserved),
         None,
-        Path(on_to.clone()),
+        PathId(on_to.clone()),
         Bytes::from(json!({ "idempotencyKey": "u", "body": "hi" }).to_string()),
     ));
     assert_eq!(
@@ -395,7 +395,7 @@ fn hands_over_the_mail_of_a_broadcast_whose_caller_left_before_it_committed() {
         broadcast(
             State(f.shared.clone()),
             Some(Extension(Caller(None))),
-            Path(task),
+            PathId(task),
             Bytes::from(json!({ "idempotencyKey": "g", "body": "hi" }).to_string()),
         ),
     );

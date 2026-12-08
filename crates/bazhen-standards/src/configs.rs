@@ -76,6 +76,9 @@ disallowed-methods = [
   { path = "tokio::task::spawn", reason = "every task has an owner: spawn through a TaskTracker or a JoinSet" },
   { path = "rustix::net::recvmsg", reason = "fds it receives have no FD_CLOEXEC unless asked; the holder receives none", allow-invalid = true },
 ]
+disallowed-types = [
+  { path = "axum::extract::Path", reason = "use routes::PathId, which refuses a path that isn't UTF-8 with the protocol's JSON error" },
+]
 "#;
 
 /// cargo's target runner, which caps every test binary, and the `xtask` alias.

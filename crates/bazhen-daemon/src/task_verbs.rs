@@ -3,7 +3,7 @@
 
 use axum::Extension;
 use axum::body::Bytes;
-use axum::extract::{Path, State};
+use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use bazhen_core::roles::RoleBook;
@@ -35,7 +35,7 @@ use crate::callers::{Caller, caller_of};
 use crate::mail::{
     CLOSED_CALLER, GONE, Queued, Sending, queue, refusal, send_in, send_under, within_limit,
 };
-use crate::routes::{Shared, fail, internal};
+use crate::routes::{PathId, Shared, fail, internal};
 use crate::task_lift::lift_stranded;
 use crate::task_mail::{
     Agent, CANCELLED_WITH_PARENT, Handoff, Who, assigned_mail, cancelled_mail, completed_mail,
@@ -80,7 +80,7 @@ fn no_task(id: &str) -> Response {
 pub(crate) async fn note(
     State(shared): State<Shared>,
     caller: Option<Extension<Caller>>,
-    Path(id): Path<String>,
+    PathId(id): PathId,
     body: Bytes,
 ) -> Response {
     let req = match edge::<AddTaskNoteRequest>(&body) {
@@ -241,7 +241,7 @@ struct KeptAssign<'a> {
 pub(crate) async fn assign(
     State(shared): State<Shared>,
     caller: Option<Extension<Caller>>,
-    Path(id): Path<String>,
+    PathId(id): PathId,
     body: Bytes,
 ) -> Response {
     let assigned = async {
@@ -314,7 +314,7 @@ struct KeptBroadcast<'a> {
 pub(crate) async fn broadcast(
     State(shared): State<Shared>,
     caller: Option<Extension<Caller>>,
-    Path(id): Path<String>,
+    PathId(id): PathId,
     body: Bytes,
 ) -> Response {
     let sent = async {
@@ -510,7 +510,7 @@ struct KeptUnassign<'a> {
 pub(crate) async fn unassign(
     State(shared): State<Shared>,
     caller: Option<Extension<Caller>>,
-    Path(id): Path<String>,
+    PathId(id): PathId,
     body: Bytes,
 ) -> Response {
     let unassigned = async {
@@ -636,7 +636,7 @@ struct KeptFinish<'a> {
 pub(crate) async fn finish(
     State(shared): State<Shared>,
     caller: Option<Extension<Caller>>,
-    Path(id): Path<String>,
+    PathId(id): PathId,
     body: Bytes,
 ) -> Response {
     let finished = async {

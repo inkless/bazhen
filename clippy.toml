@@ -24,3 +24,8 @@ disallowed-methods = [
   { path = "tokio::task::spawn", reason = "every task has an owner: spawn through a TaskTracker or a JoinSet" },
   { path = "rustix::net::recvmsg", reason = "fds it receives have no FD_CLOEXEC unless asked; the holder receives none", allow-invalid = true },
 ]
+# A path id read through axum's `Path` is refused as plain text when it isn't UTF-8, where every
+# other bad request is the protocol's JSON error; `PathId` (crates/bazhen-daemon/src/routes/path_id.rs) answers it.
+disallowed-types = [
+  { path = "axum::extract::Path", reason = "use routes::PathId, which refuses a path that isn't UTF-8 with the protocol's JSON error" },
+]

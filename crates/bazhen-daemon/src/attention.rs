@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 use axum::Extension;
 use axum::body::Bytes;
-use axum::extract::{Path, State};
+use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use bazhen_harness::{Answer, HarnessId, Harnesses, Pending, Resolution};
@@ -35,7 +35,7 @@ use crate::agents::Agents;
 use crate::callers::{Caller, caller_of};
 use crate::hooks::approvals::{Approvals, Entry, Responder, ServerHold};
 use crate::mail::{Queued, Sending, queue_humans, refusal};
-use crate::routes::{Shared, fail, internal};
+use crate::routes::{PathId, Shared, fail, internal};
 
 /// Agents gone for good: mail can't reach them, so a reply can't either.
 const GONE: [&str; 3] = ["closing", "closed", "failed"];
@@ -157,7 +157,7 @@ fn may_answer(caller: Option<&AgentId>) -> Result<&'static str, Refusal> {
 /// answer commits; a repeat of the request answers what the first did and sends nothing.
 pub(crate) async fn answer(
     State(shared): State<Shared>,
-    Path(id): Path<String>,
+    PathId(id): PathId,
     caller: Option<Extension<Caller>>,
     body: Bytes,
 ) -> Response {
@@ -314,7 +314,7 @@ async fn built(
 /// harness's server holds, that request's answer, the human's text, and no mail.
 pub(crate) async fn reply(
     State(shared): State<Shared>,
-    Path(id): Path<String>,
+    PathId(id): PathId,
     caller: Option<Extension<Caller>>,
     body: Bytes,
 ) -> Response {
@@ -391,7 +391,7 @@ pub(crate) async fn reply(
 /// same agent, which closes the item.
 pub(crate) async fn resend(
     State(shared): State<Shared>,
-    Path(id): Path<String>,
+    PathId(id): PathId,
     body: Bytes,
 ) -> Response {
     let resent = async {
@@ -443,7 +443,7 @@ pub(crate) async fn resend(
 /// `POST /v1/attention/:id/dismiss`: closes the item, with nothing sent.
 pub(crate) async fn dismiss(
     State(shared): State<Shared>,
-    Path(id): Path<String>,
+    PathId(id): PathId,
     body: Bytes,
 ) -> Response {
     let dismissed = async {

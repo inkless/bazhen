@@ -4,13 +4,12 @@
 use std::task::{Context, Waker};
 use std::time::Instant;
 
-use axum::extract::Path;
 use serde_json::{Value, json};
 use tokio::task::JoinHandle;
 
 use super::*;
 use crate::callers::Caller;
-use crate::routes::Reason;
+use crate::routes::{PathId, Reason};
 use crate::testing::paused;
 
 impl Fixture {
@@ -146,7 +145,7 @@ async fn answered_by(
     let body = json!({ "idempotencyKey": key, "decision": decision }).to_string();
     let response = crate::attention::answer(
         State(f.shared.clone()),
-        Path(id.to_owned()),
+        PathId(id.to_owned()),
         caller.map(Extension),
         Bytes::from(body),
     )

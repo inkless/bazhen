@@ -2,14 +2,14 @@
 //! nothing reaches the terminal.
 
 use axum::extract::rejection::QueryRejection;
-use axum::extract::{Path, Query, State};
+use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::ids::TerminalId;
 use bazhen_protocol::terminals::SCREEN_HISTORY_MAX;
 
-use crate::routes::{Shared, fail, internal};
+use crate::routes::{PathId, Shared, fail, internal};
 use crate::terminals::{Recorded, TerminalError};
 
 /// `?history=`: a whole number of rows up to the most, 0 when unset; `None` when neither. The
@@ -70,7 +70,7 @@ fn refusal(id: &str, err: &TerminalError) -> Response {
 /// The screen of terminal `id`, an agent's or a shell's, after the rows of history asked for.
 pub(crate) async fn screen(
     State(shared): State<Shared>,
-    Path(id): Path<String>,
+    PathId(id): PathId,
     query: Result<Query<Vec<(String, String)>>, QueryRejection>,
 ) -> Response {
     let Some(history) = query.ok().and_then(|Query(query)| history(&query)) else {

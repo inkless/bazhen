@@ -53,7 +53,7 @@ fn assign_as(
     let response = f.runtime.block_on(assign(
         State(f.shared.clone()),
         Some(Extension(Caller(caller.cloned()))),
-        Path(task.to_owned()),
+        PathId(task.to_owned()),
         Bytes::from(body.to_string()),
     ));
     let status = response.status().as_u16();
@@ -286,7 +286,7 @@ fn hands_over_the_mail_of_an_assignment_whose_caller_left_before_it_committed() 
         assign(
             State(f.shared.clone()),
             Some(Extension(Caller(None))),
-            Path(task),
+            PathId(task),
             Bytes::from(body.to_string()),
         ),
     );
@@ -304,7 +304,7 @@ fn hands_over_the_mail_of_an_assignment_whose_caller_left_before_it_committed() 
         unassign(
             State(f.shared.clone()),
             Some(Extension(Caller(None))),
-            Path(made_task),
+            PathId(made_task),
             Bytes::from(body.to_string()),
         ),
     );
@@ -323,7 +323,7 @@ fn hands_over_the_mail_of_an_assignment_whose_caller_left_before_it_committed() 
         finish(
             State(f.shared.clone()),
             Some(Extension(Caller(None))),
-            Path(created_task),
+            PathId(created_task),
             Bytes::from(body.to_string()),
         ),
     );
@@ -738,7 +738,7 @@ fn unassign_as(
     let response = f.runtime.block_on(unassign(
         State(f.shared.clone()),
         Some(Extension(Caller(caller.cloned()))),
-        Path(task.to_owned()),
+        PathId(task.to_owned()),
         Bytes::from(body.to_string()),
     ));
     let status = response.status().as_u16();
@@ -1166,7 +1166,7 @@ fn finish_as(f: &Fixture, caller: Option<&AgentId>, task: &str, body: &Value) ->
     let response = f.runtime.block_on(finish(
         State(f.shared.clone()),
         Some(Extension(Caller(caller.cloned()))),
-        Path(task.to_owned()),
+        PathId(task.to_owned()),
         Bytes::from(body.to_string()),
     ));
     let status = response.status().as_u16();

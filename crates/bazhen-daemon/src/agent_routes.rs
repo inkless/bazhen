@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use axum::body::Bytes;
-use axum::extract::{Path, State};
+use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use bazhen_harness::BoxFuture;
@@ -20,7 +20,7 @@ use serde::de::DeserializeOwned;
 
 use crate::agents::{AgentError, Agents};
 use crate::callers::{Caller, caller_of};
-use crate::routes::{Shared, fail, internal};
+use crate::routes::{PathId, Shared, fail, internal};
 
 /// The protocol's error for an agent's failure.
 pub(crate) fn refusal(err: &AgentError) -> Response {
@@ -126,7 +126,7 @@ where
 /// `POST /v1/agents/:id/close`, over either listener: the agent with its linked shells.
 pub(crate) async fn close(
     State(shared): State<Shared>,
-    Path(reference): Path<String>,
+    PathId(reference): PathId,
     body: Bytes,
 ) -> Response {
     let shells = shared.shells.clone();
@@ -148,7 +148,7 @@ pub(crate) async fn close(
 /// session, once its hooks have let go of the process it replaces.
 pub(crate) async fn respawn(
     State(shared): State<Shared>,
-    Path(reference): Path<String>,
+    PathId(reference): PathId,
     body: Bytes,
 ) -> Response {
     let hooks = shared.clone();
@@ -170,7 +170,7 @@ pub(crate) async fn respawn(
 /// terminal, once its hooks have let go of the process it replaces.
 pub(crate) async fn relaunch(
     State(shared): State<Shared>,
-    Path(reference): Path<String>,
+    PathId(reference): PathId,
     body: Bytes,
 ) -> Response {
     let hooks = shared.clone();
@@ -191,7 +191,7 @@ pub(crate) async fn relaunch(
 /// `POST /v1/agents/:id/signal`, over either listener.
 pub(crate) async fn signal(
     State(shared): State<Shared>,
-    Path(reference): Path<String>,
+    PathId(reference): PathId,
     body: Bytes,
 ) -> Response {
     command(
@@ -208,7 +208,7 @@ pub(crate) async fn signal(
 /// the key is replayed.
 pub(crate) async fn rename(
     State(shared): State<Shared>,
-    Path(reference): Path<String>,
+    PathId(reference): PathId,
     caller: Option<axum::Extension<Caller>>,
     body: Bytes,
 ) -> Response {

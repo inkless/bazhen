@@ -2,7 +2,7 @@ use std::sync::Mutex as StdMutex;
 use std::time::Instant;
 
 use axum::body::Bytes;
-use axum::extract::{Path, State};
+use axum::extract::State;
 use axum::response::Response;
 use bazhen_protocol::agents::{HarnessId, LaunchAgentRequest};
 use bazhen_protocol::edge::edge;
@@ -20,7 +20,7 @@ use crate::budget::Budget;
 use crate::budget::tests::{Machine, roomy};
 use crate::callers::Caller;
 use crate::roles::Roles;
-use crate::routes::Stop;
+use crate::routes::{PathId, Stop};
 use crate::terminals::fake::Fake;
 use crate::testing::stub_harness::production_for_test;
 use crate::testing::{TempDir, paused, runtime};
@@ -207,7 +207,7 @@ impl Fixture {
         let request = json!({ "idempotencyKey": key, "body": body }).to_string();
         let response = self.runtime.block_on(crate::mail::send(
             State(self.shared.clone()),
-            Path(self.agent.as_str().to_owned()),
+            PathId(self.agent.as_str().to_owned()),
             Some(axum::Extension(Caller(None))),
             Bytes::from(request),
         ));
@@ -693,7 +693,7 @@ impl Fixture {
         let body = json!({ "idempotencyKey": "decide", "decision": decision }).to_string();
         let response = self.runtime.block_on(crate::attention::answer(
             State(self.shared.clone()),
-            Path(id.as_str().to_owned()),
+            PathId(id.as_str().to_owned()),
             Some(axum::Extension(Caller(None))),
             Bytes::from(body),
         ));
