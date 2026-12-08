@@ -30,11 +30,12 @@
 use std::env;
 use std::fmt::Write as _;
 use std::fs::File;
-use std::io::{self, Read};
 use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use rustix::event::{PollFd, PollFlags, Timespec};
+use rustix::io::Errno;
 use rustix::process::Pid;
 use rustix::termios::{LocalModes, tcgetattr};
 
@@ -207,20 +208,28 @@ pub(crate) fn run(args: impl Iterator<Item = String>) -> Option<i32> {
 }
 
 /// The line on stdin, up to one byte more than is kept, or None if it doesn't come within
-/// `DEADLINE`. Its reader has ended by the time it is returned, so the process can fork.
+/// `DEADLINE`. Read on this thread, never on one of its own: the fork that follows needs a process
+/// with one thread, and a thread just joined can still be counted.
 fn read_line() -> Option<Vec<u8>> {
-    let (sent, got) = mpsc::channel();
-    let reader = thread::spawn(move || {
-        let mut line = Vec::new();
-        let read = io::stdin()
-            .take(u64::try_from(MAX_LINE).unwrap_or(u64::MAX) + 1)
-            .read_to_end(&mut line);
-        if read.is_ok() {
-            let _ = sent.send(line);
+    let by = Instant::now() + DEADLINE;
+    let stdin = rustix::stdio::stdin();
+    let mut line = Vec::new();
+    let mut chunk = [0; 4096];
+    while line.len() <= MAX_LINE {
+        let left = Timespec::try_from(by.checked_duration_since(Instant::now())?).ok()?;
+        match rustix::event::poll(&mut [PollFd::new(&stdin, PollFlags::IN)], Some(&left)) {
+            Err(Errno::INTR) => continue,
+            Ok(0) | Err(_) => return None,
+            Ok(_) => {}
         }
-    });
-    let line = got.recv_timeout(DEADLINE).ok()?;
-    reader.join().ok()?;
+        let wanted = (MAX_LINE + 1 - line.len()).min(chunk.len());
+        match rustix::io::read(stdin, chunk.get_mut(..wanted)?) {
+            Ok(0) => return Some(line),
+            Ok(read) => line.extend_from_slice(chunk.get(..read)?),
+            Err(Errno::INTR | Errno::AGAIN) => {}
+            Err(_) => return None,
+        }
+    }
     Some(line)
 }
 
