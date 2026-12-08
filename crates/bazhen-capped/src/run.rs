@@ -643,7 +643,8 @@ enum Held {
 /// none: macOS hides no live process from its user, so it never needs `gone_from`'s check.
 ///
 /// A read refused (`EPERM`) is another user's process only when `owner` says it runs as a user
-/// that isn't `euid`, this process's: a sandbox's policy refuses this user's own as well.
+/// that isn't `euid`, this process's: a sandbox's policy refuses this user's own as well. One whose
+/// owner reads gone ended between the two reads, and holds none.
 ///
 /// # Errors
 ///
@@ -663,6 +664,7 @@ fn held_by(
             Ok(_) => Err(format!(
                 "it can't read the memory of process {pid}, though it runs as its own user: {e}"
             )),
+            Err(whose) if whose.raw_os_error() == Some(libc::ESRCH) => Ok(Held::Bytes(0)),
             Err(whose) => Err(format!(
                 "it can't read the memory of process {pid}, nor whose it is: {e}; {whose}"
             )),
@@ -1264,6 +1266,7 @@ mod tests {
                 held(Err(os(libc::EPERM)), Ok(0)),
                 held(Err(os(libc::EPERM)), Ok(501)),
                 held(Err(os(libc::EPERM)), Err(os(libc::ESRCH))),
+                held(Err(os(libc::EPERM)), Err(os(libc::EIO))),
                 held(Err(os(libc::EIO)), Ok(0)),
             ],
             [
@@ -1274,10 +1277,11 @@ mod tests {
                     "it can't read the memory of process 7, though it runs as its own user: {}",
                     os(libc::EPERM)
                 )),
+                Ok(Held::Bytes(0)),
                 Err(format!(
                     "it can't read the memory of process 7, nor whose it is: {}; {}",
                     os(libc::EPERM),
-                    os(libc::ESRCH)
+                    os(libc::EIO)
                 )),
                 Err(format!(
                     "it can't read the memory of process 7: {}",
