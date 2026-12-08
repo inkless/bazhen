@@ -739,7 +739,13 @@ impl Shells {
                 .await?;
                 Err(ShellError::OpenFailed(terminal.as_str().to_owned()))
             }
-            Ok(locator) => self.started(opened, locator).await,
+            Ok(locator) => {
+                let started = self.started(opened, locator).await;
+                if let Err(cause) = &started {
+                    self.retypes.unrecorded(terminal.as_str(), cause);
+                }
+                started
+            }
         }
     }
 
