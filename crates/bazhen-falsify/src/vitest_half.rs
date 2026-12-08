@@ -706,6 +706,7 @@ fn reached_binaries(
         let binaries = Binaries {
             direct: found.direct.into_iter().filter(is_binary).collect(),
             reached: found.reached.into_iter().filter(is_binary).collect(),
+            reads_shadow: found.reads_shadow,
         };
         // Only the binaries a judged test may run are built: a release build links each with LTO.
         for binary in &binaries.reached {

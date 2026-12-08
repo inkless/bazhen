@@ -1,7 +1,8 @@
 //! The repository's tests that run a binary: every file that names one in the repository's
 //! `target/`, and what it names, as falsify finds them; it builds the base's of those for a test
-//! that reaches one. A file that spells a path into `target/` any other way fails here, rather
-//! than leave a branch's test running the branch's own binary. Only TypeScript is read: a rail
+//! that reaches one. Those that read the protocol's shadow likewise, for which it generates the
+//! base's. A file that spells a path into `target/` any other way fails here, rather than leave a
+//! branch's test running the branch's own binary, or reading a shadow that isn't there. Only TypeScript is read: a rail
 //! (crates/bazhen-tools) that runs `target/release` binaries isn't followed, so a test that runs
 //! one through `scripts/xtask.sh` needs a control.
 
@@ -11,6 +12,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use bazhen_falsify::binaries::SHADOW;
 use bazhen_falsify::calls::Reader as _;
 use bazhen_falsify::served::{ANSWER_WAIT, Served};
 
@@ -25,13 +27,14 @@ const RUNS_BINARIES: [(&str, &[&str]); 3] = [
     ("tests/e2e/support/testkit.ts", &["release/bazhen-testkit"]),
 ];
 
-/// Files whose paths into a target/ are data, not binaries they run: the corpus the gate writes
-/// into its test's scratch repository, the corpus the generated zod is judged on, and the text of
-/// scripts/xtask.sh that the standards check pins; the patterns falsify reads paths into
-/// `target/` with; and those that name a `target` in a comment's prose or a test's fixture.
-const MENTIONS_TARGET: [&str; 3] = [
+/// The files that read the protocol's shadow by a URL into it.
+const READS_SHADOW: [&str; 1] = ["packages/protocol/src/gen-protocol.medium.test.ts"];
+
+/// Files whose paths into a target/ are data, not binaries they run or a shadow they read: the
+/// patterns falsify reads paths into `target/` with, and those that name a `target` in a
+/// comment's prose or a test's fixture.
+const MENTIONS_TARGET: [&str; 2] = [
     "apps/web/src/terminal/takeover.test.ts",
-    "packages/protocol/src/gen-protocol.medium.test.ts",
     "scripts/falsify-read.ts",
 ];
 
@@ -137,6 +140,24 @@ fn name_each_binary_where_falsify_finds_it() -> Result<()> {
 }
 
 #[test]
+fn read_the_shadow_where_falsify_finds_it() -> Result<()> {
+    let reader = reader()?;
+    let mut reading = Vec::new();
+    for (path, text) in &files()? {
+        if reader
+            .refs(path, text)?
+            .urls
+            .iter()
+            .any(|u| u.starts_with(SHADOW))
+        {
+            reading.push(path.clone());
+        }
+    }
+    assert_eq!(reading, READS_SHADOW);
+    Ok(())
+}
+
+#[test]
 fn name_binaries_the_workspace_s_crates_declare() -> Result<()> {
     let reader = reader()?;
     let mut declared = Vec::new();
@@ -238,7 +259,9 @@ fn mention_a_target_path_nowhere_else() -> Result<()> {
     let mentions: Vec<String> = files()?
         .into_iter()
         .filter(|(path, text)| {
-            mentions_target(text) && !RUNS_BINARIES.iter().any(|(p, _)| p == path)
+            mentions_target(text)
+                && !RUNS_BINARIES.iter().any(|(p, _)| p == path)
+                && !READS_SHADOW.contains(&path.as_str())
         })
         .map(|(path, _)| path)
         .collect();
