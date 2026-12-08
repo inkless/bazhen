@@ -6,6 +6,7 @@
 //! unreaped (only peeked at, `WNOWAIT`) until the group's last stop is done, and a scope through
 //! systemd.
 
+use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::process::Command;
 use std::time::{Duration, Instant};
@@ -19,15 +20,18 @@ use bazhen_rails::SLICE;
 
 use crate::args::Cap;
 use crate::caps::{CAPPED_ENV, Read, capped_scope, read_file, scope_argv};
-use crate::cover::{OWNS_ENV, gone};
-use crate::escape::{Escapee, Listing, Subreaper, children_listed, gone_from, read_proc};
-use crate::helper::{answer, output};
+use crate::cover::OWNS_ENV;
+#[cfg(target_os = "linux")]
+use crate::cover::gone;
+use crate::escape::{Escapee, Listing, Subreaper, gone_from};
+#[cfg(target_os = "linux")]
+use crate::escape::{children_listed, read_proc};
+use crate::helper::output;
 use crate::probe::unit_name;
-use crate::read::{
-    UNNAMED, journal_args, journal_kills, oom_kills, parse_ps, ps_group_names, smaps_shmem,
-    stat_anon, stat_comm, stat_in_group, status_anon, status_shmem, tree_rows,
-};
-use crate::report::{Ended, Mode, Status};
+use crate::read::{UNNAMED, journal_args, journal_kills, oom_kills, stat_anon, stat_in_group};
+#[cfg(target_os = "linux")]
+use crate::read::{smaps_shmem, stat_comm, status_anon, status_shmem};
+use crate::report::{Ended, Mode, Status, format_duration, printable};
 use crate::sys::with_default_signals;
 
 const STOP_GRACE: Duration = Duration::from_secs(10);
@@ -41,6 +45,12 @@ pub const LEFTOVER_SETTLE: Duration = Duration::from_millis(500);
 const SCOPE_SAMPLE: Duration = Duration::from_millis(20);
 const GROUP_SAMPLE: Duration =
     Duration::from_millis(if cfg!(target_os = "macos") { 500 } else { 100 });
+/// How many of its watchdog's samples a process of another user, whose memory it can't read, may
+/// live through before it fails the run: 10 s of macOS's samples, the bound the run's own `ps` had.
+/// macOS's `ps` is setuid root, so each one a run starts is such a process, and one a loaded machine
+/// slows must not fail the run; one that lives longer, such as `sudo node`, holds memory the cap
+/// can't see.
+pub(crate) const FOREIGN_SAMPLES: u32 = 20;
 // Under nextest's own grace of 10 s, so the group's kill lands before nextest kills the runner and
 // leaves the group with no one watching it.
 const FORWARD_GRACE: Duration = Duration::from_secs(5);
@@ -393,6 +403,7 @@ pub fn run_in_scope(
         stopping: None,
         unseen,
         unweighed: None,
+        foreign: Vec::new(),
     })
 }
 
@@ -417,6 +428,7 @@ pub enum Watch {
 /// # Errors
 ///
 /// Why a file it needs can't be read.
+#[cfg(target_os = "linux")]
 fn memory_of(
     pid: u32,
     read: impl Fn(&str) -> std::io::Result<String>,
@@ -448,6 +460,9 @@ fn memory_of(
 struct Sample {
     bytes: u64,
     unread: Option<String>,
+    /// The processes that run as another user it left out of the bytes, by pid and name: macOS
+    /// reads only this user's memory.
+    foreign: Vec<(u32, String)>,
 }
 
 /// What a run's watchdog has read of its memory: its peak, and why it couldn't read all of it,
@@ -456,6 +471,9 @@ struct Sample {
 struct Weighed {
     peak: u64,
     unread: Option<String>,
+    /// Each process of another user a sample left out, by pid, with its name and how many samples
+    /// left it out.
+    foreign: BTreeMap<u32, (String, u32)>,
 }
 
 impl Weighed {
@@ -463,6 +481,20 @@ impl Weighed {
     fn took(&mut self, sample: Sample) -> u64 {
         self.peak = self.peak.max(sample.bytes);
         self.unread = self.unread.take().or(sample.unread);
+        for (pid, name) in sample.foreign {
+            let (named, samples) = self.foreign.entry(pid).or_insert((name, 0));
+            *samples += 1;
+            if *samples == FOREIGN_SAMPLES {
+                self.unread.get_or_insert_with(|| {
+                    format!(
+                        "process {pid} ({}), which runs as another user, was in the run for {} \
+                         and it can't read its memory",
+                        printable(named),
+                        format_duration(GROUP_SAMPLE * FOREIGN_SAMPLES)
+                    )
+                });
+            }
+        }
         sample.bytes
     }
 }
@@ -480,6 +512,7 @@ fn tree_memory(
     let mut sample = Sample {
         bytes: 0,
         unread: None,
+        foreign: Vec::new(),
     };
     let mut seen = Vec::new();
     let mut stack = vec![(root, own)];
@@ -521,50 +554,137 @@ fn sent(sending: Result<bool, bazhen_host_guard::Error>) -> Result<(), RunError>
     }
 }
 
-/// The memory of `root` and its tree, but for macOS's `only_root`: `/proc`, or `ps` on macOS.
-fn sample_tree(root: u32, only_root: bool) -> Result<Sample, RunError> {
-    if cfg!(target_os = "macos") {
-        let which = if only_root {
-            vec!["-p".to_owned(), root.to_string()]
-        } else {
-            vec!["-A".to_owned()]
-        };
-        let args: Vec<String> = which
-            .into_iter()
-            .chain(["-o".to_owned(), "pid=,ppid=,rss=".to_owned()])
-            .collect();
-        return Ok(match answer("ps", &args, STEP_TIMEOUT)? {
-            Ok(ps) => Sample {
-                bytes: tree_rows(&parse_ps(&ps), root)
-                    .iter()
-                    .fold(0, |sum, r| sum.saturating_add(r.bytes)),
+/// The memory of `root` and its tree, read in this process from libproc, so no `ps` a loaded
+/// machine can hold past its limit leaves a sample unread. `only_root` reads the root's alone.
+#[cfg(target_os = "macos")]
+fn sample_tree(root: u32, only_root: bool) -> Sample {
+    weigh_tree(
+        root,
+        only_root,
+        rustix::process::geteuid().as_raw(),
+        crate::macos::children,
+        crate::macos::resident,
+        crate::macos::owner,
+        crate::macos::name,
+    )
+}
+
+/// The memory of `root` and, unless `only_root`, its tree, from each process's `children` and its
+/// `resident` memory. A process whose `owner` isn't `euid`, this process's user, is left out of the
+/// bytes and named, by `name`, in `foreign`; its children are walked, and weighed when they run as
+/// this user.
+#[cfg(target_os = "macos")]
+fn weigh_tree(
+    root: u32,
+    only_root: bool,
+    euid: u32,
+    children: impl Fn(u32) -> std::io::Result<Vec<u32>>,
+    resident: impl Fn(u32) -> std::io::Result<u64>,
+    owner: impl Fn(u32) -> std::io::Result<u32>,
+    name: impl Fn(u32) -> std::io::Result<String>,
+) -> Sample {
+    let foreign = std::cell::RefCell::new(Vec::new());
+    let weigh = |pid: u32| {
+        held_by(pid, resident(pid), || owner(pid), euid).map(|held| match held {
+            Held::Bytes(bytes) => Some(bytes),
+            Held::Foreign => {
+                let named = name(pid).unwrap_or_else(|_| format!("pid {pid}"));
+                foreign.borrow_mut().push((pid, named));
+                Some(0)
+            }
+        })
+    };
+    let mut sample = if only_root {
+        match weigh(root) {
+            Ok(bytes) => Sample {
+                bytes: bytes.unwrap_or_default(),
                 unread: None,
+                foreign: Vec::new(),
             },
             Err(why) => Sample {
                 bytes: 0,
                 unread: Some(why),
+                foreign: Vec::new(),
             },
-        });
-    }
-    // Linux reads each process's own memory, so it sums the whole tree whatever `only_root` says:
-    // a test binary's runaway child counts against its cap.
-    Ok(tree_memory(
-        std::process::id(),
-        root,
-        children_listed,
-        |pid| memory_of(pid, |file| read_proc(pid, file)),
-    ))
+        }
+    } else {
+        tree_memory(
+            std::process::id(),
+            root,
+            |pid| children(pid).map(Some).map_err(|e| e.to_string()),
+            weigh,
+        )
+    };
+    sample.foreign = foreign.into_inner();
+    sample
 }
 
-/// The names of the live processes in group `pgid`: a read of `/proc` or `ps`, no signal. Each
-/// name comes from the same read that put its process in the group. None when `ps` couldn't be
-/// read.
-fn group_members(pgid: u32) -> Option<Vec<String>> {
-    if cfg!(target_os = "macos") {
-        let args = ["-A", "-o", "pgid=,stat=,comm="].map(str::to_owned);
-        let ps = output("ps", &args, STEP_TIMEOUT).ok().flatten()?;
-        return Some(ps_group_names(&ps, pgid));
+/// The memory of `root` and its tree, from `/proc`. Linux reads each process's own memory, so it
+/// sums the whole tree whatever `only_root` says: a test binary's runaway child counts against its
+/// cap.
+#[cfg(target_os = "linux")]
+fn sample_tree(root: u32, _only_root: bool) -> Sample {
+    tree_memory(std::process::id(), root, children_listed, |pid| {
+        memory_of(pid, |file| read_proc(pid, file))
+    })
+}
+
+/// What libproc read of a process's memory.
+#[cfg(target_os = "macos")]
+#[derive(Debug, PartialEq, Eq)]
+enum Held {
+    Bytes(u64),
+    /// One that runs as another user, such as a setuid `ps`: libproc reads only this user's memory.
+    Foreign,
+}
+
+/// What process `pid` holds, from `read`, its resident memory as libproc gave it. One that reads
+/// gone (`ESRCH`) is a zombie its parent still lists, or a process that has just ended, and holds
+/// none: macOS hides no live process from its user, so it never needs `gone_from`'s check.
+///
+/// A read refused (`EPERM`) is another user's process only when `owner` says it runs as a user
+/// that isn't `euid`, this process's: a sandbox's policy refuses this user's own as well. One whose
+/// owner reads gone ended between the two reads, and holds none.
+///
+/// # Errors
+///
+/// Why its memory couldn't be read, for any reason but that it runs as another user.
+#[cfg(target_os = "macos")]
+fn held_by(
+    pid: u32,
+    read: std::io::Result<u64>,
+    owner: impl FnOnce() -> std::io::Result<u32>,
+    euid: u32,
+) -> Result<Held, String> {
+    match read {
+        Ok(bytes) => Ok(Held::Bytes(bytes)),
+        Err(e) if e.raw_os_error() == Some(libc::ESRCH) => Ok(Held::Bytes(0)),
+        Err(e) if e.raw_os_error() == Some(libc::EPERM) => match owner() {
+            Ok(uid) if uid != euid => Ok(Held::Foreign),
+            Ok(_) => Err(format!(
+                "it can't read the memory of process {pid}, though it runs as its own user: {e}"
+            )),
+            Err(whose) if whose.raw_os_error() == Some(libc::ESRCH) => Ok(Held::Bytes(0)),
+            Err(whose) => Err(format!(
+                "it can't read the memory of process {pid}, nor whose it is: {e}; {whose}"
+            )),
+        },
+        Err(e) => Err(format!("it can't read the memory of process {pid}: {e}")),
     }
+}
+
+/// The names of the live processes in group `pgid`, from libproc: no signal. None when the group
+/// can't be listed.
+#[cfg(target_os = "macos")]
+fn group_members(pgid: u32) -> Option<Vec<String>> {
+    let listed = crate::macos::group(pgid).ok()?;
+    Some(live_names(&listed, crate::macos::name))
+}
+
+/// The names of the live processes in group `pgid`: a read of `/proc`, no signal. Each name comes
+/// from the same read that put its process in the group. None when `/proc` can't be listed.
+#[cfg(target_os = "linux")]
+fn group_members(pgid: u32) -> Option<Vec<String>> {
     let entries = std::fs::read_dir("/proc").ok()?;
     let mut names = Vec::new();
     for entry in entries.flatten() {
@@ -583,6 +703,21 @@ fn group_members(pgid: u32) -> Option<Vec<String>> {
     Some(names)
 }
 
+/// The names of `pids`' processes, as `name` reads each, leaving out one that reads gone
+/// (`ESRCH`): a zombie, which macOS still lists in its group, or one that has ended. One whose name
+/// can't be read for any other reason, or reads empty, counts as unnamed.
+#[cfg(target_os = "macos")]
+fn live_names(pids: &[u32], name: impl Fn(u32) -> std::io::Result<String>) -> Vec<String> {
+    pids.iter()
+        .filter_map(|&pid| match name(pid) {
+            Ok(name) if name.trim().is_empty() => Some(UNNAMED.to_owned()),
+            Ok(name) => Some(name),
+            Err(e) if e.raw_os_error() == Some(libc::ESRCH) => None,
+            Err(_) => Some(UNNAMED.to_owned()),
+        })
+        .collect()
+}
+
 /// The end of a command that couldn't be started.
 fn not_started() -> Ended {
     Ended {
@@ -597,6 +732,7 @@ fn not_started() -> Ended {
         stopping: None,
         unseen: None,
         unweighed: None,
+        foreign: Vec::new(),
     }
 }
 
@@ -651,7 +787,7 @@ pub fn run_group(
         }
         let now = Instant::now();
         if let Some(at) = next_sample.filter(|&at| now >= at) {
-            let bytes = weighed.took(sample_tree(raw, watching == Watch::Root)?);
+            let bytes = weighed.took(sample_tree(raw, watching == Watch::Root));
             if bytes > cap.memory && kills == 0 {
                 kills = 1;
                 stop(libc::SIGKILL)?;
@@ -713,6 +849,11 @@ pub fn run_group(
         stopping: None,
         unseen,
         unweighed: weighed.unread,
+        foreign: weighed
+            .foreign
+            .into_values()
+            .map(|(name, _)| name)
+            .collect(),
     })
 }
 
@@ -833,6 +974,7 @@ mod tests {
 
     /// Reads each `/proc` file `files` names its answer for, an `errno` where it names one, and
     /// finds no other: `ENOENT`, as one gone.
+    #[cfg(target_os = "linux")]
     fn proc_files(
         files: &[(&'static str, Result<&'static str, rustix::io::Errno>)],
     ) -> impl Fn(&str) -> std::io::Result<String> {
@@ -843,9 +985,12 @@ mod tests {
         }
     }
 
+    #[cfg(target_os = "linux")]
     const PLAIN: &str = "RssAnon:\t 2 kB\nRssShmem:\t 0 kB\n";
+    #[cfg(target_os = "linux")]
     const SHARES: &str = "RssAnon:\t 2 kB\nRssShmem:\t 8 kB\n";
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn reads_a_processs_memory_as_gone_or_unread_but_never_as_none_held() {
         let rollup = "Pss_Shmem:\t 4 kB\n";
@@ -882,6 +1027,7 @@ mod tests {
 
     /// One whose share it may not read counts all the shared memory it maps; one whose memory is
     /// released as it exits, between its two reads, holds what its `status` read, as it was then.
+    #[cfg(target_os = "linux")]
     #[test]
     fn counts_all_a_processs_shared_memory_where_it_cant_read_its_share_and_none_once_released() {
         use rustix::io::Errno;
@@ -951,15 +1097,18 @@ mod tests {
             [
                 Sample {
                     bytes: 46,
-                    unread: None
+                    unread: None,
+                    foreign: Vec::new()
                 },
                 Sample {
                     bytes: 35,
-                    unread: Some("emfile".to_owned())
+                    unread: Some("emfile".to_owned()),
+                    foreign: Vec::new()
                 },
                 Sample {
                     bytes: 34,
-                    unread: Some("it can't list process 11's children: denied".to_owned())
+                    unread: Some("it can't list process 11's children: denied".to_owned()),
+                    foreign: Vec::new()
                 },
             ]
         );
@@ -998,18 +1147,21 @@ mod tests {
                     unread: Some(
                         "/proc hides process 11, which process 10 still lists, from it (hidepid)"
                             .to_owned()
-                    )
+                    ),
+                    foreign: Vec::new()
                 },
                 Sample {
                     bytes: 36,
                     unread: Some(
                         "/proc hides process 10, which process 1 still lists, from it (hidepid)"
                             .to_owned()
-                    )
+                    ),
+                    foreign: Vec::new()
                 },
                 Sample {
                     bytes: 23,
-                    unread: None
+                    unread: None,
+                    foreign: Vec::new()
                 },
             ]
         );
@@ -1072,5 +1224,129 @@ mod tests {
             ),
             [UNNAMED, UNNAMED, "tmux"]
         );
+    }
+
+    #[test]
+    fn fails_a_run_on_a_process_of_another_user_that_lived_through_its_bound_but_not_a_brief_one() {
+        let sample = |pids: &[u32]| Sample {
+            bytes: 1,
+            unread: None,
+            foreign: pids.iter().map(|&pid| (pid, format!("p{pid}"))).collect(),
+        };
+        let mut weighed = Weighed::default();
+        weighed.took(sample(&[7, 8]));
+        for _ in 1..FOREIGN_SAMPLES - 1 {
+            weighed.took(sample(&[8]));
+        }
+        let before = weighed.unread.clone();
+        weighed.took(sample(&[8, 9]));
+        weighed.took(sample(&[8]));
+        assert_eq!(
+            [before, weighed.unread],
+            [
+                None,
+                Some(format!(
+                    "process 8 (p8), which runs as another user, was in the run for {} and it \
+                     can't read its memory",
+                    format_duration(GROUP_SAMPLE * FOREIGN_SAMPLES)
+                )),
+            ]
+        );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn takes_a_refused_read_for_another_users_process_only_when_it_runs_as_one() {
+        let os = io::Error::from_raw_os_error;
+        let held = |read: io::Result<u64>, owner: io::Result<u32>| held_by(7, read, || owner, 501);
+        assert_eq!(
+            [
+                held(Ok(4096), Ok(501)),
+                held(Err(os(libc::ESRCH)), Ok(501)),
+                held(Err(os(libc::EPERM)), Ok(0)),
+                held(Err(os(libc::EPERM)), Ok(501)),
+                held(Err(os(libc::EPERM)), Err(os(libc::ESRCH))),
+                held(Err(os(libc::EPERM)), Err(os(libc::EIO))),
+                held(Err(os(libc::EIO)), Ok(0)),
+            ],
+            [
+                Ok(Held::Bytes(4096)),
+                Ok(Held::Bytes(0)),
+                Ok(Held::Foreign),
+                Err(format!(
+                    "it can't read the memory of process 7, though it runs as its own user: {}",
+                    os(libc::EPERM)
+                )),
+                Ok(Held::Bytes(0)),
+                Err(format!(
+                    "it can't read the memory of process 7, nor whose it is: {}; {}",
+                    os(libc::EPERM),
+                    os(libc::EIO)
+                )),
+                Err(format!(
+                    "it can't read the memory of process 7: {}",
+                    os(libc::EIO)
+                )),
+            ]
+        );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn leaves_out_a_process_of_another_user_but_weighs_its_children_that_run_as_this_one() {
+        let children = |pid: u32| {
+            Ok(match pid {
+                10 => vec![11, 12],
+                11 => vec![13, 14],
+                _ => vec![],
+            })
+        };
+        let owner =
+            |pid: u32| -> io::Result<u32> { Ok(if matches!(pid, 11 | 12 | 14) { 0 } else { 501 }) };
+        let resident = |pid: u32| {
+            if owner(pid)? == 501 {
+                Ok(u64::from(pid))
+            } else {
+                Err(io::Error::from_raw_os_error(libc::EPERM))
+            }
+        };
+        let name = |pid: u32| match pid {
+            11 => Ok("sudo".to_owned()),
+            _ => Err(io::Error::from_raw_os_error(libc::EPERM)),
+        };
+        assert_eq!(
+            [
+                weigh_tree(10, false, 501, children, resident, owner, name),
+                weigh_tree(11, true, 501, children, resident, owner, name),
+            ],
+            [
+                Sample {
+                    bytes: 23,
+                    unread: None,
+                    foreign: vec![
+                        (12, "pid 12".to_owned()),
+                        (11, "sudo".to_owned()),
+                        (14, "pid 14".to_owned()),
+                    ],
+                },
+                Sample {
+                    bytes: 0,
+                    unread: None,
+                    foreign: vec![(11, "sudo".to_owned())],
+                },
+            ]
+        );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn names_each_live_group_member_but_leaves_out_a_zombie() {
+        let name = |pid: u32| match pid {
+            7 => Ok("tmux".to_owned()),
+            8 => Err(io::Error::from_raw_os_error(libc::ESRCH)),
+            9 => Err(io::Error::from_raw_os_error(libc::EPERM)),
+            _ => Ok(" ".to_owned()),
+        };
+        assert_eq!(live_names(&[7, 8, 9, 10], name), ["tmux", UNNAMED, UNNAMED]);
     }
 }

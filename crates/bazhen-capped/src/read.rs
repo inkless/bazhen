@@ -1,8 +1,5 @@
-//! What a run reads of its processes and their memory: `/proc`, `ps`, a cgroup's counters and the
+//! What a run reads of its processes and their memory: `/proc`, a cgroup's counters and the
 //! journal. Each parser takes text already read, so its tests need no process.
-
-use std::collections::{HashMap, HashSet};
-use std::path::Path;
 
 /// What a process with an empty name, or one that can't be read, is named: it still counts.
 pub const UNNAMED: &str = "?";
@@ -106,86 +103,6 @@ pub fn stat_comm(text: &str) -> String {
     or_unnamed(name)
 }
 
-/// The names of the live processes `ps -o pgid=,stat=,comm=`'s rows put in group `pgid`.
-#[must_use]
-pub fn ps_group_names(text: &str, pgid: u32) -> Vec<String> {
-    let mut names = Vec::new();
-    for line in text.lines() {
-        let row = line.trim_start_matches([' ', '\t']);
-        let Some((group, rest)) = row.split_once([' ', '\t']) else {
-            continue;
-        };
-        if group.is_empty() || !group.bytes().all(|b| b.is_ascii_digit()) {
-            continue;
-        }
-        let rest = rest.trim_start_matches([' ', '\t']);
-        let (stat, comm) = rest.split_once([' ', '\t']).unwrap_or((rest, ""));
-        if stat.is_empty() || group.parse() != Ok(pgid) || stat.starts_with(['Z', 'X']) {
-            continue;
-        }
-        let comm = comm.trim_matches([' ', '\t']);
-        let base = Path::new(comm)
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or(comm);
-        names.push(or_unnamed(base));
-    }
-    names
-}
-
-/// A process's parent and its resident memory, as `ps` reports them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ProcessRow {
-    pub pid: u32,
-    pub ppid: u32,
-    pub bytes: u64,
-}
-
-/// The rows of `ps -o pid=,ppid=,rss=`, its sizes in KiB. On darwin that is resident memory, which
-/// leaves out compressed memory: top's footprint counts it, but costs about 170 ms of CPU a call
-/// against `ps`'s 4 ms, and a sampler runs once a second for every test process.
-#[must_use]
-pub fn parse_ps(text: &str) -> Vec<ProcessRow> {
-    text.lines()
-        .filter_map(|line| {
-            let fields: Vec<&str> = line.split_ascii_whitespace().collect();
-            let [id, parent, size] = fields.as_slice() else {
-                return None;
-            };
-            let digits = |f: &str| f.bytes().all(|b| b.is_ascii_digit());
-            if !(digits(id) && digits(parent) && digits(size)) {
-                return None;
-            }
-            let size: u64 = size.parse().ok()?;
-            Some(ProcessRow {
-                pid: id.parse().ok()?,
-                ppid: parent.parse().ok()?,
-                bytes: size.checked_mul(1024)?,
-            })
-        })
-        .collect()
-}
-
-/// `root` and every process below it, by parent pid: a child in a group of its own counts.
-#[must_use]
-pub fn tree_rows(rows: &[ProcessRow], root: u32) -> Vec<ProcessRow> {
-    let mut children: HashMap<u32, Vec<ProcessRow>> = HashMap::new();
-    for row in rows {
-        children.entry(row.ppid).or_default().push(*row);
-    }
-    let mut tree = Vec::new();
-    let mut seen = HashSet::new();
-    let mut stack: Vec<ProcessRow> = rows.iter().filter(|r| r.pid == root).copied().collect();
-    while let Some(row) = stack.pop() {
-        if !seen.insert(row.pid) {
-            continue;
-        }
-        tree.push(row);
-        stack.extend(children.get(&row.pid).into_iter().flatten().copied());
-    }
-    tree
-}
-
 /// The OOM kills systemd logged for a unit, in `journalctl -o json`'s one entry a line.
 #[must_use]
 pub fn journal_kills(text: &str) -> usize {
@@ -219,11 +136,110 @@ pub fn journal_args(unit: &str, since: u64) -> Vec<String> {
     .to_vec()
 }
 
+/// How many times a list is asked for again when it filled the room it was given.
+#[cfg(target_os = "macos")]
+const LIST_TRIES: usize = 4;
+
+/// The pids a list `call` gives: given no room, it answers the bytes it needs; given room, the
+/// bytes it wrote there. It is asked first for the size, then again with more room while its
+/// answer fills what it was given, which may have cut it short.
+///
+/// # Errors
+///
+/// The call's own, or that its answer ended mid-pid or filled its room each time it was asked.
+#[cfg(target_os = "macos")]
+pub(crate) fn grown(
+    mut call: impl FnMut(Option<&mut [libc::pid_t]>) -> std::io::Result<usize>,
+) -> std::io::Result<Vec<libc::pid_t>> {
+    let item = std::mem::size_of::<libc::pid_t>();
+    let mut room = call(None)? / item + 16;
+    for _ in 0..LIST_TRIES {
+        let mut listed = vec![0; room];
+        let written = call(Some(&mut listed))?;
+        if !written.is_multiple_of(item) {
+            return Err(std::io::Error::other(format!(
+                "a list of {written} bytes, not a whole number of {item}"
+            )));
+        }
+        let count = written / item;
+        if count < room {
+            listed.truncate(count);
+            return Ok(listed);
+        }
+        room = room.saturating_mul(2);
+    }
+    Err(std::io::Error::other(
+        "the list filled the room it was given each time it was asked",
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    const GIB: u64 = 1024 * 1024 * 1024;
+    /// A list call over `pids`, which writes as many as fit the room it is given and answers the
+    /// bytes it wrote, or, given no room, the bytes `sized` says it needs, counting each call.
+    #[cfg(target_os = "macos")]
+    fn lister(
+        pids: &[libc::pid_t],
+        sized: usize,
+        calls: &std::cell::Cell<usize>,
+    ) -> impl FnMut(Option<&mut [libc::pid_t]>) -> std::io::Result<usize> {
+        move |room| {
+            calls.set(calls.get() + 1);
+            let Some(room) = room else {
+                return Ok(sized);
+            };
+            let fit = pids.len().min(room.len());
+            room[..fit].copy_from_slice(&pids[..fit]);
+            Ok(fit * size_of::<libc::pid_t>())
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn asks_again_with_more_room_when_a_list_fills_what_it_was_given() {
+        let pids: Vec<libc::pid_t> = (1..=20).collect();
+        let calls = std::cell::Cell::new(0);
+        assert_eq!(
+            (grown(lister(&pids, 0, &calls)).ok(), calls.get()),
+            (Some(pids.clone()), 3)
+        );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn refuses_a_list_that_fills_its_room_each_time_or_ends_mid_pid() {
+        let pids: Vec<libc::pid_t> = (1..=4096).collect();
+        let calls = std::cell::Cell::new(0);
+        let full = grown(lister(&pids, 0, &calls)).map_err(|e| e.to_string());
+        let ragged =
+            grown(|room| Ok(if room.is_some() { 6 } else { 0 })).map_err(|e| e.to_string());
+        assert_eq!(
+            (full, calls.get(), ragged),
+            (
+                Err("the list filled the room it was given each time it was asked".to_owned()),
+                1 + LIST_TRIES,
+                Err(format!(
+                    "a list of 6 bytes, not a whole number of {}",
+                    size_of::<libc::pid_t>()
+                )),
+            )
+        );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn answers_an_empty_list_as_empty_and_passes_on_the_calls_error() {
+        let denied = || std::io::Error::from_raw_os_error(libc::EPERM);
+        assert_eq!(
+            (
+                grown(|_| Ok(0)).ok(),
+                grown(|_| Err(denied())).map_err(|e| e.to_string()),
+            ),
+            (Some(Vec::new()), Err(denied().to_string()))
+        );
+    }
 
     #[test]
     fn reads_a_cgroups_anonymous_bytes_and_its_kills() {
@@ -272,32 +288,6 @@ mod tests {
     }
 
     #[test]
-    fn counts_every_process_below_the_root_a_child_that_left_its_group_included() {
-        let row = |pid, ppid, bytes| ProcessRow { pid, ppid, bytes };
-        let rows = [row(10, 1, 1), row(11, 10, 2), row(12, 11, 4), row(13, 1, 8)];
-        let pids: Vec<u32> = tree_rows(&rows, 10).iter().map(|r| r.pid).collect();
-        assert_eq!(pids, [10, 11, 12]);
-    }
-
-    #[test]
-    fn reads_ps_resident_memory_in_kib() {
-        let ps = "  501     1  12288\n  502   501 1572864\ngarbage";
-        let want = [
-            ProcessRow {
-                pid: 501,
-                ppid: 1,
-                bytes: 12 * 1024 * 1024,
-            },
-            ProcessRow {
-                pid: 502,
-                ppid: 501,
-                bytes: 3 * GIB / 2,
-            },
-        ];
-        assert_eq!(parse_ps(ps), want);
-    }
-
-    #[test]
     fn counts_a_live_process_in_a_group_past_a_command_with_parens_and_no_zombie_or_other_group() {
         assert!(stat_in_group("10 (a (b) 42) S 1 42 42 0 -1", 42));
         assert!(!stat_in_group(
@@ -329,14 +319,6 @@ mod tests {
     fn names_a_process_past_a_command_with_parens_or_as_unnamed_when_empty() {
         assert_eq!(stat_comm("10 (a (b) 42) S 1 42 42 0 -1"), "a (b) 42");
         assert_eq!(stat_comm("10 () S 1 42 42 0 -1"), UNNAMED);
-    }
-
-    #[test]
-    fn names_ps_live_rows_in_a_group_and_no_zombie_or_other_group() {
-        let rows = "   42 S    /usr/bin/tmux\n   42 Z+   sh\n   43 S    sleep\n   42 R+   /opt/a b/bazhen-holder\ngarbage";
-        assert_eq!(ps_group_names(rows, 42), ["tmux", "bazhen-holder"]);
-        let empty = "   42 S\n   43 S    sleep\n   42 S+   \n   42 S    tmux";
-        assert_eq!(ps_group_names(empty, 42), [UNNAMED, UNNAMED, "tmux"]);
     }
 
     #[test]

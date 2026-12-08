@@ -2,13 +2,12 @@
 
 use bazhen_capped::{
     children_in, gpgconf_dirs, hides_pids, homedir_arg, journal_kills, oom_kills, owner_above,
-    parse_ps, pause_pid, percent_decoded, ps_group_names, smaps_shmem, socket_inode, stat_anon,
-    stat_comm, stat_in_group, status_anon, status_shmem, tracer_pid, tree_rows, unix_paths,
-    whole_number,
+    pause_pid, percent_decoded, smaps_shmem, socket_inode, stat_anon, stat_comm, stat_in_group,
+    status_anon, status_shmem, tracer_pid, unix_paths, whole_number,
 };
 use libfuzzer_sys::fuzz_target;
 
-// Any text, as a cgroup's counters, a process's `/proc` files, `ps` or the journal could hold it
+// Any text, as a cgroup's counters, a process's `/proc` files or the journal could hold it
 // once a program names itself, or `gpgconf`, a `pause.pid`, `/proc/net/unix`, a mount table, a
 // thread's children or a command line another process wrote, or the owner a parent capped names: no
 // reader may panic, what precedes the last `)` of a stat never changes whether it is in a group, as
@@ -22,15 +21,7 @@ fuzz_target!(|data: &[u8]| {
         status_anon(&text),
         status_shmem(&text),
     );
-    let _ = (
-        smaps_shmem(&text),
-        journal_kills(&text),
-        ps_group_names(&text, 42),
-    );
-    let rows = parse_ps(&text);
-    if let Some(root) = rows.first() {
-        assert!(tree_rows(&rows, root.pid).len() <= rows.len());
-    }
+    let _ = (smaps_shmem(&text), journal_kills(&text));
     let grouped = stat_in_group(&text, 42);
     let named = format!("1 (any) name{text}");
     if text.contains(')') {
