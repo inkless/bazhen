@@ -69,7 +69,8 @@ impl Install {
 }
 
 /// Installs the holder built at `source` under `state`, then removes the builds no process
-/// runs, saying which, or why it can't tell which; a failure to install is said, and leaves only new terminals unable to start.
+/// runs, saying which, or why it can't tell which; a failure to install is said, and leaves only
+/// new terminals unable to start.
 pub(crate) fn install(source: PathBuf, state: &Path, uid: u32) -> Install {
     let dir = state.join("holder");
     let install =

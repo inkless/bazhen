@@ -183,7 +183,7 @@ pub(crate) fn short_info_with(
     pid: Pid,
     call: impl FnOnce(*mut libc::c_void, libc::c_int) -> libc::c_int,
 ) -> io::Result<libc::proc_bsdshortinfo> {
-    let mut info = MaybeUninit::<libc::proc_bsdshortinfo>::uninit();
+    let mut info = MaybeUninit::<libc::proc_bsdshortinfo>::zeroed();
     let size = libc::c_int::try_from(std::mem::size_of::<libc::proc_bsdshortinfo>())
         .map_err(io::Error::other)?;
     let written = answered(|| call(info.as_mut_ptr().cast(), size))?;
@@ -192,7 +192,8 @@ pub(crate) fn short_info_with(
             "process {pid:?}'s record came short: {written} of {size} bytes"
         )));
     }
-    // SAFETY: the call wrote the whole struct, which is plain integers and bytes.
+    // SAFETY: `proc_bsdshortinfo` is integers and arrays of them alone, so the zeroed bytes it
+    // started as, and any the call wrote over them, are a valid value.
     Ok(unsafe { info.assume_init() })
 }
 
