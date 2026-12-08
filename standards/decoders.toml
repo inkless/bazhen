@@ -1650,8 +1650,13 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-runtime-holder/src/runtime.rs::Forgetting::drop" = """\
   forgets a terminal's control connection through Controls::forget as a close ends; reads no \
   bytes"""
-"crates/bazhen-runtime-holder/src/runtime.rs::HolderRuntime::listed" = """\
+"crates/bazhen-runtime-holder/src/runtime.rs::HolderRuntime::found_holders" = """\
   lists the holders' directory and reads hellos through connect, whose frames \
+  FrameDecoder::next_frame decodes, which the proto crate's frame target fuzzes; parses nothing"""
+"crates/bazhen-runtime-holder/src/runtime.rs::HolderRuntime::adopt_listed" = """\
+  hands each holder found, with its connection and events, to its watch; reads no bytes"""
+"crates/bazhen-runtime-holder/src/runtime.rs::HolderRuntime::ask_foreground" = """\
+  asks a holder's foreground on the connection that found it, whose answer \
   FrameDecoder::next_frame decodes, which the proto crate's frame target fuzzes; parses nothing"""
 "crates/bazhen-runtime-holder/src/runtime.rs::HolderRuntime::health" = """\
   reads hellos through connect, whose frames FrameDecoder::next_frame decodes, which the proto \
