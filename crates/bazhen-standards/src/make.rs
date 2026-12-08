@@ -71,6 +71,12 @@ pub const RUST_GATE_TARGETS: [(&str, &str); 4] = [
 /// with no step before it. The install is a no-op where the lockfile is current.
 pub const GATE_DEPS: [(&str, &[&str]); 1] = [("test-rust", &["install"])];
 
+/// What `check`'s own command is, around its steps: `scripts/check.sh` runs each step as a make
+/// of its own, in order, whether the last was green or red, so one red gate doesn't hide what the
+/// others find. It is the one target whose deps are words of its command and not `$(MAKE)` lines,
+/// as a dep that fails ends a recipe.
+pub const CHECK_COMMAND: (&str, &str) = ("exec scripts/check.sh ", " -- $(value ARGS)");
+
 /// The steps of `check` and `format-check` that run each gate. `check` also runs
 /// `rust-schema-check`, the Rust schema's generator and its leak checks, which nothing else after a
 /// merge runs.
@@ -892,6 +898,49 @@ fn capped_failures(targets: &BTreeMap<String, Target>, counts_kills: &[String]) 
     out
 }
 
+/// The steps `check`'s command names, in order, if it is `CHECK_COMMAND` around them.
+fn check_steps(targets: &BTreeMap<String, Target>) -> Option<Vec<String>> {
+    let command = targets.get("check")?.command.as_deref()?;
+    let steps = command
+        .strip_prefix(CHECK_COMMAND.0)?
+        .strip_suffix(CHECK_COMMAND.1)?;
+    let steps: Vec<String> = steps.split(' ').map(str::to_owned).collect();
+    steps.iter().all(|s| is_target_name(s)).then_some(steps)
+}
+
+/// Why `check`'s command isn't `CHECK_COMMAND` around steps that are targets, added to `out`, and
+/// the steps it does name.
+fn check_command_failures(
+    targets: &BTreeMap<String, Target>,
+    out: &mut Vec<Finding>,
+) -> Vec<String> {
+    let steps = check_steps(targets);
+    if targets
+        .get("check")
+        .is_none_or(|t| !t.deps.is_empty() || steps.is_none())
+    {
+        out.push(Finding::new(
+            "makefile.check-command",
+            MAKEFILE,
+            format!(
+                "the \"check\" target must run `{}<steps>{}` and nothing else, with no deps \
+                 (CHECK_COMMAND in crates/bazhen-standards/src/make.rs): a dep that is red \
+                 would end its recipe, and hide the gates after it.",
+                CHECK_COMMAND.0, CHECK_COMMAND.1
+            ),
+        ));
+    }
+    let steps = steps.unwrap_or_default();
+    for step in steps.iter().filter(|s| !targets.contains_key(*s)) {
+        out.push(Finding::new(
+            "makefile.unknown-dep",
+            MAKEFILE,
+            format!("the \"check\" target runs `{step}`, which is no target."),
+        ));
+    }
+    steps
+}
+
 /// Why `help`, a gate, or `check` and its halves don't run what they are pinned to.
 fn pinned_failures(targets: &BTreeMap<String, Target>) -> Vec<Finding> {
     let mut out = Vec::new();
@@ -927,7 +976,14 @@ fn pinned_failures(targets: &BTreeMap<String, Target>) -> Vec<Finding> {
             ));
         }
     }
-    let deps_of = |name: &str| targets.get(name).map_or_else(Vec::new, |t| t.deps.clone());
+    let check_steps = check_command_failures(targets, &mut out);
+    let deps_of = |name: &str| {
+        if name == "check" {
+            check_steps.clone()
+        } else {
+            targets.get(name).map_or_else(Vec::new, |t| t.deps.clone())
+        }
+    };
     for (name, steps) in GATE_STEPS {
         let named = deps_of(name);
         for step in steps.iter().filter(|s| !named.iter().any(|n| n == *s)) {
@@ -1006,11 +1062,7 @@ help: ## This menu
 
 .PHONY: check
 check: ## Every gate
-	$(MAKE) format-check
-	$(MAKE) lint-rust
-	$(MAKE) deny
-	$(MAKE) test-rust
-	$(MAKE) rust-schema-check
+	exec scripts/check.sh format-check lint-rust deny test-rust rust-schema-check -- $(value ARGS)
 
 .PHONY: check-ts
 check-ts: ## Half
@@ -1101,7 +1153,7 @@ web-build: ## The web client
             ]
         );
         assert_eq!(
-            made.targets["check"].deps,
+            check_steps(&made.targets).unwrap_or_default(),
             [
                 "format-check",
                 "lint-rust",
@@ -1306,11 +1358,26 @@ web-build: ## The web client
             ["makefile.gate-command"]
         );
         assert_eq!(
+            broken(" format-check lint-rust deny", " lint-rust deny"),
+            ["makefile.check-half-skips", "makefile.required-dep"]
+        );
+        assert_eq!(
             broken(
                 "check-ts: ## Half\n\t$(MAKE) format-check\n",
                 "check-ts: ## Half\n\texec true $(value ARGS)\n"
             ),
             ["makefile.check-step-unhalved"]
+        );
+        assert_eq!(
+            broken(
+                "check: ## Every gate\n\texec scripts/check.sh",
+                "check: ## Every gate\n\t$(MAKE) format-check\n\texec scripts/check.sh"
+            ),
+            ["makefile.check-command"]
+        );
+        assert_eq!(
+            broken(" rust-schema-check -- ", " rust-schema-check no-such -- "),
+            ["makefile.check-step-unhalved", "makefile.unknown-dep"]
         );
         assert_eq!(
             broken(
