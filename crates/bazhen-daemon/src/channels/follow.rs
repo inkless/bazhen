@@ -11,6 +11,7 @@
 //! [`ReadySource::Title`]: bazhen_harness::ReadySource::Title
 //! [`Session::follow`]: bazhen_harness::Session::follow
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex as StdMutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -496,12 +497,36 @@ async fn announced(shared: &Shared, harness: HarnessId, sessions: &[SessionKey])
     }
 }
 
+/// Whether `detail` is one a follow shows of an agent whose moves it doesn't follow: the bare
+/// [`UNTRACKED`], or the one naming who holds the session a move was refused onto.
+pub(crate) fn shows_untracked(detail: Option<&str>) -> bool {
+    detail
+        .and_then(|detail| detail.strip_prefix(UNTRACKED))
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with(": "))
+}
+
+/// What an agent shows when its move onto `session` was refused because `holders`, each as
+/// [`holder`] names it, hold that session.
+fn held_by(session: &str, holders: &[String]) -> String {
+    let them = if holders.len() == 1 { "it" } else { "them" };
+    format!(
+        "{UNTRACKED}: thread {session} is held by {}; closing {them} frees the thread",
+        holders.join(", and ")
+    )
+}
+
+/// An agent holding a session, by name and id, and the state it is in: a lost or exited agent
+/// still holds its session, as respawning it resumes that session.
+fn holder(id: &str, name: &str, state: &str) -> String {
+    format!("{}, which is {state}", crate::task_mail::named(id, name))
+}
+
 /// What one try at following came to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Tried {
     /// Nothing waits: the agent is where its title says, or will stay where it was, with the
     /// detail to show of it, none to clear one.
-    Settled(Option<&'static str>),
+    Settled(Option<Cow<'static, str>>),
     /// Nothing waits, and what shows of the agent stays as it is: a title given up on, tried once
     /// more and not found.
     Kept,
@@ -516,10 +541,10 @@ enum Tried {
 }
 
 /// What a settled move shows of its agent.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum Shows {
     /// This detail, or none to clear one a follow showed.
-    Detail(Option<&'static str>),
+    Detail(Option<Cow<'static, str>>),
     /// What it shows already.
     Kept,
 }
@@ -574,8 +599,8 @@ async fn follow(shared: &Shared, agent: &AgentId, stop: &CancellationToken) {
         if follows.restarted(agent) {
             (wait, since) = (follows.first, None);
         }
-        let settled = match tried {
-            Tried::Settled(detail) => Some(Shows::Detail(detail)),
+        let settled = match &tried {
+            Tried::Settled(detail) => Some(Shows::Detail(detail.clone())),
             Tried::Kept => Some(Shows::Kept),
             Tried::Pending if since.is_some_and(|since| since.elapsed() >= follows.give_up) => {
                 tracing::info!(
@@ -585,7 +610,7 @@ async fn follow(shared: &Shared, agent: &AgentId, stop: &CancellationToken) {
                 );
                 forget(shared, agent, &watched).await;
                 follows.give_up_on(agent, None);
-                Some(Shows::Detail(Some(UNTRACKED)))
+                Some(Shows::Detail(Some(UNTRACKED.into())))
             }
             Tried::Pending | Tried::Unread | Tried::Gone => None,
         };
@@ -676,7 +701,7 @@ async fn tried(shared: &Shared, agent: &AgentId, watched: &Watched) -> Result<Tr
                 "bazhen: agent {}'s title can't be read on its holder: {err}",
                 agent.as_str()
             );
-            return Ok(Tried::Settled(Some(UNTRACKED)));
+            return Ok(Tried::Settled(Some(UNTRACKED.into())));
         }
         Err(err) => {
             tracing::debug!(
@@ -738,7 +763,7 @@ async fn moved(
         .as_ref()
         .and_then(|agents| agents.channel(watched.harness).ok().flatten())
     else {
-        return Ok(Tried::Settled(Some(UNTRACKED)));
+        return Ok(Tried::Settled(Some(UNTRACKED.into())));
     };
     let mut locked = channel.locked().await;
     let Some(bound) = super::read_bound_of(&shared.store, agent).await? else {
@@ -751,14 +776,17 @@ async fn moved(
     match session.follow(&bound, candidate, &pickup).await {
         Followed::Bound(to, facts) => {
             let from = bound.session.clone();
-            if rebound(shared, agent, watched, &from, &to).await? {
-                pickup.ended(Some(facts));
-                Ok(Tried::Settled(None))
-            } else {
-                pickup.ended(None);
-                session.settled(agent);
-                Ok(Tried::Settled(Some(UNTRACKED)))
-            }
+            let refused = match rebound(shared, agent, watched, &from, &to).await? {
+                Rebound::Bound => {
+                    pickup.ended(Some(facts));
+                    return Ok(Tried::Settled(None));
+                }
+                Rebound::Refused => UNTRACKED.into(),
+                Rebound::Held(holders) => held_by(&to.id, &holders).into(),
+            };
+            pickup.ended(None);
+            session.settled(agent);
+            Ok(Tried::Settled(Some(refused)))
         }
         Followed::Pending => Ok(Tried::Pending),
         Followed::Untracked { detail } => {
@@ -767,20 +795,31 @@ async fn moved(
                 agent.as_str()
             );
             session.settled(agent);
-            Ok(Tried::Settled(Some(UNTRACKED)))
+            Ok(Tried::Settled(Some(UNTRACKED.into())))
         }
     }
 }
 
+/// Whether a follow's agent was bound to the session it moved to.
+#[derive(Debug)]
+enum Rebound {
+    /// It is bound to it now.
+    Bound,
+    /// It isn't up where it was told of, or isn't on the session it left.
+    Refused,
+    /// Other agents hold that session, each as [`holder`] names it.
+    Held(Vec<String>),
+}
+
 /// Binds `agent` to `to`, if it is still up in the terminal and process it was told of, still on
-/// `from`, and `to` is held by no other agent; whether it is bound to `to` now.
+/// `from`, and `to` is held by no other agent.
 async fn rebound(
     shared: &Shared,
     agent: &AgentId,
     watched: &Watched,
     from: &ExternalRef,
     to: &ExternalRef,
-) -> Result<bool, String> {
+) -> Result<Rebound, String> {
     let (agent, watched, from, to) = (agent.clone(), watched.clone(), from.clone(), to.clone());
     shared
         .store
@@ -796,16 +835,31 @@ async fn rebound(
                     .agent_binding(agent.as_str())?
                     .and_then(|binding| binding.session)
                     .is_some_and(|now| now.kind == from.kind && now.id == from.id);
-                let others = reads
-                    .session_holders(&to)?
-                    .into_iter()
-                    .any(|holder| holder != agent.as_str());
-                if !up || !on_from || others {
-                    return Ok::<_, AppendError>(false);
+                if !up || !on_from {
+                    return Ok::<_, AppendError>(Rebound::Refused);
+                }
+                let mut others = Vec::new();
+                for id in reads.session_holders(&to)? {
+                    if id == agent.as_str() {
+                        continue;
+                    }
+                    others.push(match reads.agent_name_and_state(&id)? {
+                        Some((name, state)) => holder(&id, name.as_deref().unwrap_or(""), &state),
+                        None => crate::task_mail::named(&id, ""),
+                    });
+                }
+                if !others.is_empty() {
+                    return Ok(Rebound::Held(others));
                 }
                 // Bound now, or already on it, as a title back on its own session finds it.
                 let same = to.kind == from.kind && to.id == from.id;
-                Ok(w.bind_session(&agent, to.kind, &to.id)?.is_some() || same)
+                Ok(
+                    if w.bind_session(&agent, to.kind, &to.id)?.is_some() || same {
+                        Rebound::Bound
+                    } else {
+                        Rebound::Refused
+                    },
+                )
             })
         })
         .await
@@ -829,7 +883,7 @@ async fn forget(shared: &Shared, agent: &AgentId, watched: &Watched) {
 /// The move settled, showing what `shows` says, and its held mail goes.
 async fn settle(shared: &Shared, agent: &AgentId, shows: Shows) {
     if let Shows::Detail(detail) = shows
-        && let Err(why) = described(shared, agent, detail).await
+        && let Err(why) = described(shared, agent, detail.as_deref()).await
     {
         tracing::warn!(
             "bazhen: what agent {}'s follow came to wasn't recorded: {why}",
@@ -923,7 +977,7 @@ async fn described(shared: &Shared, agent: &AgentId, detail: Option<&str>) -> Re
                 let latest = w.reads().latest_activity(agent.as_str())?;
                 let shown = latest.as_ref().and_then(|a| a.detail.as_deref());
                 // Clear only what a follow showed.
-                let clears = detail.is_none() && shown == Some(UNTRACKED);
+                let clears = detail.is_none() && shows_untracked(shown);
                 if detail.as_deref() == shown || (detail.is_none() && !clears) {
                     return Ok::<_, AppendError>(());
                 }
@@ -935,3 +989,6 @@ async fn described(shared: &Shared, agent: &AgentId, detail: Option<&str>) -> Re
         .map_err(|err| err.to_string())?
         .map_err(|err| err.to_string())
 }
+
+#[cfg(test)]
+mod tests;
