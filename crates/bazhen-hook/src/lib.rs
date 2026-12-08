@@ -6,6 +6,7 @@
 //! The reply's framing is documented beside `HookReply` in packages/protocol/src/mail.ts. Its
 //! decoders are public so the fuzz targets in `fuzz/` can reach them.
 
+mod fork;
 mod orphan;
 pub mod shell_report;
 mod statusline;
@@ -492,5 +493,23 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn forks_nothing_while_another_thread_runs() {
+        let before = fork::threads().unwrap();
+        let (release, released) = std::sync::mpsc::channel::<()>();
+        let other = std::thread::spawn(move || {
+            let _ = released.recv();
+        });
+        let during = fork::threads().unwrap();
+        let forked = fork::detach();
+        // A copy has no `other` to join, and may find a lock held by a thread it lacks.
+        if forked == Some(fork::Forked::Child) {
+            fork::exit_now(1);
+        }
+        drop(release);
+        other.join().unwrap();
+        assert_eq!((during.checked_sub(before), forked), (Some(1), None));
     }
 }

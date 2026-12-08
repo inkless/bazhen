@@ -307,6 +307,7 @@ dependencies = [
  "bazhen-client",
  "bazhen-pid",
  "bazhen-test-signal",
+ "libc",
  "proptest",
  "rustix",
  "serde_json",

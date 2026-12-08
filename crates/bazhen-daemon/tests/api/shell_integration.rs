@@ -258,7 +258,6 @@ fn prompt_waiters(pid: u64) -> Res<usize> {
             .position(|arg| *arg == b"--shell")
             .and_then(|at| argv.get(at + 1));
         if argv.contains(&b"shell-prompt".as_slice())
-            && argv.contains(&b"--detached".as_slice())
             && shell.is_some_and(|shell| *shell == pid.as_bytes())
         {
             waiting += 1;

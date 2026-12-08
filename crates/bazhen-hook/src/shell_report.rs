@@ -1,18 +1,21 @@
 //! `bazhen-hook shell-report [<time>]`: what a Bazhen shell's integration runs as the shell starts
 //! a line, with the line on stdin, never as an argument, which `ps` would show. It reads the line,
-//! hands it to a copy of itself in a process group of its own, and exits at once, so the shell
-//! waits on nothing and its `$!` stays the user's. The copy sends the line to the daemon with the
+//! hands it to a fork of itself in a process group of its own, and exits at once, so the shell
+//! waits on nothing and its `$!` stays the user's. The fork sends the line to the daemon with the
 //! shell's token, and exits within `DEADLINE` whatever the daemon does, so that one started before
 //! every line can't pile up. Outside a Bazhen shell with the integration on, or on any failure, it
 //! sends nothing and exits 0.
+//!
+//! A fork, never the hook run again by its path: a restart renames its own build over that path,
+//! so what runs by it may be another build, or, on Linux, nothing.
 //!
 //! `<time>` is when the shell started the line, as `$EPOCHREALTIME` gives it; without one, now.
 //! The daemon keeps a line only if it started later than the line it has.
 //!
 //! `bazhen-hook shell-prompt [--brackets] [--shell <pid>]`, which the integration runs once, as the
 //! shell draws its first prompt, tells the daemon its line editor is reading, so a restart can type
-//! a line back. It too hands the work to a copy of itself and exits. The shell runs it before its
-//! editor takes the terminal, so the copy first waits, up to `EDITOR_DEADLINE`, for the terminal to
+//! a line back. It too hands the work to a fork of itself and exits. The shell runs it before its
+//! editor takes the terminal, so the fork first waits, up to `EDITOR_DEADLINE`, for the terminal to
 //! leave canonical mode, as every line editor puts it: a line typed before then would be echoed by
 //! the terminal as well as by the editor, and a long one cut at the terminal's line limit. It stops
 //! waiting once the shell `--shell` names is gone. `--brackets` says the editor reads a paste
@@ -22,21 +25,21 @@
 //! `bazhen-hook shell-prompt --no-retype`, run instead at a shell that won't take a line typed
 //! back, tells the daemon so at once, on a route of its own, so a line held for the shell is
 //! dropped then rather than once its time to report a prompt runs out. Nothing is to be typed, so
-//! its copy doesn't wait.
+//! its fork doesn't wait.
 
 use std::env;
 use std::fmt::Write as _;
 use std::fs::File;
-use std::io::{self, Read, Write as _};
-use std::os::unix::process::CommandExt as _;
-use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use rustix::event::{PollFd, PollFlags, Timespec};
+use rustix::io::Errno;
 use rustix::process::Pid;
 use rustix::termios::{LocalModes, tcgetattr};
 
+use crate::fork::{Forked, detach};
 use crate::{is_token, post};
 
 /// The most bytes of a line the daemon keeps, as `COMMAND_LINE_MAX_BYTES` in
@@ -56,9 +59,6 @@ const EDITOR_POLL: Duration = Duration::from_millis(5);
 /// The largest integer a JSON number carries exactly to the daemon.
 const MAX_SAFE_INTEGER: u64 = (1 << 53) - 1;
 
-/// What the copy a command hands its work to is told, ahead of the command's own arguments.
-const DETACHED: &str = "--detached";
-
 /// The shell's terminal, its token and the daemon's socket, from the shell's environment.
 fn reporter() -> Option<(String, String, String)> {
     let terminal = env::var("BAZHEN_TERMINAL_ID")
@@ -67,21 +67,6 @@ fn reporter() -> Option<(String, String, String)> {
     let token = env::var("BAZHEN_SHELL_TOKEN").ok()?;
     let socket = env::var("BAZHEN_SOCKET").ok()?;
     Some((terminal, token, socket))
-}
-
-/// Starts this program again as `command --detached args`, in a process group of its own, so the
-/// shell's job control and its terminal's signals never reach it, with `stdin` as its input.
-fn detach(command: &str, args: &[String], stdin: Stdio) -> Option<std::process::Child> {
-    Command::new(env::current_exe().ok()?)
-        .arg(command)
-        .arg(DETACHED)
-        .args(args)
-        .stdin(stdin)
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .process_group(0)
-        .spawn()
-        .ok()
 }
 
 /// What `shell-prompt` was asked to report.
@@ -118,25 +103,21 @@ pub fn prompt_args(args: &[String]) -> Option<PromptArgs> {
 
 pub(crate) fn run_prompt(args: impl Iterator<Item = String>) -> Option<i32> {
     let args: Vec<String> = args.collect();
-    if args.first().map(String::as_str) != Some(DETACHED) {
-        prompt_args(&args)?;
-        detach("shell-prompt", &args, Stdio::null())?;
-        return Some(0);
-    }
-    let asked = prompt_args(args.get(1..)?)?;
+    let asked = prompt_args(&args)?;
     let (terminal, token, socket) = reporter()?;
     let (brackets, shell) = match &asked {
-        PromptArgs::NoRetype => {
-            send_prompt(
-                socket,
-                prompt_path(&terminal, &asked),
-                prompt_body(&token, false)?,
-            );
-            return Some(0);
-        }
+        PromptArgs::NoRetype => (false, None),
         PromptArgs::Reading { brackets, shell } => (*brackets, *shell),
     };
     let body = prompt_body(&token, brackets)?;
+    if detach()? == Forked::Parent {
+        return Some(0);
+    }
+    let path = prompt_path(&terminal, &asked);
+    if asked == PromptArgs::NoRetype {
+        send_prompt(socket, path, body);
+        return Some(0);
+    }
     // Without a terminal to read, the editor can't be told ready: no report, and no line typed.
     let tty = File::open("/dev/tty").ok()?;
     // A session led from outside this PID namespace names no number to find the shell in.
@@ -155,7 +136,7 @@ pub(crate) fn run_prompt(args: impl Iterator<Item = String>) -> Option<i32> {
         return Some(0);
     }
     drop(tty);
-    send_prompt(socket, prompt_path(&terminal, &asked), body);
+    send_prompt(socket, path, body);
     Some(0)
 }
 
@@ -208,54 +189,48 @@ pub fn prompt_body(token: &str, brackets: bool) -> Option<Vec<u8>> {
 
 pub(crate) fn run(args: impl Iterator<Item = String>) -> Option<i32> {
     let args: Vec<String> = args.collect();
-    if args.first().map(String::as_str) == Some(DETACHED) {
-        return send_line(args.get(1));
-    }
-    // Timed here, as the shell starts the line, not as the copy gets to it.
     let at = match args.first() {
         Some(time) => micros(time)?,
         None => now()?,
     };
     let line = read_line()?;
-    let stamp = format!("{}.{:06}", at / 1_000_000, at % 1_000_000);
-    let mut copy = detach("shell-report", &[stamp], Stdio::piped())?;
-    // The copy reads it from a pipe: the line is never in argv or the environment.
-    let _ = copy.stdin.take()?.write_all(&line);
+    let (terminal, token, socket) = reporter()?;
+    let body = report_body(&line, at, &token)?;
+    if detach()? == Forked::Parent {
+        return Some(0);
+    }
+    let path = format!("/v1/shells/{terminal}/report");
+    within(DEADLINE, move || {
+        // Kept, refused or never answered, the shell has nothing to do about it.
+        let _ = post(&socket, &path, &body, DEADLINE);
+    });
     Some(0)
 }
 
 /// The line on stdin, up to one byte more than is kept, or None if it doesn't come within
-/// `DEADLINE`.
+/// `DEADLINE`. Read on this thread, never on one of its own: the fork that follows needs a process
+/// with one thread, and a thread just joined can still be counted.
 fn read_line() -> Option<Vec<u8>> {
-    let (sent, got) = mpsc::channel();
-    within(DEADLINE, move || {
-        let mut line = Vec::new();
-        let read = io::stdin()
-            .take(u64::try_from(MAX_LINE).unwrap_or(u64::MAX) + 1)
-            .read_to_end(&mut line);
-        if read.is_ok() {
-            let _ = sent.send(line);
+    let by = Instant::now() + DEADLINE;
+    let stdin = rustix::stdio::stdin();
+    let mut line = Vec::new();
+    let mut chunk = [0; 4096];
+    while line.len() <= MAX_LINE {
+        let left = Timespec::try_from(by.checked_duration_since(Instant::now())?).ok()?;
+        match rustix::event::poll(&mut [PollFd::new(&stdin, PollFlags::IN)], Some(&left)) {
+            Err(Errno::INTR) => continue,
+            Ok(0) | Err(_) => return None,
+            Ok(_) => {}
         }
-    });
-    got.try_recv().ok()
-}
-
-/// The copy's half of `shell-report`: the line from its stdin, to the daemon.
-fn send_line(time: Option<&String>) -> Option<i32> {
-    let (terminal, token, socket) = reporter()?;
-    let at = micros(time?)?;
-    within(DEADLINE, move || {
-        let mut line = Vec::new();
-        let read = io::stdin()
-            .take(u64::try_from(MAX_LINE).unwrap_or(u64::MAX) + 1)
-            .read_to_end(&mut line);
-        if let (Ok(_), Some(body)) = (read, report_body(&line, at, &token)) {
-            let path = format!("/v1/shells/{terminal}/report");
-            // Kept, refused or never answered, the shell has nothing to do about it.
-            let _ = post(&socket, &path, &body, DEADLINE);
+        let wanted = (MAX_LINE + 1 - line.len()).min(chunk.len());
+        match rustix::io::read(stdin, chunk.get_mut(..wanted)?) {
+            Ok(0) => return Some(line),
+            Ok(read) => line.extend_from_slice(chunk.get(..read)?),
+            Err(Errno::INTR | Errno::AGAIN) => {}
+            Err(_) => return None,
         }
-    });
-    Some(0)
+    }
+    Some(line)
 }
 
 /// Runs `work` on a thread of its own and returns once it is done or `deadline` has passed,
