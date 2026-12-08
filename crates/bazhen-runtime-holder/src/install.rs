@@ -1218,14 +1218,8 @@ mod tests {
     /// runs nothing once copied under another name.
     fn test_sleeper() -> PathBuf {
         let exe = std::env::current_exe().unwrap();
-        let mut within = Vec::new();
-        for dir in exe.ancestors().skip(1) {
-            within.push(dir);
-            if dir.join("CACHEDIR.TAG").is_file() {
-                break;
-            }
-        }
-        within
+        dirs_within_target(&exe)
+            .unwrap_or_else(|message| panic!("{message}"))
             .into_iter()
             .map(|dir| dir.join("bazhen-test-sleeper"))
             .find(|sleeper| sleeper.is_file())
@@ -1236,6 +1230,60 @@ mod tests {
                     exe.display()
                 )
             })
+    }
+
+    /// The directories from `exe`'s own up to and including the one cargo marks with
+    /// `CACHEDIR.TAG`, nearest first; an error naming `exe` when none of its ancestors has the tag,
+    /// so a search never runs past the target directory to `/`.
+    fn dirs_within_target(exe: &Path) -> Result<Vec<&Path>, String> {
+        let mut within = Vec::new();
+        for dir in exe.ancestors().skip(1) {
+            within.push(dir);
+            if dir.join("CACHEDIR.TAG").is_file() {
+                return Ok(within);
+            }
+        }
+        Err(format!(
+            "no CACHEDIR.TAG in any directory above {}: the sleeper is looked for only in the \
+             target directory cargo tags, not all the way up to /",
+            exe.display()
+        ))
+    }
+
+    #[test]
+    fn the_sleeper_search_stops_at_the_directory_cargo_tags() {
+        let root = TempDir::new();
+        let target = root.path().join("target");
+        let deps = target.join("debug").join("deps");
+        fs::create_dir_all(&deps).unwrap();
+        fs::write(target.join("CACHEDIR.TAG"), "").unwrap();
+        let exe = deps.join("test-binary");
+
+        let within = dirs_within_target(&exe).unwrap();
+
+        assert_eq!(
+            within,
+            [
+                deps.as_path(),
+                target.join("debug").as_path(),
+                target.as_path()
+            ]
+        );
+    }
+
+    #[test]
+    fn the_sleeper_search_fails_naming_the_start_when_no_directory_is_tagged() {
+        let root = TempDir::new();
+        let deps = root.path().join("target").join("debug").join("deps");
+        fs::create_dir_all(&deps).unwrap();
+        // A sleeper above the start must not be found by walking on to `/`.
+        fs::write(root.path().join("bazhen-test-sleeper"), "").unwrap();
+        let exe = deps.join("test-binary");
+
+        let error = dirs_within_target(&exe).unwrap_err();
+
+        assert!(error.contains(&exe.display().to_string()), "{error}");
+        assert!(error.contains("CACHEDIR.TAG"), "{error}");
     }
 
     /// The test container's: a copy of the tests' sleeper named as the holder, installed and run
