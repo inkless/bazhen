@@ -27,8 +27,7 @@ HEAVY_CRATES = [
   libproc's proc_listpids, which lists a process's children or a group's members, and \
   proc_pidinfo, which reads a process's resident memory and its name, are what ps calls, so the \
   memory watchdog reads them in its own process, with no ps a loaded machine can hold past its \
-  limit; rustix covers neither. libproc answers 0 for an error, so this thread's errno, which \
-  only __error reaches, is written 0 before each call"""
+  limit; rustix covers neither"""
 "crates/bazhen-capped/src/sys.rs" = """\
   libc's close, since closing a descriptor by number, the one scripts/capped-runner.sh runs capped \
   through, is unsafe in std and rustix alike; prctl's PR_SET_NAME on Linux, which rustix covers \
@@ -56,11 +55,10 @@ HEAVY_CRATES = [
 "crates/bazhen-holder/src/macos.rs" = """\
   libc's sysctl(KERN_PROC_PID), the one call that says when a macOS process started, a zombie \
   included, which ps reads too, sysctl(KERN_PROC_ALL), which lists every process, and \
-  sysctl(KERN_PROCARGS2), which names a process's arguments; proc_pidinfo, which names another \
-  process's parent and user and lists its descriptors; proc_listpids, which lists a user's \
-  processes; proc_pidfdinfo, which describes a socket a process holds; rustix covers none of them. \
-  libproc answers 0 for an error, so this thread's errno, which only __error reaches, is written 0 \
-  before each call, and a list it wrote is given its length by Vec::set_len. rustix's kevent, \
+  sysctl(KERN_PROCARGS2), which names a process's arguments; proc_pidinfo, which lists a \
+  process's descriptors; proc_listpids, which lists a user's processes; proc_pidfdinfo, which \
+  describes a socket a process holds; rustix covers none of them. A list libproc wrote is given \
+  its length by Vec::set_len. rustix's kevent, \
   which watches a process for its exit before a close signals it, is unsafe"""
 "crates/bazhen-pid/src/sys.rs" = """\
   libc's getsid and getpgid, since rustix's getsid, getpgid and getpgrp build a non-zero Pid from \
@@ -73,8 +71,9 @@ HEAVY_CRATES = [
   reads back whether it does, and sets back to its default the action of a signal a process is \
   about to die by; and sigemptyset, sigaddset and pthread_sigmask, which unblock that signal; \
   rustix covers none of them. And on macOS proc_pidinfo, the one call that names another process's \
-  parent; and Command::pre_exec, to make a child the leader of a session of its own between fork \
-  and exec, which std's process_group can't"""
+  parent, user and name, which answers 0 for an error, so this thread's errno, which only __error \
+  reaches, is written 0 before each libproc call; and Command::pre_exec, to make a child the \
+  leader of a session of its own between fork and exec, which std's process_group can't"""
 
 # The cfg predicates code may be compiled under, each with why: the gates build every one of
 # them, so no lint or test misses code behind it. A predicate they don't build (release-only,

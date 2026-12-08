@@ -334,12 +334,9 @@ pub fn prune_holder_builds(
 enum Seen {
     /// Gone since it was listed.
     Gone,
-    /// Its owner may not be read, so it is another user's: this user may read each of its own,
-    /// and a `/proc` mounted `hidepid` hides only other users'.
-    Unowned,
-    /// Its owner couldn't be read for another reason, as a lack of file descriptors: whose it
-    /// is, and what it runs, are unknown.
-    Unknown,
+    /// Its owner couldn't be read, for the reason given: whose it is, and what it runs, are
+    /// unknown. A read refused is one: an LSM or a sandbox may refuse one of this user's own.
+    Unknown(String),
     /// Run by `uid`, with `argv`, `None` when they can't be read.
     Of {
         uid: u32,
@@ -370,8 +367,7 @@ fn seen_by(
         {
             return Seen::Gone;
         }
-        Err(e) if e.kind() == io::ErrorKind::PermissionDenied => return Seen::Unowned,
-        Err(_) => return Seen::Unknown,
+        Err(e) => return Seen::Unknown(e.to_string()),
     };
     match args_of(pid) {
         Ok(argv) => Seen::Of {
@@ -383,12 +379,30 @@ fn seen_by(
     }
 }
 
-/// The builds in `dir` that some process of `uid` runs, found with `ps`: every process the kernel
-/// lists, whether or not a ledger names it, so a holder the ledger lost, or recorded with no start,
-/// still keeps its build. `None` when that list can't be vouched for as whole, so that nothing is
-/// taken for unused: it can't be read, it doesn't show this process as `uid`'s, a process's owner
-/// or one of `uid`'s arguments can't be read, or `dir` isn't a path `holder_build_of` can read.
-pub fn running_builds(dir: &Path, uid: u32) -> Option<BTreeSet<String>> {
+/// Why `running_builds` can't vouch that its list of a directory's running builds is whole, so
+/// that none may be taken for unused.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Unvouched {
+    #[error("{} isn't text, which a holder's arguments are read as", .0.display())]
+    Directory(PathBuf),
+    #[error("the kernel's list of processes can't be read: {0}")]
+    List(String),
+    #[error("the kernel's list of processes doesn't show this one as its user's")]
+    Unlisted,
+    #[error("whose process {pid} is can't be read: {why}")]
+    Owner { pid: i32, why: String },
+    #[error("the arguments of process {pid}, which is this user's, can't be read")]
+    Arguments { pid: i32 },
+}
+
+/// The builds in `dir` that some process of `uid` runs: every process the kernel lists, whether
+/// or not a ledger names it, so a holder the ledger lost, or recorded with no start, still keeps
+/// its build.
+///
+/// # Errors
+///
+/// When that list can't be vouched for as whole, so that nothing is taken for unused.
+pub fn running_builds(dir: &Path, uid: u32) -> Result<BTreeSet<String>, Unvouched> {
     running_builds_with(dir, uid, getpid(), process::pids(), seen)
 }
 
@@ -398,15 +412,27 @@ fn running_builds_with(
     me: Pid,
     pids: io::Result<Vec<Pid>>,
     see: impl Fn(Pid) -> Seen,
-) -> Option<BTreeSet<String>> {
-    dir.to_str()?;
+) -> Result<BTreeSet<String>, Unvouched> {
+    if dir.to_str().is_none() {
+        return Err(Unvouched::Directory(dir.to_owned()));
+    }
     let mut builds = BTreeSet::new();
     let mut listed_me = false;
-    for pid in pids.ok()? {
+    for pid in pids.map_err(|e| Unvouched::List(e.to_string()))? {
         match see(pid) {
-            Seen::Gone | Seen::Unowned => {}
+            Seen::Gone => {}
             Seen::Of { uid: owner, .. } if owner != uid => {}
-            Seen::Unknown | Seen::Of { argv: None, .. } => return None,
+            Seen::Unknown(why) => {
+                return Err(Unvouched::Owner {
+                    pid: pid.as_raw_pid(),
+                    why,
+                });
+            }
+            Seen::Of { argv: None, .. } => {
+                return Err(Unvouched::Arguments {
+                    pid: pid.as_raw_pid(),
+                });
+            }
             Seen::Of {
                 argv: Some(argv), ..
             } => {
@@ -417,16 +443,24 @@ fn running_builds_with(
             }
         }
     }
-    listed_me.then_some(builds)
+    if listed_me {
+        Ok(builds)
+    } else {
+        Err(Unvouched::Unlisted)
+    }
 }
 
 /// Removes the builds in `dir` that neither `installed` nor any process of `uid` uses, as
-/// `prune_holder_builds` does: none when `running_builds` can't say which run.
+/// `prune_holder_builds` does.
+///
+/// # Errors
+///
+/// When `running_builds` can't say which run; nothing is removed.
 pub fn prune_unused_holders(
     dir: &Path,
     uid: u32,
     installed: Option<&InstalledHolder>,
-) -> Vec<String> {
+) -> Result<Vec<String>, Unvouched> {
     let running = running_builds(dir, uid);
     prune_unused_with(dir, uid, installed, running, SystemTime::now())
 }
@@ -435,16 +469,14 @@ fn prune_unused_with(
     dir: &Path,
     uid: u32,
     installed: Option<&InstalledHolder>,
-    running: Option<BTreeSet<String>>,
+    running: Result<BTreeSet<String>, Unvouched>,
     now: SystemTime,
-) -> Vec<String> {
-    let Some(mut keep) = running else {
-        return Vec::new();
-    };
+) -> Result<Vec<String>, Unvouched> {
+    let mut keep = running?;
     if let Some(installed) = installed {
         keep.insert(installed.build.clone());
     }
-    prune_holder_builds(dir, uid, &keep, now)
+    Ok(prune_holder_builds(dir, uid, &keep, now))
 }
 
 #[cfg(test)]
@@ -611,7 +643,7 @@ mod tests {
         (Ok(pids), see)
     }
 
-    fn builds_in(dir: &Path, seen: Vec<(i32, Seen)>) -> Option<BTreeSet<String>> {
+    fn builds_in(dir: &Path, seen: Vec<(i32, Seen)>) -> Result<BTreeSet<String>, Unvouched> {
         let (pids, see) = kernel(seen);
         running_builds_with(dir, me(), pid(SELF), pids, see)
     }
@@ -976,9 +1008,8 @@ mod tests {
                 (79, of(me(), &["vim".into(), home.at(OLD)])),
                 (80, running("/usr/bin/sleep")),
                 (81, running(elsewhere)),
-                (82, Seen::Unowned),
                 (
-                    83,
+                    82,
                     Seen::Of {
                         uid: me() + 1,
                         argv: None,
@@ -986,7 +1017,7 @@ mod tests {
                 ),
             ],
         );
-        assert_eq!(running, Some(BTreeSet::from([RUNNING.to_owned()])));
+        assert_eq!(running, Ok(BTreeSet::from([RUNNING.to_owned()])));
     }
 
     #[test]
@@ -1007,7 +1038,7 @@ mod tests {
         assert_eq!(
             (removed, home.ls(), installed.binary.exists()),
             (
-                vec![OLD.to_owned()],
+                Ok(vec![OLD.to_owned()]),
                 sorted(vec![installed.build, RUNNING.to_owned()]),
                 true
             )
@@ -1030,7 +1061,14 @@ mod tests {
             running_builds_with(&home.dir, me(), pid(SELF), Ok(vec![pid(SELF)]), |_| {
                 of(me() + 1, &["bazhen-daemon".into()])
             });
-        assert_eq!((failed, unlisted, another_s), (None, None, None));
+        assert_eq!(
+            (failed, unlisted, another_s),
+            (
+                Err(Unvouched::List("no list".to_owned())),
+                Err(Unvouched::Unlisted),
+                Err(Unvouched::Unlisted)
+            )
+        );
     }
 
     #[test]
@@ -1042,29 +1080,85 @@ mod tests {
             argv: None,
         };
         let running = builds_in(&home.dir, vec![(77, unreadable)]);
-        assert_eq!(running, None);
+        assert_eq!(running, Err(Unvouched::Arguments { pid: 77 }));
         assert_eq!(
             prune_unused_with(&home.dir, me(), None, running, SystemTime::now()),
-            Vec::<String>::new()
+            Err(Unvouched::Arguments { pid: 77 })
         );
         assert_eq!(home.ls(), vec![OLD.to_owned()]);
     }
 
+    fn os(errno: Errno) -> io::Error {
+        io::Error::from_raw_os_error(errno.raw_os_error())
+    }
+
     #[test]
-    fn takes_a_process_for_gone_or_another_s_only_when_the_kernel_says_so_and_else_knows_nothing() {
+    fn takes_a_process_for_gone_only_when_the_kernel_says_so_and_else_knows_nothing() {
         let home = home();
-        let owner = |errno: Errno| {
-            seen_by(
-                pid(77),
-                |_| Err(io::Error::from_raw_os_error(errno.raw_os_error())),
-                |_| Ok(vec![]),
-                |_| false,
+        let owner = |errno: Errno| seen_by(pid(77), |_| Err(os(errno)), |_| Ok(vec![]), |_| false);
+        let unknown = [Errno::ACCESS, Errno::PERM, Errno::MFILE];
+        assert_eq!(
+            (
+                [Errno::NOENT, Errno::SRCH].map(owner),
+                unknown.map(owner),
+                builds_in(&home.dir, vec![(77, Seen::Unknown("no fds".to_owned()))])
+            ),
+            (
+                [Seen::Gone, Seen::Gone],
+                unknown.map(|errno| Seen::Unknown(os(errno).to_string())),
+                Err(Unvouched::Owner {
+                    pid: 77,
+                    why: "no fds".to_owned()
+                })
+            )
+        );
+    }
+
+    /// An LSM or a sandbox may refuse a read of this user's own holder, which then still runs
+    /// its build.
+    #[test]
+    fn keep_every_build_when_a_process_s_owner_is_refused() {
+        let home = home();
+        home.plant(OLD);
+        let holder = pid(77);
+        let refused = |errno: Errno| {
+            let see = |p: Pid| {
+                seen_by(
+                    p,
+                    |p| {
+                        if p == holder {
+                            Err(os(errno))
+                        } else {
+                            Ok(me())
+                        }
+                    },
+                    |p| {
+                        Ok(vec![if p == holder {
+                            home.at(OLD)
+                        } else {
+                            "bazhen-daemon".into()
+                        }])
+                    },
+                    |_| false,
+                )
+            };
+            let running =
+                running_builds_with(&home.dir, me(), pid(SELF), Ok(vec![pid(SELF), holder]), see);
+            (
+                prune_unused_with(&home.dir, me(), None, running, SystemTime::now()),
+                home.ls(),
             )
         };
-        let read = [Errno::NOENT, Errno::SRCH, Errno::ACCESS, Errno::MFILE].map(owner);
+        let refusals = [Errno::ACCESS, Errno::PERM];
         assert_eq!(
-            (read, builds_in(&home.dir, vec![(77, Seen::Unknown)])),
-            ([Seen::Gone, Seen::Gone, Seen::Unowned, Seen::Unknown], None)
+            refusals.map(refused),
+            refusals.map(|errno| (
+                Err(Unvouched::Owner {
+                    pid: 77,
+                    why: os(errno).to_string()
+                }),
+                vec![OLD.to_owned()]
+            ))
         );
     }
 
@@ -1075,11 +1169,14 @@ mod tests {
         use std::os::unix::ffi::OsStrExt as _;
         let dir = Path::new(std::ffi::OsStr::from_bytes(b"/tmp/zo\xffe/holder"));
         let argv = [dir.join(RUNNING).join("bazhen-holder").into_os_string()];
-        assert_eq!(builds_in(dir, vec![(77, of(me(), &argv))]), None);
+        assert_eq!(
+            builds_in(dir, vec![(77, of(me(), &argv))]),
+            Err(Unvouched::Directory(dir.to_owned()))
+        );
     }
 
     /// Of the kernel's list, only this process: any other process of this user, as a test exiting
-    /// beside this one whose arguments can't be read, would rightly make `running_builds` `None`.
+    /// beside this one whose arguments can't be read, would rightly make `running_builds` fail.
     #[test]
     fn are_read_from_the_kernel_which_lists_this_process() {
         let home = home();
@@ -1087,7 +1184,7 @@ mod tests {
         let listed = process::pids().map(|pids| pids.into_iter().filter(|&p| p == this).collect());
         assert_eq!(
             running_builds_with(&home.dir, me(), this, listed, seen),
-            Some(BTreeSet::new())
+            Ok(BTreeSet::new())
         );
     }
 
@@ -1190,8 +1287,8 @@ mod tests {
         assert_eq!(
             (while_running, after, home.ls()),
             (
-                (Some(BTreeSet::from([old.build.clone()])), vec![]),
-                vec![old.build],
+                (Ok(BTreeSet::from([old.build.clone()])), Ok(vec![])),
+                Ok(vec![old.build]),
                 vec![next.build]
             )
         );

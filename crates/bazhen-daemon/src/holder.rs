@@ -69,7 +69,8 @@ impl Install {
 }
 
 /// Installs the holder built at `source` under `state`, then removes the builds no process
-/// runs, saying which; a failure is said, and leaves only new terminals unable to start.
+/// runs, saying which, or why it can't tell which; a failure to install is said, and leaves only
+/// new terminals unable to start.
 pub(crate) fn install(source: PathBuf, state: &Path, uid: u32) -> Install {
     let dir = state.join("holder");
     let install =
@@ -81,12 +82,14 @@ pub(crate) fn install(source: PathBuf, state: &Path, uid: u32) -> Install {
                 Install::None(err.to_string())
             }
         };
-    let removed = bazhen_runtime_holder::prune_unused_holders(&dir, uid, install.installed());
-    if !removed.is_empty() {
-        tracing::info!(
-            "removed holder builds no process runs: {}",
-            removed.join(", ")
-        );
+    match bazhen_runtime_holder::prune_unused_holders(&dir, uid, install.installed()) {
+        Ok(removed) if removed.is_empty() => {}
+        Ok(removed) => {
+            tracing::info!(builds = %removed.join(", "), "removed holder builds no process runs");
+        }
+        Err(why) => {
+            tracing::warn!(%why, "kept every holder build: which of them run can't be told");
+        }
     }
     install
 }

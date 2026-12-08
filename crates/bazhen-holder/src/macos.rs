@@ -4,12 +4,10 @@
               included, that lists every process, and that names a process's arguments \
               (KERN_PROCARGS2), and its environment, sized by KERN_ARGMAX; rustix doesn't cover \
               it, and only unsafe can call it; and rustix's kevent, which watches a process for \
-              its exit, is unsafe; and proc_pidinfo, the one call that names another process's \
-              parent and user and lists its descriptors, with proc_listpids, which lists a \
-              user's processes, and proc_pidfdinfo, which describes a socket a process holds; \
-              rustix covers none of them; and libproc answers 0 for an error, so this thread's \
-              errno, which only __error reaches, is written 0 before each call, and a list it \
-              wrote is given its length by Vec::set_len"
+              its exit, is unsafe; and proc_pidinfo, which lists a process's descriptors, with \
+              proc_listpids, which lists a user's processes, and proc_pidfdinfo, which describes \
+              a socket a process holds; rustix covers none of them; and a list libproc wrote is \
+              given its length by Vec::set_len"
 )]
 
 //! What only macOS's own calls can tell the holder.
@@ -245,7 +243,7 @@ impl ExitWatch {
 /// The name `pid` runs as, from its `proc_bsdshortinfo`: the file name of the program it last
 /// executed, cut to 16 bytes.
 pub(crate) fn comm(pid: Pid) -> io::Result<OsString> {
-    let info = short_info(pid)?;
+    let info = bazhen_pid::short_info(pid)?;
     let name: Vec<u8> = info
         .pbsi_comm
         .iter()
@@ -260,37 +258,7 @@ pub(crate) fn comm(pid: Pid) -> io::Result<OsString> {
 
 /// The effective uid `pid` runs as, from its `proc_bsdshortinfo`.
 pub(crate) fn uid(pid: Pid) -> io::Result<u32> {
-    short_info(pid).map(|info| info.pbsi_uid)
-}
-
-/// `pid`'s `proc_bsdshortinfo`, which `proc_pidinfo` gives for another user's process too. The
-/// error is the call's own, `ESRCH` for a pid with no process or a zombie's, so a caller can tell
-/// a process gone from one it couldn't read.
-fn short_info(pid: Pid) -> io::Result<libc::proc_bsdshortinfo> {
-    let mut info = MaybeUninit::<libc::proc_bsdshortinfo>::uninit();
-    let size = libc::c_int::try_from(std::mem::size_of::<libc::proc_bsdshortinfo>())
-        .map_err(io::Error::other)?;
-    // SAFETY: `info` is writable for `size` bytes, which the call writes no more than, and it
-    // returns how many it wrote.
-    let written = unsafe {
-        libc::proc_pidinfo(
-            pid.as_raw_pid(),
-            libc::PROC_PIDT_SHORTBSDINFO,
-            0,
-            info.as_mut_ptr().cast(),
-            size,
-        )
-    };
-    if written <= 0 {
-        return Err(io::Error::last_os_error());
-    }
-    if written != size {
-        return Err(io::Error::other(format!(
-            "process {pid:?}'s record came short: {written} of {size} bytes"
-        )));
-    }
-    // SAFETY: the call wrote the whole struct, which is plain integers and bytes.
-    Ok(unsafe { info.assume_init() })
+    bazhen_pid::short_info(pid).map(|info| info.pbsi_uid)
 }
 
 /// The arguments `pid` runs with, from `sysctl(KERN_PROCARGS2)`, which `ps` reads too. The kernel
@@ -390,7 +358,7 @@ pub(crate) fn fds(pid: Pid) -> io::Result<Vec<(i32, u32)>> {
 pub(crate) fn socket_info(pid: Pid, fd: i32) -> io::Result<Vec<u8>> {
     let mut info = vec![0u8; SOCKET_INFO_ROOM];
     let size = libc::c_int::try_from(info.len()).map_err(io::Error::other)?;
-    let written = answered(|| {
+    let written = bazhen_pid::answered(|| {
         // SAFETY: `info` is writable for `size` bytes, which the call writes no more than, and it
         // returns how many it wrote.
         unsafe {
@@ -413,14 +381,14 @@ fn list<T: Copy>(
     mut call: impl FnMut(*mut libc::c_void, libc::c_int) -> libc::c_int,
 ) -> io::Result<Vec<T>> {
     let item = std::mem::size_of::<T>();
-    let mut room = answered(|| call(ptr::null_mut(), 0))? / item + 16;
+    let mut room = bazhen_pid::answered(|| call(ptr::null_mut(), 0))? / item + 16;
     for _ in 0..LIST_TRIES {
         let mut listed = Vec::<T>::with_capacity(room);
         let size = room
             .checked_mul(item)
             .and_then(|size| libc::c_int::try_from(size).ok())
             .ok_or_else(|| io::Error::other(format!("a list of {room} entries")))?;
-        let written = answered(|| call(listed.as_mut_ptr().cast(), size))?;
+        let written = bazhen_pid::answered(|| call(listed.as_mut_ptr().cast(), size))?;
         if !written.is_multiple_of(item) {
             return Err(io::Error::other(format!(
                 "a list of {written} bytes, not a whole number of {item}"
@@ -438,20 +406,4 @@ fn list<T: Copy>(
     Err(io::Error::other(
         "the list filled the room it was given each time it was asked",
     ))
-}
-
-/// The bytes a libproc `call` wrote, or its error. libproc answers 0 for an error, with `errno`
-/// set, so `errno` is cleared first and 0 with none is an empty answer.
-fn answered(call: impl FnOnce() -> libc::c_int) -> io::Result<usize> {
-    // SAFETY: `__error` takes nothing and gives this thread's `errno`.
-    let errno = unsafe { libc::__error() };
-    // SAFETY: it points at this thread's `errno`, an int it may write for as long as it runs.
-    unsafe { *errno = 0 };
-    let written = call();
-    let error = io::Error::last_os_error();
-    match usize::try_from(written) {
-        Ok(0) if error.raw_os_error().is_some_and(|errno| errno != 0) => Err(error),
-        Ok(written) => Ok(written),
-        Err(_) => Err(error),
-    }
 }

@@ -6,8 +6,9 @@
 //!
 //! And whether a child's pid stays its own until it is waited for: SIGCHLD's disposition
 //! (`children_kept`, `keep_exited_children`); which processes another descends from (`parent`,
-//! `ancestors`), from the fields of its `/proc/<pid>/stat` (`stat`); and a signal's action and
-//! mask, set back for a process about to die by it (`default_action`, `unblock`).
+//! `ancestors`), from the fields of its `/proc/<pid>/stat` (`stat`); a signal's action and mask,
+//! set back for a process about to die by it (`default_action`, `unblock`); and on macOS, what
+//! libproc answers, never with an `errno` an earlier call left (`answered`, `short_info`).
 
 use std::io;
 use std::os::fd::BorrowedFd;
@@ -128,6 +129,28 @@ pub fn peer_pid(socket: BorrowedFd<'_>) -> io::Result<Pid> {
     visible(sys::peer_pid(socket)?, "the socket's peer")
 }
 
+/// The bytes a libproc `call` wrote. libproc answers 0 for an error, with `errno` set, so `errno`
+/// is cleared before the call, and 0 with none is an empty answer.
+///
+/// # Errors
+///
+/// The call's, when it answers below 0, or 0 with `errno` set.
+#[cfg(target_os = "macos")]
+pub fn answered(call: impl FnOnce() -> libc::c_int) -> io::Result<usize> {
+    sys::answered(call)
+}
+
+/// `pid`'s `proc_bsdshortinfo`, which libproc gives for another user's process too.
+///
+/// # Errors
+///
+/// libproc's own: `ESRCH` for a pid with no process, or a zombie's. An answer short of the whole
+/// record, an empty one with no `errno` included, names none: what it meant is unknown.
+#[cfg(target_os = "macos")]
+pub fn short_info(pid: Pid) -> io::Result<libc::proc_bsdshortinfo> {
+    sys::short_info(pid)
+}
+
 #[cfg(test)]
 mod tests {
     use std::os::fd::AsFd as _;
@@ -219,5 +242,26 @@ mod tests {
         let absent = Pid::from_raw(i32::MAX).unwrap();
         assert!(session(Some(absent)).is_err());
         assert!(group(absent).is_err());
+    }
+
+    /// An `errno` an earlier call left is no answer of libproc's.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn takes_an_empty_libproc_answer_that_sets_no_errno_for_unknown() {
+        let answer = |set: Option<i32>| {
+            sys::set_errno(libc::EPERM);
+            sys::short_info_with(getpid(), |_, _| {
+                if let Some(errno) = set {
+                    sys::set_errno(errno);
+                }
+                0
+            })
+            .unwrap_err()
+        };
+        let (stale, own) = (answer(None), answer(Some(libc::ESRCH)));
+        assert_eq!(
+            (stale.raw_os_error(), stale.kind(), own.raw_os_error()),
+            (None, io::ErrorKind::Other, Some(libc::ESRCH))
+        );
     }
 }
