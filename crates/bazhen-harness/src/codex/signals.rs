@@ -144,18 +144,17 @@ pub(super) fn read_turn(method: &str, params: &Js) -> Option<Turn> {
     })
 }
 
-/// One window of the account's limits, or none for one that isn't, which zod's `.catch` reads as
-/// left out.
+/// One window of the account's limits, or none for one that isn't. Codex's `resetsAt` is optional,
+/// so a window that names no reset, or one that isn't a time, is kept with none.
 fn window(value: Option<&Js>) -> Option<(f64, Option<String>)> {
     let value = object(value?)?;
     let used = value
         .field("usedPercent")?
         .as_number()
         .filter(|p| *p >= 0.0)?;
-    // zod's `z.unknown()` takes any value, but not none: a window with no reset isn't one.
     let resets_at = value
-        .field("resetsAt")?
-        .as_number()
+        .field("resetsAt")
+        .and_then(Js::as_number)
         .and_then(iso_of_unix_seconds);
     Some((used, resets_at))
 }
