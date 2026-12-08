@@ -279,19 +279,26 @@ fn stop_with_its_answer_cut(s: &mut Scene) -> Res<Running> {
         .answer::<daemon::HealthResponse>(HEALTH, health(json!({})))?;
     s.daemon.cut(STOP);
     let mut run = s.start(&["stop"])?;
-    let asked = s.daemon.until("a health after the cut stop", |d| {
+    let asked = |d: &FakeDaemon| {
         d.routes()
             .iter()
             .skip_while(|r| *r != STOP)
             .skip(1)
             .any(|r| r == HEALTH)
-    });
-    let ran = if asked.is_err() {
-        Some(run.ended()?)
-    } else {
-        None
     };
-    assert!(asked.is_ok(), "{asked:?}; stop ran as {ran:?}");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut ended = None;
+    while !asked(&s.daemon) && Instant::now() < deadline {
+        if !run.still_running()? {
+            ended = Some(run.ended()?);
+            break;
+        }
+        thread::sleep(Duration::from_millis(5));
+    }
+    assert!(
+        asked(&s.daemon),
+        "stop never asked its health after the cut stop: it ended as {ended:?}"
+    );
     assert!(run.still_running()?, "stop ended at the cut answer");
     s.daemon.stop();
     Ok(run)
