@@ -407,11 +407,10 @@ pub fn run_in_scope(
     })
 }
 
-/// What a group's own watchdog samples: its whole tree, its root alone, or nothing.
+/// What a group's own watchdog samples: its whole tree, or nothing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Watch {
     Tree,
-    Root,
     None,
 }
 
@@ -555,12 +554,11 @@ fn sent(sending: Result<bool, bazhen_host_guard::Error>) -> Result<(), RunError>
 }
 
 /// The memory of `root` and its tree, read in this process from libproc, so no `ps` a loaded
-/// machine can hold past its limit leaves a sample unread. `only_root` reads the root's alone.
+/// machine can hold past its limit leaves a sample unread.
 #[cfg(target_os = "macos")]
-fn sample_tree(root: u32, only_root: bool) -> Sample {
+fn sample_tree(root: u32) -> Sample {
     weigh_tree(
         root,
-        only_root,
         rustix::process::geteuid().as_raw(),
         crate::macos::children,
         crate::macos::resident,
@@ -569,14 +567,12 @@ fn sample_tree(root: u32, only_root: bool) -> Sample {
     )
 }
 
-/// The memory of `root` and, unless `only_root`, its tree, from each process's `children` and its
-/// `resident` memory. A process whose `owner` isn't `euid`, this process's user, is left out of the
-/// bytes and named, by `name`, in `foreign`; its children are walked, and weighed when they run as
-/// this user.
+/// The memory of `root` and its tree, from each process's `children` and its `resident` memory. A
+/// process whose `owner` isn't `euid`, this process's user, is left out of the bytes and named, by
+/// `name`, in `foreign`; its children are walked, and weighed when they run as this user.
 #[cfg(target_os = "macos")]
 fn weigh_tree(
     root: u32,
-    only_root: bool,
     euid: u32,
     children: impl Fn(u32) -> std::io::Result<Vec<u32>>,
     resident: impl Fn(u32) -> std::io::Result<u64>,
@@ -594,36 +590,19 @@ fn weigh_tree(
             }
         })
     };
-    let mut sample = if only_root {
-        match weigh(root) {
-            Ok(bytes) => Sample {
-                bytes: bytes.unwrap_or_default(),
-                unread: None,
-                foreign: Vec::new(),
-            },
-            Err(why) => Sample {
-                bytes: 0,
-                unread: Some(why),
-                foreign: Vec::new(),
-            },
-        }
-    } else {
-        tree_memory(
-            std::process::id(),
-            root,
-            |pid| children(pid).map(Some).map_err(|e| e.to_string()),
-            weigh,
-        )
-    };
+    let mut sample = tree_memory(
+        std::process::id(),
+        root,
+        |pid| children(pid).map(Some).map_err(|e| e.to_string()),
+        weigh,
+    );
     sample.foreign = foreign.into_inner();
     sample
 }
 
-/// The memory of `root` and its tree, from `/proc`. Linux reads each process's own memory, so it
-/// sums the whole tree whatever `only_root` says: a test binary's runaway child counts against its
-/// cap.
+/// The memory of `root` and its tree, from `/proc`.
 #[cfg(target_os = "linux")]
-fn sample_tree(root: u32, _only_root: bool) -> Sample {
+fn sample_tree(root: u32) -> Sample {
     tree_memory(std::process::id(), root, children_listed, |pid| {
         memory_of(pid, |file| read_proc(pid, file))
     })
@@ -787,7 +766,7 @@ pub fn run_group(
         }
         let now = Instant::now();
         if let Some(at) = next_sample.filter(|&at| now >= at) {
-            let bytes = weighed.took(sample_tree(raw, watching == Watch::Root));
+            let bytes = weighed.took(sample_tree(raw));
             if bytes > cap.memory && kills == 0 {
                 kills = 1;
                 stop(libc::SIGKILL)?;
@@ -894,7 +873,7 @@ pub fn run_in(
         Mode::Watched => run_group(command, args, cap, Watch::Tree, true, mark, reaper),
         Mode::Owned => {
             let (bin, line) = owned();
-            run_group(&bin, &line, cap, Watch::Root, false, mark, reaper)
+            run_group(&bin, &line, cap, Watch::Tree, false, mark, reaper)
         }
         Mode::Through => run_group(command, args, cap, Watch::None, as_run, mark, reaper),
     }
@@ -1315,26 +1294,16 @@ mod tests {
             _ => Err(io::Error::from_raw_os_error(libc::EPERM)),
         };
         assert_eq!(
-            [
-                weigh_tree(10, false, 501, children, resident, owner, name),
-                weigh_tree(11, true, 501, children, resident, owner, name),
-            ],
-            [
-                Sample {
-                    bytes: 23,
-                    unread: None,
-                    foreign: vec![
-                        (12, "pid 12".to_owned()),
-                        (11, "sudo".to_owned()),
-                        (14, "pid 14".to_owned()),
-                    ],
-                },
-                Sample {
-                    bytes: 0,
-                    unread: None,
-                    foreign: vec![(11, "sudo".to_owned())],
-                },
-            ]
+            weigh_tree(10, 501, children, resident, owner, name),
+            Sample {
+                bytes: 23,
+                unread: None,
+                foreign: vec![
+                    (12, "pid 12".to_owned()),
+                    (11, "sudo".to_owned()),
+                    (14, "pid 14".to_owned()),
+                ],
+            }
         );
     }
 

@@ -609,7 +609,7 @@ fn a_watched_run_under_its_cap_is_left_alone() {
     );
 }
 
-// A test binary its runner caps: the library's group with its root watched, under the limits.
+// A test binary its runner caps: the library's group with its tree watched, under the limits.
 
 fn owned(command: &str, args: &[&str]) -> Result<bazhen_capped::Ended> {
     let (bin, line) = owned_argv(
@@ -620,7 +620,7 @@ fn owned(command: &str, args: &[&str]) -> Result<bazhen_capped::Ended> {
         None,
         cores(),
     );
-    Ok(run_group(&bin, &line, CAP, Watch::Root, false, &[], None)?)
+    Ok(run_group(&bin, &line, CAP, Watch::Tree, false, &[], None)?)
 }
 
 #[test]
