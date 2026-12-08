@@ -609,7 +609,7 @@ fn a_watched_run_under_its_cap_is_left_alone() {
     );
 }
 
-// A test binary its runner caps: the library's group with its root watched, under the limits.
+// A test binary its runner caps: the library's group with its tree watched, under the limits.
 
 fn owned(command: &str, args: &[&str]) -> Result<bazhen_capped::Ended> {
     let (bin, line) = owned_argv(
@@ -620,7 +620,7 @@ fn owned(command: &str, args: &[&str]) -> Result<bazhen_capped::Ended> {
         None,
         cores(),
     );
-    Ok(run_group(&bin, &line, CAP, Watch::Root, false, &[], None)?)
+    Ok(run_group(&bin, &line, CAP, Watch::Tree, false, &[], None)?)
 }
 
 #[test]
@@ -647,15 +647,12 @@ fn an_owned_test_is_killed_with_a_runaway_it_started_which_the_kill_leaves_not_b
     );
     let ended = owned("sh", &["-c", &format!("node -e '{named}'; true")]).unwrap();
     let pid = pid_in(&pid_file).unwrap();
-    // macOS samples an owned test's root alone (`Watch::Root`): its child runs on to the 1 GiB it
-    // stops at, and leaves.
-    let kills = u32::from(cfg!(target_os = "linux"));
     assert_eq!(
         (
             ended.memory_kills,
             within(Duration::from_secs(2), || gone(pid))
         ),
-        (kills, true)
+        (1, true)
     );
 }
 
