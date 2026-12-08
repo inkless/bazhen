@@ -286,9 +286,12 @@ fn stop_with_its_answer_cut(s: &mut Scene) -> Res<Running> {
             .skip(1)
             .any(|r| r == HEALTH)
     });
-    if let Err(e) = asked {
-        return Err(format!("{e}; stop ran as {:?}", run.ended()?).into());
-    }
+    let ran = if asked.is_err() {
+        Some(run.ended()?)
+    } else {
+        None
+    };
+    assert!(asked.is_ok(), "{asked:?}; stop ran as {ran:?}");
     assert!(run.still_running()?, "stop ended at the cut answer");
     s.daemon.stop();
     Ok(run)
