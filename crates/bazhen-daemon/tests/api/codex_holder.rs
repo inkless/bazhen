@@ -34,7 +34,14 @@ fn follows_to_another(
         let screen = daemon
             .screen(&terminal)
             .unwrap_or_else(|read| format!("unread: {read}"));
-        format!("{e}: bound to {now}, titled {title:?} and showing:\n{screen}")
+        let shown = daemon.shown_agent(launched.agent_id.as_str()).map_or_else(
+            |read| format!("unread: {read}"),
+            |agent| {
+                let detail = agent.activity.and_then(|a| a.detail);
+                format!("{:?}, its activity's detail {detail:?}", agent.state)
+            },
+        );
+        format!("{e}: bound to {now}, {shown}, titled {title:?} and showing:\n{screen}")
     })?;
     Ok(now)
 }

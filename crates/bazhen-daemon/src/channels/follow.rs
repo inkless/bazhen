@@ -44,6 +44,9 @@ const MOST: Duration = Duration::from_secs(5);
 /// How long a move is tried before it is given up, the agent left where it was.
 const GIVE_UP: Duration = Duration::from_secs(600);
 
+/// How long a move waits before the daemon's log says, once, what it waits on.
+const STILL: Duration = Duration::from_secs(10);
+
 /// What an agent whose terminal's title can't be read shows: its mail is held until it is.
 pub(crate) const MAIL_HELD: &str = "its title can't be read, so its mail is held";
 
@@ -107,6 +110,8 @@ pub(crate) struct Follows {
     first: Duration,
     /// How long a move is tried before it is given up: [`GIVE_UP`].
     give_up: Duration,
+    /// How long a move waits before what it waits on is logged: [`STILL`].
+    still: Duration,
 }
 
 impl Default for Follows {
@@ -124,7 +129,14 @@ impl Follows {
             due: Notify::new(),
             first,
             give_up,
+            still: STILL,
         }
+    }
+
+    /// The same follows, a move's wait logged once it has waited `still`.
+    #[cfg(test)]
+    pub(crate) fn still(self, still: Duration) -> Self {
+        Self { still, ..self }
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -533,11 +545,35 @@ enum Tried {
     /// No TUI of the agent's runs in the terminal it was told of: what its follows waited on is
     /// dropped, and it is followed no more.
     Gone,
-    /// The session its title names can't be found yet, or no connection is up: try again.
-    Pending,
+    /// The move can't settle yet, waiting on what it names: try again.
+    Pending(Waits),
     /// The title can't be read, though the terminal runs: the mail is held, and it is read again
     /// for as long as it can't be.
     Unread,
+}
+
+/// What a move that can't settle yet waits on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Waits {
+    /// The harness's channel, which the daemon starts once it has read its agents and terminals.
+    Channel,
+    /// A connection to the harness's server.
+    Connection,
+    /// The harness's server to find the session the title names.
+    Session,
+    /// The daemon, which couldn't try: its warning says why.
+    Daemon,
+}
+
+impl Waits {
+    fn said(self) -> &'static str {
+        match self {
+            Self::Channel => "its harness's channel isn't started",
+            Self::Connection => "no connection to its harness's server is up",
+            Self::Session => "its harness's server hasn't found the session its title names",
+            Self::Daemon => "the daemon can't try it",
+        }
+    }
 }
 
 /// What a settled move shows of its agent.
@@ -555,6 +591,8 @@ enum Shows {
 async fn follow(shared: &Shared, agent: &AgentId, stop: &CancellationToken) {
     let follows = Arc::clone(&shared.hooks.follows);
     let (mut wait, mut since) = (follows.first, None::<Instant>);
+    // The move's wait was logged, as it outlasted `still`.
+    let mut said = false;
     // What showed of the agent before it showed its mail held for a title it can't read.
     let mut unread: Option<Option<String>> = None;
     loop {
@@ -569,7 +607,7 @@ async fn follow(shared: &Shared, agent: &AgentId, stop: &CancellationToken) {
                     "bazhen: agent {}'s move can't be followed yet: {why}",
                     agent.as_str()
                 );
-                Tried::Pending
+                Tried::Pending(Waits::Daemon)
             }
         };
         if tried == Tried::Unread {
@@ -587,6 +625,9 @@ async fn follow(shared: &Shared, agent: &AgentId, stop: &CancellationToken) {
             note(shared, agent, before, Some(MAIL_HELD)).await;
         }
         if tried == Tried::Gone {
+            if follows.held(agent) {
+                unfollowed(agent, "its TUI left its terminal");
+            }
             forget(shared, agent, &watched).await;
             settle(shared, agent, Shows::Kept).await;
             // Kept, and followed once more, should a change have been told meanwhile.
@@ -597,12 +638,12 @@ async fn follow(shared: &Shared, agent: &AgentId, stop: &CancellationToken) {
         }
         // A title naming another than the move waited on is a move of its own.
         if follows.restarted(agent) {
-            (wait, since) = (follows.first, None);
+            (wait, since, said) = (follows.first, None, false);
         }
         let settled = match &tried {
             Tried::Settled(detail) => Some(Shows::Detail(detail.clone())),
             Tried::Kept => Some(Shows::Kept),
-            Tried::Pending if since.is_some_and(|since| since.elapsed() >= follows.give_up) => {
+            Tried::Pending(_) if since.is_some_and(|since| since.elapsed() >= follows.give_up) => {
                 tracing::info!(
                     "bazhen: agent {}'s move wasn't found in {} s: it stays where it was",
                     agent.as_str(),
@@ -612,19 +653,23 @@ async fn follow(shared: &Shared, agent: &AgentId, stop: &CancellationToken) {
                 follows.give_up_on(agent, None);
                 Some(Shows::Detail(Some(UNTRACKED.into())))
             }
-            Tried::Pending | Tried::Unread | Tried::Gone => None,
+            Tried::Pending(_) | Tried::Unread | Tried::Gone => None,
         };
         if let Some(shows) = settled {
             settle(shared, agent, shows).await;
-            (wait, since) = (follows.first, None);
+            (wait, since, said) = (follows.first, None, false);
             if follows.end(agent) {
                 return;
             }
             continue;
         }
         // A title that can't be read is never given up on: the TUI may show any session.
-        if tried == Tried::Pending {
-            since.get_or_insert_with(Instant::now);
+        if let Tried::Pending(waits) = &tried {
+            let waited = since.get_or_insert_with(Instant::now).elapsed();
+            if !said && waited >= follows.still {
+                said = true;
+                still_waits(agent, *waits, waited);
+            }
         }
         // A change told, or a connection made, while it waits cuts the wait short. A permit left by
         // one told while no follow waited wakes the next wait at once, which then reads the title
@@ -645,6 +690,24 @@ async fn follow(shared: &Shared, agent: &AgentId, stop: &CancellationToken) {
             (wait * 2).min(MOST)
         };
     }
+}
+
+/// Logs that `agent`'s move isn't followed, and `why`.
+fn unfollowed(agent: &AgentId, why: &str) {
+    tracing::info!(
+        "bazhen: agent {}'s move isn't followed: {why}",
+        agent.as_str()
+    );
+}
+
+/// Logs that `agent`'s move has waited `waited` on what `waits` names.
+fn still_waits(agent: &AgentId, waits: Waits, waited: Duration) {
+    tracing::info!(
+        "bazhen: agent {}'s move still waits after {} s: {}",
+        agent.as_str(),
+        waited.as_secs(),
+        waits.said()
+    );
 }
 
 /// Whether the agent is up: running, or starting with its terminal running.
@@ -733,7 +796,7 @@ async fn tried(shared: &Shared, agent: &AgentId, watched: &Watched) -> Result<Tr
         // Given up on, and told again: one try that holds no mail.
         Some(Observed::TitleNames { candidate }) if given_up.as_ref() == Some(&candidate) => {
             match moved(shared, agent, watched, &candidate).await? {
-                Tried::Pending => {
+                Tried::Pending(_) => {
                     shared.hooks.follows.give_up_on(agent, Some(candidate));
                     Ok(Tried::Kept)
                 }
@@ -758,20 +821,27 @@ async fn moved(
     watched: &Watched,
     candidate: &str,
 ) -> Result<Tried, String> {
-    let Some(channel) = shared
+    let channel = match shared
         .agents
         .as_ref()
-        .and_then(|agents| agents.channel(watched.harness).ok().flatten())
-    else {
-        return Ok(Tried::Settled(Some(UNTRACKED.into())));
+        .map(|agents| agents.channel(watched.harness))
+    {
+        Some(Ok(Some(channel))) => channel,
+        // Not started yet, as a follow due at the daemon's start can run before it is.
+        Some(Err(_)) => return Ok(Tried::Pending(Waits::Channel)),
+        Some(Ok(None)) | None => {
+            unfollowed(agent, "its harness has no channel");
+            return Ok(Tried::Settled(Some(UNTRACKED.into())));
+        }
     };
     let mut locked = channel.locked().await;
     let Some(bound) = super::read_bound_of(&shared.store, agent).await? else {
+        unfollowed(agent, "it is bound to no session");
         return Ok(Tried::Settled(None));
     };
     // No connection up: the try waits for one, and makes none.
     let Some((session, pickup)) = locked.pickup() else {
-        return Ok(Tried::Pending);
+        return Ok(Tried::Pending(Waits::Connection));
     };
     match session.follow(&bound, candidate, &pickup).await {
         Followed::Bound(to, facts) => {
@@ -781,19 +851,23 @@ async fn moved(
                     pickup.ended(Some(facts));
                     return Ok(Tried::Settled(None));
                 }
-                Rebound::Refused => UNTRACKED.into(),
-                Rebound::Held(holders) => held_by(&to.id, &holders).into(),
+                Rebound::Refused => {
+                    unfollowed(agent, "it left its terminal or session as it moved");
+                    UNTRACKED.into()
+                }
+                Rebound::Held(holders) => {
+                    let held = format!("its new session is held by {} other agents", holders.len());
+                    unfollowed(agent, &held);
+                    held_by(&to.id, &holders).into()
+                }
             };
             pickup.ended(None);
             session.settled(agent);
             Ok(Tried::Settled(Some(refused)))
         }
-        Followed::Pending => Ok(Tried::Pending),
+        Followed::Pending => Ok(Tried::Pending(Waits::Session)),
         Followed::Untracked { detail } => {
-            tracing::info!(
-                "bazhen: agent {}'s move isn't followed: {detail}",
-                agent.as_str()
-            );
+            unfollowed(agent, &detail);
             session.settled(agent);
             Ok(Tried::Settled(Some(UNTRACKED.into())))
         }
