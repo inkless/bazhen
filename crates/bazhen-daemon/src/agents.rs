@@ -1022,7 +1022,7 @@ pub(crate) mod tests {
     use crate::testing::stub_harness::{
         STUB_ARGV, STUB_SESSION, StubHarness, production_for_test, pull,
     };
-    use crate::testing::{TempDir, runtime};
+    use crate::testing::{TempDir, failing_appends, runtime};
 
     /// Agents on a fake runtime, over a store of their own, whose user's home holds `repo`.
     pub(crate) struct Fixture {
@@ -1251,17 +1251,7 @@ pub(crate) mod tests {
 
         /// Makes every later write that appends an event of `kind` fail at that append.
         pub(crate) fn failing(&self, kind: &str) {
-            let sql = format!(
-                "CREATE TEMP TRIGGER failing BEFORE INSERT ON events WHEN NEW.type = '{kind}'
-                 BEGIN SELECT RAISE(ABORT, 'an append this test fails'); END;"
-            );
-            runtime()
-                .block_on(
-                    self.store
-                        .run(move |s| s.write(|w| w.connection().execute_batch(&sql))),
-                )
-                .unwrap()
-                .unwrap();
+            runtime().block_on(failing_appends(&self.store, kind));
         }
 
         /// Makes `lead` the lead on a task the human owns, `worker` a worker granted under that
