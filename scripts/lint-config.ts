@@ -266,7 +266,7 @@ export const config = {
     "bazhen/stdio-guard": "off",
   },
   overrides: overrides(),
-  ignorePatterns: ["dist/**", "spikes/**", "**/node_modules/**"],
+  ignorePatterns: ["dist/**", "**/node_modules/**"],
 };
 
 if (isMain(import.meta)) {

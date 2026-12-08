@@ -717,7 +717,6 @@
   ],
   "ignorePatterns": [
     "dist/**",
-    "spikes/**",
     "**/node_modules/**"
   ]
 }

@@ -3,7 +3,6 @@
   "printWidth": 100,
   "ignorePatterns": [
     "dist/**",
-    "spikes/**",
     "pnpm-lock.yaml",
     ".oxlintrc.json",
     "packages/protocol/schema/**",
