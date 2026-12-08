@@ -11,9 +11,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use axum::Extension;
 use axum::body::Bytes;
+use axum::extract::State;
 use axum::extract::ws::rejection::WebSocketUpgradeRejection;
 use axum::extract::ws::{CloseFrame, Message, WebSocketUpgrade, close_code};
-use axum::extract::{Path, State};
 use axum::response::Response;
 use bazhen_holder_proto::body::Size;
 use bazhen_protocol::ids::{AttachmentId, TerminalId};
@@ -32,7 +32,7 @@ use crate::accept::Held;
 use crate::failure::failure_detail;
 use crate::heartbeat::{Beat, Heartbeat, Pulse};
 use crate::paired;
-use crate::routes::{Shared, not_found};
+use crate::routes::{PathId, Shared, not_found};
 use crate::terminals::Answer;
 
 /// What a view from another build is told.
@@ -160,7 +160,7 @@ pub(crate) struct How {
 /// daemon; nor does one to a daemon that runs no terminals.
 pub(crate) async fn stream(
     State(shared): State<Shared>,
-    Path(terminal): Path<String>,
+    PathId(terminal): PathId,
     upgrade: Result<WebSocketUpgrade, WebSocketUpgradeRejection>,
     held: Option<Extension<Held>>,
     viewer: Option<Extension<paired::Viewer>>,

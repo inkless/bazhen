@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex as StdMutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use axum::body::Bytes;
-use axum::extract::{Path, State};
+use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use bazhen_harness::{
@@ -31,7 +31,7 @@ use crate::callers::{Caller, caller_of};
 use crate::channel::reconnect::Channel;
 use crate::channel::rpc::Rpc;
 use crate::channels::follow::Follows;
-use crate::routes::{Shared, fail, internal};
+use crate::routes::{PathId, Shared, fail, internal};
 
 /// A message's limit in the mailbox, once composed, in UTF-16 code units as `body.length` counts
 /// them (`MAIL_LIMIT`).
@@ -202,7 +202,7 @@ pub(crate) type Handing = mpsc::UnboundedSender<Queued>;
 /// path names the agent by its id or its live name, resolved before the key is replayed.
 pub(crate) async fn send(
     State(shared): State<Shared>,
-    Path(reference): Path<String>,
+    PathId(reference): PathId,
     caller: Option<axum::Extension<Caller>>,
     body: Bytes,
 ) -> Response {

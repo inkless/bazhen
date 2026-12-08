@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use axum::body::Bytes;
-use axum::extract::{Path, Request, State};
+use axum::extract::{Request, State};
 use axum::http::{HeaderValue, Method, StatusCode, header::SET_COOKIE};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
@@ -24,7 +24,7 @@ use tokio_util::sync::CancellationToken;
 use crate::devices::{self, Holds, Standing, Stored};
 use crate::guard;
 use crate::pairing::{Attempt, Bucket, PairingCodes, random_bytes};
-use crate::routes::{Gate, Shared, fail, header, internal, refuse_upgrade};
+use crate::routes::{Gate, PathId, Shared, fail, header, internal, refuse_upgrade};
 
 /// How often the streams of devices revoked or lapsed since they opened them are closed.
 const CLOSE_EVERY: Duration = Duration::from_secs(60);
@@ -350,7 +350,7 @@ pub(crate) async fn list(State(shared): State<Shared>) -> Response {
 }
 
 /// Revokes a device and closes every stream it holds, so it can't keep watching.
-pub(crate) async fn revoke(State(shared): State<Shared>, Path(id): Path<String>) -> Response {
+pub(crate) async fn revoke(State(shared): State<Shared>, PathId(id): PathId) -> Response {
     let revoking = id.clone();
     match shared
         .store
@@ -374,7 +374,7 @@ pub(crate) async fn revoke(State(shared): State<Shared>, Path(id): Path<String>)
 /// from, in `Bazhen-Device-Id`.
 pub(crate) async fn dismiss(
     State(shared): State<Shared>,
-    Path(notice): Path<String>,
+    PathId(notice): PathId,
     viewer: Option<Extension<Viewer>>,
     headers: axum::http::HeaderMap,
     body: Bytes,

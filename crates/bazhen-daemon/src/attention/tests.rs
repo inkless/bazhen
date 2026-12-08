@@ -10,13 +10,13 @@ use crate::mail::tests::{Fixture, fixture, left_before_it_committed, pull, push}
 /// Calls `route` on the item `id` with `body`, and waits for any push it starts.
 fn call<F: Future<Output = Response>>(
     f: &Fixture,
-    route: impl FnOnce(State<Shared>, Path<String>, Bytes) -> F,
+    route: impl FnOnce(State<Shared>, PathId, Bytes) -> F,
     id: &str,
     body: &Value,
 ) -> (u16, Value) {
     let response = f.runtime.block_on(route(
         State(f.shared.clone()),
-        Path(id.to_owned()),
+        PathId(id.to_owned()),
         Bytes::from(body.to_string()),
     ));
     let status = response.status().as_u16();
@@ -32,12 +32,12 @@ fn call<F: Future<Output = Response>>(
 }
 
 /// The human's answer, which no guard read a caller of.
-async fn by_human(state: State<Shared>, id: Path<String>, body: Bytes) -> Response {
+async fn by_human(state: State<Shared>, id: PathId, body: Bytes) -> Response {
     answer(state, id, None, body).await
 }
 
 /// `reply` from the human, as the socket's guard reads its caller.
-async fn reply_by_human(state: State<Shared>, id: Path<String>, body: Bytes) -> Response {
+async fn reply_by_human(state: State<Shared>, id: PathId, body: Bytes) -> Response {
     reply(state, id, None, body).await
 }
 
@@ -241,7 +241,7 @@ fn hands_over_a_reply_even_if_the_caller_leaves_before_commit() {
     let id = failed(&f, &f.to);
     let route = reply_by_human(
         State(f.shared.clone()),
-        Path(id),
+        PathId(id),
         Bytes::from_static(br#"{"idempotencyKey":"k","body":"go on"}"#),
     );
     let answered = left_before_it_committed(&f, route);
@@ -260,7 +260,7 @@ fn hands_over_a_resend_even_if_the_caller_leaves_before_commit() {
     let (id, _) = open(&f, &f.to).pop().unwrap();
     let route = resend(
         State(f.shared.clone()),
-        Path(id),
+        PathId(id),
         Bytes::from_static(br#"{"idempotencyKey":"r"}"#),
     );
     let answered = left_before_it_committed(&f, route);
@@ -274,7 +274,7 @@ fn hands_a_reply_over_only_once_its_write_commits() {
     f.fail_the_last_step();
     let status = f.status(reply_by_human(
         State(f.shared.clone()),
-        Path(id),
+        PathId(id),
         Bytes::from_static(br#"{"idempotencyKey":"k","body":"go on"}"#),
     ));
     assert_eq!((status, f.hand_over().len()), (500, 0));
@@ -293,7 +293,7 @@ fn hands_a_resend_over_only_once_its_write_commits() {
     f.fail_the_last_step();
     let status = f.status(resend(
         State(f.shared.clone()),
-        Path(id),
+        PathId(id),
         Bytes::from_static(br#"{"idempotencyKey":"r"}"#),
     ));
     assert_eq!((status, f.hand_over().len()), (500, 0));

@@ -222,7 +222,7 @@ impl Fixture {
         let caller = axum::Extension(Caller(caller.cloned()));
         let response = self.runtime.block_on(send(
             State(self.shared.clone()),
-            Path(to.to_owned()),
+            PathId(to.to_owned()),
             Some(caller),
             Bytes::from(request),
         ));
@@ -349,7 +349,7 @@ fn hands_over_human_and_agent_mail_even_if_the_sender_leaves_before_commit() {
         let body = json!({ "idempotencyKey": key, "body": "hello" });
         let route = send(
             State(f.shared.clone()),
-            Path(f.to.to_string()),
+            PathId(f.to.to_string()),
             Some(axum::Extension(Caller(caller))),
             Bytes::from(body.to_string()),
         );
@@ -367,7 +367,7 @@ fn hands_human_and_agent_mail_over_only_once_its_write_commits() {
         let body = json!({ "idempotencyKey": key, "body": "hello" });
         let status = f.status(send(
             State(f.shared.clone()),
-            Path(f.to.to_string()),
+            PathId(f.to.to_string()),
             Some(axum::Extension(Caller(caller))),
             Bytes::from(body.to_string()),
         ));

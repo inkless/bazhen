@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use axum::Extension;
 use axum::body::Bytes;
+use axum::extract::State;
 use axum::extract::rejection::BytesRejection;
-use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use bazhen_protocol::daemon::{ErrorCode, ErrorResponse};
@@ -21,7 +21,7 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
 use crate::paired::Viewer;
-use crate::routes::{Shared, fail, internal};
+use crate::routes::{PathId, Shared, fail, internal};
 use crate::shells::reports::{ReportKind, ReportOutcome};
 use crate::shells::{ShellError, Shells};
 
@@ -153,7 +153,7 @@ pub(crate) async fn open(
 
 pub(crate) async fn close(
     State(shared): State<Shared>,
-    Path(id): Path<String>,
+    PathId(id): PathId,
     body: Bytes,
 ) -> Response {
     let closed = async {
@@ -167,7 +167,7 @@ pub(crate) async fn close(
 
 pub(crate) async fn restart(
     State(shared): State<Shared>,
-    Path(id): Path<String>,
+    PathId(id): PathId,
     viewer: Option<Extension<Viewer>>,
     body: Bytes,
 ) -> Response {
@@ -183,7 +183,7 @@ pub(crate) async fn restart(
 
 pub(crate) async fn unlink(
     State(shared): State<Shared>,
-    Path(id): Path<String>,
+    PathId(id): PathId,
     body: Bytes,
 ) -> Response {
     let unlinked = async {
@@ -197,7 +197,7 @@ pub(crate) async fn unlink(
 
 pub(crate) async fn rename(
     State(shared): State<Shared>,
-    Path(id): Path<String>,
+    PathId(id): PathId,
     body: Bytes,
 ) -> Response {
     let renamed = async {
@@ -261,7 +261,7 @@ fn not_its_token() -> Response {
 /// as a prompt and a decline are.
 pub(crate) async fn report(
     State(shared): State<Shared>,
-    Path(id): Path<String>,
+    PathId(id): PathId,
     body: Result<Bytes, BytesRejection>,
 ) -> Response {
     let req: ShellReport = match reported(body) {
@@ -289,7 +289,7 @@ pub(crate) async fn report(
 /// `POST /v1/shells/:id/prompt`, on the socket only: the shell's first prompt.
 pub(crate) async fn prompt(
     State(shared): State<Shared>,
-    Path(id): Path<String>,
+    PathId(id): PathId,
     body: Result<Bytes, BytesRejection>,
 ) -> Response {
     let req: ShellPrompt = match reported(body) {
@@ -313,7 +313,7 @@ pub(crate) async fn prompt(
 /// `POST /v1/shells/:id/decline`, on the socket only: a shell that won't take a line typed back.
 pub(crate) async fn decline(
     State(shared): State<Shared>,
-    Path(id): Path<String>,
+    PathId(id): PathId,
     body: Result<Bytes, BytesRejection>,
 ) -> Response {
     let req: ShellDecline = match reported(body) {
@@ -827,7 +827,7 @@ mod tests {
         body: impl FnOnce(&str) -> serde_json::Value,
     ) -> (String, String, String)
     where
-        F: FnOnce(State<Shared>, Path<String>, Result<Bytes, BytesRejection>) -> Fut,
+        F: FnOnce(State<Shared>, PathId, Result<Bytes, BytesRejection>) -> Fut,
         Fut: Future<Output = Response>,
     {
         use crate::shells::reports::tests::waits;
@@ -851,7 +851,7 @@ mod tests {
             assert!(waits(&mut held).await);
             let mut reporting = Box::pin(route(
                 State(shared.clone()),
-                Path(id.clone()),
+                PathId(id.clone()),
                 sent(body(&token)),
             ));
             assert!(waits(&mut reporting).await, "answered past the held store");
@@ -864,7 +864,7 @@ mod tests {
             // Reports are handled in turn, so once a later one is answered the earlier has ended.
             let prompted = prompt(
                 State(shared),
-                Path(id.clone()),
+                PathId(id.clone()),
                 sent(serde_json::json!({ "token": token })),
             )
             .await;

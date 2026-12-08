@@ -3,6 +3,10 @@
 //! the pairing gate. Each identifies its caller with one guard: the socket's peer, or the
 //! processes holding a TCP caller's socket.
 
+mod path_id;
+
+pub(crate) use path_id::PathId;
+
 use std::sync::{Arc, OnceLock};
 
 use axum::body::Bytes;
@@ -10,7 +14,7 @@ use axum::extract::DefaultBodyLimit;
 use axum::extract::rejection::QueryRejection;
 use axum::extract::ws::WebSocketUpgrade;
 use axum::extract::ws::rejection::WebSocketUpgradeRejection;
-use axum::extract::{Path, Query, Request, State};
+use axum::extract::{Query, Request, State};
 use axum::http::{HeaderMap, Method, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
@@ -423,7 +427,7 @@ async fn create_task(
 
 /// Task `id` in full, to any caller: its brief and note, every assignment it has had, its
 /// subtasks and its notes.
-async fn show_task(State(shared): State<Shared>, Path(id): Path<String>) -> Response {
+async fn show_task(State(shared): State<Shared>, PathId(id): PathId) -> Response {
     let unknown = |id: &str| {
         fail(
             StatusCode::NOT_FOUND,

@@ -179,7 +179,7 @@ async fn cancel(shared: &Shared, task: &str) {
     let response = finish(
         State(shared.clone()),
         Some(Extension(Caller(None))),
-        Path(task.to_owned()),
+        PathId(task.to_owned()),
         Bytes::from(body.to_string()),
     )
     .await;

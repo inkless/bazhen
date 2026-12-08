@@ -3,7 +3,7 @@ use std::sync::Mutex as StdMutex;
 use std::time::Duration;
 
 use axum::body::Bytes;
-use axum::extract::{Path, State};
+use axum::extract::State;
 use bazhen_harness::{
     BoxFuture, Gate, HarnessDeps, Harnesses, Key, Keyed, Observed, SessionKey, Settled, ToolKey,
     compiled,
@@ -31,7 +31,7 @@ use crate::channel::rpc::RequestId;
 use crate::hooks::Hooks;
 use crate::hooks::approvals::Responder;
 use crate::roles::Roles;
-use crate::routes::Stop;
+use crate::routes::{PathId, Stop};
 use crate::terminals::fake::Fake;
 use crate::testing::stub_harness::{STUB_SESSION, StubHarness, pull};
 use crate::testing::{Server, TempDir, accepted, runtime, say, within};
@@ -574,7 +574,7 @@ async fn decide(f: &Fixture, id: &str, key: &str, decision: &str) -> u16 {
     let body = json!({ "idempotencyKey": key, "decision": decision }).to_string();
     let response = crate::attention::answer(
         State(f.shared.clone()),
-        Path(id.to_owned()),
+        PathId(id.to_owned()),
         None,
         Bytes::from(body),
     )
@@ -588,7 +588,7 @@ async fn reply(f: &Fixture, id: &str, caller: Option<&AgentId>, text: &str) -> (
     let body = json!({ "idempotencyKey": "reply-1", "body": text }).to_string();
     let response = crate::attention::reply(
         State(f.shared.clone()),
-        Path(id.to_owned()),
+        PathId(id.to_owned()),
         caller,
         Bytes::from(body),
     )
