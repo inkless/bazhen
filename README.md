@@ -40,7 +40,7 @@ arguments on to the target's command, which reads them as its shell would.
 | `make test`                        | Small tests                                                                                                                              |
 | `make test-real ARGS='[suite…]'`   | The tests that need a sandbox, in a throwaway Linux container: api, e2e, holder, rust                                                    |
 | `make test-falsify`                | Run the branch's new tests against the base's source, Rust ones against mutants of the change, in a sandbox only; CI runs it on PRs      |
-| `make build`                       | Compile packages to `dist/`, build the web bundle, which the daemon serves at `http://127.0.0.1:7900`, and the holder                    |
+| `make build`                       | Install the dependencies, build the packages, the web bundle the daemon serves at `http://127.0.0.1:7900`, and the holder                |
 | `make format`                      | Rewrite files with oxfmt and rustfmt                                                                                                     |
 
 Contributing, for people and agents: [AGENTS.md](AGENTS.md) and [docs/standards/](docs/standards/).

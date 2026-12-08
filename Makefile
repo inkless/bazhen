@@ -96,8 +96,13 @@ bazhen: ## The CLI, built first: ARGS='<noun> <verb>'
 	$(MAKE) build-holder-release
 	exec target/release/bazhen $(value ARGS)
 
+.PHONY: install
+install: ## The dependencies the lockfile records, and the git hooks
+	exec pnpm install --frozen-lockfile $(value ARGS)
+
 .PHONY: build
-build: ## The hook, daemon, CLI, holder, types and web client
+build: ## The hook, daemon, CLI, holder, types and web client, the dependencies installed first
+	$(MAKE) install
 	$(MAKE) build-hook
 	$(MAKE) build-daemon
 	$(MAKE) build-cli
