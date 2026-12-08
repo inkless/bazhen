@@ -8,6 +8,10 @@
       "reviewer"
     ],
     "EVENT_FRAME_MAX_BYTES": 1024,
+    "HARNESS_IDS": [
+      "claude-code",
+      "codex"
+    ],
     "HISTORY_LINES": 10000,
     "HOLDER_ERROR_CODES": [
       "unknown-request",

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { HARNESS_IDS } from "./gen/constants.ts";
 
 /** A Bazhen id on the wire: the prefix, then a UUIDv7 (foundation-design §3). */
 export const Id = (prefix: string) => z.string().regex(new RegExp(`^${prefix}_${ID_BODY}$`));
@@ -19,6 +20,10 @@ export type EnvironmentKind = z.infer<typeof EnvironmentKind>;
  */
 export const IdempotencyKey = z.string().min(1).max(200);
 
-/** The harnesses Bazhen runs agents in. */
-export const HarnessId = z.enum(["claude-code", "codex"]);
+/**
+ * The harnesses Bazhen runs agents in, from the list the Rust protocol emits. It is read from
+ * `gen/constants.ts`, which imports nothing: `gen/protocol.ts` reaches this module through
+ * `checks.ts` and `tasks.ts`, so importing the generated `HarnessId` here would be a cycle.
+ */
+export const HarnessId = z.enum(HARNESS_IDS);
 export type HarnessId = z.infer<typeof HarnessId>;

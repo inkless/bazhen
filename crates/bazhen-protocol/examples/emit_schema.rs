@@ -11,6 +11,7 @@ use std::io::Write;
 use std::process::ExitCode;
 
 use bazhen_holder_proto::body::{ErrorCode, Theme};
+use bazhen_protocol::agents::HarnessId;
 use serde_json::{Map, Value, json};
 
 fn schema() -> Result<Value, String> {
@@ -43,6 +44,7 @@ fn schema() -> Result<Value, String> {
                 "HOLDER_MAX_REPLY_BYTES": bazhen_holder_proto::MAX_REPLY_BYTES,
                 "HOLDER_ERROR_CODES": ErrorCode::ALL.map(ErrorCode::as_str),
                 "BUILTIN_ROLES": bazhen_protocol::roles::BUILTIN_ROLES,
+                "HARNESS_IDS": HarnessId::ALL.map(HarnessId::as_str),
                 "TERMINAL_COLOURS": terminal_colours(),
             },
         },

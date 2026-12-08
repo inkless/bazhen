@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { Id } from "./ids.ts";
+import { HARNESS_IDS } from "./gen/constants.ts";
+import { HarnessId, Id } from "./ids.ts";
 
 describe("Id", () => {
   it("accepts a prefixed UUIDv7 and rejects any other well-formed hex", () => {
@@ -11,5 +12,11 @@ describe("Id", () => {
 
   it("rejects an id with another prefix", () => {
     expect(Id("agent").safeParse("term_019a7b2c3d4e7f00a1b2c3d4e5f60718").success).toBe(false);
+  });
+});
+
+describe("HarnessId", () => {
+  it("is the list Rust emits, in its order", () => {
+    expect(HarnessId.options).toEqual([...HARNESS_IDS]);
   });
 });
