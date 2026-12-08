@@ -3,7 +3,6 @@
 
 mod accept;
 mod agent_cli;
-pub mod agent_requests;
 mod agent_routes;
 mod agents;
 mod attention;

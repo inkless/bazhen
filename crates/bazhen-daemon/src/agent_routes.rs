@@ -9,8 +9,8 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use bazhen_harness::BoxFuture;
 use bazhen_protocol::agents::{
-    AgentCommandResponse, CloseAgentRequest, RelaunchAgentRequest, RespawnAgentRequest,
-    SignalAgentRequest,
+    AgentCommandResponse, CloseAgentRequest, LaunchAgentRequest, RelaunchAgentRequest,
+    RenameAgentRequest, RespawnAgentRequest, SignalAgentRequest,
 };
 use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::edge::{EdgeCheck, Refused, edge};
@@ -18,7 +18,6 @@ use bazhen_protocol::ids::AgentId;
 use bazhen_store::{OnceError, Rename, RenameError};
 use serde::de::DeserializeOwned;
 
-use crate::agent_requests::{launch_request, rename_request};
 use crate::agents::{AgentError, Agents};
 use crate::callers::{Caller, caller_of};
 use crate::routes::{Shared, fail, internal};
@@ -60,7 +59,8 @@ fn agents_of(shared: &Shared) -> Result<&Arc<Agents>, AgentError> {
 
 pub(crate) async fn launch(State(shared): State<Shared>, body: Bytes) -> Response {
     let launched = async {
-        let req = launch_request(&body).map_err(AgentError::Invalid)?;
+        let req =
+            edge::<LaunchAgentRequest>(&body).map_err(|Refused(why)| AgentError::Invalid(why))?;
         agents_of(&shared)?
             .completing(move |agents| async move { agents.launch(&req).await })
             .await
@@ -213,7 +213,8 @@ pub(crate) async fn rename(
     body: Bytes,
 ) -> Response {
     let renamed = async {
-        let req = rename_request(&body).map_err(Renaming::Invalid)?;
+        let req =
+            edge::<RenameAgentRequest>(&body).map_err(|Refused(why)| Renaming::Invalid(why))?;
         let caller = caller_of(caller).map(|agent| agent.as_str().to_owned());
         shared
             .store

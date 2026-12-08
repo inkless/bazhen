@@ -166,8 +166,6 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-store/src/events.rs::StoredEvent::frame" = "frame"
 "crates/bazhen-daemon/src/stream/said.rs::read" = "stream_frame"
 "crates/bazhen-daemon/src/tasks.rs::asked" = "tasks"
-"crates/bazhen-daemon/src/agent_requests.rs::launch_request" = "agent_requests"
-"crates/bazhen-daemon/src/agent_requests.rs::rename_request" = "agent_requests"
 "crates/bazhen-hook/src/shell_report.rs::report_body" = "shell_report"
 "crates/bazhen-hook/src/shell_report.rs::micros" = "shell_report"
 "crates/bazhen-capped/src/cover.rs::children_in" = "readers"
@@ -368,11 +366,11 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-daemon/src/pairing.rs::PairingCodes::issue_from" = """\
   hands random bytes the daemon read itself to code_from; parses nothing"""
 "crates/bazhen-daemon/src/agent_routes.rs::launch" = """\
-  hands its body to agent_requests::launch_request, which its agent_requests target fuzzes; \
-  decodes nothing itself"""
+  hands its body to bazhen_protocol::edge::edge for LaunchAgentRequest, which the protocol's edge \
+  target fuzzes; decodes nothing itself"""
 "crates/bazhen-daemon/src/agent_routes.rs::rename" = """\
-  hands its body to agent_requests::rename_request, which its agent_requests target fuzzes; reads \
-  the path only as the agent's id or live name, for the store to resolve"""
+  hands its body to bazhen_protocol::edge::edge for RenameAgentRequest, which the protocol's edge \
+  target fuzzes; reads the path only as the agent's id or live name, for the store to resolve"""
 "crates/bazhen-daemon/src/agent_routes.rs::command" = """\
   hands its body to bazhen_protocol::edge::edge, which the edge target fuzzes for each request it \
   reads; reads the path only as the agent's id or live name, for the store to resolve"""

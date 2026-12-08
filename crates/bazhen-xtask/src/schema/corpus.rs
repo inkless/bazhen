@@ -238,6 +238,27 @@ pub(crate) const KNOWN_MISMATCHES: Known<'static> = &[
         LONE,
     ),
     (
+        "LaunchAgentRequest",
+        "/cwd",
+        "loneSurrogate",
+        OWNER_STRINGS,
+        LONE,
+    ),
+    (
+        "LaunchAgentRequest",
+        "/idempotencyKey",
+        "loneSurrogate",
+        OWNER_STRINGS,
+        LONE,
+    ),
+    (
+        "LaunchAgentRequest",
+        "/project",
+        "loneSurrogate",
+        OWNER_STRINGS,
+        LONE,
+    ),
+    (
         "OpenShellRequest",
         "/cwd",
         "loneSurrogate",
@@ -269,6 +290,13 @@ pub(crate) const KNOWN_MISMATCHES: Known<'static> = &[
     ),
     (
         "RelaunchAgentRequest",
+        "/idempotencyKey",
+        "loneSurrogate",
+        OWNER_STRINGS,
+        LONE,
+    ),
+    (
+        "RenameAgentRequest",
         "/idempotencyKey",
         "loneSurrogate",
         OWNER_STRINGS,

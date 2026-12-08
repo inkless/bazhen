@@ -17,13 +17,6 @@ serde_json = "=1.0.157"
 unicode-segmentation = "=1.13.3"
 
 [[bin]]
-name = "agent_requests"
-path = "fuzz_targets/agent_requests.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
 name = "config"
 path = "fuzz_targets/config.rs"
 test = false
