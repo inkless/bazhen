@@ -1858,10 +1858,9 @@ mod tests {
                     ));
                 }
 
-                /// The daemon ends, and every holder with it, as a reboot would; another starts
-                /// over the same store, and finds the shells it kept lost.
-                /// Every shell's holder closed and provably gone, as a reboot leaves them, so the
-                /// daemon that starts next finds them lost.
+                /// Closes every shell's holder and waits until each is provably gone, ends the
+                /// daemon, and starts another over the same store, as a reboot would: it finds the
+                /// shells lost.
                 async fn reboot(&mut self) {
                     for id in self.ids() {
                         if let Some(at) = self.recorded(&id) {

@@ -725,18 +725,27 @@ mod tests {
         assert_eq!(h.last_command(&id), Some("a".repeat(2048)));
     }
 
+    /// Opens a shell, holds the store, has `route` take `body(token)` from that shell's hook, and
+    /// drops its future as hyper does when the hook's socket closes. Once a later report has been
+    /// answered, so every report before it has ended, says what the shell's id and token were and
+    /// what was logged.
+    ///
     /// Calls the handlers themselves, not the socket's router: the router's caller guard
     /// identifies the caller in `spawn_blocking`, so a single poll of the router can't be known to
-    /// have reached the keeper. Dropping the handler's future is what hyper does when the hook's
-    /// socket closes.
-    #[test]
-    fn keeps_a_line_whose_hook_hung_up_while_the_store_was_held_and_says_so_once() {
+    /// have reached the keeper.
+    fn hung_up_on<F, Fut>(
+        h: &crate::shells::tests::Harness,
+        route: F,
+        body: impl FnOnce(&str) -> serde_json::Value,
+    ) -> (String, String, String)
+    where
+        F: FnOnce(State<Shared>, Path<String>, Result<Bytes, BytesRejection>) -> Fut,
+        Fut: Future<Output = Response>,
+    {
         use crate::shells::reports::tests::waits;
-        use crate::shells::tests::{Said, integration, setup_with};
-        let h = setup_with(100, Some(integration()));
+        use crate::shells::tests::Said;
         let said = Said::default();
         let _logging = said.logging();
-        let line = "cargo build --release";
         let (id, token) = crate::testing::runtime().block_on(async {
             let id = h.open("o").await.unwrap();
             let token = h.token_of(&id).unwrap();
@@ -748,14 +757,14 @@ mod tests {
                     h.store.clone(),
                 )
             };
-            let body = |value: serde_json::Value| Ok(Bytes::from(value.to_string()));
+            let sent = |value: serde_json::Value| Ok(Bytes::from(value.to_string()));
             let (release, gate) = std::sync::mpsc::channel::<()>();
             let mut held = Box::pin(h.store.run(move |_| gate.recv().is_ok()));
             assert!(waits(&mut held).await);
-            let mut reporting = Box::pin(report(
+            let mut reporting = Box::pin(route(
                 State(shared.clone()),
                 Path(id.clone()),
-                body(serde_json::json!({ "token": token, "at": 1, "command": line })),
+                sent(body(&token)),
             ));
             assert!(waits(&mut reporting).await, "answered past the held store");
             // The hook hangs up, and hyper drops the route's future.
@@ -764,25 +773,74 @@ mod tests {
             tokio::task::yield_now().await;
             release.send(()).unwrap();
             assert!(held.await.unwrap());
-            // Reports are handled in turn, so once a later one is answered the line's has ended.
+            // Reports are handled in turn, so once a later one is answered the earlier has ended.
             let prompted = prompt(
                 State(shared),
                 Path(id.clone()),
-                body(serde_json::json!({ "token": token })),
+                sent(serde_json::json!({ "token": token })),
             )
             .await;
             assert_eq!(prompted.status(), StatusCode::NO_CONTENT);
-            assert_eq!(h.last_command(&id), Some(line.to_owned()));
             (id, token)
         });
-        let text = said.text();
+        (id, token, said.text())
+    }
+
+    /// What the keeper says of a `kind` of report it ended after its hook stopped waiting.
+    fn finished_unawaited(id: &str, kind: &str) -> String {
+        format!("shell {id}: finished a {kind} its hook stopped waiting for")
+    }
+
+    #[test]
+    fn keeps_a_line_whose_hook_hung_up_while_the_store_was_held_and_says_so_once() {
+        use crate::shells::tests::{integration, setup_with};
+        let h = setup_with(100, Some(integration()));
+        let line = "cargo build --release";
+        let (id, token, text) = hung_up_on(
+            &h,
+            report,
+            |token| serde_json::json!({ "token": token, "at": 1, "command": line }),
+        );
+        assert_eq!(h.last_command(&id), Some(line.to_owned()));
         assert_eq!(
             (
-                said.times(&format!(
-                    "shell {id}: finished a report its hook stopped waiting for"
-                )),
-                said.times("stopped waiting"),
+                text.matches(&finished_unawaited(&id, "report")).count(),
+                text.matches("stopped waiting").count(),
                 text.contains(line) || text.contains(&token),
+            ),
+            (1, 1, false),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn ends_a_prompt_whose_hook_hung_up_while_the_store_was_held_and_says_so_once() {
+        use crate::shells::tests::{integration, setup_with};
+        let h = setup_with(100, Some(integration()));
+        let (id, token, text) =
+            hung_up_on(&h, prompt, |token| serde_json::json!({ "token": token }));
+        assert_eq!(
+            (
+                text.matches(&finished_unawaited(&id, "prompt")).count(),
+                text.matches("stopped waiting").count(),
+                text.contains(&token),
+            ),
+            (1, 1, false),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn ends_a_decline_whose_hook_hung_up_while_the_store_was_held_and_says_so_once() {
+        use crate::shells::tests::{integration, setup_with};
+        let h = setup_with(100, Some(integration()));
+        let (id, token, text) =
+            hung_up_on(&h, decline, |token| serde_json::json!({ "token": token }));
+        assert_eq!(
+            (
+                text.matches(&finished_unawaited(&id, "decline")).count(),
+                text.matches("stopped waiting").count(),
+                text.contains(&token),
             ),
             (1, 1, false),
             "{text}"
