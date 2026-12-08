@@ -1259,16 +1259,10 @@ mod tests {
         fs::write(target.join("CACHEDIR.TAG"), "").unwrap();
         let exe = deps.join("test-binary");
 
-        let within = dirs_within_target(&exe).unwrap();
+        let debug = target.join("debug");
+        let expected = [deps.as_path(), debug.as_path(), target.as_path()];
 
-        assert_eq!(
-            within,
-            [
-                deps.as_path(),
-                target.join("debug").as_path(),
-                target.as_path()
-            ]
-        );
+        assert_eq!(dirs_within_target(&exe).as_deref(), Ok(expected.as_slice()));
     }
 
     #[test]
@@ -1280,8 +1274,10 @@ mod tests {
         fs::write(root.path().join("bazhen-test-sleeper"), "").unwrap();
         let exe = deps.join("test-binary");
 
-        let error = dirs_within_target(&exe).unwrap_err();
+        let result = dirs_within_target(&exe);
 
+        assert!(result.is_err(), "searched on to {result:?}");
+        let error = result.unwrap_err();
         assert!(error.contains(&exe.display().to_string()), "{error}");
         assert!(error.contains("CACHEDIR.TAG"), "{error}");
     }
