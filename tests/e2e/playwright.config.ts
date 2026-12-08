@@ -79,9 +79,6 @@ export default defineConfig<object, DaemonOptions>({
         reuseExistingServer: false,
       },
       {
-        // The web client's dev target, which runs vite with V8's fast API calls off: on Node 26 a
-        // multi-MB module's response can abort vite in Buffer.byteLength (nodejs/node#66870). The
-        // flag goes once the Node pin carries the fix, nodejs/node#67136.
         command: runCommand(env, ["make", "-C", "../..", "web-dev"]),
         url: webOrigin(daemon),
         reuseExistingServer: false,

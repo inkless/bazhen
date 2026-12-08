@@ -325,7 +325,7 @@ daemon-dev: ## The daemon, in the foreground until Ctrl-C
 # shortcuts that stop or restart the server.
 .PHONY: web-dev
 web-dev: ## The web client's dev server
-	cd apps/web && exec node --no-turbo-fast-api-calls node_modules/vite/bin/vite.js $(value ARGS) < /dev/null
+	cd apps/web && exec node_modules/.bin/vite $(value ARGS) < /dev/null
 
 # The daemon serves a build no one but its owner may write, whatever the umask made it.
 .PHONY: web-build
