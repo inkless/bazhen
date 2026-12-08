@@ -18,3 +18,5 @@ mod vitest_controls;
 mod vitest_guards;
 #[cfg(target_os = "linux")]
 mod vitest_half;
+#[cfg(target_os = "linux")]
+mod vitest_shadow;

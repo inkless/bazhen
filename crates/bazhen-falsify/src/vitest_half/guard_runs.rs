@@ -18,9 +18,10 @@ use bazhen_rails::Env;
 use super::workspace_packages;
 use super::{
     BuildPlan, Built, Reached, Repo, Runs, Whose, build_binaries, build_planned, copy_replacing,
-    fresh_name, head_files, head_readers, in_projects, refused, reverted_paths, tmp_dir,
+    fresh_name, generate_shadow, head_files, head_readers, in_projects, refused, reverted_paths,
+    tmp_dir,
 };
-use crate::binaries::profile_of;
+use crate::binaries::{SHADOW, profile_of};
 use crate::calls::Reader;
 use crate::changes::{Change, is_revertible};
 use crate::guards::{
@@ -203,8 +204,9 @@ fn break_paths(repo: &Repo<'_>, patch: &str) -> Result<Result<Vec<String>, Strin
 /// and its test must not be written with `.fails`. A guard may break the reverted source the test
 /// imports directly, a control any source it imports directly at HEAD. Either may break the Rust
 /// under `crates/` for a test that names a binary in `reached`: until HEAD's binaries are built,
-/// what each was built from isn't known, and `outside_built` holds the break to it then. Each test
-/// it can't run for is refused, with the first reason.
+/// what each was built from isn't known, and `outside_built` holds the break to it then. Neither
+/// may break Rust for a test that reads the protocol's shadow (`shadow_refusal`). Each test it
+/// can't run for is refused, with the first reason.
 pub(super) fn check_plans(
     repo: &Repo<'_>,
     reader: &dyn Reader,
@@ -258,7 +260,11 @@ pub(super) fn check_plans(
             };
             let refs = reader.refs(&t.file, &source)?;
             let related = related_reverts(&refs, breakable, &packages, &rust, &readers);
-            let refusal = |p: &String| broken_path_refusal(p, &related, plan.kind);
+            let reads_shadow = reached.reads_shadow(&t.file);
+            let refusal = |p: &String| {
+                shadow_refusal(p, reads_shadow)
+                    .or_else(|| broken_path_refusal(p, &related, plan.kind))
+            };
             if let Some(why) = paths.iter().find_map(refusal) {
                 plan.refuse(&t, format!("the break in {short}: {why}"));
             } else if reader.fails_test(&source, &t.title)? {
@@ -355,6 +361,20 @@ fn after_head(r: &mut Judged, titled: bool, passed: bool) -> bool {
         );
     }
     passed
+}
+
+/// Why a break of `path` can't run for a test that reads the protocol's shadow, if it can't: it is
+/// Rust, and the shadow is generated from HEAD's Rust once, before the breaks run, by a step
+/// that refuses Rust out of step with the committed schema.
+fn shadow_refusal(path: &str, reads_shadow: bool) -> Option<String> {
+    (reads_shadow && path.starts_with(CRATES)).then(|| {
+        format!(
+            "{path} is Rust, and the test reads {SHADOW}, which falsify generates from HEAD's \
+             Rust once, before the breaks run, so under a break of Rust the test would still \
+             read HEAD's. Break the TypeScript it reads instead, such as the generated zod under \
+             packages/protocol/src/gen/"
+        )
+    })
 }
 
 /// Why `plan`'s break can't run for a test that names the binaries `direct`, once HEAD's are
@@ -550,7 +570,7 @@ fn under_break(
 /// HEAD, reset in between. Before HEAD's run, the `base`'s binaries are removed from the worktree,
 /// and the binaries those tests reach are built from HEAD's Rust, and a copy of each kept: a break
 /// that changes the Rust of any of them rebuilds them all before its run, and HEAD's copies are
-/// put back after. A test that holds is GUARDED, or CONTROLLED; one that doesn't is told why. The
+/// put back after. When one of those tests reads the protocol's shadow, HEAD's is generated too. A test that holds is GUARDED, or CONTROLLED; one that doesn't is told why. The
 /// files the runs leave are tagged `guard-head-` and `guard-<n>-` for both kinds.
 pub(super) fn run_breaks(
     runs: &Runs<'_>,
@@ -588,6 +608,14 @@ pub(super) fn run_breaks(
     };
     reset()?;
     let binaries = HeadBinaries::build(runs, results, &unders, (reached, base))?;
+    // A reset leaves the shadow the revert run read, which is the base's.
+    let shadow_read = results
+        .iter()
+        .zip(&unders)
+        .any(|(r, u)| u.is_some() && reached.reads_shadow(&r.test.file));
+    if shadow_read {
+        generate_shadow(repo, dir, Whose::Head)?;
+    }
     binaries.refuse_outside(results, &mut unders, plans, reached);
     let (at_head, _) = runs.run_projects(&head_runs, "guard-head-", " at HEAD, for its breaks")?;
     // What HEAD's run left in the worktree mustn't be under the first break.
@@ -689,6 +717,19 @@ mod tests {
 
     fn paths(list: &[&str]) -> Vec<String> {
         list.iter().map(|p| (*p).to_owned()).collect()
+    }
+
+    #[test]
+    fn refuses_a_break_of_rust_only_for_a_test_that_reads_the_shadow() {
+        let refused = |path: &str, reads: bool| shadow_refusal(path, reads).is_some();
+        assert_eq!(
+            [
+                refused("crates/bazhen-protocol/src/lib.rs", true),
+                refused("crates/bazhen-protocol/src/lib.rs", false),
+                refused("packages/protocol/src/gen/protocol.ts", true),
+            ],
+            [true, false, false]
+        );
     }
 
     #[test]

@@ -8,25 +8,31 @@ use serde_json::Value;
 use crate::Unreadable;
 use crate::calls::{Import, Reader};
 
+/// The folder `cargo xtask schema` writes the protocol's schema and corpus into, which a test
+/// reads by URL.
+pub const SHADOW: &str = "target/protocol-shadow/";
+
 fn push_new(list: &mut Vec<String>, item: &str) {
     if !list.iter().any(|i| i == item) {
         list.push(item.to_owned());
     }
 }
 
-/// The binaries a test names directly, itself or in a file it imports, and every one it reaches.
+/// The binaries a test names directly, itself or in a file it imports, and every one it reaches;
+/// and whether it reads the protocol's shadow.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Binaries {
     pub direct: Vec<String>,
     pub reached: Vec<String>,
+    pub reads_shadow: bool,
 }
 
 /// The binaries the test at `test_path` names `direct`ly, itself or in a file it imports, and
 /// every one it `reaches`: named by anything its imports, or the source files named by their path
 /// from the repository's root (`apps/daemon/src/main.ts`, which a test spawns), lead to, followed
-/// to their end. An import is relative, the first path it may name that `read` finds, or a
-/// workspace package's, as `exports` maps it to a file. `read` returns a file's text, or `None`
-/// where there is none.
+/// to their end; and whether any of them names a file under `SHADOW` by its URL. An import is
+/// relative, the first path it may name that `read` finds, or a workspace package's, as `exports`
+/// maps it to a file. `read` returns a file's text, or `None` where there is none.
 ///
 /// # Errors
 ///
@@ -52,6 +58,7 @@ pub fn binaries_of(
     while let Some((path, own)) = queue.pop_front() {
         let Some(source) = read(&path) else { continue };
         let refs = reader.refs(&path, &source)?;
+        found.reads_shadow |= refs.urls.iter().any(|url| url.starts_with(SHADOW));
         for binary in &refs.binaries {
             push_new(&mut found.reached, binary);
             if own {
@@ -277,6 +284,7 @@ mod tests {
         let both = |direct: &[&str], reached: &[&str]| Binaries {
             direct: strings(direct),
             reached: strings(reached),
+            reads_shadow: false,
         };
         assert_eq!(
             [
@@ -292,6 +300,55 @@ mod tests {
                 both(&["release-holder/h"], &["release-holder/h"]),
                 both(&[], &["release-holder/h"]),
             ]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn reads_the_shadow_when_anything_it_reaches_names_a_file_there_by_url()
+    -> Result<(), Unreadable> {
+        let mut reader = Fake::default();
+        let urls = |imports: &[&str], urls: &[&str], binaries: &[&str]| FileRefs {
+            imports: imports
+                .iter()
+                .map(|i| Import::Relative(strings(&[i])))
+                .collect(),
+            urls: strings(urls),
+            binaries: strings(binaries),
+            ..FileRefs::default()
+        };
+        for (path, found) in [
+            ("p/src/reads.test.ts", urls(&["p/src/corpus.ts"], &[], &[])),
+            (
+                "p/src/corpus.ts",
+                urls(&[], &["target/protocol-shadow/corpus.json"], &[]),
+            ),
+            (
+                "p/src/runs.test.ts",
+                urls(&[], &["target/release/bazhen"], &["release/bazhen"]),
+            ),
+            (
+                "p/src/other.test.ts",
+                urls(
+                    &[],
+                    &["target/protocol-shadowy/x.json", "p/fixture.json"],
+                    &[],
+                ),
+            ),
+        ] {
+            reader.refs.insert(path.to_owned(), found);
+        }
+        let read = |path: &str| reader.refs.contains_key(path).then(String::new);
+        let reads = |test: &str| {
+            binaries_of(test, &read, &BTreeMap::new(), &reader).map(|b| b.reads_shadow)
+        };
+        assert_eq!(
+            [
+                reads("p/src/reads.test.ts")?,
+                reads("p/src/runs.test.ts")?,
+                reads("p/src/other.test.ts")?,
+            ],
+            [true, false, false]
         );
         Ok(())
     }

@@ -21,13 +21,13 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use bazhen_rails::Env;
 
 use crate::binaries::{
-    Binaries, PROFILES, binaries_of, binary_inputs, cargo_errors, dep_info_sources, profile_of,
-    workspace_bins,
+    Binaries, PROFILES, SHADOW, binaries_of, binary_inputs, cargo_errors, dep_info_sources,
+    profile_of, workspace_bins,
 };
 use crate::calls::{Reader, Side};
 use crate::changes::{
-    Change, Counterparts, is_rust_input, is_test_file, leavable_test_files, parse_name_status,
-    reverts_of,
+    Change, Counterparts, is_rust_input, is_shadow_input, is_test_file, leavable_test_files,
+    parse_name_status, reverts_of,
 };
 use crate::guards::{
     BreakKind, BreakPlan, MAX_REBUILDING_BREAKS, Planned, breaks_of, guard_errors, planned,
@@ -60,6 +60,9 @@ const VITEST_TIMEOUT_MS: u64 = 300_000;
 const INSTALL_TIMEOUT_MS: u64 = 120_000;
 /// Each cargo step's limit.
 const CARGO_TIMEOUT_MS: u64 = 900_000;
+/// The step that writes the protocol's shadow, as `make test-medium` runs it before vitest. Its
+/// `--check` writes no tracked file, so the tree being judged stays as falsify made it.
+const SHADOW_STEP: [&str; 2] = ["make", "rust-schema-check"];
 /// The memory cap on each pnpm and vitest step, as on each of the Rust half's runs.
 const RUN_MEMORY: &str = "8G";
 /// Offline first: in the test container, the store the image fetched is all there is.
@@ -630,6 +633,16 @@ impl Reached {
         !self.reached_from(file).is_empty()
     }
 
+    /// Whether the tests in `file` read the protocol's shadow.
+    fn reads_shadow(&self, file: &str) -> bool {
+        self.by_file.get(file).is_some_and(|b| b.reads_shadow)
+    }
+
+    /// Whether any test to run reads the protocol's shadow.
+    fn any_reads_shadow(&self) -> bool {
+        self.by_file.values().any(|b| b.reads_shadow)
+    }
+
     /// The binaries the tests in `file` name, in it or in a file it imports.
     fn direct(&self, file: &str) -> &[String] {
         self.by_file.get(file).map_or(&[], |b| b.direct.as_slice())
@@ -706,6 +719,7 @@ fn reached_binaries(
         let binaries = Binaries {
             direct: found.direct.into_iter().filter(is_binary).collect(),
             reached: found.reached.into_iter().filter(is_binary).collect(),
+            reads_shadow: found.reads_shadow,
         };
         // Only the binaries a judged test may run are built: a release build links each with LTO.
         for binary in &binaries.reached {
@@ -810,7 +824,10 @@ fn judged(repo: &Repo<'_>, reader: &dyn Reader, found: &Targets) -> Result<u8, U
         .collect();
     let reached = reached_binaries(repo, reader, &to_run, &found.by_name)?;
     // Before any test runs, Rust's included: the TS side would refuse after the mutants had run.
-    let reverts = reverts_of(&found.changes, !reached.wanted.is_empty());
+    // The shadow is the Rust's output as a binary is, and generated from HEAD's Rust beside the
+    // base's committed schema it would be neither side's.
+    let rust = !reached.wanted.is_empty() || reached.any_reads_shadow();
+    let reverts = reverts_of(&found.changes, rust);
     let Some(planned) = checked_breaks(repo, reader, found, &reverts, &reached)? else {
         return Ok(1);
     };
@@ -1001,6 +1018,14 @@ fn in_worktree(
     } else {
         build_binaries(repo, &dir, &reached.wanted, Whose::Base)?.0
     };
+    if reached.any_reads_shadow() {
+        let side = if reverts.is_empty() {
+            Whose::Head
+        } else {
+            Whose::Base
+        };
+        generate_shadow(repo, &dir, side)?;
+    }
     let env = step_env(&repo.env);
     let cap_ms = timeout_from(&repo.env, VITEST_TIMEOUT_VAR, VITEST_TIMEOUT_MS)?;
     let controlled = |t: &TestRef| {
@@ -1085,6 +1110,14 @@ impl Whose {
         }
     }
 
+    /// Its shadow, as falsify names it.
+    fn shadow(self) -> &'static str {
+        match self {
+            Self::Base => "the base's protocol shadow",
+            Self::Head => "HEAD's protocol shadow",
+        }
+    }
+
     /// One of its binaries, as falsify names it.
     fn one(self) -> &'static str {
         match self {
@@ -1157,10 +1190,15 @@ fn verdicts_of(
             ))
         })?;
         let binaries = reached.by_file.get(&t.file).cloned().unwrap_or_default();
+        let shadow_inputs = reverted
+            .iter()
+            .filter(|r| binaries.reads_shadow && is_shadow_input(r))
+            .cloned();
         let inputs: Vec<String> = binaries
             .direct
             .iter()
             .flat_map(|b| built.get(b).cloned().unwrap_or_default())
+            .chain(shadow_inputs)
             .collect();
         let refs = reader.refs(&t.file, &source)?;
         let related = related_reverts(&refs, &reverted, &packages, &inputs, &readers);
@@ -1556,6 +1594,40 @@ fn build_planned(
         side.binaries(),
         target.display(),
         unrecorded.join(", ")
+    )))
+}
+
+/// Writes the protocol's shadow in the worktree `dir`, as it holds `side`'s source, by
+/// `SHADOW_STEP`.
+///
+/// # Errors
+///
+/// Why no test that reads the shadow can be judged: a cargo config outside the worktree, or the
+/// step failed, with the end of what it said.
+fn generate_shadow(repo: &Repo<'_>, dir: &Path, side: Whose) -> Result<(), Unjudged> {
+    let doing = format!("generates {}", side.shadow());
+    if let Some(refused) = cargo_config_refused(dir, &repo.env, &doing) {
+        return Err(refused);
+    }
+    let args: Vec<&OsStr> = SHADOW_STEP.iter().map(OsStr::new).collect();
+    let env = cargo_env(&repo.top, &repo.env);
+    let ran = repo.logged(
+        dir,
+        &args,
+        "falsify-shadow.log",
+        CARGO_TIMEOUT_MS,
+        &env,
+        false,
+    )?;
+    if ran.ok {
+        return Ok(());
+    }
+    Err(refused(format!(
+        "falsify: `{}` failed in the temporary worktree, so it couldn't write {}, and no test \
+         that reads {SHADOW} can be judged.\nThe end of what it said:\n{}",
+        SHADOW_STEP.join(" "),
+        side.shadow(),
+        indented_tail(&ran.said)?
     )))
 }
 
