@@ -105,9 +105,71 @@ enum Events {
     WithTheAnswer(Vec<String>),
 }
 
+/// How far the daemon got with a call.
+#[derive(Debug, Clone, Copy)]
+enum Dealt {
+    Owed,
+    Answered(u16),
+    Cut,
+    /// Kept open unanswered, as a route that hangs does.
+    Held,
+}
+
+/// Each call the daemons of one scene received, in order, and how far each got: shared by a
+/// daemon and the one that comes back after it, so a run's account holds both.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Calls(Arc<Mutex<Vec<(String, Dealt)>>>);
+
+impl Calls {
+    fn all(&self) -> MutexGuard<'_, Vec<(String, Dealt)>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Records a call to `route`, its reply owed, and returns its place.
+    fn open(&self, route: String) -> usize {
+        let mut all = self.all();
+        all.push((route, Dealt::Owed));
+        all.len() - 1
+    }
+
+    fn dealt(&self, n: usize, how: Dealt) {
+        if let Some((_, dealt)) = self.all().get_mut(n) {
+            *dealt = how;
+        }
+    }
+
+    pub(crate) fn len(&self) -> usize {
+        self.all().len()
+    }
+
+    /// Each call from the `from`th on, on one line, saying whether its reply is owed still: a
+    /// test's error prints escaped, so lines of their own would run together.
+    pub(crate) fn since(&self, from: usize) -> String {
+        let all = self.all();
+        let calls = all.get(from..).unwrap_or_default();
+        if calls.is_empty() {
+            return "since the run started the daemon got no call".to_owned();
+        }
+        let each: Vec<String> = calls
+            .iter()
+            .map(|(route, dealt)| {
+                let how = match dealt {
+                    Dealt::Owed => "no reply yet".to_owned(),
+                    Dealt::Answered(status) => format!("answered {status}"),
+                    Dealt::Cut => "cut unanswered".to_owned(),
+                    Dealt::Held => "no reply yet, held open as the route hangs".to_owned(),
+                };
+                format!("{route} ({how})")
+            })
+            .collect();
+        format!("since the run started the daemon got: {}", each.join("; "))
+    }
+}
+
 #[derive(Default)]
 struct Shared {
     received: Vec<Received>,
+    calls: Calls,
     routes: HashMap<String, Route>,
     events: Events,
     /// Each `/v1/events` stream the CLI opened, in order.
@@ -141,15 +203,23 @@ impl std::fmt::Debug for Shared {
 
 impl FakeDaemon {
     pub(crate) fn listen(socket: &Path) -> Res<Self> {
-        Self::listen_with(socket, |_| Ok(()))
+        Self::recording(socket, &Calls::default(), |_| Ok(()))
     }
 
-    /// A daemon on `socket` answering as `set` says from its first call: `set` runs before it
-    /// binds, so nothing reaches it half set up.
-    pub(crate) fn listen_with(socket: &Path, set: impl FnOnce(&Self) -> Res<()>) -> Res<Self> {
+    /// A daemon on `socket` answering as `set` says from its first call, each call it receives
+    /// recorded in `calls`: `set` runs before it binds, so nothing reaches it half set up.
+    pub(crate) fn recording(
+        socket: &Path,
+        calls: &Calls,
+        set: impl FnOnce(&Self) -> Res<()>,
+    ) -> Res<Self> {
+        let shared = Shared {
+            calls: calls.clone(),
+            ..Shared::default()
+        };
         let mut daemon = Self {
             socket: socket.to_owned(),
-            shared: Arc::default(),
+            shared: Arc::new(Mutex::new(shared)),
             wake: None,
             accepting: None,
         };
@@ -481,8 +551,8 @@ fn serve(stream: UnixStream, shared: &Mutex<Shared>) -> Res<()> {
             headers,
             body: None,
         };
-        lock(shared).received.push(received.clone());
-        return upgrade(stream, &received, shared);
+        let call = receive(shared, received.clone());
+        return upgrade(stream, &received, shared, &call);
     }
     let length = header("content-length").map_or(Ok(0), |l| l.parse::<usize>())?;
     let mut bytes = vec![0; length];
@@ -494,14 +564,17 @@ fn serve(stream: UnixStream, shared: &Mutex<Shared>) -> Res<()> {
         wire::from_slice::<Value>(&bytes).map(Some)
     };
     let Ok(body) = parsed else {
-        lock(shared).received.push(Received {
-            method,
-            path,
-            headers,
-            body: Some(Value::String(text)),
-        });
+        let call = receive(
+            shared,
+            Received {
+                method,
+                path,
+                headers,
+                body: Some(Value::String(text)),
+            },
+        );
         let refusal = json!({ "error": "invalid_request", "message": "not JSON" });
-        return write(stream, json_reply(400, refusal.to_string()));
+        return call.answer(stream, json_reply(400, refusal.to_string()));
     };
     let received = Received {
         method,
@@ -509,21 +582,59 @@ fn serve(stream: UnixStream, shared: &Mutex<Shared>) -> Res<()> {
         headers,
         body,
     };
-    lock(shared).received.push(received.clone());
+    let call = receive(shared, received.clone());
     if let Err(message) = check(&received) {
         let refusal = json!({ "error": "invalid_request", "message": message });
-        return write(stream, json_reply(400, refusal.to_string()));
+        return call.answer(stream, json_reply(400, refusal.to_string()));
     }
     let route = lock(shared).routes.get(&received.route()).cloned();
     match route.map_or_else(|| Answer::Now(not_found()), |answer| answer(&received)) {
-        Answer::Now(reply) => write(stream, reply),
+        Answer::Now(reply) => call.answer(stream, reply),
         // The copy kept in `accepted` holds it open until the daemon stops.
-        Answer::Hang => Ok(()),
+        Answer::Hang => {
+            call.dealt(Dealt::Held);
+            Ok(())
+        }
         Answer::After(delay, reply) => {
             thread::sleep(delay);
-            write(stream, reply)
+            call.answer(stream, reply)
         }
-        Answer::Cut => Ok(stream.shutdown(Shutdown::Both)?),
+        Answer::Cut => {
+            stream.shutdown(Shutdown::Both)?;
+            call.dealt(Dealt::Cut);
+            Ok(())
+        }
+    }
+}
+
+/// A call the daemon received: its place among the scene's calls.
+struct Call {
+    calls: Calls,
+    n: usize,
+}
+
+impl Call {
+    fn dealt(&self, how: Dealt) {
+        self.calls.dealt(self.n, how);
+    }
+
+    /// Writes `reply` as `write` does, and records the call answered.
+    fn answer(&self, stream: UnixStream, reply: Reply) -> Res<()> {
+        let status = reply.status;
+        write(stream, reply)?;
+        self.dealt(Dealt::Answered(status));
+        Ok(())
+    }
+}
+
+/// Records `received` as a call the daemon got, its reply owed.
+fn receive(shared: &Mutex<Shared>, received: Received) -> Call {
+    let mut shared = lock(shared);
+    let n = shared.calls.open(received.route());
+    shared.received.push(received);
+    Call {
+        calls: shared.calls.clone(),
+        n,
     }
 }
 
@@ -630,7 +741,12 @@ fn check(received: &Received) -> Result<(), String> {
 }
 
 /// Opens a `/v1/events` stream as the daemon's `Events` say, or refuses it.
-fn upgrade(mut stream: UnixStream, received: &Received, shared: &Mutex<Shared>) -> Res<()> {
+fn upgrade(
+    mut stream: UnixStream,
+    received: &Received,
+    shared: &Mutex<Shared>,
+    call: &Call,
+) -> Res<()> {
     let (first, serve) = {
         let mut shared = lock(shared);
         match &mut shared.events {
@@ -642,14 +758,14 @@ fn upgrade(mut stream: UnixStream, received: &Received, shared: &Mutex<Shared>) 
                     body: reply.body.clone(),
                 };
                 drop(shared);
-                return write(stream, reply);
+                return call.answer(stream, reply);
             }
             Events::WithTheAnswer(texts) => (Some(texts.clone()), None),
             Events::Serve(serves) => (Some(Vec::new()), serves.pop_front()),
         }
     };
     let Some(first) = first else {
-        return write(stream, not_found());
+        return call.answer(stream, not_found());
     };
     let key = received
         .header("sec-websocket-key")
@@ -664,6 +780,7 @@ fn upgrade(mut stream: UnixStream, received: &Received, shared: &Mutex<Shared>) 
         bytes.extend(text_frame(text)?);
     }
     stream.write_all(&bytes)?;
+    call.dealt(Dealt::Answered(101));
     let opened = EventStream {
         stream: Arc::new(stream.try_clone()?),
     };

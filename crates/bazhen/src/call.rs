@@ -19,7 +19,7 @@ use crate::reply::{LIMITS, Unread, decode};
 pub(crate) const CALL: Duration = Duration::from_secs(5);
 /// How long a call that starts a harness may take: the daemon answers once the harness is set
 /// up, and a cold Codex app-server starts, and picks up the threads bound to it, first.
-pub(crate) const START: Duration = Duration::from_secs(60);
+pub const START: Duration = Duration::from_secs(60);
 /// How long a daemon that is up takes to answer its health.
 const PROBE: Duration = Duration::from_secs(2);
 /// How much longer than the daemon may hold a wait the call is given to come back.

@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 
-use super::{CLI, RUN, Ran, Res};
+use super::{CLI, Calls, RUN, Ran, Res};
 
 #[derive(Debug, Default)]
 struct Printed {
@@ -44,10 +44,20 @@ pub(crate) struct Running {
     /// Set to stop reading stdout, as `head` does once it has its lines.
     stop: Arc<AtomicBool>,
     readers: Vec<JoinHandle<()>>,
+    /// The scene's calls, and how many there were as it started, for a wait that runs out to say
+    /// where the CLI stood.
+    calls: Calls,
+    from: usize,
 }
 
 impl Running {
-    pub(super) fn start(args: &[&str], env: &[(String, String)], cwd: &Path) -> Res<Self> {
+    pub(super) fn start(
+        args: &[&str],
+        env: &[(String, String)],
+        cwd: &Path,
+        calls: &Calls,
+    ) -> Res<Self> {
+        let from = calls.len();
         let mut child = Command::new(CLI)
             .args(args)
             .env_clear()
@@ -86,6 +96,8 @@ impl Running {
             printed,
             stop,
             readers,
+            calls: calls.clone(),
+            from,
         })
     }
 
@@ -98,10 +110,11 @@ impl Running {
             let left = deadline.saturating_duration_since(Instant::now());
             if seen.open == 0 || left.is_zero() {
                 return Err(format!(
-                    "bazhen {} didn't print {text:?}; it printed:\n{}{}",
+                    "bazhen {} didn't print {text:?}; it printed:\n{}{}\n{}",
                     self.args,
                     String::from_utf8_lossy(&seen.stdout),
-                    String::from_utf8_lossy(&seen.stderr)
+                    String::from_utf8_lossy(&seen.stderr),
+                    self.calls.since(self.from)
                 )
                 .into());
             }
@@ -123,7 +136,7 @@ impl Running {
             .unwrap_or_else(PoisonError::into_inner);
         drop(seen);
         if waited.timed_out() {
-            return Err("stdout stayed open".into());
+            return Err(format!("stdout stayed open; {}", self.calls.since(self.from)).into());
         }
         Ok(())
     }
@@ -141,7 +154,12 @@ impl Running {
                 break status;
             }
             if Instant::now() >= deadline {
-                return Err(format!("bazhen {} ran past {RUN:?}", self.args).into());
+                return Err(format!(
+                    "bazhen {} ran past {RUN:?}; {}",
+                    self.args,
+                    self.calls.since(self.from)
+                )
+                .into());
             }
             thread::sleep(Duration::from_millis(5));
         };

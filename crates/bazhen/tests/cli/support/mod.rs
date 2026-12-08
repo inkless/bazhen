@@ -18,15 +18,17 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use rustix::fs::{FlockOperation, flock};
 
-pub(crate) use daemon::{FakeDaemon, Serve};
+pub(crate) use daemon::{Calls, FakeDaemon, Serve};
 pub(crate) use holder::{FakeHolder, Heard};
 pub(crate) use matching::{KEY, contains, masked};
 pub(crate) use running::Running;
 
 pub(crate) type Res<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
-/// Past any call the CLI makes here, and short of the test's own timeout.
-const RUN: Duration = Duration::from_secs(20);
+/// Past the longest call the CLI makes here, one that starts a harness, so a CLI that waits on a
+/// call ends by its own bound and says so. It bounds a hang, not the CLI's speed: a run that
+/// passes ends in milliseconds, and a loaded runner can stall one for tens of seconds.
+const RUN: Duration = bazhen::START.saturating_add(Duration::from_secs(10));
 
 /// The CLI under test: the build cargo made for these tests.
 pub(crate) const CLI: &str = env!("CARGO_BIN_EXE_bazhen");
@@ -50,6 +52,8 @@ pub(crate) struct Scene {
     /// A directory to run the CLI in and keep files the CLI reads.
     pub(crate) dir: PathBuf,
     pub(crate) daemon: FakeDaemon,
+    /// Each call the scene's daemons received, for a run that overruns to say where it stood.
+    calls: Calls,
     /// The socket the CLI finds from `home`, for a daemon that comes back.
     pub(crate) socket: PathBuf,
 }
@@ -78,7 +82,8 @@ impl Scene {
             .create(home.join("run"))?;
         fs::create_dir(&dir)?;
         let socket = home.join("run/bazhen.sock");
-        let daemon = match FakeDaemon::listen(&socket) {
+        let calls = Calls::default();
+        let daemon = match FakeDaemon::recording(&socket, &calls, |_| Ok(())) {
             Ok(daemon) => daemon,
             Err(e) => {
                 let _ = fs::remove_dir_all(&root);
@@ -90,6 +95,7 @@ impl Scene {
             home,
             dir,
             daemon,
+            calls,
             socket,
         })
     }
@@ -113,14 +119,14 @@ impl Scene {
         let mut all = self.base_env();
         all.push(("BAZHEN_HOME".into(), self.home.display().to_string()));
         all.extend(env.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())));
-        Running::start(args, &all, &self.dir)
+        Running::start(args, &all, &self.dir, &self.calls)
     }
 
     /// A daemon listening on the scene's socket again, after the first stopped, answering as
     /// `set` says from its first call.
     pub(crate) fn daemon_back(&mut self, set: impl FnOnce(&FakeDaemon) -> Res<()>) -> Res<()> {
         self.daemon.stop();
-        self.daemon = FakeDaemon::listen_with(&self.socket, set)?;
+        self.daemon = FakeDaemon::recording(&self.socket, &self.calls, set)?;
         Ok(())
     }
 
@@ -139,7 +145,7 @@ impl Scene {
     pub(crate) fn run_of(&self, binary: &Path, args: &[&str], env: &[(&str, &str)]) -> Res<Ran> {
         let mut all = self.base_env();
         all.extend(env.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())));
-        run(binary, args, &all, &self.dir, "")
+        run(binary, args, &all, &self.dir, "", &self.calls)
     }
 
     /// Runs `bazhen <args>` in `dir`, with `env` over the scene's environment.
@@ -152,7 +158,7 @@ impl Scene {
         let mut all = self.base_env();
         all.push(("BAZHEN_HOME".into(), self.home.display().to_string()));
         all.extend(env.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())));
-        run(Path::new(CLI), args, &all, &self.dir, input)
+        run(Path::new(CLI), args, &all, &self.dir, input, &self.calls)
     }
 }
 
@@ -208,7 +214,9 @@ fn run(
     env: &[(String, String)],
     cwd: &Path,
     input: &str,
+    calls: &Calls,
 ) -> Res<Ran> {
+    let from = calls.len();
     let mut child = Command::new(binary)
         .args(args)
         .env_clear()
@@ -219,6 +227,7 @@ fn run(
         .stderr(Stdio::piped())
         .spawn()?;
     ended_by(&mut child, Instant::now() + RUN, input, args)
+        .map_err(|e| format!("{e}; {}", calls.since(from)).into())
 }
 
 /// Feeds `input` to `child`, then waits for it to end and close its output, by `deadline`.
