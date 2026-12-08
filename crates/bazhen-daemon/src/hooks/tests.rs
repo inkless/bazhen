@@ -366,6 +366,74 @@ fn answers_quiet_a_hook_of_another_major_and_tells_a_late_caller_to_try_again() 
     );
 }
 
+impl Fixture {
+    /// Posts an ack of no offers, as the agent `said`, whose caller the daemon read as `peer`.
+    fn ack(&self, said: &str, peer: PeerRead) -> Response {
+        let body = json!({ "agentId": said, "offered": [] });
+        let ack = edge::<HookAck>(body.to_string().as_bytes()).unwrap();
+        runtime().block_on(acked(&self.shared, &ack, None, Some(peer)))
+    }
+}
+
+/// A response's status, its `retry-after` and its body as text.
+fn ack_reply_of(response: Response) -> (u16, Option<String>, String) {
+    let status = response.status().as_u16();
+    let retry = response
+        .headers()
+        .get("retry-after")
+        .map(|value| value.to_str().unwrap().to_owned());
+    let body = runtime().block_on(axum::body::to_bytes(response.into_body(), 1 << 20));
+    (
+        status,
+        retry,
+        String::from_utf8(body.unwrap().to_vec()).unwrap(),
+    )
+}
+
+#[test]
+fn tells_an_acking_client_to_try_again_when_its_caller_was_read_late_or_changed() {
+    let f = fixture();
+    let said = f.agent.as_str();
+    let late = ack_reply_of(f.ack(said, PeerRead::Late));
+    let changed = ack_reply_of(f.ack(said, PeerRead::Retry("its process changed".to_owned())));
+    let body = json!({ "error": "unavailable", "message": crate::callers::LATE_REASON });
+    let asked = (503, Some("1".to_owned()), body.to_string());
+    assert_eq!([late, changed], [asked.clone(), asked]);
+}
+
+#[test]
+fn answers_an_ack_with_nothing_unless_its_caller_was_read_late() {
+    let f = fixture();
+    let said = f.agent.as_str();
+    let nothing = (200, None, "{}".to_owned());
+    let router = |body: &str| {
+        use tower::ServiceExt as _;
+        let request = axum::http::Request::post("/v1/hooks/ack")
+            .header("content-type", "application/json")
+            .body(axum::body::Body::from(body.to_owned()))
+            .unwrap();
+        let router = crate::routes::socket_router(f.shared.clone());
+        ack_reply_of(runtime().block_on(router.oneshot(request)).unwrap())
+    };
+    assert_eq!(
+        [
+            // Its own TUI's, which the agent is identified by.
+            ack_reply_of(f.ack(said, its_tui())),
+            // Another process than the agent's, refused.
+            ack_reply_of(f.ack(said, caller(&[(6000, "claude")]))),
+            // Whose socket no process holds, and one no reading could be made of.
+            ack_reply_of(f.ack(said, PeerRead::Unheld(Vec::new()))),
+            ack_reply_of(f.ack(said, PeerRead::Unread("no reading".to_owned()))),
+            // An agent that doesn't exist.
+            ack_reply_of(f.ack("agent_0190a1b2c3d47abc8def0123456789a9", its_tui())),
+            // A body that isn't an ack, which is answered before anyone is identified.
+            router("not json"),
+            router(r#"{"offered":[]}"#),
+        ],
+        std::array::from_fn(|_| nothing.clone())
+    );
+}
+
 #[test]
 fn frames_a_reply_as_the_hook_client_reads_it() {
     let reply = HookReply {
