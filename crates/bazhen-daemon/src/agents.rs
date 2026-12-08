@@ -1196,7 +1196,16 @@ pub(crate) mod tests {
 
         /// The token files the agents' starts left.
         pub(crate) fn token_files(&self) -> Vec<String> {
-            std::fs::read_dir(self.run.join("agents")).map_or_else(
+            self.files_in("agents")
+        }
+
+        /// The prompt files the agents' starts left.
+        pub(crate) fn prompt_files(&self) -> Vec<String> {
+            self.files_in("prompts")
+        }
+
+        fn files_in(&self, dir: &str) -> Vec<String> {
+            std::fs::read_dir(self.run.join(dir)).map_or_else(
                 |_| Vec::new(),
                 |dir| {
                     dir.map(|e| e.unwrap().file_name().to_string_lossy().into_owned())

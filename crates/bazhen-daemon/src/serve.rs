@@ -194,6 +194,9 @@ fn prepare(startup: &Startup, wait: Duration) -> Result<(Lock, (Writer, writer::
         store.reads(),
     )
     .map_err(|err| Refused::Said(err.to_string()))?;
+    daemon_prompts(Path::new(&p.run), startup.uid)
+        .forget_ended(store.reads())
+        .map_err(|err| Refused::Said(err.to_string()))?;
     // No view outlives the daemon that served it: each still recorded as open ends, releasing its
     // lease, and its page reattaches for a fresh screen.
     let ended = store
@@ -2541,34 +2544,44 @@ mod tests {
     }
 
     #[test]
-    fn sweeps_the_token_files_no_agent_will_run_on_again_before_it_serves() {
+    fn sweeps_the_token_and_prompt_files_no_agent_will_run_on_again_before_it_serves() {
         let home = TempDir::new("sweep");
         let startup = startup(home.path());
-        let agents = Path::new(&startup.paths.run).join("agents");
+        let run = Path::new(&startup.paths.run);
+        let (agents, prompts) = (run.join("agents"), run.join("prompts"));
         std::fs::create_dir_all(&agents).unwrap();
-        let unknown = agents.join("agent_0190a1b2c3d47abc8def0123456789ad.0a.token");
-        std::fs::write(&unknown, "x").unwrap();
+        std::fs::create_dir_all(&prompts).unwrap();
+        let unknown = "agent_0190a1b2c3d47abc8def0123456789ad";
+        let files = [
+            agents.join(format!("{unknown}.0a.token")),
+            prompts.join(format!("{unknown}.md")),
+        ];
+        for file in &files {
+            std::fs::write(file, "x").unwrap();
+        }
         let (_lock, (store, writer)) = prepare(&startup, QUICK.drain).unwrap();
         drop(store);
         writer.finish();
-        assert!(!unknown.exists());
+        assert_eq!(files.map(|file| file.exists()), [false, false]);
     }
 
     #[test]
-    fn refuses_to_start_on_a_token_directory_it_cant_keep_private() {
-        let home = TempDir::new("sweep-link");
-        let startup = startup(home.path());
-        std::fs::create_dir_all(home.path().join("elsewhere")).unwrap();
-        std::fs::create_dir_all(&startup.paths.run).unwrap();
-        std::os::unix::fs::symlink(
-            home.path().join("elsewhere"),
-            Path::new(&startup.paths.run).join("agents"),
-        )
-        .unwrap();
-        let refused = prepare(&startup, QUICK.drain);
-        assert!(
-            matches!(&refused, Err(Refused::Said(said)) if said.contains("agents") && said.contains("symlink")),
-            "{refused:?}"
-        );
+    fn refuses_to_start_on_a_token_or_prompt_directory_it_cant_keep_private() {
+        for dir in ["agents", "prompts"] {
+            let home = TempDir::new("sweep-link");
+            let startup = startup(home.path());
+            std::fs::create_dir_all(home.path().join("elsewhere")).unwrap();
+            std::fs::create_dir_all(&startup.paths.run).unwrap();
+            std::os::unix::fs::symlink(
+                home.path().join("elsewhere"),
+                Path::new(&startup.paths.run).join(dir),
+            )
+            .unwrap();
+            let refused = prepare(&startup, QUICK.drain);
+            assert!(
+                matches!(&refused, Err(Refused::Said(said)) if said.contains(dir) && said.contains("symlink")),
+                "{dir}: {refused:?}"
+            );
+        }
     }
 }
