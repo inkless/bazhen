@@ -708,6 +708,12 @@ fn delivers_what_was_handed_over_before_the_daemon_stopped() {
 }
 
 impl Fixture {
+    /// The threads the agents' roles were read on since this was last asked.
+    pub(crate) fn roles_read_on(&self) -> Vec<std::thread::ThreadId> {
+        let agents = self.shared.agents.as_ref().unwrap();
+        std::mem::take(&mut agents.roles().read_on.lock().unwrap())
+    }
+
     /// The bodies of the mail handed to the stub to push, in order.
     pub(crate) fn pushed(&self) -> Vec<String> {
         self.stub

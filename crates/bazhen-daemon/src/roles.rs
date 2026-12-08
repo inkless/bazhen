@@ -61,6 +61,9 @@ pub(crate) struct Roles {
     builtins: Vec<RoleDefinition>,
     /// The listing's signature at the last read, and what it read.
     last: Mutex<Option<(String, Arc<RolesNow>)>>,
+    /// The thread each read ran on.
+    #[cfg(test)]
+    pub(crate) read_on: Mutex<Vec<std::thread::ThreadId>>,
 }
 
 impl Roles {
@@ -69,11 +72,18 @@ impl Roles {
             dir,
             builtins: builtin_roles(),
             last: Mutex::new(None),
+            #[cfg(test)]
+            read_on: Mutex::default(),
         }
     }
 
     /// The roles in force now, read again if the directory changed since the last read.
     pub(crate) fn current(&self) -> Arc<RolesNow> {
+        #[cfg(test)]
+        self.read_on
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(std::thread::current().id());
         let listed = self
             .dir
             .as_deref()

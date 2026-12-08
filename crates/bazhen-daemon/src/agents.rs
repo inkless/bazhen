@@ -474,6 +474,12 @@ impl Agents {
         &self.deps.turns
     }
 
+    /// The roles its agents are launched and described with.
+    #[cfg(test)]
+    pub(crate) fn roles(&self) -> &crate::roles::Roles {
+        &self.deps.roles
+    }
+
     pub(crate) fn harnesses(&self) -> &Harnesses {
         &self.deps.harnesses
     }
