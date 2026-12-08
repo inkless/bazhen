@@ -642,6 +642,12 @@ impl Hooks {
             .await?;
         if may_own && starts && passes.owner {
             turn.started();
+            // Ahead of the rest of the start, so a start that fails from here on still leaves no
+            // waiter of the session it ended to take the agent's mail.
+            self.waiters.release(agent);
+        }
+        if passes.owner {
+            transcript(&shared.store, agent, &origin).await?;
         }
         if owned(ingested.reply_gate) && !passes.owner {
             return Err(match &origin.session {
@@ -670,7 +676,7 @@ impl Hooks {
     }
 
     /// What the report passes, once a report that started a session the agent's terminal runs
-    /// has moved the agent to it, and the session's transcript is recorded where it owns it.
+    /// has moved the agent to it.
     async fn passes(
         &self,
         shared: &Shared,
@@ -687,13 +693,6 @@ impl Hooks {
         let owner = may_own
             && (in_session
                 || (rebinds && rebind(&shared.store, agent, &binding, origin, peer).await?));
-        if owner && let (Some(session), Some(path)) = (&origin.session, &origin.transcript) {
-            let (agent, session, path) = (agent.clone(), session.id.clone(), path.clone());
-            write(&shared.store, move |w| {
-                w.record_transcript(&agent, &session, &path)
-            })
-            .await?;
-        }
         Ok(Passes {
             in_session: in_session || owner,
             owner,
@@ -1135,6 +1134,7 @@ impl Hooks {
     async fn replaced(&self, shared: &Shared, agent: &AgentId) {
         let _turn = self.turn(agent).await;
         self.tracker().replaced(agent);
+        self.waiters.release(agent);
         if let Err(why) = self.mailbox.session_started(shared, agent, false).await {
             tracing::warn!("bazhen: agent {agent}'s mail in flight stays as it was: {why}");
         }
@@ -1274,6 +1274,17 @@ pub(crate) fn ran_from_pane(binding: &AgentBinding, peer: Option<&Peer>) -> bool
     let root = binding.locator.as_deref().and_then(root_of);
     peer.zip(root)
         .is_some_and(|(peer, root)| binding::ran_by_pane(peer, root))
+}
+
+/// Records the transcript of the session `origin` ran in, as `agent`'s, where it names one.
+async fn transcript(store: &Writer, agent: &AgentId, origin: &Origin) -> Result<(), String> {
+    let (Some(session), Some(path)) = (&origin.session, &origin.transcript) else {
+        return Ok(());
+    };
+    let (agent, session, path) = (agent.clone(), session.id.clone(), path.clone());
+    write(store, move |w| w.record_transcript(&agent, &session, &path))
+        .await
+        .map(drop)
 }
 
 /// Moves `agent` to the session `origin` started, when its caller ran from the agent's terminal
