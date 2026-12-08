@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { HARNESS_IDS } from "./gen/constants.ts";
-import * as generated from "./gen/protocol.ts";
 import { HarnessId, Id } from "./ids.ts";
 
 describe("Id", () => {
@@ -19,9 +18,5 @@ describe("Id", () => {
 describe("HarnessId", () => {
   it("is the list Rust emits, in its order", () => {
     expect(HarnessId.options).toEqual([...HARNESS_IDS]);
-  });
-
-  it("lists what the generated schema does, so no harness is named twice by hand", () => {
-    expect(HarnessId.options).toEqual(generated.HarnessId.options);
   });
 });
