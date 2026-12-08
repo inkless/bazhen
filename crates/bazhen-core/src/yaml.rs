@@ -4,6 +4,8 @@
 //! no use for, and what that schema would read another way, is refused: anchors, aliases, tags,
 //! directives and more than one document.
 
+use std::iter::Peekable;
+
 use saphyr_parser::{Event, Parser, ScalarStyle};
 
 /// A front matter value, as JavaScript holds it.
@@ -63,22 +65,26 @@ fn open(stack: &mut Vec<Open>, collection: Open) -> Result<(), Refused> {
 
 /// The document `text` holds, or None for none.
 pub(crate) fn parse(text: &str) -> Result<Option<Value>, Refused> {
-    if text.lines().any(|line| line.starts_with('%')) {
-        return Err(Refused::Unsupported("a YAML directive"));
-    }
+    let mut percents = line_opening_percents(text).peekable();
     let mut stack: Vec<Open> = Vec::new();
     let mut root: Option<Value> = None;
     let mut documents = 0_usize;
     for event in Parser::new_from_str(text) {
-        let (event, _) = event.map_err(|e| {
-            let info = e.info().lines().next().unwrap_or("unreadable");
-            let mark = e.marker();
-            Refused::Syntax(format!(
-                "{info} at line {}, column {}",
-                mark.line(),
-                mark.col() + 1
-            ))
-        })?;
+        let (event, span) = match event {
+            Ok(event) => event,
+            Err(e) => {
+                pass_percents(&mut percents, e.marker().index(), None)?;
+                let info = e.info().lines().next().unwrap_or("unreadable");
+                let mark = e.marker();
+                return Err(Refused::Syntax(format!(
+                    "{info} at line {}, column {}",
+                    mark.line(),
+                    mark.col() + 1
+                )));
+            }
+        };
+        let scalar_end = matches!(event, Event::Scalar(..)).then_some(span.end.index());
+        pass_percents(&mut percents, span.start.index(), scalar_end)?;
         let value = match event {
             Event::Nothing | Event::StreamStart | Event::StreamEnd | Event::DocumentEnd => continue,
             Event::DocumentStart(_) => {
@@ -138,6 +144,36 @@ pub(crate) fn parse(text: &str) -> Result<Option<Value>, Refused> {
         }
     }
     Ok(root)
+}
+
+/// Where each `%` that opens a line stands, in chars as saphyr's marks count them: at the start of
+/// `text`, or after a `\n` or `\r`, past any byte order marks, which saphyr reads as no content.
+fn line_opening_percents(text: &str) -> impl Iterator<Item = usize> {
+    let mut line_start = true;
+    text.chars().enumerate().filter_map(move |(at, c)| {
+        let percent = line_start && c == '%';
+        line_start = matches!(c, '\n' | '\r') || (line_start && c == '\u{feff}');
+        percent.then_some(at)
+    })
+}
+
+/// Walks `percents` up to an event that starts at `start` and, for a scalar, ends at `end`, or to
+/// where the parser stopped. A `%` opening a line is a scalar's text or a directive, and saphyr
+/// reads a directive with no event of its own, so only its place tells it apart: a `%` at or before
+/// an event's start lies in no scalar read so far, nor in that event, so it's a directive. One
+/// inside a scalar's span is that scalar's text, and is passed.
+fn pass_percents(
+    percents: &mut Peekable<impl Iterator<Item = usize>>,
+    start: usize,
+    end: Option<usize>,
+) -> Result<(), Refused> {
+    if percents.next_if(|&at| at <= start).is_some() {
+        return Err(Refused::Unsupported("a YAML directive"));
+    }
+    if let Some(end) = end {
+        while percents.next_if(|&at| at < end).is_some() {}
+    }
+    Ok(())
 }
 
 /// The name JavaScript gives a key, once the map holds no key YAML reads as the same: the `yaml`
@@ -387,5 +423,45 @@ mod tests {
         );
         assert!(matches!(refused("a: 1\n--- x"), Some(Refused::Syntax(_))));
         assert!(matches!(refused("a: 1\na: 2"), Some(Refused::Syntax(_))));
+    }
+
+    #[test]
+    fn reads_a_line_opening_with_a_percent_sign_inside_a_scalar_as_its_text() {
+        let string = |s: &str| Value::String(s.to_owned());
+        let cases = [
+            ("{a: \"x\n%y\"}\n", object(&[("a", string("x %y"))])),
+            ("{a: 'x\n%y'}\n", object(&[("a", string("x %y"))])),
+            ("{a: \"x\r\n%y\"}\r\n", object(&[("a", string("x %y"))])),
+            ("{a: x\n %y\n%z}\n", object(&[("a", string("x %y %z"))])),
+            ("{\"x\n%y\": 1}\n", object(&[("x %y", Value::Number(1.0))])),
+            ("[\"x\n%y\"]\n", Value::Array(vec![string("x %y")])),
+            ("\"x\n%y\"\n", string("x %y")),
+            ("'x\n%y'\n", string("x %y")),
+            ("--- |\n%y\n", string("%y\n")),
+        ];
+        for (text, value) in cases {
+            assert_eq!(parse(text), Ok(Some(value)), "{text:?}");
+        }
+    }
+
+    #[test]
+    fn refuses_a_line_opening_with_a_percent_sign_outside_every_scalar_as_a_directive() {
+        let directive = Err(Refused::Unsupported("a YAML directive"));
+        for text in [
+            "%YAML 1.2\n--- {a: 1}\n",
+            "%TAG !e! tag:e,2000:\n--- {a: 1}\n",
+            "%FOO bar\n--- {a: 1}\n",
+            "# a comment\n%YAML 1.2\n--- {a: 1}\n",
+            "%YAML 1.2\n",
+            "%\n",
+            "a: 1\n...\n%YAML 1.2\n",
+            "a: 1\n...\n%YAML 1.2\n--- b: 2\n",
+            "# a comment\r%YAML 1.2\r--- {a: 1}\n",
+            "\u{feff}%YAML 1.2\n--- {a: 1}\n",
+            "--- >\n x\n%y\n",
+        ] {
+            assert_eq!(parse(text), directive, "{text:?}");
+        }
+        assert!(matches!(parse("a: \"x\n%y\"\n"), Err(Refused::Syntax(_))));
     }
 }
