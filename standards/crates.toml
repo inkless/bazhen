@@ -42,6 +42,11 @@ HEAVY_CRATES = [
   Command::pre_exec, to make the detached daemon a session leader between fork and exec, as Node's \
   detached does, so no signal to the starting terminal reaches it; std's process_group would leave \
   it a group leader, which can't then call setsid"""
+"crates/bazhen-hook/src/fork.rs" = """\
+  libc's fork, so a shell's report is carried on by a copy of the very image the shell ran, which \
+  no restart renaming another build over the hook's path can change, as re-running the hook by its \
+  path can; std and rustix have no fork. And on macOS proc_pidinfo's PROC_PIDTASKINFO, the one call \
+  that counts this process's threads, which a fork needs to be one; rustix doesn't cover it"""
 "crates/bazhen-holder/src/linux.rs" = """\
   a raw pidfd_send_signal syscall, the one way to send signal 0, which sends nothing, through a \
   pidfd, so the holder learns at start whether it may send through one; rustix's takes only a real \
