@@ -68,12 +68,20 @@ fn token_file(name: &str) -> Option<(&str, bool)> {
         None => (name, false),
     };
     let (agent, start) = name.strip_suffix(".token")?.split_once('.')?;
-    let hex = |s: &str| {
-        !s.is_empty()
-            && s.bytes()
-                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-    };
-    (agent.strip_prefix("agent_").is_some_and(hex) && hex(start)).then_some((agent, half_written))
+    (is_agent(agent) && is_hex(start)).then_some((agent, half_written))
+}
+
+/// Whether `text` is lowercase hex, as the daemon names an agent and a start's own part of a file.
+pub(crate) fn is_hex(text: &str) -> bool {
+    !text.is_empty()
+        && text
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+/// Whether `name` is shaped as the daemon names an agent in its files.
+pub(crate) fn is_agent(name: &str) -> bool {
+    name.strip_prefix("agent_").is_some_and(is_hex)
 }
 
 /// Why no token could be minted for a start.
@@ -289,13 +297,30 @@ pub(crate) enum ForgetError {
 ///
 /// A `dir` that can't be made private, or `SQLite`'s.
 pub(crate) fn forget_ended(dir: &Path, uid: u32, reads: Reads<'_>) -> Result<(), ForgetError> {
+    forget_ended_files(dir, uid, reads, token_file, remove)
+}
+
+/// Removes, with `remove`, the files in `dir` that `file` names as an agent's whose agent has
+/// ended or that the store doesn't know, and those it names half written. A name `file` doesn't
+/// know is left alone.
+///
+/// # Errors
+///
+/// A `dir` that can't be made private, or `SQLite`'s.
+pub(crate) fn forget_ended_files(
+    dir: &Path,
+    uid: u32,
+    reads: Reads<'_>,
+    file: fn(&str) -> Option<(&str, bool)>,
+    remove: fn(&Path),
+) -> Result<(), ForgetError> {
     ensure_private_dir(dir, uid)?;
     let Ok(entries) = std::fs::read_dir(dir) else {
         return Ok(());
     };
     for entry in entries.flatten() {
         let name = entry.file_name();
-        let Some((agent, half_written)) = name.to_str().and_then(token_file) else {
+        let Some((agent, half_written)) = name.to_str().and_then(file) else {
             continue;
         };
         let state = reads.agent_state(agent)?;
@@ -310,7 +335,7 @@ pub(crate) fn forget_ended(dir: &Path, uid: u32, reads: Reads<'_>) -> Result<(),
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::path::Path;
 
     use bazhen_store::Store;
@@ -318,13 +343,13 @@ mod tests {
     use super::*;
     use crate::testing::TempDir;
 
-    const LIVE: &str = "agent_0190a1b2c3d47abc8def0123456789ab";
-    const CLOSED: &str = "agent_0190a1b2c3d47abc8def0123456789ac";
-    const UNKNOWN: &str = "agent_0190a1b2c3d47abc8def0123456789ad";
+    pub(crate) const LIVE: &str = "agent_0190a1b2c3d47abc8def0123456789ab";
+    pub(crate) const CLOSED: &str = "agent_0190a1b2c3d47abc8def0123456789ac";
+    pub(crate) const UNKNOWN: &str = "agent_0190a1b2c3d47abc8def0123456789ad";
     const TOKEN: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 
     /// A store holding a live agent on `TOKEN` and a closed one on another.
-    fn store(dir: &Path) -> Store {
+    pub(crate) fn store(dir: &Path) -> Store {
         let path = dir.join("bazhen.db");
         let store = Store::open(&path).unwrap();
         let db = rusqlite::Connection::open(&path).unwrap();

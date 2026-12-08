@@ -217,7 +217,7 @@ fn orphaned(
 #[derive(Debug)]
 enum After {
     Nothing,
-    /// No start went ahead, nor will: no file of its token is read again.
+    /// No start went ahead, nor will: no file of its token or its prompt is read again.
     Unstarted,
     /// It closed, queuing this mail.
     Closed(ClosedMail),
@@ -457,7 +457,7 @@ impl Agents {
         };
         match after {
             After::Nothing => {}
-            After::Unstarted => self.deps.tokens.forget(&id),
+            After::Unstarted => self.forget_files(&id),
             After::Closed(mail) => self.after_closed(&id, mail).await,
         }
         tracing::warn!(
@@ -657,7 +657,7 @@ impl Agents {
             .await?;
         match after.ok_or(Unsettled::Moved)? {
             After::Nothing => {}
-            After::Unstarted => self.deps.tokens.forget(id),
+            After::Unstarted => self.forget_files(id),
             After::Closed(mail) => self.after_closed(id, mail).await,
         }
         Ok(())
@@ -840,6 +840,7 @@ mod tests {
         let never_ran = mid_launch(&f, "k-2");
         f.fake().start_unseen(&f.terminal_of(ran.as_str()), &ran, 0);
         let starting = starting_terminals(&f);
+        let prompts = f.prompt_files();
         let events = recorded(&f, || reconciled(&f.restarted()));
         assert_eq!(
             (
@@ -848,6 +849,7 @@ mod tests {
                 state(&f, &ran),
                 state(&f, &never_ran),
                 (starting, starting_terminals(&f)),
+                (prompts.len(), f.prompt_files()),
             ),
             (
                 vec!["agent.running".to_owned(), "agent.failed".to_owned()],
@@ -855,6 +857,7 @@ mod tests {
                 AgentState::Starting,
                 AgentState::Failed,
                 (2, 0),
+                (2, vec![format!("{}.md", ran.as_str())]),
             )
         );
     }
@@ -1375,6 +1378,7 @@ mod tests {
         mid_relaunch(&f, &agent, generation);
         let new = f.terminal_of(agent.as_str());
         let (starting, held) = (starting_terminals(&f), token_hash(&f, &agent));
+        let prompts = f.prompt_files().len();
         let events = recorded(&f, || reconciled(&f.restarted()));
         let failed = f
             .store
@@ -1393,6 +1397,7 @@ mod tests {
                 (starting, starting_terminals(&f)),
                 held.is_some() && token_hash(&f, &agent) != held,
                 f.token_files(),
+                (prompts, f.prompt_files()),
             ),
             (
                 vec!["agent.relaunch_rejected".to_owned()],
@@ -1402,6 +1407,7 @@ mod tests {
                 (1, 0),
                 true,
                 Vec::<String>::new(),
+                (1, Vec::<String>::new()),
             )
         );
     }

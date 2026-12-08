@@ -10,10 +10,11 @@ use std::path::{Path, PathBuf};
 use bazhen_core::roles::RoleBook;
 use bazhen_protocol::ids::AgentId;
 use bazhen_protocol::names::Role;
+use bazhen_store::Reads;
 
 use crate::pairing::random_bytes;
 use crate::private_dir::ensure_private_dir;
-use crate::tokens::hash_of;
+use crate::tokens::{ForgetError, forget_ended_files, hash_of, is_agent, is_hex};
 
 /// What every agent Bazhen launches is told about the fleet it runs in, beside its harness's own
 /// instructions, so it knows the task verbs before any task arrives: the TypeScript daemon's
@@ -96,15 +97,48 @@ impl Prompts {
 
     /// Removes the agent's prompt, taking one already gone.
     pub(crate) fn remove(&self, agent: &AgentId) {
-        if let Err(err) = std::fs::remove_file(self.path(agent))
-            && err.kind() != std::io::ErrorKind::NotFound
-        {
-            tracing::warn!("bazhen: can't remove agent {agent}'s prompt: {err}");
-        }
+        remove(&self.path(agent));
+    }
+
+    /// Removes the prompts of agents that have ended, or that the store doesn't know, and any a
+    /// write left half written: an agent that ended other than by a close the daemon saw through
+    /// left its prompt behind. Nothing but a prompt file is touched.
+    ///
+    /// # Errors
+    ///
+    /// A directory that can't be made private, or `SQLite`'s.
+    pub(crate) fn forget_ended(&self, reads: Reads<'_>) -> Result<(), ForgetError> {
+        forget_ended_files(&self.dir, self.uid, reads, prompt_file, remove)
     }
 
     fn path(&self, agent: &AgentId) -> PathBuf {
         self.dir.join(format!("{}.md", agent.as_str()))
+    }
+}
+
+/// A prompt file's agent, and whether a write left it half written: `<agent>.md`, or
+/// `<agent>.md.<start>.tmp` while it is written.
+fn prompt_file(name: &str) -> Option<(&str, bool)> {
+    let (agent, half_written) = match name.strip_suffix(".tmp") {
+        Some(partial) => {
+            let (agent, start) = partial.split_once(".md.")?;
+            (is_hex(start).then_some(agent)?, true)
+        }
+        None => (name.strip_suffix(".md")?, false),
+    };
+    is_agent(agent).then_some((agent, half_written))
+}
+
+/// Removes the prompt file at `path`, taking one already gone; one that can't be removed is left,
+/// said once.
+fn remove(path: &Path) {
+    if let Err(err) = std::fs::remove_file(path)
+        && err.kind() != std::io::ErrorKind::NotFound
+    {
+        tracing::warn!(
+            "bazhen: can't remove the agent prompt file {}: {err}",
+            path.display()
+        );
     }
 }
 
@@ -117,6 +151,7 @@ pub(crate) fn daemon_prompts(run: &Path, uid: u32) -> Prompts {
 mod tests {
     use super::*;
     use crate::testing::TempDir;
+    use crate::tokens::tests::{CLOSED, LIVE, UNKNOWN, store};
 
     #[test]
     fn tells_every_agent_the_fleets_instructions_as_the_typescript_daemon_does() {
@@ -151,16 +186,83 @@ mod tests {
         let agent = AgentId::mint(1, [7; 16]);
         prompts.write(&agent, "first").unwrap();
         let path = prompts.write(&agent, "second").unwrap();
-        let listed = || {
-            std::fs::read_dir(dir.path().join("prompts"))
-                .unwrap()
-                .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
-                .collect::<Vec<_>>()
-        };
+        let at = dir.path().join("prompts");
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "second");
-        assert_eq!(listed(), [format!("{}.md", agent.as_str())]);
+        assert_eq!(listed(&at), [format!("{}.md", agent.as_str())]);
         prompts.remove(&agent);
         prompts.remove(&agent);
-        assert_eq!(listed(), Vec::<String>::new());
+        assert_eq!(listed(&at), Vec::<String>::new());
+    }
+
+    fn listed(dir: &Path) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn sweeps_the_prompts_of_agents_that_ended_or_that_it_doesnt_know_and_nothing_else() {
+        let dir = TempDir::new("prompt-sweep");
+        let store = store(dir.path());
+        let uid = rustix::process::getuid().as_raw();
+        let prompts = daemon_prompts(dir.path(), uid);
+        let at = dir.path().join("prompts");
+        std::fs::create_dir(&at).unwrap();
+        let elsewhere = dir.path().join("elsewhere.md");
+        std::fs::write(&elsewhere, "x").unwrap();
+        let kept = [
+            format!("{LIVE}.md"),
+            format!("{UNKNOWN}.md.old"),
+            format!("{UNKNOWN}.MD"),
+            format!("{UNKNOWN}.md.0A.tmp"),
+            format!("{UNKNOWN}.0a.token"),
+            "agent_.md".to_owned(),
+            "notes".to_owned(),
+        ];
+        let swept = [
+            format!("{LIVE}.md.0b.tmp"),
+            format!("{CLOSED}.md"),
+            format!("{UNKNOWN}.md"),
+        ];
+        for name in kept.iter().chain(&swept) {
+            std::fs::write(at.join(name), "x").unwrap();
+        }
+        let link = format!("{CLOSED}.md.0c.tmp");
+        std::os::unix::fs::symlink(&elsewhere, at.join(&link)).unwrap();
+        prompts.forget_ended(store.reads()).unwrap();
+        let mut expected = kept.to_vec();
+        expected.sort();
+        assert_eq!(
+            (listed(&at), std::fs::read_to_string(&elsewhere).unwrap()),
+            (expected, "x".to_owned())
+        );
+    }
+
+    #[test]
+    fn makes_the_prompt_directory_private_and_refuses_one_it_cant() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = TempDir::new("prompt-sweep-dir");
+        let store = store(dir.path());
+        let uid = rustix::process::getuid().as_raw();
+        let run = dir.path().join("run");
+        daemon_prompts(&run, uid)
+            .forget_ended(store.reads())
+            .unwrap();
+        let mode = std::fs::metadata(run.join("prompts"))
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(mode, 0o700);
+        let linked = dir.path().join("linked");
+        std::fs::create_dir(&linked).unwrap();
+        std::os::unix::fs::symlink(run.join("prompts"), linked.join("prompts")).unwrap();
+        assert!(matches!(
+            daemon_prompts(&linked, uid).forget_ended(store.reads()),
+            Err(ForgetError::Unsafe(_))
+        ));
     }
 }
