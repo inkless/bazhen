@@ -49,8 +49,8 @@ pub use client::{
     InputError, MAX_UNSENT_BYTES, RequestError, connect,
 };
 pub use install::{
-    FRESH, InstallError, InstallOptions, InstalledHolder, install_holder, prune_holder_builds,
-    prune_unused_holders, running_builds,
+    FRESH, InstallError, InstallOptions, InstalledHolder, Unvouched, install_holder,
+    prune_holder_builds, prune_unused_holders, running_builds,
 };
 pub use locator::{HolderLocator, HolderRef, LocatorError};
 pub use runtime::{
