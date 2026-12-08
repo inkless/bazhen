@@ -9,13 +9,13 @@ use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::fs;
 use std::hash::{BuildHasher as _, Hasher as _, RandomState};
-use std::io;
-use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
+use std::io::{self, Read, Write};
+use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use bazhen_client::sha256::{hex, sha256};
+use bazhen_client::sha256::{Sha256, hex};
 use bazhen_fs_trust::{Writers, untrusted};
 use bazhen_holder::process;
 use bazhen_holder::start_time::{self, StartTimeError};
@@ -85,7 +85,7 @@ pub enum InstallError {
 /// What `install_holder_with` lets its tests do between its steps.
 #[derive(Default)]
 struct Seams<'a> {
-    /// Called once the copy is made, before it is hashed.
+    /// Called once the copy is made and synced.
     after_copy: Option<&'a dyn Fn()>,
     /// Called just before the finished copy is renamed into place.
     before_rename: Option<&'a dyn Fn()>,
@@ -122,10 +122,44 @@ fn is_bad(name: &str) -> bool {
         .is_some_and(|(build, tag)| is_holder_build(build) && tag.len() == 8 && is_hex(tag))
 }
 
+/// The first 16 hex digits of `digest`, which name a build's directory.
+fn build_name(digest: &[u8; 32]) -> String {
+    hex(digest.get(..8).unwrap_or_default())
+}
+
+/// Reads `from` to its end in chunks, giving each to `each`; a failed read or `each` ends it.
+fn pump(from: &mut impl Read, mut each: impl FnMut(&[u8]) -> io::Result<()>) -> io::Result<()> {
+    let mut chunk = vec![0; 64 * 1024];
+    loop {
+        match from.read(&mut chunk) {
+            Ok(0) => return Ok(()),
+            Ok(n) => each(chunk.get(..n).unwrap_or_default())?,
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+            Err(e) => return Err(e),
+        }
+    }
+}
+
+/// Writes all of `from` to `to` and returns the digest of what was written: a chunk is hashed only
+/// once it is written whole, so a failure anywhere returns no digest.
+fn copy_hashed(from: &mut impl Read, to: &mut impl Write) -> io::Result<[u8; 32]> {
+    let mut hasher = Sha256::new();
+    pump(from, |chunk| {
+        to.write_all(chunk)?;
+        hasher.update(chunk);
+        Ok(())
+    })?;
+    Ok(hasher.finish())
+}
+
 /// The build `file` is: the first 16 hex digits of its SHA-256.
 fn build_of(file: &Path) -> io::Result<String> {
-    let digest = sha256(&fs::read(file)?);
-    Ok(hex(digest.get(..8).unwrap_or_default()))
+    let mut hasher = Sha256::new();
+    pump(&mut fs::File::open(file)?, |chunk| {
+        hasher.update(chunk);
+        Ok(())
+    })?;
+    Ok(build_name(&hasher.finish()))
 }
 
 /// Why `dir` can't hold builds, or `None` when it can. It is made if missing, and never repaired:
@@ -230,13 +264,28 @@ fn place(options: &InstallOptions, temp: &Path, seams: &Seams<'_>) -> io::Result
     } = options;
     fs::DirBuilder::new().mode(0o700).create(temp)?;
     let copy = temp.join(command);
-    fs::copy(source, &copy)?;
-    fs::set_permissions(&copy, fs::Permissions::from_mode(0o500))?;
-    fs::File::open(&copy)?.sync_all()?;
+    let digest = {
+        let mut from = fs::File::open(source)?;
+        if !from.metadata()?.is_file() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("{} isn't a regular file", source.display()),
+            ));
+        }
+        let mut to = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o700)
+            .open(&copy)?;
+        let digest = copy_hashed(&mut from, &mut to)?;
+        to.set_permissions(fs::Permissions::from_mode(0o500))?;
+        to.sync_all()?;
+        digest
+    };
     if let Some(after_copy) = seams.after_copy {
         after_copy();
     }
-    let build = build_of(&copy)?;
+    let build = build_name(&digest);
     let target = dir.join(&build);
     let installed = InstalledHolder {
         binary: target.join(command),
@@ -571,7 +620,7 @@ mod tests {
     }
 
     fn build_of_text(text: &str) -> String {
-        hex(&sha256(text.as_bytes())[..8])
+        hex(&bazhen_client::sha256::sha256(text.as_bytes())[..8])
     }
 
     fn mode(path: &Path) -> u32 {
@@ -771,6 +820,112 @@ mod tests {
             (fs::read_to_string(binary).unwrap(), aside),
             ("build one".to_owned(), vec!["something else".to_owned()])
         );
+    }
+
+    #[test]
+    fn moves_aside_an_installed_build_whose_bytes_were_changed_though_its_mode_was_kept() {
+        let home = home();
+        let binary = home.install().binary;
+        chmod(&binary, 0o700);
+        fs::write(&binary, "build onE").unwrap();
+        chmod(&binary, 0o500);
+        let rebuilt = home.install().binary;
+        let aside: Vec<_> = home
+            .ls()
+            .into_iter()
+            .filter(|name| name.starts_with(".bad-"))
+            .map(|name| fs::read_to_string(home.dir.join(name).join("bazhen-holder")).unwrap())
+            .collect();
+        assert_eq!(
+            (fs::read_to_string(rebuilt).unwrap(), aside),
+            ("build one".to_owned(), vec!["build onE".to_owned()])
+        );
+    }
+
+    #[test]
+    fn refuses_a_source_that_isn_t_a_regular_file_and_leaves_no_build_or_copy() {
+        let home = home();
+        fs::remove_file(&home.source).unwrap();
+        let mut refused = Vec::new();
+        for (name, make) in [
+            (
+                "a directory",
+                Box::new(|p: &Path| fs::create_dir(p).unwrap()) as Box<dyn Fn(&Path)>,
+            ),
+            (
+                "a link to /dev/null",
+                Box::new(|p: &Path| std::os::unix::fs::symlink("/dev/null", p).unwrap()),
+            ),
+        ] {
+            make(&home.source);
+            let err = install_holder(&home.options()).unwrap_err();
+            let InstallError::Failed { source, .. } = err else {
+                panic!("{name}: {err}");
+            };
+            refused.push((name, source.kind(), home.ls()));
+            fs::remove_file(&home.source)
+                .or_else(|_| fs::remove_dir(&home.source))
+                .unwrap();
+        }
+        assert_eq!(
+            refused,
+            vec![
+                ("a directory", io::ErrorKind::InvalidInput, vec![]),
+                ("a link to /dev/null", io::ErrorKind::InvalidInput, vec![]),
+            ]
+        );
+    }
+
+    /// A writer that takes `room` bytes, at most `step` at a time, then fails.
+    struct Filling {
+        room: usize,
+        step: usize,
+        taken: Vec<u8>,
+    }
+
+    impl Write for Filling {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            if self.room == 0 {
+                return Err(io::Error::from(io::ErrorKind::StorageFull));
+            }
+            let n = buf.len().min(self.step).min(self.room);
+            self.taken.extend_from_slice(&buf[..n]);
+            self.room -= n;
+            Ok(n)
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn copies_all_of_what_it_hashes_though_a_write_takes_only_part_of_a_chunk() {
+        let data: Vec<u8> = (0..200_000_u32)
+            .map(|i| u8::try_from(i % 251).unwrap())
+            .collect();
+        let mut to = Filling {
+            room: usize::MAX,
+            step: 7,
+            taken: Vec::new(),
+        };
+        let digest = copy_hashed(&mut data.as_slice(), &mut to).unwrap();
+        assert_eq!(
+            (to.taken == data, digest),
+            (true, bazhen_client::sha256::sha256(&data))
+        );
+    }
+
+    #[test]
+    fn gives_no_digest_when_a_write_fails_part_way() {
+        let data = vec![7_u8; 200_000];
+        let mut to = Filling {
+            room: 100_000,
+            step: 4096,
+            taken: Vec::new(),
+        };
+        let failed = copy_hashed(&mut data.as_slice(), &mut to).unwrap_err();
+        assert_eq!(failed.kind(), io::ErrorKind::StorageFull);
     }
 
     #[test]

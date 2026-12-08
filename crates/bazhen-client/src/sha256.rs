@@ -1,5 +1,7 @@
-//! SHA-256 (FIPS 180-4), for the one name the daemon derives with it: the short directory its
-//! socket moves to when the usual path is too long. Not used to protect anything.
+//! SHA-256 (FIPS 180-4). It names the short directory the daemon's socket moves to when the usual
+//! path is too long, and it is the build's identity: install names an installed holder by its
+//! digest and `holds` refuses a holder build whose bytes no longer match, so it must stay a
+//! cryptographic hash.
 
 const K: [u32; 64] = [
     0x428a_2f98,
@@ -79,26 +81,92 @@ const H0: [u32; 8] = [
     0x5be0_cd19,
 ];
 
+/// A digest taking its input in pieces, so a file is hashed as it streams past and never held.
+#[derive(Debug, Clone)]
+pub struct Sha256 {
+    state: [u32; 8],
+    block: [u8; 64],
+    filled: usize,
+    len: u64,
+}
+
+impl Default for Sha256 {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Sha256 {
+    pub fn new() -> Self {
+        Self {
+            state: H0,
+            block: [0; 64],
+            filled: 0,
+            len: 0,
+        }
+    }
+
+    pub fn update(&mut self, data: &[u8]) {
+        self.len = self
+            .len
+            .wrapping_add(u64::try_from(data.len()).unwrap_or(u64::MAX));
+        let mut data = data;
+        if self.filled > 0 {
+            let (head, tail) = data
+                .split_at_checked(64 - self.filled)
+                .unwrap_or((data, &[]));
+            if let Some(room) = self.block.get_mut(self.filled..self.filled + head.len()) {
+                room.copy_from_slice(head);
+            }
+            self.filled += head.len();
+            if self.filled < 64 {
+                return;
+            }
+            compress(&mut self.state, &self.block);
+            self.filled = 0;
+            data = tail;
+        }
+        let (blocks, rest) = data.as_chunks::<64>();
+        for block in blocks {
+            compress(&mut self.state, block);
+        }
+        if let Some(room) = self.block.get_mut(..rest.len()) {
+            room.copy_from_slice(rest);
+        }
+        self.filled = rest.len();
+    }
+
+    /// The digest of everything `update` was given.
+    pub fn finish(mut self) -> [u8; 32] {
+        let bits = self.len.wrapping_mul(8);
+        let mut block = self.block;
+        if let Some(tail) = block.get_mut(self.filled..) {
+            tail.fill(0);
+            if let Some(first) = tail.first_mut() {
+                *first = 0x80;
+            }
+        }
+        if self.filled >= 56 {
+            compress(&mut self.state, &block);
+            block = [0; 64];
+        }
+        if let Some(end) = block.get_mut(56..) {
+            end.copy_from_slice(&bits.to_be_bytes());
+        }
+        compress(&mut self.state, &block);
+        let mut out = [0; 32];
+        for (word, chunk) in self.state.iter().zip(out.as_chunks_mut::<4>().0) {
+            *chunk = word.to_be_bytes();
+        }
+        out
+    }
+}
+
 /// The digest of `data`.
 pub fn sha256(data: &[u8]) -> [u8; 32] {
-    let mut padded = data.to_vec();
-    padded.push(0x80);
-    while padded.len() % 64 != 56 {
-        padded.push(0);
-    }
-    let bits = u64::try_from(data.len())
-        .unwrap_or(u64::MAX)
-        .wrapping_mul(8);
-    padded.extend_from_slice(&bits.to_be_bytes());
-    let mut state = H0;
-    for block in padded.as_chunks::<64>().0 {
-        compress(&mut state, block);
-    }
-    let mut out = [0; 32];
-    for (word, chunk) in state.iter().zip(out.as_chunks_mut::<4>().0) {
-        *chunk = word.to_be_bytes();
-    }
-    out
+    let mut hasher = Sha256::new();
+    hasher.update(data);
+    hasher.finish()
 }
 
 /// `bytes` as lowercase hex.
@@ -169,6 +237,74 @@ mod tests {
 
     fn digest(data: &[u8]) -> String {
         hex(&sha256(data))
+    }
+
+    /// The one-shot digest as it was before streaming: the whole input copied and padded.
+    fn reference(data: &[u8]) -> [u8; 32] {
+        let mut padded = data.to_vec();
+        padded.push(0x80);
+        while padded.len() % 64 != 56 {
+            padded.push(0);
+        }
+        padded.extend_from_slice(&(u64::try_from(data.len()).unwrap() * 8).to_be_bytes());
+        let mut state = H0;
+        for block in padded.as_chunks::<64>().0 {
+            compress(&mut state, block);
+        }
+        let mut out = [0; 32];
+        for (word, chunk) in state.iter().zip(out.as_chunks_mut::<4>().0) {
+            *chunk = word.to_be_bytes();
+        }
+        out
+    }
+
+    fn input(len: usize) -> Vec<u8> {
+        (0..len)
+            .map(|i| u8::try_from((i * 31 + i / 7) % 256).unwrap())
+            .collect()
+    }
+
+    fn streamed(data: &[u8], piece: usize) -> [u8; 32] {
+        let mut hasher = Sha256::new();
+        for part in data.chunks(piece) {
+            hasher.update(part);
+        }
+        hasher.finish()
+    }
+
+    #[test]
+    fn streams_to_the_digest_the_whole_input_gives_at_every_length_around_a_block() {
+        let lengths = (0..=200).chain([255, 256, 257, 1000, 4096, 65_535, 65_536, 65_537]);
+        let mismatched: Vec<_> = lengths
+            .flat_map(|len| {
+                let data = input(len);
+                [1, 3, 55, 56, 63, 64, 65, 1000]
+                    .into_iter()
+                    .filter(move |&piece| streamed(&data, piece) != reference(&data))
+                    .map(move |piece| (len, piece))
+            })
+            .collect();
+        assert_eq!(mismatched, vec![]);
+    }
+
+    #[test]
+    fn one_shot_equals_the_whole_input_digest_at_every_length_around_a_block() {
+        let mismatched: Vec<_> = (0..=200)
+            .filter(|&len| sha256(&input(len)) != reference(&input(len)))
+            .collect();
+        assert_eq!(mismatched, vec![]);
+    }
+
+    #[test]
+    fn an_empty_update_changes_nothing_at_any_point() {
+        let data = input(130);
+        let mut hasher = Sha256::new();
+        hasher.update(&[]);
+        hasher.update(data.get(..70).unwrap());
+        hasher.update(&[]);
+        hasher.update(data.get(70..).unwrap());
+        hasher.update(&[]);
+        assert_eq!(hasher.finish(), reference(&data));
     }
 
     #[test]
