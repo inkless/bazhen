@@ -205,6 +205,42 @@ mod tests {
         }
     }
 
+    #[derive(serde::Deserialize)]
+    struct Optional {
+        #[serde(default, deserialize_with = "optional_whole")]
+        n: Option<u32>,
+    }
+
+    #[test]
+    fn reads_an_optional_whole_number_held_to_its_type_and_refuses_null() {
+        let read = |text: &str| {
+            serde_json::from_str::<Optional>(&format!(r#"{{"n":{text}}}"#))
+                .map(|o| o.n)
+                .ok()
+        };
+        for (text, expected) in [
+            ("300000", Some(Some(300_000))),
+            ("300000.0", Some(Some(300_000))),
+            ("3e5", Some(Some(300_000))),
+            ("-0.0", Some(Some(0))),
+            ("4294967295", Some(Some(u32::MAX))),
+            ("4294967295.0", Some(Some(u32::MAX))),
+            ("4294967296", None),
+            ("4294967296.0", None),
+            ("1.5", None),
+            ("-1", None),
+            ("-1.0", None),
+            ("\"2\"", None),
+            ("null", None),
+        ] {
+            assert_eq!(read(text), expected, "{text}");
+        }
+        assert_eq!(
+            serde_json::from_str::<Optional>("{}").map(|o| o.n).ok(),
+            Some(None)
+        );
+    }
+
     fn written(x: f64) -> String {
         serde_json::to_string(&One(x)).unwrap()
     }
