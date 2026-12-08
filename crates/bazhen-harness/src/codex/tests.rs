@@ -106,23 +106,70 @@ fn same(a: &Value, b: &Value) -> bool {
     }
 }
 
+/// The recorded cases whose `rateLimits` the Rust adapter reads otherwise on purpose, with what it
+/// reads. The TypeScript adapter dropped a window with no `resetsAt`; Codex makes `resetsAt`
+/// optional, so the Rust adapter keeps the window with no reset.
+fn kept_without_reset() -> Vec<(&'static str, Value)> {
+    let window = |window: String, used: f64| json!({ "window": window, "usedPercent": used });
+    let primary = |used| window("primary".to_owned(), used);
+    let secondary = |used| window("secondary".to_owned(), used);
+    vec![
+        ("rate limits with a null limit id", json!([secondary(5.0)])),
+        ("rate limits with an empty limit id", json!([primary(5.0)])),
+        (
+            "rate limits with a limit id of 40",
+            json!([window(format!("{}.primary", "l".repeat(40)), 5.0)]),
+        ),
+        ("rate limits with a limit id of 41", json!([primary(5.0)])),
+        (
+            "rate limits with a numbered limit id",
+            json!([primary(5.0)]),
+        ),
+        ("rate limits with a negative use", json!([secondary(0.0)])),
+        (
+            "rate limits with a fractional use",
+            json!([primary(12.5), secondary(100.25)]),
+        ),
+        (
+            "rate limits with a use not a number",
+            json!([secondary(3.0)]),
+        ),
+        (
+            "rate limits with a window not an object",
+            json!([secondary(3.0)]),
+        ),
+    ]
+}
+
 #[test]
 fn reads_every_recorded_message_as_the_typescript_adapter_did() {
     let cases = fixture("messages.json");
     let cases = cases.as_array().unwrap();
     assert!(cases.len() > 100, "{} cases", cases.len());
+    let kept = kept_without_reset();
     let mut checked = 0;
+    let mut diverged = 0;
     for case in cases {
-        let name = &case["name"];
+        let name = case["name"].as_str().unwrap();
         let method = case["method"].as_str().unwrap();
         let params = js(case.get("params").unwrap_or(&Value::Null));
         for (key, got) in reads(method, &params) {
-            let want = &case["read"][key];
+            let recorded = &case["read"][key];
+            let divergence = kept.iter().find(|(kept, _)| *kept == name);
+            let want = match divergence {
+                Some((_, now)) if key == "rateLimits" => {
+                    assert!(!same(now, recorded), "{name}: reads as recorded");
+                    diverged += 1;
+                    now
+                }
+                _ => recorded,
+            };
             assert!(same(&got, want), "{name} {key}: got {got}, want {want}");
             checked += 1;
         }
     }
     assert_eq!(checked, cases.len() * 10);
+    assert_eq!(diverged, kept.len());
 }
 
 #[test]
@@ -472,6 +519,30 @@ fn compaction_rate_limits_and_new_threads_are_the_threads_and_the_accounts() {
         vec![account(Observed::SessionAnnounced {
             session: SessionKey(THREAD.to_owned())
         })]
+    );
+}
+
+#[test]
+fn a_rate_limit_window_that_names_no_reset_is_kept_with_none() {
+    let codex = harness();
+    let limits = json!({ "rateLimits": { "limitId": "codex",
+        "primary": { "usedPercent": 100, "windowDurationMins": 300 },
+        "secondary": { "usedPercent": 40, "windowDurationMins": 10_080, "resetsAt": 1_763_600_000 },
+    } });
+    assert_eq!(
+        notify(&codex, None, "account/rateLimits/updated", &limits),
+        vec![account(Observed::AccountLimits(vec![
+            UsageLimit {
+                window: "codex.primary".to_owned(),
+                used_percent: 100.0,
+                resets_at: None,
+            },
+            UsageLimit {
+                window: "codex.secondary".to_owned(),
+                used_percent: 40.0,
+                resets_at: Some("2025-11-20T00:53:20.000Z".to_owned()),
+            },
+        ]))]
     );
 }
 
