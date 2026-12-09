@@ -22,13 +22,13 @@ use bazhen_harness::{
 };
 use futures_util::FutureExt as _;
 use serde_json::Value;
-use tokio::sync::{Mutex, MutexGuard, Notify, mpsc, oneshot, watch};
+use tokio::sync::{Mutex, MutexGuard, Notify, mpsc, watch};
 use tokio::task::coop::unconstrained;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
-use super::rpc::{self, Heard, Inbound, Progress, Rpc};
+use super::rpc::{self, Heard, Inbound, Rpc};
 
 /// The first wait before connecting again after a connection ends or fails.
 pub const FIRST_RETRY: Duration = Duration::from_secs(1);
@@ -106,41 +106,64 @@ pub struct Channel {
     shared: Arc<Shared>,
 }
 
-/// Where the channel's task stands in what the server sent: its queue, the message it holds, and
-/// the requests sent before the connection's pickup asked anything. Gathered only to keep
-/// `Driver::serve` within clippy's line limit.
+/// Where the channel's task stands in what the server sent: its queue, and the message it holds.
+/// Gathered only to keep `Driver::serve` within clippy's line limit.
 struct Place<'a> {
     inbox: &'a mut rpc::Inbox,
     held: &'a mut Option<Heard>,
-    before: u64,
 }
 
-/// A session picked up on a connection, as the channel's task is told of it.
+/// A pickup on a connection, as the channel's task is told of it.
 #[derive(Debug)]
 enum Reload {
-    /// One of its requests is about to be asked, the requests sent numbering `before`.
+    /// One of its requests is about to be asked, the counted replies read numbering `before`.
     Asked { on: Rpc, before: u64 },
-    /// Its last reply read, the `last`th, with what it found; none, as when it isn't loaded yet.
+    /// It ended, with what it found to tell, if anything, and the counted replies read once its
+    /// last reply was, none when none of its own was read.
     Ended {
         on: Rpc,
-        facts: Option<Vec<Keyed>>,
-        last: u64,
+        found: Option<Event>,
+        last: Option<u64>,
     },
 }
 
-/// A session being picked up on the connection a [`Locked`] was taken on ([`Locked::pickup`]),
-/// and the port its requests go through. It borrows the lock, so it can neither outlive it nor
-/// ask on another connection. Until it ends, a message the server sends after one of its replies,
-/// while no request waits, waits for its next request or its end, so what the pickup found is told
-/// where its last reply came ([`Event::Reloaded`]). Dropped without [`Pickup::ended`], it ends with
-/// nothing to tell.
+/// Sessions being picked up on a connection, and the port their requests go through: a
+/// connection's pickup of every bound session, or one taken from a [`Locked`]
+/// ([`Locked::pickup`]), which borrows the lock, so it can neither outlive it nor ask on another
+/// connection. Each holds the session's lock, so one runs on a connection at a time, and only its
+/// requests are counted ([`Rpc::request_counted`]) while it does. Until it ends, a message the
+/// server sends after one of its replies waits for its next request or its end, whatever else is
+/// asked meanwhile, so what the pickup found is told where its last reply came. Dropped without
+/// [`Pickup::ended`], it ends with nothing to tell.
 #[derive(Debug)]
 pub struct Pickup<'a> {
     reloads: &'a mpsc::UnboundedSender<Reload>,
     on: &'a Rpc,
-    /// The replies read once the last of its own was.
+    /// What it found is told as.
+    found: fn(Vec<Keyed>) -> Event,
+    /// The counted replies read when it was taken.
+    first: u64,
+    /// The counted replies read once the last of its own was.
     last: AtomicU64,
     ended: AtomicBool,
+}
+
+impl<'a> Pickup<'a> {
+    fn new(
+        reloads: &'a mpsc::UnboundedSender<Reload>,
+        on: &'a Rpc,
+        found: fn(Vec<Keyed>) -> Event,
+    ) -> Self {
+        let first = on.counted();
+        Self {
+            reloads,
+            on,
+            found,
+            first,
+            last: AtomicU64::new(first),
+            ended: AtomicBool::new(false),
+        }
+    }
 }
 
 impl Pickup<'_> {
@@ -151,9 +174,14 @@ impl Pickup<'_> {
 
     fn end(&self, facts: Option<Vec<Keyed>>) {
         if !self.ended.swap(true, Ordering::AcqRel) {
-            let (on, last) = (self.on.clone(), self.last.load(Ordering::Acquire));
+            let last = self.last.load(Ordering::Acquire);
+            let ended = Reload::Ended {
+                on: self.on.clone(),
+                found: facts.map(self.found),
+                last: (last > self.first).then_some(last),
+            };
             // Unread only once the channel's task has ended, when nothing is told any more.
-            let _ = self.reloads.send(Reload::Ended { on, facts, last });
+            let _ = self.reloads.send(ended);
         }
     }
 }
@@ -180,16 +208,14 @@ impl ChannelPort for Pickup<'_> {
         within: Duration,
     ) -> BoxFuture<'a, Result<Value, ChannelError>> {
         Box::pin(async move {
-            let before = self.on.progress().borrow().sent;
+            let before = self.on.counted();
             let _ = self.reloads.send(Reload::Asked {
                 on: self.on.clone(),
                 before,
             });
-            let answer = ChannelPort::request_within(self.on, method, params, within).await;
-            // Read as its reply settles it, before the reader reads much more.
-            let read = self.on.progress().borrow().read;
-            self.last.store(read, Ordering::Release);
-            answer
+            let answer = self.on.request_counted(method, params, within).await;
+            self.last.store(self.on.counted(), Ordering::Release);
+            Ok(answer?)
         })
     }
 
@@ -215,12 +241,7 @@ impl Locked<'_> {
     /// if one was ([`Pickup`]): ask through it alone, and end it before this is let go.
     pub fn pickup(&mut self) -> Option<(&mut dyn Session, Pickup<'_>)> {
         let on = self.on.as_ref()?;
-        let pickup = Pickup {
-            reloads: self.reloads,
-            on,
-            last: AtomicU64::new(on.progress().borrow().read),
-            ended: AtomicBool::new(false),
-        };
+        let pickup = Pickup::new(self.reloads, on, Event::Reloaded);
         Some((&mut **self.session, pickup))
     }
 
@@ -439,13 +460,6 @@ impl ChannelPort for Channel {
     }
 }
 
-/// Whether a message that came at `at` came after one of the pickup's replies while none of its
-/// requests waited, the requests sent before the pickup's own numbering `before`: whether it
-/// came before the pickup's last reply hangs on the pickup's next step.
-fn between(at: Progress, before: u64) -> bool {
-    at.sent > before && at.waiting == 0
-}
-
 /// The channel's task.
 struct Driver {
     shared: Arc<Shared>,
@@ -557,16 +571,16 @@ impl Driver {
     /// `Connected` falls where the pickup's last reply did among what the server sent: after
     /// everything before it, a resumed session's requests asked again among them, and before
     /// everything after it, which is newer than the facts the reply gave. The reader queues each
-    /// message in the order it came, with how far the requests had got then, and a reply skips
-    /// the queue, so what came before the reply is already queued once the pickup has it. A
-    /// message that came after a reply while no request waited, once the pickup had asked one,
-    /// waits until the pickup asks another, which puts it before that one's reply, or ends,
-    /// which puts it after `Connected`. Nothing else waits: the pickup's next step after a reply
-    /// is to ask again or end, so it waits on neither the server nor the session.
+    /// message in the order it came, with how many of the pickup's replies it had read then, and
+    /// a reply skips the queue, so what came before the reply is already queued once the pickup
+    /// has it. A message that came after one of the pickup's replies waits until the pickup asks
+    /// another, which puts it before that one's reply, or ends, which puts it after `Connected`,
+    /// whatever other requests wait. Nothing else waits: the pickup's next step after a reply is
+    /// to ask again or end, so it waits on neither the server nor the session. Its asks and its
+    /// end come down one queue, so the task reads each in the order it was taken.
     ///
     /// A session picked up again, one at a time under the session's lock, is told the same way:
-    /// `Reloaded` falls where its one reply did, and a message that came after that reply while
-    /// no request waited waits until the reload ends.
+    /// `Reloaded` falls where its last reply did.
     async fn serve(
         &self,
         on: Rpc,
@@ -574,56 +588,23 @@ impl Driver {
         ending: CancellationToken,
         reloads: &mut mpsc::UnboundedReceiver<Reload>,
     ) -> Instant {
-        let mut progress = on.progress();
-        // What was sent before the pickup asked anything: the handshake.
-        let before = progress.borrow().sent;
-        let (picked, mut connected) = oneshot::channel();
         let forward = async {
-            let mut waiting = true;
             // The message that waits, and everything queued behind it.
             let mut held: Option<Heard> = None;
-            // The requests sent when a session picked up again was asked, while it is.
-            let mut reloading: Option<u64> = None;
+            // The counted replies whose pickup's next step, an ask or its end, has been read: a
+            // message that came after more waits until it has, which places it.
+            let mut settled = on.counted();
             loop {
-                // The requests sent when the held message came.
-                let then = held.as_ref().map_or(u64::MAX, |heard| heard.at.sent);
                 let told = tokio::select! {
-                    // The pickup first, which comes once, so where Connected falls among what
-                    // the server sends after it is fixed by what arrived, not by a random pick.
+                    // A pickup's step first, as it was taken before the replies that came after
+                    // it, so where its facts fall is fixed by what arrived, not by a random pick.
                     biased;
-                    picked = &mut connected, if waiting => {
-                        waiting = false;
-                        match picked {
-                            Ok((facts, last)) => {
-                                let connected = Event::Connected(facts);
-                                self.tell_at(&on, &mut inbox, &mut held, connected, before, last)
-                                    .await
-                            }
-                            // The connection ended while they were picked up.
-                            Err(_) => match held.take() {
-                                Some(heard) => self.tell_heard(&on, heard).await,
-                                None => true,
-                            },
-                        }
-                    }
-                    // The pickup asked again, so the held message came before that reply.
-                    () = progress.wait_for(|now| now.sent > then).map(drop),
-                        if held.is_some() && waiting =>
-                    {
-                        match held.take() {
-                            Some(heard) => self.tell_heard(&on, heard).await,
-                            None => true,
-                        }
-                    }
                     Some(reload) = reloads.recv() => {
-                        let at = Place { inbox: &mut inbox, held: &mut held, before };
-                        self.tell_reload(&on, at, &mut reloading, reload).await
+                        let at = Place { inbox: &mut inbox, held: &mut held };
+                        self.tell_reload(&on, at, &mut settled, reload).await
                     }
                     heard = inbox.next(), if held.is_none() => match heard {
-                        Some(heard)
-                            if (waiting && between(heard.at, before))
-                                || reloading.is_some_and(|asked| between(heard.at, asked)) =>
-                        {
+                        Some(heard) if heard.counted > settled => {
                             held = Some(heard);
                             true
                         }
@@ -641,11 +622,10 @@ impl Driver {
             let mut session = self.shared.session.lock().await;
             // Read under the lock, so a follow that moved an agent before it is picked up whole.
             let bound = (self.shared.bound)();
-            let facts = session.connected(&on, &bound).await;
-            // The replies read by the last of the pickup's, as no request of its own waits now
-            // and none other is sent before the connection is up.
-            let last = on.progress().borrow().read;
+            let pickup = Pickup::new(&self.shared.reloads, &on, Event::Connected);
+            let facts = session.connected(&pickup, &bound).await;
             let picked_up = Instant::now();
+            // The connection ended while they were picked up: the pickup, dropped, tells nothing.
             if !on.open() {
                 return picked_up;
             }
@@ -654,8 +634,9 @@ impl Driver {
                 .send_modify(|link| link.up = Some(on.clone()));
             // A request that asked for a connection while this one was made has it.
             let _ = self.shared.wanted.notified().now_or_never();
+            // Ended under the lock, so a session picked up again is told after it.
+            pickup.ended(Some(facts));
             drop(session);
-            let _ = picked.send((facts, last));
             picked_up
         };
         let ((), picked_up) = tokio::join!(forward, resume);
@@ -668,44 +649,41 @@ impl Driver {
         picked_up
     }
 
-    /// Tells what a session's pickup on `on` says of it ([`Locked::pickup`]): asked again,
-    /// the message `at` holds came before this ask's reply; ended, what it found where its last
-    /// reply came. `reloading` is the requests sent when it last asked, while it is under way.
+    /// Tells what a pickup on `on` says ([`Pickup`]): asked again, the replies before this ask
+    /// are `settled`, and a message `at` holds that came before this ask's reply goes; ended, what
+    /// it found where its last reply came, its replies settled. A message held that came after a
+    /// later pickup's reply waits for that pickup's next step.
     async fn tell_reload(
         &self,
         on: &Rpc,
         at: Place<'_>,
-        reloading: &mut Option<u64>,
+        settled: &mut u64,
         reload: Reload,
     ) -> bool {
         match reload {
             Reload::Asked { on: from, before } if from.same(on) => {
-                *reloading = Some(before);
-                match at.held.take() {
-                    Some(heard) => self.tell_heard(on, heard).await,
-                    None => true,
-                }
+                *settled = before;
             }
             Reload::Ended {
                 on: from,
-                facts,
+                found,
                 last,
             } if from.same(on) => {
-                let asked = reloading.take().unwrap_or(at.before);
-                match facts {
-                    Some(facts) => {
-                        let reloaded = Event::Reloaded(facts);
-                        self.tell_at(on, at.inbox, at.held, reloaded, asked, last)
-                            .await
-                    }
-                    None => match at.held.take() {
-                        Some(heard) => self.tell_heard(on, heard).await,
-                        None => true,
-                    },
+                if let Some(event) = found
+                    && !self.tell_at(on, at.inbox, at.held, event, last).await
+                {
+                    return false;
+                }
+                if let Some(last) = last {
+                    *settled = last;
                 }
             }
             // Picked up on a connection that ended: the next picked it up again.
-            Reload::Asked { .. } | Reload::Ended { .. } => true,
+            Reload::Asked { .. } | Reload::Ended { .. } => return true,
+        }
+        match at.held.take_if(|heard| heard.counted <= *settled) {
+            Some(heard) => self.tell_heard(on, heard).await,
+            None => true,
         }
     }
 
@@ -719,24 +697,24 @@ impl Driver {
         .await
     }
 
-    /// Tells what the server sent before the last reply to a pickup, the `last`th read, or before
-    /// the pickup asked anything, the requests sent then numbering `before`, that is still
-    /// queued, then `event`, what the pickup found, then the message `held` waiting, or the first
-    /// queued after the reply; false when one of the server's messages couldn't be told.
+    /// Tells what the server sent before a pickup's last reply, read once the counted replies
+    /// numbered `last`, that is still queued, then `event`, what the pickup found, holding the
+    /// first message queued after the reply; with no reply of the pickup's own read, everything
+    /// queued goes before `event`. False when one of the server's messages couldn't be told.
     async fn tell_at(
         &self,
         on: &Rpc,
         inbox: &mut rpc::Inbox,
         held: &mut Option<Heard>,
         event: Event,
-        before: u64,
-        last: u64,
+        last: Option<u64>,
     ) -> bool {
-        // A message held came after the last reply: none was read after it, as none was asked.
+        // A message held came after the pickup's last reply, as only a reply not yet settled
+        // holds one, and the ask before settled every reply before it.
         if held.is_none() {
             // Out of the task's coop budget, a receive would say there is nothing though there is.
             while let Some(Some(heard)) = unconstrained(inbox.next()).now_or_never() {
-                if heard.at.sent > before && heard.at.read >= last {
+                if last.is_some_and(|last| heard.counted >= last) {
                     *held = Some(heard);
                     break;
                 }
@@ -746,10 +724,7 @@ impl Driver {
             }
         }
         self.tell(event).await;
-        match held.take() {
-            Some(heard) => self.tell_heard(on, heard).await,
-            None => true,
-        }
+        true
     }
 }
 
@@ -1479,6 +1454,106 @@ mod tests {
         }));
     }
 
+    #[test]
+    fn keeps_what_came_after_a_sessions_reply_behind_it_while_an_outside_request_waits() {
+        let dir = TempDir::new("channel-reload-outside-waiting");
+        paused().block_on(within(LIMIT, async {
+            let listener = listen(&dir);
+            let mut rig = rig(&dir, vec![bound("s1")], never_started());
+            let mut server = picked_up(&mut rig, &listener).await;
+            let mut locked = rig.channel.locked().await;
+            let on = locked.on.clone().unwrap();
+            let (_, reloading) = locked.pickup().unwrap();
+            // As a launch asks outside the lock, still waiting when the server speaks after the
+            // reload's reply.
+            let outside = on.clone();
+            let starting = rig
+                .tasks
+                .spawn(async move { outside.request("thread/start", json!({})).await });
+            let start = heard(&mut server).await;
+            assert_eq!(start["method"], "thread/start", "{start}");
+            reloaded_with_notes(&reloading, &mut server).await;
+            say(&mut server, json!({ "id": start["id"], "result": {} })).await;
+            starting.await.unwrap().unwrap();
+            reloading.ended(Some(vec![resumed("s1")]));
+            drop(locked);
+            assert_eq!(
+                told_until_quiet(&mut rig).await,
+                [noted(1), Told::Reloaded(vec![resumed("s1")]), noted(2)]
+            );
+        }));
+    }
+
+    #[test]
+    fn tells_what_came_after_an_outside_reply_ahead_of_a_session_whose_reply_came_later() {
+        let dir = TempDir::new("channel-reload-outside-first");
+        paused().block_on(within(LIMIT, async {
+            let listener = listen(&dir);
+            let mut rig = rig(&dir, vec![bound("s1")], never_started());
+            let mut server = picked_up(&mut rig, &listener).await;
+            let mut locked = rig.channel.locked().await;
+            let on = locked.on.clone().unwrap();
+            let (_, reloading) = locked.pickup().unwrap();
+            let outside = on.clone();
+            let starting = rig
+                .tasks
+                .spawn(async move { outside.request("thread/start", json!({})).await });
+            let start = heard(&mut server).await;
+            assert_eq!(start["method"], "thread/start", "{start}");
+            let serve = async {
+                let reload = heard(&mut server).await;
+                assert_eq!(reload["method"], "reload", "{reload}");
+                say(&mut server, json!({ "id": start["id"], "result": {} })).await;
+                say(&mut server, note(1)).await;
+                say(&mut server, json!({ "id": reload["id"], "result": {} })).await;
+            };
+            let (answer, ()) = tokio::join!(reloading.request("reload", json!({})), serve);
+            answer.unwrap();
+            starting.await.unwrap().unwrap();
+            reloading.ended(Some(vec![resumed("s1")]));
+            drop(locked);
+            assert_eq!(
+                told_until_quiet(&mut rig).await,
+                [noted(1), Told::Reloaded(vec![resumed("s1")])]
+            );
+        }));
+    }
+
+    #[test]
+    fn keeps_what_came_after_a_later_pickups_reply_behind_it_though_read_with_an_earlier_end() {
+        let dir = TempDir::new("channel-reload-later");
+        paused().block_on(within(LIMIT, async {
+            let listener = listen(&dir);
+            let mut rig = rig_with(&dir, vec![bound("s1")], never_started(), 1);
+            let mut server = picked_up(&mut rig, &listener).await;
+            // The daemon's queue holds one, so the channel's task waits to tell the second while
+            // both pickups below run: it reads the first's end with the second's note queued.
+            say(&mut server, note(1)).await;
+            say(&mut server, note(2)).await;
+            tokio::time::sleep(Duration::from_millis(1)).await;
+            let mut locked = rig.channel.locked().await;
+            let (_, first) = locked.pickup().unwrap();
+            asked_through(&first, &mut server, "reload", None, None).await;
+            first.ended(Some(vec![resumed("s1")]));
+            drop(locked);
+            let mut locked = rig.channel.locked().await;
+            let (_, second) = locked.pickup().unwrap();
+            asked_through(&second, &mut server, "reload", None, Some(3)).await;
+            second.ended(Some(vec![resumed("s2")]));
+            drop(locked);
+            assert_eq!(
+                told_until_quiet(&mut rig).await,
+                [
+                    noted(1),
+                    noted(2),
+                    Told::Reloaded(vec![resumed("s1")]),
+                    Told::Reloaded(vec![resumed("s2")]),
+                    noted(3),
+                ]
+            );
+        }));
+    }
+
     /// A follow's last reply and an outside request after it; that a follow's earlier pages let
     /// what waited go is its sibling's, `tells_what_waited_after_a_follows_page_once_it_asks_for_the_next`.
     #[test]
@@ -1534,14 +1609,9 @@ mod tests {
             let locked = rig.channel.locked().await;
             let on = locked.on.clone().unwrap();
             let (reloads, mut told) = mpsc::unbounded_channel();
-            let pickup = Pickup {
-                reloads: &reloads,
-                on: &on,
-                last: AtomicU64::new(0),
-                ended: AtomicBool::new(false),
-            };
+            let pickup = Pickup::new(&reloads, &on, Event::Reloaded);
             asked_through(&pickup, &mut server, "thread/resume", None, None).await;
-            let own = on.progress().borrow().read;
+            let own = on.counted();
             asked_outside(&on, &mut server, "thread/start").await;
             pickup.ended(None);
             let mut last = None;
@@ -1550,7 +1620,7 @@ mod tests {
                     last = Some(at);
                 }
             }
-            assert_eq!(last, Some(own));
+            assert_eq!(last, Some(Some(own)));
         }));
     }
 
