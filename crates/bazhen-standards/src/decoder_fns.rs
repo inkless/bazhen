@@ -183,6 +183,44 @@ impl Flat {
         }
     }
 
+    /// Whether the argument starting at `i` is a closure, which is no buffer to read into. Only
+    /// `read`'s first argument says it: `read_until`'s first is a delimiter, and the buffer is
+    /// another.
+    fn closure_at(&self, i: usize) -> bool {
+        self.punct(i, '|') || (self.word(i, "move") && self.punct(i + 1, '|'))
+    }
+
+    /// Whether the name at `at` is bound by a `let` before it, in a bracket it is within:
+    /// `let name` or `let mut name`.
+    fn let_before(&self, at: usize) -> bool {
+        let Some(name) = self.ident(at) else {
+            return false;
+        };
+        (0..at).any(|j| {
+            let named = if self.word(j + 1, "mut") {
+                j + 2
+            } else {
+                j + 1
+            };
+            self.word(j, "let")
+                && self.ident(named).as_deref() == Some(name.as_str())
+                && self.encloses(self.enclosing(j), at)
+        })
+    }
+
+    /// Whether the bracket open at `open`, or the whole body when `None`, is around `at`.
+    fn encloses(&self, open: Option<usize>, at: usize) -> bool {
+        let Some(open) = open else { return true };
+        let mut around = self.enclosing(at);
+        while let Some(o) = around {
+            if o == open {
+                return true;
+            }
+            around = self.enclosing(o);
+        }
+        false
+    }
+
     /// Whether the token at `i` is a lowercase name, as a binding is.
     fn lower_name(&self, i: usize) -> bool {
         self.ident(i).is_some_and(|w| {
@@ -567,7 +605,8 @@ pub fn body_reads(body: &Flat, skip: &BTreeSet<usize>) -> bool {
                 let close = body.close_of(i + 2);
                 let empty = close == i + 3;
                 let flag = close == i + 4 && body.word_in(i + 3, &["true", "false"]).is_some();
-                return !empty && !flag;
+                let closure_given = body.word(i + 1, "read") && body.closure_at(i + 3);
+                return !empty && !flag && !closure_given;
             }
             return body.word(i + 1, "fill_buf") && call(i + 2);
         }
@@ -594,8 +633,14 @@ pub fn body_reads(body: &Flat, skip: &BTreeSet<usize>) -> bool {
 }
 
 /// Whether `body` calls a read by a bare name, as a `use libc::read;` lets it, that isn't a
-/// function of the file's own (`own`), which is read where it is defined.
-pub fn bare_reads(body: &Flat, skip: &BTreeSet<usize>, own: &BTreeSet<String>) -> bool {
+/// function of the file's own (`own`), which is read where it is defined, or a name the function
+/// binds: one of its parameters (`params`), or a `let` the call is within the scope of.
+pub fn bare_reads(
+    body: &Flat,
+    skip: &BTreeSet<usize>,
+    own: &BTreeSet<String>,
+    params: &BTreeSet<String>,
+) -> bool {
     (0..body.len()).any(|i| {
         let named =
             body.word_in(i, &READS).is_some() || body.word(i, "fill_buf") || body.word(i, "copy");
@@ -605,8 +650,19 @@ pub fn bare_reads(body: &Flat, skip: &BTreeSet<usize>, own: &BTreeSet<String>) -
             && body.open(i + 1) == Some(Delimiter::Parenthesis)
             && !before
                 .is_some_and(|b| body.punct(b, '.') || body.punct(b, ':') || body.word(b, "fn"))
-            && body.ident(i).is_some_and(|n| !own.contains(&n))
+            && body
+                .ident(i)
+                .is_some_and(|n| !own.contains(&n) && !params.contains(&n) && !body.let_before(i))
     })
+}
+
+/// The names a function's parameters bind: each name before a `:` that isn't a `::`.
+pub fn param_names(takes: &TokenStream) -> BTreeSet<String> {
+    let flat = Flat::new(takes.clone());
+    (0..flat.len())
+        .filter(|i| flat.punct(i + 1, ':') && !flat.punct(i + 2, ':') && !flat.colons(i + 1))
+        .filter_map(|i| flat.ident(i))
+        .collect()
 }
 
 /// Each call through `self.` or `Self::` to a method named as a read: where its name is, whether

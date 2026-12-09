@@ -9850,3 +9850,130 @@ rule = "decoders.unlisted"
 file = "crates/r/src/modular.rs"
 item = "modular"
 text = "crates/r/src/modular.rs::modular: takes bytes from outside, so it is a decoder: add a cargo-fuzz target that calls it and list it in FUZZED_DECODERS, or list it in NOT_DECODERS with why it isn't one (standards/decoders.toml, docs/standards/rust.md § Tests)."
+
+[[case]]
+name = "takes no call of a closure or a read of the body's own for a read"
+[case.args]
+fuzzed = { "crates/p/src/lib.rs::decode" = "decode" }
+notDecoders = { "crates/p/src/lib.rs::send" = "an encoder" }
+publicByteFields = {}
+foreignMacros = {}
+[case.files]
+"crates/r/Cargo.toml" = '''
+[package]
+name = "r"
+'''
+"crates/r/src/t.rs" = '''
+fn closure(db: &Db) -> u32 { db.read(|c| c.len()) }
+fn moved(db: &Db) -> u32 { db.read(move |c| c.len()) }
+fn empty(db: &Db) -> u32 { db.read(|| 1) }
+fn let_bound() -> u32 { let read = |n: u32| n + 1; read(3) }
+fn mut_bound() -> u32 { let mut read = make(); read(3) }
+fn param_bound(read: fn(u32) -> u32) -> u32 { read(3) }
+fn typed_bound(read: &dyn Fn(u32) -> u32) -> u32 { read(3) }
+'''
+
+[[case]]
+name = "keeps a read given something to read into, and a bare read the body doesn't bind"
+[case.args]
+fuzzed = { "crates/p/src/lib.rs::decode" = "decode" }
+notDecoders = { "crates/p/src/lib.rs::send" = "an encoder" }
+publicByteFields = {}
+foreignMacros = {}
+[case.files]
+"crates/r/Cargo.toml" = '''
+[package]
+name = "r"
+'''
+"crates/r/src/t.rs" = '''
+fn buffer(f: &mut File, buf: &mut [u8]) { f.read(buf) }
+fn borrowed(s: &mut Sock) { s.read(&mut b) }
+fn later(s: &mut Sock) { s.read(&mut b, |x| x) }
+fn counted(s: &mut Sock) { s.read(&mut b, 7) }
+fn raw() { read(fd, &mut b) }
+fn bound_elsewhere() { let reader = 1; read(fd, &mut b) }
+fn method_beside_binding(f: &mut File) { let read = 1; f.read(&mut b) }
+fn path() { libc::read(fd, p, n) }
+fn file() { std::fs::read(path) }
+fn later_bound() { read(fd, &mut b); let read = 1; }
+fn delimited(r: &mut R) { r.read_until(b'\n', &mut v) }
+fn literal(s: &mut Sock) { s.read(0, 4) }
+fn after(s: &mut Sock) { s.read(buf, |x| x) }
+fn received(s: &mut Sock) { s.recv(|b| b) }
+fn scoped_out() { { let read = 1; } read(fd, &mut b) }
+'''
+[[case.finding]]
+rule = "decoders.unlisted"
+file = "crates/r/src/t.rs"
+item = "buffer"
+text = "crates/r/src/t.rs::buffer: takes bytes from outside, so it is a decoder: add a cargo-fuzz target that calls it and list it in FUZZED_DECODERS, or list it in NOT_DECODERS with why it isn't one (standards/decoders.toml, docs/standards/rust.md § Tests)."
+[[case.finding]]
+rule = "decoders.unlisted"
+file = "crates/r/src/t.rs"
+item = "borrowed"
+text = "crates/r/src/t.rs::borrowed: takes bytes from outside, so it is a decoder: add a cargo-fuzz target that calls it and list it in FUZZED_DECODERS, or list it in NOT_DECODERS with why it isn't one (standards/decoders.toml, docs/standards/rust.md § Tests)."
+[[case.finding]]
+rule = "decoders.unlisted"
+file = "crates/r/src/t.rs"
+item = "later"
+text = "crates/r/src/t.rs::later: takes bytes from outside, so it is a decoder: add a cargo-fuzz target that calls it and list it in FUZZED_DECODERS, or list it in NOT_DECODERS with why it isn't one (standards/decoders.toml, docs/standards/rust.md § Tests)."
+[[case.finding]]
+rule = "decoders.unlisted"
+file = "crates/r/src/t.rs"
+item = "counted"
+text = "crates/r/src/t.rs::counted: takes bytes from outside, so it is a decoder: add a cargo-fuzz target that calls it and list it in FUZZED_DECODERS, or list it in NOT_DECODERS with why it isn't one (standards/decoders.toml, docs/standards/rust.md § Tests)."
+[[case.finding]]
+rule = "decoders.unlisted"
+file = "crates/r/src/t.rs"
+item = "raw"
+text = "crates/r/src/t.rs::raw: takes bytes from outside, so it is a decoder: add a cargo-fuzz target that calls it and list it in FUZZED_DECODERS, or list it in NOT_DECODERS with why it isn't one (standards/decoders.toml, docs/standards/rust.md § Tests)."
+[[case.finding]]
+rule = "decoders.unlisted"
+file = "crates/r/src/t.rs"
+item = "bound_elsewhere"
+text = "crates/r/src/t.rs::bound_elsewhere: takes bytes from outside, so it is a decoder: add a cargo-fuzz target that calls it and list it in FUZZED_DECODERS, or list it in NOT_DECODERS with why it isn't one (standards/decoders.toml, docs/standards/rust.md § Tests)."
+[[case.finding]]
+rule = "decoders.unlisted"
+file = "crates/r/src/t.rs"
+item = "method_beside_binding"
+text = "crates/r/src/t.rs::method_beside_binding: takes bytes from outside, so it is a decoder: add a cargo-fuzz target that calls it and list it in FUZZED_DECODERS, or list it in NOT_DECODERS with why it isn't one (standards/decoders.toml, docs/standards/rust.md § Tests)."
+[[case.finding]]
+rule = "decoders.unlisted"
+file = "crates/r/src/t.rs"
+item = "path"
+text = "crates/r/src/t.rs::path: takes bytes from outside, so it is a decoder: add a cargo-fuzz target that calls it and list it in FUZZED_DECODERS, or list it in NOT_DECODERS with why it isn't one (standards/decoders.toml, docs/standards/rust.md § Tests)."
+[[case.finding]]
+rule = "decoders.unlisted"
+file = "crates/r/src/t.rs"
+item = "file"
+text = "crates/r/src/t.rs::file: takes bytes from outside, so it is a decoder: add a cargo-fuzz target that calls it and list it in FUZZED_DECODERS, or list it in NOT_DECODERS with why it isn't one (standards/decoders.toml, docs/standards/rust.md § Tests)."
+[[case.finding]]
+rule = "decoders.unlisted"
+file = "crates/r/src/t.rs"
+item = "later_bound"
+text = "crates/r/src/t.rs::later_bound: takes bytes from outside, so it is a decoder: add a cargo-fuzz target that calls it and list it in FUZZED_DECODERS, or list it in NOT_DECODERS with why it isn't one (standards/decoders.toml, docs/standards/rust.md § Tests)."
+[[case.finding]]
+rule = "decoders.unlisted"
+file = "crates/r/src/t.rs"
+item = "scoped_out"
+text = "crates/r/src/t.rs::scoped_out: takes bytes from outside, so it is a decoder: add a cargo-fuzz target that calls it and list it in FUZZED_DECODERS, or list it in NOT_DECODERS with why it isn't one (standards/decoders.toml, docs/standards/rust.md § Tests)."
+[[case.finding]]
+rule = "decoders.unlisted"
+file = "crates/r/src/t.rs"
+item = "delimited"
+text = "crates/r/src/t.rs::delimited: takes bytes from outside, so it is a decoder: add a cargo-fuzz target that calls it and list it in FUZZED_DECODERS, or list it in NOT_DECODERS with why it isn't one (standards/decoders.toml, docs/standards/rust.md § Tests)."
+[[case.finding]]
+rule = "decoders.unlisted"
+file = "crates/r/src/t.rs"
+item = "literal"
+text = "crates/r/src/t.rs::literal: takes bytes from outside, so it is a decoder: add a cargo-fuzz target that calls it and list it in FUZZED_DECODERS, or list it in NOT_DECODERS with why it isn't one (standards/decoders.toml, docs/standards/rust.md § Tests)."
+[[case.finding]]
+rule = "decoders.unlisted"
+file = "crates/r/src/t.rs"
+item = "after"
+text = "crates/r/src/t.rs::after: takes bytes from outside, so it is a decoder: add a cargo-fuzz target that calls it and list it in FUZZED_DECODERS, or list it in NOT_DECODERS with why it isn't one (standards/decoders.toml, docs/standards/rust.md § Tests)."
+[[case.finding]]
+rule = "decoders.unlisted"
+file = "crates/r/src/t.rs"
+item = "received"
+text = "crates/r/src/t.rs::received: takes bytes from outside, so it is a decoder: add a cargo-fuzz target that calls it and list it in FUZZED_DECODERS, or list it in NOT_DECODERS with why it isn't one (standards/decoders.toml, docs/standards/rust.md § Tests)."
