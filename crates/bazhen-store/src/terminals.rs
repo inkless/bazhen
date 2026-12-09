@@ -1189,10 +1189,16 @@ mod tests {
     fn opened(dir: &TempDir) -> (Store, TerminalId) {
         let mut store = Store::open(&dir.db("terminals.db")).unwrap();
         let terminal = TerminalId::mint(1, [3; 16]);
-        let environment = environment(&mut store);
+        open_shell(&mut store, &terminal);
+        (store, terminal)
+    }
+
+    /// Opens `terminal` as a shell in the local environment, leaving it creating.
+    fn open_shell(store: &mut Store, terminal: &TerminalId) {
+        let environment = environment(store);
         change(
-            &mut store,
-            &terminal,
+            store,
+            terminal,
             TerminalChange::Opened(TerminalOpened {
                 environment_id: environment,
                 cwd: "/home/me".to_owned(),
@@ -1203,7 +1209,6 @@ mod tests {
             }),
         )
         .unwrap();
-        (store, terminal)
     }
 
     fn payload(store: &Store, id: u64) -> (String, String, String) {
@@ -1869,21 +1874,16 @@ mod tests {
     #[test]
     fn forgets_the_line_once_the_shell_closes_or_fails_and_never_writes_it_into_an_event() {
         let dir = TempDir::new("shell-line-forgets");
-        let (mut store, terminals) = running(&dir, 2);
-        let (closing, failing) = (&terminals[0], &terminals[1]);
+        let (mut store, terminals) = running(&dir, 1);
+        let closing = &terminals[0];
+        let failing = TerminalId::mint(2, [4; 16]);
+        open_shell(&mut store, &failing);
         note(&mut store, closing, 1, Some("export TOKEN=s3cret-closed"));
-        note(&mut store, failing, 1, Some("export TOKEN=s3cret-failed"));
+        note(&mut store, &failing, 1, Some("export TOKEN=s3cret-failed"));
         closed(&mut store, closing);
-        store
-            .db
-            .execute(
-                "UPDATE terminals SET state = 'creating' WHERE id = ?",
-                [failing.as_str()],
-            )
-            .unwrap();
         change(
             &mut store,
-            failing,
+            &failing,
             TerminalChange::Failed(TerminalFailed {
                 reason: TerminalFailedReason::OpenRejected,
             }),
@@ -1898,7 +1898,7 @@ mod tests {
             )
             .unwrap();
         assert_eq!(
-            (kept(&store, closing), kept(&store, failing), in_events),
+            (kept(&store, closing), kept(&store, &failing), in_events),
             (None, None, 0)
         );
     }
