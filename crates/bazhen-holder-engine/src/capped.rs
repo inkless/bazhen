@@ -29,6 +29,9 @@
 //! It cancels a wrap pending at ECH, which xterm.js does by moving the cursor back onto the last
 //! cell, so the next char overwrites it; alacritty keeps the wait and wraps that char.
 //!
+//! It keeps the last cell of a row an ED 0 erases from with a wrap pending, as xterm.js does,
+//! which erases from the column past it, where alacritty erases the cell the cursor waits on.
+//!
 //! It answers colour queries itself, as alacritty leaves them to a window that knows its colours:
 //! the program's own colour, if it set one, else what the engine was given.
 //!
@@ -466,7 +469,15 @@ impl Handler for Capped<'_> {
             // the wrap into it.
             ClearMode::Below => {
                 let whole = self.erases_from_the_row_s_start();
+                let waiting = self.0.grid().cursor.input_needs_wrap;
+                let last = self.0.grid()[line][..].last().cloned().filter(|_| waiting);
                 <Term<Sink> as Handler>::clear_screen(self.0, a);
+                if let Some(last) = last
+                    && let Some(cell) = self.0.grid_mut()[line][..].last_mut()
+                {
+                    *cell = last;
+                    cell.flags.remove(Flags::WRAPLINE);
+                }
                 self.mend_wide_chars();
                 if whole {
                     self.end_the_row_before(line);
@@ -741,6 +752,33 @@ mod tests {
         let term = fed(2, "abcde\x1b[XZ");
         assert_eq!(cells(&term, 0), "abcdeZ");
         assert!(term.grid().cursor.input_needs_wrap);
+    }
+
+    #[test]
+    fn an_erase_below_with_a_wrap_pending_keeps_the_last_cell_and_the_wait() {
+        // xterm.js erases from the column past the last, so the cell stays; alacritty erases it.
+        let term = fed(2, "\x1b[2;1Hxyz\x1b[1;1Habcdef\x1b[J");
+        assert_eq!(
+            (cells(&term, 0), cells(&term, 1)),
+            ("abcdef".into(), "......".into())
+        );
+        let term = fed(2, "\x1b[2;1Hxyz\x1b[1;1Habcdef\x1b[JZ");
+        assert_eq!(
+            (cells(&term, 0), cells(&term, 1)),
+            ("abcdef|".into(), "Z.....".into())
+        );
+        // The row no longer wraps into the rows cleared below it.
+        let term = fed(2, "abcdefg\x1b[1;6Hf\x1b[J");
+        assert_eq!(
+            (cells(&term, 0), cells(&term, 1)),
+            ("abcdef".into(), "......".into())
+        );
+        // With none pending, the cell the cursor stands on is erased with the rest.
+        let term = fed(2, "\x1b[2;1Hxyz\x1b[1;1Habcde\x1b[J");
+        assert_eq!(
+            (cells(&term, 0), cells(&term, 1)),
+            ("abcde.".into(), "......".into())
+        );
     }
 
     #[test]

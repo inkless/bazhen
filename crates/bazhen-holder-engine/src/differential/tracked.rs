@@ -49,16 +49,30 @@ impl Case {
                 endings[ended].fill(false);
                 endings
             });
-            // Mirrors `Capped`'s xterm.js deviation: ECH takes a cursor waiting to wrap back onto
-            // the last cell. Only that case; the other erases keep the wait, as alacritty does.
+            // Mirrors `Capped`'s xterm.js deviations with a wrap pending, for these erases only; the
+            // others keep the wait and erase as alacritty does. ECH takes the cursor back onto the
+            // last cell; ED 0 leaves that cell.
             let cancels_wait = matches!(action, Action::EraseChars(_))
                 && self.full.term.grid().cursor.input_needs_wrap;
+            let kept = (matches!(action, Action::EraseDisplay(0))
+                && self.full.term.grid().cursor.input_needs_wrap)
+                .then(|| {
+                    let grid = self.full.term.grid();
+                    let line = grid.cursor.point.line;
+                    (line, grid[line][..].last().cloned())
+                });
             match (action.bytes(), action) {
                 (Some(bytes), _) => {
                     self.feed(bytes.as_bytes(), cuts);
                     if cancels_wait {
                         self.full.term.grid_mut().cursor.input_needs_wrap = false;
                         self.wide.term.grid_mut().cursor.input_needs_wrap = false;
+                    }
+                    if let Some((line, Some(cell))) = kept
+                        && let Some(last) = self.full.term.grid_mut()[line][..].last_mut()
+                    {
+                        *last = cell;
+                        last.flags.remove(Flags::WRAPLINE);
                     }
                 }
                 (None, &Action::Resize(cols, rows)) => {
