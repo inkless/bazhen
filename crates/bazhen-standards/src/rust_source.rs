@@ -320,6 +320,26 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn names_a_file_with_frontmatter_unparsed_whether_or_not_a_shebang_precedes_it() {
+        let frontmatter = "---\n[package]\nedition = \"2024\"\n---\nfn main() {}\n";
+        assert_eq!(
+            rules(&[
+                ("crates/a/src/bare.rs", frontmatter),
+                (
+                    "crates/a/src/shebang.rs",
+                    &format!("#!/usr/bin/env cargo\n{frontmatter}")
+                ),
+                ("crates/a/src/plain.rs", "fn main() {}\n"),
+            ]),
+            [
+                "rust.unparsed crates/a/src/bare.rs:1",
+                "rust.unparsed crates/a/src/shebang.rs:2",
+                "parsed crates/a/src/plain.rs",
+            ]
+        );
+    }
+
+    #[test]
     fn reads_raw_identifiers_as_their_names_and_strings_as_their_values() {
         let tokens: Vec<TokenTree> = lexed(r#"r#allow allow r#é é r"a\n" "b\n" b"c" 1"#)
             .tokens

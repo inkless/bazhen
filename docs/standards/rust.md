@@ -49,6 +49,14 @@ its fuzz crate, `crates/<name>/fuzz`, a workspace of its own because it builds o
 container (`tests/real/Dockerfile`), so a lint that fires in CI fires locally too. Upgrading the
 toolchain is a commit of its own: new lints arrive with it, and the commit fixes them.
 
+Frontmatter, a `---` block after a byte order mark or shebang, is unstable (E0658) on the pinned
+compiler. The rules refuse a file that has it, but only because syn rejects the `-` tokens it
+lexes to, so no rule reads it as code. Once rustc skips it, it would hide code from the rules as
+a shebang does. A bump of the toolchain, of syn or of proc-macro2 must check that
+`names_a_file_with_frontmatter_unparsed_whether_or_not_a_shebang_precedes_it` still passes. If
+frontmatter has stabilised, the bump teaches the reader in `bazhen-standards` and falsify's
+`rust_code` to skip it, and changes that test to expect the file to parse.
+
 Protocol types that more than one program speaks live in a crate of their own, not inside the
 binary that first uses them, so every other speaker can depend on them directly.
 
