@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use proc_macro2::{Delimiter, LineColumn, TokenStream, TokenTree};
+use proc_macro2::{Delimiter, Group, LineColumn, Span, TokenStream, TokenTree};
 use quote::ToTokens;
 use syn::ext::IdentExt as _;
 use syn::visit::{self, Visit};
@@ -181,6 +181,55 @@ impl Flat {
             Tok::Leaf(t) => Some(t.span().start()),
             Tok::Close => None,
         }
+    }
+
+    /// Whether a closure literal starts at `i`, `|..|` or `move |..|`, whose parameters name no
+    /// byte type and no type of a capitalised name, which may carry bytes: a closure is no buffer
+    /// to read into, but one that takes bytes may be handed them.
+    fn closure_at(&self, i: usize) -> bool {
+        let open = if self.word(i, "move") { i + 1 } else { i };
+        if !self.punct(open, '|') {
+            return false;
+        }
+        let mut close = open + 1;
+        while close < self.len() && !self.punct(close, '|') {
+            close = if self.open(close).is_some() {
+                self.close_of(close) + 1
+            } else {
+                close + 1
+            };
+        }
+        let params = self.stream(open + 1, close.min(self.len()));
+        !bytes_in(params.clone()) && !capitalised(params)
+    }
+
+    /// Whether the token at `i` is in a `use` item: a `use` comes before it in its statement.
+    fn in_use(&self, i: usize) -> bool {
+        (0..i)
+            .rev()
+            .take_while(|j| !self.punct(*j, ';'))
+            .any(|j| self.word(j, "use"))
+    }
+
+    /// The tokens from `from` to `to`, brackets and all.
+    fn stream(&self, from: usize, to: usize) -> TokenStream {
+        let mut out = Vec::new();
+        let mut i = from;
+        while i < to {
+            match self.toks.get(i) {
+                Some(Tok::Leaf(t)) => out.push(t.clone()),
+                Some(Tok::Open(d, _)) => {
+                    let close = self.close_of(i).min(to);
+                    let mut group = Group::new(*d, self.stream(i + 1, close));
+                    group.set_span(Span::call_site());
+                    out.push(TokenTree::Group(group));
+                    i = close;
+                }
+                _ => {}
+            }
+            i += 1;
+        }
+        out.into_iter().collect()
     }
 
     /// Whether the token at `i` is a lowercase name, as a binding is.
@@ -567,13 +616,22 @@ pub fn body_reads(body: &Flat, skip: &BTreeSet<usize>) -> bool {
                 let close = body.close_of(i + 2);
                 let empty = close == i + 3;
                 let flag = close == i + 4 && body.word_in(i + 3, &["true", "false"]).is_some();
-                return !empty && !flag;
+                let closure_given = body.word(i + 1, "read") && body.closure_at(i + 3);
+                return !empty && !flag && !closure_given;
             }
             return body.word(i + 1, "fill_buf") && call(i + 2);
         }
         if body.colons(i) {
             let read = body.word_in(i + 2, &READS).is_some() || body.word(i + 2, "fill_buf");
-            return read && !skip.contains(&(i + 2)) && call(i + 3);
+            // A read named and not called (`let read = libc::read;`, `run(fd, fs::read)`) is
+            // called wherever it is handed to, a place the rule can't follow.
+            let called = body.call_after(i + 3);
+            let value = !called
+                && !body.in_use(i)
+                && !body.punct(i + 3, '!')
+                && !body.colons(i + 3)
+                && !i.checked_sub(1).is_some_and(|b| body.word(b, "Self"));
+            return read && !skip.contains(&(i + 2)) && (called || value);
         }
         match name(i).as_deref() {
             Some("io") => body.colons(i + 1) && body.word(i + 3, "copy") && call(i + 4),
@@ -594,7 +652,8 @@ pub fn body_reads(body: &Flat, skip: &BTreeSet<usize>) -> bool {
 }
 
 /// Whether `body` calls a read by a bare name, as a `use libc::read;` lets it, that isn't a
-/// function of the file's own (`own`), which is read where it is defined.
+/// function of the file's own (`own`), which is read where it is defined. A name the function
+/// binds, a closure or a parameter, is a read as well: what it is bound to can't be followed.
 pub fn bare_reads(body: &Flat, skip: &BTreeSet<usize>, own: &BTreeSet<String>) -> bool {
     (0..body.len()).any(|i| {
         let named =
@@ -930,4 +989,14 @@ pub fn binds_byte_variant(
         }
     }
     false
+}
+
+/// Whether `stream` names something with a capital: a type that may carry bytes, or a pattern of
+/// a variant.
+fn capitalised(stream: TokenStream) -> bool {
+    stream.into_iter().any(|t| match t {
+        TokenTree::Ident(w) => w.to_string().starts_with(|c: char| c.is_ascii_uppercase()),
+        TokenTree::Group(g) => capitalised(g.stream()),
+        _ => false,
+    })
 }

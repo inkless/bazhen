@@ -133,6 +133,8 @@ pub struct Resolution {
     pub items: Vec<ItemId>,
     pub modules: Vec<ModuleId>,
     pub unresolved: BTreeSet<String>,
+    /// Whether a path of it goes into a crate outside the workspace, which names no item here.
+    pub external: bool,
 }
 
 impl Resolution {
@@ -162,6 +164,7 @@ impl Resolution {
             }
         }
         self.unresolved.extend(from.unresolved.iter().cloned());
+        self.external |= from.external;
     }
 
     /// Whether it names nothing, not even a name it couldn't settle.
@@ -398,7 +401,10 @@ impl<'a> ModuleTable<'a> {
         if tail.is_empty() {
             return at;
         }
-        let mut out = Resolution::default();
+        let mut out = Resolution {
+            external: at.external,
+            ..Resolution::default()
+        };
         if at.stops() {
             out.unresolved.insert(last.to_owned());
         }
@@ -786,7 +792,10 @@ impl<'a> ModuleTable<'a> {
             };
         }
         if self.is_crate(module, name) {
-            Resolution::default()
+            Resolution {
+                external: true,
+                ..Resolution::default()
+            }
         } else {
             Resolution::unresolved(name)
         }

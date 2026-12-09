@@ -392,10 +392,6 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-daemon/src/doctor.rs::refresh_env" = """\
   hands its body to edge::edge for EnvRefreshRequest, which the protocol's edge target fuzzes; \
   reads no path"""
-"crates/bazhen-daemon/src/notify.rs::page" = """\
-  reads the log's events on the store's SQLite reader, which holds no bytes from outside, and \
-  decodes each stored payload, which the store checked as it recorded it, into the protocol's own \
-  types; parses nothing a client sent"""
 "crates/bazhen-daemon/src/waits.rs::messages" = """\
   hands its body to edge::edge for WaitMessagesRequest, which the protocol's edge target fuzzes; \
   reads no path"""
@@ -1446,12 +1442,6 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   hands a connection's fd to bazhen_peer::of, which asks the kernel for the peer; reads no bytes"""
 "crates/bazhen-daemon/src/readiness.rs::StoreSource::read" = """\
   opens the store's reader connection and runs the query it is given; reads no bytes"""
-"crates/bazhen-daemon/src/readiness.rs::StoreSource::boot" = """\
-  queries the store through StoreSource::read for the newest event id and the starts waiting; \
-  reads no bytes"""
-"crates/bazhen-daemon/src/readiness.rs::StoreSource::events" = """\
-  queries the store through StoreSource::read for the events after an id, which the store wrote; \
-  reads no bytes"""
 "crates/bazhen-daemon/src/peer.rs::Tcp::read" = """\
   finds the caller's end and its holders through bazhen_peer::tcp, whose row and link decoders the \
   proc_net_tcp target fuzzes, and reads each holder by bazhen_peer::of_pid; parses no bytes \
@@ -1486,14 +1476,6 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-peer/src/tcp.rs::Proc::stat" = """\
   reads /proc/<pid>/stat whole and returns its bytes unparsed; unseen hands them to \
   start_time::start_ticks and stat_field, which the proc_stat target fuzzes"""
-"crates/bazhen-daemon/src/callers.rs::Stored::reads" = """\
-  opens the store's reader connection for queries; reads no bytes"""
-"crates/bazhen-daemon/src/callers.rs::Stored::agent_of" = """\
-  looks a token's hash up in the store through tokens::agent_of; parses no bytes"""
-"crates/bazhen-daemon/src/callers.rs::Stored::untokened" = """\
-  looks an agent id up in the store; parses no bytes"""
-"crates/bazhen-daemon/src/callers.rs::Stored::codex_agent" = """\
-  looks a thread up in the store and checks the id it names; parses no bytes"""
 "crates/bazhen-daemon/src/callers.rs::who" = """\
   reads the peer through Peers::read and the credentials through Stored; parses no bytes"""
 "crates/bazhen/src/attach/direct.rs::open" = """\

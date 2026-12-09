@@ -106,11 +106,12 @@ fn outer_attribute(tokens: &[TokenTree], i: usize) -> Option<bool> {
 /// `#[cfg(test)]`, its attributes before and after with it, in every group. The tokens kept keep their spans, so
 /// their lines.
 pub fn product(stream: TokenStream) -> TokenStream {
-    product_in(stream, Delimiter::None)
+    product_in(stream, Delimiter::None, false)
 }
 
-/// `stream`, the contents of a group in `delimiter`, without what only tests compile.
-fn product_in(stream: TokenStream, delimiter: Delimiter) -> TokenStream {
+/// `stream`, the contents of a group in `delimiter`, without what only tests compile. `types`:
+/// the group is where types are written, so a `<` in it opens a generic.
+fn product_in(stream: TokenStream, delimiter: Delimiter, types: bool) -> TokenStream {
     let tokens: Vec<TokenTree> = stream.into_iter().collect();
     let list = matches!(delimiter, Delimiter::Parenthesis | Delimiter::Bracket);
     let mut out = Vec::new();
@@ -123,7 +124,7 @@ fn product_in(stream: TokenStream, delimiter: Delimiter) -> TokenStream {
                 if let Some(start) = attributes.take() {
                     out.truncate(start);
                 }
-                i = test_item_end(&tokens, i + 2, list);
+                i = test_item_end(&tokens, i + 2, list, types);
                 continue;
             }
             Some(false) => {
@@ -135,7 +136,9 @@ fn product_in(stream: TokenStream, delimiter: Delimiter) -> TokenStream {
         }
         out.push(match token {
             TokenTree::Group(g) => {
-                let mut kept = Group::new(g.delimiter(), product_in(g.stream(), g.delimiter()));
+                let inner = types || writes_types(&tokens, i);
+                let mut kept =
+                    Group::new(g.delimiter(), product_in(g.stream(), g.delimiter(), inner));
                 kept.set_span(g.span());
                 TokenTree::Group(kept)
             }
@@ -146,11 +149,58 @@ fn product_in(stream: TokenStream, delimiter: Delimiter) -> TokenStream {
     out.into_iter().collect()
 }
 
+/// Whether the group at `tokens[at]` is where types are written: the body of a `struct`, `enum` or
+/// `union`, the fields of a tuple struct, or a function's parameters. Back to the item's start
+/// (the last `;` or `{…}`), the keyword names it, and a function's body is no parameter list.
+fn writes_types(tokens: &[TokenTree], at: usize) -> bool {
+    let Some(TokenTree::Group(group)) = tokens.get(at) else {
+        return false;
+    };
+    let mut first_paren = true;
+    // How deep in a generic's `<…>`, which may hold groups of its own (`Fn()`, `{1}`), going back.
+    let mut angles = 0usize;
+    for (k, token) in tokens
+        .get(..at)
+        .unwrap_or_default()
+        .iter()
+        .enumerate()
+        .rev()
+    {
+        let before = k.checked_sub(1).and_then(|b| tokens.get(b));
+        match token {
+            TokenTree::Punct(p)
+                if p.as_char() == '>' && !is_punct(before, '-') && !is_punct(before, '=') =>
+            {
+                angles += 1;
+            }
+            TokenTree::Punct(p) if p.as_char() == '<' && angles > 0 => angles -= 1,
+            _ if angles > 0 => {}
+            TokenTree::Punct(p) if p.as_char() == ';' => return false,
+            TokenTree::Group(g) if g.delimiter() == Delimiter::Brace => return false,
+            TokenTree::Group(g) if g.delimiter() == Delimiter::Parenthesis => first_paren = false,
+            TokenTree::Ident(word) => match word.to_string().as_str() {
+                "struct" => {
+                    return matches!(group.delimiter(), Delimiter::Brace | Delimiter::Parenthesis);
+                }
+                "enum" => return group.delimiter() == Delimiter::Brace,
+                // `union` is a keyword only before the name it declares: `if union > 0` is a variable.
+                "union" if matches!(tokens.get(k + 1), Some(TokenTree::Ident(_))) => {
+                    return group.delimiter() == Delimiter::Brace;
+                }
+                "fn" => return group.delimiter() == Delimiter::Parenthesis && first_paren,
+                _ => {}
+            },
+            _ => {}
+        }
+    }
+    false
+}
+
 /// Where what starts at `from`, past any more attributes, ends. An element of a list, in `(…)`
 /// or `[…]` when `list`, or a field, variant or bare expression (`is_element`), ends just past
 /// its `,` or `;`, or at the group's end; a `,` inside a type's `<…>` is the type's. An item ends
 /// just past its first `;` or `{ … }`.
-fn test_item_end(tokens: &[TokenTree], from: usize, list: bool) -> usize {
+fn test_item_end(tokens: &[TokenTree], from: usize, list: bool, types: bool) -> usize {
     let mut start = from;
     while outer_attribute(tokens, start).is_some() {
         start += 2;
@@ -163,7 +213,13 @@ fn test_item_end(tokens: &[TokenTree], from: usize, list: bool) -> usize {
     while let Some(token) = tokens.get(i) {
         i += 1;
         match token {
-            TokenTree::Punct(p) if element && p.as_char() == '<' => angles += 1,
+            TokenTree::Punct(p)
+                if element
+                    && p.as_char() == '<'
+                    && (types || turbofish(tokens, i - 1) || starts_operand(previous)) =>
+            {
+                angles += 1;
+            }
             TokenTree::Punct(p)
                 if element
                     && p.as_char() == '>'
@@ -184,6 +240,24 @@ fn test_item_end(tokens: &[TokenTree], from: usize, list: bool) -> usize {
         previous = Some(token);
     }
     i
+}
+
+/// Whether what comes just after `previous`, the token before it, starts an operand rather than
+/// follows one: a `<` there opens a qualified path (`<T as Trait<u8, u8>>::f()`), where after an
+/// operand it compares. A `<` after another `<` is half of a shift.
+fn starts_operand(previous: Option<&TokenTree>) -> bool {
+    match previous {
+        None => true,
+        Some(TokenTree::Punct(p)) => p.as_char() != '<',
+        Some(_) => false,
+    }
+}
+
+/// Whether the `<` at `tokens[at]` follows `::`, which a generic of an expression does.
+fn turbofish(tokens: &[TokenTree], at: usize) -> bool {
+    at.checked_sub(2).is_some_and(|colons| {
+        is_punct(tokens.get(colons), ':') && is_punct(tokens.get(colons + 1), ':')
+    })
 }
 
 /// Whether `tokens` start an item or statement that ends only at its `;`, whatever `{…}` it
@@ -334,5 +408,49 @@ mod tests {
             kept(text),
             "enum Source Codex enum Id Claude enum Last A fn d Deps Deps harnesses compiled d struct T ClaudeThing const L u8 2 2 fn f kept"
         );
+    }
+
+    /// A `<` in an initialiser, an argument or an array is a comparison, not a generic: reading it
+    /// as one skips the `,` that ends the test-only element and leaves out what follows, which may
+    /// be code that reads from outside.
+    #[test]
+    fn ends_a_test_element_at_its_comma_where_a_less_than_is_a_comparison() {
+        let text = "fn f() { S { #[cfg(test)] ok: a<b, n: g() } }\nfn h() { c(#[cfg(test)] a<b, d) }\nfn i() { [#[cfg(test)] a < b, e] }\nfn j() { (#[cfg(test)] a<b, k) }\n";
+        assert_eq!(kept(text), "fn f S n g fn h c d fn i e fn j k");
+        // What an earlier item was doesn't make a later initialiser a type's body.
+        let text = "struct A;\nconst X: S = S { #[cfg(test)] ok: a<b, n: 1 };\n";
+        assert_eq!(kept(text), "struct A const X S S n 1");
+        let text = "struct A { x: u8 }\nconst X: S = S { #[cfg(test)] ok: a<b, n: 1 };\n";
+        assert_eq!(kept(text), "struct A x u8 const X S S n 1");
+        // A variable named `union` isn't a union's body.
+        let text = "fn f() { if union > 0 { S { #[cfg(test)] ok: a<b, n: g() } } }\n";
+        assert_eq!(kept(text), "fn f if union 0 S n g");
+    }
+
+    /// Where a `<` can only open a generic, in a type's body or a function's parameters, and after
+    /// a turbofish's `::`, a `,` inside it doesn't end the element.
+    #[test]
+    fn keeps_a_generic_whole_in_a_test_element_of_a_declaration_or_after_a_turbofish() {
+        let text = "struct S { #[cfg(test)] seen: HashMap<String, Vec<u8>>, kept: u8 }\nstruct T(#[cfg(test)] Map<u8, u8>, U);\nenum E { A { #[cfg(test)] m: Map<u8, u8>, k: u8 }, #[cfg(test)] B(Map<u8, u8>), C }\nunion V { #[cfg(test)] m: Map<u8, u8>, k: u8 }\nfn f(#[cfg(test)] m: Map<u8, u8>, k: u8) {}\nfn g() { c(#[cfg(test)] f::<u8, u8>(), d); [#[cfg(test)] f::<u8, u8>(), e]; }\n";
+        assert_eq!(
+            kept(text),
+            "struct S kept u8 struct T U enum E A k u8 C union V k u8 fn f k u8 fn g c d e"
+        );
+    }
+
+    /// A generic's own groups (`Fn()`, `{1}`) don't end the search back for the item that makes a
+    /// group where types are written, and a qualified path's `<` opens a generic.
+    #[test]
+    fn keeps_a_generic_whole_past_a_generics_groups_and_in_a_qualified_path() {
+        let text = "fn f<T: Fn()>(#[cfg(test)] m: Map<u8, u8>, k: u8) {}\nstruct S<const N: usize = {1}> { #[cfg(test)] hidden: Map<u8, u8>, kept: u8 }\nstruct U<T: Fn()>(#[cfg(test)] Map<u8, u8>, V);\nfn g() { S { #[cfg(test)] x: <T as Trait<u8, u8>>::f(), kept: 1 }; c(#[cfg(test)] <T as Trait<u8, u8>>::f(), d); }\n";
+        assert_eq!(
+            kept(text),
+            "fn f T Fn k u8 struct S const N usize 1 kept u8 struct U T Fn V fn g S kept 1 c d"
+        );
+        let file = syn::parse2::<syn::File>(product(lexed(text).tokens));
+        assert!(file.is_ok(), "what is kept parses");
+        // A `<` after an operand, or half of a shift, still compares.
+        let text = "fn h() { S { #[cfg(test)] a: x << 3, #[cfg(test)] b: y(1) < z, n: g() } }\n";
+        assert_eq!(kept(text), "fn h S n g");
     }
 }

@@ -15,7 +15,8 @@ use crate::finding::Finding;
 use crate::lists::Reasons;
 use crate::product::Product;
 use crate::resolver::{
-    ItemId, ItemKind, ModuleId, ModuleTable, Named, Node, Resolution, UseBinding, type_paths,
+    ItemId, ItemKind, ModuleId, ModuleTable, Named, Node, Resolution, UseBinding, path_before,
+    type_paths,
 };
 use crate::rust_source::is_punct;
 
@@ -91,16 +92,22 @@ fn tokens(node: &impl ToTokens) -> TokenStream {
 /// since holding it isn't reading it. A u8 is one however its path is written:
 /// `::core::primitive::u8` too.
 pub fn bytes_in(stream: TokenStream) -> bool {
+    bytes_in_with(stream, &|_| false)
+}
+
+/// `bytes_in`, but a `Read` or `Reader` that `ours` says is a type of the workspace's own isn't
+/// one by its name: such a type carries bytes only if its own fields do, which the carriers find.
+pub fn bytes_in_with(stream: TokenStream, ours: &dyn Fn(&Named) -> bool) -> bool {
     let tokens: Vec<TokenTree> = stream.into_iter().collect();
     tokens.iter().enumerate().any(|(i, token)| match token {
         TokenTree::Group(g) => {
             let inner: Vec<TokenTree> = g.stream().into_iter().collect();
             (g.delimiter() == Delimiter::Bracket && u8_at(&inner, 0).is_some())
-                || bytes_in(g.stream())
+                || bytes_in_with(g.stream(), ours)
         }
         TokenTree::Ident(word) => {
             let word = word.unraw().to_string();
-            reader(&word)
+            (reader(&word) && !own_reader(&tokens, i, &word, ours))
                 || (matches!(word.as_str(), "Vec" | "VecDeque")
                     && is_punct(tokens.get(i + 1), '<')
                     && u8_at(&tokens, i + 2).is_some_and(|end| is_punct(tokens.get(end), '>')))
@@ -115,6 +122,29 @@ pub fn bytes_in(stream: TokenStream) -> bool {
         }
         _ => false,
     })
+}
+
+/// Whether the `Read` or `Reader` at `tokens[i]` is a type of the workspace's own, by its path.
+fn own_reader(tokens: &[TokenTree], i: usize, word: &str, ours: &dyn Fn(&Named) -> bool) -> bool {
+    matches!(word, "Read" | "Reader")
+        && ours(&Named {
+            name: word.to_owned(),
+            path: path_before(tokens, i),
+        })
+}
+
+/// Whether every name `r` may be is a struct, enum or union of the workspace: it resolves, to
+/// nothing else and no module, and leaves nothing open.
+fn only_types(table: &ModuleTable<'_>, r: &Resolution) -> bool {
+    r.unresolved.is_empty()
+        && !r.external
+        && r.modules.is_empty()
+        && !r.items.is_empty()
+        && r.items.iter().all(|id| {
+            table.item(*id).is_some_and(|i| {
+                matches!(i.kind, ItemKind::Struct | ItemKind::Enum | ItemKind::Union)
+            })
+        })
 }
 
 /// Whether `word` names a reader, a buffer of bytes, a handle that can only be read, or a
@@ -283,14 +313,15 @@ impl<'t> Holds<'_, 't> {
 
     /// Whether a type written as `stream` in `module` holds bytes: a byte type, or a carrier.
     fn holds(&self, stream: TokenStream, module: ModuleId) -> bool {
-        bytes_in(stream.clone())
-            || type_paths(stream).iter().any(|n| {
-                carries(
-                    &resolve_named(self.table, module, n),
-                    &self.found,
-                    &self.names,
-                )
-            })
+        bytes_in_with(stream.clone(), &|n| {
+            only_types(self.table, &resolve_named(self.table, module, n))
+        }) || type_paths(stream).iter().any(|n| {
+            carries(
+                &resolve_named(self.table, module, n),
+                &self.found,
+                &self.names,
+            )
+        })
     }
 }
 
@@ -317,7 +348,13 @@ fn found_of(table: &ModuleTable<'_>, types: &[Ty]) -> BTreeSet<Ty> {
         .collect();
     let mut found: BTreeSet<Ty> = types
         .iter()
-        .filter(|ty| item_of(table, **ty).is_some_and(|i| bytes_in(item_types(i.node))))
+        .filter(|ty| {
+            item_of(table, **ty).is_some_and(|i| {
+                bytes_in_with(item_types(i.node), &|n| {
+                    only_types(table, &resolve_named(table, i.module, n))
+                })
+            })
+        })
         .copied()
         .collect();
     // A type holding a carrier carries bytes too, however deep: repeat until nothing is added.
@@ -624,6 +661,14 @@ impl Scope<'_, '_> {
             .into_iter()
             .map(|m| resolve_named(self.table, m, named))
             .collect()
+    }
+
+    /// Whether `named`, written at `at`, is a struct, enum or union of the workspace's own on every
+    /// reading of it.
+    pub fn ours(&self, named: &Named, at: LineColumn) -> bool {
+        self.resolutions(named, at)
+            .iter()
+            .all(|r| only_types(self.table, r))
     }
 
     /// The fields holding the bytes of the type `named`, at `at`, names; `None` if not a carrier.
