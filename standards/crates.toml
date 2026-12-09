@@ -263,9 +263,6 @@ codex.why = "the doctor reply's field for one harness's block"
 "crates/bazhen-store/src/agent_events.rs".names = ["\"codex-thread", "\"Codex", "CodexThread"]
 "crates/bazhen-store/src/agent_events.rs".why = """\
   the stored `codex-thread` ref, which one live agent at a time may hold"""
-"crates/bazhen-store/src/agents.rs".names = ["codex_agent", "\"codex", "\"codex-thread"]
-"crates/bazhen-store/src/agents.rs".why = """\
-  caller identity's query, for callers.rs: the live agent bound to a Codex thread"""
 "crates/bazhen-standards/src/frozen.rs".names = ["\"codex", "\"codex-fixtures", "\"Codex"]
 "crates/bazhen-standards/src/frozen.rs".why = """\
   holds the fixtures frozen when the Rust daemon took over, one folder of them what the TypeScript \

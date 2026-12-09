@@ -27,6 +27,9 @@ const THEMES: [TuiTheme; 1] = [TuiTheme::Dark];
 #[derive(Debug, Clone)]
 pub(crate) struct StubHarness {
     caps: Capabilities,
+    /// The kind of ref its sessions are bound by, where a test names one; else the one of the
+    /// harness it is served as.
+    session_kind: Option<ExternalRefKind>,
     /// Each launch's request, in order.
     pub(crate) launches: Arc<Mutex<Vec<LaunchRequest>>>,
     /// What each question of whether an agent listens was asked with, in order.
@@ -64,6 +67,7 @@ impl StubHarness {
     pub(crate) fn new(caps: Capabilities) -> Self {
         Self {
             caps,
+            session_kind: None,
             launches: Arc::default(),
             resumes_asked: Arc::default(),
             refusal: None,
@@ -75,6 +79,14 @@ impl StubHarness {
             pushes: Arc::default(),
             gate: Arc::default(),
             listens: Arc::default(),
+        }
+    }
+
+    /// The same, binding its sessions by `kind` whatever harness it is served as.
+    pub(crate) fn binding(self, kind: ExternalRefKind) -> Self {
+        Self {
+            session_kind: Some(kind),
+            ..self
         }
     }
 
@@ -129,9 +141,13 @@ impl StubHarness {
         }
     }
 
-    /// Harnesses serving the stub alone, as `id`.
+    /// Harnesses serving the stub alone, as `id`, its sessions bound as `id`'s are.
     pub(crate) fn served_as(&self, id: HarnessId) -> Harnesses {
-        Harnesses::new(vec![(id, Box::new(self.clone()))])
+        let stub = Self {
+            session_kind: Some(self.session_kind.unwrap_or_else(|| id.session_kind())),
+            ..self.clone()
+        };
+        Harnesses::new(vec![(id, Box::new(stub))])
     }
 }
 
@@ -190,7 +206,7 @@ impl Harness for StubHarness {
             // Whatever it was asked for, it draws for its one theme.
             theme: request.theme.map(|_| TuiTheme::Dark),
             session: Some(SessionRef {
-                kind: ExternalRefKind::ClaudeSession,
+                kind: self.session_kind.unwrap_or(ExternalRefKind::ClaudeSession),
                 id: STUB_SESSION.to_owned(),
             }),
         }))
