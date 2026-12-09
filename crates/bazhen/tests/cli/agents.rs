@@ -73,7 +73,7 @@ fn lists_the_live_agents_each_led_by_its_name_or_its_id_and_says_when_none_runs(
     state(
         &s,
         json!({ "agents": [
-        agent(AGENT, "BZ-127", json!({})),
+        agent(AGENT, "dev-27", json!({})),
         agent(OTHER, "old", json!({ "state": "closed" })),
         agent(THIRD, "", json!({ "state": "failed" })),
         agent(FOURTH, "", json!({})),
@@ -88,7 +88,7 @@ fn lists_the_live_agents_each_led_by_its_name_or_its_id_and_says_when_none_runs(
     assert_eq!(
         some.stdout,
         format!(
-            "BZ-127  {AGENT}  codex  running  bazhen  /work\n{FOURTH}  codex  running  bazhen  /work\n"
+            "dev-27  {AGENT}  codex  running  bazhen  /work\n{FOURTH}  codex  running  bazhen  /work\n"
         )
     );
     assert_eq!(none.stdout, "no agents\n");
@@ -164,7 +164,7 @@ fn json_gives_a_program_each_live_agents_signal_listening_headline_tasks_and_ope
     state(
         &s,
         json!({
-            "agents": [agent(AGENT, "BZ-127", busy), agent(OTHER, "gone", json!({ "state": "closed" }))],
+            "agents": [agent(AGENT, "dev-27", busy), agent(OTHER, "gone", json!({ "state": "closed" }))],
             "tasks": [task(TASK, "t", json!({}))],
             "assignments": [assigned(TASK, AGENT, json!({})), assigned(TASK2, AGENT, json!({ "state": "ended" }))],
             "attention": [item(open, "open"), item("attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d", "closed")],
@@ -184,7 +184,7 @@ fn json_gives_a_program_each_live_agents_signal_listening_headline_tasks_and_ope
     assert_eq!(
         printed,
         json!([{
-            "id": AGENT, "name": "BZ-127", "harness": "codex", "state": "running", "project": "bazhen",
+            "id": AGENT, "name": "dev-27", "harness": "codex", "state": "running", "project": "bazhen",
             "cwd": "/work", "launchedBy": OTHER,
             "signal": { "value": "working", "source": "native", "ageSeconds": null },
             "listening": true,
@@ -256,13 +256,13 @@ fn whoami_says_who_the_agent_is_who_launched_it_and_whom_it_reports_to_on_each_t
         json!({
             "tasks": [task(TASK, "Write the notes", json!({}))],
             "assignments": [parent.clone(), assigned(TASK, AGENT, json!({ "parentAssignmentId": parent["id"] }))],
-            "agents": [agent(AGENT, "BZ-127", json!({ "launchedBy": OTHER })), agent(OTHER, "coordinator-1", json!({}))],
+            "agents": [agent(AGENT, "dev-27", json!({ "launchedBy": OTHER })), agent(OTHER, "coordinator-1", json!({}))],
         }),
     )?;
     assert_eq!(
         s.bazhen_with(&["agents", "whoami"], AS_AGENT)?.stdout,
         format!(
-            "BZ-127  {AGENT}\ncodex  running  bazhen  /work\nlaunched by coordinator-1\ntasks:\n  \
+            "dev-27  {AGENT}\ncodex  running  bazhen  /work\nlaunched by coordinator-1\ntasks:\n  \
              {TASK}  Write the notes  as worker, reporting to coordinator-1\n"
         )
     );
@@ -278,7 +278,7 @@ fn whoami_reports_to_a_tasks_owner_or_else_the_human_and_says_a_launch_role() ->
         json!({
             "tasks": [task(TASK, "t", json!({ "ownerAgentId": OTHER }))],
             "assignments": [assigned(TASK, AGENT, json!({}))],
-            "agents": [agent(AGENT, "BZ-127", json!({})), agent(OTHER, "coordinator-1", json!({}))],
+            "agents": [agent(AGENT, "dev-27", json!({})), agent(OTHER, "coordinator-1", json!({}))],
         }),
     )?;
     let owned = s.bazhen_with(&["agents", "whoami"], AS_AGENT)?;
@@ -287,11 +287,11 @@ fn whoami_reports_to_a_tasks_owner_or_else_the_human_and_says_a_launch_role() ->
         json!({
             "tasks": [task(TASK, "t", json!({}))],
             "assignments": [assigned(TASK, AGENT, json!({}))],
-            "agents": [agent(AGENT, "BZ-127", json!({ "role": "reviewer" }))],
+            "agents": [agent(AGENT, "dev-27", json!({ "role": "reviewer" }))],
         }),
     )?;
     let human = s.bazhen_with(&["agents", "whoami"], AS_AGENT)?;
-    state(&s, json!({ "agents": [agent(AGENT, "BZ-127", json!({}))] }))?;
+    state(&s, json!({ "agents": [agent(AGENT, "dev-27", json!({}))] }))?;
     let idle = s.bazhen_with(&["agents", "whoami"], AS_AGENT)?;
     assert!(
         owned
@@ -326,7 +326,7 @@ fn whoami_names_the_agent_the_daemon_takes_the_command_for_whatever_the_environm
     let s = Scene::new()?;
     state(
         &s,
-        json!({ "agents": [on_thread(AGENT, "BZ-127", THREAD), agent(OTHER, "starter-1", json!({}))] }),
+        json!({ "agents": [on_thread(AGENT, "dev-27", THREAD), agent(OTHER, "starter-1", json!({}))] }),
     )?;
     let codex_naming_other = [("CODEX_THREAD_ID", THREAD), ("BAZHEN_AGENT_ID", OTHER)];
     let mut shown = Vec::new();
@@ -343,9 +343,9 @@ fn whoami_names_the_agent_the_daemon_takes_the_command_for_whatever_the_environm
     assert_eq!(
         shown,
         [
-            format!("BZ-127  {AGENT}"),
+            format!("dev-27  {AGENT}"),
             format!("starter-1  {OTHER}"),
-            format!("BZ-127  {AGENT}")
+            format!("dev-27  {AGENT}")
         ]
     );
     assert_eq!(s.daemon.routes()[4..], ["GET /v1/caller", "GET /v1/state"]);
@@ -357,7 +357,7 @@ fn whoami_names_no_agent_the_daemon_doesnt_take_the_command_for() -> Res<()> {
     let s = Scene::new()?;
     state(
         &s,
-        json!({ "agents": [on_thread(AGENT, "BZ-127", THREAD)] }),
+        json!({ "agents": [on_thread(AGENT, "dev-27", THREAD)] }),
     )?;
     s.daemon.takes(None)?;
     let human = s.bazhen_with(&["agents", "whoami"], &[("CODEX_THREAD_ID", THREAD)])?;

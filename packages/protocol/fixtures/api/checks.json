@@ -47,9 +47,9 @@
   },
   "agentName": [
     {
-      "input": "BZ-127",
+      "input": "dev-27",
       "ok": true,
-      "value": "BZ-127"
+      "value": "dev-27"
     },
     {
       "input": "a",
@@ -139,9 +139,9 @@
   ],
   "agentRef": [
     {
-      "input": "BZ-127",
+      "input": "dev-27",
       "ok": true,
-      "value": "BZ-127"
+      "value": "dev-27"
     },
     {
       "input": "a",

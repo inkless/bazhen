@@ -159,7 +159,7 @@ mod tests {
 
     #[test]
     fn encodes_a_path_segment_as_encode_uri_component_does() {
-        assert_eq!(encode_uri_component("BZ-127"), "BZ-127");
+        assert_eq!(encode_uri_component("dev-27"), "dev-27");
         assert_eq!(encode_uri_component("a b/é?"), "a%20b%2F%C3%A9%3F");
         assert_eq!(encode_uri_component("!~*'()._"), "!~*'()._");
     }

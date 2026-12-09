@@ -281,7 +281,7 @@ fn names_the_agent_proves_it_and_names_the_device_on_whoamis_calls() -> Res<()> 
         .answer::<agents::StateSnapshot>(
             "GET /v1/state",
             snapshot(json!({
-                "agents": [agent(AGENT, "BZ-127", json!({}))],
+                "agents": [agent(AGENT, "dev-27", json!({}))],
                 "tasks": [task(TASK, "t", json!({}))],
                 "assignments": [assigned(TASK, AGENT, json!({}))],
             })),

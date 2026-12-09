@@ -684,7 +684,7 @@ mod tests {
                 who(None, Some(other().as_str())),
                 who(None, Some(unknown.as_str())),
                 who(None, Some("%3")),
-                who(None, Some("BZ-127")),
+                who(None, Some("dev-27")),
                 who(None, None),
             ],
             [
@@ -698,7 +698,7 @@ mod tests {
                     unknown.as_str()
                 )),
                 refusal("not an agent id: %3"),
-                refusal("not an agent id: BZ-127"),
+                refusal("not an agent id: dev-27"),
                 Identity::Human,
             ]
         );

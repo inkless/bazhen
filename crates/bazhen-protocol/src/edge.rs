@@ -803,7 +803,7 @@ mod tests {
     #[test]
     fn a_grant_and_its_lift_hold_their_key_and_assignment_to_the_protocol() {
         let grant =
-            |key: &str| json!({ "idempotencyKey": key, "agentId": "BZ-127", "role": "worker" });
+            |key: &str| json!({ "idempotencyKey": key, "agentId": "dev-27", "role": "worker" });
         let lift = |key: &str, id: &str| json!({ "idempotencyKey": key, "assignmentId": id });
         let assignment = "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
         assert_eq!(
@@ -883,24 +883,24 @@ mod tests {
             body
         };
         let launch = json!({ "harness": "codex", "cwd": "/w" });
-        let taken = verdict::<DelegateTaskRequest>(&delegate(json!({ "agentId": "BZ-127" })));
+        let taken = verdict::<DelegateTaskRequest>(&delegate(json!({ "agentId": "dev-27" })));
         assert_eq!(taken.map(|d| d["title"].clone()), Ok(json!("t")));
         assert!(verdict::<DelegateTaskRequest>(&delegate(json!({ "launch": launch }))).is_ok());
         assert!(
             verdict::<DelegateTaskRequest>(&delegate(
-                json!({ "agentId": "BZ-127", "fromTaskId": TASK })
+                json!({ "agentId": "dev-27", "fromTaskId": TASK })
             ))
             .is_ok()
         );
         assert_eq!(
             [
                 delegate(json!({})),
-                delegate(json!({ "agentId": "BZ-127", "launch": launch })),
-                delegate(json!({ "agentId": "BZ-127", "fromTaskId": "x" })),
+                delegate(json!({ "agentId": "dev-27", "launch": launch })),
+                delegate(json!({ "agentId": "dev-27", "fromTaskId": "x" })),
                 delegate(json!({ "launch": { "harness": "codex", "cwd": "" } })),
-                delegate(json!({ "agentId": "BZ-127", "title": "\u{7}" })),
-                delegate(json!({ "agentId": "BZ-127", "brief": "" })),
-                delegate(json!({ "agentId": "BZ-127", "idempotencyKey": "" })),
+                delegate(json!({ "agentId": "dev-27", "title": "\u{7}" })),
+                delegate(json!({ "agentId": "dev-27", "brief": "" })),
+                delegate(json!({ "agentId": "dev-27", "idempotencyKey": "" })),
             ]
             .map(|body| verdict::<DelegateTaskRequest>(&body).err()),
             [
