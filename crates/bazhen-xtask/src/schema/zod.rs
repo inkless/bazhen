@@ -267,6 +267,12 @@ impl Writer {
         }
         let mut base = self.base(schema, at, uses);
         if let Some(check) = schema.get(CHECK) {
+            if admits_null(schema) {
+                self.refuse(
+                    &format!("{at}/{CHECK}"),
+                    "is a check on a schema that admits null",
+                );
+            }
             let names: Option<Vec<&str>> = match check {
                 Value::String(name) => Some(vec![name.as_str()]),
                 Value::Array(names) if !names.is_empty() => {
@@ -362,15 +368,11 @@ impl Writer {
             self.refuse(at, "isn't a list of schemas");
             return String::new();
         };
-        let null = |b: &Value| {
-            b.as_object()
-                .is_some_and(|o| o.len() == 1 && o.get("type") == Some(&Value::from("null")))
-        };
-        let nulls = branches.iter().filter(|b| null(b)).count();
+        let nulls = branches.iter().filter(|b| is_null_branch(b)).count();
         let others: Vec<(usize, &Value)> = branches
             .iter()
             .enumerate()
-            .filter(|(_, b)| !null(b))
+            .filter(|(_, b)| !is_null_branch(b))
             .collect();
         let nullable = if nulls > 0 { ".nullable()" } else { "" };
         if let Some(names) = constants(others.iter().map(|(_, b)| *b)) {
@@ -795,6 +797,36 @@ fn discriminator(branches: &[Value]) -> Option<String> {
         .cloned()
 }
 
+/// A union branch that is only `null`: the union is written `.nullable()` for it.
+fn is_null_branch(branch: &Value) -> bool {
+    branch
+        .as_object()
+        .is_some_and(|o| o.len() == 1 && o.get("type") == Some(&Value::from("null")))
+}
+
+/// Whether a value of `schema` can be `null`, which a refine on it would be handed. Read from
+/// the schema, not from the zod written for it.
+fn admits_null(schema: &Map<String, Value>) -> bool {
+    let null = Value::from("null");
+    let typed = match schema.get("type") {
+        Some(Value::Array(names)) => names.contains(&null),
+        Some(name) => *name == null,
+        None => false,
+    };
+    typed
+        || schema.get("const") == Some(&Value::Null)
+        || ["anyOf", "oneOf"].iter().any(|key| {
+            schema
+                .get(*key)
+                .and_then(Value::as_array)
+                .is_some_and(|branches| {
+                    branches
+                        .iter()
+                        .any(|b| is_null_branch(b) || b.as_object().is_some_and(admits_null))
+                })
+        })
+}
+
 /// Whether `name` may be written bare as a TypeScript name.
 fn is_identifier(name: &str) -> bool {
     let mut chars = name.chars();
@@ -926,6 +958,38 @@ mod tests {
         for (schema, zod) in cases {
             assert_eq!(one(&schema), Ok(zod.to_owned()), "{schema}");
         }
+    }
+
+    #[test]
+    fn a_check_beside_null_is_refused_and_one_on_the_non_null_schema_is_written() {
+        let nullable = [
+            json!({ "type": ["string", "null"], "x-bazhen-check": "no_lone_surrogate" }),
+            json!({ "type": "null", "x-bazhen-check": "a" }),
+            json!({ "const": null, "x-bazhen-check": "a" }),
+            json!({ "anyOf": [{ "type": "string" }, { "type": "null" }], "x-bazhen-check": "a" }),
+            json!({ "oneOf": [{ "type": "integer" }, { "type": "null" }], "x-bazhen-check": ["a", "b"] }),
+            json!({
+                "anyOf": [{ "type": ["string", "null"] }, { "type": "boolean" }],
+                "x-bazhen-check": "a"
+            }),
+        ];
+        for schema in nullable {
+            assert_eq!(
+                refused(&schema),
+                ["$defs/T/x-bazhen-check: is a check on a schema that admits null"],
+                "{schema}"
+            );
+        }
+        assert_eq!(
+            one(&json!({
+                "anyOf": [{ "type": "string", "x-bazhen-check": "a" }, { "type": "null" }]
+            })),
+            Ok("z.string().refine(checks.a, checks.a.message).nullable()".to_owned())
+        );
+        assert_eq!(
+            one(&json!({ "type": "string", "x-bazhen-check": "a" })),
+            Ok("z.string().refine(checks.a, checks.a.message)".to_owned())
+        );
     }
 
     #[test]
