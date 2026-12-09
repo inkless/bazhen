@@ -15,7 +15,7 @@ use crate::decoder_fns::{
 };
 use crate::decoder_macros::Macros;
 use crate::decoder_types::{
-    Carrier, Carriers, Scope, Ty, bytes_in, from_std, item_failures, resolve_named,
+    Carrier, Carriers, Scope, Ty, bytes_in, bytes_in_with, from_std, item_failures, resolve_named,
 };
 use crate::finding::Finding;
 use crate::lists::Decoders;
@@ -568,7 +568,7 @@ fn takers(fns: &Functions, reach: &Reach<'_, '_>) -> BTreeSet<String> {
                 .map(|(at, _, _)| at)
                 .collect();
             let own_block = block.map(|b| (&b.named, b.at));
-            let takes = bytes_in(f.takes.clone())
+            let takes = bytes_in_with(f.takes.clone(), &|n| scope.ours(n, f.at))
                 || names_carrier(scope, f, block, f.at)
                 || (held(f).is_some() && f.selves.ty)
                 || via_self.contains(&n)
@@ -958,7 +958,7 @@ mod tests {
     #[test]
     fn finds_each_case_s_decoders_and_hidden_bytes_as_written() {
         let cases = cases();
-        assert_eq!(cases.len(), 204);
+        assert_eq!(cases.len(), 207);
         let mut wrong = Vec::new();
         for Case {
             name,
