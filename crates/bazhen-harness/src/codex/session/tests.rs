@@ -119,6 +119,23 @@ fn session(codex: &Codex) -> Box<dyn Session> {
     codex.session().expect("Codex keeps a connection")
 }
 
+/// What a pickup on a new connection handed on as each resume answered, and what it returned.
+fn connected_each(
+    s: &mut dyn Session,
+    wire: &Wire,
+    bound: &[Bound],
+) -> (Vec<Vec<Keyed>>, Vec<Keyed>) {
+    let found = std::sync::Mutex::new(Vec::new());
+    let returned = ready(s.connected(wire, bound, &|facts| found.lock().unwrap().push(facts)));
+    (found.into_inner().unwrap(), returned)
+}
+
+/// Everything a pickup on a new connection said, in the order it said it.
+fn connected(s: &mut dyn Session, wire: &Wire, bound: &[Bound]) -> Vec<Keyed> {
+    let (found, returned) = connected_each(s, wire, bound);
+    found.into_iter().flatten().chain(returned).collect()
+}
+
 fn environment() -> EnvironmentId {
     EnvironmentId::parse("env_0190a1b2c3d47abc8def0123456789ab").unwrap()
 }
@@ -383,7 +400,7 @@ fn a_pickup_reads_codex_s_policy_once_for_each_work_directory_and_briefly() {
         ),
     ];
     let wire = policy_wire(true);
-    ready(s.connected(&wire, &bound));
+    connected(&mut *s, &wire, &bound);
     let read_at: Vec<Value> = wire
         .sent()
         .iter()
@@ -412,18 +429,22 @@ fn a_pickup_keeps_the_policy_codex_said_last_where_it_won_t_say_now() {
     let kept = bound_to(THREAD);
     let elsewhere = in_dir(bound_to(OTHER), "/elsewhere");
     let widened = json!(["PATH", "BAZHEN_SOCKET"]);
-    ready(s.connected(&policy_wire(true), std::slice::from_ref(&kept)));
+    connected(&mut *s, &policy_wire(true), std::slice::from_ref(&kept));
     s.disconnected();
     let wire = policy_wire(false);
-    ready(s.connected(&wire, &[kept.clone(), elsewhere.clone()]));
+    connected(&mut *s, &wire, &[kept.clone(), elsewhere.clone()]);
     // The directory it read before keeps that answer; one it never read gets no list.
     assert_eq!(lists_resumed(&wire), [widened, Value::Null]);
     // A directory no bound agent works in any more is forgotten.
     s.disconnected();
-    ready(s.connected(&policy_wire(true), std::slice::from_ref(&elsewhere)));
+    connected(
+        &mut *s,
+        &policy_wire(true),
+        std::slice::from_ref(&elsewhere),
+    );
     s.disconnected();
     let wire = policy_wire(false);
-    ready(s.connected(&wire, std::slice::from_ref(&kept)));
+    connected(&mut *s, &wire, std::slice::from_ref(&kept));
     assert_eq!(lists_resumed(&wire), [Value::Null]);
 }
 
@@ -497,26 +518,22 @@ fn each_bound_thread_is_resumed_on_a_new_connection_and_said_picked_up_only_if_i
     let mut s = session(&codex);
     let wire = resumes(&[(THREAD, Some("working")), (OTHER, None)]);
     let bound = [bound_to(OTHER), bound_to(THREAD)];
-    let facts = ready(s.connected(&wire, &bound));
+    let (found, returned) = connected_each(&mut *s, &wire, &bound);
     assert_eq!(
         wire.sent(),
         vec![config_read(), resume_of(OTHER), resume_of(THREAD)]
     );
-    assert_eq!(
-        facts,
-        vec![activity(ActivityValue::Working, None), resumed(THREAD)]
-    );
+    // Each thread's facts are handed on as its own resume answers; only the marker is returned.
+    assert_eq!(found, vec![vec![activity(ActivityValue::Working, None)]]);
+    assert_eq!(returned, vec![resumed(THREAD)]);
     // Said picked up after every thread says how it is.
     let wire = resumes(&[(THREAD, Some("idle")), (OTHER, Some("no status"))]);
-    let facts = ready(s.connected(&wire, &bound));
+    let (found, returned) = connected_each(&mut *s, &wire, &bound);
     assert_eq!(
-        facts,
-        vec![
-            activity(ActivityValue::Idle, None),
-            resumed(OTHER),
-            resumed(THREAD)
-        ]
+        found,
+        vec![vec![], vec![activity(ActivityValue::Idle, None)]]
     );
+    assert_eq!(returned, vec![resumed(OTHER), resumed(THREAD)]);
 }
 
 #[test]
@@ -533,7 +550,7 @@ fn a_turn_a_server_restart_cut_off_is_auto_continued_or_interrupted() {
     s.disconnected();
     let wire = resumes(&[(THREAD, Some("working")), (OTHER, Some("idle"))]);
     assert_eq!(
-        ready(s.connected(&wire, &both)),
+        connected(&mut *s, &wire, &both),
         vec![
             activity(ActivityValue::Working, Some(AUTO_CONTINUED)),
             on_thread(OTHER, ActivityValue::Idle, Some(INTERRUPTED)),
@@ -545,7 +562,7 @@ fn a_turn_a_server_restart_cut_off_is_auto_continued_or_interrupted() {
     notify(&codex, Some(&a), "turn/completed", &turn(Some("completed")));
     s.disconnected();
     assert_eq!(
-        ready(s.connected(&wire, &both[..1])),
+        connected(&mut *s, &wire, &both[..1]),
         vec![activity(ActivityValue::Working, None), resumed(THREAD)]
     );
 }
@@ -561,7 +578,7 @@ fn a_thread_cut_off_waiting_on_the_human_is_cut_off() {
         s.disconnected();
         let wire = resumes(&[(THREAD, Some("idle"))]);
         assert_eq!(
-            ready(s.connected(&wire, &[bound_to(THREAD)])),
+            connected(&mut *s, &wire, &[bound_to(THREAD)]),
             vec![
                 activity(ActivityValue::Idle, Some(INTERRUPTED)),
                 resumed(THREAD)
@@ -614,7 +631,7 @@ fn the_idle_a_resume_answers_after_a_failed_turn_doesnt_hide_it() {
     // On this connection only: the turn working then was cut off, and the idle after is shown.
     s.disconnected();
     assert_eq!(
-        ready(s.connected(&idle, &[bound_to(THREAD)])),
+        connected(&mut *s, &idle, &[bound_to(THREAD)]),
         vec![
             activity(ActivityValue::Idle, Some(INTERRUPTED)),
             resumed(THREAD)
@@ -847,11 +864,11 @@ fn retitled(codex: &Codex, title: &str) {
 fn a_move_given_up_or_left_behind_is_looked_for_far_back_again() {
     assert_eq!(next_try_lists(|_, _| {}), 1, "still waiting");
     assert_eq!(next_try_lists(|_, s| s.settled(&agent())), 40, "settled");
-    let gone = |_: &Codex, s: &mut dyn Session| drop(ready(s.connected(&resumes(&[]), &[])));
+    let gone = |_: &Codex, s: &mut dyn Session| drop(connected(&mut *s, &resumes(&[]), &[]));
     assert_eq!(next_try_lists(gone), 40, "the agent gone");
     let still = |_: &Codex, s: &mut dyn Session| {
         let wire = resumes(&[(THREAD, Some("idle"))]);
-        drop(ready(s.connected(&wire, &[bound_to(THREAD)])));
+        drop(connected(&mut *s, &wire, &[bound_to(THREAD)]));
     };
     assert_eq!(next_try_lists(still), 1, "the agent still bound");
     let blank = |codex: &Codex, _: &mut dyn Session| retitled(codex, "");
@@ -1002,7 +1019,7 @@ fn a_thread_no_agent_is_on_any_more_is_cut_off_from_nothing() {
     notify(&codex, None, "thread/status/changed", &working);
     let wire = resumes(&[(THREAD, Some("working"))]);
     assert_eq!(
-        ready(s.connected(&wire, &[bound_to(THREAD)])),
+        connected(&mut *s, &wire, &[bound_to(THREAD)]),
         vec![activity(ActivityValue::Working, None), resumed(THREAD)]
     );
 }
@@ -1016,7 +1033,7 @@ fn a_turn_started_before_a_connection_ended_isnt_taken_for_the_new_servers_own()
     notify(&codex, Some(&a), "thread/status/changed", &working);
     s.disconnected();
     let idle = resumes(&[(THREAD, Some("idle"))]);
-    ready(s.connected(&idle, &[bound_to(THREAD)]));
+    connected(&mut *s, &idle, &[bound_to(THREAD)]);
     // The user's turn on the interrupted thread, whose first item hasn't come yet.
     notify(&codex, Some(&a), "turn/started", &turn(None));
     s.disconnected();

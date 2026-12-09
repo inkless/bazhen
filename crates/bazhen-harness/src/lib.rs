@@ -275,14 +275,21 @@ pub trait Session: Send {
         channel: &'a dyn ChannelPort,
     ) -> BoxFuture<'a, Result<Option<String>, ChannelError>>;
     /// The connection is up, after [`Session::handshake`]: picks up each bound session again, so
-    /// its facts come back, and says [`Observed::Resumed`] of each it picked up.
+    /// its facts come back, and returns [`Observed::Resumed`] of each it picked up.
     ///
     /// It asks one request at a time: the daemon places what the server sent by the order of its
-    /// replies, so requests that overlap would tell it out of order.
+    /// replies, so requests that overlap would tell it out of order. It hands what each session's
+    /// reply says of it to `found` as that reply is read, before its next request: the daemon
+    /// tells those facts where the reply came among what the server sent, and the server's
+    /// messages after the reply are newer. Between one reply and its next request, or its return,
+    /// it does only synchronous work: the daemon holds what the server sends after a reply until
+    /// then, so an await there stretches the hold, and a long one could fill the daemon's queue of
+    /// what the server sends.
     fn connected<'a>(
         &'a mut self,
         channel: &'a dyn ChannelPort,
         bound: &'a [Bound],
+        found: &'a (dyn Fn(Vec<Keyed>) + Sync),
     ) -> BoxFuture<'a, Vec<Keyed>>;
     /// Picks up one session the server unloaded ([`Observed::Unloaded`]), alone: what holds of
     /// the rest of the connection stands. The daemon asks again, from 1 s doubling to 60 s apart,
