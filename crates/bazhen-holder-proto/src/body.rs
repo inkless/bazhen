@@ -144,6 +144,12 @@ impl<const MAX: usize, const MIN: usize> Utf8<MAX, MIN> {
         let text = text.into();
         if (MIN..=MAX).contains(&text.len()) {
             Ok(Self(text))
+        } else if MAX == usize::MAX {
+            Err(Invalid(if text.is_empty() {
+                "must not be empty".to_owned()
+            } else {
+                format!("{} bytes is under the {MIN} it needs", text.len())
+            }))
         } else {
             Err(Invalid(format!(
                 "{} bytes is outside {MIN}..={MAX}",

@@ -19,12 +19,21 @@ use serde_json::{Map, Number, Value};
 ///
 /// # Errors
 ///
-/// `serde_json`'s, when `bytes` isn't one JSON value.
+/// `serde_json`'s, when `bytes` isn't one JSON value; or, when `bytes` isn't UTF-8, an error that
+/// says so, where `serde_json` would call the byte `expected value`.
 pub fn from_slice(bytes: &[u8]) -> Result<Value, serde_json::Error> {
     let mut de = serde_json::Deserializer::from_slice(bytes);
-    let value = PlainValue.deserialize(&mut de)?;
-    de.end()?;
-    Ok(value)
+    let value = PlainValue.deserialize(&mut de).and_then(|value| {
+        de.end()?;
+        Ok(value)
+    });
+    value.map_err(|e| match std::str::from_utf8(bytes) {
+        Ok(_) => e,
+        Err(bad) => <serde_json::Error as serde::de::Error>::custom(format!(
+            "the body isn't valid UTF-8 (byte {})",
+            bad.valid_up_to()
+        )),
+    })
 }
 
 /// A `Value` field of a derived type, for `#[serde(deserialize_with = "bazhen_json::value")]`.
@@ -116,6 +125,25 @@ mod tests {
             serde_json::to_string(TOKEN).unwrap(),
             serde_json::to_string(inner).unwrap()
         )
+    }
+
+    #[test]
+    fn says_so_when_the_bytes_are_not_utf8_and_refuses_them_all_the_same() {
+        for bytes in [&b"\xff"[..], b"{\"a\":\"\xc3\"}", b"[1] \xff"] {
+            let refused = from_slice(bytes).unwrap_err().to_string();
+            assert!(
+                refused.starts_with("the body isn't valid UTF-8 (byte "),
+                "{refused}"
+            );
+        }
+        let refused = from_slice(b"{\"a\":\xff").unwrap_err().to_string();
+        assert_eq!(refused, "the body isn't valid UTF-8 (byte 5)");
+        assert!(
+            from_slice(b"[1,")
+                .unwrap_err()
+                .to_string()
+                .starts_with("EOF while parsing")
+        );
     }
 
     #[test]
