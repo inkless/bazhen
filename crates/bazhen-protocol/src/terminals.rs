@@ -9,6 +9,7 @@ pub const SCREEN_HISTORY_MAX: u32 = 10_000;
 /// a line a row, each ended by `\n`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "TerminalScreen")]
 pub struct TerminalScreen {
     /// No control but the newline ending each row, as the daemon sends it.
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::ScreenText"))]
@@ -16,3 +17,5 @@ pub struct TerminalScreen {
     /// How many of its rows are history.
     pub history: u64,
 }
+
+crate::object::objects!(TerminalScreen,);

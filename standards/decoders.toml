@@ -1500,6 +1500,15 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   reads the holder's socket into FrameDecoder::push, which the proto crate's frame target fuzzes"""
 "crates/bazhen-protocol/src/ids.rs::Id::mint" = """\
   writes 16 bytes its caller drew at random as an id's hex; parses nothing"""
+"crates/bazhen-protocol/src/object.rs::NoSeq::visit_bytes" = """\
+  hands the bytes a deserializer gives it, unread, to the visitor it wraps, a serde derive's; \
+  decodes nothing itself"""
+"crates/bazhen-protocol/src/object.rs::NoSeq::visit_borrowed_bytes" = """\
+  hands the bytes a deserializer gives it, unread, to the visitor it wraps, a serde derive's; \
+  decodes nothing itself"""
+"crates/bazhen-protocol/src/object.rs::NoSeq::visit_byte_buf" = """\
+  hands the bytes a deserializer gives it, unread, to the visitor it wraps, a serde derive's; \
+  decodes nothing itself"""
 "crates/bazhen-daemon/src/probe.rs::spoken" = """\
   reads a health answer only through bazhen-client's split_head, status and body, which its \
   framing fuzz target drives, and serde_json; it decodes nothing of its own"""

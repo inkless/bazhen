@@ -11,7 +11,7 @@ use crate::mail::{AttentionCloseReason, AttentionKind};
 /// harness.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "MailQueued", rename_all = "camelCase")]
 pub struct MailQueued {
     pub agent_id: AgentId,
     pub body: String,
@@ -25,7 +25,7 @@ pub struct MailQueued {
 /// The payload of `mailbox.offered`: a hook took the message to hand to the harness.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "MailOffered", rename_all = "camelCase")]
 pub struct MailOffered {
     /// The prompt of the turn a fold's offer is folded into, whose Stop delivers it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -37,7 +37,7 @@ pub struct MailOffered {
 /// delivers it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "MailSeen", rename_all = "camelCase")]
 pub struct MailSeen {
     pub prompt_id: String,
 }
@@ -46,6 +46,7 @@ pub struct MailSeen {
 /// `offline`, in the Codex home.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "MailAccepted")]
 pub struct MailAccepted {
     pub offline: bool,
 }
@@ -62,6 +63,7 @@ pub enum UndeliverableReason {
 /// The payload of `mailbox.undeliverable`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "MailUndeliverable")]
 pub struct MailUndeliverable {
     pub reason: UndeliverableReason,
 }
@@ -93,6 +95,7 @@ impl RequeueReason {
 /// The payload of `mailbox.requeued`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "MailRequeued")]
 pub struct MailRequeued {
     pub reason: RequeueReason,
 }
@@ -101,7 +104,7 @@ pub struct MailRequeued {
 /// harness's own channel, which Bazhen sees sent but can't follow to delivery.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "MessageObserved", rename_all = "camelCase")]
 pub struct MessageObserved {
     pub from: AgentId,
     pub to: AgentId,
@@ -117,7 +120,7 @@ pub struct MessageObserved {
 /// The payload of `attention.opened`: something needs the human.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "AttentionOpened", rename_all = "camelCase")]
 pub struct AttentionOpened {
     pub agent_id: AgentId,
     pub summary: String,
@@ -150,6 +153,7 @@ pub enum ApprovalDecision {
 /// The payload of `attention.answered`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "AttentionAnswered")]
 pub struct AttentionAnswered {
     pub decision: ApprovalDecision,
 }
@@ -188,6 +192,20 @@ impl AttentionClosedReason {
 /// The payload of `attention.closed`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "AttentionClosed")]
 pub struct AttentionClosed {
     pub reason: AttentionClosedReason,
 }
+
+crate::object::objects!(
+    MailQueued,
+    MailOffered,
+    MailSeen,
+    MailAccepted,
+    MailUndeliverable,
+    MailRequeued,
+    MessageObserved,
+    AttentionOpened,
+    AttentionAnswered,
+    AttentionClosed,
+);

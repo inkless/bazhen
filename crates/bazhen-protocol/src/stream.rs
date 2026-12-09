@@ -36,7 +36,7 @@ impl AttachmentMode {
 /// A view's own earlier attachment, which it ends as it reattaches.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "Resumes", rename_all = "camelCase")]
 pub struct Resumes {
     pub attachment_id: AttachmentId,
     #[cfg_attr(feature = "schema", schemars(length(max = 64)))]
@@ -46,7 +46,7 @@ pub struct Resumes {
 /// A text frame a view sends. `Hello` comes first.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(tag = "type", rename_all = "snake_case")]
+#[serde(remote = "StreamClientFrame", tag = "type", rename_all = "snake_case")]
 pub enum StreamClientFrame {
     #[serde(rename_all = "camelCase")]
     Hello {
@@ -92,7 +92,7 @@ pub enum EndedReason {
 /// A text frame the daemon sends.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(tag = "type", rename_all = "snake_case")]
+#[serde(remote = "StreamServerFrame", tag = "type", rename_all = "snake_case")]
 pub enum StreamServerFrame {
     #[serde(rename_all = "camelCase")]
     Attached {
@@ -150,3 +150,5 @@ pub enum StreamServerFrame {
         message: String,
     },
 }
+
+crate::object::objects!(Resumes, StreamClientFrame, StreamServerFrame,);

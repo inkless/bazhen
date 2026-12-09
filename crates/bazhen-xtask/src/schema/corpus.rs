@@ -6,7 +6,9 @@
 //! lists.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 
+use serde::de::{DeserializeSeed, Deserializer, MapAccess, SeqAccess, Visitor};
 use serde_json::{Map, Value, json};
 
 /// A field's place in a message, as a JSON pointer.
@@ -553,6 +555,100 @@ struct Walk<'a> {
     problems: BTreeSet<String>,
     schema: &'a str,
     reached: Reached,
+    /// The fixture's key orders, and where in it the example's `parsed` form sits.
+    orders: &'a Orders,
+    parsed: String,
+}
+
+/// The keys of each object in a JSON text, in the order the text writes them, by the object's
+/// place in it as a JSON pointer.
+type Orders = BTreeMap<String, Vec<String>>;
+
+/// The key orders of `text`, or none where it isn't JSON.
+fn orders(text: &str) -> Orders {
+    let mut out = Orders::new();
+    let mut de = serde_json::Deserializer::from_str(text);
+    let seed = Keys {
+        at: String::new(),
+        out: &mut out,
+    };
+    match seed.deserialize(&mut de).and_then(|()| de.end()) {
+        Ok(()) => out,
+        Err(_) => Orders::new(),
+    }
+}
+
+/// Reads one JSON value at `at`, recording the key order of each object in it.
+struct Keys<'o> {
+    at: String,
+    out: &'o mut Orders,
+}
+
+impl<'de> DeserializeSeed<'de> for Keys<'_> {
+    type Value = ();
+
+    fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<(), D::Error> {
+        deserializer.deserialize_any(self)
+    }
+}
+
+impl<'de> Visitor<'de> for Keys<'_> {
+    type Value = ();
+
+    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("JSON")
+    }
+
+    fn visit_bool<E>(self, _: bool) -> Result<(), E> {
+        Ok(())
+    }
+
+    fn visit_i64<E>(self, _: i64) -> Result<(), E> {
+        Ok(())
+    }
+
+    fn visit_u64<E>(self, _: u64) -> Result<(), E> {
+        Ok(())
+    }
+
+    fn visit_f64<E>(self, _: f64) -> Result<(), E> {
+        Ok(())
+    }
+
+    fn visit_str<E>(self, _: &str) -> Result<(), E> {
+        Ok(())
+    }
+
+    fn visit_unit<E>(self) -> Result<(), E> {
+        Ok(())
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<(), A::Error> {
+        let mut index = 0_usize;
+        while seq
+            .next_element_seed(Keys {
+                at: format!("{}/{index}", self.at),
+                out: &mut *self.out,
+            })?
+            .is_some()
+        {
+            index += 1;
+        }
+        Ok(())
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<(), A::Error> {
+        let mut keys = Vec::new();
+        while let Some(key) = map.next_key::<String>()? {
+            map.next_value_seed(Keys {
+                at: format!("{}{}", self.at, pointer(std::slice::from_ref(&key))),
+                out: &mut *self.out,
+            })?;
+            keys.push(key);
+        }
+        self.out.insert(self.at, keys);
+        Ok(())
+    }
 }
 
 /// The branches of each union a message's examples walked, by the union's place: how many it has,
@@ -949,6 +1045,29 @@ impl<'a> Walk<'a> {
         }
     }
 
+    /// Plants the object's values as an array, in the order the example's `parsed` form, which
+    /// Rust wrote, gives its keys: a struct's fields as declared, an internally tagged enum's tag
+    /// first. serde's derive reads that as the object, though the schema refuses it. An object
+    /// with a key that form doesn't write plants none.
+    fn fields_as_array(&mut self, object: &Map<String, Value>, path: &Path) {
+        let steps: Vec<String> = path
+            .iter()
+            .filter(|s| !is_branch_step(s))
+            .cloned()
+            .collect();
+        let Some(order) = self
+            .orders
+            .get(&format!("{}{}", self.parsed, pointer(&steps)))
+        else {
+            return;
+        };
+        if object.is_empty() || object.keys().any(|key| !order.contains(key)) {
+            return;
+        }
+        let values = order.iter().filter_map(|key| object.get(key).cloned());
+        self.plant(path, "fieldsAsArray", Edit::Put(values.collect()), false);
+    }
+
     fn checks(node: Node<'a>) -> Vec<String> {
         match Self::keyword(node, "x-bazhen-check") {
             Some(Value::String(one)) => vec![one.clone()],
@@ -999,6 +1118,7 @@ impl<'a> Walk<'a> {
         if rust.is_none() && protocol.is_none() {
             return self.record(node, object, path);
         }
+        self.fields_as_array(object, path);
         let required: BTreeSet<&str> = [node.rust, node.protocol]
             .into_iter()
             .flatten()
@@ -1564,48 +1684,55 @@ fn planted(example: &Value, plant: &Plant) -> Option<String> {
     })
 }
 
-/// The examples a fixture file holds that plant cases: the ones with a field no version defines
-/// are cases of their own, and plant none.
-fn examples(fixture: &Value) -> Vec<(bool, &Value)> {
+/// The examples a fixture file holds, each with its place in the file and whether it plants cases:
+/// the ones with a field no version defines are cases of their own, and plant none.
+fn examples(fixture: &Value) -> Vec<(usize, bool, &Value)> {
     fixture
         .as_array()
         .into_iter()
         .flatten()
-        .filter_map(|example| {
+        .enumerate()
+        .filter_map(|(at, example)| {
             let name = example
                 .get("name")
                 .and_then(Value::as_str)
                 .unwrap_or_default();
             let wire = example.get("wire")?;
-            Some((!name.contains("no version defines"), wire))
+            Some((at, !name.contains("no version defines"), wire))
         })
         .collect()
 }
 
 /// Every case planted in each message `defs` holds that has a fixture: `protocol` gives the
-/// protocol's own schema of a message, and `fixture` its fixture file. Each check named where no
-/// cases are listed for it is a problem.
+/// protocol's own schema of a message, and `fixture` its fixture file's text. Each check named
+/// where no cases are listed for it is a problem.
 pub(crate) fn plant(
     defs: &Map<String, Value>,
     protocol: &dyn Fn(&str) -> Option<Value>,
-    fixture: &dyn Fn(&str) -> Option<Value>,
+    fixture: &dyn Fn(&str) -> Option<String>,
 ) -> Result<Vec<Case>, Vec<String>> {
     let mut cases = Vec::new();
     let mut problems = BTreeSet::new();
     for (name, schema) in defs {
-        let Some(fixture) = fixture(name) else {
+        let Some(text) = fixture(name) else {
             continue;
         };
+        let Ok(fixture) = serde_json::from_str::<Value>(&text) else {
+            continue;
+        };
+        let orders = orders(&text);
         let theirs = protocol(name);
         let mut seen = BTreeSet::new();
         let mut reached = Reached::new();
-        for (plants, example) in examples(&fixture) {
+        for (at, plants, example) in examples(&fixture) {
             let mut walk = Walk {
                 defs,
                 plants: Vec::new(),
                 problems: BTreeSet::new(),
                 schema: name,
                 reached: Reached::new(),
+                orders: &orders,
+                parsed: format!("/{at}/parsed"),
             };
             walk.plant(&Vec::new(), "example", Edit::Keep, true);
             if plants {
@@ -1754,7 +1881,9 @@ mod tests {
         let mut defs = Map::new();
         defs.insert("M".to_owned(), rust.clone());
         let fixture = json!([{ "name": "one", "wire": example }]);
-        plant(&defs, &|_| protocol.cloned(), &|_| Some(fixture.clone()))
+        plant(&defs, &|_| protocol.cloned(), &|_| {
+            Some(fixture.to_string())
+        })
     }
 
     fn has(cases: &[Case], path: &str, kind: &str, accept: bool) -> bool {
@@ -1785,7 +1914,7 @@ mod tests {
         ]);
         let mut defs = Map::new();
         defs.insert("M".to_owned(), union);
-        let cases = plant(&defs, &|_| None, &|_| Some(fixture.clone())).unwrap();
+        let cases = plant(&defs, &|_| None, &|_| Some(fixture.to_string())).unwrap();
         assert!(
             has(&cases, "/(type=a.b)/n", "underMinLength", false),
             "{cases:?}"
@@ -1826,7 +1955,7 @@ mod tests {
             ]);
             let mut defs = Map::new();
             defs.insert("M".to_owned(), union.clone());
-            plant(&defs, &|_| None, &|_| Some(fixture.clone())).unwrap()
+            plant(&defs, &|_| None, &|_| Some(fixture.to_string())).unwrap()
         };
         let cases = both("abc");
         let bodies = |kind: &str| -> Vec<String> {
@@ -1853,7 +1982,7 @@ mod tests {
         ]);
         let mut defs = Map::new();
         defs.insert("M".to_owned(), union_of(&[id, name]));
-        let cases = plant(&defs, &|_| None, &|_| Some(fixture.clone())).unwrap();
+        let cases = plant(&defs, &|_| None, &|_| Some(fixture.to_string())).unwrap();
         let bodies = |kind: &str| -> Vec<String> {
             cases
                 .iter()
@@ -2410,6 +2539,68 @@ mod tests {
     }
 
     #[test]
+    fn reads_each_objects_keys_in_the_order_its_text_writes_them() {
+        let text = r#"[{"b":1,"a":{"d":[{"z":1,"y":2}],"c":null},"a/~":{}}]"#;
+        let held: Vec<(&str, Vec<&str>)> = vec![
+            ("/0", vec!["b", "a", "a/~"]),
+            ("/0/a", vec!["d", "c"]),
+            ("/0/a/d/0", vec!["z", "y"]),
+            ("/0/a~1~0", vec![]),
+        ];
+        let read = orders(text);
+        assert_eq!(
+            read.iter()
+                .map(|(at, keys)| (at.as_str(), keys.iter().map(String::as_str).collect()))
+                .collect::<BTreeMap<_, Vec<_>>>(),
+            held.into_iter().collect::<BTreeMap<_, _>>()
+        );
+        assert!(orders("[1,").is_empty());
+        assert!(orders("{} {}").is_empty());
+    }
+
+    #[test]
+    fn plants_an_objects_values_as_an_array_in_the_order_rust_writes_its_fields() {
+        let inner = json!({
+            "type": "object",
+            "properties": { "x": { "type": "integer" }, "y": { "type": "integer" } },
+        });
+        let schema = json!({
+            "type": "object",
+            "properties": {
+                "a": { "type": "integer" },
+                "b": { "type": "string" },
+                "inner": inner,
+                "map": { "type": "object", "additionalProperties": { "type": "integer" } },
+            },
+        });
+        let mut defs = Map::new();
+        defs.insert("M".to_owned(), schema);
+        let text = r#"[
+            {"name": "one", "wire": {"a": 1, "b": "s", "inner": {"x": 1, "y": 2}, "map": {"k": 1}},
+             "parsed": {"b": "s", "a": 1, "inner": {"y": 2, "x": 1}, "map": {"k": 1}}},
+            {"name": "two", "wire": {"a": 1, "z": 2},
+             "parsed": {"a": 1}}
+        ]"#;
+        let cases = plant(&defs, &|_| None, &|_| Some(text.to_owned())).unwrap();
+        let arrays: Vec<(&str, &str, bool)> = cases
+            .iter()
+            .filter(|c| c.kind == "fieldsAsArray")
+            .map(|c| (c.path.as_str(), c.body.as_str(), c.accept))
+            .collect();
+        assert_eq!(
+            arrays,
+            [
+                ("", r#"["s",1,{"x":1,"y":2},{"k":1}]"#, false),
+                (
+                    "/inner",
+                    r#"{"a":1,"b":"s","inner":[2,1],"map":{"k":1}}"#,
+                    false
+                ),
+            ]
+        );
+    }
+
+    #[test]
     fn fails_on_two_cases_planted_as_one_kind_at_one_path() {
         let mut walk = Walk {
             defs: &Map::new(),
@@ -2417,6 +2608,8 @@ mod tests {
             problems: BTreeSet::new(),
             schema: "M",
             reached: Reached::new(),
+            orders: &Orders::new(),
+            parsed: String::new(),
         };
         let at = vec!["a".to_owned()];
         walk.plant(&at, "k", Edit::Put(json!(1)), true);
@@ -2445,7 +2638,7 @@ mod tests {
             { "name": "a field no version defines", "wire": { "title": "ab", "x": 1 } },
         ]);
         let cases = plant(&defs, &|_| None, &|name| {
-            (name == "M").then(|| fixture.clone())
+            (name == "M").then(|| fixture.to_string())
         })
         .unwrap();
         let found: Vec<(&str, &str, bool)> = cases

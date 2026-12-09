@@ -10,6 +10,7 @@ use crate::tasks::{AssignmentEndReason, TaskOutcome};
 /// The payload of `task.finished`, which ends every active assignment on the task.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "TaskFinished")]
 pub struct TaskFinished {
     pub outcome: TaskOutcome,
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
@@ -20,7 +21,7 @@ pub struct TaskFinished {
 /// its owner the owner ended.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "TaskOwnerChanged", rename_all = "camelCase")]
 pub struct TaskOwnerChanged {
     #[cfg_attr(
         feature = "schema",
@@ -37,6 +38,7 @@ pub struct TaskOwnerChanged {
 /// The payload of `task.noted`: a note on the task from its actor, the human or an agent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "TaskNoted")]
 pub struct TaskNoted {
     pub text: String,
     pub handoff: bool,
@@ -48,7 +50,7 @@ pub struct TaskNoted {
 /// The payload of `assignment.granted`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "AssignmentGranted", rename_all = "camelCase")]
 pub struct AssignmentGranted {
     pub task_id: TaskId,
     pub agent_id: AgentId,
@@ -83,6 +85,15 @@ impl AssignmentEndedReason {
 /// The payload of `assignment.ended`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "AssignmentEnded")]
 pub struct AssignmentEnded {
     pub reason: AssignmentEndedReason,
 }
+
+crate::object::objects!(
+    TaskFinished,
+    TaskOwnerChanged,
+    TaskNoted,
+    AssignmentGranted,
+    AssignmentEnded,
+);

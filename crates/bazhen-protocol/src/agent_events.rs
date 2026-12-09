@@ -12,7 +12,7 @@ use crate::shells::TuiTheme;
 /// The payload of `agent.launched`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "AgentLaunched", rename_all = "camelCase")]
 pub struct AgentLaunched {
     pub environment_id: EnvironmentId,
     pub harness: HarnessId,
@@ -59,6 +59,7 @@ pub struct AgentLaunched {
 /// The payload of `agent.renamed`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "AgentRenamed")]
 pub struct AgentRenamed {
     pub name: String,
     pub previous: String,
@@ -67,7 +68,7 @@ pub struct AgentRenamed {
 /// The payload of `agent.running`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "AgentRunning", rename_all = "camelCase")]
 pub struct AgentRunning {
     #[cfg_attr(
         feature = "schema",
@@ -102,6 +103,7 @@ pub enum ReadySign {
 /// The payload of `agent.ready`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "AgentReady")]
 pub struct AgentReady {
     pub sign: ReadySign,
 }
@@ -118,6 +120,7 @@ pub enum AgentFailedReason {
 /// The payload of `agent.failed`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "AgentFailed")]
 pub struct AgentFailed {
     pub reason: AgentFailedReason,
     /// What went wrong, with secrets taken out, at most 500 grapheme clusters.
@@ -129,7 +132,7 @@ pub struct AgentFailed {
 /// The payload of `agent.process_adopted`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "AgentProcessAdopted", rename_all = "camelCase")]
 pub struct AgentProcessAdopted {
     pub runtime_ref: RuntimeRefPayload,
 }
@@ -137,7 +140,7 @@ pub struct AgentProcessAdopted {
 /// The payload of `agent.respawned` and `agent.relaunched`: the start's new incarnation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "AgentRestarted", rename_all = "camelCase")]
 pub struct AgentRestarted {
     #[cfg_attr(
         feature = "schema",
@@ -180,6 +183,7 @@ pub enum RespawnRejectedReason {
 /// The payload of `agent.respawn_rejected`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "AgentRespawnRejected")]
 pub struct AgentRespawnRejected {
     pub reason: RespawnRejectedReason,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -190,7 +194,7 @@ pub struct AgentRespawnRejected {
 /// The payload of `agent.relaunch_requested`: the new terminal it starts on.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "AgentRelaunchRequested", rename_all = "camelCase")]
 pub struct AgentRelaunchRequested {
     pub terminal_id: TerminalId,
     #[cfg_attr(feature = "schema", schemars(range(min = 1)))]
@@ -222,6 +226,7 @@ pub enum RelaunchRejectedReason {
 /// The payload of `agent.relaunch_rejected`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "AgentRelaunchRejected")]
 pub struct AgentRelaunchRejected {
     pub reason: RelaunchRejectedReason,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -232,7 +237,7 @@ pub struct AgentRelaunchRejected {
 /// The payload of `agent.external_ref_updated`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "AgentExternalRefUpdated", rename_all = "camelCase")]
 pub struct AgentExternalRefUpdated {
     pub external_ref: ExternalRef,
 }
@@ -240,7 +245,7 @@ pub struct AgentExternalRefUpdated {
 /// The payload of `agent.transcript_recorded`; the stream leaves the path out.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "AgentTranscriptRecorded", rename_all = "camelCase")]
 pub struct AgentTranscriptRecorded {
     #[cfg_attr(feature = "schema", schemars(length(min = 1)))]
     pub session_id: String,
@@ -255,6 +260,7 @@ pub struct AgentTranscriptRecorded {
 /// The payload of `agent.signalled`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "AgentSignalled")]
 pub struct AgentSignalled {
     pub signal: Signal,
 }
@@ -270,7 +276,7 @@ pub enum CompactedSign {
 /// The Claude Code hook that reported a compaction: its session and process.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "CompactedHook", rename_all = "camelCase")]
 pub struct CompactedHook {
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
     pub session_id: Option<String>,
@@ -280,6 +286,7 @@ pub struct CompactedHook {
 /// The payload of `agent.compacted`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "AgentCompacted")]
 pub struct AgentCompacted {
     pub sign: CompactedSign,
     /// The model and context use last recorded before it; absent when none was.
@@ -294,6 +301,26 @@ pub struct AgentCompacted {
 /// The payload of `agent.exited`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "AgentExited")]
 pub struct AgentExited {
     pub exit: ExitStatus,
 }
+
+crate::object::objects!(
+    AgentLaunched,
+    AgentRenamed,
+    AgentRunning,
+    AgentReady,
+    AgentFailed,
+    AgentProcessAdopted,
+    AgentRestarted,
+    AgentRespawnRejected,
+    AgentRelaunchRequested,
+    AgentRelaunchRejected,
+    AgentExternalRefUpdated,
+    AgentTranscriptRecorded,
+    AgentSignalled,
+    CompactedHook,
+    AgentCompacted,
+    AgentExited,
+);

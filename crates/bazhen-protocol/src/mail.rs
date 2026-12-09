@@ -81,7 +81,7 @@ impl ProtocolVersion {
 /// (foundation-design §5.6).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "HookRequest", rename_all = "camelCase")]
 pub struct HookRequest {
     pub protocol_version: ProtocolVersion,
     pub agent_id: AgentId,
@@ -163,7 +163,7 @@ impl OfferToken {
 /// client fails open on anything else, or on a body over [`HOOK_REPLY_MAX_BYTES`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "HookReply", rename_all = "camelCase")]
 pub struct HookReply {
     pub exit_code: u8,
     pub stdout: String,
@@ -177,7 +177,7 @@ pub struct HookReply {
 /// The hook client's word that it wrote a reply's offered messages.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "HookAck", rename_all = "camelCase")]
 pub struct HookAck {
     pub agent_id: AgentId,
     pub offered: Vec<OfferToken>,
@@ -266,7 +266,7 @@ impl schemars::JsonSchema for OfferToken {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "Message", rename_all = "camelCase")]
 pub struct Message {
     pub id: MessageId,
     pub agent_id: AgentId,
@@ -276,6 +276,7 @@ pub struct Message {
 /// A message one agent sent another through its harness's own channel.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "ObservedMessage")]
 pub struct ObservedMessage {
     pub id: ObservedId,
     pub from: AgentId,
@@ -417,7 +418,7 @@ pub enum AttentionAction {
 /// Something an agent or a task raised for the human.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "Attention", rename_all = "camelCase")]
 pub struct Attention {
     pub id: AttentionId,
     pub agent_id: AgentId,
@@ -444,7 +445,7 @@ pub struct Attention {
 /// `POST /v1/agents/:id/messages`, and a task's broadcast.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "SendMessageRequest", rename_all = "camelCase")]
 pub struct SendMessageRequest {
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::IdempotencyKey"))]
     pub idempotency_key: String,
@@ -454,7 +455,7 @@ pub struct SendMessageRequest {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "SendMessageResponse", rename_all = "camelCase")]
 pub struct SendMessageResponse {
     pub message_id: MessageId,
     #[cfg_attr(feature = "schema", schemars(with = "Vec<crate::schema::EventId>"))]
@@ -465,7 +466,7 @@ pub struct SendMessageResponse {
 /// harness, so anything outside a session can answer as the human does.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "AnswerAttentionRequest", rename_all = "camelCase")]
 pub struct AnswerAttentionRequest {
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::IdempotencyKey"))]
     pub idempotency_key: String,
@@ -474,7 +475,7 @@ pub struct AnswerAttentionRequest {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "AnswerAttentionResponse", rename_all = "camelCase")]
 pub struct AnswerAttentionResponse {
     #[cfg_attr(feature = "schema", schemars(with = "Vec<crate::schema::EventId>"))]
     pub event_ids: Vec<u64>,
@@ -484,7 +485,7 @@ pub struct AnswerAttentionResponse {
 /// else mail to the agent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "ReplyAttentionRequest", rename_all = "camelCase")]
 pub struct ReplyAttentionRequest {
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::IdempotencyKey"))]
     pub idempotency_key: String,
@@ -494,7 +495,7 @@ pub struct ReplyAttentionRequest {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "ReplyAttentionResponse", rename_all = "camelCase")]
 pub struct ReplyAttentionResponse {
     /// The message carrying the reply, whose delivery the mailbox reports; null when the reply
     /// went to the harness as the answer to the question it asked.
@@ -510,7 +511,7 @@ pub struct ReplyAttentionResponse {
 /// `POST /v1/attention/:id/dismiss`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "DismissAttentionRequest", rename_all = "camelCase")]
 pub struct DismissAttentionRequest {
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::IdempotencyKey"))]
     pub idempotency_key: String,
@@ -518,7 +519,7 @@ pub struct DismissAttentionRequest {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "DismissAttentionResponse", rename_all = "camelCase")]
 pub struct DismissAttentionResponse {
     #[cfg_attr(feature = "schema", schemars(with = "Vec<crate::schema::EventId>"))]
     pub event_ids: Vec<u64>,
@@ -528,7 +529,7 @@ pub struct DismissAttentionResponse {
 /// with attempts of its own. The one given up on stays undeliverable, as every final state does.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "ResendAttentionRequest", rename_all = "camelCase")]
 pub struct ResendAttentionRequest {
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::IdempotencyKey"))]
     pub idempotency_key: String,
@@ -536,7 +537,7 @@ pub struct ResendAttentionRequest {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "ResendAttentionResponse", rename_all = "camelCase")]
 pub struct ResendAttentionResponse {
     /// The new message carrying the text again.
     pub message_id: MessageId,
@@ -547,7 +548,7 @@ pub struct ResendAttentionResponse {
 /// `POST /v1/messages/wait`: answered once every message is settled, or at `timeout_ms`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "WaitMessagesRequest", rename_all = "camelCase")]
 pub struct WaitMessagesRequest {
     #[cfg_attr(
         feature = "schema",
@@ -561,9 +562,31 @@ pub struct WaitMessagesRequest {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "WaitMessagesResponse")]
 pub struct WaitMessagesResponse {
     pub messages: Vec<Message>,
 }
+
+crate::object::objects!(
+    HookRequest,
+    HookReply,
+    HookAck,
+    Message,
+    ObservedMessage,
+    Attention,
+    SendMessageRequest,
+    SendMessageResponse,
+    AnswerAttentionRequest,
+    AnswerAttentionResponse,
+    ReplyAttentionRequest,
+    ReplyAttentionResponse,
+    DismissAttentionRequest,
+    DismissAttentionResponse,
+    ResendAttentionRequest,
+    ResendAttentionResponse,
+    WaitMessagesRequest,
+    WaitMessagesResponse,
+);
 
 #[cfg(test)]
 mod tests {

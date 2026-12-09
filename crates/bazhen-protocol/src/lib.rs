@@ -18,6 +18,7 @@ pub mod mail_events;
 pub mod names;
 pub mod notices;
 pub mod nullable;
+mod object;
 pub mod record;
 pub mod roles;
 #[cfg(feature = "schema")]

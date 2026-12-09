@@ -109,6 +109,9 @@ feature = ["holders", "sandbox-tripwire", "schema"]
 # macro's expansion, so a macro of ours wrapping `.unwrap()` hides it from `unwrap_used`; a macro
 # here is one a review has read.
 [MACRO_MODULES]
+"crates/bazhen-protocol/src/object.rs" = """\
+  objects!, which writes each protocol type's Deserialize and Serialize impls as calls of the serde \
+  derive's own functions: the decoder rule pins its body token for token"""
 
 # Files that may name a flag or variable that can switch lints off, each with why. Anywhere else,
 # naming one is setting it where a gate would run.

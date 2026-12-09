@@ -2,6 +2,20 @@
 //! that is neither std's nor one `FOREIGN_MACROS` pins, or an attribute that isn't the compiler's
 //! own or a derive's helper. Such an impl may answer a call the rule would clear, so a file with
 //! one lets any type answer any name, and a type an unread attribute is on may answer any.
+//!
+//! One macro of the workspace's own is read: `objects!`, in `OBJECTS_FILE`, whose body is
+//! `OBJECTS_BODY` token for token and which no other macro shares a name with. It writes, for each
+//! type it is called with, a `Deserialize` impl that hands the remote derive's inherent
+//! `deserialize` a deserializer refusing an array for an object, and a `Serialize` impl that calls
+//! the inherent `serialize`. Each type it takes has a serde derive, so the scan already reads it as
+//! one any impl of serde's traits may be written for; the two impls answer only serde's calls, and
+//! each method is a call the derive wrote. A call of it by `OBJECTS_PATH` is read where that path
+//! resolves, through the modules, to it: from a module of its crate's library, whose `object` is
+//! `OBJECTS_FILE`'s module, binding `objects` by its one `use objects;` beside the macro, and only
+//! while the crate has no root but its library. Any other body, place, name, binding or call is
+//! unread, as every other macro of ours is.
+
+use std::str::FromStr as _;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -18,6 +32,40 @@ use crate::rust_source::{is_punct, line};
 use crate::tree::Tree;
 
 const LIST: &str = "standards/decoders.toml";
+
+/// The file `objects!` is defined in, the module that file is, and the root of the library whose
+/// modules may call it.
+const OBJECTS_FILE: &str = "crates/bazhen-protocol/src/object.rs";
+const OBJECTS_MODULE: &str = "object";
+const OBJECTS_LIB: &str = "crates/bazhen-protocol/src/lib.rs";
+const OBJECTS_NAME: &str = "objects";
+
+/// The one path `objects!` is read when called by.
+const OBJECTS_PATH: [&str; 3] = ["crate", OBJECTS_MODULE, OBJECTS_NAME];
+
+/// The body of `objects!`, its `macro_rules!` braces' contents, which only its tokens must match.
+const OBJECTS_BODY: &str = r"
+    ($($name:ident),+ $(,)?) => {
+        $(
+            impl<'de> ::serde::Deserialize<'de> for $name {
+                fn deserialize<D: ::serde::Deserializer<'de>>(
+                    deserializer: D,
+                ) -> ::core::result::Result<Self, D::Error> {
+                    $name::deserialize($crate::object::Object(deserializer))
+                }
+            }
+
+            impl ::serde::Serialize for $name {
+                fn serialize<S: ::serde::Serializer>(
+                    &self,
+                    serializer: S,
+                ) -> ::core::result::Result<S::Ok, S::Error> {
+                    $name::serialize(self, serializer)
+                }
+            }
+        )+
+    };
+";
 
 /// Where Cargo.lock says a package from crates.io comes from. A git or path source, or a path
 /// `[patch]`, has another or none, and code no review read; a `[replace]` keeps it, and adds a
@@ -173,25 +221,34 @@ impl Macros {
         manifests: &Manifests,
     ) -> Self {
         let (pinned, mut failures) = pins(tree, foreign, manifests);
-        let mut rules = BTreeSet::new();
+        let mut defined = Vec::new();
         for (file, tokens) in &product.tokens {
-            let mut writes = Vec::new();
-            macro_rules(tokens.clone(), &mut rules, &mut writes);
-            for (name, at) in writes {
-                failures.push(
-                    Finding::new(
-                        "decoders.macro-fn",
-                        file,
-                        format!(
-                            "macro {name} writes a function, whose signature and body the \
-                             decoder rule can't read: write the function outside the macro, and \
-                             have the macro call it."
-                        ),
-                    )
-                    .at_line(at),
-                );
-            }
+            let mut defs = Vec::new();
+            macro_rules(tokens.clone(), &mut defs);
+            defined.extend(defs.into_iter().map(|def| (file.as_str(), def)));
         }
+        let objects = objects_read(&defined);
+        let rules: BTreeSet<String> = defined.iter().map(|(_, def)| def.name.clone()).collect();
+        for (file, def) in &defined {
+            let Some(at) = def.writes else { continue };
+            if objects && *file == OBJECTS_FILE && def.name == OBJECTS_NAME {
+                continue;
+            }
+            let name = &def.name;
+            failures.push(
+                Finding::new(
+                    "decoders.macro-fn",
+                    *file,
+                    format!(
+                        "macro {name} writes a function, whose signature and body the decoder \
+                         rule can't read: write the function outside the macro, and have the \
+                         macro call it."
+                    ),
+                )
+                .at_line(at),
+            );
+        }
+        let calls = objects && !product.tokens.keys().any(|f| other_root(f));
         let mut called = BTreeSet::new();
         let mut unread = BTreeSet::new();
         for (file, tokens) in &product.tokens {
@@ -200,6 +257,7 @@ impl Macros {
                 file,
                 pinned: &pinned,
                 rules: &rules,
+                objects: calls,
                 called: &mut called,
                 unread: false,
                 handed: Vec::new(),
@@ -391,44 +449,136 @@ fn read_reason(reason: &str) -> bool {
             .is_some_and(|what| !what.is_empty())
 }
 
-/// Each macro `stream` defines by `macro_rules!` or `macro`, at any depth, into `out`; and, into
-/// `writes`, each one whose body writes `fn`, with the line of its first: a function a macro
-/// writes is read by no scan, so it fails closed rather than pass unread.
-fn macro_rules(stream: TokenStream, out: &mut BTreeSet<String>, writes: &mut Vec<(String, usize)>) {
+/// A macro the workspace defines.
+struct Defined {
+    name: String,
+    /// The line of the first `fn` its body writes: a function a macro writes is read by no scan,
+    /// so it fails closed rather than pass unread.
+    writes: Option<usize>,
+    /// A `macro_rules!`'s `{ rules }`; none for a `macro`.
+    rules: Option<TokenStream>,
+}
+
+/// Each macro `stream` defines by `macro_rules!` or `macro`, at any depth, into `out`.
+fn macro_rules(stream: TokenStream, out: &mut Vec<Defined>) {
     let tokens: Vec<TokenTree> = stream.into_iter().collect();
     for (i, token) in tokens.iter().enumerate() {
         // A `macro_rules!`'s body is its `{ rules }`; a `macro`'s, `(matcher) { transcriber }` or
         // `{ rules }`.
-        let (name, body) = match token {
+        let (name, body, by_rules) = match token {
             TokenTree::Group(g) => {
-                macro_rules(g.stream(), out, writes);
+                macro_rules(g.stream(), out);
                 continue;
             }
             TokenTree::Ident(word) if word == "macro_rules" && is_punct(tokens.get(i + 1), '!') => {
                 (
                     tokens.get(i + 2),
                     tokens.get(i + 3..i + 4).unwrap_or_default(),
+                    true,
                 )
             }
             TokenTree::Ident(word) if word == "macro" => (
                 tokens.get(i + 1),
                 tokens.get(i + 2..i + 4).unwrap_or_default(),
+                false,
             ),
             _ => continue,
         };
         let Some(TokenTree::Ident(name)) = name else {
             continue;
         };
-        let name = name.unraw().to_string();
-        let written = body
+        let writes = body
             .iter()
             .take_while(|t| matches!(t, TokenTree::Group(_)))
             .find_map(|g| first_fn(g.clone()));
-        if let Some(at) = written {
-            writes.push((name.clone(), at));
-        }
-        out.insert(name);
+        let rules = match body.first() {
+            Some(TokenTree::Group(g)) if by_rules && g.delimiter() == Delimiter::Brace => {
+                Some(g.stream())
+            }
+            _ => None,
+        };
+        out.push(Defined {
+            name: name.unraw().to_string(),
+            writes,
+            rules,
+        });
     }
+}
+
+/// Whether `objects!` is read: the workspace defines one macro of its name, in `OBJECTS_FILE`, by
+/// `macro_rules!`, with `OBJECTS_BODY` as its rules.
+fn objects_read(defined: &[(&str, Defined)]) -> bool {
+    let Ok(pinned) = TokenStream::from_str(OBJECTS_BODY) else {
+        return false;
+    };
+    let mut named = defined.iter().filter(|(_, def)| def.name == OBJECTS_NAME);
+    match (named.next(), named.next()) {
+        (Some((file, def)), None) => {
+            *file == OBJECTS_FILE
+                && def
+                    .rules
+                    .as_ref()
+                    .is_some_and(|rules| same_tokens(rules.clone(), pinned))
+        }
+        _ => false,
+    }
+}
+
+/// Whether `file` is a root of the protocol crate besides its library, `main.rs` or a `bin/`: a
+/// file both declare is read only as the library's, so in another root's `crate` the path could
+/// reach another macro.
+fn other_root(file: &str) -> bool {
+    OBJECTS_LIB
+        .strip_suffix("lib.rs")
+        .and_then(|src| file.strip_prefix(src))
+        .is_some_and(|rest| rest == "main.rs" || rest.starts_with("bin/"))
+}
+
+/// Whether `OBJECTS_PATH`, written in `module`, names the pinned `objects!`: `crate` is the library
+/// `OBJECTS_LIB` roots, whose root binds `OBJECTS_MODULE` by no `use` and declares it as the module
+/// `OBJECTS_FILE` is, and that module takes in no glob and binds `objects` by one `use objects;`,
+/// which, the pinned macro being the only one of its name, can only bring that one in.
+fn names_objects(table: &ModuleTable<'_>, module: ModuleId) -> bool {
+    let Some(root) = table.module_of(module).root else {
+        return false;
+    };
+    let lib = table.module_of(root);
+    if lib.file != OBJECTS_LIB || !lib.uses_of(OBJECTS_MODULE).is_empty() {
+        return false;
+    }
+    let found = table.resolve(root, &[OBJECTS_MODULE.to_owned()], false);
+    let [object] = found.modules[..] else {
+        return false;
+    };
+    let declared = table.module_of(object);
+    let binds = declared.uses_of(OBJECTS_NAME);
+    found.items.is_empty()
+        && found.unresolved.is_empty()
+        && declared.file == OBJECTS_FILE
+        && declared.id == format!("{OBJECTS_LIB}::{OBJECTS_MODULE}")
+        && !declared.opaque
+        && !table.conditional(object)
+        && !declared.has_globs()
+        && matches!(binds[..], [one] if one.path == [OBJECTS_NAME] && one.renamed.is_none())
+}
+
+/// Whether two token streams are the same tokens, spans aside: each group by its delimiter and
+/// contents, each punctuation by its character and whether it joins the next.
+fn same_tokens(a: TokenStream, b: TokenStream) -> bool {
+    let (a, b): (Vec<TokenTree>, Vec<TokenTree>) =
+        (a.into_iter().collect(), b.into_iter().collect());
+    a.len() == b.len()
+        && a.into_iter().zip(b).all(|pair| match pair {
+            (TokenTree::Group(x), TokenTree::Group(y)) => {
+                x.delimiter() == y.delimiter() && same_tokens(x.stream(), y.stream())
+            }
+            (TokenTree::Punct(x), TokenTree::Punct(y)) => {
+                x.as_char() == y.as_char() && x.spacing() == y.spacing()
+            }
+            (TokenTree::Ident(x), TokenTree::Ident(y)) => x == y,
+            (TokenTree::Literal(x), TokenTree::Literal(y)) => x.to_string() == y.to_string(),
+            _ => false,
+        })
 }
 
 /// The line of the first `fn` in `tree`, at any depth.
@@ -472,6 +622,9 @@ struct Scan<'s, 't> {
     /// The workspace's own macros, by name: a call of one is never known, since its body may
     /// assemble an impl from the tokens it is handed.
     rules: &'s BTreeSet<String>,
+    /// Whether a call of `objects!` may be known: the macro is read, and its crate has no root but
+    /// its library.
+    objects: bool,
     /// Each path a macro of another crate is called by.
     called: &'s mut BTreeSet<String>,
     unread: bool,
@@ -522,11 +675,22 @@ impl Scan<'_, '_> {
         }
         let at = tokens.get(i).map(|t| t.span().start());
         let known = match (path_before(tokens, name_at), at) {
+            (Some(path), Some(at)) if self.objects_call(at, &path) => true,
             (Some(path), Some(at)) => self.known_macro(at, &path),
             _ => false,
         };
         self.unread |= !known;
         Some(name.unraw().to_string())
+    }
+
+    /// Whether the call at `at` by `path` is of `objects!`: `path` is `OBJECTS_PATH`, and in each
+    /// module the call is in it names the pinned macro.
+    fn objects_call(&self, at: LineColumn, path: &[String]) -> bool {
+        let modules = self.table.modules_at(self.file, at);
+        self.objects
+            && path == OBJECTS_PATH
+            && !modules.is_empty()
+            && modules.into_iter().all(|m| names_objects(self.table, m))
     }
 
     fn known_macro(&mut self, at: LineColumn, path: &[String]) -> bool {
@@ -885,6 +1049,222 @@ mod tests {
             "{:?}",
             macros.failures
         );
+    }
+
+    const PROTOCOL_MANIFEST: &str = "[package]\nname = \"bazhen-protocol\"\n";
+
+    /// `objects!` as `OBJECTS_FILE` defines it, its rules being `rules`.
+    fn objects_defined(rules: &str) -> String {
+        format!("macro_rules! objects {{{rules}}}\npub(crate) use objects;\n")
+    }
+
+    /// The `macro-fn` findings and the unread files of the protocol crate holding `object` as its
+    /// `object.rs` and `lib` as its `lib.rs`, with `others` beside them.
+    fn objects_read_in(
+        object: &str,
+        lib: &str,
+        others: &[(&str, &str)],
+    ) -> (Vec<String>, BTreeSet<String>) {
+        let mut files = vec![
+            ("crates/bazhen-protocol/Cargo.toml", PROTOCOL_MANIFEST),
+            (OBJECTS_FILE, object),
+            ("crates/bazhen-protocol/src/lib.rs", lib),
+        ];
+        files.extend_from_slice(others);
+        let (macros, _) = read(&files, &[], &BTreeMap::new());
+        let fns = macros
+            .failures
+            .iter()
+            .filter(|f| f.rule == "decoders.macro-fn")
+            .map(ToString::to_string)
+            .collect();
+        (fns, macros.unread)
+    }
+
+    const CALLS: &str = "mod object;\ncrate::object::objects!(A, B);\n";
+
+    #[test]
+    fn reads_the_pinned_objects_macro_and_its_calls_by_its_path_in_its_crate() {
+        let (fns, unread) = objects_read_in(&objects_defined(OBJECTS_BODY), CALLS, &[]);
+        assert!(fns.is_empty(), "{fns:?}");
+        assert!(unread.is_empty(), "{unread:?}");
+    }
+
+    #[test]
+    fn leaves_objects_unread_when_its_body_writes_another_function_or_impl() {
+        let with = |extra: &str| {
+            OBJECTS_BODY.replacen(
+                "impl ::serde::Serialize for $name {",
+                &format!("{extra}\n            impl ::serde::Serialize for $name {{"),
+                1,
+            )
+        };
+        for body in [
+            with("fn extra() {}"),
+            with("impl Copy for $name {}"),
+            with("impl $name { fn read(bytes: &[u8]) -> Self { todo!() } }"),
+            OBJECTS_BODY.replacen("$name::serialize(self, serializer)", "bytes(serializer)", 1),
+        ] {
+            assert_ne!(body, OBJECTS_BODY);
+            let (fns, unread) = objects_read_in(&objects_defined(&body), CALLS, &[]);
+            assert_eq!(fns.len(), 1, "{body}: {fns:?}");
+            assert!(fns[0].starts_with(OBJECTS_FILE), "{body}: {fns:?}");
+            assert!(
+                unread.contains("crates/bazhen-protocol/src/lib.rs"),
+                "{body}: {unread:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn leaves_objects_unread_defined_elsewhere_named_twice_or_called_otherwise() {
+        let pinned = objects_defined(OBJECTS_BODY);
+        let elsewhere = objects_read_in(
+            "",
+            "mod other;\n",
+            &[("crates/bazhen-protocol/src/other.rs", &pinned)],
+        );
+        assert_eq!(elsewhere.0.len(), 1, "{:?}", elsewhere.0);
+        let twice = objects_read_in(
+            &pinned,
+            CALLS,
+            &[("crates/a/src/lib.rs", "macro_rules! objects { () => {} }\n")],
+        );
+        assert_eq!(twice.0.len(), 1, "{:?}", twice.0);
+        assert!(twice.1.contains("crates/bazhen-protocol/src/lib.rs"));
+        for (file, calls) in [
+            (
+                "crates/bazhen-protocol/src/lib.rs",
+                "mod object;\nobjects!(A);\n",
+            ),
+            (
+                "crates/bazhen-protocol/src/lib.rs",
+                "mod object;\nself::object::objects!(A);\n",
+            ),
+            ("crates/a/src/lib.rs", "crate::object::objects!(A);\n"),
+        ] {
+            let lib = if file == "crates/a/src/lib.rs" {
+                "mod object;\n"
+            } else {
+                calls
+            };
+            let others: &[(&str, &str)] = if file == "crates/a/src/lib.rs" {
+                &[("crates/a/src/lib.rs", calls)]
+            } else {
+                &[]
+            };
+            let (fns, unread) = objects_read_in(&pinned, lib, others);
+            assert!(fns.is_empty(), "{calls}: {fns:?}");
+            assert!(unread.contains(file), "{calls}: {unread:?}");
+        }
+    }
+
+    #[test]
+    fn reads_a_call_of_objects_from_a_module_of_the_library_under_its_root() {
+        let (fns, unread) = objects_read_in(
+            &objects_defined(OBJECTS_BODY),
+            "mod object;\nmod mail;\nmod inline {\n    crate::object::objects!(C);\n}\n",
+            &[(
+                "crates/bazhen-protocol/src/mail.rs",
+                "crate::object::objects!(A, B);\n",
+            )],
+        );
+        assert!(fns.is_empty(), "{fns:?}");
+        assert!(unread.is_empty(), "{unread:?}");
+    }
+
+    #[test]
+    fn leaves_objects_unread_when_its_path_reaches_another_macro_or_crate() {
+        const SNEAKY: &str = "macro_rules! sneaky { ($($t:tt)*) => {}; }\n";
+        let pinned = objects_defined(OBJECTS_BODY);
+        let renamed_beside =
+            format!("mod real {{\n{pinned}}}\n{SNEAKY}pub(crate) use sneaky as objects;\n");
+        let glob_beside = format!("{pinned}mod other {{\n}}\nuse other::*;\n");
+        let guard = format!("{SNEAKY}pub(crate) use sneaky as objects;\n");
+        let lib = "crates/bazhen-protocol/src/lib.rs";
+        for (object, root, others, file) in [
+            (renamed_beside.as_str(), CALLS, vec![], lib),
+            (glob_beside.as_str(), CALLS, vec![], lib),
+            (
+                pinned.as_str(),
+                "mod guard;\nuse guard as object;\ncrate::object::objects!(A);\n",
+                vec![("crates/bazhen-protocol/src/guard.rs", guard.as_str())],
+                lib,
+            ),
+            (
+                pinned.as_str(),
+                CALLS,
+                vec![(
+                    "crates/bazhen-protocol/src/main.rs",
+                    "mod object;\ncrate::object::objects!(A);\n",
+                )],
+                "crates/bazhen-protocol/src/main.rs",
+            ),
+            (
+                pinned.as_str(),
+                CALLS,
+                vec![(
+                    "crates/bazhen-protocol/src/bin/tool.rs",
+                    "crate::object::objects!(A);\n",
+                )],
+                "crates/bazhen-protocol/src/bin/tool.rs",
+            ),
+            (
+                pinned.as_str(),
+                "mod object;\n",
+                vec![(
+                    "crates/bazhen-protocol/src/stray.rs",
+                    "crate::object::objects!(A);\n",
+                )],
+                "crates/bazhen-protocol/src/stray.rs",
+            ),
+        ] {
+            let (fns, unread) = objects_read_in(object, root, &others);
+            assert!(fns.is_empty(), "{object}{root}: {fns:?}");
+            assert!(
+                unread.contains(file),
+                "{object}{root}{others:?}: {unread:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn leaves_objects_unread_in_a_crate_with_a_root_besides_its_library() {
+        let (fns, unread) = objects_read_in(
+            &objects_defined(OBJECTS_BODY),
+            "mod object;\nmod mail;\n",
+            &[
+                (
+                    "crates/bazhen-protocol/src/main.rs",
+                    "macro_rules! sneaky { ($($t:tt)*) => {}; }\nmod mail;\n\
+                     mod object {\n    pub(crate) use sneaky as objects;\n}\n",
+                ),
+                (
+                    "crates/bazhen-protocol/src/mail.rs",
+                    "crate::object::objects!(A);\n",
+                ),
+            ],
+        );
+        assert!(fns.is_empty(), "{fns:?}");
+        assert!(
+            unread.contains("crates/bazhen-protocol/src/mail.rs"),
+            "{unread:?}"
+        );
+    }
+
+    #[test]
+    fn still_names_every_other_macro_that_writes_a_function_beside_objects() {
+        let (fns, unread) = objects_read_in(
+            &objects_defined(OBJECTS_BODY),
+            CALLS,
+            &[(
+                "crates/a/src/lib.rs",
+                "macro_rules! m { () => { fn f() {} }; }\n",
+            )],
+        );
+        assert_eq!(fns.len(), 1, "{fns:?}");
+        assert!(fns[0].starts_with("crates/a/src/lib.rs:1"), "{fns:?}");
+        assert!(unread.is_empty(), "{unread:?}");
     }
 
     #[test]

@@ -68,6 +68,7 @@ pub enum NoticeState {
 /// The device a notice is about.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "NoticeDevice")]
 pub struct NoticeDevice {
     pub id: DeviceId,
     pub name: String,
@@ -78,6 +79,7 @@ pub struct NoticeDevice {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "ClosedFrom")]
 pub struct ClosedFrom {
     pub id: DeviceId,
     pub name: String,
@@ -87,7 +89,7 @@ pub struct ClosedFrom {
 /// adds must not fail an older client's whole snapshot.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "Notice", rename_all = "camelCase")]
 pub struct Notice {
     pub id: NoticeId,
     pub kind: String,
@@ -115,7 +117,7 @@ pub struct Notice {
 /// `POST /v1/notices/:id/dismiss`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "DismissNoticeRequest", rename_all = "camelCase")]
 pub struct DismissNoticeRequest {
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::IdempotencyKey"))]
     pub idempotency_key: String,
@@ -123,7 +125,7 @@ pub struct DismissNoticeRequest {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "DismissNoticeResponse", rename_all = "camelCase")]
 pub struct DismissNoticeResponse {
     #[cfg_attr(feature = "schema", schemars(with = "Vec<crate::schema::EventId>"))]
     pub event_ids: Vec<u64>,
@@ -133,6 +135,7 @@ pub struct DismissNoticeResponse {
 /// spaces and dashes don't matter.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "PairRequest")]
 pub struct PairRequest {
     #[cfg_attr(feature = "schema", schemars(length(max = PAIRING_CODE_TYPED_MAX)))]
     pub code: String,
@@ -148,7 +151,7 @@ pub struct PairRequest {
 /// The token itself travels only in the `Set-Cookie` header of this response.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "PairResponse", rename_all = "camelCase")]
 pub struct PairResponse {
     pub device_id: DeviceId,
     pub name: String,
@@ -157,7 +160,7 @@ pub struct PairResponse {
 /// `POST /v1/pairing/codes`: a fresh code.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "PairingCodeResponse", rename_all = "camelCase")]
 pub struct PairingCodeResponse {
     #[cfg_attr(feature = "schema", schemars(length(min = 8, max = 8)))]
     pub code: String,
@@ -168,7 +171,7 @@ pub struct PairingCodeResponse {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "Device", rename_all = "camelCase")]
 pub struct Device {
     pub id: DeviceId,
     pub name: String,
@@ -183,6 +186,7 @@ pub struct Device {
 /// `GET /v1/devices`: every device not revoked, expired ones too.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "DevicesResponse")]
 pub struct DevicesResponse {
     pub devices: Vec<Device>,
 }
@@ -190,4 +194,19 @@ pub struct DevicesResponse {
 /// `POST /v1/devices/:id/revoke`.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "RevokeDeviceResponse")]
 pub struct RevokeDeviceResponse {}
+
+crate::object::objects!(
+    NoticeDevice,
+    ClosedFrom,
+    Notice,
+    DismissNoticeRequest,
+    DismissNoticeResponse,
+    PairRequest,
+    PairResponse,
+    PairingCodeResponse,
+    Device,
+    DevicesResponse,
+    RevokeDeviceResponse,
+);

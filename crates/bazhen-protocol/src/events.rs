@@ -243,7 +243,7 @@ pub fn event_kind(name: &str) -> Option<&'static EventKind> {
     derive(schemars::JsonSchema),
     schemars(rename = "EventEnvelope")
 )]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "Event", rename_all = "camelCase")]
 pub struct Event {
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::EventId"))]
     pub id: u64,
@@ -273,7 +273,7 @@ pub struct Event {
     derive(schemars::JsonSchema),
     schemars(rename = "EventEnvelopeFrame")
 )]
-#[serde(tag = "type", rename_all = "lowercase")]
+#[serde(remote = "EventFrame", tag = "type", rename_all = "lowercase")]
 pub enum EventFrame {
     Event {
         event: Event,
@@ -287,7 +287,7 @@ pub enum EventFrame {
 /// A text frame a client sends on `/v1/events`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(tag = "type", rename_all = "lowercase")]
+#[serde(remote = "ClientEventFrame", tag = "type", rename_all = "lowercase")]
 pub enum ClientEventFrame {
     /// Whether the client's page is in sight.
     Visibility { visible: bool },
@@ -297,6 +297,7 @@ pub enum ClientEventFrame {
 /// or the last event it saw gave it. The stream resumes after `after`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "EventStreamQuery")]
 pub struct EventStreamQuery {
     #[cfg_attr(feature = "schema", schemars(length(min = 1)))]
     pub epoch: String,
@@ -338,7 +339,7 @@ pub const VISIBILITY_HEARTBEAT_MS: u64 = 30_000;
 /// The payload of `task.created`, in the order the TypeScript daemon writes it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "TaskCreated", rename_all = "camelCase")]
 pub struct TaskCreated {
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::TaskTitle"))]
     pub title: String,
@@ -364,6 +365,7 @@ pub struct TaskCreated {
 /// The payload of `device.paired`: never the token, its hash or the code it was paired with.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "DevicePaired")]
 pub struct DevicePaired {
     pub name: String,
 }
@@ -371,11 +373,13 @@ pub struct DevicePaired {
 /// The payload of `device.revoked`, which is empty.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "DeviceRevoked")]
 pub struct DeviceRevoked {}
 
 /// The payload of `notice.opened`, in the order the TypeScript daemon writes it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "NoticeOpened")]
 pub struct NoticeOpened {
     pub kind: String,
     pub summary: String,
@@ -390,7 +394,7 @@ pub struct NoticeOpened {
 /// call came from, as its environment claimed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "NoticeClosed", rename_all = "camelCase")]
 pub struct NoticeClosed {
     pub reason: NoticeCloseReason,
     pub by: NoticeCloser,
@@ -403,6 +407,7 @@ pub struct NoticeClosed {
 /// other than the last one recorded, as after a Codex self-update.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "EnvironmentHarnessVersion")]
 pub struct EnvironmentHarnessVersion {
     pub harness: HarnessId,
     #[cfg_attr(feature = "schema", schemars(length(min = 1)))]
@@ -416,6 +421,7 @@ pub struct EnvironmentHarnessVersion {
 /// The payload of `environment.registered`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "EnvironmentRegistered")]
 pub struct EnvironmentRegistered {
     pub kind: EnvironmentKind,
 }
@@ -424,6 +430,7 @@ pub struct EnvironmentRegistered {
 /// every value a string, in the order the runtime wrote them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "RuntimeRefPayload")]
 pub struct RuntimeRefPayload {
     pub runtime: String,
     pub locator: Record<String>,
@@ -432,7 +439,7 @@ pub struct RuntimeRefPayload {
 /// The payload of `terminal.opened`, in the order the TypeScript daemon writes it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "TerminalOpened", rename_all = "camelCase")]
 pub struct TerminalOpened {
     pub environment_id: EnvironmentId,
     pub cwd: String,
@@ -458,7 +465,7 @@ pub struct TerminalOpened {
 /// The payload of `terminal.running` and of `terminal.process_adopted`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "TerminalIncarnation", rename_all = "camelCase")]
 pub struct TerminalIncarnation {
     pub runtime_ref: RuntimeRefPayload,
 }
@@ -475,6 +482,7 @@ pub enum TerminalFailedReason {
 /// The payload of `terminal.failed`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "TerminalFailed")]
 pub struct TerminalFailed {
     pub reason: TerminalFailedReason,
 }
@@ -494,6 +502,7 @@ pub enum TerminalClosedReason {
 /// The payload of `terminal.closed`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "TerminalClosed")]
 pub struct TerminalClosed {
     pub reason: TerminalClosedReason,
 }
@@ -502,6 +511,7 @@ pub struct TerminalClosed {
 /// `None` at its prompt.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "TerminalForegroundChanged")]
 pub struct TerminalForegroundChanged {
     #[cfg_attr(
         feature = "schema",
@@ -513,6 +523,7 @@ pub struct TerminalForegroundChanged {
 /// The payload of `terminal.needs_restart`: the versions the terminal's holder speaks.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "TerminalNeedsRestart")]
 pub struct TerminalNeedsRestart {
     #[cfg_attr(
         feature = "schema",
@@ -524,6 +535,7 @@ pub struct TerminalNeedsRestart {
 /// The payload of `terminal.renamed`: the name the user gave, or `None` once taken away.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "TerminalRenamed")]
 pub struct TerminalRenamed {
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
     pub name: Option<String>,
@@ -533,18 +545,20 @@ pub struct TerminalRenamed {
 /// `terminal.unlinked`, which is empty.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "TerminalNoted")]
 pub struct TerminalNoted {}
 
 /// The payload of `agent.lost`, `agent.respawn_requested`, `agent.closing`, `agent.closed`,
 /// `mailbox.emitted` and `mailbox.delivered`, which is empty.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "Noted")]
 pub struct Noted {}
 
 /// The payload of `attachment.started`: a view of a terminal, watching or driving it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "AttachmentStarted", rename_all = "camelCase")]
 pub struct AttachmentStarted {
     pub terminal_id: TerminalId,
     pub mode: AttachmentMode,
@@ -568,6 +582,7 @@ pub enum AttachmentEndReason {
 /// The payload of `attachment.ended`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "AttachmentEnded")]
 pub struct AttachmentEnded {
     pub reason: AttachmentEndReason,
 }
@@ -576,12 +591,39 @@ pub struct AttachmentEnded {
 /// input is typed under, higher than any granted on the terminal before.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "LeaseGranted", rename_all = "camelCase")]
 pub struct LeaseGranted {
     pub attachment_id: AttachmentId,
     #[cfg_attr(feature = "schema", schemars(range(min = 1)))]
     pub epoch: u64,
 }
+
+crate::object::objects!(
+    Event,
+    EventFrame,
+    ClientEventFrame,
+    EventStreamQuery,
+    TaskCreated,
+    DevicePaired,
+    DeviceRevoked,
+    NoticeOpened,
+    NoticeClosed,
+    EnvironmentHarnessVersion,
+    EnvironmentRegistered,
+    RuntimeRefPayload,
+    TerminalOpened,
+    TerminalIncarnation,
+    TerminalFailed,
+    TerminalClosed,
+    TerminalForegroundChanged,
+    TerminalNeedsRestart,
+    TerminalRenamed,
+    TerminalNoted,
+    Noted,
+    AttachmentStarted,
+    AttachmentEnded,
+    LeaseGranted,
+);
 
 #[cfg(test)]
 mod tests {

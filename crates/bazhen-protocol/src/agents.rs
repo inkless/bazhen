@@ -121,6 +121,7 @@ impl EnvironmentKind {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "Environment")]
 pub struct Environment {
     pub id: EnvironmentId,
     pub kind: EnvironmentKind,
@@ -132,7 +133,7 @@ pub struct Environment {
 /// How a process ended.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(tag = "type", rename_all = "lowercase")]
+#[serde(remote = "ExitStatus", tag = "type", rename_all = "lowercase")]
 pub enum ExitStatus {
     Exited { code: i64 },
     Signalled { signal: String },
@@ -159,7 +160,7 @@ impl ExternalRefKind {
 /// A harness- or server-side object, such as a Claude Code session or a Codex thread.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "ExternalRef", rename_all = "camelCase")]
 pub struct ExternalRef {
     pub environment_id: EnvironmentId,
     pub kind: ExternalRefKind,
@@ -207,7 +208,7 @@ pub enum ActivitySource {
 /// What a harness last reported an agent doing.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "Activity", rename_all = "camelCase")]
 pub struct Activity {
     pub value: ActivityValue,
     pub source: ActivitySource,
@@ -230,7 +231,7 @@ pub const USAGE_LIMITS_MAX: usize = 20;
 /// One of an account's usage limits: the share of it in use, and when it resets.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "UsageLimit", rename_all = "camelCase")]
 pub struct UsageLimit {
     #[cfg_attr(feature = "schema", schemars(length(min = 1, max = 60)))]
     pub window: String,
@@ -246,7 +247,7 @@ pub struct UsageLimit {
 /// is, each part once its harness says it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "Usage", rename_all = "camelCase")]
 pub struct Usage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "String", length(max = 200)))]
@@ -282,7 +283,7 @@ pub enum AgentCommand {
 /// An agent's latest note on any task, the first line of it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "Headline", rename_all = "camelCase")]
 pub struct Headline {
     pub text: String,
     pub task_id: TaskId,
@@ -301,7 +302,7 @@ fn only_dark() -> Vec<TuiTheme> {
 /// An agent. A field with a default is missing from a daemon older than it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "Agent", rename_all = "camelCase")]
 pub struct Agent {
     pub id: AgentId,
     /// Empty only from a daemon older than names.
@@ -381,7 +382,7 @@ pub const START_OVERDUE_AFTER_MS: u64 = 4000;
 /// from a daemon older than it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "StateSnapshot", rename_all = "camelCase")]
 pub struct StateSnapshot {
     pub epoch: String,
     pub event_id: u64,
@@ -404,7 +405,7 @@ pub struct StateSnapshot {
 /// What an agent last reported doing, and how long ago, by the clock of the CLI that printed it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "FleetSignal", rename_all = "camelCase")]
 pub struct FleetSignal {
     pub value: ActivityValue,
     pub source: ActivitySource,
@@ -416,7 +417,7 @@ pub struct FleetSignal {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "FleetHeadline", rename_all = "camelCase")]
 pub struct FleetHeadline {
     pub text: String,
     pub task_id: TaskId,
@@ -425,7 +426,7 @@ pub struct FleetHeadline {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "FleetTask", rename_all = "camelCase")]
 pub struct FleetTask {
     pub task_id: TaskId,
     pub assignment_id: AssignmentId,
@@ -434,6 +435,7 @@ pub struct FleetTask {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "FleetAttention")]
 pub struct FleetAttention {
     pub id: AttentionId,
     pub kind: AttentionKind,
@@ -443,7 +445,7 @@ pub struct FleetAttention {
 /// prints them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "FleetAgent", rename_all = "camelCase")]
 pub struct FleetAgent {
     pub id: AgentId,
     pub name: String,
@@ -474,7 +476,7 @@ pub struct FleetAgent {
 /// `POST /v1/agents/:id/rename`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "RenameAgentRequest", rename_all = "camelCase")]
 pub struct RenameAgentRequest {
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::IdempotencyKey"))]
     pub idempotency_key: String,
@@ -484,7 +486,7 @@ pub struct RenameAgentRequest {
 /// Who the daemon takes the request that asked to be: an agent, or the human as none.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "CallerResponse", rename_all = "camelCase")]
 pub struct CallerResponse {
     /// Required, null for the human: optional, any JSON object would read as the human, such as
     /// a success from another build that holds no `agentId`.
@@ -499,7 +501,7 @@ pub struct CallerResponse {
 /// What a command on an agent produced: the events it recorded, none if there was nothing to do.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "AgentCommandResponse", rename_all = "camelCase")]
 pub struct AgentCommandResponse {
     pub agent_id: AgentId,
     #[cfg_attr(feature = "schema", schemars(with = "Vec<crate::schema::EventId>"))]
@@ -536,7 +538,7 @@ pub const COMPACT_WINDOW_TOKENS: std::ops::RangeInclusive<u32> = 100_000..=10_00
 /// `POST /v1/agents`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "LaunchAgentRequest", rename_all = "camelCase")]
 pub struct LaunchAgentRequest {
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::IdempotencyKey"))]
     pub idempotency_key: String,
@@ -587,7 +589,7 @@ pub struct LaunchAgentRequest {
 /// What a launch produced: the agent, its terminal once it has one, and the events recorded.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "LaunchAgentResponse", rename_all = "camelCase")]
 pub struct LaunchAgentResponse {
     pub agent_id: AgentId,
     #[serde(deserialize_with = "Option::deserialize")]
@@ -603,7 +605,7 @@ pub struct LaunchAgentResponse {
 /// `POST /v1/agents/:id/close`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "CloseAgentRequest", rename_all = "camelCase")]
 pub struct CloseAgentRequest {
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::IdempotencyKey"))]
     pub idempotency_key: String,
@@ -642,7 +644,7 @@ pub struct CloseAgentRequest {
 /// `POST /v1/agents/:id/respawn`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "RespawnAgentRequest", rename_all = "camelCase")]
 pub struct RespawnAgentRequest {
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::IdempotencyKey"))]
     pub idempotency_key: String,
@@ -660,7 +662,7 @@ pub struct RespawnAgentRequest {
 /// `POST /v1/agents/:id/relaunch`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "RelaunchAgentRequest", rename_all = "camelCase")]
 pub struct RelaunchAgentRequest {
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::IdempotencyKey"))]
     pub idempotency_key: String,
@@ -685,7 +687,7 @@ pub struct RelaunchAgentRequest {
 /// `POST /v1/agents/:id/signal`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "SignalAgentRequest", rename_all = "camelCase")]
 pub struct SignalAgentRequest {
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::IdempotencyKey"))]
     pub idempotency_key: String,
@@ -693,6 +695,32 @@ pub struct SignalAgentRequest {
     pub generation: u64,
     pub signal: Signal,
 }
+
+crate::object::objects!(
+    Environment,
+    ExitStatus,
+    ExternalRef,
+    Activity,
+    UsageLimit,
+    Usage,
+    Headline,
+    Agent,
+    StateSnapshot,
+    FleetSignal,
+    FleetHeadline,
+    FleetTask,
+    FleetAttention,
+    FleetAgent,
+    RenameAgentRequest,
+    CallerResponse,
+    AgentCommandResponse,
+    LaunchAgentRequest,
+    LaunchAgentResponse,
+    CloseAgentRequest,
+    RespawnAgentRequest,
+    RelaunchAgentRequest,
+    SignalAgentRequest,
+);
 
 #[cfg(test)]
 mod tests {

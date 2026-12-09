@@ -263,3 +263,24 @@ fn escalates_sends_by_name_renames_and_notes_with_the_fleet_told_in_the_system_p
          whoami and a rename the listing shows, and a note as the headline with a send waited on"
     );
 }
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn makes_no_task_whose_assign_is_its_agent_and_role_in_an_array() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let daemon = Daemon::start().unwrap();
+    let body = serde_json::json!({
+        "idempotencyKey": "assign-as-array",
+        "title": "Pin Node",
+        "brief": "Pin Node 24 in CI.",
+        "assign": ["reviewer-1", "worker"],
+    });
+    let run = || -> Res<_> {
+        let reply = daemon.call("POST", "/v1/tasks", Some(&body))?;
+        let tasks = daemon.state()?.tasks.len();
+        Ok((reply.status, reply.text(), tasks))
+    };
+    let (status, said, tasks) = run().unwrap();
+    assert_eq!((status, tasks), (400, 0), "{said}");
+    assert!(said.contains("assign is an agent and a role"), "{said}");
+}

@@ -78,8 +78,8 @@ pub fn edge<T: DeserializeOwned + EdgeCheck>(body: &[u8]) -> Result<T, Refused> 
 pub const OBJECT_RULE: &str = "the body is not a JSON object";
 
 /// Whether `body` is a JSON object as `serde_json` reads JSON, if it is JSON at all: its first
-/// byte past JSON's whitespace opens one. serde's derive reads a struct from an array as well,
-/// which zod's `z.object` refuses.
+/// byte past JSON's whitespace opens one, as zod's `z.object` holds it to. A protocol type refuses
+/// an array too, but with serde's words; this names the rule.
 #[must_use]
 pub fn is_object(body: &[u8]) -> bool {
     body.iter()
@@ -1168,8 +1168,8 @@ mod tests {
     }
 
     #[test]
-    fn a_request_written_as_an_array_is_refused_though_serde_reads_it() {
-        let refused = (true, Err(OBJECT_RULE.to_owned()));
+    fn a_request_written_as_an_array_is_refused_by_serde_and_named_by_the_edge() {
+        let refused = (false, Err(OBJECT_RULE.to_owned()));
         assert_eq!(
             read_and_judged::<CreateTaskRequest>(r#"["k","t","b"]"#),
             refused

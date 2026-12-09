@@ -30,6 +30,7 @@ pub mod migrations;
 pub mod names;
 mod pattern;
 pub mod product;
+pub mod protocol_objects;
 pub mod resolver;
 pub mod rust_code;
 pub mod rust_source;
@@ -90,6 +91,7 @@ pub fn check(
         &lists.crates,
     ));
     out.extend(compiled::failures(&sources, &test_only));
+    out.extend(protocol_objects::failures(&sources, &test_only));
     out.extend(decoders::rule(tree, &sources, &test_only, &lists.decoders));
     out.extend(signals::failures(
         tree,
