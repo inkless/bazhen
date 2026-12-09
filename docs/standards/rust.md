@@ -170,6 +170,13 @@ On top of pedantic:
   doesn't cover a case, the fix is in the code. AGENTS.md's rule holds: a failing check is fixed
   in the code, never by a suppression.
 
+**A function's length is checked twice.** Pedantic's `too_many_lines` fails a body of more than 100
+lines of code, but clippy counts by reading source text, and a `/*` inside a string literal looks
+to it like the start of a block comment, so it stops counting there and passes a function of any
+length. The standards check counts the same lines from tokens, which tell a string from a comment
+as rustc does, and fails past the limit `clippy.toml` sets (`too-many-lines-threshold`, else
+clippy's 100): split the function into steps with names of their own.
+
 **Each crate is linted alone too.** `make lint-rust` lints the workspace with every feature,
 then each crate on its own, the crates named by `cargo metadata` so a new crate is covered with no
 list to keep: `cargo clippy -p <crate> --all-targets`, and `cargo clippy -p <crate>`, which builds

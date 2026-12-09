@@ -14,6 +14,7 @@ pub mod decoder_types;
 pub mod decoders;
 pub mod finding;
 pub mod flags;
+pub mod fn_length;
 pub mod frozen;
 pub mod harness_names;
 pub mod heavy;
@@ -70,6 +71,7 @@ pub fn check(
     let sources = Sources::read(tree);
     out.extend(sources.failures.iter().cloned());
     out.extend(attributes::failures(&sources, &lists.crates));
+    out.extend(fn_length::failures(tree, &sources));
     out.extend(macros::failures(
         tree,
         &sources,
