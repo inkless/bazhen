@@ -215,71 +215,6 @@ impl Flat {
         out.into_iter().collect()
     }
 
-    /// The first `;` at `from`'s own depth, or the end of its bracket.
-    fn statement_end(&self, from: usize) -> Option<usize> {
-        let mut i = from;
-        while i < self.len() {
-            if self.punct(i, ';') {
-                return Some(i);
-            }
-            if self.is_close(i) {
-                return None;
-            }
-            i = if self.open(i).is_some() {
-                self.close_of(i) + 1
-            } else {
-                i + 1
-            };
-        }
-        None
-    }
-
-    /// What the latest `let` of the name at `at` that has ended, and whose bracket is around `at`,
-    /// binds it to: `Some(true)` for a closure literal. One whose `;` comes after `at` (the call is
-    /// in its own initialiser, or in an `if let`'s block) binds nothing there.
-    fn closure_binding(&self, at: usize) -> Option<bool> {
-        let name = self.ident(at)?;
-        (0..at)
-            .rev()
-            .filter(|j| self.word(*j, "let"))
-            .find_map(|j| {
-                let named = if self.word(j + 1, "mut") {
-                    j + 2
-                } else {
-                    j + 1
-                };
-                if self.ident(named).as_deref() != Some(name.as_str()) {
-                    return None;
-                }
-                let end = self.statement_end(named + 1)?;
-                if end >= at || !self.encloses(self.enclosing(j), at) {
-                    return None;
-                }
-                let mut eq = named + 1;
-                while eq < end && !self.punct(eq, '=') {
-                    eq = if self.open(eq).is_some() {
-                        self.close_of(eq) + 1
-                    } else {
-                        eq + 1
-                    };
-                }
-                Some(eq < end && self.closure_at(eq + 1))
-            })
-    }
-
-    /// Whether the bracket open at `open`, or the whole body when `None`, is around `at`.
-    fn encloses(&self, open: Option<usize>, at: usize) -> bool {
-        let Some(open) = open else { return true };
-        let mut around = self.enclosing(at);
-        while let Some(o) = around {
-            if o == open {
-                return true;
-            }
-            around = self.enclosing(o);
-        }
-        false
-    }
-
     /// Whether the token at `i` is a lowercase name, as a binding is.
     fn lower_name(&self, i: usize) -> bool {
         self.ident(i).is_some_and(|w| {
@@ -366,9 +301,6 @@ pub struct Func {
     pub nested: bool,
     /// Its generics, parameters and `where` clause: what it takes, its return type left out.
     pub takes: TokenStream,
-    /// The names its parameters bind whole (`name: Type`, `mut name: Type`), not those a pattern
-    /// takes apart.
-    pub bound: BTreeSet<String>,
     /// Its whole signature.
     pub sig: TokenStream,
     /// Whether its generics declare a type or const parameter.
@@ -494,17 +426,6 @@ impl Collect {
         }
         takes.extend(tokens(&sig.generics.where_clause));
         without_typed_self.extend(tokens(&sig.generics.where_clause));
-        let bound = sig
-            .inputs
-            .iter()
-            .filter_map(|input| match input {
-                syn::FnArg::Typed(typed) => match &*typed.pat {
-                    syn::Pat::Ident(name) => Some(name.ident.unraw().to_string()),
-                    _ => None,
-                },
-                syn::FnArg::Receiver(_) => None,
-            })
-            .collect();
         let flat_takes = Flat::new(takes.clone());
         let named_self = Flat::new(without_typed_self);
         self.out.funcs.push(Func {
@@ -512,7 +433,6 @@ impl Collect {
             block: self.block,
             nested: self.depth > 0,
             takes,
-            bound,
             sig: tokens(sig),
             generic: sig.generics.type_params().next().is_some()
                 || sig.generics.const_params().next().is_some(),
@@ -692,9 +612,7 @@ pub fn body_reads(body: &Flat, skip: &BTreeSet<usize>) -> bool {
             let value = !called
                 && !body.punct(i + 3, '!')
                 && !body.colons(i + 3)
-                && !i
-                    .checked_sub(1)
-                    .is_some_and(|b| body.word(b, "Self") || body.word(b, "self"));
+                && !i.checked_sub(1).is_some_and(|b| body.word(b, "Self"));
             return read && !skip.contains(&(i + 2)) && (called || value);
         }
         match name(i).as_deref() {
@@ -716,15 +634,9 @@ pub fn body_reads(body: &Flat, skip: &BTreeSet<usize>) -> bool {
 }
 
 /// Whether `body` calls a read by a bare name, as a `use libc::read;` lets it, that isn't a
-/// function of the file's own (`own`), which is read where it is defined, or a closure the
-/// function binds: a parameter of its (`params`), or the latest `let` of the name before the
-/// call, in a bracket the call is within and ended by its `;`, when it is given a closure literal.
-pub fn bare_reads(
-    body: &Flat,
-    skip: &BTreeSet<usize>,
-    own: &BTreeSet<String>,
-    params: &BTreeSet<String>,
-) -> bool {
+/// function of the file's own (`own`), which is read where it is defined. A name the function
+/// binds, a closure or a parameter, is a read as well: what it is bound to can't be followed.
+pub fn bare_reads(body: &Flat, skip: &BTreeSet<usize>, own: &BTreeSet<String>) -> bool {
     (0..body.len()).any(|i| {
         let named =
             body.word_in(i, &READS).is_some() || body.word(i, "fill_buf") || body.word(i, "copy");
@@ -734,12 +646,7 @@ pub fn bare_reads(
             && body.open(i + 1) == Some(Delimiter::Parenthesis)
             && !before
                 .is_some_and(|b| body.punct(b, '.') || body.punct(b, ':') || body.word(b, "fn"))
-            && body.ident(i).is_some_and(|n| {
-                !own.contains(&n)
-                    && !body
-                        .closure_binding(i)
-                        .unwrap_or_else(|| params.contains(&n))
-            })
+            && body.ident(i).is_some_and(|n| !own.contains(&n))
     })
 }
 

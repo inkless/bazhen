@@ -573,7 +573,7 @@ fn takers(fns: &Functions, reach: &Reach<'_, '_>) -> BTreeSet<String> {
                 || (held(f).is_some() && f.selves.ty)
                 || via_self.contains(&n)
                 || body_reads(&f.body, &skip)
-                || bare_reads(&f.body, &skip, &own, &f.bound)
+                || bare_reads(&f.body, &skip, &own)
                 || binds_byte_variant(&f.body, scope, own_block);
             if takes {
                 out.insert(fns.key(f));

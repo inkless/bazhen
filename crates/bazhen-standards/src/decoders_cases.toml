@@ -9852,7 +9852,7 @@ item = "modular"
 text = "crates/r/src/modular.rs::modular: takes bytes from outside, so it is a decoder: add a cargo-fuzz target that calls it and list it in FUZZED_DECODERS, or list it in NOT_DECODERS with why it isn't one (standards/decoders.toml, docs/standards/rust.md § Tests)."
 
 [[case]]
-name = "takes no call of a closure or a read of the body's own for a read"
+name = "takes a closure given to .read( and a read path that is a module or a macro for no read"
 [case.args]
 fuzzed = { "crates/p/src/lib.rs::decode" = "decode" }
 notDecoders = { "crates/p/src/lib.rs::send" = "an encoder" }
@@ -9867,19 +9867,13 @@ name = "r"
 fn closure(db: &Db) -> u32 { db.read(|c| c.len()) }
 fn moved(db: &Db) -> u32 { db.read(move |c| c.len()) }
 fn empty(db: &Db) -> u32 { db.read(|| 1) }
-fn let_bound() -> u32 { let read = |n: u32| n + 1; read(3) }
-fn param_bound(read: fn(u32) -> u32) -> u32 { read(3) }
-fn moved_let() -> u32 { let read = move |n: u32| n + 1; read(3) }
-fn typed_let() -> u32 { let read: fn(u32) -> u32 = |n| n + 1; read(3) }
-fn nested_use() -> u32 { let read = |n: u32| n; { read(3) } }
 fn module_path() -> u32 { crate::read::grown(|n: u32| n) }
 fn own_value() { run(Self::read) }
 fn macro_path() { other::read!(3) }
-fn typed_bound(read: &dyn Fn(u32) -> u32) -> u32 { read(3) }
 '''
 
 [[case]]
-name = "keeps a read given something to read into, and a bare read the body doesn't bind"
+name = "keeps a read given something to read into, a bare read whatever binds its name, and a read named as a value"
 [case.args]
 fuzzed = { "crates/p/src/lib.rs::decode" = "decode" }
 notDecoders = { "crates/p/src/lib.rs::send" = "an encoder" }
@@ -9917,6 +9911,13 @@ fn shadowed(read: impl Fn(u32)) { let read = other(); read(fd, &mut b) }
 fn byte_closure(s: &mut S) { s.read(|b: &[u8]| u32::from_le_bytes(b)) }
 fn byte_let() { let read = |b: &[u8]| b.len(); read(x) }
 fn mut_bound() { let mut read = make(); read(3) }
+fn let_bound() -> u32 { let read = |n: u32| n + 1; read(3) }
+fn param_bound(read: fn(u32) -> u32) -> u32 { read(3) }
+fn injected(fd: i32, read: unsafe extern "C" fn(i32, *mut u8, usize) -> isize) { unsafe { read(fd, p, n) } }
+fn via_alias(fd: i32) { use libc::read; let f = read; let read = |n: usize| unsafe { f(fd, p, n) }; read(4) }
+fn typed_bound(read: &dyn Fn(u32) -> u32) -> u32 { read(3) }
+fn nested_use() -> u32 { let read = |n: u32| n; { read(3) } }
+fn self_value() { run(self::read) }
 fn scoped_out() { { let read = |n: u32| n; } read(fd, &mut b) }
 fn own_closure() { let read = move |fd: i32| read(fd, &mut b); }
 fn turbofish() { std::fs::read::<&str>(p) }
@@ -9976,6 +9977,41 @@ rule = "decoders.unlisted"
 file = "crates/r/src/t.rs"
 item = "scoped_out"
 text = "crates/r/src/t.rs::scoped_out: takes bytes from outside, so it is a decoder: add a cargo-fuzz target that calls it and list it in FUZZED_DECODERS, or list it in NOT_DECODERS with why it isn't one (standards/decoders.toml, docs/standards/rust.md § Tests)."
+[[case.finding]]
+rule = "decoders.unlisted"
+file = "crates/r/src/t.rs"
+item = "let_bound"
+text = "crates/r/src/t.rs::let_bound: takes bytes from outside, so it is a decoder: add a cargo-fuzz target that calls it and list it in FUZZED_DECODERS, or list it in NOT_DECODERS with why it isn't one (standards/decoders.toml, docs/standards/rust.md § Tests)."
+[[case.finding]]
+rule = "decoders.unlisted"
+file = "crates/r/src/t.rs"
+item = "param_bound"
+text = "crates/r/src/t.rs::param_bound: takes bytes from outside, so it is a decoder: add a cargo-fuzz target that calls it and list it in FUZZED_DECODERS, or list it in NOT_DECODERS with why it isn't one (standards/decoders.toml, docs/standards/rust.md § Tests)."
+[[case.finding]]
+rule = "decoders.unlisted"
+file = "crates/r/src/t.rs"
+item = "injected"
+text = "crates/r/src/t.rs::injected: takes bytes from outside, so it is a decoder: add a cargo-fuzz target that calls it and list it in FUZZED_DECODERS, or list it in NOT_DECODERS with why it isn't one (standards/decoders.toml, docs/standards/rust.md § Tests)."
+[[case.finding]]
+rule = "decoders.unlisted"
+file = "crates/r/src/t.rs"
+item = "self_value"
+text = "crates/r/src/t.rs::self_value: takes bytes from outside, so it is a decoder: add a cargo-fuzz target that calls it and list it in FUZZED_DECODERS, or list it in NOT_DECODERS with why it isn't one (standards/decoders.toml, docs/standards/rust.md § Tests)."
+[[case.finding]]
+rule = "decoders.unlisted"
+file = "crates/r/src/t.rs"
+item = "via_alias"
+text = "crates/r/src/t.rs::via_alias: takes bytes from outside, so it is a decoder: add a cargo-fuzz target that calls it and list it in FUZZED_DECODERS, or list it in NOT_DECODERS with why it isn't one (standards/decoders.toml, docs/standards/rust.md § Tests)."
+[[case.finding]]
+rule = "decoders.unlisted"
+file = "crates/r/src/t.rs"
+item = "typed_bound"
+text = "crates/r/src/t.rs::typed_bound: takes bytes from outside, so it is a decoder: add a cargo-fuzz target that calls it and list it in FUZZED_DECODERS, or list it in NOT_DECODERS with why it isn't one (standards/decoders.toml, docs/standards/rust.md § Tests)."
+[[case.finding]]
+rule = "decoders.unlisted"
+file = "crates/r/src/t.rs"
+item = "nested_use"
+text = "crates/r/src/t.rs::nested_use: takes bytes from outside, so it is a decoder: add a cargo-fuzz target that calls it and list it in FUZZED_DECODERS, or list it in NOT_DECODERS with why it isn't one (standards/decoders.toml, docs/standards/rust.md § Tests)."
 [[case.finding]]
 rule = "decoders.unlisted"
 file = "crates/r/src/t.rs"
