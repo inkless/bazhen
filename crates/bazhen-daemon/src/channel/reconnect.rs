@@ -689,7 +689,7 @@ impl Driver {
                 event,
                 last,
             } if from.same(on) => {
-                return self.tell_at(on, at.inbox, at.held, event, Some(last)).await;
+                return self.tell_at(on, at.inbox, at.held, event, last).await;
             }
             Reload::Ended {
                 on: from,
@@ -700,8 +700,11 @@ impl Driver {
                 if let Some(last) = last {
                     *settled = last;
                 }
+                // With no reply of its own, it ended after every reply settled, and before any
+                // reply not yet settled, a later pickup's.
+                let after = last.unwrap_or(*settled + 1);
                 if let Some(event) = found
-                    && !self.tell_at(on, at.inbox, at.held, event, last).await
+                    && !self.tell_at(on, at.inbox, at.held, event, after).await
                 {
                     return false;
                 }
@@ -725,24 +728,25 @@ impl Driver {
         .await
     }
 
-    /// Tells what the server sent before a pickup's last reply, read once the counted replies
-    /// numbered `last`, that is still queued, then `event`, what the pickup found, holding the
-    /// first message queued after the reply; with no reply of the pickup's own read, everything
-    /// queued goes before `event`. False when one of the server's messages couldn't be told.
+    /// Tells what the server sent before a pickup's place that is still queued, then `event`,
+    /// what the pickup found, holding the first message queued that the counted replies numbered
+    /// `after` or more when it came: its place is its last reply, read once they numbered
+    /// `after`, or, with no reply of its own, every reply settled, so what came after a later
+    /// pickup's reply waits for it. False when one of the server's messages couldn't be told.
     async fn tell_at(
         &self,
         on: &Rpc,
         inbox: &mut rpc::Inbox,
         held: &mut Option<Heard>,
         event: Event,
-        last: Option<u64>,
+        after: u64,
     ) -> bool {
         // A message held came after the pickup's last reply, as only a reply not yet settled
         // holds one, and the ask before settled every reply before it.
         if held.is_none() {
             // Out of the task's coop budget, a receive would say there is nothing though there is.
             while let Some(Some(heard)) = unconstrained(inbox.next()).now_or_never() {
-                if last.is_some_and(|last| heard.counted >= last) {
+                if heard.counted >= after {
                     *held = Some(heard);
                     break;
                 }
@@ -1644,6 +1648,42 @@ mod tests {
             tokio::time::timeout(PROMPTLY, rig.tasks.wait())
                 .await
                 .expect("the channel's task outlives the stop");
+        }));
+    }
+
+    #[test]
+    fn keeps_what_came_after_a_later_pickups_reply_behind_it_though_read_with_an_end_that_asked_nothing()
+     {
+        let dir = TempDir::new("channel-reload-bare");
+        paused().block_on(within(LIMIT, async {
+            let listener = listen(&dir);
+            let mut rig = rig_with(&dir, vec![bound("s1")], never_started(), 1);
+            let mut server = picked_up(&mut rig, &listener).await;
+            // The daemon's queue holds one, so the channel's task waits to tell the second while
+            // both pickups below run: it reads the first's end with the second's note queued.
+            say(&mut server, note(1)).await;
+            say(&mut server, note(2)).await;
+            tokio::time::sleep(Duration::from_millis(1)).await;
+            // As a follow that found what it looked for without asking: facts, and no reply.
+            let mut locked = rig.channel.locked().await;
+            let (_, first) = locked.pickup().unwrap();
+            first.ended(Some(vec![resumed("s1")]));
+            drop(locked);
+            let mut locked = rig.channel.locked().await;
+            let (_, second) = locked.pickup().unwrap();
+            asked_through(&second, &mut server, "reload", None, Some(3)).await;
+            second.ended(Some(vec![resumed("s2")]));
+            drop(locked);
+            assert_eq!(
+                told_until_quiet(&mut rig).await,
+                [
+                    noted(1),
+                    noted(2),
+                    Told::Reloaded(vec![resumed("s1")]),
+                    Told::Reloaded(vec![resumed("s2")]),
+                    noted(3),
+                ]
+            );
         }));
     }
 
