@@ -134,8 +134,7 @@ pub(crate) enum Reading {
     Absent,
     /// Its process couldn't be read, and why.
     Unreadable(String),
-    /// Its start was read, alike twice, but not its name, and why: as of a macOS zombie, whose
-    /// start the kernel gives and whose name it doesn't.
+    /// Its start was read, alike twice, but not its name, and why.
     Nameless { start: u64, why: String },
 }
 
@@ -218,9 +217,17 @@ fn send_holder(holder: HolderProcess, signal: Signal) -> Result<bool, Error> {
     crate::send_pinned(holder.pid, signal, || still_holder(holder))
 }
 
-/// Whether the kernel shows `holder` still at its pid, as a send to it checks.
+/// Whether the kernel shows `holder` still at its pid, as a send to it checks. On macOS one that
+/// has exited and isn't reaped yet shows as gone: nothing holds its pid there while it is sent
+/// to, and once it is reaped the pid is another process's to take. One whose state can't be read
+/// is refused.
 fn still_holder(holder: HolderProcess) -> Result<bool, Unsafe> {
-    shown(holder, &read_process(holder.pid))
+    let shows = shown(holder, &read_process(holder.pid))?;
+    #[cfg(target_os = "macos")]
+    if shows && process::has_exited(holder.pid).map_err(|_| Unsafe::Unshown)? {
+        return Ok(false);
+    }
+    Ok(shows)
 }
 
 /// A proof for `made_for`, if `reading` shows the holder.
@@ -286,7 +293,8 @@ pub fn vouch(holder: HolderProcess, made_for: HolderUse) -> Option<HolderProof> 
 }
 
 /// Sends SIGKILL to the holder `proof` was made for, and to it alone, once the kernel shows its
-/// pid is still that holder. Whether it was still there.
+/// pid is still that holder. Whether it was still there: on macOS, one that has exited and isn't
+/// reaped yet isn't, and is sent nothing.
 ///
 /// # Errors
 ///
@@ -307,7 +315,7 @@ fn kill_holder_by(
 /// Sends SIGUSR1 to the holder `proof` was made for, which tells it to bind its socket again,
 /// once the kernel shows its pid is still that holder. Whether it was sent: nothing is to a
 /// holder this process started that hasn't said `ready` or has exited, since the proof was made
-/// too, or to one gone.
+/// too, or to one gone, or on macOS to one that has exited and isn't reaped yet.
 ///
 /// # Errors
 ///
@@ -1521,9 +1529,8 @@ mod tests {
         );
     }
 
-    /// A pid whose start was read and whose name wasn't, as a lingering macOS zombie's, may still
-    /// be the holder only while that start could be the holder's: one that started at another
-    /// time has taken the pid since.
+    /// A pid whose start was read and whose name wasn't may still be the holder only while that
+    /// start could be the holder's: one that started at another time has taken the pid since.
     #[test]
     fn takes_a_nameless_process_that_started_at_another_time_for_no_holder() {
         let skew = super::START_SKEW_S;
