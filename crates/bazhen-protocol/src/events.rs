@@ -304,6 +304,30 @@ pub struct EventStreamQuery {
     pub after: String,
 }
 
+impl EventStreamQuery {
+    /// The query a stream's URL carries, as `/v1/events` reads it: a name given twice takes its
+    /// last value, as `Object.fromEntries` does in the web client, and other names are ignored.
+    /// `epoch` must be non-empty and `after` ASCII digits only, as the schema says; `after` stays
+    /// text, since what a number past the largest id means is the store's to say.
+    #[must_use]
+    pub fn parse(query: &[(String, String)]) -> Option<Self> {
+        let last = |name: &str| {
+            query
+                .iter()
+                .rev()
+                .find(|(key, _)| key == name)
+                .map(|(_, value)| value.as_str())
+        };
+        let epoch = last("epoch").filter(|epoch| !epoch.is_empty())?;
+        let after = last("after")
+            .filter(|after| !after.is_empty() && after.bytes().all(|b| b.is_ascii_digit()))?;
+        Some(Self {
+            epoch: epoch.to_owned(),
+            after: after.to_owned(),
+        })
+    }
+}
+
 /// The largest frame a client sends on `/v1/events`, which carries only whether its page is seen.
 pub const EVENT_FRAME_MAX_BYTES: usize = 1024;
 
@@ -563,7 +587,7 @@ pub struct LeaseGranted {
 mod tests {
     use serde_json::{Value, json};
 
-    use super::{EventFrame, TaskCreated};
+    use super::{EventFrame, EventStreamQuery, TaskCreated};
 
     #[test]
     fn a_task_created_keeps_its_delegated_from_absent_null_or_a_value_as_it_came() {
@@ -610,5 +634,130 @@ mod tests {
         let read: EventFrame =
             crate::wire::from_slice(&serde_json::to_vec(&frame).unwrap()).unwrap();
         assert_eq!(serde_json::to_value(&read).unwrap(), frame);
+    }
+
+    /// `EventStreamQuery`'s rules as its published schema states them: the fields it requires, the
+    /// shortest `epoch`, and the pattern `after` matches. The pattern is an ECMAScript one, whose
+    /// `\d` is ASCII only, so it is compiled without Unicode.
+    struct Published {
+        required: Vec<String>,
+        epoch_min_chars: usize,
+        after: regex_automata::meta::Regex,
+    }
+
+    fn published() -> Published {
+        let schema = serde_json::to_value(
+            crate::schema::generator().into_root_schema_for::<EventStreamQuery>(),
+        )
+        .unwrap();
+        let property = |name: &str| schema["properties"][name].clone();
+        let pattern = property("after")["pattern"].as_str().unwrap().to_owned();
+        Published {
+            required: serde_json::from_value(schema["required"].clone()).unwrap(),
+            epoch_min_chars: usize::try_from(property("epoch")["minLength"].as_u64().unwrap())
+                .unwrap(),
+            after: regex_automata::meta::Regex::builder()
+                .syntax(
+                    regex_automata::util::syntax::Config::new()
+                        .unicode(false)
+                        .utf8(false),
+                )
+                .build(&pattern)
+                .unwrap(),
+        }
+    }
+
+    fn pairs(query: &[(&str, &str)]) -> Vec<(String, String)> {
+        query
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect()
+    }
+
+    /// Whether the schema takes the query once a repeated name is read as its last value.
+    fn schema_takes(published: &Published, query: &[(String, String)]) -> bool {
+        let last = |name: &str| {
+            query
+                .iter()
+                .rev()
+                .find(|(key, _)| key == name)
+                .map(|(_, value)| value.as_str())
+        };
+        let (epoch, after) = (last("epoch"), last("after"));
+        let present =
+            |name: &str| published.required.iter().all(|r| r != name) || last(name).is_some();
+        present("epoch")
+            && present("after")
+            && epoch.is_none_or(|epoch| epoch.chars().count() >= published.epoch_min_chars)
+            && after.is_none_or(|after| published.after.is_match(after))
+    }
+
+    #[test]
+    fn the_schema_requires_both_names_and_has_a_pattern_that_takes_only_ascii_digits() {
+        let published = published();
+        assert_eq!(
+            {
+                let mut required = published.required.clone();
+                required.sort();
+                required
+            },
+            ["after", "epoch"]
+        );
+        for after in ["0", "41", "007"] {
+            assert!(published.after.is_match(after), "{after}");
+        }
+        for after in ["", "-1", "+1", "1.0", "1 ", "\u{0661}", "\u{ff11}", "1\n"] {
+            assert!(!published.after.is_match(after), "{after:?}");
+        }
+    }
+
+    #[test]
+    fn reads_a_query_as_the_last_of_each_name_and_refuses_what_the_schema_refuses() {
+        let query = EventStreamQuery::parse(&pairs(&[
+            ("epoch", "a"),
+            ("after", "1"),
+            ("after", "2"),
+            ("v", "9"),
+        ]));
+        assert_eq!(
+            query,
+            Some(EventStreamQuery {
+                epoch: "a".to_owned(),
+                after: "2".to_owned()
+            })
+        );
+        for refused in [
+            pairs(&[("after", "1")]),
+            pairs(&[("epoch", "e")]),
+            pairs(&[("epoch", ""), ("after", "1")]),
+            pairs(&[("epoch", "e"), ("after", "")]),
+            pairs(&[("epoch", "e"), ("after", "-1")]),
+            pairs(&[("epoch", "e"), ("after", "1"), ("after", "x")]),
+            pairs(&[("epoch", "e"), ("after", "\u{0661}")]),
+        ] {
+            assert_eq!(EventStreamQuery::parse(&refused), None, "{refused:?}");
+        }
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn takes_a_query_exactly_when_the_published_schema_does(
+            query in proptest::collection::vec(
+                (
+                    proptest::sample::select(vec!["epoch", "after", "v"]),
+                    proptest::string::string_regex("[0-9a-z+ \\-\u{0661}\u{ff11}\n]{0,4}").unwrap(),
+                ),
+                0..5,
+            ),
+        ) {
+            let query: Vec<(String, String)> =
+                query.into_iter().map(|(k, v)| (k.to_owned(), v)).collect();
+            proptest::prop_assert_eq!(
+                EventStreamQuery::parse(&query).is_some(),
+                schema_takes(&published(), &query),
+                "{:?}",
+                query
+            );
+        }
     }
 }
