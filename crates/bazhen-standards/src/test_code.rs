@@ -157,6 +157,8 @@ fn writes_types(tokens: &[TokenTree], at: usize) -> bool {
         return false;
     };
     let mut first_paren = true;
+    // How deep in a generic's `<…>`, which may hold groups of its own (`Fn()`, `{1}`), going back.
+    let mut angles = 0usize;
     for (k, token) in tokens
         .get(..at)
         .unwrap_or_default()
@@ -164,7 +166,15 @@ fn writes_types(tokens: &[TokenTree], at: usize) -> bool {
         .enumerate()
         .rev()
     {
+        let before = k.checked_sub(1).and_then(|b| tokens.get(b));
         match token {
+            TokenTree::Punct(p)
+                if p.as_char() == '>' && !is_punct(before, '-') && !is_punct(before, '=') =>
+            {
+                angles += 1;
+            }
+            TokenTree::Punct(p) if p.as_char() == '<' && angles > 0 => angles -= 1,
+            _ if angles > 0 => {}
             TokenTree::Punct(p) if p.as_char() == ';' => return false,
             TokenTree::Group(g) if g.delimiter() == Delimiter::Brace => return false,
             TokenTree::Group(g) if g.delimiter() == Delimiter::Parenthesis => first_paren = false,
@@ -204,7 +214,9 @@ fn test_item_end(tokens: &[TokenTree], from: usize, list: bool, types: bool) -> 
         i += 1;
         match token {
             TokenTree::Punct(p)
-                if element && p.as_char() == '<' && (types || turbofish(tokens, i - 1)) =>
+                if element
+                    && p.as_char() == '<'
+                    && (types || turbofish(tokens, i - 1) || starts_operand(previous)) =>
             {
                 angles += 1;
             }
@@ -228,6 +240,17 @@ fn test_item_end(tokens: &[TokenTree], from: usize, list: bool, types: bool) -> 
         previous = Some(token);
     }
     i
+}
+
+/// Whether what comes just after `previous`, the token before it, starts an operand rather than
+/// follows one: a `<` there opens a qualified path (`<T as Trait<u8, u8>>::f()`), where after an
+/// operand it compares. A `<` after another `<` is half of a shift.
+fn starts_operand(previous: Option<&TokenTree>) -> bool {
+    match previous {
+        None => true,
+        Some(TokenTree::Punct(p)) => p.as_char() != '<',
+        Some(_) => false,
+    }
 }
 
 /// Whether the `<` at `tokens[at]` follows `::`, which a generic of an expression does.
@@ -413,5 +436,21 @@ mod tests {
             kept(text),
             "struct S kept u8 struct T U enum E A k u8 C union V k u8 fn f k u8 fn g c d e"
         );
+    }
+
+    /// A generic's own groups (`Fn()`, `{1}`) don't end the search back for the item that makes a
+    /// group where types are written, and a qualified path's `<` opens a generic.
+    #[test]
+    fn keeps_a_generic_whole_past_a_generics_groups_and_in_a_qualified_path() {
+        let text = "fn f<T: Fn()>(#[cfg(test)] m: Map<u8, u8>, k: u8) {}\nstruct S<const N: usize = {1}> { #[cfg(test)] hidden: Map<u8, u8>, kept: u8 }\nstruct U<T: Fn()>(#[cfg(test)] Map<u8, u8>, V);\nfn g() { S { #[cfg(test)] x: <T as Trait<u8, u8>>::f(), kept: 1 }; c(#[cfg(test)] <T as Trait<u8, u8>>::f(), d); }\n";
+        assert_eq!(
+            kept(text),
+            "fn f T Fn k u8 struct S const N usize 1 kept u8 struct U T Fn V fn g S kept 1 c d"
+        );
+        let file = syn::parse2::<syn::File>(product(lexed(text).tokens));
+        assert!(file.is_ok(), "what is kept parses");
+        // A `<` after an operand, or half of a shift, still compares.
+        let text = "fn h() { S { #[cfg(test)] a: x << 3, #[cfg(test)] b: y(1) < z, n: g() } }\n";
+        assert_eq!(kept(text), "fn h S n g");
     }
 }

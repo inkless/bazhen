@@ -184,14 +184,31 @@ impl Flat {
     }
 
     /// Whether a closure literal starts at `i`, `|..|` or `move |..|`, whose parameters name no
-    /// byte type: a closure is no buffer to read into, but one that takes bytes may be handed them.
+    /// byte type and no type of a capitalised name, which may carry bytes: a closure is no buffer
+    /// to read into, but one that takes bytes may be handed them.
     fn closure_at(&self, i: usize) -> bool {
         let open = if self.word(i, "move") { i + 1 } else { i };
         if !self.punct(open, '|') {
             return false;
         }
-        let close = (open + 1..self.len()).find(|j| self.punct(*j, '|'));
-        !close.is_some_and(|close| bytes_in(self.stream(open + 1, close)))
+        let mut close = open + 1;
+        while close < self.len() && !self.punct(close, '|') {
+            close = if self.open(close).is_some() {
+                self.close_of(close) + 1
+            } else {
+                close + 1
+            };
+        }
+        let params = self.stream(open + 1, close.min(self.len()));
+        !bytes_in(params.clone()) && !capitalised(params)
+    }
+
+    /// Whether the token at `i` is in a `use` item: a `use` comes before it in its statement.
+    fn in_use(&self, i: usize) -> bool {
+        (0..i)
+            .rev()
+            .take_while(|j| !self.punct(*j, ';'))
+            .any(|j| self.word(j, "use"))
     }
 
     /// The tokens from `from` to `to`, brackets and all.
@@ -610,6 +627,7 @@ pub fn body_reads(body: &Flat, skip: &BTreeSet<usize>) -> bool {
             // called wherever it is handed to, a place the rule can't follow.
             let called = body.call_after(i + 3);
             let value = !called
+                && !body.in_use(i)
                 && !body.punct(i + 3, '!')
                 && !body.colons(i + 3)
                 && !i.checked_sub(1).is_some_and(|b| body.word(b, "Self"));
@@ -971,4 +989,14 @@ pub fn binds_byte_variant(
         }
     }
     false
+}
+
+/// Whether `stream` names something with a capital: a type that may carry bytes, or a pattern of
+/// a variant.
+fn capitalised(stream: TokenStream) -> bool {
+    stream.into_iter().any(|t| match t {
+        TokenTree::Ident(w) => w.to_string().starts_with(|c: char| c.is_ascii_uppercase()),
+        TokenTree::Group(g) => capitalised(g.stream()),
+        _ => false,
+    })
 }

@@ -568,7 +568,9 @@ fn takers(fns: &Functions, reach: &Reach<'_, '_>) -> BTreeSet<String> {
                 .map(|(at, _, _)| at)
                 .collect();
             let own_block = block.map(|b| (&b.named, b.at));
-            let takes = bytes_in_with(f.takes.clone(), &|n| scope.ours(n, f.at))
+            // A type parameter of the function's shadows a workspace type of its name.
+            let shadowed = |n: &crate::resolver::Named| f.params.contains(&n.name);
+            let takes = bytes_in_with(f.takes.clone(), &|n| scope.ours(n, f.at) && !shadowed(n))
                 || names_carrier(scope, f, block, f.at)
                 || (held(f).is_some() && f.selves.ty)
                 || via_self.contains(&n)
@@ -958,7 +960,7 @@ mod tests {
     #[test]
     fn finds_each_case_s_decoders_and_hidden_bytes_as_written() {
         let cases = cases();
-        assert_eq!(cases.len(), 210);
+        assert_eq!(cases.len(), 211);
         let mut wrong = Vec::new();
         for Case {
             name,

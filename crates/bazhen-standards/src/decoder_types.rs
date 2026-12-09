@@ -137,6 +137,7 @@ fn own_reader(tokens: &[TokenTree], i: usize, word: &str, ours: &dyn Fn(&Named) 
 /// nothing else and no module, and leaves nothing open.
 fn only_types(table: &ModuleTable<'_>, r: &Resolution) -> bool {
     r.unresolved.is_empty()
+        && !r.external
         && r.modules.is_empty()
         && !r.items.is_empty()
         && r.items.iter().all(|id| {
