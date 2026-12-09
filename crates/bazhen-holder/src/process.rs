@@ -29,7 +29,7 @@ pub fn uid(pid: Pid) -> io::Result<u32> {
 
 /// The name the kernel keeps for `pid`, as `ps -o comm` shows it on Linux: the file name of the
 /// program it last executed, cut to 15 bytes on Linux and 16 on macOS, unless the process renamed
-/// itself since.
+/// itself since. A zombie keeps its name until it is reaped.
 ///
 /// # Errors
 ///
@@ -85,6 +85,16 @@ pub fn environ(pid: Pid) -> io::Result<Vec<OsString>> {
     {
         crate::macos::environ(pid)
     }
+}
+
+/// Whether `pid` has exited: a zombie its parent hasn't reaped, or no process at all.
+///
+/// # Errors
+///
+/// When its record can't be read.
+#[cfg(target_os = "macos")]
+pub fn has_exited(pid: Pid) -> io::Result<bool> {
+    crate::macos::has_exited(pid)
 }
 
 /// The processes running as effective user `uid`, from libproc's `proc_listpids`.
