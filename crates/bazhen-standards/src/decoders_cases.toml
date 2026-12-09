@@ -9977,3 +9977,46 @@ rule = "decoders.unlisted"
 file = "crates/r/src/t.rs"
 item = "received"
 text = "crates/r/src/t.rs::received: takes bytes from outside, so it is a decoder: add a cargo-fuzz target that calls it and list it in FUZZED_DECODERS, or list it in NOT_DECODERS with why it isn't one (standards/decoders.toml, docs/standards/rust.md § Tests)."
+
+[[case]]
+name = "reads on past a test-only initialiser holding a comparison, where a read follows it"
+[case.args]
+fuzzed = { "crates/p/src/lib.rs::decode" = "decode" }
+notDecoders = { "crates/p/src/lib.rs::send" = "an encoder" }
+publicByteFields = {}
+foreignMacros = {}
+[case.files]
+"crates/r/Cargo.toml" = '''
+[package]
+name = "r"
+'''
+"crates/r/src/lib.rs" = '''
+pub struct S { ok: bool, n: usize }
+pub fn spaced(a: u32, b: u32, f: &mut File) -> S {
+    let mut buf = [0u8; 4];
+    S { #[cfg(test)] ok: a < b, n: f.read(&mut buf) }
+}
+pub fn tight(a: u32, b: u32, f: &mut File) -> S {
+    let mut buf = [0u8; 4];
+    S { #[cfg(test)] ok: a<b, n: f.read(&mut buf) }
+}
+pub fn first(a: u32, f: &mut File) -> S {
+    let mut buf = [0u8; 4];
+    S { n: f.read(&mut buf), #[cfg(test)] ok: a<3 }
+}
+'''
+[[case.finding]]
+rule = "decoders.unlisted"
+file = "crates/r/src/lib.rs"
+item = "spaced"
+text = "crates/r/src/lib.rs::spaced: takes bytes from outside, so it is a decoder: add a cargo-fuzz target that calls it and list it in FUZZED_DECODERS, or list it in NOT_DECODERS with why it isn't one (standards/decoders.toml, docs/standards/rust.md § Tests)."
+[[case.finding]]
+rule = "decoders.unlisted"
+file = "crates/r/src/lib.rs"
+item = "tight"
+text = "crates/r/src/lib.rs::tight: takes bytes from outside, so it is a decoder: add a cargo-fuzz target that calls it and list it in FUZZED_DECODERS, or list it in NOT_DECODERS with why it isn't one (standards/decoders.toml, docs/standards/rust.md § Tests)."
+[[case.finding]]
+rule = "decoders.unlisted"
+file = "crates/r/src/lib.rs"
+item = "first"
+text = "crates/r/src/lib.rs::first: takes bytes from outside, so it is a decoder: add a cargo-fuzz target that calls it and list it in FUZZED_DECODERS, or list it in NOT_DECODERS with why it isn't one (standards/decoders.toml, docs/standards/rust.md § Tests)."
