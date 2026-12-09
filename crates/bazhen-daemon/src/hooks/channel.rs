@@ -2,9 +2,10 @@
 //! each in its agent's turn, through the same appliers. What it tells of the account goes to every
 //! agent it serves, and a message it says a turn took is confirmed by the message, not the session.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
-use bazhen_harness::{HarnessId, Key, Keyed, Observed, Origin, SessionKey};
+use bazhen_harness::{HarnessId, Key, Keyed, Observed, Origin, SessionKey, SessionRef};
 use bazhen_protocol::agents::UsageLimit;
 use bazhen_protocol::ids::{AgentId, MessageId};
 use bazhen_protocol::mail::MailboxState;
@@ -41,6 +42,71 @@ pub(crate) async fn served_on(
     Ok(id.as_deref().and_then(AgentId::parse))
 }
 
+/// The agent `harness`'s server serves on `session`, as [`served_on`] finds it, and the session
+/// that agent is bound to, which may be another, in one job on the writer.
+///
+/// # Errors
+///
+/// The store's.
+pub(crate) async fn served_with_session(
+    shared: &Shared,
+    harness: HarnessId,
+    session: &SessionKey,
+) -> Result<(Option<AgentId>, Option<SessionRef>), String> {
+    let session = session.0.clone();
+    let (id, binding) = shared
+        .store
+        .run(move |store| {
+            let reads = store.reads();
+            let Some(id) = reads.served_on(harness, &session)? else {
+                return Ok((None, None));
+            };
+            let binding = reads.agent_binding(&id)?;
+            Ok((Some(id), binding))
+        })
+        .await
+        .map_err(|err| err.to_string())?
+        .map_err(|err: rusqlite::Error| err.to_string())?;
+    let bound = binding.and_then(|b| b.session).map(|session| SessionRef {
+        kind: session.kind,
+        id: session.id,
+    });
+    Ok((id.as_deref().and_then(AgentId::parse), bound))
+}
+
+/// What [`served_on`] finds for each of `sessions`, in one job on the writer: each session's own
+/// answer, so the store's failing to read one leaves the others' as they are.
+///
+/// # Errors
+///
+/// The store's, when the job itself can't run.
+pub(crate) async fn served_on_each(
+    shared: &Shared,
+    harness: HarnessId,
+    sessions: Vec<SessionKey>,
+) -> Result<HashMap<SessionKey, Result<Option<AgentId>, String>>, String> {
+    if sessions.is_empty() {
+        return Ok(HashMap::new());
+    }
+    shared
+        .store
+        .run(move |store| {
+            let reads = store.reads();
+            sessions
+                .into_iter()
+                .map(|session| {
+                    let served = reads
+                        .served_on(harness, &session.0)
+                        .map(|id| id.as_deref().and_then(AgentId::parse))
+                        .map_err(|err| err.to_string());
+                    (session, served)
+                })
+                .collect()
+        })
+        .await
+        .map_err(|err| err.to_string())
+}
+
 impl Hooks {
     /// Applies what one report from `harness`'s server says, in order: each fact of a session to
     /// the agent served on it, and none to no agent's; the account's limits to every agent it
@@ -67,6 +133,26 @@ impl Hooks {
             transcript: None,
             subagent: None,
         };
+        // The agents served on the sessions the facts name, found together before any is applied.
+        // None of what the facts apply here moves an agent on or off a session: the activity,
+        // usage, compaction, turn, mail and attention events they append leave `state` and
+        // `external_ref` as they are, and only a hook's own start of a session, which this
+        // report is not, binds one. A fact's lookup that failed fails there, after the facts
+        // before it are applied.
+        let mut named: Vec<SessionKey> = Vec::new();
+        for keyed in &observed {
+            if let (Key::Session(session), fact) = (&keyed.key, &keyed.fact)
+                && !matches!(
+                    fact,
+                    Observed::MailTaken { .. } | Observed::ApprovalSettled { .. }
+                )
+                && !matches!(routed, Some((on, _)) if on == session)
+                && !named.contains(session)
+            {
+                named.push(session.clone());
+            }
+        }
+        let served = served_on_each(shared, harness, named).await?;
         for keyed in observed {
             let agent = match (&keyed.key, &keyed.fact) {
                 (Key::Account, Observed::AccountLimits(update)) => {
@@ -87,7 +173,7 @@ impl Hooks {
                 }
                 (Key::Session(session), _) => match routed {
                     Some((on, agent)) if on == session => agent.cloned(),
-                    _ => served_on(shared, harness, session).await?,
+                    _ => served.get(session).cloned().transpose()?.flatten(),
                 },
                 (Key::Agent(agent), _) => Some(agent.clone()),
             };

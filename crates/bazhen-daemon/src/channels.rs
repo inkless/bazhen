@@ -8,7 +8,6 @@ use std::time::Duration;
 
 use bazhen_harness::{
     Bound, Held, IngestContext, Key, LaunchRequest, Observed, Reply, Report, RunPort, SessionKey,
-    SessionRef,
 };
 use bazhen_protocol::agents::HarnessId;
 use bazhen_protocol::ids::AgentId;
@@ -22,7 +21,7 @@ use crate::channel::reconnect::{Channel, Event, FIRST_RETRY, Options};
 use crate::channel::rpc::{Inbound, Rpc};
 use crate::commands::Commands;
 use crate::hooks::approvals::{Hold, ServerHold};
-use crate::hooks::channel::served_on;
+use crate::hooks::channel::{served_on_each, served_with_session};
 use crate::routes::Shared;
 use crate::writer::Writer;
 use reload::Clocks;
@@ -194,14 +193,21 @@ async fn heard(shared: &Shared, clocks: &Arc<Clocks>, event: Event) -> Result<()
             shared.hooks.follows.connected(harness);
             // The turns that take a resumed session's mail will be seen now: what is still queued
             // for its agent is handed over again, as after a daemon that stopped mid hand-over.
-            for session in resumed {
-                match served_on(shared, harness, &session).await {
-                    Ok(Some(agent)) => crate::mail::push_queued(shared, &agent),
-                    Ok(None) => {}
-                    // The other resumed sessions' mail still goes.
-                    Err(why) => tracing::warn!(
-                        "bazhen: whose mail a resumed session holds wasn't read: {why}"
-                    ),
+            match served_on_each(shared, harness, resumed).await {
+                Ok(served) => {
+                    for served in served.into_values() {
+                        match served {
+                            Ok(Some(agent)) => crate::mail::push_queued(shared, &agent),
+                            Ok(None) => {}
+                            // The other resumed sessions' mail still goes.
+                            Err(why) => tracing::warn!(
+                                "bazhen: whose mail a resumed session holds wasn't read: {why}"
+                            ),
+                        }
+                    }
+                }
+                Err(why) => {
+                    tracing::warn!("bazhen: whose mail a resumed session holds wasn't read: {why}");
                 }
             }
             swept.and(applied.map(drop))
@@ -275,13 +281,9 @@ async fn inbound(
         },
     };
     let session = harness.route(&report);
-    let agent = match &session {
-        Some(session) => served_on(shared, id, session).await?,
-        None => None,
-    };
-    let bound_to = match &agent {
-        Some(agent) => session_of(shared, agent).await?,
-        None => None,
+    let (agent, bound_to) = match &session {
+        Some(session) => served_with_session(shared, id, session).await?,
+        None => (None, None),
     };
     let context = IngestContext {
         agent: agent.as_ref(),
@@ -316,27 +318,22 @@ async fn inbound(
         .hooks
         .channel(shared, id, ingested.observed, routed, held)
         .await?;
-    for session in unloaded {
-        if let Some(agent) = served_on(shared, id, &session).await? {
+    // The routed session's agent is the one found already.
+    let (routed_session, others): (Vec<_>, Vec<_>) = unloaded
+        .into_iter()
+        .partition(|session| Some(session) == routed.map(|(on, _)| on));
+    if let Some(agent) = &agent {
+        for session in routed_session {
+            clocks.unloaded(shared, agent.clone(), session, on.clone());
+        }
+    }
+    let served = served_on_each(shared, id, others.clone()).await?;
+    for session in others {
+        if let Some(agent) = served.get(&session).cloned().transpose()?.flatten() {
             clocks.unloaded(shared, agent, session, on.clone());
         }
     }
     Ok(())
-}
-
-/// The session `agent` is bound to, as its stored external ref names it.
-async fn session_of(shared: &Shared, agent: &AgentId) -> Result<Option<SessionRef>, String> {
-    let agent = agent.clone();
-    let binding = shared
-        .store
-        .run(move |store| store.reads().agent_binding(agent.as_str()))
-        .await
-        .map_err(|err| err.to_string())?
-        .map_err(|err| err.to_string())?;
-    Ok(binding.and_then(|b| b.session).map(|session| SessionRef {
-        kind: session.kind,
-        id: session.id,
-    }))
 }
 
 pub(crate) mod follow;
