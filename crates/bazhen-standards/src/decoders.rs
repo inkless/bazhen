@@ -11,7 +11,7 @@ use quote::ToTokens;
 use crate::crate_names::Manifests;
 use crate::decoder_fns::{
     Block, Flat, Func, Functions, bare_reads, binds_byte_variant, body_reads, in_macro, next_use,
-    param_names, reaches_bytes, self_reads,
+    reaches_bytes, self_reads,
 };
 use crate::decoder_macros::Macros;
 use crate::decoder_types::{
@@ -573,7 +573,7 @@ fn takers(fns: &Functions, reach: &Reach<'_, '_>) -> BTreeSet<String> {
                 || (held(f).is_some() && f.selves.ty)
                 || via_self.contains(&n)
                 || body_reads(&f.body, &skip)
-                || bare_reads(&f.body, &skip, &own, &param_names(&f.takes))
+                || bare_reads(&f.body, &skip, &own, &f.bound)
                 || binds_byte_variant(&f.body, scope, own_block);
             if takes {
                 out.insert(fns.key(f));

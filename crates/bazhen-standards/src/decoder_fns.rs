@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use proc_macro2::{Delimiter, LineColumn, TokenStream, TokenTree};
+use proc_macro2::{Delimiter, Group, LineColumn, Span, TokenStream, TokenTree};
 use quote::ToTokens;
 use syn::ext::IdentExt as _;
 use syn::visit::{self, Visit};
@@ -183,29 +183,88 @@ impl Flat {
         }
     }
 
-    /// Whether the argument starting at `i` is a closure, which is no buffer to read into. Only
-    /// `read`'s first argument says it: `read_until`'s first is a delimiter, and the buffer is
-    /// another.
+    /// Whether a closure literal starts at `i`, `|..|` or `move |..|`, whose parameters name no
+    /// byte type: a closure is no buffer to read into, but one that takes bytes may be handed them.
     fn closure_at(&self, i: usize) -> bool {
-        self.punct(i, '|') || (self.word(i, "move") && self.punct(i + 1, '|'))
+        let open = if self.word(i, "move") { i + 1 } else { i };
+        if !self.punct(open, '|') {
+            return false;
+        }
+        let close = (open + 1..self.len()).find(|j| self.punct(*j, '|'));
+        !close.is_some_and(|close| bytes_in(self.stream(open + 1, close)))
     }
 
-    /// Whether the name at `at` is bound by a `let` before it, in a bracket it is within:
-    /// `let name` or `let mut name`.
-    fn let_before(&self, at: usize) -> bool {
-        let Some(name) = self.ident(at) else {
-            return false;
-        };
-        (0..at).any(|j| {
-            let named = if self.word(j + 1, "mut") {
-                j + 2
+    /// The tokens from `from` to `to`, brackets and all.
+    fn stream(&self, from: usize, to: usize) -> TokenStream {
+        let mut out = Vec::new();
+        let mut i = from;
+        while i < to {
+            match self.toks.get(i) {
+                Some(Tok::Leaf(t)) => out.push(t.clone()),
+                Some(Tok::Open(d, _)) => {
+                    let close = self.close_of(i).min(to);
+                    let mut group = Group::new(*d, self.stream(i + 1, close));
+                    group.set_span(Span::call_site());
+                    out.push(TokenTree::Group(group));
+                    i = close;
+                }
+                _ => {}
+            }
+            i += 1;
+        }
+        out.into_iter().collect()
+    }
+
+    /// The first `;` at `from`'s own depth, or the end of its bracket.
+    fn statement_end(&self, from: usize) -> Option<usize> {
+        let mut i = from;
+        while i < self.len() {
+            if self.punct(i, ';') {
+                return Some(i);
+            }
+            if self.is_close(i) {
+                return None;
+            }
+            i = if self.open(i).is_some() {
+                self.close_of(i) + 1
             } else {
-                j + 1
+                i + 1
             };
-            self.word(j, "let")
-                && self.ident(named).as_deref() == Some(name.as_str())
-                && self.encloses(self.enclosing(j), at)
-        })
+        }
+        None
+    }
+
+    /// What the latest `let` of the name at `at` that has ended, and whose bracket is around `at`,
+    /// binds it to: `Some(true)` for a closure literal. One whose `;` comes after `at` (the call is
+    /// in its own initialiser, or in an `if let`'s block) binds nothing there.
+    fn closure_binding(&self, at: usize) -> Option<bool> {
+        let name = self.ident(at)?;
+        (0..at)
+            .rev()
+            .filter(|j| self.word(*j, "let"))
+            .find_map(|j| {
+                let named = if self.word(j + 1, "mut") {
+                    j + 2
+                } else {
+                    j + 1
+                };
+                if self.ident(named).as_deref() != Some(name.as_str()) {
+                    return None;
+                }
+                let end = self.statement_end(named + 1)?;
+                if end >= at || !self.encloses(self.enclosing(j), at) {
+                    return None;
+                }
+                let mut eq = named + 1;
+                while eq < end && !self.punct(eq, '=') {
+                    eq = if self.open(eq).is_some() {
+                        self.close_of(eq) + 1
+                    } else {
+                        eq + 1
+                    };
+                }
+                Some(eq < end && self.closure_at(eq + 1))
+            })
     }
 
     /// Whether the bracket open at `open`, or the whole body when `None`, is around `at`.
@@ -307,6 +366,9 @@ pub struct Func {
     pub nested: bool,
     /// Its generics, parameters and `where` clause: what it takes, its return type left out.
     pub takes: TokenStream,
+    /// The names its parameters bind whole (`name: Type`, `mut name: Type`), not those a pattern
+    /// takes apart.
+    pub bound: BTreeSet<String>,
     /// Its whole signature.
     pub sig: TokenStream,
     /// Whether its generics declare a type or const parameter.
@@ -432,6 +494,17 @@ impl Collect {
         }
         takes.extend(tokens(&sig.generics.where_clause));
         without_typed_self.extend(tokens(&sig.generics.where_clause));
+        let bound = sig
+            .inputs
+            .iter()
+            .filter_map(|input| match input {
+                syn::FnArg::Typed(typed) => match &*typed.pat {
+                    syn::Pat::Ident(name) => Some(name.ident.unraw().to_string()),
+                    _ => None,
+                },
+                syn::FnArg::Receiver(_) => None,
+            })
+            .collect();
         let flat_takes = Flat::new(takes.clone());
         let named_self = Flat::new(without_typed_self);
         self.out.funcs.push(Func {
@@ -439,6 +512,7 @@ impl Collect {
             block: self.block,
             nested: self.depth > 0,
             takes,
+            bound,
             sig: tokens(sig),
             generic: sig.generics.type_params().next().is_some()
                 || sig.generics.const_params().next().is_some(),
@@ -612,7 +686,16 @@ pub fn body_reads(body: &Flat, skip: &BTreeSet<usize>) -> bool {
         }
         if body.colons(i) {
             let read = body.word_in(i + 2, &READS).is_some() || body.word(i + 2, "fill_buf");
-            return read && !skip.contains(&(i + 2)) && call(i + 3);
+            // A read named and not called (`let read = libc::read;`, `run(fd, fs::read)`) is
+            // called wherever it is handed to, a place the rule can't follow.
+            let called = body.call_after(i + 3);
+            let value = !called
+                && !body.punct(i + 3, '!')
+                && !body.colons(i + 3)
+                && !i
+                    .checked_sub(1)
+                    .is_some_and(|b| body.word(b, "Self") || body.word(b, "self"));
+            return read && !skip.contains(&(i + 2)) && (called || value);
         }
         match name(i).as_deref() {
             Some("io") => body.colons(i + 1) && body.word(i + 3, "copy") && call(i + 4),
@@ -633,8 +716,9 @@ pub fn body_reads(body: &Flat, skip: &BTreeSet<usize>) -> bool {
 }
 
 /// Whether `body` calls a read by a bare name, as a `use libc::read;` lets it, that isn't a
-/// function of the file's own (`own`), which is read where it is defined, or a name the function
-/// binds: one of its parameters (`params`), or a `let` the call is within the scope of.
+/// function of the file's own (`own`), which is read where it is defined, or a closure the
+/// function binds: a parameter of its (`params`), or the latest `let` of the name before the
+/// call, in a bracket the call is within and ended by its `;`, when it is given a closure literal.
 pub fn bare_reads(
     body: &Flat,
     skip: &BTreeSet<usize>,
@@ -650,19 +734,13 @@ pub fn bare_reads(
             && body.open(i + 1) == Some(Delimiter::Parenthesis)
             && !before
                 .is_some_and(|b| body.punct(b, '.') || body.punct(b, ':') || body.word(b, "fn"))
-            && body
-                .ident(i)
-                .is_some_and(|n| !own.contains(&n) && !params.contains(&n) && !body.let_before(i))
+            && body.ident(i).is_some_and(|n| {
+                !own.contains(&n)
+                    && !body
+                        .closure_binding(i)
+                        .unwrap_or_else(|| params.contains(&n))
+            })
     })
-}
-
-/// The names a function's parameters bind: each name before a `:` that isn't a `::`.
-pub fn param_names(takes: &TokenStream) -> BTreeSet<String> {
-    let flat = Flat::new(takes.clone());
-    (0..flat.len())
-        .filter(|i| flat.punct(i + 1, ':') && !flat.punct(i + 2, ':') && !flat.colons(i + 1))
-        .filter_map(|i| flat.ident(i))
-        .collect()
 }
 
 /// Each call through `self.` or `Self::` to a method named as a read: where its name is, whether

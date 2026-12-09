@@ -157,7 +157,13 @@ fn writes_types(tokens: &[TokenTree], at: usize) -> bool {
         return false;
     };
     let mut first_paren = true;
-    for token in tokens.get(..at).unwrap_or_default().iter().rev() {
+    for (k, token) in tokens
+        .get(..at)
+        .unwrap_or_default()
+        .iter()
+        .enumerate()
+        .rev()
+    {
         match token {
             TokenTree::Punct(p) if p.as_char() == ';' => return false,
             TokenTree::Group(g) if g.delimiter() == Delimiter::Brace => return false,
@@ -166,7 +172,11 @@ fn writes_types(tokens: &[TokenTree], at: usize) -> bool {
                 "struct" => {
                     return matches!(group.delimiter(), Delimiter::Brace | Delimiter::Parenthesis);
                 }
-                "enum" | "union" => return group.delimiter() == Delimiter::Brace,
+                "enum" => return group.delimiter() == Delimiter::Brace,
+                // `union` is a keyword only before the name it declares: `if union > 0` is a variable.
+                "union" if matches!(tokens.get(k + 1), Some(TokenTree::Ident(_))) => {
+                    return group.delimiter() == Delimiter::Brace;
+                }
                 "fn" => return group.delimiter() == Delimiter::Parenthesis && first_paren,
                 _ => {}
             },
@@ -389,6 +399,9 @@ mod tests {
         assert_eq!(kept(text), "struct A const X S S n 1");
         let text = "struct A { x: u8 }\nconst X: S = S { #[cfg(test)] ok: a<b, n: 1 };\n";
         assert_eq!(kept(text), "struct A x u8 const X S S n 1");
+        // A variable named `union` isn't a union's body.
+        let text = "fn f() { if union > 0 { S { #[cfg(test)] ok: a<b, n: g() } } }\n";
+        assert_eq!(kept(text), "fn f if union 0 S n g");
     }
 
     /// Where a `<` can only open a generic, in a type's body or a function's parameters, and after
