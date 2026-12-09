@@ -97,10 +97,16 @@ describe("gateNames", () => {
       "  rust-macos-passed:",
       "    name: rust (macos)",
       "    needs: rust-macos",
-      "    if: always()",
+      "    if: ${{ !cancelled() }}",
       "  falsify:",
       "    needs: falsify-half",
-      "    if: always() && github.event_name == 'pull_request'",
+      "    if: ${{ !cancelled() && github.event_name == 'pull_request' }}",
+      "  late:",
+      "    needs: falsify-half",
+      "    if: always()",
+      "  nothing-to-report:",
+      "    needs: falsify-half",
+      "    if: ${{ failure() }}",
       "  deploy:",
       "    needs: rust-macos",
       "    if: github.ref == 'refs/heads/main'",
@@ -111,7 +117,7 @@ describe("gateNames", () => {
       "        needs: nothing",
     ].join("\n");
 
-    expect([...gateNames(workflow)]).toEqual(["rust (macos)", "falsify"]);
+    expect([...gateNames(workflow)]).toEqual(["rust (macos)", "falsify", "late"]);
   });
 });
 

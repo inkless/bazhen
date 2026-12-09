@@ -36,9 +36,12 @@ export interface Verdict {
   why: string;
 }
 
+const RUNS_WHATEVER_BECAME = /^(\$\{\{\s*)?(always\(\)|!cancelled\(\))/;
+
 /**
  * The checks of a workflow that only report other jobs' results: those that need another job and
- * run whatever became of it (`if: always()`), by the name GitHub shows, `name:` or else the key.
+ * run whatever became of it (`if: always()` or `if: ${{ !cancelled() }}`), by the name GitHub
+ * shows, `name:` or else the key.
  */
 export function gateNames(workflow: string): Set<string> {
   const names = new Set<string>();
@@ -48,7 +51,7 @@ export function gateNames(workflow: string): Set<string> {
         .find((line) => line.startsWith(`    ${field}:`))
         ?.slice(field.length + 5)
         .trim();
-    if (own("needs") === undefined || !own("if")?.startsWith("always()")) continue;
+    if (own("needs") === undefined || !RUNS_WHATEVER_BECAME.test(own("if") ?? "")) continue;
     names.add(own("name") ?? key);
   }
   return names;
