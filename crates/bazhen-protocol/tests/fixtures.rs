@@ -94,6 +94,17 @@ fn same(a: &Value, b: &Value) -> bool {
     }
 }
 
+/// A key as one token of a JSON pointer: `~` is `~0` and `/` is `~1`.
+fn escaped(key: &str) -> String {
+    key.replace('~', "~0").replace('/', "~1")
+}
+
+/// The key one token of a JSON pointer names: `~1` is `/`, then `~0` is `~`, in that order, so
+/// `~01` is `~1` and not `/`.
+fn unescaped(token: &str) -> String {
+    token.replace("~1", "/").replace("~0", "~")
+}
+
 /// Where `encoded` and `parsed` first differ, as a JSON pointer below `at`, and what each holds
 /// there; none when they don't.
 fn difference(encoded: &Value, parsed: &Value, at: &str) -> Option<(String, String)> {
@@ -103,9 +114,9 @@ fn difference(encoded: &Value, parsed: &Value, at: &str) -> Option<(String, Stri
             let keys: BTreeSet<&String> = x.keys().chain(y.keys()).collect();
             keys.into_iter()
                 .find_map(|key| match (x.get(key), y.get(key)) {
-                    (Some(a), Some(b)) => difference(a, b, &format!("{at}/{key}")),
+                    (Some(a), Some(b)) => difference(a, b, &format!("{at}/{}", escaped(key))),
                     (a, b) => Some((
-                        format!("{at}/{key}"),
+                        format!("{at}/{}", escaped(key)),
                         format!("written {}, parsed {}", shown(a), shown(b)),
                     )),
                 })
@@ -123,15 +134,16 @@ fn difference(encoded: &Value, parsed: &Value, at: &str) -> Option<(String, Stri
 /// `written` made to hold what `parsed` does at `pointer`, so it no longer differs there; whether
 /// it changed.
 fn excuse(written: &mut Value, parsed: &Value, pointer: &str) -> bool {
-    let Some((parent, key)) = pointer.rsplit_once('/') else {
+    let Some((parent, token)) = pointer.rsplit_once('/') else {
         return false;
     };
+    let key = unescaped(token);
     let Some(Value::Object(parent)) = written.pointer_mut(parent) else {
         return false;
     };
     match parsed.pointer(pointer) {
-        Some(held) => parent.insert(key.to_owned(), held.clone()).as_ref() != Some(held),
-        None => parent.remove(key).is_some(),
+        Some(held) => parent.insert(key, held.clone()).as_ref() != Some(held),
+        None => parent.remove(&key).is_some(),
     }
 }
 
@@ -690,8 +702,8 @@ fn a_number_written_as_javascript_writes_it_is_one_the_schema_takes_and_only_a_f
 /// The example `wire` with the field at `at` left out, or set to `value`.
 fn edited(wire: &Value, at: &str, value: Option<Value>) -> Value {
     let mut wire = wire.clone();
-    let (parent, key) = at.rsplit_once('/').unwrap_or_default();
-    let key = key.replace("~1", "/").replace("~0", "~");
+    let (parent, token) = at.rsplit_once('/').unwrap_or_default();
+    let key = unescaped(token);
     if let Some(Value::Object(parent)) = wire.pointer_mut(parent) {
         match value {
             Some(value) => {
@@ -840,7 +852,7 @@ impl Schema {
                     let Some(property) = properties.and_then(|p| p.get(key)) else {
                         continue;
                     };
-                    let path = format!("{at}/{}", key.replace('~', "~0").replace('/', "~1"));
+                    let path = format!("{at}/{}", escaped(key));
                     found.push((
                         path.clone(),
                         Field {
