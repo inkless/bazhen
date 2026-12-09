@@ -215,9 +215,12 @@ fn shown(holder: HolderProcess, reading: &Reading) -> Result<bool, Unsafe> {
 
 /// Sends `signal` to `holder` if the kernel shows it is still that holder once its pid is pinned.
 fn send_holder(holder: HolderProcess, signal: Signal) -> Result<bool, Error> {
-    crate::send_pinned(holder.pid, signal, || {
-        shown(holder, &read_process(holder.pid))
-    })
+    crate::send_pinned(holder.pid, signal, || still_holder(holder))
+}
+
+/// Whether the kernel shows `holder` still at its pid, as a send to it checks.
+fn still_holder(holder: HolderProcess) -> Result<bool, Unsafe> {
+    shown(holder, &read_process(holder.pid))
 }
 
 /// A proof for `made_for`, if `reading` shows the holder.
@@ -2952,6 +2955,49 @@ mod tests {
         assert_eq!(super::kill_holder(proof), Ok(true));
         assert_eq!(child.wait().unwrap().signal(), Some(Signal::KILL.as_raw()));
         assert!(super::vouch(holder, HolderUse::Kill).is_none());
+    }
+
+    /// Waits until `pid`, a child of this test, has exited, and leaves it unreaped.
+    fn exited_unreaped(pid: Pid) {
+        rustix::process::waitid(
+            rustix::process::WaitId::Pid(pid),
+            rustix::process::WaitIdOptions::EXITED | rustix::process::WaitIdOptions::NOWAIT,
+        )
+        .unwrap();
+    }
+
+    /// A holder that has exited is the kernel's until it is reaped, and reads as it ran: its
+    /// name and its start, and its pid still the holder's.
+    #[test]
+    fn reads_a_holder_that_has_exited_and_is_not_yet_reaped_as_it_ran() {
+        let dir = TempDir::new();
+        let mut child = std::process::Command::new(sleeper(&dir))
+            .arg("1")
+            .spawn()
+            .unwrap();
+        let holder = holder_of(&child);
+        exited_unreaped(holder.pid);
+        let reading = read_process(holder.pid);
+        let running = super::holder_running(holder);
+        child.wait().unwrap();
+        assert_eq!((reading, running), (holder_at(holder.start), Some(true)));
+    }
+
+    /// macOS holds no pid while it sends to it, and one that has exited is another process's
+    /// to take once it is reaped: a holder that has exited is sent nothing, as one gone.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn shows_a_holder_that_has_exited_and_is_not_yet_reaped_as_nothing_to_send_to() {
+        let dir = TempDir::new();
+        let mut child = std::process::Command::new(sleeper(&dir))
+            .arg("1")
+            .spawn()
+            .unwrap();
+        let holder = holder_of(&child);
+        exited_unreaped(holder.pid);
+        let still = super::still_holder(holder);
+        child.wait().unwrap();
+        assert_eq!(still, Ok(false));
     }
 
     /// A process the test started, at a pid a fresh proof names: as a holder's pid reused by

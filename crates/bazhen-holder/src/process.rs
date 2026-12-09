@@ -299,6 +299,21 @@ mod tests {
         assert!(file.starts_with(name.as_bytes()), "{name:?} of {exe:?}");
     }
 
+    /// A child that has exited keeps its name until it is reaped, as it keeps its start.
+    #[test]
+    fn reads_the_name_of_a_child_that_has_exited_and_is_not_yet_reaped() {
+        let mut child = std::process::Command::new("true").spawn().unwrap();
+        let pid = Pid::from_child(&child);
+        rustix::process::waitid(
+            rustix::process::WaitId::Pid(pid),
+            rustix::process::WaitIdOptions::EXITED | rustix::process::WaitIdOptions::NOWAIT,
+        )
+        .unwrap();
+        let name = comm(pid);
+        child.wait().unwrap();
+        assert_eq!(name.ok(), Some(OsString::from("true")));
+    }
+
     #[test]
     fn reads_the_environment_this_process_started_with() {
         let path = std::env::var_os("PATH").unwrap();
