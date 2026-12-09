@@ -630,6 +630,7 @@ struct Served {
     f: Fixture,
     path: std::path::PathBuf,
     stop: tokio_util::sync::CancellationToken,
+    tracker: TaskTracker,
     runtime: tokio::runtime::Runtime,
 }
 
@@ -647,18 +648,20 @@ fn served() -> Served {
         .unwrap();
     let router = crate::routes::socket_router(f.shared.clone());
     let listener = runtime.block_on(async { tokio::net::UnixListener::bind(&path).unwrap() });
+    let tracker = TaskTracker::new();
     runtime.spawn(crate::accept::serve_on(
         listener,
         router,
         crate::accept::SOCKET,
         stop.clone(),
-        TaskTracker::new(),
+        tracker.clone(),
         || {},
     ));
     Served {
         f,
         path,
         stop,
+        tracker,
         runtime,
     }
 }
@@ -773,9 +776,16 @@ fn drops_a_held_waiters_connection_unanswered_when_the_daemon_stops() {
     let mut client = s.wait();
     let registered = s.holds_by_deadline(true);
     s.stop.cancel();
+    let closed = s.read_to_close(&mut client);
+    s.tracker.close();
+    let drained = s.runtime.block_on(async {
+        tokio::time::timeout(DEADLINE, s.tracker.wait())
+            .await
+            .is_ok()
+    });
     assert_eq!(
-        (registered, s.read_to_close(&mut client)),
-        (true, Some(Vec::new()))
+        (registered, closed, drained),
+        (true, Some(Vec::new()), true)
     );
 }
 
