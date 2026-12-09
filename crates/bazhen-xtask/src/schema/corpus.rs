@@ -1094,6 +1094,9 @@ impl<'a> Walk<'a> {
         let max = Self::keyword(node, "maxLength").and_then(Value::as_u64);
         let trims = Self::keyword(node, "x-bazhen-transform") == Some(&json!("trim"));
         let units = |n: u64| "a".repeat(usize::try_from(n).unwrap_or(0));
+        if let Some(pattern) = pattern {
+            self.patterned_lengths(path, pattern, min, max);
+        }
         if !patterned {
             if min > 0 {
                 self.plant(
@@ -1156,6 +1159,30 @@ impl<'a> Walk<'a> {
                         pointer(path)
                     ));
                 }
+            }
+        }
+    }
+
+    /// Plants the length cases of a string a pattern also holds, each matching the pattern, so
+    /// that it is refused or taken for its length alone. A bound the pattern leaves no string of
+    /// that length for is a problem, not a case that fails on the pattern.
+    fn patterned_lengths(&mut self, path: &Path, pattern: &str, min: u64, max: Option<u64>) {
+        let max = max.filter(|max| *max <= LONGEST);
+        let mut cases = Vec::new();
+        if min > 0 {
+            cases.push(("underMinLength", min - 1, false));
+        }
+        if let Some(max) = max {
+            cases.push(("atMaxLength", max, true));
+            cases.push(("pastMaxLength", max + 1, false));
+        }
+        for (kind, length, accept) in cases {
+            match patterned_units(pattern, length) {
+                Some(text) => self.plant(path, kind, Edit::Put(json!(text)), accept),
+                None => self.problem(
+                    path,
+                    &format!("the corpus plants no `{kind}` for `{pattern}`, which holds no string of {length}"),
+                ),
             }
         }
     }
@@ -1251,26 +1278,38 @@ fn refuses_bang(pattern: &str) -> bool {
 /// Whether `pattern` is zod's `startsWith`, `^` and a literal text and `.*`, which a `!` before
 /// what it takes breaks, and nothing after it does.
 fn starts_with_literal(pattern: &str) -> bool {
-    let Some(literal) = pattern
+    literal_start(pattern).is_some()
+}
+
+/// The literal text zod's `startsWith` pattern `pattern` starts with, or `None` for any other.
+fn literal_start(pattern: &str) -> Option<String> {
+    let literal = pattern
         .strip_prefix('^')
-        .and_then(|rest| rest.strip_suffix(".*"))
-    else {
-        return false;
-    };
+        .and_then(|rest| rest.strip_suffix(".*"))?;
     let mut text = String::new();
     let mut chars = literal.chars();
     while let Some(c) = chars.next() {
         let c = match c {
             '\\' => match chars.next() {
                 Some(escaped) if !escaped.is_ascii_alphanumeric() => escaped,
-                _ => return false,
+                _ => return None,
             },
-            c if r"\.^$*+?()[]{}|".contains(c) => return false,
+            c if r"\.^$*+?()[]{}|".contains(c) => return None,
             c => c,
         };
         text.push(c);
     }
-    !text.is_empty() && !text.starts_with('!')
+    (!text.is_empty() && !text.starts_with('!')).then_some(text)
+}
+
+/// A string of `length` code points `pattern` takes, or `None` when it is not a literal start
+/// and `.*`, which alone the corpus knows to pad, or the literal is longer than `length`.
+fn patterned_units(pattern: &str, length: u64) -> Option<String> {
+    let literal = literal_start(pattern)?;
+    let padding = usize::try_from(length)
+        .ok()?
+        .checked_sub(literal.chars().count())?;
+    Some(format!("{literal}{}", "a".repeat(padding)))
 }
 
 /// The names a key pattern written `^(?!(?:a|b)$)` reserves, or `None` for any other pattern.
@@ -1628,6 +1667,89 @@ mod tests {
                 )]
             );
         }
+    }
+
+    #[test]
+    fn plants_each_length_case_of_a_patterned_string_in_a_string_its_pattern_takes() {
+        let field = |pattern: &str, min: u64, max: u64| {
+            json!({
+                "type": "object",
+                "properties": { "path": {
+                    "type": "string", "pattern": pattern, "minLength": min, "maxLength": max,
+                } },
+                "required": ["path"],
+            })
+        };
+        let example = json!({ "path": "/abc" });
+        let cases = planted_in(&field("^\\/.*", 3, 6), None, &example).unwrap();
+        for (kind, accept, body) in [
+            ("underMinLength", false, r#"{"path":"/a"}"#),
+            ("atMaxLength", true, r#"{"path":"/aaaaa"}"#),
+            ("pastMaxLength", false, r#"{"path":"/aaaaaa"}"#),
+        ] {
+            assert!(
+                cases
+                    .iter()
+                    .any(|c| c.kind == kind && c.accept == accept && c.body == body),
+                "{kind} in {cases:?}"
+            );
+        }
+        let long = planted_in(&field("^\\/.*", 0, 4096), None, &example).unwrap();
+        let length = |kind: &str| {
+            let case = long.iter().find(|c| c.kind == kind).unwrap();
+            let body: Value = serde_json::from_str(&case.body).unwrap();
+            body["path"].as_str().unwrap().chars().count()
+        };
+        assert_eq!(length("atMaxLength"), 4096);
+        assert_eq!(length("pastMaxLength"), 4097);
+        assert!(!long.iter().any(|c| c.kind == "underMinLength"));
+    }
+
+    #[test]
+    fn refuses_a_length_case_a_pattern_has_no_string_for() {
+        let field = |pattern: &str, min: u64, max: u64| {
+            json!({
+                "type": "object",
+                "properties": { "id": {
+                    "type": "string", "pattern": pattern, "minLength": min, "maxLength": max,
+                } },
+                "required": ["id"],
+            })
+        };
+        let example = json!({ "id": "task_1" });
+        let no = |kind: &str, pattern: &str, length: u64| {
+            format!(
+                "M/id: the corpus plants no `{kind}` for `{pattern}`, which holds no string of {length}"
+            )
+        };
+        // A pattern anchored at both ends takes one length.
+        let problems = planted_in(&field("^task_[0-9]$", 0, 8), None, &example).unwrap_err();
+        assert_eq!(
+            problems,
+            [
+                no("atMaxLength", "^task_[0-9]$", 8),
+                no("pastMaxLength", "^task_[0-9]$", 9),
+            ]
+        );
+        // A literal longer than the bound leaves no string under it.
+        let problems = planted_in(&field("^task_.*", 3, 4), None, &example).unwrap_err();
+        assert_eq!(
+            problems,
+            [
+                no("atMaxLength", "^task_.*", 4),
+                no("underMinLength", "^task_.*", 2)
+            ]
+        );
+        // A pattern the corpus can't pad is one problem per bound as well as its own.
+        let problems = planted_in(&field("^\\d.*", 0, 4), None, &example).unwrap_err();
+        assert_eq!(
+            problems,
+            [
+                no("atMaxLength", "^\\d.*", 4),
+                no("pastMaxLength", "^\\d.*", 5),
+                "M/id: the corpus plants no case for `^\\d.*`".to_owned(),
+            ]
+        );
     }
 
     #[test]
