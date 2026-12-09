@@ -10,8 +10,11 @@
 # `make -n`, which runs every line that names $(MAKE). Then its own command, a line per program,
 # each `exec`ed, after a `cd` at most: make's child is then the program itself, so a SIGTERM to
 # make, which make passes to its children alone, reaches it and leaves nothing running.
-# Only `dev` runs two at once, its servers, which never exit. A step that starts tests runs under
-# the `capped` rail, `scripts/xtask.sh capped`. crates/bazhen-standards/src/make.rs holds
+# Only `dev` runs two at once, its servers, which never exit. `check` has no deps: its steps are the
+# words of its one command, which scripts/check.sh runs as makes of their own, so a red gate doesn't
+# end the recipe and hide the gates after it. That script stands between make and the gate, so
+# `check`'s gate keeps running if only make is signalled, and Ctrl-C still reaches the whole group.
+# A step that starts tests runs under the `capped` rail, `scripts/xtask.sh capped`. crates/bazhen-standards/src/make.rs holds
 # all of this, and the gates and `check` to their pinned commands. Nothing of node_modules is on a
 # recipe's PATH, so a package's tool is named by its path.
 
@@ -28,19 +31,8 @@ help: ## This menu
 	@exec awk -F ':.*## ' 'BEGIN { print "make <target> [ARGS=\"<its arguments>\"]\n" } /^[a-z][a-z0-9-]*:.*## / { printf "  %-22s %s\n", $$1, $$2 }' Makefile
 
 .PHONY: check
-check: ## Every gate, in order: what CI runs and a pull request must pass
-	$(MAKE) standards
-	$(MAKE) schema-check
-	$(MAKE) rust-schema-check
-	$(MAKE) lint
-	$(MAKE) format-check
-	$(MAKE) typecheck
-	$(MAKE) lint-rust
-	$(MAKE) deny
-	$(MAKE) test-rust
-	$(MAKE) test
-	$(MAKE) test-medium
-	$(MAKE) test-bench
+check: ## Every gate, in order, all run though one is red: what CI runs and a pull request must pass
+	exec scripts/check.sh standards schema-check rust-schema-check lint format-check typecheck lint-rust deny test-rust test test-medium test-bench -- $(value ARGS)
 
 # check less test-rust, in the halves CI runs as steps of their own: CI runs test-rust-all in its
 # place, the same nextest run with the ignored tests too. crates/bazhen-standards/src/make.rs
