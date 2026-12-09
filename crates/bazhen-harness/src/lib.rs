@@ -276,6 +276,9 @@ pub trait Session: Send {
     ) -> BoxFuture<'a, Result<Option<String>, ChannelError>>;
     /// The connection is up, after [`Session::handshake`]: picks up each bound session again, so
     /// its facts come back, and says [`Observed::Resumed`] of each it picked up.
+    ///
+    /// It asks one request at a time: the daemon places what the server sent by the order of its
+    /// replies, so requests that overlap would tell it out of order.
     fn connected<'a>(
         &'a mut self,
         channel: &'a dyn ChannelPort,

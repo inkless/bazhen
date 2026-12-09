@@ -16,7 +16,7 @@ use bazhen_harness::{BoxFuture, ChannelError, ChannelErrorKind, ChannelPort};
 use futures_util::{SinkExt as _, StreamExt as _};
 use serde_json::{Map, Number, Value};
 use tokio::net::UnixStream;
-use tokio::sync::{mpsc, oneshot, watch};
+use tokio::sync::{mpsc, oneshot};
 use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
@@ -223,38 +223,21 @@ impl From<OpenError> for ChannelError {
     }
 }
 
-/// How far the connection's requests have got: how many were sent, how many of their replies
-/// were read, and how many still wait for one.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct Progress {
-    pub sent: u64,
-    pub read: u64,
-    pub waiting: usize,
-}
-
 /// The requests waiting for their replies, while the connection is open.
 #[derive(Debug)]
 struct Waiting {
     open: bool,
     next_id: u64,
-    read: u64,
-    replies: HashMap<u64, oneshot::Sender<Result<Value, ServerError>>>,
-    /// Told each change of [`Waiting::progress`].
-    progress: watch::Sender<Progress>,
+    /// The replies read to counted requests ([`Rpc::request_counted`]).
+    counted: u64,
+    replies: HashMap<u64, Reply>,
 }
 
-impl Waiting {
-    fn progress(&self) -> Progress {
-        Progress {
-            sent: self.next_id,
-            read: self.read,
-            waiting: self.replies.len(),
-        }
-    }
-
-    fn changed(&self) {
-        self.progress.send_replace(self.progress());
-    }
+/// Where one request's reply goes, and whether reading it is counted.
+#[derive(Debug)]
+struct Reply {
+    to: oneshot::Sender<Result<Value, ServerError>>,
+    counted: bool,
 }
 
 fn lock(waiting: &Mutex<Waiting>) -> MutexGuard<'_, Waiting> {
@@ -272,10 +255,7 @@ struct Place<'a> {
 
 impl Drop for Place<'_> {
     fn drop(&mut self) {
-        let mut waiting = lock(self.waiting);
-        if waiting.replies.remove(&self.id).is_some() {
-            waiting.changed();
-        }
+        lock(self.waiting).replies.remove(&self.id);
     }
 }
 
@@ -292,12 +272,11 @@ pub struct Rpc {
 #[derive(Debug)]
 pub struct Inbox(mpsc::Receiver<Heard>);
 
-/// One message of the server's own, and how far the daemon's requests had got as it came: the
-/// replies read before it, and the requests still waiting then.
+/// One message of the server's own, and the replies to counted requests read before it came.
 #[derive(Debug)]
 pub struct Heard {
     pub message: Inbound,
-    pub at: Progress,
+    pub counted: u64,
 }
 
 impl Inbox {
@@ -345,9 +324,8 @@ pub async fn connect(
     let waiting = Arc::new(Mutex::new(Waiting {
         open: true,
         next_id: 0,
-        read: 0,
+        counted: 0,
         replies: HashMap::new(),
-        progress: watch::Sender::new(Progress::default()),
     }));
     let (outbox, sending) = mpsc::unbounded_channel();
     let (heard, inbox) = mpsc::channel(INBOX_CAPACITY);
@@ -399,7 +377,6 @@ async fn own(
     waiting.open = false;
     // Dropping each reply's sender fails its request as ended.
     waiting.replies.clear();
-    waiting.changed();
 }
 
 /// Takes one text frame; false when the server has filled the inbox, which disconnects it.
@@ -409,19 +386,18 @@ fn receive(waiting: &Mutex<Waiting>, heard: &mpsc::Sender<Heard>, text: &str) ->
             let mut waiting = lock(waiting);
             if let Some(reply) = waiting.replies.remove(&id) {
                 // Counted before it settles, so the request's caller finds it read.
-                waiting.read += 1;
-                waiting.changed();
+                waiting.counted += u64::from(reply.counted);
                 // A request that stopped waiting wants no reply.
-                let _ = reply.send(outcome);
+                let _ = reply.to.send(outcome);
             }
             true
         }
         // An inbox nobody holds hears nothing: the server's message goes unread, as it would
         // with no one listening.
         Some(Frame::Inbound(message)) => {
-            let at = lock(waiting).progress();
+            let counted = lock(waiting).counted;
             !matches!(
-                heard.try_send(Heard { message, at }),
+                heard.try_send(Heard { message, counted }),
                 Err(mpsc::error::TrySendError::Full(_))
             )
         }
@@ -463,6 +439,37 @@ impl Rpc {
         params: Value,
         within: Duration,
     ) -> Result<Value, RpcError> {
+        self.ask(method, params, within, false).await
+    }
+
+    /// One request's result, its reply counted as it is read: each message the server sent after
+    /// it is stamped with a count past it ([`Heard::counted`]), and [`Rpc::counted`] is past it
+    /// once the request returns, whatever other requests were sent meanwhile.
+    ///
+    /// # Errors
+    ///
+    /// As [`Rpc::request_within`] fails it.
+    pub async fn request_counted(
+        &self,
+        method: &str,
+        params: Value,
+        within: Duration,
+    ) -> Result<Value, RpcError> {
+        self.ask(method, params, within, true).await
+    }
+
+    /// The replies to counted requests read so far.
+    pub fn counted(&self) -> u64 {
+        lock(&self.waiting).counted
+    }
+
+    async fn ask(
+        &self,
+        method: &str,
+        params: Value,
+        within: Duration,
+        counted: bool,
+    ) -> Result<Value, RpcError> {
         let (id, reply) = {
             let mut waiting = lock(&self.waiting);
             if !waiting.open {
@@ -472,9 +479,8 @@ impl Rpc {
             }
             let id = waiting.next_id;
             waiting.next_id = id.wrapping_add(1);
-            let (sender, reply) = oneshot::channel();
-            waiting.replies.insert(id, sender);
-            waiting.changed();
+            let (to, reply) = oneshot::channel();
+            waiting.replies.insert(id, Reply { to, counted });
             (id, reply)
         };
         let _place = Place {
@@ -524,11 +530,6 @@ impl Rpc {
     /// Whether the connection is still open.
     pub fn open(&self) -> bool {
         lock(&self.waiting).open
-    }
-
-    /// How far the connection's requests have got now, and each change after.
-    pub fn progress(&self) -> watch::Receiver<Progress> {
-        lock(&self.waiting).progress.subscribe()
     }
 
     /// Whether `other` is a handle to this same connection.
