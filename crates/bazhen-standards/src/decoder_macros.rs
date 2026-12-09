@@ -11,8 +11,9 @@
 //! one any impl of serde's traits may be written for; the two impls answer only serde's calls, and
 //! each method is a call the derive wrote. A call of it by `OBJECTS_PATH` is read where that path
 //! resolves, through the modules, to it: from a module of its crate's library, whose `object` is
-//! `OBJECTS_FILE`'s module, binding `objects` by its one `use objects;` beside the macro. Any
-//! other body, place, name, binding or call is unread, as every other macro of ours is.
+//! `OBJECTS_FILE`'s module, binding `objects` by its one `use objects;` beside the macro, and only
+//! while the crate has no root but its library. Any other body, place, name, binding or call is
+//! unread, as every other macro of ours is.
 
 use std::str::FromStr as _;
 
@@ -247,6 +248,7 @@ impl Macros {
                 .at_line(at),
             );
         }
+        let calls = objects && !product.tokens.keys().any(|f| other_root(f));
         let mut called = BTreeSet::new();
         let mut unread = BTreeSet::new();
         for (file, tokens) in &product.tokens {
@@ -255,7 +257,7 @@ impl Macros {
                 file,
                 pinned: &pinned,
                 rules: &rules,
-                objects,
+                objects: calls,
                 called: &mut called,
                 unread: false,
                 handed: Vec::new(),
@@ -522,6 +524,16 @@ fn objects_read(defined: &[(&str, Defined)]) -> bool {
     }
 }
 
+/// Whether `file` is a root of the protocol crate besides its library, `main.rs` or a `bin/`: a
+/// file both declare is read only as the library's, so in another root's `crate` the path could
+/// reach another macro.
+fn other_root(file: &str) -> bool {
+    OBJECTS_LIB
+        .strip_suffix("lib.rs")
+        .and_then(|src| file.strip_prefix(src))
+        .is_some_and(|rest| rest == "main.rs" || rest.starts_with("bin/"))
+}
+
 /// Whether `OBJECTS_PATH`, written in `module`, names the pinned `objects!`: `crate` is the library
 /// `OBJECTS_LIB` roots, whose root binds `OBJECTS_MODULE` by no `use` and declares it as the module
 /// `OBJECTS_FILE` is, and that module takes in no glob and binds `objects` by one `use objects;`,
@@ -610,7 +622,8 @@ struct Scan<'s, 't> {
     /// The workspace's own macros, by name: a call of one is never known, since its body may
     /// assemble an impl from the tokens it is handed.
     rules: &'s BTreeSet<String>,
-    /// Whether `objects!` is read, so that a call of it by `OBJECTS_PATH` in its crate is known.
+    /// Whether a call of `objects!` may be known: the macro is read, and its crate has no root but
+    /// its library.
     objects: bool,
     /// Each path a macro of another crate is called by.
     called: &'s mut BTreeSet<String>,
@@ -1213,6 +1226,30 @@ mod tests {
                 "{object}{root}{others:?}: {unread:?}"
             );
         }
+    }
+
+    #[test]
+    fn leaves_objects_unread_in_a_crate_with_a_root_besides_its_library() {
+        let (fns, unread) = objects_read_in(
+            &objects_defined(OBJECTS_BODY),
+            "mod object;\nmod mail;\n",
+            &[
+                (
+                    "crates/bazhen-protocol/src/main.rs",
+                    "macro_rules! sneaky { ($($t:tt)*) => {}; }\nmod mail;\n\
+                     mod object {\n    pub(crate) use sneaky as objects;\n}\n",
+                ),
+                (
+                    "crates/bazhen-protocol/src/mail.rs",
+                    "crate::object::objects!(A);\n",
+                ),
+            ],
+        );
+        assert!(fns.is_empty(), "{fns:?}");
+        assert!(
+            unread.contains("crates/bazhen-protocol/src/mail.rs"),
+            "{unread:?}"
+        );
     }
 
     #[test]
