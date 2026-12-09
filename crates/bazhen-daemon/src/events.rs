@@ -722,7 +722,18 @@ mod tests {
         let daemon = Daemon::start("stream-refused");
         for query in ["after=0", "epoch=e&after=x", "epoch=e"] {
             match daemon.open(query) {
-                Err(tungstenite::Error::Http(answer)) => assert_eq!(answer.status(), 400),
+                Err(tungstenite::Error::Http(answer)) => assert_eq!(
+                    (
+                        answer.status().as_u16(),
+                        answer
+                            .headers()
+                            .get("connection")
+                            .map(|v| v.to_str().unwrap()),
+                        answer.body().as_deref().map_or(0, <[u8]>::len),
+                    ),
+                    (400, Some("close"), 0),
+                    "{query}"
+                ),
                 other => panic!("{query}: {other:?}"),
             }
         }

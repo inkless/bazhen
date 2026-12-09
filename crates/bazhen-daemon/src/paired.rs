@@ -134,7 +134,7 @@ pub(crate) async fn gate(State(gated): State<Gated>, mut request: Request, next:
         forwarded_by.as_deref(),
     );
     let origin = header(headers, "origin");
-    let upgrade = headers.contains_key("upgrade");
+    let upgrade = crate::routes::upgrading(headers);
     if let Some(origin) = &origin
         && !gated.gate.allow.origins.contains(origin)
     {
@@ -1043,7 +1043,14 @@ mod tests {
         let paired = [("cookie", cookie.as_str())];
         assert_eq!(
             [
-                seen(daemon.get("/v1/events", &[paired[0], ("upgrade", "websocket")])),
+                seen(daemon.get(
+                    "/v1/events",
+                    &[
+                        paired[0],
+                        ("upgrade", "websocket"),
+                        ("connection", "upgrade")
+                    ]
+                )),
                 seen(daemon.get("/v1/events", &paired)),
                 seen(send(
                     &daemon.http,
