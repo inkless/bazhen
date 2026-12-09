@@ -1079,10 +1079,19 @@ impl<'a> Walk<'a> {
                 self.plant(path, "patternLeading", Edit::Put(leading), false);
                 let trailing = json!(format!("{held}!"));
                 self.plant(path, "patternTrailing", Edit::Put(trailing), false);
+                self.replaced(path, held, held.chars().count());
             }
             (Some(pattern), Some(held)) if starts_with_literal(pattern) => {
                 let leading = json!(format!("!{held}"));
                 self.plant(path, "patternLeading", Edit::Put(leading), false);
+                let literal = literal_start(pattern).filter(|literal| held.starts_with(literal));
+                match literal {
+                    Some(literal) => self.replaced(path, held, literal.chars().count()),
+                    None => self.problem(
+                        path,
+                        &format!("the corpus plants no case for `{pattern}`, which its example doesn't start with"),
+                    ),
+                }
             }
             (Some(pattern), _) => {
                 self.problem(path, &format!("the corpus plants no case for `{pattern}`"));
@@ -1160,6 +1169,16 @@ impl<'a> Walk<'a> {
                     ));
                 }
             }
+        }
+    }
+
+    /// Plants `held` with a code point of its first `span` made a character the pattern refuses
+    /// there, at the first, the middle and the last of them. The string keeps its length, so the
+    /// pattern alone refuses it.
+    fn replaced(&mut self, path: &Path, held: &str, span: usize) {
+        for (kind, at) in replaced_places(span) {
+            let text = replaced_at(held, at);
+            self.plant(path, kind, Edit::Put(json!(text)), false);
         }
     }
 
@@ -1310,6 +1329,36 @@ fn patterned_units(pattern: &str, length: u64) -> Option<String> {
         .ok()?
         .checked_sub(literal.chars().count())?;
     Some(format!("{literal}{}", "a".repeat(padding)))
+}
+
+/// The kinds of replacement made in a span of `span` code points and the index each replaces: the
+/// first, the middle and the last, those that are one place once the span is short.
+fn replaced_places(span: usize) -> Vec<(&'static str, usize)> {
+    let mut places: Vec<(&'static str, usize)> = Vec::new();
+    for (kind, at) in [
+        ("patternFirstReplaced", 0),
+        ("patternMiddleReplaced", span / 2),
+        ("patternLastReplaced", span.saturating_sub(1)),
+    ] {
+        if at < span && !places.iter().any(|(_, taken)| *taken == at) {
+            places.push((kind, at));
+        }
+    }
+    places
+}
+
+/// `held` with its code point at `at` made a `!`, or a `?` where it is one already: a character
+/// no pattern the corpus breaks takes there, since a `^lit.*` pattern's literal differs from it
+/// and `refuses_bang` rules out the `!`.
+fn replaced_at(held: &str, at: usize) -> String {
+    held.chars()
+        .enumerate()
+        .map(|(i, point)| match (i == at, point) {
+            (false, point) => point,
+            (true, '!') => '?',
+            (true, _) => '!',
+        })
+        .collect()
 }
 
 /// The names a key pattern written `^(?!(?:a|b)$)` reserves, or `None` for any other pattern.
@@ -1667,6 +1716,94 @@ mod tests {
                 )]
             );
         }
+    }
+
+    /// The bodies of the cases of `kinds` planted in `pattern`'s field, `id`, for `held`.
+    fn replacements(pattern: &str, held: &str, kinds: &[&str]) -> Vec<(String, String)> {
+        let rust = json!({
+            "type": "object",
+            "properties": { "id": { "type": "string", "pattern": pattern } },
+            "required": ["id"],
+        });
+        let cases = planted_in(&rust, None, &json!({ "id": held })).unwrap();
+        cases
+            .iter()
+            .filter(|c| kinds.contains(&c.kind.as_str()))
+            .inspect(|c| assert!(!c.accept, "{c:?}"))
+            .map(|c| (c.kind.clone(), c.body.clone()))
+            .collect()
+    }
+
+    const REPLACED: [&str; 3] = [
+        "patternFirstReplaced",
+        "patternMiddleReplaced",
+        "patternLastReplaced",
+    ];
+
+    #[test]
+    fn plants_a_pattern_broken_in_place_at_its_first_middle_and_last_code_point() {
+        let body = |text: &str| format!(r#"{{"id":"{text}"}}"#);
+        assert_eq!(
+            replacements("^task_[0-9]$", "task_1", &REPLACED),
+            [
+                ("patternFirstReplaced".to_owned(), body("!ask_1")),
+                ("patternMiddleReplaced".to_owned(), body("tas!_1")),
+                ("patternLastReplaced".to_owned(), body("task_!")),
+            ]
+        );
+    }
+
+    #[test]
+    fn plants_each_in_place_break_at_a_place_of_its_own_in_a_short_string() {
+        let body = |text: &str| format!(r#"{{"id":"{text}"}}"#);
+        assert_eq!(
+            replacements("^[a-z]$", "a", &REPLACED),
+            [("patternFirstReplaced".to_owned(), body("!"))]
+        );
+        assert_eq!(
+            replacements("^[a-z]{2}$", "ab", &REPLACED),
+            [
+                ("patternFirstReplaced".to_owned(), body("!b")),
+                ("patternMiddleReplaced".to_owned(), body("a!")),
+            ]
+        );
+    }
+
+    #[test]
+    fn breaks_a_literal_start_inside_the_literal_and_keeps_the_text_after_it() {
+        let body = |text: &str| format!(r#"{{"id":"{text}"}}"#);
+        assert_eq!(
+            replacements("^task_.*", "task_abc", &REPLACED),
+            [
+                ("patternFirstReplaced".to_owned(), body("!ask_abc")),
+                ("patternMiddleReplaced".to_owned(), body("ta!k_abc")),
+                ("patternLastReplaced".to_owned(), body("task!abc")),
+            ]
+        );
+        assert_eq!(
+            replacements("^a!b.*", "a!bc", &REPLACED),
+            [
+                ("patternFirstReplaced".to_owned(), body("!!bc")),
+                ("patternMiddleReplaced".to_owned(), body("a?bc")),
+                ("patternLastReplaced".to_owned(), body("a!!c")),
+            ]
+        );
+    }
+
+    #[test]
+    fn refuses_a_literal_start_its_example_doesnt_start_with() {
+        let rust = json!({
+            "type": "object",
+            "properties": { "id": { "type": "string", "pattern": "^task_.*" } },
+            "required": ["id"],
+        });
+        let problems = planted_in(&rust, None, &json!({ "id": "other" })).unwrap_err();
+        assert_eq!(
+            problems,
+            [
+                "M/id: the corpus plants no case for `^task_.*`, which its example doesn't start with"
+            ]
+        );
     }
 
     #[test]
