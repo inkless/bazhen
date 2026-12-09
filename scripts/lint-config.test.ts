@@ -40,7 +40,9 @@ describe("generated oxlint config", () => {
       banned("scripts/**/*.test.ts").includes("node:child_process"),
       banned("packages/protocol/**/*.test.ts").includes("node:http"),
       banned("scripts/**/*.medium.test.ts").includes("node:fs"),
-    ]).toEqual([true, true, false]);
+      banned("tests/support/**/*.test.ts").includes("node:fs"),
+      banned("tests/support/**/*.medium.test.ts").includes("node:fs"),
+    ]).toEqual([true, true, false, true, false]);
   });
 });
 
