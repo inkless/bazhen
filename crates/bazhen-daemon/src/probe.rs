@@ -103,6 +103,10 @@ mod tests {
         }
     }
 
+    fn std_text(kind: ErrorKind) -> String {
+        io::Error::from(kind).to_string()
+    }
+
     fn response(status: &str, body: &str) -> Vec<u8> {
         format!(
             "HTTP/1.1 {status}\r\ncontent-length: {}\r\n\r\n{body}",
@@ -149,10 +153,13 @@ mod tests {
             [
                 Answer::Nothing,
                 Answer::Nothing,
-                silent("timed out"),
-                silent("operation would block"),
-                silent("permission denied"),
-                silent("the daemon stopped answering: timed out"),
+                silent(&std_text(ErrorKind::TimedOut)),
+                silent(&std_text(ErrorKind::WouldBlock)),
+                silent(&std_text(ErrorKind::PermissionDenied)),
+                silent(&format!(
+                    "the daemon stopped answering: {}",
+                    std_text(ErrorKind::TimedOut)
+                )),
                 silent("x holds a character outside printable ASCII"),
                 Answer::Daemon { protocol_id: None },
                 Answer::Daemon { protocol_id: None },
