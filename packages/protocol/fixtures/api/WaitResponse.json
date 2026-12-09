@@ -6,7 +6,7 @@
       "said": "worker-1 is idle",
       "agent": {
         "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "name": "BZ-127",
+        "name": "dev-27",
         "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "harness": "claude-code",
         "project": "bazhen",
@@ -82,7 +82,7 @@
       "said": "worker-1 is idle",
       "agent": {
         "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "name": "BZ-127",
+        "name": "dev-27",
         "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "harness": "claude-code",
         "project": "bazhen",
@@ -1258,7 +1258,7 @@
       "said": "worker-1 is idle",
       "agent": {
         "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "name": "BZ-127",
+        "name": "dev-27",
         "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "harness": "claude-code",
         "project": "bazhen",
@@ -1334,7 +1334,7 @@
       "said": "worker-1 is idle",
       "agent": {
         "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "name": "BZ-127",
+        "name": "dev-27",
         "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "harness": "claude-code",
         "project": "bazhen",
@@ -1413,7 +1413,7 @@
       "said": "worker-1 is idle",
       "agent": {
         "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "name": "BZ-127",
+        "name": "dev-27",
         "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "harness": "claude-code",
         "project": "bazhen",
@@ -1489,7 +1489,7 @@
       "said": "worker-1 is idle",
       "agent": {
         "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "name": "BZ-127",
+        "name": "dev-27",
         "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "harness": "claude-code",
         "project": "bazhen",
@@ -1568,7 +1568,7 @@
       "said": "worker-1 is idle",
       "agent": {
         "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "name": "BZ-127",
+        "name": "dev-27",
         "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "harness": "claude-code",
         "project": "bazhen",
@@ -1644,7 +1644,7 @@
       "said": "worker-1 is idle",
       "agent": {
         "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "name": "BZ-127",
+        "name": "dev-27",
         "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "harness": "claude-code",
         "project": "bazhen",
@@ -1723,7 +1723,7 @@
       "said": "worker-1 is idle",
       "agent": {
         "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "name": "BZ-127",
+        "name": "dev-27",
         "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "harness": "claude-code",
         "project": "bazhen",
@@ -1799,7 +1799,7 @@
       "said": "worker-1 is idle",
       "agent": {
         "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "name": "BZ-127",
+        "name": "dev-27",
         "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "harness": "claude-code",
         "project": "bazhen",
@@ -1878,7 +1878,7 @@
       "said": "worker-1 is idle",
       "agent": {
         "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "name": "BZ-127",
+        "name": "dev-27",
         "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "harness": "claude-code",
         "project": "bazhen",
@@ -1954,7 +1954,7 @@
       "said": "worker-1 is idle",
       "agent": {
         "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "name": "BZ-127",
+        "name": "dev-27",
         "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "harness": "claude-code",
         "project": "bazhen",
@@ -2033,7 +2033,7 @@
       "said": "worker-1 is idle",
       "agent": {
         "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "name": "BZ-127",
+        "name": "dev-27",
         "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "harness": "claude-code",
         "project": "bazhen",
@@ -2109,7 +2109,7 @@
       "said": "worker-1 is idle",
       "agent": {
         "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "name": "BZ-127",
+        "name": "dev-27",
         "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "harness": "claude-code",
         "project": "bazhen",
@@ -2958,7 +2958,7 @@
       "said": "worker-1 is idle",
       "agent": {
         "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "name": "BZ-127",
+        "name": "dev-27",
         "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "harness": "claude-code",
         "project": "bazhen",
@@ -3034,7 +3034,7 @@
       "said": "worker-1 is idle",
       "agent": {
         "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "name": "BZ-127",
+        "name": "dev-27",
         "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "harness": "claude-code",
         "project": "bazhen",
@@ -3113,7 +3113,7 @@
       "said": "worker-1 is idle",
       "agent": {
         "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "name": "BZ-127",
+        "name": "dev-27",
         "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "harness": "claude-code",
         "project": "bazhen",
@@ -3189,7 +3189,7 @@
       "said": "worker-1 is idle",
       "agent": {
         "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "name": "BZ-127",
+        "name": "dev-27",
         "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "harness": "claude-code",
         "project": "bazhen",
@@ -3268,7 +3268,7 @@
       "said": "worker-1 is idle",
       "agent": {
         "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "name": "BZ-127",
+        "name": "dev-27",
         "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "harness": "claude-code",
         "project": "bazhen",
@@ -3344,7 +3344,7 @@
       "said": "worker-1 is idle",
       "agent": {
         "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "name": "BZ-127",
+        "name": "dev-27",
         "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "harness": "claude-code",
         "project": "bazhen",
@@ -3423,7 +3423,7 @@
       "said": "worker-1 is idle",
       "agent": {
         "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "name": "BZ-127",
+        "name": "dev-27",
         "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "harness": "claude-code",
         "project": "bazhen",
@@ -3499,7 +3499,7 @@
       "said": "worker-1 is idle",
       "agent": {
         "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "name": "BZ-127",
+        "name": "dev-27",
         "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "harness": "claude-code",
         "project": "bazhen",
@@ -4275,7 +4275,7 @@
       "said": "worker-1 is idle",
       "agent": {
         "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "name": "BZ-127",
+        "name": "dev-27",
         "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "harness": "claude-code",
         "project": "bazhen",
@@ -4401,7 +4401,7 @@
       "said": "worker-1 is idle",
       "agent": {
         "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "name": "BZ-127",
+        "name": "dev-27",
         "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
         "harness": "claude-code",
         "project": "bazhen",

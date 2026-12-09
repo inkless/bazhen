@@ -101,22 +101,22 @@ fn agents_send_sends_the_words_as_one_message_or_a_files_text_and_says_what_it_s
 #[test]
 fn agents_send_says_the_agent_by_the_name_it_was_given() -> Res<()> {
     let s = Scene::new()?;
-    takes_message(&s, "BZ-127")?;
+    takes_message(&s, "dev-27")?;
     waited(&s, &[(MSG, OTHER, "seen")])?;
-    let plain = send(&s, &["BZ-127", "hi"])?;
-    let waiting = send(&s, &["BZ-127", "hi", "--wait"])?;
+    let plain = send(&s, &["dev-27", "hi"])?;
+    let waiting = send(&s, &["dev-27", "hi", "--wait"])?;
     assert_eq!(
         [plain, waiting],
         [
             Ran {
                 code: 0,
-                stdout: format!("sent {MSG} to BZ-127\n"),
+                stdout: format!("sent {MSG} to dev-27\n"),
                 stderr: String::new()
             },
             Ran {
                 code: 0,
-                stdout: format!("{MSG} to BZ-127: seen\n"),
-                stderr: format!("sent {MSG} to BZ-127\nwaiting up to 60 s\n"),
+                stdout: format!("{MSG} to dev-27: seen\n"),
+                stderr: format!("sent {MSG} to dev-27\nwaiting up to 60 s\n"),
             },
         ]
     );

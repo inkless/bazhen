@@ -214,7 +214,7 @@ const sent = (from: Agent, to: Agent, summary: string, accepted = true) => ({
 
 describe("observedRows", () => {
   it("lists what an agent sent and was sent, newest first, each by the other agent's name", () => {
-    const [me, peer, other] = [agentIn("me"), agentIn("BZ-127"), agentIn("other")];
+    const [me, peer, other] = [agentIn("me"), agentIn("dev-27"), agentIn("other")];
     const state = {
       agents: [me, peer, other],
       observed: [
@@ -224,8 +224,8 @@ describe("observedRows", () => {
       ],
     };
     expect(observedRows(state, me.id).map((r) => [r.with, r.summary, r.accepted])).toEqual([
-      ["From BZ-127", "back", false],
-      ["To BZ-127", "first", true],
+      ["From dev-27", "back", false],
+      ["To dev-27", "first", true],
     ]);
   });
 });

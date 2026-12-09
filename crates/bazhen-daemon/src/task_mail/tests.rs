@@ -33,7 +33,7 @@ fn says_who_assigned_the_task_and_in_what_role_naming_an_agent_by_its_name_and_i
     let id = agent();
     let from = Some(Agent {
         id: &id,
-        name: "BZ-127",
+        name: "dev-27",
     });
     let mail = assigned_mail(
         &task("It fails on Node 26.", None),
@@ -43,7 +43,7 @@ fn says_who_assigned_the_task_and_in_what_role_naming_an_agent_by_its_name_and_i
         None,
     );
     assert!(
-        mail.contains(&format!("as its lead, by BZ-127 ({id}).")),
+        mail.contains(&format!("as its lead, by dev-27 ({id}).")),
         "{mail}"
     );
 }
@@ -126,7 +126,7 @@ fn names_the_human_as_a_handoffs_writer_and_an_owner_by_its_ownership() {
     let owner = Handoff {
         by: Some(Agent {
             id: &id,
-            name: "BZ-1",
+            name: "qa-1",
         }),
         ..human
     };
@@ -134,7 +134,7 @@ fn names_the_human_as_a_handoffs_writer_and_an_owner_by_its_ownership() {
         [handoff_head(human), handoff_head(owner)],
         [
             "A handoff note on this task from the human, at a,".to_owned(),
-            format!("A handoff note on this task from BZ-1 ({id}), its owner, at a,"),
+            format!("A handoff note on this task from qa-1 ({id}), its owner, at a,"),
         ]
     );
 }

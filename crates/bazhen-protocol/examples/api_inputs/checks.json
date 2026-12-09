@@ -1,6 +1,6 @@
 {
   "agentName": [
-    "BZ-127",
+    "dev-27",
     "a",
     "9lives",
     "agent_tools",
@@ -20,7 +20,7 @@
     "../tasks"
   ],
   "agentRef": [
-    "BZ-127",
+    "dev-27",
     "a",
     "9lives",
     "agent_tools",

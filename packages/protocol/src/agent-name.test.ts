@@ -15,9 +15,12 @@ const schemaTakes = (name: string) => {
 
 describe("AgentName", () => {
   it("takes letters, digits, - and _ up to 40, and nothing else", () => {
-    expect([takes("BZ-127_a"), takes("x".repeat(40)), takes("x".repeat(41)), takes("a b")]).toEqual(
-      [true, true, false, false],
-    );
+    expect([
+      takes("ALPHA-127_a"),
+      takes("x".repeat(40)),
+      takes("x".repeat(41)),
+      takes("a b"),
+    ]).toEqual([true, true, false, false]);
   });
 
   it("starts with a letter or digit, so a command line never reads it as an option", () => {
@@ -41,7 +44,7 @@ describe("AgentName", () => {
 
   it("holds every rule in the published schema too", () => {
     expect([
-      schemaTakes("BZ-127"),
+      schemaTakes("ALPHA-127"),
       schemaTakes("agent_tools"),
       schemaTakes(`task_${BODY}`),
       schemaTakes("-x"),
@@ -51,7 +54,7 @@ describe("AgentName", () => {
 
 describe("AgentRef", () => {
   it("takes an agent's id or a name, and not a path", () => {
-    expect([refers(`agent_${BODY}`), refers("BZ-127"), refers("../tasks")]).toEqual([
+    expect([refers(`agent_${BODY}`), refers("ALPHA-127"), refers("../tasks")]).toEqual([
       true,
       true,
       false,

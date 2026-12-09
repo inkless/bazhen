@@ -77,7 +77,7 @@ fn create_reads_a_brief_file_and_assigns_under_a_parent_saying_the_assignment() 
         "--parent",
         TASK2,
         "--assign",
-        "BZ-127",
+        "dev-27",
         "--role",
         "reviewer",
     ])?;
@@ -87,7 +87,7 @@ fn create_reads_a_brief_file_and_assigns_under_a_parent_saying_the_assignment() 
         &json!({
             "brief": "the plan\n",
             "parentTaskId": TASK2,
-            "assign": { "agentId": "BZ-127", "role": "reviewer" },
+            "assign": { "agentId": "dev-27", "role": "reviewer" },
         }),
     )
 }
@@ -105,18 +105,18 @@ fn assign_makes_a_worker_unless_told_and_unassign_ends_the_assignment_named() ->
             json!({ "assignmentId": ASGN, "eventIds": [3] }),
         )?
         .answer::<tasks::TaskCommandResponse>(&unassign, json!({ "eventIds": [2] }))?;
-    let assigned = s.bazhen(&["tasks", "assign", TASK, "BZ-127"])?;
+    let assigned = s.bazhen(&["tasks", "assign", TASK, "dev-27"])?;
     let unassigned = s.bazhen(&["tasks", "unassign", TASK, ASGN])?;
     assert_eq!(
         [assigned.stdout, unassigned.stdout],
         [
-            format!("assigned BZ-127 as {ASGN}\n"),
+            format!("assigned dev-27 as {ASGN}\n"),
             format!("unassigned {ASGN}\n")
         ]
     );
     contains(
         &s.daemon.body(&assign, 0)?,
-        &json!({ "agentId": "BZ-127", "role": "worker" }),
+        &json!({ "agentId": "dev-27", "role": "worker" }),
     )?;
     contains(
         &s.daemon.body(&unassign, 0)?,
@@ -208,7 +208,7 @@ fn listed_state() -> Value {
     snapshot(json!({
         "tasks": [task(TASK, "mine", json!({})), task(TASK2, "theirs", json!({ "parentTaskId": TASK }))],
         "assignments": [assigned(TASK, AGENT, json!({})), assigned(TASK2, OTHER, json!({}))],
-        "agents": [agent(OTHER, "repo-1", json!({ "state": "closed" })), agent(AGENT, "BZ-127", json!({}))],
+        "agents": [agent(OTHER, "repo-1", json!({ "state": "closed" })), agent(AGENT, "dev-27", json!({}))],
     }))
 }
 
@@ -227,7 +227,7 @@ fn list_shows_the_tasks_of_the_agent_the_daemon_takes_the_call_for() -> Res<()> 
         s.daemon.takes(Some(taken))?;
         listed.push(s.bazhen_with(&["tasks", "list"], env)?.stdout);
     }
-    let mine = format!("{TASK}  mine  [worker BZ-127]\n");
+    let mine = format!("{TASK}  mine  [worker dev-27]\n");
     let theirs = format!("{TASK2}  theirs  [worker {OTHER}]  (part of {TASK})\n");
     assert_eq!(listed, [mine.clone(), mine.clone(), theirs, mine]);
     Ok(())
@@ -242,7 +242,7 @@ fn list_all_shows_every_open_task_a_live_assignee_by_name_an_ended_one_by_id() -
     assert_eq!(
         ran.stdout,
         format!(
-            "{TASK}  mine  [worker BZ-127]\n{TASK2}  theirs  [worker {OTHER}]  (part of {TASK})\n"
+            "{TASK}  mine  [worker dev-27]\n{TASK2}  theirs  [worker {OTHER}]  (part of {TASK})\n"
         )
     );
     Ok(())
@@ -285,7 +285,7 @@ fn show_prints_state_owner_assignments_subtasks_brief_and_the_note_quoted() -> R
         )?
         .answer::<agents::StateSnapshot>(
             "GET /v1/state",
-            snapshot(json!({ "agents": [agent(AGENT, "BZ-127", json!({})), agent(OTHER, "coordinator-1", json!({}))] })),
+            snapshot(json!({ "agents": [agent(AGENT, "dev-27", json!({})), agent(OTHER, "coordinator-1", json!({}))] })),
         )?;
     let ran = s.bazhen(&["tasks", "show", TASK])?;
     assert_eq!(
@@ -293,7 +293,7 @@ fn show_prints_state_owner_assignments_subtasks_brief_and_the_note_quoted() -> R
         format!(
             "{TASK}  t\n\
              state: done; owner: coordinator-1; part of {TASK2}\n  \
-             {ASGN}  worker BZ-127  active\n  \
+             {ASGN}  worker dev-27  active\n  \
              {ended}  worker coordinator-1  ended (unassigned)\n  \
              subtask {TASK2}  sub  done\n\
              \n\
@@ -322,14 +322,14 @@ fn show_prints_each_note_after_the_brief_by_its_writer_and_whether_it_hands_off(
         )?
         .answer::<agents::StateSnapshot>(
             "GET /v1/state",
-            snapshot(json!({ "agents": [agent(AGENT, "BZ-127", json!({}))] })),
+            snapshot(json!({ "agents": [agent(AGENT, "dev-27", json!({}))] })),
         )?;
     let ran = s.bazhen(&["tasks", "show", TASK])?;
     assert_eq!(
         ran.stdout,
         format!(
             "{TASK}  t\nstate: open; owner: the human\n\nb\n\n\
-             note from BZ-127, its worker, {at}:\n> Halfway.\n>\n> End.\n\n\
+             note from dev-27, its worker, {at}:\n> Halfway.\n>\n> End.\n\n\
              handoff from the human, {at}:\n> Try CI.\n"
         )
     );
@@ -566,22 +566,22 @@ fn escalate_sends_the_words_as_one_question_about_the_task_named() -> Res<()> {
 #[test]
 fn rename_says_whether_the_name_changed() -> Res<()> {
     let s = Scene::new()?;
-    let route = "POST /v1/agents/BZ-127/rename";
+    let route = "POST /v1/agents/dev-27/rename";
     s.daemon.answer::<agents::AgentCommandResponse>(
         route,
         json!({ "agentId": AGENT, "eventIds": [3] }),
     )?;
-    let once = s.bazhen(&["agents", "rename", "BZ-127", "reviewer"])?;
+    let once = s.bazhen(&["agents", "rename", "dev-27", "reviewer"])?;
     s.daemon.answer::<agents::AgentCommandResponse>(
         route,
         json!({ "agentId": AGENT, "eventIds": [] }),
     )?;
-    let twice = s.bazhen(&["agents", "rename", "BZ-127", "reviewer"])?;
+    let twice = s.bazhen(&["agents", "rename", "dev-27", "reviewer"])?;
     assert_eq!(
         [once.stdout, twice.stdout],
         [
-            "renamed BZ-127 to reviewer\n",
-            "BZ-127 is already named reviewer\n"
+            "renamed dev-27 to reviewer\n",
+            "dev-27 is already named reviewer\n"
         ]
     );
     assert_eq!(
@@ -653,7 +653,7 @@ fn refuses_a_malformed_command_as_usage_without_calling_the_daemon() -> Res<()> 
             vec!["agents", "send", OTHER, "hi", "--handoff"],
             "--handoff is for tasks note",
         ),
-        (vec!["agents", "rename", "BZ-127", OTHER], "isn't an id"),
+        (vec!["agents", "rename", "dev-27", OTHER], "isn't an id"),
         (
             delegate(&[OTHER, "--launch", "codex", "--title", "t", "--brief", "b"]),
             "not both",

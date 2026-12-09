@@ -3,7 +3,7 @@
     "name": "example 1",
     "wire": {
       "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-      "name": "BZ-127",
+      "name": "dev-27",
       "harness": "codex",
       "state": "running",
       "project": "bazhen",
@@ -458,7 +458,7 @@
     "name": "attention[].kind = \"approval\"",
     "wire": {
       "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-      "name": "BZ-127",
+      "name": "dev-27",
       "harness": "codex",
       "state": "running",
       "project": "bazhen",
@@ -495,7 +495,7 @@
     "name": "attention[].kind = \"question\"",
     "wire": {
       "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-      "name": "BZ-127",
+      "name": "dev-27",
       "harness": "codex",
       "state": "running",
       "project": "bazhen",
@@ -532,7 +532,7 @@
     "name": "attention[].kind = \"failed\"",
     "wire": {
       "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-      "name": "BZ-127",
+      "name": "dev-27",
       "harness": "codex",
       "state": "running",
       "project": "bazhen",
@@ -569,7 +569,7 @@
     "name": "attention[].kind = \"undeliverable\"",
     "wire": {
       "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-      "name": "BZ-127",
+      "name": "dev-27",
       "harness": "codex",
       "state": "running",
       "project": "bazhen",
@@ -606,7 +606,7 @@
     "name": "attention[].kind = \"escalation\"",
     "wire": {
       "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-      "name": "BZ-127",
+      "name": "dev-27",
       "harness": "codex",
       "state": "running",
       "project": "bazhen",
@@ -643,7 +643,7 @@
     "name": "attention[].kind = \"task_done\"",
     "wire": {
       "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-      "name": "BZ-127",
+      "name": "dev-27",
       "harness": "codex",
       "state": "running",
       "project": "bazhen",
@@ -680,7 +680,7 @@
     "name": "attention[].kind = \"stuck_starting\"",
     "wire": {
       "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-      "name": "BZ-127",
+      "name": "dev-27",
       "harness": "codex",
       "state": "running",
       "project": "bazhen",
@@ -717,7 +717,7 @@
     "name": "example 1, with a field no version defines in each of its objects",
     "wire": {
       "id": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-      "name": "BZ-127",
+      "name": "dev-27",
       "harness": "codex",
       "state": "running",
       "project": "bazhen",
