@@ -773,6 +773,135 @@ mod tests {
         );
     }
 
+    /// The router over `store`, with the agents and the hooks they raise items through, or none.
+    fn state_router(store: Writer, agents: Option<&crate::agents::tests::Fixture>) -> Router {
+        let shared = Shared::new("f".repeat(64).as_str(), Stop::default(), store);
+        socket_router(match agents {
+            Some(f) => shared
+                .with_hooks(Arc::clone(f.agents.hooks()))
+                .with_agents(Arc::clone(&f.agents)),
+            None => shared,
+        })
+    }
+
+    #[test]
+    fn answers_unavailable_for_an_item_for_the_human_it_cant_describe() {
+        use crate::testing::stub_harness::{StubHarness, pull};
+        use bazhen_protocol::mail::AttentionKind;
+        let f = crate::agents::tests::stubbed(&StubHarness::new(pull()));
+        let launched = crate::testing::runtime()
+            .block_on(f.launch(crate::agents::tests::request("k-1")))
+            .unwrap();
+        let agent = launched.agent_id.clone();
+        let asked = crate::testing::runtime()
+            .block_on(f.store.run(move |store| {
+                store.write(|w| {
+                    w.ask_attention(&agent, AttentionKind::Approval, "run it", None, true)
+                })
+            }))
+            .unwrap()
+            .unwrap()
+            .unwrap();
+
+        let (status, body) = send(
+            state_router(f.store.clone(), None),
+            request("GET", "/v1/state", &[]),
+        );
+        assert_eq!(
+            (status, body),
+            (
+                503,
+                refused(
+                    "unavailable",
+                    "this daemon can't describe agents, attention yet"
+                )
+            )
+        );
+
+        let (status, body) = send(
+            state_router(f.store.clone(), Some(&f)),
+            request("GET", "/v1/state", &[]),
+        );
+        assert_eq!(
+            (status, &body["attention"][0]["id"]),
+            (200, &json!(asked.as_str())),
+            "{body}"
+        );
+    }
+
+    #[test]
+    fn offers_a_shell_in_the_state_the_commands_its_state_takes() {
+        let h = crate::shells::tests::setup(100);
+        let runtime = crate::testing::runtime();
+        let running = runtime.block_on(h.open("k-running")).unwrap();
+        let lost = runtime.block_on(h.lost(bazhen_protocol::shells::TuiTheme::Dark));
+        let (status, body) = send(
+            state_router(h.store.clone(), None),
+            request("GET", "/v1/state", &[]),
+        );
+        let commands = |id: &str| {
+            body["shells"]
+                .as_array()
+                .and_then(|shells| shells.iter().find(|shell| shell["id"] == id))
+                .map(|shell| shell["commands"].clone())
+        };
+        assert_eq!(status, 200, "{body}");
+        assert_eq!(
+            commands(&running),
+            Some(json!(["close", "rename"])),
+            "{body}"
+        );
+        assert_eq!(
+            commands(&lost),
+            Some(json!(["close", "restart", "rename"])),
+            "{body}"
+        );
+    }
+
+    #[test]
+    fn offers_an_agent_in_the_state_the_commands_its_state_takes() {
+        use crate::testing::stub_harness::{StubHarness, pull};
+        use bazhen_protocol::agent_events::{AgentReady, ReadySign};
+        use bazhen_store::{Actor, AgentChange, NewEvent};
+        let f = crate::agents::tests::stubbed(&StubHarness::new(pull()));
+        let runtime = crate::testing::runtime();
+        let launched = runtime
+            .block_on(f.launch(crate::agents::tests::request("k-1")))
+            .unwrap();
+        let commands = || {
+            let (status, body) = send(
+                state_router(f.store.clone(), Some(&f)),
+                request("GET", "/v1/state", &[]),
+            );
+            assert_eq!(status, 200, "{body}");
+            (
+                body["agents"][0]["state"].clone(),
+                body["agents"][0]["commands"].clone(),
+            )
+        };
+        let mark = |change: AgentChange| {
+            let agent = launched.agent_id.clone();
+            runtime
+                .block_on(f.store.run(move |store| {
+                    store.write(|w| {
+                        w.append(&NewEvent::Agent {
+                            agent,
+                            actor: Actor::System.as_str().to_owned(),
+                            change,
+                        })
+                    })
+                }))
+                .unwrap()
+                .unwrap();
+        };
+        mark(AgentChange::Ready(AgentReady {
+            sign: ReadySign::ClaudeHook,
+        }));
+        assert_eq!(commands(), (json!("running"), json!(["close", "signal"])));
+        mark(AgentChange::Lost);
+        assert_eq!(commands(), (json!("lost"), json!(["close", "relaunch"])));
+    }
+
     #[test]
     fn describes_the_agents_it_runs_in_the_state_as_their_harness_says() {
         use crate::testing::stub_harness::{StubHarness, pull};
