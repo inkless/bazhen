@@ -191,6 +191,23 @@ fn read_process_by(
     }
 }
 
+/// What a signal sent to `pid` now would reach, as `read_process` reads it, except that on macOS
+/// a process that has exited since the start that reading read, a zombie not yet reaped among
+/// them, reads as no process: nothing holds its pid there while it is sent to, and once it is
+/// reaped the pid is another process's to take. One whose state can't be read is unreadable.
+fn read_reachable(pid: Pid) -> Reading {
+    let reading = read_process(pid);
+    #[cfg(target_os = "macos")]
+    if let Reading::Running { start, .. } = &reading {
+        match process::has_exited(pid, *start) {
+            Ok(true) => return Reading::Absent,
+            Ok(false) => {}
+            Err(e) => return Reading::Unreadable(e.to_string()),
+        }
+    }
+    reading
+}
+
 /// Whether `reading` is a `bazhen-holder` that started within `START_SKEW_S` of `holder.start`.
 fn is_holder(reading: &Reading, holder: HolderProcess) -> bool {
     match reading {
@@ -217,17 +234,9 @@ fn send_holder(holder: HolderProcess, signal: Signal) -> Result<bool, Error> {
     crate::send_pinned(holder.pid, signal, || still_holder(holder))
 }
 
-/// Whether the kernel shows `holder` still at its pid, as a send to it checks. On macOS one that
-/// has exited and isn't reaped yet shows as gone: nothing holds its pid there while it is sent
-/// to, and once it is reaped the pid is another process's to take. One whose state can't be read
-/// is refused.
+/// Whether the kernel shows `holder` still at its pid, where a send to it would reach it.
 fn still_holder(holder: HolderProcess) -> Result<bool, Unsafe> {
-    let shows = shown(holder, &read_process(holder.pid))?;
-    #[cfg(target_os = "macos")]
-    if shows && process::has_exited(holder.pid).map_err(|_| Unsafe::Unshown)? {
-        return Ok(false);
-    }
-    Ok(shows)
+    shown(holder, &read_reachable(holder.pid))
 }
 
 /// A proof for `made_for`, if `reading` shows the holder.
@@ -244,9 +253,9 @@ fn reading_of(holder: HolderProcess, read: impl FnOnce(Pid) -> Reading) -> Optio
 /// Whether the kernel shows `holder.pid` as the `bazhen-holder` that started within
 /// `START_SKEW_S` of `holder.start`, by the reading `vouch` makes: whether a kill's proof would be
 /// made now. It makes none, so a caller that only reads, as an inventory does, holds nothing a
-/// signal could be sent with.
+/// signal could be sent with. On macOS a holder that has exited and isn't reaped yet isn't.
 pub fn is_vouchable(holder: HolderProcess) -> bool {
-    vouchable_by(holder, read_process)
+    vouchable_by(holder, read_reachable)
 }
 
 /// `is_vouchable`, on what `read` shows, so its tests can show it a holder without starting one.
@@ -283,13 +292,13 @@ fn running_by(holder: HolderProcess, read: impl FnOnce(Pid) -> Reading) -> Optio
 /// A proof `kill_holder` or `rebind_holder` takes, as `made_for` says, if the kernel shows
 /// `holder.pid` as a `bazhen-holder` that started within `START_SKEW_S` of `holder.start`;
 /// `None` for init or below, a pid with no process, an unreadable one, or one that is something
-/// else now. A rebind's is also `None` for a holder this process started that hasn't said
-/// `ready`, or has exited.
+/// else now, or on macOS one that has exited and isn't reaped yet. A rebind's is also `None` for
+/// a holder this process started that hasn't said `ready`, or has exited.
 pub fn vouch(holder: HolderProcess, made_for: HolderUse) -> Option<HolderProof> {
     if made_for == HolderUse::Rebind && unfit(holder) {
         return None;
     }
-    vouched(holder, made_for, &reading_of(holder, read_process)?)
+    vouched(holder, made_for, &reading_of(holder, read_reachable)?)
 }
 
 /// Sends SIGKILL to the holder `proof` was made for, and to it alone, once the kernel shows its
@@ -346,7 +355,7 @@ fn rebind_holder_by(
 /// When the floor refuses the pid, or what has the pid can't be read as it is sent, or the
 /// kernel refuses the send.
 pub async fn rebind_holder_socket(holder: HolderProcess) -> Result<bool, Error> {
-    rebind_holder_with(holder, async |pid| read_process(pid), rebind_holder).await
+    rebind_holder_with(holder, async |pid| read_reachable(pid), rebind_holder).await
 }
 
 async fn rebind_holder_with(

@@ -66,6 +66,11 @@ pub(crate) fn start_micros(pid: Pid) -> Result<u64, StartTimeError> {
 
 /// `pid`'s start, its `tv_sec` and its `tv_usec`.
 fn start(pid: Pid) -> Result<(u64, u64), StartTimeError> {
+    start_and_stat(pid).map(|(start, _)| start)
+}
+
+/// `pid`'s start, as `start` gives it, and its `p_stat`, from one `kinfo_proc`.
+fn start_and_stat(pid: Pid) -> Result<((u64, u64), u8), StartTimeError> {
     let raw = pid.as_raw_nonzero().get();
     let unreadable = |source: io::Error| StartTimeError::Unreadable { pid: raw, source };
     let info = kinfo(pid)?;
@@ -83,7 +88,16 @@ fn start(pid: Pid) -> Result<(u64, u64), StartTimeError> {
         .filter(|&micros| micros < 1_000_000)
         .ok_or_else(|| unreadable(io::Error::other(format!("a start of {micros} us"))))?;
     let seconds = u64::try_from(seconds).map_err(|e| unreadable(io::Error::other(e)))?;
-    Ok((seconds, micros))
+    let stat = info
+        .get(P_STAT_AT)
+        .copied()
+        .ok_or_else(|| unreadable(io::Error::other("no state")))?;
+    Ok(((seconds, micros), stat))
+}
+
+/// Whether a `p_stat` is `SZOMB`, a process that has exited and isn't reaped yet.
+fn is_zombie(stat: u8) -> bool {
+    u8::try_from(libc::SZOMB) == Ok(stat)
 }
 
 /// `pid`'s `kinfo_proc`, as bytes.
@@ -191,10 +205,11 @@ pub(crate) fn visit(pid: Pid, session: Pid, signal: Option<Signal>) -> Member {
     if bazhen_pid::session(Some(pid)).ok().flatten() != Some(session) {
         return Member::Outside;
     }
-    match has_exited(pid) {
-        Ok(true) => return Member::Outside,
-        Ok(false) => {}
-        Err(_) => return Member::Failed,
+    match start_and_stat(pid) {
+        Ok((_, stat)) if is_zombie(stat) => return Member::Outside,
+        Ok(_) => {}
+        Err(StartTimeError::Absent(_)) => return Member::Outside,
+        Err(StartTimeError::Unreadable { .. }) => return Member::Failed,
     }
     match signal {
         None => Member::Reached,
@@ -258,10 +273,13 @@ pub(crate) fn comm(pid: Pid) -> io::Result<OsString> {
     Ok(OsString::from_vec(name))
 }
 
-/// Whether `pid` has exited: a zombie its parent hasn't reaped, or no process at all.
-pub(crate) fn has_exited(pid: Pid) -> io::Result<bool> {
-    match kinfo(pid) {
-        Ok(info) => Ok(info.get(P_STAT_AT).copied() == u8::try_from(libc::SZOMB).ok()),
+/// Whether the process that started at `started`, in epoch seconds, at `pid` has exited: it is a
+/// zombie its parent hasn't reaped, or no process has the pid, or one that started at another
+/// time does. Its start and its state are read from one `kinfo_proc`, so a pid reaped and
+/// taken between them can't read as the process still running.
+pub(crate) fn has_exited(pid: Pid, started: u64) -> io::Result<bool> {
+    match start_and_stat(pid) {
+        Ok(((seconds, _), stat)) => Ok(seconds != started || is_zombie(stat)),
         Err(StartTimeError::Absent(_)) => Ok(true),
         Err(StartTimeError::Unreadable { source, .. }) => Err(source),
     }

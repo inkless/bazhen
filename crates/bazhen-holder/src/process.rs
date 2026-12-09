@@ -87,14 +87,16 @@ pub fn environ(pid: Pid) -> io::Result<Vec<OsString>> {
     }
 }
 
-/// Whether `pid` has exited: a zombie its parent hasn't reaped, or no process at all.
+/// Whether the process that started at `start`, in epoch seconds as `start_time::of` gives it,
+/// at `pid` has exited: it is a zombie its parent hasn't reaped, or no process has the pid, or one
+/// that started at another time does.
 ///
 /// # Errors
 ///
 /// When its record can't be read.
 #[cfg(target_os = "macos")]
-pub fn has_exited(pid: Pid) -> io::Result<bool> {
-    crate::macos::has_exited(pid)
+pub fn has_exited(pid: Pid, start: u64) -> io::Result<bool> {
+    crate::macos::has_exited(pid, start)
 }
 
 /// The processes running as effective user `uid`, from libproc's `proc_listpids`.
