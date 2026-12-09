@@ -16,6 +16,8 @@ use crate::version::{PROTOCOL_VERSION, Version};
 pub const MAX_SAFE_INTEGER: u64 = (1 << 53) - 1;
 
 pub const VERSION_MAX_BYTES: usize = 32;
+/// The most versions a peer lists.
+pub const VERSIONS_MAX: usize = 16;
 pub const TAG_NAME_MAX_BYTES: usize = 64;
 pub const TAG_VALUE_MAX_BYTES: usize = 1024;
 pub const MAX_COLS: u64 = 1000;
@@ -185,7 +187,7 @@ pub type TagValue = Utf8<TAG_VALUE_MAX_BYTES>;
 /// negotiating, not refused with the frame.
 pub type VersionText = Utf8<VERSION_MAX_BYTES>;
 
-/// The highest version a peer speaks in each major it supports, 1 to 16 of them.
+/// The highest version a peer speaks in each major it supports, 1 to `VERSIONS_MAX` of them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "Vec<VersionText>", into = "Vec<VersionText>")]
 pub struct Versions(Vec<VersionText>);
@@ -193,13 +195,13 @@ pub struct Versions(Vec<VersionText>);
 impl Versions {
     /// # Errors
     ///
-    /// When there are no versions, or more than 16.
+    /// When there are no versions, or more than `VERSIONS_MAX`.
     pub fn new(versions: Vec<VersionText>) -> Result<Self, Invalid> {
-        if (1..=16).contains(&versions.len()) {
+        if (1..=VERSIONS_MAX).contains(&versions.len()) {
             Ok(Self(versions))
         } else {
             Err(Invalid(format!(
-                "{} versions is outside 1..=16",
+                "{} versions is outside 1..={VERSIONS_MAX}",
                 versions.len()
             )))
         }

@@ -13,7 +13,7 @@ use crate::body::{
     OkBody, PasteRequest, ProcessSpec, ProtocolVersion, RESERVED_ENV_NAMES, RESERVED_TAG_NAMES,
     Resized, Respawned, Screen, ScreenRequest, SetTagsRequest, SetThemeRequest, Signal,
     SignalRequest, SpawnSpec, Stats, SubscribeRequest, TagName, TagValue, Tags, TerminalId, Theme,
-    Title, Utf8, VersionText, Versions,
+    Title, Utf8, VERSIONS_MAX, VersionText, Versions,
 };
 use crate::frame::{request_code, request_name};
 
@@ -186,7 +186,7 @@ impl JsonSchema for Versions {
             "type": "array",
             "items": generator.subschema_for::<VersionText>(),
             "minItems": 1,
-            "maxItems": 16,
+            "maxItems": VERSIONS_MAX,
         })
     }
 }
