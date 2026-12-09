@@ -195,8 +195,15 @@ async fn heard(shared: &Shared, clocks: &Arc<Clocks>, event: Event) -> Result<()
             // for its agent is handed over again, as after a daemon that stopped mid hand-over.
             match served_on_each(shared, harness, resumed).await {
                 Ok(served) => {
-                    for agent in served.into_values().flatten() {
-                        crate::mail::push_queued(shared, &agent);
+                    for served in served.into_values() {
+                        match served {
+                            Ok(Some(agent)) => crate::mail::push_queued(shared, &agent),
+                            Ok(None) => {}
+                            // The other resumed sessions' mail still goes.
+                            Err(why) => tracing::warn!(
+                                "bazhen: whose mail a resumed session holds wasn't read: {why}"
+                            ),
+                        }
                     }
                 }
                 Err(why) => {
@@ -322,8 +329,8 @@ async fn inbound(
     }
     let served = served_on_each(shared, id, others.clone()).await?;
     for session in others {
-        if let Some(Some(agent)) = served.get(&session) {
-            clocks.unloaded(shared, agent.clone(), session, on.clone());
+        if let Some(agent) = served.get(&session).cloned().transpose()?.flatten() {
+            clocks.unloaded(shared, agent, session, on.clone());
         }
     }
     Ok(())

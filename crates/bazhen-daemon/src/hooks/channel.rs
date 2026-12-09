@@ -74,16 +74,17 @@ pub(crate) async fn served_with_session(
     Ok((id.as_deref().and_then(AgentId::parse), bound))
 }
 
-/// What [`served_on`] finds for each of `sessions`, in one job on the writer.
+/// What [`served_on`] finds for each of `sessions`, in one job on the writer: each session's own
+/// answer, so the store's failing to read one leaves the others' as they are.
 ///
 /// # Errors
 ///
-/// The store's.
+/// The store's, when the job itself can't run.
 pub(crate) async fn served_on_each(
     shared: &Shared,
     harness: HarnessId,
     sessions: Vec<SessionKey>,
-) -> Result<HashMap<SessionKey, Option<AgentId>>, String> {
+) -> Result<HashMap<SessionKey, Result<Option<AgentId>, String>>, String> {
     if sessions.is_empty() {
         return Ok(HashMap::new());
     }
@@ -94,13 +95,15 @@ pub(crate) async fn served_on_each(
             sessions
                 .into_iter()
                 .map(|session| {
-                    let id = reads.served_on(harness, &session.0)?;
-                    Ok((session, id.as_deref().and_then(AgentId::parse)))
+                    let served = reads
+                        .served_on(harness, &session.0)
+                        .map(|id| id.as_deref().and_then(AgentId::parse))
+                        .map_err(|err| err.to_string());
+                    (session, served)
                 })
-                .collect::<rusqlite::Result<_>>()
+                .collect()
         })
         .await
-        .map_err(|err| err.to_string())?
         .map_err(|err| err.to_string())
 }
 
@@ -131,6 +134,11 @@ impl Hooks {
             subagent: None,
         };
         // The agents served on the sessions the facts name, found together before any is applied.
+        // None of what the facts apply here moves an agent on or off a session: the activity,
+        // usage, compaction, turn, mail and attention events they append leave `state` and
+        // `external_ref` as they are, and only a hook's own start of a session, which this
+        // report is not, binds one. A fact's lookup that failed fails there, after the facts
+        // before it are applied.
         let mut named: Vec<SessionKey> = Vec::new();
         for keyed in &observed {
             if let (Key::Session(session), fact) = (&keyed.key, &keyed.fact)
@@ -165,7 +173,7 @@ impl Hooks {
                 }
                 (Key::Session(session), _) => match routed {
                     Some((on, agent)) if on == session => agent.cloned(),
-                    _ => served.get(session).cloned().flatten(),
+                    _ => served.get(session).cloned().transpose()?.flatten(),
                 },
                 (Key::Agent(agent), _) => Some(agent.clone()),
             };
