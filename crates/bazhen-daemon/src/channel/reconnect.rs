@@ -58,11 +58,12 @@ pub enum Event {
     Inbound { message: Inbound, on: Rpc },
     /// A connection's handshake named the server's version, none when it named none.
     Version(Option<String>),
-    /// A connection picked up every bound session, and is still up: what holds of them. A
-    /// connection that ended meanwhile tells nothing, as what it held may come again on the next.
+    /// A connection picked up every bound session, and is still up: which it picked up. A
+    /// connection that ended meanwhile tells nothing of that, as it picks them up on the next.
     Connected(Vec<Keyed>),
-    /// A session the server unloaded was picked up again on the connection still up, after
-    /// everything the server sent before its reply: what holds of it now.
+    /// A session was picked up on the connection still up, after everything the server sent
+    /// before its reply: what holds of it now. One the server unloaded, picked up again alone, or
+    /// one of those a new connection picks up, each as its own reply is read.
     Reloaded(Vec<Keyed>),
     /// A connection that passed its handshake ended.
     Disconnected(Vec<Keyed>),
@@ -118,6 +119,9 @@ struct Place<'a> {
 enum Reload {
     /// One of its requests is about to be asked, the counted replies read numbering `before`.
     Asked { on: Rpc, before: u64 },
+    /// It found `event` to tell where its reply that was read last came, read once the counted
+    /// replies numbered `last`, and goes on.
+    Found { on: Rpc, event: Event, last: u64 },
     /// It ended, with what it found to tell, if anything, and the counted replies read once its
     /// last reply was, none when none of its own was read.
     Ended {
@@ -168,6 +172,22 @@ impl Pickup<'_> {
     /// The pickup found `facts`, or nothing to tell.
     pub fn ended(self, facts: Option<Vec<Keyed>>) {
         self.end(facts);
+    }
+
+    /// What one of the sessions it picks up holds, as its reply that was read last says: told
+    /// where that reply came, ahead of what the server sent after it.
+    fn found_at_reply(&self, facts: Vec<Keyed>) {
+        let last = self.on.counted();
+        if facts.is_empty() || last == self.first {
+            return;
+        }
+        let found = Reload::Found {
+            on: self.on.clone(),
+            event: Event::Reloaded(facts),
+            last,
+        };
+        // Unread only once the channel's task has ended, when nothing is told any more.
+        let _ = self.reloads.send(found);
     }
 
     fn end(&self, facts: Option<Vec<Keyed>>) {
@@ -621,7 +641,8 @@ impl Driver {
             // Read under the lock, so a follow that moved an agent before it is picked up whole.
             let bound = (self.shared.bound)();
             let pickup = Pickup::new(&self.shared.reloads, &on, Event::Connected);
-            let facts = session.connected(&pickup, &bound).await;
+            let found = |facts| pickup.found_at_reply(facts);
+            let facts = session.connected(&pickup, &bound, &found).await;
             let picked_up = Instant::now();
             // The connection ended while they were picked up: the pickup, dropped, tells nothing.
             if !on.open() {
@@ -648,8 +669,9 @@ impl Driver {
     }
 
     /// Tells what a pickup on `on` says ([`Pickup`]): asked again, the replies before this ask
-    /// are `settled`, and a message `at` holds that came before this ask's reply goes; ended, what
-    /// it found where its last reply came, its replies settled. A message held that came after a
+    /// are `settled`, and a message `at` holds that came before this ask's reply goes; found, what
+    /// it found where its reply came, holding what came after until its next step; ended, what it
+    /// found where its last reply came, its replies settled. A message held that came after a
     /// later pickup's reply waits for that pickup's next step.
     async fn tell_reload(
         &self,
@@ -661,6 +683,13 @@ impl Driver {
         match reload {
             Reload::Asked { on: from, before } if from.same(on) => {
                 *settled = before;
+            }
+            Reload::Found {
+                on: from,
+                event,
+                last,
+            } if from.same(on) => {
+                return self.tell_at(on, at.inbox, at.held, event, Some(last)).await;
             }
             Reload::Ended {
                 on: from,
@@ -678,7 +707,7 @@ impl Driver {
                 }
             }
             // Picked up on a connection that ended: the next picked it up again.
-            Reload::Asked { .. } | Reload::Ended { .. } => return true,
+            Reload::Asked { .. } | Reload::Found { .. } | Reload::Ended { .. } => return true,
         }
         match at.held.take_if(|heard| heard.counted <= *settled) {
             Some(heard) => self.tell_heard(on, heard).await,
@@ -733,10 +762,10 @@ mod tests {
     use crate::rpc::RequestId;
     use crate::testing::{Server, TempDir, accepted, heard, paused, say, within};
     use bazhen_harness::{
-        AgentId, Endpoint, Followed, Gate, Key, LaunchRequest, Observed, Output, Reloaded,
-        RunError, SessionKey,
+        AgentId, Endpoint, Followed, Gate, HarnessActivity, Key, LaunchRequest, Observed, Output,
+        Reloaded, RunError, SessionKey,
     };
-    use bazhen_protocol::agents::{ExternalRef, ExternalRefKind};
+    use bazhen_protocol::agents::{ActivityValue, ExternalRef, ExternalRefKind};
     use bazhen_protocol::ids::EnvironmentId;
     use futures_util::StreamExt as _;
     use serde_json::json;
@@ -752,7 +781,7 @@ mod tests {
     const START: [&str; 2] = ["serve", "--start"];
 
     /// A harness's session as the channel drives it: `initialize` names the version, and each
-    /// bound session is picked up with a `resume`.
+    /// bound session is picked up with a `resume`, which finds it idle when its reply says so.
     struct Fake {
         socket: String,
     }
@@ -779,17 +808,21 @@ mod tests {
             &'a mut self,
             channel: &'a dyn ChannelPort,
             bound: &'a [Bound],
+            found: &'a (dyn Fn(Vec<Keyed>) + Sync),
         ) -> BoxFuture<'a, Vec<Keyed>> {
             Box::pin(async move {
-                let mut facts = Vec::new();
+                let mut picked = Vec::new();
                 for agent in bound {
                     let id = &agent.session.id;
                     let params = json!({ "session": id });
-                    if channel.request("resume", params).await.is_ok() {
-                        facts.push(resumed(id));
+                    if let Ok(answer) = channel.request("resume", params).await {
+                        if answer["idle"] == true {
+                            found(vec![idle(id)]);
+                        }
+                        picked.push(resumed(id));
                     }
                 }
-                facts
+                picked
             })
         }
 
@@ -824,6 +857,18 @@ mod tests {
             key: Key::Session(SessionKey(id.to_owned())),
             gate: Gate::None,
             fact: Observed::Resumed,
+        }
+    }
+
+    fn idle(id: &str) -> Keyed {
+        Keyed {
+            key: Key::Session(SessionKey(id.to_owned())),
+            gate: Gate::None,
+            fact: Observed::Activity(HarnessActivity {
+                value: ActivityValue::Idle,
+                detail: None,
+                limit: None,
+            }),
         }
     }
 
@@ -1320,7 +1365,7 @@ mod tests {
     }
 
     #[test]
-    fn tells_what_the_server_sent_between_two_pickups_ahead_of_connected() {
+    fn tells_each_resumed_sessions_facts_where_its_own_reply_came() {
         let dir = TempDir::new("channel-between");
         paused().block_on(within(LIMIT, async {
             let listener = listen(&dir);
@@ -1328,22 +1373,22 @@ mod tests {
             let mut server = accepted(&listener).await;
             handshake(&mut server, None).await;
             let first = heard(&mut server).await;
-            // Sent before the second resume is asked, so it may come while none waits.
-            say(&mut server, json!({ "id": first["id"], "result": {} })).await;
+            // Sent before the second resume is asked: newer than s1's facts, older than s2's.
+            say(
+                &mut server,
+                json!({ "id": first["id"], "result": { "idle": true } }),
+            )
+            .await;
             say(&mut server, note(1)).await;
-            answer(&mut server, "resume", json!({})).await;
+            answer(&mut server, "resume", json!({ "idle": true })).await;
             say(&mut server, note(2)).await;
-            tokio::time::sleep(Duration::from_millis(1)).await;
-            let mut told = Vec::new();
-            for _ in 0..4 {
-                let next = tokio::time::timeout(PROMPTLY, rig.told()).await;
-                told.push(next.expect("the channel told fewer than four events"));
-            }
             assert_eq!(
-                told,
+                told_until_quiet(&mut rig).await,
                 [
                     Told::Version(None),
+                    Told::Reloaded(vec![idle("s1")]),
                     noted(1),
+                    Told::Reloaded(vec![idle("s2")]),
                     Told::Connected(vec![resumed("s1"), resumed("s2")]),
                     noted(2),
                 ]

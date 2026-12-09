@@ -254,6 +254,7 @@ impl Session for CodexSession {
         &'a mut self,
         channel: &'a dyn ChannelPort,
         bound: &'a [Bound],
+        found: &'a (dyn Fn(Vec<Keyed>) + Sync),
     ) -> BoxFuture<'a, Vec<Keyed>> {
         Box::pin(async move {
             // An agent not bound any more isn't moving either.
@@ -262,18 +263,16 @@ impl Session for CodexSession {
                 .retain(|moving, _| bound.iter().any(|b| &b.agent == moving));
             self.admissions
                 .retain(|cwd, _| bound.iter().any(|b| &b.launch.cwd == cwd));
-            let mut out = Vec::new();
             let mut resumed = Vec::new();
             let mut read = HashMap::new();
             for agent in bound {
                 let thread = &agent.session.id;
                 if let Ok(result) = self.resume(channel, agent, thread, &mut read).await {
-                    out.extend(self.resumed(thread, &result));
+                    found(self.resumed(thread, &result));
                     resumed.push(on(thread, Observed::Resumed));
                 }
             }
-            out.extend(resumed);
-            out
+            resumed
         })
     }
 
