@@ -223,11 +223,13 @@ jobs:
 
   # The checks that stand for each OS's legs. Each runs whatever became of them, because a skipped
   # check counts as passed, and passes only when every leg succeeded: a failed, timed-out or
-  # cancelled leg fails it.
+  # cancelled leg fails it. A cancelled run cancels them instead of running them to fail on the
+  # cancelled legs (`always()` would), and that run is the one a newer push superseded: a cancelled
+  # check never satisfies branch protection.
   rust-linux-passed:
     name: rust (linux)
     needs: rust-linux
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -241,7 +243,7 @@ jobs:
   rust-macos-passed:
     name: rust (macos)
     needs: rust-macos
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -388,10 +390,12 @@ jobs:
 
   # The check branch protection requires. It runs whatever became of the halves, because a skipped
   # required check counts as passed, and passes only when both succeeded: a failed, timed-out or
-  # cancelled half fails it.
+  # cancelled half fails it. A cancelled run cancels it instead of running it to fail on the
+  # cancelled halves (`always()` would), and that run is the one a newer push superseded: a
+  # cancelled check never satisfies branch protection.
   falsify:
     needs: falsify-half
-    if: always() && github.event_name == 'pull_request'
+    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
