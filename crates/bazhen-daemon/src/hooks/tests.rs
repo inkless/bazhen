@@ -151,7 +151,7 @@ impl Fixture {
                     tokio::select! {
                         biased;
                         _ = &mut answered => return false,
-                        () = tokio::task::yield_now() => {
+                        () = tokio::time::sleep(POLL) => {
                             if self.shared.hooks.waiters.holds(&self.agent) {
                                 return true;
                             }
@@ -669,6 +669,9 @@ fn served() -> Served {
 /// How long a proof waits for what it polls for.
 const DEADLINE: Duration = Duration::from_secs(10);
 
+/// How long a proof sleeps between checks of what it polls for, so that it doesn't spin a worker.
+const POLL: Duration = Duration::from_millis(10);
+
 impl Served {
     /// Opens a connection and sends a waiter's hook from the agent's own session on it.
     fn wait(&self) -> tokio::net::UnixStream {
@@ -696,7 +699,7 @@ impl Served {
         self.runtime.block_on(async move {
             tokio::time::timeout(DEADLINE, async {
                 while waiters.waiters.holds(&agent) != held {
-                    tokio::task::yield_now().await;
+                    tokio::time::sleep(POLL).await;
                 }
             })
             .await

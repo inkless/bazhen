@@ -28,7 +28,7 @@ impl Fixture {
     }
 }
 
-/// Yields until `done`, or for as long as the deadline on the wall clock allows: a paused clock
+/// Polls until `done`, or for as long as the deadline on the wall clock allows: a paused clock
 /// would run a timer's deadline out while the writer's thread works. Whether it was done.
 async fn until(mut done: impl FnMut() -> bool) -> bool {
     let start = Instant::now();
@@ -36,7 +36,7 @@ async fn until(mut done: impl FnMut() -> bool) -> bool {
         if start.elapsed() > DEADLINE {
             return false;
         }
-        tokio::task::yield_now().await;
+        tokio::time::sleep(POLL).await;
     }
     true
 }
