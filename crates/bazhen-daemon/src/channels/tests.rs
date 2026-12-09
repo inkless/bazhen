@@ -210,12 +210,16 @@ impl Fixture {
             .unwrap();
     }
 
-    /// Another agent, launched as the fixture's was, on the same session, and running.
+    /// Another agent, launched as the fixture's was, on the same session, and running. The store
+    /// binds no second live agent to a Codex thread, so it is launched bound by another kind of
+    /// ref, and then made a Codex thread's.
     fn launched(&self, key: &str, name: &str) -> AgentId {
         let launcher = agents_over(
             &self.shared.store,
             &self.dir,
-            StubHarness::new(pull()).served_as(HarnessId::Codex),
+            StubHarness::new(pull())
+                .binding(bazhen_protocol::agents::ExternalRefKind::ClaudeSession)
+                .served_as(HarnessId::Codex),
             &self.shared.hooks,
             Arc::new(Fake::default()),
         );
@@ -232,7 +236,10 @@ impl Fixture {
             }))
             .unwrap()
             .agent_id;
-        self.set_on(&agent, "state = 'running'");
+        self.set_on(
+            &agent,
+            "state = 'running', external_ref = json_set(external_ref, '$.kind', 'codex-thread')",
+        );
         agent
     }
 

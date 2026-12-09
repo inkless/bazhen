@@ -84,27 +84,6 @@ impl Reads<'_> {
         Ok(untokened == Some(1))
     }
 
-    /// The live Codex agent bound to a thread, if exactly one is: of two, neither is guessed at,
-    /// so nothing meant for one reaches the other.
-    ///
-    /// # Errors
-    ///
-    /// `SQLite`'s.
-    pub fn codex_agent(self, thread: &str) -> rusqlite::Result<Option<String>> {
-        let mut rows = self.0.prepare(
-            "SELECT id FROM agent_sessions WHERE harness = 'codex' AND state IN ('starting', 'running')
-               AND json_extract(external_ref, '$.kind') = 'codex-thread'
-               AND json_extract(external_ref, '$.id') = ? LIMIT 2",
-        )?;
-        let ids = rows
-            .query_map([thread], |row| row.get::<_, String>(0))?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        Ok(match <[String; 1]>::try_from(ids) {
-            Ok([id]) => Some(id),
-            Err(_) => None,
-        })
-    }
-
     /// The agents starting or running now, by id, oldest first, as the state lists them: those an
     /// environment refreshed now reaches only once they start again.
     ///
@@ -146,7 +125,8 @@ impl Reads<'_> {
     }
 
     /// Every agent of `harness` its server serves on the session `session` names, by id: none,
-    /// one, or more than one, which [`Self::served_on`] can't tell apart.
+    /// one, or more than one, which [`Self::served_on`] can't tell apart. A session is one of the
+    /// kind the harness binds by: an agent of `harness` whose ref is of another kind serves none.
     ///
     /// # Errors
     ///
@@ -154,10 +134,14 @@ impl Reads<'_> {
     pub fn served_by(self, harness: HarnessId, session: &str) -> rusqlite::Result<Vec<String>> {
         let mut rows = self.0.prepare(
             "SELECT id FROM agent_sessions WHERE harness = ? AND state IN ('starting', 'running')
+               AND json_extract(external_ref, '$.kind') = ?
                AND json_extract(external_ref, '$.id') = ? ORDER BY id",
         )?;
-        rows.query_map((harness.as_str(), session), |row| row.get(0))?
-            .collect()
+        rows.query_map(
+            (harness.as_str(), harness.session_kind().as_str(), session),
+            |row| row.get(0),
+        )?
+        .collect()
     }
 
     /// The agents that hold the harness session `session` names, by id: each bound to it that
@@ -855,7 +839,7 @@ mod tests {
     }
 
     #[test]
-    fn knows_the_one_live_codex_agent_bound_to_a_thread_and_none_where_two_are() {
+    fn serves_a_codex_thread_only_to_the_one_live_codex_agent_bound_to_it_by_a_codex_thread_ref() {
         let dir = TempDir::new("codex");
         let store = store(&dir);
         let bound = |id, state, thread: &'static str| Agent {
@@ -924,7 +908,7 @@ mod tests {
         let reads = store.reads();
         assert_eq!(
             ["t-1", "t-2", "t-3", "t-5", "t-6", "t-7", "t-8"]
-                .map(|t| reads.codex_agent(t).unwrap()),
+                .map(|t| reads.served_on(HarnessId::Codex, t).unwrap()),
             [
                 Some("agent_01".to_owned()),
                 Some("agent_02".to_owned()),

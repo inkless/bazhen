@@ -92,6 +92,14 @@ impl HarnessId {
     pub fn parse(text: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|h| h.as_str() == text)
     }
+
+    /// The kind of ref a session of this harness is bound by.
+    pub fn session_kind(self) -> ExternalRefKind {
+        match self {
+            Self::ClaudeCode => ExternalRefKind::ClaudeSession,
+            Self::Codex => ExternalRefKind::CodexThread,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -137,6 +145,15 @@ pub enum ExitStatus {
 pub enum ExternalRefKind {
     ClaudeSession,
     CodexThread,
+}
+
+impl ExternalRefKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::ClaudeSession => "claude-session",
+            Self::CodexThread => "codex-thread",
+        }
+    }
 }
 
 /// A harness- or server-side object, such as a Claude Code session or a Codex thread.

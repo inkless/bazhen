@@ -5,6 +5,7 @@ use axum::extract::{OriginalUri, Request, State};
 use axum::http::{HeaderMap, Method, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
+use bazhen_protocol::agents::HarnessId;
 use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::ids::AgentId;
 
@@ -78,7 +79,7 @@ impl Credentials for Stored<'_> {
     fn codex_agent(&mut self, thread: &str) -> rusqlite::Result<Option<AgentId>> {
         Ok(self
             .reads()?
-            .codex_agent(thread)?
+            .served_on(HarnessId::Codex, thread)?
             .as_deref()
             .and_then(AgentId::parse))
     }
