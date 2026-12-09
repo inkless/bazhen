@@ -128,6 +128,9 @@ impl Reads<'_> {
     /// one, or more than one, which [`Self::served_on`] can't tell apart. A session is one of the
     /// kind the harness binds by: an agent of `harness` whose ref is of another kind serves none.
     ///
+    /// The caller guard in the daemon's `callers.rs` takes who a Codex tool call is from this, so
+    /// a change to which rows it admits is a change to that guard.
+    ///
     /// # Errors
     ///
     /// `SQLite`'s.

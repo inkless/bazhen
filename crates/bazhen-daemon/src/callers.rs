@@ -575,6 +575,70 @@ mod tests {
         Reading::Agent(agent, how)
     }
 
+    /// A thread id a live Codex agent is bound to by a Claude session ref.
+    const CLAUDE_BOUND_THREAD: &str = "01a1e0f0-1111-7ae1-9d31-769db26227fc";
+    /// A Codex thread two live Codex agents are bound to.
+    const SHARED_THREAD: &str = "01a1e0f0-2222-7ae1-9d31-769db26227fc";
+
+    /// The guard's answer for a Codex tool call from the server on each of `threads`, over a real
+    /// store holding a live Codex agent on `THREAD` by a Codex thread ref, one on
+    /// `CLAUDE_BOUND_THREAD` by a Claude session ref, and two on `SHARED_THREAD`.
+    fn stored_answers(threads: [&str; 3]) -> [Identity; 3] {
+        let dir = crate::testing::TempDir::new("guard");
+        let path = dir.path().join("bazhen.db");
+        drop(bazhen_store::Store::open(&path).unwrap());
+        let agent_row = |n: char, kind: &str, thread: &str| {
+            format!(
+                "('{}', 'env_local', 'codex', 'p', '/', 'running',
+                  '{{\"kind\":\"{kind}\",\"id\":\"{thread}\"}}', 1, 1)",
+                agent(n).as_str()
+            )
+        };
+        let rows = [
+            agent_row('1', "codex-thread", THREAD),
+            agent_row('2', "claude-session", CLAUDE_BOUND_THREAD),
+            agent_row('3', "codex-thread", SHARED_THREAD),
+            agent_row('4', "codex-thread", SHARED_THREAD),
+        ]
+        .join(",");
+        rusqlite::Connection::open(&path)
+            .unwrap()
+            .execute_batch(&format!(
+                "INSERT INTO events (host_id, ts, type, entity_type, entity_id, actor, payload)
+                   SELECT id, '2026-11-20T00:00:00.000Z', 'x', 'x', 'x', 'system', '{{}}' FROM host;
+                 INSERT INTO environments (id, kind, created_event_id) VALUES ('env_local', 'local', 1);
+                 INSERT INTO agent_sessions (id, environment_id, harness, project, cwd, state,
+                   external_ref, created_event_id, updated_event_id) VALUES {rows};"
+            ))
+            .unwrap();
+        let (writer, thread) =
+            crate::writer::start(bazhen_store::Store::open(&path).unwrap(), &path).unwrap();
+        let mut stored = Stored {
+            store: &writer,
+            reader: None,
+        };
+        let answers = threads.map(|thread| {
+            identify(
+                &mut stored,
+                &presents(None, None, Some(thread)),
+                Some(&SERVER),
+            )
+            .unwrap()
+        });
+        drop(stored);
+        thread.finish();
+        answers
+    }
+
+    #[test]
+    fn refuses_a_codex_call_on_a_thread_a_claude_session_ref_or_two_live_agents_hold_in_the_store()
+    {
+        let answers = stored_answers([THREAD, CLAUDE_BOUND_THREAD, SHARED_THREAD]);
+        assert_eq!(answers[0], Identity::Agent(agent('1')));
+        assert!(is_refused(&answers[1]), "{:?}", answers[1]);
+        assert!(is_refused(&answers[2]), "{:?}", answers[2]);
+    }
+
     #[test]
     fn takes_a_caller_with_an_agents_token_as_that_agent_naming_it_or_not() {
         assert_eq!(
