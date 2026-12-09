@@ -9,8 +9,10 @@
 //! `deserialize` a deserializer refusing an array for an object, and a `Serialize` impl that calls
 //! the inherent `serialize`. Each type it takes has a serde derive, so the scan already reads it as
 //! one any impl of serde's traits may be written for; the two impls answer only serde's calls, and
-//! each method is a call the derive wrote. A call of it by `OBJECTS_PATH`, in its own crate, is
-//! read; any other body, place, name or call is unread, as every other macro of ours is.
+//! each method is a call the derive wrote. A call of it by `OBJECTS_PATH` is read where that path
+//! resolves, through the modules, to it: from a module of its crate's library, whose `object` is
+//! `OBJECTS_FILE`'s module, binding `objects` by its one `use objects;` beside the macro. Any
+//! other body, place, name, binding or call is unread, as every other macro of ours is.
 
 use std::str::FromStr as _;
 
@@ -30,13 +32,15 @@ use crate::tree::Tree;
 
 const LIST: &str = "standards/decoders.toml";
 
-/// The file `objects!` is defined in, and the crate whose files may call it.
+/// The file `objects!` is defined in, the module that file is, and the root of the library whose
+/// modules may call it.
 const OBJECTS_FILE: &str = "crates/bazhen-protocol/src/object.rs";
-const OBJECTS_CRATE: &str = "crates/bazhen-protocol/src/";
+const OBJECTS_MODULE: &str = "object";
+const OBJECTS_LIB: &str = "crates/bazhen-protocol/src/lib.rs";
 const OBJECTS_NAME: &str = "objects";
 
 /// The one path `objects!` is read when called by.
-const OBJECTS_PATH: [&str; 3] = ["crate", "object", OBJECTS_NAME];
+const OBJECTS_PATH: [&str; 3] = ["crate", OBJECTS_MODULE, OBJECTS_NAME];
 
 /// The body of `objects!`, its `macro_rules!` braces' contents, which only its tokens must match.
 const OBJECTS_BODY: &str = r"
@@ -518,6 +522,34 @@ fn objects_read(defined: &[(&str, Defined)]) -> bool {
     }
 }
 
+/// Whether `OBJECTS_PATH`, written in `module`, names the pinned `objects!`: `crate` is the library
+/// `OBJECTS_LIB` roots, whose root binds `OBJECTS_MODULE` by no `use` and declares it as the module
+/// `OBJECTS_FILE` is, and that module takes in no glob and binds `objects` by one `use objects;`,
+/// which, the pinned macro being the only one of its name, can only bring that one in.
+fn names_objects(table: &ModuleTable<'_>, module: ModuleId) -> bool {
+    let Some(root) = table.module_of(module).root else {
+        return false;
+    };
+    let lib = table.module_of(root);
+    if lib.file != OBJECTS_LIB || !lib.uses_of(OBJECTS_MODULE).is_empty() {
+        return false;
+    }
+    let found = table.resolve(root, &[OBJECTS_MODULE.to_owned()], false);
+    let [object] = found.modules[..] else {
+        return false;
+    };
+    let declared = table.module_of(object);
+    let binds = declared.uses_of(OBJECTS_NAME);
+    found.items.is_empty()
+        && found.unresolved.is_empty()
+        && declared.file == OBJECTS_FILE
+        && declared.id == format!("{OBJECTS_LIB}::{OBJECTS_MODULE}")
+        && !declared.opaque
+        && !table.conditional(object)
+        && !declared.has_globs()
+        && matches!(binds[..], [one] if one.path == [OBJECTS_NAME] && one.renamed.is_none())
+}
+
 /// Whether two token streams are the same tokens, spans aside: each group by its delimiter and
 /// contents, each punctuation by its character and whether it joins the next.
 fn same_tokens(a: TokenStream, b: TokenStream) -> bool {
@@ -630,7 +662,7 @@ impl Scan<'_, '_> {
         }
         let at = tokens.get(i).map(|t| t.span().start());
         let known = match (path_before(tokens, name_at), at) {
-            (Some(path), _) if self.objects_call(&path) => true,
+            (Some(path), Some(at)) if self.objects_call(at, &path) => true,
             (Some(path), Some(at)) => self.known_macro(at, &path),
             _ => false,
         };
@@ -638,8 +670,14 @@ impl Scan<'_, '_> {
         Some(name.unraw().to_string())
     }
 
-    fn objects_call(&self, path: &[String]) -> bool {
-        self.objects && self.file.starts_with(OBJECTS_CRATE) && path == OBJECTS_PATH
+    /// Whether the call at `at` by `path` is of `objects!`: `path` is `OBJECTS_PATH`, and in each
+    /// module the call is in it names the pinned macro.
+    fn objects_call(&self, at: LineColumn, path: &[String]) -> bool {
+        let modules = self.table.modules_at(self.file, at);
+        self.objects
+            && path == OBJECTS_PATH
+            && !modules.is_empty()
+            && modules.into_iter().all(|m| names_objects(self.table, m))
     }
 
     fn known_macro(&mut self, at: LineColumn, path: &[String]) -> bool {
@@ -1105,6 +1143,75 @@ mod tests {
             let (fns, unread) = objects_read_in(&pinned, lib, others);
             assert!(fns.is_empty(), "{calls}: {fns:?}");
             assert!(unread.contains(file), "{calls}: {unread:?}");
+        }
+    }
+
+    #[test]
+    fn reads_a_call_of_objects_from_a_module_of_the_library_under_its_root() {
+        let (fns, unread) = objects_read_in(
+            &objects_defined(OBJECTS_BODY),
+            "mod object;\nmod mail;\nmod inline {\n    crate::object::objects!(C);\n}\n",
+            &[(
+                "crates/bazhen-protocol/src/mail.rs",
+                "crate::object::objects!(A, B);\n",
+            )],
+        );
+        assert!(fns.is_empty(), "{fns:?}");
+        assert!(unread.is_empty(), "{unread:?}");
+    }
+
+    #[test]
+    fn leaves_objects_unread_when_its_path_reaches_another_macro_or_crate() {
+        const SNEAKY: &str = "macro_rules! sneaky { ($($t:tt)*) => {}; }\n";
+        let pinned = objects_defined(OBJECTS_BODY);
+        let renamed_beside =
+            format!("mod real {{\n{pinned}}}\n{SNEAKY}pub(crate) use sneaky as objects;\n");
+        let glob_beside = format!("{pinned}mod other {{\n}}\nuse other::*;\n");
+        let guard = format!("{SNEAKY}pub(crate) use sneaky as objects;\n");
+        let lib = "crates/bazhen-protocol/src/lib.rs";
+        for (object, root, others, file) in [
+            (renamed_beside.as_str(), CALLS, vec![], lib),
+            (glob_beside.as_str(), CALLS, vec![], lib),
+            (
+                pinned.as_str(),
+                "mod guard;\nuse guard as object;\ncrate::object::objects!(A);\n",
+                vec![("crates/bazhen-protocol/src/guard.rs", guard.as_str())],
+                lib,
+            ),
+            (
+                pinned.as_str(),
+                CALLS,
+                vec![(
+                    "crates/bazhen-protocol/src/main.rs",
+                    "mod object;\ncrate::object::objects!(A);\n",
+                )],
+                "crates/bazhen-protocol/src/main.rs",
+            ),
+            (
+                pinned.as_str(),
+                CALLS,
+                vec![(
+                    "crates/bazhen-protocol/src/bin/tool.rs",
+                    "crate::object::objects!(A);\n",
+                )],
+                "crates/bazhen-protocol/src/bin/tool.rs",
+            ),
+            (
+                pinned.as_str(),
+                "mod object;\n",
+                vec![(
+                    "crates/bazhen-protocol/src/stray.rs",
+                    "crate::object::objects!(A);\n",
+                )],
+                "crates/bazhen-protocol/src/stray.rs",
+            ),
+        ] {
+            let (fns, unread) = objects_read_in(object, root, &others);
+            assert!(fns.is_empty(), "{object}{root}: {fns:?}");
+            assert!(
+                unread.contains(file),
+                "{object}{root}{others:?}: {unread:?}"
+            );
         }
     }
 
