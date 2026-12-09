@@ -29,6 +29,9 @@ pub(crate) struct Writer {
     work: mpsc::Sender<Work>,
     committed: watch::Receiver<u64>,
     path: PathBuf,
+    /// The jobs sent so far, for tests that pin how many a step costs.
+    #[cfg(test)]
+    sent: std::sync::Arc<std::sync::atomic::AtomicU64>,
 }
 
 /// The writer thread, joined once the daemon has stopped serving.
@@ -67,6 +70,8 @@ pub(crate) fn start(store: Store, path: &Path) -> std::io::Result<(Writer, Threa
             work: work.clone(),
             committed,
             path: path.to_owned(),
+            #[cfg(test)]
+            sent: std::sync::Arc::default(),
         },
         Thread { work, thread },
     ))
@@ -107,7 +112,7 @@ impl Writer {
                 let _ = answer.send(out);
             })
         });
-        self.work.send(Work::Job(job)).map_err(|_| Closed)?;
+        self.send(job)?;
         answered.await.map_err(|_| Closed)
     }
 
@@ -126,6 +131,12 @@ impl Writer {
             job(store);
             Box::new(|| {})
         });
+        self.send(job)
+    }
+
+    fn send(&self, job: Job) -> Result<(), Closed> {
+        #[cfg(test)]
+        self.sent.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         self.work.send(Work::Job(job)).map_err(|_| Closed)
     }
 
@@ -153,7 +164,13 @@ impl Writer {
             work,
             committed: watch::channel(0).1,
             path: PathBuf::from("/nonexistent/bazhen.db"),
+            sent: std::sync::Arc::default(),
         }
+    }
+
+    /// How many jobs have been sent to the writer so far.
+    pub(crate) fn jobs_sent(&self) -> u64 {
+        self.sent.load(std::sync::atomic::Ordering::Relaxed)
     }
 }
 

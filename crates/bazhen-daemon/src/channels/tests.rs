@@ -2770,3 +2770,76 @@ fn hands_over_again_once_its_thread_is_resumed_a_message_left_queued_but_not_one
     });
     assert_eq!(pushed, vec![THREAD.to_owned()]);
 }
+
+/// What `message` costs the writer when the channel hears it on a connection of the test's.
+fn jobs_for_inbound(f: &Fixture, method: &str, params: Value) -> u64 {
+    runtime().block_on(async {
+        let (on, _inbox, _server, _dir) = connection(f).await;
+        let message = Inbound::Notification {
+            method: method.to_owned(),
+            params: Some(params),
+        };
+        let before = f.shared.store.jobs_sent();
+        super::inbound(&f.shared, &f.clocks(), message, on)
+            .await
+            .unwrap();
+        f.shared.store.jobs_sent() - before
+    })
+}
+
+/// A message that says nothing costs one writer job, whatever it is: the one that finds the
+/// agent served on its thread and the session that agent is bound to.
+#[test]
+fn finds_the_agent_and_its_session_in_one_writer_job_for_a_message() {
+    let f = fixture();
+    let on_agents = json!({ "threadId": STUB_SESSION, "delta": "x" });
+    let elsewhere = json!({ "threadId": "t-other", "delta": "x" });
+    let method = "item/agentMessage/delta";
+    assert_eq!(
+        (
+            jobs_for_inbound(&f, method, on_agents),
+            jobs_for_inbound(&f, method, elsewhere)
+        ),
+        (1, 1)
+    );
+}
+
+/// The sessions a report's facts name are each looked up in one writer job together, not one each.
+#[test]
+fn looks_up_the_sessions_a_report_names_in_one_writer_job() {
+    let f = fixture();
+    let resumed = |session: &str| Keyed {
+        key: Key::Session(SessionKey(session.to_owned())),
+        gate: Gate::None,
+        fact: Observed::Resumed,
+    };
+    let jobs = |sessions: &[&str]| {
+        let told = sessions.iter().map(|session| resumed(session)).collect();
+        let before = f.shared.store.jobs_sent();
+        f.told(told, None);
+        f.shared.store.jobs_sent() - before
+    };
+    let (one, three) = (jobs(&["t-1"]), jobs(&["t-1", "t-2", "t-3"]));
+    let with_own = jobs(&["t-1", STUB_SESSION, "t-3"]);
+    let own = jobs(&[STUB_SESSION]);
+    assert_eq!((one, three, with_own), (1, 1, own));
+}
+
+/// The sessions a connection resumed are looked up in one writer job together, not one each.
+#[test]
+fn looks_up_the_sessions_a_connection_resumed_in_one_writer_job() {
+    let f = fixture();
+    let resumed = |session: &str| Keyed {
+        key: Key::Session(SessionKey(session.to_owned())),
+        gate: Gate::None,
+        fact: Observed::Resumed,
+    };
+    let jobs = |sessions: &[&str]| {
+        let told = sessions.iter().map(|session| resumed(session)).collect();
+        let before = f.shared.store.jobs_sent();
+        f.heard(Event::Connected(told));
+        f.shared.store.jobs_sent() - before
+    };
+    let (one, three) = (jobs(&["t-1"]), jobs(&["t-1", "t-2", "t-3"]));
+    assert_eq!(three, one);
+}
