@@ -137,6 +137,9 @@ struct Resumed {
     theme: Option<TuiTheme>,
 }
 
+/// What a relaunch refused for want of a session to resume says it can do instead.
+const FRESH_INSTEAD: &str = "; relaunch it fresh to start it on a new session";
+
 /// What a start again is started with, beside the agent.
 struct Again<'a> {
     launch: &'a AgentLaunch,
@@ -236,11 +239,14 @@ impl Agents {
         // Known before anything happens, so it is refused with nothing recorded.
         let session = self.resumable(id, &launch, "")?;
         let channel = self.channel(launch.harness)?;
-        self.refuse_taken(&agent, &launch, session).await?;
         let (prompt, prompt_file) = self.prompt_for(&agent, &launch)?;
-        let requesting = agent.clone();
+        let (requesting, held_alone, resuming) =
+            (agent.clone(), self.held_alone(&launch), session.clone());
         let requested = self
-            .write(move |w| append(w, &requesting, Actor::User, AgentChange::RespawnRequested))
+            .write(move |w| {
+                refuse_taken(w, &requesting, &resuming, held_alone, "")?;
+                append(w, &requesting, Actor::User, AgentChange::RespawnRequested)
+            })
             .await?;
         replaced(agent.clone()).await;
         let again = Again {
@@ -315,18 +321,13 @@ impl Agents {
         let session = if fresh {
             None
         } else {
-            let session = self.resumable(
-                id,
-                &launch,
-                "; relaunch it fresh to start it on a new session",
-            )?;
-            self.refuse_taken(&agent, &launch, session).await?;
-            Some(session)
+            Some(self.resumable(id, &launch, FRESH_INSTEAD)?)
         };
         let (prompt, prompt_file) = self.prompt_for(&agent, &launch)?;
         let terminal: TerminalId = minted()?;
         let generation = generation + 1;
         let budget = Arc::clone(&self.deps.budget);
+        let (held_alone, resuming) = (self.held_alone(&launch), session.cloned());
         let (requesting, payload) = (
             agent.clone(),
             AgentRelaunchRequested {
@@ -338,6 +339,9 @@ impl Agents {
         );
         let (requested, environment) = self
             .write(move |w| {
+                if let Some(session) = &resuming {
+                    refuse_taken(w, &requesting, session, held_alone, FRESH_INSTEAD)?;
+                }
                 let reads = w.reads();
                 budget.admit(Counts {
                     open: reads.open_terminals()?,
@@ -428,7 +432,9 @@ impl Agents {
     ) -> Result<&'l ExternalRef, AgentError> {
         let why = match &launch.external_ref {
             Some(session) if self.resumes(launch) => return Ok(session),
-            Some(_) => format!("agent {id}'s harness can't resume its session"),
+            Some(_) => {
+                format!("agent {id}'s harness has no conversation of its session to resume yet")
+            }
             None => format!("agent {id} has no session to resume"),
         };
         Err(AgentError::NotResumable(format!("{why}{instead}")))
@@ -454,38 +460,12 @@ impl Agents {
         Ok((prompt, prompt_file))
     }
 
-    /// Refuses to start `agent` again on a session another agent holds, for a harness whose
-    /// sessions are one agent's at a time.
-    pub(super) async fn refuse_taken(
-        &self,
-        agent: &AgentId,
-        launch: &AgentLaunch,
-        session: &ExternalRef,
-    ) -> Result<(), AgentError> {
-        let held_alone = self
-            .deps
+    /// Whether a session of the agent's harness is one agent's at a time.
+    fn held_alone(&self, launch: &AgentLaunch) -> bool {
+        self.deps
             .harnesses
             .get(launch.harness)
-            .is_some_and(bazhen_harness::Harness::session_held_alone);
-        if !held_alone {
-            return Ok(());
-        }
-        let asked = session.clone();
-        let holders = self
-            .write(move |w| Ok(w.reads().session_holders(&asked)?))
-            .await?;
-        let others: Vec<String> = holders
-            .into_iter()
-            .filter(|holder| holder != agent.as_str())
-            .collect();
-        if others.is_empty() {
-            return Ok(());
-        }
-        Err(AgentError::SessionTaken(format!(
-            "agent {agent} can't resume session {}: {} is on it too",
-            session.id,
-            others.join(", ")
-        )))
+            .is_some_and(bazhen_harness::Harness::session_held_alone)
     }
 
     /// Whether the agent's harness says its session resumes, by what its reports said of it.
@@ -681,6 +661,35 @@ impl Agents {
             token,
         })
     }
+}
+
+/// Refuses to start `agent` again on a session another agent holds, for a harness whose sessions
+/// are one agent's at a time. It reads in the transaction that records the start requested, so
+/// the agent that was found holding the session is the one holding it when the start is recorded.
+fn refuse_taken(
+    w: &StoreWriter<'_>,
+    agent: &AgentId,
+    session: &ExternalRef,
+    held_alone: bool,
+    instead: &str,
+) -> Result<(), AgentError> {
+    if !held_alone {
+        return Ok(());
+    }
+    let others: Vec<String> = w
+        .reads()
+        .session_holders(session)?
+        .into_iter()
+        .filter(|holder| holder != agent.as_str())
+        .collect();
+    if others.is_empty() {
+        return Ok(());
+    }
+    Err(AgentError::SessionTaken(format!(
+        "agent {agent} can't resume session {}: {} is on it too{instead}",
+        session.id,
+        others.join(", ")
+    )))
 }
 
 /// Refused: the agent has no terminal recorded to start it again from.
@@ -895,7 +904,7 @@ pub(crate) mod tests {
             ),
             (
                 Err(AgentError::NotResumable(format!(
-                    "agent {id}'s harness can't resume its session"
+                    "agent {id}'s harness has no conversation of its session to resume yet"
                 ))),
                 Vec::<String>::new(),
                 0,
@@ -1231,7 +1240,7 @@ pub(crate) mod tests {
             ),
             (
                 Err(AgentError::NotResumable(format!(
-                    "agent {id}'s harness can't resume its session; relaunch it fresh to start it on a new session"
+                    "agent {id}'s harness has no conversation of its session to resume yet; relaunch it fresh to start it on a new session"
                 ))),
                 before,
                 0,
@@ -1421,6 +1430,223 @@ pub(crate) mod tests {
                 ))),
                 rejected()
             )
+        );
+    }
+
+    #[test]
+    fn refuses_a_relaunch_onto_a_session_another_agent_holds_naming_a_fresh_one_recording_nothing()
+    {
+        let stub = StubHarness::new(pull()).resuming().held_alone();
+        let (f, agent, generation) = lost(&stub);
+        let other = runtime()
+            .block_on(f.launch(request("k-2")))
+            .unwrap()
+            .agent_id;
+        let bound = [agent.to_string(), other.to_string()];
+        runtime()
+            .block_on(f.store.run(move |store| {
+                store.write(|w| {
+                    for id in &bound {
+                        w.connection().execute(
+                            "UPDATE agent_sessions SET external_ref =
+                               json_set(external_ref, '$.id', 't-1')
+                             WHERE id = ?",
+                            [id],
+                        )?;
+                    }
+                    Ok::<_, rusqlite::Error>(())
+                })
+            }))
+            .unwrap()
+            .unwrap();
+        let before = f.types().len();
+        let id = agent.as_str();
+        let refused = runtime().block_on(f.agents.relaunch(
+            id,
+            &relaunching("l-1", generation, None),
+            recording(&f, &Calls::default()),
+        ));
+        assert_eq!(
+            (refused, f.types().len(), found(&f, &agent).state),
+            (
+                Err(AgentError::SessionTaken(format!(
+                    "agent {id} can't resume session t-1: {other} is on it too; relaunch it fresh to start it on a new session"
+                ))),
+                before,
+                AgentState::Lost
+            )
+        );
+    }
+
+    /// How a start again fared with a second agent bound to its session just behind the `nth`
+    /// write the start sent to the store: whether the start was recorded requested, and whether
+    /// it was refused for the session's other holder. `None` once the start sent fewer writes.
+    struct Raced {
+        requested: bool,
+        taken: bool,
+        /// The start's request was recorded after the second agent had been bound.
+        after_the_bind: bool,
+    }
+
+    /// Runs `start`, an agent's respawn or relaunch, with `other` bound to `agent`'s session as
+    /// the `nth` write the start sends is committed: each write it sends waits behind a gate
+    /// until the one before it has run.
+    fn raced(
+        f: &Fixture,
+        agent: &AgentId,
+        other: &AgentId,
+        nth: u64,
+        start: impl std::future::Future<Output = Result<AgentCommandResponse, AgentError>>
+        + Send
+        + 'static,
+    ) -> Option<Raced> {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        use std::sync::mpsc;
+        let bound_at = Arc::new(AtomicU64::new(0));
+        let queued = runtime().block_on(async {
+            let base = f.store.jobs_sent();
+            let (mut open, shut) = mpsc::channel::<()>();
+            let hold = |shut: mpsc::Receiver<()>| {
+                f.store
+                    .queue(move |_| {
+                        let _ = shut.recv();
+                    })
+                    .unwrap();
+            };
+            hold(shut);
+            let started = tokio_util::task::TaskTracker::new().spawn(start);
+            for sent in 1..=nth {
+                // Each gap before this one cost a gate of ours, besides the start's write.
+                while f.store.jobs_sent() < base + 2 * sent {
+                    if started.is_finished() {
+                        drop(open);
+                        let _ = started.await;
+                        return None;
+                    }
+                    tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+                }
+                if sent == nth {
+                    let (agent, other, bound_at) =
+                        (agent.to_string(), other.to_string(), Arc::clone(&bound_at));
+                    f.store
+                        .queue(move |store| {
+                            let _ = store.write(|w| {
+                                w.connection().execute(
+                                    "UPDATE agent_sessions SET external_ref =
+                                       (SELECT external_ref FROM agent_sessions WHERE id = ?)
+                                     WHERE id = ?",
+                                    [&agent, &other],
+                                )?;
+                                bound_at.store(w.reads().latest_event_id()?, Ordering::Relaxed);
+                                Ok::<_, rusqlite::Error>(())
+                            });
+                        })
+                        .unwrap();
+                    open.send(()).unwrap();
+                    break;
+                }
+                let next = mpsc::channel::<()>();
+                hold(next.1);
+                open.send(()).unwrap();
+                open = next.0;
+            }
+            Some(started.await.unwrap())
+        })?;
+        let events = f.store.reader().unwrap().reads().events(0, 1000).unwrap();
+        let requested = events
+            .iter()
+            .rev()
+            .find(|e| e.kind.ends_with("_requested") && e.entity_id == agent.as_str());
+        Some(Raced {
+            requested: requested.is_some(),
+            taken: matches!(queued, Err(AgentError::SessionTaken(_))),
+            after_the_bind: requested.is_some_and(|e| e.id > bound_at.load(Ordering::Relaxed)),
+        })
+    }
+
+    /// Every way a start again can meet a second agent binding itself to its session, in each
+    /// gap between its writes: whichever came first wins, so a start recorded after the bind is
+    /// never recorded for a session another agent holds. At least one meeting must be refused.
+    fn never_recorded_for_a_session_bound_since(
+        stub: &StubHarness,
+        fixture: impl Fn(&StubHarness) -> (Fixture, AgentId, u64),
+        start: impl Fn(
+            Arc<Agents>,
+            String,
+            u64,
+        ) -> BoxFuture<'static, Result<AgentCommandResponse, AgentError>>,
+    ) {
+        let mut met = Vec::new();
+        for nth in 1..=12 {
+            let (f, agent, generation) = fixture(stub);
+            let other = runtime()
+                .block_on(f.launch(request("k-2")))
+                .unwrap()
+                .agent_id;
+            let apart = other.to_string();
+            runtime()
+                .block_on(f.store.run(move |store| {
+                    store.write(|w| {
+                        w.connection().execute(
+                            "UPDATE agent_sessions SET external_ref =
+                               json_set(external_ref, '$.id', 'another-session')
+                             WHERE id = ?",
+                            [apart],
+                        )?;
+                        Ok::<_, rusqlite::Error>(())
+                    })
+                }))
+                .unwrap()
+                .unwrap();
+            let starting = start(Arc::clone(&f.agents), agent.to_string(), generation);
+            let Some(raced) = raced(&f, &agent, &other, nth, starting) else {
+                break;
+            };
+            met.push((nth, raced.requested && raced.after_the_bind, raced.taken));
+        }
+        let recorded_late: Vec<u64> = met
+            .iter()
+            .filter(|(_, late, _)| *late)
+            .map(|(nth, ..)| *nth)
+            .collect();
+        assert_eq!(
+            (recorded_late, met.iter().any(|(_, _, taken)| *taken)),
+            (vec![], true),
+            "(gap, recorded after the bind, refused) of each gap met: {met:?}"
+        );
+    }
+
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn never_records_a_respawn_for_a_session_another_agent_bound_since_it_checked() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        never_recorded_for_a_session_bound_since(
+            &StubHarness::new(pull()).resuming().held_alone(),
+            exited,
+            |agents, id, generation| {
+                Box::pin(async move {
+                    agents
+                        .respawn(&id, &respawning("r-1", generation), |_| Box::pin(async {}))
+                        .await
+                })
+            },
+        );
+    }
+
+    #[test]
+    fn never_records_a_relaunch_for_a_session_another_agent_bound_since_it_checked() {
+        never_recorded_for_a_session_bound_since(
+            &StubHarness::new(pull()).resuming().held_alone(),
+            lost,
+            |agents, id, generation| {
+                Box::pin(async move {
+                    agents
+                        .relaunch(&id, &relaunching("l-1", generation, None), |_| {
+                            Box::pin(async {})
+                        })
+                        .await
+                })
+            },
         );
     }
 }

@@ -1263,7 +1263,9 @@ mod tests {
                 409,
                 refused(
                     "not_resumable",
-                    &format!("agent {id}'s harness can't resume its session")
+                    &format!(
+                        "agent {id}'s harness has no conversation of its session to resume yet"
+                    )
                 )
             )
         );
