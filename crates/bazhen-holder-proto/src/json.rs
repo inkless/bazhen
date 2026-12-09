@@ -3,7 +3,8 @@
 //! `Option` field takes `null` for missing and missing for `null`, and a struct refuses a key
 //! given twice where JavaScript keeps the last. Every body is read into a `Value` first, by
 //! `read`, which keeps the last of a repeated key and refuses a lone surrogate anywhere, then
-//! checked to be an object, and each field of a struct type goes through `object`.
+//! checked to be an object, and each field of a struct type goes through `object`. A refusal
+//! from a field names it, so `cwd: must not be empty` and not only `must not be empty`.
 //!
 //! `bazhen_json`'s `from_slice`, as `read`, and `PlainValue` are the only way this crate makes a
 //! `Value`, so an environment variable or a tag named like `serde_json`'s raw value token reads as
@@ -18,13 +19,30 @@ use serde_json::Value;
 /// A body's JSON, as an object, read into `T`.
 pub(crate) fn from_value<T: DeserializeOwned>(value: Value) -> Result<T, serde_json::Error> {
     an_object(&value)?;
-    T::deserialize(value)
+    located(value)
 }
 
 /// `from_value`, from a borrow.
 pub(crate) fn from_ref<T: DeserializeOwned>(value: &Value) -> Result<T, serde_json::Error> {
     an_object(value)?;
-    T::deserialize(value)
+    located(value)
+}
+
+/// `T` read from `d`, a refusal told with the path of the field it came from.
+fn located<'de, D, T>(d: D) -> Result<T, serde_json::Error>
+where
+    D: Deserializer<'de, Error = serde_json::Error>,
+    T: DeserializeOwned,
+{
+    serde_path_to_error::deserialize(d).map_err(|e| {
+        let path = e.path().to_string();
+        let inner = e.into_inner();
+        if path == "." {
+            inner
+        } else {
+            serde_json::Error::custom(format!("{path}: {inner}"))
+        }
+    })
 }
 
 fn an_object(value: &Value) -> Result<(), serde_json::Error> {

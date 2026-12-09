@@ -226,12 +226,20 @@ pub struct Malformed {
 }
 
 impl Malformed {
-    /// The reason escaped and cut short, so a peer's control bytes never reach a log raw.
+    /// The reason escaped and cut short, so a peer's control bytes never reach a log raw. A quote
+    /// stays as it is: it can't end a line, and escaping it makes a word like `doesn't` unreadable.
     pub(crate) fn new(reason: impl AsRef<str>) -> Self {
         Self {
             reason: reason
                 .as_ref()
-                .escape_debug()
+                .chars()
+                .flat_map(|c| {
+                    let quote = matches!(c, '\'' | '"');
+                    quote
+                        .then_some(c)
+                        .into_iter()
+                        .chain(c.escape_debug().filter(move |_| !quote))
+                })
                 .take(REASON_MAX_CHARS)
                 .collect(),
             invalid_request: None,
@@ -919,6 +927,51 @@ mod tests {
         let reason = decoder.next_frame().unwrap_err().reason().to_owned();
         assert!(!reason.contains('\u{1b}'), "{reason}");
         assert!(reason.chars().count() <= 200, "{}", reason.len());
+    }
+
+    /// Why a request frame with `code` and `body`, under request id 1, is refused.
+    fn refused_request(code: u8, body: &[u8]) -> String {
+        let length = u32::try_from(body.len() + 5).unwrap().to_be_bytes();
+        let mut decoder = request_decoder();
+        decoder.push(&[&length[..], &[code], &1u32.to_be_bytes(), body].concat());
+        decoder.next_frame().unwrap_err().reason().to_owned()
+    }
+
+    #[test]
+    fn a_reason_keeps_its_quotes_and_escapes_the_rest() {
+        assert_eq!(
+            Malformed::new("\"a/b\" doesn't speak \u{1b}[2J\\").reason(),
+            "\"a/b\" doesn't speak \\u{1b}[2J\\\\"
+        );
+        assert_eq!(refused_request(0xc0, b""), "0xc0 is no request's type");
+    }
+
+    #[test]
+    fn a_refusal_names_the_field_it_refuses() {
+        use request_code::{HELLO, RESIZE, RESPAWN};
+        let respawn = |cwd: &str| {
+            let body = serde_json::json!({
+                "argv": ["sh"], "cwd": cwd, "env": {}, "generation": 1,
+            });
+            refused_request(RESPAWN, body.to_string().as_bytes())
+        };
+        assert_eq!(respawn(""), "respawn: cwd: must not be empty");
+        assert_eq!(
+            refused_request(HELLO, br#"{"protocol":["1.0"],"writer":null}"#),
+            "hello: writer: invalid type: null, expected a boolean"
+        );
+        assert_eq!(
+            refused_request(RESIZE, br#"{"cols":1001,"rows":24}"#),
+            "resize: cols: 1001 is outside 0..=1000"
+        );
+    }
+
+    #[test]
+    fn a_body_that_is_not_utf8_is_said_to_be() {
+        let reason = refused_request(request_code::HELLO, &[b'{', b'"', 0xff]);
+        assert_eq!(reason, "hello: the body isn't valid UTF-8 (byte 2)");
+        let text = refused_request(request_code::HELLO, b"not json");
+        assert!(text.starts_with("hello: expected ident"), "{text}");
     }
 
     #[test]
