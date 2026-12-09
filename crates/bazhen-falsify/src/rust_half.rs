@@ -22,7 +22,7 @@ use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 
 use crate::build_scope::Scope;
 use crate::guards::breaks_of;
-use crate::mutants::unmutate;
+use crate::mutants::{Mutant, unmutate};
 use crate::nextest::{
     RustTest, TestEvent, added_rust_tests, filterable, left_out_ids, libtest_targets,
     nextest_filter, packages_of, rust_test_ids, test_events, test_filter,
@@ -811,6 +811,669 @@ pub fn judge_within(
     })
 }
 
+/// The new tests of a branch that can be judged by name, and which of them a control judges.
+struct Candidates<'a> {
+    added: &'a [RustTest],
+    at_base: &'a BTreeSet<String>,
+    counts: BTreeMap<String, usize>,
+    runnable: Vec<RustTest>,
+    runnable_keys: BTreeSet<String>,
+    /// The tests a control names, which its breaks judge rather than the mutants.
+    by_controls: BTreeSet<String>,
+}
+
+impl<'a> Candidates<'a> {
+    fn of(
+        added: &'a [RustTest],
+        breaks: &[breaks::RustBreak],
+        at_base: &'a BTreeSet<String>,
+    ) -> Self {
+        // A crate's library and binaries share a target, so a new test named as one the base already
+        // has there would be credited with the old test's failures.
+        let mut counts: BTreeMap<String, usize> = BTreeMap::new();
+        for t in added {
+            *counts.entry(t.key()).or_default() += 1;
+        }
+        let shared = |t: &RustTest| counts.get(&t.key()).copied().unwrap_or_default() > 1;
+        let runnable: Vec<RustTest> = added
+            .iter()
+            .filter(|t| unrunnable(t, at_base, &shared).is_none())
+            .cloned()
+            .collect();
+        let runnable_keys: BTreeSet<String> = runnable.iter().map(RustTest::key).collect();
+        let by_controls: BTreeSet<String> = breaks
+            .iter()
+            .flat_map(|b| &b.tests)
+            .map(RustTest::key)
+            .filter(|k| runnable_keys.contains(k))
+            .collect();
+        Self {
+            added,
+            at_base,
+            counts,
+            runnable,
+            runnable_keys,
+            by_controls,
+        }
+    }
+
+    fn shared(&self, test: &RustTest) -> bool {
+        self.counts.get(&test.key()).copied().unwrap_or_default() > 1
+    }
+
+    fn unrunnable(&self, test: &RustTest) -> Option<&'static str> {
+        unrunnable(test, self.at_base, &|t| self.shared(t))
+    }
+
+    /// The judgement of a branch that changes no Rust source and has no control to run.
+    fn unchanged(&self) -> Judgement {
+        Judgement {
+            verdicts: self
+                .added
+                .iter()
+                .map(|t| match self.unrunnable(t) {
+                    Some(why) => to_rename(t, why),
+                    None => invalid(t, "no Rust source changed"),
+                })
+                .collect(),
+            ..Judgement::default()
+        }
+    }
+}
+
+/// The breaks of the controls, checked before any test runs, so a break falsify refuses costs no
+/// run.
+fn check_breaks<'a>(
+    runner: &Runner,
+    report: &Value,
+    sources: &BTreeMap<String, String>,
+    breaks: &'a [breaks::RustBreak],
+    candidates: &Candidates<'_>,
+) -> Result<Vec<breaks::Checked<'a>>, Unjudged> {
+    if candidates.by_controls.is_empty() {
+        return Ok(Vec::new());
+    }
+    breaks::check(runner, report, sources, breaks, &candidates.runnable_keys)
+}
+
+/// The keys of the `tests` that `holds` of.
+fn keys_where(tests: &[RustTest], holds: &dyn Fn(&RustTest) -> bool) -> BTreeSet<String> {
+    tests
+        .iter()
+        .filter(|t| holds(t))
+        .map(RustTest::key)
+        .collect()
+}
+
+/// What the branch changes in Rust source, with renames followed.
+fn rust_diff(branch: &Branch, dir: &Path) -> Result<String, Unjudged> {
+    let range = [branch.base.as_str(), branch.head.as_str()];
+    git(
+        &["diff", "-M", range[0], range[1], "--", "*.rs"],
+        dir,
+        &branch.env,
+    )
+}
+
+/// The mutants of the Rust `diff` changes, as cargo-mutants lists them.
+fn list_mutants(runner: &Runner, branch: &Branch, diff: &str) -> Result<Vec<Mutant>, Unjudged> {
+    if diff.is_empty() {
+        return Ok(Vec::new());
+    }
+    let diff_file = runner.dir.join("falsify-rust.diff");
+    fs::write(&diff_file, diff)?;
+    let selection = ["--workspace", "--diff", "--in-diff"].map(OsStr::new);
+    let selection = [&selection[..], &[diff_file.as_os_str()]].concat();
+    runner.list_mutants(&selection).map_err(|why| {
+        Unjudged::Refused(format!(
+            "falsify: `cargo-mutants mutants --list` failed ({why}), so the new Rust tests \
+             can't be judged. Run it in the repository to see why; if cargo-mutants is \
+             missing, install it: {}",
+            install_command(&branch.rail_root, "cargo-mutants")
+        ))
+    })
+}
+
+/// Each Rust file of the tree at `dir`, read before any break or mutant is applied: where a
+/// failure points is judged against the source as the branch has it.
+fn read_sources(dir: &Path, branch: &Branch) -> Result<BTreeMap<String, String>, Unjudged> {
+    let mut sources = BTreeMap::new();
+    for file in git(&["ls-files", "--", "crates/*.rs"], dir, &branch.env)?.lines() {
+        if !file.is_empty() {
+            sources.insert(file.to_owned(), fs::read_to_string(dir.join(file))?);
+        }
+    }
+    Ok(sources)
+}
+
+/// What the Rust runs build: the crates `runnable`'s crates need, or the whole workspace. With
+/// `judging` it first installs the node dependencies, at HEAD and before any break or mutant,
+/// which change only Rust, so every run sees the same install.
+fn scope_for(
+    runner: &Runner,
+    report: &Value,
+    runnable: &[RustTest],
+    judging: bool,
+) -> Result<Scope, Unjudged> {
+    if !judging {
+        return Ok(Scope::Workspace);
+    }
+    runner.install_node()?;
+    let owners = packages_of(report, runnable).map_err(|e| e.to_string());
+    let scope_of_owners = match owners {
+        Ok(owners) => runner.scope(&owners)?,
+        Err(why) => Err(why),
+    };
+    Ok(match scope_of_owners {
+        Ok(Scope::Packages(names)) => {
+            say(&format!(
+                "falsify: the Rust runs build only the crates the new tests' crates need: {}",
+                names.join(", ")
+            ));
+            Scope::Packages(names)
+        }
+        Ok(Scope::Workspace) => {
+            say(
+                "falsify: the Rust runs build the whole workspace, every crate of which the new \
+                 tests' crates need",
+            );
+            Scope::Workspace
+        }
+        Err(why) => {
+            say(&format!(
+                "falsify: the Rust runs build the whole workspace, as the crates the new tests \
+                 need can't be told: {why}"
+            ));
+            Scope::Workspace
+        }
+    })
+}
+
+/// The runs without a mutant that left processes running with no test ended to explain it.
+struct Leaks<'a> {
+    targets: &'a BTreeMap<String, String>,
+    found: Vec<String>,
+}
+
+impl Leaks<'_> {
+    /// A run without a mutant that leaves processes running shows a test's own leak, which fails
+    /// falsify, as it would any run around it; unless a test of it was ended at a time limit, since
+    /// that test died before it could stop what it started, and it is judged invalid already.
+    fn judge(&mut self, tried: &Ran, tests: &[RustTest], which: &str) {
+        match leftover_verdict(tried, tests, which, self.targets) {
+            None => {}
+            Some(Leftover::Excused(what)) => say(&format!(
+                "falsify: {what}, stopped with it, after a test was ended at its time limit"
+            )),
+            Some(Leftover::Leaked(what)) => self.found.push(what),
+        }
+    }
+}
+
+/// The run of the new tests without a mutant, which every verdict compares against.
+struct Unmutated {
+    ran: Ran,
+    started: Instant,
+    /// How long the run the verdicts compare against took, build included.
+    took: Duration,
+    scope: Scope,
+    /// The tests that passed built with the whole workspace, when the narrower build failed one.
+    passed_wide: Option<BTreeSet<String>>,
+    events: Vec<TestEvent>,
+    alone: Box<dyn Fn(&RustTest) -> bool>,
+    ran_out: BTreeSet<String>,
+}
+
+impl Unmutated {
+    fn passed(&self, test: &RustTest) -> bool {
+        (self.alone)(test)
+            && self
+                .passed_wide
+                .as_ref()
+                .is_none_or(|wide| wide.contains(&test.key()))
+    }
+
+    fn passing(&self, tests: &[RustTest]) -> Vec<RustTest> {
+        tests.iter().filter(|t| self.passed(t)).cloned().collect()
+    }
+
+    /// Says how the run went, and why each test that failed it did.
+    fn report(&self, runnable: &[RustTest], passing: usize, judging: bool) {
+        if judging {
+            say(&format!(
+                "falsify: {} run unmutated in {} s, {} passing",
+                counted(runnable.len(), "new Rust test"),
+                self.started.elapsed().as_secs_f64().round(),
+                passing
+            ));
+        }
+        // Nothing else keeps a run's output, so a test that fails without a mutant says why here.
+        for t in runnable.iter().filter(|t| !(self.alone)(t)) {
+            let printed = self
+                .events
+                .iter()
+                .filter(|e| e.test == t.key() && !e.stdout.is_empty())
+                .map(|e| e.stdout.as_str())
+                .collect::<Vec<_>>()
+                .join("\n");
+            if !printed.is_empty() {
+                say(&format!(
+                    "falsify: {} › {} fails unmutated; the end of what it printed:\n{}",
+                    t.target,
+                    t.path,
+                    indented_tail(&printed)
+                ));
+            }
+        }
+    }
+}
+
+/// Runs `runnable` without a mutant, in `scope` or, when a test passes only built with the whole
+/// workspace, in that. Every verdict compares two builds of one scope, and a test the narrower
+/// build fails isn't judged by it: a crate unified with fewer features there than in the gate's
+/// build. A test that doesn't pass in the workspace's build either, such as one ignored outside a
+/// sandbox, keeps the narrower build, and then a test is judged only if it passed in both builds.
+fn run_unmutated(
+    runner: &Runner,
+    runnable: &[RustTest],
+    (scope, judging): (Scope, bool),
+    targets: &BTreeMap<String, String>,
+    limits: &Limits,
+    leaks: &mut Leaks<'_>,
+) -> Result<Unmutated, Unjudged> {
+    let started = Instant::now();
+    let mut scope = scope;
+    let mut ran = if judging {
+        runner.run_tests(&scope, &nextest_filter(runnable), limits)?
+    } else {
+        Ran::default()
+    };
+    let mut took = started.elapsed();
+    leaks.judge(&ran, runnable, "unmutated");
+    let mut passed_wide: Option<BTreeSet<String>> = None;
+    if matches!(scope, Scope::Packages(_)) {
+        let narrow = passing(&test_events(&ran.out, targets));
+        if !runnable.iter().all(&narrow) {
+            let whole_start = Instant::now();
+            let whole = runner.run_tests(&Scope::Workspace, &nextest_filter(runnable), limits)?;
+            let whole_took = whole_start.elapsed();
+            leaks.judge(&whole, runnable, "unmutated");
+            let wide = passing(&test_events(&whole.out, targets));
+            if runnable.iter().any(|t| wide(t) && !narrow(t)) {
+                say(
+                    "falsify: a new Rust test passed unmutated only built with the whole \
+                     workspace, so the Rust runs build the whole workspace",
+                );
+                scope = Scope::Workspace;
+                ran = whole;
+                took = whole_took;
+            } else {
+                say(
+                    "falsify: the new Rust tests that didn't pass unmutated built with only the \
+                     crates they need didn't pass built with the whole workspace either",
+                );
+                passed_wide = Some(
+                    runnable
+                        .iter()
+                        .filter(|t| wide(t))
+                        .map(RustTest::key)
+                        .collect(),
+                );
+            }
+        }
+    }
+    let events = test_events(&ran.out, targets);
+    let ran_out = events
+        .iter()
+        .filter(|e| e.timed_out())
+        .map(|e| e.test.clone())
+        .collect();
+    let alone = Box::new(passing(&events));
+    Ok(Unmutated {
+        ran,
+        started,
+        took,
+        scope,
+        passed_wide,
+        events,
+        alone,
+        ran_out,
+    })
+}
+
+/// The limit on each run under a mutant, in ms, and the limits it gives each of `passing_tests`.
+fn mutant_limits(
+    runner: &Runner,
+    unmutated: &Unmutated,
+    passing_tests: &[RustTest],
+) -> (u64, Limits) {
+    let took: BTreeMap<&str, Duration> = unmutated
+        .events
+        .iter()
+        .filter(|e| e.event == "ok")
+        .filter_map(|e| Some((e.test.as_str(), e.exec_time?)))
+        .collect();
+    let run_ms = if runner.timeout_set {
+        runner.timeout_ms
+    } else {
+        mutant_run_ms(runner.timeout_ms, unmutated.took)
+    };
+    let limits = Limits::under_mutants(
+        run_ms,
+        &passing_tests
+            .iter()
+            .map(|t| (t.clone(), took.get(t.key().as_str()).copied()))
+            .collect::<Vec<_>>(),
+        false,
+    );
+    (run_ms, limits)
+}
+
+/// What the mutants' runs came to.
+struct Mutated {
+    killed_by: BTreeMap<String, String>,
+    /// The tests no mutant killed.
+    pending: Vec<RustTest>,
+    past_deadline: bool,
+}
+
+/// What one mutant's runs did.
+struct Attempt {
+    applied: bool,
+    /// The tests that failed on an assertion twice under it.
+    confirmed: Vec<RustTest>,
+    out_of_time: bool,
+    out_of_memory: bool,
+    built: Option<String>,
+}
+
+/// What the runs under a mutant need.
+struct MutantRuns<'a> {
+    runner: &'a Runner,
+    scope: &'a Scope,
+    limits: &'a Limits,
+    targets: &'a BTreeMap<String, String>,
+    test_code: &'a TestCode,
+    mutants: &'a [Mutant],
+    max_mutants: usize,
+    deadline: Duration,
+    elapsed: &'a dyn Fn() -> Duration,
+}
+
+impl MutantRuns<'_> {
+    /// Runs the mutants against `pending` in turn, until none is left or the run has to stop.
+    fn run(
+        &self,
+        mut pending: Vec<RustTest>,
+        judgement: &mut Judgement,
+        leaks: &mut Leaks<'_>,
+    ) -> Result<Mutated, Unjudged> {
+        let mut killed_by: BTreeMap<String, String> = BTreeMap::new();
+        let mut past_deadline = false;
+        for mutant in self.mutants {
+            if pending.is_empty() || judgement.ran == self.max_mutants {
+                break;
+            }
+            if (self.elapsed)() >= self.deadline {
+                past_deadline = true;
+                say(&format!(
+                    "falsify: the Rust half's {} deadline passed after {} of {}, with {} unkilled",
+                    span(self.deadline),
+                    judgement.ran + judgement.unapplied.len(),
+                    counted(self.mutants.len(), "mutant"),
+                    counted(pending.len(), "new Rust test")
+                ));
+                break;
+            }
+            let against = pending.len();
+            let start = Instant::now();
+            let attempt = self.attempt(mutant, &pending, judgement)?;
+            if !attempt.applied {
+                judgement.unapplied.push(mutant.name.clone());
+            }
+            if attempt.out_of_time {
+                judgement.timed_out.push(mutant.name.clone());
+            }
+            if attempt.out_of_memory {
+                judgement.memory_killed.push(mutant.name.clone());
+            }
+            if !attempt.confirmed.is_empty() {
+                // And once with the mutant undone: a test that fails without it too, from state an
+                // earlier run left behind, failed for some other reason than the mutant.
+                let confirmed = &attempt.confirmed;
+                let recheck =
+                    self.runner
+                        .run_tests(self.scope, &nextest_filter(confirmed), self.limits)?;
+                leaks.judge(&recheck, confirmed, "recheck");
+                let passes_again = passing(&test_events(&recheck.out, self.targets));
+                for t in confirmed.iter().filter(|t| passes_again(t)) {
+                    killed_by.insert(t.key(), mutant.name.clone());
+                }
+                pending.retain(|t| !killed_by.contains_key(&t.key()));
+            }
+            if attempt.applied {
+                let killed = against - pending.len();
+                self.say_mutant(mutant, &attempt, (judgement.ran, against, killed), start);
+            }
+        }
+        Ok(Mutated {
+            killed_by,
+            pending,
+            past_deadline,
+        })
+    }
+
+    fn say_mutant(
+        &self,
+        mutant: &Mutant,
+        attempt: &Attempt,
+        (ran, against, killed): (usize, usize, usize),
+        start: Instant,
+    ) {
+        let stopped = [
+            (attempt.out_of_time, " (timed out)"),
+            (attempt.out_of_memory, " (memory-killed)"),
+        ]
+        .iter()
+        .filter(|(on, _)| *on)
+        .map(|(_, what)| *what)
+        .collect::<String>();
+        let built = attempt
+            .built
+            .as_ref()
+            .map_or_else(String::new, |took| format!(", built in {took}"));
+        say(&format!(
+            "falsify: mutant {ran} of at most {} ({} listed), against {}, killed {killed} \
+             in {} s{built}{stopped}: {}",
+            self.max_mutants,
+            self.mutants.len(),
+            counted(against, "test"),
+            start.elapsed().as_secs_f64().round(),
+            mutant.name
+        ));
+    }
+
+    /// Applies `mutant`, runs `pending` under it and the tests that failed again, and undoes it.
+    fn attempt(
+        &self,
+        mutant: &Mutant,
+        pending: &[RustTest],
+        judgement: &mut Judgement,
+    ) -> Result<Attempt, Unjudged> {
+        let original = unmutate(&mutant.patch, &mutant.file);
+        let mut out_of_time = false;
+        let mut out_of_memory = false;
+        let mut built = None;
+        let mut failed_under = |tests: &[RustTest]| -> Result<Vec<RustTest>, Unjudged> {
+            let tried = self
+                .runner
+                .run_tests(self.scope, &nextest_filter(tests), self.limits)?;
+            built = built.take().or(tried.built_in);
+            out_of_time |= tried.timed_out;
+            out_of_memory |= tried.memory_killed;
+            let failed: BTreeSet<String> = test_events(&tried.out, self.targets)
+                .iter()
+                .filter(|r| failed_on_assertion(r, |f, l| self.test_code.holds(&original, f, l)))
+                .map(|r| r.test.clone())
+                .collect();
+            Ok(tests
+                .iter()
+                .filter(|t| failed.contains(&t.key()))
+                .cloned()
+                .collect())
+        };
+        let mut confirmed = Vec::new();
+        let applied = self.runner.with_mutant(mutant, || {
+            judgement.ran += 1;
+            let candidates = failed_under(pending)?;
+            // Run once more, so a test that fails now and then isn't credited to whichever mutant
+            // it happened to fail under.
+            if !candidates.is_empty() {
+                confirmed = failed_under(&candidates)?;
+            }
+            Ok(())
+        })?;
+        Ok(Attempt {
+            applied,
+            confirmed,
+            out_of_time,
+            out_of_memory,
+            built,
+        })
+    }
+}
+
+/// What to add to the reason of a test no mutant killed when some mutants' runs were ended at
+/// their limit: it may have been ended with them, before it could fail.
+fn hit_cap(judgement: &Judgement, run_ms: u64) -> String {
+    match judgement.timed_out.len() {
+        0 => String::new(),
+        n => format!(
+            ", and the runs of {} hit their {} s limit",
+            counted(n, "mutant"),
+            seconds(run_ms)
+        ),
+    }
+}
+
+/// What each new test's verdict is judged from.
+struct Judged<'a> {
+    candidates: &'a Candidates<'a>,
+    unmutated: &'a Unmutated,
+    held: &'a breaks::Held,
+    killed_by: &'a BTreeMap<String, String>,
+    port: &'a BTreeMap<String, String>,
+    passed_ported: &'a BTreeSet<String>,
+    diff_empty: bool,
+    past_deadline: bool,
+    /// The mutants ran out at `max_mutants` with some left unrun.
+    capped: bool,
+    mutants: usize,
+    /// Mutants run or found unapplied.
+    tried: usize,
+    /// What to add to a reason when some mutants' runs hit their limit.
+    hit_cap: String,
+    deadline: Duration,
+    max_mutants: usize,
+    /// The unmutated run's limit, in seconds.
+    timeout: String,
+}
+
+impl Judged<'_> {
+    fn verdict(&self, t: &RustTest) -> Verdict {
+        if let Some(why) = self.candidates.unrunnable(t) {
+            return to_rename(t, why);
+        }
+        if let Some(by) = self.killed_by.get(&t.key()) {
+            return Verdict {
+                test: t.clone(),
+                outcome: Outcome::Killed,
+                note: format!(" (by {by})"),
+                rename: false,
+            };
+        }
+        let key = t.key();
+        if let (true, Some(note)) = (self.passed_ported.contains(&key), self.port.get(&key)) {
+            return Verdict {
+                test: t.clone(),
+                outcome: Outcome::Ported,
+                note: note.clone(),
+                rename: false,
+            };
+        }
+        if let Some(why) = self.held.unheld.get(&key) {
+            return unheld(t, why);
+        }
+        self.unjudged(t)
+    }
+
+    /// The verdict of a test no mutant killed, and no control or port settled.
+    fn unjudged(&self, t: &RustTest) -> Verdict {
+        let key = t.key();
+        let unmutated = self.unmutated;
+        let passed_alone = (unmutated.alone)(t);
+        let by_control = self.candidates.by_controls.contains(&key);
+        let why = if unmutated.ran.timed_out && !passed_alone {
+            format!("the unmutated run timed out after {} s", self.timeout)
+        } else if unmutated.ran.memory_killed && !passed_alone {
+            "a test process was killed at the memory cap unmutated".to_owned()
+        } else if unmutated.ran_out.contains(key.as_str()) {
+            format!("ran past its {} limit unmutated", span(TEST_LIMIT_MOST))
+        } else if !passed_alone {
+            "fails or doesn't run unmutated".to_owned()
+        } else if unmutated
+            .passed_wide
+            .as_ref()
+            .is_some_and(|wide| !wide.contains(&key))
+        {
+            "passed unmutated built with only the crates it needs, but not built with the \
+             whole workspace"
+                .to_owned()
+        } else if by_control {
+            return match self.held.held.get(&key) {
+                Some(by) => Verdict {
+                    test: t.clone(),
+                    outcome: Outcome::Controlled,
+                    note: format!(
+                        " (by the break{} in {})",
+                        if by.len() == 1 { "" } else { "s" },
+                        by.join(", ")
+                    ),
+                    rename: false,
+                },
+                None => unheld(t, "none of its breaks ran"),
+            };
+        } else if self.diff_empty {
+            "no Rust source changed".to_owned()
+        } else if self.mutants == 0 && !self.port.contains_key(&key) {
+            "the change has no code to mutate".to_owned()
+        } else if self.past_deadline {
+            format!(
+                "no mutant failed it on an assertion before the Rust half's {} deadline, \
+                 after {} of the change's {}{}",
+                span(self.deadline),
+                self.tried,
+                counted(self.mutants, "mutant"),
+                self.hit_cap
+            )
+        } else if self.capped {
+            format!(
+                "no mutant failed it on an assertion within the first {}{}",
+                self.max_mutants, self.hit_cap
+            )
+        } else {
+            format!(
+                "no mutant of the change failed it on an assertion{}",
+                self.hit_cap
+            )
+        };
+        if by_control {
+            return unheld(t, &why);
+        }
+        invalid(t, &why)
+    }
+}
+
 /// Judges each new test in the worktree at HEAD. One a Rust control names is judged by its
 /// breaks (`breaks`): CONTROLLED when every one held, else INVALID. Every other test is judged by
 /// the mutants of the code the branch changed: KILLED by the first mutant it fails on with a panic
@@ -827,452 +1490,102 @@ fn mutate(
     (max_mutants, deadline, elapsed): (usize, Duration, &dyn Fn() -> Duration),
 ) -> Result<Judgement, Unjudged> {
     let dir = &runner.dir;
-    // A crate's library and binaries share a target, so a new test named as one the base already
-    // has there would be credited with the old test's failures.
-    let mut counts: BTreeMap<String, usize> = BTreeMap::new();
-    for t in added {
-        *counts.entry(t.key()).or_default() += 1;
+    let candidates = Candidates::of(added, breaks, at_base);
+    let diff = rust_diff(branch, dir)?;
+    if diff.is_empty() && candidates.by_controls.is_empty() {
+        return Ok(candidates.unchanged());
     }
-    let shared = |t: &RustTest| counts.get(&t.key()).copied().unwrap_or_default() > 1;
-    let runnable: Vec<RustTest> = added
-        .iter()
-        .filter(|t| unrunnable(t, at_base, &shared).is_none())
-        .cloned()
-        .collect();
-    let runnable_keys: BTreeSet<String> = runnable.iter().map(RustTest::key).collect();
-    // The tests a control names, which its breaks judge rather than the mutants.
-    let by_controls: BTreeSet<String> = breaks
-        .iter()
-        .flat_map(|b| &b.tests)
-        .map(RustTest::key)
-        .filter(|k| runnable_keys.contains(k))
-        .collect();
-    let range = [branch.base.as_str(), branch.head.as_str()];
-    let diff = git(
-        &["diff", "-M", range[0], range[1], "--", "*.rs"],
-        dir,
-        &branch.env,
-    )?;
-    if diff.is_empty() && by_controls.is_empty() {
-        return Ok(Judgement {
-            verdicts: added
-                .iter()
-                .map(|t| match unrunnable(t, at_base, &shared) {
-                    Some(why) => to_rename(t, why),
-                    None => invalid(t, "no Rust source changed"),
-                })
-                .collect(),
-            ..Judgement::default()
-        });
-    }
-    let mutants = if diff.is_empty() {
-        Vec::new()
-    } else {
-        let diff_file = dir.join("falsify-rust.diff");
-        fs::write(&diff_file, &diff)?;
-        let selection = ["--workspace", "--diff", "--in-diff"].map(OsStr::new);
-        let selection = [&selection[..], &[diff_file.as_os_str()]].concat();
-        runner.list_mutants(&selection).map_err(|why| {
-            Unjudged::Refused(format!(
-                "falsify: `cargo-mutants mutants --list` failed ({why}), so the new Rust tests \
-                 can't be judged. Run it in the repository to see why; if cargo-mutants is \
-                 missing, install it: {}",
-                install_command(&branch.rail_root, "cargo-mutants")
-            ))
-        })?
-    };
+    let mutants = list_mutants(runner, branch, &diff)?;
     let targets = libtest_targets(report).map_err(|e| Unjudged::Refused(e.to_string()))?;
-    // Read before any break or mutant is applied: where a failure points is judged against the
-    // source as the branch has it.
-    let mut sources = BTreeMap::new();
-    for file in git(&["ls-files", "--", "crates/*.rs"], dir, &branch.env)?.lines() {
-        if !file.is_empty() {
-            sources.insert(file.to_owned(), fs::read_to_string(dir.join(file))?);
-        }
-    }
+    let sources = read_sources(dir, branch)?;
     let test_code = TestCode::new(&sources);
-    // Before any test runs, so a break falsify refuses costs no run.
-    let checked = if by_controls.is_empty() {
-        Vec::new()
-    } else {
-        breaks::check(runner, report, &sources, breaks, &runnable_keys)?
-    };
+    let checked = check_breaks(runner, report, &sources, breaks, &candidates)?;
     let mut held = breaks::Held::of(&checked);
-    let breaks_run = by_controls.iter().any(|k| !held.unheld.contains_key(k));
+    let breaks_run = (candidates.by_controls.iter()).any(|k| !held.unheld.contains_key(k));
     let port = ported(runner, branch, added)?;
     let is_ported = |t: &RustTest| port.contains_key(&t.key());
+    let runnable = &candidates.runnable;
     // A ported test is judged by its unmutated run alone, so a branch that only ports runs it too.
     let judging = !runnable.is_empty()
         && (!mutants.is_empty() || breaks_run || runnable.iter().any(is_ported));
-    // At HEAD and before any break or mutant, which change only Rust, so every run sees the same
-    // install.
-    if judging {
-        runner.install_node()?;
-    }
-    let mut scope = Scope::Workspace;
-    if judging {
-        let owners = packages_of(report, &runnable).map_err(|e| e.to_string());
-        let scope_of_owners = match owners {
-            Ok(owners) => runner.scope(&owners)?,
-            Err(why) => Err(why),
-        };
-        match scope_of_owners {
-            Ok(Scope::Packages(names)) => {
-                say(&format!(
-                    "falsify: the Rust runs build only the crates the new tests' crates need: {}",
-                    names.join(", ")
-                ));
-                scope = Scope::Packages(names);
-            }
-            Ok(Scope::Workspace) => say(
-                "falsify: the Rust runs build the whole workspace, every crate of which the new \
-                 tests' crates need",
-            ),
-            Err(why) => say(&format!(
-                "falsify: the Rust runs build the whole workspace, as the crates the new tests \
-                 need can't be told: {why}"
-            )),
-        }
-    }
+    let scope = scope_for(runner, report, runnable, judging)?;
     let unmutated_limits = Limits::unmutated(runner.timeout_ms.saturating_mul(UNMUTATED_RUN_SCALE));
-    let unmutated_start = Instant::now();
-    let mut unmutated = if judging {
-        runner.run_tests(&scope, &nextest_filter(&runnable), &unmutated_limits)?
-    } else {
-        Ran::default()
+    let mut leaks = Leaks {
+        targets: &targets,
+        found: Vec::new(),
     };
-    // How long the run the verdicts compare against took, build included.
-    let mut unmutated_took = unmutated_start.elapsed();
-    let mut leaked = Vec::new();
-    // A run without a mutant that leaves processes running shows a test's own leak, which fails
-    // falsify, as it would any run around it; unless a test of it was ended at a time limit, since
-    // that test died before it could stop what it started, and it is judged invalid already.
-    let mut judge_leftovers = |tried: &Ran, tests: &[RustTest], which: &str| match leftover_verdict(
-        tried, tests, which, &targets,
-    ) {
-        None => {}
-        Some(Leftover::Excused(what)) => say(&format!(
-            "falsify: {what}, stopped with it, after a test was ended at its time limit"
-        )),
-        Some(Leftover::Leaked(what)) => leaked.push(what),
-    };
-    judge_leftovers(&unmutated, &runnable, "unmutated");
-    // Every verdict compares two builds of one scope, and a test the narrower build fails isn't
-    // judged by it: a crate unified with fewer features there than in the gate's build. A test
-    // that doesn't pass in the workspace's build either, such as one ignored outside a sandbox,
-    // keeps the narrower build, and then a test is judged only if it passed in both builds.
-    let mut passed_wide: Option<BTreeSet<String>> = None;
-    if matches!(scope, Scope::Packages(_)) {
-        let narrow = passing(&test_events(&unmutated.out, &targets));
-        if !runnable.iter().all(&narrow) {
-            let whole_start = Instant::now();
-            let whole = runner.run_tests(
-                &Scope::Workspace,
-                &nextest_filter(&runnable),
-                &unmutated_limits,
-            )?;
-            let whole_took = whole_start.elapsed();
-            judge_leftovers(&whole, &runnable, "unmutated");
-            let wide = passing(&test_events(&whole.out, &targets));
-            if runnable.iter().any(|t| wide(t) && !narrow(t)) {
-                say(
-                    "falsify: a new Rust test passed unmutated only built with the whole \
-                     workspace, so the Rust runs build the whole workspace",
-                );
-                scope = Scope::Workspace;
-                unmutated = whole;
-                unmutated_took = whole_took;
-            } else {
-                say(
-                    "falsify: the new Rust tests that didn't pass unmutated built with only the \
-                     crates they need didn't pass built with the whole workspace either",
-                );
-                passed_wide = Some(
-                    runnable
-                        .iter()
-                        .filter(|t| wide(t))
-                        .map(RustTest::key)
-                        .collect(),
-                );
-            }
-        }
-    }
-    let unmutated_events = test_events(&unmutated.out, &targets);
-    let passed_unmutated = passing(&unmutated_events);
-    let ran_out_unmutated: BTreeSet<&str> = unmutated_events
-        .iter()
-        .filter(|e| e.timed_out())
-        .map(|e| e.test.as_str())
-        .collect();
-    let passed = |t: &RustTest| {
-        passed_unmutated(t)
-            && passed_wide
-                .as_ref()
-                .is_none_or(|wide| wide.contains(&t.key()))
-    };
-    let passing_tests: Vec<RustTest> = runnable.iter().filter(|t| passed(t)).cloned().collect();
-    let passed_ported: BTreeSet<String> = passing_tests
-        .iter()
-        .filter(|t| is_ported(t))
-        .map(RustTest::key)
-        .collect();
-    if judging {
-        say(&format!(
-            "falsify: {} run unmutated in {} s, {} passing",
-            counted(runnable.len(), "new Rust test"),
-            unmutated_start.elapsed().as_secs_f64().round(),
-            passing_tests.len()
-        ));
-    }
-    // Nothing else keeps a run's output, so a test that fails without a mutant says why here.
-    for t in runnable.iter().filter(|t| !passed_unmutated(t)) {
-        let printed = unmutated_events
-            .iter()
-            .filter(|e| e.test == t.key() && !e.stdout.is_empty())
-            .map(|e| e.stdout.as_str())
-            .collect::<Vec<_>>()
-            .join("\n");
-        if !printed.is_empty() {
-            say(&format!(
-                "falsify: {} › {} fails unmutated; the end of what it printed:\n{}",
-                t.target,
-                t.path,
-                indented_tail(&printed)
-            ));
-        }
-    }
-    let took: BTreeMap<&str, Duration> = unmutated_events
-        .iter()
-        .filter(|e| e.event == "ok")
-        .filter_map(|e| Some((e.test.as_str(), e.exec_time?)))
-        .collect();
-    let run_ms = if runner.timeout_set {
-        runner.timeout_ms
-    } else {
-        mutant_run_ms(runner.timeout_ms, unmutated_took)
-    };
-    let limits = Limits::under_mutants(
-        run_ms,
-        &passing_tests
-            .iter()
-            .map(|t| (t.clone(), took.get(t.key().as_str()).copied()))
-            .collect::<Vec<_>>(),
-        false,
-    );
+    let unmutated = run_unmutated(
+        runner,
+        runnable,
+        (scope, judging),
+        &targets,
+        &unmutated_limits,
+        &mut leaks,
+    )?;
+    let passing_tests = unmutated.passing(runnable);
+    let passed_ported = keys_where(&passing_tests, &is_ported);
+    unmutated.report(runnable, passing_tests.len(), judging);
+    let (run_ms, limits) = mutant_limits(runner, &unmutated, &passing_tests);
     if judging {
         breaks::run_breaks(
             &breaks::BreakRuns {
                 runner,
-                scope: &scope,
+                scope: &unmutated.scope,
                 limits: &limits,
                 targets: &targets,
                 test_code: &test_code,
             },
             &checked,
-            &passed,
+            &|t| unmutated.passed(t),
             (deadline, elapsed),
-            &mut judge_leftovers,
+            &mut |tried, tests, which| leaks.judge(tried, tests, which),
             &mut held,
         )?;
     }
-    let mut pending: Vec<RustTest> = passing_tests
+    let pending = passing_tests
         .iter()
-        .filter(|t| !by_controls.contains(&t.key()) && !is_ported(t))
+        .filter(|t| !candidates.by_controls.contains(&t.key()) && !is_ported(t))
         .cloned()
         .collect();
-    let mut killed_by: BTreeMap<String, String> = BTreeMap::new();
     let mut judgement = Judgement {
         total: mutants.len(),
         mutant_run_ms: run_ms,
         ..Judgement::default()
     };
-    let mut past_deadline = false;
-    for mutant in &mutants {
-        if pending.is_empty() || judgement.ran == max_mutants {
-            break;
-        }
-        if elapsed() >= deadline {
-            past_deadline = true;
-            say(&format!(
-                "falsify: the Rust half's {} deadline passed after {} of {}, with {} unkilled",
-                span(deadline),
-                judgement.ran + judgement.unapplied.len(),
-                counted(mutants.len(), "mutant"),
-                counted(pending.len(), "new Rust test")
-            ));
-            break;
-        }
-        let original = unmutate(&mutant.patch, &mutant.file);
-        let mut out_of_time = false;
-        let mut out_of_memory = false;
-        let mut built = None;
-        let mut failed_under = |tests: &[RustTest]| -> Result<Vec<RustTest>, Unjudged> {
-            let tried = runner.run_tests(&scope, &nextest_filter(tests), &limits)?;
-            built = built.take().or(tried.built_in);
-            out_of_time |= tried.timed_out;
-            out_of_memory |= tried.memory_killed;
-            let failed: BTreeSet<String> = test_events(&tried.out, &targets)
-                .iter()
-                .filter(|r| failed_on_assertion(r, |f, l| test_code.holds(&original, f, l)))
-                .map(|r| r.test.clone())
-                .collect();
-            Ok(tests
-                .iter()
-                .filter(|t| failed.contains(&t.key()))
-                .cloned()
-                .collect())
-        };
-        let mut confirmed = Vec::new();
-        let against = pending.len();
-        let start = Instant::now();
-        let applied = runner.with_mutant(mutant, || {
-            judgement.ran += 1;
-            let candidates = failed_under(&pending)?;
-            // Run once more, so a test that fails now and then isn't credited to whichever mutant
-            // it happened to fail under.
-            if !candidates.is_empty() {
-                confirmed = failed_under(&candidates)?;
-            }
-            Ok(())
-        })?;
-        if !applied {
-            judgement.unapplied.push(mutant.name.clone());
-        }
-        if out_of_time {
-            judgement.timed_out.push(mutant.name.clone());
-        }
-        if out_of_memory {
-            judgement.memory_killed.push(mutant.name.clone());
-        }
-        if !confirmed.is_empty() {
-            // And once with the mutant undone: a test that fails without it too, from state an
-            // earlier run left behind, failed for some other reason than the mutant.
-            let recheck = runner.run_tests(&scope, &nextest_filter(&confirmed), &limits)?;
-            judge_leftovers(&recheck, &confirmed, "recheck");
-            let passes_again = passing(&test_events(&recheck.out, &targets));
-            for t in confirmed.iter().filter(|t| passes_again(t)) {
-                killed_by.insert(t.key(), mutant.name.clone());
-            }
-            pending.retain(|t| !killed_by.contains_key(&t.key()));
-        }
-        if applied {
-            let stopped = [
-                (out_of_time, " (timed out)"),
-                (out_of_memory, " (memory-killed)"),
-            ]
-            .iter()
-            .filter(|(on, _)| *on)
-            .map(|(_, what)| *what)
-            .collect::<String>();
-            let built = built.map_or_else(String::new, |took| format!(", built in {took}"));
-            say(&format!(
-                "falsify: mutant {} of at most {max_mutants} ({} listed), against {}, killed {} \
-                 in {} s{built}{stopped}: {}",
-                judgement.ran,
-                mutants.len(),
-                counted(against, "test"),
-                against - pending.len(),
-                start.elapsed().as_secs_f64().round(),
-                mutant.name
-            ));
-        }
+    let mutated = MutantRuns {
+        runner,
+        scope: &unmutated.scope,
+        limits: &limits,
+        targets: &targets,
+        test_code: &test_code,
+        mutants: &mutants,
+        max_mutants,
+        deadline,
+        elapsed,
     }
-    let capped = !pending.is_empty()
-        && judgement.ran == max_mutants
-        && judgement.ran + judgement.unapplied.len() < mutants.len();
-    let timeout = seconds(unmutated_limits.run_ms);
-    // A test no mutant killed while some mutants' runs were ended at their limit may have been
-    // ended with them, before it could fail.
-    let hit_cap = match judgement.timed_out.len() {
-        0 => String::new(),
-        n => format!(
-            ", and the runs of {} hit their {} s limit",
-            counted(n, "mutant"),
-            seconds(run_ms)
-        ),
-    };
+    .run(pending, &mut judgement, &mut leaks)?;
     let tried = judgement.ran + judgement.unapplied.len();
-    judgement.verdicts = added
-        .iter()
-        .map(|t| {
-            if let Some(why) = unrunnable(t, at_base, &shared) {
-                return to_rename(t, why);
-            }
-            if let Some(by) = killed_by.get(&t.key()) {
-                return Verdict {
-                    test: t.clone(),
-                    outcome: Outcome::Killed,
-                    note: format!(" (by {by})"),
-                    rename: false,
-                };
-            }
-            let key = t.key();
-            if let (true, Some(note)) = (passed_ported.contains(&key), port.get(&key)) {
-                return Verdict {
-                    test: t.clone(),
-                    outcome: Outcome::Ported,
-                    note: note.clone(),
-                    rename: false,
-                };
-            }
-            if let Some(why) = held.unheld.get(&key) {
-                return unheld(t, why);
-            }
-            let why = if unmutated.timed_out && !passed_unmutated(t) {
-                format!("the unmutated run timed out after {timeout} s")
-            } else if unmutated.memory_killed && !passed_unmutated(t) {
-                "a test process was killed at the memory cap unmutated".to_owned()
-            } else if ran_out_unmutated.contains(key.as_str()) {
-                format!("ran past its {} limit unmutated", span(TEST_LIMIT_MOST))
-            } else if !passed_unmutated(t) {
-                "fails or doesn't run unmutated".to_owned()
-            } else if passed_wide
-                .as_ref()
-                .is_some_and(|wide| !wide.contains(&key))
-            {
-                "passed unmutated built with only the crates it needs, but not built with the \
-                 whole workspace"
-                    .to_owned()
-            } else if by_controls.contains(&key) {
-                return match held.held.get(&key) {
-                    Some(by) => Verdict {
-                        test: t.clone(),
-                        outcome: Outcome::Controlled,
-                        note: format!(
-                            " (by the break{} in {})",
-                            if by.len() == 1 { "" } else { "s" },
-                            by.join(", ")
-                        ),
-                        rename: false,
-                    },
-                    None => unheld(t, "none of its breaks ran"),
-                };
-            } else if diff.is_empty() {
-                "no Rust source changed".to_owned()
-            } else if mutants.is_empty() && !is_ported(t) {
-                "the change has no code to mutate".to_owned()
-            } else if past_deadline {
-                format!(
-                    "no mutant failed it on an assertion before the Rust half's {} deadline, \
-                     after {} of the change's {}{hit_cap}",
-                    span(deadline),
-                    tried,
-                    counted(mutants.len(), "mutant")
-                )
-            } else if capped {
-                format!(
-                    "no mutant failed it on an assertion within the first {max_mutants}{hit_cap}"
-                )
-            } else {
-                format!("no mutant of the change failed it on an assertion{hit_cap}")
-            };
-            if by_controls.contains(&key) {
-                return unheld(t, &why);
-            }
-            invalid(t, &why)
-        })
-        .collect();
-    judgement.leaked = leaked;
+    let judged = Judged {
+        candidates: &candidates,
+        unmutated: &unmutated,
+        held: &held,
+        killed_by: &mutated.killed_by,
+        port: &port,
+        passed_ported: &passed_ported,
+        diff_empty: diff.is_empty(),
+        past_deadline: mutated.past_deadline,
+        capped: !mutated.pending.is_empty()
+            && judgement.ran == max_mutants
+            && tried < mutants.len(),
+        mutants: mutants.len(),
+        tried,
+        hit_cap: hit_cap(&judgement, run_ms),
+        deadline,
+        max_mutants,
+        timeout: seconds(unmutated_limits.run_ms),
+    };
+    judgement.verdicts = added.iter().map(|t| judged.verdict(t)).collect();
+    judgement.leaked = leaks.found;
     Ok(judgement)
 }
 
