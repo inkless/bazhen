@@ -477,22 +477,47 @@ pub(crate) fn upgrading(headers: &HeaderMap) -> bool {
             .any(|token| token.trim().eq_ignore_ascii_case("upgrade"))
 }
 
-/// The routes an upgrade is served on. An upgrade to any other route is refused 404 alone, as one
-/// to a path no route serves is, so that no route answers an upgrade as an ordinary request.
+/// The routes an upgrade is served on. An upgrade to any other API route is refused 404 alone, as
+/// one to a path no route serves is.
 const UPGRADE_ROUTES: [&str; 2] = ["/v1/events", "/v1/terminals/{id}/stream"];
 
-/// Refuses an upgrade to a route that isn't one of `UPGRADE_ROUTES`. Layered on the routes, inside
-/// the guards, so who an upgrade is, and whether its host and origin are admitted, are answered
-/// first as for any route.
-async fn upgrade_routes_only(request: Request, next: Next) -> Response {
+/// Holds an upgrade to the API's `UPGRADE_ROUTES`, and a request that isn't an `upgrading` one
+/// to nothing that can switch protocols. Layered on the routes, inside the guards, so who an
+/// upgrade is, and whether its host and origin are admitted, are answered first as for any route.
+///
+/// The guards take a request for an upgrade by `upgrading`, and a WebSocket route by what axum's
+/// extractor reads of `Connection`, which is looser (a substring of its first line). A request the
+/// one calls no upgrade and the other accepts would pass the guards as an ordinary request and
+/// be switched. Here a request that isn't `upgrading` loses hyper's hold on its connection, which
+/// is what the extractor needs, so every request that can be switched is one every guard took for
+/// an upgrade.
+async fn upgrade_routes_only(mut request: Request, next: Next) -> Response {
+    if !upgrading(request.headers()) {
+        request
+            .extensions_mut()
+            .remove::<hyper::upgrade::OnUpgrade>();
+        return next.run(request).await;
+    }
     let serves_upgrades = request
         .extensions()
         .get::<axum::extract::MatchedPath>()
         .is_some_and(|matched| UPGRADE_ROUTES.contains(&matched.as_str()));
-    if upgrading(request.headers()) && !serves_upgrades {
+    if !serves_upgrades {
         return refuse_upgrade(StatusCode::NOT_FOUND);
     }
     next.run(request).await
+}
+
+/// `response`, with the connection closed once it is written if it refuses an `upgrade`: any
+/// answer to one but the 101 that switches.
+pub(crate) fn closed_if_refusing(upgrade: bool, mut response: Response) -> Response {
+    if upgrade && response.status() != StatusCode::SWITCHING_PROTOCOLS {
+        response.headers_mut().insert(
+            axum::http::header::CONNECTION,
+            axum::http::HeaderValue::from_static("close"),
+        );
+    }
+    response
 }
 
 /// A refused upgrade: the status with an empty body, as the TypeScript daemon sent it, and the

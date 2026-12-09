@@ -11,7 +11,7 @@ use bazhen_protocol::ids::AgentId;
 
 use crate::paired::{ThroughForwarder, Viewer};
 use crate::peer::{self, PeerRead, PeerSocket, Reading, Via};
-use crate::routes::{Shared, fail, header, internal, retry_soon, upgrading};
+use crate::routes::{Shared, closed_if_refusing, fail, header, internal, retry_soon, upgrading};
 use crate::writer::Writer;
 
 /// Who called, as the guard found it: an agent, or the human as none.
@@ -374,23 +374,12 @@ pub(crate) async fn http_guard(
     next: Next,
 ) -> Response {
     if request.extensions().get::<PeerSocket>().is_none() {
-        let refusal = forbidden("the caller's connection can't be read");
-        return if upgrading(request.headers()) {
-            closed(refusal)
-        } else {
-            refusal
-        };
+        return closed_if_refusing(
+            upgrading(request.headers()),
+            forbidden("the caller's connection can't be read"),
+        );
     }
     guard(State(shared), request, next).await
-}
-
-/// `response`, the connection closed once it is written: how an upgrade is refused.
-fn closed(mut response: Response) -> Response {
-    response.headers_mut().insert(
-        axum::http::header::CONNECTION,
-        axum::http::HeaderValue::from_static("close"),
-    );
-    response
 }
 
 /// Identifies every request under `/v1`, and every upgrade, before any route sees it
@@ -399,12 +388,7 @@ fn closed(mut response: Response) -> Response {
 /// reads who called from its `Caller`. A caller not read in time is told to try again.
 pub(crate) async fn guard(State(shared): State<Shared>, request: Request, next: Next) -> Response {
     let upgrade = upgrading(request.headers());
-    let response = decide(shared, request, next, upgrade).await;
-    if upgrade && response.status() != StatusCode::SWITCHING_PROTOCOLS {
-        closed(response)
-    } else {
-        response
-    }
+    closed_if_refusing(upgrade, decide(shared, request, next, upgrade).await)
 }
 
 async fn decide(shared: Shared, mut request: Request, next: Next, upgrade: bool) -> Response {
