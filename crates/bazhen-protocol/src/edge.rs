@@ -1304,6 +1304,65 @@ mod tests {
         r#"{"token":"t","command":"ls"}"#,
     ];
 
+    /// A flat body's members as written, `"name":value`, each with its name. No value holds a
+    /// comma, which the rebuilt body is checked against.
+    fn members(body: &str) -> Vec<(String, String)> {
+        let inner = body
+            .strip_prefix('{')
+            .and_then(|b| b.strip_suffix('}'))
+            .unwrap();
+        let members: Vec<(String, String)> = inner
+            .split(',')
+            .map(|member| {
+                let named: serde_json::Map<String, Value> =
+                    serde_json::from_str(&format!("{{{member}}}")).unwrap();
+                (named.keys().next().unwrap().clone(), member.to_owned())
+            })
+            .collect();
+        let written: Vec<&str> = members.iter().map(|(_, member)| member.as_str()).collect();
+        assert_eq!(written.join(","), inner);
+        members
+    }
+
+    /// The members `T`'s published schema requires.
+    fn required<T: schemars::JsonSchema>() -> Vec<String> {
+        let schema = serde_json::to_value(crate::schema::generator().into_root_schema_for::<T>());
+        serde_json::from_value(schema.unwrap()["required"].clone()).unwrap()
+    }
+
+    /// Each cut of `body` after a member, closed as an object, is taken as a `T` exactly when
+    /// every member `T`'s schema requires is still there.
+    fn cuts_are_taken_exactly_when_each_required_member_is_kept<T>(body: &str)
+    where
+        T: DeserializeOwned + EdgeCheck + schemars::JsonSchema,
+    {
+        let members = members(body);
+        let required = required::<T>();
+        assert!(!required.is_empty(), "{body}");
+        for kept in 0..=members.len() {
+            let held = &members[..kept];
+            let cut = format!(
+                "{{{}}}",
+                held.iter()
+                    .map(|(_, m)| m.as_str())
+                    .collect::<Vec<_>>()
+                    .join(",")
+            );
+            let whole = required
+                .iter()
+                .all(|name| held.iter().any(|(held, _)| held == name));
+            assert_eq!(edge::<T>(cut.as_bytes()).is_ok(), whole, "{cut}");
+        }
+    }
+
+    #[test]
+    fn a_body_cut_after_a_member_is_taken_exactly_when_it_keeps_each_member_the_schema_requires() {
+        cuts_are_taken_exactly_when_each_required_member_is_kept::<CreateTaskRequest>(TAKEN[0]);
+        cuts_are_taken_exactly_when_each_required_member_is_kept::<CloseShellRequest>(TAKEN[1]);
+        cuts_are_taken_exactly_when_each_required_member_is_kept::<RenameShellRequest>(TAKEN[2]);
+        cuts_are_taken_exactly_when_each_required_member_is_kept::<ShellPrompt>(TAKEN[3]);
+    }
+
     /// Text a name or a title might hold: anything, or what sits at their rules' edges.
     const EDGES: &str = "[ \\t\\x{feff}\\x{85}\\x{7}\\x{202e}\\x{200b}a-z\\x{1f600}]{0,210}";
 

@@ -8,6 +8,7 @@ publish.workspace = true
 [dependencies]
 bazhen-rails = { workspace = true }
 clap = { workspace = true }
+regex-automata = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
 
