@@ -407,6 +407,8 @@ pub(crate) mod fake {
         pub(crate) fail_closes: bool,
         /// What each close fails with, where it fails as no unreachable runtime does.
         pub(crate) closes_refused: Option<TerminalError>,
+        /// What each unlink fails with, where one does.
+        pub(crate) unlinks_refused: Option<TerminalError>,
         pub(crate) fail_holders: bool,
         /// What the next title reads fail with, one read each, before any answers.
         pub(crate) titles_refused: std::collections::VecDeque<TerminalError>,
@@ -1010,6 +1012,9 @@ pub(crate) mod fake {
         fn unlink<'a>(&'a self, terminal: &'a Recorded) -> Answer<'a, Result<(), TerminalError>> {
             Box::pin(async move {
                 let mut state = self.state.lock().unwrap();
+                if let Some(refused) = &state.unlinks_refused {
+                    return Err(refused.clone());
+                }
                 let id = terminal.terminal_id.as_str().to_owned();
                 if let Some(running) = state.running.get_mut(&id) {
                     running.spec.kind = Kind::Shell {

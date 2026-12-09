@@ -260,13 +260,16 @@ fn tell_and_lift(
     Ok(ids)
 }
 
-/// What a command was doing to an agent when its runtime failed, for the words its answer uses.
+/// What a command was doing to an agent, or to a shell, when its runtime failed, for the words
+/// its answer uses.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Doing {
     Close,
     Signal,
     /// A respawn or a relaunch.
     Start,
+    /// Taking a shell's agent off its terminal.
+    Unlink,
 }
 
 impl Doing {
@@ -276,6 +279,7 @@ impl Doing {
             Self::Close => "closed",
             Self::Signal => "signalled",
             Self::Start => "started again",
+            Self::Unlink => "unlinked",
         }
     }
 
@@ -283,8 +287,43 @@ impl Doing {
     const fn after(self) -> &'static str {
         match self {
             Self::Close => "close it again, or relaunch it",
-            Self::Signal | Self::Start => "relaunch it",
+            Self::Signal | Self::Start | Self::Unlink => "relaunch it",
         }
+    }
+}
+
+/// Why `noun` `id`'s command can't be done: its terminal runs on a holder this version of Bazhen
+/// can't serve.
+pub(crate) fn unservable_words(
+    noun: &str,
+    id: &str,
+    doing: Doing,
+    protocol: &[String],
+    holder_pid: Option<u64>,
+) -> String {
+    let holder = holder_pid.map_or_else(
+        || "its holder".to_owned(),
+        |pid| format!("its holder, pid {pid},"),
+    );
+    format!(
+        "{noun} {id}'s terminal runs on a holder that speaks only {}, which this version of Bazhen doesn't, so it can't be {} from here: {holder} keeps running until its process is ended. Once it has, {}.",
+        protocol.join(", "),
+        doing.done(),
+        doing.after(),
+    )
+}
+
+/// Why `noun` `id`'s command can't be done: its terminal is no longer where it ran, which may
+/// still be running it.
+pub(crate) fn unconfirmed_words(noun: &str, id: &str, doing: Doing) -> String {
+    match doing {
+        Doing::Close => format!(
+            "{noun} {id}'s terminal is no longer where it ran, but what ran it may still be running it; close it with force to record it closed anyway"
+        ),
+        Doing::Signal | Doing::Start | Doing::Unlink => format!(
+            "{noun} {id}'s terminal is no longer where it ran, but what ran it may still be running it, so it can't be {}; close it, and if its close is refused the same way, close it with force to record it closed",
+            doing.done()
+        ),
     }
 }
 
@@ -299,33 +338,16 @@ pub(crate) fn from_runtime(id: &str, doing: Doing, cause: TerminalError) -> Agen
         TerminalError::Unservable {
             protocol,
             holder_pid,
-        } => {
-            let holder = holder_pid.map_or_else(
-                || "its holder".to_owned(),
-                |pid| format!("its holder, pid {pid},"),
-            );
-            AgentError::NeedsRestart(format!(
-                "agent {id}'s terminal runs on a holder that speaks only {}, which this version of Bazhen doesn't, so it can't be {} from here: {holder} keeps running until its process is ended. Once it has, {}.",
-                protocol.join(", "),
-                doing.done(),
-                doing.after(),
-            ))
-        }
+        } => AgentError::NeedsRestart(unservable_words("agent", id, doing, &protocol, holder_pid)),
         TerminalError::Predates { what } if matches!(doing, Doing::Signal) => {
             AgentError::NeedsRestart(format!(
                 "agent {id}'s terminal runs on a holder that predates {what}, so it can't be {} until it is relaunched",
                 doing.done()
             ))
         }
-        TerminalError::Unconfirmed(_) => AgentError::ServerUnconfirmed(match doing {
-            Doing::Close => format!(
-                "agent {id}'s terminal is no longer where it ran, but what ran it may still be running it; close it with force to record it closed anyway"
-            ),
-            Doing::Signal | Doing::Start => format!(
-                "agent {id}'s terminal is no longer where it ran, but what ran it may still be running it, so it can't be {}; close it, and if its close is refused the same way, close it with force to record it closed",
-                doing.done()
-            ),
-        }),
+        TerminalError::Unconfirmed(_) => {
+            AgentError::ServerUnconfirmed(unconfirmed_words("agent", id, doing))
+        }
         TerminalError::Unknown(_) => AgentError::Unavailable(format!(
             "agent {id}'s start may have happened; the daemon settles it, and the agent's state says which"
         )),

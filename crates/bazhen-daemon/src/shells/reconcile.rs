@@ -14,6 +14,7 @@ use bazhen_protocol::shells::TerminalState;
 use bazhen_store::{Actor, ShellRow, TerminalChange};
 
 use super::{RUNTIME, ShellError, Shells, Unended, adopts, gone_from, incarnation, recorded};
+use crate::agents::lifecycle::Doing;
 use crate::terminals::{FoundShell, TerminalError};
 
 /// The shells a start read and couldn't settle yet, and what the last try of them said, so a
@@ -47,9 +48,9 @@ impl Unsettled {
     /// past it.
     fn of(id: &str, cause: TerminalError) -> Self {
         if cause.forceable() {
-            Self::Again(super::from_runtime(id, cause))
+            Self::Again(super::from_runtime(id, Doing::Unlink, cause))
         } else {
-            Self::Never(super::from_runtime(id, cause))
+            Self::Never(super::from_runtime(id, Doing::Unlink, cause))
         }
     }
 }
