@@ -2,14 +2,11 @@
 
 use bazhen_harness::{
     AgentId, Gate, HarnessDeps, HarnessId, Held, IngestContext, Ingested, Key, Observed, Reply,
-    Report, production,
+    Report, prepared_json, production,
 };
 use libfuzzer_sys::fuzz_target;
+use serde::Deserialize;
 use serde::de::IgnoredAny;
-
-/// The key serde_json's `Value` takes for a raw value's: `serde_json::raw::TOKEN`, which it
-/// doesn't export.
-const RAW_VALUE_KEY: &[u8] = b"$serde_json::private::RawValue";
 
 // A hook's event and payload, as a hook client could post them: no report may panic the
 // adapter, text that isn't JSON says nothing, every fact is about the agent the hook ran for, a
@@ -40,17 +37,20 @@ fuzz_target!(|input: (&str, &[u8])| {
         session: None,
     };
     let read = claude.ingest(Report::Hook { event, payload }, &context);
-    // serde_json refuses text JavaScript reads: a lone surrogate's escape, a byte that isn't
-    // UTF-8, nesting past its limit, and, with the workspace's `raw_value`, an object whose first
-    // key is its raw value's private name, whose value it reads again as JSON text. Text with none
-    // of them that it refuses isn't JSON.
-    let plain = !payload.contains(&b'\\')
-        && std::str::from_utf8(payload).is_ok()
-        && payload.iter().filter(|&&b| b == b'[' || b == b'{').count() < 128
-        && !payload
-            .windows(RAW_VALUE_KEY.len())
-            .any(|w| w == RAW_VALUE_KEY);
-    if plain && serde_json::from_slice::<serde_json::Value>(payload).is_err() {
+    // The adapter reads the payload as lossy UTF-8, then as `prepared_json` makes it, which is none
+    // for nesting past its limit; text serde_json refuses of that isn't JSON. `IgnoredAny` reads
+    // what `Value` would, but not as JSON text when an object's first key is a raw value's private
+    // name. It accepts a number past a double's range, which the adapter refuses, so this holds
+    // one way there: what it refuses, the adapter does, not the converse.
+    let text = String::from_utf8_lossy(payload);
+    let refused = prepared_json(&text).is_none_or(|prepared| {
+        let mut reader = serde_json::Deserializer::from_str(&prepared);
+        reader.disable_recursion_limit();
+        IgnoredAny::deserialize(&mut reader)
+            .and_then(|_| reader.end())
+            .is_err()
+    });
+    if refused {
         assert_eq!(read, Ingested::nothing());
         return;
     }

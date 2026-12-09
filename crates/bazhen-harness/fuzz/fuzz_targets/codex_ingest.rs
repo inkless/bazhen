@@ -2,9 +2,11 @@
 
 use bazhen_harness::{
     AgentId, Gate, HarnessDeps, HarnessId, Held, IngestContext, Ingested, Key, Observed, Reply,
-    Report, compiled,
+    Report, compiled, prepared_json,
 };
 use libfuzzer_sys::fuzz_target;
+use serde::Deserialize;
+use serde::de::IgnoredAny;
 
 // One notification, request or terminal title from Codex's app-server, as a server could send
 // it: no report may panic the adapter, text that isn't JSON says nothing, every fact is about a
@@ -52,12 +54,18 @@ fuzz_target!(|input: (u8, &str, &[u8], &str)| {
         assert_eq!(routed, None);
     }
     let read = codex.ingest(report, &context);
-    // serde_json refuses text JavaScript reads: a lone surrogate's escape, a byte that isn't
-    // UTF-8, nesting past its limit. Text with none of them that it refuses isn't JSON.
-    let plain = !params.contains(&b'\\')
-        && std::str::from_utf8(params).is_ok()
-        && params.iter().filter(|&&b| b == b'[' || b == b'{').count() < 128;
-    let not_json = plain && serde_json::from_slice::<serde_json::Value>(params).is_err();
+    // Params the adapter refuses, as lossy UTF-8 read as `prepared_json` makes it, say nothing:
+    // text serde_json refuses of that isn't JSON. `IgnoredAny` accepts a number past a double's
+    // range, which the adapter refuses, so this holds one way there: what it refuses, the adapter
+    // does, not the converse.
+    let text = String::from_utf8_lossy(params);
+    let not_json = prepared_json(&text).is_none_or(|prepared| {
+        let mut reader = serde_json::Deserializer::from_str(&prepared);
+        reader.disable_recursion_limit();
+        IgnoredAny::deserialize(&mut reader)
+            .and_then(|_| reader.end())
+            .is_err()
+    });
     if matches!(report, Report::Hook { .. }) || (not_json && kind % 4 < 2) {
         assert_eq!(read, Ingested::nothing());
     }

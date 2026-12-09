@@ -106,7 +106,7 @@ pub(crate) const MAX_DEPTH: usize = 512;
 /// `text` with each lone surrogate's escape, which `serde_json` refuses, made U+FFFD's; none when
 /// it nests deeper than [`MAX_DEPTH`]. One pass: JSON's structure is ASCII, which no byte of a
 /// multibyte character is.
-fn prepared(text: &str) -> Option<Cow<'_, str>> {
+pub(crate) fn prepared(text: &str) -> Option<Cow<'_, str>> {
     let bytes = text.as_bytes();
     let mut lone = Vec::new();
     let (mut depth, mut in_string, mut at) = (0_usize, false, 0);

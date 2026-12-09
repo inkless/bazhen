@@ -35,6 +35,15 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
+/// The text a hook payload is parsed from, as the adapters' JSON reader prepares it: `text` with lone
+/// surrogates' escapes made U+FFFD's, or none when it nests too deep. For the fuzz targets, which
+/// judge what the adapters refuse by what serde_json refuses of this.
+#[doc(hidden)]
+#[must_use]
+pub fn prepared_json(text: &str) -> Option<std::borrow::Cow<'_, str>> {
+    js::prepared(text)
+}
+
 /// A future an adapter's async method returns, boxed so a `dyn Harness` can be held.
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
