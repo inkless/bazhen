@@ -29,7 +29,7 @@ pub fn uid(pid: Pid) -> io::Result<u32> {
 
 /// The name the kernel keeps for `pid`, as `ps -o comm` shows it on Linux: the file name of the
 /// program it last executed, cut to 15 bytes on Linux and 16 on macOS, unless the process renamed
-/// itself since.
+/// itself since. A zombie keeps its name until it is reaped.
 ///
 /// # Errors
 ///
@@ -85,6 +85,18 @@ pub fn environ(pid: Pid) -> io::Result<Vec<OsString>> {
     {
         crate::macos::environ(pid)
     }
+}
+
+/// Whether the process that started at `start`, in epoch seconds as `start_time::of` gives it,
+/// at `pid` has exited: it is a zombie its parent hasn't reaped, or no process has the pid, or one
+/// that started at another time does.
+///
+/// # Errors
+///
+/// When its record can't be read.
+#[cfg(target_os = "macos")]
+pub fn has_exited(pid: Pid, start: u64) -> io::Result<bool> {
+    crate::macos::has_exited(pid, start)
 }
 
 /// The processes running as effective user `uid`, from libproc's `proc_listpids`.
@@ -297,6 +309,21 @@ mod tests {
         let file = exe.file_name().unwrap().as_bytes();
         assert!(name.len() >= 15.min(file.len()), "{name:?}");
         assert!(file.starts_with(name.as_bytes()), "{name:?} of {exe:?}");
+    }
+
+    /// A child that has exited keeps its name until it is reaped, as it keeps its start.
+    #[test]
+    fn reads_the_name_of_a_child_that_has_exited_and_is_not_yet_reaped() {
+        let mut child = std::process::Command::new("true").spawn().unwrap();
+        let pid = Pid::from_child(&child);
+        rustix::process::waitid(
+            rustix::process::WaitId::Pid(pid),
+            rustix::process::WaitIdOptions::EXITED | rustix::process::WaitIdOptions::NOWAIT,
+        )
+        .unwrap();
+        let name = comm(pid);
+        child.wait().unwrap();
+        assert_eq!(name.ok(), Some(OsString::from("true")));
     }
 
     #[test]

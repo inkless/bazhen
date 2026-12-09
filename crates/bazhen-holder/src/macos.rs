@@ -37,6 +37,9 @@ const KINFO_PROC_SIZE: usize = 648;
 /// (4), and `kp_proc.p_pid`, the next 4-byte-aligned field after it.
 const P_STAT_AT: usize = 36;
 const P_PID_AT: usize = 40;
+/// `kp_proc.p_comm`, `MAXCOMLEN + 1` bytes, NUL-ended: after `p_sigcatch`, which ends at 240,
+/// `p_priority`, `p_usrpri` and `p_nice` take a byte each.
+const P_COMM: std::ops::Range<usize> = 243..260;
 /// How many times `pids` asks again when processes were started between its two `sysctl` calls.
 const LIST_TRIES: usize = 4;
 
@@ -63,6 +66,11 @@ pub(crate) fn start_micros(pid: Pid) -> Result<u64, StartTimeError> {
 
 /// `pid`'s start, its `tv_sec` and its `tv_usec`.
 fn start(pid: Pid) -> Result<(u64, u64), StartTimeError> {
+    start_and_stat(pid).map(|(start, _)| start)
+}
+
+/// `pid`'s start, as `start` gives it, and its `p_stat`, from one `kinfo_proc`.
+fn start_and_stat(pid: Pid) -> Result<((u64, u64), u8), StartTimeError> {
     let raw = pid.as_raw_nonzero().get();
     let unreadable = |source: io::Error| StartTimeError::Unreadable { pid: raw, source };
     let info = kinfo(pid)?;
@@ -80,7 +88,16 @@ fn start(pid: Pid) -> Result<(u64, u64), StartTimeError> {
         .filter(|&micros| micros < 1_000_000)
         .ok_or_else(|| unreadable(io::Error::other(format!("a start of {micros} us"))))?;
     let seconds = u64::try_from(seconds).map_err(|e| unreadable(io::Error::other(e)))?;
-    Ok((seconds, micros))
+    let stat = info
+        .get(P_STAT_AT)
+        .copied()
+        .ok_or_else(|| unreadable(io::Error::other("no state")))?;
+    Ok(((seconds, micros), stat))
+}
+
+/// Whether a `p_stat` is `SZOMB`, a process that has exited and isn't reaped yet.
+fn is_zombie(stat: u8) -> bool {
+    u8::try_from(libc::SZOMB) == Ok(stat)
 }
 
 /// `pid`'s `kinfo_proc`, as bytes.
@@ -188,10 +205,8 @@ pub(crate) fn visit(pid: Pid, session: Pid, signal: Option<Signal>) -> Member {
     if bazhen_pid::session(Some(pid)).ok().flatten() != Some(session) {
         return Member::Outside;
     }
-    match kinfo(pid) {
-        Ok(info) if info.get(P_STAT_AT).copied() == u8::try_from(libc::SZOMB).ok() => {
-            return Member::Outside;
-        }
+    match start_and_stat(pid) {
+        Ok((_, stat)) if is_zombie(stat) => return Member::Outside,
         Ok(_) => {}
         Err(StartTimeError::Absent(_)) => return Member::Outside,
         Err(StartTimeError::Unreadable { .. }) => return Member::Failed,
@@ -240,20 +255,34 @@ impl ExitWatch {
     }
 }
 
-/// The name `pid` runs as, from its `proc_bsdshortinfo`: the file name of the program it last
-/// executed, cut to 16 bytes.
+/// The name `pid` runs as, its `kinfo_proc`'s `p_comm`: the file name of the program it last
+/// executed, cut to 16 bytes. The kernel gives it for a zombie too, where `proc_pidinfo` answers
+/// `ESRCH`. A pid no process has is `ESRCH`.
 pub(crate) fn comm(pid: Pid) -> io::Result<OsString> {
-    let info = bazhen_pid::short_info(pid)?;
-    let name: Vec<u8> = info
-        .pbsi_comm
+    let info = kinfo(pid).map_err(|e| match e {
+        StartTimeError::Absent(_) => io::Error::from_raw_os_error(libc::ESRCH),
+        StartTimeError::Unreadable { source, .. } => source,
+    })?;
+    let name = info
+        .get(P_COMM)
+        .ok_or_else(|| io::Error::other(format!("process {pid:?}'s record holds no name")))?
         .iter()
-        .map(|c| {
-            let [byte] = c.to_ne_bytes();
-            byte
-        })
+        .copied()
         .take_while(|&byte| byte != 0)
         .collect();
     Ok(OsString::from_vec(name))
+}
+
+/// Whether the process that started at `started`, in epoch seconds, at `pid` has exited: it is a
+/// zombie its parent hasn't reaped, or no process has the pid, or one that started at another
+/// time does. Its start and its state are read from one `kinfo_proc`, so a pid reaped and
+/// taken between them can't read as the process still running.
+pub(crate) fn has_exited(pid: Pid, started: u64) -> io::Result<bool> {
+    match start_and_stat(pid) {
+        Ok(((seconds, _), stat)) => Ok(seconds != started || is_zombie(stat)),
+        Err(StartTimeError::Absent(_)) => Ok(true),
+        Err(StartTimeError::Unreadable { source, .. }) => Err(source),
+    }
 }
 
 /// The effective uid `pid` runs as, from its `proc_bsdshortinfo`.
