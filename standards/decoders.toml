@@ -793,9 +793,8 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   reads config.toml only to hand its bytes to parse_config, which its config target fuzzes"""
 "crates/bazhen-falsify/src/rust_half.rs::cargo_config_refused" = """\
   reads cargo configs only to hand their text to config_failures; parses nothing itself"""
-"crates/bazhen-falsify/src/rust_half.rs::mutate" = """\
-  reads the branch's own Rust sources to hand them to TestCode, and nextest's and cargo-mutants' \
-  output to the nextest and mutants parsers; parses nothing itself"""
+"crates/bazhen-falsify/src/rust_half.rs::read_sources" = """\
+  reads the branch's own Rust sources to hand them to TestCode; parses nothing itself"""
 "crates/bazhen-falsify/src/rust_half.rs::install_command" = """\
   reads the repository's own rust-tools.json for the pinned versions, through serde_json"""
 "crates/bazhen-falsify/src/runner.rs::Runner::capture_status" = """\
@@ -1858,6 +1857,9 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-standards/src/configs.rs::text" = """\
   reads a pinned config of the repository's own as UTF-8 for its caller, which compares it with \
   its pin through toml's parser; parses nothing itself"""
+"crates/bazhen-standards/src/fn_length.rs::threshold" = """\
+  reads the repository's own clippy.toml as UTF-8 text and hands it to the toml crate, whose \
+  parser is the decoder and is fuzzed upstream; it reads one integer from the table"""
 "crates/bazhen-standards/src/flags.rs::failures" = """\
   reads the repository's own files only to search them for a flag with regex-automata; parses \
   nothing"""
