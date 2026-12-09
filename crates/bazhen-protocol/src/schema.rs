@@ -634,4 +634,26 @@ mod tests {
             "{messages:?}"
         );
     }
+
+    /// A schema whole but for what a root and a type's doc comment give it: its dialect, its name
+    /// and its description, which differ between two types that describe one list.
+    fn bounds(schema: Schema) -> serde_json::Value {
+        let mut value = schema.to_value();
+        if let Some(object) = value.as_object_mut() {
+            object.remove("$schema");
+            object.remove("title");
+            object.remove("description");
+        }
+        value
+    }
+
+    #[test]
+    fn holds_the_version_list_to_the_holder_protocols_version_bounds() {
+        let holder = bounds(schemars::schema_for!(bazhen_holder_proto::body::Versions));
+        assert_eq!(bounds(schemars::schema_for!(HolderVersionList)), holder);
+        let restart = schemars::schema_for!(crate::events::TerminalNeedsRestart).to_value();
+        let field = restart.pointer("/properties/protocol").cloned();
+        let field = field.and_then(|f| Schema::try_from(f).ok());
+        assert_eq!(field.map(bounds), Some(holder));
+    }
 }
