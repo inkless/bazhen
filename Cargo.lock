@@ -541,6 +541,7 @@ version = "0.1.0"
 dependencies = [
  "bazhen-rails",
  "clap",
+ "regex-automata",
  "serde_json",
  "sha2",
 ]

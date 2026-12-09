@@ -5,7 +5,7 @@
 //! where the daemon's edge reads the message, must agree, but for the cases `KNOWN_MISMATCHES`
 //! lists.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value, json};
 
@@ -552,6 +552,20 @@ struct Walk<'a> {
     plants: Vec<Plant>,
     problems: BTreeSet<String>,
     schema: &'a str,
+    reached: Reached,
+}
+
+/// The branches of each union a message's examples walked, by the union's place: how many it has,
+/// and which of them an example was.
+type Reached = BTreeMap<String, (usize, BTreeSet<usize>)>;
+
+/// What a union holds for an example: how many branches it has but null, which of them the example
+/// is, and that branch.
+#[derive(Clone, Copy)]
+struct Pick<'a> {
+    count: usize,
+    index: Option<usize>,
+    branch: Option<&'a Value>,
 }
 
 /// The keywords that describe a value without holding it to anything: the walk plants no case for
@@ -632,8 +646,87 @@ fn branch_step(branches: &[&Value], value: &Value) -> Option<String> {
     Some(format!("({key}={shown})"))
 }
 
+/// A union's place, as a pointer with each array index a `*`, so that every example's walk of it
+/// is the one place.
+fn canonical(path: &[String]) -> String {
+    let shown: Vec<String> = path
+        .iter()
+        .map(|segment| {
+            if segment.parse::<usize>().is_ok() {
+                "*".to_owned()
+            } else {
+                segment.clone()
+            }
+        })
+        .collect();
+    pointer(&shown)
+}
+
 fn is_branch_step(segment: &str) -> bool {
     segment.starts_with('(') && segment.ends_with(')')
+}
+
+/// Whether `text` is within `schema`'s lengths and matches its pattern, but for a negative
+/// lookahead, which only refuses strings the rest of the pattern takes: a string the pattern's
+/// other part refuses is not one the schema describes, which is what a union's branch needs.
+fn holds_string(schema: &Value, text: &str) -> bool {
+    let length = u64::try_from(text.chars().count()).unwrap_or(u64::MAX);
+    let min = schema.get("minLength").and_then(Value::as_u64);
+    let max = schema.get("maxLength").and_then(Value::as_u64);
+    if min.is_some_and(|min| length < min) || max.is_some_and(|max| length > max) {
+        return false;
+    }
+    let Some(pattern) = schema.get("pattern").and_then(Value::as_str) else {
+        return true;
+    };
+    matcher(pattern).is_none_or(|pattern| pattern.is_match(text))
+}
+
+/// A matcher of `pattern` but for its negative lookaheads, or `None` for a pattern it can't
+/// read, which `Walk::string` reports.
+fn matcher(pattern: &str) -> Option<regex_automata::meta::Regex> {
+    regex_automata::meta::Regex::builder()
+        .syntax(regex_automata::util::syntax::Config::new().unicode(false))
+        .build(&without_lookaheads(pattern))
+        .ok()
+}
+
+/// `pattern` without each `(?!…)` group, and its `\/` written `/`, which JavaScript's patterns
+/// escape and the regex crate's don't.
+fn without_lookaheads(pattern: &str) -> String {
+    let chars: Vec<char> = pattern.chars().collect();
+    let mut kept = String::new();
+    let mut depth = 0_usize;
+    let mut at = 0;
+    while let Some(&c) = chars.get(at) {
+        if c == '\\' {
+            if depth == 0 && chars.get(at + 1) == Some(&'/') {
+                kept.push('/');
+            } else if depth == 0 {
+                kept.extend(chars.iter().skip(at).take(2));
+            }
+            at += 2;
+            continue;
+        }
+        if depth == 0
+            && c == '('
+            && chars
+                .get(at + 1..)
+                .is_some_and(|rest| rest.starts_with(&['?', '!']))
+        {
+            depth = 1;
+            at += 3;
+            continue;
+        }
+        match c {
+            '(' if depth > 0 => depth += 1,
+            ')' if depth > 0 => depth -= 1,
+            _ if depth == 0 => kept.push(c),
+            _ => {}
+        }
+        at += 1;
+    }
+    kept
 }
 
 /// Whether `value` could be what `schema` describes, by its type, its constants and its
@@ -644,6 +737,12 @@ fn fits(schema: &Value, value: &Value) -> bool {
     }
     if let Some(Value::Array(values)) = schema.get("enum") {
         return values.contains(value);
+    }
+    if value
+        .as_str()
+        .is_some_and(|text| !holds_string(schema, text))
+    {
+        return false;
     }
     let typed = match (type_of(schema), value) {
         (None, _)
@@ -766,19 +865,18 @@ impl<'a> Walk<'a> {
                 }
             }
         }
-        let pick = |schema: Option<&'a Value>, walk: &Self| -> Option<Option<&'a Value>> {
+        let pick = |schema: Option<&'a Value>, walk: &Self| -> Option<Pick<'a>> {
             let schema = schema?;
-            let branches = branches(schema)?;
-            let index = branches
+            let live: Vec<&'a Value> = branches(schema)?
                 .iter()
                 .filter(|b| !is_null(walk.resolved(b)))
-                .position(|b| fits(walk.resolved(b), value));
-            Some(index.and_then(|i| {
-                branches
-                    .iter()
-                    .filter(|b| !is_null(walk.resolved(b)))
-                    .nth(i)
-            }))
+                .collect();
+            let index = live.iter().position(|b| fits(walk.resolved(b), value));
+            Some(Pick {
+                count: live.len(),
+                index,
+                branch: index.and_then(|i| live.get(i).copied()),
+            })
         };
         let index_rust = pick(node.rust, self);
         let index_protocol = pick(node.protocol, self);
@@ -786,8 +884,30 @@ impl<'a> Walk<'a> {
             if value.is_null() {
                 return;
             }
-            let rust = index_rust.unwrap_or(node.rust);
-            let protocol = index_protocol.unwrap_or(node.protocol);
+            for union in [node.rust, node.protocol].into_iter().flatten() {
+                let unreadable = branches(union).into_iter().flatten().any(|branch| {
+                    let pattern = self.resolved(branch).get("pattern").and_then(Value::as_str);
+                    pattern.is_some_and(|pattern| matcher(pattern).is_none())
+                });
+                if unreadable {
+                    self.problem(
+                        path,
+                        "the corpus can't read a pattern of the union, so can't tell which branch an example is",
+                    );
+                }
+            }
+            if let Some(Pick {
+                count,
+                index: Some(index),
+                ..
+            }) = index_rust.or(index_protocol)
+            {
+                let reached = self.reached.entry(canonical(path)).or_default();
+                reached.0 = count;
+                reached.1.insert(index);
+            }
+            let rust = index_rust.map_or(node.rust, |pick| pick.branch);
+            let protocol = index_protocol.map_or(node.protocol, |pick| pick.branch);
             if rust.is_none() && protocol.is_none() {
                 return;
             }
@@ -1478,12 +1598,14 @@ pub(crate) fn plant(
         };
         let theirs = protocol(name);
         let mut seen = BTreeSet::new();
+        let mut reached = Reached::new();
         for (plants, example) in examples(&fixture) {
             let mut walk = Walk {
                 defs,
                 plants: Vec::new(),
                 problems: BTreeSet::new(),
                 schema: name,
+                reached: Reached::new(),
             };
             walk.plant(&Vec::new(), "example", Edit::Keep, true);
             if plants {
@@ -1494,6 +1616,11 @@ pub(crate) fn plant(
                 walk.walk(node, example, &Vec::new());
             }
             problems.append(&mut walk.problems);
+            for (place, (count, indexes)) in std::mem::take(&mut walk.reached) {
+                let entry = reached.entry(place).or_default();
+                entry.0 = count;
+                entry.1.extend(indexes);
+            }
             for plant in &walk.plants {
                 let Some(body) = planted(example, plant) else {
                     continue;
@@ -1507,6 +1634,13 @@ pub(crate) fn plant(
                         accept: plant.accept,
                     });
                 }
+            }
+        }
+        for (place, (count, indexes)) in reached {
+            for branch in (0..count).filter(|branch| !indexes.contains(branch)) {
+                problems.insert(format!(
+                    "{name}{place}: no example fits branch {branch} of its union, so the corpus plants no case in it"
+                ));
             }
         }
     }
@@ -1644,7 +1778,14 @@ mod tests {
         };
         let union = json!({ "anyOf": [branch("a.b"), branch("c")] });
         let example = json!({ "entity": "e", "type": "a.b", "n": "x" });
-        let cases = planted_in(&union, None, &example).unwrap();
+        let other = json!({ "entity": "e", "type": "c", "n": "x" });
+        let fixture = json!([
+            { "name": "a.b", "wire": example },
+            { "name": "c", "wire": other },
+        ]);
+        let mut defs = Map::new();
+        defs.insert("M".to_owned(), union);
+        let cases = plant(&defs, &|_| None, &|_| Some(fixture.clone())).unwrap();
         assert!(
             has(&cases, "/(type=a.b)/n", "underMinLength", false),
             "{cases:?}"
@@ -1656,6 +1797,107 @@ mod tests {
                 .any(|c| c.body == r#"{"entity":"e","n":"","type":"a.b"}"#),
             "{cases:?}"
         );
+    }
+
+    /// A message of one field, `x`, a union of `branches`.
+    fn union_of(branches: &[Value]) -> Value {
+        json!({
+            "type": "object",
+            "properties": { "x": { "anyOf": branches } },
+            "required": ["x"],
+        })
+    }
+
+    #[test]
+    fn walks_the_branch_of_a_union_an_example_fits_by_its_lengths_and_pattern() {
+        let short = json!({ "type": "string", "maxLength": 3 });
+        let long = json!({ "type": "string", "minLength": 4 });
+        let union = union_of(&[short.clone(), long.clone()]);
+        let cases = planted_in(&union, None, &json!({ "x": "abcd" }));
+        let problems = cases.unwrap_err();
+        assert_eq!(
+            problems,
+            ["M/x: no example fits branch 0 of its union, so the corpus plants no case in it"]
+        );
+        let both = |example: &str| {
+            let fixture = json!([
+                { "name": "long", "wire": { "x": "abcd" } },
+                { "name": "short", "wire": { "x": example } },
+            ]);
+            let mut defs = Map::new();
+            defs.insert("M".to_owned(), union.clone());
+            plant(&defs, &|_| None, &|_| Some(fixture.clone())).unwrap()
+        };
+        let cases = both("abc");
+        let bodies = |kind: &str| -> Vec<String> {
+            cases
+                .iter()
+                .filter(|c| c.kind == kind)
+                .map(|c| c.body.clone())
+                .collect()
+        };
+        assert_eq!(bodies("underMinLength"), [r#"{"x":"aaa"}"#]);
+        assert_eq!(bodies("pastMaxLength"), [r#"{"x":"aaaa"}"#]);
+    }
+
+    #[test]
+    fn walks_the_branch_a_pattern_holds_of_two_strings_in_a_union() {
+        let id = json!({ "type": "string", "pattern": "^agent_[0-9a-f]{4}$" });
+        let name = json!({
+            "type": "string",
+            "pattern": "^(?!(?:agent)_[0-9a-f]{4}$)[A-Za-z0-9][A-Za-z0-9_-]{0,5}$",
+        });
+        let fixture = json!([
+            { "name": "id", "wire": { "x": "agent_00ff" } },
+            { "name": "name", "wire": { "x": "dev-1" } },
+        ]);
+        let mut defs = Map::new();
+        defs.insert("M".to_owned(), union_of(&[id, name]));
+        let cases = plant(&defs, &|_| None, &|_| Some(fixture.clone())).unwrap();
+        let bodies = |kind: &str| -> Vec<String> {
+            cases
+                .iter()
+                .filter(|c| c.kind == kind)
+                .map(|c| c.body.clone())
+                .collect()
+        };
+        assert_eq!(
+            bodies("patternMiddleReplaced"),
+            [r#"{"x":"agent!00ff"}"#, r#"{"x":"de!-1"}"#]
+        );
+    }
+
+    #[test]
+    fn refuses_a_union_branch_no_example_fits_and_a_pattern_it_cant_read() {
+        let a = json!({ "type": "string", "pattern": "^a$" });
+        let b = json!({ "type": "string", "pattern": "^b$" });
+        let problems = planted_in(&union_of(&[a, b]), None, &json!({ "x": "a" })).unwrap_err();
+        assert_eq!(
+            problems,
+            ["M/x: no example fits branch 1 of its union, so the corpus plants no case in it"]
+        );
+        let unreadable = json!({ "type": "string", "pattern": "^a{$" });
+        let other = json!({ "type": "string", "pattern": "^b$" });
+        let problems =
+            planted_in(&union_of(&[unreadable, other]), None, &json!({ "x": "b" })).unwrap_err();
+        assert!(
+            problems
+                .iter()
+                .any(|p| p.starts_with("M/x: the corpus can't read a pattern of the union")),
+            "{problems:?}"
+        );
+    }
+
+    #[test]
+    fn reads_a_pattern_without_its_negative_lookaheads_and_its_escaped_slash() {
+        for (pattern, read) in [
+            ("^(?!(?:a|b)_x$)[a-z]+$", "^[a-z]+$"),
+            ("^[a-z](?!x)(?:y)$", "^[a-z](?:y)$"),
+            ("^\\/a\\.(?!b)$", "^/a\\.$"),
+            ("^a\\(?!b)$", "^a\\(?!b)$"),
+        ] {
+            assert_eq!(without_lookaheads(pattern), read, "{pattern}");
+        }
     }
 
     #[test]
@@ -2174,6 +2416,7 @@ mod tests {
             plants: Vec::new(),
             problems: BTreeSet::new(),
             schema: "M",
+            reached: Reached::new(),
         };
         let at = vec!["a".to_owned()];
         walk.plant(&at, "k", Edit::Put(json!(1)), true);
