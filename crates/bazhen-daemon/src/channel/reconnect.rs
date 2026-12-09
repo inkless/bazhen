@@ -1456,7 +1456,7 @@ mod tests {
 
     #[test]
     fn keeps_what_came_after_a_sessions_reply_behind_it_while_an_outside_request_waits() {
-        let dir = TempDir::new("channel-reload-outside-waiting");
+        let dir = TempDir::new("channel-reload-waits");
         paused().block_on(within(LIMIT, async {
             let listener = listen(&dir);
             let mut rig = rig(&dir, vec![bound("s1")], never_started());
@@ -1486,7 +1486,7 @@ mod tests {
 
     #[test]
     fn tells_what_came_after_an_outside_reply_ahead_of_a_session_whose_reply_came_later() {
-        let dir = TempDir::new("channel-reload-outside-first");
+        let dir = TempDir::new("channel-reload-ahead");
         paused().block_on(within(LIMIT, async {
             let listener = listen(&dir);
             let mut rig = rig(&dir, vec![bound("s1")], never_started());
