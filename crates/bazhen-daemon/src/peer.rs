@@ -7,7 +7,7 @@ use std::io;
 use std::net::SocketAddr;
 use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use bazhen_peer::tcp::{self, Candidate, ProcView, Scan, Wanted};
 use bazhen_peer::{Connector, Peer, Refused};
@@ -510,6 +510,7 @@ pub(crate) struct Peers {
     deadline: Duration,
     read: Arc<ReadFn>,
     tcp: Arc<Tcp>,
+    warned: Arc<Warned>,
 }
 
 impl std::fmt::Debug for Peers {
@@ -538,6 +539,7 @@ impl Peers {
             tcp_turns: Arc::new(Semaphore::new(MAX_READING)),
             deadline,
             read: Arc::new(read),
+            warned: Arc::new(Warned::default()),
             #[cfg(target_os = "linux")]
             tcp: Arc::new(Tcp::new(
                 Arc::new(tcp::Proc),
@@ -553,6 +555,11 @@ impl Peers {
                 None,
             )),
         }
+    }
+
+    /// The warns about the callers these read, which they share with every copy of them.
+    pub(crate) fn warned(&self) -> Arc<Warned> {
+        Arc::clone(&self.warned)
     }
 
     /// These, reading TCP callers with `tcp`.
@@ -810,6 +817,85 @@ pub(crate) fn reading_of(peer: &Peer, terminals: &TerminalPids) -> Reading {
     outside
 }
 
+/// How long a kind of warn is withheld after one is logged, however many callers it would say it of.
+const WARN_EVERY: Duration = Duration::from_secs(60);
+
+/// What a warn says of a caller. The set is closed, and each stands for every caller refused or
+/// told to retry for the same reason, whatever pid or error its text names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Kind {
+    Late,
+    Unread,
+    Retry,
+    Unheld,
+    NoHolder,
+    HoldersDiffer,
+}
+
+/// The warns about callers, each kind logged at once the first time and then at most once in
+/// `every`, with how many it withheld since. A caller can be refused on every request it makes, and
+/// the log would grow by a line each. Nothing flushes a count when callers stop, so the last of a
+/// burst can go unsaid until its kind comes again.
+pub(crate) struct Warned {
+    every: Duration,
+    now: Arc<dyn Fn() -> Instant + Send + Sync>,
+    kinds: Mutex<HashMap<Kind, Slot>>,
+}
+
+struct Slot {
+    logged: Instant,
+    withheld: u64,
+}
+
+impl Default for Warned {
+    fn default() -> Self {
+        Self::new(WARN_EVERY, Instant::now)
+    }
+}
+
+impl Warned {
+    fn new(every: Duration, now: impl Fn() -> Instant + Send + Sync + 'static) -> Self {
+        Self {
+            every,
+            now: Arc::new(now),
+            kinds: Mutex::new(HashMap::new()),
+        }
+    }
+
+    /// How many of `kind` were withheld since the last logged, if this one is to be logged, and
+    /// `None` if it is withheld too.
+    fn due(&self, kind: Kind) -> Option<u64> {
+        let now = (self.now)();
+        let mut kinds = self.kinds.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(slot) = kinds.get_mut(&kind) else {
+            kinds.insert(
+                kind,
+                Slot {
+                    logged: now,
+                    withheld: 0,
+                },
+            );
+            return Some(0);
+        };
+        if now.saturating_duration_since(slot.logged) >= self.every {
+            slot.logged = now;
+            return Some(std::mem::take(&mut slot.withheld));
+        }
+        slot.withheld = slot.withheld.saturating_add(1);
+        None
+    }
+
+    fn warn(&self, kind: Kind, message: &str) {
+        match self.due(kind) {
+            None => {}
+            Some(0) => tracing::warn!("{message}"),
+            Some(withheld) => {
+                tracing::warn!("{message} ({withheld} more like it since the last one logged)");
+            }
+        }
+    }
+}
+
 /// The reading the guard takes: a peer that can't be read for sure is refused, never the human's,
 /// and one not read in time is late. Each is logged with why, since the caller may not say.
 ///
@@ -818,32 +904,39 @@ pub(crate) fn reading_of(peer: &Peer, terminals: &TerminalPids) -> Reading {
 /// `terminals`'.
 pub(crate) fn reading<E>(
     read: PeerRead,
+    warned: &Warned,
     terminals: impl FnOnce() -> Result<TerminalPids, E>,
 ) -> Result<Reading, E> {
     Ok(match read {
         PeerRead::Late => {
-            tracing::warn!("a caller's process wasn't read in time; it was told to try again");
+            warned.warn(
+                Kind::Late,
+                "a caller's process wasn't read in time; it was told to try again",
+            );
             Reading::Late
         }
         PeerRead::Unread(why) => {
             let why = format!("the caller's process can't be read for sure: {why}");
-            tracing::warn!("refused a caller: {why}");
+            warned.warn(Kind::Unread, &format!("refused a caller: {why}"));
             Reading::Refused(why)
         }
         PeerRead::Retry(why) => {
-            tracing::warn!("a caller changed while it was read; it was told to try again: {why}");
+            warned.warn(
+                Kind::Retry,
+                &format!("a caller changed while it was read; it was told to try again: {why}"),
+            );
             Reading::Late
         }
         PeerRead::Read(peer) => reading_of(&peer, &terminals()?),
-        PeerRead::Held(peers) => held(&peers, &terminals()?),
-        PeerRead::Unheld(peers) => unheld(&peers, &terminals()?),
+        PeerRead::Held(peers) => held(&peers, warned, &terminals()?),
+        PeerRead::Unheld(peers) => unheld(&peers, warned, &terminals()?),
     })
 }
 
 /// What the processes that may hold a TCP caller's socket unseen say of it, where no process
 /// holding it can be read: `Unheld` when each reads as the human's, else refused, naming the
 /// first that doesn't, since it may be the caller.
-fn unheld(peers: &[Peer], terminals: &TerminalPids) -> Reading {
+fn unheld(peers: &[Peer], warned: &Warned, terminals: &TerminalPids) -> Reading {
     let pending = peers.iter().find_map(|peer| {
         let pid = peer.pid.as_raw_pid();
         match reading_of(peer, terminals) {
@@ -869,7 +962,7 @@ fn unheld(peers: &[Peer], terminals: &TerminalPids) -> Reading {
     });
     match pending {
         Some(why) => {
-            tracing::warn!("refused a caller: {why}");
+            warned.warn(Kind::Unheld, &format!("refused a caller: {why}"));
             Reading::Refused(why)
         }
         None => Reading::Unheld,
@@ -878,16 +971,19 @@ fn unheld(peers: &[Peer], terminals: &TerminalPids) -> Reading {
 
 /// What the processes holding a TCP caller's socket say of it: their reading when they all agree,
 /// else refused, since one of them may be an agent's.
-fn held(peers: &[Peer], terminals: &TerminalPids) -> Reading {
+fn held(peers: &[Peer], warned: &Warned, terminals: &TerminalPids) -> Reading {
     let mut readings = peers.iter().map(|peer| reading_of(peer, terminals));
-    let refused = |why: &str| {
-        tracing::warn!("refused a caller: {why}");
+    let refused = |kind, why: &str| {
+        warned.warn(kind, &format!("refused a caller: {why}"));
         Reading::Refused(why.to_owned())
     };
     match readings.next() {
-        None => refused("no process holds the caller's socket"),
+        None => refused(Kind::NoHolder, "no process holds the caller's socket"),
         Some(first) if readings.all(|other| other.is_as(&first)) => first,
-        Some(_) => refused("the processes holding the caller's socket read as different callers"),
+        Some(_) => refused(
+            Kind::HoldersDiffer,
+            "the processes holding the caller's socket read as different callers",
+        ),
     }
 }
 
@@ -1253,7 +1349,7 @@ mod tests {
     fn refuses_a_peer_it_cant_read_for_sure_never_taking_it_for_the_human_and_says_why() {
         let said = crate::shells::tests::Said::default();
         let _logging = said.logging();
-        let read = |read| reading(read, || Ok::<_, ()>(terminals())).unwrap();
+        let read = |read| reading(read, &Warned::default(), || Ok::<_, ()>(terminals())).unwrap();
         assert_eq!(
             [
                 read(PeerRead::Unread("why".into())),
@@ -1274,9 +1370,102 @@ mod tests {
             [1, 1]
         );
         assert_eq!(
-            reading(PeerRead::Read(chain(100, 100, &[1])), || Err("store")),
+            reading(
+                PeerRead::Read(chain(100, 100, &[1])),
+                &Warned::default(),
+                || Err("store")
+            ),
             Err("store")
         );
+    }
+
+    /// A limiter on a clock that moves only as the test says, in seconds.
+    fn warned_by(clock: &Arc<std::sync::atomic::AtomicU64>) -> Warned {
+        let start = Instant::now();
+        let clock = Arc::clone(clock);
+        Warned::new(WARN_EVERY, move || {
+            start + Duration::from_secs(clock.load(std::sync::atomic::Ordering::Relaxed))
+        })
+    }
+
+    #[test]
+    fn logs_the_first_refusal_of_a_reason_and_not_one_line_for_every_caller_after_it() {
+        let said = crate::shells::tests::Said::default();
+        let _logging = said.logging();
+        let warned = warned_by(&Arc::default());
+        for _ in 0..200 {
+            let refused = reading(PeerRead::Unread("why".into()), &warned, || {
+                Ok::<_, ()>(terminals())
+            });
+            assert_eq!(
+                refused,
+                Ok(Reading::Refused(
+                    "the caller's process can't be read for sure: why".into()
+                ))
+            );
+        }
+        assert_eq!(
+            said.times("refused a caller: the caller's process can't be read for sure: why"),
+            1
+        );
+        assert_eq!(said.times("more like it"), 0);
+    }
+
+    #[test]
+    fn logs_the_first_of_each_reason_whatever_was_logged_of_the_others() {
+        let said = crate::shells::tests::Said::default();
+        let _logging = said.logging();
+        let warned = warned_by(&Arc::default());
+        let under = |at: i32| chain(at, at, &[100, 10, 1]);
+        let reads = [
+            PeerRead::Late,
+            PeerRead::Unread("why".into()),
+            PeerRead::Retry("it moved".into()),
+            PeerRead::Held(vec![]),
+            PeerRead::Held(vec![under(150), chain(950, 950, &[1])]),
+            PeerRead::Unheld(vec![under(150)]),
+        ];
+        for _ in 0..3 {
+            for read in reads.clone() {
+                reading(read, &warned, || Ok::<_, ()>(terminals())).unwrap();
+            }
+        }
+        assert_eq!(said.text().lines().count(), 6);
+        for line in [
+            "a caller's process wasn't read in time; it was told to try again",
+            "refused a caller: the caller's process can't be read for sure: why",
+            "a caller changed while it was read; it was told to try again: it moved",
+            "refused a caller: no process holds the caller's socket",
+            "refused a caller: the processes holding the caller's socket read as different callers",
+            "refused a caller: no process holding the caller's socket can be read, and pid 150, \
+             which may hold it, is agent",
+        ] {
+            assert_eq!(said.times(line), 1, "{line}");
+        }
+    }
+
+    #[test]
+    fn logs_a_reason_again_after_the_interval_with_how_many_it_withheld_and_counts_afresh() {
+        let said = crate::shells::tests::Said::default();
+        let _logging = said.logging();
+        let clock = Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let warned = warned_by(&clock);
+        let late = |at: u64| {
+            clock.store(at, std::sync::atomic::Ordering::Relaxed);
+            reading(PeerRead::Late, &warned, || Ok::<_, ()>(terminals())).unwrap()
+        };
+        let every = WARN_EVERY.as_secs();
+        for at in [0, 1, 2, every - 1] {
+            assert_eq!(late(at), Reading::Late);
+        }
+        assert_eq!(said.times("it was told to try again"), 1);
+        late(every);
+        assert_eq!(said.times("it was told to try again"), 2);
+        assert_eq!(said.times("(3 more like it since the last one logged)"), 1);
+        late(every + 1);
+        late(2 * every);
+        assert_eq!(said.times("it was told to try again"), 3);
+        assert_eq!(said.times("(1 more like it since the last one logged)"), 1);
     }
 
     fn socket() -> (PeerSocket, UnixStream) {
@@ -1839,7 +2028,7 @@ mod tests {
         assert_eq!(
             (
                 reads.clone(),
-                reads.map(|read| reading(read, || Ok::<_, ()>(terminals())))
+                reads.map(|read| reading(read, &Warned::default(), || Ok::<_, ()>(terminals())))
             ),
             (
                 [
@@ -1854,7 +2043,11 @@ mod tests {
     #[test]
     fn reads_a_tcp_caller_as_its_holders_say_only_when_they_all_agree() {
         let under = |at: i32| chain(at, at, &[100, 10, 1]);
-        let held = |peers: Vec<Peer>| reading(PeerRead::Held(peers), || Ok::<_, ()>(terminals()));
+        let held = |peers: Vec<Peer>| {
+            reading(PeerRead::Held(peers), &Warned::default(), || {
+                Ok::<_, ()>(terminals())
+            })
+        };
         assert_eq!(
             [
                 held(vec![under(150), under(151)]),
@@ -1895,7 +2088,11 @@ mod tests {
         assert_eq!(
             reads
                 .iter()
-                .map(|read| reading(read.clone(), || Ok::<_, ()>(terminals())))
+                .map(|read| reading(
+                    read.clone(),
+                    &Warned::default(),
+                    || Ok::<_, ()>(terminals())
+                ))
                 .collect::<Vec<_>>(),
             [
                 Ok(Reading::Unheld),
@@ -2011,7 +2208,10 @@ mod tests {
         });
         let why = Refused::Unreadable(io::ErrorKind::PermissionDenied.into()).to_string();
         assert_eq!(
-            (read.clone(), reading(read, || Ok::<_, ()>(terminals()))),
+            (
+                read.clone(),
+                reading(read, &Warned::default(), || Ok::<_, ()>(terminals()))
+            ),
             (
                 PeerRead::Unread(why.clone()),
                 Ok(Reading::Refused(format!(
