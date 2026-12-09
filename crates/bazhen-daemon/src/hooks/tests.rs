@@ -517,17 +517,35 @@ fn takes_only_a_version_whose_major_is_this_ones_as_text() {
     );
 }
 
+impl Fixture {
+    /// The token the agent's process reads from its token file.
+    fn token(&self) -> String {
+        let dir = self.dir.path().join("run/agents");
+        let mut files = std::fs::read_dir(dir).unwrap();
+        let file = files.next().unwrap().unwrap().path();
+        assert!(files.next().is_none(), "the agent has more than one token");
+        std::fs::read_to_string(file).unwrap()
+    }
+}
+
+/// A hook past axum's default body limit, as the agent's token alone presents it: the hook
+/// routes have no limit, and what the agent did is recorded.
 #[test]
-fn takes_a_hook_past_axums_default_body_limit_as_the_typescript_daemon_does() {
+fn ingests_a_hook_past_axums_default_body_limit_as_the_typescript_daemon_does() {
     use tower::ServiceExt as _;
     let f = fixture();
+    let token = f.token();
     // A `PostToolUse` for an edit carries the whole file it wrote.
     let file = "x".repeat(3 << 20);
-    let payload = json!({ "hook_event_name": "PostToolUse", "session_id": "session-1",
-                          "tool_input": { "content": file } });
-    let hook = |path: &str, body: &Value| {
+    let payload = json!({
+        "hook_event_name": "PostToolUse", "session_id": "session-1", "tool_use_id": "toolu_1",
+        "prompt_id": "prompt-1", "tool_name": "Write", "tool_input": { "content": file },
+        "tool_response": { "type": "create" },
+    });
+    let post = |path: &str, body: &Value| {
         let request = axum::http::Request::post(path)
             .header("content-type", "application/json")
+            .header("bazhen-agent-token", &token)
             .body(axum::body::Body::from(body.to_string()))
             .unwrap();
         let router = crate::routes::socket_router(f.shared.clone());
@@ -537,9 +555,28 @@ fn takes_a_hook_past_axums_default_body_limit_as_the_typescript_daemon_does() {
         "protocolVersion": HOOK_PROTOCOL_VERSION, "agentId": f.agent.as_str(),
         "event": "PostToolUse", "pid": 77, "ppid": ROOT, "payload": payload,
     });
-    let ack = json!({ "agentId": f.agent.as_str(), "offered": [], "pad": file });
-    let (hooked, acked) = (hook("/v1/hooks", &body), hook("/v1/hooks/ack", &ack));
-    assert_eq!((reply_of(hooked).0, acked.status().as_u16()), (200, 200));
+    let hooked = post("/v1/hooks", &body);
+    assert_eq!(
+        (reply_of(hooked).0, f.doing()),
+        (200, vec![json!(["working", "native", 1, null])])
+    );
+}
+
+/// An ack of no offers changes nothing a test can read, so this proves only that its body is
+/// taken and answered, not that it is acted on.
+#[test]
+fn answers_an_ack_past_axums_default_body_limit() {
+    use tower::ServiceExt as _;
+    let f = fixture();
+    let ack = json!({ "agentId": f.agent.as_str(), "offered": [], "pad": "x".repeat(3 << 20) });
+    let request = axum::http::Request::post("/v1/hooks/ack")
+        .header("content-type", "application/json")
+        .header("bazhen-agent-token", f.token())
+        .body(axum::body::Body::from(ack.to_string()))
+        .unwrap();
+    let router = crate::routes::socket_router(f.shared.clone());
+    let acked = runtime().block_on(router.oneshot(request)).unwrap();
+    assert_eq!(ack_reply_of(acked), (200, None, "{}".to_owned()));
 }
 
 fn stop_in(session: &str) -> Value {
