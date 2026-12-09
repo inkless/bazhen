@@ -32,6 +32,7 @@ a review asks for something no check covers.
 | No dependency that signals any pid through a method: the crates `deny.toml` bans (§ Signals)                                            | `make deny`                                               |
 | A command line is parsed by clap's builder API: long flags only, nothing inferred                                                       | review; the api suites                                    |
 | API message types are hand-written serde, with examples that cover every field, enum value and tagged branch of their schema            | `make check` (`crates/bazhen-xtask/src/schema`)           |
+| A protocol type read from a JSON object refuses an array: `#[serde(remote = "<its name>")]` and `objects!`                              | `make check` (`crates/bazhen-standards`)                  |
 | JSON from outside becomes a `serde_json::Value` only through `bazhen_json`                                                              | review                                                    |
 | Async code owns every task, cancels through one token tree and never blocks the runtime                                                 | review                                                    |
 
@@ -570,6 +571,12 @@ planted corpus, each case of which the schema's own keywords judge, and the corp
 daemon's edge to the same schema, but for the cases `KNOWN_MISMATCHES` lists. The message types
 are hand-written serde. An object that isn't strict accepts fields it doesn't know, so only a
 strict one gets `#[serde(deny_unknown_fields)]`, and a field with a default may be missing.
+serde's derive reads a struct with named fields from an array of its fields as well, and an
+internally tagged enum from its tag and fields in an array, at any depth, though the schema says
+object. So each such type is derived with `#[serde(remote = "<its name>")]` and named in its module's
+`crate::object::objects!` call, whose impls read it only through `object::Object`, which refuses
+the array (`crates/bazhen-protocol/src/object.rs`). An enum with fields that isn't internally
+tagged can't be guarded so: its fields go in a struct of their own.
 
 The API fixtures, `packages/protocol/fixtures/api/`, are written by `make schema` from
 `crates/bazhen-protocol/examples/emit_api_fixtures.rs`. Their inputs are written by hand, in
