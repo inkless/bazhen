@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use axum::body::Bytes;
 use axum::extract::ws::{CloseFrame, Message, WebSocket, close_code};
-use bazhen_protocol::events::{ClientEventFrame, EventFrame, ResetReason};
+use bazhen_protocol::events::{ClientEventFrame, EventFrame, EventStreamQuery, ResetReason};
 use bazhen_store::{FrameError, Page, Reads, StoredEvent};
 use futures_util::{Sink, SinkExt, Stream, StreamExt};
 use tokio::sync::{Notify, mpsc};
@@ -27,22 +27,11 @@ pub(crate) struct Cursor {
     pub(crate) after: u64,
 }
 
-/// The cursor a stream's query names, as `EventStreamQuery` takes it: an epoch, and `after` in
-/// digits. A name given twice takes its last value, as `Object.fromEntries` does, and other names
-/// are ignored.
+/// The cursor a stream's query names, as `EventStreamQuery` reads it.
 pub(crate) fn cursor(query: &[(String, String)]) -> Option<Cursor> {
-    let last = |name: &str| {
-        query
-            .iter()
-            .rev()
-            .find(|(key, _)| key == name)
-            .map(|(_, value)| value.as_str())
-    };
-    let epoch = last("epoch").filter(|epoch| !epoch.is_empty())?;
-    let after = last("after")
-        .filter(|after| !after.is_empty() && after.bytes().all(|b| b.is_ascii_digit()))?;
+    let EventStreamQuery { epoch, after } = EventStreamQuery::parse(query)?;
     Some(Cursor {
-        epoch: epoch.to_owned(),
+        epoch,
         // `Number()` reads one past every id as larger than any, so the cursor is foreign.
         after: after.parse().unwrap_or(u64::MAX),
     })
