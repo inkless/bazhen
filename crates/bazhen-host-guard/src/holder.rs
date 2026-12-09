@@ -2991,10 +2991,11 @@ mod tests {
     }
 
     /// macOS holds no pid while it sends to it, and one that has exited is another process's
-    /// to take once it is reaped: a holder that has exited is sent nothing, as one gone.
+    /// to take once it is reaped: a holder that has exited is vouched for by no reading, nor
+    /// sent anything, as one gone.
     #[cfg(target_os = "macos")]
     #[test]
-    fn shows_a_holder_that_has_exited_and_is_not_yet_reaped_as_nothing_to_send_to() {
+    fn takes_a_holder_that_has_exited_and_is_not_yet_reaped_for_one_no_send_can_reach() {
         let dir = TempDir::new();
         let mut child = std::process::Command::new(sleeper(&dir))
             .arg("1")
@@ -3002,9 +3003,13 @@ mod tests {
             .unwrap();
         let holder = holder_of(&child);
         exited_unreaped(holder.pid);
-        let still = super::still_holder(holder);
+        let reached = (
+            super::is_vouchable(holder),
+            super::vouch(holder, HolderUse::Kill).is_some(),
+            super::still_holder(holder),
+        );
         child.wait().unwrap();
-        assert_eq!(still, Ok(false));
+        assert_eq!(reached, (false, false, Ok(false)));
     }
 
     /// A process the test started, at a pid a fresh proof names: as a holder's pid reused by
