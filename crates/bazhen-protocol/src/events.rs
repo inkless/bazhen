@@ -703,11 +703,16 @@ mod tests {
             },
             ["after", "epoch"]
         );
+        let takes = |after: &str| {
+            EventStreamQuery::parse(&pairs(&[("epoch", "e"), ("after", after)])).is_some()
+        };
         for after in ["0", "41", "007"] {
             assert!(published.after.is_match(after), "{after}");
+            assert!(takes(after), "{after}");
         }
         for after in ["", "-1", "+1", "1.0", "1 ", "\u{0661}", "\u{ff11}", "1\n"] {
             assert!(!published.after.is_match(after), "{after:?}");
+            assert!(!takes(after), "{after:?}");
         }
     }
 
