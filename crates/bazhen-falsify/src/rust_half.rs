@@ -270,6 +270,42 @@ pub(crate) fn seconds(ms: u64) -> String {
     }
 }
 
+/// What a run without a mutant left running, judged.
+#[derive(Debug, PartialEq, Eq)]
+enum Leftover {
+    /// A test of the run was ended at its time limit, so it died before it could stop what it
+    /// started; only said.
+    Excused(String),
+    /// A test's own leak, which fails falsify.
+    Leaked(String),
+}
+
+/// What `tried`, a run of `tests` named `which` without a mutant, left running: nothing, a leak,
+/// or what a test ended at a time limit left, whether capped ended the run or nextest ended the
+/// test.
+fn leftover_verdict(
+    tried: &Ran,
+    tests: &[RustTest],
+    which: &str,
+    targets: &BTreeMap<String, String>,
+) -> Option<Leftover> {
+    let left = tried.left.as_ref()?;
+    let ended = tried.timed_out
+        || test_events(&tried.out, targets)
+            .iter()
+            .any(TestEvent::timed_out);
+    let names: Vec<String> = tests.iter().map(RustTest::key).collect();
+    let what = format!(
+        "the {which} run of {} left {left} running",
+        names.join(", ")
+    );
+    Some(if ended {
+        Leftover::Excused(what)
+    } else {
+        Leftover::Leaked(what)
+    })
+}
+
 /// Says `line` on stderr, as falsify tells of its progress.
 pub(crate) fn say(line: &str) {
     // Nothing is left to tell of a stderr that can't be written.
@@ -911,24 +947,14 @@ fn mutate(
     // A run without a mutant that leaves processes running shows a test's own leak, which fails
     // falsify, as it would any run around it; unless a test of it was ended at a time limit, since
     // that test died before it could stop what it started, and it is judged invalid already.
-    let mut judge_leftovers = |tried: &Ran, tests: &[RustTest], which: &str| {
-        let Some(left) = &tried.left else { return };
-        let ended = tried.timed_out
-            || test_events(&tried.out, &targets)
-                .iter()
-                .any(TestEvent::timed_out);
-        let names: Vec<String> = tests.iter().map(RustTest::key).collect();
-        let what = format!(
-            "the {which} run of {} left {left} running",
-            names.join(", ")
-        );
-        if ended {
-            say(&format!(
-                "falsify: {what}, stopped with it, after a test was ended at its time limit"
-            ));
-        } else {
-            leaked.push(what);
-        }
+    let mut judge_leftovers = |tried: &Ran, tests: &[RustTest], which: &str| match leftover_verdict(
+        tried, tests, which, &targets,
+    ) {
+        None => {}
+        Some(Leftover::Excused(what)) => say(&format!(
+            "falsify: {what}, stopped with it, after a test was ended at its time limit"
+        )),
+        Some(Leftover::Leaked(what)) => leaked.push(what),
     };
     judge_leftovers(&unmutated, &runnable, "unmutated");
     // Every verdict compares two builds of one scope, and a test the narrower build fails isn't
@@ -1267,6 +1293,39 @@ mod tests {
                 Some("2 process(es)".to_owned()),
                 Some("tmux ×2, sleep ×1".to_owned()),
                 None
+            ]
+        );
+    }
+
+    #[test]
+    fn excuses_what_a_run_left_only_when_a_test_was_ended_at_its_time_limit() {
+        let tests = [RustTest {
+            target: "bazhen-x".to_owned(),
+            path: "tests::slow".to_owned(),
+        }];
+        let targets = BTreeMap::from([("bazhen-x::bazhen_x".to_owned(), "bazhen-x".to_owned())]);
+        let ran = |timed_out: bool, left: Option<&str>, out: &str| Ran {
+            timed_out,
+            left: left.map(str::to_owned),
+            out: out.to_owned(),
+            ..Ran::default()
+        };
+        let verdict = |tried: Ran| leftover_verdict(&tried, &tests, "unmutated", &targets);
+        let what = "the unmutated run of bazhen-x tests::slow left sleep ×1 running".to_owned();
+        let limit = r#"{"type":"test","event":"failed","name":"bazhen-x::bazhen_x$tests::slow","reason":"time limit exceeded"}"#;
+        let passed = r#"{"type":"test","event":"ok","name":"bazhen-x::bazhen_x$tests::slow"}"#;
+        assert_eq!(
+            [
+                verdict(ran(true, Some("sleep ×1"), "")),
+                verdict(ran(false, Some("sleep ×1"), limit)),
+                verdict(ran(false, Some("sleep ×1"), passed)),
+                verdict(ran(true, None, limit)),
+            ],
+            [
+                Some(Leftover::Excused(what.clone())),
+                Some(Leftover::Excused(what.clone())),
+                Some(Leftover::Leaked(what)),
+                None,
             ]
         );
     }
