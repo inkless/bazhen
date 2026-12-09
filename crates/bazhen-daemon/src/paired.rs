@@ -24,7 +24,9 @@ use tokio_util::sync::CancellationToken;
 use crate::devices::{self, Holds, Standing, Stored};
 use crate::guard;
 use crate::pairing::{Attempt, Bucket, PairingCodes, random_bytes};
-use crate::routes::{Gate, PathId, Shared, fail, header, internal, refuse_upgrade};
+use crate::routes::{
+    Gate, PathId, Shared, closed_if_refusing, fail, header, internal, refuse_upgrade, upgrading,
+};
 
 /// How often the streams of devices revoked or lapsed since they opened them are closed.
 const CLOSE_EVERY: Duration = Duration::from_secs(60);
@@ -116,7 +118,12 @@ fn is_safe(method: &Method) -> bool {
 /// paired device's cookie. `POST /v1/pairing`, which pairs one, is the one request it lets by. A
 /// device that stands is the request's [`Viewer`], whether or not it had to pair; where its use is
 /// recorded, its cookie is set again to restart its lifetime.
-pub(crate) async fn gate(State(gated): State<Gated>, mut request: Request, next: Next) -> Response {
+pub(crate) async fn gate(State(gated): State<Gated>, request: Request, next: Next) -> Response {
+    let upgrade = upgrading(request.headers());
+    closed_if_refusing(upgrade, pair_or_refuse(gated, request, next).await)
+}
+
+async fn pair_or_refuse(gated: Gated, mut request: Request, next: Next) -> Response {
     // The API is nested at `/v1`, so the path here is the rest of it.
     if request.method() == Method::POST && request.uri().path() == "/pairing" {
         return next.run(request).await;
@@ -134,7 +141,7 @@ pub(crate) async fn gate(State(gated): State<Gated>, mut request: Request, next:
         forwarded_by.as_deref(),
     );
     let origin = header(headers, "origin");
-    let upgrade = headers.contains_key("upgrade");
+    let upgrade = upgrading(headers);
     if let Some(origin) = &origin
         && !gated.gate.allow.origins.contains(origin)
     {
@@ -623,6 +630,122 @@ mod tests {
         }
     }
 
+    impl Daemon {
+        /// The status a real connection to the HTTP router is answered with, as it asks
+        /// `/v1/events` for a WebSocket with `extra` headers, each a name and its bytes.
+        fn handshake(&self, extra: &[(&str, &[u8])]) -> u16 {
+            use std::io::{Read, Write};
+            let runtime = tokio::runtime::Builder::new_multi_thread()
+                .worker_threads(2)
+                .enable_all()
+                .build()
+                .unwrap();
+            let listener = runtime
+                .block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))
+                .unwrap();
+            let address = listener.local_addr().unwrap();
+            let stop = CancellationToken::new();
+            runtime.spawn(crate::accept::serve_on(
+                listener,
+                self.http.clone(),
+                crate::accept::SOCKET,
+                stop.clone(),
+                tokio_util::task::TaskTracker::new(),
+                || {},
+            ));
+            let epoch = self.shared.store.reader().unwrap().reads().epoch().unwrap();
+            let mut head = format!(
+                "GET /v1/events?epoch={epoch}&after=0 HTTP/1.1\r\nhost: {HOST}\r\n\
+                 upgrade: websocket\r\nsec-websocket-version: 13\r\n\
+                 sec-websocket-key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
+            )
+            .into_bytes();
+            for (name, value) in extra {
+                head.extend_from_slice(format!("{name}: ").as_bytes());
+                head.extend_from_slice(value);
+                head.extend_from_slice(b"\r\n");
+            }
+            head.extend_from_slice(b"\r\n");
+            let mut tcp = std::net::TcpStream::connect(address).unwrap();
+            tcp.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+            tcp.write_all(&head).unwrap();
+            let mut line = [0; 12];
+            tcp.read_exact(&mut line).unwrap();
+            stop.cancel();
+            String::from_utf8_lossy(&line[9..]).parse().unwrap()
+        }
+    }
+
+    /// What axum's WebSocket extractor accepts of `Connection` is looser than what the guards take
+    /// for an upgrade, so a handshake the guards took for an ordinary request, and let by the
+    /// host, origin and pairing checks an upgrade is held to, must still not be switched.
+    #[test]
+    fn switches_no_handshake_the_guards_didnt_take_for_an_upgrade() {
+        let evil = ("origin", b"https://evil.example".as_slice());
+        let own = ("origin", OWN.as_bytes());
+        let not_upgrades: [&[u8]; 4] = [
+            b"upgradex",
+            b"x-upgrade",
+            b"upgrade;",
+            "upgrade, é".as_bytes(),
+        ];
+        let open = over_a_store(false);
+        assert_eq!(
+            [
+                open.handshake(&[own, ("connection", b"upgrade")]),
+                open.handshake(&[evil, ("connection", b"Keep-Alive, Upgrade")]),
+            ],
+            [101, 403],
+            "an upgrade is switched where its origin is its own, and refused where it isn't"
+        );
+        let paired = over_a_store(true);
+        let (cookie, _) = paired.paired();
+        let cookie = ("cookie", cookie.as_bytes());
+        assert_eq!(
+            [
+                paired.handshake(&[cookie, own, ("connection", b"upgrade")]),
+                paired.handshake(&[cookie, ("connection", b"upgrade")]),
+            ],
+            [101, 403],
+            "a paired device's upgrade is switched with its origin and refused without"
+        );
+        let answered = not_upgrades.map(|connection| {
+            [
+                open.handshake(&[evil, ("connection", connection)]),
+                paired.handshake(&[cookie, ("connection", connection)]),
+            ]
+        });
+        assert_eq!(
+            answered,
+            [[404, 404]; 4],
+            "answers to Connection: upgradex, x-upgrade, upgrade; and upgrade, é"
+        );
+    }
+
+    /// The gate sits outside the caller guard, so a store failing as it reads a device's cookie
+    /// closes an upgrade's connection itself.
+    #[test]
+    fn closes_the_connection_of_an_upgrade_when_the_store_fails_reading_its_device() {
+        let daemon = over_a_store(true);
+        let (cookie, _) = daemon.paired();
+        rusqlite::Connection::open(&daemon.path)
+            .unwrap()
+            .execute_batch("ALTER TABLE devices RENAME TO devices_gone")
+            .unwrap();
+        let seen = |answer: Answer| (answer.status, answer.connection);
+        let cookie = ("cookie", cookie.as_str());
+        assert_eq!(
+            [
+                seen(daemon.get(
+                    "/v1/events",
+                    &[cookie, ("upgrade", "websocket"), ("connection", "upgrade")]
+                )),
+                seen(daemon.get("/v1/events", &[cookie])),
+            ],
+            [(500, Some("close".to_owned())), (500, None)]
+        );
+    }
+
     fn unpaired() -> Value {
         json!({"error": "unpaired", "message": "pair this browser: run `bazhen devices pair`"})
     }
@@ -1043,7 +1166,14 @@ mod tests {
         let paired = [("cookie", cookie.as_str())];
         assert_eq!(
             [
-                seen(daemon.get("/v1/events", &[paired[0], ("upgrade", "websocket")])),
+                seen(daemon.get(
+                    "/v1/events",
+                    &[
+                        paired[0],
+                        ("upgrade", "websocket"),
+                        ("connection", "upgrade")
+                    ]
+                )),
                 seen(daemon.get("/v1/events", &paired)),
                 seen(send(
                     &daemon.http,

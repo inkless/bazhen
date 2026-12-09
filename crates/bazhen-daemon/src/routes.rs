@@ -378,7 +378,7 @@ async fn stream(
         return not_found();
     };
     let Some(cursor) = query.ok().and_then(|Query(query)| events::cursor(&query)) else {
-        return StatusCode::BAD_REQUEST.into_response();
+        return refuse_upgrade(StatusCode::BAD_REQUEST);
     };
     // A device's stream is held, to close when the device is revoked or lapses.
     let device = match viewer {
@@ -458,10 +458,66 @@ pub(crate) fn not_found() -> Response {
 /// What a path no route serves answers. An upgrade there is refused bare, as the TypeScript
 /// daemon refused an upgrade it routed nowhere.
 async fn unrouted(headers: HeaderMap) -> Response {
-    if headers.contains_key("upgrade") {
+    if upgrading(&headers) {
         return refuse_upgrade(StatusCode::NOT_FOUND);
     }
     not_found()
+}
+
+/// Whether `headers` ask to upgrade the connection: an `Upgrade` the `Connection` header names,
+/// as RFC 9110 §7.8 and RFC 6455 §4.2.1 have it and Node takes it. An `Upgrade` without that is
+/// no request to upgrade, which a server may ignore, and is answered as any other request is.
+pub(crate) fn upgrading(headers: &HeaderMap) -> bool {
+    headers.contains_key(axum::http::header::UPGRADE)
+        && headers
+            .get_all(axum::http::header::CONNECTION)
+            .iter()
+            .filter_map(|line| line.to_str().ok())
+            .flat_map(|line| line.split(','))
+            .any(|token| token.trim().eq_ignore_ascii_case("upgrade"))
+}
+
+/// The routes an upgrade is served on. An upgrade to any other API route is refused 404 alone, as
+/// one to a path no route serves is.
+const UPGRADE_ROUTES: [&str; 2] = ["/v1/events", "/v1/terminals/{id}/stream"];
+
+/// Holds an upgrade to the API's `UPGRADE_ROUTES`, and a request that isn't an `upgrading` one
+/// to nothing that can switch protocols. Layered on the routes, inside the guards, so who an
+/// upgrade is, and whether its host and origin are admitted, are answered first as for any route.
+///
+/// The guards take a request for an upgrade by `upgrading`, and a WebSocket route by what axum's
+/// extractor reads of `Connection`, which is looser (a substring of its first line). A request the
+/// one calls no upgrade and the other accepts would pass the guards as an ordinary request and
+/// be switched. Here a request that isn't `upgrading` loses hyper's hold on its connection, which
+/// is what the extractor needs, so every request that can be switched is one every guard took for
+/// an upgrade.
+async fn upgrade_routes_only(mut request: Request, next: Next) -> Response {
+    if !upgrading(request.headers()) {
+        request
+            .extensions_mut()
+            .remove::<hyper::upgrade::OnUpgrade>();
+        return next.run(request).await;
+    }
+    let serves_upgrades = request
+        .extensions()
+        .get::<axum::extract::MatchedPath>()
+        .is_some_and(|matched| UPGRADE_ROUTES.contains(&matched.as_str()));
+    if !serves_upgrades {
+        return refuse_upgrade(StatusCode::NOT_FOUND);
+    }
+    next.run(request).await
+}
+
+/// `response`, with the connection closed once it is written if it refuses an `upgrade`: any
+/// answer to one but the 101 that switches.
+pub(crate) fn closed_if_refusing(upgrade: bool, mut response: Response) -> Response {
+    if upgrade && response.status() != StatusCode::SWITCHING_PROTOCOLS {
+        response.headers_mut().insert(
+            axum::http::header::CONNECTION,
+            axum::http::HeaderValue::from_static("close"),
+        );
+    }
+    response
 }
 
 /// A refused upgrade: the status with an empty body, as the TypeScript daemon sent it, and the
@@ -551,6 +607,7 @@ pub(crate) fn socket_router(shared: Shared) -> Router {
         // The user's whole environment: the socket's alone, and never logged.
         .route("/v1/daemon/env", post(crate::doctor::refresh_env))
         .route("/v1/daemon/stop", post(stop))
+        .route_layer(middleware::from_fn(upgrade_routes_only))
         .fallback(unrouted)
         .method_not_allowed_fallback(unrouted)
         .with_state(shared.clone())
@@ -607,6 +664,7 @@ pub(crate) fn http_router(shared: Shared, gate: Gate) -> Router {
         .route("/shells/{id}/rename", post(shell_routes::rename))
         .route("/shells/{id}/unlink", post(shell_routes::unlink))
         .route("/terminals/{id}/screen", get(terminal_routes::screen))
+        .route_layer(middleware::from_fn(upgrade_routes_only))
         .fallback(unrouted)
         .method_not_allowed_fallback(unrouted)
         .with_state(shared.clone())
@@ -656,7 +714,7 @@ async fn guarded(State(gate): State<Arc<Gate>>, request: Request, next: Next) ->
     let headers = request.headers();
     let host = header(headers, "host");
     let origin = header(headers, "origin");
-    let upgrade = headers.contains_key("upgrade");
+    let upgrade = upgrading(headers);
     let acting = !is_safe(request.method()) || upgrade;
     let Some(refusal) = guard::refusal(
         &gate.allow,
@@ -1416,6 +1474,7 @@ mod tests {
     }
 
     const UPGRADE: (&str, &str) = ("upgrade", "websocket");
+    const CONNECTION: (&str, &str) = ("connection", "upgrade");
 
     /// What a router answers `request` with as the wire carries it: the status, the `Connection`
     /// header, and the body's text.
@@ -1440,6 +1499,168 @@ mod tests {
                 String::from_utf8_lossy(&bytes).into_owned(),
             )
         })
+    }
+
+    fn http_unconnected() -> Router {
+        let gate = Gate {
+            allow: guard::allowlists(7900, None, &[]),
+            pairing_required: false,
+        };
+        crate::testing::on_an_empty_store(|writer| {
+            http_router(
+                Shared::new("f".repeat(64).as_str(), Stop::default(), writer),
+                gate,
+            )
+        })
+    }
+
+    /// An upgrade to a route that doesn't upgrade is refused 404 alone, on either listener, for a
+    /// route of any method; the same request that doesn't upgrade is served as it was.
+    #[test]
+    fn refuses_an_upgrade_to_a_route_that_doesnt_upgrade_with_404_alone() {
+        let on = [("host", HOST), UPGRADE, CONNECTION];
+        let socket = || socket_router(shared());
+        assert_eq!(
+            [
+                answer(http(false), request("GET", "/v1/health", &on)),
+                answer(http(false), request("GET", "/v1/state", &on)),
+                answer(http(false), request("POST", "/v1/tasks", &on)),
+                answer(
+                    socket(),
+                    request("GET", "/v1/health", &[UPGRADE, CONNECTION])
+                ),
+                answer(
+                    socket(),
+                    request("GET", "/v1/roles", &[UPGRADE, CONNECTION])
+                ),
+                answer(
+                    socket(),
+                    request("POST", "/v1/tasks", &[UPGRADE, CONNECTION])
+                ),
+            ],
+            [
+                bare(404),
+                bare(404),
+                bare(404),
+                bare(404),
+                bare(404),
+                bare(404)
+            ]
+        );
+        assert_eq!(
+            [
+                answer(http(false), request("GET", "/v1/health", &[("host", HOST)])).0,
+                answer(socket(), request("GET", "/v1/health", &[])).0,
+            ],
+            [200, 200]
+        );
+    }
+
+    /// The caller guard, and the host, origin and pairing guards, answer an upgrade before the
+    /// route is looked at, so an upgrade to a route that doesn't upgrade is refused for who it is
+    /// first.
+    #[test]
+    fn refuses_an_upgrade_to_a_route_that_doesnt_upgrade_for_who_it_is_before_telling_it_404() {
+        let agent = [("bazhen-agent-token", "t"), UPGRADE, CONNECTION];
+        let (_, connection, body) = answer(
+            socket_router(shared()),
+            request("GET", "/v1/health", &agent),
+        );
+        assert_eq!(
+            (connection.as_deref(), body),
+            (
+                Some("close"),
+                refused("forbidden", "the caller's process can't be read for sure").to_string()
+            )
+        );
+        assert_eq!(
+            [
+                answer(
+                    http(false),
+                    request(
+                        "GET",
+                        "/v1/health",
+                        &[("host", "evil.example"), UPGRADE, CONNECTION]
+                    )
+                ),
+                answer(
+                    http(true),
+                    request("GET", "/v1/health", &[("host", HOST), UPGRADE, CONNECTION])
+                ),
+            ],
+            [bare(421), bare(401)]
+        );
+    }
+
+    /// A refusal of an upgrade by the caller guard closes the connection, as every refusal of one
+    /// does, and says what it said before, in JSON, for the caller to read.
+    #[test]
+    fn closes_the_connection_of_an_upgrade_the_caller_guard_refuses_and_says_why_in_json() {
+        let said = refused("forbidden", "the caller's connection can't be read").to_string();
+        assert_eq!(
+            [
+                answer(
+                    http_unconnected(),
+                    request("GET", "/v1/events", &[("host", HOST), UPGRADE, CONNECTION])
+                ),
+                answer(
+                    http_unconnected(),
+                    request("GET", "/v1/health", &[("host", HOST)])
+                ),
+            ],
+            [
+                (403, Some("close".to_owned()), said.clone()),
+                (403, None, said),
+            ]
+        );
+    }
+
+    /// `Upgrade` with no `Connection: upgrade` is no upgrade, as Node takes it: the host, origin
+    /// and pairing guards answer it as they do any request, and a stream route no upgrade
+    /// reaches answers it 404 in words.
+    #[test]
+    fn takes_a_request_whose_connection_doesnt_name_upgrade_for_no_upgrade() {
+        let evil = [("host", HOST), ("origin", "https://evil.example"), UPGRADE];
+        assert_eq!(
+            [
+                answer(http(false), request("GET", "/v1/health", &evil)),
+                answer(
+                    http(true),
+                    request("GET", "/v1/health", &[("host", HOST), UPGRADE])
+                ),
+                answer(
+                    http(false),
+                    request(
+                        "GET",
+                        "/v1/health",
+                        &[("host", HOST), UPGRADE, ("connection", "keep-alive")]
+                    )
+                ),
+            ]
+            .map(|answered| answered.0),
+            [200, 401, 200]
+        );
+        assert_eq!(
+            answer(
+                socket_router(shared()),
+                request("GET", "/v1/events", &[UPGRADE])
+            ),
+            (404, None, "404 Not Found".to_owned())
+        );
+        for named in ["Upgrade", "keep-alive, Upgrade", "UPGRADE"] {
+            assert_eq!(
+                answer(
+                    http(true),
+                    request(
+                        "GET",
+                        "/v1/health",
+                        &[("host", HOST), UPGRADE, ("connection", named)]
+                    )
+                ),
+                bare(401),
+                "{named}"
+            );
+        }
     }
 
     /// The status alone, on a connection then closed, as the TypeScript daemon refused an upgrade.
@@ -1474,12 +1695,19 @@ mod tests {
             [
                 answer(
                     http(false),
-                    request("GET", "/v1/events", &[elsewhere[0], UPGRADE])
+                    request("GET", "/v1/events", &[elsewhere[0], UPGRADE, CONNECTION])
                 ),
-                answer(http(false), request("GET", "/v1/events", &[UPGRADE])),
                 answer(
                     http(false),
-                    request("GET", "/v1/events", &[evil[0], evil[1], UPGRADE])
+                    request("GET", "/v1/events", &[UPGRADE, CONNECTION])
+                ),
+                answer(
+                    http(false),
+                    request(
+                        "GET",
+                        "/v1/events",
+                        &[evil[0], evil[1], UPGRADE, CONNECTION]
+                    )
                 ),
             ],
             [bare(421), bare(421), bare(403)]
@@ -1493,7 +1721,7 @@ mod tests {
         assert_eq!(
             answer(
                 http(true),
-                request("GET", "/v1/events", &[("host", HOST), UPGRADE])
+                request("GET", "/v1/events", &[("host", HOST), UPGRADE, CONNECTION])
             ),
             bare(401)
         );
@@ -1516,19 +1744,19 @@ mod tests {
             [
                 answer(
                     http(false),
-                    request("GET", "/v1/nowhere", &[("host", HOST), UPGRADE])
+                    request("GET", "/v1/nowhere", &[("host", HOST), UPGRADE, CONNECTION])
                 ),
                 answer(
                     http(false),
-                    request("GET", "/v1/", &[("host", HOST), UPGRADE])
+                    request("GET", "/v1/", &[("host", HOST), UPGRADE, CONNECTION])
                 ),
                 answer(
                     http(false),
-                    request("GET", "/v1/tasks", &[("host", HOST), UPGRADE])
+                    request("GET", "/v1/tasks", &[("host", HOST), UPGRADE, CONNECTION])
                 ),
                 answer(
                     socket_router(shared()),
-                    request("GET", "/v1/nowhere", &[UPGRADE])
+                    request("GET", "/v1/nowhere", &[UPGRADE, CONNECTION])
                 ),
             ],
             [bare(404), bare(404), bare(404), bare(404)]
@@ -2171,7 +2399,11 @@ mod tests {
                     "{name}: {value} on {path}"
                 );
             }
-            let upgrade = [(name, value.as_str()), ("upgrade", "websocket")];
+            let upgrade = [
+                (name, value.as_str()),
+                ("upgrade", "websocket"),
+                ("connection", "upgrade"),
+            ];
             assert_eq!(
                 send(router(), request("GET", "/v1/events", &upgrade)),
                 (403, refused("forbidden", &reason))

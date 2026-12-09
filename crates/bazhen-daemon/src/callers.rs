@@ -11,7 +11,7 @@ use bazhen_protocol::ids::AgentId;
 
 use crate::paired::{ThroughForwarder, Viewer};
 use crate::peer::{self, PeerRead, PeerSocket, Reading, Via};
-use crate::routes::{Shared, fail, header, internal, retry_soon};
+use crate::routes::{Shared, closed_if_refusing, fail, header, internal, retry_soon, upgrading};
 use crate::writer::Writer;
 
 /// Who called, as the guard found it: an agent, or the human as none.
@@ -374,7 +374,10 @@ pub(crate) async fn http_guard(
     next: Next,
 ) -> Response {
     if request.extensions().get::<PeerSocket>().is_none() {
-        return forbidden("the caller's connection can't be read");
+        return closed_if_refusing(
+            upgrading(request.headers()),
+            forbidden("the caller's connection can't be read"),
+        );
     }
     guard(State(shared), request, next).await
 }
@@ -383,12 +386,12 @@ pub(crate) async fn http_guard(
 /// (foundation-design §9.1): a credential that doesn't hold refuses every route, an agent is
 /// refused every route but those in `AGENT_OPEN`, and only the human may open a stream. Each route
 /// reads who called from its `Caller`. A caller not read in time is told to try again.
-pub(crate) async fn guard(
-    State(shared): State<Shared>,
-    mut request: Request,
-    next: Next,
-) -> Response {
-    let upgrade = request.headers().contains_key("upgrade");
+pub(crate) async fn guard(State(shared): State<Shared>, request: Request, next: Next) -> Response {
+    let upgrade = upgrading(request.headers());
+    closed_if_refusing(upgrade, decide(shared, request, next, upgrade).await)
+}
+
+async fn decide(shared: Shared, mut request: Request, next: Next, upgrade: bool) -> Response {
     // Under a nest, the URI is what the nest left of it; the original is the whole path.
     let path = request
         .extensions()
@@ -1089,6 +1092,7 @@ mod tests {
         }
 
         const UPGRADE: (&str, &str) = ("upgrade", "websocket");
+        const CONNECTION: (&str, &str) = ("connection", "upgrade");
 
         /// The store failing as an upgrade's caller is read refuses it with no more than that, as
         /// it may be any caller's, and logs why, as a caller whose process can't be read is.
@@ -1108,7 +1112,7 @@ mod tests {
                         router(&store, Some(peers)),
                         "GET",
                         "/v1/events",
-                        &[UPGRADE],
+                        &[UPGRADE, CONNECTION],
                         None,
                         true
                     ),
@@ -1166,7 +1170,7 @@ mod tests {
                     router(&store, None),
                     "GET",
                     "/v1/events",
-                    &[stale[0], UPGRADE],
+                    &[stale[0], UPGRADE, CONNECTION],
                     None,
                     false
                 ),
@@ -1196,7 +1200,7 @@ mod tests {
                     ask("GET", "/v1/nowhere", &asking),
                     ask("POST", "/v1/health", &asking),
                     ask("HEAD", "/v1/health", &asking),
-                    ask("GET", "/v1/events", &[asking[0], UPGRADE]),
+                    ask("GET", "/v1/events", &[asking[0], UPGRADE, CONNECTION]),
                 ],
                 [
                     refused("forbidden", "an agent can't stop the daemon"),
@@ -1522,7 +1526,7 @@ mod tests {
                     router(&store, Some(reading(Ok(peer(150, &[100, 10, 1], None))))),
                     "GET",
                     "/v1/events",
-                    &[UPGRADE],
+                    &[UPGRADE, CONNECTION],
                     None,
                     true
                 ),
@@ -1603,7 +1607,7 @@ mod tests {
                         router(&store, Some(reading(Err("endless")))),
                         "GET",
                         "/v1/events",
-                        &[UPGRADE],
+                        &[UPGRADE, CONNECTION],
                         None,
                         true
                     ),
@@ -1627,7 +1631,7 @@ mod tests {
                         late(|peers| router(&store, Some(peers))),
                         "GET",
                         "/v1/events",
-                        &[UPGRADE],
+                        &[UPGRADE, CONNECTION],
                         None,
                         true
                     ),
@@ -1686,8 +1690,8 @@ mod tests {
             };
             assert_eq!(
                 [
-                    as_agent("GET", "/v1/events", &[UPGRADE]),
-                    as_agent("GET", "/v1/terminals/x/stream", &[UPGRADE]),
+                    as_agent("GET", "/v1/events", &[UPGRADE, CONNECTION]),
+                    as_agent("GET", "/v1/terminals/x/stream", &[UPGRADE, CONNECTION]),
                     as_agent("GET", "/v1/nowhere", &[]),
                     as_agent("GET", "/v1/", &[]),
                     ask_as(orphaned, "POST", "/v1/shells", &[]),
@@ -1823,7 +1827,7 @@ mod tests {
                 [
                     ask_on(reading(Err("endless")), "/v1/health", &[], unix()),
                     ask_on(Peers::default(), "/v1/health", &[], None),
-                    ask_on(Peers::default(), "/v1/events", &[UPGRADE], None),
+                    ask_on(Peers::default(), "/v1/events", &[UPGRADE, CONNECTION], None),
                     ask_on(
                         crate::peer::by_pair(vec![]),
                         "/v1/caller",
@@ -1880,12 +1884,12 @@ mod tests {
                     ask(false, "GET", &[("host", "evil.example")]),
                     ask(false, "POST", &evil),
                     ask(true, "GET", &[HOST]),
-                    ask(true, "GET", &[HOST, UPGRADE]),
+                    ask(true, "GET", &[HOST, UPGRADE, CONNECTION]),
                 ],
                 [421, 403, 401, 401]
             );
             assert_eq!(reads.load(std::sync::atomic::Ordering::SeqCst), 0);
-            assert_eq!(ask(false, "GET", &[HOST, UPGRADE]), 404);
+            assert_eq!(ask(false, "GET", &[HOST, UPGRADE, CONNECTION]), 404);
             assert_eq!(reads.load(std::sync::atomic::Ordering::SeqCst), 1);
             thread.finish();
         }
