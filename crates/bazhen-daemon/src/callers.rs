@@ -326,6 +326,7 @@ async fn identified_how(
     presented: Presented,
 ) -> Result<(Identity, Option<String>), String> {
     let store = shared.store.clone();
+    let warned = shared.peers.warned();
     tokio::task::spawn_blocking(move || {
         let mut credentials = Stored {
             store: &store,
@@ -333,7 +334,7 @@ async fn identified_how(
         };
         let reading = read
             .map(|read| {
-                peer::reading(read, || {
+                peer::reading(read, &warned, || {
                     Ok::<_, rusqlite::Error>(peer::terminal_pids(
                         &credentials.reads()?.live_terminals()?,
                     ))
