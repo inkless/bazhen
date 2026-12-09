@@ -199,6 +199,15 @@ mod tests {
     }
 
     #[test]
+    fn makes_no_task_whose_assign_is_its_agent_and_role_in_an_array() {
+        let refused = asked(&with("assign", json!(["reviewer-1", "worker"])));
+        assert_eq!(
+            refused.map(drop),
+            Err(Refused::Invalid("assign is an agent and a role".to_owned()))
+        );
+    }
+
+    #[test]
     fn makes_no_task_of_one_wrapped_in_a_key_named_like_serde_json_raw_value() {
         let token = "$serde_json::private::RawValue";
         assert!(asked(&body(&valid())).is_ok());
