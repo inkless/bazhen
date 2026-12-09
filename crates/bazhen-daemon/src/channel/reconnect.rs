@@ -14,7 +14,7 @@
 use std::fmt;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use bazhen_harness::{
@@ -131,7 +131,8 @@ enum Reload {
 /// connection's pickup of every bound session, or one taken from a [`Locked`]
 /// ([`Locked::pickup`]), which borrows the lock, so it can neither outlive it nor ask on another
 /// connection. Each holds the session's lock, so one runs on a connection at a time, and only its
-/// requests are counted ([`Rpc::request_counted`]) while it does. Until it ends, a message the
+/// requests are counted ([`Rpc::request_counted`]) while it does. It asks one request at a time:
+/// what the server sent is placed by the order of its replies. Until it ends, a message the
 /// server sends after one of its replies waits for its next request or its end, whatever else is
 /// asked meanwhile, so what the pickup found is told where its last reply came. Dropped without
 /// [`Pickup::ended`], it ends with nothing to tell.
@@ -143,8 +144,6 @@ pub struct Pickup<'a> {
     found: fn(Vec<Keyed>) -> Event,
     /// The counted replies read when it was taken.
     first: u64,
-    /// The counted replies read once the last of its own was.
-    last: AtomicU64,
     ended: AtomicBool,
 }
 
@@ -160,7 +159,6 @@ impl<'a> Pickup<'a> {
             on,
             found,
             first,
-            last: AtomicU64::new(first),
             ended: AtomicBool::new(false),
         }
     }
@@ -174,7 +172,9 @@ impl Pickup<'_> {
 
     fn end(&self, facts: Option<Vec<Keyed>>) {
         if !self.ended.swap(true, Ordering::AcqRel) {
-            let last = self.last.load(Ordering::Acquire);
+            // Every counted reply read since it was taken is its own, even one whose request was
+            // dropped before it returned, as one pickup runs on a connection at a time.
+            let last = self.on.counted();
             let ended = Reload::Ended {
                 on: self.on.clone(),
                 found: facts.map(self.found),
@@ -213,9 +213,7 @@ impl ChannelPort for Pickup<'_> {
                 on: self.on.clone(),
                 before,
             });
-            let answer = self.on.request_counted(method, params, within).await;
-            self.last.store(self.on.counted(), Ordering::Release);
-            Ok(answer?)
+            Ok(self.on.request_counted(method, params, within).await?)
         })
     }
 
@@ -669,13 +667,14 @@ impl Driver {
                 found,
                 last,
             } if from.same(on) => {
+                // Settled first, so what came after its replies isn't held once it can't be told.
+                if let Some(last) = last {
+                    *settled = last;
+                }
                 if let Some(event) = found
                     && !self.tell_at(on, at.inbox, at.held, event, last).await
                 {
                     return false;
-                }
-                if let Some(last) = last {
-                    *settled = last;
                 }
             }
             // Picked up on a connection that ended: the next picked it up again.
@@ -1551,6 +1550,55 @@ mod tests {
                     noted(3),
                 ]
             );
+        }));
+    }
+
+    #[test]
+    fn lets_what_came_after_a_reply_go_once_a_pickup_is_dropped_before_its_request_returns() {
+        let dir = TempDir::new("channel-reload-cut");
+        paused().block_on(within(LIMIT, async {
+            let listener = listen(&dir);
+            let mut rig = rig(&dir, vec![bound("s1")], never_started());
+            let mut server = picked_up(&mut rig, &listener).await;
+            let mut locked = rig.channel.locked().await;
+            let (_, reloading) = locked.pickup().unwrap();
+            let mut asking = reloading.request("reload", json!({}));
+            assert!(asking.as_mut().now_or_never().is_none());
+            let asked = heard(&mut server).await;
+            say(&mut server, json!({ "id": asked["id"], "result": {} })).await;
+            say(&mut server, note(1)).await;
+            tokio::time::sleep(Duration::from_millis(1)).await;
+            // Its reply read, the request is dropped before it returns, and the pickup with it.
+            drop(asking);
+            drop(reloading);
+            drop(locked);
+            assert_eq!(told_until_quiet(&mut rig).await, [noted(1)]);
+        }));
+    }
+
+    #[test]
+    fn stops_though_what_came_before_a_pickups_reply_couldnt_be_told() {
+        let dir = TempDir::new("channel-reload-stop");
+        paused().block_on(within(LIMIT, async {
+            let listener = listen(&dir);
+            let mut rig = rig_with(&dir, vec![bound("s1")], never_started(), 1);
+            let mut server = picked_up(&mut rig, &listener).await;
+            // The daemon's queue holds one, so the channel's task waits to tell the second while
+            // the pickup below runs, and reads its end with what came around its reply queued.
+            say(&mut server, note(1)).await;
+            say(&mut server, note(2)).await;
+            tokio::time::sleep(Duration::from_millis(1)).await;
+            let mut locked = rig.channel.locked().await;
+            let (_, reloading) = locked.pickup().unwrap();
+            asked_through(&reloading, &mut server, "reload", Some(3), Some(4)).await;
+            reloading.ended(Some(vec![resumed("s1")]));
+            drop(locked);
+            // Stopped, it can tell nothing more, and tells the note before the reply first.
+            rig.stop.cancel();
+            rig.tasks.close();
+            tokio::time::timeout(PROMPTLY, rig.tasks.wait())
+                .await
+                .expect("the channel's task outlives the stop");
         }));
     }
 
