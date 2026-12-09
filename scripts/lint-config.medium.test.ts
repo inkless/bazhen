@@ -38,6 +38,8 @@ const FIXTURES: Record<string, string> = {
   "apps/web/src/storage.ts": "export const storage = () => window.localStorage ?? localStorage;\n",
   "tests/e2e/h.spec.ts":
     'export { web } from "@bazhen/web";\nexport { a } from "../../apps/web/src/api.ts";\n',
+  "tests/support/f.test.ts": 'export { readFileSync } from "node:fs";\n',
+  "tests/support/g.medium.test.ts": 'export { readFileSync } from "node:fs";\n',
 };
 
 type Diagnostic = { code?: string; filename?: string };
@@ -106,6 +108,9 @@ describe("the generated oxlint config, run by oxlint", () => {
       // @playwright/test's default export is its `test`.
       "tests/e2e/w.spec.ts": ["eslint(no-restricted-imports)", "eslint(no-restricted-imports)"],
       "tests/e2e/page.ts": [],
+      // A small test in tests/support takes no files; a medium one may.
+      "tests/support/f.test.ts": ["eslint(no-restricted-imports)"],
+      "tests/support/g.medium.test.ts": [],
     });
   });
 });

@@ -34,6 +34,7 @@ export default defineConfig({
             "packages/*/src/**/*.medium.test.ts",
             "apps/*/src/**/*.medium.test.ts",
             "scripts/*.medium.test.ts",
+            "tests/support/*.medium.test.ts",
           ],
           exclude: ["**/node_modules/**"],
           globalSetup: [CAPPED, "tests/support/medium-setup.ts"],

@@ -7,7 +7,7 @@ page serves that rule, or keeps tests from hurting the machine and each other.
 | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
 | A test that passes without the change it accompanies is rejected                  | CI on pull requests (`make test-falsify`)                                       |
 | Each test falsify can't judge needs a `Control:` whose break falsify runs         | CI on pull requests (`make test-falsify`)                                       |
-| Small tests (`*.test.ts`) touch no files, sockets, processes or databases         | `make lint`, but not in `tests/support`                                         |
+| Small tests (`*.test.ts`) touch no files, sockets, processes or databases         | `make lint`                                                                     |
 | No `.only`, `.skip`, assertion-free tests, or conditionals inside tests           | `make lint` (vitest rules)                                                      |
 | Every source file with runtime code has a sibling test, or a named covering test  | `make check` (`scripts/check-standards.ts`)                                     |
 | Test files type-check                                                             | `make typecheck` (`tsconfig.dev.json`)                                          |
@@ -36,9 +36,10 @@ Engineering at Google_.
 | ------ | ----------------------------------------------- | -------------------------------------- | -------------------------------------------------- |
 | small  | `src/**/x.test.ts`                              | memory only                            | `make test`, in parallel, milliseconds             |
 | small  | `scripts/*.test.ts`                             | memory only                            | `make test`                                        |
-| small  | `tests/support/*.test.ts`                       | memory, some temporary files           | `make test`                                        |
+| small  | `tests/support/*.test.ts`                       | memory only                            | `make test`                                        |
 | medium | `src/**/x.medium.test.ts`                       | temporary files, subprocesses, sockets | `make test-medium`                                 |
 | medium | `scripts/*.medium.test.ts`                      | temporary files, git, subprocesses     | `make test-medium`                                 |
+| medium | `tests/support/*.medium.test.ts`                | temporary files                        | `make test-medium`                                 |
 | medium | `scripts/*-bench.medium.test.ts`                | the hook and CLI binaries, timed       | `make test-bench`                                  |
 | medium | `crates/bazhen-holder/tests/binary/**`          | holders and real PTYs                  | `make test-real ARGS=holder`                       |
 | medium | `crates/bazhen-stand-in-daemon/tests/chaos.rs`  | holders under a daemon's faults        | `make test-real ARGS=holder`                       |

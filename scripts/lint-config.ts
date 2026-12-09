@@ -74,6 +74,9 @@ export const MATRIX: Area[] = [
   // Repository scripts: Node tools with no package bans, listed so their small tests get the
   // small-test bans.
   { dir: "scripts", banned: [] },
+  // The suites' support code: its `*.test.ts` are small and touch no files; one that does is a
+  // `*.medium.test.ts`.
+  { dir: "tests/support", banned: [] },
 ];
 // Small tests (`*.test.ts`) run in process with no I/O; anything that needs a file, a database or
 // a subprocess is a `*.medium.test.ts`.
