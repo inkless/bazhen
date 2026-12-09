@@ -21,6 +21,7 @@ pub enum RuntimeReportState {
 /// One runtime's health, as `bazhen status` and `bazhen doctor` show it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "RuntimeHealthReport")]
 pub struct RuntimeHealthReport {
     pub kind: String,
     pub state: RuntimeReportState,
@@ -39,7 +40,7 @@ pub enum HealthStatus {
 /// `GET /v1/health`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "HealthResponse", rename_all = "camelCase")]
 pub struct HealthResponse {
     pub status: HealthStatus,
     pub app_version: String,
@@ -51,6 +52,7 @@ pub struct HealthResponse {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "HookClient")]
 pub struct HookClient {
     pub path: String,
     pub fallback: bool,
@@ -59,6 +61,7 @@ pub struct HookClient {
 /// The program the daemon reads which process calls on its socket with.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "PeerReader")]
 pub struct PeerReader {
     pub path: String,
 }
@@ -67,7 +70,7 @@ pub struct PeerReader {
 /// beside the daemon, each as a resolved path, none as null.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "AgentCli", rename_all = "camelCase")]
 pub struct AgentCli {
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
     pub expected: Option<String>,
@@ -77,6 +80,7 @@ pub struct AgentCli {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "ConfigFile")]
 pub struct ConfigFile {
     pub path: String,
     pub found: bool,
@@ -92,7 +96,7 @@ pub enum AgentShell {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "AgentsSettings", rename_all = "camelCase")]
 pub struct AgentsSettings {
     pub shell: AgentShell,
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
@@ -101,6 +105,7 @@ pub struct AgentsSettings {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "Codex")]
 pub struct Codex {
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
     pub daemon: Option<String>,
@@ -182,6 +187,7 @@ pub enum PairingMode {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "Pairing")]
 pub struct Pairing {
     pub mode: PairingMode,
     pub required: bool,
@@ -189,7 +195,7 @@ pub struct Pairing {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "Web", rename_all = "camelCase")]
 pub struct Web {
     pub external_origins: Vec<String>,
     #[cfg_attr(
@@ -216,6 +222,7 @@ pub struct Web {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "Notifications")]
 pub struct Notifications {
     pub desktop: bool,
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
@@ -241,6 +248,7 @@ pub enum NotificationPermission {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "HostPtys")]
 pub struct HostPtys {
     pub used: u64,
     #[cfg_attr(feature = "schema", schemars(range(min = 1)))]
@@ -258,6 +266,7 @@ pub enum Refusing {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "Terminals")]
 pub struct Terminals {
     pub open: u64,
     #[cfg_attr(feature = "schema", schemars(range(min = 1)))]
@@ -277,7 +286,7 @@ pub struct Terminals {
 /// A holder that answered, the build it runs, and the holder/1 versions it speaks.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "RunningHolder", rename_all = "camelCase")]
 pub struct RunningHolder {
     pub terminal_id: String,
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
@@ -319,7 +328,7 @@ pub struct RunningHolder {
     derive(schemars::JsonSchema),
     schemars(rename = "DaemonHolderStats")
 )]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "HolderStats", rename_all = "camelCase")]
 pub struct HolderStats {
     pub engine_bytes: u64,
     /// Null where the OS won't say.
@@ -335,6 +344,7 @@ pub struct HolderStats {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "Holder")]
 pub struct Holder {
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
     pub binary: Option<String>,
@@ -348,6 +358,7 @@ pub struct Holder {
 /// A memory cap as configured, and the bytes it came to, null for no cap.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "MemoryCap")]
 pub struct MemoryCap {
     pub asked: String,
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<u64>"))]
@@ -377,7 +388,7 @@ fn gib(bytes: u64) -> String {
 /// Whether new holder terminals start in a systemd scope of their own, and with what caps.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(tag = "state", rename_all = "lowercase")]
+#[serde(remote = "Containment", tag = "state", rename_all = "lowercase")]
 pub enum Containment {
     #[serde(rename_all = "camelCase")]
     Scoped {
@@ -398,7 +409,7 @@ pub enum Containment {
 /// itself once it started. Where it can't, every HTTP caller is refused.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(tag = "state", rename_all = "lowercase")]
+#[serde(remote = "HttpCallers", tag = "state", rename_all = "lowercase")]
 pub enum HttpCallers {
     Identified,
     Unidentified { why: String },
@@ -408,7 +419,7 @@ pub enum HttpCallers {
 /// limit on open files low, it serves fewer, and every request past them waits for a place.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "SocketConnections", rename_all = "camelCase")]
 pub struct SocketConnections {
     #[cfg_attr(feature = "schema", schemars(range(min = 1)))]
     pub serves: u64,
@@ -430,7 +441,7 @@ pub enum EnvSource {
 /// The environment the daemon captured, counted, never listed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "CapturedEnv", rename_all = "camelCase")]
 pub struct CapturedEnv {
     pub captured_at: String,
     pub source: EnvSource,
@@ -442,7 +453,7 @@ pub struct CapturedEnv {
 /// older than it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "DoctorResponse", rename_all = "camelCase")]
 pub struct DoctorResponse {
     pub app_version: String,
     pub protocol_id: String,
@@ -490,6 +501,7 @@ pub struct DoctorResponse {
 /// `POST /v1/daemon/env`: the environment of the shell running `bazhen env refresh`.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "EnvRefreshRequest")]
 pub struct EnvRefreshRequest {
     pub env: Record<String>,
 }
@@ -505,7 +517,7 @@ impl std::fmt::Debug for EnvRefreshRequest {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "EnvRefreshResponse", rename_all = "camelCase")]
 pub struct EnvRefreshResponse {
     pub captured_at: String,
     pub kept: u64,
@@ -520,11 +532,13 @@ pub struct EnvRefreshResponse {
 /// `POST /v1/daemon/stop`.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "StopResponse")]
 pub struct StopResponse {}
 
 /// What every refused request answers, whatever the route.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "ErrorResponse")]
 pub struct ErrorResponse {
     pub error: ErrorCode,
     pub message: String,
@@ -599,3 +613,32 @@ impl schemars::JsonSchema for ErrorCode {
         crate::schema::in_order(&Self::ALL)
     }
 }
+
+crate::object::objects!(
+    RuntimeHealthReport,
+    HealthResponse,
+    HookClient,
+    PeerReader,
+    AgentCli,
+    ConfigFile,
+    AgentsSettings,
+    Codex,
+    Pairing,
+    Web,
+    Notifications,
+    HostPtys,
+    Terminals,
+    RunningHolder,
+    HolderStats,
+    Holder,
+    MemoryCap,
+    Containment,
+    HttpCallers,
+    SocketConnections,
+    CapturedEnv,
+    DoctorResponse,
+    EnvRefreshRequest,
+    EnvRefreshResponse,
+    StopResponse,
+    ErrorResponse,
+);

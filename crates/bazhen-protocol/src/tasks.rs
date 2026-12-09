@@ -104,7 +104,7 @@ impl AssignmentEndReason {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "Task", rename_all = "camelCase")]
 pub struct Task {
     pub id: TaskId,
     pub title: String,
@@ -120,7 +120,7 @@ pub struct Task {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "Assignment", rename_all = "camelCase")]
 pub struct Assignment {
     pub id: AssignmentId,
     pub task_id: TaskId,
@@ -142,7 +142,7 @@ pub struct Assignment {
 /// A note on a task, from the agent working it or the human: progress, or a handoff.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "TaskNote", rename_all = "camelCase")]
 pub struct TaskNote {
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::EventId"))]
     pub event_id: u64,
@@ -163,7 +163,7 @@ pub struct TaskNote {
 /// `GET /v1/tasks/:id`: a task with its brief, assignments, subtasks and notes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "TaskDetail", rename_all = "camelCase")]
 pub struct TaskDetail {
     pub id: TaskId,
     pub title: String,
@@ -187,7 +187,7 @@ pub struct TaskDetail {
 /// An agent given a role on a task.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "Grant", rename_all = "camelCase")]
 pub struct Grant {
     pub agent_id: AgentRef,
     pub role: Role,
@@ -196,7 +196,7 @@ pub struct Grant {
 /// `POST /v1/tasks`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "CreateTaskRequest", rename_all = "camelCase")]
 pub struct CreateTaskRequest {
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::IdempotencyKey"))]
     pub idempotency_key: String,
@@ -222,7 +222,7 @@ pub struct CreateTaskRequest {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "CreateTaskResponse", rename_all = "camelCase")]
 pub struct CreateTaskResponse {
     pub task_id: TaskId,
     /// Null when the request assigned no one.
@@ -238,7 +238,7 @@ pub struct CreateTaskResponse {
 /// `POST /v1/tasks/:id/assign`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "AssignTaskRequest", rename_all = "camelCase")]
 pub struct AssignTaskRequest {
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::IdempotencyKey"))]
     pub idempotency_key: String,
@@ -248,7 +248,7 @@ pub struct AssignTaskRequest {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "AssignTaskResponse", rename_all = "camelCase")]
 pub struct AssignTaskResponse {
     pub assignment_id: AssignmentId,
     #[cfg_attr(feature = "schema", schemars(with = "Vec<crate::schema::EventId>"))]
@@ -258,7 +258,7 @@ pub struct AssignTaskResponse {
 /// `POST /v1/tasks/:id/unassign`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "UnassignTaskRequest", rename_all = "camelCase")]
 pub struct UnassignTaskRequest {
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::IdempotencyKey"))]
     pub idempotency_key: String,
@@ -269,7 +269,7 @@ pub struct UnassignTaskRequest {
 /// `POST /v1/tasks/:id/finish`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "FinishTaskRequest", rename_all = "camelCase")]
 pub struct FinishTaskRequest {
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::IdempotencyKey"))]
     pub idempotency_key: String,
@@ -293,7 +293,7 @@ pub struct FinishTaskRequest {
 /// `POST /v1/tasks/:id/notes`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "AddTaskNoteRequest", rename_all = "camelCase")]
 pub struct AddTaskNoteRequest {
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::IdempotencyKey"))]
     pub idempotency_key: String,
@@ -310,7 +310,7 @@ pub struct AddTaskNoteRequest {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "TaskCommandResponse", rename_all = "camelCase")]
 pub struct TaskCommandResponse {
     #[cfg_attr(feature = "schema", schemars(with = "Vec<crate::schema::EventId>"))]
     pub event_ids: Vec<u64>,
@@ -319,6 +319,7 @@ pub struct TaskCommandResponse {
 /// A new agent to launch for a delegated task.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "Launch")]
 pub struct Launch {
     pub harness: HarnessId,
     #[serde(
@@ -341,7 +342,7 @@ pub struct Launch {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "schema", schemars(extend("x-bazhen-check" = "agentOrLaunch")))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "DelegateTaskRequest", rename_all = "camelCase")]
 pub struct DelegateTaskRequest {
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::IdempotencyKey"))]
     pub idempotency_key: String,
@@ -377,7 +378,7 @@ pub struct DelegateTaskRequest {
 /// `POST /v1/escalations`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "EscalateRequest", rename_all = "camelCase")]
 pub struct EscalateRequest {
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::IdempotencyKey"))]
     pub idempotency_key: String,
@@ -394,14 +395,14 @@ pub struct EscalateRequest {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "EscalateResponse", rename_all = "camelCase")]
 pub struct EscalateResponse {
     pub attention_id: AttentionId,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "SentTo", rename_all = "camelCase")]
 pub struct SentTo {
     pub agent_id: AgentId,
     pub message_id: MessageId,
@@ -409,7 +410,7 @@ pub struct SentTo {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "Skipped", rename_all = "camelCase")]
 pub struct Skipped {
     pub agent_id: AgentId,
     pub reason: String,
@@ -420,7 +421,7 @@ pub struct Skipped {
 /// its schema, edge check and fixtures are its own.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "BroadcastMessageRequest", rename_all = "camelCase")]
 pub struct BroadcastMessageRequest {
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::IdempotencyKey"))]
     pub idempotency_key: String,
@@ -431,7 +432,7 @@ pub struct BroadcastMessageRequest {
 /// `POST /v1/tasks/:id/messages`: one message to each of the task's assignees but the sender.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "BroadcastMessageResponse", rename_all = "camelCase")]
 pub struct BroadcastMessageResponse {
     pub sent: Vec<SentTo>,
     /// Assignees that take no mail now.
@@ -439,6 +440,30 @@ pub struct BroadcastMessageResponse {
     #[cfg_attr(feature = "schema", schemars(with = "Vec<crate::schema::EventId>"))]
     pub event_ids: Vec<u64>,
 }
+
+crate::object::objects!(
+    Task,
+    Assignment,
+    TaskNote,
+    TaskDetail,
+    Grant,
+    CreateTaskRequest,
+    CreateTaskResponse,
+    AssignTaskRequest,
+    AssignTaskResponse,
+    UnassignTaskRequest,
+    FinishTaskRequest,
+    AddTaskNoteRequest,
+    TaskCommandResponse,
+    Launch,
+    DelegateTaskRequest,
+    EscalateRequest,
+    EscalateResponse,
+    SentTo,
+    Skipped,
+    BroadcastMessageRequest,
+    BroadcastMessageResponse,
+);
 
 #[cfg(test)]
 mod stored_text {

@@ -33,7 +33,7 @@ impl TuiTheme {
 /// Set while a terminal runs on a holder this build can't fully serve.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "NeedsRestart", rename_all = "camelCase")]
 pub struct NeedsRestart {
     #[cfg_attr(
         feature = "schema",
@@ -124,7 +124,7 @@ pub fn shell_commands(state: TerminalState, linked: bool) -> Vec<ShellCommand> {
 /// A program the user was shown running in a shell, and chose to end with it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "BusyShell", rename_all = "camelCase")]
 pub struct BusyShell {
     pub terminal_id: TerminalId,
     #[cfg_attr(feature = "schema", schemars(length(max = 200)))]
@@ -134,6 +134,7 @@ pub struct BusyShell {
 /// The program a shell runs in its foreground, and since when.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "Foreground")]
 pub struct Foreground {
     pub command: String,
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Timestamp"))]
@@ -142,7 +143,7 @@ pub struct Foreground {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "Shell", rename_all = "camelCase")]
 pub struct Shell {
     pub id: TerminalId,
     pub environment_id: EnvironmentId,
@@ -172,7 +173,7 @@ pub struct Shell {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "schema", schemars(extend("x-bazhen-check" = "linkedShellTakesNoCwd")))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "OpenShellRequest", rename_all = "camelCase")]
 pub struct OpenShellRequest {
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::IdempotencyKey"))]
     pub idempotency_key: String,
@@ -202,7 +203,7 @@ pub struct OpenShellRequest {
 /// `POST /v1/shells/:id/close`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "CloseShellRequest", rename_all = "camelCase")]
 pub struct CloseShellRequest {
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::IdempotencyKey"))]
     pub idempotency_key: String,
@@ -237,7 +238,7 @@ pub struct CloseShellRequest {
 /// What a command on a shell produced: the shell it was on, and the events it recorded.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "ShellCommandResponse", rename_all = "camelCase")]
 pub struct ShellCommandResponse {
     pub terminal_id: TerminalId,
     #[cfg_attr(feature = "schema", schemars(with = "Vec<crate::schema::EventId>"))]
@@ -247,7 +248,7 @@ pub struct ShellCommandResponse {
 /// `POST /v1/shells/:id/restart`: a new shell in a lost one's place.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "RestartShellRequest", rename_all = "camelCase")]
 pub struct RestartShellRequest {
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::IdempotencyKey"))]
     pub idempotency_key: String,
@@ -273,7 +274,7 @@ pub struct RestartShellRequest {
 /// `POST /v1/shells/:id/rename`: a name for the shell, or `None` to take it away.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "RenameShellRequest", rename_all = "camelCase")]
 pub struct RenameShellRequest {
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::IdempotencyKey"))]
     pub idempotency_key: String,
@@ -291,7 +292,7 @@ pub struct RenameShellRequest {
 /// takes it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "UnlinkShellRequest", rename_all = "camelCase")]
 pub struct UnlinkShellRequest {
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::IdempotencyKey"))]
     pub idempotency_key: String,
@@ -329,6 +330,7 @@ pub const SHELL_TOKEN_MAX_CHARS: usize = 128;
 /// line: never over HTTP. `token` is the shell's own, from its environment.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "ShellReport")]
 pub struct ShellReport {
     #[cfg_attr(feature = "schema", schemars(length(min = 1, max = SHELL_TOKEN_MAX_CHARS)))]
     pub token: String,
@@ -376,6 +378,7 @@ impl std::fmt::Debug for ShellReport {
 /// carries it.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "ShellPrompt")]
 pub struct ShellPrompt {
     #[cfg_attr(feature = "schema", schemars(length(min = 1, max = SHELL_TOKEN_MAX_CHARS)))]
     pub token: String,
@@ -410,6 +413,7 @@ impl std::fmt::Debug for ShellPrompt {
 /// it as a prompt.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "ShellDecline")]
 pub struct ShellDecline {
     #[cfg_attr(feature = "schema", schemars(length(min = 1, max = SHELL_TOKEN_MAX_CHARS)))]
     pub token: String,
@@ -432,6 +436,22 @@ impl std::fmt::Debug for ShellDecline {
 fn token_bounded(token: &str) -> bool {
     (1..=SHELL_TOKEN_MAX_CHARS).contains(&token.chars().count())
 }
+
+crate::object::objects!(
+    NeedsRestart,
+    BusyShell,
+    Foreground,
+    Shell,
+    OpenShellRequest,
+    CloseShellRequest,
+    ShellCommandResponse,
+    RestartShellRequest,
+    RenameShellRequest,
+    UnlinkShellRequest,
+    ShellReport,
+    ShellPrompt,
+    ShellDecline,
+);
 
 #[cfg(test)]
 mod tests {

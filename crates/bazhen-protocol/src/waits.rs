@@ -124,7 +124,7 @@ pub enum TaskCondition {
 /// its sender after it, which only that sender may wait on.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(tag = "on", rename_all = "lowercase")]
+#[serde(remote = "WaitCondition", tag = "on", rename_all = "lowercase")]
 pub enum WaitCondition {
     Agent {
         #[serde(rename = "agentId")]
@@ -151,7 +151,7 @@ pub enum WaitCondition {
 /// at most `MESSAGE_WAIT_MAX_MS`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "WaitRequest", rename_all = "camelCase")]
 pub struct WaitRequest {
     pub condition: WaitCondition,
     #[cfg_attr(feature = "schema", schemars(range(max = crate::mail::MESSAGE_WAIT_MAX_MS)))]
@@ -186,7 +186,7 @@ pub enum WaitVerdict {
 /// the task.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(remote = "WaitResponse", rename_all = "camelCase")]
 pub struct WaitResponse {
     pub verdict: WaitVerdict,
     pub said: String,
@@ -203,3 +203,5 @@ pub struct WaitResponse {
     #[cfg_attr(feature = "schema", schemars(with = "MessageId"))]
     pub reply_id: Option<MessageId>,
 }
+
+crate::object::objects!(WaitCondition, WaitRequest, WaitResponse,);
