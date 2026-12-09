@@ -264,16 +264,13 @@ fn write_corpus(
     else {
         return vec!["the schema's example printed no `$defs`".to_owned()];
     };
-    let read = |dir: &str, name: &str| {
+    let text = |dir: &str, name: &str| {
         let path = places.root.join(dir).join(format!("{name}.json"));
-        host.read(&path)
-            .ok()
-            .flatten()
-            .and_then(|text| serde_json::from_str(&text).ok())
+        host.read(&path).ok().flatten()
     };
-    let cases = match corpus::plant(&defs, &|name| read(PROTOCOL_SCHEMAS, name), &|name| {
-        read(FIXTURES, name)
-    }) {
+    let read =
+        |name: &str| text(PROTOCOL_SCHEMAS, name).and_then(|text| serde_json::from_str(&text).ok());
+    let cases = match corpus::plant(&defs, &read, &|name| text(FIXTURES, name)) {
         Ok(cases) => cases,
         Err(problems) => return problems,
     };
