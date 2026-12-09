@@ -1,10 +1,12 @@
 //! Each type of bazhen-protocol's product code that serde reads as a JSON object refuses an array
 //! for it. serde's derive reads a struct with named fields from an array of its fields too, and an
-//! internally tagged enum from its tag and fields in an array; the schema says object, and the
-//! derive only refuses an array when called through `object::Object`. So each such type is derived
-//! with `#[serde(remote = "<its own name>")]`, and `objects!` writes the trait impls that call it
-//! through `Object`; a type the macro isn't called with has no `Deserialize`, which the compiler
-//! names. An enum that holds fields and isn't internally tagged can't be guarded that way.
+//! tagged enum, internally or adjacently, from its tag and fields in an array; the schema says
+//! object, and the derive only refuses an array when called through `object::Object`. So each such
+//! type is derived with `#[serde(remote = "<its own name>")]`, and `objects!` writes the trait impls
+//! that call it through `Object`; a type the macro isn't called with has no `Deserialize`, which the
+//! compiler names, and the macro is called only with types its file derives so. An enum that holds
+//! fields and has no tag can't be guarded that way. The remote derive's own `deserialize` is an
+//! inherent function that takes the array, so no product code calls it by its type's name.
 
 use std::collections::BTreeSet;
 
@@ -18,21 +20,149 @@ const PROTOCOL: &str = "crates/bazhen-protocol/src/";
 
 pub fn failures(sources: &Sources, test_only: &BTreeSet<String>) -> Vec<Finding> {
     let mut out = Vec::new();
+    let mut guarded = BTreeSet::new();
     for (file, source) in &sources.parsed {
         if file.starts_with(PROTOCOL) && !test_only.contains(file) {
-            items(file, &source.file.items, &mut out);
+            let mut types = Types::default();
+            items(file, &source.file.items, &mut out, &mut types);
+            for (name, at) in &types.called {
+                if !types.guarded.contains(name) {
+                    out.push(
+                        Finding::new(
+                            RULE,
+                            file,
+                            format!(
+                                "objects! is called with {name}, which this file doesn't derive \
+                                 Deserialize for with #[serde(remote = \"{name}\")]: the impls it \
+                                 writes call that derive's own functions."
+                            ),
+                        )
+                        .at_line(*at),
+                    );
+                }
+            }
+            guarded.extend(types.guarded);
+        }
+    }
+    for (file, source) in &sources.parsed {
+        if is_product(file) && !test_only.contains(file) {
+            inherent(file, source.lexed.tokens.clone(), &guarded, false, &mut out);
         }
     }
     out
 }
 
-fn items(file: &str, items: &[Item], out: &mut Vec<Finding>) {
+const RULE: &str = "protocol.object-remote";
+
+/// What a file of the protocol crate derives and calls `objects!` with.
+#[derive(Default)]
+struct Types {
+    /// Each type derived with `Deserialize` and its own name as its remote.
+    guarded: BTreeSet<String>,
+    /// Each name `objects!` is called with, and the call's line.
+    called: Vec<(String, usize)>,
+}
+
+/// Whether `file` is a crate's product code, under its `src/`.
+fn is_product(file: &str) -> bool {
+    file.starts_with("crates/") && file.split('/').nth(2) == Some("src")
+}
+
+/// Each call in `stream` of a guarded type's inherent `deserialize`, which the remote derive wrote
+/// and which reads it from an array too: `Grant::deserialize`, as code or as a path serde is given,
+/// and serde's `with = "Grant"`, which calls it. `serde` is set inside a `serde(…)`.
+fn inherent(
+    file: &str,
+    stream: TokenStream,
+    guarded: &BTreeSet<String>,
+    serde: bool,
+    out: &mut Vec<Finding>,
+) {
+    let tokens: Vec<TokenTree> = stream.into_iter().collect();
+    for (i, token) in tokens.iter().enumerate() {
+        let called = match token {
+            TokenTree::Group(g) => {
+                let opens_serde = i
+                    .checked_sub(1)
+                    .and_then(|j| tokens.get(j))
+                    .is_some_and(|t| matches!(t, TokenTree::Ident(w) if w == "serde"));
+                inherent(file, g.stream(), guarded, opens_serde, out);
+                continue;
+            }
+            TokenTree::Ident(name)
+                if guarded.contains(&name.to_string())
+                    && !matches!(i.checked_sub(1).and_then(|j| tokens.get(j)), Some(TokenTree::Punct(p)) if p.as_char() == '$')
+                    && matches!(
+                        tokens.get(i + 1..i + 4),
+                        Some([TokenTree::Punct(a), TokenTree::Punct(b), TokenTree::Ident(f)])
+                            if a.as_char() == ':' && b.as_char() == ':' && f == "deserialize"
+                    ) =>
+            {
+                Some(name.to_string())
+            }
+            TokenTree::Literal(literal) => {
+                let with = serde
+                    && matches!(
+                        i.checked_sub(2).and_then(|j| tokens.get(j..i)),
+                        Some([TokenTree::Ident(k), TokenTree::Punct(eq)])
+                            if k == "with" && eq.as_char() == '='
+                    );
+                syn::parse2::<syn::LitStr>(TokenTree::Literal(literal.clone()).into())
+                    .ok()
+                    .and_then(|text| {
+                        let text = text.value();
+                        let path = if with {
+                            text
+                        } else {
+                            text.strip_suffix("::deserialize")?.to_owned()
+                        };
+                        let name = path.rsplit("::").next().unwrap_or_default().to_owned();
+                        guarded.contains(&name).then_some(name)
+                    })
+            }
+            _ => None,
+        };
+        if let Some(name) = called {
+            out.push(
+                Finding::new(
+                    RULE,
+                    file,
+                    format!(
+                        "this calls {name}::deserialize, the remote derive's own function, which \
+                         reads {name} from a JSON array too: read it through serde's trait, as \
+                         a field of type {name} or <{name} as Deserialize>::deserialize."
+                    ),
+                )
+                .at_line(line(token.span())),
+            );
+        }
+    }
+}
+
+fn items(file: &str, items: &[Item], out: &mut Vec<Finding>, types: &mut Types) {
     for item in items {
         let (name, attrs, shape) = match item {
             Item::Mod(m) => {
                 if let Some((_, inner)) = m.content.as_ref().filter(|_| !cfg_test(&m.attrs)) {
-                    self::items(file, inner, out);
+                    self::items(file, inner, out, types);
                 }
+                continue;
+            }
+            Item::Macro(m)
+                if m.mac
+                    .path
+                    .segments
+                    .last()
+                    .is_some_and(|s| s.ident == "objects")
+                    && !cfg_test(&m.attrs) =>
+            {
+                let at = line(m.mac.bang_token.span);
+                types
+                    .called
+                    .extend(m.mac.tokens.clone().into_iter().filter_map(|t| match t {
+                        TokenTree::Ident(i) => Some((i.to_string(), at)),
+                        _ => None,
+                    }));
                 continue;
             }
             Item::Struct(s) if matches!(s.fields, Fields::Named(_)) => {
@@ -48,7 +178,11 @@ fn items(file: &str, items: &[Item], out: &mut Vec<Finding>) {
             _ => continue,
         };
         if !cfg_test(attrs) && derives_deserialize(attrs) {
-            out.extend(judge(file, name, &serde_args(attrs), shape));
+            let serde = serde_args(attrs);
+            if arg(&serde, "remote").is_some_and(|given| *name == given) {
+                types.guarded.insert(name.to_string());
+            }
+            out.extend(judge(file, name, &serde, shape));
         }
     }
 }
@@ -65,12 +199,12 @@ enum Shape {
 /// arguments.
 fn judge(file: &str, name: &syn::Ident, serde: &[TokenTree], shape: Shape) -> Option<Finding> {
     let want = name.to_string();
-    let tagged = arg(serde, "tag").is_some() && arg(serde, "content").is_none();
+    let tagged = arg(serde, "tag").is_some();
     let message = match (shape, arg(serde, "remote")) {
         (Shape::Enum { named: false }, _) if !tagged => return None,
         (Shape::Enum { named: true }, _) if !tagged => format!(
             "serde's derive reads {want}'s variants with named fields from a JSON array, and \
-             only an internally tagged enum can be made to refuse it: give it \
+             only a tagged enum, internally or adjacently, can be made to refuse it: give it \
              #[serde(tag = \"…\")], or move each variant's fields into a struct of their own."
         ),
         (_, Some(given)) if given == want => return None,
@@ -85,7 +219,7 @@ fn judge(file: &str, name: &syn::Ident, serde: &[TokenTree], shape: Shape) -> Op
              call, which refuses the array."
         ),
     };
-    Some(Finding::new("protocol.object-remote", file, message).at_line(line(name.span())))
+    Some(Finding::new(RULE, file, message).at_line(line(name.span())))
 }
 
 /// Whether `attrs` hold `#[cfg(test)]`.
@@ -214,9 +348,78 @@ mod tests {
         let sources = Sources::read(&tree);
         let found: Vec<(Option<usize>, bool)> = failures(&sources, &BTreeSet::new())
             .iter()
-            .map(|f| (f.line, f.message.contains("only an internally tagged enum")))
+            .map(|f| (f.line, f.message.contains("only a tagged enum")))
             .collect();
-        assert_eq!(found, [(Some(2), true), (Some(5), true)]);
+        assert_eq!(found, [(Some(2), true)]);
+    }
+
+    #[test]
+    fn names_an_adjacently_tagged_enum_derived_without_its_own_remote_name() {
+        assert_eq!(
+            protocol(&format!(
+                "{DERIVE}#[serde(tag = \"t\", content = \"c\")]\npub enum A {{ X, Y }}\n\
+                 {DERIVE}#[serde(tag = \"t\", content = \"c\")]\npub enum B {{ X {{ a: u8 }} }}\n\
+                 {DERIVE}#[serde(remote = \"C\", tag = \"t\", content = \"c\")]\npub enum C {{ X {{ a: u8 }}, Y }}\n"
+            )),
+            [
+                "crates/bazhen-protocol/src/a.rs:3",
+                "crates/bazhen-protocol/src/a.rs:6",
+            ]
+        );
+    }
+
+    #[test]
+    fn names_each_type_objects_is_called_with_that_its_file_derives_without_its_own_remote() {
+        let code = format!(
+            "{DERIVE}#[serde(remote = \"Grant\")]\npub struct Grant {{ a: u8 }}\n\
+             #[derive(Serialize)]\npub struct Hand {{ a: u8 }}\n\
+             crate::object::objects!(Grant, Hand, Elsewhere,);\n\
+             mod inner {{\n    crate::object::objects!(Grant);\n}}\n"
+        );
+        let tree: MemTree = [("crates/bazhen-protocol/src/a.rs", code.as_str())]
+            .into_iter()
+            .collect();
+        let sources = Sources::read(&tree);
+        let found: Vec<(Option<usize>, String)> = failures(&sources, &BTreeSet::new())
+            .into_iter()
+            .map(|f| (f.line, f.message))
+            .collect();
+        assert_eq!(found.len(), 2, "{found:?}");
+        for ((line, message), name) in found.iter().zip(["Hand", "Elsewhere"]) {
+            assert_eq!(*line, Some(6), "{message}");
+            assert!(
+                message.starts_with(&format!("objects! is called with {name},")),
+                "{message}"
+            );
+        }
+    }
+
+    #[test]
+    fn names_a_call_of_a_guarded_types_own_deserialize_from_any_crate() {
+        let protocol = format!(
+            "{DERIVE}#[serde(remote = \"Grant\")]\npub struct Grant {{ a: u8 }}\n\
+             crate::object::objects!(Grant);\n"
+        );
+        let daemon = "fn f<D>(d: D) {\n    let _ = Grant::deserialize(d);\n}\n\
+             fn g<D>(d: D) {\n    let _ = <Grant as serde::Deserialize>::deserialize(d);\n}\n\
+             #[derive(serde::Deserialize)]\nstruct S {\n\
+             #[serde(deserialize_with = \"bazhen_protocol::Grant::deserialize\")]\n    a: Grant,\n\
+             #[serde(default, with = \"Grant\")]\n    b: Grant,\n\
+             #[schemars(with = \"Grant\")]\n    c: Other,\n\
+             #[serde(with = \"Other\")]\n    d: Other,\n}\n\
+             fn h<D>(d: D) {\n    let _ = Other::deserialize(d);\n}\n";
+        assert_eq!(
+            found(&[
+                ("crates/bazhen-protocol/src/a.rs", &protocol),
+                ("crates/bazhen-daemon/src/x.rs", daemon),
+                ("crates/bazhen-daemon/tests/t.rs", daemon),
+            ]),
+            [
+                "crates/bazhen-daemon/src/x.rs:2",
+                "crates/bazhen-daemon/src/x.rs:9",
+                "crates/bazhen-daemon/src/x.rs:11",
+            ]
+        );
     }
 
     #[test]
