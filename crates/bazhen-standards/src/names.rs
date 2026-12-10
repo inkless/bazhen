@@ -69,6 +69,15 @@ fn is_fence(line: &str) -> bool {
 /// The text of every inline code span, and every line and whitespace-separated word in fenced
 /// blocks.
 pub(crate) fn code_spans(text: &str) -> Vec<String> {
+    marked_code_spans(text)
+        .into_iter()
+        .map(|(span, _)| span)
+        .collect()
+}
+
+/// `code_spans`, each with whether it is prose: an inline span is, a fenced line and its words
+/// are commands.
+fn marked_code_spans(text: &str) -> Vec<(String, bool)> {
     let lines: Vec<&str> = text.split('\n').collect();
     let mut spans = Vec::new();
     let mut prose = Vec::new();
@@ -79,8 +88,11 @@ pub(crate) fn code_spans(text: &str) -> Vec<String> {
             .flatten();
         if let Some(close) = close {
             for body in lines.get(i + 1..close).unwrap_or_default() {
-                spans.push((*body).to_owned());
-                spans.extend(body.split_ascii_whitespace().map(str::to_owned));
+                spans.push(((*body).to_owned(), false));
+                spans.extend(
+                    body.split_ascii_whitespace()
+                        .map(|word| (word.to_owned(), false)),
+                );
             }
             i = close + 1;
         } else {
@@ -95,7 +107,7 @@ pub(crate) fn code_spans(text: &str) -> Vec<String> {
         let end = after.find(['`', '\n']);
         match end {
             Some(end) if end > 0 && after.get(end..).is_some_and(|t| t.starts_with('`')) => {
-                spans.push(after.get(..end).unwrap_or_default().to_owned());
+                spans.push((after.get(..end).unwrap_or_default().to_owned(), true));
                 rest = after.get(end + 1..).unwrap_or_default();
             }
             _ => rest = after,
@@ -106,13 +118,15 @@ pub(crate) fn code_spans(text: &str) -> Vec<String> {
 
 /// The text in a file that may be a command: a Markdown file's code spans and fenced lines; any
 /// other file's `quoted` spans and argvs' `"make", "<target>"`; and, in a shell script, workflow
-/// or Dockerfile, each command of each line that isn't a comment.
-fn command_spans(p: &Patterns, file: &str, text: &str) -> Vec<String> {
+/// or Dockerfile, each command of each line that isn't a comment. Each comes with whether it is
+/// prose, in which a connective joins targets: only a Markdown inline span is. Everything else is
+/// a command, a quoted span of code that runs one included.
+fn command_spans(p: &Patterns, file: &str, text: &str) -> Vec<(String, bool)> {
     if std::path::Path::new(file)
         .extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("md"))
     {
-        return code_spans(text);
+        return marked_code_spans(text);
     }
     let mut spans = Vec::new();
     for line in text.split('\n') {
@@ -121,7 +135,7 @@ fn command_spans(p: &Patterns, file: &str, text: &str) -> Vec<String> {
             let after = rest.get(open + 1..).unwrap_or_default();
             match after.find('`') {
                 Some(end) if end > 0 => {
-                    spans.push(after.get(..end).unwrap_or_default().to_owned());
+                    spans.push((after.get(..end).unwrap_or_default().to_owned(), false));
                     rest = after.get(end + 1..).unwrap_or_default();
                 }
                 _ => rest = after,
@@ -135,14 +149,14 @@ fn command_spans(p: &Patterns, file: &str, text: &str) -> Vec<String> {
             ) else {
                 break;
             };
-            spans.push(format!("make {target}"));
+            spans.push((format!("make {target}"), false));
             let end = from.find(whole).map_or(from.len(), |i| i + whole.len());
             from = from.get(end..).unwrap_or_default();
         }
         if shell_text(file) && !line.trim_start().starts_with('#') {
             for part in split(&p.separator, line) {
                 let skip = p.prefix.find(part.as_bytes()).map_or(0, |m| m.end());
-                spans.push(part.get(skip..).unwrap_or_default().to_owned());
+                spans.push((part.get(skip..).unwrap_or_default().to_owned(), false));
             }
         }
     }
@@ -151,10 +165,11 @@ fn command_spans(p: &Patterns, file: &str, text: &str) -> Vec<String> {
 
 /// The targets a span names when it is a `make` command, as a person would type it: past any
 /// variables set for it, its words up to a shell operator or a word that ends a clause, less
-/// options and variables. `make check tset-real.` names check and tset-real. A span whose words
+/// options and variables. `make check tset-real.` names check and tset-real, and `make check and
+/// tset-real` the same: in prose, a connective is skipped, not read as a target. A span whose words
 /// after `make` hold one that is no option, variable or target name reads on as prose, and names
 /// the first target alone.
-fn make_targets(p: &Patterns, span: &str) -> Vec<String> {
+fn make_targets(p: &Patterns, span: &str, prose: bool) -> Vec<String> {
     let Some(rest) = groups(&p.command, span).and_then(|c| c.get(1).copied().flatten()) else {
         return Vec::new();
     };
@@ -163,9 +178,13 @@ fn make_targets(p: &Patterns, span: &str) -> Vec<String> {
     let mut targets = Vec::new();
     let mut i = 0;
     while let Some(word) = words.get(i) {
-        let bare = word.trim_end_matches(['.', ',', ':', ';', '!', '?', ')']);
+        let bare = word.trim_end_matches(['.', ',', ':', ';', '!', '?', ')', '…']);
         if MAKE_VALUE_FLAGS.contains(word) {
             i += 1;
+        } else if prose && CONNECTIVES.contains(&bare) {
+            if bare != *word {
+                return targets;
+            }
         } else if is_target_name(bare) {
             targets.push(bare.to_owned());
             if bare != *word {
@@ -179,6 +198,9 @@ fn make_targets(p: &Patterns, span: &str) -> Vec<String> {
     }
     targets
 }
+
+/// Words that join two targets in prose: no target is named so.
+const CONNECTIVES: [&str; 4] = ["and", "or", "then", "plus"];
 
 fn is_target_name(word: &str) -> bool {
     let mut chars = word.chars();
@@ -219,7 +241,7 @@ pub fn failures(tree: &dyn Tree, menu: &BTreeSet<String>) -> Vec<Finding> {
         };
         let named: BTreeSet<String> = command_spans(p, file, &text)
             .iter()
-            .flat_map(|span| make_targets(p, span))
+            .flat_map(|(span, prose)| make_targets(p, span, *prose))
             .collect();
         out.extend(
             named
@@ -267,6 +289,13 @@ mod tests {
         let doc = "Run make gone in prose.\n`make check tset-real.` then `make  lost`\n\n```sh\nmake fenced\n```\n";
         assert_eq!(off_menu("docs/a.md", doc), ["fenced", "lost", "tset-real"]);
         assert_eq!(
+            off_menu(
+                "docs/a.md",
+                "```sh\nmake check and\n```\n`make check and lost`\n"
+            ),
+            ["and", "lost"]
+        );
+        assert_eq!(
             off_menu("docs/a.md", "`make check` reads `make help`, and so on"),
             Vec::<String>::new()
         );
@@ -287,6 +316,10 @@ mod tests {
             ("make gone, then lost", &["gone"]),
             ("make gone. Then make lost", &["gone"]),
             ("make check lost.", &["lost"]),
+            ("make check lost…", &["lost"]),
+            ("make check and lost", &["lost"]),
+            ("make check and… lost", &[]),
+            ("make check or then plus lost", &["lost"]),
             ("run make gone", &[]),
             ("make $TASK gone", &[]),
             ("remake gone", &[]),
@@ -314,6 +347,15 @@ mod tests {
         let code = "spawn(\"make\", [\"gone\"]);\nrun('make', 'lost');\n// see `make stray`\nconst s = \"make prose\";\n";
         assert_eq!(off_menu("scripts/a.ts", code), ["gone", "lost", "stray"]);
         assert_eq!(off_menu("notes.txt", "`make gone`"), Vec::<String>::new());
+        assert_eq!(
+            off_menu("scripts/a.ts", "execSync(`make check and`);\n"),
+            ["and"]
+        );
+        assert_eq!(off_menu("scripts/a.sh", "make check and\n"), ["and"]);
+        assert_eq!(
+            off_menu("scripts/a.ts", "spawn(\"make\", [\"and\"]);\n"),
+            ["and"]
+        );
     }
 
     #[test]

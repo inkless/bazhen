@@ -138,6 +138,12 @@ fn is_target_name(word: &str) -> bool {
         && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
+/// Whether a physical line goes on to the next: it ends in an odd run of backslashes, the last
+/// of which is the continuation and the rest in pairs.
+fn continues(physical: &str) -> bool {
+    physical.chars().rev().take_while(|c| *c == '\\').count() % 2 == 1
+}
+
 /// The Makefile's lines, each continued line joined to the one it continues, with where it began.
 fn logical_lines(text: &str) -> Vec<(usize, String)> {
     let raw: Vec<&str> = text.split('\n').collect();
@@ -146,11 +152,15 @@ fn logical_lines(text: &str) -> Vec<(usize, String)> {
     while let Some(first) = raw.get(i) {
         let start = i;
         let mut line = (*first).to_owned();
-        while line.ends_with('\\') && i + 1 < raw.len() {
+        while raw.get(i).is_some_and(|physical| continues(physical)) && i + 1 < raw.len() {
             i += 1;
             line.pop();
             let next = raw.get(i).copied().unwrap_or_default().trim();
-            line = format!("{} {next}", line.trim_end());
+            line = if line.ends_with('\\') {
+                format!("{line}{next}")
+            } else {
+                format!("{} {next}", line.trim_end())
+            };
         }
         out.push((start + 1, line));
         i += 1;
@@ -217,7 +227,8 @@ fn exec_prefix(body: &str) -> Option<usize> {
 }
 
 /// `text` with each quoted span handed to `quoted` and replaced by what it gives: `'…'` and
-/// `"…"` with its backslash escapes, as the shell reads them. An unclosed quote is left as it is.
+/// `"…"` with its backslash escapes, as the shell reads them; a backslash outside a quote makes
+/// the character after it plain. An unclosed quote is left as it is.
 fn replace_quoted(text: &str, quoted: impl Fn(&str) -> String) -> String {
     let mut out = String::new();
     let mut i = 0;
@@ -244,6 +255,13 @@ fn replace_quoted(text: &str, quoted: impl Fn(&str) -> String) -> String {
         if let Some(end) = end {
             out.push_str(&quoted(text.get(i..end).unwrap_or_default()));
             i = end;
+        } else if b == b'\\' {
+            out.push('\\');
+            i += 1;
+            if let Some(c) = text.get(i..).and_then(|t| t.chars().next()) {
+                out.push(c);
+                i += c.len_utf8();
+            }
         } else {
             let c = text
                 .get(i..)
@@ -257,16 +275,40 @@ fn replace_quoted(text: &str, quoted: impl Fn(&str) -> String) -> String {
 }
 
 /// Whether the `$$((` that ends just before `from` is arithmetic: its `)` is followed by another.
+/// A quoted `)` and an escaped one close nothing, as bash reads them.
 fn closes_arithmetic(text: &str, from: usize) -> bool {
     let mut depth = 0_usize;
     let bytes = text.as_bytes();
-    for i in from..bytes.len() {
-        match bytes.get(i) {
-            Some(b'(') => depth += 1,
-            Some(b')') if depth > 0 => depth -= 1,
-            Some(b')') => return bytes.get(i + 1) == Some(&b')'),
+    let mut i = from;
+    while let Some(&b) = bytes.get(i) {
+        match b {
+            b'\\' => i += 1,
+            // What a `$'` opens depends on the shell: ANSI-C quoting in bash, a plain quote in
+            // dash. So where its span ends is not known: read the marker as a command.
+            b'\'' if bytes.get(i.wrapping_sub(1)) == Some(&b'$') => return false,
+            b'\'' => match text.get(i + 1..).and_then(|t| t.find('\'')) {
+                Some(j) => i += j + 1,
+                None => return false,
+            },
+            b'"' => {
+                i += 1;
+                loop {
+                    match bytes.get(i) {
+                        Some(b'\\') => i += 2,
+                        Some(b'"') => break,
+                        // An expansion in the quotes may hold quotes of its own, so where the
+                        // span ends is no longer certain: read the marker as a command.
+                        Some(b'$' | b'`') | None => return false,
+                        Some(_) => i += 1,
+                    }
+                }
+            }
+            b'(' => depth += 1,
+            b')' if depth > 0 => depth -= 1,
+            b')' => return bytes.get(i + 1) == Some(&b')'),
             _ => {}
         }
+        i += 1;
     }
     false
 }
@@ -313,9 +355,17 @@ fn without_braced_variables(text: &str) -> String {
     out
 }
 
+/// What opens ANSI-C quoting in bash and a plain quote in dash, which is `/bin/sh` on some
+/// systems: where its quote ends depends on the shell, so no line holding it can be read.
+const ANSI_C_QUOTE: &str = "$$'";
+
 /// Whether a command line, its quoted text left out, still runs a second program or one round
-/// the exec: an operator, a backtick or a `$$(`, a double-quoted string's included.
+/// the exec: an operator, a backtick or a `$$(`, a double-quoted string's included. A line it
+/// can't read, for an ANSI-C quote, is taken to.
 fn runs_another(body: &str, exec_end: usize) -> bool {
+    if body.contains(ANSI_C_QUOTE) {
+        return true;
+    }
     let after_exec = without_arithmetic(body.get(exec_end..).unwrap_or_default());
     let unquoted = replace_quoted(
         &without_braced_variables(&after_exec.replace(OWN_ARGS, "")),
@@ -347,9 +397,12 @@ fn runs_another(body: &str, exec_end: usize) -> bool {
     unquoted.contains(['&', '|', ';', '`']) || unquoted.contains("$$(")
 }
 
-/// Whether a command line takes `$(value ARGS)` as words of their own: unquoted, joined to no
-/// other text, after no redirection or escaped space, and on a line with no `#` comment.
+/// Whether a command line takes `$(value ARGS)` as words of their own: each one unquoted, joined
+/// to no other text, after no redirection or escaped space, and on a line with no `#` comment.
 fn takes_own_args(body: &str) -> bool {
+    if body.contains(ANSI_C_QUOTE) {
+        return false;
+    }
     let bare = replace_quoted(body, |_| "''".to_owned());
     let comment = bare.char_indices().any(|(i, c)| {
         c == '#'
@@ -360,14 +413,21 @@ fn takes_own_args(body: &str) -> bool {
     if comment {
         return false;
     }
-    bare.match_indices(OWN_ARGS).any(|(at, _)| {
-        let before = bare.get(..at).unwrap_or_default();
-        let after = bare.get(at + OWN_ARGS.len()..).unwrap_or_default();
-        let starts_word = before.is_empty() || before.ends_with(char::is_whitespace);
-        let ends_word = after.is_empty() || after.starts_with(char::is_whitespace);
-        let redirected = before.trim_end().ends_with(['<', '>', '\\']);
-        starts_word && ends_word && !redirected
-    })
+    let own = bare
+        .match_indices(OWN_ARGS)
+        .filter(|(at, _)| {
+            let before = bare.get(..*at).unwrap_or_default();
+            let after = bare.get(at + OWN_ARGS.len()..).unwrap_or_default();
+            let starts_word = before.is_empty() || before.ends_with(char::is_whitespace);
+            let ends_word = after.is_empty() || after.starts_with(char::is_whitespace);
+            let escaped_space = before
+                .strip_suffix(char::is_whitespace)
+                .is_some_and(|word| word.chars().rev().take_while(|c| *c == '\\').count() % 2 == 1);
+            let redirected = before.trim_end().ends_with(['<', '>']);
+            starts_word && ends_word && !redirected && !escaped_space
+        })
+        .count();
+    own > 0 && own == body.matches(OWN_ARGS).count()
 }
 
 /// The open target's name, line, `##` text and what its recipe has given so far.
@@ -1274,6 +1334,20 @@ web-build: ## The web client
     }
 
     #[test]
+    fn joins_a_line_to_the_next_by_its_own_trailing_backslashes() {
+        assert_eq!(
+            logical_lines("t:\n\texec a\\\\\\\n\nu:\n\tb \\\n\tc \\\\\nd"),
+            [
+                (1, "t:".to_owned()),
+                (2, "\texec a\\\\".to_owned()),
+                (4, "u:".to_owned()),
+                (5, "\tb c \\\\".to_owned()),
+                (7, "d".to_owned()),
+            ]
+        );
+    }
+
+    #[test]
     fn holds_each_command_line_to_one_execed_program_taking_the_args() {
         for line in [
             "\texec vite build $(value ARGS)",
@@ -1283,6 +1357,9 @@ web-build: ## The web client
             "\texec sh -c \"echo $$HOME\" $(value ARGS)",
             "\texec echo $$((1 + 2)) $${HOME} $(value ARGS)",
             "\texec x \\\n\t  --flag $(value ARGS)",
+            "\texec x a\\\\ $(value ARGS)",
+            "\texec echo \\' $(value ARGS) \\' $(value ARGS)",
+            "\texec x a\\  $(value ARGS)",
         ] {
             assert_eq!(with_target(line), Vec::<&str>::new(), "{line}");
         }
@@ -1296,7 +1373,62 @@ web-build: ## The web client
             ("\texec a $$(b) $(value ARGS)", "makefile.exec-command"),
             ("\texec a \"`b`\" $(value ARGS)", "makefile.exec-command"),
             ("\texec a $$((b) ) $(value ARGS)", "makefile.exec-command"),
+            (
+                "\texec x $$(( echo \"))\" ) ) $(value ARGS)",
+                "makefile.exec-command",
+            ),
+            (
+                "\texec x $$(( echo '))' ) ) $(value ARGS)",
+                "makefile.exec-command",
+            ),
+            (
+                "\texec x \"$$(( echo \"))\" ) )\" $(value ARGS)",
+                "makefile.exec-command",
+            ),
+            (
+                "\texec echo $$((printf %s $$'(\\'))') ) $(value ARGS)",
+                "makefile.exec-command",
+            ),
+            ("\texec echo a\\\\\\\n\t$(value ARGS)", "makefile.own-args"),
+            (
+                "\texec echo $$((printf %s \"prefix($${x:-\"))\"}\" ) ) $(value ARGS)",
+                "makefile.exec-command",
+            ),
+            (
+                "\texec x $$'\\'' ; evil x 'y' $(value ARGS)",
+                "makefile.exec-command",
+            ),
+            ("\texec x $$'\\' $(value ARGS) '", "makefile.own-args"),
+            (
+                "\texec echo $$(( printf %s $$'\\' ) ) '))' $(value ARGS)",
+                "makefile.exec-command",
+            ),
+            (
+                "\texec x $$'\\' ; evil x 'y' $(value ARGS)",
+                "makefile.exec-command",
+            ),
+            (
+                "\texec x $$$$'\\' ; evil x 'y' $(value ARGS)",
+                "makefile.exec-command",
+            ),
+            (
+                "\texec echo \\$$'\\' $$(printf %s Z) 'y' $(value ARGS)",
+                "makefile.exec-command",
+            ),
+            (
+                "\texec echo $$((printf %s \\$$'\\' ) ) '))' $(value ARGS)",
+                "makefile.exec-command",
+            ),
             ("\texec vite build", "makefile.own-args"),
+            (
+                "\texec vite build \"$(value ARGS)\" $(value ARGS)",
+                "makefile.own-args",
+            ),
+            (
+                "\texec vite build > $(value ARGS) $(value ARGS)",
+                "makefile.own-args",
+            ),
+            ("\texec vite build a\\ $(value ARGS)", "makefile.own-args"),
             ("\texec vite build \"$(value ARGS)\"", "makefile.own-args"),
             ("\texec vite build x$(value ARGS)", "makefile.own-args"),
             ("\texec vite build > $(value ARGS)", "makefile.own-args"),

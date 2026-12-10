@@ -431,9 +431,9 @@ mod tests {
     const SIGINT: i32 = 2;
     const SIGTERM: i32 = 15;
     /// tini's setting that passes a signal to the whole process group of the command it runs.
-    const GROUP_SIGNAL: &str = "--env TINI_KILL_PROCESS_GROUP=1";
+    const GROUP_SIGNAL: &str = "TINI_KILL_PROCESS_GROUP=1";
     /// What asks a suite's outermost capped to claim the container's PID namespace.
-    const OWNS_NAMESPACE: &str = "--env BZ_CAPPED_OWNS_PID_NAMESPACE=1";
+    const OWNS_NAMESPACE: &str = "BZ_CAPPED_OWNS_PID_NAMESPACE=1";
     const ALL_SUITES: [&str; 9] = [
         "api", "e2e", "falsify", "rust", "holder", "mutants", "soak", "--group", "signal",
     ];
@@ -466,6 +466,19 @@ mod tests {
     fn value_after(args: &[String], flag: &str) -> Option<String> {
         let at = args.iter().position(|arg| arg == flag)?;
         args.get(at + 1).cloned()
+    }
+
+    /// Whether `--env <pair>` is one of docker's options: before the image, past which a word is
+    /// the suite's argument, and the whole pair, not the start of a longer one.
+    fn sets_env(args: &[String], pair: &str) -> bool {
+        args.iter()
+            .position(|arg| arg == IMAGE)
+            .and_then(|image| args.get(..image))
+            .is_some_and(|options| {
+                options
+                    .windows(2)
+                    .any(|w| matches!(w, [flag, value] if flag == "--env" && value == pair))
+            })
     }
 
     fn cleanup(fake: &Fake) -> Vec<Vec<String>> {
@@ -563,12 +576,11 @@ mod tests {
         let seen: Vec<(Option<String>, bool, bool, bool)> = suite_runs(&fake)
             .iter()
             .map(|c| {
-                let line = c.join(" ");
                 (
                     value_after(c, "--name"),
                     c.contains(&"--init".to_owned()),
-                    line.contains(GROUP_SIGNAL),
-                    line.contains(OWNS_NAMESPACE),
+                    sets_env(c, GROUP_SIGNAL),
+                    sets_env(c, OWNS_NAMESPACE),
                 )
             })
             .collect();
