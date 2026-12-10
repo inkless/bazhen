@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { Id, IdempotencyKey } from "./ids.ts";
+import { MESSAGE_TEXT_RULE, noteSafe } from "./text.ts";
 import { ProtocolVersion } from "./version.ts";
 
 /** foundation-design §4.7. */
@@ -98,7 +99,7 @@ export type Attention = z.infer<typeof Attention>;
 
 export const SendMessageRequest = z.object({
   idempotencyKey: IdempotencyKey,
-  body: z.string().min(1).max(20_000),
+  body: z.string().min(1).max(20_000).refine(noteSafe, { message: MESSAGE_TEXT_RULE }),
 });
 export type SendMessageRequest = z.infer<typeof SendMessageRequest>;
 

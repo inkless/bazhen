@@ -4,7 +4,7 @@ import { hasLoneSurrogate } from "./holder.ts";
 import { HarnessId, Id, IdempotencyKey } from "./ids.ts";
 import { Role } from "./roles.ts";
 import { SendMessageRequest } from "./mail.ts";
-import { INVISIBLE, showable, TAG_CHARACTERS } from "./text.ts";
+import { INVISIBLE, noteSafe, showable, TAG_CHARACTERS } from "./text.ts";
 
 export const TaskState = z.enum(["open", "done", "cancelled"]);
 export type TaskState = z.infer<typeof TaskState>;
@@ -76,16 +76,6 @@ export type Assignment = z.infer<typeof Assignment>;
 export const TASK_NOTE_MAX_BYTES = 4000;
 
 const encoder = new TextEncoder();
-
-/** Newline and tab, the only controls a note may hold. */
-const NOTE_CONTROLS: ReadonlySet<number> = new Set([0x0a, 0x09]);
-
-/** Whether text is fit for a note: only newline and tab of the controls, and nothing invisible. */
-export const noteSafe = (text: string) =>
-  showable(text, NOTE_CONTROLS) &&
-  !hasLoneSurrogate(text) &&
-  !INVISIBLE.test(text) &&
-  !TAG_CHARACTERS.test(text);
 
 /**
  * What a note says. It is drawn as an agent's headline in a terminal, the web and mail, and read

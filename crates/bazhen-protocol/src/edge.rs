@@ -123,8 +123,24 @@ pub const TITLE_RULE: &str = "title is 1 to 200 characters once trimmed, with no
 /// The rule a task's brief holds to, as a refusal names it.
 pub const BRIEF_RULE: &str = "brief is 1 to 20000 characters";
 
-/// The rule a message's body holds to, as a refusal names it.
+/// The rule a message's body holds to for its length, as a refusal names it.
 pub const MESSAGE_BODY_RULE: &str = "body is 1 to 20000 characters";
+
+/// The rule a message's body holds to for what it may hold, as zod's `messageText` refusal names
+/// it.
+pub const MESSAGE_TEXT_RULE: &str = "a message can't hold control characters but newline and tab \
+                                     (so no carriage return or escape sequence), or invisible \
+                                     characters";
+
+/// A message's body, as each request that mails one to an agent holds it: its length, then what a
+/// note may hold.
+fn message_body(body: &str) -> Result<(), Refused> {
+    holds(
+        (1..=MESSAGE_BODY_MAX_CHARS).contains(&chars(body)),
+        MESSAGE_BODY_RULE,
+    )?;
+    holds(note_safe(body), MESSAGE_TEXT_RULE)
+}
 
 /// The rule a task's parent holds to, as a refusal names it.
 pub const PARENT_RULE: &str = "parentTaskId is a task id";
@@ -308,10 +324,7 @@ impl EdgeCheck for EscalateRequest {
 impl EdgeCheck for SendMessageRequest {
     fn checked(self) -> Result<Self, Refused> {
         keyed(&self.idempotency_key)?;
-        holds(
-            (1..=MESSAGE_BODY_MAX_CHARS).contains(&chars(&self.body)),
-            MESSAGE_BODY_RULE,
-        )?;
+        message_body(&self.body)?;
         Ok(self)
     }
 }
@@ -319,10 +332,7 @@ impl EdgeCheck for SendMessageRequest {
 impl EdgeCheck for BroadcastMessageRequest {
     fn checked(self) -> Result<Self, Refused> {
         keyed(&self.idempotency_key)?;
-        holds(
-            (1..=MESSAGE_BODY_MAX_CHARS).contains(&chars(&self.body)),
-            MESSAGE_BODY_RULE,
-        )?;
+        message_body(&self.body)?;
         Ok(self)
     }
 }
@@ -369,10 +379,7 @@ impl EdgeCheck for AnswerAttentionRequest {
 impl EdgeCheck for ReplyAttentionRequest {
     fn checked(self) -> Result<Self, Refused> {
         keyed(&self.idempotency_key)?;
-        holds(
-            (1..=MESSAGE_BODY_MAX_CHARS).contains(&chars(&self.body)),
-            MESSAGE_BODY_RULE,
-        )?;
+        message_body(&self.body)?;
         Ok(self)
     }
 }
@@ -637,6 +644,43 @@ mod tests {
         assert_eq!(
             verdict::<BroadcastMessageRequest>(&send(KEY, "")),
             Err(MESSAGE_BODY_RULE.to_owned())
+        );
+    }
+
+    #[test]
+    fn a_message_body_holds_only_newline_and_tab_of_the_controls_and_nothing_invisible() {
+        let body = |text: &str| json!({ "idempotencyKey": KEY, "body": text });
+        let unsafe_bodies = [
+            "a\u{7}b",
+            "a\rb",
+            "\u{1b}[1mbold",
+            "a\u{85}b",
+            "a\u{202e}b",
+            "a\u{2066}b",
+            "a\u{200b}b",
+            "a\u{2028}b",
+            "a\u{feff}b",
+            "a\u{e0041}b",
+        ];
+        let each = |verdict: fn(&Value) -> Result<Value, String>| {
+            let taken = verdict(&body("line\n\tline")).is_ok();
+            let refusals: Vec<_> = unsafe_bodies
+                .iter()
+                .map(|text| verdict(&body(text)).err())
+                .collect();
+            (taken, refusals)
+        };
+        let expected = (
+            true,
+            vec![Some(MESSAGE_TEXT_RULE.to_owned()); unsafe_bodies.len()],
+        );
+        assert_eq!(
+            [
+                each(verdict::<SendMessageRequest>),
+                each(verdict::<BroadcastMessageRequest>),
+                each(verdict::<ReplyAttentionRequest>),
+            ],
+            [expected.clone(), expected.clone(), expected]
         );
     }
 

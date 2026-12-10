@@ -427,7 +427,7 @@ pub struct Skipped {
 pub struct BroadcastMessageRequest {
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::IdempotencyKey"))]
     pub idempotency_key: String,
-    #[cfg_attr(feature = "schema", schemars(length(min = 1, max = 20_000)))]
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::MessageBody"))]
     pub body: String,
 }
 

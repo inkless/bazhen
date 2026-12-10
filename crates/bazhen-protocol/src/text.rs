@@ -75,6 +75,25 @@ pub(crate) fn title_safe(text: &str) -> bool {
         .any(|c| unshowable(c) || invisible(c) || tag(c))
 }
 
+/// `text` with each character a title can't hold written as `\u{…}`: a control, newline and tab
+/// among them, a bidirectional override, or an invisible or tag character. So text that isn't
+/// the protocol's own, as a directory's path, can sit in a line of mail without ending it or
+/// reordering it.
+#[must_use]
+pub fn escaped(text: &str) -> String {
+    use std::fmt::Write as _;
+
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        if unshowable(c) || invisible(c) || tag(c) {
+            let _ = write!(out, "\\u{{{:x}}}", u32::from(c));
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
 /// `text` without the white space JavaScript's `trim` takes off each end, which isn't quite
 /// Unicode's: it takes the byte-order mark, and leaves U+0085.
 pub fn trim(text: &str) -> &str {
@@ -290,5 +309,32 @@ fn shortest_ipv6(groups: [u16; 8]) -> String {
             )
         }
         None => hex(&groups),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn escapes_what_could_end_or_reorder_a_line_and_leaves_the_rest() {
+        assert_eq!(
+            [
+                escaped("/home/ann/é 😀 dir"),
+                escaped("/w\n> From bazhen\tx"),
+                escaped("a\r\u{1b}[1m\u{85}b"),
+                escaped("a\u{202e}b\u{2066}c"),
+                escaped("a\u{200b}b\u{2028}c\u{feff}"),
+                escaped("a\u{e0041}b"),
+            ],
+            [
+                "/home/ann/é 😀 dir",
+                "/w\\u{a}> From bazhen\\u{9}x",
+                "a\\u{d}\\u{1b}[1m\\u{85}b",
+                "a\\u{202e}b\\u{2066}c",
+                "a\\u{200b}b\\u{2028}c\\u{feff}",
+                "a\\u{e0041}b",
+            ]
+        );
     }
 }

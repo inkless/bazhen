@@ -131,8 +131,11 @@ fn sends_each_other_assignee_one_message_in_the_order_given_and_a_retry_sends_no
     let first = broadcast_as(&f, Some(&f.peer), &task, "b", "hello");
     let queued = bodies(&f)[before..].to_vec();
     let again = broadcast_as(&f, Some(&f.peer), &task, "b", "hello");
-    let told = told(&task, "hello");
-    let from_peer = |body: &String| body.ends_with(&told) && body.contains(f.peer.as_str());
+    let quoted_under_whom_it_went_to = format!(
+        "\n\nIts message to everyone on task {task} (Fix the build), each line quoted:\n> hello"
+    );
+    let from_peer =
+        |body: &String| body.ends_with(&quoted_under_whom_it_went_to) && body.starts_with("From ");
     assert_eq!(
         (
             first.0,
@@ -151,7 +154,8 @@ fn sends_each_other_assignee_one_message_in_the_order_given_and_a_retry_sends_no
             2
         )
     );
-    // Kept as the TypeScript daemon kept each, byte for byte, so a key it used replays here.
+    // The broadcast's own key kept as the TypeScript daemon kept it, byte for byte, so a key it
+    // used replays here.
     let to_key = format!("b:{}", f.to);
     assert_eq!(
         [
@@ -165,10 +169,8 @@ fn sends_each_other_assignee_one_message_in_the_order_given_and_a_retry_sends_no
                 f.peer
             )),
             Some(format!(
-                r#"{{"caller":"{}","agentId":"{}","body":{}}}"#,
-                f.peer,
-                f.to,
-                quoted(&told)
+                r#"{{"caller":"{}","agentId":"{}","body":"hello","to":"to everyone on task {task} (Fix the build)"}}"#,
+                f.peer, f.to,
             )),
             Some(format!(
                 r#"{{"agentId":"{}","body":{},"from":"{}"}}"#,

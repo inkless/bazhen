@@ -21,6 +21,7 @@ use bazhen_protocol::edge::edge;
 use bazhen_protocol::ids::{AgentId, MessageId};
 use bazhen_protocol::mail::{MailboxState, SendMessageRequest, SendMessageResponse};
 use bazhen_protocol::mail_events::{MailAccepted, MailUndeliverable, UndeliverableReason};
+use bazhen_protocol::text::{escaped, quote_note};
 use bazhen_store::{AppendError, MailChange, OnceError, Store, Writer as StoreWriter};
 use serde::Serialize;
 use tokio::sync::mpsc;
@@ -177,13 +178,24 @@ struct KeptSend<'a> {
     from: Option<&'a str>,
 }
 
-/// The request an agent's send is kept for, as the TypeScript daemon kept it.
+/// The request an agent's send is kept for, a direct one as the TypeScript daemon kept it: `to`
+/// only for a broadcast's.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct KeptPeerSend<'a> {
     caller: &'a str,
     agent_id: &'a str,
     body: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    to: Option<&'a str>,
+}
+
+/// What an agent says to another: its words, and for a broadcast whom else it says them to, as
+/// Bazhen names them.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Said<'a> {
+    pub(crate) body: &'a str,
+    pub(crate) to: Option<&'a str>,
 }
 
 /// A message a write queued, and how it is to be delivered once the write commits.
@@ -296,7 +308,10 @@ fn sent(
                 caller,
                 agent,
                 &req.idempotency_key,
-                &req.body,
+                Said {
+                    body: &req.body,
+                    to: None,
+                },
                 &mut fresh,
             )
         })?,
@@ -307,9 +322,9 @@ fn sent(
     Ok(response)
 }
 
-/// `caller`'s own message `body` to `agent`, in a write under `key`, as an agent's send is: after
-/// a line naming the sender, and once per key, the queued message under a key of its own derived
-/// from it (`tasks.send`).
+/// `caller`'s own message `said` to `agent`, in a write under `key`, as an agent's send is: quoted
+/// under a line naming the sender, and once per key, the queued message under a key of its own
+/// derived from it (`tasks.send`).
 ///
 /// It writes nothing before it can't fail for `agent`: each refusal, `queue`'s of mail too long
 /// or of an agent that takes no mail now or is gone among them, comes before the message is
@@ -321,13 +336,14 @@ pub(crate) fn send_in(
     caller: &AgentId,
     agent: &AgentId,
     key: &str,
-    body: &str,
+    said: Said<'_>,
     fresh: &mut Vec<Queued>,
 ) -> Result<SendMessageResponse, Sending> {
     let peer_kept = serde_json::to_string(&KeptPeerSend {
         caller: caller.as_str(),
         agent_id: agent.as_str(),
-        body,
+        body: said.body,
+        to: said.to,
     })
     .map_err(OnceError::from)?;
     if let Some(prior) = w.replay(key, &peer_kept)? {
@@ -346,7 +362,7 @@ pub(crate) fn send_in(
     let sender = reads
         .sender(caller.as_str())?
         .ok_or_else(|| Sending::NoAgent(format!("no agent {caller}")))?;
-    let text = peer_mail(caller, &sender, body);
+    let text = peer_mail(caller, &sender, said);
     within_limit(&text)?;
     let sent_key = format!("{key}:sent");
     let kept = kept(agent, &text, Some(caller))?;
@@ -474,17 +490,22 @@ pub(crate) fn harness_of<'a>(harnesses: &'a Harnesses, harness: &str) -> Option<
     harnesses.get(HarnessId::parse(harness)?)
 }
 
-/// An agent's own message to another, after a line naming the sender, so the reader knows which
-/// peer wrote it, and saying how to reply without asking for a reply.
-fn peer_mail(from: &AgentId, sender: &bazhen_store::Sender, text: &str) -> String {
+/// An agent's own message to another, under a line naming the sender, so the reader knows which
+/// peer wrote it, and saying how to reply without asking for a reply. Each line of the message is
+/// quoted, so none of it passes for Bazhen's own: not that line, nor a command to run.
+fn peer_mail(from: &AgentId, sender: &bazhen_store::Sender, said: Said<'_>) -> String {
     let named = if sender.name.is_empty() {
         format!("agent {from} (")
     } else {
         format!("{} ({from}, ", sender.name)
     };
+    let to = said.to.map_or_else(String::new, |to| format!(" {to}"));
     format!(
-        "From {named}{}, {}). If it needs an answer: bazhen agents send {from} \"<answer>\"\n\n{text}",
-        sender.harness, sender.cwd
+        "From {named}{}, {}). If it needs an answer: bazhen agents send {from} \"<answer>\"\n\n\
+         Its message{to}, each line quoted:\n{}",
+        sender.harness,
+        escaped(&sender.cwd),
+        quote_note(said.body)
     )
 }
 

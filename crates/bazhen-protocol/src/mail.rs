@@ -449,7 +449,7 @@ pub struct Attention {
 pub struct SendMessageRequest {
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::IdempotencyKey"))]
     pub idempotency_key: String,
-    #[cfg_attr(feature = "schema", schemars(length(min = 1, max = 20_000)))]
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::MessageBody"))]
     pub body: String,
 }
 
@@ -489,7 +489,7 @@ pub struct AnswerAttentionResponse {
 pub struct ReplyAttentionRequest {
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::IdempotencyKey"))]
     pub idempotency_key: String,
-    #[cfg_attr(feature = "schema", schemars(length(min = 1, max = 20_000)))]
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::MessageBody"))]
     pub body: String,
 }
 

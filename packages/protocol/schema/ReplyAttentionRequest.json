@@ -5,7 +5,8 @@
     "body": {
       "maxLength": 20000,
       "minLength": 1,
-      "type": "string"
+      "type": "string",
+      "x-bazhen-check": "messageText"
     },
     "idempotencyKey": {
       "maxLength": 200,

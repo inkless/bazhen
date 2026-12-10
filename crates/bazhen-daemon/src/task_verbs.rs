@@ -33,7 +33,7 @@ use serde::Serialize;
 
 use crate::callers::{Caller, caller_of};
 use crate::mail::{
-    CLOSED_CALLER, GONE, Queued, Sending, queue, refusal, send_in, send_under, within_limit,
+    CLOSED_CALLER, GONE, Queued, Said, Sending, queue, refusal, send_in, send_under, within_limit,
 };
 use crate::routes::{PathId, Shared, fail, internal};
 use crate::task_lift::lift_stranded;
@@ -381,6 +381,11 @@ fn broadcast_in(
         "To everyone on task {} ({}):\n\n{}",
         named.id, named.title, req.body
     );
+    let everyone = format!("to everyone on task {} ({})", named.id, named.title);
+    let said = Said {
+        body: &req.body,
+        to: Some(&everyone),
+    };
     within_limit(&told)?;
     let mut answer = BroadcastMessageResponse {
         sent: Vec::new(),
@@ -391,7 +396,7 @@ fn broadcast_in(
         let key = format!("{}:{agent}", req.idempotency_key);
         let sent = match caller {
             None => send_under(w, harnesses, &agent, &key, &told, fresh),
-            Some(caller) => send_in(w, harnesses, caller, &agent, &key, &told, fresh),
+            Some(caller) => send_in(w, harnesses, caller, &agent, &key, said, fresh),
         };
         match sent {
             Ok(sent) => {
