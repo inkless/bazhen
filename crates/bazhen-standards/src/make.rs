@@ -6,6 +6,7 @@
 //! line whose failure make ignores) is refused, so no target can run something round these rules.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Range;
 
 use crate::capped;
 use crate::finding::Finding;
@@ -274,9 +275,10 @@ fn replace_quoted(text: &str, quoted: impl Fn(&str) -> String) -> String {
     out
 }
 
-/// Whether the `$$((` that ends just before `from` is arithmetic: its `)` is followed by another.
-/// A quoted `)` and an escaped one close nothing, as bash reads them.
-fn closes_arithmetic(text: &str, from: usize) -> bool {
+/// The index of the `close` that matches an `open` just before `from`, each other `open` matched
+/// by its own. A quoted `close` and an escaped one close nothing, as bash reads them. `None`
+/// where the end is not known.
+fn matching_close(text: &str, from: usize, open: u8, close: u8) -> Option<usize> {
     let mut depth = 0_usize;
     let bytes = text.as_bytes();
     let mut i = from;
@@ -284,12 +286,9 @@ fn closes_arithmetic(text: &str, from: usize) -> bool {
         match b {
             b'\\' => i += 1,
             // What a `$'` opens depends on the shell: ANSI-C quoting in bash, a plain quote in
-            // dash. So where its span ends is not known: read the marker as a command.
-            b'\'' if bytes.get(i.wrapping_sub(1)) == Some(&b'$') => return false,
-            b'\'' => match text.get(i + 1..).and_then(|t| t.find('\'')) {
-                Some(j) => i += j + 1,
-                None => return false,
-            },
+            // dash. So where its span ends is not known.
+            b'\'' if bytes.get(i.wrapping_sub(1)) == Some(&b'$') => return None,
+            b'\'' => i += text.get(i + 1..)?.find('\'')? + 1,
             b'"' => {
                 i += 1;
                 loop {
@@ -297,25 +296,69 @@ fn closes_arithmetic(text: &str, from: usize) -> bool {
                         Some(b'\\') => i += 2,
                         Some(b'"') => break,
                         // An expansion in the quotes may hold quotes of its own, so where the
-                        // span ends is no longer certain: read the marker as a command.
-                        Some(b'$' | b'`') | None => return false,
+                        // span ends is no longer certain.
+                        Some(b'$' | b'`') | None => return None,
                         Some(_) => i += 1,
                     }
                 }
             }
-            b'(' => depth += 1,
-            b')' if depth > 0 => depth -= 1,
-            b')' => return bytes.get(i + 1) == Some(&b')'),
+            b if b == open => depth += 1,
+            b if b == close && depth > 0 => depth -= 1,
+            b if b == close => return Some(i),
             _ => {}
         }
         i += 1;
     }
-    false
+    None
 }
 
-/// `text` with each `$$((` that opens arithmetic, which runs nothing, written `((`, and what it
-/// holds kept. bash reads `$((` as arithmetic only where the `)` that matches its second `(` is
-/// followed by another, so `$$((true) )` stays a command substitution.
+/// Where the arithmetic opened by the `$$((` that ends just before `from` ends, just past its
+/// `))`, or `None` where it is no arithmetic: the `)` that matches its second `(` is not followed
+/// by another, so `$$((true) )` is a command substitution.
+fn arithmetic_end(text: &str, from: usize) -> Option<usize> {
+    matching_close(text, from, b'(', b')')
+        .filter(|i| text.as_bytes().get(i + 1) == Some(&b')'))
+        .map(|i| i + 2)
+}
+
+/// Where the text inside each expansion of `text` the shell may read as arithmetic lies:
+/// `$$((…))`, bash's `$$[…]`, and each `$${…}`, whose subscripts and offsets bash reads as
+/// arithmetic. A `$$[` or `$${` whose end is not known runs to the end of `text`.
+fn arithmetic_spans(text: &str) -> Vec<Range<usize>> {
+    let mut out = Vec::new();
+    for (at, _) in text.match_indices("$$") {
+        let after = text.get(at + 2..).unwrap_or_default();
+        let close = match after.as_bytes().first() {
+            Some(b'[') => Some((b'[', b']')),
+            Some(b'{') => Some((b'{', b'}')),
+            _ => None,
+        };
+        if after.starts_with("((") {
+            out.extend(arithmetic_end(text, at + 4).map(|end| at + 4..end - 2));
+        } else if let Some((open, close)) = close {
+            out.push(at + 3..matching_close(text, at + 3, open, close).unwrap_or(text.len()));
+        }
+    }
+    out
+}
+
+/// Whether `text` runs a command from inside an expansion the shell may read as arithmetic. The
+/// shell expands arithmetic as if it were in double quotes, so a quote in it hides nothing: a
+/// backtick in one, or a `$$(` that opens no arithmetic of its own, runs, whatever quotes it sits
+/// in. Each opener is judged once, not once for each span holding it, which nesting makes cubic.
+fn arithmetic_runs(text: &str) -> bool {
+    let spans = arithmetic_spans(text);
+    let substitutions = text.match_indices("$$(").filter(|(at, _)| {
+        !text.get(*at..).is_some_and(|t| t.starts_with("$$(("))
+            || arithmetic_end(text, at + 4).is_none()
+    });
+    text.match_indices('`')
+        .chain(substitutions)
+        .any(|(at, _)| spans.iter().any(|span| span.contains(&at)))
+}
+
+/// `text` with each `$$((` that opens arithmetic, which `arithmetic_runs` reads on its own,
+/// written `((`, and what it holds kept.
 fn without_arithmetic(text: &str) -> String {
     let mut out = String::new();
     let mut from = 0;
@@ -325,7 +368,7 @@ fn without_arithmetic(text: &str) -> String {
         .map(|i| from + i)
     {
         out.push_str(text.get(from..at).unwrap_or_default());
-        out.push_str(if closes_arithmetic(text, at + 4) {
+        out.push_str(if arithmetic_end(text, at + 4).is_some() {
             "(("
         } else {
             "$$(("
@@ -360,13 +403,14 @@ fn without_braced_variables(text: &str) -> String {
 const ANSI_C_QUOTE: &str = "$$'";
 
 /// Whether a command line, its quoted text left out, still runs a second program or one round
-/// the exec: an operator, a backtick or a `$$(`, a double-quoted string's included. A line it
-/// can't read, for an ANSI-C quote, is taken to.
+/// the exec: an operator, a backtick or a `$$(`, a double-quoted string's or arithmetic's
+/// included. A line it can't read, for an ANSI-C quote, is taken to.
 fn runs_another(body: &str, exec_end: usize) -> bool {
-    if body.contains(ANSI_C_QUOTE) {
+    let after_exec = body.get(exec_end..).unwrap_or_default();
+    if body.contains(ANSI_C_QUOTE) || arithmetic_runs(after_exec) {
         return true;
     }
-    let after_exec = without_arithmetic(body.get(exec_end..).unwrap_or_default());
+    let after_exec = without_arithmetic(after_exec);
     let unquoted = replace_quoted(
         &without_braced_variables(&after_exec.replace(OWN_ARGS, "")),
         |q| {
@@ -663,6 +707,32 @@ fn target_line(
     })
 }
 
+/// Each recipe line that goes on to the next right after a `$`, as `logical_lines` joins them.
+/// make reads `$\` as a variable and runs the next line as a command of its own, and the shell
+/// joins `$$\` to the next line with no space, so `$$\` then `(…)` runs a command.
+fn dollar_continuations(text: &str) -> Vec<Finding> {
+    let mut out = Vec::new();
+    let mut recipe = false;
+    let mut continuing = false;
+    for (i, physical) in text.split('\n').enumerate() {
+        if !continuing {
+            recipe = physical.starts_with('\t');
+        }
+        continuing = continues(physical);
+        if recipe && continuing && physical.trim_end_matches('\\').ends_with('$') {
+            out.push(at(
+                i + 1,
+                "makefile.dollar-continuation",
+                "a recipe line can't go on to the next right after a `$`: make reads `$\\` as a \
+                 variable and runs the next line on its own, and the shell joins `$$\\` to the \
+                 next line with no space."
+                    .to_owned(),
+            ));
+        }
+    }
+    out
+}
+
 /// The Makefile read as make reads it.
 pub fn read(text: &str) -> Makefile {
     let mut made = Makefile::default();
@@ -670,6 +740,7 @@ pub fn read(text: &str) -> Makefile {
     let mut phony = BTreeSet::new();
     let mut settings = BTreeSet::new();
     let mut open: Option<Open> = None;
+    out.extend(dollar_continuations(text));
     for (line, raw) in logical_lines(text) {
         if let Some(recipe) = raw.strip_prefix('\t') {
             match open.as_mut() {
@@ -1443,6 +1514,61 @@ web-build: ## The web client
         ] {
             assert!(
                 with_target(line).contains(&rule),
+                "{line}: {:?}",
+                with_target(line)
+            );
+        }
+    }
+
+    #[test]
+    fn reads_each_expansion_arithmetic_may_hold_raw_so_its_quotes_hide_no_command() {
+        for line in [
+            "\texec echo $$(( $$((1)) + 1 )) $(value ARGS)",
+            "\texec echo $$(( '$$((1))' )) $(value ARGS)",
+            "\texec echo $${x[1]} $${x:0:$$((1))} $$[1 + 2] $(value ARGS)",
+        ] {
+            assert_eq!(with_target(line), Vec::<&str>::new(), "{line}");
+        }
+        for line in [
+            "\texec x $$(( '$$(cmd)' )) $(value ARGS)",
+            "\texec x $$(( '`cmd`' )) $(value ARGS)",
+            "\texec x $$(( $${x:-'$$(cmd)'} )) $(value ARGS)",
+            "\texec x $$(( $$((1)) + '$$(cmd)' )) $(value ARGS)",
+            "\texec x $${x['$$(cmd)']} $(value ARGS)",
+            "\texec x $${x:'$$(cmd)'} $(value ARGS)",
+            "\texec x $${x:0:'$$(cmd)'} $(value ARGS)",
+            "\texec x $${x['`cmd`']} $(value ARGS)",
+            "\texec x $${x:-'$$(cmd)'} $(value ARGS)",
+            "\texec x $${x '$$(cmd)' $(value ARGS)",
+            "\texec x $$[ '$$(cmd)' ] $(value ARGS)",
+        ] {
+            assert_eq!(with_target(line), ["makefile.exec-command"], "{line}");
+        }
+        let nested = |inner: &str| {
+            format!(
+                "\texec x {}{inner}{} $(value ARGS)",
+                "$$((".repeat(200),
+                "))".repeat(200)
+            )
+        };
+        assert_eq!(with_target(&nested("1")), Vec::<&str>::new());
+        assert_eq!(with_target(&nested("'$$(cmd)'")), ["makefile.exec-command"]);
+    }
+
+    #[test]
+    fn refuses_a_recipe_line_that_goes_on_right_after_a_dollar() {
+        assert_eq!(
+            broken("unexport ARGS\n", "unexport ARGS\n# costs $\\\n# more\n"),
+            Vec::<&str>::new()
+        );
+        for line in [
+            "\texec x $$\\\n\t(cmd) $(value ARGS)",
+            "\texec x $$(( '$$\\\n\t(cmd)' )) $(value ARGS)",
+            "\texec x $\\\n\tcmd $(value ARGS)",
+            "\texec x $$\\\\\\\n\tcmd $(value ARGS)",
+        ] {
+            assert!(
+                with_target(line).contains(&"makefile.dollar-continuation"),
                 "{line}: {:?}",
                 with_target(line)
             );
