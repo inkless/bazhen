@@ -23,7 +23,7 @@ use bazhen_store::{Actor, AgentChange, AgentTerminal, Writer as StoreWriter};
 use super::lifecycle::{ClosedMail, Closing, append, exited_at, record_closed, recorded};
 use super::watch::{adopt, kept_runtime_ref, losable, runtime_ref};
 use super::{AgentError, Agents};
-use crate::shells::{RUNTIME, generation_of, locator_of};
+use crate::shells::{RUNTIME, another_launch, generation_of, locator_of};
 use crate::terminals::{AgentsFound, FoundAgent, Recorded};
 use crate::tokens::unheld;
 
@@ -349,8 +349,13 @@ fn settle(
             // A respawn that didn't finish. The generation is written before the new process
             // starts, so the next one means it started. It resumed the bound session in the same
             // terminal, whose tag still names the session it was created on.
+            // A holder at the terminal's pid with another mark is another launch: no process of
+            // the respawn, which is rejected.
             let next = agent.generation.map(|generation| generation + 1);
-            if let Some(found) = found.filter(|found| generation_at(&found.terminal) == next) {
+            if let Some(found) = found.filter(|found| {
+                generation_at(&found.terminal) == next
+                    && !another_launch(recorded(agent).as_ref(), &found.terminal)
+            }) {
                 let after = started(
                     w,
                     id,
@@ -1449,6 +1454,37 @@ mod tests {
             f.last_of("agent.respawned")
                 .map(|respawned| respawned["runtimeRef"]["locator"]["holderMark"].clone()),
             Some(json!(MARK.to_string()))
+        );
+    }
+
+    /// A holder found at the terminal's socket, pid and start with a mark not the one recorded is
+    /// another launch at that pid: the respawn is rejected, not recorded as its.
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn rejects_a_respawn_a_dead_daemon_left_where_another_launch_holds_its_terminal() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        let stub = StubHarness::new(pull()).resuming();
+        let f = stubbed(&stub);
+        f.fake().set(|state| state.mark = Some(MARK));
+        let (f, agent, generation) = exited_on(f);
+        mid_respawn(&f, &agent, generation);
+        f.fake().set(|state| state.mark = Some(MARK + 1));
+        f.fake().respawn_unseen(&f.terminal_of(agent.as_str()));
+        let events = recorded(&f, || reconciled(&f.restarted()));
+        let now = agent_of(&f, &agent);
+        let locator: serde_json::Value =
+            serde_json::from_str(now.locator.as_deref().unwrap()).unwrap();
+        assert_eq!(
+            (
+                events,
+                (now.state, now.generation),
+                locator["holderMark"].clone()
+            ),
+            (
+                vec!["agent.respawn_rejected".to_owned()],
+                (AgentState::Exited, Some(generation)),
+                json!(MARK.to_string())
+            )
         );
     }
 

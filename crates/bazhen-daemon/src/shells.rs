@@ -406,18 +406,37 @@ fn value_of<'a>(locator: &'a Record<String>, key: &str) -> Option<&'a str> {
         .map(|(_, v)| v.as_str())
 }
 
-/// Whether two locators name one holder: the same in every key but a process's, and in its mark
-/// where both have one.
-fn same_holder(before: &Record<String>, after: &Record<String>) -> bool {
-    let unmarked = before
+/// Whether two locators are the same in every key but a process's and the mark.
+fn same_unmarked_holder(before: &Record<String>, after: &Record<String>) -> bool {
+    before
         .entries()
         .iter()
         .chain(after.entries())
         .map(|(key, _)| key.as_str())
         .filter(|key| !PROCESS_KEYS.contains(key) && *key != HOLDER_MARK)
-        .all(|key| value_of(before, key) == value_of(after, key));
-    let marks = (value_of(before, HOLDER_MARK), value_of(after, HOLDER_MARK));
-    unmarked && !matches!(marks, (Some(a), Some(b)) if a != b)
+        .all(|key| value_of(before, key) == value_of(after, key))
+}
+
+fn marks_differ(before: &Record<String>, after: &Record<String>) -> bool {
+    matches!(
+        (value_of(before, HOLDER_MARK), value_of(after, HOLDER_MARK)),
+        (Some(a), Some(b)) if a != b
+    )
+}
+
+/// Whether two locators name one holder: the same in every key but a process's, and in its mark
+/// where both have one.
+fn same_holder(before: &Record<String>, after: &Record<String>) -> bool {
+    same_unmarked_holder(before, after) && !marks_differ(before, after)
+}
+
+/// Whether `found` is at the socket, pid and start of the holder `recorded` names, but with a
+/// mark not the one recorded: another launch at that pid, never a process of the recorded holder.
+pub(crate) fn another_launch(recorded: Option<&Recorded>, found: &Recorded) -> bool {
+    let (Some(before), Some(after)) = (recorded.and_then(locator_of), locator_of(found)) else {
+        return false;
+    };
+    same_unmarked_holder(&before, &after) && marks_differ(&before, &after)
 }
 
 /// Whether `found` is a later process of the terminal `recorded` names, run by the same holder

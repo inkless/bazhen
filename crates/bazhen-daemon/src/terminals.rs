@@ -1116,7 +1116,17 @@ pub(crate) mod fake {
                 }
                 let respawned = state.found(&id, generation);
                 state.tell(&Event::Respawned(respawned));
-                Ok(marked_locator_at(&id, generation, state.mark))
+                // As the runtime answers a respawn: the locator it was asked by, of a later
+                // process, so its holder's mark is the one recorded.
+                let recorded: Option<Record<String>> = serde_json::from_str(&terminal.locator).ok();
+                let mark = recorded.as_ref().and_then(|locator| {
+                    let (_, mark) = locator
+                        .entries()
+                        .iter()
+                        .find(|(key, _)| key == "holderMark")?;
+                    mark.parse().ok()
+                });
+                Ok(marked_locator_at(&id, generation, mark))
             })
         }
 

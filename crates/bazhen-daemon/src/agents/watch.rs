@@ -380,7 +380,7 @@ mod tests {
 
     /// A holder told at the agent's socket, pid and start with a mark not the one recorded is
     /// another launch at that pid: neither its process nor its exit is adopted, and nothing is
-    /// signalled.
+    /// signalled or closed.
     #[test]
     fn adopts_nothing_of_a_holder_told_with_a_mark_not_the_one_recorded() {
         let (f, terminal, generation) = launched_with(Some(MARK));
@@ -389,18 +389,19 @@ mod tests {
         let before = f.types().len();
         hear(&f, Event::Respawned(other.clone()));
         hear(&f, exit(&terminal, later, Some(other)));
-        let mut signalled = 0;
-        f.fake().set(|state| signalled = state.signalled.len());
+        let mut signalled_and_closed = (0, 0);
+        f.fake()
+            .set(|state| signalled_and_closed = (state.signalled.len(), state.closed.len()));
         assert_eq!(
             (
                 f.types().split_off(before),
                 recorded_mark(&f, &terminal),
-                signalled
+                signalled_and_closed
             ),
             (
                 Vec::<String>::new(),
                 (Some(MARK.to_string()), Some(generation)),
-                0
+                (0, 0)
             )
         );
     }
