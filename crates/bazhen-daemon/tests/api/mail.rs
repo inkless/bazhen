@@ -788,7 +788,7 @@ fn refuses_an_unsafe_broadcast_or_reply_and_takes_its_retry_and_delivers_the_lon
         let after_refusal = queued()?;
         let retried_broadcast = broadcast("b", "Rebased; take a look.")?.status;
         let longest = "x".repeat(LONGEST);
-        let long_broadcast = broadcast("long", &longest)?;
+        let long_broadcast = broadcast("long-broadcast", &longest)?;
         let long_broadcast = (
             long_broadcast.status,
             long_broadcast.json::<BroadcastMessageResponse>()?.sent,
@@ -798,7 +798,7 @@ fn refuses_an_unsafe_broadcast_or_reply_and_takes_its_retry_and_delivers_the_lon
             "POST",
             &format!("/v1/agents/{peer}/messages"),
             &[("bazhen-agent-token", &token)],
-            Some(&json!({ "idempotencyKey": "long", "body": longest })),
+            Some(&json!({ "idempotencyKey": "long-mail", "body": longest })),
         )?;
         let long_mail = (
             long_mail.status,
