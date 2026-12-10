@@ -5,7 +5,7 @@ use bazhen_protocol::ids::AgentId;
 use bazhen_protocol::names::Role;
 use bazhen_protocol::roles::RoleDefinition;
 use bazhen_protocol::tasks::{Task, TaskDetail, TaskOutcome};
-use bazhen_protocol::text::{quote_note, trim};
+use bazhen_protocol::text::{note_escaped, quote_note, trim};
 
 use crate::devices::{control_or_format, whole};
 use crate::mail::{MAIL_LIMIT, length};
@@ -113,14 +113,16 @@ fn handoff_lines(handoff: Handoff<'_>) -> [String; 3] {
 }
 
 /// The brief as the human wrote it, the instructions the task stands for; an agent's quoted under
-/// a line naming it, so none of it passes for Bazhen's own lines around it.
+/// a line naming it, so none of it passes for Bazhen's own lines around it. Either is escaped as
+/// a note is shown, for a brief stored before the rule held it.
 fn brief(text: &str, by: Who<'_>) -> String {
+    let text = note_escaped(text);
     match by {
-        None => text.to_owned(),
+        None => text,
         Some(agent) => format!(
             "The task's brief, written by {}, each line quoted:\n{}",
             agent_named(agent),
-            quote_note(text)
+            quote_note(&text)
         ),
     }
 }

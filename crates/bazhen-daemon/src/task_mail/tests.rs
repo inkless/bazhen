@@ -107,6 +107,32 @@ fn quotes_an_agents_brief_under_a_line_naming_it_so_none_of_it_passes_for_bazhen
 }
 
 #[test]
+fn escapes_a_brief_stored_before_the_rule_held_it_the_humans_and_an_agents() {
+    let id = agent();
+    let writer = Some(Agent {
+        id: &id,
+        name: "dev-27",
+    });
+    let mail = |by| {
+        assigned_mail(
+            &task("a\r\u{1b}[Kb", None),
+            &role("worker"),
+            &[],
+            None,
+            by,
+            None,
+        )
+    };
+    assert_eq!(
+        (
+            mail(None).contains("\n\na\\u{d}\\u{1b}[Kb\n\n"),
+            mail(writer).contains("each line quoted:\n> a\\u{d}\\u{1b}[Kb\n\n"),
+        ),
+        (true, true)
+    );
+}
+
+#[test]
 fn carries_a_handoff_quoted_or_points_at_it_or_leaves_it_out_as_the_brief_leaves_room() {
     let id = agent();
     let worker = role("worker");
