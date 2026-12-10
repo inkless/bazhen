@@ -328,7 +328,7 @@ async fn identified_how(
 ) -> Result<(Identity, Option<String>), String> {
     let store = shared.store.clone();
     let warned = shared.peers.warned();
-    let served = shared.peers.served();
+    let probes = shared.peers.probes();
     tokio::task::spawn_blocking(move || {
         let mut credentials = Stored {
             store: &store,
@@ -336,7 +336,7 @@ async fn identified_how(
         };
         let reading = read
             .map(|read| {
-                peer::reading(read, &warned, &*served, || {
+                peer::reading(read, &warned, probes, || {
                     Ok::<_, rusqlite::Error>(peer::terminal_pids(
                         &credentials.reads()?.live_terminals()?,
                     ))
@@ -832,6 +832,41 @@ mod tests {
         }
     }
 
+    /// An orphan out of `tokened`'s pane, pid 100, that left its session with `setsid` and was
+    /// adopted by a subreaper, pid 700, which a developer's Codex app-server, pid 900, runs through
+    /// the tool call, pid 680, that runs the daemon: it is no thread's tool call, and is refused
+    /// whatever Codex thread it names, with `tokened`'s token or without.
+    #[test]
+    fn refuses_an_orphan_that_reaches_an_app_server_through_the_daemons_tool_call_any_thread() {
+        let pid = |raw| rustix::process::Pid::from_raw(raw).unwrap();
+        let orphan = bazhen_peer::Peer {
+            pid: pid(150),
+            session: Some(pid(150)),
+            codex_server: Some(pid(900)),
+            codex_server_session: Some(pid(900)),
+            environment_withheld: false,
+            ancestors: [700, 690, 680, 900, 1].map(pid).to_vec(),
+            names: vec![String::new(); 5],
+        };
+        let terminals = peer::TerminalPids {
+            agents: HashMap::from([(100, tokened())]),
+            ..peer::TerminalPids::default()
+        };
+        let probes = peer::Probes {
+            daemon_line: &|| Ok(vec![600, 700, 690, 680, 900, 1]),
+            ..peer::UNPROBED
+        };
+        let reading = peer::reading_of(&orphan, &terminals, probes);
+        assert_eq!(
+            [
+                presents(None, None, Some(CODER_THREAD)),
+                presents(Some(TOKEN), None, Some(CODER_THREAD)),
+            ]
+            .map(|presented| is_refused(&id(&presented, Some(&reading)))),
+            [true, true]
+        );
+    }
+
     /// An orphan out of `tokened`'s pane, pid 100, in its session, handed to a subreaper, pid
     /// 700, beneath a Codex app-server, pid 900, in a session of its own above the whole terminal:
     /// it is `tokened`, whatever Codex thread it names, and never the thread's agent.
@@ -852,7 +887,7 @@ mod tests {
             agents: HashMap::from([(100, tokened())]),
             ..peer::TerminalPids::default()
         };
-        let reading = peer::reading_of(&orphan, &terminals, &|_| Ok(false));
+        let reading = peer::reading_of(&orphan, &terminals, peer::UNPROBED);
         assert_eq!(
             [
                 presents(None, None, Some(CODER_THREAD)),
@@ -989,7 +1024,7 @@ mod tests {
         use tower::ServiceExt as _;
 
         use super::{HUMANS_ONLY, THREAD, TOKEN, agent};
-        use crate::peer::{PeerSocket, Peers, READ};
+        use crate::peer::{PeerSocket, Peers, READ, UNPROBED};
         use crate::routes::{Shared, Stop, http_router, socket_router};
         use crate::testing::{Gate, Opens, TempDir, runtime};
         use crate::writer::{self, Thread, Writer};
@@ -1045,11 +1080,14 @@ mod tests {
             }
         }
 
+        /// Readers that read `read`, and nothing of this host beyond it: a line made up here
+        /// shares no process with the test's own.
         fn reading(read: Result<Peer, &'static str>) -> Peers {
             Peers::with(READ, move |_, _| match &read {
                 Ok(peer) => Ok(peer.clone()),
                 Err(_) => Err(Refused::Endless),
             })
+            .with_probes(UNPROBED)
         }
 
         /// Holds the blocking peer read until the route has answered, however long its task
