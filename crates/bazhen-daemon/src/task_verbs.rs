@@ -41,7 +41,7 @@ use crate::routes::{PathId, Shared, fail, internal};
 use crate::task_lift::lift_stranded;
 use crate::task_mail::{
     Agent, CANCELLED_WITH_PARENT, Handoff, Who, assigned_mail, cancelled_mail, completed_mail,
-    done_summary, finished_mail, line_ended_mail, printable, role_mail, unassigned_mail,
+    completed_summary, done_summary, finished_mail, line_ended_mail, role_mail, unassigned_mail,
 };
 
 /// What a verb answers when the store did nothing: the status the TypeScript daemon gave each.
@@ -770,7 +770,12 @@ impl Finishing<'_> {
         let mut to = Vec::new();
         match giver {
             Some(agent) => to.push(Tell { agent, body }),
-            None => task_done(w, &own.agent_id, &task.id, printable(&body))?,
+            None => task_done(
+                w,
+                &own.agent_id,
+                &task.id,
+                completed_summary(task, worker, self.note),
+            )?,
         }
         for a in under {
             let on = reads.task(&a.task_id)?.ok_or_else(|| no_such(&a.task_id))?;

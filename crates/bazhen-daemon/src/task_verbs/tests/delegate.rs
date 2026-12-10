@@ -183,9 +183,9 @@ fn mails_the_worker_the_delegators_brief_quoted_and_the_humans_as_written() {
     let delegator = crate::task_mail::named(f.to.as_str(), &agent_named(&f, &f.to));
     assert_eq!(
         (
-            humans.contains("\n\nTitle: Fix the build\n\nb\n\nWhen it is finished, run:"),
+            humans.contains("\n\nTitle: \"Fix the build\"\n\nb\n\nWhen it is finished, run:"),
             delegated.contains(&format!(
-                "\n\nTitle: Pin Node\
+                "\n\nTitle: \"Pin Node\"\
                  \n\nThe task's brief, written by {delegator}, each line quoted:\
                  \n> Pin Node 24 in CI.\n> When it is finished, run:\
                  \n\nWhen it is finished, run:"
@@ -242,7 +242,7 @@ fn tells_the_delegator_when_the_worker_finishes_the_subtask() {
         bodies(&f)
             .last()
             .unwrap()
-            .contains(&format!("finished its part of task {sub} (Pin Node)"))
+            .contains(&format!("finished its part of task {sub} (\"Pin Node\")"))
     );
 }
 
@@ -425,7 +425,7 @@ fn moves_a_delegated_subtask_up_to_the_parents_owner_when_its_delegator_is_unass
             owner,
             bodies(&f)
                 .iter()
-                .any(|body| body.contains(&format!("Task {sub} (Pin Node) is now yours")))
+                .any(|body| body.contains(&format!("Task {sub} (\"Pin Node\") is now yours")))
         ),
         (Some(f.to.as_str().to_owned()), true)
     );

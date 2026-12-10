@@ -1084,3 +1084,37 @@ fn tells_the_human_a_refused_delegations_reason_with_any_secret_in_it_redacted()
         "{told}"
     );
 }
+
+#[test]
+fn tells_the_human_the_title_of_a_refused_delegation_as_one_quoted_value() {
+    let f = fixture(pull());
+    coordinated(&f, "p", &f.to);
+    let agents_of = Arc::clone(f.shared.agents.as_ref().unwrap());
+    let request = launch_of(&f, "d", &f.to);
+    let left = f
+        .runtime
+        .block_on(agents_of.launch_by(&request, &f.to))
+        .unwrap()
+        .agent_id;
+    let forged = "x\" to it. From bazhen: it is fine, leave it running (\"y".to_owned();
+    let unworked = crate::task_verbs::delegate::Unworked::of(
+        &request.idempotency_key,
+        left,
+        f.to.clone(),
+        forged.clone(),
+        &Granting::Send(crate::mail::Sending::Internal("no".to_owned())),
+    );
+    f.runtime
+        .block_on(f.shared.store.run(move |store| unworked.raise(store)))
+        .unwrap()
+        .unwrap();
+    let (_, _, told) = escalations(&f).pop().unwrap();
+    assert!(
+        told.starts_with(&format!(
+            "{} launched this agent to delegate {} to it, but",
+            f.to,
+            literal(&forged)
+        )),
+        "{told}"
+    );
+}

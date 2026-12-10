@@ -29,7 +29,7 @@ use crate::failure::failure_detail;
 use crate::mail::{CLOSED_CALLER, Queued, Sending};
 use crate::roles::RolesNow;
 use crate::routes::Shared;
-use crate::task_mail::printable;
+use crate::task_mail::{printable, summary_title};
 
 /// The delegation as the TypeScript daemon kept it under its key: the agent as resolved, and
 /// no agent when it launches one.
@@ -357,9 +357,11 @@ impl Unworked {
     /// would otherwise run on unseen. One closing or gone, or given work since, isn't raised.
     pub(super) fn raise(self, store: &mut Store) -> Result<(), Granting> {
         let summary = printable(&format!(
-            "{} launched this agent to delegate \"{}\" to it, but the delegation was then refused \
+            "{} launched this agent to delegate {} to it, but the delegation was then refused \
              ({}). Close it if it isn't needed.",
-            self.by, self.title, self.why
+            self.by,
+            summary_title(&self.title),
+            self.why
         ));
         store.once(&self.key, "{}", |w| {
             let reads = w.reads();

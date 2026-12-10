@@ -7,6 +7,7 @@ use bazhen_protocol::agents::{ActivitySource, ActivityValue, Agent, AgentState, 
 use bazhen_protocol::ids::{AgentId, MessageId, TaskId, TerminalId};
 use bazhen_protocol::mail::MailboxState;
 use bazhen_protocol::tasks::{AssignmentEndReason, AssignmentState, TaskState};
+use bazhen_protocol::text::literal;
 use bazhen_protocol::waits::{AgentCondition, ShellCondition, WaitResponse, WaitVerdict};
 use bazhen_store::{Sent, TurnAfterMail};
 
@@ -232,7 +233,7 @@ pub(crate) fn task(view: &StateSnapshot, id: &TaskId, first: bool) -> Judgement 
             Ok(never(format!("{id} is gone"), On::default()))
         };
     };
-    let label = named(Some(&task.title), task.id.as_str());
+    let label = named(Some(&literal(&task.title)), task.id.as_str());
     let on = On {
         task: Some(task.clone()),
         ..On::default()
