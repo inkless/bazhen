@@ -272,6 +272,22 @@ pub(crate) enum Doing {
     Unlink,
 }
 
+/// What a command acts on, for the nouns and next steps its answer words.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Subject {
+    Agent,
+    Shell,
+}
+
+impl Subject {
+    const fn noun(self) -> &'static str {
+        match self {
+            Self::Agent => "agent",
+            Self::Shell => "shell",
+        }
+    }
+}
+
 impl Doing {
     /// The agent, as the command would have left it: "closed".
     const fn done(self) -> &'static str {
@@ -283,11 +299,14 @@ impl Doing {
         }
     }
 
-    /// What may be done once its holder's process has ended.
-    const fn after(self) -> &'static str {
-        match self {
-            Self::Close => "close it again, or relaunch it",
-            Self::Signal | Self::Start | Self::Unlink => "relaunch it",
+    /// What may be done once its holder's process has ended. A shell is restarted where an agent
+    /// is relaunched.
+    const fn after(self, subject: Subject) -> &'static str {
+        match (subject, self) {
+            (Subject::Agent, Self::Close) => "close it again, or relaunch it",
+            (Subject::Agent, _) => "relaunch it",
+            (Subject::Shell, Self::Close) => "close it again, or restart it",
+            (Subject::Shell, _) => "restart it, or close it",
         }
     }
 }
@@ -295,7 +314,7 @@ impl Doing {
 /// Why `noun` `id`'s command can't be done: its terminal runs on a holder this version of Bazhen
 /// can't serve.
 pub(crate) fn unservable_words(
-    noun: &str,
+    subject: Subject,
     id: &str,
     doing: Doing,
     protocol: &[String],
@@ -306,16 +325,18 @@ pub(crate) fn unservable_words(
         |pid| format!("its holder, pid {pid},"),
     );
     format!(
-        "{noun} {id}'s terminal runs on a holder that speaks only {}, which this version of Bazhen doesn't, so it can't be {} from here: {holder} keeps running until its process is ended. Once it has, {}.",
+        "{} {id}'s terminal runs on a holder that speaks only {}, which this version of Bazhen doesn't, so it can't be {} from here: {holder} keeps running until its process is ended. Once it has, {}.",
+        subject.noun(),
         protocol.join(", "),
         doing.done(),
-        doing.after(),
+        doing.after(subject),
     )
 }
 
 /// Why `noun` `id`'s command can't be done: its terminal is no longer where it ran, which may
 /// still be running it.
-pub(crate) fn unconfirmed_words(noun: &str, id: &str, doing: Doing) -> String {
+pub(crate) fn unconfirmed_words(subject: Subject, id: &str, doing: Doing) -> String {
+    let noun = subject.noun();
     match doing {
         Doing::Close => format!(
             "{noun} {id}'s terminal is no longer where it ran, but what ran it may still be running it; close it with force to record it closed anyway"
@@ -338,7 +359,13 @@ pub(crate) fn from_runtime(id: &str, doing: Doing, cause: TerminalError) -> Agen
         TerminalError::Unservable {
             protocol,
             holder_pid,
-        } => AgentError::NeedsRestart(unservable_words("agent", id, doing, &protocol, holder_pid)),
+        } => AgentError::NeedsRestart(unservable_words(
+            Subject::Agent,
+            id,
+            doing,
+            &protocol,
+            holder_pid,
+        )),
         TerminalError::Predates { what } if matches!(doing, Doing::Signal) => {
             AgentError::NeedsRestart(format!(
                 "agent {id}'s terminal runs on a holder that predates {what}, so it can't be {} until it is relaunched",
@@ -346,7 +373,7 @@ pub(crate) fn from_runtime(id: &str, doing: Doing, cause: TerminalError) -> Agen
             ))
         }
         TerminalError::Unconfirmed(_) => {
-            AgentError::ServerUnconfirmed(unconfirmed_words("agent", id, doing))
+            AgentError::ServerUnconfirmed(unconfirmed_words(Subject::Agent, id, doing))
         }
         TerminalError::Unknown(_) => AgentError::Unavailable(format!(
             "agent {id}'s start may have happened; the daemon settles it, and the agent's state says which"

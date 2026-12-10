@@ -1249,7 +1249,7 @@ mod tests {
     }
 
     #[test]
-    fn refuses_to_start_again_an_agent_whose_session_cant_resume() {
+    fn refuses_to_start_again_an_agent_whose_harness_has_no_conversation_to_resume() {
         use crate::testing::stub_harness::{StubHarness, pull};
         let (f, agent, generation) =
             crate::agents::restart::tests::exited(&StubHarness::new(pull()));

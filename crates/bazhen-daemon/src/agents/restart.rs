@@ -423,7 +423,8 @@ impl Agents {
     }
 
     /// The session the agent is on, where its harness says it resumes; else why not, then
-    /// `instead`.
+    /// `instead`. `can_resume` answers yes or no, so every no is worded as a session with nothing
+    /// to resume yet, which is how Claude Code's reads.
     fn resumable<'l>(
         &self,
         id: &str,
@@ -882,7 +883,7 @@ pub(crate) mod tests {
 
     #[test]
     #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-    fn refuses_an_agent_whose_session_cant_resume_recording_nothing() {
+    fn refuses_an_agent_whose_harness_has_no_conversation_to_resume_recording_nothing() {
         bazhen_test_signal::require_sandbox().unwrap();
         let stub = StubHarness::new(pull());
         let (f, agent, generation) = exited(&stub);
@@ -1220,7 +1221,8 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn refuses_to_relaunch_an_agent_whose_session_cant_resume_recording_nothing() {
+    fn refuses_to_relaunch_an_agent_whose_harness_has_no_conversation_to_resume_recording_nothing()
+    {
         let stub = StubHarness::new(pull());
         let (f, agent, generation) = lost(&stub);
         let before = f.types().len();
@@ -1550,7 +1552,10 @@ pub(crate) mod tests {
                 open.send(()).unwrap();
                 open = next.0;
             }
-            Some(started.await.unwrap())
+            let answered = started.await.unwrap();
+            // The writer answers the start before it runs what was queued behind its last write.
+            f.store.run(|_| ()).await.unwrap();
+            Some(answered)
         })?;
         let events = f.store.reader().unwrap().reads().events(0, 1000).unwrap();
         let requested = events

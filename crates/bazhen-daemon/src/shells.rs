@@ -44,7 +44,7 @@ use tokio_util::task::TaskTracker;
 use self::integration::Integration;
 use self::reports::new_shell_token;
 use self::retype::{PendingRetypes, Typing};
-use crate::agents::lifecycle::{Doing, unconfirmed_words, unservable_words};
+use crate::agents::lifecycle::{Doing, Subject, unconfirmed_words, unservable_words};
 use crate::budget::{Budget, Counts, TerminalLimit};
 use crate::terminals::{Event, Exit, Kind, NewTerminal, Recorded, TerminalError, Terminals};
 use crate::turns::Turns;
@@ -133,9 +133,15 @@ fn from_runtime(id: &str, doing: Doing, cause: TerminalError) -> ShellError {
         TerminalError::Unservable {
             protocol,
             holder_pid,
-        } => ShellError::NeedsRestart(unservable_words("shell", id, doing, &protocol, holder_pid)),
+        } => ShellError::NeedsRestart(unservable_words(
+            Subject::Shell,
+            id,
+            doing,
+            &protocol,
+            holder_pid,
+        )),
         TerminalError::Unconfirmed(_) => {
-            ShellError::ServerUnconfirmed(unconfirmed_words("shell", id, doing))
+            ShellError::ServerUnconfirmed(unconfirmed_words(Subject::Shell, id, doing))
         }
         // A screen read's own failures among them, which no command on a shell meets.
         other @ (TerminalError::Other(_)
@@ -2974,7 +2980,7 @@ pub(crate) mod tests {
             assert_eq!(
                 refused,
                 Err(ShellError::NeedsRestart(format!(
-                    "shell {id}'s terminal runs on a holder that speaks only holder/2.0, which this version of Bazhen doesn't, so it can't be unlinked from here: its holder, pid 42, keeps running until its process is ended. Once it has, relaunch it."
+                    "shell {id}'s terminal runs on a holder that speaks only holder/2.0, which this version of Bazhen doesn't, so it can't be unlinked from here: its holder, pid 42, keeps running until its process is ended. Once it has, restart it, or close it."
                 )))
             );
         });
@@ -3009,10 +3015,10 @@ pub(crate) mod tests {
                     "shell term_x's terminal is not the one recorded; its holder has changed".to_owned()
                 ),
                 ShellError::NeedsRestart(
-                    "shell term_x's terminal runs on a holder that speaks only holder/2.0, which this version of Bazhen doesn't, so it can't be closed from here: its holder, pid 42, keeps running until its process is ended. Once it has, close it again, or relaunch it.".to_owned()
+                    "shell term_x's terminal runs on a holder that speaks only holder/2.0, which this version of Bazhen doesn't, so it can't be closed from here: its holder, pid 42, keeps running until its process is ended. Once it has, close it again, or restart it.".to_owned()
                 ),
                 ShellError::NeedsRestart(
-                    "shell term_x's terminal runs on a holder that speaks only holder/2.0, holder/3.0, which this version of Bazhen doesn't, so it can't be closed from here: its holder keeps running until its process is ended. Once it has, close it again, or relaunch it.".to_owned()
+                    "shell term_x's terminal runs on a holder that speaks only holder/2.0, holder/3.0, which this version of Bazhen doesn't, so it can't be closed from here: its holder keeps running until its process is ended. Once it has, close it again, or restart it.".to_owned()
                 ),
                 ShellError::ServerUnconfirmed(
                     "shell term_x's terminal is no longer where it ran, but what ran it may still be running it; close it with force to record it closed anyway".to_owned()
