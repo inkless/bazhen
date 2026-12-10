@@ -277,9 +277,19 @@ fn replace_quoted(text: &str, quoted: impl Fn(&str) -> String) -> String {
 
 /// The index of the `close` that matches an `open` just before `from`, each other `open` matched
 /// by its own. A quoted `close` and an escaped one close nothing, as bash reads them. `None`
-/// where the end is not known.
+/// where the end is not known, which includes where it depends on whether a bracket inside a
+/// nested `$${…}`, `$$[…]` or `$$(…)` is the span's own: bash counts it in some of those, so it
+/// ends `$((${x:-))}))` at the first `))`, and dash reads the nested expansion whole.
 fn matching_close(text: &str, from: usize, open: u8, close: u8) -> Option<usize> {
-    let mut depth = 0_usize;
+    let end = close_reading(text, from, open, close, false);
+    end.filter(|_| close_reading(text, from, open, close, true) == end)
+}
+
+/// `matching_close` as one shell reads it: with `nested`, each `$${`, `$$[` and `$$(` in the
+/// span is matched by its own close, and nothing inside it ends the span; without, every bracket
+/// counts as the span's own, wherever it sits.
+fn close_reading(text: &str, from: usize, open: u8, close: u8, nested: bool) -> Option<usize> {
+    let mut frames = vec![(open, close, 0_usize)];
     let bytes = text.as_bytes();
     let mut i = from;
     while let Some(&b) = bytes.get(i) {
@@ -302,10 +312,32 @@ fn matching_close(text: &str, from: usize, open: u8, close: u8) -> Option<usize>
                     }
                 }
             }
-            b if b == open => depth += 1,
-            b if b == close && depth > 0 => depth -= 1,
-            b if b == close => return Some(i),
-            _ => {}
+            b'$' if bytes.get(i + 1) == Some(&b'$') => {
+                i += 1;
+                let inner = match bytes.get(i + 1) {
+                    Some(b'{') => Some((b'{', b'}')),
+                    Some(b'[') => Some((b'[', b']')),
+                    Some(b'(') => Some((b'(', b')')),
+                    _ => None,
+                };
+                if let Some((inner_open, inner_close)) = inner.filter(|_| nested) {
+                    frames.push((inner_open, inner_close, 0));
+                    i += 1;
+                }
+            }
+            b => {
+                let (frame_open, frame_close, depth) = frames.last_mut()?;
+                if b == *frame_open {
+                    *depth += 1;
+                } else if b == *frame_close && *depth > 0 {
+                    *depth -= 1;
+                } else if b == *frame_close {
+                    frames.pop();
+                    if frames.is_empty() {
+                        return Some(i);
+                    }
+                }
+            }
         }
         i += 1;
     }
@@ -323,20 +355,23 @@ fn arithmetic_end(text: &str, from: usize) -> Option<usize> {
 
 /// Where the text inside each expansion of `text` the shell may read as arithmetic lies:
 /// `$$((…))`, bash's `$$[…]`, and each `$${…}`, whose subscripts and offsets bash reads as
-/// arithmetic. A `$$[` or `$${` whose end is not known runs to the end of `text`.
+/// arithmetic. One whose end is not known runs to the end of `text`; a `$$((` whose `)` that
+/// matches its second `(` is followed by no other opens a command substitution, not arithmetic.
 fn arithmetic_spans(text: &str) -> Vec<Range<usize>> {
     let mut out = Vec::new();
     for (at, _) in text.match_indices("$$") {
-        let after = text.get(at + 2..).unwrap_or_default();
-        let close = match after.as_bytes().first() {
-            Some(b'[') => Some((b'[', b']')),
-            Some(b'{') => Some((b'{', b'}')),
-            _ => None,
+        let (from, open, close) = match text.as_bytes().get(at + 2..) {
+            Some([b'(', b'(', ..]) => (at + 4, b'(', b')'),
+            Some([b'[', ..]) => (at + 3, b'[', b']'),
+            Some([b'{', ..]) => (at + 3, b'{', b'}'),
+            _ => continue,
         };
-        if after.starts_with("((") {
-            out.extend(arithmetic_end(text, at + 4).map(|end| at + 4..end - 2));
-        } else if let Some((open, close)) = close {
-            out.push(at + 3..matching_close(text, at + 3, open, close).unwrap_or(text.len()));
+        match matching_close(text, from, open, close) {
+            None => out.push(from..text.len()),
+            Some(end) if open != b'(' || text.as_bytes().get(end + 1) == Some(&b')') => {
+                out.push(from..end);
+            }
+            Some(_) => {}
         }
     }
     out
@@ -1526,6 +1561,8 @@ web-build: ## The web client
             "\texec echo $$(( $$((1)) + 1 )) $(value ARGS)",
             "\texec echo $$(( '$$((1))' )) $(value ARGS)",
             "\texec echo $${x[1]} $${x:0:$$((1))} $$[1 + 2] $(value ARGS)",
+            "\texec echo $$(( $${x:-1} + $$[1] + $$(( $${y[$$((1))]} )) )) $(value ARGS)",
+            "\texec echo $$[ $${x:-1} + $$((1)) ] $${x[$${y:-1}]} $(value ARGS)",
         ] {
             assert_eq!(with_target(line), Vec::<&str>::new(), "{line}");
         }
@@ -1541,6 +1578,9 @@ web-build: ## The web client
             "\texec x $${x:-'$$(cmd)'} $(value ARGS)",
             "\texec x $${x '$$(cmd)' $(value ARGS)",
             "\texec x $$[ '$$(cmd)' ] $(value ARGS)",
+            "\texec x $$(( $${x:-))} + '$$(cmd)' )) $(value ARGS)",
+            "\texec x $$[ $${x:-]} + '$$(cmd)' ] $(value ARGS)",
+            "\texec x $$(( $$[ ))] + '$$(cmd)' )) $(value ARGS)",
         ] {
             assert_eq!(with_target(line), ["makefile.exec-command"], "{line}");
         }
@@ -1553,6 +1593,13 @@ web-build: ## The web client
         };
         assert_eq!(with_target(&nested("1")), Vec::<&str>::new());
         assert_eq!(with_target(&nested("'$$(cmd)'")), ["makefile.exec-command"]);
+        for line in [
+            "\texec x $$(( $${x:-))} )) ; cmd $(value ARGS)",
+            "\texec x $$(( $${x:-))} )) $(value ARGS) $(value ARGS)",
+            "\texec x $$(( 1 $(value ARGS)",
+        ] {
+            assert!(!with_target(line).is_empty(), "{line}");
+        }
     }
 
     #[test]
