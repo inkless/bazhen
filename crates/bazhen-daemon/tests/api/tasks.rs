@@ -426,7 +426,7 @@ fn hands_on_a_delegated_title_as_one_quoted_value_so_it_cant_write_a_line_of_baz
         let prompts: Vec<serde_json::Value> = model
             .requests()
             .iter()
-            .filter_map(|r| serde_json::from_str(r).ok())
+            .filter_map(|r| bazhen_json::from_slice(r.as_bytes()).ok())
             .collect();
         let quoted = prompts.iter().any(|p| {
             says(
