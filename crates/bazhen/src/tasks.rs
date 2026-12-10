@@ -6,7 +6,7 @@ use std::io::Read;
 use std::path::Path;
 use std::time::Duration;
 
-use bazhen_client::read_regular;
+use bazhen_client::{Outside, Regular};
 
 use bazhen_protocol::agents::{
     AgentCommandResponse, CallerResponse, HarnessId, RenameAgentRequest, StateSnapshot,
@@ -167,28 +167,6 @@ pub(crate) fn key() -> Step<String> {
 /// it would refuse is still sent for it to say why, but never a device without an end.
 const FILE_MAX: u64 = 1 << 20;
 
-/// The text of a file a brief or a message comes from: a regular file, or `/dev/stdin`, each at
-/// most `FILE_MAX` bytes. A FIFO, a device or anything else is refused, so `/dev/zero` can't run
-/// the CLI out of memory, nor a FIFO with no writer hold it for ever.
-fn read_file(path: &str) -> Step<String> {
-    let unread = |why: String| Stop::Unreadable(format!("can't read {path}: {why}"));
-    let bytes = if path == "/dev/stdin" {
-        let mut bytes = Vec::new();
-        std::io::stdin()
-            .lock()
-            .take(FILE_MAX + 1)
-            .read_to_end(&mut bytes)
-            .map_err(|e| unread(e.to_string()))?;
-        if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > FILE_MAX {
-            return Err(unread(format!("more than {FILE_MAX} bytes")));
-        }
-        bytes
-    } else {
-        read_regular(Path::new(path), FILE_MAX).map_err(|e| unread(e.to_string()))?
-    };
-    Ok(String::from_utf8_lossy(&bytes).into_owned())
-}
-
 /// Where a message stands for a sender waiting on it: landed, bounced, or still on its way.
 fn exit_for(state: MailboxState) -> Exit {
     if state == MailboxState::Undeliverable {
@@ -250,13 +228,69 @@ impl Verb<'_> {
         )
     }
 
+    /// The text of a file a brief or a message comes from: a regular file, or `/dev/stdin`, each
+    /// at most `FILE_MAX` bytes. A FIFO, a device or anything else is refused, so `/dev/zero`
+    /// can't run the CLI out of memory, nor a FIFO with no writer hold it for ever.
+    ///
+    /// An agent's file is sent only from under the directory it was launched in: its harness
+    /// may let it run a verb with a file without asking the human, so this is what keeps it from
+    /// sending any file the user can read. Only the exact path `/dev/stdin` is exempt, since what
+    /// feeds stdin is the shell's doing, which the harness judges. Whose call it is comes from
+    /// the daemon, which knows an agent by its process tree as well as its environment; when the
+    /// daemon can't say, nothing is sent.
+    fn read_file(&self, path: &str) -> Step<String> {
+        let unread = |why: String| Stop::Unreadable(format!("can't read {path}: {why}"));
+        if path == "/dev/stdin" {
+            let mut bytes = Vec::new();
+            std::io::stdin()
+                .lock()
+                .take(FILE_MAX + 1)
+                .read_to_end(&mut bytes)
+                .map_err(|e| unread(e.to_string()))?;
+            if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > FILE_MAX {
+                return Err(unread(format!("more than {FILE_MAX} bytes")));
+            }
+            return Ok(String::from_utf8_lossy(&bytes).into_owned());
+        }
+        let read = Regular::read(Path::new(path), FILE_MAX).map_err(|e| unread(e.to_string()))?;
+        let bytes = match self.launched_in()? {
+            None => read.into_bytes(),
+            Some(root) => read
+                .beneath(Path::new(path), Path::new(&root))
+                .map_err(|e| {
+                    let root = printable(&root);
+                    unread(match e {
+                        Outside::Path | Outside::Replaced => format!(
+                            "an agent reads files only under the directory it was launched in, \
+                         {root}; send other text in quotes or by --file /dev/stdin"
+                        ),
+                        Outside::Io(e) => format!("can't resolve it under {root}: {e}"),
+                    })
+                })?,
+        };
+        Ok(String::from_utf8_lossy(&bytes).into_owned())
+    }
+
+    /// The directory the agent this command runs inside was launched in; none for the human.
+    fn launched_in(&self) -> Step<Option<String>> {
+        let Some(me) = self.me()? else {
+            return Ok(None);
+        };
+        let s = self.state()?;
+        s.agents
+            .into_iter()
+            .find(|a| a.id.as_str() == me)
+            .map(|a| Some(a.cwd))
+            .ok_or_else(|| Stop::Refused(format!("the daemon has no agent {me}")))
+    }
+
     /// A brief, given as text or by a file, never both.
     fn brief(&self) -> Step<String> {
         if self.has("brief") && self.has("brief-file") {
             return usage("give --brief or --brief-file, not both");
         }
         match self.value("brief-file") {
-            Some(file) => read_file(file),
+            Some(file) => self.read_file(file),
             None => Ok(need(self.value("brief"), "--brief")?.to_owned()),
         }
     }
@@ -416,7 +450,7 @@ impl Verb<'_> {
             return usage("give the text or --file, not both");
         }
         match self.value("file") {
-            Some(file) => read_file(file),
+            Some(file) => self.read_file(file),
             None => Ok(need(Some(&text), "the text to send")?.to_owned()),
         }
     }

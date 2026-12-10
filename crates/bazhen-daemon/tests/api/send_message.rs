@@ -112,6 +112,47 @@ fn send_result(model: &FakeAnthropic) -> String {
         .unwrap_or_else(|| "nothing the model was sent".to_owned())
 }
 
+/// What came of a file flag spelt with quotes, which a harness's text match on `-file` doesn't
+/// see: `--fi''le` and `--brief-fi''le` naming a file outside the sender's directory, then
+/// `--fi''le` naming one inside it, so an outside file left unsent is the CLI's refusal and not a
+/// command that never ran. Each "asked", "refused" or "sent".
+fn quoted_outcomes(daemon: &Daemon, sender: &str, peer: &str, to: &str) -> Res<Vec<&'static str>> {
+    let secret = daemon.home.join("quoted-secret.txt");
+    fs::write(&secret, "outside the agent's directory")?;
+    let secret = secret.display();
+    fs::write(daemon.in_work("quoted-inside.txt"), "inside")?;
+    let to_peer = || -> Res<bool> {
+        Ok(daemon
+            .state()?
+            .messages
+            .iter()
+            .any(|m| m.agent_id.as_str() == peer))
+    };
+    let mut seen = Vec::new();
+    let file = format!("bazhen agents send {to} --fi''le {secret}");
+    seen.push((
+        asks(daemon, sender, "quoted-file", &file, "quoted-secret")?,
+        to_peer()?,
+    ));
+    let brief = format!("bazhen tasks create --title quoted --brief-fi''le {secret}");
+    let asked = asks(daemon, sender, "quoted-brief", &brief, "quoted-secret")?;
+    let created = daemon.state()?.tasks.iter().any(|t| t.title == "quoted");
+    seen.push((asked, created));
+    let inside = format!("bazhen agents send {to} --fi''le quoted-inside.txt");
+    seen.push((
+        asks(daemon, sender, "quoted-inside", &inside, "quoted-inside")?,
+        to_peer()?,
+    ));
+    Ok(seen
+        .into_iter()
+        .map(|(asked, sent)| match (asked, sent) {
+            (true, _) => "asked",
+            (false, false) => "refused",
+            (false, true) => "sent",
+        })
+        .collect())
+}
+
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn runs_the_taught_verbs_without_asking_and_asks_for_other_commands_files_and_substitutions() {
@@ -160,14 +201,28 @@ fn runs_the_taught_verbs_without_asking_and_asks_for_other_commands_files_and_su
         .into_iter()
         .map(|(key, command, shown)| asks(&daemon, &sender, key, &command, shown))
         .collect::<Res<Vec<bool>>>()?;
-        Ok((asked, ran.contains(&format!("{name}  {sender}")), others))
+        let quoted = quoted_outcomes(&daemon, &sender, &peer, &to)?;
+        Ok((
+            asked,
+            ran.contains(&format!("{name}  {sender}")),
+            others,
+            quoted,
+        ))
     };
-    let seen = daemon.explained(run()).unwrap();
+    let (asked, handed, others, quoted) = daemon.explained(run()).unwrap();
     assert_eq!(
-        seen,
+        (asked, handed, others),
         (0, true, vec![true; 5]),
         "whoami run unasked and its answer handed back, then status, a file, a brief file, a \
          compound command and a substitution each asked"
+    );
+    assert!(
+        matches!(
+            quoted[..],
+            ["asked" | "refused", "asked" | "refused", "asked" | "sent"]
+        ),
+        "a file flag spelt with quotes either asks, or reads a file only from inside the \
+         agent's directory: outside by --file, by --brief-file, inside by --file: {quoted:?}"
     );
 }
 

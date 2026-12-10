@@ -1370,6 +1370,12 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   vte's callback with what it parsed; reached only through Engine::advance, which is fuzzed"""
 "crates/bazhen-client/src/lib.rs::read_regular" = """\
   reads at most max + 1 bytes of a regular file for its caller, parsing none of them"""
+"crates/bazhen-client/src/lib.rs::Regular::read" = """\
+  reads at most max + 1 bytes of a regular file for its caller, parsing none of them"""
+"crates/bazhen-client/src/lib.rs::Regular::into_bytes" = "hands back the bytes Regular::read read"
+"crates/bazhen-client/src/lib.rs::Regular::beneath" = """\
+  compares where a path resolves and which file it names with the file read, parsing none of \
+  its bytes"""
 "crates/bazhen-holder-engine/src/bin/replay.rs::replay" = """\
   feeds a recording to Engine::advance, which its advance target fuzzes"""
 "crates/bazhen-holder-engine/src/bin/replay.rs::run" = """\
@@ -1509,8 +1515,8 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   reads 16 random bytes from /dev/urandom for an id; parses nothing"""
 "crates/bazhen/src/fmt.rs::uuid" = """\
   reads 16 random bytes from /dev/urandom and formats them; parses nothing"""
-"crates/bazhen/src/tasks.rs::read_file" = """\
-  reads stdin or read_regular's bytes as lossy UTF-8 text, parsing none of them"""
+"crates/bazhen/src/tasks.rs::Verb::read_file" = """\
+  reads stdin or Regular::read's bytes as lossy UTF-8 text, parsing none of them"""
 "crates/bazhen-holder/src/guard.rs::parent" = """\
   reads /proc/<pid>/stat for parent_field, which proc_stat fuzzes"""
 "crates/bazhen-pid/src/ancestry.rs::parent" = """\
