@@ -364,6 +364,8 @@ pub(crate) mod fake {
     /// under Bazhen's runtime, or from an agent's terminal.
     pub(crate) const HOLDER_PID: u64 = 1 << 22;
     pub(crate) const HOLDER_START: u64 = 1_700_000_000;
+    /// A mark a test has the fake read its holders with.
+    pub(crate) const MARK: u64 = 4_200_017;
     /// The pid of a fake terminal's child at generation 0, as a peer's pid reads.
     pub(crate) const FIRST_CHILD_PID: i32 = (1 << 22) + 1000;
 
@@ -464,6 +466,9 @@ pub(crate) mod fake {
         pub(crate) hold_compatibility: Option<Held>,
         /// Each close is held here once its terminal is gone, before it answers.
         pub(crate) hold_closes: Option<Held>,
+        /// The mark every holder's locator carries as the fake reads it now: none unless a test
+        /// sets one, as a listing whose proof of it timed out reads none.
+        pub(crate) mark: Option<u64>,
         told: Vec<mpsc::UnboundedSender<Event>>,
     }
 
@@ -550,7 +555,16 @@ pub(crate) mod fake {
     /// The locator the fake writes for `terminal_id`'s process of `generation`: its own socket,
     /// its one holder, and a child of that generation.
     pub(crate) fn locator_at(terminal_id: &str, generation: u64) -> Record<String> {
-        Record::new(vec![
+        marked_locator_at(terminal_id, generation, None)
+    }
+
+    /// The same, with its holder's `mark` where it has one.
+    pub(crate) fn marked_locator_at(
+        terminal_id: &str,
+        generation: u64,
+        mark: Option<u64>,
+    ) -> Record<String> {
+        let mut entries = vec![
             ("socket".to_owned(), format!("/fake/{terminal_id}.sock")),
             ("holderPid".to_owned(), HOLDER_PID.to_string()),
             ("holderStart".to_owned(), HOLDER_START.to_string()),
@@ -559,14 +573,33 @@ pub(crate) mod fake {
                 (u64::from(FIRST_CHILD_PID.unsigned_abs()) + generation).to_string(),
             ),
             ("generation".to_owned(), generation.to_string()),
-        ])
+        ];
+        entries.extend(mark.map(|mark| ("holderMark".to_owned(), mark.to_string())));
+        Record::new(entries)
     }
 
     /// The incarnation of `terminal_id` at `generation`, as the store records it.
     pub(crate) fn recorded_at(terminal_id: &str, generation: u64) -> Recorded {
+        marked_recorded_at(terminal_id, generation, None)
+    }
+
+    /// The same, with its holder's `mark` where it has one.
+    pub(crate) fn marked_recorded_at(
+        terminal_id: &str,
+        generation: u64,
+        mark: Option<u64>,
+    ) -> Recorded {
         Recorded {
             terminal_id: TerminalId::parse(terminal_id).unwrap(),
-            locator: serde_json::to_string(&locator_at(terminal_id, generation)).unwrap(),
+            locator: serde_json::to_string(&marked_locator_at(terminal_id, generation, mark))
+                .unwrap(),
+        }
+    }
+
+    impl State {
+        /// `terminal_id`'s process of `generation`, as the fake reads its holder now.
+        fn found(&self, terminal_id: &str, generation: u64) -> Recorded {
+            marked_recorded_at(terminal_id, generation, self.mark)
         }
     }
 
@@ -610,13 +643,14 @@ pub(crate) mod fake {
             let running = state.running.get_mut(terminal_id).unwrap();
             running.exited = true;
             let generation = running.generation;
+            let found = state.found(terminal_id, generation);
             state.tell(&Event::Exited(Exit {
                 terminal_id: TerminalId::parse(terminal_id).unwrap(),
                 generation,
                 status: bazhen_holder_proto::body::ExitStatus::Exited {
                     code: bazhen_holder_proto::body::ExitCode::new(0).unwrap(),
                 },
-                found: Some(recorded_at(terminal_id, generation)),
+                found: Some(found),
             }));
         }
 
@@ -644,7 +678,8 @@ pub(crate) mod fake {
             let running = state.running.get_mut(terminal_id).unwrap();
             running.gone = true;
             let generation = running.generation;
-            state.tell(&Event::Lost(recorded_at(terminal_id, generation)));
+            let lost = state.found(terminal_id, generation);
+            state.tell(&Event::Lost(lost));
         }
 
         /// A holder runs agent `agent_id` at `terminal_id`, at `generation`, told to no one, as
@@ -714,10 +749,9 @@ pub(crate) mod fake {
         /// The same, told to every listener.
         pub(crate) fn respawn(&self, terminal_id: &str) {
             let generation = self.respawn_unseen(terminal_id);
-            self.state
-                .lock()
-                .unwrap()
-                .tell(&Event::Respawned(recorded_at(terminal_id, generation)));
+            let mut state = self.state.lock().unwrap();
+            let respawned = state.found(terminal_id, generation);
+            state.tell(&Event::Respawned(respawned));
         }
 
         pub(crate) fn set(&self, change: impl FnOnce(&mut State)) {
@@ -767,7 +801,7 @@ pub(crate) mod fake {
                     self.exit(&id);
                     tokio::time::sleep(ANSWERS_AFTER_EXIT).await;
                 }
-                Ok(locator_at(&id, 0))
+                Ok(marked_locator_at(&id, 0, self.state.lock().unwrap().mark))
             })
         }
 
@@ -921,7 +955,7 @@ pub(crate) mod fake {
                     .filter(|(_, running)| !running.gone)
                     .filter_map(|(id, running)| match &running.spec.kind {
                         Kind::Shell { linked_agent_id } => Some(FoundShell {
-                            terminal: recorded_at(id, running.generation),
+                            terminal: state.found(id, running.generation),
                             dead: running.exited,
                             linked_agent_id: linked_agent_id.clone(),
                         }),
@@ -953,7 +987,7 @@ pub(crate) mod fake {
                         continue;
                     }
                     read.found.push(FoundAgent {
-                        terminal: recorded_at(id, running.generation),
+                        terminal: state.found(id, running.generation),
                         exit: running.exited.then(|| {
                             bazhen_holder_proto::body::ExitStatus::Exited {
                                 code: bazhen_holder_proto::body::ExitCode::new(0).unwrap(),
@@ -1080,8 +1114,9 @@ pub(crate) mod fake {
                 if state.answers_unknown {
                     return Err(TerminalError::Unknown("the fake didn't answer".to_owned()));
                 }
-                state.tell(&Event::Respawned(recorded_at(&id, generation)));
-                Ok(locator_at(&id, generation))
+                let respawned = state.found(&id, generation);
+                state.tell(&Event::Respawned(respawned));
+                Ok(marked_locator_at(&id, generation, state.mark))
             })
         }
 

@@ -21,7 +21,7 @@ use bazhen_protocol::shells::TerminalState;
 use bazhen_store::{Actor, AgentChange, AgentTerminal, Writer as StoreWriter};
 
 use super::lifecycle::{ClosedMail, Closing, append, exited_at, record_closed, recorded};
-use super::watch::{adopt, losable, runtime_ref};
+use super::watch::{adopt, kept_runtime_ref, losable, runtime_ref};
 use super::{AgentError, Agents};
 use crate::shells::{RUNTIME, generation_of, locator_of};
 use crate::terminals::{AgentsFound, FoundAgent, Recorded};
@@ -160,15 +160,16 @@ fn relaunched_on(
     })
 }
 
-/// A start again the runtime shows went ahead on `session`, as `respawned` or `relaunched`
-/// records it.
+/// A start again of `agent` the runtime shows went ahead on `session`, as `respawned` or
+/// `relaunched` records it: in the same holder, it keeps the mark `agent`'s record has.
 fn restarted(
+    agent: &AgentTerminal,
     found: &FoundAgent,
     session: Option<ExternalRef>,
 ) -> Result<AgentRestarted, AgentError> {
     Ok(AgentRestarted {
         external_ref: session,
-        runtime_ref: runtime_ref(&found.terminal)?,
+        runtime_ref: kept_runtime_ref(agent, &found.terminal)?,
         theme: None,
         harness_name: None,
         prompt_hash: None,
@@ -323,7 +324,7 @@ fn settle(
             let after = started(
                 w,
                 id,
-                AgentChange::Relaunched(restarted(found, relaunched_on(w, id, found)?)?),
+                AgentChange::Relaunched(restarted(agent, found, relaunched_on(w, id, found)?)?),
             )?;
             exited_if_dead(w, found)?;
             Ok(after)
@@ -353,7 +354,7 @@ fn settle(
                 let after = started(
                     w,
                     id,
-                    AgentChange::Respawned(restarted(found, bound(w, id)?)?),
+                    AgentChange::Respawned(restarted(agent, found, bound(w, id)?)?),
                 )?;
                 exited_if_dead(w, found)?;
                 return Ok(after);
@@ -693,9 +694,9 @@ mod tests {
     use tokio_util::task::TaskTracker;
 
     use super::*;
-    use crate::agents::restart::tests::{exited, lost};
-    use crate::agents::tests::{Fixture, request, setup_with};
-    use crate::terminals::fake::{Held, recorded_at};
+    use crate::agents::restart::tests::{exited, exited_on, lost};
+    use crate::agents::tests::{Fixture, request, setup_with, stubbed};
+    use crate::terminals::fake::{Held, MARK, recorded_at};
     use crate::terminals::{Event, TerminalError};
     use crate::testing::runtime;
     use crate::testing::stub_harness::{STUB_SESSION, StubHarness, pull};
@@ -1429,6 +1430,25 @@ mod tests {
                 generation + 1,
                 (AgentState::Starting, Some(generation + 1))
             )
+        );
+    }
+
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn keeps_the_recorded_mark_recording_a_respawn_a_dead_daemon_left_where_none_was_proved() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        let stub = StubHarness::new(pull()).resuming();
+        let f = stubbed(&stub);
+        f.fake().set(|state| state.mark = Some(MARK));
+        let (f, agent, generation) = exited_on(f);
+        mid_respawn(&f, &agent, generation);
+        f.fake().set(|state| state.mark = None);
+        f.fake().respawn_unseen(&f.terminal_of(agent.as_str()));
+        reconciled(&f.restarted());
+        assert_eq!(
+            f.last_of("agent.respawned")
+                .map(|respawned| respawned["runtimeRef"]["locator"]["holderMark"].clone()),
+            Some(json!(MARK.to_string()))
         );
     }
 

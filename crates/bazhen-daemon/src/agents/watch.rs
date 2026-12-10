@@ -15,7 +15,7 @@ use tokio_util::task::TaskTracker;
 
 use super::lifecycle::{append, exited_at, record_closed, recorded};
 use super::{AgentError, Agents};
-use crate::shells::{RUNTIME, generation_of, later_generation, locator_of};
+use crate::shells::{RUNTIME, generation_of, later_generation, locator_of, with_recorded_mark};
 use crate::terminals::{Event, Exit, Recorded};
 
 /// Whether `found` runs `at` as a process started outside the daemon, which it takes as its own
@@ -52,11 +52,22 @@ fn lost_at_once(found: &AgentTerminal) -> bool {
     losable(found) && found.state != AgentState::Exited
 }
 
-/// `at` as an adoption records it.
-fn adopted(at: &Recorded) -> Result<AgentChange, AgentError> {
+/// `at` as `found`'s adoption records it, keeping the mark its record has (`with_recorded_mark`).
+fn adopted(found: &AgentTerminal, at: &Recorded) -> Result<AgentChange, AgentError> {
     Ok(AgentChange::ProcessAdopted(AgentProcessAdopted {
-        runtime_ref: runtime_ref(at)?,
+        runtime_ref: kept_runtime_ref(found, at)?,
     }))
+}
+
+/// Where `at` runs, as `runtime_ref` records it, with the mark `found`'s record has where `at`
+/// has none and names the same holder (`with_recorded_mark`).
+pub(super) fn kept_runtime_ref(
+    found: &AgentTerminal,
+    at: &Recorded,
+) -> Result<RuntimeRefPayload, AgentError> {
+    let mut kept = runtime_ref(at)?;
+    kept.locator = with_recorded_mark(recorded(found).as_ref(), kept.locator);
+    Ok(kept)
 }
 
 /// Where `at` runs, as an event records it.
@@ -79,7 +90,7 @@ pub(super) fn adopt(
     if !adopts(found, at) {
         return Ok(false);
     }
-    append(w, &found.agent_id, Actor::System, adopted(at)?)?;
+    append(w, &found.agent_id, Actor::System, adopted(found, at)?)?;
     Ok(true)
 }
 
@@ -226,12 +237,18 @@ mod tests {
 
     use super::*;
     use crate::agents::tests::{Fixture, request, setup_with};
-    use crate::terminals::fake::recorded_at;
+    use crate::terminals::fake::{MARK, marked_recorded_at, recorded_at};
     use crate::testing::runtime;
 
     /// A launched agent: the fixture, its terminal, and the generation its terminal runs.
     fn launched() -> (Fixture, String, u64) {
+        launched_with(None)
+    }
+
+    /// The same, its holder read with `mark` as it started.
+    fn launched_with(mark: Option<u64>) -> (Fixture, String, u64) {
         let f = setup_with(crate::agents::tests::Setup::default());
+        f.fake().set(|state| state.mark = mark);
         let agent = runtime()
             .block_on(f.launch(request("k-1")))
             .unwrap()
@@ -326,6 +343,65 @@ mod tests {
         assert_eq!(
             f.types().split_off(before),
             vec!["agent.process_adopted".to_owned()]
+        );
+    }
+
+    /// The holder mark the agent's recorded locator has, and the generation it counts.
+    fn recorded_mark(f: &Fixture, terminal: &str) -> (Option<String>, Option<u64>) {
+        let agent = f
+            .store
+            .reader()
+            .unwrap()
+            .reads()
+            .agent_of_terminal(terminal)
+            .unwrap()
+            .unwrap();
+        let locator: serde_json::Value =
+            serde_json::from_str(agent.locator.as_deref().unwrap()).unwrap();
+        (
+            locator["holderMark"].as_str().map(str::to_owned),
+            agent.generation,
+        )
+    }
+
+    #[test]
+    fn keeps_the_recorded_mark_adopting_a_process_told_where_its_holder_s_mark_wasnt_proved() {
+        let (f, terminal, _) = launched_with(Some(MARK));
+        let later = f.fake().respawn_unseen(&terminal);
+        hear(
+            &f,
+            Event::Respawned(marked_recorded_at(&terminal, later, None)),
+        );
+        assert_eq!(
+            recorded_mark(&f, &terminal),
+            (Some(MARK.to_string()), Some(later))
+        );
+    }
+
+    /// A holder told at the agent's socket, pid and start with a mark not the one recorded is
+    /// another launch at that pid: neither its process nor its exit is adopted, and nothing is
+    /// signalled.
+    #[test]
+    fn adopts_nothing_of_a_holder_told_with_a_mark_not_the_one_recorded() {
+        let (f, terminal, generation) = launched_with(Some(MARK));
+        let later = f.fake().respawn_unseen(&terminal);
+        let other = marked_recorded_at(&terminal, later, Some(MARK + 1));
+        let before = f.types().len();
+        hear(&f, Event::Respawned(other.clone()));
+        hear(&f, exit(&terminal, later, Some(other)));
+        let mut signalled = 0;
+        f.fake().set(|state| signalled = state.signalled.len());
+        assert_eq!(
+            (
+                f.types().split_off(before),
+                recorded_mark(&f, &terminal),
+                signalled
+            ),
+            (
+                Vec::<String>::new(),
+                (Some(MARK.to_string()), Some(generation)),
+                0
+            )
         );
     }
 
