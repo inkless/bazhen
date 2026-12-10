@@ -9,6 +9,8 @@ use bazhen_holder_proto::body::StartTime;
 use rustix::process::Pid;
 use thiserror::Error;
 
+#[cfg(target_os = "macos")]
+use crate::macos::start_micros as read_mark;
 pub use bazhen_pid::stat::{
     has_exited, own_pid, parent_field, session_field, start_ticks, stat_field,
 };
@@ -40,6 +42,33 @@ pub fn of(pid: Pid) -> Result<StartTime, StartTimeError> {
         pid: raw,
         source: io::Error::other(e),
     })
+}
+
+/// When `pid` started, as the finest start the OS keeps, which no clock step moves: its mark. On
+/// Linux, clock ticks since boot, which `of` adds to a boot time a clock step moves; on macOS,
+/// epoch microseconds, as `epoch_micros` answers, the clock as it was read at fork. A process that
+/// took the pid since has another, unless it started within the same tick or microsecond. As for
+/// `of`, only for a pid the caller holds, or one whose mark it compares with one it read before.
+///
+/// # Errors
+///
+/// As `of`, except that on Linux a process that ends while its stat is read is `Unreadable`.
+pub fn mark(pid: Pid) -> Result<u64, StartTimeError> {
+    read_mark(pid)
+}
+
+#[cfg(target_os = "linux")]
+fn read_mark(pid: Pid) -> Result<u64, StartTimeError> {
+    let raw = pid.as_raw_nonzero().get();
+    let unreadable = |source: io::Error| StartTimeError::Unreadable { pid: raw, source };
+    let stat = std::fs::read(format!("/proc/{raw}/stat")).map_err(|e| {
+        if e.kind() == io::ErrorKind::NotFound {
+            StartTimeError::Absent(raw)
+        } else {
+            unreadable(e)
+        }
+    })?;
+    start_ticks(&stat).ok_or_else(|| unreadable(io::Error::other("an unreadable /proc stat file")))
 }
 
 /// When `pid` started, in microseconds since the epoch, as macOS keeps it, whose start in whole
@@ -237,5 +266,30 @@ mod tests {
         let pid = pid_of(&child);
         child.wait().unwrap();
         assert!(matches!(of(pid), Err(StartTimeError::Absent(_))));
+        assert!(matches!(mark(pid), Err(StartTimeError::Absent(_))));
+    }
+
+    /// A process's mark is the kernel's own finest start, the same at every read: clock ticks
+    /// since boot on Linux, epoch microseconds on macOS. pid 1 started long before the child, so
+    /// a mark that isn't the pid's own shows.
+    #[test]
+    fn marks_a_process_by_the_finest_start_the_kernel_keeps() {
+        let mut child = Command::new("sh")
+            .args(["-c", "read _"])
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let pid = pid_of(&child);
+        let marked = mark(pid).unwrap();
+        let again = mark(pid).unwrap();
+        #[cfg(target_os = "linux")]
+        let kernel = start_ticks(&std::fs::read(format!("/proc/{}/stat", child.id())).unwrap());
+        #[cfg(target_os = "macos")]
+        let kernel = epoch_micros(pid).ok();
+        let init = mark(Pid::from_raw(1).unwrap()).unwrap();
+        drop(child.stdin.take());
+        child.wait().unwrap();
+        assert_eq!((again, kernel), (marked, Some(marked)));
+        assert!(init < marked, "{init} < {marked}");
     }
 }

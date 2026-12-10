@@ -25,6 +25,7 @@ use bazhen_host_guard::scope::{
 };
 use bazhen_protocol::ids::TerminalId;
 use futures_util::StreamExt as _;
+use futures_util::future::join_all;
 use tokio::sync::{OnceCell, broadcast};
 use tokio::task::JoinSet;
 
@@ -546,6 +547,26 @@ fn log_containment(found: &Result<Containment, CapsRefused>) {
     }
 }
 
+/// The mark of the holder that said hello on `client`, proven its own: `host` reads it at the pid
+/// the holder named, as a `bazhen-holder` that started when it said, and then the holder answers
+/// on `client` within `bound`. An answer after the read shows the holder still ran as it was read,
+/// so its pid wasn't free for another process to take. `None` when any of that fails, and the
+/// holder is then checked by its start alone.
+async fn proven_mark(host: &dyn Host, client: &HolderClient, bound: Duration) -> Option<u64> {
+    let hello = client.hello();
+    let holder = HolderProcess {
+        pid: os_pid(hello.holder_pid)?,
+        start: hello.holder_start.get(),
+        mark: None,
+    };
+    let mark = host.mark(holder)?;
+    tokio::time::timeout(bound, client.stats())
+        .await
+        .ok()?
+        .ok()?;
+    Some(mark)
+}
+
 /// Whether `hello` came from the holder this runtime started as `holder`.
 fn is_started(hello: &HelloReply, holder: HolderProcess) -> bool {
     os_pid(hello.holder_pid) == Some(holder.pid)
@@ -603,7 +624,7 @@ impl Starting {
                 let Answered { client, events, .. } = *answered;
                 let terminal = HolderRef {
                     terminal_id,
-                    locator: HolderLocator::of(socket, client.hello()),
+                    locator: HolderLocator::of(socket, client.hello(), started.holder.mark),
                 };
                 self.watches.adopt(terminal.clone(), client, events);
                 return Ok(terminal);
@@ -1091,6 +1112,15 @@ impl HolderRuntime {
                 });
             }
         }
+        let marks = join_all(
+            entries
+                .iter()
+                .map(|listed| proven_mark(&*self.host, &listed.client, self.options.request)),
+        )
+        .await;
+        for (listed, mark) in entries.iter_mut().zip(marks) {
+            listed.entry.terminal.locator.holder_mark = mark;
+        }
         Ok((entries, unreadable))
     }
 
@@ -1119,7 +1149,7 @@ impl HolderRuntime {
         Some(InventoryEntry {
             terminal: HolderRef {
                 terminal_id,
-                locator: HolderLocator::of(socket.to_path_buf(), hello),
+                locator: HolderLocator::of(socket.to_path_buf(), hello, None),
             },
             tags,
             exit: hello.exit.clone(),
@@ -1171,9 +1201,13 @@ impl HolderRuntime {
         let (client, events) = self.holder_of(terminal).await?;
         // The socket the runtime would bind, not the caller's: its watch says hello again there.
         let socket = self.socket_of(&terminal.terminal_id)?;
+        let mark = match terminal.locator.holder_mark {
+            Some(mark) => Some(mark),
+            None => proven_mark(&*self.host, &client, self.options.request).await,
+        };
         let found = HolderRef {
             terminal_id: terminal.terminal_id.clone(),
-            locator: HolderLocator::of(socket, client.hello()),
+            locator: HolderLocator::of(socket, client.hello(), mark),
         };
         self.watches.adopt(found, client, events);
         Ok(())
@@ -1830,7 +1864,7 @@ mod tests {
 
     use super::*;
     use crate::fake_holder::{FakeHolder, fake_hello};
-    use crate::fake_host::{FakeHost, PID, START};
+    use crate::fake_host::{FakeHost, MARK, PID, START};
     use crate::host::Leader;
     use crate::test_support::{TempDir, block_on, me};
 
@@ -1995,6 +2029,7 @@ mod tests {
             ));
             options.hello = Duration::from_millis(500);
             edit(&mut options);
+            let seen = Arc::clone(&host.asked);
             let host = Arc::new(host);
             let runtime = HolderRuntime::with_host(options, Arc::clone(&host) as Arc<dyn Host>);
             let fixture = Self {
@@ -2002,7 +2037,7 @@ mod tests {
                 root,
                 runtime,
                 servers: JoinSet::new(),
-                seen: Arc::default(),
+                seen,
             };
             (fixture, host)
         }
@@ -2014,10 +2049,20 @@ mod tests {
 
         /// A fake holder at `terminal_id`'s socket.
         fn serve(&mut self, terminal_id: &TerminalId, answering: Answering) {
+            self.serve_with(terminal_id, answering, answers);
+        }
+
+        /// A fake holder at `terminal_id`'s socket, answering each request after hello as
+        /// `answer` does.
+        fn serve_with(
+            &mut self,
+            terminal_id: &TerminalId,
+            answering: Answering,
+            answer: fn(&Request) -> Vec<Reply>,
+        ) {
             let listener = UnixListener::bind(self.socket(terminal_id)).unwrap();
             let seen = Arc::clone(&self.seen);
-            self.servers
-                .spawn(serve(listener, answering, answers, seen));
+            self.servers.spawn(serve(listener, answering, answer, seen));
         }
 
         /// A socket at `terminal_id`'s whose holder has gone.
@@ -2064,7 +2109,11 @@ mod tests {
     fn reference(fixture: &Fixture, terminal_id: &TerminalId) -> HolderRef {
         HolderRef {
             terminal_id: terminal_id.clone(),
-            locator: HolderLocator::of(fixture.socket(terminal_id), &hello_of(terminal_id)),
+            locator: HolderLocator::of(
+                fixture.socket(terminal_id),
+                &hello_of(terminal_id),
+                Some(MARK),
+            ),
         }
     }
 
@@ -2419,6 +2468,62 @@ mod tests {
                 (None, Some(Err(refused)), Some(id(1)))
             ]
         );
+    }
+
+    /// Each request but `stats`, answered as `answers` does: a holder that stops answering once
+    /// its hello is.
+    fn no_stats(request: &Request) -> Vec<Reply> {
+        if matches!(request, Request::Stats { .. }) {
+            Vec::new()
+        } else {
+            answers(request)
+        }
+    }
+
+    /// A found holder's mark is the one read at the pid it named, kept only once it answers on
+    /// its connection after the read: that answer shows it still ran as it was read, so the pid
+    /// was still its own. A read that shows no holder, or an answer that doesn't come, leaves it
+    /// unmarked, to be checked by its start alone.
+    #[test]
+    fn marks_a_found_holder_only_with_a_mark_read_before_it_answered_again() {
+        let found = |host: FakeHost, answer: fn(&Request) -> Vec<Reply>| {
+            let host = FakeHost {
+                running: Some(true),
+                ..host
+            };
+            let (mut fixture, host) = Fixture::new(host, |o| {
+                o.request = Duration::from_millis(200);
+            });
+            block_on(async {
+                fixture.serve_with(&id(1), Answering::Hello(Box::new(hello_of(&id(1)))), answer);
+                let found = fixture.runtime.inventory().await.unwrap();
+                fixture.runtime.shutdown().await;
+                let marks: Vec<_> = found
+                    .into_iter()
+                    .map(|entry| entry.terminal.locator.holder_mark)
+                    .collect();
+                let asked_at_mark = host.asked_at_mark.lock().unwrap().clone();
+                let first = host.asked.lock().unwrap().first().cloned();
+                (
+                    marks,
+                    asked_at_mark,
+                    first.is_some_and(|r| matches!(r, Request::Stats { .. })),
+                )
+            })
+        };
+        assert_eq!(
+            found(FakeHost::default(), answers),
+            (vec![Some(MARK)], vec![0], true)
+        );
+        assert_eq!(
+            found(FakeHost::default(), no_stats),
+            (vec![None], vec![0], true)
+        );
+        let unshown = FakeHost {
+            mark: None,
+            ..FakeHost::default()
+        };
+        assert_eq!(found(unshown, answers), (vec![None], vec![0], false));
     }
 
     #[test]
@@ -3129,7 +3234,7 @@ mod tests {
             block_on(async {
                 let at = HolderRef {
                     terminal_id: id(1),
-                    locator: HolderLocator::of(fixture.socket(&id(1)), &hello),
+                    locator: HolderLocator::of(fixture.socket(&id(1)), &hello, Some(MARK)),
                 };
                 fixture.serve(&id(1), Answering::Hello(Box::new(hello)));
                 let sent = fixture.runtime.signal(&at, signal).await;

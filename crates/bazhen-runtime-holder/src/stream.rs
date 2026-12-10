@@ -1817,7 +1817,7 @@ mod tests {
             let socket = Self::socket_in(&root, &terminal_id);
             let terminal = HolderRef {
                 terminal_id,
-                locator: HolderLocator::of(socket.clone(), &answers.hello),
+                locator: HolderLocator::of(socket.clone(), &answers.hello, None),
             };
             let mut fixture = Self {
                 _dir: dir,
@@ -2561,7 +2561,7 @@ mod tests {
         let hello = fake_hello();
         let (commands, mut received) = mpsc::unbounded_channel();
         let control = Control {
-            locator: HolderLocator::of(PathBuf::from("/nowhere"), &hello),
+            locator: HolderLocator::of(PathBuf::from("/nowhere"), &hello, None),
             commands,
             shared: Arc::default(),
         };

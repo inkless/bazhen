@@ -799,14 +799,14 @@ impl Terminals for Holder {
         })
     }
 
-    fn vouches(&self, pid: u64, start: u64) -> bool {
+    fn vouches(&self, pid: u64, start: u64, mark: Option<u64>) -> bool {
         let Some(pid) = i32::try_from(pid)
             .ok()
             .and_then(rustix::process::Pid::from_raw)
         else {
             return false;
         };
-        is_vouchable(HolderProcess { pid, start })
+        is_vouchable(HolderProcess { pid, start, mark })
     }
 
     fn replace_env(&self, env: BTreeMap<String, String>) {
@@ -1123,6 +1123,7 @@ mod tests {
                 child_pid: Pid::new(12 + generation).unwrap(),
                 child_start: StartTime::new(13).unwrap(),
                 generation: Some(Generation::new(generation).unwrap()),
+                holder_mark: None,
             },
         }
     }

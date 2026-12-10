@@ -317,8 +317,9 @@ pub(crate) trait Terminals: Send + Sync + std::fmt::Debug {
     /// What each terminal's runtime speaks, as this build serves it.
     fn compatibility(&self) -> Answer<'_, Result<Compatibility, TerminalError>>;
 
-    /// Whether the host shows `pid` as the holder that started at `start`, from reading alone.
-    fn vouches(&self, pid: u64, start: u64) -> bool;
+    /// Whether the host shows `pid` as the holder that started at `start`, with `mark` where one
+    /// was recorded, from reading alone.
+    fn vouches(&self, pid: u64, start: u64, mark: Option<u64>) -> bool;
 
     /// The environment every terminal started from now on starts from, under each one's own
     /// variables. A terminal running now keeps the one it started with.
@@ -1096,7 +1097,7 @@ pub(crate) mod fake {
             })
         }
 
-        fn vouches(&self, pid: u64, start: u64) -> bool {
+        fn vouches(&self, pid: u64, start: u64, _: Option<u64>) -> bool {
             (pid, start) == (HOLDER_PID, HOLDER_START)
                 && !self.state.lock().unwrap().holders_ended.contains(&pid)
         }
