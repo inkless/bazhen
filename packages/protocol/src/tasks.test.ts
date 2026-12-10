@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Event } from "./gen/protocol.ts";
+import { Event, RecordedEvent } from "./gen/protocol.ts";
 import {
   AddTaskNoteRequest,
   CreateTaskRequest,
@@ -52,11 +52,14 @@ describe("task schemas", () => {
       "a brief can't hold control characters but newline and tab (so no carriage return or " +
       "escape sequence), or invisible characters";
     const unsafe = ["a\u0007b", "a\rb", "\u001b[1mbold", "a\u202eb", "a\u200bb", "a\u{e0041}b"];
-    const stored = Event.safeParse({ ...created, payload: { ...created.payload, brief: "a\rb" } });
-    expect([refusals("line\n\tline"), ...unsafe.map(refusals), stored.success]).toEqual([
+    const stored = RecordedEvent.safeParse({
+      type: "task.created",
+      payload: { ...created.payload, brief: "a\rb" },
+    });
+    expect([refusals("line\n\tline"), ...unsafe.map(refusals), stored.data]).toEqual([
       [undefined, undefined],
       ...unsafe.map(() => [rule, rule]),
-      true,
+      expect.objectContaining({ payload: expect.objectContaining({ brief: "a\rb" }) }),
     ]);
   });
 
