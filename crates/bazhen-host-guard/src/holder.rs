@@ -72,7 +72,9 @@ const CPU_SECONDS_MAX: u32 = 24 * 60 * 60;
 /// the start `start_time::mark` reads, which no clock step moves. A process at the pid is the
 /// holder only if it started within `START_SKEW_S` of `start` and, where a mark is recorded, has
 /// that mark. A holder recorded with none, by a daemon that didn't read one or where none was
-/// proven its own, is checked by its start alone.
+/// proven its own, is checked by its start alone. On Linux the mark counts from boot as the
+/// reader's time namespace sees it, so a daemon in another time namespace than the one that
+/// recorded a mark takes its holders for none: they are left running, never signalled.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HolderProcess {
     pub pid: Pid,
@@ -279,9 +281,9 @@ fn reading_of(holder: HolderProcess, read: impl FnOnce(Pid) -> Reading) -> Optio
 }
 
 /// Whether the kernel shows `holder.pid` as the `bazhen-holder` that started as `holder` did, by
-/// the reading `vouch` makes: whether a kill's proof would be
-/// made now. It makes none, so a caller that only reads, as an inventory does, holds nothing a
-/// signal could be sent with. On macOS a holder that has exited and isn't reaped yet isn't.
+/// the reading `vouch` makes: whether a kill's proof would be made now. It makes none, so a
+/// caller that only reads, as an inventory does, holds nothing a signal could be sent with. On
+/// macOS a holder that has exited and isn't reaped yet isn't.
 pub fn is_vouchable(holder: HolderProcess) -> bool {
     vouchable_by(holder, read_reachable)
 }
@@ -336,8 +338,9 @@ fn running_by(holder: HolderProcess, read: impl FnOnce(Pid) -> Reading) -> Optio
 
 /// A proof `kill_holder` or `rebind_holder` takes, as `made_for` says, if the kernel shows
 /// `holder.pid` as a `bazhen-holder` that started as `holder` did: within `START_SKEW_S` of
-/// `holder.start`, with `holder.mark` where one is recorded; `None` for init or below, a pid with no process, an unreadable one, or one that is something
-/// else now, or on macOS one that has exited and isn't reaped yet. A rebind's is also `None` for
+/// `holder.start`, with `holder.mark` where one is recorded; `None` for init or below, a pid with
+/// no process, an unreadable one, or one that is something else now, or on macOS one that has
+/// exited and isn't reaped yet. A rebind's is also `None` for
 /// a holder this process started that hasn't said `ready`, or has exited.
 pub fn vouch(holder: HolderProcess, made_for: HolderUse) -> Option<HolderProof> {
     if made_for == HolderUse::Rebind && unfit(holder) {

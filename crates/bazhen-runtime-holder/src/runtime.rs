@@ -46,6 +46,9 @@ use crate::watch::{Running, RuntimeEvent, Watches};
 pub const HELLO: Duration = Duration::from_secs(2);
 /// How long a holder has to answer a request once past `hello`.
 pub const REQUEST: Duration = Duration::from_secs(10);
+/// How long a found holder has to answer the request that proves its mark its own, past which it
+/// is left unmarked; a listing waits on it, so it is no longer than this, nor than a request.
+const MARK_ANSWER: Duration = Duration::from_secs(1);
 /// The most foreground reads `foregrounds` has in flight at once.
 const FOREGROUND_ASKS: usize = 8;
 const DEFAULT_COLORTERM: &str = "truecolor";
@@ -547,11 +550,14 @@ fn log_containment(found: &Result<Containment, CapsRefused>) {
     }
 }
 
-/// The mark of the holder that said hello on `client`, proven its own: `host` reads it at the pid
-/// the holder named, as a `bazhen-holder` that started when it said, and then the holder answers
-/// on `client` within `bound`. An answer after the read shows the holder still ran as it was read,
-/// so its pid wasn't free for another process to take. `None` when any of that fails, and the
-/// holder is then checked by its start alone.
+/// The mark of the process at the pid the holder that said hello on `client` named: `host` reads
+/// it there, as a `bazhen-holder` that started when the holder said, and then the holder answers
+/// on `client` within `bound`. The pid is the holder's own word: the answer after the read shows
+/// that the holder at that pid, if the pid is its own, still ran as it was read, so the pid wasn't
+/// free for another process to take; it doesn't show the pid is the peer's. A holder in another
+/// pid namespace could name a pid that is another holder's here, and get its mark, as with none
+/// it could pass by that holder's start. `None` when any of that fails, and the holder is then
+/// checked by its start alone.
 async fn proven_mark(host: &dyn Host, client: &HolderClient, bound: Duration) -> Option<u64> {
     let hello = client.hello();
     let holder = HolderProcess {
@@ -1115,7 +1121,7 @@ impl HolderRuntime {
         let marks = join_all(
             entries
                 .iter()
-                .map(|listed| proven_mark(&*self.host, &listed.client, self.options.request)),
+                .map(|listed| proven_mark(&*self.host, &listed.client, self.mark_answer())),
         )
         .await;
         for (listed, mark) in entries.iter_mut().zip(marks) {
@@ -1192,6 +1198,12 @@ impl HolderRuntime {
         })
     }
 
+    /// How long a found holder has to prove its mark: `MARK_ANSWER`, or a request's bound where
+    /// that is shorter.
+    fn mark_answer(&self) -> Duration {
+        MARK_ANSWER.min(self.options.request)
+    }
+
     /// Watches `terminal` from now on, unless its holder is watched already.
     ///
     /// # Errors
@@ -1203,7 +1215,7 @@ impl HolderRuntime {
         let socket = self.socket_of(&terminal.terminal_id)?;
         let mark = match terminal.locator.holder_mark {
             Some(mark) => Some(mark),
-            None => proven_mark(&*self.host, &client, self.options.request).await,
+            None => proven_mark(&*self.host, &client, self.mark_answer()).await,
         };
         let found = HolderRef {
             terminal_id: terminal.terminal_id.clone(),
@@ -2482,8 +2494,9 @@ mod tests {
 
     /// A found holder's mark is the one read at the pid it named, kept only once it answers on
     /// its connection after the read: that answer shows it still ran as it was read, so the pid
-    /// was still its own. A read that shows no holder, or an answer that doesn't come, leaves it
-    /// unmarked, to be checked by its start alone.
+    /// was still its own. A read that shows no holder, or an answer that doesn't come within
+    /// `MARK_ANSWER`, well short of a request's bound, leaves it unmarked, to be checked by its
+    /// start alone.
     #[test]
     fn marks_a_found_holder_only_with_a_mark_read_before_it_answered_again() {
         let found = |host: FakeHost, answer: fn(&Request) -> Vec<Reply>| {
@@ -2491,12 +2504,12 @@ mod tests {
                 running: Some(true),
                 ..host
             };
-            let (mut fixture, host) = Fixture::new(host, |o| {
-                o.request = Duration::from_millis(200);
-            });
+            let (mut fixture, host) = Fixture::new(host, |_| {});
             block_on(async {
                 fixture.serve_with(&id(1), Answering::Hello(Box::new(hello_of(&id(1)))), answer);
+                let asked = Instant::now();
                 let found = fixture.runtime.inventory().await.unwrap();
+                let waited = asked.elapsed();
                 fixture.runtime.shutdown().await;
                 let marks: Vec<_> = found
                     .into_iter()
@@ -2508,22 +2521,79 @@ mod tests {
                     marks,
                     asked_at_mark,
                     first.is_some_and(|r| matches!(r, Request::Stats { .. })),
+                    waited < REQUEST / 2,
                 )
             })
         };
         assert_eq!(
             found(FakeHost::default(), answers),
-            (vec![Some(MARK)], vec![0], true)
+            (vec![Some(MARK)], vec![0], true, true)
         );
         assert_eq!(
             found(FakeHost::default(), no_stats),
-            (vec![None], vec![0], true)
+            (vec![None], vec![0], true, true)
         );
         let unshown = FakeHost {
             mark: None,
             ..FakeHost::default()
         };
-        assert_eq!(found(unshown, answers), (vec![None], vec![0], false));
+        assert_eq!(found(unshown, answers), (vec![None], vec![0], false, true));
+    }
+
+    /// A watch keeps the mark its terminal was recorded with, and proves one for a terminal
+    /// recorded with none, as for a found holder: what it tells of the terminal carries it.
+    #[test]
+    fn watches_a_holder_by_the_mark_it_was_recorded_with_or_one_it_proves() {
+        let lost = |recorded: Option<u64>| {
+            let (fixture, host) = Fixture::new(
+                FakeHost {
+                    running: Some(false),
+                    ..FakeHost::default()
+                },
+                |_| {},
+            );
+            let terminal_id = id(1);
+            let socket = fixture.socket(&terminal_id);
+            block_on(async {
+                let listener = UnixListener::bind(&socket).unwrap();
+                let hello = hello_of(&terminal_id);
+                let mut holder = JoinSet::new();
+                holder.spawn(async move {
+                    let (stream, _) = listener.accept().await.unwrap();
+                    let mut holder = FakeHolder::new(stream);
+                    drop(holder.answer_hello_with(|h| *h = hello).await);
+                    while let Some(request) = holder.next().await {
+                        holder.send(&answers(&request)).await;
+                    }
+                });
+                let mut told = fixture.runtime.events();
+                let terminal = HolderRef {
+                    locator: HolderLocator {
+                        holder_mark: recorded,
+                        ..reference(&fixture, &terminal_id).locator
+                    },
+                    ..reference(&fixture, &terminal_id)
+                };
+                fixture.runtime.watch(&terminal).await.unwrap();
+                holder.shutdown().await;
+                std::fs::remove_file(&socket).unwrap();
+                let lost = tokio::time::timeout(Duration::from_secs(10), async {
+                    loop {
+                        if let RuntimeEvent::Lost { terminal } = told.recv().await.unwrap() {
+                            return terminal.locator.holder_mark;
+                        }
+                    }
+                })
+                .await
+                .unwrap();
+                fixture.runtime.shutdown().await;
+                (lost, host.asked_at_mark.lock().unwrap().len())
+            })
+        };
+        assert_eq!(
+            [lost(Some(MARK + 1)), lost(None)],
+            [(Some(MARK + 1), 0), (Some(MARK), 1)]
+        );
     }
 
     #[test]
