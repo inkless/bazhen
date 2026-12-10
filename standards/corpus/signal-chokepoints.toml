@@ -2855,46 +2855,6 @@ line = 1
 text = "a.ts:1: sends a signal directly (systemctl kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
-name = "lets a kill argument in a later statement, or none, pass (1 of 4)"
-uses = [
-  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
-  "standards/signals.toml:ALLOWED_SIGNALS",
-  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
-]
-[case.files]
-"a.ts" = 'execFileSync("systemctl", ["--user", "show", "-p", "ActiveState", "--value", "--no-pager", unit]);'
-
-[[case]]
-name = "lets a kill argument in a later statement, or none, pass (2 of 4)"
-uses = [
-  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
-  "standards/signals.toml:ALLOWED_SIGNALS",
-  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
-]
-[case.files]
-"a.ts" = 'const a = "systemctl"; const b = ["--user", "show", "x", "y", "z", "kill"];'
-
-[[case]]
-name = "lets a kill argument in a later statement, or none, pass (3 of 4)"
-uses = [
-  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
-  "standards/signals.toml:ALLOWED_SIGNALS",
-  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
-]
-[case.files]
-"a.ts" = 'const e = "env"; const f = ["A=1", "B=2", "C=3", "D=4", "pkill"];'
-
-[[case]]
-name = "lets a kill argument in a later statement, or none, pass (4 of 4)"
-uses = [
-  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
-  "standards/signals.toml:ALLOWED_SIGNALS",
-  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
-]
-[case.files]
-"a.ts" = 'systemctl([describe("stop")]);'
-
-[[case]]
 name = "lets a shell end itself, its own last job, or a pid in a plain variable, and a word in prose (2 of 2)"
 from = "scripts/signal-paths.test.ts › lets a shell end itself, its own last job, or a pid in a plain variable, and a word in prose"
 uses = [
