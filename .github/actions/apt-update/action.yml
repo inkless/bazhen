@@ -1,15 +1,34 @@
 name: Update apt's package lists without the runner's Microsoft source
 description: >-
-  Runs `apt-get update` after removing the packages.microsoft.com source that the runner image
+  Runs `apt-get update` after removing the packages.microsoft.com entries that the runner image
   preinstalls for its own Azure CLI, PowerShell and .NET. Nothing a workflow here installs comes
   from it, but when it answers 403 apt calls its list "no longer signed" and fails the whole
-  update, and with it the job.
+  update, and with it the job. Only those entries go: a file that also holds Ubuntu's own sources
+  keeps them.
 runs:
   using: composite
   steps:
     - shell: bash
       run: |
-        for source in /etc/apt/sources.list.d/*; do
-          if grep -q packages.microsoft.com "$source"; then sudo rm -f -- "$source"; fi
+        dir=/etc/apt/sources.list.d
+        microsoft='^[[:space:]]*[^[:space:]#].*packages\.microsoft\.com'
+        ls -la "$dir"
+        for source in "$dir"/*; do
+          [ -f "$source" ] && grep -qE "$microsoft" "$source" || continue
+          kept=$(mktemp)
+          case "$source" in
+            *.sources)
+              awk -v RS= -v ORS='\n\n' -v re="$microsoft" '
+                { n = split($0, line, "\n"); for (i = 1; i <= n; i++) if (line[i] ~ re) next; print }
+              ' "$source" >"$kept" ;;
+            *) grep -vE "$microsoft" "$source" >"$kept" || true ;;
+          esac
+          if grep -qE '^[[:space:]]*[^[:space:]#]' "$kept"; then
+            sudo install -m 644 "$kept" "$source"
+          else
+            sudo rm -f -- "$source"
+          fi
+          rm -f -- "$kept"
         done
+        ls -la "$dir"
         sudo apt-get update
