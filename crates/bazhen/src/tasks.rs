@@ -204,14 +204,22 @@ impl Verb<'_> {
     }
 
     fn state(&self) -> Step<StateSnapshot> {
-        Ok(self.daemon.get("/v1/state", CALL)?)
+        self.state_within(CALL)
+    }
+
+    fn state_within(&self, within: Duration) -> Step<StateSnapshot> {
+        Ok(self.daemon.get("/v1/state", within)?)
     }
 
     /// The agent this command runs inside, as the daemon takes its calls to be that agent's. The
     /// environment can't say: a process the daemon attributes to an agent may carry no agent
     /// variable, and a Codex command's `BAZHEN_AGENT_ID` may be another agent's.
     fn me(&self) -> Step<Option<String>> {
-        let r: CallerResponse = self.daemon.get("/v1/caller", CALL)?;
+        self.me_within(CALL)
+    }
+
+    fn me_within(&self, within: Duration) -> Step<Option<String>> {
+        let r: CallerResponse = self.daemon.get("/v1/caller", within)?;
         Ok(r.agent_id.map(|id| id.to_string()))
     }
 
@@ -238,8 +246,9 @@ impl Verb<'_> {
     /// sending any file the user can read. Only the exact path `/dev/stdin` is exempt, since what
     /// feeds stdin is the shell's doing, which the harness judges. Whose call it is comes from
     /// the daemon, which knows an agent by its process tree as well as its environment; when the
-    /// daemon can't say, nothing is sent.
-    fn read_file(&self, path: &str) -> Step<String> {
+    /// daemon can't say, nothing is sent. Its calls take what is left of `within`, when a
+    /// deadline holds the command, else a call's usual time.
+    fn read_file(&self, path: &str, within: Option<waits::Deadline>) -> Step<String> {
         let unread = |why: String| Stop::Unreadable(format!("can't read {path}: {why}"));
         if path == "/dev/stdin" {
             let mut bytes = Vec::new();
@@ -254,7 +263,7 @@ impl Verb<'_> {
             return Ok(String::from_utf8_lossy(&bytes).into_owned());
         }
         let read = Regular::read(Path::new(path), FILE_MAX).map_err(|e| unread(e.to_string()))?;
-        let bytes = match self.launched_in()? {
+        let bytes = match self.launched_in(within)? {
             None => read.into_bytes(),
             Some(root) => beneath(read, Path::new(&root)).map_err(|e| {
                 let root = printable(&root);
@@ -271,11 +280,12 @@ impl Verb<'_> {
     }
 
     /// The directory the agent this command runs inside was launched in; none for the human.
-    fn launched_in(&self) -> Step<Option<String>> {
-        let Some(me) = self.me()? else {
+    fn launched_in(&self, within: Option<waits::Deadline>) -> Step<Option<String>> {
+        let left = || within.map_or(CALL, waits::Deadline::left);
+        let Some(me) = self.me_within(left())? else {
             return Ok(None);
         };
-        let s = self.state()?;
+        let s = self.state_within(left())?;
         s.agents
             .into_iter()
             .find(|a| a.id.as_str() == me)
@@ -289,7 +299,7 @@ impl Verb<'_> {
             return usage("give --brief or --brief-file, not both");
         }
         match self.value("brief-file") {
-            Some(file) => self.read_file(file),
+            Some(file) => self.read_file(file, None),
             None => Ok(need(self.value("brief"), "--brief")?.to_owned()),
         }
     }
@@ -442,14 +452,15 @@ impl Verb<'_> {
         )
     }
 
-    /// The text of a message: its words, or the file `--file` names, never both.
-    fn body(&self, words: &[&str]) -> Step<String> {
+    /// The text of a message: its words, or the file `--file` names, never both, read within
+    /// what is left of `within` when a deadline holds the command.
+    fn body(&self, words: &[&str], within: Option<waits::Deadline>) -> Step<String> {
         let text = self.words(words, &SEND_OPTIONS)?;
         if !text.is_empty() && self.has("file") {
             return usage("give the text or --file, not both");
         }
         match self.value("file") {
-            Some(file) => self.read_file(file),
+            Some(file) => self.read_file(file, within),
             None => Ok(need(Some(&text), "the text to send")?.to_owned()),
         }
     }
@@ -462,10 +473,10 @@ impl Verb<'_> {
             );
         }
         let agent = agent_ref(self.word(1), "the agent to send to")?;
-        let body = self.body(&self.p.words_from(2))?;
         if self.has("reply") {
-            return self.send_for_reply(&agent, body, out);
+            return self.send_for_reply(&agent, out);
         }
+        let body = self.body(&self.p.words_from(2), None)?;
         let wait = self.wait_ms()?;
         let request = SendMessageRequest {
             idempotency_key: key()?,
@@ -495,8 +506,9 @@ impl Verb<'_> {
     }
 
     /// Sends, then waits for the agent's reply. Only an agent can be replied to, so the human is
-    /// refused before anything is sent.
-    fn send_for_reply(&self, agent: &AgentRef, body: String, out: &mut Out) -> Step<Answer> {
+    /// refused before anything is sent. `--timeout` holds every call, those that find whose call
+    /// it is to read a file for among them.
+    fn send_for_reply(&self, agent: &AgentRef, out: &mut Out) -> Step<Answer> {
         if self.has("wait") {
             return usage(
                 "give --wait or --reply, not both: a reply comes after the message arrives",
@@ -506,6 +518,10 @@ impl Verb<'_> {
         let timed_out = |out: &mut Out| Answer {
             text: None,
             exit: waits::unanswered(deadline, out),
+        };
+        let body = match self.body(&self.p.words_from(2), Some(deadline)) {
+            Err(Stop::Call(Failed::NotRunning)) if deadline.passed() => return Ok(timed_out(out)),
+            body => body?,
         };
         let Some(caller) = waits::in_time::<CallerResponse>(
             deadline,
@@ -546,7 +562,7 @@ impl Verb<'_> {
 
     fn task_send(&self, out: &mut Out) -> Step<Answer> {
         let task = need(self.word(2), "the task to send to")?;
-        let body = self.body(&self.p.words_from(3))?;
+        let body = self.body(&self.p.words_from(3), None)?;
         let wait = self.wait_ms()?;
         let r: BroadcastMessageResponse = self.daemon.post(
             &format!("/v1/tasks/{}/messages", encode_uri_component(task)),

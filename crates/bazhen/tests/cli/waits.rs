@@ -407,6 +407,41 @@ fn send_reply_exits_5_on_time_though_the_daemon_never_says_who_calls_or_never_ta
 }
 
 #[test]
+fn send_reply_with_a_file_exits_5_on_time_though_the_daemon_never_says_whose_call_or_its_state()
+-> Res<()> {
+    let s = Scene::new()?;
+    std::fs::write(s.dir.join("notes.md"), "inside")?;
+    let reply = [
+        "agents",
+        "send",
+        OTHER,
+        "--file",
+        "notes.md",
+        "--reply",
+        "--timeout",
+        "1",
+    ];
+    s.daemon.hang("GET /v1/caller");
+    let began = Instant::now();
+    let unsaid = s.bazhen(&reply)?;
+    let unsaid_took = began.elapsed();
+    s.daemon.takes(Some(AGENT))?;
+    s.daemon.hang("GET /v1/state");
+    let began = Instant::now();
+    let stateless = s.bazhen(&reply)?;
+    let stateless_took = began.elapsed();
+    for ran in [unsaid, stateless] {
+        assert_eq!((ran.code, ran.stderr.as_str()), (5, UNANSWERED));
+    }
+    assert!(
+        unsaid_took < Duration::from_secs(4) && stateless_took < Duration::from_secs(4),
+        "--timeout 1 holds the lookups a file needs: {unsaid_took:?}, {stateless_took:?}"
+    );
+    assert_eq!(asked(&s), Vec::<Value>::new());
+    Ok(())
+}
+
+#[test]
 fn send_reply_refuses_the_human_and_reply_beside_wait_or_on_tasks_send_before_sending() -> Res<()> {
     let s = Scene::new()?;
     s.daemon.takes(None)?;
