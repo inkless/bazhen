@@ -18,7 +18,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
-use super::Res;
+use super::{Res, fixtures};
 
 /// A request the fake daemon received.
 #[derive(Debug, Clone)]
@@ -252,6 +252,16 @@ impl FakeDaemon {
     /// Takes the CLI's calls to be agent `agent`'s, or the human's as none, as `/v1/caller` says.
     pub(crate) fn takes(&self, agent: Option<&str>) -> Res<&Self> {
         self.answer::<agents::CallerResponse>("GET /v1/caller", json!({ "agentId": agent }))
+    }
+
+    /// Takes the CLI's calls to be `agent`'s, an agent launched in `cwd`, as `/v1/caller` and the
+    /// state say.
+    pub(crate) fn takes_agent_in(&self, agent: &str, cwd: &Path) -> Res<&Self> {
+        let launched = fixtures::agent(agent, "me", json!({ "cwd": cwd.display().to_string() }));
+        self.takes(Some(agent))?.answer::<agents::StateSnapshot>(
+            "GET /v1/state",
+            fixtures::snapshot(json!({ "agents": [launched] })),
+        )
     }
 
     /// Refuses `route` as the daemon refuses a command: a status, and an error the protocol names.

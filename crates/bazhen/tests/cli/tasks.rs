@@ -66,6 +66,7 @@ fn create_reads_a_brief_file_and_assigns_under_a_parent_saying_the_assignment() 
     let s = Scene::new()?;
     fs::write(s.dir.join("plan.md"), "the plan\n")?;
     s.daemon
+        .takes(None)?
         .answer::<tasks::CreateTaskResponse>("POST /v1/tasks", created(Some(ASGN)))?;
     let ran = s.bazhen(&[
         "tasks",
@@ -90,6 +91,31 @@ fn create_reads_a_brief_file_and_assigns_under_a_parent_saying_the_assignment() 
             "assign": { "agentId": "dev-27", "role": "reviewer" },
         }),
     )
+}
+
+#[test]
+fn an_agent_reads_a_brief_file_only_from_under_the_directory_it_was_launched_in() -> Res<()> {
+    let s = Scene::new()?;
+    fs::write(s.dir.join("plan.md"), "the plan\n")?;
+    let secret = s.root.join("secret.md");
+    fs::write(&secret, "outside")?;
+    s.daemon
+        .takes_agent_in(AGENT, &s.dir)?
+        .answer::<tasks::CreateTaskResponse>("POST /v1/tasks", created(None))?;
+    let mut codes = Vec::new();
+    for brief in ["plan.md", &secret.display().to_string()] {
+        let argv = ["tasks", "create", "--title", "t", "--brief-file", brief];
+        codes.push(s.bazhen_with(&argv, AS_AGENT)?.code);
+    }
+    assert_eq!(codes, [0, 1]);
+    let briefs: Vec<Value> = s
+        .daemon
+        .calls("POST /v1/tasks")
+        .iter()
+        .filter_map(|r| r.body.as_ref().map(|b| b["brief"].clone()))
+        .collect();
+    assert_eq!(briefs, [json!("the plan\n")]);
+    Ok(())
 }
 
 #[test]
