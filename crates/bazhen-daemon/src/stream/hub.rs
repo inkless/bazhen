@@ -1704,7 +1704,7 @@ pub(crate) mod tests {
             self.0.lock().unwrap()
         }
 
-        fn print(&self, text: &str) {
+        pub(crate) fn print(&self, text: &str) {
             self.terminal().print(text);
         }
 

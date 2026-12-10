@@ -564,6 +564,9 @@ pub(crate) async fn serve<E>(
             () = how.stop.cancelled(), if open => view.close(Some(close_code::AWAY)),
             () = cancelled(how.device.as_ref()), if open => {
                 let code = view.device_close();
+                // Its close may sit behind output its peer isn't reading, so the view leaves
+                // now, not once the close is sent.
+                view.leaving = None;
                 view.close(Some(code));
             }
             joined = joined(&mut view.joining) => view.joined(joined, was_drained),
@@ -790,16 +793,38 @@ mod tests {
         }
 
         fn open_answering(&self, terminal: &str, how: How, answers_close: bool) -> Client {
+            self.open_through(terminal, how, answers_close, Stall::default())
+        }
+
+        /// A client that answers the route's close, whose socket takes no output while `stall`
+        /// holds it, as a peer that has stopped reading does.
+        fn open_stalling(&self, terminal: &str, how: How, stall: &Stall) -> Client {
+            self.open_through(terminal, how, true, stall.clone())
+        }
+
+        fn open_through(
+            &self,
+            terminal: &str,
+            how: How,
+            answers_close: bool,
+            stall: Stall,
+        ) -> Client {
             let (says, from_client) = mpsc::unbounded_channel::<Result<Message, Infallible>>();
             let (to_client, hears) = mpsc::unbounded_channel();
             let answer = says.clone();
             let sink = futures_util::sink::unfold(
                 (to_client, answer),
-                move |(to, answer), message: Message| async move {
-                    if answers_close && matches!(message, Message::Close(_)) {
-                        let _ = answer.send(Ok(Message::Close(None)));
+                move |(to, answer), message: Message| {
+                    let stall = stall.clone();
+                    async move {
+                        if matches!(message, Message::Binary(_)) {
+                            stall.wait().await;
+                        }
+                        if answers_close && matches!(message, Message::Close(_)) {
+                            let _ = answer.send(Ok(Message::Close(None)));
+                        }
+                        to.send(message).map(|()| (to, answer)).map_err(drop)
                     }
-                    to.send(message).map(|()| (to, answer)).map_err(drop)
                 },
             );
             let said = futures_util::stream::unfold(from_client, |mut from| async move {
@@ -824,6 +849,45 @@ mod tests {
         fn ends(&self) -> Vec<String> {
             let ended = self.log.events().into_iter();
             ended.filter(|event| event.starts_with("ended ")).collect()
+        }
+    }
+
+    /// Whether a socket takes the output it is sent, and whether it has stopped on some.
+    #[derive(Clone, Default)]
+    struct Stall {
+        held: Arc<AtomicBool>,
+        waiting: Arc<AtomicBool>,
+        freed: Arc<tokio::sync::Notify>,
+    }
+
+    impl Stall {
+        /// Holds the output the socket is sent from now on.
+        fn hold(&self) {
+            self.held.store(true, Ordering::Release);
+        }
+
+        fn free(&self) {
+            self.held.store(false, Ordering::Release);
+            self.freed.notify_waiters();
+        }
+
+        /// Whether a send is waiting to be freed.
+        fn waiting(&self) -> bool {
+            self.waiting.load(Ordering::Acquire)
+        }
+
+        async fn wait(&self) {
+            while self.held.load(Ordering::Acquire) {
+                let freed = self.freed.notified();
+                tokio::pin!(freed);
+                freed.as_mut().enable();
+                if !self.held.load(Ordering::Acquire) {
+                    break;
+                }
+                self.waiting.store(true, Ordering::Release);
+                freed.await;
+            }
+            self.waiting.store(false, Ordering::Release);
         }
     }
 
@@ -1237,6 +1301,75 @@ mod tests {
             assert_eq!(
                 let_go(&served, &mut observer).await,
                 (true, ended(&attachment, "client_closed"), 2)
+            );
+        });
+    }
+
+    // Sandbox-only by name alone: it serves a view through serve, whose closes of the socket the
+    // signal scan can't tell from a holder stream's close; over the fake runtime it signals nothing.
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn leaves_the_terminal_as_a_device_is_revoked_though_output_it_never_reads_holds_its_close_back()
+     {
+        bazhen_test_signal::require_sandbox().unwrap();
+        runtime().block_on(async {
+            let served = Served::running();
+            let holds = crate::devices::Holds::default();
+            let stop = CancellationToken::new();
+            let hold = holds.hold("dev_1", &stop, true);
+            let how = How {
+                device: Some(hold.token().clone()),
+                device_name: Some("phone".to_owned()),
+                ..quiet()
+            };
+            let stall = Stall::default();
+            let mut driver = served.open_stalling(terminal().as_str(), how, &stall);
+            let attachment = driver.attached("interactive").await;
+            driver.say(r#"{"type":"engage"}"#);
+            let epoch = driver
+                .until(|frame| match frame {
+                    StreamServerFrame::Lease {
+                        driver: true,
+                        epoch,
+                        ..
+                    } => Some(epoch),
+                    _ => None,
+                })
+                .await
+                .unwrap_or_else(|heard| panic!("never made the driver: {heard:?}"));
+            driver.say(&format!(r#"{{"type":"epoch","epoch":{epoch}}}"#));
+            driver.send(Message::Binary(Bytes::from_static(b"ls\r")));
+            let typed = once(|| served.fake.written(), |written| !written.is_empty()).await;
+            assert_eq!(
+                typed,
+                vec!["ls\r".to_owned()],
+                "it types while it is not revoked"
+            );
+            let mut observer = served.open(terminal().as_str(), quiet());
+            observer.attached("observe").await;
+            stall.hold();
+            served.fake.print("output the driver never reads\r\n");
+            assert!(
+                once(|| stall.waiting(), |waiting| *waiting).await,
+                "the driver's socket never stopped on its output"
+            );
+            holds.revoke("dev_1");
+            let (released, ends, _) = let_go(&served, &mut observer).await;
+            driver.send(Message::Binary(Bytes::from_static(b"rm\r")));
+            driver.say(r#"{"type":"resize","cols":100,"rows":30}"#);
+            driver.say(r#"{"type":"engage"}"#);
+            stall.free();
+            let (_, heard) = driver.until_closed().await;
+            assert_eq!(heard.code(), Some(close_code::POLICY), "{heard:?}");
+            observer.send(Message::Close(None));
+            assert_eq!(
+                (released, ends, served.ended().await),
+                (true, ended(&attachment, "client_closed"), true)
+            );
+            assert_eq!(
+                (served.fake.written(), served.fake.resizes()),
+                (vec!["ls\r".to_owned()], vec![]),
+                "nothing it said after the revoke reached the terminal"
             );
         });
     }
