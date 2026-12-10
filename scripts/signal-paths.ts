@@ -969,17 +969,17 @@ function programArguments(literals: { index: number; body: string }[], n: number
 /**
  * Where the statement holding `at` ends in blanked code: at a `;` outside every bracket opened
  * after `at`, or at a `}` closing a block `at` is in. Closing a call or array `at` is in doesn't
- * end it, so a start's array and a chain's later calls are in it; with no `;`, it runs to its
- * block's `}`.
+ * end it, nor hide a `;` in a block opened after it, so a start's array, a chain's later calls
+ * and a block building its arguments are in it; with no `;`, it runs to its block's `}`.
  */
 function statementEnd(code: string, at: number): number {
   let depth = 0;
   for (let i = at; i < code.length; i++) {
     const c = code.charAt(i);
     if (OPENS.includes(c)) depth++;
-    else if (c === ")" || c === "]") depth--;
-    else if (c === "}" && --depth < 0) return i;
-    else if (c === ";" && depth <= 0) return i;
+    else if (c === ")" || c === "]") depth = Math.max(0, depth - 1);
+    else if (c === "}" && depth-- === 0) return i;
+    else if (c === ";" && depth === 0) return i;
   }
   return code.length;
 }

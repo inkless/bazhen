@@ -2720,7 +2720,7 @@ line = 1
 text = "a.ts:1: sends a signal directly (systemctl kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
-name = "finds a kill argument however far it sits after its program in the same statement (1 of 5)"
+name = "finds a kill argument however far it sits after its program in the same statement (1 of 6)"
 uses = [
   "standards/signals.toml:SIGNAL_CHOKEPOINTS",
   "standards/signals.toml:ALLOWED_SIGNALS",
@@ -2735,7 +2735,7 @@ line = 1
 text = "a.ts:1: sends a signal directly (systemctl kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
-name = "finds a kill argument however far it sits after its program in the same statement (2 of 5)"
+name = "finds a kill argument however far it sits after its program in the same statement (2 of 6)"
 uses = [
   "standards/signals.toml:SIGNAL_CHOKEPOINTS",
   "standards/signals.toml:ALLOWED_SIGNALS",
@@ -2750,7 +2750,7 @@ line = 1
 text = "a.ts:1: sends a signal directly (systemctl kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
-name = "finds a kill argument however far it sits after its program in the same statement (3 of 5)"
+name = "finds a kill argument however far it sits after its program in the same statement (3 of 6)"
 uses = [
   "standards/signals.toml:SIGNAL_CHOKEPOINTS",
   "standards/signals.toml:ALLOWED_SIGNALS",
@@ -2765,7 +2765,7 @@ line = 1
 text = "a.ts:1: sends a signal directly (loginctl kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
-name = "finds a kill argument however far it sits after its program in the same statement (4 of 5)"
+name = "finds a kill argument however far it sits after its program in the same statement (4 of 6)"
 uses = [
   "standards/signals.toml:SIGNAL_CHOKEPOINTS",
   "standards/signals.toml:ALLOWED_SIGNALS",
@@ -2780,7 +2780,7 @@ line = 1
 text = "a.ts:1: sends a signal directly (fuser -k); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
-name = "finds a kill argument however far it sits after its program in the same statement (5 of 5)"
+name = "finds a kill argument however far it sits after its program in the same statement (5 of 6)"
 uses = [
   "standards/signals.toml:SIGNAL_CHOKEPOINTS",
   "standards/signals.toml:ALLOWED_SIGNALS",
@@ -2794,6 +2794,21 @@ file = "a.ts"
 line = 1
 text = "a.ts:1: sends a signal directly (a kill by \"env\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
+
+[[case]]
+name = "finds a kill argument however far it sits after its program in the same statement (6 of 6)"
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
+[case.files]
+"a.ts" = 'execFileSync(String("systemctl"), function () { const first = "--user"; return [first, "--no-block", "--quiet", "--wait", "--now", "kill", unit]; }());'
+[[case.finding]]
+rule = "signal-chokepoints.direct"
+file = "a.ts"
+line = 1
+text = "a.ts:1: sends a signal directly (systemctl kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 [[case]]
 name = "finds systemctl's verbs in a wrapper's array past brackets or 200 bytes (1 of 4)"
 uses = [

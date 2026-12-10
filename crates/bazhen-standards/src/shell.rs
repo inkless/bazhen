@@ -221,22 +221,17 @@ fn arguments<'l>(literals: &'l [Literal], n: usize, code: &str) -> Vec<&'l str> 
 
 /// Where the statement holding `at` ends in the code text: at a `;` outside every bracket opened
 /// after `at`, or at a `}` closing a block `at` is in. Closing a call or array `at` is in doesn't
-/// end it, so a builder's later calls (`Command::new("x").args([…])`) and a start's array are in
-/// it; with no `;`, it runs to its block's `}`.
+/// end it, nor hide a `;` in a block opened after it, so a builder's later calls
+/// (`Command::new("x").args([…])`), a start's array and a block building its arguments are in it;
+/// with no `;`, it runs to its block's `}`.
 fn statement_end(code: &str, at: usize) -> usize {
-    let mut depth = 0_isize;
+    let mut depth = 0_usize;
     let tail = code.as_bytes().get(at..).unwrap_or_default();
     for (i, b) in tail.iter().enumerate() {
         match *b {
             b'(' | b'[' | b'{' => depth += 1,
-            b')' | b']' => depth -= 1,
-            b'}' => {
-                depth -= 1;
-                if depth < 0 {
-                    return at.saturating_add(i);
-                }
-            }
-            b';' if depth <= 0 => return at.saturating_add(i),
+            b'}' | b';' if depth == 0 => return at.saturating_add(i),
+            b')' | b']' | b'}' => depth = depth.saturating_sub(1),
             _ => {}
         }
     }

@@ -282,7 +282,11 @@ Command::new("systemctl").arg("--user").arg("-q").arg("--no-block").arg("--wait"
 Command::new("loginctl").args(["--no-pager", "--no-legend", "-q", "-l", "--no-ask-password", "terminate-user", &me]);
 Command::new("fuser").args(["-s", "-v", "-n", "tcp", "-M", "-k", "80"]);
 Command::new("env").args(["A=1", "B=2", "C=3", "D=4", "E=5", "pkill", "x"]);
-let c = Command::new(OsStr::new("systemctl")).args([&flag, "--user", "-q", "--no-block", "--wait", format!("kill"), unit]);'''
+let c = Command::new(OsStr::new("systemctl")).args([&flag, "--user", "-q", "--no-block", "--wait", format!("kill"), unit]);
+Command::new(OsStr::new("systemctl")).args({
+    let first = "--user";
+    [first, "--no-block", "--quiet", "--wait", "--now", "kill", unit]
+});'''
 calls = [
   "1 a kill by systemctl",
   "2 a kill by systemctl",
@@ -290,6 +294,7 @@ calls = [
   "4 a kill by fuser",
   '5 a kill by "env"',
   "6 a kill by systemctl",
+  "7 a kill by systemctl",
 ]
 
 [[source]]
