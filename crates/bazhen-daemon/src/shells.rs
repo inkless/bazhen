@@ -302,7 +302,22 @@ pub(crate) struct Shells {
     /// The shells the start's reconcile read and couldn't yet settle, by id, tried again each
     /// tick, and what the last try of them said.
     unreconciled: Mutex<reconcile::Unreconciled>,
+    /// When this daemon started: nothing it didn't start could start a terminal after it.
+    started: std::time::Instant,
+    /// How long after `started` a shell kept opening, its start neither seen nor proved never to
+    /// have been, is given up: recorded closing, to be closed once its holder answers or is
+    /// proved never to have started.
+    give_up: Duration,
+    /// What a test holds of each start between its record and its turn.
+    #[cfg(test)]
+    opens_held: Option<crate::terminals::fake::Held>,
 }
+
+/// How long after the daemon starts it gives up on a shell a daemon before it was opening:
+/// far past any holder's hello deadline, so one whose socket still answers but can't be read
+/// is hung rather than slow, and past any one read's bound, so a holder briefly unreadable
+/// elsewhere has answered first.
+const START_GIVE_UP: Duration = Duration::from_mins(2);
 
 /// A new shell, as `start` opens it.
 #[derive(Debug)]
@@ -517,7 +532,32 @@ impl Shells {
             restarts: crate::restarts::Restarts::default(),
             keeper: self::reports::Keeper::default(),
             unreconciled: Mutex::new(reconcile::Unreconciled::default()),
+            started: std::time::Instant::now(),
+            give_up: START_GIVE_UP,
+            #[cfg(test)]
+            opens_held: None,
         }
+    }
+
+    /// These shells, giving up `after` the daemon started rather than `START_GIVE_UP`.
+    #[cfg(test)]
+    pub(crate) fn giving_up(mut self, after: Duration) -> Self {
+        self.give_up = after;
+        self
+    }
+
+    /// These shells, each start held by `held` between its record and its turn.
+    #[cfg(test)]
+    pub(crate) fn holding_opens(mut self, held: crate::terminals::fake::Held) -> Self {
+        self.opens_held = Some(held);
+        self
+    }
+
+    /// Whether nothing answers for the shell `id` names, whose start recorded nothing to prove it
+    /// gone by, and nothing will: a daemon before this one opened it, so nothing could start it
+    /// after this one started.
+    async fn unstarted(&self, id: &TerminalId) -> bool {
+        self.deps.terminals.unstarted(id, self.started).await
     }
 
     /// The turns its commands take, which the agents share.
@@ -773,9 +813,16 @@ impl Shells {
             Err(prior) => return self.unless_failed(prior).await,
         };
         let terminal = opened.terminal_id.clone();
+        #[cfg(test)]
+        crate::terminals::fake::Held::pass(self.opens_held.clone()).await;
         // Held until it is recorded running or failed: an exit told while the runtime still
         // starts it waits, and then finds it running, to close.
         let _turn = self.deps.turns.take(terminal.as_str()).await;
+        // A close can take the turn first, once the record is seen: nothing is started for the
+        // shell it ends, which nothing would then close.
+        if !self.still_opening(&terminal).await? {
+            return Ok(opened);
+        }
         // Held before the shell starts, which may reach its prompt before its start answers here.
         if let Some(line) = opening.retype.clone() {
             self.retypes.hold(terminal.as_str(), line);
@@ -806,6 +853,27 @@ impl Shells {
                 }
                 started
             }
+        }
+    }
+
+    /// Whether the shell `terminal`, recorded opening and in its turn, is still to be started. A
+    /// close that took its turn first ended it, or left it closing unable to prove nothing
+    /// started: nothing did, so it is recorded closed here.
+    async fn still_opening(&self, terminal: &TerminalId) -> Result<bool, ShellError> {
+        match self
+            .shell(terminal.as_str())
+            .await?
+            .map(|found| found.state)
+        {
+            Some(TerminalState::Creating) => Ok(true),
+            Some(TerminalState::Closing) => {
+                let closed = TerminalChange::Closed(TerminalClosed {
+                    reason: TerminalClosedReason::User,
+                });
+                self.record(terminal, Actor::User, closed).await?;
+                Ok(false)
+            }
+            _ => Ok(false),
         }
     }
 
@@ -1051,9 +1119,48 @@ impl Shells {
     /// Ends the shell's terminal; a forced close records past what may still run it.
     async fn end(&self, found: &ShellRow, force: bool) -> Result<(), ShellError> {
         let Some(terminal) = recorded(found) else {
-            return Ok(());
+            return self.end_unrecorded(found, force).await;
         };
-        match self.deps.terminals.close(&terminal).await {
+        self.close_at(found, &terminal, force).await
+    }
+
+    /// Ends a shell whose start recorded nowhere it runs, as one a daemon died opening: the
+    /// holder the runtime lists for it, or nothing once nothing could start it. What can't be
+    /// proved either way is left for force.
+    async fn end_unrecorded(&self, found: &ShellRow, force: bool) -> Result<(), ShellError> {
+        let why = match self.deps.terminals.shells().await {
+            Ok(listed) => {
+                if let Some(listed) = listed
+                    .into_iter()
+                    .find(|listed| listed.terminal.terminal_id == found.id)
+                {
+                    return self.close_at(found, &listed.terminal, force).await;
+                }
+                "nothing yet proves no holder started it".to_owned()
+            }
+            Err(err) => format!("its runtime's shells can't be read: {err}"),
+        };
+        if self.unstarted(&found.id).await {
+            return Ok(());
+        }
+        let id = &found.id;
+        if force {
+            tracing::warn!("bazhen: shell {id} closed by force; its holder may run, as {why}");
+            return Ok(());
+        }
+        Err(ShellError::ServerUnconfirmed(format!(
+            "shell {id} may have started, and {why}; close it again shortly, or with force to record it closed anyway"
+        )))
+    }
+
+    /// Ends the shell's terminal where `terminal` says it runs.
+    async fn close_at(
+        &self,
+        found: &ShellRow,
+        terminal: &Recorded,
+        force: bool,
+    ) -> Result<(), ShellError> {
+        match self.deps.terminals.close(terminal).await {
             Ok(()) => Ok(()),
             Err(cause) if force && cause.forceable() => {
                 tracing::warn!(
@@ -2312,6 +2419,164 @@ pub(crate) mod tests {
             assert_eq!(
                 (left, h.state_of(&id)),
                 (Some(TerminalState::Closing), Some(TerminalState::Closed))
+            );
+        });
+    }
+
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn closes_a_shell_a_daemon_died_opening_once_its_socket_proves_none_started() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        let h = setup(100);
+        runtime().block_on(async {
+            let id = h.opening_unanswered().await;
+            let closed = h.shells.close(&id, &closing("c", 0)).await;
+            assert_eq!(
+                (closed.is_ok(), h.state_of(&id), h.starting()),
+                (true, Some(TerminalState::Closed), 0),
+                "{closed:?}"
+            );
+        });
+    }
+
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn closes_the_holder_the_runtime_lists_for_a_shell_a_daemon_died_opening() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        let h = setup(100);
+        runtime().block_on(async {
+            let id = h.opening_unanswered().await;
+            h.start_unrecorded(&id, None);
+            h.fake
+                .set(|state| state.hello_margin = Duration::from_secs(3600));
+            let closed = h.shells.close(&id, &closing("c", 0)).await;
+            assert_eq!(
+                (closed.is_ok(), h.state_of(&id), h.fake.carries(&id)),
+                (true, Some(TerminalState::Closed), false),
+                "{closed:?}"
+            );
+        });
+    }
+
+    /// A close that takes a shell's turn after its open is recorded but before that open takes it
+    /// ends a shell nothing started: the open then starts nothing for it.
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn starts_nothing_for_a_shell_closed_between_its_record_and_its_start() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        let h = setup(100);
+        let held = crate::terminals::fake::Held::shut();
+        let shells = Arc::new(h.again(None).holding_opens(held.clone()));
+        runtime().block_on(async {
+            let opening = TaskTracker::new().spawn({
+                let shells = Arc::clone(&shells);
+                async move { shells.open(&opening("o"), None).await }
+            });
+            held.reached().await;
+            let id = h
+                .listed()
+                .into_iter()
+                .find(|shell| shell.state == TerminalState::Creating)
+                .map(|shell| shell.id.as_str().to_owned())
+                .unwrap();
+            let closed = shells.close(&id, &closing("c", 0)).await;
+            held.go.add_permits(1);
+            let opened = opening.await.unwrap();
+            assert_eq!(
+                (
+                    closed.is_ok(),
+                    opened.is_ok(),
+                    h.state_of(&id),
+                    h.fake.carries(&id),
+                    h.starting()
+                ),
+                (true, true, Some(TerminalState::Closed), false, 0),
+                "{closed:?} {opened:?}"
+            );
+        });
+    }
+
+    /// A close in that gap that can't prove nothing started leaves the shell closing: the open,
+    /// which started nothing, records it closed.
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn closes_a_shell_left_closing_between_its_record_and_its_start_once_its_open_starts_nothing() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        let h = setup(100);
+        let held = crate::terminals::fake::Held::shut();
+        let shells = Arc::new(h.again(None).holding_opens(held.clone()));
+        runtime().block_on(async {
+            let opening = TaskTracker::new().spawn({
+                let shells = Arc::clone(&shells);
+                async move { shells.open(&opening("o"), None).await }
+            });
+            held.reached().await;
+            let id = h
+                .listed()
+                .into_iter()
+                .find(|shell| shell.state == TerminalState::Creating)
+                .map(|shell| shell.id.as_str().to_owned())
+                .unwrap();
+            h.fake.set(|state| {
+                state.unproven.insert(id.clone());
+            });
+            let unproved = shells.close(&id, &closing("c", 0)).await;
+            let left = h.state_of(&id);
+            held.go.add_permits(1);
+            let opened = opening.await.unwrap();
+            assert_eq!(
+                (
+                    unproved.is_err(),
+                    left,
+                    opened.is_ok(),
+                    h.state_of(&id),
+                    h.fake.carries(&id)
+                ),
+                (
+                    true,
+                    Some(TerminalState::Closing),
+                    true,
+                    Some(TerminalState::Closed),
+                    false
+                ),
+                "{unproved:?} {opened:?}"
+            );
+        });
+    }
+
+    /// A close that can't prove what a daemon died opening frees its start and leaves it closing,
+    /// for reconcile to finish; force records it closed, as a dismissal does.
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn leaves_closing_a_shell_a_daemon_died_opening_that_nothing_proves_and_closes_it_by_force() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        let h = setup(100);
+        runtime().block_on(async {
+            let id = h.opening_unanswered().await;
+            h.fake.set(|state| {
+                state.unproven.insert(id.clone());
+            });
+            let unproved = h.shells.close(&id, &closing("c", 0)).await;
+            let left = (h.state_of(&id), h.starting(), h.recoverable());
+            let forced = CloseShellRequest {
+                force: Some(true),
+                ..closing("f", 0)
+            };
+            let dismissed = h.shells.close(&id, &forced).await;
+            assert_eq!(
+                unproved,
+                Err(ShellError::ServerUnconfirmed(format!(
+                    "shell {id} may have started, and nothing yet proves no holder started it; close it again shortly, or with force to record it closed anyway"
+                )))
+            );
+            assert_eq!(
+                (left, dismissed.is_ok(), h.state_of(&id)),
+                (
+                    (Some(TerminalState::Closing), 0, 1),
+                    true,
+                    Some(TerminalState::Closed)
+                ),
+                "{dismissed:?}"
             );
         });
     }

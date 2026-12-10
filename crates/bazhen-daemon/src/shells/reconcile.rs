@@ -3,7 +3,10 @@
 //! its shells, and a shell the runtime doesn't list is lost only once what ran it is provably
 //! gone. A shell whose process exited while the daemon was down is closed, as it would have been
 //! at once. The shells a start couldn't settle are tried again each tick, and only those: any
-//! other was opened by this daemon, which settles it itself.
+//! other was opened by this daemon, which settles it itself. A shell a daemon died opening, which
+//! recorded nowhere it runs, is proved never started by its own socket, needing no read of the
+//! runtime's whole listing; one neither listed nor proved for long is given up, recorded closing,
+//! so it holds no start while whatever may yet answer for it is still closed.
 
 use std::collections::{BTreeSet, HashMap};
 use std::sync::PoisonError;
@@ -46,13 +49,13 @@ impl From<ShellError> for Unsettled {
 }
 
 impl Unsettled {
-    /// The runtime's failure for shell `id`, kept to try again only where a later try may get
-    /// past it.
-    fn of(id: &str, cause: TerminalError) -> Self {
+    /// The runtime's failure `doing` it for shell `id`, kept to try again only where a later try
+    /// may get past it.
+    fn of(id: &str, doing: Doing, cause: TerminalError) -> Self {
         if cause.forceable() {
-            Self::Again(super::from_runtime(id, Doing::Unlink, cause))
+            Self::Again(super::from_runtime(id, doing, cause))
         } else {
-            Self::Never(super::from_runtime(id, Doing::Unlink, cause))
+            Self::Never(super::from_runtime(id, doing, cause))
         }
     }
 }
@@ -199,38 +202,47 @@ impl Shells {
                 said: Vec::new(),
             };
         }
-        let kept = shells.iter().map(|s| s.id.as_str().to_owned()).collect();
         let environment = environment.unwrap_or_default();
         let known: Vec<_> = shells.iter().filter_map(recorded).collect();
-        if !self.deps.terminals.reachable(&known).await {
-            return Tried {
-                kept,
-                said: vec![format!(
-                    "could not reach environment {environment}'s {RUNTIME} shells; trying again each tick"
-                )],
-            };
-        }
-        let present: HashMap<String, FoundShell> = match self.deps.terminals.shells().await {
-            Ok(found) => found
-                .into_iter()
-                .map(|f| (f.terminal.terminal_id.as_str().to_owned(), f))
-                .collect(),
-            Err(err) => {
-                return Tried {
-                    kept,
-                    said: vec![format!(
-                        "could not read environment {environment}'s {RUNTIME} shells: {err}"
-                    )],
-                };
-            }
+        let present = if self.deps.terminals.reachable(&known).await {
+            self.deps
+                .terminals
+                .shells()
+                .await
+                .map(|found| {
+                    found
+                        .into_iter()
+                        .map(|f| (f.terminal.terminal_id.as_str().to_owned(), f))
+                        .collect::<HashMap<String, FoundShell>>()
+                })
+                .map_err(|err| {
+                    format!("could not read environment {environment}'s {RUNTIME} shells: {err}")
+                })
+        } else {
+            Err(format!(
+                "could not reach environment {environment}'s {RUNTIME} shells; trying again each tick"
+            ))
         };
         let mut tried = Tried {
             kept: BTreeSet::new(),
             said: Vec::new(),
         };
+        if let Err(unread) = &present {
+            tried.said.push(unread.clone());
+        }
         for shell in &shells {
             let id = shell.id.as_str();
-            match self.settle_now(&shell.id, present.get(id)).await {
+            let found = match &present {
+                Ok(present) => present.get(id),
+                // What a shell its start recorded nowhere is proved by its own socket, which the
+                // runtime's whole listing needn't be read for; any other waits for the listing.
+                Err(_) if recorded(shell).is_none() => None,
+                Err(_) => {
+                    tried.kept.insert(id.to_owned());
+                    continue;
+                }
+            };
+            match self.settle_now(&shell.id, found).await {
                 Ok(()) => {}
                 Err(Unsettled::Again(err)) => {
                     tried.kept.insert(id.to_owned());
@@ -271,21 +283,27 @@ impl Shells {
     async fn settle(&self, shell: &ShellRow, found: Option<&FoundShell>) -> Result<(), Unsettled> {
         let id = &shell.id;
         if shell.state == TerminalState::Creating {
-            // The daemon died while opening it: the terminal tagged with it is the shell, or
-            // there is none.
-            let Some(found) = found else {
-                let failed = TerminalChange::Failed(TerminalFailed {
-                    reason: TerminalFailedReason::DaemonRestart,
-                });
-                return Ok(self.record(id, Actor::System, failed).await.map(drop)?);
-            };
-            let running =
-                TerminalChange::Running(incarnation(&found.terminal).map_err(Unsettled::Never)?);
-            self.record(id, Actor::System, running).await?;
-            if found.dead {
-                self.ended(id.as_str()).await?;
-            }
-            return Ok(());
+            return self.settle_opening(shell, found).await;
+        }
+        if recorded(shell).is_none() && shell.state == TerminalState::Closing {
+            return self.settle_unrecorded_close(shell, found).await;
+        }
+        if let Some(found) = found
+            && shell.state == TerminalState::Closing
+            && !found.dead
+            && let Some(terminal) = recorded(shell)
+        {
+            // Its close was cut short with its holder still running: it is ended where the
+            // close recorded it, which a holder that isn't that one refuses.
+            self.deps
+                .terminals
+                .close(&terminal)
+                .await
+                .map_err(|cause| Unsettled::of(id.as_str(), Doing::Close, cause))?;
+            return Ok(self
+                .record(id, Actor::System, gone_from(shell.state))
+                .await
+                .map(drop)?);
         }
         if let Some(found) = found {
             let adopts = adopts(shell, &found.terminal);
@@ -307,13 +325,71 @@ impl Shells {
                     .terminals
                     .unlink(&found.terminal)
                     .await
-                    .map_err(|cause| Unsettled::of(id.as_str(), cause))?;
+                    .map_err(|cause| Unsettled::of(id.as_str(), Doing::Unlink, cause))?;
             }
             return Ok(());
         }
         if let Some(terminal) = recorded(shell)
             && !self.deps.terminals.gone(&terminal).await
         {
+            return Err(Unsettled::Unproven);
+        }
+        Ok(self
+            .record(id, Actor::System, gone_from(shell.state))
+            .await
+            .map(drop)?)
+    }
+
+    /// Settles a shell a daemon died opening: the terminal tagged with it is the shell, or none
+    /// started once its own socket proves it. One neither seen nor proved by the time the daemon
+    /// gives up is recorded closing, so its start no longer holds a slot while whatever may run
+    /// it is still closed once it answers.
+    async fn settle_opening(
+        &self,
+        shell: &ShellRow,
+        found: Option<&FoundShell>,
+    ) -> Result<(), Unsettled> {
+        let id = &shell.id;
+        if let Some(found) = found {
+            let running =
+                TerminalChange::Running(incarnation(&found.terminal).map_err(Unsettled::Never)?);
+            self.record(id, Actor::System, running).await?;
+            if found.dead {
+                self.ended(id.as_str()).await?;
+            }
+            return Ok(());
+        }
+        if self.unstarted(id).await {
+            let failed = TerminalChange::Failed(TerminalFailed {
+                reason: TerminalFailedReason::DaemonRestart,
+            });
+            return Ok(self.record(id, Actor::System, failed).await.map(drop)?);
+        }
+        if self.started.elapsed() >= self.give_up {
+            self.record(id, Actor::System, TerminalChange::Closing)
+                .await?;
+            tracing::warn!(
+                "bazhen: reconcile: gave up opening shell {id}, which nothing shows started or not; closing it once its holder answers or is proved never to have started"
+            );
+        }
+        Err(Unsettled::Unproven)
+    }
+
+    /// Settles the close of a shell a daemon died opening: at the holder the runtime lists for
+    /// it, or recorded closed once its own socket proves none started.
+    async fn settle_unrecorded_close(
+        &self,
+        shell: &ShellRow,
+        found: Option<&FoundShell>,
+    ) -> Result<(), Unsettled> {
+        let id = &shell.id;
+        if let Some(found) = found {
+            self.deps
+                .terminals
+                .close(&found.terminal)
+                .await
+                .map_err(|cause| Unsettled::of(id.as_str(), Doing::Close, cause))?;
+        } else if !self.unstarted(id).await {
             return Err(Unsettled::Unproven);
         }
         Ok(self
@@ -386,7 +462,7 @@ mod tests {
         }
 
         /// The runtime starts a terminal for `id`, as one the daemon died before recording.
-        fn start_unrecorded(&self, id: &str, linked: Option<&str>) {
+        pub(crate) fn start_unrecorded(&self, id: &str, linked: Option<&str>) {
             let spec = crate::terminals::NewTerminal {
                 terminal_id: TerminalId::parse(id).unwrap(),
                 kind: crate::terminals::Kind::Shell {
@@ -866,10 +942,16 @@ mod tests {
         let h = setup(100);
         runtime().block_on(async {
             let id = h.opening_unanswered().await;
-            h.fake.set(|state| state.reach = Reach::Unreachable);
+            h.fake.set(|state| {
+                state.reach = Reach::Unreachable;
+                state.unproven.insert(id.clone());
+            });
             h.shells.reconcile().await.unwrap();
             let at_start = (h.state_of(&id), h.starting());
-            h.fake.set(|state| state.reach = Reach::Answers);
+            h.fake.set(|state| {
+                state.reach = Reach::Answers;
+                state.unproven.clear();
+            });
             h.shells.reconcile_again().await;
             assert_eq!(
                 (at_start, (h.state_of(&id), h.starting())),
@@ -877,6 +959,117 @@ mod tests {
                     (Some(TerminalState::Creating), 1),
                     (Some(TerminalState::Failed), 0)
                 )
+            );
+        });
+    }
+
+    #[test]
+    fn fails_a_shell_a_daemon_died_opening_by_its_own_socket_while_the_runtimes_shells_cant_be_read()
+     {
+        let h = setup(100);
+        runtime().block_on(async {
+            let id = h.opening_unanswered().await;
+            h.fake.set(|state| state.reads_refused = Some(unreadable()));
+            h.shells.reconcile().await.unwrap();
+            assert_eq!(
+                (h.state_of(&id), h.starting()),
+                (Some(TerminalState::Failed), 0)
+            );
+        });
+    }
+
+    #[test]
+    fn keeps_opening_a_shell_the_runtime_doesnt_list_until_its_socket_proves_none_started() {
+        let h = setup(100);
+        runtime().block_on(async {
+            let id = h.opening_unanswered().await;
+            h.fake
+                .set(|state| state.hello_margin = std::time::Duration::from_secs(3600));
+            h.shells.reconcile().await.unwrap();
+            let unproved = h.state_of(&id);
+            h.fake
+                .set(|state| state.hello_margin = std::time::Duration::ZERO);
+            h.shells.reconcile_again().await;
+            assert_eq!(
+                (unproved, h.state_of(&id)),
+                (Some(TerminalState::Creating), Some(TerminalState::Failed))
+            );
+        });
+    }
+
+    /// Given up, a shell no longer holds a start, but stays open, and closed, until its own
+    /// socket proves nothing started it.
+    #[test]
+    fn gives_up_opening_a_shell_unproved_past_the_limit_closing_it_once_proved_never_started() {
+        let h = setup(100);
+        runtime().block_on(async {
+            let id = h.opening_unanswered().await;
+            h.fake.set(|state| {
+                state.reach = Reach::Unreachable;
+                state.unproven.insert(id.clone());
+            });
+            h.shells.reconcile().await.unwrap();
+            let within = h.state_of(&id);
+            let past = h.again(None).giving_up(std::time::Duration::ZERO);
+            past.reconcile().await.unwrap();
+            let given_up = (h.state_of(&id), h.starting(), h.recoverable());
+            past.reconcile_again().await;
+            let still = h.state_of(&id);
+            h.fake.set(|state| {
+                state.unproven.clear();
+            });
+            past.reconcile_again().await;
+            assert_eq!(
+                (within, given_up, still, h.state_of(&id)),
+                (
+                    Some(TerminalState::Creating),
+                    (Some(TerminalState::Closing), 0, 1),
+                    Some(TerminalState::Closing),
+                    Some(TerminalState::Closed)
+                )
+            );
+        });
+    }
+
+    #[test]
+    fn closes_the_holder_that_answers_for_a_shell_given_up_opening() {
+        let h = setup(100);
+        runtime().block_on(async {
+            let id = h.opening_unanswered().await;
+            h.fake.set(|state| {
+                state.reach = Reach::Unreachable;
+                state.unproven.insert(id.clone());
+            });
+            let past = h.again(None).giving_up(std::time::Duration::ZERO);
+            past.reconcile().await.unwrap();
+            let given_up = h.state_of(&id);
+            h.start_unrecorded(&id, None);
+            h.fake.set(|state| {
+                state.reach = Reach::Answers;
+                state.unproven.clear();
+            });
+            past.reconcile_again().await;
+            assert_eq!(
+                (given_up, h.state_of(&id), h.fake.carries(&id)),
+                (
+                    Some(TerminalState::Closing),
+                    Some(TerminalState::Closed),
+                    false
+                )
+            );
+        });
+    }
+
+    #[test]
+    fn closes_a_shell_left_closing_whose_holder_still_runs_it() {
+        let h = setup(100);
+        runtime().block_on(async {
+            let id = h.open("open").await.unwrap();
+            h.mark(&id, TerminalChange::Closing).await;
+            h.shells.reconcile().await.unwrap();
+            assert_eq!(
+                (h.state_of(&id), h.fake.carries(&id)),
+                (Some(TerminalState::Closed), false)
             );
         });
     }
@@ -904,10 +1097,16 @@ mod tests {
         let h = setup(100);
         runtime().block_on(async {
             let kept = h.opening_unanswered().await;
-            h.fake.set(|state| state.reach = Reach::Unreachable);
+            h.fake.set(|state| {
+                state.reach = Reach::Unreachable;
+                state.unproven.insert(kept.clone());
+            });
             h.shells.reconcile().await.unwrap();
             let since = h.opening_unanswered().await;
-            h.fake.set(|state| state.reach = Reach::Answers);
+            h.fake.set(|state| {
+                state.reach = Reach::Answers;
+                state.unproven.clear();
+            });
             h.shells.reconcile_again().await;
             assert_eq!(
                 [h.state_of(&kept), h.state_of(&since)],

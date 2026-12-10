@@ -67,6 +67,8 @@ export const Shell = z.object({
   retypeable: z.boolean().default(false),
   /** Set while it runs on a holder this build can't fully serve; null otherwise. */
   needsRestart: NeedsRestart.nullable().default(null),
+  /** When it began opening, while it is still being opened; absent otherwise. */
+  creatingSince: z.iso.datetime().optional(),
 });
 export type Shell = z.infer<typeof Shell>;
 
