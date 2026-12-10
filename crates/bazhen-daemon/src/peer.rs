@@ -613,6 +613,12 @@ impl Peers {
         self.probes
     }
 
+    /// These, reading beyond a caller's own line with `probes`.
+    #[cfg(test)]
+    pub(crate) fn with_probes(self, probes: Probes<'static>) -> Self {
+        Self { probes, ..self }
+    }
+
     /// These, reading TCP callers with `tcp`.
     #[cfg(test)]
     pub(crate) fn with_tcp(self, tcp: Arc<Tcp>) -> Self {

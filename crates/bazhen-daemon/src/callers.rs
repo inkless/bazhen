@@ -1024,7 +1024,7 @@ mod tests {
         use tower::ServiceExt as _;
 
         use super::{HUMANS_ONLY, THREAD, TOKEN, agent};
-        use crate::peer::{PeerSocket, Peers, READ};
+        use crate::peer::{PeerSocket, Peers, READ, UNPROBED};
         use crate::routes::{Shared, Stop, http_router, socket_router};
         use crate::testing::{Gate, Opens, TempDir, runtime};
         use crate::writer::{self, Thread, Writer};
@@ -1080,11 +1080,14 @@ mod tests {
             }
         }
 
+        /// Readers that read `read`, and nothing of this host beyond it: a line made up here
+        /// shares no process with the test's own.
         fn reading(read: Result<Peer, &'static str>) -> Peers {
             Peers::with(READ, move |_, _| match &read {
                 Ok(peer) => Ok(peer.clone()),
                 Err(_) => Err(Refused::Endless),
             })
+            .with_probes(UNPROBED)
         }
 
         /// Holds the blocking peer read until the route has answered, however long its task
