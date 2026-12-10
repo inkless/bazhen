@@ -109,6 +109,7 @@ fn peer_on(line: &[(i32, &str)]) -> Peer {
         pid: pid(9000),
         session: None,
         codex_server: None,
+        codex_server_session: None,
         environment_withheld: false,
         ancestors: line.iter().map(|(at, _)| pid(*at)).collect(),
         names: line.iter().map(|(_, name)| (*name).to_owned()).collect(),
@@ -216,6 +217,23 @@ fn records_what_the_agents_own_session_says_it_is_doing_and_not_another_sessions
         .map(|a| json!([a["value"], a["source"], a["confidence"]]))
         .collect();
     assert_eq!(values, [json!(["working", "native", 1])]);
+}
+
+/// A hook client orphaned out of the agent's pane, still in its session, handed to a subreaper,
+/// pid 700, beneath a Codex app-server, pid 900, that runs above the whole terminal in a session of
+/// its own: the agent's, not a Codex tool call that names no thread.
+#[test]
+fn takes_a_hook_orphaned_under_an_app_server_above_the_terminal_for_the_agents() {
+    let f = fixture();
+    let pid = |raw| Pid::from_raw(raw).unwrap();
+    let orphan = PeerRead::Read(Peer {
+        session: Some(pid(ROOT)),
+        codex_server: Some(pid(900)),
+        codex_server_session: Some(pid(900)),
+        ..peer_on(&[(700, "bazhen-capped"), (900, "codex"), (1, "")])
+    });
+    f.hook("UserPromptSubmit", &prompt("session-1"), orphan);
+    assert_eq!(f.of("agent.activity").len(), 1);
 }
 
 impl Fixture {

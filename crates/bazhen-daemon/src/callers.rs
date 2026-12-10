@@ -328,6 +328,7 @@ async fn identified_how(
 ) -> Result<(Identity, Option<String>), String> {
     let store = shared.store.clone();
     let warned = shared.peers.warned();
+    let served = shared.peers.served();
     tokio::task::spawn_blocking(move || {
         let mut credentials = Stored {
             store: &store,
@@ -335,7 +336,7 @@ async fn identified_how(
         };
         let reading = read
             .map(|read| {
-                peer::reading(read, &warned, || {
+                peer::reading(read, &warned, &*served, || {
                     Ok::<_, rusqlite::Error>(peer::terminal_pids(
                         &credentials.reads()?.live_terminals()?,
                     ))
@@ -831,6 +832,42 @@ mod tests {
         }
     }
 
+    /// An orphan out of `tokened`'s pane, pid 100, in its session, handed to a subreaper, pid
+    /// 700, beneath a Codex app-server, pid 900, in a session of its own above the whole terminal:
+    /// it is `tokened`, whatever Codex thread it names, and never the thread's agent.
+    #[test]
+    fn takes_an_orphan_under_an_app_server_above_its_terminal_for_its_sessions_agent_not_a_thread()
+    {
+        let pid = |raw| rustix::process::Pid::from_raw(raw).unwrap();
+        let orphan = bazhen_peer::Peer {
+            pid: pid(150),
+            session: Some(pid(100)),
+            codex_server: Some(pid(900)),
+            codex_server_session: Some(pid(900)),
+            environment_withheld: false,
+            ancestors: [700, 690, 900, 1].map(pid).to_vec(),
+            names: vec![String::new(); 4],
+        };
+        let terminals = peer::TerminalPids {
+            agents: HashMap::from([(100, tokened())]),
+            ..peer::TerminalPids::default()
+        };
+        let reading = peer::reading_of(&orphan, &terminals, &|_| Ok(false));
+        assert_eq!(
+            [
+                presents(None, None, Some(CODER_THREAD)),
+                presents(None, None, None),
+                presents(Some(TOKEN), None, Some(CODER_THREAD)),
+            ]
+            .map(|presented| id(&presented, Some(&reading))),
+            [
+                Identity::Agent(tokened()),
+                Identity::Agent(tokened()),
+                Identity::Agent(tokened())
+            ]
+        );
+    }
+
     #[test]
     fn says_who_presents_one_agents_token_on_another_agents_thread_by_where_it_runs() {
         let own = presents(Some(TOKEN), None, Some(CODER_THREAD));
@@ -1001,6 +1038,7 @@ mod tests {
                 pid: pid(at),
                 session: Some(pid(at)),
                 codex_server: codex_server.map(pid),
+                codex_server_session: None,
                 environment_withheld: false,
                 ancestors: ancestors.iter().copied().map(pid).collect(),
                 names: vec![String::new(); ancestors.len()],

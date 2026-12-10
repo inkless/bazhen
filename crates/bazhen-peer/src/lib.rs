@@ -51,34 +51,36 @@ pub const FIRST_PAUSE: Duration = Duration::from_millis(1);
 
 /// The process at the other end of a connection, the session it is in (`None` for one led from
 /// outside the daemon's PID namespace, which no terminal the daemon runs can lead), what its line
-/// says of Codex (`codex_of`), and every ancestor it has, nearest first, through init or the first
-/// process of its PID namespace, each with its name: read with its parent and its start, so it is
-/// the name of the process the walk named, as `ps -o comm` shows it. Init's isn't read, so it is
-/// empty.
+/// says of Codex (`codex_of`) with the session its app-server is in, and every ancestor it has,
+/// nearest first, through init or the first process of its PID namespace, each with its name: read
+/// with its parent and its start, so it is the name of the process the walk named, as `ps -o comm`
+/// shows it. Init's isn't read, so it is empty.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Peer {
     pub pid: Pid,
     pub session: Option<Pid>,
     pub codex_server: Option<Pid>,
+    pub codex_server_session: Option<Pid>,
     pub environment_withheld: bool,
     pub ancestors: Vec<Pid>,
     /// Beside `ancestors`, one each, lossily: a name that isn't UTF-8 is no shell's.
     pub names: Vec<String>,
 }
 
-/// One line of decimals: the pid, the session or 0, the Codex app-server or 0, 1 when the caller's
-/// environment was withheld or else 0, then each ancestor. A daemon of another build would read
-/// these fields as other ones, the flag as an ancestor's pid; the daemon installs and runs the
-/// reader of its own build, so the two always agree. The names aren't printed: only this daemon
-/// reads them.
+/// One line of decimals: the pid, the session or 0, the Codex app-server or 0, the app-server's
+/// session or 0, 1 when the caller's environment was withheld or else 0, then each ancestor. A
+/// daemon of another build would read these fields as other ones, the flag as an ancestor's pid;
+/// the daemon installs and runs the reader of its own build, so the two always agree. The names
+/// aren't printed: only this daemon reads them.
 impl fmt::Display for Peer {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let session = self.session.map_or(0, Pid::as_raw_pid);
         let codex_server = self.codex_server.map_or(0, Pid::as_raw_pid);
+        let server_session = self.codex_server_session.map_or(0, Pid::as_raw_pid);
         let withheld = u8::from(self.environment_withheld);
         write!(
             f,
-            "{} {session} {codex_server} {withheld}",
+            "{} {session} {codex_server} {server_session} {withheld}",
             self.pid.as_raw_pid()
         )?;
         for ancestor in &self.ancestors {
@@ -304,11 +306,13 @@ fn of_pinned(pid: Pid, accepted: u64, pinned: Option<u64>) -> Result<Peer, Refus
         started,
         accepted: started_by(accepted),
     };
-    let (ancestors, names, codex) = line_of(pid, step, own_args, own_environ, thread::sleep)?;
+    let (ancestors, names, codex) =
+        line_of(pid, step, own_args, own_environ, own_session, thread::sleep)?;
     let peer = Peer {
         pid,
         session: bazhen_pid::session(Some(pid))?,
         codex_server: codex.server,
+        codex_server_session: codex.server_session,
         environment_withheld: codex.environment_withheld,
         ancestors,
         names,
@@ -344,7 +348,7 @@ pub fn candidate_of(candidate: tcp::Candidate) -> Result<Peer, Refused> {
         Err(denied) if at == pid && denied.kind() == io::ErrorKind::PermissionDenied => Ok(None),
         read => read,
     };
-    let line = line_of(pid, pinned, own_args, environ, thread::sleep);
+    let line = line_of(pid, pinned, own_args, environ, own_session, thread::sleep);
     let session = bazhen_pid::session(Some(pid));
     if moved.get() || !step(pid).is_ok_and(|now| now.started == candidate.started) {
         return Err(Refused::Changed(
@@ -356,6 +360,7 @@ pub fn candidate_of(candidate: tcp::Candidate) -> Result<Peer, Refused> {
         pid,
         session: session?,
         codex_server: codex.server,
+        codex_server_session: codex.server_session,
         environment_withheld: codex.environment_withheld,
         ancestors,
         names,
@@ -525,31 +530,88 @@ pub fn codex_server(
     Ok(None)
 }
 
+/// Whether a Codex app-server of this user's runs in the session `leader` leads now. One app-server
+/// serves every thread on its Codex home, and whatever it runs is in its session, so in a session
+/// that holds one, being in the session says nothing of whose process a caller is.
+///
+/// # Errors
+///
+/// `Unreadable` when the processes can't be listed, or one of this user's can't be read: it might
+/// have been the server.
+pub fn codex_server_in(leader: Pid) -> Result<bool, Refused> {
+    use tcp::ProcView as _;
+    #[cfg(target_os = "linux")]
+    let (view, gone) = (tcp::Proc, tcp::gone_from_proc);
+    #[cfg(target_os = "macos")]
+    let (view, gone) = (tcp::Libproc, tcp::gone_from_libproc);
+    server_in_session(
+        leader,
+        view.processes()?,
+        |pid| bazhen_pid::session(Some(pid)),
+        own_args,
+        gone,
+    )
+}
+
+/// `codex_server_in`, over `pids` as `session` and `args` read each, `gone` telling a process that
+/// has gone from one that can't be read. One showing no arguments has exited, or is exiting, and
+/// serves no thread.
+fn server_in_session(
+    leader: Pid,
+    pids: Vec<Pid>,
+    session: impl Fn(Pid) -> io::Result<Option<Pid>>,
+    args: impl Fn(Pid) -> io::Result<Option<Vec<OsString>>>,
+    gone: impl Fn(&io::Error) -> bool,
+) -> Result<bool, Refused> {
+    for pid in pids {
+        match session(pid) {
+            Ok(Some(of)) if of == leader => {}
+            Ok(_) => continue,
+            Err(e) if gone(&e) => continue,
+            Err(e) => return Err(e.into()),
+        }
+        match args(pid) {
+            Ok(Some(args)) if is_codex_app_server(&args) => return Ok(true),
+            Ok(_) => {}
+            Err(e) if gone(&e) => {}
+            Err(e) => return Err(e.into()),
+        }
+    }
+    Ok(false)
+}
+
 /// What a caller's line says of Codex: the app-server nearest the caller, or else the caller
-/// itself when its environment names a Codex thread; and whether its environment was withheld.
+/// itself when its environment names a Codex thread; the session that app-server is in, where one
+/// is on the line and its session is led inside this PID namespace; and whether the caller's
+/// environment was withheld.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Codex {
     pub server: Option<Pid>,
+    pub server_session: Option<Pid>,
     pub environment_withheld: bool,
 }
 
 /// The Codex app-server nearest the caller on `line` (`codex_server`), or else the caller itself
 /// when the environment it started with, as `environ` reads it, names a Codex thread: a command
 /// Codex ran that left the server's tree, as one backgrounded by a shell that has exited. An
-/// environment `environ` reads as `None` was withheld, and marks no caller.
+/// environment `environ` reads as `None` was withheld, and marks no caller. An app-server on the
+/// line has its session read by `session`: one in an agent's terminal's session was started from
+/// that terminal, and one in another runs above it.
 ///
 /// # Errors
 ///
-/// `Unreadable` when a process of this user on the line, or the caller's environment, can't be
-/// read.
+/// `Unreadable` when a process of this user on the line, the caller's environment, or the
+/// app-server's session can't be read.
 pub fn codex_of(
     line: &[Pid],
     args: impl Fn(Pid) -> io::Result<Option<Vec<OsString>>>,
     environ: impl Fn(Pid) -> io::Result<Option<Vec<OsString>>>,
+    session: impl Fn(Pid) -> io::Result<Option<Pid>>,
 ) -> Result<Codex, Refused> {
     let Some(&caller) = line.first() else {
         return Ok(Codex {
             server: None,
+            server_session: None,
             environment_withheld: false,
         });
     };
@@ -560,17 +622,19 @@ pub fn codex_of(
         .iter()
         .flatten()
         .any(|var| var.as_encoded_bytes().starts_with(b"CODEX_THREAD_ID="));
-    let server = codex_server(line, args)?.or(marked.then_some(caller));
+    let on_line = codex_server(line, args)?;
+    let server_session = on_line.map(session).transpose()?.flatten();
     Ok(Codex {
-        server,
+        server: on_line.or(marked.then_some(caller)),
+        server_session,
         environment_withheld: environment.is_none(),
     })
 }
 
-/// `pid`'s ancestors, their names beside them, and what its line says of Codex, as `step`, `args`
-/// and `environ` read them, from a line that held still while it was read: walked, each process on
-/// it read, then walked again, and answered only when both walks name the same processes, each by
-/// its pid, its start and its name, and every read succeeded.
+/// `pid`'s ancestors, their names beside them, and what its line says of Codex, as `step`, `args`,
+/// `environ` and `session` read them, from a line that held still while it was read: walked, each
+/// process on it read, then walked again, and answered only when both walks name the same
+/// processes, each by its pid, its start and its name, and every read succeeded.
 ///
 /// A process that exits leaves the line: it shows no arguments from when it gives up its memory,
 /// and the kernel hands its children to another parent before it is a zombie, after which its pid
@@ -595,6 +659,7 @@ pub fn line_of(
     step: impl Fn(Pid) -> io::Result<Step>,
     args: impl Fn(Pid) -> io::Result<Option<Vec<OsString>>>,
     environ: impl Fn(Pid) -> io::Result<Option<Vec<OsString>>>,
+    session: impl Fn(Pid) -> io::Result<Option<Pid>>,
     pause: impl Fn(Duration),
 ) -> Result<(Vec<Pid>, Vec<String>, Codex), Refused> {
     let caller = Cell::new(None);
@@ -623,7 +688,7 @@ pub fn line_of(
     for tried in 1..=LINE_TRIES {
         let read = walk(pid, step).and_then(|walked| {
             let line: Vec<Pid> = walked.iter().map(|at| at.pid).collect();
-            let codex = codex_of(&line, &args, &environ)?;
+            let codex = codex_of(&line, &args, &environ, &session)?;
             Ok((walked, codex))
         });
         let read = read.and_then(|read| Ok((walk(pid, step)?, read)));
@@ -721,6 +786,10 @@ fn withholds_from(pid: Pid, ours: Credentials) -> io::Result<bool> {
     use std::os::unix::fs::MetadataExt as _;
     let owner = std::fs::metadata(format!("/proc/{}/environ", pid.as_raw_pid()))?.uid();
     Ok(withheld_for_group(owner, process::credentials(pid)?, ours))
+}
+
+fn own_session(pid: Pid) -> io::Result<Option<Pid>> {
+    bazhen_pid::session(Some(pid))
 }
 
 /// `pid`'s arguments when it runs as this user, else `None`.
@@ -951,11 +1020,12 @@ mod tests {
             pid: pid(50),
             session: Some(pid(45)),
             codex_server: None,
+            codex_server_session: None,
             environment_withheld: false,
             ancestors: vec![pid(40), pid(1)],
             names: strings(&["sh", ""]),
         };
-        assert_eq!(peer.to_string(), "50 45 0 0 40 1");
+        assert_eq!(peer.to_string(), "50 45 0 0 0 40 1");
     }
 
     #[test]
@@ -964,37 +1034,40 @@ mod tests {
             pid: pid(50),
             session: None,
             codex_server: Some(pid(40)),
+            codex_server_session: None,
             environment_withheld: false,
             ancestors: vec![pid(40), pid(1)],
             names: strings(&["sh", ""]),
         };
-        assert_eq!(peer.to_string(), "50 0 40 0 40 1");
+        assert_eq!(peer.to_string(), "50 0 40 0 0 40 1");
     }
 
     #[test]
-    fn prints_the_codex_server_before_the_ancestors() {
+    fn prints_the_codex_server_and_its_session_before_the_ancestors() {
         let peer = Peer {
             pid: pid(50),
             session: Some(pid(50)),
             codex_server: Some(pid(40)),
+            codex_server_session: Some(pid(30)),
             environment_withheld: false,
             ancestors: vec![pid(40), pid(1)],
             names: strings(&["sh", ""]),
         };
-        assert_eq!(peer.to_string(), "50 50 40 0 40 1");
+        assert_eq!(peer.to_string(), "50 50 40 30 0 40 1");
     }
 
     #[test]
-    fn prints_1_after_the_codex_server_for_a_withheld_environment() {
+    fn prints_1_after_the_codex_server_and_its_session_for_a_withheld_environment() {
         let peer = Peer {
             pid: pid(50),
             session: Some(pid(45)),
             codex_server: None,
+            codex_server_session: None,
             environment_withheld: true,
             ancestors: vec![pid(40), pid(1)],
             names: strings(&["sh", ""]),
         };
-        assert_eq!(peer.to_string(), "50 45 0 1 40 1");
+        assert_eq!(peer.to_string(), "50 45 0 0 1 40 1");
     }
 
     fn strings(names: &[&str]) -> Vec<String> {
@@ -1137,16 +1210,30 @@ mod tests {
         let table = || argv(&[(50, Some(&["bazhen", "devices"])), (1, None)]);
         let env = |vars: &'static [&'static str]| move |_: Pid| Ok(Some(os(vars)));
         assert_eq!(
-            codex_of(&line, table(), env(&["HOME=/h", "CODEX_THREAD_ID=thr-1"])).unwrap(),
+            codex_of(
+                &line,
+                table(),
+                env(&["HOME=/h", "CODEX_THREAD_ID=thr-1"]),
+                no_session()
+            )
+            .unwrap(),
             Codex {
                 server: Some(pid(50)),
+                server_session: None,
                 environment_withheld: false
             },
         );
         assert_eq!(
-            codex_of(&line, table(), env(&["HOME=/h", "CODEX_HOME=/c"])).unwrap(),
+            codex_of(
+                &line,
+                table(),
+                env(&["HOME=/h", "CODEX_HOME=/c"]),
+                no_session()
+            )
+            .unwrap(),
             Codex {
                 server: None,
+                server_session: None,
                 environment_withheld: false
             },
         );
@@ -1167,7 +1254,9 @@ mod tests {
             }))
         };
         assert_eq!(
-            codex_of(&[pid(50), pid(1)], args, environ).unwrap().server,
+            codex_of(&[pid(50), pid(1)], args, environ, no_session())
+                .unwrap()
+                .server,
             Some(pid(50))
         );
     }
@@ -1178,7 +1267,7 @@ mod tests {
         let table = argv(&[(50, Some(&["bazhen"])), (40, Some(SERVER)), (1, None)]);
         let marked = |_: Pid| Ok(Some(os(&["CODEX_THREAD_ID=thr-1"])));
         assert_eq!(
-            codex_of(&line, table, marked).unwrap().server,
+            codex_of(&line, table, marked, no_session()).unwrap().server,
             Some(pid(40))
         );
     }
@@ -1190,16 +1279,18 @@ mod tests {
         let served = argv(&[(50, Some(&["bazhen"])), (40, Some(SERVER)), (1, None)]);
         assert_eq!(
             [
-                codex_of(&[pid(50), pid(1)], alone, withheld).unwrap(),
-                codex_of(&[pid(50), pid(40), pid(1)], served, withheld).unwrap(),
+                codex_of(&[pid(50), pid(1)], alone, withheld, no_session()).unwrap(),
+                codex_of(&[pid(50), pid(40), pid(1)], served, withheld, no_session()).unwrap(),
             ],
             [
                 Codex {
                     server: None,
+                    server_session: None,
                     environment_withheld: true
                 },
                 Codex {
                     server: Some(pid(40)),
+                    server_session: None,
                     environment_withheld: true
                 },
             ],
@@ -1372,8 +1463,195 @@ mod tests {
     fn refuses_a_caller_whose_environment_it_can_t_read() {
         let table = argv(&[(50, Some(&["bazhen"])), (1, None)]);
         let unreadable = |_: Pid| Err(io::Error::other("gone"));
-        let read = codex_of(&[pid(50), pid(1)], table, unreadable);
+        let read = codex_of(&[pid(50), pid(1)], table, unreadable, no_session());
         assert!(matches!(read, Err(Refused::Unreadable(_))));
+    }
+
+    #[test]
+    fn reads_the_session_of_the_app_server_on_the_line_and_of_no_other_process() {
+        let asked = RefCell::new(Vec::new());
+        let session = |p: Pid| {
+            asked.borrow_mut().push(p.as_raw_pid());
+            Ok(Some(pid(35)))
+        };
+        let table = argv(&[(50, Some(&["bazhen"])), (40, Some(SERVER)), (1, None)]);
+        let read = codex_of(
+            &[pid(50), pid(40), pid(1)],
+            table,
+            no_environment(),
+            session,
+        );
+        assert_eq!(
+            (read.unwrap(), asked.take()),
+            (
+                Codex {
+                    server: Some(pid(40)),
+                    server_session: Some(pid(35)),
+                    environment_withheld: false
+                },
+                vec![40]
+            )
+        );
+    }
+
+    #[test]
+    fn reads_no_session_for_a_caller_marked_only_by_its_environment() {
+        let asked = RefCell::new(Vec::new());
+        let session = |p: Pid| {
+            asked.borrow_mut().push(p.as_raw_pid());
+            Ok(Some(pid(35)))
+        };
+        let table = argv(&[(50, Some(&["bazhen"])), (1, None)]);
+        let marked = |_: Pid| Ok(Some(os(&["CODEX_THREAD_ID=thr-1"])));
+        let read = codex_of(&[pid(50), pid(1)], table, marked, session);
+        assert_eq!(
+            (read.unwrap(), asked.take()),
+            (
+                Codex {
+                    server: Some(pid(50)),
+                    server_session: None,
+                    environment_withheld: false
+                },
+                vec![]
+            )
+        );
+    }
+
+    #[test]
+    fn refuses_a_line_whose_app_server_s_session_it_can_t_read() {
+        let table = argv(&[(50, Some(&["bazhen"])), (40, Some(SERVER)), (1, None)]);
+        let gone = |_: Pid| Err(io::Error::other("gone"));
+        let read = codex_of(&[pid(50), pid(40), pid(1)], table, no_environment(), gone);
+        assert!(matches!(read, Err(Refused::Unreadable(_))), "{read:?}");
+    }
+
+    /// A shell run as `codex app-server` starts a child in a session of the child's own, as a
+    /// command an agent's terminal started leads one, and the child is read: the server's session
+    /// is the test's, not the caller's. Both print their pids, then wait on standard input; the
+    /// test closes it, and each exits by itself. Nothing is signalled.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn reads_the_app_server_s_own_session_not_the_caller_s() {
+        use std::io::BufRead as _;
+        use std::os::unix::process::CommandExt as _;
+
+        let mut server = std::process::Command::new("/bin/sh")
+            .arg0("codex")
+            .args([
+                "-c",
+                r"echo $$; setsid sh -c 'echo $$; read _'; exit $?",
+                "app-server",
+            ])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let stdin = server.stdin.take().unwrap();
+        let mut lines = std::io::BufReader::new(server.stdout.take().unwrap()).lines();
+        let mut next_pid = || pid(lines.next().unwrap().unwrap().trim().parse().unwrap());
+        let (server_pid, caller) = (next_pid(), next_pid());
+        let read = of_pid(caller, now());
+        drop(stdin);
+        server.wait().unwrap();
+        let read = read.unwrap();
+        assert_eq!(
+            (read.session, read.codex_server, read.codex_server_session),
+            (
+                Some(caller),
+                Some(server_pid),
+                bazhen_pid::session(None).unwrap()
+            )
+        );
+    }
+
+    /// Pid 30 leads the session, which 40 and 50 are in; 60 is in another, as is 1, another
+    /// user's.
+    fn sessions() -> impl Fn(Pid) -> io::Result<Option<Pid>> {
+        |p| match p.as_raw_pid() {
+            30 | 40 | 50 => Ok(Some(pid(30))),
+            60 => Ok(Some(pid(60))),
+            1 => Ok(Some(pid(1))),
+            _ => Err(io::Error::from(io::ErrorKind::NotFound)),
+        }
+    }
+
+    fn in_session(
+        pids: &[i32],
+        args: impl Fn(Pid) -> io::Result<Option<Vec<OsString>>>,
+    ) -> Result<bool, Refused> {
+        let pids = pids.iter().copied().map(pid).collect();
+        server_in_session(pid(30), pids, sessions(), args, tcp::gone_from_proc)
+    }
+
+    #[test]
+    fn finds_a_codex_app_server_among_the_sessions_processes_and_only_there() {
+        let shells = argv(&[(30, Some(&["claude"])), (50, Some(&["sh"])), (1, None)]);
+        let served = argv(&[(30, Some(&["claude"])), (40, Some(SERVER)), (1, None)]);
+        let elsewhere = argv(&[(30, Some(&["claude"])), (60, Some(SERVER)), (1, None)]);
+        assert_eq!(
+            [
+                in_session(&[1, 30, 50], shells).unwrap(),
+                in_session(&[1, 30, 40], served).unwrap(),
+                in_session(&[1, 30, 60], elsewhere).unwrap(),
+            ],
+            [false, true, false]
+        );
+    }
+
+    #[test]
+    fn skips_a_process_gone_or_exited_while_the_session_was_read() {
+        let exited = argv(&[(30, Some(&["claude"])), (40, Some(&[])), (1, None)]);
+        assert!(!in_session(&[1, 30, 40, 99], exited).unwrap());
+    }
+
+    #[test]
+    fn refuses_a_session_whose_processes_it_can_t_read() {
+        let unreadable = |p: Pid| match p.as_raw_pid() {
+            40 => Err(io::Error::from(io::ErrorKind::PermissionDenied)),
+            _ => Ok(Some(os(&["sh"]))),
+        };
+        let read = in_session(&[30, 40], unreadable);
+        assert!(matches!(read, Err(Refused::Unreadable(_))), "{read:?}");
+    }
+
+    /// `program`, as `setsid` starts it in a session of its own, waiting on its standard input,
+    /// and whether `codex_server_in` finds an app-server in that session. The test then closes its
+    /// input, so it exits by itself; nothing is signalled.
+    #[cfg(target_os = "linux")]
+    fn served_in_own_session(program: &Path) -> bool {
+        use std::io::BufRead as _;
+
+        let mut leader = std::process::Command::new("setsid")
+            .arg(program)
+            .args(["-c", r"echo $$; read _; exit $?", "app-server"])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let stdin = leader.stdin.take().unwrap();
+        let mut lines = std::io::BufReader::new(leader.stdout.take().unwrap()).lines();
+        let at = pid(lines.next().unwrap().unwrap().trim().parse().unwrap());
+        let found = codex_server_in(at);
+        drop(stdin);
+        leader.wait().unwrap();
+        found.unwrap()
+    }
+
+    /// A shell named `codex`, by a link, run with `app-server` among its arguments, leads a session
+    /// that holds an app-server; the shell by its own name leads one that doesn't.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn finds_a_live_codex_app_server_in_its_session_and_none_in_a_shells() {
+        let dir = std::env::temp_dir().join(format!("bz-peer-session-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let codex = dir.join("codex");
+        std::os::unix::fs::symlink("/bin/sh", &codex).unwrap();
+        let found = [
+            served_in_own_session(&codex),
+            served_in_own_session(Path::new("/bin/sh")),
+        ];
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(found, [true, false]);
     }
 
     #[test]
@@ -1391,6 +1669,7 @@ mod tests {
 
     const NO_CODEX: Codex = Codex {
         server: None,
+        server_session: None,
         environment_withheld: false,
     };
 
@@ -1409,6 +1688,12 @@ mod tests {
 
     fn no_environment() -> impl Fn(Pid) -> io::Result<Option<Vec<OsString>>> {
         |_| Ok(Some(Vec::new()))
+    }
+
+    /// A session reader for lines whose app-server's session no test reads: each process leads
+    /// one led from outside the namespace.
+    fn no_session() -> impl Fn(Pid) -> io::Result<Option<Pid>> {
+        |_| Ok(None)
     }
 
     /// A step to `parent`, of a process that started at `started`.
@@ -1448,7 +1733,7 @@ mod tests {
             Ok(Some(Vec::new()))
         });
         let (taken, pause) = pauses();
-        let answer = line_of(pid(50), step, args, no_environment(), pause).unwrap();
+        let answer = line_of(pid(50), step, args, no_environment(), no_session(), pause).unwrap();
         assert_eq!(answer, (vec![pid(1)], vec![String::new()], NO_CODEX));
         assert_eq!(*taken.borrow(), ms(&[1]));
     }
@@ -1468,7 +1753,7 @@ mod tests {
             Ok(Some(Vec::new()))
         });
         let (taken, pause) = pauses();
-        let answer = line_of(pid(50), step, args, no_environment(), pause).unwrap();
+        let answer = line_of(pid(50), step, args, no_environment(), no_session(), pause).unwrap();
         assert_eq!(answer, (vec![pid(1)], vec![String::new()], NO_CODEX));
         assert_eq!(*taken.borrow(), ms(&[1, 2, 4, 8, 16]));
     }
@@ -1490,6 +1775,7 @@ mod tests {
             step,
             shells_but(0, || Ok(None)),
             no_environment(),
+            no_session(),
             pause,
         );
         assert_eq!(
@@ -1519,7 +1805,7 @@ mod tests {
             99 => Ok(Some(os(SERVER))),
             _ => Ok(Some(os(&["sh"]))),
         };
-        let answer = line_of(pid(50), step, args, no_environment(), |_| {}).unwrap();
+        let answer = line_of(pid(50), step, args, no_environment(), no_session(), |_| {}).unwrap();
         assert_eq!(answer, (vec![pid(1)], vec![String::new()], NO_CODEX));
     }
 
@@ -1539,7 +1825,7 @@ mod tests {
             40 if walks.get() == 1 => Ok(Some(os(SERVER))),
             _ => Ok(Some(os(&["sh"]))),
         };
-        let answer = line_of(pid(50), step, args, no_environment(), |_| {}).unwrap();
+        let answer = line_of(pid(50), step, args, no_environment(), no_session(), |_| {}).unwrap();
         assert_eq!(
             answer,
             (vec![pid(40), pid(1)], strings(&["sh", ""]), NO_CODEX)
@@ -1563,6 +1849,7 @@ mod tests {
             step,
             shells_but(0, || Ok(None)),
             no_environment(),
+            no_session(),
             |_| {},
         )
         .unwrap();
@@ -1622,7 +1909,7 @@ mod tests {
             };
             Ok(Some(os(vars)))
         };
-        line_of(pid(950), step, argv(&table), environ, |_| {}).unwrap()
+        line_of(pid(950), step, argv(&table), environ, no_session(), |_| {}).unwrap()
     }
 
     #[test]
@@ -1630,6 +1917,7 @@ mod tests {
         for marked in [false, true] {
             let codex = Codex {
                 server: marked.then(|| pid(950)),
+                server_session: None,
                 environment_withheld: false,
             };
             assert_eq!(
@@ -1668,6 +1956,7 @@ mod tests {
             step,
             shells_but(0, || Ok(None)),
             no_environment(),
+            no_session(),
             pause,
         )
         .unwrap();
@@ -1701,6 +1990,7 @@ mod tests {
             step,
             shells_but(0, || Ok(None)),
             no_environment(),
+            no_session(),
             |_| {},
         );
         assert_eq!(
@@ -1727,7 +2017,7 @@ mod tests {
             _ => Ok(to(0, 0)),
         };
         let args = shells_but(40, || Err(io::Error::other("gone")));
-        let refused = line_of(pid(50), step, args, no_environment(), |_| {});
+        let refused = line_of(pid(50), step, args, no_environment(), no_session(), |_| {});
         assert_eq!(
             refused.map_err(|refused| refused.to_string()),
             Err("a process on the caller's line can't be read: \
@@ -1757,7 +2047,7 @@ mod tests {
             _ => Ok(Some(os(&["sh"]))),
         };
         let (taken, pause) = pauses();
-        let refused = line_of(pid(50), step, args, no_environment(), pause);
+        let refused = line_of(pid(50), step, args, no_environment(), no_session(), pause);
         assert_eq!(
             refused.as_ref().map_err(ToString::to_string),
             Err("a process on the caller's line can't be read: \
@@ -1788,6 +2078,7 @@ mod tests {
             step,
             shells_but(0, || Ok(None)),
             no_environment(),
+            no_session(),
             pause,
         );
         assert_eq!(
@@ -1818,6 +2109,7 @@ mod tests {
             step,
             shells_but(0, || Ok(None)),
             no_environment(),
+            no_session(),
             pause,
         );
         assert_eq!(*taken.borrow(), ms(&[]));
@@ -1843,6 +2135,7 @@ mod tests {
             step,
             shells_but(40, || Ok(Some(Vec::new()))),
             no_environment(),
+            no_session(),
             |_| {},
         );
         assert_eq!(
