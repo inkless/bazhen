@@ -1496,16 +1496,24 @@ mod tests {
 
     #[test]
     fn reads_no_session_for_a_caller_marked_only_by_its_environment() {
-        let session = |_: Pid| -> io::Result<Option<Pid>> { panic!("no server to read") };
+        let asked = RefCell::new(Vec::new());
+        let session = |p: Pid| {
+            asked.borrow_mut().push(p.as_raw_pid());
+            Ok(Some(pid(35)))
+        };
         let table = argv(&[(50, Some(&["bazhen"])), (1, None)]);
         let marked = |_: Pid| Ok(Some(os(&["CODEX_THREAD_ID=thr-1"])));
+        let read = codex_of(&[pid(50), pid(1)], table, marked, session);
         assert_eq!(
-            codex_of(&[pid(50), pid(1)], table, marked, session).unwrap(),
-            Codex {
-                server: Some(pid(50)),
-                server_session: None,
-                environment_withheld: false
-            }
+            (read.unwrap(), asked.take()),
+            (
+                Codex {
+                    server: Some(pid(50)),
+                    server_session: None,
+                    environment_withheld: false
+                },
+                vec![]
+            )
         );
     }
 
