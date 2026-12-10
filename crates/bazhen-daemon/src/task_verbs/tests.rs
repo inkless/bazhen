@@ -104,7 +104,7 @@ fn mails_an_assignee_new_to_its_role_the_roles_prompt_then_the_brief_handed_over
     assert_eq!(mail.len(), 2, "{mail:?}");
     assert!(mail[0].starts_with(&format!("## Your role on task {task}: Worker\n\n")));
     assert!(mail[1].starts_with(&format!(
-        "You are assigned to task {task} as its worker, by the human.\n\nTitle: Fix the build\
+        "You are assigned to task {task} as its worker, by the human.\n\nTitle: \"Fix the build\"\
          \n\nIt fails on Node 26.\n\n"
     )));
     let handed: Vec<_> = f

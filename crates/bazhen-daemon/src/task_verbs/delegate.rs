@@ -19,6 +19,7 @@ use bazhen_protocol::names::Role;
 use bazhen_protocol::tasks::{
     CreateTaskResponse, DelegateTaskRequest, Launch, TaskDetail, TaskState,
 };
+use bazhen_protocol::text::literal;
 use bazhen_store::{NewTask, Reads, Store, Writer as StoreWriter};
 use serde::Serialize;
 
@@ -357,9 +358,11 @@ impl Unworked {
     /// would otherwise run on unseen. One closing or gone, or given work since, isn't raised.
     pub(super) fn raise(self, store: &mut Store) -> Result<(), Granting> {
         let summary = printable(&format!(
-            "{} launched this agent to delegate \"{}\" to it, but the delegation was then refused \
+            "{} launched this agent to delegate {} to it, but the delegation was then refused \
              ({}). Close it if it isn't needed.",
-            self.by, self.title, self.why
+            self.by,
+            literal(&self.title),
+            self.why
         ));
         store.once(&self.key, "{}", |w| {
             let reads = w.reads();

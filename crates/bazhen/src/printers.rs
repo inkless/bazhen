@@ -8,7 +8,7 @@ use bazhen_protocol::mail::AttentionState;
 use bazhen_protocol::names::Role;
 use bazhen_protocol::roles::RolesResponse;
 use bazhen_protocol::tasks::{Assignment, AssignmentState, Task, TaskDetail, TaskNote, TaskState};
-use bazhen_protocol::text::{note_escaped, quote_note};
+use bazhen_protocol::text::{literal, note_escaped, quote_note};
 
 use crate::fmt::{age_seconds, ago, seconds_until};
 
@@ -180,7 +180,7 @@ pub(crate) fn whoami(s: &StateSnapshot, agent: &str) -> Result<String, NoSuchAge
                 .map(|p| p.agent_id.clone())
                 .or_else(|| task.and_then(|t| t.owner_agent_id.clone()));
             let to = giver.map_or_else(|| "the human".to_owned(), |g| shown(s, &g));
-            let title = task.map_or("", |t| t.title.as_str());
+            let title = task.map_or_else(String::new, |t| literal(&t.title));
             format!("  {}  {title}  as {}, reporting to {to}", a.task_id, a.role)
         })
         .collect();
@@ -248,7 +248,7 @@ pub(crate) fn list_tasks(s: &StateSnapshot, agent: Option<&str>) -> String {
                 .parent_task_id
                 .as_ref()
                 .map_or_else(String::new, |p| format!("  (part of {p})"));
-            format!("{}  {}  [{who}]{parent}", t.id, t.title)
+            format!("{}  {}  [{who}]{parent}", t.id, literal(&t.title))
         })
         .collect();
     lines.join("\n")
@@ -274,7 +274,7 @@ pub(crate) fn show_task(d: &TaskDetail, s: &StateSnapshot) -> String {
         .as_ref()
         .map_or_else(String::new, |p| format!("; part of {p}"));
     let mut lines = vec![
-        format!("{}  {}", d.id, d.title),
+        format!("{}  {}", d.id, literal(&d.title)),
         format!("state: {}; owner: {owner}{parent}", d.state.as_str()),
     ];
     for a in &d.assignments {
@@ -295,7 +295,7 @@ pub(crate) fn show_task(d: &TaskDetail, s: &StateSnapshot) -> String {
         lines.push(format!(
             "  subtask {}  {}  {}",
             t.id,
-            t.title,
+            literal(&t.title),
             t.state.as_str()
         ));
     }
