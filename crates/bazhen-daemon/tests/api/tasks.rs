@@ -140,7 +140,7 @@ fn delegates_to_a_worker_or_a_new_agent_tells_the_coordinator_once_done_and_refu
                 delegated.code,
                 listed.code,
                 listed.out().contains(&format!(
-                    "{subtask}  Pin Node  [worker {name}]  (part of {parent})"
+                    "{subtask}  \"Pin Node\"  [worker {name}]  (part of {parent})"
                 )),
                 done.code,
             ),
