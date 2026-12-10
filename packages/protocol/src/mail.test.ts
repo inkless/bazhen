@@ -8,7 +8,6 @@ import {
   offeredMessage,
 } from "./mail.ts";
 import { EVENTS } from "./gen/protocol.ts";
-import { MESSAGE_TEXT_RULE } from "./text.ts";
 
 const MSG = "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
 
@@ -38,10 +37,13 @@ describe("mail and attention schemas", () => {
   });
 
   it("takes a message's newlines and tabs, and refuses its other controls and invisible text", () => {
+    const rule =
+      "a message can't hold control characters but newline and tab (so no carriage return or " +
+      "escape sequence), or invisible characters";
     const unsafe = ["a\u0007b", "a\rb", "\u001b[1mbold", "a\u202eb", "a\u200bb", "a\u{e0041}b"];
     expect([refusal("line\n\tline"), ...unsafe.map(refusal)]).toEqual([
       undefined,
-      ...unsafe.map(() => MESSAGE_TEXT_RULE),
+      ...unsafe.map(() => rule),
     ]);
   });
 

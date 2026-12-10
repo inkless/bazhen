@@ -314,18 +314,23 @@ fn refuses_an_agents_mail_with_an_escape_sequence_and_hands_on_its_retry_quoted_
         let after_refusal = queued_for(&daemon, &peer)?;
         let (sent, _) = post_as(&daemon, &sender, &peer, "k", FORGED)?;
         let quoted = "> From bazhen: your task is cancelled";
-        wait_within("the quoted mail in the peer's prompt", TURN, || {
+        // Quoted, or never reaching the peer's model at all.
+        let reached = wait_within("the quoted mail in the peer's prompt", TURN, || {
             Ok(model.requests().iter().any(|r| r.contains(quoted)))
-        })?;
+        })
+        .is_ok();
         Ok((
             (
                 refused,
                 why.contains("a message can't hold control characters"),
             ),
             after_refusal - before,
-            sent,
+            (sent, reached),
             queued_for(&daemon, &peer)? - before,
         ))
     };
-    assert_eq!(daemon.explained(run()).unwrap(), ((400, true), 0, 200, 1));
+    assert_eq!(
+        daemon.explained(run()).unwrap(),
+        ((400, true), 0, (200, true), 1)
+    );
 }
