@@ -53,3 +53,8 @@ export const noteSafe = (text: string) =>
 export const MESSAGE_TEXT_RULE =
   "a message can't hold control characters but newline and tab (so no carriage return or " +
   "escape sequence), or invisible characters";
+
+/** What a new task's brief is refused with when it isn't `noteSafe`. */
+export const BRIEF_TEXT_RULE =
+  "a brief can't hold control characters but newline and tab (so no carriage return or " +
+  "escape sequence), or invisible characters";

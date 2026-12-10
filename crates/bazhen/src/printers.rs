@@ -300,7 +300,8 @@ pub(crate) fn show_task(d: &TaskDetail, s: &StateSnapshot) -> String {
         ));
     }
     lines.push(String::new());
-    lines.push(d.brief.clone());
+    lines.push("brief:".to_owned());
+    lines.push(quote_note(&d.brief));
     for n in &d.notes {
         lines.push(String::new());
         let kind = if n.handoff { "handoff" } else { "note" };

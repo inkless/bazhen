@@ -120,8 +120,30 @@ pub const KEY_RULE: &str = "idempotencyKey is 1 to 200 characters";
 pub const TITLE_RULE: &str = "title is 1 to 200 characters once trimmed, with no control \
                               characters, bidirectional overrides or invisible ones";
 
-/// The rule a task's brief holds to, as a refusal names it.
+/// The rule a task's brief holds to for its length, as a refusal names it.
 pub const BRIEF_RULE: &str = "brief is 1 to 20000 characters";
+
+/// The rule a task's brief holds to for what it may hold, as zod's `briefText` refusal names it.
+pub const BRIEF_TEXT_RULE: &str = "a brief can't hold control characters but newline and tab \
+                                   (so no carriage return or escape sequence), or invisible \
+                                   characters";
+
+/// The first rule a new task's brief breaks, if any: its length, then what a note may hold, since
+/// it is mailed to whoever is given the task.
+#[must_use]
+pub fn new_brief_broken(brief: &str) -> Option<&'static str> {
+    if !is_task_brief(brief) {
+        Some(BRIEF_RULE)
+    } else if !note_safe(brief) {
+        Some(BRIEF_TEXT_RULE)
+    } else {
+        None
+    }
+}
+
+fn task_brief(brief: &str) -> Result<(), Refused> {
+    new_brief_broken(brief).map_or(Ok(()), |rule| Err(Refused(rule.to_owned())))
+}
 
 /// The rule a message's body holds to for its length, as a refusal names it.
 pub const MESSAGE_BODY_RULE: &str = "body is 1 to 20000 characters";
@@ -224,7 +246,7 @@ impl EdgeCheck for CreateTaskRequest {
         self.title = task_title(&self.title)
             .ok_or_else(|| Refused(TITLE_RULE.to_owned()))?
             .to_owned();
-        holds(is_task_brief(&self.brief), BRIEF_RULE)?;
+        task_brief(&self.brief)?;
         holds(
             self.parent_task_id
                 .as_deref()
@@ -293,7 +315,7 @@ impl EdgeCheck for DelegateTaskRequest {
         self.title = task_title(&self.title)
             .ok_or_else(|| Refused(TITLE_RULE.to_owned()))?
             .to_owned();
-        holds(is_task_brief(&self.brief), BRIEF_RULE)?;
+        task_brief(&self.brief)?;
         holds(
             self.agent_id.is_some() != self.launch.is_some(),
             AGENT_OR_LAUNCH_RULE,
@@ -681,6 +703,43 @@ mod tests {
                 each(verdict::<ReplyAttentionRequest>),
             ],
             [expected.clone(), expected.clone(), expected]
+        );
+    }
+
+    #[test]
+    fn a_brief_holds_only_newline_and_tab_of_the_controls_and_nothing_invisible() {
+        let task = |brief: &str| json!({ "idempotencyKey": KEY, "title": "t", "brief": brief });
+        let delegation = |brief: &str| json!({ "idempotencyKey": KEY, "agentId": "dev-27", "title": "t", "brief": brief });
+        let unsafe_briefs = [
+            "a\u{7}b",
+            "a\rb",
+            "\u{1b}[1mbold",
+            "a\u{85}b",
+            "a\u{202e}b",
+            "a\u{2066}b",
+            "a\u{200b}b",
+            "a\u{2028}b",
+            "a\u{feff}b",
+            "a\u{e0041}b",
+        ];
+        let each = |body: fn(&str) -> Value, verdict: fn(&Value) -> Result<Value, String>| {
+            let taken = verdict(&body("line\n\tline")).is_ok();
+            let refusals: Vec<_> = unsafe_briefs
+                .iter()
+                .map(|brief| verdict(&body(brief)).err())
+                .collect();
+            (taken, refusals)
+        };
+        let expected = (
+            true,
+            vec![Some(BRIEF_TEXT_RULE.to_owned()); unsafe_briefs.len()],
+        );
+        assert_eq!(
+            [
+                each(task, verdict::<CreateTaskRequest>),
+                each(delegation, verdict::<DelegateTaskRequest>),
+            ],
+            [expected.clone(), expected]
         );
     }
 

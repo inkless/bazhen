@@ -10,7 +10,7 @@ import type { z } from "zod";
 import { hasControl, hasLoneSurrogate } from "./holder.ts";
 import { COMMAND_LINE_MAX_BYTES } from "./shells.ts";
 import { TASK_NOTE_MAX_BYTES, titleSafe } from "./tasks.ts";
-import { INVISIBLE, MESSAGE_TEXT_RULE, noteSafe, showable } from "./text.ts";
+import { BRIEF_TEXT_RULE, INVISIBLE, MESSAGE_TEXT_RULE, noteSafe, showable } from "./text.ts";
 
 const encoder = new TextEncoder();
 
@@ -111,6 +111,9 @@ export const noteText = check(
 
 /** A message's body, which is mailed to an agent: what a note may hold, at a message's length. */
 export const messageText = check(MESSAGE_TEXT_RULE, noteSafe);
+
+/** A new task's brief, which is mailed to whoever is given the task: what a note may hold. */
+export const briefText = check(BRIEF_TEXT_RULE, noteSafe);
 
 /** A delegation names the agent to delegate to, or one to launch, and not both. */
 export const agentOrLaunch = check(

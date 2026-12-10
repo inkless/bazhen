@@ -417,4 +417,51 @@ mod tests {
         }
         assert_eq!(store.reads().latest_event_id().unwrap(), 2);
     }
+
+    #[test]
+    fn reads_a_brief_as_written_by_whoever_made_the_task_whoever_owns_it_now() {
+        let dir = TempDir::new("tasks-brief-author");
+        let mut store = Store::open(&dir.db("bazhen.db")).unwrap();
+        let agent = AgentId::parse("agent_0190a1b2c3d47abc8def0123456789a1").unwrap();
+        store
+            .db
+            .execute_batch(&format!(
+                "INSERT INTO events (host_id, ts, type, entity_type, entity_id, actor, payload)
+                   SELECT id, '2026-11-20T00:00:00.000Z', 'x', 'x', 'x', 'system', '{{}}' FROM host;
+                 INSERT INTO environments (id, kind, created_event_id) VALUES ('env_local', 'local', 1);
+                 INSERT INTO agent_sessions (id, environment_id, harness, project, cwd, state,
+                   created_event_id, updated_event_id) VALUES
+                   ('{agent}', 'env_local', 'claude-code', 'p', '/', 'running', 1, 1);"
+            ))
+            .unwrap();
+        let book = RoleBook::new(Vec::new());
+        let task = |key: &str, caller: Option<AgentId>| NewTask {
+            caller,
+            key: key.to_owned(),
+            title: "T".to_owned(),
+            brief: "b".to_owned(),
+            parent: None,
+        };
+        let humans = store
+            .create_task(&task("human", None), &book)
+            .unwrap()
+            .task_id;
+        let agents = store
+            .create_task(&task("agent", Some(agent.clone())), &book)
+            .unwrap()
+            .task_id;
+        store
+            .write(|w| w.change_owner(&agents, None, None))
+            .unwrap();
+        let missing = TaskId::mint(1, [9; 16]);
+        let reads = store.reads();
+        assert_eq!(
+            (
+                reads.brief_author(&humans).unwrap(),
+                reads.brief_author(&agents).unwrap(),
+                reads.brief_author(&missing).is_err(),
+            ),
+            (None, Some(agent), true)
+        );
+    }
 }

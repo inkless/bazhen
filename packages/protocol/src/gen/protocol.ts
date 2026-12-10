@@ -234,6 +234,9 @@ export type MessageBody = z.infer<typeof MessageBody>;
 export const NeedsRestart = z.object({ holderPid: z.number().int().min(1).max(9007199254740991).nullable(), served: z.boolean().default(false) });
 export type NeedsRestart = z.infer<typeof NeedsRestart>;
 
+export const NewTaskBrief = z.string().min(1).max(20000).refine(checks.briefText, checks.briefText.message);
+export type NewTaskBrief = z.infer<typeof NewTaskBrief>;
+
 export const NewTaskTitle = z.string().trim().min(1).max(200).refine(checks.newTaskTitle, checks.newTaskTitle.message);
 export type NewTaskTitle = z.infer<typeof NewTaskTitle>;
 
@@ -654,7 +657,7 @@ export type WaitCondition = z.infer<typeof WaitCondition>;
 export const AssignTaskRequest = z.object({ agentId: AgentRef, idempotencyKey: IdempotencyKey, role: Role });
 export type AssignTaskRequest = z.infer<typeof AssignTaskRequest>;
 
-export const DelegateTaskRequest = z.object({ agentId: AgentRef.optional(), brief: TaskBrief, fromTaskId: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).optional(), idempotencyKey: IdempotencyKey, launch: Launch.optional(), role: Role.default("worker"), title: NewTaskTitle }).refine(checks.agentOrLaunch, checks.agentOrLaunch.message);
+export const DelegateTaskRequest = z.object({ agentId: AgentRef.optional(), brief: NewTaskBrief, fromTaskId: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).optional(), idempotencyKey: IdempotencyKey, launch: Launch.optional(), role: Role.default("worker"), title: NewTaskTitle }).refine(checks.agentOrLaunch, checks.agentOrLaunch.message);
 export type DelegateTaskRequest = z.infer<typeof DelegateTaskRequest>;
 
 export const DevicesResponse = z.object({ devices: z.array(Device) });
@@ -705,7 +708,7 @@ export type Web = z.infer<typeof Web>;
 export const Agent = z.object({ activity: Activity.optional(), attachCommand: z.string().nullable().default(null), canOpenShell: z.boolean().default(false), commands: z.array(AgentCommand).default([]), cwd: z.string(), environmentId: z.string().regex(new RegExp("^env_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), exit: ExitStatus.nullable(), externalRef: ExternalRef.nullable(), generation: z.number().int().min(0).max(9007199254740991).nullable(), harness: HarnessId, headline: Headline.nullable().default(null), id: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), launchedBy: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable().default(null), listening: z.boolean().default(false), name: z.string().default(""), needsRestart: NeedsRestart.nullable().default(null), project: z.string(), promptChanged: z.boolean().default(false), resumable: z.boolean().default(false), role: Role.nullable().default(null), startRequestedAt: Timestamp.nullable().default(null), state: AgentState, terminalId: z.string().regex(new RegExp("^term_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), theme: TuiTheme.default("dark"), themes: z.array(TuiTheme).default(["dark"]), usage: Usage.optional() });
 export type Agent = z.infer<typeof Agent>;
 
-export const CreateTaskRequest = z.object({ assign: Grant.optional(), brief: TaskBrief, idempotencyKey: IdempotencyKey, parentTaskId: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).optional(), title: NewTaskTitle });
+export const CreateTaskRequest = z.object({ assign: Grant.optional(), brief: NewTaskBrief, idempotencyKey: IdempotencyKey, parentTaskId: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).optional(), title: NewTaskTitle });
 export type CreateTaskRequest = z.infer<typeof CreateTaskRequest>;
 
 export const DoctorResponse = z.object({ agentCli: AgentCli.optional(), agents: AgentsSettings, appVersion: z.string(), codex: Codex.optional(), config: ConfigFile, containment: Containment.optional(), env: CapturedEnv, holder: Holder.optional(), hookClient: HookClient, httpCallers: HttpCallers.optional(), notifications: Notifications.optional(), peerReader: PeerReader.nullable().optional(), protocolId: z.string(), runtimes: z.array(RuntimeHealthReport), socket: SocketConnections.optional(), terminals: Terminals.optional(), web: Web.optional() });

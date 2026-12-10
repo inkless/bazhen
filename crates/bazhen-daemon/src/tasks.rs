@@ -3,7 +3,8 @@
 //! rule broken is named, as zod names every issue.
 
 use bazhen_protocol::edge::{
-    BRIEF_RULE, KEY_RULE, OBJECT_RULE, PARENT_RULE, TITLE_RULE, is_key, is_task_brief, task_title,
+    BRIEF_RULE, KEY_RULE, OBJECT_RULE, PARENT_RULE, TITLE_RULE, is_key, new_brief_broken,
+    task_title,
 };
 use bazhen_protocol::ids::TaskId;
 use bazhen_protocol::tasks::Grant;
@@ -34,7 +35,8 @@ pub fn asked(body: &[u8]) -> Result<(NewTask, Option<Grant>), Refused> {
     };
     let key = text("idempotencyKey").filter(|key| is_key(key));
     let title = text("title").and_then(task_title);
-    let brief = text("brief").filter(|brief| is_task_brief(brief));
+    let brief_broken = text("brief").map_or(Some(BRIEF_RULE), new_brief_broken);
+    let brief = text("brief").filter(|_| brief_broken.is_none());
     let parent = match body.get("parentTaskId") {
         None => Some(None),
         Some(Value::String(id)) => TaskId::parse(id).map(Some),
@@ -49,7 +51,7 @@ pub fn asked(body: &[u8]) -> Result<(NewTask, Option<Grant>), Refused> {
     let broken: Vec<&str> = [
         (key.is_none(), KEY_RULE),
         (title.is_none(), TITLE_RULE),
-        (brief.is_none(), BRIEF_RULE),
+        (brief.is_none(), brief_broken.unwrap_or(BRIEF_RULE)),
         (parent.is_none(), PARENT_RULE),
         (assign.is_none(), "assign is an agent and a role"),
     ]
@@ -146,6 +148,10 @@ mod tests {
             (with("title", json!(7)), "title"),
             (with("brief", json!("")), "brief"),
             (with("brief", long(20_001)), "brief"),
+            (with("brief", json!("a\u{1b}[2J")), "a brief can't"),
+            (with("brief", json!("a\rb")), "a brief can't"),
+            (with("brief", json!("a\u{202e}b")), "a brief can't"),
+            (with("brief", json!("a\u{e0041}b")), "a brief can't"),
             (with("parentTaskId", json!(null)), "parentTaskId"),
             (with("parentTaskId", json!("task_1")), "parentTaskId"),
             (

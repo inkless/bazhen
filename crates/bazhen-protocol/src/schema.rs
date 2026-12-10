@@ -264,7 +264,27 @@ impl JsonSchema for TaskTitle {
     }
 }
 
-/// A task's brief: 1 to 20 000 long.
+/// A brief a request gives a task: 1 to 20 000 long, and fit for a note, as it is mailed to whoever
+/// is given the task.
+#[derive(Debug)]
+pub struct NewTaskBrief;
+
+impl JsonSchema for NewTaskBrief {
+    fn schema_name() -> Cow<'static, str> {
+        "NewTaskBrief".into()
+    }
+
+    fn json_schema(_: &mut SchemaGenerator) -> Schema {
+        schemars::json_schema!({
+            "type": "string",
+            "minLength": 1,
+            "maxLength": crate::text::TASK_BRIEF_MAX_CHARS,
+            "x-bazhen-check": "briefText",
+        })
+    }
+}
+
+/// A task's brief as a task holds it: 1 to 20 000 long. A request's is [`NewTaskBrief`].
 #[derive(Debug)]
 pub struct TaskBrief;
 

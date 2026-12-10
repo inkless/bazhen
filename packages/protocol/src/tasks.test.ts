@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { Event } from "./gen/protocol.ts";
-import { AddTaskNoteRequest, CreateTaskRequest, FinishTaskRequest, quoteNote } from "./tasks.ts";
+import {
+  AddTaskNoteRequest,
+  CreateTaskRequest,
+  DelegateTaskRequest,
+  FinishTaskRequest,
+  quoteNote,
+} from "./tasks.ts";
 
 const created = {
   id: 1,
@@ -18,6 +24,13 @@ const created = {
 const takesTitle = (title: string) =>
   CreateTaskRequest.safeParse({ idempotencyKey: "k", title, brief: "b" }).success;
 
+/** Why a create and a delegation with `brief` are refused; undefined for one taken. */
+const refusals = (brief: string) => [
+  CreateTaskRequest.safeParse({ idempotencyKey: "k", title: "t", brief }).error?.issues[0]?.message,
+  DelegateTaskRequest.safeParse({ idempotencyKey: "k", agentId: "dev-27", title: "t", brief }).error
+    ?.issues[0]?.message,
+];
+
 describe("task schemas", () => {
   it("refuses a brief longer than a message to the assignee may be", () => {
     const request = { idempotencyKey: "k", title: "t", brief: "x".repeat(20_001) };
@@ -30,6 +43,19 @@ describe("task schemas", () => {
     expect([bad.filter(takesTitle), takesTitle("Fix the build"), stored.success]).toEqual([
       [],
       true,
+      true,
+    ]);
+  });
+
+  it("takes a new brief's newlines and tabs, refuses its other controls and invisible text, and still reads a stored one", () => {
+    const rule =
+      "a brief can't hold control characters but newline and tab (so no carriage return or " +
+      "escape sequence), or invisible characters";
+    const unsafe = ["a\u0007b", "a\rb", "\u001b[1mbold", "a\u202eb", "a\u200bb", "a\u{e0041}b"];
+    const stored = Event.safeParse({ ...created, payload: { ...created.payload, brief: "a\rb" } });
+    expect([refusals("line\n\tline"), ...unsafe.map(refusals), stored.success]).toEqual([
+      [undefined, undefined],
+      ...unsafe.map(() => [rule, rule]),
       true,
     ]);
   });
