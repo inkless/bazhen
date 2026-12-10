@@ -167,7 +167,10 @@ fn make_targets(p: &Patterns, span: &str) -> Vec<String> {
         let bare = word.trim_end_matches(['.', ',', ':', ';', '!', '?', ')', '…']);
         if MAKE_VALUE_FLAGS.contains(word) {
             i += 1;
-        } else if CONNECTIVES.contains(word) {
+        } else if CONNECTIVES.contains(&bare) {
+            if bare != *word {
+                return targets;
+            }
         } else if is_target_name(bare) {
             targets.push(bare.to_owned());
             if bare != *word {
@@ -294,6 +297,7 @@ mod tests {
             ("make check lost.", &["lost"]),
             ("make check lost…", &["lost"]),
             ("make check and lost", &["lost"]),
+            ("make check and… lost", &[]),
             ("make check or then plus lost", &["lost"]),
             ("run make gone", &[]),
             ("make $TASK gone", &[]),

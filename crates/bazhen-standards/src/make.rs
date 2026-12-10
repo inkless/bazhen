@@ -150,7 +150,11 @@ fn logical_lines(text: &str) -> Vec<(usize, String)> {
             i += 1;
             line.pop();
             let next = raw.get(i).copied().unwrap_or_default().trim();
-            line = format!("{} {next}", line.trim_end());
+            line = if line.ends_with('\\') {
+                format!("{line}{next}")
+            } else {
+                format!("{} {next}", line.trim_end())
+            };
         }
         out.push((start + 1, line));
         i += 1;
@@ -217,7 +221,8 @@ fn exec_prefix(body: &str) -> Option<usize> {
 }
 
 /// `text` with each quoted span handed to `quoted` and replaced by what it gives: `'…'` and
-/// `"…"` with its backslash escapes, as the shell reads them. An unclosed quote is left as it is.
+/// `"…"` with its backslash escapes, as the shell reads them; a backslash outside a quote makes
+/// the character after it plain. An unclosed quote is left as it is.
 fn replace_quoted(text: &str, quoted: impl Fn(&str) -> String) -> String {
     let mut out = String::new();
     let mut i = 0;
@@ -244,6 +249,13 @@ fn replace_quoted(text: &str, quoted: impl Fn(&str) -> String) -> String {
         if let Some(end) = end {
             out.push_str(&quoted(text.get(i..end).unwrap_or_default()));
             i = end;
+        } else if b == b'\\' {
+            out.push('\\');
+            i += 1;
+            if let Some(c) = text.get(i..).and_then(|t| t.chars().next()) {
+                out.push(c);
+                i += c.len_utf8();
+            }
         } else {
             let c = text
                 .get(i..)
@@ -265,6 +277,17 @@ fn closes_arithmetic(text: &str, from: usize) -> bool {
     while let Some(&b) = bytes.get(i) {
         match b {
             b'\\' => i += 1,
+            b'\'' if i > 0 && bytes.get(i - 1) == Some(&b'$') => {
+                i += 1;
+                loop {
+                    match bytes.get(i) {
+                        Some(b'\\') => i += 2,
+                        Some(b'\'') => break,
+                        Some(_) => i += 1,
+                        None => return false,
+                    }
+                }
+            }
             b'\'' => match text.get(i + 1..).and_then(|t| t.find('\'')) {
                 Some(j) => i += j + 1,
                 None => return false,
@@ -1310,6 +1333,7 @@ web-build: ## The web client
             "\texec echo $$((1 + 2)) $${HOME} $(value ARGS)",
             "\texec x \\\n\t  --flag $(value ARGS)",
             "\texec x a\\\\ $(value ARGS)",
+            "\texec echo \\' $(value ARGS) \\' $(value ARGS)",
             "\texec x a\\  $(value ARGS)",
         ] {
             assert_eq!(with_target(line), Vec::<&str>::new(), "{line}");
@@ -1336,6 +1360,11 @@ web-build: ## The web client
                 "\texec x \"$$(( echo \"))\" ) )\" $(value ARGS)",
                 "makefile.exec-command",
             ),
+            (
+                "\texec echo $$((printf %s $$'(\\'))') ) $(value ARGS)",
+                "makefile.exec-command",
+            ),
+            ("\texec echo a\\\\\\\n\t$(value ARGS)", "makefile.own-args"),
             ("\texec vite build", "makefile.own-args"),
             (
                 "\texec vite build \"$(value ARGS)\" $(value ARGS)",
