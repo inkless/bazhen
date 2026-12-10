@@ -119,7 +119,8 @@ fn marked_code_spans(text: &str) -> Vec<(String, bool)> {
 /// The text in a file that may be a command: a Markdown file's code spans and fenced lines; any
 /// other file's `quoted` spans and argvs' `"make", "<target>"`; and, in a shell script, workflow
 /// or Dockerfile, each command of each line that isn't a comment. Each comes with whether it is
-/// prose, in which a connective joins targets; an argv, a fenced line and a shell command are not.
+/// prose, in which a connective joins targets: only a Markdown inline span is. Everything else is
+/// a command, a quoted span of code that runs one included.
 fn command_spans(p: &Patterns, file: &str, text: &str) -> Vec<(String, bool)> {
     if std::path::Path::new(file)
         .extension()
@@ -127,7 +128,6 @@ fn command_spans(p: &Patterns, file: &str, text: &str) -> Vec<(String, bool)> {
     {
         return marked_code_spans(text);
     }
-    let prose = !shell_text(file);
     let mut spans = Vec::new();
     for line in text.split('\n') {
         let mut rest = line;
@@ -135,7 +135,7 @@ fn command_spans(p: &Patterns, file: &str, text: &str) -> Vec<(String, bool)> {
             let after = rest.get(open + 1..).unwrap_or_default();
             match after.find('`') {
                 Some(end) if end > 0 => {
-                    spans.push((after.get(..end).unwrap_or_default().to_owned(), prose));
+                    spans.push((after.get(..end).unwrap_or_default().to_owned(), false));
                     rest = after.get(end + 1..).unwrap_or_default();
                 }
                 _ => rest = after,
@@ -156,7 +156,7 @@ fn command_spans(p: &Patterns, file: &str, text: &str) -> Vec<(String, bool)> {
         if shell_text(file) && !line.trim_start().starts_with('#') {
             for part in split(&p.separator, line) {
                 let skip = p.prefix.find(part.as_bytes()).map_or(0, |m| m.end());
-                spans.push((part.get(skip..).unwrap_or_default().to_owned(), prose));
+                spans.push((part.get(skip..).unwrap_or_default().to_owned(), false));
             }
         }
     }
@@ -347,6 +347,10 @@ mod tests {
         let code = "spawn(\"make\", [\"gone\"]);\nrun('make', 'lost');\n// see `make stray`\nconst s = \"make prose\";\n";
         assert_eq!(off_menu("scripts/a.ts", code), ["gone", "lost", "stray"]);
         assert_eq!(off_menu("notes.txt", "`make gone`"), Vec::<String>::new());
+        assert_eq!(
+            off_menu("scripts/a.ts", "execSync(`make check and`);\n"),
+            ["and"]
+        );
         assert_eq!(off_menu("scripts/a.sh", "make check and\n"), ["and"]);
         assert_eq!(
             off_menu("scripts/a.ts", "spawn(\"make\", [\"and\"]);\n"),

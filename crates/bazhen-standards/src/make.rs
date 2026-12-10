@@ -227,27 +227,14 @@ fn exec_prefix(body: &str) -> Option<usize> {
 }
 
 /// `text` with each quoted span handed to `quoted` and replaced by what it gives: `'…'` and
-/// `"…"` with its backslash escapes and `$'…'` likewise, as the shell reads them; a backslash
-/// outside a quote makes the character after it plain. An unclosed quote is left as it is.
+/// `"…"` with its backslash escapes, as the shell reads them; a backslash outside a quote makes
+/// the character after it plain. An unclosed quote is left as it is.
 fn replace_quoted(text: &str, quoted: impl Fn(&str) -> String) -> String {
     let mut out = String::new();
     let mut i = 0;
     let bytes = text.as_bytes();
-    let mut after_dollar = false;
     while let Some(&b) = bytes.get(i) {
-        let ansi_c = std::mem::replace(&mut after_dollar, false);
         let end = match b {
-            b'\'' if ansi_c => {
-                let mut j = i + 1;
-                loop {
-                    match bytes.get(j) {
-                        Some(b'\\') if j + 1 < bytes.len() => j += 2,
-                        Some(b'\'') => break Some(j + 1),
-                        Some(_) => j += 1,
-                        None => break None,
-                    }
-                }
-            }
             b'\'' => text
                 .get(i + 1..)
                 .and_then(|t| t.find('\''))
@@ -271,22 +258,16 @@ fn replace_quoted(text: &str, quoted: impl Fn(&str) -> String) -> String {
         } else if b == b'\\' {
             out.push('\\');
             i += 1;
-            let escaped = if text.get(i..).is_some_and(|t| t.starts_with("$$")) {
-                2
-            } else {
-                text.get(i..)
-                    .and_then(|t| t.chars().next())
-                    .map_or(0, char::len_utf8)
-            };
-            out.push_str(text.get(i..i + escaped).unwrap_or_default());
-            i += escaped;
+            if let Some(c) = text.get(i..).and_then(|t| t.chars().next()) {
+                out.push(c);
+                i += c.len_utf8();
+            }
         } else {
             let c = text
                 .get(i..)
                 .and_then(|t| t.chars().next())
                 .unwrap_or_default();
             out.push(c);
-            after_dollar = c == '$';
             i += c.len_utf8().max(1);
         }
     }
@@ -299,29 +280,12 @@ fn closes_arithmetic(text: &str, from: usize) -> bool {
     let mut depth = 0_usize;
     let bytes = text.as_bytes();
     let mut i = from;
-    let mut after_dollar = false;
     while let Some(&b) = bytes.get(i) {
-        let ansi_c = std::mem::replace(&mut after_dollar, b == b'$');
         match b {
-            b'\\' => {
-                i += if text.get(i + 1..).is_some_and(|t| t.starts_with("$$")) {
-                    2
-                } else {
-                    1
-                };
-                after_dollar = false;
-            }
-            b'\'' if ansi_c => {
-                i += 1;
-                loop {
-                    match bytes.get(i) {
-                        Some(b'\\') => i += 2,
-                        Some(b'\'') => break,
-                        Some(_) => i += 1,
-                        None => return false,
-                    }
-                }
-            }
+            b'\\' => i += 1,
+            // What a `$'` opens depends on the shell: ANSI-C quoting in bash, a plain quote in
+            // dash. So where its span ends is not known: read the marker as a command.
+            b'\'' if bytes.get(i.wrapping_sub(1)) == Some(&b'$') => return false,
             b'\'' => match text.get(i + 1..).and_then(|t| t.find('\'')) {
                 Some(j) => i += j + 1,
                 None => return false,
@@ -391,9 +355,17 @@ fn without_braced_variables(text: &str) -> String {
     out
 }
 
+/// What opens ANSI-C quoting in bash and a plain quote in dash, which is `/bin/sh` on some
+/// systems: where its quote ends depends on the shell, so no line holding it can be read.
+const ANSI_C_QUOTE: &str = "$$'";
+
 /// Whether a command line, its quoted text left out, still runs a second program or one round
-/// the exec: an operator, a backtick or a `$$(`, a double-quoted string's included.
+/// the exec: an operator, a backtick or a `$$(`, a double-quoted string's included. A line it
+/// can't read, for an ANSI-C quote, is taken to.
 fn runs_another(body: &str, exec_end: usize) -> bool {
+    if body.contains(ANSI_C_QUOTE) {
+        return true;
+    }
     let after_exec = without_arithmetic(body.get(exec_end..).unwrap_or_default());
     let unquoted = replace_quoted(
         &without_braced_variables(&after_exec.replace(OWN_ARGS, "")),
@@ -428,6 +400,9 @@ fn runs_another(body: &str, exec_end: usize) -> bool {
 /// Whether a command line takes `$(value ARGS)` as words of their own: each one unquoted, joined
 /// to no other text, after no redirection or escaped space, and on a line with no `#` comment.
 fn takes_own_args(body: &str) -> bool {
+    if body.contains(ANSI_C_QUOTE) {
+        return false;
+    }
     let bare = replace_quoted(body, |_| "''".to_owned());
     let comment = bare.char_indices().any(|(i, c)| {
         c == '#'
@@ -1424,6 +1399,18 @@ web-build: ## The web client
                 "makefile.exec-command",
             ),
             ("\texec x $$'\\' $(value ARGS) '", "makefile.own-args"),
+            (
+                "\texec echo $$(( printf %s $$'\\' ) ) '))' $(value ARGS)",
+                "makefile.exec-command",
+            ),
+            (
+                "\texec x $$'\\' ; evil x 'y' $(value ARGS)",
+                "makefile.exec-command",
+            ),
+            (
+                "\texec x $$$$'\\' ; evil x 'y' $(value ARGS)",
+                "makefile.exec-command",
+            ),
             (
                 "\texec echo \\$$'\\' $$(printf %s Z) 'y' $(value ARGS)",
                 "makefile.exec-command",
