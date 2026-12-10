@@ -328,6 +328,7 @@ async fn identified_how(
 ) -> Result<(Identity, Option<String>), String> {
     let store = shared.store.clone();
     let warned = shared.peers.warned();
+    let served = shared.peers.served();
     tokio::task::spawn_blocking(move || {
         let mut credentials = Stored {
             store: &store,
@@ -335,7 +336,7 @@ async fn identified_how(
         };
         let reading = read
             .map(|read| {
-                peer::reading(read, &warned, || {
+                peer::reading(read, &warned, &*served, || {
                     Ok::<_, rusqlite::Error>(peer::terminal_pids(
                         &credentials.reads()?.live_terminals()?,
                     ))
@@ -851,7 +852,7 @@ mod tests {
             agents: HashMap::from([(100, tokened())]),
             ..peer::TerminalPids::default()
         };
-        let reading = peer::reading_of(&orphan, &terminals);
+        let reading = peer::reading_of(&orphan, &terminals, &|_| Ok(false));
         assert_eq!(
             [
                 presents(None, None, Some(CODER_THREAD)),

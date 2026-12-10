@@ -530,6 +530,56 @@ pub fn codex_server(
     Ok(None)
 }
 
+/// Whether a Codex app-server of this user's runs in the session `leader` leads now. One app-server
+/// serves every thread on its Codex home, and whatever it runs is in its session, so in a session
+/// that holds one, being in the session says nothing of whose process a caller is.
+///
+/// # Errors
+///
+/// `Unreadable` when the processes can't be listed, or one of this user's can't be read: it might
+/// have been the server.
+pub fn codex_server_in(leader: Pid) -> Result<bool, Refused> {
+    use tcp::ProcView as _;
+    #[cfg(target_os = "linux")]
+    let (view, gone) = (tcp::Proc, tcp::gone_from_proc);
+    #[cfg(target_os = "macos")]
+    let (view, gone) = (tcp::Libproc, tcp::gone_from_libproc);
+    server_in_session(
+        leader,
+        view.processes()?,
+        |pid| bazhen_pid::session(Some(pid)),
+        own_args,
+        gone,
+    )
+}
+
+/// `codex_server_in`, over `pids` as `session` and `args` read each, `gone` telling a process that
+/// has gone from one that can't be read. One showing no arguments has exited, or is exiting, and
+/// serves no thread.
+fn server_in_session(
+    leader: Pid,
+    pids: Vec<Pid>,
+    session: impl Fn(Pid) -> io::Result<Option<Pid>>,
+    args: impl Fn(Pid) -> io::Result<Option<Vec<OsString>>>,
+    gone: impl Fn(&io::Error) -> bool,
+) -> Result<bool, Refused> {
+    for pid in pids {
+        match session(pid) {
+            Ok(Some(of)) if of == leader => {}
+            Ok(_) => continue,
+            Err(e) if gone(&e) => continue,
+            Err(e) => return Err(e.into()),
+        }
+        match args(pid) {
+            Ok(Some(args)) if is_codex_app_server(&args) => return Ok(true),
+            Ok(_) => {}
+            Err(e) if gone(&e) => {}
+            Err(e) => return Err(e.into()),
+        }
+    }
+    Ok(false)
+}
+
 /// What a caller's line says of Codex: the app-server nearest the caller, or else the caller
 /// itself when its environment names a Codex thread; the session that app-server is in, where one
 /// is on the line and its session is led inside this PID namespace; and whether the caller's
@@ -1504,6 +1554,96 @@ mod tests {
                 bazhen_pid::session(None).unwrap()
             )
         );
+    }
+
+    /// Pid 30 leads the session, which 40 and 50 are in; 60 is in another, as is 1, another
+    /// user's.
+    fn sessions() -> impl Fn(Pid) -> io::Result<Option<Pid>> {
+        |p| match p.as_raw_pid() {
+            30 | 40 | 50 => Ok(Some(pid(30))),
+            60 => Ok(Some(pid(60))),
+            1 => Ok(Some(pid(1))),
+            _ => Err(io::Error::from(io::ErrorKind::NotFound)),
+        }
+    }
+
+    fn in_session(
+        pids: &[i32],
+        args: impl Fn(Pid) -> io::Result<Option<Vec<OsString>>>,
+    ) -> Result<bool, Refused> {
+        let pids = pids.iter().copied().map(pid).collect();
+        server_in_session(pid(30), pids, sessions(), args, tcp::gone_from_proc)
+    }
+
+    #[test]
+    fn finds_a_codex_app_server_among_the_sessions_processes_and_only_there() {
+        let shells = argv(&[(30, Some(&["claude"])), (50, Some(&["sh"])), (1, None)]);
+        let served = argv(&[(30, Some(&["claude"])), (40, Some(SERVER)), (1, None)]);
+        let elsewhere = argv(&[(30, Some(&["claude"])), (60, Some(SERVER)), (1, None)]);
+        assert_eq!(
+            [
+                in_session(&[1, 30, 50], shells).unwrap(),
+                in_session(&[1, 30, 40], served).unwrap(),
+                in_session(&[1, 30, 60], elsewhere).unwrap(),
+            ],
+            [false, true, false]
+        );
+    }
+
+    #[test]
+    fn skips_a_process_gone_or_exited_while_the_session_was_read() {
+        let exited = argv(&[(30, Some(&["claude"])), (40, Some(&[])), (1, None)]);
+        assert!(!in_session(&[1, 30, 40, 99], exited).unwrap());
+    }
+
+    #[test]
+    fn refuses_a_session_whose_processes_it_can_t_read() {
+        let unreadable = |p: Pid| match p.as_raw_pid() {
+            40 => Err(io::Error::from(io::ErrorKind::PermissionDenied)),
+            _ => Ok(Some(os(&["sh"]))),
+        };
+        let read = in_session(&[30, 40], unreadable);
+        assert!(matches!(read, Err(Refused::Unreadable(_))), "{read:?}");
+    }
+
+    /// `program`, as `setsid` starts it in a session of its own, waiting on its standard input,
+    /// and whether `codex_server_in` finds an app-server in that session. The test then closes its
+    /// input, so it exits by itself; nothing is signalled.
+    #[cfg(target_os = "linux")]
+    fn served_in_own_session(program: &Path) -> bool {
+        use std::io::BufRead as _;
+
+        let mut leader = std::process::Command::new("setsid")
+            .arg(program)
+            .args(["-c", r"echo $$; read _; exit $?", "app-server"])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let stdin = leader.stdin.take().unwrap();
+        let mut lines = std::io::BufReader::new(leader.stdout.take().unwrap()).lines();
+        let at = pid(lines.next().unwrap().unwrap().trim().parse().unwrap());
+        let found = codex_server_in(at);
+        drop(stdin);
+        leader.wait().unwrap();
+        found.unwrap()
+    }
+
+    /// A shell named `codex`, by a link, run with `app-server` among its arguments, leads a session
+    /// that holds an app-server; the shell by its own name leads one that doesn't.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn finds_a_live_codex_app_server_in_its_session_and_none_in_a_shells() {
+        let dir = std::env::temp_dir().join(format!("bz-peer-session-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let codex = dir.join("codex");
+        std::os::unix::fs::symlink("/bin/sh", &codex).unwrap();
+        let found = [
+            served_in_own_session(&codex),
+            served_in_own_session(Path::new("/bin/sh")),
+        ];
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(found, [true, false]);
     }
 
     #[test]

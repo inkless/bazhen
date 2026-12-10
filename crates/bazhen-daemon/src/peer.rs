@@ -511,6 +511,18 @@ pub(crate) struct Peers {
     read: Arc<ReadFn>,
     tcp: Arc<Tcp>,
     warned: Arc<Warned>,
+    served: Arc<Served>,
+}
+
+/// Whether a Codex app-server runs in the session the pid given leads, or why that can't be said.
+pub(crate) type Served = dyn Fn(i32) -> Result<bool, String> + Send + Sync;
+
+/// `Served`, as `bazhen_peer::codex_server_in` reads the session.
+fn served_now(leader: i32) -> Result<bool, String> {
+    let Some(leader) = rustix::process::Pid::from_raw(leader) else {
+        return Ok(false);
+    };
+    bazhen_peer::codex_server_in(leader).map_err(|refused| refused.to_string())
 }
 
 impl std::fmt::Debug for Peers {
@@ -540,6 +552,7 @@ impl Peers {
             deadline,
             read: Arc::new(read),
             warned: Arc::new(Warned::default()),
+            served: Arc::new(served_now),
             #[cfg(target_os = "linux")]
             tcp: Arc::new(Tcp::new(
                 Arc::new(tcp::Proc),
@@ -560,6 +573,11 @@ impl Peers {
     /// The warns about the callers these read, which they share with every copy of them.
     pub(crate) fn warned(&self) -> Arc<Warned> {
         Arc::clone(&self.warned)
+    }
+
+    /// What says whether a Codex app-server runs in a session.
+    pub(crate) fn served(&self) -> Arc<Served> {
+        Arc::clone(&self.served)
     }
 
     /// These, reading TCP callers with `tcp`.
@@ -776,7 +794,13 @@ impl Reading {
 /// whole terminal, as a developer's Codex is above a `capped` that adopted the orphan, and it is
 /// the agent's. Another agent's root on the line leads a session of its own, so it too is above
 /// the session's root: that names two agents, and is refused rather than taken for either.
-pub(crate) fn reading_of(peer: &Peer, terminals: &TerminalPids) -> Reading {
+///
+/// The session alone names the agent only where no Codex app-server runs in it, as `served` says.
+/// One app-server serves every thread on its Codex home, from the session of whichever terminal
+/// started it, so an orphan there may be any thread's tool call: it is refused. The session is
+/// matched by its leader's pid, as the line is by its processes' pids. A process that leaves the
+/// session, with `setsid`, is no longer read by it, and reads by its line and environment alone.
+pub(crate) fn reading_of(peer: &Peer, terminals: &TerminalPids, served: &Served) -> Reading {
     let line: Vec<i32> = std::iter::once(peer.pid)
         .chain(peer.ancestors.iter().copied())
         .map(rustix::process::Pid::as_raw_pid)
@@ -808,9 +832,24 @@ pub(crate) fn reading_of(peer: &Peer, terminals: &TerminalPids) -> Reading {
         if server_at.is_some() && peer.codex_server_session == peer.session {
             return Reading::Codex(Via::Server);
         }
-        let pid = peer.pid.as_raw_pid();
-        let by = By::Session;
-        return Reading::Agent(orphaned_from.clone(), How { pid, by });
+        let leader = session.unwrap_or_default();
+        return match served(leader) {
+            Ok(false) => {
+                let pid = peer.pid.as_raw_pid();
+                let by = By::Session;
+                Reading::Agent(orphaned_from.clone(), How { pid, by })
+            }
+            Ok(true) => Reading::Refused(format!(
+                "the caller is in agent {}'s terminal's session, where an app-server runs that \
+                 any thread's tool call may have been started by",
+                orphaned_from.as_str()
+            )),
+            Err(why) => Reading::Refused(format!(
+                "the caller is in agent {}'s terminal's session, which can't be read for an \
+                 app-server: {why}",
+                orphaned_from.as_str()
+            )),
+        };
     }
     if let Some(server_at) = server_at
         && agent_at.is_none_or(|agent_at| server_at < agent_at)
@@ -929,6 +968,7 @@ impl Warned {
 pub(crate) fn reading<E>(
     read: PeerRead,
     warned: &Warned,
+    served: &Served,
     terminals: impl FnOnce() -> Result<TerminalPids, E>,
 ) -> Result<Reading, E> {
     Ok(match read {
@@ -951,19 +991,19 @@ pub(crate) fn reading<E>(
             );
             Reading::Late
         }
-        PeerRead::Read(peer) => reading_of(&peer, &terminals()?),
-        PeerRead::Held(peers) => held(&peers, warned, &terminals()?),
-        PeerRead::Unheld(peers) => unheld(&peers, warned, &terminals()?),
+        PeerRead::Read(peer) => reading_of(&peer, &terminals()?, served),
+        PeerRead::Held(peers) => held(&peers, warned, &terminals()?, served),
+        PeerRead::Unheld(peers) => unheld(&peers, warned, &terminals()?, served),
     })
 }
 
 /// What the processes that may hold a TCP caller's socket unseen say of it, where no process
 /// holding it can be read: `Unheld` when each reads as the human's, else refused, naming the
 /// first that doesn't, since it may be the caller.
-fn unheld(peers: &[Peer], warned: &Warned, terminals: &TerminalPids) -> Reading {
+fn unheld(peers: &[Peer], warned: &Warned, terminals: &TerminalPids, served: &Served) -> Reading {
     let pending = peers.iter().find_map(|peer| {
         let pid = peer.pid.as_raw_pid();
-        match reading_of(peer, terminals) {
+        match reading_of(peer, terminals, served) {
             Reading::Outside | Reading::Withheld => None,
             Reading::Agent(agent, how) => Some(format!(
                 "no process holding the caller's socket can be read, and pid {pid}, which may \
@@ -995,8 +1035,8 @@ fn unheld(peers: &[Peer], warned: &Warned, terminals: &TerminalPids) -> Reading 
 
 /// What the processes holding a TCP caller's socket say of it: their reading when they all agree,
 /// else refused, since one of them may be an agent's.
-fn held(peers: &[Peer], warned: &Warned, terminals: &TerminalPids) -> Reading {
-    let mut readings = peers.iter().map(|peer| reading_of(peer, terminals));
+fn held(peers: &[Peer], warned: &Warned, terminals: &TerminalPids, served: &Served) -> Reading {
+    let mut readings = peers.iter().map(|peer| reading_of(peer, terminals, served));
     let refused = |kind, why: &str| {
         warned.warn(kind, &format!("refused a caller: {why}"));
         Reading::Refused(why.to_owned())
@@ -1106,8 +1146,14 @@ mod tests {
         }
     }
 
+    /// No session holds a Codex app-server.
+    const UNSERVED: &Served = &|_| Ok(false);
+
     fn of(peers: &[Peer]) -> Vec<Reading> {
-        peers.iter().map(|p| reading_of(p, &terminals())).collect()
+        peers
+            .iter()
+            .map(|p| reading_of(p, &terminals(), UNSERVED))
+            .collect()
     }
 
     const SERVER: Reading = Reading::Codex(Via::Server);
@@ -1276,6 +1322,45 @@ mod tests {
         );
     }
 
+    /// The shared app-server of `AGENT`'s pane, pid 100, runs in its session, so an orphan there
+    /// under a developer's Codex, pid 900, may be another thread's tool call, as may one handed to
+    /// init: refused, as is a session that can't be read. An app-server on the line in the session
+    /// still reads as the server, and a caller with its root on its line as the agent.
+    #[test]
+    fn refuses_an_orphan_of_a_session_an_app_server_runs_in() {
+        let orphan = || chain(150, 100, &[700, 690, 680, 900, 1]);
+        let read = |served: &Served, peers: &[Peer]| -> Vec<Reading> {
+            peers
+                .iter()
+                .map(|p| reading_of(p, &terminals(), served))
+                .collect()
+        };
+        let runs = |leader: i32| Ok(leader == 100);
+        let refused = Reading::Refused(format!(
+            "the caller is in agent {AGENT}'s terminal's session, where an app-server runs that \
+             any thread's tool call may have been started by"
+        ));
+        assert_eq!(
+            read(
+                &runs,
+                &[
+                    via(900, orphan()),
+                    chain(150, 100, &[1]),
+                    server_in(100, via(900, orphan())),
+                    chain(150, 150, &[100, 10, 1]),
+                ]
+            ),
+            [refused.clone(), refused, SERVER, agent(150, By::Ancestry)]
+        );
+        assert_eq!(
+            read(&|_| Err("unlisted".to_owned()), &[via(900, orphan())]),
+            [Reading::Refused(format!(
+                "the caller is in agent {AGENT}'s terminal's session, which can't be read for an \
+                 app-server: unlisted"
+            ))]
+        );
+    }
+
     /// An orphan in `OTHER`'s session, its root pid 200, handed to a subreaper that runs in
     /// `AGENT`'s pane, pid 100, with or without an app-server above it: it names two agents.
     #[test]
@@ -1425,7 +1510,12 @@ mod tests {
     fn refuses_a_peer_it_cant_read_for_sure_never_taking_it_for_the_human_and_says_why() {
         let said = crate::shells::tests::Said::default();
         let _logging = said.logging();
-        let read = |read| reading(read, &Warned::default(), || Ok::<_, ()>(terminals())).unwrap();
+        let read = |read| {
+            reading(read, &Warned::default(), UNSERVED, || {
+                Ok::<_, ()>(terminals())
+            })
+            .unwrap()
+        };
         assert_eq!(
             [
                 read(PeerRead::Unread("why".into())),
@@ -1449,6 +1539,7 @@ mod tests {
             reading(
                 PeerRead::Read(chain(100, 100, &[1])),
                 &Warned::default(),
+                UNSERVED,
                 || Err("store")
             ),
             Err("store")
@@ -1470,7 +1561,7 @@ mod tests {
         let _logging = said.logging();
         let warned = warned_by(&Arc::default());
         for _ in 0..200 {
-            let refused = reading(PeerRead::Unread("why".into()), &warned, || {
+            let refused = reading(PeerRead::Unread("why".into()), &warned, UNSERVED, || {
                 Ok::<_, ()>(terminals())
             });
             assert_eq!(
@@ -1503,7 +1594,7 @@ mod tests {
         ];
         for _ in 0..3 {
             for read in reads.clone() {
-                reading(read, &warned, || Ok::<_, ()>(terminals())).unwrap();
+                reading(read, &warned, UNSERVED, || Ok::<_, ()>(terminals())).unwrap();
             }
         }
         assert_eq!(said.text().lines().count(), 6);
@@ -1528,7 +1619,10 @@ mod tests {
         let warned = warned_by(&clock);
         let late = |at: u64| {
             clock.store(at, std::sync::atomic::Ordering::Relaxed);
-            reading(PeerRead::Late, &warned, || Ok::<_, ()>(terminals())).unwrap()
+            reading(PeerRead::Late, &warned, UNSERVED, || {
+                Ok::<_, ()>(terminals())
+            })
+            .unwrap()
         };
         let every = WARN_EVERY.as_secs();
         for at in [0, 1, 2, every - 1] {
@@ -2104,7 +2198,11 @@ mod tests {
         assert_eq!(
             (
                 reads.clone(),
-                reads.map(|read| reading(read, &Warned::default(), || Ok::<_, ()>(terminals())))
+                reads.map(
+                    |read| reading(read, &Warned::default(), UNSERVED, || Ok::<_, ()>(
+                        terminals()
+                    ))
+                )
             ),
             (
                 [
@@ -2120,7 +2218,7 @@ mod tests {
     fn reads_a_tcp_caller_as_its_holders_say_only_when_they_all_agree() {
         let under = |at: i32| chain(at, at, &[100, 10, 1]);
         let held = |peers: Vec<Peer>| {
-            reading(PeerRead::Held(peers), &Warned::default(), || {
+            reading(PeerRead::Held(peers), &Warned::default(), UNSERVED, || {
                 Ok::<_, ()>(terminals())
             })
         };
@@ -2164,11 +2262,11 @@ mod tests {
         assert_eq!(
             reads
                 .iter()
-                .map(|read| reading(
-                    read.clone(),
-                    &Warned::default(),
-                    || Ok::<_, ()>(terminals())
-                ))
+                .map(
+                    |read| reading(read.clone(), &Warned::default(), UNSERVED, || Ok::<_, ()>(
+                        terminals()
+                    ))
+                )
                 .collect::<Vec<_>>(),
             [
                 Ok(Reading::Unheld),
@@ -2286,7 +2384,9 @@ mod tests {
         assert_eq!(
             (
                 read.clone(),
-                reading(read, &Warned::default(), || Ok::<_, ()>(terminals()))
+                reading(read, &Warned::default(), UNSERVED, || Ok::<_, ()>(
+                    terminals()
+                ))
             ),
             (
                 PeerRead::Unread(why.clone()),
