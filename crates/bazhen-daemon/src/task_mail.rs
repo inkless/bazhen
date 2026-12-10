@@ -14,8 +14,8 @@ use crate::mail::{MAIL_LIMIT, length};
 const SUMMARY_MAX: usize = 500;
 
 /// The most UTF-16 units a task's title takes in such an item, its quotes included. [`literal`]
-/// can write a title ten times as long as it is, and [`printable`] cutting the item inside the
-/// title would leave its quotes open and lose the words after it.
+/// writes a title up to twice as long as it is, escaping each `"` and `\`, and [`printable`]
+/// cutting the item inside the title would leave its quotes open and lose the words after it.
 const SUMMARY_TITLE_MAX: usize = 200;
 
 /// The note on a subtask cancelled because its parent finished.

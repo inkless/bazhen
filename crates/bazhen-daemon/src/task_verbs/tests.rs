@@ -1496,6 +1496,30 @@ fn refuses_a_workers_finish_by_the_finish_mails_length_before_the_givers() {
 }
 
 #[test]
+fn tells_the_human_a_part_is_done_with_a_long_title_cut_inside_its_quotes_and_the_words_after() {
+    let f = fixture(pull());
+    let (_, made) = create_as(
+        &f,
+        None,
+        &json!({ "idempotencyKey": "c", "title": "\\".repeat(200), "brief": "b" }),
+    );
+    let part = made["taskId"].as_str().unwrap().to_owned();
+    granted_id(&assign_as(&f, None, &part, "a", f.to.as_str(), "worker"));
+    let done = finish_as(&f, Some(&f.to), &part, &finishing("f", "done", None, false));
+    assert_eq!(done.0, 200, "{}", done.1);
+    let summaries: Vec<String> = items(&f).into_iter().map(|item| item.2).collect();
+    assert_eq!(
+        summaries,
+        [format!(
+            "{} ({}) finished its part of task {part} (\"{}…\").",
+            agent_named(&f, &f.to),
+            f.to,
+            "\\\\".repeat(98)
+        )]
+    );
+}
+
+#[test]
 fn raises_task_done_for_the_human_on_whoever_finished_its_task_or_part_and_on_no_other_finish() {
     let f = fixture(pull());
     // The human gave the worker its part: no agent to tell, so the human hears.
