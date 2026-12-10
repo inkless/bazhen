@@ -271,10 +271,15 @@ fn replace_quoted(text: &str, quoted: impl Fn(&str) -> String) -> String {
         } else if b == b'\\' {
             out.push('\\');
             i += 1;
-            if let Some(c) = text.get(i..).and_then(|t| t.chars().next()) {
-                out.push(c);
-                i += c.len_utf8();
-            }
+            let escaped = if text.get(i..).is_some_and(|t| t.starts_with("$$")) {
+                2
+            } else {
+                text.get(i..)
+                    .and_then(|t| t.chars().next())
+                    .map_or(0, char::len_utf8)
+            };
+            out.push_str(text.get(i..i + escaped).unwrap_or_default());
+            i += escaped;
         } else {
             let c = text
                 .get(i..)
@@ -299,7 +304,11 @@ fn closes_arithmetic(text: &str, from: usize) -> bool {
         let ansi_c = std::mem::replace(&mut after_dollar, b == b'$');
         match b {
             b'\\' => {
-                i += 1;
+                i += if text.get(i + 1..).is_some_and(|t| t.starts_with("$$")) {
+                    2
+                } else {
+                    1
+                };
                 after_dollar = false;
             }
             b'\'' if ansi_c => {
@@ -1415,6 +1424,14 @@ web-build: ## The web client
                 "makefile.exec-command",
             ),
             ("\texec x $$'\\' $(value ARGS) '", "makefile.own-args"),
+            (
+                "\texec echo \\$$'\\' $$(printf %s Z) 'y' $(value ARGS)",
+                "makefile.exec-command",
+            ),
+            (
+                "\texec echo $$((printf %s \\$$'\\' ) ) '))' $(value ARGS)",
+                "makefile.exec-command",
+            ),
             ("\texec vite build", "makefile.own-args"),
             (
                 "\texec vite build \"$(value ARGS)\" $(value ARGS)",

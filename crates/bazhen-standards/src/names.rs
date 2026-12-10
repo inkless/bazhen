@@ -69,6 +69,15 @@ fn is_fence(line: &str) -> bool {
 /// The text of every inline code span, and every line and whitespace-separated word in fenced
 /// blocks.
 pub(crate) fn code_spans(text: &str) -> Vec<String> {
+    marked_code_spans(text)
+        .into_iter()
+        .map(|(span, _)| span)
+        .collect()
+}
+
+/// `code_spans`, each with whether it is prose: an inline span is, a fenced line and its words
+/// are commands.
+fn marked_code_spans(text: &str) -> Vec<(String, bool)> {
     let lines: Vec<&str> = text.split('\n').collect();
     let mut spans = Vec::new();
     let mut prose = Vec::new();
@@ -79,8 +88,11 @@ pub(crate) fn code_spans(text: &str) -> Vec<String> {
             .flatten();
         if let Some(close) = close {
             for body in lines.get(i + 1..close).unwrap_or_default() {
-                spans.push((*body).to_owned());
-                spans.extend(body.split_ascii_whitespace().map(str::to_owned));
+                spans.push(((*body).to_owned(), false));
+                spans.extend(
+                    body.split_ascii_whitespace()
+                        .map(|word| (word.to_owned(), false)),
+                );
             }
             i = close + 1;
         } else {
@@ -95,7 +107,7 @@ pub(crate) fn code_spans(text: &str) -> Vec<String> {
         let end = after.find(['`', '\n']);
         match end {
             Some(end) if end > 0 && after.get(end..).is_some_and(|t| t.starts_with('`')) => {
-                spans.push(after.get(..end).unwrap_or_default().to_owned());
+                spans.push((after.get(..end).unwrap_or_default().to_owned(), true));
                 rest = after.get(end + 1..).unwrap_or_default();
             }
             _ => rest = after,
@@ -107,16 +119,13 @@ pub(crate) fn code_spans(text: &str) -> Vec<String> {
 /// The text in a file that may be a command: a Markdown file's code spans and fenced lines; any
 /// other file's `quoted` spans and argvs' `"make", "<target>"`; and, in a shell script, workflow
 /// or Dockerfile, each command of each line that isn't a comment. Each comes with whether it is
-/// prose, in which a connective joins targets; an argv and a shell command are not.
+/// prose, in which a connective joins targets; an argv, a fenced line and a shell command are not.
 fn command_spans(p: &Patterns, file: &str, text: &str) -> Vec<(String, bool)> {
     if std::path::Path::new(file)
         .extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("md"))
     {
-        return code_spans(text)
-            .into_iter()
-            .map(|span| (span, true))
-            .collect();
+        return marked_code_spans(text);
     }
     let prose = !shell_text(file);
     let mut spans = Vec::new();
@@ -279,6 +288,13 @@ mod tests {
     fn reads_a_markdown_files_code_spans_and_fenced_lines_alone() {
         let doc = "Run make gone in prose.\n`make check tset-real.` then `make  lost`\n\n```sh\nmake fenced\n```\n";
         assert_eq!(off_menu("docs/a.md", doc), ["fenced", "lost", "tset-real"]);
+        assert_eq!(
+            off_menu(
+                "docs/a.md",
+                "```sh\nmake check and\n```\n`make check and lost`\n"
+            ),
+            ["and", "lost"]
+        );
         assert_eq!(
             off_menu("docs/a.md", "`make check` reads `make help`, and so on"),
             Vec::<String>::new()
