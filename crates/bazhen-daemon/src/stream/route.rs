@@ -381,6 +381,10 @@ impl View<'_> {
         self.own.send(Own::Frame(message));
     }
 
+    fn leave(&mut self) {
+        self.leaving = None;
+    }
+
     /// The socket begins to close, given until the heartbeat would end it to send what it holds.
     fn closing(&mut self) {
         if self.closing.is_none() {
@@ -510,8 +514,9 @@ impl View<'_> {
 
 /// Serves one socket: sends on `sink` and hears from `heard` until it ends, leaving the view's
 /// attachment, if it joined, as it does. A close the route sends goes after what the hub queued
-/// before it, and the view leaves its attachment once that close is sent, so a peer that never
-/// answers holds no lease. The socket then waits, reading what the peer still sends, for the
+/// before it, and the view leaves its attachment once that close is sent, or at once when its
+/// device is revoked, so a peer that never answers, or never reads, holds no lease. The socket
+/// then waits, reading what the peer still sends, for the
 /// peer's close, as long as the close may take: dropped at once, unread input would reset the
 /// connection under its last frames. A close that answers the peer's ends it once sent.
 pub(crate) async fn serve<E>(
@@ -555,7 +560,7 @@ pub(crate) async fn serve<E>(
                 Wrote::Closed if peer_closed => return,
                 Wrote::Closed => {
                     closed = true;
-                    view.leaving = None;
+                    view.leave();
                 }
                 Wrote::Failed => return,
             },
@@ -566,7 +571,7 @@ pub(crate) async fn serve<E>(
                 let code = view.device_close();
                 // Its close may sit behind output its peer isn't reading, so the view leaves
                 // now, not once the close is sent.
-                view.leaving = None;
+                view.leave();
                 view.close(Some(code));
             }
             joined = joined(&mut view.joining) => view.joined(joined, was_drained),
@@ -587,7 +592,7 @@ pub(crate) async fn serve<E>(
                 Some(Ok(Message::Close(_))) if closed => return,
                 Some(Ok(Message::Close(_))) => {
                     peer_closed = true;
-                    view.leaving = None;
+                    view.leave();
                     view.close(None);
                 }
                 Some(Ok(message)) if open => {
@@ -834,7 +839,11 @@ mod tests {
             self.streams
                 .tasks
                 .spawn(serve(sink, said, terminal.to_owned(), streams, how));
-            Client { says, hears }
+            Client {
+                says,
+                hears,
+                output: vec![],
+            }
         }
 
         /// Whether every socket's task ended within the wait.
@@ -894,6 +903,8 @@ mod tests {
     struct Client {
         says: mpsc::UnboundedSender<Result<Message, Infallible>>,
         hears: mpsc::UnboundedReceiver<Message>,
+        /// The output heard after the snapshot, as `next` passes it.
+        output: Vec<u8>,
     }
 
     impl Client {
@@ -915,6 +926,7 @@ mod tests {
                         return Heard::Frame(serde_json::from_str(&text).unwrap());
                     }
                     Ok(Some(Message::Close(close))) => return Heard::Closed(close),
+                    Ok(Some(Message::Binary(output))) => self.output.extend_from_slice(&output),
                     Ok(Some(_)) => {}
                 }
             }
@@ -1361,7 +1373,23 @@ mod tests {
             stall.free();
             let (_, heard) = driver.until_closed().await;
             assert_eq!(heard.code(), Some(close_code::POLICY), "{heard:?}");
+            assert!(
+                String::from_utf8_lossy(&driver.output).contains("output the driver never reads"),
+                "the output it was owed never reached it before the close: {:?}",
+                driver.output
+            );
             observer.send(Message::Close(None));
+            let (later, _) = observer.until_closed().await;
+            assert!(
+                !later.iter().any(|frame| matches!(
+                    frame,
+                    StreamServerFrame::Lease {
+                        driven: Some(true),
+                        ..
+                    }
+                )),
+                "the lease was driven again after the revoke: {later:?}"
+            );
             assert_eq!(
                 (released, ends, served.ended().await),
                 (true, ended(&attachment, "client_closed"), true)
