@@ -62,6 +62,7 @@ mod tests {
             pid: Pid::from_raw(2).unwrap(),
             session: None,
             codex_server: None,
+            codex_server_session: None,
             environment_withheld: false,
             ancestors: line
                 .iter()

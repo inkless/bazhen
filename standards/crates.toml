@@ -260,9 +260,10 @@ codex.why = "the doctor reply's field for one harness's block"
 ]
 "crates/bazhen-daemon/src/env.rs".why = """\
   each harness's session variables, which no terminal inherits, whatever runs in it"""
-"crates/bazhen-daemon/src/peer.rs".names = ["Codex", "codex_server"]
+"crates/bazhen-daemon/src/peer.rs".names = ["Codex", "codex_server", "codex_server_session"]
 "crates/bazhen-daemon/src/peer.rs".why = """\
-  caller identity, as callers.rs: a Codex app-server among the caller's ancestors. Permanent"""
+  caller identity, as callers.rs: a Codex app-server among the caller's ancestors, and the \
+  session it is in. Permanent"""
 "crates/bazhen-store/src/agent_events.rs".names = ["\"codex-thread", "\"Codex", "CodexThread"]
 "crates/bazhen-store/src/agent_events.rs".why = """\
   the stored `codex-thread` ref, which one live agent at a time may hold"""

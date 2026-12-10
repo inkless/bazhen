@@ -767,6 +767,15 @@ impl Reading {
 /// leads its session; a Codex tool call, under an app-server nearer than any agent's root;
 /// nobody's, from a shell's terminal or outside every one. A process under a runtime in no
 /// terminal is refused rather than taken for the human.
+///
+/// A caller in an agent's session whose root isn't on its line was orphaned, and handed up to a
+/// subreaper or init, so the line no longer says where it was started from: its session does.
+/// Every process on the line is still one the caller descends from, and a session is joined only
+/// by being forked into it. So an app-server on the line in that session was started under the
+/// agent's root, nearer the caller, and it is a tool call; one in another session is above the
+/// whole terminal, as a developer's Codex is above a `capped` that adopted the orphan, and it is
+/// the agent's. Another agent's root on the line leads a session of its own, so it too is above
+/// the session's root: that names two agents, and is refused rather than taken for either.
 pub(crate) fn reading_of(peer: &Peer, terminals: &TerminalPids) -> Reading {
     let line: Vec<i32> = std::iter::once(peer.pid)
         .chain(peer.ancestors.iter().copied())
@@ -777,25 +786,40 @@ pub(crate) fn reading_of(peer: &Peer, terminals: &TerminalPids) -> Reading {
         .position(|pid| terminals.agents.contains_key(pid));
     let agent = agent_at
         .and_then(|at| line.get(at))
-        .and_then(|pid| terminals.agents.get(pid))
-        .map(|agent| (agent, By::Ancestry))
-        .or_else(|| {
-            peer.session
-                .and_then(|session| terminals.agents.get(&session.as_raw_pid()))
-                .map(|agent| (agent, By::Session))
-        });
+        .and_then(|pid| terminals.agents.get(pid));
     let marked_only = peer.codex_server == Some(peer.pid);
     let server_at = peer
         .codex_server
         .filter(|_| !marked_only)
         .and_then(|server| line.iter().position(|pid| *pid == server.as_raw_pid()));
+    let session = peer.session.map(rustix::process::Pid::as_raw_pid);
+    if let Some(orphaned_from) = session
+        .filter(|session| !line.contains(session))
+        .and_then(|session| terminals.agents.get(&session))
+    {
+        if let Some(above) = agent {
+            return Reading::Refused(format!(
+                "the caller is in agent {}'s terminal's session, yet runs under agent {}'s \
+                 terminal",
+                orphaned_from.as_str(),
+                above.as_str()
+            ));
+        }
+        if server_at.is_some() && peer.codex_server_session == peer.session {
+            return Reading::Codex(Via::Server);
+        }
+        let pid = peer.pid.as_raw_pid();
+        let by = By::Session;
+        return Reading::Agent(orphaned_from.clone(), How { pid, by });
+    }
     if let Some(server_at) = server_at
         && agent_at.is_none_or(|agent_at| server_at < agent_at)
     {
         return Reading::Codex(Via::Server);
     }
-    if let Some((agent, by)) = agent {
+    if let Some(agent) = agent {
         let pid = peer.pid.as_raw_pid();
+        let by = By::Ancestry;
         return Reading::Agent(agent.clone(), How { pid, by });
     }
     if marked_only {
@@ -1051,15 +1075,26 @@ mod tests {
             pid: pid(at),
             session: Pid::from_raw(session),
             codex_server: None,
+            codex_server_session: None,
             environment_withheld: false,
             ancestors: ancestors.iter().copied().map(pid).collect(),
             names: vec![String::new(); ancestors.len()],
         }
     }
 
+    /// `line` under the Codex app-server `server`, which leads a session of its own.
     fn via(server: i32, line: Peer) -> Peer {
         Peer {
             codex_server: Some(pid(server)),
+            codex_server_session: Some(pid(server)),
+            ..line
+        }
+    }
+
+    /// `line` with its app-server in session `session`; 0 is one led from outside the namespace.
+    fn server_in(session: i32, line: Peer) -> Peer {
+        Peer {
+            codex_server_session: Pid::from_raw(session),
             ..line
         }
     }
@@ -1130,7 +1165,7 @@ mod tests {
                 via(900, chain(900, 900, &[1])),
                 via(900, chain(950, 950, &[900, 300, 10, 1])),
                 via(900, chain(950, 950, &[900, 15, 10, 1])),
-                via(900, chain(950, 100, &[900, 1])),
+                server_in(100, via(900, chain(950, 100, &[900, 1]))),
             ]),
             [SERVER, ENVIRONMENT, SERVER, SERVER, SERVER]
         );
@@ -1212,6 +1247,47 @@ mod tests {
                 vec![Reading::Outside, Reading::Outside],
                 vec![agent(950, By::Ancestry), Reading::Outside]
             ]
+        );
+    }
+
+    /// An orphan out of `AGENT`'s pane, pid 100, still in its session, handed to a subreaper, pid
+    /// 700, under make and a shell beneath a Codex app-server, pid 900, that runs above the whole
+    /// terminal. The app-server isn't in the pane's session, so it didn't start the orphan, which
+    /// is the agent's, whatever the app-server's session is. One in the pane's session, as a
+    /// managed app-server the pane's TUI started and that outlived it, did, and it is a tool call.
+    #[test]
+    fn reads_an_orphan_under_an_app_server_outside_its_session_as_the_sessions_agent() {
+        let orphan = || chain(150, 100, &[700, 690, 680, 900, 1]);
+        assert_eq!(
+            of(&[
+                via(900, orphan()),
+                server_in(0, via(900, orphan())),
+                server_in(300, via(900, orphan())),
+                withheld(via(900, orphan())),
+                server_in(100, via(900, orphan())),
+            ]),
+            [
+                agent(150, By::Session),
+                agent(150, By::Session),
+                agent(150, By::Session),
+                agent(150, By::Session),
+                SERVER
+            ]
+        );
+    }
+
+    /// An orphan in `OTHER`'s session, its root pid 200, handed to a subreaper that runs in
+    /// `AGENT`'s pane, pid 100, with or without an app-server above it: it names two agents.
+    #[test]
+    fn refuses_an_orphan_of_one_agents_session_that_runs_under_another_agents_terminal() {
+        let orphan = || chain(250, 200, &[700, 690, 680, 100, 10, 1]);
+        let refused = Reading::Refused(format!(
+            "the caller is in agent {OTHER}'s terminal's session, yet runs under agent {AGENT}'s \
+             terminal"
+        ));
+        assert_eq!(
+            of(&[orphan(), via(680, orphan())]),
+            [refused.clone(), refused]
         );
     }
 

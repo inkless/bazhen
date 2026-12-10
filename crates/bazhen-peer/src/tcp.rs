@@ -1250,6 +1250,7 @@ mod tests {
                 pid: pid(raw),
                 session: None,
                 codex_server: None,
+                codex_server_session: None,
                 environment_withheld: false,
                 ancestors: vec![],
                 names: vec![],
