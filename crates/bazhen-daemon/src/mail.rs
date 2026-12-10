@@ -21,7 +21,7 @@ use bazhen_protocol::edge::edge;
 use bazhen_protocol::ids::{AgentId, MessageId};
 use bazhen_protocol::mail::{MailboxState, SendMessageRequest, SendMessageResponse};
 use bazhen_protocol::mail_events::{MailAccepted, MailUndeliverable, UndeliverableReason};
-use bazhen_protocol::text::{escaped, quote_note};
+use bazhen_protocol::text::{literal, quote_note};
 use bazhen_store::{AppendError, MailChange, OnceError, Store, Writer as StoreWriter};
 use serde::Serialize;
 use tokio::sync::mpsc;
@@ -298,7 +298,7 @@ fn sent(
         None => {
             let kept = kept(agent, &req.body, None)?;
             store.once(&req.idempotency_key, &kept, |w| {
-                queue_humans(w, harnesses, agent, &req.body, &mut fresh)
+                queue_written(w, harnesses, agent, &req.body, None, &mut fresh)
             })?
         }
         Some(caller) => store.write(|w| {
@@ -363,13 +363,12 @@ pub(crate) fn send_in(
         .sender(caller.as_str())?
         .ok_or_else(|| Sending::NoAgent(format!("no agent {caller}")))?;
     let text = peer_mail(caller, &sender, said);
-    within_limit(&text)?;
     let sent_key = format!("{key}:sent");
     let kept = kept(agent, &text, Some(caller))?;
     let response = if let Some(prior) = w.replay(&sent_key, &kept)? {
         prior
     } else {
-        let response = queue(w, harnesses, agent, &text, Some(caller), fresh)?;
+        let response = queue_written(w, harnesses, agent, &text, Some(caller), fresh)?;
         w.answered(&sent_key, &kept, &response)?;
         response
     };
@@ -387,11 +386,39 @@ pub(crate) fn send_under(
     body: &str,
     fresh: &mut Vec<Queued>,
 ) -> Result<SendMessageResponse, Sending> {
+    once_under(w, agent, key, body, || {
+        queue(w, harnesses, agent, body, None, fresh)
+    })
+}
+
+/// The human's own words to `agent`, as `send_under` sends Bazhen's, but past the limit too
+/// (`queue_written`).
+pub(crate) fn send_written_under(
+    w: &StoreWriter<'_>,
+    harnesses: &Harnesses,
+    agent: &AgentId,
+    key: &str,
+    body: &str,
+    fresh: &mut Vec<Queued>,
+) -> Result<SendMessageResponse, Sending> {
+    once_under(w, agent, key, body, || {
+        queue_written(w, harnesses, agent, body, None, fresh)
+    })
+}
+
+/// What `queued` queues `body` as, once under `key`.
+fn once_under(
+    w: &StoreWriter<'_>,
+    agent: &AgentId,
+    key: &str,
+    body: &str,
+    queued: impl FnOnce() -> Result<SendMessageResponse, Sending>,
+) -> Result<SendMessageResponse, Sending> {
     let kept = kept(agent, body, None)?;
     if let Some(prior) = w.replay(key, &kept)? {
         return Ok(prior);
     }
-    let response = queue(w, harnesses, agent, body, None, fresh)?;
+    let response = queued()?;
     w.answered(key, &kept, &response)?;
     Ok(response)
 }
@@ -425,23 +452,14 @@ pub(crate) fn queue(
     fresh: &mut Vec<Queued>,
 ) -> Result<SendMessageResponse, Sending> {
     within_limit(body)?;
-    queue_unchecked(w, harnesses, agent, body, from, fresh)
+    queue_written(w, harnesses, agent, body, from, fresh)
 }
 
-/// Queues the human's own words for `agent`, as `queue` does but past the limit too, as
-/// the TypeScript daemon took them: the edge bounds them in code points, so they may run past
-/// `MAIL_LIMIT`'s UTF-16 units. Mail any agent or verb composes goes through `queue`.
-pub(crate) fn queue_humans(
-    w: &StoreWriter<'_>,
-    harnesses: &Harnesses,
-    agent: &AgentId,
-    body: &str,
-    fresh: &mut Vec<Queued>,
-) -> Result<SendMessageResponse, Sending> {
-    queue_unchecked(w, harnesses, agent, body, None, fresh)
-}
-
-fn queue_unchecked(
+/// Queues mail carrying what a sender wrote, the human or an agent, for `agent`, as `queue` does
+/// but past the limit too. The edge bounds a sender's words, in code points, and nothing Bazhen
+/// adds to them, a header naming the sender or quoting, may refuse words it took. Mail a verb
+/// composes goes through `queue`.
+pub(crate) fn queue_written(
     w: &StoreWriter<'_>,
     harnesses: &Harnesses,
     agent: &AgentId,
@@ -504,7 +522,7 @@ fn peer_mail(from: &AgentId, sender: &bazhen_store::Sender, said: Said<'_>) -> S
         "From {named}{}, {}). If it needs an answer: bazhen agents send {from} \"<answer>\"\n\n\
          Its message{to}, each line quoted:\n{}",
         sender.harness,
-        escaped(&sender.cwd),
+        literal(&sender.cwd),
         quote_note(said.body)
     )
 }

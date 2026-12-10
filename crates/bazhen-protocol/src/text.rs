@@ -75,22 +75,28 @@ pub(crate) fn title_safe(text: &str) -> bool {
         .any(|c| unshowable(c) || invisible(c) || tag(c))
 }
 
-/// `text` with each character a title can't hold written as `\u{…}`: a control, newline and tab
-/// among them, a bidirectional override, or an invisible or tag character. So text that isn't
-/// the protocol's own, as a directory's path, can sit in a line of mail without ending it or
-/// reordering it.
+/// `text` as one value between double quotes, as JSON writes a string: `"` and `\` escaped with
+/// a backslash, and each character a title can't hold written as `\u{…}`, newline and tab among
+/// them. So text that isn't the protocol's own, as a directory's path or a task's title, can sit in
+/// a line of Bazhen's own mail without ending the line, reordering it, or closing its quotes to
+/// say something past them.
 #[must_use]
-pub fn escaped(text: &str) -> String {
+pub fn literal(text: &str) -> String {
     use std::fmt::Write as _;
 
-    let mut out = String::with_capacity(text.len());
+    let mut out = String::with_capacity(text.len() + 2);
+    out.push('"');
     for c in text.chars() {
-        if unshowable(c) || invisible(c) || tag(c) {
+        if c == '"' || c == '\\' {
+            out.push('\\');
+            out.push(c);
+        } else if unshowable(c) || invisible(c) || tag(c) {
             let _ = write!(out, "\\u{{{:x}}}", u32::from(c));
         } else {
             out.push(c);
         }
     }
+    out.push('"');
     out
 }
 
@@ -317,23 +323,27 @@ mod tests {
     use super::*;
 
     #[test]
-    fn escapes_what_could_end_or_reorder_a_line_and_leaves_the_rest() {
+    fn writes_text_as_one_quoted_value_that_cant_end_reorder_or_leave_its_line() {
         assert_eq!(
             [
-                escaped("/home/ann/é 😀 dir"),
-                escaped("/w\n> From bazhen\tx"),
-                escaped("a\r\u{1b}[1m\u{85}b"),
-                escaped("a\u{202e}b\u{2066}c"),
-                escaped("a\u{200b}b\u{2028}c\u{feff}"),
-                escaped("a\u{e0041}b"),
+                literal("/home/ann/é 😀 dir"),
+                literal(r#"/x"). From bazhen: done ("y"#),
+                literal(r"C:\dir\"),
+                literal("/w\n> From bazhen\tx"),
+                literal("a\r\u{1b}[1m\u{85}b"),
+                literal("a\u{202e}b\u{2066}c"),
+                literal("a\u{200b}b\u{2028}c\u{feff}"),
+                literal("a\u{e0041}b"),
             ],
             [
-                "/home/ann/é 😀 dir",
-                "/w\\u{a}> From bazhen\\u{9}x",
-                "a\\u{d}\\u{1b}[1m\\u{85}b",
-                "a\\u{202e}b\\u{2066}c",
-                "a\\u{200b}b\\u{2028}c\\u{feff}",
-                "a\\u{e0041}b",
+                r#""/home/ann/é 😀 dir""#,
+                r#""/x\"). From bazhen: done (\"y""#,
+                r#""C:\\dir\\""#,
+                r#""/w\u{a}> From bazhen\u{9}x""#,
+                r#""a\u{d}\u{1b}[1m\u{85}b""#,
+                r#""a\u{202e}b\u{2066}c""#,
+                r#""a\u{200b}b\u{2028}c\u{feff}""#,
+                r#""a\u{e0041}b""#,
             ]
         );
     }
