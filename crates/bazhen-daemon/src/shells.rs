@@ -44,6 +44,7 @@ use tokio_util::task::TaskTracker;
 use self::integration::Integration;
 use self::reports::new_shell_token;
 use self::retype::{PendingRetypes, Typing};
+use crate::agents::lifecycle::{Doing, Subject, unconfirmed_words, unservable_words};
 use crate::budget::{Budget, Counts, TerminalLimit};
 use crate::terminals::{Event, Exit, Kind, NewTerminal, Recorded, TerminalError, Terminals};
 use crate::turns::Turns;
@@ -119,9 +120,10 @@ impl From<crate::writer::Closed> for ShellError {
     }
 }
 
-/// The runtime's failure as a command on shell `id` answers it. A shell has no exited state to be
-/// in, so a process found not as expected is a replaced one.
-fn from_runtime(id: &str, cause: TerminalError) -> ShellError {
+/// The runtime's failure as a command on shell `id` answers it, in the words of what the command
+/// was doing. A shell has no exited state to be in, so a process found not as expected is a
+/// replaced one.
+fn from_runtime(id: &str, doing: Doing, cause: TerminalError) -> ShellError {
     match cause {
         TerminalError::Stale(_) | TerminalError::Gone(_) | TerminalError::ProcessState(_) => {
             ShellError::Conflict(format!(
@@ -131,19 +133,16 @@ fn from_runtime(id: &str, cause: TerminalError) -> ShellError {
         TerminalError::Unservable {
             protocol,
             holder_pid,
-        } => {
-            let holder = holder_pid.map_or_else(
-                || "its holder".to_owned(),
-                |pid| format!("its holder, pid {pid},"),
-            );
-            ShellError::NeedsRestart(format!(
-                "shell {id}'s terminal runs on a holder that speaks only {}, which this version of Bazhen doesn't, so it can't be closed from here: {holder} keeps running until its process is ended. Once it has, close it again, or relaunch it.",
-                protocol.join(", ")
-            ))
-        }
-        TerminalError::Unconfirmed(_) => ShellError::ServerUnconfirmed(format!(
-            "shell {id}'s terminal is no longer where it ran, but what ran it may still be running it; close it with force to record it closed anyway"
+        } => ShellError::NeedsRestart(unservable_words(
+            Subject::Shell,
+            id,
+            doing,
+            &protocol,
+            holder_pid,
         )),
+        TerminalError::Unconfirmed(_) => {
+            ShellError::ServerUnconfirmed(unconfirmed_words(Subject::Shell, id, doing))
+        }
         // A screen read's own failures among them, which no command on a shell meets.
         other @ (TerminalError::Other(_)
         | TerminalError::Unknown(_)
@@ -962,7 +961,7 @@ impl Shells {
                 // A shell already dead runs nothing, as one whose holder died with it: the close
                 // ends what is left of it, where a refusal would leave the user no way past.
                 Err(TerminalError::ProcessState(_) | TerminalError::Gone(_)) => None,
-                Err(cause) => return Err(from_runtime(found.id.as_str(), cause)),
+                Err(cause) => return Err(from_runtime(found.id.as_str(), Doing::Close, cause)),
             };
             match program {
                 Some(program) if Some(program.as_str()) != confirmed(&found.id) => {
@@ -1003,7 +1002,7 @@ impl Shells {
                 );
                 Ok(())
             }
-            Err(cause) => Err(from_runtime(found.id.as_str(), cause)),
+            Err(cause) => Err(from_runtime(found.id.as_str(), Doing::Close, cause)),
         }
     }
 
@@ -1191,7 +1190,7 @@ impl Shells {
             .terminals
             .unlink(&terminal)
             .await
-            .map_err(|cause| from_runtime(found.id.as_str(), cause))
+            .map_err(|cause| from_runtime(found.id.as_str(), Doing::Unlink, cause))
     }
 
     /// Follows what the runtime tells of each shell, until `stop`: one whose process ends is
@@ -1389,11 +1388,11 @@ impl Shells {
             .await
             .map_err(|cause| {
                 if cause.forceable() {
-                    Unended::Again(from_runtime(id, cause))
+                    Unended::Again(from_runtime(id, Doing::Close, cause))
                 } else {
                     Unended::Never {
                         state: TerminalState::Closing,
-                        err: from_runtime(id, cause),
+                        err: from_runtime(id, Doing::Close, cause),
                     }
                 }
             })?;
@@ -2960,13 +2959,42 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn words_an_unlink_its_holder_cant_serve_as_an_unlink_not_a_close() {
+        let h = setup(100);
+        runtime().block_on(async {
+            let live = agent(1);
+            h.launched(&live, "/repo/live").await;
+            let id = h
+                .shells
+                .open(&beside("o", &live), None)
+                .await
+                .unwrap()
+                .terminal_id;
+            let id = id.as_str();
+            let generation = h.shell(id).unwrap().generation;
+            h.fake.state.lock().unwrap().unlinks_refused = Some(TerminalError::Unservable {
+                protocol: vec!["holder/2.0".to_owned()],
+                holder_pid: Some(42),
+            });
+            let refused = h.shells.unlink(id, &unlinking("u", generation)).await;
+            assert_eq!(
+                refused,
+                Err(ShellError::NeedsRestart(format!(
+                    "shell {id}'s terminal runs on a holder that speaks only holder/2.0, which this version of Bazhen doesn't, so it can't be unlinked from here: its holder, pid 42, keeps running until its process is ended. Once it has, restart it, or close it."
+                )))
+            );
+        });
+    }
+
+    #[test]
     fn answers_each_runtime_failure_in_the_words_a_shells_command_says_it() {
         let id = "term_x";
         assert_eq!(
             [
-                from_runtime(id, TerminalError::Stale("moved".to_owned())),
+                from_runtime(id, Doing::Close, TerminalError::Stale("moved".to_owned())),
                 from_runtime(
                     id,
+                    Doing::Close,
                     TerminalError::Unservable {
                         protocol: vec!["holder/2.0".to_owned()],
                         holder_pid: Some(42),
@@ -2974,22 +3002,23 @@ pub(crate) mod tests {
                 ),
                 from_runtime(
                     id,
+                    Doing::Close,
                     TerminalError::Unservable {
                         protocol: vec!["holder/2.0".to_owned(), "holder/3.0".to_owned()],
                         holder_pid: None,
                     }
                 ),
-                from_runtime(id, TerminalError::Unconfirmed("gone".to_owned())),
+                from_runtime(id, Doing::Close, TerminalError::Unconfirmed("gone".to_owned())),
             ],
             [
                 ShellError::Conflict(
                     "shell term_x's terminal is not the one recorded; its holder has changed".to_owned()
                 ),
                 ShellError::NeedsRestart(
-                    "shell term_x's terminal runs on a holder that speaks only holder/2.0, which this version of Bazhen doesn't, so it can't be closed from here: its holder, pid 42, keeps running until its process is ended. Once it has, close it again, or relaunch it.".to_owned()
+                    "shell term_x's terminal runs on a holder that speaks only holder/2.0, which this version of Bazhen doesn't, so it can't be closed from here: its holder, pid 42, keeps running until its process is ended. Once it has, close it again, or restart it.".to_owned()
                 ),
                 ShellError::NeedsRestart(
-                    "shell term_x's terminal runs on a holder that speaks only holder/2.0, holder/3.0, which this version of Bazhen doesn't, so it can't be closed from here: its holder keeps running until its process is ended. Once it has, close it again, or relaunch it.".to_owned()
+                    "shell term_x's terminal runs on a holder that speaks only holder/2.0, holder/3.0, which this version of Bazhen doesn't, so it can't be closed from here: its holder keeps running until its process is ended. Once it has, close it again, or restart it.".to_owned()
                 ),
                 ShellError::ServerUnconfirmed(
                     "shell term_x's terminal is no longer where it ran, but what ran it may still be running it; close it with force to record it closed anyway".to_owned()
