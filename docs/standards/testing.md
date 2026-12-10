@@ -773,7 +773,7 @@ A test owns everything it touches and leaves nothing behind.
   quote open, as a prose apostrophe does, counts if either reading of that quote is a kill. It
   accepts these gaps: a kill program held in a constant or a shell variable, or printed by a
   substitution whose line doesn't name it; a plain `$var` operand, whatever it holds; a launcher
-  not on its list, or a kill program more than four arguments after one; operands `xargs`
+  not on its list, or a kill program handed to one in a later statement; operands `xargs`
   appends; `eval`, whose arguments join into a line the check never reads whole; process
   substitution, `<(…)`; an apostrophe in a heredoc body, which reads as a quote; a literal's
   `\x` and `\u` escapes; in TypeScript, `Reflect.get`, `require` and dynamic

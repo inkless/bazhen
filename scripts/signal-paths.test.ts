@@ -41,3 +41,15 @@ describe("kills by a process started to send them", () => {
     expect(allowedSignalFailures("scripts/signal-paths.test.ts", "const a = 1;\n")).toEqual([]);
   });
 });
+
+describe("a program's arguments as separate literals", () => {
+  it("reads them to the end of the statement alone, and a wrapper's verb outside any call", () => {
+    const sources = [
+      'execFileSync("systemctl", ["--user", "show", "-p", "ActiveState", "--value", "--no-pager", unit]);',
+      'const a = "systemctl"; const b = ["--user", "show", "x", "y", "z", "kill"];',
+      'const e = "env"; const f = ["A=1", "B=2", "C=3", "D=4", "pkill"];',
+      'systemctl([describe("stop")]);',
+    ];
+    expect(sources.map((source) => rawSignalCalls("a.ts", source))).toEqual([[], [], [], []]);
+  });
+});
