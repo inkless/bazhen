@@ -918,6 +918,53 @@ fn judges_the_delegators_directory_by_where_it_leads_and_refuses_one_that_is_gon
 }
 
 #[test]
+fn holds_an_agent_a_delegator_launched_to_its_own_narrower_directory_when_it_launches() {
+    let f = fixture(pull());
+    coordinated(&f, "p", &f.to);
+    let root = root_of(&f, &f.to);
+    std::fs::create_dir_all(root.join("sub/deeper")).unwrap();
+    let child = assignee(
+        &f,
+        &delegate_as(&f, Some(&f.to), &launching_in("d1", &root.join("sub"))),
+    );
+    f.set_state(&child, "running");
+    coordinated(&f, "c", &child);
+    let deeper = delegate_as(
+        &f,
+        Some(&child),
+        &launching_in("d2", &root.join("sub/deeper")),
+    );
+    let before = agents(&f);
+    let wider = refused(&delegate_as(&f, Some(&child), &launching_in("d3", &root)));
+    assert_eq!(
+        (launched(&f, &assignee(&f, &deeper)).1, wider, agents(&f)),
+        (
+            real(&root.join("sub/deeper")),
+            outside(Path::new(&real(&root.join("sub"))), root.to_str().unwrap()),
+            before
+        )
+    );
+}
+
+#[test]
+fn leaves_a_refused_launchs_key_free_for_one_asked_under_the_delegators_directory() {
+    let f = fixture(pull());
+    coordinated(&f, "p", &f.to);
+    let root = root_of(&f, &f.to);
+    std::fs::create_dir(root.join("sub")).unwrap();
+    let wide = refused(&delegate_as(
+        &f,
+        Some(&f.to),
+        &launching_in("d", Path::new("/")),
+    ));
+    let narrowed = delegate_as(&f, Some(&f.to), &launching_in("d", &root.join("sub")));
+    assert_eq!(
+        (wide, narrowed.0, launched(&f, &assignee(&f, &narrowed)).1),
+        (outside(&root, "/"), 200, real(&root.join("sub")))
+    );
+}
+
+#[test]
 fn launches_the_humans_agent_anywhere_recorded_as_asked() {
     let f = fixture(pull());
     let root = root_of(&f, &f.to);
