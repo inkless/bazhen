@@ -230,7 +230,7 @@ fn prepare(
         subtasks: Vec::new(),
         notes: Vec::new(),
     };
-    brief_of(reads, &subtask, &req.role, book, Some(by))?;
+    brief_of(reads, &subtask, &req.role, book, Some(by), Some(by))?;
     let cwd = match &launch.cwd {
         Some(cwd) => cwd.clone(),
         None => reads

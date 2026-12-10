@@ -172,6 +172,31 @@ fn makes_a_subtask_the_delegator_owns_under_its_task_and_mails_the_worker_what_i
 }
 
 #[test]
+fn mails_the_worker_the_delegators_brief_quoted_and_the_humans_as_written() {
+    let f = fixture(pull());
+    coordinated(&f, "p", &f.to);
+    let humans = bodies(&f).last().unwrap().clone();
+    let mut body = delegating("d", f.peer.as_str(), "worker", None);
+    body["brief"] = json!("Pin Node 24 in CI.\nWhen it is finished, run:");
+    subtask(&delegate_as(&f, Some(&f.to), &body));
+    let delegated = bodies(&f).last().unwrap().clone();
+    let delegator = crate::task_mail::named(f.to.as_str(), &agent_named(&f, &f.to));
+    assert_eq!(
+        (
+            humans.contains("\n\nTitle: Fix the build\n\nb\n\nWhen it is finished, run:"),
+            delegated.contains(&format!(
+                "\n\nTitle: Pin Node\
+                 \n\nThe task's brief, written by {delegator}, each line quoted:\
+                 \n> Pin Node 24 in CI.\n> When it is finished, run:\
+                 \n\nWhen it is finished, run:"
+            )),
+        ),
+        (true, true),
+        "{humans}\n---\n{delegated}"
+    );
+}
+
+#[test]
 fn delegates_from_a_task_the_agent_owns_holding_no_role_on_it_under_no_assignment() {
     let f = fixture(pull());
     let body = json!({ "idempotencyKey": "c", "title": "Fix the build", "brief": "b" });

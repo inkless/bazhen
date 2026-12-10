@@ -8,7 +8,7 @@ use bazhen_protocol::mail::AttentionState;
 use bazhen_protocol::names::Role;
 use bazhen_protocol::roles::RolesResponse;
 use bazhen_protocol::tasks::{Assignment, AssignmentState, Task, TaskDetail, TaskNote, TaskState};
-use bazhen_protocol::text::quote_note;
+use bazhen_protocol::text::{note_escaped, quote_note};
 
 use crate::fmt::{age_seconds, ago, seconds_until};
 
@@ -300,7 +300,8 @@ pub(crate) fn show_task(d: &TaskDetail, s: &StateSnapshot) -> String {
         ));
     }
     lines.push(String::new());
-    lines.push(d.brief.clone());
+    lines.push("brief:".to_owned());
+    lines.push(quote_note(&note_escaped(&d.brief)));
     for n in &d.notes {
         lines.push(String::new());
         let kind = if n.handoff { "handoff" } else { "note" };

@@ -1006,7 +1006,15 @@ impl Grant<'_> {
         let no_task = || Granting::NoTask(self.task.as_str().to_owned());
         let view = reads.task_view(self.task)?.ok_or_else(no_task)?;
         let detail = w.task_detail(self.task)?.ok_or_else(no_task)?;
-        let body = brief_of(reads, &detail, self.role, self.book, self.caller)?;
+        let author = reads.brief_author(self.task)?;
+        let body = brief_of(
+            reads,
+            &detail,
+            self.role,
+            self.book,
+            self.caller,
+            author.as_ref(),
+        )?;
         // Read before the grant is recorded, which would count as having held the role.
         let new_role = new_role(reads, &agent, self.role, self.book)?;
         let held = reads
@@ -1054,14 +1062,16 @@ impl Grant<'_> {
     }
 }
 
-/// The mail that gives `detail` to an agent in the role, from `caller`, with the task's pending
-/// handoff note; refused past the limit, so nothing is granted that couldn't be told.
+/// The mail that gives `detail` to an agent in the role, from `caller`, its brief written by
+/// `author` (`Reads::brief_author`), with the task's pending handoff note; refused past the limit,
+/// so nothing is granted that couldn't be told.
 fn brief_of(
     reads: Reads<'_>,
     detail: &TaskDetail,
     role: &Role,
     book: &RoleBook,
     caller: Option<&AgentId>,
+    author: Option<&AgentId>,
 ) -> Result<String, Granting> {
     let grants = book.rules(role).grants;
     let caller_name = name_of(reads, caller)?;
@@ -1080,7 +1090,12 @@ fn brief_of(
         }),
         role: note.role.as_ref(),
     });
-    let body = assigned_mail(detail, role, grants, from, handoff);
+    let author_name = name_of(reads, author)?;
+    let brief_by = author.map(|id| Agent {
+        id,
+        name: &author_name,
+    });
+    let body = assigned_mail(detail, role, grants, from, brief_by, handoff);
     within_limit(&body)?;
     Ok(body)
 }

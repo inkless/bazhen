@@ -18,7 +18,8 @@
     "brief": {
       "maxLength": 20000,
       "minLength": 1,
-      "type": "string"
+      "type": "string",
+      "x-bazhen-check": "briefText"
     },
     "fromTaskId": {
       "pattern": "^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",

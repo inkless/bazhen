@@ -4,7 +4,7 @@ import { hasLoneSurrogate } from "./holder.ts";
 import { HarnessId, Id, IdempotencyKey } from "./ids.ts";
 import { Role } from "./roles.ts";
 import { SendMessageRequest } from "./mail.ts";
-import { INVISIBLE, noteSafe, showable, TAG_CHARACTERS } from "./text.ts";
+import { BRIEF_TEXT_RULE, INVISIBLE, noteSafe, showable, TAG_CHARACTERS } from "./text.ts";
 
 export const TaskState = z.enum(["open", "done", "cancelled"]);
 export type TaskState = z.infer<typeof TaskState>;
@@ -31,6 +31,12 @@ export type AssignmentEndReason = z.infer<typeof AssignmentEndReason>;
 
 /** The instructions an assignee is mailed, so no longer than a message may be. */
 export const TaskBrief = z.string().min(1).max(20_000);
+
+/**
+ * A brief a request gives a task. It is mailed to whoever is given the task, so it holds what a
+ * message may. Only requests are held to it: a brief stored before keeps loading as `TaskBrief`.
+ */
+export const NewTaskBrief = TaskBrief.refine(noteSafe, { message: BRIEF_TEXT_RULE });
 export const TaskTitle = z.string().trim().min(1).max(200);
 
 /** Whether a title is fit for a line of its own: no control, bidirectional override or invisible. */
@@ -163,7 +169,7 @@ const Grant = z.object({ agentId: AgentRef, role: Role });
 export const CreateTaskRequest = z.object({
   idempotencyKey: IdempotencyKey,
   title: NewTaskTitle,
-  brief: TaskBrief,
+  brief: NewTaskBrief,
   parentTaskId: Id("task").optional(),
   assign: Grant.optional(),
 });
@@ -239,7 +245,7 @@ export const DelegateTaskRequest = z
       .optional(),
     role: Role.default("worker"),
     title: NewTaskTitle,
-    brief: TaskBrief,
+    brief: NewTaskBrief,
   })
   .refine((r) => (r.agentId === undefined) !== (r.launch === undefined), {
     message: "name the agent to delegate to, or one to launch, not both",

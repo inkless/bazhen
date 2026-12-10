@@ -126,9 +126,11 @@ pub fn is_js_space(c: char) -> bool {
 /// No control character but newline and tab, no bidirectional override, nothing that draws as
 /// nothing, and no tag character.
 pub(crate) fn note_safe(text: &str) -> bool {
-    !text
-        .chars()
-        .any(|c| (unshowable(c) && c != '\n' && c != '\t') || invisible(c) || tag(c))
+    text.chars().all(note_char)
+}
+
+fn note_char(c: char) -> bool {
+    !((unshowable(c) && c != '\n' && c != '\t') || invisible(c) || tag(c))
 }
 
 /// C0 and C1 control characters, and the bidirectional embeddings, overrides and isolates.
@@ -168,6 +170,24 @@ fn invisible(c: char) -> bool {
 /// The tag characters, which draw as nothing anywhere but a model reads as text.
 fn tag(c: char) -> bool {
     matches!(c, '\u{e0000}'..='\u{e007f}')
+}
+
+/// `text` with each character a note can't hold written as `\u{…}`, as `literal` writes them, and
+/// all else as it is: text stored before the note rule held it, as a task's brief, can then be
+/// shown without moving the cursor, clearing a line or reordering it.
+#[must_use]
+pub fn note_escaped(text: &str) -> String {
+    use std::fmt::Write as _;
+
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        if note_char(c) {
+            out.push(c);
+        } else {
+            let _ = write!(out, "\\u{{{:x}}}", u32::from(c));
+        }
+    }
+    out
 }
 
 /// A note as it is shown under who wrote it: each line led by `> `, an empty one by `>`.
@@ -345,6 +365,21 @@ mod tests {
                 r#""a\u{200b}b\u{2028}c\u{feff}""#,
                 r#""a\u{e0041}b""#,
             ]
+        );
+    }
+
+    #[test]
+    fn escapes_what_a_note_cant_hold_and_leaves_a_note_that_holds_to_the_rule_as_it_is() {
+        let held = "Fix it:\n\tthe 😀 build\\u{1b}";
+        assert_eq!(
+            (
+                note_escaped(held),
+                note_escaped("a\r\u{1b}[K> b\u{85}\u{202e}c\u{200b}d\u{e0041}"),
+            ),
+            (
+                held.to_owned(),
+                r"a\u{d}\u{1b}[K> b\u{85}\u{202e}c\u{200b}d\u{e0041}".to_owned(),
+            )
         );
     }
 }

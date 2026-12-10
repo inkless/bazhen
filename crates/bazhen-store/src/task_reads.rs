@@ -148,6 +148,28 @@ impl Reads<'_> {
         detail(&tx, task)
     }
 
+    /// Who wrote task `task`'s brief: the agent that made the task, or `None` for the human. It
+    /// is read from the event that made the task, since the task's owner moves when a subtask
+    /// moves up, and falls to no one when it reaches the human.
+    ///
+    /// # Errors
+    ///
+    /// [`TaskReadError`] for no such task, for a maker that is neither the human nor an agent, or
+    /// when `SQLite` fails.
+    pub fn brief_author(self, task: &TaskId) -> Result<Option<AgentId>, TaskReadError> {
+        let actor: String = self.0.query_row(
+            "SELECT e.actor FROM tasks t JOIN events e ON e.id = t.created_event_id WHERE t.id = ?",
+            [task.as_str()],
+            |row| row.get(0),
+        )?;
+        if actor == "human" {
+            return Ok(None);
+        }
+        Ok(Some(serde_json::from_value(serde_json::Value::String(
+            actor,
+        ))?))
+    }
+
     /// The latest handoff note on the task written since it was last granted, which the brief of
     /// the next grant carries. One written before that grant was for that assignee, and is not
     /// handed on to every later one.

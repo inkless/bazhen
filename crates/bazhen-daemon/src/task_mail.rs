@@ -5,7 +5,7 @@ use bazhen_protocol::ids::AgentId;
 use bazhen_protocol::names::Role;
 use bazhen_protocol::roles::RoleDefinition;
 use bazhen_protocol::tasks::{Task, TaskDetail, TaskOutcome};
-use bazhen_protocol::text::{quote_note, trim};
+use bazhen_protocol::text::{note_escaped, quote_note, trim};
 
 use crate::devices::{control_or_format, whole};
 use crate::mail::{MAIL_LIMIT, length};
@@ -52,17 +52,18 @@ fn by(who: Who<'_>) -> String {
     who.map_or_else(|| "the human".to_owned(), agent_named)
 }
 
-/// What an agent is told when it is given a task: the brief, and the commands to answer with. A
-/// handoff note too long to carry is pointed at instead, and left out when even that won't fit:
-/// the task is still given, and `tasks show` still has it.
+/// What an agent is told when it is given a task: the brief, written by `brief_by`, and the
+/// commands to answer with. A handoff note too long to carry is pointed at instead, and left out
+/// when even that won't fit: the task is still given, and `tasks show` still has it.
 pub(crate) fn assigned_mail(
     task: &TaskDetail,
     role: &Role,
     grants: &[Role],
     from: Who<'_>,
+    brief_by: Who<'_>,
     handoff: Option<Handoff<'_>>,
 ) -> String {
-    let mail = |note: &[String]| assigned(task, role, grants, from, note);
+    let mail = |note: &[String]| assigned(task, role, grants, from, brief_by, note);
     let Some(handoff) = handoff else {
         return mail(&[]);
     };
@@ -111,11 +112,27 @@ fn handoff_lines(handoff: Handoff<'_>) -> [String; 3] {
     ]
 }
 
+/// The brief as the human wrote it, the instructions the task stands for; an agent's quoted under
+/// a line naming it, so none of it passes for Bazhen's own lines around it. Either is escaped as
+/// a note is shown, for a brief stored before the rule held it.
+fn brief(text: &str, by: Who<'_>) -> String {
+    let text = note_escaped(text);
+    match by {
+        None => text,
+        Some(agent) => format!(
+            "The task's brief, written by {}, each line quoted:\n{}",
+            agent_named(agent),
+            quote_note(&text)
+        ),
+    }
+}
+
 fn assigned(
     task: &TaskDetail,
     role: &Role,
     grants: &[Role],
     from: Who<'_>,
+    brief_by: Who<'_>,
     handoff: &[String],
 ) -> String {
     let id = &task.id;
@@ -131,7 +148,7 @@ fn assigned(
             by(from)
         ),
         format!("Title: {}", task.title),
-        task.brief.clone(),
+        brief(&task.brief, brief_by),
     ];
     lines.extend(handoff.iter().cloned());
     lines.push("When it is finished, run:".to_owned());

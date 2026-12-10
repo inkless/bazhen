@@ -108,13 +108,6 @@ pub(crate) const KNOWN_MISMATCHES: Known<'static> = &[
     ),
     (
         "DelegateTaskRequest",
-        "/brief",
-        "loneSurrogate",
-        OWNER_STRINGS,
-        LONE,
-    ),
-    (
-        "DelegateTaskRequest",
         "/idempotencyKey",
         "loneSurrogate",
         OWNER_STRINGS,
@@ -200,13 +193,6 @@ pub(crate) const KNOWN_MISMATCHES: Known<'static> = &[
     (
         "CloseShellRequest",
         "/idempotencyKey",
-        "loneSurrogate",
-        OWNER_STRINGS,
-        LONE,
-    ),
-    (
-        "CreateTaskRequest",
-        "/brief",
         "loneSurrogate",
         OWNER_STRINGS,
         LONE,
@@ -405,7 +391,7 @@ fn check_cases(check: &str) -> Option<Vec<(&'static str, String, bool)>> {
             ("zeroWidth", r#""a\u200bb""#, false),
             ("loneSurrogate", r#""a\ud800b""#, false),
         ]),
-        "messageText" => text(&[
+        "messageText" | "briefText" => text(&[
             ("plain", r#""line\nnext\ttab""#, true),
             ("control", r#""a\u0007b""#, false),
             ("return", r#""a\rb""#, false),
@@ -536,6 +522,7 @@ const ASTRAL_SAFE_CHECKS: &[&str] = &[
     "wellFormed",
     "noControl",
     "messageText",
+    "briefText",
 ];
 
 /// Where the schemas of a field are, on each side.

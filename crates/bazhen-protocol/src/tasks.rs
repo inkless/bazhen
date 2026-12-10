@@ -202,7 +202,7 @@ pub struct CreateTaskRequest {
     pub idempotency_key: String,
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::NewTaskTitle"))]
     pub title: String,
-    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::TaskBrief"))]
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::NewTaskBrief"))]
     pub brief: String,
     #[serde(
         default,
@@ -373,7 +373,7 @@ pub struct DelegateTaskRequest {
     pub role: Role,
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::NewTaskTitle"))]
     pub title: String,
-    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::TaskBrief"))]
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::NewTaskBrief"))]
     pub brief: String,
 }
 

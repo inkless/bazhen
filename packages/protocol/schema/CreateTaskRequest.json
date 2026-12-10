@@ -31,7 +31,8 @@
     "brief": {
       "maxLength": 20000,
       "minLength": 1,
-      "type": "string"
+      "type": "string",
+      "x-bazhen-check": "briefText"
     },
     "idempotencyKey": {
       "maxLength": 200,
