@@ -152,10 +152,11 @@ fn command_spans(p: &Patterns, file: &str, text: &str) -> Vec<String> {
 /// The targets a span names when it is a `make` command, as a person would type it: past any
 /// variables set for it, its words up to a shell operator or a word that ends a clause, less
 /// options and variables. `make check tset-real.` names check and tset-real, and `make check and
-/// tset-real` the same: a connective is skipped, not read as a target. A span whose words
+/// tset-real` the same: where the span is prose, not a shell command, a connective is skipped,
+/// not read as a target. A span whose words
 /// after `make` hold one that is no option, variable or target name reads on as prose, and names
 /// the first target alone.
-fn make_targets(p: &Patterns, span: &str) -> Vec<String> {
+fn make_targets(p: &Patterns, span: &str, prose: bool) -> Vec<String> {
     let Some(rest) = groups(&p.command, span).and_then(|c| c.get(1).copied().flatten()) else {
         return Vec::new();
     };
@@ -167,7 +168,7 @@ fn make_targets(p: &Patterns, span: &str) -> Vec<String> {
         let bare = word.trim_end_matches(['.', ',', ':', ';', '!', '?', ')', '…']);
         if MAKE_VALUE_FLAGS.contains(word) {
             i += 1;
-        } else if CONNECTIVES.contains(&bare) {
+        } else if prose && CONNECTIVES.contains(&bare) {
             if bare != *word {
                 return targets;
             }
@@ -227,7 +228,7 @@ pub fn failures(tree: &dyn Tree, menu: &BTreeSet<String>) -> Vec<Finding> {
         };
         let named: BTreeSet<String> = command_spans(p, file, &text)
             .iter()
-            .flat_map(|span| make_targets(p, span))
+            .flat_map(|span| make_targets(p, span, !shell_text(file)))
             .collect();
         out.extend(
             named
@@ -326,6 +327,7 @@ mod tests {
         let code = "spawn(\"make\", [\"gone\"]);\nrun('make', 'lost');\n// see `make stray`\nconst s = \"make prose\";\n";
         assert_eq!(off_menu("scripts/a.ts", code), ["gone", "lost", "stray"]);
         assert_eq!(off_menu("notes.txt", "`make gone`"), Vec::<String>::new());
+        assert_eq!(off_menu("scripts/a.sh", "make check and\n"), ["and"]);
     }
 
     #[test]
