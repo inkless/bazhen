@@ -13,6 +13,11 @@ use crate::mail::{MAIL_LIMIT, length};
 /// The most UTF-16 units an item a verb raises for the human sums its news in.
 const SUMMARY_MAX: usize = 500;
 
+/// The most UTF-16 units a task's title takes in such an item, its quotes included. [`literal`]
+/// can write a title ten times as long as it is, and [`printable`] cutting the item inside the
+/// title would leave its quotes open and lose the words after it.
+const SUMMARY_TITLE_MAX: usize = 200;
+
 /// The note on a subtask cancelled because its parent finished.
 pub(crate) const CANCELLED_WITH_PARENT: &str = "Cancelled with its parent task.";
 
@@ -272,11 +277,19 @@ pub(crate) fn finished_mail(
 
 /// To whoever gave a worker its part, when the worker reports it done.
 pub(crate) fn completed_mail(task: &Task, worker: Agent<'_>, note: Option<&str>) -> String {
+    completed(worker, task, &literal(&task.title), note)
+}
+
+/// What the human's inbox says when a worker the human gave its part reports it done.
+pub(crate) fn completed_summary(task: &Task, worker: Agent<'_>, note: Option<&str>) -> String {
+    printable(&completed(worker, task, &summary_title(&task.title), note))
+}
+
+fn completed(worker: Agent<'_>, task: &Task, title: &str, note: Option<&str>) -> String {
     let head = format!(
-        "{} finished its part of task {} ({}).",
+        "{} finished its part of task {} ({title}).",
         agent_named(worker),
-        task.id,
-        literal(&task.title)
+        task.id
     );
     with_note(head, note)
 }
@@ -293,11 +306,31 @@ pub(crate) fn cancelled_mail(task: &Task, from: Who<'_>) -> String {
 
 /// What the human's inbox says of a task an agent finished.
 pub(crate) fn done_summary(task: &Task, note: Option<&str>) -> String {
-    let title = literal(&task.title);
+    let title = summary_title(&task.title);
     printable(&match note {
         None => format!("Task {} ({title}) is done.", task.id),
         Some(note) => format!("Task {} ({title}) is done: {note}", task.id),
     })
+}
+
+/// `title` as [`literal`] writes it, cut short past [`SUMMARY_TITLE_MAX`] with an ellipsis inside
+/// its quotes, so an inbox item keeps them closed and keeps the words after them.
+pub(crate) fn summary_title(title: &str) -> String {
+    let whole = literal(title);
+    if length(&whole) <= SUMMARY_TITLE_MAX {
+        return whole;
+    }
+    let mut kept = String::new();
+    for c in title.chars() {
+        kept.push(c);
+        if length(&literal(&kept)) + '…'.len_utf16() > SUMMARY_TITLE_MAX {
+            kept.pop();
+            break;
+        }
+    }
+    let quoted = literal(&kept);
+    let open = quoted.strip_suffix('"').unwrap_or(&quoted);
+    format!("{open}…\"")
 }
 
 /// `text` as one line the inbox can show: each run of control and format characters, and of the

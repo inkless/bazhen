@@ -385,3 +385,32 @@ fn writes_a_tasks_title_as_one_quoted_value_in_every_mail_so_it_cant_close_its_p
         .collect();
     assert_eq!(raw, Vec::<&str>::new(), "{mails:#?}");
 }
+
+#[test]
+fn cuts_a_long_title_short_inside_its_quotes_so_an_inbox_item_keeps_them_closed_and_its_words() {
+    let mut task = named();
+    task.title = "\\".repeat(200);
+    let name = "w".repeat(40);
+    let worker = Agent {
+        id: &agent(),
+        name: &name,
+    };
+    let cut = format!("\"{}…\"", "\\\\".repeat(98));
+    let note = "n".repeat(600);
+    assert_eq!(
+        (
+            completed_summary(&task, worker, None),
+            done_summary(&task, Some(&note))
+                .starts_with(&format!("Task {TASK} ({cut}) is done: n")),
+            summary_title("Fix the build"),
+        ),
+        (
+            format!(
+                "{name} ({}) finished its part of task {TASK} ({cut}).",
+                agent()
+            ),
+            true,
+            "\"Fix the build\"".to_owned(),
+        )
+    );
+}

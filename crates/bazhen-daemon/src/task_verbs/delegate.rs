@@ -19,7 +19,6 @@ use bazhen_protocol::names::Role;
 use bazhen_protocol::tasks::{
     CreateTaskResponse, DelegateTaskRequest, Launch, TaskDetail, TaskState,
 };
-use bazhen_protocol::text::literal;
 use bazhen_store::{NewTask, Reads, Store, Writer as StoreWriter};
 use serde::Serialize;
 
@@ -30,7 +29,7 @@ use crate::failure::failure_detail;
 use crate::mail::{CLOSED_CALLER, Queued, Sending};
 use crate::roles::RolesNow;
 use crate::routes::Shared;
-use crate::task_mail::printable;
+use crate::task_mail::{printable, summary_title};
 
 /// The delegation as the TypeScript daemon kept it under its key: the agent as resolved, and
 /// no agent when it launches one.
@@ -361,7 +360,7 @@ impl Unworked {
             "{} launched this agent to delegate {} to it, but the delegation was then refused \
              ({}). Close it if it isn't needed.",
             self.by,
-            literal(&self.title),
+            summary_title(&self.title),
             self.why
         ));
         store.once(&self.key, "{}", |w| {

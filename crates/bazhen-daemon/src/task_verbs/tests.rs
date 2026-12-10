@@ -1555,7 +1555,7 @@ fn raises_task_done_for_the_human_on_whoever_finished_its_task_or_part_and_on_no
             (
                 f.to.as_str().to_owned(),
                 "task_done".to_owned(),
-                printable(&completed_mail(&named(&f, &part), worker, None)),
+                completed_summary(&named(&f, &part), worker, None),
                 Some(part)
             ),
             (
