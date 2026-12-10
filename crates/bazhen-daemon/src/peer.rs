@@ -932,13 +932,13 @@ fn tool_call(line: &[i32], server_at: usize, daemon_line: &DaemonLine) -> Readin
     };
     match daemon_line() {
         Ok(daemon) if daemon.contains(started) => Reading::Refused(
-            "the caller runs under the Codex tool call that runs Bazhen's daemon, which is no \
+            "the caller runs under the tool call that runs Bazhen's daemon, which is no \
              thread's"
                 .to_owned(),
         ),
         Ok(_) => Reading::Codex(Via::Server),
         Err(why) => Reading::Refused(format!(
-            "the caller runs under a Codex app-server, and the daemon's own line, which says \
+            "the caller runs under an app-server, and the daemon's own line, which says \
              whether that server runs the daemon, can't be read: {why}"
         )),
     }
@@ -1446,7 +1446,7 @@ mod tests {
         };
         let orphan = |session| via(900, chain(150, session, &[700, 690, 680, 900, 1]));
         let launched = Reading::Refused(
-            "the caller runs under the Codex tool call that runs Bazhen's daemon, which is no \
+            "the caller runs under the tool call that runs Bazhen's daemon, which is no \
              thread's"
                 .to_owned(),
         );
@@ -1461,7 +1461,7 @@ mod tests {
                 launched.clone(),
                 launched,
                 Reading::Refused(
-                    "the caller runs under a Codex app-server, and the daemon's own line, which \
+                    "the caller runs under an app-server, and the daemon's own line, which \
                      says whether that server runs the daemon, can't be read: unlisted"
                         .to_owned()
                 ),
