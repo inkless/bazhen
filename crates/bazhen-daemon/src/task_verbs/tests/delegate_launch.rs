@@ -1,5 +1,8 @@
 //! `POST /v1/tasks/delegate` with `launch`, its cases ported from the TypeScript daemon's tests.
 
+use std::os::unix::fs::symlink;
+use std::path::{Path, PathBuf};
+
 use axum::response::Response;
 
 use super::delegate::{coordinated, delegate_as, delegating, kept, subtask, tasks};
@@ -226,7 +229,7 @@ fn launches_one_in_the_delegators_directory_recording_who_launched_it_and_mails_
         ),
         (
             Some(to.to_owned()),
-            launched(&f, &f.to).1,
+            real(&root_of(&f, &f.to)),
             true,
             format!(
                 r#"{{"caller":"{to}","launch":{{"harness":"claude-code"}},"role":"worker","title":"Pin Node","brief":"Pin Node 24 in CI."}}"#
@@ -754,17 +757,238 @@ fn delegate_over(f: &Fixture, agents: Arc<Agents>, caller: &AgentId, body: &Valu
         .block_on(async { answered(delegate(State(shared), caller, body).await).await })
 }
 
+/// The delegation of a launch in `cwd`, under `key`.
+fn launching_in(key: &str, cwd: &Path) -> Value {
+    let mut body = launching(key, "worker", None);
+    body["launch"]["cwd"] = json!(cwd.to_str().unwrap());
+    body
+}
+
+/// The directory `agent` was launched in, as its launch recorded it.
+fn root_of(f: &Fixture, agent: &AgentId) -> PathBuf {
+    PathBuf::from(launched(f, agent).1)
+}
+
+/// Where `path` leads, every link and `..` followed.
+fn real(path: &Path) -> String {
+    std::fs::canonicalize(path)
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .to_owned()
+}
+
+/// Records `agent` as launched in `cwd`.
+fn moved_to(f: &Fixture, agent: &AgentId, cwd: &Path) {
+    let (id, cwd) = (agent.as_str().to_owned(), cwd.to_str().unwrap().to_owned());
+    sql(f, move |db| {
+        db.execute(
+            "UPDATE agent_sessions SET cwd = ? WHERE id = ?",
+            (&cwd, &id),
+        )
+    });
+}
+
+/// What an agent launched in `root` is told when it asks to launch one in `dir`.
+fn outside(root: &Path, dir: &str) -> (u16, String) {
+    (
+        403,
+        format!(
+            "an agent launches agents only under the directory it was launched in, {}: {dir} is \
+             not under it",
+            root.display()
+        ),
+    )
+}
+
 #[test]
-fn launches_it_in_the_directory_the_launch_asks_for() {
+fn launches_it_in_the_delegators_directory_or_under_it_recorded_where_a_link_leads() {
     let f = fixture(pull());
     coordinated(&f, "p", &f.to);
-    let other = std::path::Path::new(&launched(&f, &f.to).1).with_file_name("other");
-    std::fs::create_dir(&other).unwrap();
-    let other = other.to_str().unwrap().to_owned();
-    let mut body = launching("d", "worker", None);
-    body["launch"]["cwd"] = json!(other);
-    let worker = assignee(&f, &delegate_as(&f, Some(&f.to), &body));
-    assert_eq!(launched(&f, &worker).1, other);
+    let root = root_of(&f, &f.to);
+    std::fs::create_dir(root.join("sub")).unwrap();
+    symlink(root.join("sub"), root.join("into-sub")).unwrap();
+    let recorded = [root.clone(), root.join("sub"), root.join("into-sub")]
+        .iter()
+        .enumerate()
+        .map(|(n, cwd)| {
+            let answer = delegate_as(&f, Some(&f.to), &launching_in(&format!("d{n}"), cwd));
+            launched(&f, &assignee(&f, &answer)).1
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        recorded,
+        [
+            real(&root),
+            real(&root.join("sub")),
+            real(&root.join("sub"))
+        ]
+    );
+}
+
+#[test]
+fn refuses_a_launch_outside_the_delegators_directory_launching_and_delegating_nothing() {
+    let f = fixture(pull());
+    coordinated(&f, "p", &f.to);
+    let root = root_of(&f, &f.to);
+    let home = root.parent().unwrap().to_owned();
+    std::fs::create_dir(root.join("sub")).unwrap();
+    std::fs::create_dir(home.join("repo-other")).unwrap();
+    symlink(&home, root.join("up")).unwrap();
+    let before = (agents(&f), tasks(&f).len());
+    let asked = [
+        PathBuf::from("/"),
+        PathBuf::from("~"),
+        home.join("repo-other"),
+        root.join("sub/../.."),
+        root.join("up"),
+    ];
+    let answers = asked
+        .iter()
+        .enumerate()
+        .map(|(n, cwd)| {
+            refused(&delegate_as(
+                &f,
+                Some(&f.to),
+                &launching_in(&format!("d{n}"), cwd),
+            ))
+        })
+        .collect::<Vec<_>>();
+    let home_named = home.to_str().unwrap();
+    assert_eq!(
+        (answers, (agents(&f), tasks(&f).len())),
+        (
+            vec![
+                outside(&root, "/"),
+                outside(&root, home_named),
+                outside(&root, &format!("{home_named}/repo-other")),
+                outside(&root, &format!("{}/sub/../..", root.display())),
+                outside(&root, &format!("{}/up", root.display())),
+            ],
+            before
+        )
+    );
+}
+
+#[test]
+fn judges_the_delegators_directory_by_where_it_leads_and_refuses_one_that_is_gone() {
+    let f = fixture(pull());
+    coordinated(&f, "p", &f.to);
+    let root = root_of(&f, &f.to);
+    let home = root.parent().unwrap().to_owned();
+    std::fs::create_dir(root.join("sub")).unwrap();
+    std::fs::create_dir(home.join("beside")).unwrap();
+    let linked = home.join("linked-repo");
+    symlink(&root, &linked).unwrap();
+    moved_to(&f, &f.to, &linked);
+    let under = delegate_as(&f, Some(&f.to), &launching_in("d1", &root.join("sub")));
+    let beside = refused(&delegate_as(
+        &f,
+        Some(&f.to),
+        &launching_in("d2", &home.join("beside")),
+    ));
+    let gone = home.join("gone");
+    moved_to(&f, &f.to, &gone);
+    let before = agents(&f);
+    let (status, why) = refused(&delegate_as(
+        &f,
+        Some(&f.to),
+        &launching_in("d3", &root.join("sub")),
+    ));
+    assert_eq!(
+        (
+            launched(&f, &assignee(&f, &under)).1,
+            beside,
+            status,
+            why.starts_with(&format!(
+                "the directory you were launched in, {}, can't be read: ",
+                gone.display()
+            )),
+            agents(&f)
+        ),
+        (
+            real(&root.join("sub")),
+            outside(&linked, &format!("{}/beside", home.display())),
+            403,
+            true,
+            before
+        ),
+        "{why}"
+    );
+}
+
+#[test]
+fn holds_an_agent_a_delegator_launched_to_its_own_narrower_directory_when_it_launches() {
+    let f = fixture(pull());
+    coordinated(&f, "p", &f.to);
+    let root = root_of(&f, &f.to);
+    std::fs::create_dir_all(root.join("sub/deeper")).unwrap();
+    let child = assignee(
+        &f,
+        &delegate_as(&f, Some(&f.to), &launching_in("d1", &root.join("sub"))),
+    );
+    f.set_state(&child, "running");
+    coordinated(&f, "c", &child);
+    let deeper = delegate_as(
+        &f,
+        Some(&child),
+        &launching_in("d2", &root.join("sub/deeper")),
+    );
+    let before = agents(&f);
+    let wider = refused(&delegate_as(&f, Some(&child), &launching_in("d3", &root)));
+    assert_eq!(
+        (launched(&f, &assignee(&f, &deeper)).1, wider, agents(&f)),
+        (
+            real(&root.join("sub/deeper")),
+            outside(Path::new(&real(&root.join("sub"))), root.to_str().unwrap()),
+            before
+        )
+    );
+}
+
+#[test]
+fn leaves_a_refused_launchs_key_free_for_one_asked_under_the_delegators_directory() {
+    let f = fixture(pull());
+    coordinated(&f, "p", &f.to);
+    let root = root_of(&f, &f.to);
+    std::fs::create_dir(root.join("sub")).unwrap();
+    let wide = refused(&delegate_as(
+        &f,
+        Some(&f.to),
+        &launching_in("d", Path::new("/")),
+    ));
+    let narrowed = delegate_as(&f, Some(&f.to), &launching_in("d", &root.join("sub")));
+    assert_eq!(
+        (wide, narrowed.0, launched(&f, &assignee(&f, &narrowed)).1),
+        (outside(&root, "/"), 200, real(&root.join("sub")))
+    );
+}
+
+#[test]
+fn launches_the_humans_agent_anywhere_recorded_as_asked() {
+    let f = fixture(pull());
+    let root = root_of(&f, &f.to);
+    let home = root.parent().unwrap().to_owned();
+    symlink(&root, home.join("linked-repo")).unwrap();
+    let agents_of = Arc::clone(f.shared.agents.as_ref().unwrap());
+    let recorded = ["/", "~/linked-repo"].map(|cwd| {
+        let request = LaunchAgentRequest {
+            idempotency_key: format!("human:{cwd}"),
+            cwd: cwd.to_owned(),
+            role: None,
+            ..launch_of(&f, "h", &f.to)
+        };
+        let agent = f
+            .runtime
+            .block_on(agents_of.launch(&request))
+            .unwrap()
+            .agent_id;
+        launched(&f, &agent).1
+    });
+    assert_eq!(
+        recorded,
+        ["/".to_owned(), format!("{}/linked-repo", home.display())]
+    );
 }
 
 #[test]

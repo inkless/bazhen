@@ -327,6 +327,8 @@ pub struct Launch {
         deserialize_with = "crate::nullable::optional",
         skip_serializing_if = "Option::is_none"
     )]
+    /// Where the agent starts: the delegating agent's own directory or one under it, judged by
+    /// where it leads, and refused (403) anywhere else. Without it, that agent's own directory.
     #[cfg_attr(feature = "schema", schemars(with = "String", length(min = 1)))]
     pub cwd: Option<String>,
     #[serde(

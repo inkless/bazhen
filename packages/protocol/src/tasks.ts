@@ -239,6 +239,10 @@ export const DelegateTaskRequest = z
     launch: z
       .object({
         harness: HarnessId,
+        /**
+         * Where the agent starts: the delegating agent's own directory or one under it, judged by
+         * where it leads, and refused (403) anywhere else. Without it, that agent's own directory.
+         */
         cwd: z.string().min(1).optional(),
         name: AgentName.optional(),
       })

@@ -89,6 +89,9 @@ pub(crate) enum AgentError {
     /// The daemon can't do it as it runs now, or the environment couldn't just now.
     #[error("{0}")]
     Unavailable(String),
+    /// The calling agent may not ask it.
+    #[error("{0}")]
+    Forbidden(String),
     /// A step on the agent's linked shells, answered as the shells' own.
     #[error(transparent)]
     Shells(ShellError),
@@ -320,6 +323,30 @@ fn check_launch_limits(
         )));
     }
     Ok(())
+}
+
+/// Where `cwd` leads, refused unless that lies under where `root` leads.
+fn beneath(cwd: &str, root: &str) -> Result<String, AgentError> {
+    let within = std::fs::canonicalize(root).map_err(|err| {
+        AgentError::Forbidden(format!(
+            "the directory you were launched in, {root}, can't be read: {err}"
+        ))
+    })?;
+    let real = std::fs::canonicalize(cwd).map_err(|err| match err.kind() {
+        std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory => {
+            AgentError::Invalid(format!("{cwd} does not exist"))
+        }
+        _ => AgentError::Internal(format!("{cwd} can't be read: {err}")),
+    })?;
+    if !real.starts_with(&within) {
+        return Err(AgentError::Forbidden(format!(
+            "an agent launches agents only under the directory it was launched in, {root}: {cwd} \
+             is not under it"
+        )));
+    }
+    real.into_os_string().into_string().map_err(|real| {
+        AgentError::Invalid(format!("{cwd} leads to {}, not UTF-8", real.display()))
+    })
 }
 
 /// What a launch records of itself before anything starts.
@@ -615,6 +642,10 @@ impl Agents {
             )));
         }
         let cwd = resolve_directory(&req.cwd, &self.deps.home)?;
+        let cwd = match by {
+            Some(by) => self.beneath_launcher(cwd, by).await?,
+            None => cwd,
+        };
         let project = req
             .project
             .clone()
@@ -674,6 +705,27 @@ impl Agents {
             self.settle_start(&key, asked, launched, launching).await?,
             true,
         ))
+    }
+
+    /// `cwd` as it resolves, every link and `..` followed, where that lies under the directory `by`
+    /// was launched in: an agent's files are read only from under its own directory, so one it
+    /// launches gets no wider a directory than its own.
+    async fn beneath_launcher(&self, cwd: String, by: &AgentId) -> Result<String, AgentError> {
+        let (store, by) = (self.deps.store.clone(), by.clone());
+        self.deps
+            .tracker
+            .spawn_blocking(move || {
+                let root = store
+                    .reader()?
+                    .reads()
+                    .agent_cwd(by.as_str())?
+                    .ok_or_else(|| AgentError::Unknown(by.as_str().to_owned()))?;
+                beneath(&cwd, &root)
+            })
+            .await
+            .map_err(|err| {
+                AgentError::Internal(format!("a launch directory's check ended: {err}"))
+            })?
     }
 
     /// Starts what `launched` recorded, and records how it went, answering the key with it.

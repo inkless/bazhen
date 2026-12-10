@@ -121,8 +121,10 @@ pub(crate) const TASKS_USAGE: &str = "usage:
 <agent> is an agent's name or id, and <role> one of the roles bazhen roles lists. send sends to
 everyone else on the task, and exits 4 if it skipped anyone; with --wait, as agents send --wait.
 wait exits 0 once the task is done, or no one is still on it and someone completed their part, 1
-if it is cancelled, and 5 if the timeout runs out, as agents wait. delegate --launch waits for the
-agent's harness to start, as agents launch, and exits 5 if the delegation is under way still.";
+if it is cancelled, and 5 if the timeout runs out, as agents wait. delegate --launch starts the
+agent in --dir, which must lie in the delegating agent's own directory or under it; without --dir,
+in that directory. It waits for the agent's harness to start, as agents launch, and exits 5 if the
+delegation is under way still.";
 
 pub(crate) const INBOX_USAGE: &str = "usage:
   bazhen inbox escalate <question> [--task <task>]";
