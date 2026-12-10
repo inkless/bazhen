@@ -510,7 +510,7 @@ pub(crate) mod fake {
             self.reached.acquire().await.unwrap().forget();
         }
 
-        async fn pass(held: Option<Self>) {
+        pub(crate) async fn pass(held: Option<Self>) {
             if let Some(held) = held {
                 held.reached.add_permits(1);
                 held.go.acquire().await.unwrap().forget();
