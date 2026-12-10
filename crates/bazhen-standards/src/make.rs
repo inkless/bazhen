@@ -138,6 +138,12 @@ fn is_target_name(word: &str) -> bool {
         && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
+/// Whether a physical line goes on to the next: it ends in an odd run of backslashes, the last
+/// of which is the continuation and the rest in pairs.
+fn continues(physical: &str) -> bool {
+    physical.chars().rev().take_while(|c| *c == '\\').count() % 2 == 1
+}
+
 /// The Makefile's lines, each continued line joined to the one it continues, with where it began.
 fn logical_lines(text: &str) -> Vec<(usize, String)> {
     let raw: Vec<&str> = text.split('\n').collect();
@@ -146,7 +152,7 @@ fn logical_lines(text: &str) -> Vec<(usize, String)> {
     while let Some(first) = raw.get(i) {
         let start = i;
         let mut line = (*first).to_owned();
-        while line.ends_with('\\') && i + 1 < raw.len() {
+        while raw.get(i).is_some_and(|physical| continues(physical)) && i + 1 < raw.len() {
             i += 1;
             line.pop();
             let next = raw.get(i).copied().unwrap_or_default().trim();
@@ -221,14 +227,27 @@ fn exec_prefix(body: &str) -> Option<usize> {
 }
 
 /// `text` with each quoted span handed to `quoted` and replaced by what it gives: `'…'` and
-/// `"…"` with its backslash escapes, as the shell reads them; a backslash outside a quote makes
-/// the character after it plain. An unclosed quote is left as it is.
+/// `"…"` with its backslash escapes and `$'…'` likewise, as the shell reads them; a backslash
+/// outside a quote makes the character after it plain. An unclosed quote is left as it is.
 fn replace_quoted(text: &str, quoted: impl Fn(&str) -> String) -> String {
     let mut out = String::new();
     let mut i = 0;
     let bytes = text.as_bytes();
+    let mut after_dollar = false;
     while let Some(&b) = bytes.get(i) {
+        let ansi_c = std::mem::replace(&mut after_dollar, false);
         let end = match b {
+            b'\'' if ansi_c => {
+                let mut j = i + 1;
+                loop {
+                    match bytes.get(j) {
+                        Some(b'\\') if j + 1 < bytes.len() => j += 2,
+                        Some(b'\'') => break Some(j + 1),
+                        Some(_) => j += 1,
+                        None => break None,
+                    }
+                }
+            }
             b'\'' => text
                 .get(i + 1..)
                 .and_then(|t| t.find('\''))
@@ -262,6 +281,7 @@ fn replace_quoted(text: &str, quoted: impl Fn(&str) -> String) -> String {
                 .and_then(|t| t.chars().next())
                 .unwrap_or_default();
             out.push(c);
+            after_dollar = c == '$';
             i += c.len_utf8().max(1);
         }
     }
@@ -274,10 +294,15 @@ fn closes_arithmetic(text: &str, from: usize) -> bool {
     let mut depth = 0_usize;
     let bytes = text.as_bytes();
     let mut i = from;
+    let mut after_dollar = false;
     while let Some(&b) = bytes.get(i) {
+        let ansi_c = std::mem::replace(&mut after_dollar, b == b'$');
         match b {
-            b'\\' => i += 1,
-            b'\'' if i > 0 && bytes.get(i - 1) == Some(&b'$') => {
+            b'\\' => {
+                i += 1;
+                after_dollar = false;
+            }
+            b'\'' if ansi_c => {
                 i += 1;
                 loop {
                     match bytes.get(i) {
@@ -298,8 +323,10 @@ fn closes_arithmetic(text: &str, from: usize) -> bool {
                     match bytes.get(i) {
                         Some(b'\\') => i += 2,
                         Some(b'"') => break,
+                        // An expansion in the quotes may hold quotes of its own, so where the
+                        // span ends is no longer certain: read the marker as a command.
+                        Some(b'$' | b'`') | None => return false,
                         Some(_) => i += 1,
-                        None => return false,
                     }
                 }
             }
@@ -1323,6 +1350,20 @@ web-build: ## The web client
     }
 
     #[test]
+    fn joins_a_line_to_the_next_by_its_own_trailing_backslashes() {
+        assert_eq!(
+            logical_lines("t:\n\texec a\\\\\\\n\nu:\n\tb \\\n\tc \\\\\nd"),
+            [
+                (1, "t:".to_owned()),
+                (2, "\texec a\\\\".to_owned()),
+                (4, "u:".to_owned()),
+                (5, "\tb c \\\\".to_owned()),
+                (7, "d".to_owned()),
+            ]
+        );
+    }
+
+    #[test]
     fn holds_each_command_line_to_one_execed_program_taking_the_args() {
         for line in [
             "\texec vite build $(value ARGS)",
@@ -1365,6 +1406,15 @@ web-build: ## The web client
                 "makefile.exec-command",
             ),
             ("\texec echo a\\\\\\\n\t$(value ARGS)", "makefile.own-args"),
+            (
+                "\texec echo $$((printf %s \"prefix($${x:-\"))\"}\" ) ) $(value ARGS)",
+                "makefile.exec-command",
+            ),
+            (
+                "\texec x $$'\\'' ; evil x 'y' $(value ARGS)",
+                "makefile.exec-command",
+            ),
+            ("\texec x $$'\\' $(value ARGS) '", "makefile.own-args"),
             ("\texec vite build", "makefile.own-args"),
             (
                 "\texec vite build \"$(value ARGS)\" $(value ARGS)",

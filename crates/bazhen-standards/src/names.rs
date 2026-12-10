@@ -106,14 +106,19 @@ pub(crate) fn code_spans(text: &str) -> Vec<String> {
 
 /// The text in a file that may be a command: a Markdown file's code spans and fenced lines; any
 /// other file's `quoted` spans and argvs' `"make", "<target>"`; and, in a shell script, workflow
-/// or Dockerfile, each command of each line that isn't a comment.
-fn command_spans(p: &Patterns, file: &str, text: &str) -> Vec<String> {
+/// or Dockerfile, each command of each line that isn't a comment. Each comes with whether it is
+/// prose, in which a connective joins targets; an argv and a shell command are not.
+fn command_spans(p: &Patterns, file: &str, text: &str) -> Vec<(String, bool)> {
     if std::path::Path::new(file)
         .extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("md"))
     {
-        return code_spans(text);
+        return code_spans(text)
+            .into_iter()
+            .map(|span| (span, true))
+            .collect();
     }
+    let prose = !shell_text(file);
     let mut spans = Vec::new();
     for line in text.split('\n') {
         let mut rest = line;
@@ -121,7 +126,7 @@ fn command_spans(p: &Patterns, file: &str, text: &str) -> Vec<String> {
             let after = rest.get(open + 1..).unwrap_or_default();
             match after.find('`') {
                 Some(end) if end > 0 => {
-                    spans.push(after.get(..end).unwrap_or_default().to_owned());
+                    spans.push((after.get(..end).unwrap_or_default().to_owned(), prose));
                     rest = after.get(end + 1..).unwrap_or_default();
                 }
                 _ => rest = after,
@@ -135,14 +140,14 @@ fn command_spans(p: &Patterns, file: &str, text: &str) -> Vec<String> {
             ) else {
                 break;
             };
-            spans.push(format!("make {target}"));
+            spans.push((format!("make {target}"), false));
             let end = from.find(whole).map_or(from.len(), |i| i + whole.len());
             from = from.get(end..).unwrap_or_default();
         }
         if shell_text(file) && !line.trim_start().starts_with('#') {
             for part in split(&p.separator, line) {
                 let skip = p.prefix.find(part.as_bytes()).map_or(0, |m| m.end());
-                spans.push(part.get(skip..).unwrap_or_default().to_owned());
+                spans.push((part.get(skip..).unwrap_or_default().to_owned(), prose));
             }
         }
     }
@@ -152,8 +157,7 @@ fn command_spans(p: &Patterns, file: &str, text: &str) -> Vec<String> {
 /// The targets a span names when it is a `make` command, as a person would type it: past any
 /// variables set for it, its words up to a shell operator or a word that ends a clause, less
 /// options and variables. `make check tset-real.` names check and tset-real, and `make check and
-/// tset-real` the same: where the span is prose, not a shell command, a connective is skipped,
-/// not read as a target. A span whose words
+/// tset-real` the same: in prose, a connective is skipped, not read as a target. A span whose words
 /// after `make` hold one that is no option, variable or target name reads on as prose, and names
 /// the first target alone.
 fn make_targets(p: &Patterns, span: &str, prose: bool) -> Vec<String> {
@@ -228,7 +232,7 @@ pub fn failures(tree: &dyn Tree, menu: &BTreeSet<String>) -> Vec<Finding> {
         };
         let named: BTreeSet<String> = command_spans(p, file, &text)
             .iter()
-            .flat_map(|span| make_targets(p, span, !shell_text(file)))
+            .flat_map(|(span, prose)| make_targets(p, span, *prose))
             .collect();
         out.extend(
             named
@@ -328,6 +332,10 @@ mod tests {
         assert_eq!(off_menu("scripts/a.ts", code), ["gone", "lost", "stray"]);
         assert_eq!(off_menu("notes.txt", "`make gone`"), Vec::<String>::new());
         assert_eq!(off_menu("scripts/a.sh", "make check and\n"), ["and"]);
+        assert_eq!(
+            off_menu("scripts/a.ts", "spawn(\"make\", [\"and\"]);\n"),
+            ["and"]
+        );
     }
 
     #[test]
