@@ -602,11 +602,10 @@ const SYSTEMCTL = /^(?:\S*\/)?systemctl$/;
 // KillSignal and then SIGKILL, alone or as a restart's first half.
 const SYSTEMCTL_KILL =
   /^(?:kill|stop|restart|try-restart|reload-or-restart|try-reload-or-restart)$/;
-// What comes before a literal in the array a call is handed, its name holding "systemctl" in any
-// case: a wrapper such as `run_systemctl(&["--no-block", "stop", unit])` or
-// `userSystemctl(vec!["kill", unit])`, whose "systemctl" literal is in the wrapper, away from the
-// verb. The array reaches back over other literals and commas, never past a call or a bracket.
-const SYSTEMCTL_CALL = /systemctl\w*\s*\(\s*&?\s*(?:vec!\s*)?\[[^[\]();{}]*$/i;
+// What comes before the array a call is handed, its name holding "systemctl" in any case: a
+// wrapper such as `run_systemctl(&["--no-block", "stop", unit])` or `userSystemctl(vec!["kill",
+// unit])`, whose "systemctl" literal is in the wrapper, away from the verb.
+const SYSTEMCTL_CALL = /systemctl\w*\s*\(\s*&?\s*(?:vec!\s*)?$/i;
 const LOGINCTL = /^(?:\S*\/)?loginctl$/;
 const LOGINCTL_KILL = /^(?:terminate-user|kill-user|terminate-session|kill-session)$/;
 const FUSER = /^(?:\S*\/)?fuser$/;
@@ -929,24 +928,78 @@ function kills(literals: { index: number; body: string }[], code: string) {
       call: `a kill by "${l.body}"`,
       literal: literal(l.index),
     }));
-  // A program and its arguments as literals in a row: systemctl's or loginctl's kill verbs,
+  // A program and its arguments as separate literals: systemctl's or loginctl's kill verbs,
   // fuser -k, or a launcher handed a kill program.
   literals.forEach((l, n) => {
-    const next = literals.slice(n + 1, n + 5).map((a) => a.body);
+    const next = programArguments(literals, n, code);
     const hit = (call: string) =>
       out.push({ index: l.index, line: lineAt(code, l.index), call, literal: literal(l.index) });
     if (SYSTEMCTL.test(l.body) && next.some((a) => SYSTEMCTL_KILL.test(a))) hit("systemctl kill");
-    if (
-      SYSTEMCTL_KILL.test(l.body) &&
-      SYSTEMCTL_CALL.test(code.slice(Math.max(0, l.index - 200), l.index))
-    )
-      hit("systemctl kill");
+    if (SYSTEMCTL_KILL.test(l.body) && inSystemctlCall(code, l.index)) hit("systemctl kill");
     if (LOGINCTL.test(l.body) && next.some((a) => LOGINCTL_KILL.test(a))) hit("loginctl kill");
     if (FUSER.test(l.body) && next.some((a) => FUSER_KILL.test(a))) hit("fuser -k");
     if (LAUNCHER.test(l.body) && next.some((a) => KILL_PROGRAM.test(a)))
       hit(`a kill by "${l.body}"`);
   });
   return out;
+}
+
+// How many literals after a program's name are read as its arguments wherever its statement ends.
+const ARGUMENTS_READ_ANYWAY = 4;
+
+/**
+ * The literals read as the arguments of `literals[n]`, if it names a program whose arguments may
+ * send a kill: every one to the end of its statement, and the next ARGUMENTS_READ_ANYWAY whether
+ * or not they are in it. The second set keeps every kill found by that count alone, so reading to
+ * the statement's end only ever finds more.
+ */
+function programArguments(literals: { index: number; body: string }[], n: number, code: string) {
+  const program = literals[n]?.body ?? "";
+  const takesKill = [SYSTEMCTL, LOGINCTL, FUSER, LAUNCHER].some((p) => p.test(program));
+  const end = takesKill ? statementEnd(code, literals[n]?.index ?? 0) : 0;
+  const out: string[] = [];
+  for (let k = n + 1; k < literals.length; k++) {
+    const a = literals[k];
+    if (a === undefined || (k - n > ARGUMENTS_READ_ANYWAY && a.index >= end)) break;
+    out.push(a.body);
+  }
+  return out;
+}
+
+/**
+ * Where the statement holding `at` ends in blanked code: at a `;` outside every bracket opened
+ * after `at`, or at a `}` closing a block `at` is in. Closing a call or array `at` is in doesn't
+ * end it, so a start's array and a chain's later calls are in it; with no `;`, it runs to its
+ * block's `}`.
+ */
+function statementEnd(code: string, at: number): number {
+  let depth = 0;
+  for (let i = at; i < code.length; i++) {
+    const c = code.charAt(i);
+    if (OPENS.includes(c)) depth++;
+    else if (c === ")" || c === "]") depth--;
+    else if (c === "}" && --depth < 0) return i;
+    else if (c === ";" && depth <= 0) return i;
+  }
+  return code.length;
+}
+
+/**
+ * Whether the literal at `at` is an element of an array a call named for systemctl is handed
+ * (SYSTEMCTL_CALL). The array is found by reading back over the elements before the literal, each
+ * bracket pair whole, to the first bracket left open; a `;` outside every pair ends the search.
+ */
+function inSystemctlCall(code: string, at: number): boolean {
+  let depth = 0;
+  for (let i = at - 1; i >= 0; i--) {
+    const c = code.charAt(i);
+    if (CLOSES.includes(c)) depth++;
+    else if (c === "[" && depth === 0)
+      return SYSTEMCTL_CALL.test(code.slice(Math.max(0, i - 200), i));
+    else if ((c === "(" || c === "{" || c === ";") && depth === 0) return false;
+    else if (OPENS.includes(c)) depth--;
+  }
+  return false;
 }
 
 /** Each entry for `file` with where in `text`, ALLOWED_SIGNALS's text for it, it allows. */

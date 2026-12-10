@@ -2720,6 +2720,181 @@ line = 1
 text = "a.ts:1: sends a signal directly (systemctl kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
 
 [[case]]
+name = "finds a kill argument however far it sits after its program in the same statement (1 of 5)"
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
+[case.files]
+"a.ts" = 'execFileSync("systemctl", ["--user", "--no-block", "--quiet", "--wait", "--now", "kill", unit]);'
+[[case.finding]]
+rule = "signal-chokepoints.direct"
+file = "a.ts"
+line = 1
+text = "a.ts:1: sends a signal directly (systemctl kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
+
+[[case]]
+name = "finds a kill argument however far it sits after its program in the same statement (2 of 5)"
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
+[case.files]
+"a.ts" = 'output("systemctl", ["--user", "-q", "--no-block", "--wait", "stop", unit]);'
+[[case.finding]]
+rule = "signal-chokepoints.direct"
+file = "a.ts"
+line = 1
+text = "a.ts:1: sends a signal directly (systemctl kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
+
+[[case]]
+name = "finds a kill argument however far it sits after its program in the same statement (3 of 5)"
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
+[case.files]
+"a.ts" = 'output("loginctl", ["--no-pager", "--no-legend", "-q", "-l", "--no-ask-password", "terminate-user", user]);'
+[[case.finding]]
+rule = "signal-chokepoints.direct"
+file = "a.ts"
+line = 1
+text = "a.ts:1: sends a signal directly (loginctl kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
+
+[[case]]
+name = "finds a kill argument however far it sits after its program in the same statement (4 of 5)"
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
+[case.files]
+"a.ts" = 'spawn("fuser", ["-s", "-v", "-n", "tcp", "-M", "-k", port]);'
+[[case.finding]]
+rule = "signal-chokepoints.direct"
+file = "a.ts"
+line = 1
+text = "a.ts:1: sends a signal directly (fuser -k); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
+
+[[case]]
+name = "finds a kill argument however far it sits after its program in the same statement (5 of 5)"
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
+[case.files]
+"a.ts" = 'spawn("env", ["A=1", "B=2", "C=3", "D=4", "E=5", "pkill", "x"]);'
+[[case.finding]]
+rule = "signal-chokepoints.direct"
+file = "a.ts"
+line = 1
+text = "a.ts:1: sends a signal directly (a kill by \"env\"); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
+
+[[case]]
+name = "finds systemctl's verbs in a wrapper's array past brackets or 200 bytes (1 of 4)"
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
+[case.files]
+"a.ts" = 'systemctl([unitFlag(unit), "stop"]);'
+[[case.finding]]
+rule = "signal-chokepoints.direct"
+file = "a.ts"
+line = 1
+text = "a.ts:1: sends a signal directly (systemctl kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
+
+[[case]]
+name = "finds systemctl's verbs in a wrapper's array past brackets or 200 bytes (2 of 4)"
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
+[case.files]
+"a.ts" = 'systemctl([...args.slice(0, 2), "kill", unit]);'
+[[case.finding]]
+rule = "signal-chokepoints.direct"
+file = "a.ts"
+line = 1
+text = "a.ts:1: sends a signal directly (systemctl kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
+
+[[case]]
+name = "finds systemctl's verbs in a wrapper's array past brackets or 200 bytes (3 of 4)"
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
+[case.files]
+"a.ts" = 'systemctl([{ a: 1 }.a, "kill"]);'
+[[case.finding]]
+rule = "signal-chokepoints.direct"
+file = "a.ts"
+line = 1
+text = "a.ts:1: sends a signal directly (systemctl kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
+
+[[case]]
+name = "finds systemctl's verbs in a wrapper's array past brackets or 200 bytes (4 of 4)"
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
+[case.files]
+"a.ts" = 'systemctl(["--user", "--no-block", "--quiet", "--no-ask-password", "--job-mode=replace-irreversibly", "--kill-whom=all", "--signal=SIGKILL", "--property=ActiveState,SubState,MainPID,ControlGroup,ExecMainStartTimestamp", "kill", unit]);'
+[[case.finding]]
+rule = "signal-chokepoints.direct"
+file = "a.ts"
+line = 1
+text = "a.ts:1: sends a signal directly (systemctl kill); send it through bazhen_host_guard (crates/bazhen-host-guard/src/lib.rs), which checks its target (docs/standards/testing.md)."
+
+[[case]]
+name = "lets a kill argument in a later statement, or none, pass (1 of 4)"
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
+[case.files]
+"a.ts" = 'execFileSync("systemctl", ["--user", "show", "-p", "ActiveState", "--value", "--no-pager", unit]);'
+
+[[case]]
+name = "lets a kill argument in a later statement, or none, pass (2 of 4)"
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
+[case.files]
+"a.ts" = 'const a = "systemctl"; const b = ["--user", "show", "x", "y", "z", "kill"];'
+
+[[case]]
+name = "lets a kill argument in a later statement, or none, pass (3 of 4)"
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
+[case.files]
+"a.ts" = 'const e = "env"; const f = ["A=1", "B=2", "C=3", "D=4", "pkill"];'
+
+[[case]]
+name = "lets a kill argument in a later statement, or none, pass (4 of 4)"
+uses = [
+  "standards/signals.toml:SIGNAL_CHOKEPOINTS",
+  "standards/signals.toml:ALLOWED_SIGNALS",
+  "standards/signals.toml:PRODUCT_CHOKEPOINTS",
+]
+[case.files]
+"a.ts" = 'systemctl([describe("stop")]);'
+
+[[case]]
 name = "lets a shell end itself, its own last job, or a pid in a plain variable, and a word in prose (2 of 2)"
 from = "scripts/signal-paths.test.ts › lets a shell end itself, its own last job, or a pid in a plain variable, and a word in prose"
 uses = [

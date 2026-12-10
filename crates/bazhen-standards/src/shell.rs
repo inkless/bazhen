@@ -93,11 +93,12 @@ pub struct Patterns {
     starts_program: Regex,
     /// A call of anything named like a process start, a member's included.
     starts_a_program: Regex,
-    /// What comes before a string in the array a call is handed, its name holding "systemctl" in
-    /// any case: a wrapper such as `run_systemctl(&["--no-block", "stop", unit])`, whose
-    /// "systemctl" is in the wrapper, away from the verb. The array reaches back over other
-    /// strings and commas, never past a call or a bracket.
+    /// What comes before the array a call is handed, its name holding "systemctl" in any case: a
+    /// wrapper such as `run_systemctl(&["--no-block", "stop", unit])`, whose "systemctl" is in the
+    /// wrapper, away from the verb.
     systemctl_call: Regex,
+    /// The conversions and joining macros a string is wrapped in, up to it.
+    wrapped: Regex,
 }
 
 impl Patterns {
@@ -110,9 +111,8 @@ impl Patterns {
             starts_a_program: pattern::regex(&format!(
                 r"{PROGRAM_START}\s*(?:<[^()<>;{{}}]*>\s*)?(?:\?\.\s*)?\("
             ))?,
-            systemctl_call: pattern::regex(
-                r"(?i)systemctl\w*\s*\(\s*&?\s*(?:vec!\s*)?\[[^\[\]();{}]*$",
-            )?,
+            systemctl_call: pattern::regex(r"(?i)systemctl\w*\s*\(\s*&?\s*(?:vec!\s*)?$")?,
+            wrapped: pattern::regex(&format!("{WRAPPED}$"))?,
         })
     }
 }
@@ -158,15 +158,10 @@ pub fn kills(literals: &[Literal], code: &str, patterns: &Patterns) -> Vec<Kill>
             });
         }
     }
-    // A program and its arguments as strings in a row: systemctl's or loginctl's kill verbs,
+    // A program and its arguments as separate strings: systemctl's or loginctl's kill verbs,
     // fuser -k, or a launcher handed a kill program.
     for (n, l) in literals.iter().enumerate() {
-        let next: Vec<&str> = literals
-            .iter()
-            .skip(n + 1)
-            .take(4)
-            .map(|a| a.value.as_str())
-            .collect();
+        let next = arguments(literals, n, code);
         let any = |test: &dyn Fn(&str) -> bool| next.iter().any(|a| test(a));
         let mut hit = |call: String| {
             out.push(Kill {
@@ -179,9 +174,7 @@ pub fn kills(literals: &[Literal], code: &str, patterns: &Patterns) -> Vec<Kill>
         if is_program(value, &[SYSTEMCTL]) && any(&|a| SYSTEMCTL_KILLS.contains(&a)) {
             hit(format!("a kill by {SYSTEMCTL}"));
         }
-        if SYSTEMCTL_KILLS.contains(&value)
-            && pattern::found(&patterns.systemctl_call, before(code, l.at, 200))
-        {
+        if SYSTEMCTL_KILLS.contains(&value) && in_systemctl_call(code, l.at, patterns) {
             hit(format!("a kill by {SYSTEMCTL}"));
         }
         if is_program(value, &[LOGINCTL]) && any(&|a| LOGINCTL_KILLS.contains(&a)) {
@@ -195,6 +188,84 @@ pub fn kills(literals: &[Literal], code: &str, patterns: &Patterns) -> Vec<Kill>
         }
     }
     out
+}
+
+/// How many strings after a program's name are read as its arguments wherever its statement ends.
+const ARGUMENTS_READ_ANYWAY: usize = 4;
+
+/// The strings read as the arguments of `literals[n]`, if it names a program whose arguments may
+/// send a kill: every one to the end of its statement, and the next `ARGUMENTS_READ_ANYWAY`
+/// whether or not they are in it. The second set keeps every kill found by that count alone, so
+/// reading to the statement's end only ever finds more.
+fn arguments<'l>(literals: &'l [Literal], n: usize, code: &str) -> Vec<&'l str> {
+    let Some(program) = literals.get(n) else {
+        return Vec::new();
+    };
+    let value = program.value.as_str();
+    let takes_kill = [&[SYSTEMCTL, LOGINCTL, FUSER][..], LAUNCHERS]
+        .iter()
+        .any(|names| is_program(value, names));
+    let end = if takes_kill {
+        statement_end(code, program.at)
+    } else {
+        0
+    };
+    literals
+        .iter()
+        .skip(n + 1)
+        .enumerate()
+        .take_while(|&(k, a)| k < ARGUMENTS_READ_ANYWAY || a.at < end)
+        .map(|(_, a)| a.value.as_str())
+        .collect()
+}
+
+/// Where the statement holding `at` ends in the code text: at a `;` outside every bracket opened
+/// after `at`, or at a `}` closing a block `at` is in. Closing a call or array `at` is in doesn't
+/// end it, so a builder's later calls (`Command::new("x").args([…])`) and a start's array are in
+/// it; with no `;`, it runs to its block's `}`.
+fn statement_end(code: &str, at: usize) -> usize {
+    let mut depth = 0_isize;
+    let tail = code.as_bytes().get(at..).unwrap_or_default();
+    for (i, b) in tail.iter().enumerate() {
+        match *b {
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' => depth -= 1,
+            b'}' => {
+                depth -= 1;
+                if depth < 0 {
+                    return at.saturating_add(i);
+                }
+            }
+            b';' if depth <= 0 => return at.saturating_add(i),
+            _ => {}
+        }
+    }
+    code.len()
+}
+
+/// Whether the string at `at` is an element of an array a call named for systemctl is handed
+/// (`systemctl_call`), wrapped in a conversion or joining macro or not. The array is found by
+/// reading back over the elements before the string, each bracket pair whole, to the first bracket
+/// left open; a `;` outside every pair ends the search.
+fn in_systemctl_call(code: &str, at: usize, patterns: &Patterns) -> bool {
+    let near = before(code, at, START_REACH);
+    let from = patterns.wrapped.find(near.as_bytes()).map_or(at, |m| {
+        at.saturating_sub(near.len()).saturating_add(m.start())
+    });
+    let mut depth = 0_usize;
+    let head = code.as_bytes().get(..from).unwrap_or_default();
+    for (i, b) in head.iter().enumerate().rev() {
+        match *b {
+            b')' | b']' | b'}' => depth += 1,
+            b'[' if depth == 0 => {
+                return pattern::found(&patterns.systemctl_call, before(code, i, 200));
+            }
+            b'(' | b'{' | b';' if depth == 0 => return false,
+            b'(' | b'[' | b'{' => depth -= 1,
+            _ => {}
+        }
+    }
+    false
 }
 
 /// Whether `value` is a kill program's name, by itself or as a path's last part.

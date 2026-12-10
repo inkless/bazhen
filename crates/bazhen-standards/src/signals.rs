@@ -1610,7 +1610,7 @@ why = "gone"
     #[test]
     fn finds_a_kill_a_string_runs_by_a_shell_a_start_a_wrapper_or_strings_in_a_row() {
         let cases = sources();
-        assert_eq!(cases.len(), 20);
+        assert_eq!(cases.len(), 23);
         let text = |case: &toml::Table, key: &str| {
             case.get(key)
                 .and_then(toml::Value::as_str)
