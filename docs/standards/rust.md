@@ -833,8 +833,10 @@ What differs:
     balanced by their measured minutes. A draft fuzzes nothing, and its `fuzz` check is skipped;
     marking it ready runs them. Nightly, ten minutes a target, a crate's targets are split across
     jobs of at most `TARGETS_PER_JOB` (3), so that none outlasts its timeout, and on main a
-    `build` job builds each crate once, before its target jobs restore it. The `fuzz` check
-    passes when every fuzz job did. The
+    `build` job builds each crate once, before its target jobs restore it. On main, a `corpus`
+    job saves each crate's corpus once its target jobs have all passed. It fails, rather than
+    saving nothing, when every target job passed but a crate's marks are missing, so a lost mark
+    is seen. The `fuzz` check passes when every fuzz job did. The
     fuzz jobs alone build on nightly, pinned there as `NIGHTLY`, because libFuzzer's
     instrumentation needs it; everything else builds on the pinned toolchain. Its `properties`
     job runs the property tests (above), not the targets. To run a target locally,

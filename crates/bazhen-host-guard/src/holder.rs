@@ -1525,12 +1525,17 @@ mod tests {
         }
     }
 
-    /// The most a pid can be here: Linux says; macOS's is fixed.
+    /// The most a pid can be here: Linux says, and a read that fails there fails the test; macOS's
+    /// is fixed.
     fn pid_limit() -> i64 {
+        if cfg!(target_os = "macos") {
+            return 99_999;
+        }
         std::fs::read_to_string("/proc/sys/kernel/pid_max")
-            .ok()
-            .and_then(|max| max.trim().parse().ok())
-            .unwrap_or(99_999)
+            .expect("read the kernel's pid_max")
+            .trim()
+            .parse()
+            .expect("pid_max is a number")
     }
 
     fn running(comm: &str, start: u64) -> Reading {

@@ -257,16 +257,35 @@ fn replace_quoted(text: &str, quoted: impl Fn(&str) -> String) -> String {
 }
 
 /// Whether the `$$((` that ends just before `from` is arithmetic: its `)` is followed by another.
+/// A quoted `)` and an escaped one close nothing, as bash reads them.
 fn closes_arithmetic(text: &str, from: usize) -> bool {
     let mut depth = 0_usize;
     let bytes = text.as_bytes();
-    for i in from..bytes.len() {
-        match bytes.get(i) {
-            Some(b'(') => depth += 1,
-            Some(b')') if depth > 0 => depth -= 1,
-            Some(b')') => return bytes.get(i + 1) == Some(&b')'),
+    let mut i = from;
+    while let Some(&b) = bytes.get(i) {
+        match b {
+            b'\\' => i += 1,
+            b'\'' => match text.get(i + 1..).and_then(|t| t.find('\'')) {
+                Some(j) => i += j + 1,
+                None => return false,
+            },
+            b'"' => {
+                i += 1;
+                loop {
+                    match bytes.get(i) {
+                        Some(b'\\') => i += 2,
+                        Some(b'"') => break,
+                        Some(_) => i += 1,
+                        None => return false,
+                    }
+                }
+            }
+            b'(' => depth += 1,
+            b')' if depth > 0 => depth -= 1,
+            b')' => return bytes.get(i + 1) == Some(&b')'),
             _ => {}
         }
+        i += 1;
     }
     false
 }
@@ -347,8 +366,8 @@ fn runs_another(body: &str, exec_end: usize) -> bool {
     unquoted.contains(['&', '|', ';', '`']) || unquoted.contains("$$(")
 }
 
-/// Whether a command line takes `$(value ARGS)` as words of their own: unquoted, joined to no
-/// other text, after no redirection or escaped space, and on a line with no `#` comment.
+/// Whether a command line takes `$(value ARGS)` as words of their own: each one unquoted, joined
+/// to no other text, after no redirection or escaped space, and on a line with no `#` comment.
 fn takes_own_args(body: &str) -> bool {
     let bare = replace_quoted(body, |_| "''".to_owned());
     let comment = bare.char_indices().any(|(i, c)| {
@@ -360,14 +379,21 @@ fn takes_own_args(body: &str) -> bool {
     if comment {
         return false;
     }
-    bare.match_indices(OWN_ARGS).any(|(at, _)| {
-        let before = bare.get(..at).unwrap_or_default();
-        let after = bare.get(at + OWN_ARGS.len()..).unwrap_or_default();
-        let starts_word = before.is_empty() || before.ends_with(char::is_whitespace);
-        let ends_word = after.is_empty() || after.starts_with(char::is_whitespace);
-        let redirected = before.trim_end().ends_with(['<', '>', '\\']);
-        starts_word && ends_word && !redirected
-    })
+    let own = bare
+        .match_indices(OWN_ARGS)
+        .filter(|(at, _)| {
+            let before = bare.get(..*at).unwrap_or_default();
+            let after = bare.get(at + OWN_ARGS.len()..).unwrap_or_default();
+            let starts_word = before.is_empty() || before.ends_with(char::is_whitespace);
+            let ends_word = after.is_empty() || after.starts_with(char::is_whitespace);
+            let escaped_space = before
+                .strip_suffix(char::is_whitespace)
+                .is_some_and(|word| word.chars().rev().take_while(|c| *c == '\\').count() % 2 == 1);
+            let redirected = before.trim_end().ends_with(['<', '>']);
+            starts_word && ends_word && !redirected && !escaped_space
+        })
+        .count();
+    own > 0 && own == body.matches(OWN_ARGS).count()
 }
 
 /// The open target's name, line, `##` text and what its recipe has given so far.
@@ -1283,6 +1309,8 @@ web-build: ## The web client
             "\texec sh -c \"echo $$HOME\" $(value ARGS)",
             "\texec echo $$((1 + 2)) $${HOME} $(value ARGS)",
             "\texec x \\\n\t  --flag $(value ARGS)",
+            "\texec x a\\\\ $(value ARGS)",
+            "\texec x a\\  $(value ARGS)",
         ] {
             assert_eq!(with_target(line), Vec::<&str>::new(), "{line}");
         }
@@ -1296,7 +1324,28 @@ web-build: ## The web client
             ("\texec a $$(b) $(value ARGS)", "makefile.exec-command"),
             ("\texec a \"`b`\" $(value ARGS)", "makefile.exec-command"),
             ("\texec a $$((b) ) $(value ARGS)", "makefile.exec-command"),
+            (
+                "\texec x $$(( echo \"))\" ) ) $(value ARGS)",
+                "makefile.exec-command",
+            ),
+            (
+                "\texec x $$(( echo '))' ) ) $(value ARGS)",
+                "makefile.exec-command",
+            ),
+            (
+                "\texec x \"$$(( echo \"))\" ) )\" $(value ARGS)",
+                "makefile.exec-command",
+            ),
             ("\texec vite build", "makefile.own-args"),
+            (
+                "\texec vite build \"$(value ARGS)\" $(value ARGS)",
+                "makefile.own-args",
+            ),
+            (
+                "\texec vite build > $(value ARGS) $(value ARGS)",
+                "makefile.own-args",
+            ),
+            ("\texec vite build a\\ $(value ARGS)", "makefile.own-args"),
             ("\texec vite build \"$(value ARGS)\"", "makefile.own-args"),
             ("\texec vite build x$(value ARGS)", "makefile.own-args"),
             ("\texec vite build > $(value ARGS)", "makefile.own-args"),

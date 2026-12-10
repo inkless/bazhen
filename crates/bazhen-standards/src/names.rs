@@ -151,7 +151,8 @@ fn command_spans(p: &Patterns, file: &str, text: &str) -> Vec<String> {
 
 /// The targets a span names when it is a `make` command, as a person would type it: past any
 /// variables set for it, its words up to a shell operator or a word that ends a clause, less
-/// options and variables. `make check tset-real.` names check and tset-real. A span whose words
+/// options and variables. `make check tset-real.` names check and tset-real, and `make check and
+/// tset-real` the same: a connective is skipped, not read as a target. A span whose words
 /// after `make` hold one that is no option, variable or target name reads on as prose, and names
 /// the first target alone.
 fn make_targets(p: &Patterns, span: &str) -> Vec<String> {
@@ -163,9 +164,10 @@ fn make_targets(p: &Patterns, span: &str) -> Vec<String> {
     let mut targets = Vec::new();
     let mut i = 0;
     while let Some(word) = words.get(i) {
-        let bare = word.trim_end_matches(['.', ',', ':', ';', '!', '?', ')']);
+        let bare = word.trim_end_matches(['.', ',', ':', ';', '!', '?', ')', '…']);
         if MAKE_VALUE_FLAGS.contains(word) {
             i += 1;
+        } else if CONNECTIVES.contains(word) {
         } else if is_target_name(bare) {
             targets.push(bare.to_owned());
             if bare != *word {
@@ -179,6 +181,9 @@ fn make_targets(p: &Patterns, span: &str) -> Vec<String> {
     }
     targets
 }
+
+/// Words that join two targets in prose: no target is named so.
+const CONNECTIVES: [&str; 4] = ["and", "or", "then", "plus"];
 
 fn is_target_name(word: &str) -> bool {
     let mut chars = word.chars();
@@ -287,6 +292,9 @@ mod tests {
             ("make gone, then lost", &["gone"]),
             ("make gone. Then make lost", &["gone"]),
             ("make check lost.", &["lost"]),
+            ("make check lost…", &["lost"]),
+            ("make check and lost", &["lost"]),
+            ("make check or then plus lost", &["lost"]),
             ("run make gone", &[]),
             ("make $TASK gone", &[]),
             ("remake gone", &[]),
