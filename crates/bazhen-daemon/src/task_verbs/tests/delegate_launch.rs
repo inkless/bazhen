@@ -229,7 +229,7 @@ fn launches_one_in_the_delegators_directory_recording_who_launched_it_and_mails_
         ),
         (
             Some(to.to_owned()),
-            launched(&f, &f.to).1,
+            real(&root_of(&f, &f.to)),
             true,
             format!(
                 r#"{{"caller":"{to}","launch":{{"harness":"claude-code"}},"role":"worker","title":"Pin Node","brief":"Pin Node 24 in CI."}}"#
