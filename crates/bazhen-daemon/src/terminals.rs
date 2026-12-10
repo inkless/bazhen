@@ -182,6 +182,33 @@ pub(crate) struct FoundShell {
     pub(crate) linked_agent_id: Option<AgentId>,
 }
 
+/// What one read of the shells finds: those read, and those whose holders are there but couldn't
+/// be read, which prove nothing either way.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct ShellsFound {
+    pub(crate) found: Vec<FoundShell>,
+    pub(crate) unreadable: Vec<TerminalId>,
+}
+
+impl ShellsFound {
+    /// Every shell the runtime runs, for a reader that concludes from what is missing: one that
+    /// couldn't be read fails it, rather than be taken for one that isn't there.
+    ///
+    /// # Errors
+    ///
+    /// Naming the shells that couldn't be read.
+    pub(crate) fn whole(self) -> Result<Vec<FoundShell>, TerminalError> {
+        if self.unreadable.is_empty() {
+            return Ok(self.found);
+        }
+        let ids: Vec<&str> = self.unreadable.iter().map(TerminalId::as_str).collect();
+        Err(TerminalError::Other(format!(
+            "the holders of terminals {} can't be read",
+            ids.join(", ")
+        )))
+    }
+}
+
 /// An agent's terminal the runtime runs, as its inventory lists it: one tagged for `agent_id`,
 /// whether or not it is that agent's current terminal.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -268,9 +295,10 @@ pub(crate) trait Terminals: Send + Sync + std::fmt::Debug {
     /// until it has.
     fn reachable<'a>(&'a self, recorded: &'a [Recorded]) -> Answer<'a, bool>;
 
-    /// Every shell the runtime runs, each watched from now on. One that can't be read fails it:
-    /// a reader that concludes from what is missing must not take it for one that isn't there.
-    fn shells(&self) -> Answer<'_, Result<Vec<FoundShell>, TerminalError>>;
+    /// Every shell the runtime runs, each watched from now on. One that can't be read is named,
+    /// not taken for one that isn't there, and fails no other: a reader that concludes from what
+    /// is missing reads it [`ShellsFound::whole`].
+    fn shells(&self) -> Answer<'_, Result<ShellsFound, TerminalError>>;
 
     /// Every agent's terminal the runtime runs, each watched from now on. One that can't be read
     /// is named, not taken for one that isn't there, and fails no other.
@@ -941,7 +969,7 @@ pub(crate) mod fake {
             })
         }
 
-        fn shells(&self) -> Answer<'_, Result<Vec<FoundShell>, TerminalError>> {
+        fn shells(&self) -> Answer<'_, Result<ShellsFound, TerminalError>> {
             Box::pin(async {
                 let held = self.state.lock().unwrap().hold_inventory.clone();
                 Held::pass(held).await;
@@ -949,19 +977,22 @@ pub(crate) mod fake {
                 if let Some(refused) = &state.reads_refused {
                     return Err(refused.clone());
                 }
-                Ok(state
-                    .running
-                    .iter()
-                    .filter(|(_, running)| !running.gone)
-                    .filter_map(|(id, running)| match &running.spec.kind {
-                        Kind::Shell { linked_agent_id } => Some(FoundShell {
-                            terminal: state.found(id, running.generation),
-                            dead: running.exited,
-                            linked_agent_id: linked_agent_id.clone(),
-                        }),
-                        Kind::Agent { .. } => None,
-                    })
-                    .collect())
+                let mut read = ShellsFound::default();
+                for (id, running) in state.running.iter().filter(|(_, running)| !running.gone) {
+                    let Kind::Shell { linked_agent_id } = &running.spec.kind else {
+                        continue;
+                    };
+                    if state.unreadable.contains(id) {
+                        read.unreadable.push(TerminalId::parse(id).unwrap());
+                        continue;
+                    }
+                    read.found.push(FoundShell {
+                        terminal: state.found(id, running.generation),
+                        dead: running.exited,
+                        linked_agent_id: linked_agent_id.clone(),
+                    });
+                }
+                Ok(read)
             })
         }
 

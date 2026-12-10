@@ -28,7 +28,7 @@ use tokio::sync::broadcast;
 use crate::failure::detail;
 use crate::terminals::{
     AgentsFound, Answer, Compatibility, Event, Events, Exit, FoundAgent, FoundShell, Kind,
-    NewTerminal, Recorded, Restart, ShellForeground, TerminalError, Terminals,
+    NewTerminal, Recorded, Restart, ShellForeground, ShellsFound, TerminalError, Terminals,
 };
 
 /// The size a terminal starts at, until a view attaches and sets its own.
@@ -641,14 +641,15 @@ impl Terminals for Holder {
         })
     }
 
-    fn shells(&self) -> Answer<'_, Result<Vec<FoundShell>, TerminalError>> {
+    fn shells(&self) -> Answer<'_, Result<ShellsFound, TerminalError>> {
         Box::pin(async move {
-            let found = self
+            let listing = self
                 .runtime
-                .inventory()
+                .listing()
                 .await
                 .map_err(|e| terminal_error(&e))?;
-            Ok(found
+            let found = listing
+                .entries
                 .into_iter()
                 .filter_map(|entry| match entry.tags {
                     TerminalTags::Shell { linked_agent_id } => Some(FoundShell {
@@ -658,7 +659,11 @@ impl Terminals for Holder {
                     }),
                     TerminalTags::Agent { .. } => None,
                 })
-                .collect())
+                .collect();
+            Ok(ShellsFound {
+                found,
+                unreadable: listing.unreadable,
+            })
         })
     }
 
@@ -1334,7 +1339,9 @@ mod tests {
         use tokio_util::task::TaskTracker;
 
         use bazhen_holder_proto::body::{ExitCode, ExitStatus};
+        use bazhen_protocol::events::{TerminalClosed, TerminalClosedReason};
         use bazhen_protocol::ids::{AgentId, TerminalId};
+        use bazhen_store::{Actor, NewEvent, TerminalChange};
 
         use super::super::Holder;
         use crate::budget::Budget;
@@ -1438,6 +1445,58 @@ mod tests {
                 assert!(closed.is_ok(), "{closed:?}");
                 assert_eq!(state_of(&store, id.as_str()), Some(TerminalState::Closed));
                 assert_eq!(left, Ok(Vec::new()));
+            });
+            drop(shells);
+            thread.finish();
+        }
+
+        #[test]
+        #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+        fn closes_the_holder_still_running_a_shell_recorded_closed_past_one_it_cant_read() {
+            bazhen_test_signal::require_sandbox().unwrap();
+            let dir = TempDir::new("real-stray");
+            let (shells, store, thread) = shells(&dir, "/bin/sh");
+            let uid = rustix::process::getuid().as_raw();
+            let root = HolderRoot::of(&dir.path().join("run"), uid);
+            runtime().block_on(async {
+                let id = shells.open(&opening("o"), None).await.unwrap().terminal_id;
+                let terminal = id.clone();
+                store
+                    .run(move |store| {
+                        store.write(|w| {
+                            for change in [
+                                TerminalChange::Closing,
+                                TerminalChange::Closed(TerminalClosed {
+                                    reason: TerminalClosedReason::User,
+                                }),
+                            ] {
+                                w.append(&NewEvent::Terminal {
+                                    terminal: terminal.clone(),
+                                    actor: Actor::User,
+                                    change,
+                                })?;
+                            }
+                            Ok::<_, bazhen_store::AppendError>(())
+                        })
+                    })
+                    .await
+                    .unwrap()
+                    .unwrap();
+                let before = shells.terminals().holders().await.map(|h| h.len());
+                // Accepts, and never says hello.
+                let wedged = "term_0190a1b2c3d47abc8def0123456789cc";
+                let socket =
+                    root.socket(&bazhen_holder_proto::body::TerminalId::new(wedged).unwrap());
+                let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+                shells.close_strays().await;
+                drop(listener);
+                std::fs::remove_file(&socket).unwrap();
+                let left = shells.terminals().holders().await;
+                shells.terminals().shutdown().await;
+                assert_eq!(
+                    (before, state_of(&store, id.as_str()), left.map(|h| h.len())),
+                    (Ok(1), Some(TerminalState::Closed), Ok(0))
+                );
             });
             drop(shells);
             thread.finish();
