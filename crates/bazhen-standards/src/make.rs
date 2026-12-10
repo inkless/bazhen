@@ -710,6 +710,32 @@ fn target_line(
     })
 }
 
+/// Each recipe line that goes on to the next right after a `$`, as `logical_lines` joins them.
+/// make reads `$\` as a variable and runs the next line as a command of its own, and the shell
+/// joins `$$\` to the next line with no space, so `$$\` then `(…)` runs a command.
+fn dollar_continuations(text: &str) -> Vec<Finding> {
+    let mut out = Vec::new();
+    let mut recipe = false;
+    let mut continuing = false;
+    for (i, physical) in text.split('\n').enumerate() {
+        if !continuing {
+            recipe = physical.starts_with('\t');
+        }
+        continuing = continues(physical);
+        if recipe && continuing && physical.trim_end_matches('\\').ends_with('$') {
+            out.push(at(
+                i + 1,
+                "makefile.dollar-continuation",
+                "a recipe line can't go on to the next right after a `$`: make reads `$\\` as a \
+                 variable and runs the next line on its own, and the shell joins `$$\\` to the \
+                 next line with no space."
+                    .to_owned(),
+            ));
+        }
+    }
+    out
+}
+
 /// The Makefile read as make reads it.
 pub fn read(text: &str) -> Makefile {
     let mut made = Makefile::default();
@@ -717,18 +743,7 @@ pub fn read(text: &str) -> Makefile {
     let mut phony = BTreeSet::new();
     let mut settings = BTreeSet::new();
     let mut open: Option<Open> = None;
-    for (i, physical) in text.split('\n').enumerate() {
-        if continues(physical) && physical.trim_end_matches('\\').ends_with('$') {
-            out.push(at(
-                i + 1,
-                "makefile.dollar-continuation",
-                "a line can't go on to the next right after a `$`: make reads `$\\` as a variable \
-                 and runs the next line as a command of its own, and the shell joins `$$\\` to \
-                 the next line with no space, so `$$\\` and `(…)` run a command."
-                    .to_owned(),
-            ));
-        }
-    }
+    out.extend(dollar_continuations(text));
     for (line, raw) in logical_lines(text) {
         if let Some(recipe) = raw.strip_prefix('\t') {
             match open.as_mut() {
@@ -1535,7 +1550,11 @@ web-build: ## The web client
     }
 
     #[test]
-    fn refuses_a_line_that_goes_on_right_after_a_dollar() {
+    fn refuses_a_recipe_line_that_goes_on_right_after_a_dollar() {
+        assert_eq!(
+            broken("unexport ARGS\n", "unexport ARGS\n# costs $\\\n# more\n"),
+            Vec::<&str>::new()
+        );
         for line in [
             "\texec x $$\\\n\t(cmd) $(value ARGS)",
             "\texec x $$(( '$$\\\n\t(cmd)' )) $(value ARGS)",
