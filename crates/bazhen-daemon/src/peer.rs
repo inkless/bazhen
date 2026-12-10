@@ -511,11 +511,34 @@ pub(crate) struct Peers {
     read: Arc<ReadFn>,
     tcp: Arc<Tcp>,
     warned: Arc<Warned>,
-    served: Arc<Served>,
+    probes: Probes<'static>,
 }
 
 /// Whether a Codex app-server runs in the session the pid given leads, or why that can't be said.
 pub(crate) type Served = dyn Fn(i32) -> Result<bool, String> + Send + Sync;
+
+/// This daemon's own line, its pid first and then each ancestor, or why it can't be read.
+pub(crate) type DaemonLine = dyn Fn() -> Result<Vec<i32>, String> + Send + Sync;
+
+/// What `reading_of` reads beyond the caller's own line, each only when the reading turns on it.
+#[derive(Clone, Copy)]
+pub(crate) struct Probes<'a> {
+    pub(crate) served: &'a Served,
+    pub(crate) daemon_line: &'a DaemonLine,
+}
+
+/// The probes that read this host.
+const PROBES: Probes<'static> = Probes {
+    served: &served_now,
+    daemon_line: &daemon_line_now,
+};
+
+/// No session holds a Codex app-server, and the daemon's line holds no process of a caller's.
+#[cfg(test)]
+pub(crate) const UNPROBED: Probes<'static> = Probes {
+    served: &|_| Ok(false),
+    daemon_line: &|| Ok(Vec::new()),
+};
 
 /// `Served`, as `bazhen_peer::codex_server_in` reads the session.
 fn served_now(leader: i32) -> Result<bool, String> {
@@ -523,6 +546,16 @@ fn served_now(leader: i32) -> Result<bool, String> {
         return Ok(false);
     };
     bazhen_peer::codex_server_in(leader).map_err(|refused| refused.to_string())
+}
+
+/// `DaemonLine`, as `bazhen_peer::of_pid` reads a caller's line, pinned across its walks.
+fn daemon_line_now() -> Result<Vec<i32>, String> {
+    let own = rustix::process::getpid();
+    let read = bazhen_peer::of_pid(own, accepted_now()).map_err(|refused| refused.to_string())?;
+    Ok(std::iter::once(own)
+        .chain(read.ancestors)
+        .map(Pid::as_raw_pid)
+        .collect())
 }
 
 impl std::fmt::Debug for Peers {
@@ -552,7 +585,7 @@ impl Peers {
             deadline,
             read: Arc::new(read),
             warned: Arc::new(Warned::default()),
-            served: Arc::new(served_now),
+            probes: PROBES,
             #[cfg(target_os = "linux")]
             tcp: Arc::new(Tcp::new(
                 Arc::new(tcp::Proc),
@@ -575,9 +608,9 @@ impl Peers {
         Arc::clone(&self.warned)
     }
 
-    /// What says whether a Codex app-server runs in a session.
-    pub(crate) fn served(&self) -> Arc<Served> {
-        Arc::clone(&self.served)
+    /// What reads beyond a caller's own line.
+    pub(crate) fn probes(&self) -> Probes<'static> {
+        self.probes
     }
 
     /// These, reading TCP callers with `tcp`.
@@ -800,7 +833,18 @@ impl Reading {
 /// started it, so an orphan there may be any thread's tool call: it is refused. The session is
 /// matched by its leader's pid, as the line is by its processes' pids. A process that leaves the
 /// session, with `setsid`, is no longer read by it, and reads by its line and environment alone.
-pub(crate) fn reading_of(peer: &Peer, terminals: &TerminalPids, served: &Served) -> Reading {
+///
+/// An app-server reaches each tool call through the process it starts for that call, its child on
+/// the line. Where that child is on the daemon's own line too, it is the tool call that runs the
+/// daemon, as when a developer's Codex runs `make` over `capped`, and the caller came from Bazhen's
+/// own processes, as an orphan does that left its agent's session with `setsid` and was adopted by
+/// the subreaper. It is no thread's tool call, so it is refused rather than taken for the thread it
+/// names, or read as though no app-server were there, which would make an unmarked one the
+/// human's. A process can't put an ancestor on its line, and every process on the daemon's line
+/// has lived since before the daemon started, so a pid on both lines is one process. A daemon line
+/// that can't be read refuses too. An orphan handed to init has no app-server on its line, and is
+/// read by its environment alone, as before.
+pub(crate) fn reading_of(peer: &Peer, terminals: &TerminalPids, probes: Probes<'_>) -> Reading {
     let line: Vec<i32> = std::iter::once(peer.pid)
         .chain(peer.ancestors.iter().copied())
         .map(rustix::process::Pid::as_raw_pid)
@@ -829,11 +873,11 @@ pub(crate) fn reading_of(peer: &Peer, terminals: &TerminalPids, served: &Served)
                 above.as_str()
             ));
         }
-        if server_at.is_some() && peer.codex_server_session == peer.session {
-            return Reading::Codex(Via::Server);
+        if let Some(server_at) = server_at.filter(|_| peer.codex_server_session == peer.session) {
+            return tool_call(&line, server_at, probes.daemon_line);
         }
         let leader = session.unwrap_or_default();
-        return match served(leader) {
+        return match (probes.served)(leader) {
             Ok(false) => {
                 let pid = peer.pid.as_raw_pid();
                 let by = By::Session;
@@ -854,7 +898,7 @@ pub(crate) fn reading_of(peer: &Peer, terminals: &TerminalPids, served: &Served)
     if let Some(server_at) = server_at
         && agent_at.is_none_or(|agent_at| server_at < agent_at)
     {
-        return Reading::Codex(Via::Server);
+        return tool_call(&line, server_at, probes.daemon_line);
     }
     if let Some(agent) = agent {
         let pid = peer.pid.as_raw_pid();
@@ -878,6 +922,26 @@ pub(crate) fn reading_of(peer: &Peer, terminals: &TerminalPids, served: &Served)
         );
     }
     outside
+}
+
+/// A tool call of the app-server at `server_at` on `line`, unless the server's child on the line is
+/// on the daemon's own line, as `reading_of` says.
+fn tool_call(line: &[i32], server_at: usize, daemon_line: &DaemonLine) -> Reading {
+    let Some(started) = server_at.checked_sub(1).and_then(|at| line.get(at)) else {
+        return Reading::Codex(Via::Server);
+    };
+    match daemon_line() {
+        Ok(daemon) if daemon.contains(started) => Reading::Refused(
+            "the caller runs under the Codex tool call that runs Bazhen's daemon, which is no \
+             thread's"
+                .to_owned(),
+        ),
+        Ok(_) => Reading::Codex(Via::Server),
+        Err(why) => Reading::Refused(format!(
+            "the caller runs under a Codex app-server, and the daemon's own line, which says \
+             whether that server runs the daemon, can't be read: {why}"
+        )),
+    }
 }
 
 /// How long a kind of warn is withheld after one is logged, however many callers it would say it of.
@@ -968,7 +1032,7 @@ impl Warned {
 pub(crate) fn reading<E>(
     read: PeerRead,
     warned: &Warned,
-    served: &Served,
+    probes: Probes<'_>,
     terminals: impl FnOnce() -> Result<TerminalPids, E>,
 ) -> Result<Reading, E> {
     Ok(match read {
@@ -991,19 +1055,24 @@ pub(crate) fn reading<E>(
             );
             Reading::Late
         }
-        PeerRead::Read(peer) => reading_of(&peer, &terminals()?, served),
-        PeerRead::Held(peers) => held(&peers, warned, &terminals()?, served),
-        PeerRead::Unheld(peers) => unheld(&peers, warned, &terminals()?, served),
+        PeerRead::Read(peer) => reading_of(&peer, &terminals()?, probes),
+        PeerRead::Held(peers) => held(&peers, warned, &terminals()?, probes),
+        PeerRead::Unheld(peers) => unheld(&peers, warned, &terminals()?, probes),
     })
 }
 
 /// What the processes that may hold a TCP caller's socket unseen say of it, where no process
 /// holding it can be read: `Unheld` when each reads as the human's, else refused, naming the
 /// first that doesn't, since it may be the caller.
-fn unheld(peers: &[Peer], warned: &Warned, terminals: &TerminalPids, served: &Served) -> Reading {
+fn unheld(
+    peers: &[Peer],
+    warned: &Warned,
+    terminals: &TerminalPids,
+    probes: Probes<'_>,
+) -> Reading {
     let pending = peers.iter().find_map(|peer| {
         let pid = peer.pid.as_raw_pid();
-        match reading_of(peer, terminals, served) {
+        match reading_of(peer, terminals, probes) {
             Reading::Outside | Reading::Withheld => None,
             Reading::Agent(agent, how) => Some(format!(
                 "no process holding the caller's socket can be read, and pid {pid}, which may \
@@ -1035,8 +1104,8 @@ fn unheld(peers: &[Peer], warned: &Warned, terminals: &TerminalPids, served: &Se
 
 /// What the processes holding a TCP caller's socket say of it: their reading when they all agree,
 /// else refused, since one of them may be an agent's.
-fn held(peers: &[Peer], warned: &Warned, terminals: &TerminalPids, served: &Served) -> Reading {
-    let mut readings = peers.iter().map(|peer| reading_of(peer, terminals, served));
+fn held(peers: &[Peer], warned: &Warned, terminals: &TerminalPids, probes: Probes<'_>) -> Reading {
+    let mut readings = peers.iter().map(|peer| reading_of(peer, terminals, probes));
     let refused = |kind, why: &str| {
         warned.warn(kind, &format!("refused a caller: {why}"));
         Reading::Refused(why.to_owned())
@@ -1146,13 +1215,10 @@ mod tests {
         }
     }
 
-    /// No session holds a Codex app-server.
-    const UNSERVED: &Served = &|_| Ok(false);
-
     fn of(peers: &[Peer]) -> Vec<Reading> {
         peers
             .iter()
-            .map(|p| reading_of(p, &terminals(), UNSERVED))
+            .map(|p| reading_of(p, &terminals(), UNPROBED))
             .collect()
     }
 
@@ -1330,9 +1396,10 @@ mod tests {
     fn refuses_an_orphan_of_a_session_an_app_server_runs_in() {
         let orphan = || chain(150, 100, &[700, 690, 680, 900, 1]);
         let read = |served: &Served, peers: &[Peer]| -> Vec<Reading> {
+            let probes = Probes { served, ..UNPROBED };
             peers
                 .iter()
-                .map(|p| reading_of(p, &terminals(), served))
+                .map(|p| reading_of(p, &terminals(), probes))
                 .collect()
         };
         let runs = |leader: i32| Ok(leader == 100);
@@ -1358,6 +1425,95 @@ mod tests {
                 "the caller is in agent {AGENT}'s terminal's session, which can't be read for an \
                  app-server: unlisted"
             ))]
+        );
+    }
+
+    /// A developer's Codex app-server, pid 900, runs `make`, pid 690, from its tool call, pid 680,
+    /// over a `capped`, pid 700, that runs the daemon, pid 600. An orphan that left `AGENT`'s
+    /// session with `setsid` and was adopted by the subreaper reaches the server only through the
+    /// tool call that runs the daemon: refused, in a session of its own or of an app-server's, and
+    /// where the daemon's line can't be read. Another tool call of the server, pid 800, is one.
+    #[test]
+    fn refuses_a_caller_that_reaches_its_app_server_through_the_tool_call_that_runs_the_daemon() {
+        let daemon: &DaemonLine = &|| Ok(vec![600, 700, 690, 680, 900, 1]);
+        let unread: &DaemonLine = &|| Err("unlisted".to_owned());
+        let read = |daemon_line: &DaemonLine, peer: Peer| {
+            let probes = Probes {
+                daemon_line,
+                ..UNPROBED
+            };
+            reading_of(&peer, &terminals(), probes)
+        };
+        let orphan = |session| via(900, chain(150, session, &[700, 690, 680, 900, 1]));
+        let launched = Reading::Refused(
+            "the caller runs under the Codex tool call that runs Bazhen's daemon, which is no \
+             thread's"
+                .to_owned(),
+        );
+        assert_eq!(
+            [
+                read(daemon, orphan(150)),
+                read(daemon, server_in(100, orphan(100))),
+                read(unread, orphan(150)),
+                read(daemon, via(900, chain(850, 800, &[800, 900, 1]))),
+            ],
+            [
+                launched.clone(),
+                launched,
+                Reading::Refused(
+                    "the caller runs under a Codex app-server, and the daemon's own line, which \
+                     says whether that server runs the daemon, can't be read: unlisted"
+                        .to_owned()
+                ),
+                SERVER
+            ]
+        );
+    }
+
+    /// The daemon's line is read only for a caller that would otherwise be a tool call: never for
+    /// one with no app-server on its line, marked only, or nearer an agent's root.
+    #[test]
+    fn reads_the_daemons_line_only_for_a_caller_it_would_take_for_a_tool_call() {
+        static READS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let probes = Probes {
+            daemon_line: &|| {
+                READS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                Ok(Vec::new())
+            },
+            ..UNPROBED
+        };
+        let readings = [
+            chain(150, 150, &[100, 10, 1]),
+            chain(150, 100, &[1]),
+            chain(950, 950, &[1]),
+            via(950, chain(950, 950, &[1])),
+            via(900, chain(150, 150, &[100, 10, 900, 1])),
+        ]
+        .map(|peer| reading_of(&peer, &terminals(), probes));
+        assert_eq!(
+            (readings, READS.load(std::sync::atomic::Ordering::Relaxed)),
+            (
+                [
+                    agent(150, By::Ancestry),
+                    agent(150, By::Session),
+                    Reading::Outside,
+                    ENVIRONMENT,
+                    agent(150, By::Ancestry)
+                ],
+                0
+            )
+        );
+    }
+
+    #[test]
+    fn reads_the_daemons_own_line_from_its_own_pid_up() {
+        let line = daemon_line_now().unwrap();
+        assert_eq!(
+            line[..2],
+            [
+                rustix::process::getpid().as_raw_pid(),
+                rustix::process::getppid().unwrap().as_raw_pid()
+            ]
         );
     }
 
@@ -1511,7 +1667,7 @@ mod tests {
         let said = crate::shells::tests::Said::default();
         let _logging = said.logging();
         let read = |read| {
-            reading(read, &Warned::default(), UNSERVED, || {
+            reading(read, &Warned::default(), UNPROBED, || {
                 Ok::<_, ()>(terminals())
             })
             .unwrap()
@@ -1539,7 +1695,7 @@ mod tests {
             reading(
                 PeerRead::Read(chain(100, 100, &[1])),
                 &Warned::default(),
-                UNSERVED,
+                UNPROBED,
                 || Err("store")
             ),
             Err("store")
@@ -1561,7 +1717,7 @@ mod tests {
         let _logging = said.logging();
         let warned = warned_by(&Arc::default());
         for _ in 0..200 {
-            let refused = reading(PeerRead::Unread("why".into()), &warned, UNSERVED, || {
+            let refused = reading(PeerRead::Unread("why".into()), &warned, UNPROBED, || {
                 Ok::<_, ()>(terminals())
             });
             assert_eq!(
@@ -1594,7 +1750,7 @@ mod tests {
         ];
         for _ in 0..3 {
             for read in reads.clone() {
-                reading(read, &warned, UNSERVED, || Ok::<_, ()>(terminals())).unwrap();
+                reading(read, &warned, UNPROBED, || Ok::<_, ()>(terminals())).unwrap();
             }
         }
         assert_eq!(said.text().lines().count(), 6);
@@ -1619,7 +1775,7 @@ mod tests {
         let warned = warned_by(&clock);
         let late = |at: u64| {
             clock.store(at, std::sync::atomic::Ordering::Relaxed);
-            reading(PeerRead::Late, &warned, UNSERVED, || {
+            reading(PeerRead::Late, &warned, UNPROBED, || {
                 Ok::<_, ()>(terminals())
             })
             .unwrap()
@@ -2199,7 +2355,7 @@ mod tests {
             (
                 reads.clone(),
                 reads.map(
-                    |read| reading(read, &Warned::default(), UNSERVED, || Ok::<_, ()>(
+                    |read| reading(read, &Warned::default(), UNPROBED, || Ok::<_, ()>(
                         terminals()
                     ))
                 )
@@ -2218,7 +2374,7 @@ mod tests {
     fn reads_a_tcp_caller_as_its_holders_say_only_when_they_all_agree() {
         let under = |at: i32| chain(at, at, &[100, 10, 1]);
         let held = |peers: Vec<Peer>| {
-            reading(PeerRead::Held(peers), &Warned::default(), UNSERVED, || {
+            reading(PeerRead::Held(peers), &Warned::default(), UNPROBED, || {
                 Ok::<_, ()>(terminals())
             })
         };
@@ -2263,7 +2419,7 @@ mod tests {
             reads
                 .iter()
                 .map(
-                    |read| reading(read.clone(), &Warned::default(), UNSERVED, || Ok::<_, ()>(
+                    |read| reading(read.clone(), &Warned::default(), UNPROBED, || Ok::<_, ()>(
                         terminals()
                     ))
                 )
@@ -2384,7 +2540,7 @@ mod tests {
         assert_eq!(
             (
                 read.clone(),
-                reading(read, &Warned::default(), UNSERVED, || Ok::<_, ()>(
+                reading(read, &Warned::default(), UNPROBED, || Ok::<_, ()>(
                     terminals()
                 ))
             ),
