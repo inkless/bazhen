@@ -373,10 +373,10 @@ const LINKABLE: [AgentState; 3] = [
 /// The keys of a locator that name the process in a terminal, which a later one changes; every
 /// other key names what runs it, the same for each of its processes.
 const PROCESS_KEYS: [&str; 3] = ["generation", "childPid", "childStart"];
-/// The keys of a locator one holder's may have or not: a daemon records its holder's mark only
-/// where it read one, so two locators of one holder may differ in it. Its socket, pid and start
-/// name the holder; the guard checks the mark before it signals one.
-const UNMATCHED_KEYS: [&str; 1] = ["holderMark"];
+/// The key of a locator's holder mark, which a daemon records only where it read one: two locators
+/// of one holder may have it or not, but two that both have it and differ are of two launches at
+/// that pid.
+const HOLDER_MARK: &str = "holderMark";
 
 /// The largest integer JavaScript's `Number` holds exactly, past which a generation can't be
 /// counted as the TypeScript daemon counted one.
@@ -398,31 +398,80 @@ pub(crate) fn locator_of(terminal: &Recorded) -> Option<Record<String>> {
     serde_json::from_str(&terminal.locator).ok()
 }
 
+fn value_of<'a>(locator: &'a Record<String>, key: &str) -> Option<&'a str> {
+    locator
+        .entries()
+        .iter()
+        .find(|(k, _)| k == key)
+        .map(|(_, v)| v.as_str())
+}
+
+/// Whether two locators are the same in every key but a process's and the mark.
+fn same_unmarked_holder(before: &Record<String>, after: &Record<String>) -> bool {
+    before
+        .entries()
+        .iter()
+        .chain(after.entries())
+        .map(|(key, _)| key.as_str())
+        .filter(|key| !PROCESS_KEYS.contains(key) && *key != HOLDER_MARK)
+        .all(|key| value_of(before, key) == value_of(after, key))
+}
+
+fn marks_differ(before: &Record<String>, after: &Record<String>) -> bool {
+    matches!(
+        (value_of(before, HOLDER_MARK), value_of(after, HOLDER_MARK)),
+        (Some(a), Some(b)) if a != b
+    )
+}
+
+/// Whether two locators name one holder: the same in every key but a process's, and in its mark
+/// where both have one.
+fn same_holder(before: &Record<String>, after: &Record<String>) -> bool {
+    same_unmarked_holder(before, after) && !marks_differ(before, after)
+}
+
+/// Whether `found` is at the socket, pid and start of the holder `recorded` names, but with a
+/// mark not the one recorded: another launch at that pid, never a process of the recorded holder.
+pub(crate) fn another_launch(recorded: Option<&Recorded>, found: &Recorded) -> bool {
+    let (Some(before), Some(after)) = (recorded.and_then(locator_of), locator_of(found)) else {
+        return false;
+    };
+    same_unmarked_holder(&before, &after) && marks_differ(&before, &after)
+}
+
 /// Whether `found` is a later process of the terminal `recorded` names, run by the same holder
 /// one the daemon didn't start when `recorded` is the latest it did.
 pub(crate) fn later_generation(recorded: &Recorded, found: &Recorded) -> bool {
     let (Some(before), Some(after)) = (locator_of(recorded), locator_of(found)) else {
         return false;
     };
-    let value = |locator: &Record<String>, key: &str| {
-        locator
-            .entries()
-            .iter()
-            .find(|(k, _)| k == key)
-            .map(|(_, v)| v.clone())
-    };
-    let same_holder = before
-        .entries()
-        .iter()
-        .chain(after.entries())
-        .map(|(key, _)| key.as_str())
-        .filter(|key| !PROCESS_KEYS.contains(key) && !UNMATCHED_KEYS.contains(key))
-        .all(|key| value(&before, key) == value(&after, key));
     match (generation_of(&before), generation_of(&after)) {
         (Some(before_gen), Some(after_gen)) => {
-            found.terminal_id == recorded.terminal_id && same_holder && after_gen > before_gen
+            found.terminal_id == recorded.terminal_id
+                && same_holder(&before, &after)
+                && after_gen > before_gen
         }
         _ => false,
+    }
+}
+
+/// `found`, a locator the runtime read of the holder `recorded` names, with the mark `recorded`
+/// has where `found` has none: a listing that couldn't prove the mark doesn't take it from the
+/// record, or the guard would check that holder by its start alone from then on.
+pub(crate) fn with_recorded_mark(
+    recorded: Option<&Recorded>,
+    found: Record<String>,
+) -> Record<String> {
+    let Some(before) = recorded.and_then(locator_of) else {
+        return found;
+    };
+    match value_of(&before, HOLDER_MARK) {
+        Some(mark) if value_of(&found, HOLDER_MARK).is_none() && same_holder(&before, &found) => {
+            let mut entries = found.entries().to_vec();
+            entries.push((HOLDER_MARK.to_owned(), mark.to_owned()));
+            Record::new(entries)
+        }
+        _ => found,
     }
 }
 
@@ -435,6 +484,14 @@ fn adopts(found: &ShellRow, at: &Recorded) -> bool {
         && locator_of(at)
             .and_then(|locator| generation_of(&locator))
             .is_some_and(|generation| generation > found.generation)
+}
+
+/// `at` as `found`'s adoption records it, keeping the mark its record has (`with_recorded_mark`).
+fn adopted(found: &ShellRow, at: &Recorded) -> Result<TerminalChange, ShellError> {
+    let mut incarnation = incarnation(at)?;
+    incarnation.runtime_ref.locator =
+        with_recorded_mark(recorded(found).as_ref(), incarnation.runtime_ref.locator);
+    Ok(TerminalChange::ProcessAdopted(incarnation))
 }
 
 /// `terminal` as an event records the incarnation the runtime runs it in.
@@ -1243,17 +1300,11 @@ impl Shells {
                 return Ok(());
             }
             let _turn = self.deps.turns.take(id).await;
-            if self
-                .shell(id)
-                .await?
-                .is_some_and(|found| adopts(&found, at))
+            if let Some(found) = self.shell(id).await?
+                && adopts(&found, at)
             {
-                self.record(
-                    &at.terminal_id,
-                    Actor::System,
-                    TerminalChange::ProcessAdopted(incarnation(at)?),
-                )
-                .await?;
+                self.record(&at.terminal_id, Actor::System, adopted(&found, at)?)
+                    .await?;
             }
             Ok::<_, ShellError>(())
         };
@@ -1364,12 +1415,8 @@ impl Shells {
 
     /// Records `at` as the shell's own process, answering the shell as it is now.
     async fn adopt(&self, found: &ShellRow, at: &Recorded) -> Result<ShellRow, ShellError> {
-        self.record(
-            &found.id,
-            Actor::System,
-            TerminalChange::ProcessAdopted(incarnation(at)?),
-        )
-        .await?;
+        self.record(&found.id, Actor::System, adopted(found, at)?)
+            .await?;
         self.shell(found.id.as_str())
             .await?
             .ok_or_else(|| ShellError::Unknown(found.id.as_str().to_owned()))
@@ -1434,7 +1481,7 @@ pub(crate) mod tests {
 
     use super::*;
     use crate::budget::tests::{Machine, roomy};
-    use crate::terminals::fake::{Fake, OnClose};
+    use crate::terminals::fake::{Fake, MARK, OnClose};
     use crate::testing::{TempDir, runtime};
 
     /// Shells on a fake runtime whose user's shell is zsh, over a store of their own.
@@ -1584,6 +1631,12 @@ pub(crate) mod tests {
 
         pub(crate) fn state_of(&self, id: &str) -> Option<TerminalState> {
             self.shell(id).map(|found| found.state)
+        }
+
+        /// The holder mark the shell's recorded locator has.
+        pub(crate) fn recorded_mark(&self, id: &str) -> Option<String> {
+            let locator = locator_of(&recorded(&self.shell(id)?)?)?;
+            value_of(&locator, HOLDER_MARK).map(str::to_owned)
         }
 
         /// How many shells the store holds that aren't lost, closed or failed.
@@ -2323,6 +2376,125 @@ pub(crate) mod tests {
             ],
             [true, true, true, false]
         );
+    }
+
+    /// One terminal's process of `generation`, run by a holder at `holder_pid`, with `mark` where
+    /// it has one.
+    fn at_mark(generation: u64, holder_pid: u64, mark: Option<u64>) -> Recorded {
+        let mut recorded = crate::terminals::fake::marked_recorded_at(
+            "term_0190a1b2c3d47abc8def0123456789a1",
+            generation,
+            mark,
+        );
+        recorded.locator = recorded.locator.replace(
+            &format!(r#""holderPid":"{}""#, crate::terminals::fake::HOLDER_PID),
+            &format!(r#""holderPid":"{holder_pid}""#),
+        );
+        recorded
+    }
+
+    /// Two locators whose holder has a mark in each, and a different one, are of two launches at
+    /// one pid: the later process isn't the recorded holder's, whatever its socket, pid and start.
+    #[test]
+    fn takes_no_later_process_of_a_holder_whose_mark_differs_from_the_one_recorded() {
+        let pid = crate::terminals::fake::HOLDER_PID;
+        assert_eq!(
+            [
+                later_generation(
+                    &at_mark(0, pid, Some(MARK)),
+                    &at_mark(1, pid, Some(MARK + 1))
+                ),
+                later_generation(&at_mark(0, pid, Some(MARK)), &at_mark(1, pid, Some(MARK))),
+            ],
+            [false, true]
+        );
+    }
+
+    /// What the runtime found of a holder keeps the mark its record has where none was proved of
+    /// it, and only for the holder the record names; a mark that was proved is the one kept.
+    #[test]
+    fn keeps_the_recorded_mark_of_a_holder_found_with_none() {
+        let pid = crate::terminals::fake::HOLDER_PID;
+        let kept = |recorded: Option<Recorded>, found: Recorded| {
+            let kept = with_recorded_mark(recorded.as_ref(), locator_of(&found).unwrap());
+            value_of(&kept, HOLDER_MARK).map(str::to_owned)
+        };
+        let mark = |mark: u64| Some(mark.to_string());
+        assert_eq!(
+            [
+                kept(Some(at_mark(0, pid, Some(MARK))), at_mark(1, pid, None)),
+                kept(Some(at_mark(0, pid, None)), at_mark(1, pid, Some(MARK))),
+                kept(
+                    Some(at_mark(0, pid, Some(MARK))),
+                    at_mark(1, pid, Some(MARK))
+                ),
+                kept(
+                    Some(at_mark(0, pid, Some(MARK))),
+                    at_mark(1, pid, Some(MARK + 1))
+                ),
+                kept(Some(at_mark(0, pid, Some(MARK))), at_mark(1, pid + 1, None)),
+                kept(None, at_mark(1, pid, None)),
+            ],
+            [
+                mark(MARK),
+                mark(MARK),
+                mark(MARK),
+                mark(MARK + 1),
+                None,
+                None
+            ]
+        );
+    }
+
+    /// Each `terminal.process_adopted` the store holds, by the holder mark its locator has.
+    fn adopted_marks(h: &Harness) -> Vec<Option<String>> {
+        events_of(h)
+            .into_iter()
+            .filter(|(kind, _)| kind == "terminal.process_adopted")
+            .map(|(_, payload)| {
+                let payload: serde_json::Value = serde_json::from_str(&payload).unwrap();
+                payload["runtimeRef"]["locator"]["holderMark"]
+                    .as_str()
+                    .map(str::to_owned)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn keeps_the_recorded_mark_adopting_a_process_whose_exit_is_told_with_none() {
+        let h = setup(100);
+        runtime().block_on(async {
+            h.fake.set(|state| state.mark = Some(MARK));
+            let id = h.open("open").await.unwrap();
+            h.fake.set(|state| state.mark = None);
+            let stop = h.watch();
+            h.fake.exit_unseen(&id);
+            h.fake.respawn_unseen(&id);
+            h.fake.exit(&id);
+            h.until(&id, TerminalState::Closed).await;
+            stop.cancel();
+            assert_eq!(adopted_marks(&h), vec![Some(MARK.to_string())]);
+        });
+    }
+
+    #[test]
+    fn keeps_the_recorded_mark_adopting_a_process_told_started_with_none() {
+        let h = setup(100);
+        runtime().block_on(async {
+            h.fake.set(|state| state.mark = Some(MARK));
+            let id = h.open("open").await.unwrap();
+            h.fake.exit_unseen(&id);
+            let later = h.fake.respawn_unseen(&id);
+            h.shells
+                .respawned(&crate::terminals::fake::marked_recorded_at(
+                    &id, later, None,
+                ))
+                .await;
+            assert_eq!(
+                (h.shell(&id).map(|s| s.generation), h.recorded_mark(&id)),
+                (Some(later), Some(MARK.to_string()))
+            );
+        });
     }
 
     #[test]

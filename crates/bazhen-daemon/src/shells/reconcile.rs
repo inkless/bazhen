@@ -13,7 +13,9 @@ use bazhen_protocol::ids::TerminalId;
 use bazhen_protocol::shells::TerminalState;
 use bazhen_store::{Actor, ShellRow, TerminalChange};
 
-use super::{RUNTIME, ShellError, Shells, Unended, adopts, gone_from, incarnation, recorded};
+use super::{
+    RUNTIME, ShellError, Shells, Unended, adopted, adopts, gone_from, incarnation, recorded,
+};
 use crate::agents::lifecycle::Doing;
 use crate::terminals::{FoundShell, TerminalError};
 
@@ -286,15 +288,13 @@ impl Shells {
             return Ok(());
         }
         if let Some(found) = found {
-            let adopted = adopts(shell, &found.terminal);
-            if adopted {
-                let change = TerminalChange::ProcessAdopted(
-                    incarnation(&found.terminal).map_err(Unsettled::Never)?,
-                );
+            let adopts = adopts(shell, &found.terminal);
+            if adopts {
+                let change = adopted(shell, &found.terminal).map_err(Unsettled::Never)?;
                 self.record(id, Actor::System, change).await?;
             }
             if found.dead {
-                return if adopted {
+                return if adopts {
                     self.ended(id.as_str()).await
                 } else {
                     self.ending(shell).await
@@ -352,7 +352,7 @@ mod tests {
 
     use super::*;
     use crate::shells::tests::{Harness, Said, setup};
-    use crate::terminals::fake::{Held, Reach, Running, locator_at, unreadable};
+    use crate::terminals::fake::{Held, MARK, Reach, Running, locator_at, unreadable};
     use crate::testing::runtime;
 
     const AGENT: &str = "agent_0190a1b2c3d47abc8def0123456789ad";
@@ -532,6 +532,67 @@ mod tests {
                     Some(1),
                     Some("1".to_owned()),
                     vec!["system".to_owned()]
+                )
+            );
+        });
+    }
+
+    #[test]
+    fn keeps_the_recorded_mark_adopting_a_process_found_where_its_holder_s_mark_wasnt_proved() {
+        let h = setup(100);
+        runtime().block_on(async {
+            h.fake.set(|state| state.mark = Some(MARK));
+            let id = h.open("open").await.unwrap();
+            h.fake.set(|state| state.mark = None);
+            h.fake.exit_unseen(&id);
+            h.fake.respawn_unseen(&id);
+            h.shells.reconcile().await.unwrap();
+            assert_eq!(
+                (h.locator_generation(&id), h.recorded_mark(&id)),
+                (Some("1".to_owned()), Some(MARK.to_string()))
+            );
+        });
+    }
+
+    /// A holder found at the shell's socket, pid and start with a mark not the one recorded is
+    /// another launch at that pid: nothing of it is adopted, signalled or closed, and the shell
+    /// is left as it was, each time reconcile finds it.
+    #[test]
+    fn adopts_nothing_of_a_holder_found_with_a_mark_not_the_one_recorded() {
+        let h = setup(100);
+        runtime().block_on(async {
+            h.fake.set(|state| state.mark = Some(MARK));
+            let id = h.open("open").await.unwrap();
+            h.fake.set(|state| state.mark = Some(MARK + 1));
+            h.fake.exit_unseen(&id);
+            h.fake.respawn_unseen(&id);
+            let events = h.events_of(&id).len();
+            let reconciled = [
+                h.shells.reconcile().await.is_ok(),
+                h.shells.reconcile().await.is_ok(),
+            ];
+            let (signalled, closed) = {
+                let mut seen = (0, 0);
+                h.fake
+                    .set(|state| seen = (state.signalled.len(), state.closed.len()));
+                seen
+            };
+            assert_eq!(
+                (
+                    reconciled,
+                    h.events_of(&id).len() - events,
+                    h.state_of(&id),
+                    h.locator_generation(&id),
+                    h.recorded_mark(&id),
+                    (signalled, closed),
+                ),
+                (
+                    [true, true],
+                    0,
+                    Some(TerminalState::Running),
+                    Some("0".to_owned()),
+                    Some(MARK.to_string()),
+                    (0, 0),
                 )
             );
         });

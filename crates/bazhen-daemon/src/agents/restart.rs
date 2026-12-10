@@ -715,7 +715,12 @@ pub(crate) mod tests {
     /// An agent launched on `stub` asking for a light theme, which it draws dark, whose process
     /// has since exited; and its generation.
     pub(crate) fn exited(stub: &StubHarness) -> (Fixture, AgentId, u64) {
-        let (f, agent) = launched(stub);
+        exited_on(stubbed(stub))
+    }
+
+    /// An agent launched on `f` whose process has since exited, as `exited`; and its generation.
+    pub(crate) fn exited_on(f: Fixture) -> (Fixture, AgentId, u64) {
+        let (f, agent) = launched_on(f);
         f.fake_exit_unseen(&f.terminal_of(agent.as_str()));
         ended(
             f,
@@ -726,7 +731,7 @@ pub(crate) mod tests {
         )
     }
 
-    /// The same, but its terminal has since been lost.
+    /// The same as `exited`, but its terminal has since been lost.
     pub(crate) fn lost(stub: &StubHarness) -> (Fixture, AgentId, u64) {
         lost_on(stubbed(stub))
     }
@@ -736,10 +741,6 @@ pub(crate) mod tests {
         let (f, agent) = launched_on(f);
         f.fake().gone(&f.terminal_of(agent.as_str()));
         ended(f, agent, AgentChange::Lost)
-    }
-
-    fn launched(stub: &StubHarness) -> (Fixture, AgentId) {
-        launched_on(stubbed(stub))
     }
 
     fn launched_on(f: Fixture) -> (Fixture, AgentId) {
