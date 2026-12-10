@@ -311,8 +311,11 @@ A Claude Code agent runs `bazhen agents list`, `agents whoami`, `agents rename`,
 every `bazhen tasks` verb, `bazhen inbox escalate` and `bazhen roles` without a permission
 prompt: the settings it starts with allow them, beside your own, and the daemon decides what each
 agent may do with them. Other `bazhen` commands still ask, the other `agents` verbs among them, and so
-does one given a file to read (`--file`, `--brief-file`), which would otherwise put any file the
-agent can read into mail without a prompt. An agent
+does one given a file to read (`--file`, `--brief-file`). That prompt is a match on the command's
+text, which a quoted spelling can slip past, so the CLI holds the line itself: an agent's file is
+read only from under the directory it was launched in, judged by where the file the CLI opened
+lies, not by the path it was named by. Only the exact path `/dev/stdin` is exempt; other text goes
+in quotes. You, outside any agent, read a file from anywhere. An agent
 that messages another with Claude Code's own SendMessage instead of `bazhen agents send` shows the
 message on both agents' pages, as sent and with delivery not tracked: Bazhen sees it leave, never
 arrive. It is matched to the agent whose session answers to the name it was sent to, the name

@@ -106,6 +106,21 @@ mod tests {
     }
 
     #[test]
+    fn takes_a_root_reached_through_a_symlink_as_the_directory_it_leads_to() {
+        let dir = Scratch::new("linked");
+        let root = dir.root();
+        std::fs::write(root.join("in.md"), "in").unwrap();
+        std::fs::write(dir.0.join("out.md"), "out").unwrap();
+        let linked = dir.0.join("linked-work");
+        symlink(&root, &linked).unwrap();
+        let inside = [root.join("in.md"), linked.join("in.md")]
+            .map(|path| read_beneath(&path, &linked).unwrap());
+        let outside = read_beneath(&dir.0.join("out.md"), &linked);
+        assert_eq!(inside, [b"in".to_vec(), b"in".to_vec()]);
+        assert!(matches!(outside, Err(Outside::Path)), "{outside:?}");
+    }
+
+    #[test]
     fn judges_the_file_read_not_what_its_path_names_by_the_check() {
         let dir = Scratch::new("swapped");
         let root = dir.root();
