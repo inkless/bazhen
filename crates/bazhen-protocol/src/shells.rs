@@ -108,10 +108,9 @@ pub enum ShellCommand {
 /// shows it: what the snapshot offers is what a command accepts.
 pub fn shell_commands(state: TerminalState, linked: bool) -> Vec<ShellCommand> {
     use TerminalState::{Closing, Creating, Lost, Running};
-    let closable = matches!(state, Running | Lost | Closing);
     let listed = matches!(state, Running | Lost | Closing | Creating);
     [
-        (closable, ShellCommand::Close),
+        (listed, ShellCommand::Close),
         (state == Lost, ShellCommand::Restart),
         (listed, ShellCommand::Rename),
         (linked && state == Running, ShellCommand::Unlink),
@@ -167,6 +166,10 @@ pub struct Shell {
     pub retypeable: bool,
     #[serde(default)]
     pub needs_restart: Option<NeedsRestart>,
+    /// When it began opening, while it is still being opened.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Timestamp"))]
+    pub creating_since: Option<String>,
 }
 
 /// `POST /v1/shells`: a shell beside an agent, in its directory, or a shell of its own in `cwd`.

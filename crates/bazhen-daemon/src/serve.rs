@@ -2089,11 +2089,16 @@ mod tests {
         let h = crate::shells::tests::setup(100);
         crate::testing::paused().block_on(async {
             let id = h.opening_unanswered().await;
-            h.fake.set(|state| state.reach = Reach::Unreachable);
+            h.fake.set(|state| {
+                state.reach = Reach::Unreachable;
+                state.unproven.insert(id.clone());
+            });
             h.shells.reconcile().await.unwrap();
+            let at_start = h.state_of(&id);
             let swept = Held::open();
             h.fake.set(|state| {
                 state.reach = Reach::Answers;
+                state.unproven.clear();
                 state.hold_compatibility = Some(swept.clone());
             });
             let stop = CancellationToken::new();
@@ -2103,7 +2108,10 @@ mod tests {
             let after_one_tick = h.state_of(&id);
             stop.cancel();
             ticking.await.unwrap();
-            assert_eq!(after_one_tick, Some(TerminalState::Failed));
+            assert_eq!(
+                (at_start, after_one_tick),
+                (Some(TerminalState::Creating), Some(TerminalState::Failed))
+            );
         });
     }
 
@@ -2114,7 +2122,10 @@ mod tests {
         let h = crate::shells::tests::setup(100);
         crate::testing::paused().block_on(async {
             let id = h.opening_unanswered().await;
-            h.fake.set(|state| state.reach = Reach::Unreachable);
+            h.fake.set(|state| {
+                state.reach = Reach::Unreachable;
+                state.unproven.insert(id.clone());
+            });
             h.shells.reconcile().await.unwrap();
             let read = Held::shut();
             h.fake.set(|state| {

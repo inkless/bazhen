@@ -178,6 +178,18 @@
         {
           "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "creating",
+          "generation": 0,
+          "cwd": "/w",
+          "linkedAgentId": null,
+          "theme": "dark",
+          "attachCommand": null,
+          "commands": ["close", "rename"],
+          "creatingSince": "2026-11-16T12:00:00.000Z"
+        },
+        {
+          "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "state": "closed",
           "generation": 0,
           "cwd": "/w",

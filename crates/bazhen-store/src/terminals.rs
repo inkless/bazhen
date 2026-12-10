@@ -1062,7 +1062,8 @@ pub(crate) fn shells(
     let mut statement = db.prepare(
         "SELECT id, environment_id, state, generation, cwd, linked_agent_id, name,
            coalesce(theme, 'dark'), foreground, runtime, restart_protocol,
-           last_command IS NOT NULL
+           last_command IS NOT NULL,
+           CASE state WHEN 'creating' THEN (SELECT ts FROM events WHERE id = created_event_id) END
          FROM terminals WHERE kind = 'shell' AND state NOT IN ('closed', 'failed')
          ORDER BY created_event_id",
     )?;
@@ -1084,6 +1085,7 @@ pub(crate) fn shells(
                     row.get::<_, Option<String>>(9)?,
                     row.get::<_, Option<String>>(10)?,
                     row.get::<_, bool>(11)?,
+                    row.get::<_, Option<String>>(12)?,
                 ),
             ))
         })?
@@ -1092,7 +1094,7 @@ pub(crate) fn shells(
         .map(
             |(
                 (id, environment, state, generation, cwd),
-                (linked, name, theme, foreground, runtime, protocol, kept),
+                (linked, name, theme, foreground, runtime, protocol, kept, creating_since),
             )| {
                 let state: TerminalState =
                     serde_json::from_value(serde_json::Value::String(state))?;
@@ -1119,6 +1121,7 @@ pub(crate) fn shells(
                     // they run, as only then can its replacement say when it is at its prompt.
                     "retypeable": view.shells_report && state == TerminalState::Lost && kept,
                     "needsRestart": restart,
+                    "creatingSince": creating_since,
                 }))?)
             },
         )
@@ -1685,11 +1688,41 @@ mod tests {
     }
 
     #[test]
+    fn says_when_a_shell_began_opening_only_while_it_is_opening() {
+        let dir = TempDir::new("terminal-creating-since");
+        let (mut store, terminal) = opened(&dir);
+        let opened_at: String = store
+            .db
+            .query_row(
+                "SELECT ts FROM events WHERE type = 'terminal.opened' AND entity_id = ?",
+                [terminal.as_str()],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let since = |store: &Store| {
+            shells(&store.db, &crate::testing::view()).unwrap()[0]
+                .creating_since
+                .clone()
+        };
+        let creating = since(&store);
+        change(
+            &mut store,
+            &terminal,
+            TerminalChange::Running(incarnation("0")),
+        )
+        .unwrap();
+        assert_eq!((creating, since(&store)), (Some(opened_at), None));
+    }
+
+    #[test]
     fn offers_a_shell_the_commands_its_state_takes_and_attaches_only_on_a_holder_it_serves() {
         let dir = TempDir::new("terminal-snapshot");
         let (mut store, terminal) = opened(&dir);
         let creating = shells(&store.db, &crate::testing::view()).unwrap();
-        assert_eq!(creating[0].commands, [ShellCommand::Rename]);
+        assert_eq!(
+            creating[0].commands,
+            [ShellCommand::Close, ShellCommand::Rename]
+        );
         assert_eq!(creating[0].attach_command, None);
         change(
             &mut store,
