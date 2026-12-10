@@ -228,6 +228,9 @@ export type MailboxState = z.infer<typeof MailboxState>;
 export const MemoryCap = z.object({ asked: z.string(), bytes: z.number().int().min(0).max(9007199254740991).nullable() });
 export type MemoryCap = z.infer<typeof MemoryCap>;
 
+export const MessageBody = z.string().min(1).max(20000).refine(checks.messageText, checks.messageText.message);
+export type MessageBody = z.infer<typeof MessageBody>;
+
 export const NeedsRestart = z.object({ holderPid: z.number().int().min(1).max(9007199254740991).nullable(), served: z.boolean().default(false) });
 export type NeedsRestart = z.infer<typeof NeedsRestart>;
 
@@ -426,7 +429,7 @@ export type Assignment = z.infer<typeof Assignment>;
 export const Attention = z.object({ actions: z.array(AttentionAction), agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), closeReason: AttentionCloseReason.nullable(), id: z.string().regex(new RegExp("^attn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), kind: AttentionKind, messageId: z.string().regex(new RegExp("^msg_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), openedAt: Timestamp, state: AttentionState, summary: z.string(), taskId: z.string().nullable() });
 export type Attention = z.infer<typeof Attention>;
 
-export const BroadcastMessageRequest = z.object({ body: z.string().min(1).max(20000), idempotencyKey: IdempotencyKey });
+export const BroadcastMessageRequest = z.object({ body: MessageBody, idempotencyKey: IdempotencyKey });
 export type BroadcastMessageRequest = z.infer<typeof BroadcastMessageRequest>;
 
 export const BroadcastMessageResponse = z.object({ eventIds: z.array(EventId), sent: z.array(SentTo), skipped: z.array(Skipped) });
@@ -579,7 +582,7 @@ export type RenameAgentRequest = z.infer<typeof RenameAgentRequest>;
 export const RenameShellRequest = z.object({ idempotencyKey: IdempotencyKey, name: ShellName.nullable() });
 export type RenameShellRequest = z.infer<typeof RenameShellRequest>;
 
-export const ReplyAttentionRequest = z.object({ body: z.string().min(1).max(20000), idempotencyKey: IdempotencyKey });
+export const ReplyAttentionRequest = z.object({ body: MessageBody, idempotencyKey: IdempotencyKey });
 export type ReplyAttentionRequest = z.infer<typeof ReplyAttentionRequest>;
 
 export const ReplyAttentionResponse = z.object({ eventIds: z.array(EventId), messageId: z.string().regex(new RegExp("^msg_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable() });
@@ -606,7 +609,7 @@ export type RunningHolder = z.infer<typeof RunningHolder>;
 export const RuntimeHealthReport = z.object({ kind: z.string(), state: RuntimeReportState, version: z.string().nullable() });
 export type RuntimeHealthReport = z.infer<typeof RuntimeHealthReport>;
 
-export const SendMessageRequest = z.object({ body: z.string().min(1).max(20000), idempotencyKey: IdempotencyKey });
+export const SendMessageRequest = z.object({ body: MessageBody, idempotencyKey: IdempotencyKey });
 export type SendMessageRequest = z.infer<typeof SendMessageRequest>;
 
 export const SendMessageResponse = z.object({ eventIds: z.array(EventId), messageId: z.string().regex(new RegExp("^msg_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")) });

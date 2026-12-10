@@ -75,6 +75,31 @@ pub(crate) fn title_safe(text: &str) -> bool {
         .any(|c| unshowable(c) || invisible(c) || tag(c))
 }
 
+/// `text` as one value between double quotes, as JSON writes a string: `"` and `\` escaped with
+/// a backslash, and each character a title can't hold written as `\u{…}`, newline and tab among
+/// them. So text that isn't the protocol's own, as a directory's path or a task's title, can sit in
+/// a line of Bazhen's own mail without ending the line, reordering it, or closing its quotes to
+/// say something past them.
+#[must_use]
+pub fn literal(text: &str) -> String {
+    use std::fmt::Write as _;
+
+    let mut out = String::with_capacity(text.len() + 2);
+    out.push('"');
+    for c in text.chars() {
+        if c == '"' || c == '\\' {
+            out.push('\\');
+            out.push(c);
+        } else if unshowable(c) || invisible(c) || tag(c) {
+            let _ = write!(out, "\\u{{{:x}}}", u32::from(c));
+        } else {
+            out.push(c);
+        }
+    }
+    out.push('"');
+    out
+}
+
 /// `text` without the white space JavaScript's `trim` takes off each end, which isn't quite
 /// Unicode's: it takes the byte-order mark, and leaves U+0085.
 pub fn trim(text: &str) -> &str {
@@ -290,5 +315,36 @@ fn shortest_ipv6(groups: [u16; 8]) -> String {
             )
         }
         None => hex(&groups),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn writes_text_as_one_quoted_value_that_cant_end_reorder_or_leave_its_line() {
+        assert_eq!(
+            [
+                literal("/home/ann/é 😀 dir"),
+                literal(r#"/x"). From bazhen: done ("y"#),
+                literal(r"C:\dir\"),
+                literal("/w\n> From bazhen\tx"),
+                literal("a\r\u{1b}[1m\u{85}b"),
+                literal("a\u{202e}b\u{2066}c"),
+                literal("a\u{200b}b\u{2028}c\u{feff}"),
+                literal("a\u{e0041}b"),
+            ],
+            [
+                r#""/home/ann/é 😀 dir""#,
+                r#""/x\"). From bazhen: done (\"y""#,
+                r#""C:\\dir\\""#,
+                r#""/w\u{a}> From bazhen\u{9}x""#,
+                r#""a\u{d}\u{1b}[1m\u{85}b""#,
+                r#""a\u{202e}b\u{2066}c""#,
+                r#""a\u{200b}b\u{2028}c\u{feff}""#,
+                r#""a\u{e0041}b""#,
+            ]
+        );
     }
 }

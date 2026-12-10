@@ -9,8 +9,8 @@
 import type { z } from "zod";
 import { hasControl, hasLoneSurrogate } from "./holder.ts";
 import { COMMAND_LINE_MAX_BYTES } from "./shells.ts";
-import { noteSafe, TASK_NOTE_MAX_BYTES, titleSafe } from "./tasks.ts";
-import { INVISIBLE, showable } from "./text.ts";
+import { TASK_NOTE_MAX_BYTES, titleSafe } from "./tasks.ts";
+import { INVISIBLE, MESSAGE_TEXT_RULE, noteSafe, showable } from "./text.ts";
 
 const encoder = new TextEncoder();
 
@@ -108,6 +108,9 @@ export const noteText = check(
   "a note can't hold control characters but newline and tab, or invisible characters",
   noteSafe,
 );
+
+/** A message's body, which is mailed to an agent: what a note may hold, at a message's length. */
+export const messageText = check(MESSAGE_TEXT_RULE, noteSafe);
 
 /** A delegation names the agent to delegate to, or one to launch, and not both. */
 export const agentOrLaunch = check(

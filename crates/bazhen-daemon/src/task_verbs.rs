@@ -25,6 +25,7 @@ use bazhen_protocol::tasks::{
     BroadcastMessageResponse, CreateTaskResponse, FinishTaskRequest, Grant as TaskGrant, SentTo,
     Skipped, Task, TaskCommandResponse, TaskDetail, TaskOutcome, UnassignTaskRequest,
 };
+use bazhen_protocol::text::literal;
 use bazhen_store::{
     AppendError, Assigning, CreateTaskError, NewGrant, NewNote, NewTask, OnceError, Reads,
     TaskReadError, TaskVerbError, Writer as StoreWriter,
@@ -33,7 +34,8 @@ use serde::Serialize;
 
 use crate::callers::{Caller, caller_of};
 use crate::mail::{
-    CLOSED_CALLER, GONE, Queued, Sending, queue, refusal, send_in, send_under, within_limit,
+    CLOSED_CALLER, GONE, Queued, Said, Sending, queue, refusal, send_in, send_under,
+    send_written_under, within_limit,
 };
 use crate::routes::{PathId, Shared, fail, internal};
 use crate::task_lift::lift_stranded;
@@ -377,11 +379,16 @@ fn broadcast_in(
     }
     let named = reads.task(task)?.ok_or_else(no_task)?;
     // Said, so each reader knows the others on the task have it too, and answers once.
+    let title = literal(&named.title);
     let told = format!(
-        "To everyone on task {} ({}):\n\n{}",
-        named.id, named.title, req.body
+        "To everyone on task {} ({title}):\n\n{}",
+        named.id, req.body
     );
-    within_limit(&told)?;
+    let everyone = format!("to everyone on task {} ({title})", named.id);
+    let said = Said {
+        body: &req.body,
+        to: Some(&everyone),
+    };
     let mut answer = BroadcastMessageResponse {
         sent: Vec::new(),
         skipped: Vec::new(),
@@ -390,8 +397,8 @@ fn broadcast_in(
     for agent in to {
         let key = format!("{}:{agent}", req.idempotency_key);
         let sent = match caller {
-            None => send_under(w, harnesses, &agent, &key, &told, fresh),
-            Some(caller) => send_in(w, harnesses, caller, &agent, &key, &told, fresh),
+            None => send_written_under(w, harnesses, &agent, &key, &told, fresh),
+            Some(caller) => send_in(w, harnesses, caller, &agent, &key, said, fresh),
         };
         match sent {
             Ok(sent) => {

@@ -1,3 +1,5 @@
+import { hasLoneSurrogate } from "./holder.ts";
+
 /** C0 and C1 control characters, and the bidirectional embeddings, overrides and isolates. */
 const unshowable = (code: number) =>
   code < 0x20 ||
@@ -33,3 +35,21 @@ export const INVISIBLE = /[\u061c\u200b-\u200f\u2028\u2029\u2060-\u2064\ufeff]/u
  * words to a model that a person reading the same text never sees.
  */
 export const TAG_CHARACTERS = /[\u{e0000}-\u{e007f}]/u;
+
+/** Newline and tab, the only controls a note or a message may hold. */
+const NOTE_CONTROLS: ReadonlySet<number> = new Set([0x0a, 0x09]);
+
+/**
+ * Whether text is fit for a note or a message: only newline and tab of the controls, and nothing
+ * invisible.
+ */
+export const noteSafe = (text: string) =>
+  showable(text, NOTE_CONTROLS) &&
+  !hasLoneSurrogate(text) &&
+  !INVISIBLE.test(text) &&
+  !TAG_CHARACTERS.test(text);
+
+/** What a message's body is refused with when it isn't `noteSafe`. */
+export const MESSAGE_TEXT_RULE =
+  "a message can't hold control characters but newline and tab (so no carriage return or " +
+  "escape sequence), or invisible characters";

@@ -499,6 +499,25 @@ impl JsonSchema for FinishNoteText {
     }
 }
 
+/// A message's body: 1 to 20000 long, and fit for a note, as it is mailed to an agent.
+#[derive(Debug)]
+pub struct MessageBody;
+
+impl JsonSchema for MessageBody {
+    fn schema_name() -> Cow<'static, str> {
+        "MessageBody".into()
+    }
+
+    fn json_schema(_: &mut SchemaGenerator) -> Schema {
+        schemars::json_schema!({
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20_000,
+            "x-bazhen-check": "messageText",
+        })
+    }
+}
+
 /// The key a request is made once by: 1 to 200 long.
 #[derive(Debug)]
 pub struct IdempotencyKey;

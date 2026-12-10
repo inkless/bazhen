@@ -101,13 +101,6 @@ pub(crate) const KNOWN_MISMATCHES: Known<'static> = &[
     ),
     (
         "BroadcastMessageRequest",
-        "/body",
-        "loneSurrogate",
-        OWNER_STRINGS,
-        LONE,
-    ),
-    (
-        "BroadcastMessageRequest",
         "/idempotencyKey",
         "loneSurrogate",
         OWNER_STRINGS,
@@ -165,13 +158,6 @@ pub(crate) const KNOWN_MISMATCHES: Known<'static> = &[
     (
         "FinishTaskRequest",
         "/idempotencyKey",
-        "loneSurrogate",
-        OWNER_STRINGS,
-        LONE,
-    ),
-    (
-        "ReplyAttentionRequest",
-        "/body",
         "loneSurrogate",
         OWNER_STRINGS,
         LONE,
@@ -320,13 +306,6 @@ pub(crate) const KNOWN_MISMATCHES: Known<'static> = &[
     ),
     (
         "SendMessageRequest",
-        "/body",
-        "loneSurrogate",
-        OWNER_STRINGS,
-        LONE,
-    ),
-    (
-        "SendMessageRequest",
         "/idempotencyKey",
         "loneSurrogate",
         OWNER_STRINGS,
@@ -424,6 +403,18 @@ fn check_cases(check: &str) -> Option<Vec<(&'static str, String, bool)>> {
             ("plain", r#""line\nnext\ttab""#, true),
             ("control", r#""a\u0007b""#, false),
             ("zeroWidth", r#""a\u200bb""#, false),
+            ("loneSurrogate", r#""a\ud800b""#, false),
+        ]),
+        "messageText" => text(&[
+            ("plain", r#""line\nnext\ttab""#, true),
+            ("control", r#""a\u0007b""#, false),
+            ("return", r#""a\rb""#, false),
+            ("escape", r#""\u001b[1mbold""#, false),
+            ("nextLine", r#""a\u0085b""#, false),
+            ("bidi", r#""a\u202eb""#, false),
+            ("zeroWidth", r#""a\u200bb""#, false),
+            ("lineSeparator", r#""a\u2028b""#, false),
+            ("tag", r#""a\udb40\udc41b""#, false),
             ("loneSurrogate", r#""a\ud800b""#, false),
         ]),
         "wellFormed" => text(&[
@@ -539,7 +530,13 @@ const LONGEST: u64 = 100_000;
 
 /// The named checks that take a string of emoji, so a length planted in astral text meets them.
 /// A field with any other check may count bytes, or refuse the text.
-const ASTRAL_SAFE_CHECKS: &[&str] = &["newTaskTitle", "shellName", "wellFormed", "noControl"];
+const ASTRAL_SAFE_CHECKS: &[&str] = &[
+    "newTaskTitle",
+    "shellName",
+    "wellFormed",
+    "noControl",
+    "messageText",
+];
 
 /// Where the schemas of a field are, on each side.
 #[derive(Clone, Copy)]
