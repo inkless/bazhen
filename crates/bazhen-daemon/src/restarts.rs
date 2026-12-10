@@ -95,8 +95,8 @@ impl Restarts {
         let holders = locators
             .into_iter()
             .filter_map(|(id, locator)| {
-                let (pid, start) = holder_of(locator.as_deref()?)?;
-                terminals.vouches(pid, start).then_some((id, pid))
+                let (pid, start, mark) = holder_of(locator.as_deref()?)?;
+                terminals.vouches(pid, start, mark).then_some((id, pid))
             })
             .collect();
         *self.holders.lock().unwrap_or_else(PoisonError::into_inner) = holders;
@@ -104,16 +104,22 @@ impl Restarts {
     }
 }
 
-/// The holder a locator records, as its pid and start, where both are whole numbers a pid and a
-/// start can be: never init, or below.
-fn holder_of(locator: &str) -> Option<(u64, u64)> {
+/// The holder a locator records, as its pid, its start and its mark where it has one, where each
+/// is a whole number a pid, a start and a mark can be: never init, or below.
+fn holder_of(locator: &str) -> Option<(u64, u64, Option<u64>)> {
     let locator: Record<String> = serde_json::from_str(locator).ok()?;
-    let number = |key: &str| {
+    let text = |key: &str| {
         let (_, text) = locator.entries().iter().find(|(k, _)| k == key)?;
-        text.parse::<u64>().ok().filter(|n| *n <= MAX_SAFE_INTEGER)
+        Some(text)
     };
-    let pid = number("holderPid").filter(|pid| *pid > 1)?;
-    Some((pid, number("holderStart")?))
+    let number = |text: &String| text.parse::<u64>().ok().filter(|n| *n <= MAX_SAFE_INTEGER);
+    let pid = number(text("holderPid")?).filter(|pid| *pid > 1)?;
+    let start = number(text("holderStart")?)?;
+    let mark = match text("holderMark") {
+        Some(mark) => Some(mark.parse::<u64>().ok()?),
+        None => None,
+    };
+    Some((pid, start, mark))
 }
 
 #[cfg(test)]
@@ -179,6 +185,24 @@ mod tests {
                 .filter(|e| e.entity_id == id && e.kind == kind)
                 .count()
         }
+    }
+
+    /// A locator a daemon that read no marks wrote names its holder unmarked, to be checked by
+    /// its start alone; one whose mark isn't a whole number names none.
+    #[test]
+    fn reads_a_holder_from_its_locator_with_its_mark_where_it_has_one() {
+        let locator = |mark: Option<&str>| {
+            let mark = mark.map_or_else(String::new, |mark| format!(r#","holderMark":"{mark}""#));
+            format!(r#"{{"socket":"/s","holderPid":"700","holderStart":"1700000000"{mark}}}"#)
+        };
+        assert_eq!(
+            [None, Some("123456"), Some("x")].map(|mark| holder_of(&locator(mark))),
+            [
+                Some((700, 1_700_000_000, None)),
+                Some((700, 1_700_000_000, Some(123_456))),
+                None
+            ]
+        );
     }
 
     #[test]

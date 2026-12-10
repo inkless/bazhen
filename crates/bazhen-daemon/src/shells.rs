@@ -373,6 +373,10 @@ const LINKABLE: [AgentState; 3] = [
 /// The keys of a locator that name the process in a terminal, which a later one changes; every
 /// other key names what runs it, the same for each of its processes.
 const PROCESS_KEYS: [&str; 3] = ["generation", "childPid", "childStart"];
+/// The keys of a locator one holder's may have or not: a daemon records its holder's mark only
+/// where it read one, so two locators of one holder may differ in it. Its socket, pid and start
+/// name the holder; the guard checks the mark before it signals one.
+const UNMATCHED_KEYS: [&str; 1] = ["holderMark"];
 
 /// The largest integer JavaScript's `Number` holds exactly, past which a generation can't be
 /// counted as the TypeScript daemon counted one.
@@ -412,7 +416,7 @@ pub(crate) fn later_generation(recorded: &Recorded, found: &Recorded) -> bool {
         .iter()
         .chain(after.entries())
         .map(|(key, _)| key.as_str())
-        .filter(|key| !PROCESS_KEYS.contains(key))
+        .filter(|key| !PROCESS_KEYS.contains(key) && !UNMATCHED_KEYS.contains(key))
         .all(|key| value(&before, key) == value(&after, key));
     match (generation_of(&before), generation_of(&after)) {
         (Some(before_gen), Some(after_gen)) => {
@@ -2296,6 +2300,29 @@ pub(crate) mod tests {
                 (Some(TerminalState::Running), true)
             );
         });
+    }
+
+    /// A holder's locator with its mark and one without name one holder, as a daemon that read
+    /// no mark, or proved none on a listing, records it: a later process of it is adopted either
+    /// way. Another holder at the socket is not.
+    #[test]
+    fn takes_a_later_process_of_a_holder_recorded_with_its_mark_or_without_for_one_holder() {
+        let at = |generation: u8, holder_pid: &str, mark: &str| Recorded {
+            terminal_id: terminal("term_0190a1b2c3d47abc8def0123456789a1"),
+            locator: format!(
+                r#"{{"socket":"/s","holderPid":"{holder_pid}","holderStart":"1700000000","childPid":"70{generation}","childStart":"1700000001","generation":"{generation}"{mark}}}"#
+            ),
+        };
+        let marked = r#","holderMark":"4200017""#;
+        assert_eq!(
+            [
+                later_generation(&at(0, "700", ""), &at(1, "700", marked)),
+                later_generation(&at(0, "700", marked), &at(1, "700", "")),
+                later_generation(&at(0, "700", marked), &at(1, "700", marked)),
+                later_generation(&at(0, "700", ""), &at(1, "701", marked)),
+            ],
+            [true, true, true, false]
+        );
     }
 
     #[test]

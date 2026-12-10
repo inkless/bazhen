@@ -22,7 +22,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use bazhen_holder::{process, start_time};
-use bazhen_holder_proto::body::{SpawnSpec, StartTime};
+use bazhen_holder_proto::body::SpawnSpec;
 use futures_util::future::{Either, select};
 use rustix::process::{Pid, RawPid, Signal};
 use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _};
@@ -34,7 +34,8 @@ use crate::{Error, Target, Unsafe};
 
 /// The name the kernel keeps for a holder, as its binary is named.
 pub const HOLDER_COMMAND: &str = "bazhen-holder";
-/// How far two readings of one process's start may lie apart, as a clock step can move one.
+/// How far two readings of one process's start may lie apart, as a clock step can move one. A
+/// holder recorded with a mark is told apart from one that took its pid within it by the mark.
 pub const START_SKEW_S: u64 = 2;
 /// The longest socket path a holder binds: macOS's `sun_path` less its NUL.
 pub const HOLDER_SOCKET_MAX_BYTES: usize = 103;
@@ -67,11 +68,25 @@ const WAIT_MAX: Duration = Duration::from_mins(1);
 const WAIT_MIN: Duration = Duration::from_millis(1);
 const CPU_SECONDS_MAX: u32 = 24 * 60 * 60;
 
-/// A holder, as the ledger records it: its pid, and when it started in epoch seconds.
+/// A holder, as the ledger records it: its pid, when it started in epoch seconds, and its mark,
+/// the start `start_time::mark` reads, which no clock step moves. A process at the pid is the
+/// holder only if it started within `START_SKEW_S` of `start` and, where a mark is recorded, has
+/// that mark. A holder recorded with none, by a daemon that didn't read one or where none was
+/// proven its own, is checked by its start alone. On Linux the mark counts from boot as the
+/// reader's time namespace sees it, so a daemon in another time namespace than the one that
+/// recorded a mark takes its holders for none: they are left running, never signalled.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HolderProcess {
     pub pid: Pid,
     pub start: u64,
+    pub mark: Option<u64>,
+}
+
+impl HolderProcess {
+    /// Whether a process that started at `start` with `mark` may be this holder.
+    fn started_as(self, start: u64, mark: u64) -> bool {
+        start.abs_diff(self.start) <= START_SKEW_S && self.mark.is_none_or(|own| own == mark)
+    }
 }
 
 /// The signal a proof is made for.
@@ -128,61 +143,75 @@ impl HolderProof {
 /// What the kernel says of a pid now.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Reading {
-    /// A process runs it: the name it runs as, and when it started in epoch seconds.
-    Running { comm: OsString, start: u64 },
+    /// A process runs it: the name it runs as, when it started in epoch seconds, and its mark.
+    Running {
+        comm: OsString,
+        start: u64,
+        mark: u64,
+    },
     /// No process has it.
     Absent,
     /// Its process couldn't be read, and why.
     Unreadable(String),
-    /// Its start was read, alike twice, but not its name, and why.
-    Nameless { start: u64, why: String },
+    /// Its start and its mark were read, alike twice, but not its name, and why.
+    Nameless { start: u64, mark: u64, why: String },
 }
 
 impl fmt::Display for Reading {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Running { comm, start } => {
-                write!(f, "{} started at {start}", comm.to_string_lossy())
+            Self::Running { comm, start, mark } => {
+                write!(
+                    f,
+                    "{} started at {start}, marked {mark}",
+                    comm.to_string_lossy()
+                )
             }
             Self::Absent => f.write_str("no process has it"),
             Self::Unreadable(why) => write!(f, "it couldn't be read: {why}"),
-            Self::Nameless { start, why } => {
+            Self::Nameless { start, mark, why } => {
                 write!(
                     f,
-                    "it started at {start}, and its name couldn't be read: {why}"
+                    "it started at {start}, marked {mark}, and its name couldn't be read: {why}"
                 )
             }
         }
     }
 }
 
-/// What the kernel says of `pid`: when it started, its name, and when it started again, so a
-/// pid reused between the reads reads as unreadable rather than as half of each process.
+/// When a process started, in epoch seconds, and its mark.
+type Started = (u64, u64);
+
+/// What the kernel says of `pid`: when it started and its mark, its name, and when it started and
+/// its mark again, so a pid reused between the reads reads as unreadable rather than as half of
+/// each process.
 pub(crate) fn read_process(pid: Pid) -> Reading {
     read_process_by(
         pid,
-        |pid| start_time::of(pid).map(StartTime::get),
+        |pid| Ok((start_time::of(pid)?.get(), start_time::mark(pid)?)),
         process::comm,
     )
 }
 
-/// `read_process`, on what `start` and `comm` read, so its tests can show it any answer without
+/// `read_process`, on what `started` and `comm` read, so its tests can show it any answer without
 /// a process.
 fn read_process_by(
     pid: Pid,
-    mut start_of: impl FnMut(Pid) -> Result<u64, start_time::StartTimeError>,
+    mut started: impl FnMut(Pid) -> Result<Started, start_time::StartTimeError>,
     comm: impl FnOnce(Pid) -> io::Result<OsString>,
 ) -> Reading {
-    let start = match start_of(pid) {
-        Ok(start) => start,
+    let first = match started(pid) {
+        Ok(first) => first,
         Err(start_time::StartTimeError::Absent(_)) => return Reading::Absent,
         Err(e) => return Reading::Unreadable(e.to_string()),
     };
+    let (start, mark) = first;
     let comm = comm(pid);
-    match (start_of(pid), comm) {
-        (Ok(again), Ok(comm)) if again == start => Reading::Running { comm, start },
-        (Ok(again), Err(e)) if again == start => Reading::Nameless {
+    match (started(pid), comm) {
+        (Ok(again), Ok(comm)) if again == first => Reading::Running { comm, start, mark },
+        (Ok(again), Err(e)) if again == first => Reading::Nameless {
             start,
+            mark,
             why: e.to_string(),
         },
         (Ok(_), _) => Reading::Unreadable("its start changed while it was read".to_owned()),
@@ -208,12 +237,13 @@ fn read_reachable(pid: Pid) -> Reading {
     reading
 }
 
-/// Whether `reading` is a `bazhen-holder` that started within `START_SKEW_S` of `holder.start`.
+/// Whether `reading` is a `bazhen-holder` that started as `holder` did: within `START_SKEW_S` of
+/// `holder.start`, with `holder.mark` where one is recorded.
 fn is_holder(reading: &Reading, holder: HolderProcess) -> bool {
     match reading {
-        Reading::Running { comm, start } => {
+        Reading::Running { comm, start, mark } => {
             Path::new(comm).file_name() == Some(OsStr::new(HOLDER_COMMAND))
-                && start.abs_diff(holder.start) <= START_SKEW_S
+                && holder.started_as(*start, *mark)
         }
         Reading::Absent | Reading::Unreadable(_) | Reading::Nameless { .. } => false,
     }
@@ -250,10 +280,10 @@ fn reading_of(holder: HolderProcess, read: impl FnOnce(Pid) -> Reading) -> Optio
     (holder.pid.as_raw_pid() > 1).then(|| read(holder.pid))
 }
 
-/// Whether the kernel shows `holder.pid` as the `bazhen-holder` that started within
-/// `START_SKEW_S` of `holder.start`, by the reading `vouch` makes: whether a kill's proof would be
-/// made now. It makes none, so a caller that only reads, as an inventory does, holds nothing a
-/// signal could be sent with. On macOS a holder that has exited and isn't reaped yet isn't.
+/// Whether the kernel shows `holder.pid` as the `bazhen-holder` that started as `holder` did, by
+/// the reading `vouch` makes: whether a kill's proof would be made now. It makes none, so a
+/// caller that only reads, as an inventory does, holds nothing a signal could be sent with. On
+/// macOS a holder that has exited and isn't reaped yet isn't.
 pub fn is_vouchable(holder: HolderProcess) -> bool {
     vouchable_by(holder, read_reachable)
 }
@@ -261,6 +291,23 @@ pub fn is_vouchable(holder: HolderProcess) -> bool {
 /// `is_vouchable`, on what `read` shows, so its tests can show it a holder without starting one.
 fn vouchable_by(holder: HolderProcess, read: impl FnOnce(Pid) -> Reading) -> bool {
     reading_of(holder, read).is_some_and(|reading| is_holder(&reading, holder))
+}
+
+/// The mark of the process at `holder.pid`, if the kernel shows it as `holder` by the reading
+/// `vouch` makes; `None` for init or below, which is never read. The pid may be another's by the
+/// time this returns: a caller takes the mark as the holder's own only once the holder has shown
+/// it still ran after the read, as by answering on a connection it holds.
+pub fn holder_mark(holder: HolderProcess) -> Option<u64> {
+    mark_by(holder, read_reachable)
+}
+
+/// `holder_mark`, on what `read` shows, so its tests can show it any reading without a process.
+fn mark_by(holder: HolderProcess, read: impl FnOnce(Pid) -> Reading) -> Option<u64> {
+    let reading = reading_of(holder, read)?;
+    match reading {
+        Reading::Running { mark, .. } if is_holder(&reading, holder) => Some(mark),
+        _ => None,
+    }
 }
 
 /// Whether this pid still belongs to the recorded holder. An unreadable process may still be
@@ -281,8 +328,8 @@ fn running_by(holder: HolderProcess, read: impl FnOnce(Pid) -> Reading) -> Optio
     match reading_of(holder, read) {
         None | Some(Reading::Absent) => Some(false),
         Some(_) if holder.start == UNKNOWN_START => None,
-        // Its start alone shows it isn't the holder, though no signal is sent on that.
-        Some(Reading::Nameless { start, .. }) if start.abs_diff(holder.start) > START_SKEW_S => {
+        // Its start or its mark alone shows it isn't the holder, though no signal is sent on that.
+        Some(Reading::Nameless { start, mark, .. }) if !holder.started_as(start, mark) => {
             Some(false)
         }
         Some(reading) => shown(holder, &reading).ok(),
@@ -290,9 +337,10 @@ fn running_by(holder: HolderProcess, read: impl FnOnce(Pid) -> Reading) -> Optio
 }
 
 /// A proof `kill_holder` or `rebind_holder` takes, as `made_for` says, if the kernel shows
-/// `holder.pid` as a `bazhen-holder` that started within `START_SKEW_S` of `holder.start`;
-/// `None` for init or below, a pid with no process, an unreadable one, or one that is something
-/// else now, or on macOS one that has exited and isn't reaped yet. A rebind's is also `None` for
+/// `holder.pid` as a `bazhen-holder` that started as `holder` did: within `START_SKEW_S` of
+/// `holder.start`, with `holder.mark` where one is recorded; `None` for init or below, a pid with
+/// no process, an unreadable one, or one that is something else now, or on macOS one that has
+/// exited and isn't reaped yet. A rebind's is also `None` for
 /// a holder this process started that hasn't said `ready`, or has exited.
 pub fn vouch(holder: HolderProcess, made_for: HolderUse) -> Option<HolderProof> {
     if made_for == HolderUse::Rebind && unfit(holder) {
@@ -379,6 +427,7 @@ async fn rebind_holder_with(
 #[derive(Debug, Clone, Copy)]
 struct Own {
     start: u64,
+    mark: u64,
     ready: bool,
     exited: bool,
 }
@@ -395,26 +444,31 @@ fn own() -> MutexGuard<'static, BTreeMap<RawPid, Own>> {
 /// Whether `holder` is one this process started that may not be sent a rebind. One it didn't
 /// start is fit, once the kernel shows it is the holder.
 fn unfit(holder: HolderProcess) -> bool {
-    own().get(&holder.pid.as_raw_pid()).is_some_and(|mine| {
-        !mine.ready || mine.exited || mine.start.abs_diff(holder.start) > START_SKEW_S
-    })
+    own()
+        .get(&holder.pid.as_raw_pid())
+        .is_some_and(|mine| !mine.ready || mine.exited || !holder.started_as(mine.start, mine.mark))
 }
 
-/// Marks the holder started at `start` under `pid` as exited, or let go of.
-fn mark_exited(pid: Pid, start: u64) {
-    if let Some(mine) = own().get_mut(&pid.as_raw_pid())
-        && mine.start == start
+/// Marks `holder`, one this process started, as exited, or let go of.
+fn mark_exited(holder: HolderProcess) {
+    if let Some(mine) = own().get_mut(&holder.pid.as_raw_pid())
+        && is_own(mine, holder)
     {
         mine.exited = true;
     }
 }
 
-fn mark_ready(pid: Pid, start: u64) {
-    if let Some(mine) = own().get_mut(&pid.as_raw_pid())
-        && mine.start == start
+fn mark_ready(holder: HolderProcess) {
+    if let Some(mine) = own().get_mut(&holder.pid.as_raw_pid())
+        && is_own(mine, holder)
     {
         mine.ready = true;
     }
+}
+
+/// Whether `mine` records `holder` as its start read it.
+fn is_own(mine: &Own, holder: HolderProcess) -> bool {
+    mine.start == holder.start && holder.mark == Some(mine.mark)
 }
 
 /// Whether `build` names a holder build: the first 16 hex digits of the SHA-256 of its binary.
@@ -792,7 +846,7 @@ impl StartedHolder {
     /// When it can't be waited for.
     pub async fn exited(&mut self) -> io::Result<ExitStatus> {
         let status = self.child.wait().await;
-        mark_exited(self.holder.pid, self.holder.start);
+        mark_exited(self.holder);
         status
     }
 }
@@ -801,7 +855,7 @@ impl Drop for StartedHolder {
     /// Let go of, it is never sent a rebind: nothing here would see it exit, and its pid be
     /// reused.
     fn drop(&mut self) {
-        mark_exited(self.holder.pid, self.holder.start);
+        mark_exited(self.holder);
     }
 }
 
@@ -1053,11 +1107,15 @@ where
         sleep(VOUCH_POLL).await;
         reading = deps.read(pid).await;
     }
-    let Reading::Running { start, .. } = reading else {
+    let Reading::Running { start, mark, .. } = reading else {
         return Err(run.unchecked(&reading, on_started).await.into());
     };
-    let holder = HolderProcess { pid, start };
-    run.record(start);
+    let holder = HolderProcess {
+        pid,
+        start,
+        mark: Some(mark),
+    };
+    run.record(holder, mark);
     if let Err(cause) = on_started(holder).await {
         let detail = ", as recording it failed".to_owned();
         return Err(run.failure(detail, holder, Some(cause), deps).await.into());
@@ -1084,7 +1142,7 @@ where
         };
         return Err(run.failure(detail, holder, None, deps).await.into());
     }
-    mark_ready(pid, start);
+    mark_ready(holder);
     Ok(StartedHolder {
         holder,
         child: run.child,
@@ -1104,8 +1162,8 @@ struct Run {
     child: Box<dyn OwnChild>,
     stdin: Option<Writer>,
     ending: Option<ExitStatus>,
-    /// The start it was recorded under, once it was.
-    recorded: Option<u64>,
+    /// The holder it was recorded as, once it was.
+    recorded: Option<HolderProcess>,
     stderr: Arc<Mutex<Vec<u8>>>,
     reading: JoinSet<()>,
 }
@@ -1132,13 +1190,14 @@ impl Run {
     }
 
     /// Records it as a holder this process started, which hasn't said `ready`.
-    fn record(&mut self, start: u64) {
-        self.recorded = Some(start);
+    fn record(&mut self, holder: HolderProcess, mark: u64) {
+        self.recorded = Some(holder);
         let exited = self.gone();
         own().insert(
             self.pid.as_raw_pid(),
             Own {
-                start,
+                start: holder.start,
+                mark,
                 ready: false,
                 exited,
             },
@@ -1151,8 +1210,8 @@ impl Run {
             && let Ok(Some(status)) = self.child.try_wait()
         {
             self.ending = Some(status);
-            if let Some(start) = self.recorded {
-                mark_exited(self.pid, start);
+            if let Some(holder) = self.recorded {
+                mark_exited(holder);
             }
         }
         self.ending.is_some()
@@ -1175,8 +1234,8 @@ impl Run {
     /// Leaves a holder that didn't start to itself: nothing here reads it, waits for it, or sends
     /// it a rebind. Tokio reaps it once it exits.
     fn let_go(self) {
-        if let Some(start) = self.recorded {
-            mark_exited(self.pid, start);
+        if let Some(holder) = self.recorded {
+            mark_exited(holder);
         }
     }
 
@@ -1195,6 +1254,7 @@ impl Run {
             on_started(HolderProcess {
                 pid: self.pid,
                 start: UNKNOWN_START,
+                mark: None,
             })
             .await
             .err()
@@ -1436,6 +1496,7 @@ mod tests {
     /// Above every system's pid limit, so even a broken guard reaches no process.
     const PID: RawPid = (1 << 22) + 1;
     const START: u64 = 1_794_630_000;
+    const MARK: u64 = 4_200_017;
 
     /// The fake holder's pid, which every fake takes from here, checked against this system's
     /// limit first.
@@ -1452,6 +1513,15 @@ mod tests {
         HolderProcess {
             pid: pid(),
             start: START,
+            mark: Some(MARK),
+        }
+    }
+
+    /// The holder as a daemon that read no marks recorded it.
+    fn unmarked() -> HolderProcess {
+        HolderProcess {
+            mark: None,
+            ..holder()
         }
     }
 
@@ -1467,11 +1537,21 @@ mod tests {
         Reading::Running {
             comm: OsString::from(comm),
             start,
+            mark: MARK,
         }
     }
 
     fn holder_at(start: u64) -> Reading {
         running("bazhen-holder", start)
+    }
+
+    /// A holder that started at `start`, with `mark`.
+    fn marked(start: u64, mark: u64) -> Reading {
+        Reading::Running {
+            comm: OsString::from("bazhen-holder"),
+            start,
+            mark,
+        }
     }
 
     fn stranger() -> Reading {
@@ -1488,8 +1568,13 @@ mod tests {
 
     /// A process whose start was read as `start`, and whose name wasn't.
     fn nameless(start: u64) -> Reading {
+        nameless_marked(start, MARK)
+    }
+
+    fn nameless_marked(start: u64, mark: u64) -> Reading {
         Reading::Nameless {
             start,
+            mark,
             why: "No such process (os error 3)".to_owned(),
         }
     }
@@ -1529,6 +1614,96 @@ mod tests {
         assert_eq!(proof.holder(), holder());
     }
 
+    /// A holder that took the pid within `START_SKEW_S`, even within the same second, has another
+    /// mark: it is sent nothing, by a vouch, a pinned send's check, or a read of whether the
+    /// holder runs, its name read or not.
+    #[test]
+    fn takes_a_holder_that_took_the_pid_within_the_skew_for_no_holder() {
+        let others = [marked(START, MARK + 1), marked(START + 1, MARK + 100)];
+        for other in others {
+            assert!(
+                vouched(holder(), HolderUse::Kill, &other).is_none(),
+                "{other:?}"
+            );
+            assert!(
+                vouched(holder(), HolderUse::Rebind, &other).is_none(),
+                "{other:?}"
+            );
+            assert!(!super::vouchable_by(holder(), |_| other.clone()));
+            assert_eq!(shown(holder(), &other), Ok(false));
+            assert_eq!(super::running_by(holder(), |_| other.clone()), Some(false));
+        }
+        let nameless = nameless_marked(START, MARK + 1);
+        assert_eq!(super::running_by(holder(), |_| nameless), Some(false));
+    }
+
+    /// A holder recorded with no mark, as a daemon that read none recorded it, is the holder it
+    /// was: by its name and its start within `START_SKEW_S`, whatever mark it reads with now.
+    #[test]
+    fn checks_a_holder_recorded_with_no_mark_by_its_start_alone() {
+        let skew = super::START_SKEW_S;
+        let readings = [
+            marked(START, MARK + 1),
+            marked(START + skew, MARK + 100),
+            marked(START + skew + 1, MARK),
+            nameless_marked(START, MARK + 1),
+            nameless_marked(START + skew + 1, MARK),
+        ];
+        assert_eq!(
+            readings
+                .clone()
+                .map(|reading| vouched(unmarked(), HolderUse::Kill, &reading).is_some()),
+            [true, true, false, false, false]
+        );
+        assert_eq!(
+            readings.map(|reading| super::running_by(unmarked(), |_| reading)),
+            [Some(true), Some(true), Some(false), None, Some(false)]
+        );
+    }
+
+    /// The mark a reading shows is the holder's only where the reading shows the holder.
+    #[test]
+    fn reads_a_mark_only_of_a_process_shown_as_the_holder() {
+        let skew = super::START_SKEW_S;
+        let read = std::cell::Cell::new(0);
+        let shown = |reading: Reading| {
+            let read = &read;
+            move |at: Pid| {
+                assert_eq!(at, pid());
+                read.set(read.get() + 1);
+                reading
+            }
+        };
+        let of = |holder, reading| super::mark_by(holder, shown(reading));
+        assert_eq!(
+            [
+                of(unmarked(), marked(START + skew, MARK + 1)),
+                of(holder(), holder_at(START + skew)),
+                of(holder(), marked(START, MARK + 1)),
+                of(unmarked(), marked(START + skew + 1, MARK)),
+                of(unmarked(), stranger()),
+                of(unmarked(), nameless(START)),
+                of(unmarked(), Reading::Absent),
+                of(unmarked(), unreadable()),
+            ],
+            [
+                Some(MARK + 1),
+                Some(MARK),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None
+            ]
+        );
+        let init = HolderProcess {
+            pid: Pid::from_raw(1).unwrap(),
+            ..unmarked()
+        };
+        assert_eq!((of(init, holder_at(START)), read.get()), (None, 8));
+    }
+
     #[test]
     fn distinguishes_an_unreadable_holder_from_one_that_is_gone() {
         let readings = [holder_at(START), Reading::Absent, unreadable(), stranger()];
@@ -1564,6 +1739,7 @@ mod tests {
         let unknown = HolderProcess {
             pid: pid(),
             start: UNKNOWN_START,
+            mark: None,
         };
         assert_eq!(super::running_by(unknown, |_| nameless(START)), None);
     }
@@ -1576,6 +1752,7 @@ mod tests {
         let unknown = HolderProcess {
             pid: pid(),
             start: UNKNOWN_START,
+            mark: None,
         };
         let readings = [
             holder_at(START),
@@ -1590,19 +1767,20 @@ mod tests {
         );
     }
 
-    /// Its start read twice alike and its name not, a process is nameless; its start changed
-    /// between the reads, it is unreadable, whatever its name; gone by the second, it is absent.
+    /// Its start and mark read twice alike and its name not, a process is nameless; its start or
+    /// its mark changed between the reads, it is unreadable, whatever its name; gone by the
+    /// second, it is absent.
     #[test]
     fn reads_a_process_whose_name_alone_cant_be_read_as_nameless_by_its_start() {
         let esrch = || std::io::Error::from_raw_os_error(3);
-        let read = |again: u64, absent: bool, comm: Option<&str>| {
+        let read_marked = |again: u64, mark: u64, absent: bool, comm: Option<&str>| {
             let mut starts = vec![
                 if absent {
                     Err(bazhen_holder::start_time::StartTimeError::Absent(PID))
                 } else {
-                    Ok(again)
+                    Ok((again, mark))
                 },
-                Ok(START),
+                Ok((START, MARK)),
             ];
             let comm = comm.map(OsString::from).ok_or_else(esrch);
             super::read_process_by(
@@ -1614,17 +1792,27 @@ mod tests {
                 |_| comm,
             )
         };
+        let read = |again, absent, comm| read_marked(again, MARK, absent, comm);
+        let changed = || Reading::Unreadable("its start changed while it was read".to_owned());
         let why = esrch().to_string();
         assert_eq!(
             [
                 read(START, false, None),
                 read(START + 1, false, None),
+                read_marked(START, MARK + 1, false, None),
+                read_marked(START, MARK + 1, false, Some("bazhen-holder")),
                 read(START, true, None),
                 read(START, false, Some("bazhen-holder")),
             ],
             [
-                Reading::Nameless { start: START, why },
-                Reading::Unreadable("its start changed while it was read".to_owned()),
+                Reading::Nameless {
+                    start: START,
+                    mark: MARK,
+                    why
+                },
+                changed(),
+                changed(),
+                changed(),
                 Reading::Absent,
                 holder_at(START),
             ]
@@ -1636,7 +1824,7 @@ mod tests {
     fn takes_init_for_no_holder_without_reading_it() {
         let init = HolderProcess {
             pid: Pid::from_raw(1).unwrap(),
-            start: START,
+            ..holder()
         };
         let read = std::cell::Cell::new(0);
         let running = super::running_by(init, |_| {
@@ -1669,7 +1857,7 @@ mod tests {
         // Init is never read, whatever would be shown there.
         let init = HolderProcess {
             pid: Pid::from_raw(1).unwrap(),
-            start: START,
+            ..holder()
         };
         let before = read.get();
         assert!(!super::vouchable_by(init, |_| holder_at(START)));
@@ -1680,7 +1868,13 @@ mod tests {
     fn finds_no_holder_vouchable_at_a_free_pid_at_this_process_or_at_init() {
         let me = rustix::process::getpid();
         let my_start = bazhen_holder::start_time::of(me).unwrap().get();
-        let at = |pid, start| super::is_vouchable(HolderProcess { pid, start });
+        let at = |pid, start| {
+            super::is_vouchable(HolderProcess {
+                pid,
+                start,
+                mark: None,
+            })
+        };
         assert_eq!(
             [
                 at(pid(), START),
@@ -2498,6 +2692,7 @@ mod tests {
         let unknown = HolderProcess {
             pid: pid(),
             start: UNKNOWN_START,
+            mark: None,
         };
         assert_eq!(*recorded.lock().unwrap(), [unknown]);
         assert!(fakes.reads() > 1);
@@ -2944,8 +3139,12 @@ mod tests {
         loop {
             let reading = read_process(pid);
             match reading {
-                Reading::Running { comm, start } if comm == "bazhen-holder" => {
-                    return HolderProcess { pid, start };
+                Reading::Running { comm, start, mark } if comm == "bazhen-holder" => {
+                    return HolderProcess {
+                        pid,
+                        start,
+                        mark: Some(mark),
+                    };
                 }
                 Reading::Running { .. } | Reading::Unreadable(_) | Reading::Nameless { .. }
                     if std::time::Instant::now() < deadline =>
@@ -2996,7 +3195,8 @@ mod tests {
         let reading = read_process(holder.pid);
         let running = super::holder_running(holder);
         child.wait().unwrap();
-        assert_eq!((reading, running), (holder_at(holder.start), Some(true)));
+        let mark = holder.mark.unwrap();
+        assert_eq!((reading, running), (marked(holder.start, mark), Some(true)));
     }
 
     /// macOS holds no pid while it sends to it, and one that has exited is another process's
@@ -3032,7 +3232,11 @@ mod tests {
             .unwrap();
         let pid = Pid::from_raw(RawPid::try_from(child.id()).unwrap()).unwrap();
         let start = bazhen_holder::start_time::of(pid).unwrap().get();
-        let holder = HolderProcess { pid, start };
+        let holder = HolderProcess {
+            pid,
+            start,
+            mark: Some(MARK),
+        };
         (child, vouched(holder, made_for, &holder_at(start)).unwrap())
     }
 

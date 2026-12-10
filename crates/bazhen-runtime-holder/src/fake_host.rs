@@ -1,17 +1,19 @@
 //! A `Host` that reaches no process: what it starts, probes and finds is what a test sets.
 
 use std::ffi::OsString;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
+use bazhen_holder_proto::Request;
 use bazhen_host_guard::holder::{HolderProcess, StartError, StartHolderOptions};
 use bazhen_host_guard::scope::{CapsRefused, Containment, TerminalCaps};
 
 use crate::host::{Boxed, Host, Leader, Started};
 
-/// The pid and start of every holder it starts, as `fake_hello` names them.
+/// The pid and start of every holder it starts, as `fake_hello` names them, and its mark.
 pub(crate) const PID: i32 = 4242;
 pub(crate) const START: u64 = 1_700_000_000;
+pub(crate) const MARK: u64 = 170_000_000_042;
 
 #[derive(Debug)]
 pub(crate) struct FakeHost {
@@ -23,6 +25,12 @@ pub(crate) struct FakeHost {
     pub(crate) rebinds: bool,
     pub(crate) rebound: Mutex<Vec<HolderProcess>>,
     pub(crate) leader: Option<Leader>,
+    /// What a mark is read as, of any holder.
+    pub(crate) mark: Option<u64>,
+    /// The requests every fake holder of the test was asked, shared with them.
+    pub(crate) asked: Arc<Mutex<Vec<Request>>>,
+    /// How many requests had been asked as each mark was read.
+    pub(crate) asked_at_mark: Mutex<Vec<usize>>,
 }
 
 impl Default for FakeHost {
@@ -35,6 +43,9 @@ impl Default for FakeHost {
             rebinds: false,
             rebound: Mutex::default(),
             leader: None,
+            mark: Some(MARK),
+            asked: Arc::default(),
+            asked_at_mark: Mutex::default(),
         }
     }
 }
@@ -45,6 +56,7 @@ impl Host for FakeHost {
         let holder = HolderProcess {
             pid: rustix::process::Pid::from_raw(PID).unwrap(),
             start: START,
+            mark: Some(MARK),
         };
         Box::pin(std::future::ready(Ok(Started {
             holder,
@@ -72,6 +84,12 @@ impl Host for FakeHost {
 
     fn in_scope(&self, _: rustix::process::Pid) -> Option<bool> {
         Some(true)
+    }
+
+    fn mark(&self, _: HolderProcess) -> Option<u64> {
+        let asked = self.asked.lock().unwrap().len();
+        self.asked_at_mark.lock().unwrap().push(asked);
+        self.mark
     }
 
     fn process(&self, _: rustix::process::Pid) -> Option<(u64, Vec<OsString>)> {

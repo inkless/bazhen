@@ -15,6 +15,7 @@ const HOLDER_START: &str = "holderStart";
 const CHILD_PID: &str = "childPid";
 const CHILD_START: &str = "childStart";
 const GENERATION: &str = "generation";
+const HOLDER_MARK: &str = "holderMark";
 
 /// The holder that runs a terminal, and the process it runs for it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,6 +27,9 @@ pub struct HolderLocator {
     pub child_start: StartTime,
     /// `None` for a locator that records none, on which no verb acts.
     pub generation: Option<Generation>,
+    /// The holder's mark, as host-guard checks a holder by: `None` where none was read and
+    /// proven the holder's own, and the holder is checked by its start alone.
+    pub holder_mark: Option<u64>,
 }
 
 /// One holder incarnation of a terminal: what the runtime gives back from `create`, and acts on.
@@ -44,8 +48,8 @@ pub struct LocatorError {
 }
 
 impl HolderLocator {
-    /// The locator of the holder that said `hello`, at `socket`.
-    pub fn of(socket: PathBuf, hello: &HelloReply) -> Self {
+    /// The locator of the holder that said `hello`, at `socket`, with `holder_mark`.
+    pub fn of(socket: PathBuf, hello: &HelloReply, holder_mark: Option<u64>) -> Self {
         Self {
             socket,
             holder_pid: hello.holder_pid,
@@ -53,10 +57,12 @@ impl HolderLocator {
             child_pid: hello.child_pid,
             child_start: hello.child_start,
             generation: Some(hello.generation),
+            holder_mark,
         }
     }
 
-    /// The JSON the daemon records, every value a string, in the TypeScript daemon's order.
+    /// The JSON the daemon records, every value a string, in the TypeScript daemon's order, then
+    /// the holder's mark where there is one.
     ///
     /// # Errors
     ///
@@ -75,6 +81,9 @@ impl HolderLocator {
         if let Some(generation) = self.generation {
             fields.push((GENERATION, generation.get().to_string()));
         }
+        if let Some(mark) = self.holder_mark {
+            fields.push((HOLDER_MARK, mark.to_string()));
+        }
         let body: Vec<String> = fields
             .into_iter()
             .map(|(key, value)| format!("{}:{}", Value::from(key), Value::from(value)))
@@ -82,7 +91,8 @@ impl HolderLocator {
         Ok(format!("{{{}}}", body.join(",")))
     }
 
-    /// The locator `encode` wrote. One with no `generation` reads as unnumbered.
+    /// The locator `encode` wrote. One with no `generation` reads as unnumbered, and one with no
+    /// `holderMark`, as a daemon that read none wrote, as unmarked.
     ///
     /// # Errors
     ///
@@ -139,6 +149,7 @@ impl HolderLocator {
             child_pid: pid(CHILD_PID)?,
             child_start: start(CHILD_START)?,
             generation,
+            holder_mark: number(HOLDER_MARK)?,
         })
     }
 
@@ -155,6 +166,7 @@ impl HolderRef {
         Some(HolderProcess {
             pid: os_pid(self.locator.holder_pid)?,
             start: self.locator.holder_start.get(),
+            mark: self.locator.holder_mark,
         })
     }
 }
@@ -178,6 +190,14 @@ mod tests {
             child_pid: Pid::new(701).unwrap(),
             child_start: StartTime::new(1_700_000_001).unwrap(),
             generation: generation.map(|g| Generation::new(g).unwrap()),
+            holder_mark: None,
+        }
+    }
+
+    fn marked(mark: u64) -> HolderLocator {
+        HolderLocator {
+            holder_mark: Some(mark),
+            ..locator(Some(3))
         }
     }
 
@@ -186,6 +206,38 @@ mod tests {
         assert_eq!(
             locator(Some(3)).encode().unwrap(),
             r#"{"socket":"/run/bz/holders/term_1.sock","holderPid":"700","holderStart":"1700000000","childPid":"701","childStart":"1700000001","generation":"3"}"#
+        );
+    }
+
+    #[test]
+    fn writes_the_holder_s_mark_last_and_only_where_there_is_one() {
+        assert_eq!(
+            marked(123_456).encode().unwrap(),
+            r#"{"socket":"/run/bz/holders/term_1.sock","holderPid":"700","holderStart":"1700000000","childPid":"701","childStart":"1700000001","generation":"3","holderMark":"123456"}"#
+        );
+    }
+
+    /// A locator a daemon wrote before it read marks reads as unmarked, so its holder is checked
+    /// by its start alone, rather than refused and left with no daemon to close it.
+    #[test]
+    fn reads_back_a_mark_and_one_with_none_as_unmarked() {
+        let back = [marked(0), marked(123_456), locator(Some(3))]
+            .map(|written| HolderLocator::decode(&written.encode().unwrap()));
+        assert_eq!(
+            back,
+            [Ok(marked(0)), Ok(marked(123_456)), Ok(locator(Some(3)))]
+        );
+        let holder = |locator: HolderLocator| {
+            HolderRef {
+                terminal_id: TerminalId::mint(1, [1; 16]),
+                locator,
+            }
+            .holder()
+            .map(|holder| holder.mark)
+        };
+        assert_eq!(
+            [holder(marked(123_456)), holder(locator(Some(3)))],
+            [Some(Some(123_456)), Some(None)]
         );
     }
 
@@ -204,6 +256,7 @@ mod tests {
             written.replace(r#""700""#, r#""0700""#),
             written.replace(r#""700""#, "700"),
             written.replace(r#""701""#, r#""0""#),
+            marked(5).encode().unwrap().replace(r#""5""#, r#""05""#),
         ];
         let whys: Vec<_> = refused
             .iter()
@@ -217,6 +270,7 @@ mod tests {
                 Err(r#"its holderPid "0700" isn't a whole number"#.to_owned()),
                 Err("its holderPid isn't a string".to_owned()),
                 Err("its childPid 0 is out of range".to_owned()),
+                Err(r#"its holderMark "05" isn't a whole number"#.to_owned()),
             ]
         );
     }

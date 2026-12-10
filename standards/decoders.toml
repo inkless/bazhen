@@ -1395,6 +1395,8 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-holder/src/start.rs::run" = "reads stdin only through read_spec"
 "crates/bazhen-holder/src/start_time.rs::read" = """\
   reads /proc/stat and /proc/<pid>/stat for epoch_seconds, which proc_stat fuzzes"""
+"crates/bazhen-holder/src/start_time.rs::read_mark" = """\
+  reads /proc/<pid>/stat for start_ticks, which proc_stat fuzzes"""
 "crates/bazhen-hook/src/lib.rs::run" = """\
   reads stdin for hook_request, which forwards it unparsed; the reply goes to parse_reply, fuzzed"""
 "crates/bazhen-hook/src/shell_report.rs::read_line" = """\
@@ -1648,6 +1650,10 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-runtime-holder/src/runtime.rs::HolderRuntime::ask_foreground" = """\
   asks a holder's foreground on the connection that found it, whose answer \
   FrameDecoder::next_frame decodes, which the proto crate's frame target fuzzes; parses nothing"""
+"crates/bazhen-runtime-holder/src/runtime.rs::proven_mark" = """\
+  reads a holder's mark through Host::mark and asks its stats on the connection that found it, \
+  whose answer FrameDecoder::next_frame decodes, which the proto crate's frame target fuzzes; \
+  parses nothing"""
 "crates/bazhen-runtime-holder/src/runtime.rs::HolderRuntime::health" = """\
   reads hellos through connect, whose frames FrameDecoder::next_frame decodes, which the proto \
   crate's frame target fuzzes; parses nothing"""

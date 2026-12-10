@@ -619,7 +619,7 @@ mod tests {
         .await;
         let terminal = HolderRef {
             terminal_id: terminal_id(),
-            locator: HolderLocator::of(socket.to_path_buf(), client.hello()),
+            locator: HolderLocator::of(socket.to_path_buf(), client.hello(), None),
         };
         watches.adopt(terminal.clone(), client, events);
         (watches, told, holder, terminal)
@@ -963,7 +963,7 @@ mod tests {
                 let (client, events, _holder) = FakeHolder::client_at(&socket, named).await;
                 let terminal = HolderRef {
                     terminal_id: terminal_id(),
-                    locator: HolderLocator::of(socket.clone(), client.hello()),
+                    locator: HolderLocator::of(socket.clone(), client.hello(), None),
                 };
                 let closing = watches.closing(&terminal);
                 let under_way = match (ended, closed) {

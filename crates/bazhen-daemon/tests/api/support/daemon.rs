@@ -1155,6 +1155,7 @@ impl Daemon {
                 .and_then(rustix::process::Pid::from_raw)
                 .ok_or_else(|| format!("{terminal}'s holder said its pid is {pid}"))?,
             start: hello.holder_start.get(),
+            mark: None,
         };
         let mut read = None;
         let gone = wait_within("the holder to be gone", BOUND, || {

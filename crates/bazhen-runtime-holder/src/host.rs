@@ -9,8 +9,8 @@ use std::pin::Pin;
 
 use bazhen_holder::{process, start_time};
 use bazhen_host_guard::holder::{
-    HolderProcess, Recorded, StartError, StartHolderOptions, StartedHolder, holder_running,
-    rebind_holder_socket, start_holder,
+    HolderProcess, Recorded, StartError, StartHolderOptions, StartedHolder, holder_mark,
+    holder_running, rebind_holder_socket, start_holder,
 };
 use bazhen_host_guard::scope::{
     CapsRefused, Containment, TerminalCaps, in_terminal_scope, probe_containment,
@@ -47,6 +47,9 @@ pub(crate) trait Host: Send + Sync + fmt::Debug {
     fn in_scope(&self, pid: Pid) -> Option<bool>;
     /// When `pid` started, and its arguments.
     fn process(&self, pid: Pid) -> Option<(u64, Vec<OsString>)>;
+    /// host-guard's `holder_mark`: the mark of the process at the holder's pid, if the kernel
+    /// shows it as that holder.
+    fn mark(&self, holder: HolderProcess) -> Option<u64>;
 }
 
 impl dyn Host + '_ {
@@ -105,6 +108,10 @@ impl Host for System {
     fn process(&self, pid: Pid) -> Option<(u64, Vec<OsString>)> {
         let start = start_time::of(pid).ok()?.get();
         Some((start, process::args(pid).ok()?))
+    }
+
+    fn mark(&self, holder: HolderProcess) -> Option<u64> {
+        holder_mark(holder)
     }
 }
 
