@@ -11,7 +11,7 @@ pub mod sha256;
 
 use std::env;
 use std::io::{self, Read, Write};
-use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt};
+use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::sync::mpsc;
@@ -175,24 +175,12 @@ pub fn read_regular(path: &Path, max: u64) -> Result<Vec<u8>, Unread> {
     Regular::read(path, max).map(Regular::into_bytes)
 }
 
-/// A regular file's bytes, and which file they were read from, so where that file lies can be
-/// checked without opening its path again.
+/// A regular file's bytes, with the file they were read through still open, so where that file
+/// lies can be asked of the file itself and never of its path again.
 #[derive(Debug)]
 pub struct Regular {
     bytes: Vec<u8>,
-    dev: u64,
-    ino: u64,
-}
-
-/// Why a file's bytes are withheld from a caller confined to a directory.
-#[derive(Debug)]
-pub enum Outside {
-    /// Its path resolves outside the directory.
-    Path,
-    /// Its path names another file now than the one read.
-    Replaced,
-    /// The path or the directory can't be resolved.
-    Io(io::Error),
+    file: std::fs::File,
 }
 
 impl Regular {
@@ -215,49 +203,29 @@ impl Regular {
             .custom_flags(o_nonblock() | o_noctty())
             .open(path)
             .map_err(Unread::Io)?;
-        let opened = file.metadata().map_err(Unread::Io)?;
-        if !opened.is_file() {
+        if !file.metadata().map_err(Unread::Io)?.is_file() {
             return Err(Unread::NotAFile);
         }
         let mut bytes = Vec::new();
-        file.take(max.saturating_add(1))
+        (&file)
+            .take(max.saturating_add(1))
             .read_to_end(&mut bytes)
             .map_err(Unread::Io)?;
         if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > max {
             return Err(Unread::TooLarge { max });
         }
-        Ok(Self {
-            bytes,
-            dev: opened.dev(),
-            ino: opened.ino(),
-        })
+        Ok(Self { bytes, file })
+    }
+
+    /// The file the bytes were read through.
+    #[must_use]
+    pub fn file(&self) -> &std::fs::File {
+        &self.file
     }
 
     #[must_use]
     pub fn into_bytes(self) -> Vec<u8> {
         self.bytes
-    }
-
-    /// The bytes, when the file they were read from is the one `path` names under `root`, each
-    /// resolved through every symlink and `..`. The bytes are the ones read through the file
-    /// opened, never read again from `path`, and the check names that file by its device and
-    /// inode, so a path pointed at another file after the read can't pass for it.
-    ///
-    /// # Errors
-    ///
-    /// `Path` when `path` resolves outside `root`, `Replaced` when it names another file now, and
-    /// `Io` when either can't be resolved.
-    pub fn beneath(self, path: &Path, root: &Path) -> Result<Vec<u8>, Outside> {
-        let root = std::fs::canonicalize(root).map_err(Outside::Io)?;
-        let real = std::fs::canonicalize(path).map_err(Outside::Io)?;
-        if !real.starts_with(&root) {
-            return Err(Outside::Path);
-        }
-        let named = std::fs::metadata(&real).map_err(Outside::Io)?;
-        if (named.dev(), named.ino()) != (self.dev, self.ino) {
-            return Err(Outside::Replaced);
-        }
-        Ok(self.bytes)
     }
 }
 
@@ -716,48 +684,6 @@ mod tests {
             // A directory left in the temp dir costs nothing a test would see.
             let _ = std::fs::remove_dir_all(&self.0);
         }
-    }
-
-    /// What `beneath` makes of a file read from `path`, under `root`.
-    fn read_beneath(path: &Path, root: &Path) -> Result<Vec<u8>, Outside> {
-        Regular::read(path, 64).unwrap().beneath(path, root)
-    }
-
-    #[test]
-    fn gives_a_files_bytes_only_when_its_real_path_is_under_the_root() {
-        let dir = TempDir::new("beneath");
-        let root = dir.0.join("work");
-        std::fs::create_dir_all(root.join("sub")).unwrap();
-        std::fs::create_dir(dir.0.join("work-other")).unwrap();
-        std::fs::write(root.join("in.md"), "in").unwrap();
-        std::fs::write(dir.0.join("out.md"), "out").unwrap();
-        std::fs::write(dir.0.join("work-other/x.md"), "beside").unwrap();
-        std::os::unix::fs::symlink(dir.0.join("out.md"), root.join("link.md")).unwrap();
-        let inside = [root.join("in.md"), root.join("sub/../in.md")]
-            .map(|path| read_beneath(&path, &root).unwrap());
-        let outside = [
-            dir.0.join("out.md"),
-            root.join("sub/../../out.md"),
-            root.join("link.md"),
-            dir.0.join("work-other/x.md"),
-        ]
-        .map(|path| matches!(read_beneath(&path, &root), Err(Outside::Path)));
-        assert_eq!(inside, [b"in".to_vec(), b"in".to_vec()]);
-        assert_eq!(outside, [true; 4]);
-    }
-
-    #[test]
-    fn refuses_a_file_its_path_no_longer_names_or_a_root_that_is_gone() {
-        let dir = TempDir::new("replaced");
-        let path = dir.0.join("in.md");
-        std::fs::write(&path, "read").unwrap();
-        let read = Regular::read(&path, 64).unwrap();
-        std::fs::write(dir.0.join("new.md"), "named").unwrap();
-        std::fs::rename(dir.0.join("new.md"), &path).unwrap();
-        let replaced = read.beneath(&path, &dir.0);
-        let gone = read_beneath(&path, &dir.0.join("gone"));
-        assert!(matches!(replaced, Err(Outside::Replaced)), "{replaced:?}");
-        assert!(matches!(gone, Err(Outside::Io(_))), "{gone:?}");
     }
 
     fn request_is_whole(request: &[u8]) -> bool {

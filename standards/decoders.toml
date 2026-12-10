@@ -1373,9 +1373,9 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-client/src/lib.rs::Regular::read" = """\
   reads at most max + 1 bytes of a regular file for its caller, parsing none of them"""
 "crates/bazhen-client/src/lib.rs::Regular::into_bytes" = "hands back the bytes Regular::read read"
-"crates/bazhen-client/src/lib.rs::Regular::beneath" = """\
-  compares where a path resolves and which file it names with the file read, parsing none of \
-  its bytes"""
+"crates/bazhen/src/confine.rs::beneath" = """\
+  compares where the file a Regular was read through lies with a directory, parsing none of its \
+  bytes"""
 "crates/bazhen-holder-engine/src/bin/replay.rs::replay" = """\
   feeds a recording to Engine::advance, which its advance target fuzzes"""
 "crates/bazhen-holder-engine/src/bin/replay.rs::run" = """\

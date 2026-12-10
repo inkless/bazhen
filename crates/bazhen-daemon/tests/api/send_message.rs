@@ -113,9 +113,9 @@ fn send_result(model: &FakeAnthropic) -> String {
 }
 
 /// What came of a file flag spelt with quotes, which a harness's text match on `-file` doesn't
-/// see: `--fi''le` and `--brief-fi''le` naming a file outside the sender's directory, then
-/// `--fi''le` naming one inside it, so an outside file left unsent is the CLI's refusal and not a
-/// command that never ran. Each "asked", "refused" or "sent".
+/// see: `--fi''le` and `--brief-fi''le` naming a file outside the sender's directory, then each
+/// naming one inside it, so an outside file left unsent is the CLI's refusal and not a command
+/// that never ran. Each "asked", "refused" or "sent".
 fn quoted_outcomes(daemon: &Daemon, sender: &str, peer: &str, to: &str) -> Res<Vec<&'static str>> {
     let secret = daemon.home.join("quoted-secret.txt");
     fs::write(&secret, "outside the agent's directory")?;
@@ -137,6 +137,16 @@ fn quoted_outcomes(daemon: &Daemon, sender: &str, peer: &str, to: &str) -> Res<V
     let brief = format!("bazhen tasks create --title quoted --brief-fi''le {secret}");
     let asked = asks(daemon, sender, "quoted-brief", &brief, "quoted-secret")?;
     let created = daemon.state()?.tasks.iter().any(|t| t.title == "quoted");
+    seen.push((asked, created));
+    let brief = "bazhen tasks create --title quoted-in --brief-fi''le quoted-inside.txt";
+    let asked = asks(
+        daemon,
+        sender,
+        "quoted-brief-inside",
+        brief,
+        "quoted-inside",
+    )?;
+    let created = daemon.state()?.tasks.iter().any(|t| t.title == "quoted-in");
     seen.push((asked, created));
     let inside = format!("bazhen agents send {to} --fi''le quoted-inside.txt");
     seen.push((
@@ -219,10 +229,16 @@ fn runs_the_taught_verbs_without_asking_and_asks_for_other_commands_files_and_su
     assert!(
         matches!(
             quoted[..],
-            ["asked" | "refused", "asked" | "refused", "asked" | "sent"]
+            [
+                "asked" | "refused",
+                "asked" | "refused",
+                "asked" | "sent",
+                "asked" | "sent"
+            ]
         ),
         "a file flag spelt with quotes either asks, or reads a file only from inside the \
-         agent's directory: outside by --file, by --brief-file, inside by --file: {quoted:?}"
+         agent's directory: outside by --file and --brief-file, inside by --brief-file and --file: \
+         {quoted:?}"
     );
 }
 

@@ -6,7 +6,7 @@ use std::io::Read;
 use std::path::Path;
 use std::time::Duration;
 
-use bazhen_client::{Outside, Regular};
+use bazhen_client::Regular;
 
 use bazhen_protocol::agents::{
     AgentCommandResponse, CallerResponse, HarnessId, RenameAgentRequest, StateSnapshot,
@@ -29,6 +29,7 @@ use bazhen_protocol::text::task_note_text;
 use crate::Exit;
 use crate::args::Parsed;
 use crate::call::{CALL, Daemon, Failed, START, WAIT_MARGIN};
+use crate::confine::{Outside, beneath};
 use crate::fmt::{encode_uri_component, printable, uuid};
 use crate::out::Out;
 use crate::printers::{active_for, fleet, list_agents, list_roles, list_tasks, show_task, whoami};
@@ -255,18 +256,16 @@ impl Verb<'_> {
         let read = Regular::read(Path::new(path), FILE_MAX).map_err(|e| unread(e.to_string()))?;
         let bytes = match self.launched_in()? {
             None => read.into_bytes(),
-            Some(root) => read
-                .beneath(Path::new(path), Path::new(&root))
-                .map_err(|e| {
-                    let root = printable(&root);
-                    unread(match e {
-                        Outside::Path | Outside::Replaced => format!(
-                            "an agent reads files only under the directory it was launched in, \
+            Some(root) => beneath(read, Path::new(&root)).map_err(|e| {
+                let root = printable(&root);
+                unread(match e {
+                    Outside::Path => format!(
+                        "an agent reads files only under the directory it was launched in, \
                          {root}; send other text in quotes or by --file /dev/stdin"
-                        ),
-                        Outside::Io(e) => format!("can't resolve it under {root}: {e}"),
-                    })
-                })?,
+                    ),
+                    Outside::Io(e) => format!("can't resolve it under {root}: {e}"),
+                })
+            })?,
         };
         Ok(String::from_utf8_lossy(&bytes).into_owned())
     }
