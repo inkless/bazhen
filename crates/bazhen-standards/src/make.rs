@@ -6,6 +6,7 @@
 //! line whose failure make ignores) is refused, so no target can run something round these rules.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Range;
 
 use crate::capped;
 use crate::finding::Finding;
@@ -320,10 +321,10 @@ fn arithmetic_end(text: &str, from: usize) -> Option<usize> {
         .map(|i| i + 2)
 }
 
-/// The text inside each expansion of `text` the shell may read as arithmetic: `$$((…))`, bash's
-/// `$$[…]`, and each `$${…}`, whose subscripts and offsets bash reads as arithmetic. A `$$[` or
-/// `$${` whose end is not known runs to the end of `text`.
-fn arithmetic_texts(text: &str) -> Vec<&str> {
+/// Where the text inside each expansion of `text` the shell may read as arithmetic lies:
+/// `$$((…))`, bash's `$$[…]`, and each `$${…}`, whose subscripts and offsets bash reads as
+/// arithmetic. A `$$[` or `$${` whose end is not known runs to the end of `text`.
+fn arithmetic_spans(text: &str) -> Vec<Range<usize>> {
     let mut out = Vec::new();
     for (at, _) in text.match_indices("$$") {
         let after = text.get(at + 2..).unwrap_or_default();
@@ -332,28 +333,28 @@ fn arithmetic_texts(text: &str) -> Vec<&str> {
             Some(b'{') => Some((b'{', b'}')),
             _ => None,
         };
-        let inner = if after.starts_with("((") {
-            arithmetic_end(text, at + 4).and_then(|end| text.get(at + 4..end - 2))
+        if after.starts_with("((") {
+            out.extend(arithmetic_end(text, at + 4).map(|end| at + 4..end - 2));
         } else if let Some((open, close)) = close {
-            let end = matching_close(text, at + 3, open, close).unwrap_or(text.len());
-            text.get(at + 3..end)
-        } else {
-            None
-        };
-        out.extend(inner);
+            out.push(at + 3..matching_close(text, at + 3, open, close).unwrap_or(text.len()));
+        }
     }
     out
 }
 
-/// Whether arithmetic holding `inner` runs a command. The shell expands arithmetic as if it were
-/// in double quotes, so a quote in it hides nothing: any backtick, or any `$$(` that opens no
-/// arithmetic of its own, runs, whatever quotes it sits in.
-fn arithmetic_runs(inner: &str) -> bool {
-    inner.contains('`')
-        || inner.match_indices("$$(").any(|(at, _)| {
-            !inner.get(at..).is_some_and(|t| t.starts_with("$$(("))
-                || arithmetic_end(inner, at + 4).is_none()
-        })
+/// Whether `text` runs a command from inside an expansion the shell may read as arithmetic. The
+/// shell expands arithmetic as if it were in double quotes, so a quote in it hides nothing: a
+/// backtick in one, or a `$$(` that opens no arithmetic of its own, runs, whatever quotes it sits
+/// in. Each opener is judged once, not once for each span holding it, which nesting makes cubic.
+fn arithmetic_runs(text: &str) -> bool {
+    let spans = arithmetic_spans(text);
+    let substitutions = text.match_indices("$$(").filter(|(at, _)| {
+        !text.get(*at..).is_some_and(|t| t.starts_with("$$(("))
+            || arithmetic_end(text, at + 4).is_none()
+    });
+    text.match_indices('`')
+        .chain(substitutions)
+        .any(|(at, _)| spans.iter().any(|span| span.contains(&at)))
 }
 
 /// `text` with each `$$((` that opens arithmetic, which `arithmetic_runs` reads on its own,
@@ -406,11 +407,7 @@ const ANSI_C_QUOTE: &str = "$$'";
 /// included. A line it can't read, for an ANSI-C quote, is taken to.
 fn runs_another(body: &str, exec_end: usize) -> bool {
     let after_exec = body.get(exec_end..).unwrap_or_default();
-    if body.contains(ANSI_C_QUOTE)
-        || arithmetic_texts(after_exec)
-            .into_iter()
-            .any(arithmetic_runs)
-    {
+    if body.contains(ANSI_C_QUOTE) || arithmetic_runs(after_exec) {
         return true;
     }
     let after_exec = without_arithmetic(after_exec);
@@ -1547,6 +1544,15 @@ web-build: ## The web client
         ] {
             assert_eq!(with_target(line), ["makefile.exec-command"], "{line}");
         }
+        let nested = |inner: &str| {
+            format!(
+                "\texec x {}{inner}{} $(value ARGS)",
+                "$$((".repeat(200),
+                "))".repeat(200)
+            )
+        };
+        assert_eq!(with_target(&nested("1")), Vec::<&str>::new());
+        assert_eq!(with_target(&nested("'$$(cmd)'")), ["makefile.exec-command"]);
     }
 
     #[test]
