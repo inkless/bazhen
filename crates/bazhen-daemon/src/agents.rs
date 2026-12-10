@@ -712,16 +712,20 @@ impl Agents {
     /// launches gets no wider a directory than its own.
     async fn beneath_launcher(&self, cwd: String, by: &AgentId) -> Result<String, AgentError> {
         let (store, by) = (self.deps.store.clone(), by.clone());
-        tokio::task::spawn_blocking(move || {
-            let root = store
-                .reader()?
-                .reads()
-                .agent_cwd(by.as_str())?
-                .ok_or_else(|| AgentError::Unknown(by.as_str().to_owned()))?;
-            beneath(&cwd, &root)
-        })
-        .await
-        .map_err(|err| AgentError::Internal(format!("a launch directory's check ended: {err}")))?
+        self.deps
+            .tracker
+            .spawn_blocking(move || {
+                let root = store
+                    .reader()?
+                    .reads()
+                    .agent_cwd(by.as_str())?
+                    .ok_or_else(|| AgentError::Unknown(by.as_str().to_owned()))?;
+                beneath(&cwd, &root)
+            })
+            .await
+            .map_err(|err| {
+                AgentError::Internal(format!("a launch directory's check ended: {err}"))
+            })?
     }
 
     /// Starts what `launched` recorded, and records how it went, answering the key with it.
