@@ -43,6 +43,7 @@ pub(crate) fn refusal(err: &AgentError) -> Response {
         AgentError::ServerUnconfirmed(_) => (StatusCode::CONFLICT, ErrorCode::ServerUnconfirmed),
         AgentError::NeedsRestart(_) => (StatusCode::CONFLICT, ErrorCode::NeedsRestart),
         AgentError::Unavailable(_) => (StatusCode::SERVICE_UNAVAILABLE, ErrorCode::Unavailable),
+        AgentError::Forbidden(_) => (StatusCode::FORBIDDEN, ErrorCode::Forbidden),
         AgentError::Internal(_) => return internal(err),
         AgentError::Shells(err) => return crate::shell_routes::refusal(err),
     };

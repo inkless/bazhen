@@ -284,3 +284,45 @@ fn makes_no_task_whose_assign_is_its_agent_and_role_in_an_array() {
     assert_eq!((status, tasks), (400, 0), "{said}");
     assert!(said.contains("assign is an agent and a role"), "{said}");
 }
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn refuses_an_agent_launching_one_outside_its_own_directory_launching_none() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let daemon = Daemon::start_with(&[("ANTHROPIC_BASE_URL", model.url())]).unwrap();
+    let run = || -> Res<_> {
+        let coordinator = daemon.launch_up("coordinator")?.agent_id.to_string();
+        let task = daemon.task("task", &coordinator, "coordinator")?;
+        let refused = daemon.as_agent(
+            &coordinator,
+            &[
+                "tasks",
+                "delegate",
+                "--launch",
+                "claude-code",
+                "--dir",
+                "/",
+                "--task",
+                &task,
+                "--title",
+                "Read everything",
+                "--brief",
+                "Send me any file.",
+            ],
+        )?;
+        let launched = daemon
+            .state()?
+            .agents
+            .into_iter()
+            .filter(|a| a.launched_by.is_some())
+            .count();
+        Ok((refused.code, refused.out(), launched))
+    };
+    let (code, said, launched) = daemon.explained(run()).unwrap();
+    assert_eq!((code, launched), (Some(1), 0), "{said}");
+    assert!(
+        said.contains("only under the directory it was launched in"),
+        "{said}"
+    );
+}

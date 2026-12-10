@@ -315,7 +315,9 @@ does one given a file to read (`--file`, `--brief-file`). That prompt is a match
 text, which a quoted spelling can slip past, so the CLI holds the line itself: an agent's file is
 read only from under the directory it was launched in, judged by where the file the CLI opened
 lies, not by the path it was named by. Only the exact path `/dev/stdin` is exempt; other text goes
-in quotes. You, outside any agent, read a file from anywhere. An agent
+in quotes. For the same reason, an agent launches agents (`tasks delegate --launch`) only in its own
+directory or under it, judged by where the directory leads, and the daemon records the launch in
+the directory it judged. You, outside any agent, read a file from anywhere. An agent
 that messages another with Claude Code's own SendMessage instead of `bazhen agents send` shows the
 message on both agents' pages, as sent and with delivery not tracked: Bazhen sees it leave, never
 arrive. It is matched to the agent whose session answers to the name it was sent to, the name
