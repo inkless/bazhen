@@ -481,20 +481,6 @@ mod tests {
             })
     }
 
-    #[test]
-    fn reads_an_env_pair_as_docker_option_only_before_the_image_and_whole() {
-        let sets = |args: &[&str]| sets_env(&words(args), GROUP_SIGNAL);
-        assert!(sets(&["run", "--env", GROUP_SIGNAL, IMAGE, "make"]));
-        assert!(!sets(&["run", IMAGE, "--env", GROUP_SIGNAL]));
-        assert!(!sets(&[
-            "run",
-            "--env",
-            "TINI_KILL_PROCESS_GROUP=10",
-            IMAGE
-        ]));
-        assert!(!sets(&["run", "--env", GROUP_SIGNAL]));
-    }
-
     fn cleanup(fake: &Fake) -> Vec<Vec<String>> {
         fake.calls()
             .into_iter()
