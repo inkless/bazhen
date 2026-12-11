@@ -63,9 +63,9 @@ jobs:
   # The Rust gates and the Rust tests, on Linux and on macOS, where code behind
   # `cfg(target_os = "macos")` is built and tested. Each OS's work is spread over legs side by side,
   # so none waits on another: the gates in one, and test-rust-all in slices
-  # (`--partition`, crates/bazhen-xtask/src/gate.rs), which between them run each test once: two
-  # on Linux, and three on macOS, because its usual runner, a 3-core M1, runs them too slowly
-  # for two legs to stay clear of the 30-minute timeout.
+  # (`--partition`, crates/bazhen-xtask/src/gate.rs), which between them run each test once:
+  # three on each OS. With two, a Linux leg was the longest job of a pull request's run, and on
+  # macOS's usual runner, a 3-core M1, two legs don't stay clear of the 30-minute timeout.
   # Each leg builds what it runs afresh. `rust (linux)` and `rust (macos)` below pass only when
   # every leg of their OS did, so the legs can change without the checks' names changing.
   # macOS runs clippy alone of the gates: rustfmt, cargo-deny and the Rust schema don't depend on
@@ -87,12 +87,15 @@ jobs:
             tool: cargo-deny@0.20.2,cargo-mutants@27.1.0
           # One leg with nextest runs the namespace tests too, named so, not by its partition: a
           # new split can't drop them unseen.
-          - leg: tests 1/2
-            partition: 1/2
+          - leg: tests 1/3
+            partition: 1/3
             namespace: true
             tool: cargo-nextest@0.9.152
-          - leg: tests 2/2
-            partition: 2/2
+          - leg: tests 2/3
+            partition: 2/3
+            tool: cargo-nextest@0.9.152
+          - leg: tests 3/3
+            partition: 3/3
             tool: cargo-nextest@0.9.152
     steps:
       - uses: actions/checkout@v7
@@ -275,7 +278,7 @@ jobs:
         env:
           RESULT: ${{ needs.rust-linux.result }}
         run: |
-          echo "rust (linux, gates), (linux, tests 1/2) and (linux, tests 2/2): $RESULT"
+          echo "rust (linux, gates), (linux, tests 1/3), (linux, tests 2/3) and (linux, tests 3/3): $RESULT"
           test "$RESULT" = success
 
   rust-macos-passed:
