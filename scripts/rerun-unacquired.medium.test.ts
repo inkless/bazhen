@@ -10,6 +10,11 @@ describe("gateNames over CI's workflow", () => {
       "utf8",
     );
 
-    expect([...gateNames(ci)].toSorted()).toEqual(["falsify", "rust (linux)", "rust (macos)"]);
+    expect([...gateNames(ci)].toSorted()).toEqual([
+      "e2e",
+      "falsify",
+      "rust (linux)",
+      "rust (macos)",
+    ]);
   });
 });
