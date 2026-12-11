@@ -8,10 +8,8 @@ use std::time::Duration;
 use bazhen_falsify::rust_half::Judgement;
 use bazhen_test_signal::{Signal, signal, signal_group};
 
-#[cfg(target_os = "linux")]
-use crate::fixture::Fx;
 use crate::fixture::{
-    ASSERTION, CONTROL, IN_PRODUCT, IN_UNCHANGED_PRODUCT, LIB, Result, lib_after, mutant_of_b,
+    ASSERTION, CONTROL, Fx, IN_PRODUCT, IN_UNCHANGED_PRODUCT, LIB, Result, lib_after, mutant_of_b,
     mutant_of_b_as, stops_within, with_fixture, write,
 };
 
@@ -1796,16 +1794,13 @@ fn stops_on_sigterm_while_cargo_metadata_runs_rather_than_build_the_whole_worksp
 }
 
 /// The TypeScript test file the `Port:` cases' main has, which their branches port.
-#[cfg(target_os = "linux")]
 const PORTED_TS: &str = "packages/a/src/old.test.ts";
 /// The integration test file of crate x that the `Port:` cases' branches add.
-#[cfg(target_os = "linux")]
 const PORT_RS: &str = "crates/x/tests/port.rs";
 
 /// Gives main `b`, crate x's manifest and `PORTED_TS`, then commits on the branch, under
 /// `message`, the tests `tests` of crate x's test binary `port`, failing on the lines `kills`,
 /// with `extra` files, deleting `PORTED_TS` when `delete`.
-#[cfg(target_os = "linux")]
 fn port(
     fx: &mut Fx,
     tests: &[&str],
@@ -1844,13 +1839,11 @@ fn port(
 }
 
 /// Judges the branch against the base through the rail.
-#[cfg(target_os = "linux")]
 fn by_rail(fx: &Fx) -> Result<crate::fixture::Outcome> {
     fx.falsify(&["--base", &fx.base], &[])
 }
 
 /// Whether `output` says the test `name` of crate x's binary `port` is PORTED.
-#[cfg(target_os = "linux")]
 fn says_ported(output: &str, name: &str) -> bool {
     output.lines().any(|l| {
         l.trim_start().starts_with("PORTED")
@@ -1859,7 +1852,6 @@ fn says_ported(output: &str, name: &str) -> bool {
     })
 }
 
-#[cfg(target_os = "linux")]
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn takes_the_rust_tests_a_port_commit_adds_that_pass_unmutated_and_judges_the_rest() -> Result<()> {
@@ -1893,7 +1885,6 @@ fn takes_the_rust_tests_a_port_commit_adds_that_pass_unmutated_and_judges_the_re
     })
 }
 
-#[cfg(target_os = "linux")]
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn passes_a_branch_whose_new_rust_tests_a_port_commit_adds_and_each_passes() -> Result<()> {
@@ -1907,7 +1898,6 @@ fn passes_a_branch_whose_new_rust_tests_a_port_commit_adds_and_each_passes() -> 
     })
 }
 
-#[cfg(target_os = "linux")]
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn refuses_a_port_line_naming_a_file_its_commit_doesnt_delete() -> Result<()> {
@@ -1932,7 +1922,6 @@ fn refuses_a_port_line_naming_a_file_its_commit_doesnt_delete() -> Result<()> {
     })
 }
 
-#[cfg(target_os = "linux")]
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn doesnt_take_a_ported_test_whose_file_a_later_commit_changes() -> Result<()> {
@@ -1959,7 +1948,6 @@ fn doesnt_take_a_ported_test_whose_file_a_later_commit_changes() -> Result<()> {
     })
 }
 
-#[cfg(target_os = "linux")]
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn judges_the_tests_of_a_port_commit_that_changes_product_code_as_any_new_test() -> Result<()> {
