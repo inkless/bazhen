@@ -28,8 +28,8 @@ use bazhen_host_guard::holder::{
     is_vouchable, start_holder,
 };
 use bazhen_host_guard::scope::{
-    Containment, Scoped, TerminalCaps, cgroup_of, in_terminal_scope, is_terminal_scope,
-    probe_containment, terminal_scope,
+    Containment, HOLDER_ROOM, Scoped, TERMINAL_CGROUPS, TerminalCaps, cgroup_of, in_terminal_scope,
+    is_terminal_scope, probe_containment, terminal_scope,
 };
 use bazhen_runtime_holder::{
     ClientOptions, ConnectError, HELLO, HolderDisconnected, HolderEnd, REQUEST, RequestError,
@@ -82,10 +82,11 @@ fn suite_caps() -> TerminalCaps {
     }
 }
 
-/// `scoped`, but with each terminal capped at `terminal`.
-fn capped_at(scoped: &Scoped, terminal: &str) -> Scoped {
+/// `scoped`, but with each terminal's child capped at `bytes`.
+fn capped_at(scoped: &Scoped, bytes: u64) -> Scoped {
     let mut capped = scoped.clone();
-    terminal.clone_into(&mut capped.caps.terminal);
+    capped.caps.terminal = bytes.to_string();
+    capped.enforced.terminal = Some(bytes);
     capped
 }
 
@@ -169,6 +170,16 @@ fn cgroup_of_pid(pid: u64) -> Result<String> {
     cgroup_of(&text)
         .map(str::to_owned)
         .ok_or_else(|| format!("pid {pid} is in no unified cgroup").into())
+}
+
+/// The scope a holder in `cgroup` runs in, and its child's cgroup beside the holder's.
+fn scope_of(cgroup: &str) -> Result<(String, String)> {
+    let [holder, terminal] = TERMINAL_CGROUPS;
+    let scope = cgroup
+        .strip_suffix(holder)
+        .and_then(|rest| rest.strip_suffix('/'))
+        .ok_or_else(|| format!("{cgroup} is no holder's own cgroup"))?;
+    Ok((scope.to_owned(), format!("{scope}/{terminal}")))
 }
 
 /// A file of `cgroup`'s, as the kernel shows it.
@@ -561,24 +572,33 @@ fn runs_each_terminals_holder_and_child_in_a_scope_of_its_own_under_the_terminal
         let cgroup = cgroup_of_pid(raw(started.holder.pid)).unwrap();
         assert!(
             is_terminal_scope(&cgroup),
-            "{cgroup} is no terminal's scope"
+            "{cgroup} is in no terminal's scope"
         );
+        let (scope, terminal) = scope_of(&cgroup).unwrap();
         let child = case.hello(started).unwrap().child_pid.get();
-        assert_eq!(cgroup_of_pid(child).unwrap(), cgroup, "its child's cgroup");
+        assert_eq!(
+            cgroup_of_pid(child).unwrap(),
+            terminal,
+            "its child's cgroup"
+        );
         assert_eq!(
             [
-                cgroup_file(&cgroup, "memory.max").unwrap(),
-                cgroup_file(&cgroup, "memory.swap.max").unwrap(),
-                case.unit_property(&cgroup, "OOMPolicy").unwrap(),
+                cgroup_file(&terminal, "memory.max").unwrap(),
+                cgroup_file(&terminal, "memory.swap.max").unwrap(),
+                cgroup_file(&scope, "memory.max").unwrap(),
+                cgroup_file(&scope, "memory.swap.max").unwrap(),
+                case.unit_property(&scope, "OOMPolicy").unwrap(),
             ],
             [
                 (256 * MIB).to_string(),
                 "0".to_owned(),
+                (256 * MIB + HOLDER_ROOM).to_string(),
+                "0".to_owned(),
                 case.oom_policy().to_owned()
             ],
-            "{cgroup}'s memory.max, memory.swap.max and OOMPolicy"
+            "{terminal}'s memory.max and memory.swap.max, then {scope}'s, and its OOMPolicy"
         );
-        cgroup
+        scope
     });
     let [built_scope, linked_scope] = scopes;
     assert_ne!(built_scope, linked_scope, "two terminals share a scope");
@@ -630,7 +650,7 @@ fn kills_only_the_process_past_a_terminals_memory_cap_its_holder_and_other_termi
             "under-cap",
             &allocating(&under_held).unwrap(),
             &case.binary,
-            Some(&capped_at(&case.scoped, "768M")),
+            Some(&capped_at(&case.scoped, 768 * MIB)),
         )
         .unwrap();
     let over = case
@@ -638,11 +658,13 @@ fn kills_only_the_process_past_a_terminals_memory_cap_its_holder_and_other_termi
             "over-cap",
             &allocating(&case.file("over-cap.held")).unwrap(),
             &case.binary,
-            Some(&capped_at(&case.scoped, "128M")),
+            Some(&capped_at(&case.scoped, 128 * MIB)),
         )
         .unwrap();
-    let [sibling_cgroup, under_cgroup, over_cgroup] =
-        [&sibling, &under, &over].map(|started| cgroup_of_pid(raw(started.holder.pid)).unwrap());
+    let [sibling_cgroup, under_cgroup, over_cgroup] = [&sibling, &under, &over].map(|started| {
+        let cgroup = cgroup_of_pid(raw(started.holder.pid)).unwrap();
+        scope_of(&cgroup).unwrap().1
+    });
 
     let mut exit = None;
     until("the over-cap child's exit", || {
@@ -685,7 +707,7 @@ fn kills_only_the_process_past_a_terminals_memory_cap_its_holder_and_other_termi
             oom_kills(&sibling_cgroup).unwrap()
         ],
         [0, 0],
-        "kills in the under-cap and sibling scopes"
+        "kills under the under-cap and sibling terminals' caps"
     );
 }
 
@@ -700,11 +722,12 @@ fn keeps_a_terminals_holder_when_memory_its_child_left_holds_the_cap() {
             "held",
             &filling(&fill.0).unwrap(),
             &case.binary,
-            Some(&capped_at(&case.scoped, "128M")),
+            Some(&capped_at(&case.scoped, 128 * MIB)),
         )
         .unwrap();
     let pid = held.holder.pid;
     let cgroup = cgroup_of_pid(raw(pid)).unwrap();
+    let cgroup = scope_of(&cgroup).map_or(cgroup, |(scope, _)| scope);
     // A write to a full cgroup fails, and the file stops growing.
     let mut sizes = Vec::new();
     until("the filler's file to stop growing", || {
