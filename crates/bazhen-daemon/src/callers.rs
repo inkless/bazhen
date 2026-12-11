@@ -491,7 +491,7 @@ pub(crate) async fn caller(caller: Option<axum::Extension<Caller>>) -> Response 
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashMap;
+    use std::collections::{HashMap, HashSet};
 
     use super::*;
 
@@ -857,6 +857,42 @@ mod tests {
             ..peer::UNPROBED
         };
         let reading = peer::reading_of(&orphan, &terminals, probes);
+        assert_eq!(
+            [
+                presents(None, None, Some(CODER_THREAD)),
+                presents(Some(TOKEN), None, Some(CODER_THREAD)),
+            ]
+            .map(|presented| is_refused(&id(&presented, Some(&reading)))),
+            [true, true]
+        );
+    }
+
+    /// A process in a shell's terminal, root 300, whose holder, pid 10, a developer's Codex
+    /// app-server, pid 900, adopted when the `capped` it ran the daemon over exited: it runs in
+    /// Bazhen's terminal, no thread's tool call, and is refused whatever Codex thread it names,
+    /// with `tokened`'s token or without.
+    #[test]
+    fn refuses_a_terminals_process_whose_holder_an_app_server_adopted_any_thread() {
+        let pid = |raw| rustix::process::Pid::from_raw(raw).unwrap();
+        let in_shell = bazhen_peer::Peer {
+            pid: pid(350),
+            session: Some(pid(350)),
+            codex_server: Some(pid(900)),
+            codex_server_session: Some(pid(900)),
+            environment_withheld: false,
+            ancestors: [300, 10, 900, 1].map(pid).to_vec(),
+            names: vec![String::new(); 4],
+        };
+        let terminals = peer::TerminalPids {
+            agents: HashMap::from([(100, tokened())]),
+            shells: HashSet::from([300]),
+            runtimes: HashSet::from([10]),
+        };
+        let probes = peer::Probes {
+            daemon_line: &|| Ok(vec![600, 900, 1]),
+            ..peer::UNPROBED
+        };
+        let reading = peer::reading_of(&in_shell, &terminals, probes);
         assert_eq!(
             [
                 presents(None, None, Some(CODER_THREAD)),
@@ -1613,6 +1649,40 @@ mod tests {
                          {}'s terminal",
                         agent('1').as_str()
                     )
+                )
+            );
+            thread.finish();
+        }
+
+        /// A shell lost while its holder, pid 30, may still run, the holder adopted by a Codex
+        /// app-server, pid 900: a process in the shell, root 300, naming agent 1's thread runs in
+        /// Bazhen's terminal and is refused, not taken for the thread's agent.
+        #[test]
+        fn refuses_a_caller_naming_a_thread_under_a_lost_shells_holder_an_app_server_adopted() {
+            let (dir, store, thread) = daemon();
+            rusqlite::Connection::open(dir.path().join("bazhen.db"))
+                .unwrap()
+                .execute_batch(
+                    "INSERT INTO terminals (id, host_id, state, generation, locator, kind,
+                       created_event_id, updated_event_id)
+                       SELECT 'term_2', id, 'lost', 0, '{\"childPid\":300,\"holderPid\":30}',
+                         'shell', 1, 1 FROM host;",
+                )
+                .unwrap();
+            let in_shell = peer(350, &[300, 30, 900, 1], Some(900));
+            assert_eq!(
+                ask(
+                    router(&store, Some(reading(Ok(in_shell)))),
+                    "GET",
+                    "/v1/caller",
+                    &[("bazhen-codex-thread", THREAD)],
+                    None,
+                    true
+                ),
+                refused(
+                    "forbidden",
+                    "the caller runs in Bazhen's terminal, which no app-server above it started \
+                     as a tool call"
                 )
             );
             thread.finish();

@@ -850,6 +850,18 @@ impl Reading {
 /// has lived since before the daemon started, so a pid on both lines is one process. A daemon line
 /// that can't be read refuses too. An orphan handed to init has no app-server on its line, and is
 /// read by its environment alone, as before.
+///
+/// No tool call starts a holder or a terminal's root: the daemon starts a holder and orphans it,
+/// and the holder starts the root. One of them between the caller and the app-server puts the
+/// caller in Bazhen's terminal, under a server that runs Bazhen or adopted part of it, as one that
+/// is a child subreaper does when the `capped` it ran the daemon over exits. That caller is
+/// refused too, whatever made its line, and before the daemon's line is read. A lost terminal's
+/// holder and root count as well: what ran it isn't proved gone, and a holder whose socket has
+/// gone may still run. The pid of one that has gone may be another process's by now, so a tool
+/// call can be refused for it, rarely; missing a holder that still runs would take its terminal's
+/// process for a tool call. An agent's root there needs no check: the caller is read by it, or
+/// refused, before it is taken for a tool call. Nor does the daemon: a line that holds it holds
+/// the daemon's own line above it.
 pub(crate) fn reading_of(peer: &Peer, terminals: &TerminalPids, probes: Probes<'_>) -> Reading {
     let line: Vec<i32> = std::iter::once(peer.pid)
         .chain(peer.ancestors.iter().copied())
@@ -880,7 +892,7 @@ pub(crate) fn reading_of(peer: &Peer, terminals: &TerminalPids, probes: Probes<'
             ));
         }
         if let Some(server_at) = server_at.filter(|_| peer.codex_server_session == peer.session) {
-            return tool_call(&line, server_at, probes.daemon_line);
+            return tool_call(&line, server_at, terminals, probes.daemon_line);
         }
         let leader = session.unwrap_or_default();
         return match (probes.served)(leader) {
@@ -904,7 +916,7 @@ pub(crate) fn reading_of(peer: &Peer, terminals: &TerminalPids, probes: Probes<'
     if let Some(server_at) = server_at
         && agent_at.is_none_or(|agent_at| server_at < agent_at)
     {
-        return tool_call(&line, server_at, probes.daemon_line);
+        return tool_call(&line, server_at, terminals, probes.daemon_line);
     }
     if let Some(agent) = agent {
         let pid = peer.pid.as_raw_pid();
@@ -930,9 +942,27 @@ pub(crate) fn reading_of(peer: &Peer, terminals: &TerminalPids, probes: Probes<'
     outside
 }
 
-/// A tool call of the app-server at `server_at` on `line`, unless the server's child on the line is
-/// on the daemon's own line, as `reading_of` says.
-fn tool_call(line: &[i32], server_at: usize, daemon_line: &DaemonLine) -> Reading {
+/// A tool call of the app-server at `server_at` on `line`, unless a holder or a shell's root is
+/// below it there, or the server's child on the line is on the daemon's own line, as `reading_of`
+/// says.
+fn tool_call(
+    line: &[i32],
+    server_at: usize,
+    terminals: &TerminalPids,
+    daemon_line: &DaemonLine,
+) -> Reading {
+    if line
+        .get(..server_at)
+        .unwrap_or_default()
+        .iter()
+        .any(|pid| terminals.runtimes.contains(pid) || terminals.shells.contains(pid))
+    {
+        return Reading::Refused(
+            "the caller runs in Bazhen's terminal, which no app-server above it started as a \
+             tool call"
+                .to_owned(),
+        );
+    }
     let Some(started) = server_at.checked_sub(1).and_then(|at| line.get(at)) else {
         return Reading::Codex(Via::Server);
     };
@@ -1471,6 +1501,51 @@ mod tests {
                      says whether that server runs the daemon, can't be read: unlisted"
                         .to_owned()
                 ),
+                SERVER
+            ]
+        );
+    }
+
+    /// A developer's Codex app-server, pid 900, is a child subreaper that ran the daemon, pid 600,
+    /// over a `capped` that has since exited, so the server has adopted the daemon and its holder,
+    /// pid 10. A caller with the holder or a shell's root, pid 300, between it and the server runs
+    /// in Bazhen's terminal and is no tool call of the server: refused, whether in a session of its
+    /// own or in `AGENT`'s with the server, and before the daemon's line is read. Another tool call
+    /// of the server, pid 800, is one.
+    #[test]
+    fn refuses_a_caller_with_a_holder_or_a_shells_root_between_it_and_its_app_server() {
+        let daemon: &DaemonLine = &|| Ok(vec![600, 900, 1]);
+        let unread: &DaemonLine = &|| Err("unlisted".to_owned());
+        let read = |daemon_line: &DaemonLine, peer: Peer| {
+            let probes = Probes {
+                daemon_line,
+                ..UNPROBED
+            };
+            reading_of(&peer, &terminals(), probes)
+        };
+        let in_terminal = Reading::Refused(
+            "the caller runs in Bazhen's terminal, which no app-server above it started as a \
+             tool call"
+                .to_owned(),
+        );
+        assert_eq!(
+            [
+                read(daemon, via(900, chain(350, 350, &[300, 10, 900, 1]))),
+                read(daemon, via(900, chain(50, 50, &[10, 900, 1]))),
+                read(daemon, via(900, chain(350, 350, &[300, 900, 1]))),
+                read(
+                    daemon,
+                    server_in(100, via(900, chain(150, 100, &[10, 900, 1])))
+                ),
+                read(unread, via(900, chain(350, 350, &[300, 10, 900, 1]))),
+                read(daemon, via(900, chain(850, 800, &[800, 900, 1]))),
+            ],
+            [
+                in_terminal.clone(),
+                in_terminal.clone(),
+                in_terminal.clone(),
+                in_terminal.clone(),
+                in_terminal,
                 SERVER
             ]
         );
