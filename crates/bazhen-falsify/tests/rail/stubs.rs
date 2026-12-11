@@ -260,7 +260,7 @@ if [ "$2" = run ]; then
       i=0
       while [ $i -lt 20 ]; do sleep 1; i=$((i + 1)); done
     fi
-    sleep 60
+    sleep "${STUB_HANG_SECS:-60}"
   fi
   # Each test with its binary: the library's, then an integration test binary's, x::port.
   { sed 's/^/hook::hook /' rust-tests.txt; [ -e port-tests.txt ] && sed 's/^/x::port /' port-tests.txt; } |
@@ -419,7 +419,7 @@ fi
 [ "${STUB_FAIL_METADATA:-}" = 1 ] && exit 101
 # The Rust half's call, the one with every feature, hangs until it is stopped.
 case "$*" in *--all-features*)
-  if [ "${STUB_HANG_METADATA:-}" = 1 ]; then echo "HANGING $$" >> "$STUB_LOG"; sleep 60; fi ;;
+  if [ "${STUB_HANG_METADATA:-}" = 1 ]; then echo "HANGING $$" >> "$STUB_LOG"; sleep "${STUB_HANG_SECS:-60}"; fi ;;
 esac
 # A branch's own report, with the members and resolve graph the Rust half's build scope reads, and
 # @PWD@ for the folder it is read in.
