@@ -1117,6 +1117,10 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   queues an event this holder encoded; reads nothing"""
 "crates/bazhen-holder/src/holder.rs::Holder::respawn" = """\
   swaps in a new PTY and child; reads no bytes"""
+"crates/bazhen-holder/src/holder.rs::Holder::in_cgroup" = """\
+  keeps the cgroup a child is spawned into; reads no bytes"""
+"crates/bazhen-holder/src/cgroup.rs::contain" = """\
+  reads /proc/self/cgroup for unified, which proc_stat fuzzes"""
 "crates/bazhen-holder/src/server.rs::foreground" = """\
   reads the foreground group and a start time; no bytes from a peer"""
 "crates/bazhen-holder/src/server.rs::Server::apply_resize" = """\

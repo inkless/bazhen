@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
+use bazhen_holder::cgroup::ChildCgroup;
 use bazhen_holder::child::{CLOSE_GRACE, ChildProcess, Reaper};
 use bazhen_holder::pty::{self, Pty, WindowSize};
 use bazhen_holder::session::{Listing, SWEEP_EVERY};
@@ -79,9 +80,13 @@ fn process(argv: &[&str]) -> Result<ProcessSpec> {
 }
 
 fn start(argv: &[&str]) -> Result<Running> {
+    start_in(argv, &ChildCgroup::none())
+}
+
+fn start_in(argv: &[&str], cgroup: &ChildCgroup) -> Result<Running> {
     let reaper = Reaper::new()?;
     let (pty, slave) = Pty::open(WindowSize::clamped(80, 24))?;
-    let child = pty::spawn(slave, &process(argv)?, &reaper)?;
+    let child = pty::spawn(slave, &process(argv)?, &reaper, cgroup)?;
     let ended = EndsChild {
         pid: child.pid(),
         master: pty.master().try_clone_to_owned()?,
@@ -353,6 +358,16 @@ fn the_child_gets_no_fd_the_holder_opened() {
     );
     close_now(&mut running).unwrap();
     assert_eq!(wait_exit(&mut running).unwrap(), signalled("SIGHUP"));
+}
+
+#[test]
+fn the_child_writes_itself_into_its_cgroup_once_before_it_execs() {
+    let (read, write) = rustix::pipe::pipe_with(rustix::pipe::PipeFlags::CLOEXEC).unwrap();
+    let mut running = start_in(&["true"], &ChildCgroup::at(write)).unwrap();
+    assert_eq!(wait_exit(&mut running).unwrap(), exited(0).unwrap());
+    let mut written = [0u8; 8];
+    let n = rustix::io::read(&read, &mut written).unwrap();
+    assert_eq!(&written[..n], b"0");
 }
 
 #[test]

@@ -29,6 +29,7 @@ use bazhen_holder_proto::{MAX_REQUEST_BYTES, SpawnSpecError, decode_spawn_spec};
 use rustix::process::{Pid, getpid, setsid};
 use thiserror::Error;
 
+use crate::cgroup::{self, ChildCgroup};
 use crate::child::Reaper;
 use crate::engine::{self, Screen, Walled};
 use crate::holder::Holder;
@@ -137,6 +138,10 @@ fn start_marked(
     std::env::set_current_dir("/").map_err(StartError::Setup)?;
     pty::close_inherited_fds().map_err(StartError::Setup)?;
     session::supported().map_err(StartError::Unsupported)?;
+    let cgroup = match spec.containment {
+        Some(caps) => cgroup::contain(caps).map_err(StartError::Setup)?,
+        None => ChildCgroup::none(),
+    };
     // Before the bind: a SIGUSR1 sent once the socket exists must find its handler, and not end
     // the holder by its default action. The handlers go first, then the unblocking, so neither
     // signal is ever deliverable with no handler for it.
@@ -152,7 +157,7 @@ fn start_marked(
              with the release-holder profile"
         );
     }
-    match serve(&spec, socket, reaper, rebind) {
+    match serve(&spec, socket, reaper, cgroup, rebind) {
         Ok(started) => Ok(started),
         Err((error, socket)) => {
             socket.remove();
@@ -166,6 +171,7 @@ fn serve(
     spec: &SpawnSpec,
     socket: Socket,
     reaper: Reaper,
+    cgroup: ChildCgroup,
     rebind: Wakeups,
 ) -> Result<(Holder<Screen>, Server), (StartError, Socket)> {
     let setup = |e: io::Error| StartError::Setup(e);
@@ -188,7 +194,7 @@ fn serve(
         Ok(opened) => opened,
         Err(e) => return Err((setup(e), socket)),
     };
-    let child = match pty::spawn(slave, &spec.process(), &reaper) {
+    let child = match pty::spawn(slave, &spec.process(), &reaper, &cgroup) {
         Ok(child) => child,
         Err(e) => return Err((e.into(), socket)),
     };
@@ -227,7 +233,7 @@ fn serve(
         spec.theme,
     );
     let screen = Screen::new(Ring::new(RING_BYTES), engine);
-    let holder = Holder::new(pty, reaper, child, spec.generation, screen);
+    let holder = Holder::new(pty, reaper, child, spec.generation, screen).in_cgroup(cgroup);
     let server = Server::new(socket, terminal, rebind, Instant::now());
     Ok((holder, server))
 }

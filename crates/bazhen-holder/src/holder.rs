@@ -10,6 +10,7 @@ use bazhen_holder_proto::body::{self, ExitStatus, Generation};
 use rustix::event::PollFlags;
 use rustix::process::Pid;
 
+use crate::cgroup::ChildCgroup;
 use crate::child::{ChildProcess, Reaper, SignalRefused};
 use crate::input::{InputFull, InputQueue};
 use crate::paste::{self, PasteRefused, Readings};
@@ -79,6 +80,7 @@ pub struct Exit {
 pub struct Holder<O: Output> {
     pty: Pty,
     reaper: Reaper,
+    cgroup: ChildCgroup,
     child: ChildProcess,
     /// Children of earlier generations whose sessions are being ended (`respawn`).
     retiring: Vec<ChildProcess>,
@@ -117,6 +119,7 @@ impl<O: Output> Holder<O> {
         let mut holder = Self {
             pty,
             reaper,
+            cgroup: ChildCgroup::none(),
             child,
             retiring: Vec::new(),
             generation,
@@ -158,6 +161,17 @@ impl<O: Output> Holder<O> {
     /// What tells the holder its children exit, which a child must be spawned after.
     pub const fn reaper(&self) -> &Reaper {
         &self.reaper
+    }
+
+    /// Where a child is spawned to run, which a contained holder's first child already runs in.
+    #[must_use]
+    pub fn in_cgroup(mut self, cgroup: ChildCgroup) -> Self {
+        self.cgroup = cgroup;
+        self
+    }
+
+    pub const fn cgroup(&self) -> &ChildCgroup {
+        &self.cgroup
     }
 
     /// Replaces the child, whose exit is published, with `child` of `generation`, on `pty`. The old
@@ -493,7 +507,7 @@ mod tests {
         let process = spec(argv);
         let reaper = Reaper::new().unwrap();
         let (pty, slave) = Pty::open(WindowSize::clamped(80, 24)).unwrap();
-        let child = pty::spawn(slave, &process, &reaper).unwrap();
+        let child = pty::spawn(slave, &process, &reaper, &ChildCgroup::none()).unwrap();
         Holder::new(pty, reaper, child, process.generation, output)
     }
 
@@ -750,7 +764,7 @@ mod tests {
         let process = spec(&["sh", "-c", "read _; exit 0"]);
         let reaper = Reaper::new().unwrap();
         let (pty, slave) = Pty::open(WindowSize::clamped(80, 24)).unwrap();
-        let child = pty::spawn(slave, &process, &reaper).unwrap();
+        let child = pty::spawn(slave, &process, &reaper, &ChildCgroup::none()).unwrap();
         let size = bazhen_holder_engine::Size { cols: 80, rows: 24 };
         let history = bazhen_holder_engine::HistoryRows(100);
         let screen = crate::engine::Screen::new(
@@ -783,7 +797,13 @@ mod tests {
         bazhen_test_signal::require_sandbox().unwrap();
         let mut holder = holder(&["sh", "-c", "read _"]);
         let (_pty, slave) = Pty::open(WindowSize::clamped(80, 24)).unwrap();
-        let retired = pty::spawn(slave, &spec(&["sleep", "30"]), &holder.reaper).unwrap();
+        let retired = pty::spawn(
+            slave,
+            &spec(&["sleep", "30"]),
+            &holder.reaper,
+            &ChildCgroup::none(),
+        )
+        .unwrap();
         holder.retire(retired);
         assert!(holder.deadline().is_some(), "no turn is due to end it");
         turn_until(&mut holder, "the retired child's end", |h| {
@@ -831,7 +851,15 @@ mod tests {
         let mut olds = Vec::new();
         for _ in 0..2 {
             let (pty, slave) = Pty::open(WindowSize::clamped(80, 24)).unwrap();
-            olds.push(pty::spawn(slave, &spec(&ignores_the_hangup), &holder.reaper).unwrap());
+            olds.push(
+                pty::spawn(
+                    slave,
+                    &spec(&ignores_the_hangup),
+                    &holder.reaper,
+                    &ChildCgroup::none(),
+                )
+                .unwrap(),
+            );
             ptys.push(pty);
         }
         wait_armed(holder.pty.master());
@@ -902,7 +930,7 @@ mod tests {
         let reaper = Reaper::new().unwrap();
         let (pty, slave) = Pty::open(WindowSize::clamped(80, 24)).unwrap();
         let master = pty.master().try_clone_to_owned().unwrap();
-        let child = pty::spawn(slave, &process, &reaper).unwrap();
+        let child = pty::spawn(slave, &process, &reaper, &ChildCgroup::none()).unwrap();
         let mut holder = Holder::new(
             pty,
             reaper,

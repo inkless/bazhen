@@ -2,7 +2,8 @@
     unsafe_code,
     reason = "Command::pre_exec runs a closure between fork and exec, where libc's sigprocmask \
               and signal reset the mask and the dispositions; libc's sigprocmask unblocks the \
-              holder's own wake-up signals; and libc::close closes an fd no Rust value owns; only \
+              holder's own wake-up signals; libc::close closes an fd no Rust value owns; and \
+              libc::write moves the child into its cgroup through an fd the holder owns; only \
               unsafe can register the one or call the others"
 )]
 
@@ -11,7 +12,7 @@
 use std::ffi::{CStr, CString};
 use std::io;
 use std::mem::MaybeUninit;
-use std::os::fd::{AsFd, BorrowedFd, OwnedFd, RawFd};
+use std::os::fd::{AsFd, AsRawFd as _, BorrowedFd, OwnedFd, RawFd};
 use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::fs::OpenOptionsExt as _;
 use std::os::unix::process::CommandExt as _;
@@ -28,6 +29,7 @@ use rustix::termios::{
 };
 use thiserror::Error;
 
+use crate::cgroup::ChildCgroup;
 use crate::child::{ChildProcess, Reaper};
 use crate::ptmx::open_master;
 use crate::signals;
@@ -198,6 +200,7 @@ fn failed(step: &str, error: impl Into<io::Error>) -> io::Error {
 /// is. The child's environment is `process.env` alone, with `TERM` set to the holder's; its
 /// signal mask is empty and its dispositions are the defaults, whatever the holder inherited; its
 /// umask and resource limits are the holder's. `reaper` must exist before the child does, so no exit goes unseen.
+/// The child runs in `cgroup`, when the holder is contained, from before its `exec`.
 ///
 /// # Errors
 ///
@@ -207,6 +210,7 @@ pub fn spawn(
     slave: Slave,
     process: &ProcessSpec,
     _reaper: &Reaper,
+    cgroup: &ChildCgroup,
 ) -> Result<ChildProcess, SpawnError> {
     let (program, args) = process
         .argv
@@ -232,8 +236,29 @@ pub fn spawn(
     unsafe {
         command.pre_exec(become_session_leader);
     }
+    if let Some(procs) = cgroup.procs() {
+        let procs = procs.as_raw_fd();
+        // SAFETY: as above, the closure runs between fork and exec. `join_cgroup` makes only
+        // write(2), which is async-signal-safe, through `procs`, which `cgroup` keeps open until
+        // the spawn returns, by when the child has exec'd or failed.
+        unsafe {
+            command.pre_exec(move || join_cgroup(procs));
+        }
+    }
     let child = command.spawn().map_err(SpawnError::Start)?;
     Ok(ChildProcess::new(Pid::from_child(&child)))
+}
+
+/// Runs in the child between fork and exec: moves it into the cgroup whose `cgroup.procs` is
+/// `procs`, so that it and all it starts are charged and capped there from before its `exec`.
+fn join_cgroup(procs: RawFd) -> io::Result<()> {
+    // SAFETY: write(2) is async-signal-safe; the buffer is a static byte, and `procs` is an open
+    // fd the holder owns, which the fork copied.
+    match unsafe { libc::write(procs, b"0".as_ptr().cast(), 1) } {
+        1 => Ok(()),
+        -1 => Err(io::Error::last_os_error()),
+        _ => Err(io::ErrorKind::WriteZero.into()),
+    }
 }
 
 /// Runs in the child between fork and exec, where std has already put the slave on fds 0–2 and

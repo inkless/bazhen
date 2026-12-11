@@ -4,6 +4,7 @@
 //!
 //! Synchronous and single-threaded: one `poll` loop, no async runtime.
 
+pub mod cgroup;
 pub mod child;
 pub mod conn;
 pub mod engine;
