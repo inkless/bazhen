@@ -14,6 +14,7 @@ pub(crate) mod integration;
 pub(crate) mod reconcile;
 pub(crate) mod reports;
 pub(crate) mod retype;
+pub(crate) mod strays;
 pub(crate) mod with_agent;
 
 use std::collections::{BTreeMap, HashSet};
@@ -46,7 +47,9 @@ use self::reports::new_shell_token;
 use self::retype::{PendingRetypes, Typing};
 use crate::agents::lifecycle::{Doing, Subject, unconfirmed_words, unservable_words};
 use crate::budget::{Budget, Counts, TerminalLimit};
-use crate::terminals::{Event, Exit, Kind, NewTerminal, Recorded, TerminalError, Terminals};
+use crate::terminals::{
+    Event, Exit, Kind, NewTerminal, Recorded, ShellsFound, TerminalError, Terminals,
+};
 use crate::turns::Turns;
 use crate::writer::Writer;
 
@@ -302,6 +305,9 @@ pub(crate) struct Shells {
     /// The shells the start's reconcile read and couldn't yet settle, by id, tried again each
     /// tick, and what the last try of them said.
     unreconciled: Mutex<reconcile::Unreconciled>,
+    /// The holders of ended shells whose close failed, each tried again after a backoff and said
+    /// once.
+    strays: Mutex<strays::Strays>,
     /// When this daemon started: nothing it didn't start could start a terminal after it.
     started: std::time::Instant,
     /// How long after `started` a shell kept opening, its start neither seen nor proved never to
@@ -532,6 +538,7 @@ impl Shells {
             restarts: crate::restarts::Restarts::default(),
             keeper: self::reports::Keeper::default(),
             unreconciled: Mutex::new(reconcile::Unreconciled::default()),
+            strays: Mutex::new(strays::Strays::default()),
             started: std::time::Instant::now(),
             give_up: START_GIVE_UP,
             #[cfg(test)]
@@ -836,6 +843,7 @@ impl Shells {
             Err(cause) => {
                 tracing::error!("bazhen: shell {terminal} failed to open: {cause}");
                 self.retypes.drop(terminal.as_str());
+                self.sweep_strays_soon();
                 self.record(
                     &terminal,
                     Actor::User,
@@ -1128,7 +1136,13 @@ impl Shells {
     /// holder the runtime lists for it, or nothing once nothing could start it. What can't be
     /// proved either way is left for force.
     async fn end_unrecorded(&self, found: &ShellRow, force: bool) -> Result<(), ShellError> {
-        let why = match self.deps.terminals.shells().await {
+        let why = match self
+            .deps
+            .terminals
+            .shells()
+            .await
+            .and_then(ShellsFound::whole)
+        {
             Ok(listed) => {
                 if let Some(listed) = listed
                     .into_iter()
@@ -1146,6 +1160,7 @@ impl Shells {
         let id = &found.id;
         if force {
             tracing::warn!("bazhen: shell {id} closed by force; its holder may run, as {why}");
+            self.sweep_strays_soon();
             return Ok(());
         }
         Err(ShellError::ServerUnconfirmed(format!(
@@ -1168,6 +1183,7 @@ impl Shells {
                     found.id,
                     still_running(found)
                 );
+                self.sweep_strays_soon();
                 Ok(())
             }
             Err(cause) => Err(from_runtime(found.id.as_str(), Doing::Close, cause)),

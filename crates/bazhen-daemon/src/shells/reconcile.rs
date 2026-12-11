@@ -20,7 +20,7 @@ use super::{
     RUNTIME, ShellError, Shells, Unended, adopted, adopts, gone_from, incarnation, recorded,
 };
 use crate::agents::lifecycle::Doing;
-use crate::terminals::{FoundShell, TerminalError};
+use crate::terminals::{FoundShell, ShellsFound, TerminalError};
 
 /// The shells a start read and couldn't settle yet, and what the last try of them said, so a
 /// failure that lasts is said once.
@@ -75,7 +75,8 @@ fn recoverable(state: TerminalState) -> bool {
 }
 
 impl Shells {
-    /// Matches the runtime's shells against the store's, before anything else acts on them.
+    /// Matches the runtime's shells against the store's, before anything else acts on them, then
+    /// closes the holders still listed for shells that ended (`close_strays`).
     /// Run it before the runtime's events are followed: an exit told meanwhile waits, and then
     /// finds the shell as this left it. What it can't settle, `reconcile_again` tries again.
     ///
@@ -102,6 +103,7 @@ impl Shells {
             .map(|shell| shell.id.as_str().to_owned())
             .collect();
         self.settle_kept().await;
+        self.close_strays().await;
         Ok(())
     }
 
@@ -209,6 +211,7 @@ impl Shells {
                 .terminals
                 .shells()
                 .await
+                .and_then(ShellsFound::whole)
                 .map(|found| {
                     found
                         .into_iter()
