@@ -115,6 +115,7 @@ test_tool = "nextest"
 /// cases, each flooding holders, and `make dev`'s, each building into the one target, one at a
 /// time. The containment and make-dev profiles print what a passing test wrote, so a run that
 /// passes still shows a holder hanging up at its cap, and how long a build before `make dev` took.
+/// The default profile writes each test's time as JUnit, which CI keeps from every leg.
 const NEXTEST_CONFIG: &str = r#"
 [test-groups]
 xtask-builds = { max-threads = 4 }
@@ -131,6 +132,8 @@ filter = "binary_id(bazhen-stand-in-daemon::chaos)"
 test-group = "chaos"
 [profile.default]
 default-filter = "not (binary_id(bazhen-capped::namespace) | binary_id(bazhen-capped::scope) | binary_id(bazhen-host-guard::containment) | binary_id(bazhen-daemon::make_dev))"
+[profile.default.junit]
+path = "junit.xml"
 [profile.namespace]
 default-filter = "binary_id(bazhen-capped::namespace)"
 [profile.containment]
