@@ -133,7 +133,7 @@ fn escapes_a_brief_stored_before_the_rule_held_it_the_humans_and_an_agents() {
 }
 
 #[test]
-fn carries_a_handoff_quoted_or_points_at_it_or_leaves_it_out_as_the_brief_leaves_room() {
+fn carries_a_handoff_quoted_or_points_at_it_cutting_the_brief_rather_than_leave_it_unmentioned() {
     let id = agent();
     let worker = role("worker");
     let handoff = |text| Handoff {
@@ -171,10 +171,16 @@ fn carries_a_handoff_quoted_or_points_at_it_or_leaves_it_out_as_the_brief_leaves
         )),
         "{pointed}"
     );
-    let full = mail(&"y".repeat(MAIL_LIMIT - 600), &long);
+    // A brief that fits alone but not beside the pointer, and one too long even alone.
+    let cut_and_pointed = format!(
+        "{TASK} has all of it.\n\n{head} is too long to carry here: bazhen tasks show {TASK} has \
+         it.\n\nWhen"
+    );
+    let tight = mail(&"y".repeat(MAIL_LIMIT - 600), &long);
+    let over = mail(&"y".repeat(MAIL_LIMIT), "done half");
     assert_eq!(
-        (full.contains("handoff"), length(&full) <= MAIL_LIMIT),
-        (false, true)
+        [&tight, &over].map(|mail| (mail.contains(&cut_and_pointed), length(mail))),
+        [(true, MAIL_LIMIT), (true, MAIL_LIMIT)]
     );
 }
 

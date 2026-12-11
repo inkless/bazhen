@@ -58,10 +58,10 @@ fn by(who: Who<'_>) -> String {
 }
 
 /// What an agent is told when it is given a task: the brief, written by `brief_by`, and the
-/// commands to answer with. A handoff note too long to carry is pointed at instead, and left out
-/// when even that won't fit. A brief still too long is cut to the most that fits, under a line
-/// saying where it is whole: the edge took it, so Bazhen's lines around it never stop the task
-/// being given, and `tasks show` still has both.
+/// commands to answer with. A handoff note too long to carry is pointed at instead, and a brief
+/// still too long is cut to the most that fits beside that pointer, under a line saying where it
+/// is whole. The edge took the brief, so Bazhen's lines around it never stop the task being
+/// given, and a pending note is never left unmentioned: it goes to this grant alone.
 pub(crate) fn assigned_mail(
     task: &TaskDetail,
     role: &Role,
@@ -73,39 +73,34 @@ pub(crate) fn assigned_mail(
     let mail = |note: &[String], kept: Option<usize>| {
         assigned(task, role, grants, from, brief_by, note, kept)
     };
+    let mut pointer = Vec::new();
     if let Some(handoff) = handoff {
         let full = mail(&handoff_lines(handoff), None);
         if length(&full) <= MAIL_LIMIT {
             return full;
         }
-        let pointed = mail(
-            &[format!(
-                "{} is too long to carry here: bazhen tasks show {} has it.",
-                handoff_head(handoff),
-                task.id
-            )],
-            None,
-        );
-        if length(&pointed) <= MAIL_LIMIT {
-            return pointed;
-        }
+        pointer.push(format!(
+            "{} is too long to carry here: bazhen tasks show {} has it.",
+            handoff_head(handoff),
+            task.id
+        ));
     }
-    let bare = mail(&[], None);
-    if length(&bare) <= MAIL_LIMIT {
-        return bare;
+    let uncut = mail(&pointer, None);
+    if length(&uncut) <= MAIL_LIMIT {
+        return uncut;
     }
     // The mail grows with each character of the brief kept, so the most that fits is searched
     // for; `brief_of` refuses what is still too long with none of it.
     let (mut fits, mut over) = (0, length(&task.brief));
     while over - fits > 1 {
         let mid = fits + (over - fits) / 2;
-        if length(&mail(&[], Some(mid))) <= MAIL_LIMIT {
+        if length(&mail(&pointer, Some(mid))) <= MAIL_LIMIT {
             fits = mid;
         } else {
             over = mid;
         }
     }
-    mail(&[], Some(fits))
+    mail(&pointer, Some(fits))
 }
 
 /// The line after a brief cut short, Bazhen's own, never among the quoted lines of an agent's.
