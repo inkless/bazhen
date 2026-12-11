@@ -11,7 +11,7 @@ use std::cell::RefCell;
 use std::error::Error;
 use std::fmt::Write as _;
 use std::fs;
-use std::io::{self, Read as _, Write as _};
+use std::io::Read as _;
 use std::os::unix::fs::{PermissionsExt as _, symlink};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -20,19 +20,18 @@ use std::sync::{Arc, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use bazhen_holder_proto::body::{ExitStatus, HelloReply, SpawnSpec, Versions};
+use bazhen_holder_proto::body::{
+    Cols, ExitStatus, HelloReply, MAX_COLS, MAX_ROWS, Rows, Size, SpawnSpec, Versions,
+};
 use bazhen_host_guard::holder::{
     HolderProcess, Recorded, START_SKEW_S, StartHolderOptions, StartedHolder, holder_socket,
     is_vouchable, start_holder,
 };
 use bazhen_host_guard::scope::{
-    Containment, Scoped, TerminalCaps, cgroup_of, in_terminal_scope, is_terminal_scope,
-    probe_containment, terminal_scope,
+    Containment, HOLDER_ROOM, Scoped, TERMINAL_CGROUPS, TerminalCaps, cgroup_of, in_terminal_scope,
+    is_terminal_scope, probe_containment, terminal_scope,
 };
-use bazhen_runtime_holder::{
-    ClientOptions, ConnectError, HELLO, HolderDisconnected, HolderEnd, REQUEST, RequestError,
-    connect,
-};
+use bazhen_runtime_holder::{ClientOptions, ConnectError, HELLO, REQUEST, connect};
 use bazhen_test_signal::{Refused, Signal};
 use rustix::process::Pid;
 use serde_json::json;
@@ -56,6 +55,21 @@ open(sys.argv[1], 'w').close()
 time.sleep(600)
 ";
 
+/// Writes a tmpfs file, which no kill frees and swap at 0 can't reclaim, a MiB at a time until
+/// a write fails, then sleeps: the cgroup it runs in stays at its `memory.max`.
+const FILLER: &str = r#"fill=$1
+while head -c 1048576 /dev/zero >> "$fill"; do :; done
+exec sleep 600
+"#;
+
+/// The largest screen a holder takes, which it must find memory for to draw.
+fn largest_screen() -> Result<Size> {
+    Ok(Size {
+        cols: Cols::try_from(MAX_COLS)?,
+        rows: Rows::try_from(MAX_ROWS)?,
+    })
+}
+
 /// The caps the suite probes with: small, since every terminal it starts is small; no swap.
 fn suite_caps() -> TerminalCaps {
     TerminalCaps {
@@ -65,10 +79,11 @@ fn suite_caps() -> TerminalCaps {
     }
 }
 
-/// `scoped`, but with each terminal capped at `terminal`.
-fn capped_at(scoped: &Scoped, terminal: &str) -> Scoped {
+/// `scoped`, but with each terminal's child capped at `bytes`.
+fn capped_at(scoped: &Scoped, bytes: u64) -> Scoped {
     let mut capped = scoped.clone();
-    terminal.clone_into(&mut capped.caps.terminal);
+    capped.caps.terminal = bytes.to_string();
+    capped.enforced.terminal = Some(bytes);
     capped
 }
 
@@ -85,6 +100,49 @@ fn allocating(held: &Path) -> Result<Vec<String>> {
         ALLOCATOR.to_owned(),
         held.to_owned(),
     ])
+}
+
+/// A shell that runs `FILLER`, filling `fill`.
+fn filling(fill: &Path) -> Result<Vec<String>> {
+    let fill = fill.to_str().ok_or("the filler's file isn't UTF-8")?;
+    Ok(vec![
+        "sh".to_owned(),
+        "-c".to_owned(),
+        FILLER.to_owned(),
+        "filler".to_owned(),
+        fill.to_owned(),
+    ])
+}
+
+/// A file on `/dev/shm`, whose pages are charged to the cgroup that writes them and stay charged
+/// until it is removed, which dropping it does.
+#[derive(Debug)]
+struct ShmFile(PathBuf);
+
+impl ShmFile {
+    fn new(name: &str) -> Self {
+        Self(PathBuf::from(format!(
+            "/dev/shm/bz-contain-{}-{name}",
+            std::process::id()
+        )))
+    }
+}
+
+impl Drop for ShmFile {
+    fn drop(&mut self) {
+        // Left behind, it holds its pages until the runner is thrown away.
+        let _ = fs::remove_file(&self.0);
+    }
+}
+
+/// Whether `pid` is a process that hasn't exited: neither gone nor a zombie, which a vouch still
+/// reads as the holder.
+fn alive(pid: Pid) -> bool {
+    fs::read_to_string(format!("/proc/{}/stat", raw(pid))).is_ok_and(|stat| {
+        stat.rsplit_once(") ")
+            .and_then(|(_, rest)| rest.chars().next())
+            .is_some_and(|state| !matches!(state, 'Z' | 'X'))
+    })
 }
 
 fn raw(pid: Pid) -> u64 {
@@ -109,6 +167,16 @@ fn cgroup_of_pid(pid: u64) -> Result<String> {
     cgroup_of(&text)
         .map(str::to_owned)
         .ok_or_else(|| format!("pid {pid} is in no unified cgroup").into())
+}
+
+/// The scope a holder in `cgroup` runs in, and its child's cgroup beside the holder's.
+fn scope_of(cgroup: &str) -> Result<(String, String)> {
+    let [holder, terminal] = TERMINAL_CGROUPS;
+    let scope = cgroup
+        .strip_suffix(holder)
+        .and_then(|rest| rest.strip_suffix('/'))
+        .ok_or_else(|| format!("{cgroup} is no holder's own cgroup"))?;
+    Ok((scope.to_owned(), format!("{scope}/{terminal}")))
 }
 
 /// A file of `cgroup`'s, as the kernel shows it.
@@ -155,31 +223,6 @@ fn holder_binary() -> Result<PathBuf> {
         })
 }
 
-/// Whether the holder hung up on `error`'s connection: before taking it, or before answering its
-/// hello. A hello it refused or answered with a broken frame is no hangup.
-fn hung_up(error: &ConnectError) -> bool {
-    match error {
-        ConnectError::Connect { source, .. } => source.kind() == io::ErrorKind::ConnectionReset,
-        ConnectError::Hello { source, .. } => match &**source {
-            RequestError::Disconnected(HolderDisconnected { end }) => match end {
-                HolderEnd::Eof => true,
-                HolderEnd::Io { kind, .. } => matches!(
-                    kind,
-                    io::ErrorKind::ConnectionReset | io::ErrorKind::BrokenPipe
-                ),
-                HolderEnd::Malformed(_)
-                | HolderEnd::OverCap { .. }
-                | HolderEnd::Abandoned { .. }
-                | HolderEnd::Refused(_) => false,
-            },
-            RequestError::Refused(_)
-            | RequestError::Unsendable(_)
-            | RequestError::Unanswered { .. } => false,
-        },
-        ConnectError::Timeout { .. } => false,
-    }
-}
-
 fn client_options() -> ClientOptions {
     ClientOptions {
         connect: WAIT,
@@ -214,6 +257,23 @@ async fn closed_by_protocol(socket: &Path, holder: HolderProcess) -> bool {
     let ended = tokio::time::timeout(REQUEST, client.ended()).await.is_ok();
     client.end();
     closed && ended
+}
+
+/// Takes the writer slot of the holder at `socket` and asks it to resize to `size`.
+async fn resize(socket: &Path, size: Size) -> Result<()> {
+    let options = ClientOptions {
+        writer: true,
+        ..client_options()
+    };
+    let (client, events) = connect(socket, &options).await?;
+    drop(events);
+    let resized = if client.hello().writer {
+        client.resize(size).await.map_err(Into::into)
+    } else {
+        Err("the holder gave no writer slot".into())
+    };
+    client.end();
+    resized
 }
 
 /// What the holder at `socket` says, once.
@@ -258,7 +318,6 @@ struct Started {
     holder: HolderProcess,
     recorded: Option<HolderProcess>,
     socket: PathBuf,
-    at: Instant,
 }
 
 /// A holder still to be ended, with the handle that reaps it.
@@ -357,7 +416,6 @@ impl Case {
             holder: handle.holder,
             recorded: recorded.get().copied(),
             socket: socket.clone(),
-            at: Instant::now(),
         };
         self.kept.borrow_mut().push(Kept { handle, socket });
         Ok(started)
@@ -369,33 +427,9 @@ impl Case {
         self.start(terminal_id, argv, &self.binary, Some(&self.scoped))
     }
 
-    /// What the holder says at its socket. A holder that hangs up is asked again within `WAIT`,
-    /// each time said on stderr, while the kernel still shows it as the process started; a
-    /// hangup from one that is gone, or any other failure, fails the hello.
+    /// What the holder says at its socket.
     fn hello(&self, started: &Started) -> Result<HelloReply> {
-        let asked = Instant::now();
-        loop {
-            let error = match self.tokio.block_on(say_hello(&started.socket)) {
-                Ok(hello) => return Ok(hello),
-                Err(error) if hung_up(&error) => error,
-                Err(error) => return Err(error.into()),
-            };
-            let holder = started.holder;
-            if !is_vouchable(holder) {
-                return Err(format!("{holder:?} hung up and is gone: {error:?}").into());
-            }
-            if asked.elapsed() > WAIT {
-                return Err(
-                    format!("{holder:?} hung up on every hello for {WAIT:?}: {error:?}").into(),
-                );
-            }
-            writeln!(
-                io::stderr(),
-                "{holder:?} hung up on a hello {:?} after its start, and still runs: {error:?}",
-                started.at.elapsed()
-            )?;
-            thread::sleep(POLL);
-        }
+        Ok(self.tokio.block_on(say_hello(&started.socket))?)
     }
 
     /// A property of the user manager's unit for `cgroup`'s scope.
@@ -484,24 +518,33 @@ fn runs_each_terminals_holder_and_child_in_a_scope_of_its_own_under_the_terminal
         let cgroup = cgroup_of_pid(raw(started.holder.pid)).unwrap();
         assert!(
             is_terminal_scope(&cgroup),
-            "{cgroup} is no terminal's scope"
+            "{cgroup} is in no terminal's scope"
         );
+        let (scope, terminal) = scope_of(&cgroup).unwrap();
         let child = case.hello(started).unwrap().child_pid.get();
-        assert_eq!(cgroup_of_pid(child).unwrap(), cgroup, "its child's cgroup");
+        assert_eq!(
+            cgroup_of_pid(child).unwrap(),
+            terminal,
+            "its child's cgroup"
+        );
         assert_eq!(
             [
-                cgroup_file(&cgroup, "memory.max").unwrap(),
-                cgroup_file(&cgroup, "memory.swap.max").unwrap(),
-                case.unit_property(&cgroup, "OOMPolicy").unwrap(),
+                cgroup_file(&terminal, "memory.max").unwrap(),
+                cgroup_file(&terminal, "memory.swap.max").unwrap(),
+                cgroup_file(&scope, "memory.max").unwrap(),
+                cgroup_file(&scope, "memory.swap.max").unwrap(),
+                case.unit_property(&scope, "OOMPolicy").unwrap(),
             ],
             [
                 (256 * MIB).to_string(),
                 "0".to_owned(),
+                (256 * MIB + HOLDER_ROOM).to_string(),
+                "0".to_owned(),
                 case.oom_policy().to_owned()
             ],
-            "{cgroup}'s memory.max, memory.swap.max and OOMPolicy"
+            "{terminal}'s memory.max and memory.swap.max, then {scope}'s, and its OOMPolicy"
         );
-        cgroup
+        scope
     });
     let [built_scope, linked_scope] = scopes;
     assert_ne!(built_scope, linked_scope, "two terminals share a scope");
@@ -553,7 +596,7 @@ fn kills_only_the_process_past_a_terminals_memory_cap_its_holder_and_other_termi
             "under-cap",
             &allocating(&under_held).unwrap(),
             &case.binary,
-            Some(&capped_at(&case.scoped, "768M")),
+            Some(&capped_at(&case.scoped, 768 * MIB)),
         )
         .unwrap();
     let over = case
@@ -561,11 +604,13 @@ fn kills_only_the_process_past_a_terminals_memory_cap_its_holder_and_other_termi
             "over-cap",
             &allocating(&case.file("over-cap.held")).unwrap(),
             &case.binary,
-            Some(&capped_at(&case.scoped, "128M")),
+            Some(&capped_at(&case.scoped, 128 * MIB)),
         )
         .unwrap();
-    let [sibling_cgroup, under_cgroup, over_cgroup] =
-        [&sibling, &under, &over].map(|started| cgroup_of_pid(raw(started.holder.pid)).unwrap());
+    let [sibling_cgroup, under_cgroup, over_cgroup] = [&sibling, &under, &over].map(|started| {
+        let cgroup = cgroup_of_pid(raw(started.holder.pid)).unwrap();
+        scope_of(&cgroup).unwrap().1
+    });
 
     let mut exit = None;
     until("the over-cap child's exit", || {
@@ -608,6 +653,55 @@ fn kills_only_the_process_past_a_terminals_memory_cap_its_holder_and_other_termi
             oom_kills(&sibling_cgroup).unwrap()
         ],
         [0, 0],
-        "kills in the under-cap and sibling scopes"
+        "kills under the under-cap and sibling terminals' caps"
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn keeps_a_terminals_holder_when_memory_its_child_left_holds_the_cap() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let fill = ShmFile::new("held.fill");
+    let case = Case::new().unwrap();
+    let held = case
+        .start(
+            "held",
+            &filling(&fill.0).unwrap(),
+            &case.binary,
+            Some(&capped_at(&case.scoped, 128 * MIB)),
+        )
+        .unwrap();
+    let pid = held.holder.pid;
+    let cgroup = cgroup_of_pid(raw(pid)).unwrap();
+    let cgroup = scope_of(&cgroup).map_or(cgroup, |(scope, _)| scope);
+    // A write to a full cgroup fails, and the file stops growing.
+    let mut sizes = Vec::new();
+    until("the filler's file to stop growing", || {
+        sizes.push(fs::metadata(&fill.0).map_or(0, |meta| meta.len()));
+        let still = sizes.len() > 4
+            && sizes[sizes.len() - 5..]
+                .iter()
+                .all(|&len| len == sizes[sizes.len() - 1]);
+        Ok(!alive(pid) || still && sizes.last() >= Some(&(64 * MIB)))
+    })
+    .unwrap();
+    let big = largest_screen().unwrap();
+    let resized = case.tokio.block_on(resize(&held.socket, big));
+    until("the holder's screen at its largest, or its end", || {
+        Ok(!alive(pid) || case.hello(&held).is_ok_and(|hello| hello.size == big))
+    })
+    .unwrap();
+    assert!(
+        alive(pid),
+        "the holder ended drawing its largest screen while its child's memory, which no kill \
+         frees, held its terminal's cap ({resized:?}); {cgroup} counts {:?} kill(s) past its cap",
+        oom_kills(&cgroup)
+    );
+    let answered = case.hello(&held);
+    assert!(
+        answered
+            .as_ref()
+            .is_ok_and(|hello| said_by(hello, held.holder) && hello.size == big),
+        "the holder doesn't answer as itself at its largest screen: {answered:?}"
     );
 }

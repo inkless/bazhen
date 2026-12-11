@@ -1270,8 +1270,17 @@ enum Spec {
 const SPAWN_SPECS: &[(&str, Spec, SpecIntent)] = &[
     ("every field", Spec::Edited(&[]), SpecIntent::Canonical),
     (
-        "no theme or history, which defaults",
-        Spec::Edited(&[("theme", None), ("historyLines", None)]),
+        "no theme, history or containment, which defaults",
+        Spec::Edited(&[
+            ("theme", None),
+            ("historyLines", None),
+            ("containment", None),
+        ]),
+        SpecIntent::Canonical,
+    ),
+    (
+        "containment with no caps",
+        Spec::Edited(&[("containment", Some("{}"))]),
         SpecIntent::Canonical,
     ),
     (
@@ -1327,6 +1336,26 @@ const SPAWN_SPECS: &[(&str, Spec, SpecIntent)] = &[
         SpecIntent::Invalid,
     ),
     (
+        "containment null",
+        Spec::Edited(&[("containment", Some("null"))]),
+        SpecIntent::Invalid,
+    ),
+    (
+        "containment as a list",
+        Spec::Edited(&[("containment", Some("[]"))]),
+        SpecIntent::Invalid,
+    ),
+    (
+        "a negative memory cap",
+        Spec::Edited(&[("containment", Some(r#"{"memoryMax":-1}"#))]),
+        SpecIntent::Invalid,
+    ),
+    (
+        "a swap cap past the largest safe integer",
+        Spec::Made(a_swap_cap_past_the_bound),
+        SpecIntent::Invalid,
+    ),
+    (
         "theme null",
         Spec::Edited(&[("theme", Some("null"))]),
         SpecIntent::Invalid,
@@ -1372,7 +1401,11 @@ fn spawn_spec() -> Vec<(&'static str, String)> {
         ("size", r#"{"cols":80,"rows":24}"#),
     ]));
     spec.extend(process_spec());
-    spec.extend(owned(&[("theme", r#""dark""#), ("historyLines", "5000")]));
+    spec.extend(owned(&[
+        ("theme", r#""dark""#),
+        ("historyLines", "5000"),
+        ("containment", r#"{"memoryMax":134217728,"swapMax":0}"#),
+    ]));
     spec
 }
 
@@ -1385,6 +1418,11 @@ fn history_at_the_bound() -> Vec<(&'static str, Option<String>)> {
 
 fn history_past_the_bound() -> Vec<(&'static str, Option<String>)> {
     vec![("historyLines", Some((MAX_HISTORY_LINES + 1).to_string()))]
+}
+
+fn a_swap_cap_past_the_bound() -> Vec<(&'static str, Option<String>)> {
+    let containment = format!(r#"{{"swapMax":{}}}"#, MAX_SAFE_INTEGER + 1);
+    vec![("containment", Some(containment))]
 }
 
 fn a_terminal_id_of_65() -> Vec<(&'static str, Option<String>)> {

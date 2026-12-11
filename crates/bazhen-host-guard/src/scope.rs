@@ -29,13 +29,22 @@ pub const TERMINALS_SLICE: &str = "bazhen-terminals.slice";
 /// The least a memory cap may be: below it a terminal's own shell and holder can't start.
 pub const MIN_MEMORY_MAX: u64 = 64 * 1024 * 1024;
 const TERMINAL_UNIT_PREFIX: &str = "bazhen-terminal-";
+/// What a terminal's scope holds above its child's cap: the holder's own memory, in a cgroup of its
+/// own beside its child's, as the holder makes them. Its engine drawing the largest screen,
+/// 1000 by 1000, peaked at 143 MB resized from 80 by 24 when empty, 188 MB with 32 MiB of
+/// history, and 291 MB after more resizes at about that size. It is a ceiling, not a reservation:
+/// a holder takes only what it uses, and the terminals' slice still bounds them all together.
+pub const HOLDER_ROOM: u64 = 512 * 1024 * 1024;
+/// The cgroups a holder makes in its delegated scope: its own, then its child's.
+pub const TERMINAL_CGROUPS: [&str; 2] = ["holder", "terminal"];
 /// The largest size a cap may name, as the TypeScript daemon read the same config.
 const SIZE_MAX: u64 = (1 << 53) - 1;
 
 /// What a probe scope reads of its own caps and its slice's, one `name=value` line each, from
 /// inside, because a user manager without the memory controller takes `MemoryMax` and enforces
 /// nothing. A file it can't read writes no line, and a cgroup at the root has no slice. `$1` and
-/// `$2`, the cgroup mount and the file naming the cgroup, are for its tests.
+/// `$2`, the cgroup mount and the file naming the cgroup, are for its tests. It ends in `:`, so it
+/// exits 0 and a script may go on from it.
 pub const PROBE_SCRIPT: &str = r#"
 mount=${1:-/sys/fs/cgroup}
 cg=
@@ -51,8 +60,25 @@ case $cg in /*)
   at "$mount${cg%/*}/memory.max" slice
   at "$mount${cg%/*}/memory.swap.max" sliceSwap ;;
 esac
-exit 0
+:
 "#;
+
+/// What a terminal's probe scope runs: `PROBE_SCRIPT`, then the two cgroups a holder makes in its
+/// scope, made the same way, and `delegated=yes` once they are: a manager that won't delegate the
+/// memory controller refuses a step.
+#[must_use]
+pub fn terminal_probe_script() -> String {
+    format!(
+        "{PROBE_SCRIPT}{}",
+        r#"case $cg in /?*)
+  { mkdir "$mount$cg/holder" && echo 0 > "$mount$cg/holder/cgroup.procs" &&
+    echo +memory > "$mount$cg/cgroup.subtree_control" && mkdir "$mount$cg/terminal" &&
+    echo max > "$mount$cg/terminal/memory.max" && echo delegated=yes; } 2>/dev/null ;;
+esac
+:
+"#
+    )
+}
 
 /// The memory caps terminals get, as systemd's `MemoryMax=` and `MemorySwapMax=` take them.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -107,11 +133,14 @@ pub struct CapsRefused {
     pub why: &'static str,
 }
 
-/// What starts a command in a scope: argv to put before it, and the env it needs.
+/// What starts a command in a scope: argv to put before it, the env it needs, and the caps the
+/// command's child runs under, in bytes or `None` for none.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScopeLaunch {
     pub argv: Vec<OsString>,
     pub env: Vec<(OsString, OsString)>,
+    pub child_memory: Option<u64>,
+    pub child_swap: Option<u64>,
 }
 
 /// What a probe read from inside a scope.
@@ -121,6 +150,7 @@ pub struct ProbeReading {
     pub swap: Option<String>,
     pub slice: Option<String>,
     pub slice_swap: Option<String>,
+    pub delegated: Option<String>,
 }
 
 /// The `systemd-run` arguments that start the command after them, as given, in a scope of
@@ -164,6 +194,7 @@ pub fn parse_probe(stdout: &[u8]) -> Option<ProbeReading> {
             "swap" => &mut reading.swap,
             "slice" => &mut reading.slice,
             "sliceSwap" => &mut reading.slice_swap,
+            "delegated" => &mut reading.delegated,
             _ => continue,
         };
         *field = Some(value.to_owned());
@@ -252,17 +283,19 @@ fn unique_unit(prefix: &str, random: &str) -> String {
     format!("{prefix}-{random}.scope")
 }
 
-/// The properties of a terminal's scope.
-fn terminal_properties(caps: &TerminalCaps, oom_policy: bool) -> Vec<String> {
+/// The properties of a terminal's scope, or a probe's, capped at `memory`. The holder takes the
+/// scope over, as its two cgroups need, and caps its child's below `memory`.
+fn terminal_properties(memory: &str, caps: &TerminalCaps, oom_policy: bool) -> Vec<String> {
     let mut properties = vec![
-        format!("MemoryMax={}", caps.terminal),
+        format!("MemoryMax={memory}"),
         // Uncapped, a runaway at its memory cap would go on into swap and stall every terminal
         // before the kernel killed it.
         format!("MemorySwapMax={}", caps.swap),
+        "Delegate=yes".to_owned(),
     ];
     if oom_policy {
-        // Past its cap the kernel kills the scope's biggest process, a runaway rather than its
-        // small holder, and the default policy would then stop the holder too.
+        // Past its child's cap the kernel kills in the child's cgroup, and the default policy
+        // would then stop the holder too.
         properties.push("OOMPolicy=continue".to_owned());
     }
     // A scope whose processes were killed fails, and would stay listed until reset.
@@ -275,7 +308,11 @@ fn terminal_properties(caps: &TerminalCaps, oom_policy: bool) -> Vec<String> {
 #[must_use]
 pub fn terminal_scope(scoped: &Scoped, terminal_id: &str, random: &str) -> ScopeLaunch {
     let unit = unique_unit(&format!("{TERMINAL_UNIT_PREFIX}{terminal_id}"), random);
-    let properties = terminal_properties(&scoped.caps, scoped.oom_policy);
+    let memory = scoped.enforced.terminal.map_or_else(
+        || "infinity".to_owned(),
+        |cap| (cap + HOLDER_ROOM).to_string(),
+    );
+    let properties = terminal_properties(&memory, &scoped.caps, scoped.oom_policy);
     let mut argv = vec![scoped.systemd_run.clone().into_os_string()];
     argv.extend(
         scope_args(&unit, TERMINALS_SLICE, &properties, scoped.systemd)
@@ -285,14 +322,20 @@ pub fn terminal_scope(scoped: &Scoped, terminal_id: &str, random: &str) -> Scope
     ScopeLaunch {
         argv,
         env: vec![("XDG_RUNTIME_DIR".into(), scoped.runtime_dir.clone())],
+        child_memory: scoped.enforced.terminal,
+        child_swap: scoped.enforced.swap,
     }
 }
 
-/// Whether a cgroup path is a terminal's scope in the terminals' slice, as `/proc/<pid>/cgroup`
-/// names it.
+/// Whether a cgroup path is a terminal's scope in the terminals' slice, or one of the two cgroups
+/// its holder makes in it, as `/proc/<pid>/cgroup` names it.
 #[must_use]
 pub fn is_terminal_scope(cgroup: &str) -> bool {
-    let mut parts = cgroup.rsplit('/');
+    let scope = TERMINAL_CGROUPS
+        .iter()
+        .find_map(|leaf| cgroup.strip_suffix(leaf)?.strip_suffix('/'))
+        .unwrap_or(cgroup);
+    let mut parts = scope.rsplit('/');
     let (Some(unit), Some(slice), Some(parent)) = (parts.next(), parts.next(), parts.next()) else {
         return false;
     };
@@ -330,10 +373,10 @@ mod tests {
     use rustix::process::Pid;
 
     use super::{
-        CapsRefused, Containment, Enforced, PROBE_SCRIPT, ProbeDeps, ProbeReading, Scoped, Step,
-        TERMINALS_SLICE, TerminalCaps, cgroup_of, in_terminal_scope_by, is_terminal_scope,
-        mem_total, memory_max_refusal, parse_probe, probe_with, scope_args, swap_max_refusal,
-        systemd_version, terminal_scope,
+        CapsRefused, Containment, Enforced, HOLDER_ROOM, PROBE_SCRIPT, ProbeDeps, ProbeReading,
+        Scoped, Step, TERMINALS_SLICE, TerminalCaps, cgroup_of, in_terminal_scope_by,
+        is_terminal_scope, mem_total, memory_max_refusal, parse_probe, probe_with, scope_args,
+        swap_max_refusal, systemd_version, terminal_probe_script, terminal_scope,
     };
 
     const GIB: u64 = 1 << 30;
@@ -373,7 +416,11 @@ mod tests {
 
     /// What a probe scope reads under `caps()` on the fake machine.
     fn good_reading() -> String {
-        format!("memory={}\nslice={}\nswap=0\n", 32 * GIB, MACHINE * 8 / 10)
+        format!(
+            "memory={}\nslice={}\nswap=0\ndelegated=yes\n",
+            32 * GIB,
+            MACHINE * 8 / 10
+        )
     }
 
     fn scoped(oom_policy: bool) -> Scoped {
@@ -435,7 +482,7 @@ mod tests {
         fn probe_args(&self) -> Vec<String> {
             self.calls()
                 .into_iter()
-                .find(|c| c.args.iter().any(|a| a == PROBE_SCRIPT))
+                .find(|c| c.args.iter().any(|a| *a == terminal_probe_script()))
                 .expect("no probe scope was started")
                 .args
         }
@@ -588,7 +635,7 @@ mod tests {
         );
         let probed = calls
             .iter()
-            .position(|c| c.args.iter().any(|a| a == PROBE_SCRIPT))
+            .position(|c| c.args.iter().any(|a| *a == terminal_probe_script()))
             .unwrap();
         assert!(set < probed);
     }
@@ -603,6 +650,7 @@ mod tests {
             [
                 "MemoryMax=50%",
                 "MemorySwapMax=0",
+                "Delegate=yes",
                 "OOMPolicy=continue",
                 "CollectMode=inactive-or-failed"
             ]
@@ -612,7 +660,7 @@ mod tests {
         assert!(args.contains(&format!("--unit=bazhen-probe-{pid}-0123456789ab.scope")));
         assert_eq!(
             args[args.len() - 4..],
-            ["--", "/bin/sh", "-c", PROBE_SCRIPT]
+            ["--", "/bin/sh", "-c", &terminal_probe_script()]
         );
     }
 
@@ -682,7 +730,7 @@ mod tests {
     #[test]
     fn takes_infinity_as_no_cap_which_the_kernel_shows_as_max() {
         let fake = Fake {
-            probe: reads("memory=max\nslice=max\nswap=max\n"),
+            probe: reads("memory=max\nslice=max\nswap=max\ndelegated=yes\n"),
             ..Fake::new()
         };
         let none = TerminalCaps {
@@ -708,7 +756,7 @@ mod tests {
         let shown = 300_000_000 - 3_456;
         let fake = Fake {
             probe: reads(&format!(
-                "memory={shown}\nslice={}\nswap=0\n",
+                "memory={shown}\nslice={}\nswap=0\ndelegated=yes\n",
                 MACHINE * 8 / 10
             )),
             ..Fake::new()
@@ -800,7 +848,7 @@ mod tests {
     #[test]
     fn leaves_them_uncontained_where_the_kernel_shows_another_cap_and_says_why() {
         let good = good_reading();
-        let cases: [(&str, Fake, &str); 4] = [
+        let cases: [(&str, Fake, &str); 5] = [
             (
                 "no cap the manager took",
                 Fake {
@@ -837,6 +885,14 @@ mod tests {
                 },
                 "the kernel shows a scope's memory.max as nothing",
             ),
+            (
+                "no delegation",
+                Fake {
+                    probe: reads(&good.replacen("delegated=yes\n", "", 1)),
+                    ..Fake::new()
+                },
+                "won't delegate a terminal's scope with its memory controller",
+            ),
         ];
         for (name, fake, expected) in cases {
             let got = why(probe(&caps(), &fake));
@@ -849,7 +905,7 @@ mod tests {
         for shown in [512 << 20, (256 << 20) - (64 << 10)] {
             let fake = Fake {
                 probe: reads(&format!(
-                    "memory={shown}\nslice={}\nswap=0\n",
+                    "memory={shown}\nslice={}\nswap=0\ndelegated=yes\n",
                     MACHINE * 8 / 10
                 )),
                 ..Fake::new()
@@ -947,12 +1003,13 @@ mod tests {
     }
 
     #[test]
-    fn caps_a_terminals_memory_and_swap_and_keeps_its_holder_through_an_oom_kill() {
+    fn caps_a_terminals_scope_above_its_child_by_the_holders_room_and_hands_it_to_the_holder() {
         assert_eq!(
             values_after(&terminal_scope(&scoped(true), "t", "0").argv, "-p"),
             [
-                "MemoryMax=50%",
+                format!("MemoryMax={}", 32 * GIB + HOLDER_ROOM).as_str(),
                 "MemorySwapMax=0",
+                "Delegate=yes",
                 "OOMPolicy=continue",
                 "CollectMode=inactive-or-failed"
             ]
@@ -960,8 +1017,9 @@ mod tests {
         assert_eq!(
             values_after(&terminal_scope(&scoped(false), "t", "0").argv, "-p"),
             [
-                "MemoryMax=50%",
+                format!("MemoryMax={}", 32 * GIB + HOLDER_ROOM).as_str(),
                 "MemorySwapMax=0",
+                "Delegate=yes",
                 "CollectMode=inactive-or-failed"
             ]
         );
@@ -993,6 +1051,28 @@ mod tests {
         assert_eq!(
             terminal_scope(&scoped(true), "t", "0").env,
             [("XDG_RUNTIME_DIR".into(), XDG.into())]
+        );
+    }
+
+    #[test]
+    fn leaves_an_uncapped_terminals_scope_uncapped() {
+        let mut uncapped = scoped(true);
+        uncapped.enforced.terminal = None;
+        let argv = terminal_scope(&uncapped, "t", "0").argv;
+        assert_eq!(values_after(&argv, "-p")[0], "MemoryMax=infinity");
+    }
+
+    #[test]
+    fn caps_a_terminals_child_as_the_kernel_enforces_its_caps() {
+        let mut uncapped = scoped(true);
+        uncapped.enforced.terminal = None;
+        let caps = |scoped: &Scoped| {
+            let launch = terminal_scope(scoped, "t", "0");
+            (launch.child_memory, launch.child_swap)
+        };
+        assert_eq!(
+            [caps(&scoped(true)), caps(&uncapped)],
+            [(Some(32 * GIB), Some(0)), (None, Some(0))]
         );
     }
 
@@ -1029,6 +1109,36 @@ mod tests {
                 false,
             ),
             (format!("{TERMINALS_SLICE}/bazhen-terminal-a.scope"), false),
+            (
+                format!(
+                    "{base}/bazhen.slice/{TERMINALS_SLICE}/bazhen-terminal-term_a-0f.scope/holder"
+                ),
+                true,
+            ),
+            (
+                format!(
+                    "{base}/bazhen.slice/{TERMINALS_SLICE}/bazhen-terminal-term_a-0f.scope/terminal"
+                ),
+                true,
+            ),
+            (
+                format!(
+                    "{base}/bazhen.slice/{TERMINALS_SLICE}/bazhen-terminal-term_a-0f.scope/other"
+                ),
+                false,
+            ),
+            (
+                format!(
+                    "{base}/bazhen.slice/{TERMINALS_SLICE}/bazhen-terminal-term_a-0f.scope/holder/terminal"
+                ),
+                false,
+            ),
+            (
+                format!(
+                    "{base}/bazhen.slice/{TERMINALS_SLICE}/bazhen-terminal-term_a-0f.scopeholder"
+                ),
+                false,
+            ),
         ] {
             assert_eq!(is_terminal_scope(&cgroup), contained, "{cgroup}");
         }
@@ -1065,12 +1175,13 @@ mod tests {
     #[test]
     fn keeps_the_probe_fields_it_knows_and_passes_over_others() {
         assert_eq!(
-            parse_probe(b"memory=1\nother=x\nslice=max\nsliceSwap=0\n"),
+            parse_probe(b"memory=1\nother=x\nslice=max\nsliceSwap=0\ndelegated=yes\n"),
             Some(ProbeReading {
                 memory: Some("1".into()),
                 swap: None,
                 slice: Some("max".into()),
                 slice_swap: Some("0".into()),
+                delegated: Some("yes".into()),
             })
         );
         assert_eq!(parse_probe(b""), Some(ProbeReading::default()));
@@ -1106,11 +1217,10 @@ mod tests {
         }
     }
 
-    /// The script a probe scope runs, run here by `/bin/sh` with no environment, as a scope would
-    /// run it, against a cgroup mount of the test's own where every cap differs: a scope's, its
-    /// slice's, at the root and a level below it, with caps missing, and with no cgroup named.
-    #[test]
-    fn reads_the_caps_of_the_cgroup_it_was_started_in_with_builtins_alone() {
+    /// Runs `script` by `/bin/sh` with no environment, as a scope would run it, against a cgroup
+    /// mount of the test's own where every cap differs: a scope's, its slice's, at the root and a
+    /// level below it, with caps missing, and with no cgroup named. Gives what it printed for each.
+    fn probed(script: &str) -> Vec<(&'static str, String)> {
         let dir = TempDir::new("probe");
         for (file, text) in [
             ("mnt/memory.max", "1\n"),
@@ -1130,17 +1240,19 @@ mod tests {
             dir.write(file, text);
         }
         let mount = dir.0.join("mnt");
-        for (proc_file, expected) in [
-            ("nested", "memory=3\nswap=4\nslice=2\nsliceSwap=8\n"),
-            ("below_root", "memory=5\nslice=1\nsliceSwap=6\n"),
-            ("root", "memory=1\nswap=6\n"),
-            ("no_slice_cap", "memory=7\n"),
-            ("none", ""),
-            ("missing", ""),
-        ] {
+        [
+            "nested",
+            "below_root",
+            "root",
+            "no_slice_cap",
+            "none",
+            "missing",
+        ]
+        .into_iter()
+        .map(|proc_file| {
             let out = std::process::Command::new(super::PROBE_SHELL)
                 .arg("-c")
-                .arg(PROBE_SCRIPT)
+                .arg(script)
                 .arg("probe")
                 .arg(&mount)
                 .arg(dir.0.join(proc_file))
@@ -1148,15 +1260,46 @@ mod tests {
                 .output()
                 .unwrap();
             assert_eq!(
-                (
-                    out.status.code(),
-                    out.stdout.as_slice(),
-                    out.stderr.as_slice()
-                ),
-                (Some(0), expected.as_bytes(), &b""[..]),
+                (out.status.code(), out.stderr.as_slice()),
+                (Some(0), &b""[..]),
                 "{proc_file}"
             );
-        }
+            (proc_file, String::from_utf8(out.stdout).unwrap())
+        })
+        .collect()
+    }
+
+    #[test]
+    fn reads_the_caps_of_the_cgroup_it_was_started_in_with_builtins_alone() {
+        let read = [
+            ("nested", "memory=3\nswap=4\nslice=2\nsliceSwap=8\n"),
+            ("below_root", "memory=5\nslice=1\nsliceSwap=6\n"),
+            ("root", "memory=1\nswap=6\n"),
+            ("no_slice_cap", "memory=7\n"),
+            ("none", ""),
+            ("missing", ""),
+        ];
+        let read = read.map(|(file, text)| (file, text.to_owned()));
+        assert_eq!(probed(PROBE_SCRIPT), read);
+    }
+
+    #[test]
+    fn a_terminals_probe_makes_the_holders_two_cgroups_in_its_own_and_says_so() {
+        let delegated = |text: &str| format!("{text}delegated=yes\n");
+        assert_eq!(
+            probed(&terminal_probe_script()),
+            [
+                (
+                    "nested",
+                    delegated("memory=3\nswap=4\nslice=2\nsliceSwap=8\n")
+                ),
+                ("below_root", delegated("memory=5\nslice=1\nsliceSwap=6\n")),
+                ("root", "memory=1\nswap=6\n".to_owned()),
+                ("no_slice_cap", delegated("memory=7\n")),
+                ("none", String::new()),
+                ("missing", String::new()),
+            ]
+        );
     }
 
     /// Only an executable file in an absolute directory, as the scope's `systemd-run` is kept.

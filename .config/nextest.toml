@@ -44,10 +44,7 @@ path = "junit.xml"
 default-filter = "binary_id(bazhen-capped::namespace)"
 
 [profile.containment]
-# A holder that hangs up on a hello at its cap is said on stderr, and a run that passes is where
-# that shows whether holders do.
 default-filter = "binary_id(bazhen-host-guard::containment) | binary_id(bazhen-capped::scope)"
-success-output = "final"
 
 # Each make_dev test runs make dev, which builds the daemon, CLI and holder into the one target
 # and starts a vite: three at once wait on one another's builds, so they run one at a time. A

@@ -36,7 +36,7 @@ import { ProtocolVersion } from "./version.ts";
  * This is the version this codec implements, and the one its `hello` claims: a test holds it to
  * bazhen-holder-proto's, so a bump there fails until the codec speaks what the bump adds.
  */
-export const HOLDER_PROTOCOL_VERSION = "1.5";
+export const HOLDER_PROTOCOL_VERSION = "1.6";
 
 /**
  * The frame limits, the most history lines and the error codes `error` carries are
@@ -270,8 +270,20 @@ export const HolderProcessSpec = z.object({
 export type HolderProcessSpec = z.infer<typeof HolderProcessSpec>;
 
 /**
+ * The caps a contained holder puts on its child and everything the child starts, in a cgroup of
+ * their own beside its own: the child's cap kills only what is under it, while the holder answers
+ * on, out of its reach. A cap left out is no cap. Since holder/1.6.
+ */
+export const HolderContainment = z.object({
+  memoryMax: Count.optional(),
+  swapMax: Count.optional(),
+});
+export type HolderContainment = z.infer<typeof HolderContainment>;
+
+/**
  * What a holder reads from its stdin when the daemon starts it: never argv, which `ps` shows. A
  * holder that shares no major with `protocol`, the daemon's versions, exits without starting.
+ * `containment` is there only for a holder started in a terminal's scope.
  */
 export const HolderSpawnSpec = HolderProcessSpec.extend({
   protocol: HolderVersions,
@@ -280,6 +292,7 @@ export const HolderSpawnSpec = HolderProcessSpec.extend({
   tags: HolderTags,
   size: HolderSize,
   historyLines: Count.max(HOLDER_MAX_HISTORY_LINES).default(10_000),
+  containment: HolderContainment.optional(),
 });
 export type HolderSpawnSpec = z.infer<typeof HolderSpawnSpec>;
 

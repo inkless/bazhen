@@ -192,6 +192,7 @@ mod tests {
             swap: Some("0\n".to_owned()),
             slice: Some(format!("{SLICE_MEMORY}\n")),
             slice_swap: Some("0\n".to_owned()),
+            delegated: None,
         }
     }
 

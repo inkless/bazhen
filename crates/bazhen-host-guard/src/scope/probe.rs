@@ -11,9 +11,10 @@ use std::time::Duration;
 use tokio::process::Command;
 
 use super::{
-    CapsRefused, Containment, Enforced, MIN_SYSTEMD, PROBE_SCRIPT, ProbeReading, SIZE_MAX, Scoped,
+    CapsRefused, Containment, Enforced, MIN_SYSTEMD, ProbeReading, SIZE_MAX, Scoped,
     TERMINALS_SLICE, TerminalCaps, mem_total, memory_max_refusal, parse_probe, percentage,
-    scope_args, size_bytes, swap_max_refusal, systemd_version, terminal_properties, unique_unit,
+    scope_args, size_bytes, swap_max_refusal, systemd_version, terminal_probe_script,
+    terminal_properties, unique_unit,
 };
 use crate::group::{Ended, Ran, run_kept};
 
@@ -182,10 +183,14 @@ async fn probe_caps(caps: &TerminalCaps, deps: &impl ProbeDeps) -> Containment {
     let mut probe_args = scope_args(
         &unit,
         TERMINALS_SLICE,
-        &terminal_properties(caps, oom_policy),
+        &terminal_properties(&caps.terminal, caps, oom_policy),
         systemd,
     );
-    probe_args.extend([PROBE_SHELL, "-c", PROBE_SCRIPT].map(str::to_owned));
+    probe_args.extend([
+        PROBE_SHELL.to_owned(),
+        "-c".to_owned(),
+        terminal_probe_script(),
+    ]);
     let probe = deps.run(&systemd_run, &probe_args, &env).await;
     let reading = (probe.code == Some(0))
         .then(|| parse_probe(&probe.stdout))
@@ -197,6 +202,12 @@ async fn probe_caps(caps: &TerminalCaps, deps: &impl ProbeDeps) -> Containment {
         Ok(enforced) => enforced,
         Err(why) => return uncontained(why),
     };
+    if reading.delegated.as_deref() != Some("yes") {
+        return uncontained(format!(
+            "systemd {systemd} won't delegate a terminal's scope with its memory controller to \
+             this user, so a holder can't keep its child's cap off itself"
+        ));
+    }
     Containment::Scoped(Scoped {
         systemd,
         oom_policy,

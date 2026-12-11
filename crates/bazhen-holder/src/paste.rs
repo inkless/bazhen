@@ -191,6 +191,7 @@ mod tests {
     use bazhen_holder_proto::body::{Argv, Env, Generation, NonEmpty, ProcessSpec};
 
     use super::*;
+    use crate::cgroup::ChildCgroup;
     use crate::child::Reaper;
     use crate::holder::{Discard, Holder};
     use crate::pty::{self, Pty, WindowSize};
@@ -327,7 +328,7 @@ mod tests {
         };
         let reaper = Reaper::new().unwrap();
         let (pty, slave) = Pty::open(WindowSize::clamped(80, 24)).unwrap();
-        let child = pty::spawn(slave, &process, &reaper).unwrap();
+        let child = pty::spawn(slave, &process, &reaper, &ChildCgroup::none()).unwrap();
         Holder::new(pty, reaper, child, process.generation, Discard)
     }
 
