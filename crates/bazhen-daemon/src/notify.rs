@@ -288,10 +288,12 @@ pub(crate) async fn watch(
     stop: CancellationToken,
 ) {
     let ended = |why: String| tracing::warn!("bazhen: desktop notifications are off: {why}");
-    // A read that fails is tried again on the next commit, so said only the first time.
+    // A read that fails is tried again on the next commit, so warned of only the first time.
     let mut warned = false;
     let mut unread = |err: String| {
-        if !std::mem::replace(&mut warned, true) {
+        if std::mem::replace(&mut warned, true) {
+            tracing::debug!("bazhen: notify: a read failed again: {err}; tried again next commit");
+        } else {
             tracing::warn!("bazhen: what opened can't be read to notify of: {err}");
         }
     };
