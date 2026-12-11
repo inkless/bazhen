@@ -1530,6 +1530,8 @@ fn on_a_second_ctrl_c_while_it_stops_the_rust_run_still_stops_it_and_removes_its
             ("STUB_HANG", "1"),
             ("STUB_HANG_VITEST", "1"),
             ("STUB_STUBBORN", "1"),
+            // The stubborn stub's 20 s already outlast the watch below.
+            ("STUB_HANG_SECS", "0"),
         ])?;
         let stub = fx
             .logged_pid("HANGING", REACHES_THE_MUTANT)
@@ -1772,7 +1774,9 @@ fn stops_on_sigterm_while_cargo_metadata_runs_rather_than_build_the_whole_worksp
         let killing = kill("MUTATED", "tests::b_is_two", ASSERTION);
         fx.mutated_branch(&["tests::b_is_two"], &[mutant_of_b(ZERO)], &[&killing], &[])?;
         let written = fx.repo.with_file_name("falsify.out");
-        let mut child = fx.start_writing(&[("STUB_HANG_METADATA", "1")], &written)?;
+        // Long enough that the SIGTERM lands while cargo metadata runs.
+        let hang = [("STUB_HANG_METADATA", "1"), ("STUB_HANG_SECS", "10")];
+        let mut child = fx.start_writing(&hang, &written)?;
         let metadata = fx
             .logged_pid("HANGING", REACHES_THE_MUTANT)
             .ok_or("cargo metadata never ran")?;
