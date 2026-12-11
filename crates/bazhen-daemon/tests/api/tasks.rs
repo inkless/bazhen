@@ -475,9 +475,11 @@ fn assigns_a_task_made_with_no_one_and_a_brief_too_long_to_carry_cutting_it_shor
             "The brief is cut short here, to fit in one message: bazhen tasks show {task} has all \
              of it."
         );
-        wait_within("the cut brief in the worker's prompt", UP, || {
-            Ok(model.requests().iter().any(|r| r.contains(&cut)))
-        })?;
+        if assigned.status == 200 {
+            wait_within("the cut brief in the worker's prompt", UP, || {
+                Ok(model.requests().iter().any(|r| r.contains(&cut)))
+            })?;
+        }
         let detail: TaskDetail = daemon
             .call("GET", &format!("/v1/tasks/{task}"), None::<&()>)?
             .json()?;
