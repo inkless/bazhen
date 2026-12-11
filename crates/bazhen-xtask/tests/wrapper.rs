@@ -874,7 +874,15 @@ fn the_wrapper_refuses_to_build_with_a_config_in_its_own_cargo_home() {
     let dir = Scratch::new("bz-cargo-config-").unwrap();
     let copy = workspace(dir.path()).unwrap();
     let root = root().unwrap();
-    let built = start(&wrapped_in(&copy, &["help"]).unwrap(), &root, &[]).unwrap();
+    let marks = dir.path().join("marks");
+    fs::create_dir(&marks).unwrap();
+    let path = logging(dir.path(), "w", &marks).unwrap();
+    let built = start(
+        &wrapped_in(&copy, &["help"]).unwrap(),
+        &root,
+        &[("PATH", &path)],
+    )
+    .unwrap();
     let homes = target_of(&copy).unwrap().join("xtask").join("cargo-homes");
     let made: Vec<PathBuf> = fs::read_dir(homes)
         .unwrap()
@@ -884,7 +892,12 @@ fn the_wrapper_refuses_to_build_with_a_config_in_its_own_cargo_home() {
         panic!("one cargo home made, not {made:?}");
     };
     fs::write(home.join("config.toml"), "[build]\njobs = 1\n").unwrap();
-    let run = start(&wrapped_in(&copy, &["help"]).unwrap(), &root, &[]).unwrap();
+    let run = start(
+        &wrapped_in(&copy, &["help"]).unwrap(),
+        &root,
+        &[("PATH", &path)],
+    )
+    .unwrap();
     assert_eq!(
         (
             built.status.code(),
@@ -1246,6 +1259,61 @@ fn calls(marks: &Path, name: &str) -> Vec<String> {
         .lines()
         .map(str::to_owned)
         .collect()
+}
+
+/// A `cargo` first on PATH that removes and builds nothing, for a test of what the wrapper asks
+/// cargo for rather than of what cargo does: it logs each run's first argument, but `-V`'s, to
+/// `<marks>/<name>-calls`, as `holding`'s does, and its build names one executable that passes.
+/// Beside it a `ps` adds a line to `<marks>/<name>-asked` each time a run asks whether the lock's
+/// holder is alive, then answers as `ps` does.
+fn logging(dir: &Path, name: &str, marks: &Path) -> Result<OsString> {
+    let folder = dir.join(format!("{name}-fake"));
+    fs::create_dir(&folder)?;
+    let passes = runner(&folder, "passes", PASSES)?;
+    let printed = folder.join("printed");
+    fs::write(
+        &printed,
+        format!(
+            "{}\n",
+            serde_json::json!({ "reason": "x", "executable": passes })
+        ),
+    )?;
+    let calls = quoted(marks.join(format!("{name}-calls")))?;
+    let printed = quoted(&printed)?;
+    runner(
+        &folder,
+        "cargo",
+        &format!(
+            "[ \"$1\" = -V ] && exit 0\nprintf '%s\\n' \"$1\" >> {calls}\n\
+             [ \"$1\" = build ] && cat {printed}\nexit 0"
+        ),
+    )?;
+    let asked = quoted(marks.join(format!("{name}-asked")))?;
+    let ps = quoted(shell_lookup("ps")?)?;
+    runner(&folder, "ps", &format!("echo >> {asked}\nexec {ps} \"$@\""))?;
+    Ok(first_on_path(&folder))
+}
+
+/// Waits until a run under `logging`'s `name` has asked `ps` about the lock's holder `times`
+/// times, or ends, for at most `HOLD`.
+fn await_asked(marks: &Path, name: &str, times: usize, run: &mut Child) -> Result<()> {
+    let asked = marks.join(format!("{name}-asked"));
+    let deadline = Instant::now() + HOLD;
+    while fs::read_to_string(&asked)
+        .unwrap_or_default()
+        .lines()
+        .count()
+        < times
+    {
+        if let Some(status) = run.try_wait()? {
+            return Err(format!("the run ended, {status}, before asking ps {times} times").into());
+        }
+        if Instant::now() > deadline {
+            return Err(format!("not asked ps {times} times in {HOLD:?}").into());
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
+    Ok(())
 }
 
 /// The lock a run of the wrapper in `copy` holds while it cleans, builds and links.
@@ -1715,12 +1783,13 @@ fn a_run_waits_for_a_live_holder_of_the_lock_to_let_go_before_it_cleans() {
     let copy = workspace(dir.path()).unwrap();
     let marks = dir.path().join("marks");
     fs::create_dir(&marks).unwrap();
-    let path = holding(dir.path(), "cargo", "w", &[], &marks).unwrap();
+    let path = logging(dir.path(), "w", &marks).unwrap();
     fs::create_dir_all(lock_in(&copy).parent().unwrap()).unwrap();
     let holder = live_process().unwrap();
     symlink(holder.id().to_string(), lock_in(&copy)).unwrap();
     let mut run = spawn_waiting(&copy, &path, "600").unwrap();
-    thread::sleep(Duration::from_secs(2));
+    // A second look at the holder: the run found it alive and waited on, rather than go on.
+    await_asked(&marks, "w", 2, &mut run).unwrap();
     let waiting = (run.try_wait().unwrap(), calls(&marks, "w"));
     fs::remove_file(lock_in(&copy)).unwrap();
     let run = run.wait_with_output().unwrap();
@@ -1776,7 +1845,7 @@ fn a_run_takes_over_the_lock_of_a_pid_that_is_gone() {
     let copy = workspace(dir.path()).unwrap();
     let marks = dir.path().join("marks");
     fs::create_dir(&marks).unwrap();
-    let path = holding(dir.path(), "cargo", "w", &[], &marks).unwrap();
+    let path = logging(dir.path(), "w", &marks).unwrap();
     fs::create_dir_all(lock_in(&copy).parent().unwrap()).unwrap();
     symlink(gone_pid().unwrap().to_string(), lock_in(&copy)).unwrap();
     let run = spawn_waiting(&copy, &path, "1")
@@ -1833,7 +1902,7 @@ fn a_run_takes_over_a_lock_naming_its_own_pid() {
     let copy = workspace(dir.path()).unwrap();
     let marks = dir.path().join("marks");
     fs::create_dir(&marks).unwrap();
-    let path = holding(dir.path(), "cargo", "w", &[], &marks).unwrap();
+    let path = logging(dir.path(), "w", &marks).unwrap();
     let lock = quoted(lock_in(&copy)).unwrap();
     // The wrapper's shell runs as the pid of the shell that execs it.
     let script = wrapped_in(&copy, &["help"]).unwrap();
@@ -1938,7 +2007,7 @@ fn a_run_waits_its_time_for_each_holder_in_turn() {
     let copy = workspace(dir.path()).unwrap();
     let marks = dir.path().join("marks");
     fs::create_dir(&marks).unwrap();
-    let path = holding(dir.path(), "cargo", "w", &[], &marks).unwrap();
+    let path = logging(dir.path(), "w", &marks).unwrap();
     let lock = lock_in(&copy);
     fs::create_dir_all(lock.parent().unwrap()).unwrap();
     let holders: Vec<Child> = (0..4)
@@ -1997,8 +2066,7 @@ fn a_run_refused_after_it_took_the_lock_lets_go_of_it() {
 type Counts<'a> = (&'a str, &'a str);
 
 /// A copy of the workspace that runs of the wrapper take in turn, each beginning as in a fresh
-/// copy: no clean counted and no cleaned build recorded. Cargo's build of the dependencies stays,
-/// so a run after the first builds again only what its clean removes, the wrapper's members.
+/// copy: no clean counted and no cleaned build recorded.
 struct Counting {
     dir: Scratch,
     copy: PathBuf,
@@ -2022,7 +2090,7 @@ impl Counting {
         before: Counts<'_>,
         during: Counts<'_>,
     ) -> Result<(Option<i32>, Vec<String>)> {
-        let path = holding(self.dir.path(), "cargo", name, &[], &self.marks)?;
+        let path = logging(self.dir.path(), name, &self.marks)?;
         let lock = lock_in(&self.copy);
         let build = lock.parent().ok_or("no build folder")?;
         fs::create_dir_all(build)?;
@@ -2050,8 +2118,9 @@ impl Counting {
         count(before)?;
         let holder = live_process()?;
         hand_lock(&lock, holder.id())?;
-        let run = spawn_waiting(&self.copy, &path, "600")?;
-        thread::sleep(Duration::from_secs(1));
+        let mut run = spawn_waiting(&self.copy, &path, "600")?;
+        // Its first look at the holder comes after it read the counts it began with.
+        await_asked(&self.marks, name, 1, &mut run)?;
         count(during)?;
         fs::remove_file(&lock)?;
         let run = run.wait_with_output()?;
@@ -2134,7 +2203,7 @@ fn a_run_counts_its_clean_as_started_before_it_and_ended_only_once_it_succeeds()
     let cleaned = workspace(&cleaned_dir).unwrap();
     let marks = dir.path().join("marks");
     fs::create_dir(&marks).unwrap();
-    let path = holding(dir.path(), "cargo", "w", &[], &marks).unwrap();
+    let path = logging(dir.path(), "w", &marks).unwrap();
     let passed = start(
         &wrapped_in(&cleaned, &["help"]).unwrap(),
         &root().unwrap(),
@@ -2288,7 +2357,16 @@ fn a_run_cleans_unless_what_cargo_built_is_the_copy_the_last_cleaned_build_left(
 fn a_run_refused_after_its_clean_leaves_no_record_to_build_on() {
     let dir = Scratch::new("bz-cargo-config-").unwrap();
     let copy = workspace(dir.path()).unwrap();
-    let first = run_logged(dir.path(), &copy, "first").unwrap();
+    let marks = dir.path().join("marks");
+    fs::create_dir(&marks).unwrap();
+    let path = logging(dir.path(), "first", &marks).unwrap();
+    let run = start(
+        &wrapped_in(&copy, &["help"]).unwrap(),
+        &root().unwrap(),
+        &[("PATH", &path)],
+    )
+    .unwrap();
+    let first = (run.status.code(), calls(&marks, "first"));
     let (inputs, trusted) = trusted_in(&copy);
     let recorded = (inputs.exists(), trusted.exists());
     append(
@@ -2298,12 +2376,7 @@ fn a_run_refused_after_its_clean_leaves_no_record_to_build_on() {
     .unwrap();
     let folder = dir.path().join("failing-cargo");
     fs::create_dir(&folder).unwrap();
-    runner(
-        &folder,
-        "cargo",
-        "[ \"$1\" = build ] && exit 1\nPATH=${PATH#*:} exec cargo \"$@\"",
-    )
-    .unwrap();
+    runner(&folder, "cargo", "[ \"$1\" = build ] && exit 1\nexit 0").unwrap();
     let refused = start(
         &wrapped_in(&copy, &["help"]).unwrap(),
         &root().unwrap(),
