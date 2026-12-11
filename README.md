@@ -13,7 +13,9 @@ Early foundation: a local daemon that owns durable terminals, each held by a pro
 - GNU Make 3.81 or newer, the repository's task runner: macOS ships 3.81
 - Rust through rustup, which installs the toolchain `rust-toolchain.toml` pins on first use, and
   once per machine the cargo tools `make check` and `make test-falsify` run:
-  `cargo install --locked cargo-nextest@0.9.152 cargo-deny@0.20.2 cargo-mutants@27.1.0`
+  `cargo install --locked cargo-nextest@0.9.152 cargo-deny@0.20.2 cargo-mutants@27.1.0`; for
+  `make coverage-rust` also `cargo install --locked cargo-llvm-cov@0.9.4` and
+  `rustup component add llvm-tools`
 - macOS or Linux
 - For the tests that need a sandbox, Docker, or Podman with its `docker` shim (`make test-real`)
 

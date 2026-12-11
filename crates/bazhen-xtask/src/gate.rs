@@ -39,9 +39,12 @@ pub(crate) enum Gate {
     /// The holder's tests and the chaos tests of its stand-in daemon, ignored ones included: what
     /// `test-all` runs of the two crates, which only a sandbox runs.
     TestHolder,
+    /// Which code `test` runs, as `test` runs it under cargo-llvm-cov, then its reports in
+    /// `target/coverage/rust`. On demand: neither `check` nor CI runs it.
+    Coverage,
 }
 
-pub(crate) const NAMES: [&str; 9] = [
+pub(crate) const NAMES: [&str; 10] = [
     "fmt",
     "lint",
     "deny",
@@ -51,6 +54,7 @@ pub(crate) const NAMES: [&str; 9] = [
     "test-containment",
     "test-make-dev",
     "test-holder",
+    "coverage",
 ];
 
 // Each subcommand's own binary, called directly: cargo would resolve `cargo clippy` through any
@@ -151,6 +155,59 @@ const TEST_ALL: &[&str] = &[
     "slow",
 ];
 
+/// `test`, as cargo-llvm-cov runs it: every test process writes a profile of the code it ran, and
+/// the reports, which `REPORTS` writes, read them. The flags after `--no-report` are `test`'s own.
+const COVERAGE: &[&str] = &[
+    "cargo-llvm-cov",
+    "llvm-cov",
+    "nextest",
+    "--no-report",
+    "--workspace",
+    "--all-features",
+    "--locked",
+    "--config",
+    "build.rustc-wrapper=\"\"",
+    "--config",
+    "build.rustc-workspace-wrapper=\"\"",
+    "--config",
+    "build.rustc=\"rustc\"",
+    "--status-level",
+    "fail",
+    "--final-status-level",
+    "slow",
+];
+/// What a coverage gate writes once its tests have run, from the profiles they wrote: a page per
+/// file, lcov, each file's totals as JSON, and the totals per file on the terminal. The page comes
+/// first, as it makes the folder the others are written to.
+const REPORTS: [&[&str]; 4] = [
+    &[
+        "cargo-llvm-cov",
+        "llvm-cov",
+        "report",
+        "--html",
+        "--output-dir",
+        "target/coverage/rust",
+    ],
+    &[
+        "cargo-llvm-cov",
+        "llvm-cov",
+        "report",
+        "--lcov",
+        "--output-path",
+        "target/coverage/rust/lcov.info",
+    ],
+    &[
+        "cargo-llvm-cov",
+        "llvm-cov",
+        "report",
+        "--json",
+        "--summary-only",
+        "--output-path",
+        "target/coverage/rust/summary.json",
+    ],
+    &["cargo-llvm-cov", "llvm-cov", "report", "--summary-only"],
+];
+
 /// What `test-namespace` adds to `test`: the profile `.config/nextest.toml` gives the namespace tests.
 const NAMESPACE_PROFILE: [&str; 2] = ["--profile", "namespace"];
 /// What `test-containment` adds to `test-all`: the profile `.config/nextest.toml` gives the
@@ -183,6 +240,7 @@ impl Gate {
             "test-containment" => Some(Self::TestContainment),
             "test-make-dev" => Some(Self::TestMakeDev),
             "test-holder" => Some(Self::TestHolder),
+            "coverage" => Some(Self::Coverage),
             _ => None,
         }
     }
@@ -199,6 +257,15 @@ impl Gate {
             Self::TestContainment => vec![[TEST_ALL, &CONTAINMENT_PROFILE[..]].concat()],
             Self::TestMakeDev => vec![[TEST_ALL, &MAKE_DEV_PROFILE[..]].concat()],
             Self::TestHolder => vec![[TEST_ALL, &HOLDER_FILTER[..]].concat()],
+            Self::Coverage => vec![COVERAGE.to_vec()],
+        }
+    }
+
+    /// The commands the gate runs once its own have passed, which take none of its arguments.
+    fn reports(self) -> &'static [&'static [&'static str]] {
+        match self {
+            Self::Coverage => &REPORTS,
+            _ => &[],
         }
     }
 
@@ -214,6 +281,7 @@ impl Gate {
             | Self::TestContainment
             | Self::TestMakeDev
             | Self::TestHolder => &["cargo-nextest", "nextest", "--version"],
+            Self::Coverage => &["cargo-llvm-cov", "llvm-cov", "--version"],
         }
     }
 
@@ -231,6 +299,11 @@ impl Gate {
                 "The Rust gates need cargo-nextest and cargo-deny. Install them once: {}",
                 tools::install_command(&["cargo-nextest", "cargo-deny"])
             ),
+            Self::Coverage => format!(
+                "Coverage needs cargo-nextest, cargo-llvm-cov and the toolchain's llvm-tools. \
+                 Install them once: {}, and rustup component add llvm-tools",
+                tools::install_command(&["cargo-nextest", "cargo-llvm-cov"])
+            ),
         }
     }
 
@@ -243,6 +316,7 @@ impl Gate {
                 | Self::TestContainment
                 | Self::TestMakeDev
                 | Self::TestHolder
+                | Self::Coverage
         )
     }
 
@@ -263,7 +337,7 @@ impl Gate {
 fn usage() -> String {
     format!(
         "usage: cargo xtask gate <{}>, or test [--partition <k>/<n>] <name>... test-all, \
-         test-namespace, test-containment, test-make-dev and test-holder take them too. A gate takes no other \
+         test-namespace, test-containment, test-make-dev, test-holder and coverage take them too. A gate takes no other \
          arguments: its command is fixed in crates/bazhen-xtask/src/gate.rs.",
         NAMES.join("|")
     )
@@ -315,8 +389,8 @@ pub(crate) fn partition(gate: Gate, given: Option<&OsStr>) -> Result<Option<Part
     };
     if !gate.takes_tests() {
         return Err(format!(
-            "Only test, test-all, test-namespace, test-containment, test-make-dev and test-holder take \
-             --partition: no other gate runs tests. {}",
+            "Only test, test-all, test-namespace, test-containment, test-make-dev, test-holder and \
+             coverage take --partition: no other gate runs tests. {}",
             usage()
         ));
     }
@@ -522,6 +596,11 @@ pub(crate) fn run(
             return exit;
         }
     }
+    for argv in gate.reports() {
+        if let Some(exit) = failed(host.run(argv, &env, false), argv, err) {
+            return exit;
+        }
+    }
     if gate == Gate::Lint {
         let members = match host.output(MEMBERS, &env) {
             Ok(Some(json)) => member_names(&json),
@@ -593,7 +672,8 @@ mod tests {
                 Gate::TestNamespace,
                 Gate::TestContainment,
                 Gate::TestMakeDev,
-                Gate::TestHolder
+                Gate::TestHolder,
+                Gate::Coverage
             ]
         );
         assert_eq!(
@@ -652,9 +732,16 @@ mod tests {
                 "cargo-nextest",
                 "cargo-nextest",
                 "cargo-nextest",
-                "cargo-nextest"
+                "cargo-nextest",
+                "cargo-llvm-cov"
             ]
         );
+    }
+
+    #[test]
+    fn runs_test_as_it_runs_under_cargo_llvm_cov_and_writes_no_report_then() {
+        let head = ["cargo-llvm-cov", "llvm-cov", "nextest", "--no-report"];
+        assert_eq!((&COVERAGE[..4], &COVERAGE[4..]), (&head[..], &TEST[3..]));
     }
 
     #[test]
@@ -793,9 +880,13 @@ mod tests {
         host.runs
     }
 
-    /// Whether the last run passed nextest `--no-fail-fast` just before the one test named.
+    /// Whether the tests' run, the last before any report, passed nextest `--no-fail-fast` just
+    /// before the one test named.
     fn reports_every_failure(runs: &[Vec<String>]) -> bool {
-        let nextest = runs.last().unwrap();
+        let nextest = runs
+            .iter()
+            .rfind(|r| r.get(2).is_none_or(|a| a != "report"))
+            .unwrap();
         nextest.last().unwrap() == "a_test" && nextest[nextest.len() - 2] == NO_FAIL_FAST
     }
 
@@ -824,15 +915,36 @@ mod tests {
 
     #[test]
     fn tells_nextest_to_run_every_test_of_test_only_in_ci() {
-        let runs = runs_with_ci(Some("true"), "test", &["a_test"]);
-        assert!(reports_every_failure(&runs), "{runs:?}");
-        for local in [None, Some("")] {
-            let runs = runs_with_ci(local, "test", &["a_test"]);
-            assert!(
-                !runs.iter().flatten().any(|a| a == NO_FAIL_FAST),
-                "{local:?}: {runs:?}"
-            );
+        for name in ["test", "coverage"] {
+            let runs = runs_with_ci(Some("true"), name, &["a_test"]);
+            assert!(reports_every_failure(&runs), "{name}: {runs:?}");
+            for local in [None, Some("")] {
+                let runs = runs_with_ci(local, name, &["a_test"]);
+                assert!(
+                    !runs.iter().flatten().any(|a| a == NO_FAIL_FAST),
+                    "{name} {local:?}: {runs:?}"
+                );
+            }
         }
+    }
+
+    #[test]
+    fn writes_the_coverage_reports_after_the_tests_with_none_of_their_arguments() {
+        let runs = runs_with_ci(Some("true"), "coverage", &["a_test"]);
+        let reports: Vec<Vec<String>> = REPORTS
+            .iter()
+            .map(|r| r.iter().map(|a| (*a).to_owned()).collect())
+            .collect();
+        assert_eq!(runs[2..], reports[..]);
+        assert_eq!(runs.len(), 2 + REPORTS.len());
+    }
+
+    #[test]
+    fn writes_no_coverage_report_when_the_tests_failed() {
+        let mut host = Fake::new(false);
+        host.status = exited(100);
+        let (exit, runs, _) = ran(&mut host, "coverage", &[]);
+        assert_eq!((exit, runs.len()), (Exit::Failed, 2));
     }
 
     #[test]
@@ -968,7 +1080,7 @@ mod tests {
         ] {
             assert_eq!(ran(&mut Fake::new(true), name, &[]).0, Exit::Done, "{name}");
         }
-        for name in ["fmt", "lint", "deny", "test"] {
+        for name in ["fmt", "lint", "deny", "test", "coverage"] {
             assert_eq!(
                 ran(&mut Fake::new(false), name, &[]).0,
                 Exit::Done,

@@ -27,7 +27,15 @@ mod tests {
     #[test]
     fn pins_each_tool_the_gates_and_falsify_run_to_one_version() {
         let names: Vec<String> = pins().into_keys().collect();
-        assert_eq!(names, ["cargo-deny", "cargo-mutants", "cargo-nextest"]);
+        assert_eq!(
+            names,
+            [
+                "cargo-deny",
+                "cargo-llvm-cov",
+                "cargo-mutants",
+                "cargo-nextest"
+            ]
+        );
         assert!(
             pins().values().all(|v| v.split('.').count() == 3),
             "{:?}",

@@ -256,8 +256,12 @@ mod tests {
                 &mut Vec::new(),
                 &mut Vec::new(),
             );
-            if gate.starts_with("test") {
-                assert_eq!((exit, host.calls), (Exit::Failed, vec![EMIT.to_owned()]));
+            if gate.starts_with("test") || gate.starts_with("coverage") {
+                assert_eq!(
+                    (exit, host.calls),
+                    (Exit::Failed, vec![EMIT.to_owned()]),
+                    "{gate}"
+                );
             } else {
                 assert!(!host.calls.contains(&EMIT.to_owned()), "{gate}");
             }
@@ -390,8 +394,8 @@ mod tests {
         for (args, why) in [
             (
                 &["gate", "lint", "--partition", "1/2"][..],
-                "Only test, test-all, test-namespace, test-containment, test-make-dev and test-holder take \
-                 --partition",
+                "Only test, test-all, test-namespace, test-containment, test-make-dev, test-holder and \
+                 coverage take --partition",
             ),
             (
                 &["gate", "test", "--partition", "3/2"],

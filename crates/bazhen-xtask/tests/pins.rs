@@ -1,5 +1,6 @@
 //! The cargo tools `rust-tools.json` pins, wherever a tracked file names one with a version: CI,
-//! the test container and the docs install each at its pin, and CI and the README name every one.
+//! the test container and the docs install each at its pin, the README names every one, and CI
+//! every one but those only a run on demand uses.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
@@ -9,7 +10,16 @@ use std::process::Command;
 
 type Result<T, E = Box<dyn Error>> = std::result::Result<T, E>;
 
-const TOOLS: [&str; 3] = ["cargo-nextest", "cargo-deny", "cargo-mutants"];
+const TOOLS: [&str; 4] = [
+    "cargo-nextest",
+    "cargo-deny",
+    "cargo-mutants",
+    "cargo-llvm-cov",
+];
+
+/// The pinned tools no CI job runs, so CI installs none of them: `make coverage-rust` uses
+/// cargo-llvm-cov, on demand.
+const ON_DEMAND: [&str; 1] = ["cargo-llvm-cov"];
 
 fn root() -> Result<PathBuf> {
     Ok(Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -80,7 +90,7 @@ fn named_in_tracked_files(root: &Path) -> Result<Vec<(String, &'static str, Stri
 // scan of every tracked file, this one included, finds none here.
 #[test]
 fn reads_a_tool_named_at_a_version_and_nothing_else() {
-    let [nextest, deny, mutants] = TOOLS;
+    let [nextest, deny, mutants, _] = TOOLS;
     let text = format!(
         "cargo install --locked {nextest}@0.9.1 {deny} v0.2.3-x.\n\
          x{mutants}@1 {mutants}@latest {deny} version 2 {mutants} 27"
@@ -108,10 +118,15 @@ fn every_tool_a_tracked_file_names_at_a_version_is_at_its_pin() -> Result<()> {
 }
 
 #[test]
-fn ci_and_the_readme_name_every_pinned_tool() -> Result<()> {
+fn the_readme_names_every_pinned_tool_and_ci_every_one_it_runs() -> Result<()> {
     let root = root()?;
     let pins = pins(&root)?;
     let pinned: BTreeSet<&str> = pins.keys().map(String::as_str).collect();
+    let run_by_ci: BTreeSet<&str> = pinned
+        .iter()
+        .copied()
+        .filter(|tool| !ON_DEMAND.contains(tool))
+        .collect();
     let named = named_in_tracked_files(&root)?;
     let tools_in = |file: &str| -> BTreeSet<&str> {
         named
@@ -122,7 +137,7 @@ fn ci_and_the_readme_name_every_pinned_tool() -> Result<()> {
     };
     assert_eq!(
         [tools_in(".github/workflows/ci.yml"), tools_in("README.md")],
-        [pinned.clone(), pinned]
+        [run_by_ci, pinned]
     );
     Ok(())
 }

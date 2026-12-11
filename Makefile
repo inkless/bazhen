@@ -158,6 +158,11 @@ test-rust: ## The Rust tests, less those that signal processes
 test-rust-all: ## The Rust tests, those that signal processes too: a sandbox only
 	exec scripts/xtask.sh capped --memory 6G --time 30m -- scripts/xtask.sh xtask gate test-all $(value ARGS)
 
+.PHONY: coverage-rust
+coverage-rust: ## Which code the Rust tests run, less those that signal processes, in target/coverage/rust: on demand, no gate
+	$(MAKE) install
+	exec scripts/xtask.sh capped --memory 6G --time 60m -- scripts/xtask.sh xtask gate coverage $(value ARGS)
+
 .PHONY: test-capped-namespace
 test-capped-namespace: ## capped in PID namespaces of its own: CI's Linux runner only
 	exec scripts/xtask.sh capped --memory 6G --time 10m -- scripts/xtask.sh xtask gate test-namespace $(value ARGS)
