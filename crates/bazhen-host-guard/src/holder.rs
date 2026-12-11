@@ -22,7 +22,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use bazhen_holder::{process, start_time};
-use bazhen_holder_proto::body::SpawnSpec;
+use bazhen_holder_proto::body::{Containment, Count, SpawnSpec};
 use futures_util::future::{Either, select};
 use rustix::process::{Pid, RawPid, Signal};
 use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _};
@@ -1056,7 +1056,10 @@ fn checked(options: &StartHolderOptions) -> Result<Checked, StartError> {
             why,
         });
     }
-    let payload = serde_json::to_vec(spec).map_err(|e| StartError::SpecUnwritten(e.to_string()))?;
+    let mut spec = spec.clone();
+    spec.containment = scope.as_ref().map(child_caps).transpose()?;
+    let payload =
+        serde_json::to_vec(&spec).map_err(|e| StartError::SpecUnwritten(e.to_string()))?;
     if payload.len() > HOLDER_SPEC_MAX_BYTES {
         return Err(StartError::SpecSize(payload.len()));
     }
@@ -1066,6 +1069,20 @@ fn checked(options: &StartHolderOptions) -> Result<Checked, StartError> {
         payload,
         env: merged,
         argv,
+    })
+}
+
+/// The caps the holder puts on its child, as its scope's launch gives them.
+fn child_caps(scope: &ScopeLaunch) -> Result<Containment, StartError> {
+    let count = |bytes: Option<u64>| {
+        bytes
+            .map(Count::new)
+            .transpose()
+            .map_err(|e| StartError::SpecUnwritten(e.to_string()))
+    };
+    Ok(Containment {
+        memory_max: count(scope.child_memory)?,
+        swap_max: count(scope.child_swap)?,
     })
 }
 
@@ -1477,7 +1494,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
-    use bazhen_holder_proto::body::SpawnSpec;
+    use bazhen_holder_proto::body::{Containment, Count, SpawnSpec};
     use futures_util::future::join;
     use rustix::process::{Pid, RawPid, Signal};
     use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _, DuplexStream};
@@ -2443,7 +2460,8 @@ mod tests {
             sent
         }));
         assert_eq!(started.unwrap().holder, holder());
-        assert_eq!(serde_json::from_slice::<SpawnSpec>(&sent).unwrap(), spec);
+        let sent = serde_json::from_slice::<SpawnSpec>(&sent).unwrap();
+        assert_eq!((&sent, sent.containment), (&spec, None));
         assert_eq!(fakes.kills(), []);
         assert_eq!(
             fakes.spawned(),
@@ -2775,6 +2793,8 @@ mod tests {
                 OsString::from("XDG_RUNTIME_DIR"),
                 OsString::from("/run/user/1000"),
             )],
+            child_memory: Some(128 << 20),
+            child_swap: Some(0),
         }
     }
 
@@ -2811,6 +2831,31 @@ mod tests {
         assert_eq!(
             fakes.spawned(),
             [([scope().argv, shell, vec![binary]].concat(), env.into())]
+        );
+    }
+
+    #[test]
+    fn tells_a_holder_in_a_scope_the_caps_its_child_runs_under() {
+        let (_dirs, mut options) = setup();
+        options.scope = Some(scope());
+        let (child, mut far) = fake();
+        let fakes = Fakes::new(
+            Some(child),
+            in_turn(vec![launcher_at(START), holder_at(START)]),
+        );
+        let (started, sent) = block_on(started(options, &fakes, async {
+            let sent = far.sent().await;
+            far.says(b"ready\n").await;
+            sent
+        }));
+        started.unwrap();
+        let sent = serde_json::from_slice::<SpawnSpec>(&sent).unwrap();
+        assert_eq!(
+            sent.containment,
+            Some(Containment {
+                memory_max: Some(Count::new(128 << 20).unwrap()),
+                swap_max: Some(Count::new(0).unwrap()),
+            })
         );
     }
 
@@ -2945,6 +2990,8 @@ mod tests {
         options.scope = Some(super::ScopeLaunch {
             argv: argv(&["systemd-run", "--user", "--scope", "--"]),
             env: vec![],
+            child_memory: None,
+            child_swap: None,
         });
         assert_refused(options, "refusing scope launcher systemd-run");
     }
@@ -3303,6 +3350,8 @@ mod tests {
         options.scope = Some(super::ScopeLaunch {
             argv: argv(&["/bin/sh", "-c", r#"exec "$0" 10"#]),
             env: vec![],
+            child_memory: None,
+            child_swap: None,
         });
         let started = tokio::runtime::Builder::new_current_thread()
             .enable_all()

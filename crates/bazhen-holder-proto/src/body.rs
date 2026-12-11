@@ -611,6 +611,35 @@ fn default_history_lines() -> HistoryLines {
     Bounded(DEFAULT_HISTORY_LINES, PhantomData)
 }
 
+/// The caps a contained holder puts on its child and everything the child starts, in a cgroup of
+/// their own beside its own: the child's cap kills only what is under it, while the holder answers
+/// on, out of its reach.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(
+    feature = "schema",
+    derive(schemars::JsonSchema),
+    schemars(rename = "HolderContainment")
+)]
+#[serde(rename_all = "camelCase")]
+pub struct Containment {
+    /// None for no cap.
+    #[serde(
+        default,
+        deserialize_with = "json::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "Count"))]
+    pub memory_max: Option<Count>,
+    /// None for no cap.
+    #[serde(
+        default,
+        deserialize_with = "json::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "Count"))]
+    pub swap_max: Option<Count>,
+}
+
 /// What a holder reads from its stdin when the daemon starts it; `decode_spawn_spec` reads it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(
@@ -640,6 +669,14 @@ pub struct SpawnSpec {
     pub size: Size,
     #[serde(default = "default_history_lines")]
     pub history_lines: HistoryLines,
+    /// Present when the holder runs in a terminal's scope: the caps its child runs under.
+    #[serde(
+        default,
+        deserialize_with = "json::optional_object",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "Containment"))]
+    pub containment: Option<Containment>,
 }
 
 impl SpawnSpec {
