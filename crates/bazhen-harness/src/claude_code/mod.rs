@@ -18,6 +18,7 @@ use bazhen_protocol::agents::{ActivityValue, ExternalRef, ExternalRefKind};
 use bazhen_protocol::shells::TuiTheme;
 use std::collections::HashMap;
 use std::sync::Mutex;
+use std::time::Duration;
 
 /// Which status line Bazhen's runs inside for a session, or [`StatusLineChoice::Leave`] to set
 /// none, leaving Claude Code's own (foundation-design §11.2).
@@ -77,6 +78,21 @@ pub(crate) const APPROVAL_WAIT_MS: u64 = 50_000;
 /// 2 s and acks within 5 s more, so it is done well before Claude Code would kill it and drop
 /// what it wrote.
 const FOLD_TIMEOUT_S: u32 = 10;
+
+/// What Claude Code waits on each of its other hooks that isn't a waiter, before it kills it.
+const HOOK_TIMEOUT_S: u32 = 10;
+
+/// When `bazhen-hook` gives up on the daemon for a `PostToolUse` fold, as its `FOLD_DEADLINE`.
+const FOLD_CLIENT_DEADLINE: Duration = Duration::from_secs(2);
+
+/// How long before its client gives up the daemon must have stopped waiting on a hook's start,
+/// so its answer, or its refusal and the log of it, comes in time.
+const START_WAIT_MARGIN: Duration = Duration::from_secs(1);
+
+/// What Claude Code waits on a permission request's hook: past the inbox's own wait for it.
+fn permission_timeout_s() -> u32 {
+    u32::try_from(APPROVAL_WAIT_MS / 1000 + 10).unwrap_or(u32::MAX)
+}
 
 /// The bazhen verbs an agent is taught, which run without a permission prompt: the daemon decides
 /// what each caller may do with them. Its admin verbs, and answering approvals, still ask; so
@@ -312,31 +328,37 @@ fn hooks(hook: &str) -> Js {
     waiter.push(("asyncRewake".to_owned(), Js::Bool(true)));
     // Reports that change nothing in the session run beside it, so no tool call waits on them.
     let report = |event: &str| {
-        let mut r = run(event, 10);
+        let mut r = run(event, HOOK_TIMEOUT_S);
         r.push(("async".to_owned(), Js::Bool(true)));
         r
     };
     object([
         ("SessionStart", group(vec![waiter.clone()])),
         // Not async: a turn's end must reach the daemon before the next turn's prompt does.
-        ("Stop", group(vec![waiter.clone(), run("Stop", 10)])),
+        (
+            "Stop",
+            group(vec![waiter.clone(), run("Stop", HOOK_TIMEOUT_S)]),
+        ),
         // An API error ends the turn with StopFailure instead of Stop, idle all the same.
         (
             "StopFailure",
-            group(vec![waiter.clone(), run("StopFailure", 10)]),
+            group(vec![waiter.clone(), run("StopFailure", HOOK_TIMEOUT_S)]),
         ),
-        ("UserPromptSubmit", group(vec![run("UserPromptSubmit", 10)])),
+        (
+            "UserPromptSubmit",
+            group(vec![run("UserPromptSubmit", HOOK_TIMEOUT_S)]),
+        ),
         // Not async: a permission request that follows must find the call it is about.
-        ("PreToolUse", matched(vec![run("PreToolUse", 10)])),
+        (
+            "PreToolUse",
+            matched(vec![run("PreToolUse", HOOK_TIMEOUT_S)]),
+        ),
         // A "No" at Claude Code's own dialog interrupts the turn, which then runs no Stop: the
         // waiter beside the request is what wakes the session for mail after it.
         (
             "PermissionRequest",
             matched(vec![
-                run(
-                    "PermissionRequest",
-                    u32::try_from(APPROVAL_WAIT_MS / 1000 + 10).unwrap_or(u32::MAX),
-                ),
+                run("PermissionRequest", permission_timeout_s()),
                 waiter,
             ]),
         ),
@@ -351,8 +373,14 @@ fn hooks(hook: &str) -> Js {
         ),
         // A background subagent outlives the turn that started it: these say it is still at
         // work. Not async, so its start arrives before its first tool call.
-        ("SubagentStart", group(vec![run("SubagentStart", 10)])),
-        ("SubagentStop", group(vec![run("SubagentStop", 10)])),
+        (
+            "SubagentStart",
+            group(vec![run("SubagentStart", HOOK_TIMEOUT_S)]),
+        ),
+        (
+            "SubagentStop",
+            group(vec![run("SubagentStop", HOOK_TIMEOUT_S)]),
+        ),
     ])
 }
 
@@ -459,6 +487,19 @@ impl Harness for ClaudeCode {
 
     fn not_ready_hint(&self) -> Option<&'static str> {
         None
+    }
+
+    fn hook_start_wait(&self, event: &str) -> Option<Duration> {
+        let client_waits = match event {
+            // A waiter outlives any start.
+            "wait" => return None,
+            "PostToolUse" => FOLD_CLIENT_DEADLINE,
+            // The inbox's wait for an answer comes after the start's, inside the same timeout.
+            "PermissionRequest" => Duration::from_secs(u64::from(permission_timeout_s()))
+                .saturating_sub(Duration::from_millis(APPROVAL_WAIT_MS)),
+            _ => Duration::from_secs(u64::from(HOOK_TIMEOUT_S)),
+        };
+        Some(client_waits.saturating_sub(START_WAIT_MARGIN))
     }
 
     fn accepts_mail(&self, _agent: &AgentRef<'_>) -> Result<(), MailRefusal> {

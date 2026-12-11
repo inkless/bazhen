@@ -41,7 +41,8 @@ const HOOK_DEADLINE: Duration = Duration::from_mins(10);
 const WAIT_DEADLINE: Duration = Duration::from_hours(23);
 const ACK_DEADLINE: Duration = Duration::from_secs(5);
 /// `PostToolUse` runs on every tool call, and a fold it misses waits for a wake, so a slow daemon
-/// costs a tool call at most this; with the ack after it, well inside the hook's 10 s timeout.
+/// costs a tool call at most this; with the ack after it, well inside the hook's 10 s timeout. The
+/// Claude Code harness bounds the daemon's wait on an agent's start by it, as its own copy.
 const FOLD_DEADLINE: Duration = Duration::from_secs(2);
 
 #[derive(Debug, PartialEq)]

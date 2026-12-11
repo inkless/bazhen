@@ -1,7 +1,7 @@
 use std::sync::Mutex as StdMutex;
 
 use bazhen_harness::UNTRACKED;
-use bazhen_protocol::agents::LaunchAgentRequest;
+use bazhen_protocol::agents::{LaunchAgentRequest, LaunchAgentResponse};
 use rustix::process::Pid;
 use serde_json::{Value, json};
 use tokio_util::task::TaskTracker;
@@ -43,6 +43,19 @@ fn fixture() -> Fixture {
 
 /// The fixture, its hooks waiting at most `start_wait` on a start still being recorded.
 fn fixture_waiting(start_wait: Duration) -> Fixture {
+    let (shared, agents, dir, thread) = unlaunched(start_wait, Fake::default());
+    let launched = runtime().block_on(agents.launch(&launch())).unwrap();
+    Fixture {
+        shared,
+        agent: launched.agent_id,
+        dir,
+        thread: Some(thread),
+    }
+}
+
+/// The fixture's daemon on `fake`, its hooks waiting at most `start_wait` on a start still being
+/// recorded, before anything is launched: its agents, its home and its writer's thread.
+fn unlaunched(start_wait: Duration, fake: Fake) -> (Shared, Arc<Agents>, TempDir, Thread) {
     let dir = TempDir::new("hooks");
     let path = dir.path().join("bazhen.db");
     let (store, thread) =
@@ -59,7 +72,7 @@ fn fixture_waiting(start_wait: Duration) -> Fixture {
     let hooks = Arc::new(Hooks::waiting(start_wait));
     let agents = Arc::new(Agents::new(AgentsDeps {
         store: store.clone(),
-        terminals: Arc::new(Fake::default()),
+        terminals: Arc::new(fake),
         budget: Arc::new(budget),
         home: home.to_string_lossy().into_owned(),
         socket: "/run/b.sock".to_owned(),
@@ -75,26 +88,23 @@ fn fixture_waiting(start_wait: Duration) -> Fixture {
         handing: tokio::sync::mpsc::unbounded_channel().0,
         launch_limits: crate::config::LaunchLimits::default(),
     }));
-    let launched = runtime()
-        .block_on(agents.launch(&LaunchAgentRequest {
-            idempotency_key: "k-1".to_owned(),
-            harness: HarnessId::ClaudeCode,
-            cwd: "~/repo".to_owned(),
-            project: None,
-            theme: None,
-            name: None,
-            role: None,
-            compact_window_tokens: None,
-        }))
-        .unwrap();
     let shared = Shared::new(&"f".repeat(64), Stop::default(), store)
         .with_hooks(hooks)
-        .with_agents(agents);
-    Fixture {
-        shared,
-        agent: launched.agent_id,
-        dir,
-        thread: Some(thread),
+        .with_agents(Arc::clone(&agents));
+    (shared, agents, dir, thread)
+}
+
+/// The fixture's launch of a Claude Code agent.
+fn launch() -> LaunchAgentRequest {
+    LaunchAgentRequest {
+        idempotency_key: "k-1".to_owned(),
+        harness: HarnessId::ClaudeCode,
+        cwd: "~/repo".to_owned(),
+        project: None,
+        theme: None,
+        name: None,
+        role: None,
+        compact_window_tokens: None,
     }
 }
 
@@ -1084,6 +1094,204 @@ fn takes_another_hook_of_the_agent_while_a_session_start_waits_on_its_start() {
     });
     let working = json!(["working", "native", 1, null]);
     assert_eq!((taken, f.doing()), (true, vec![working]));
+}
+
+/// A launch whose create the fake runtime holds until the test lets it go: the launch is
+/// recorded, and its start, which binds the agent to its session, isn't yet.
+struct Launching {
+    rt: tokio::runtime::Runtime,
+    held: crate::terminals::fake::Held,
+    launch: tokio::task::JoinHandle<Result<LaunchAgentResponse, crate::agents::AgentError>>,
+    f: Fixture,
+}
+
+/// The fixture's launch, held at its create, its hooks waiting at most `start_wait` on a start.
+fn launching(start_wait: Duration) -> Launching {
+    let held = crate::terminals::fake::Held::shut();
+    let fake = Fake::default();
+    fake.set(|state| state.hold_creates = Some(held.clone()));
+    let (shared, agents, dir, thread) = unlaunched(start_wait, fake);
+    let rt = runtime();
+    let launch = rt.spawn(async move { agents.launch(&launch()).await });
+    let agent = rt.block_on(async {
+        held.reached().await;
+        let reader = shared.store.reader().unwrap();
+        let agents = reader.reads().recoverable_agents().unwrap();
+        agents.last().unwrap().agent_id.clone()
+    });
+    let f = Fixture {
+        shared,
+        agent,
+        dir,
+        thread: Some(thread),
+    };
+    Launching {
+        rt,
+        held,
+        launch,
+        f,
+    }
+}
+
+/// Polls `ingesting` until it waits on `agent`'s start, or ends: what it ended with, if it did.
+async fn until_on_start_or_taken<F: Future + Unpin>(
+    hooks: &Hooks,
+    agent: &AgentId,
+    ingesting: &mut F,
+) -> Option<F::Output> {
+    tokio::time::timeout(DEADLINE, async {
+        loop {
+            if hooks.start_waits(agent) >= Some(1) {
+                return None;
+            }
+            tokio::select! {
+                biased;
+                ingested = &mut *ingesting => return Some(ingested),
+                () = tokio::time::sleep(POLL) => {}
+            }
+        }
+    })
+    .await
+    .expect("the hook was neither taken nor waiting on the start by the deadline")
+}
+
+#[test]
+fn makes_a_first_launch_ready_on_a_prompt_its_tui_gave_before_the_launch_recorded_its_start() {
+    let Launching {
+        rt,
+        held,
+        launch,
+        f,
+    } = launching(DEADLINE);
+    let (hooks, agent) = (&f.shared.hooks, f.agent.clone());
+    let hook = f.request(
+        HOOK_PROTOCOL_VERSION,
+        "UserPromptSubmit",
+        &prompt("session-1"),
+    );
+    let peer = peer_on(&[(ROOT, "claude")]);
+    let (waited, ingested) = rt.block_on(async {
+        let mut ingesting = std::pin::pin!(hooks.ingest(&f.shared, &agent, &hook, Some(&peer)));
+        let early = until_on_start_or_taken(hooks, &agent, &mut ingesting).await;
+        held.go.add_permits(1);
+        launch.await.unwrap().unwrap();
+        let waited = early.is_none();
+        let ingested = match early {
+            Some(ingested) => ingested,
+            None => ingesting.await,
+        };
+        (waited, ingested.is_ok())
+    });
+    assert_eq!(
+        (waited, ingested, f.of("agent.ready")),
+        (true, true, vec![json!({ "sign": "claude_hook" })])
+    );
+}
+
+#[test]
+fn logs_a_prompt_its_tui_gave_that_an_agent_on_no_session_refused_and_none_from_another_session() {
+    let said = crate::shells::tests::Said::default();
+    let _logging = said.logging();
+    let Launching { rt, launch, f, .. } = launching(Duration::from_millis(50));
+    let peer = peer_on(&[(ROOT, "claude")]);
+    let prompted = |f: &Fixture, session: &str| {
+        let hook = f.request(HOOK_PROTOCOL_VERSION, "UserPromptSubmit", &prompt(session));
+        rt.block_on(
+            f.shared
+                .hooks
+                .ingest(&f.shared, &f.agent, &hook, Some(&peer)),
+        )
+        .is_ok()
+    };
+    // Its start never recorded, the prompt waits it out and can't speak for the agent.
+    let unbound = prompted(&f, "session-1");
+    let logged = said.times("dropped the \"UserPromptSubmit\" hook");
+    let bound = fixture();
+    let nested = prompted(&bound, "session-9");
+    assert_eq!(
+        (unbound, nested, logged, said.times("dropped the")),
+        (true, true, 1, 1),
+        "{}",
+        said.text()
+    );
+    // The launch, still held at its create, ends before the fixture closes its writer.
+    launch.abort();
+    assert!(rt.block_on(launch).is_err_and(|e| e.is_cancelled()));
+}
+
+#[test]
+fn refuses_a_prompt_from_another_session_that_waited_on_the_start_once_the_agent_is_on_its_own() {
+    let said = crate::shells::tests::Said::default();
+    let _logging = said.logging();
+    let Launching {
+        rt,
+        held,
+        launch,
+        f,
+    } = launching(DEADLINE);
+    let (hooks, agent) = (&f.shared.hooks, f.agent.clone());
+    let hook = f.request(
+        HOOK_PROTOCOL_VERSION,
+        "UserPromptSubmit",
+        &prompt("session-9"),
+    );
+    let peer = peer_on(&[(ROOT, "claude")]);
+    let (waited, ingested) = rt.block_on(async {
+        let mut ingesting = std::pin::pin!(hooks.ingest(&f.shared, &agent, &hook, Some(&peer)));
+        let early = until_on_start_or_taken(hooks, &agent, &mut ingesting).await;
+        // The start binds the agent to its own session, session-1.
+        held.go.add_permits(1);
+        launch.await.unwrap().unwrap();
+        let waited = early.is_none();
+        let ingested = match early {
+            Some(ingested) => ingested,
+            None => ingesting.await,
+        };
+        (waited, ingested.is_ok())
+    });
+    assert_eq!(
+        (
+            waited,
+            ingested,
+            f.of("agent.ready"),
+            said.times("dropped the")
+        ),
+        (true, true, vec![], 0),
+        "{}",
+        said.text()
+    );
+}
+
+#[test]
+fn stops_waiting_on_a_start_before_the_hook_s_client_gives_up_on_it() {
+    let Launching { rt, launch, f, .. } = launching(START_WAIT);
+    let fold = json!({
+        "hook_event_name": "PostToolUse", "session_id": "session-1", "tool_use_id": "toolu_1",
+        "prompt_id": "prompt-1", "tool_name": "Bash", "tool_input": { "command": "ls" },
+        "tool_response": { "stdout": "" },
+    });
+    let fold = f.request(HOOK_PROTOCOL_VERSION, "PostToolUse", &fold);
+    let peer = peer_on(&[(ROOT, "claude")]);
+    let began = std::time::Instant::now();
+    let ingested = rt.block_on(
+        f.shared
+            .hooks
+            .ingest(&f.shared, &f.agent, &fold, Some(&peer)),
+    );
+    let took = began.elapsed();
+    launch.abort();
+    assert!(rt.block_on(launch).is_err_and(|e| e.is_cancelled()));
+    // Claude Code's harness bounds a fold's wait at 1 s, a second short of bazhen-hook's 2 s:
+    // its client is still there to be refused, which the caller logs.
+    assert_eq!(
+        (
+            took >= Duration::from_secs(1),
+            took < DEADLINE,
+            ingested.err().as_deref(),
+        ),
+        (true, true, Some(UNBOUND)),
+        "took {took:?}"
+    );
 }
 
 #[test]

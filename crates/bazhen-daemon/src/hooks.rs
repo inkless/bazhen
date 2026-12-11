@@ -54,14 +54,20 @@ use crate::readiness::Signs;
 use crate::routes::{Shared, retry_soon};
 use crate::writer::Writer;
 
-/// How long a hook that may move its agent to a new session waits for the agent's start to be
-/// recorded: the TUI can start its session before its terminal says it runs.
+/// How long a hook that asks for the agent's owner, from a session the agent isn't on, waits for
+/// the agent's start to be recorded: the TUI can start its session, and take a prompt in it,
+/// before its terminal says it runs, and a launch binds the agent to its session only then. A
+/// hook whose client gives up sooner waits less, as its harness says
+/// ([`bazhen_harness::Harness::hook_start_wait`]).
 const START_WAIT: Duration = Duration::from_secs(30);
 
 /// The longest text from a hook a log line quotes, in characters.
 const CLIP_CHARS: usize = 80;
 
 const NO_SUCH_AGENT: &str = "the daemon runs no such agent";
+/// Why a hook from the agent's own TUI can't speak for it: its start, which binds its session,
+/// wasn't recorded within the start wait.
+const UNBOUND: &str = "the agent is on no session: its start wasn't recorded in time";
 
 /// What the hooks keep between requests: what each agent is doing, its waiter, its mail in
 /// flight, and its turn.
@@ -628,12 +634,12 @@ impl Hooks {
         });
         // Only the agent's own session, and no subagent of it, can own the agent.
         let may_own = asks_owner && origin.subagent.is_none() && origin.session.is_some();
-        // Read before the start is recorded, this says only whether to wait on it: whether the
-        // hook moves the agent is decided in its turn.
-        let moves = may_own && starts && !binding::in_session(&binding, &origin);
-        if moves {
+        // Read before the start is recorded, this says only whether to wait on it: who owns the
+        // agent, and whether the hook moves it, is decided in its turn.
+        if may_own && !binding::in_session(&binding, &origin) {
             let _waiting = came.waiting_on_start();
-            self.started(&shared.store, agent).await?;
+            let within = harness.hook_start_wait(hook.event.as_str());
+            self.started(&shared.store, agent, within).await?;
         }
         let turn = came.into_turn().await;
         let rebinds = may_own && starts && !turn.overtaken();
@@ -649,12 +655,25 @@ impl Hooks {
         if passes.owner {
             transcript(&shared.store, agent, &origin).await?;
         }
-        if owned(ingested.reply_gate) && !passes.owner {
-            return Err(match &origin.session {
+        if asks_owner && !passes.owner {
+            let unbound = may_own
+                && binding_of(&shared.store, agent)
+                    .await?
+                    .is_some_and(|binding| binding.session.is_none());
+            let why = match &origin.session {
                 _ if origin.subagent.is_some() => "it ran in a subagent".to_owned(),
+                _ if unbound => UNBOUND.to_owned(),
                 Some(session) => format!("session {} isn't the agent's", quoted(&session.id)),
                 None => "session none isn't the agent's".to_owned(),
-            });
+            };
+            if owned(ingested.reply_gate) {
+                return Err(why);
+            }
+            // Another session's facts for the owner are dropped as a matter of course, as a
+            // nested TUI's are. An agent on no session refusing its own is not: it stays starting.
+            if unbound {
+                dropped(hook.event.as_str(), hook.agent_id.as_str(), &why);
+            }
         }
         let mut held = match ingested.reply {
             Reply::Hold(Held::Approval { wait_ms, .. }) => Some(Hold::Hook {
@@ -1247,8 +1266,14 @@ impl Hooks {
         Ok(())
     }
 
-    /// Waits, at most the start wait, while `agent`'s start is still being recorded.
-    async fn started(&self, store: &Writer, agent: &AgentId) -> Result<(), String> {
+    /// Waits, at most the start wait and at most `within`, while `agent`'s start is still being
+    /// recorded.
+    async fn started(
+        &self,
+        store: &Writer,
+        agent: &AgentId,
+        within: Option<Duration>,
+    ) -> Result<(), String> {
         let mut committed = store.committed();
         let recorded = async {
             loop {
@@ -1262,9 +1287,8 @@ impl Hooks {
                 }
             }
         };
-        tokio::time::timeout(self.start_wait, recorded)
-            .await
-            .unwrap_or(Ok(()))
+        let wait = within.map_or(self.start_wait, |within| within.min(self.start_wait));
+        tokio::time::timeout(wait, recorded).await.unwrap_or(Ok(()))
     }
 }
 
