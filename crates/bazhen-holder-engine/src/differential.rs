@@ -11,6 +11,10 @@
 //!   so the primary may differ on return: the alternate screen and cursor are compared until it
 //!   ends, and nothing after.
 //!
+//! The reference resizes as the engine does, a narrowing in steps (see [`Engine::resize`]), so
+//! the two part only where the engine's history does; that the steps keep every cell one
+//! reflow keeps is a property of its own.
+//!
 //! Neither ever holds half a wide char without the other (see [`Capped`]).
 //!
 //! alacritty keeps the primary grid private while the alternate screen is up, so history is
@@ -348,15 +352,33 @@ impl FullHistory {
     }
 
     fn resize(&mut self, size: Size) {
-        self.term.resize(size.usable());
+        let from = self.size();
+        reflow(&mut self.term, from, size.usable());
         mark_widened_rows(&mut self.term);
         clear_wide_chars_cut_off(&mut self.term);
+    }
+
+    fn size(&self) -> Size {
+        let grid = self.term.grid();
+        Size {
+            cols: u16::try_from(grid.columns()).unwrap(),
+            rows: u16::try_from(grid.screen_lines()).unwrap(),
+        }
     }
 
     fn history(&self) -> String {
         let mut out = String::new();
         write_scrollback(self.term.grid(), &mut Lines::new(&mut out));
         out
+    }
+
+    /// Every row, history and screen, as wide as the grid.
+    fn rows(&self) -> Vec<Cells> {
+        let grid = self.term.grid();
+        let scrolled = grid.history_size();
+        (0..scrolled + grid.screen_lines())
+            .map(|n| cells(&grid[scrollback_line(scrolled, n)], grid.columns()))
+            .collect()
     }
 
     fn alternate(&self) -> bool {
@@ -927,6 +949,32 @@ proptest! {
         cuts in cuts(),
     ) {
         run(size, &actions, &cuts);
+    }
+
+    #[test]
+    fn a_resize_in_steps_keeps_every_cell_one_reflow_keeps_in_order(
+        size in size(),
+        actions in prop::collection::vec(output(), 0..80),
+        (cols, rows) in (1u16..30, 1u16..12),
+    ) {
+        let mut stepped = FullHistory::new(size);
+        let mut once = FullHistory::new(size);
+        for bytes in actions.iter().filter_map(Action::bytes) {
+            stepped.advance(bytes.as_bytes());
+            once.advance(bytes.as_bytes());
+        }
+        let to = Size { cols, rows }.usable();
+        stepped.resize(to);
+        once.term.resize(to);
+        mark_widened_rows(&mut once.term);
+        clear_wide_chars_cut_off(&mut once.term);
+        let (ours, theirs) = (coloured(&stepped.rows()), coloured(&once.rows()));
+        prop_assert!(
+            ours == theirs,
+            "in steps:\n{}\nin one:\n{}",
+            text_of(&ours),
+            text_of(&theirs)
+        );
     }
 
     #[test]
