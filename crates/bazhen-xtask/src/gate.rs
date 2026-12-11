@@ -366,6 +366,52 @@ pub(crate) struct Partition {
     count: u32,
 }
 
+/// Probe: each leg runs the packages of its set, as `--exclude` of the other sets' packages.
+pub(crate) const PROBE_LEGS: [&[&str]; 3] = [
+    &["bazhen-falsify"],
+    &[
+        "bazhen-xtask",
+        "bazhen-capped",
+        "bazhen",
+        "bazhen-hook",
+        "bazhen-test-real",
+        "bazhen-soak",
+        "bazhen-testkit",
+        "bazhen-stand-in-daemon",
+        "bazhen-test-signal",
+    ],
+    &[
+        "bazhen-daemon",
+        "bazhen-holder",
+        "bazhen-holder-engine",
+        "bazhen-store",
+        "bazhen-standards",
+        "bazhen-runtime-holder",
+        "bazhen-host-guard",
+        "bazhen-protocol",
+        "bazhen-harness",
+        "bazhen-client",
+        "bazhen-peer",
+        "bazhen-holder-proto",
+        "bazhen-tools",
+        "bazhen-core",
+        "bazhen-pid",
+        "bazhen-rails",
+        "bazhen-fs-trust",
+        "bazhen-json",
+    ],
+];
+
+fn probe_leg(index: u32) -> Vec<String> {
+    PROBE_LEGS
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| *i as u32 + 1 != index)
+        .flat_map(|(_, set)| set.iter())
+        .flat_map(|p| ["--exclude".to_owned(), (*p).to_owned()])
+        .collect()
+}
+
 impl Partition {
     /// What nextest's `--partition` takes for this slice. Not `count:`, which deals each binary's
     /// tests out afresh from slice 1, so the same slices take every binary's first tests and one
@@ -583,7 +629,7 @@ pub(crate) fn run(
     }
     let slice: Vec<String> = partition
         .into_iter()
-        .flat_map(|p| ["--partition".to_owned(), p.arg()])
+        .flat_map(|p| probe_leg(p.index))
         .collect();
     for command in gate.commands() {
         let argv: Vec<&str> = command

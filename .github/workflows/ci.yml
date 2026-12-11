@@ -127,6 +127,23 @@ jobs:
       # check's Rust gates: clippy, cargo-deny and the Rust schema. rustfmt runs in `check`.
       - if: matrix.leg == 'gates'
         run: make check-rust
+      - if: matrix.leg == 'gates'
+        name: Probe check, the legs' package sets cover every package exactly once
+        run: |
+          cargo metadata --no-deps --format-version 1 > "$RUNNER_TEMP/meta.json"
+          python3 - "$RUNNER_TEMP/meta.json" crates/bazhen-xtask/src/gate.rs <<'PY'
+          import json, re, sys, collections
+          members = {p["name"] for p in json.load(open(sys.argv[1]))["packages"]}
+          src = open(sys.argv[2]).read()
+          block = src[src.index("PROBE_LEGS"):src.index("fn probe_leg")]
+          legs = [re.findall(r'"([^"]+)"', part) for part in block.split("&[")[2:]]
+          seen = collections.Counter(p for leg in legs for p in leg)
+          twice = sorted(p for p, n in seen.items() if n > 1)
+          missing = sorted(members - set(seen))
+          unknown = sorted(set(seen) - members)
+          print(f"{len(legs)} legs, {len(members)} packages; twice {twice}, missing {missing}, unknown {unknown}")
+          sys.exit(1 if twice or missing or unknown else 0)
+          PY
       # The holder's classified equivalents, against its mutants as they are: listing takes a
       # second and builds nothing, so code that moves under one is seen on the push that moves it.
       - if: matrix.leg == 'gates'
