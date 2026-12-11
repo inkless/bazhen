@@ -32,6 +32,7 @@ describe("gateNames over CI's workflow", () => {
       reporting("rust (linux, tests 3/3)"),
       reporting("rust (linux, gates)"),
       reporting("falsify (head)"),
-    ]).toEqual([["rust (macos)"], ["rust (linux)"], ["rust (linux)"], ["falsify"]]);
+      reporting("e2e (2/2)"),
+    ]).toEqual([["rust (macos)"], ["rust (linux)"], ["rust (linux)"], ["falsify"], ["e2e"]]);
   });
 });
