@@ -461,45 +461,49 @@ fn watching(
     commit
 }
 
+/// Waits until `said` logged `text` `count` times.
+async fn saying(said: &Said, text: &str, count: usize) {
+    tokio::time::timeout(DEADLINE, async {
+        while said.times(text) < count {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("{text:?} not said {count} times in: {}", said.text()));
+}
+
 #[test]
 fn reads_again_from_where_it_was_on_the_next_commit_after_a_read_fails() {
     let dir = TempDir::new("notify-unread");
     let (store, thread) = store(&dir);
     let cursor = store.reader().unwrap().reads().latest_event_id().unwrap();
+    opens(&store, "notice.opened", notice("kept", "d"));
+    hide_log(&dir, true);
     let fake = Arc::new(Fake::default());
     let said_log = Said::default();
     let _logging = said_log.logging_everything();
     let tracker = TaskTracker::new();
     let stop = CancellationToken::new();
     let rt = runtime();
+    let warning = "what opened can't be read to notify of";
     let commit = rt.block_on(async {
         let commit = watching(&store, cursor, &fake, &tracker, &stop);
-        settle().await;
-        commit
-    });
-    opens(&store, "notice.opened", notice("kept", "d"));
-    hide_log(&dir, true);
-    rt.block_on(async {
+        saying(&said_log, warning, 1).await;
         commit.send_replace(1);
-        settle().await;
-        commit.send_replace(2);
-        settle().await;
+        saying(&said_log, "a read failed again", 1).await;
+        commit
     });
     let while_hidden = fake.shown();
     hide_log(&dir, false);
     rt.block_on(async {
-        commit.send_replace(3);
+        commit.send_replace(2);
         fake.showing(1).await;
         settle().await;
         stop.cancel();
     });
     thread.finish();
     assert_eq!(
-        (
-            while_hidden,
-            fake.shown(),
-            said_log.times("what opened can't be read")
-        ),
+        (while_hidden, fake.shown(), said_log.times(warning)),
         (vec![], vec![said("Bazhen", "kept")], 1)
     );
 }
