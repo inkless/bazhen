@@ -144,6 +144,9 @@ export type HolderAlternate = z.infer<typeof HolderAlternate>;
 export const HolderArgv = z.array(z.string().refine(checks.wellFormed, checks.wellFormed.message)).min(1);
 export type HolderArgv = z.infer<typeof HolderArgv>;
 
+export const HolderContainment = z.object({ memoryMax: z.number().int().min(0).max(9007199254740991).optional(), swapMax: z.number().int().min(0).max(9007199254740991).optional() });
+export type HolderContainment = z.infer<typeof HolderContainment>;
+
 export const HolderEnv = z.preprocess(checks.refusingOwnProto, z.record(z.string().regex(new RegExp("^(?!(?:__proto__)$)")).refine(checks.wellFormed, checks.wellFormed.message), z.string().refine(checks.wellFormed, checks.wellFormed.message)));
 export type HolderEnv = z.infer<typeof HolderEnv>;
 
@@ -531,7 +534,7 @@ export type HolderSetThemeRequest = z.infer<typeof HolderSetThemeRequest>;
 export const HolderSignalRequest = z.object({ generation: z.number().int().min(0).max(9007199254740991).optional(), signal: HolderSignal });
 export type HolderSignalRequest = z.infer<typeof HolderSignalRequest>;
 
-export const HolderSpawnSpec = z.object({ argv: HolderArgv, cwd: z.string().min(1).refine(checks.wellFormed, checks.wellFormed.message), env: HolderEnv, generation: z.number().int().min(0).max(9007199254740991), historyLines: z.number().int().min(0).max(100000).default(10000), protocol: HolderVersions, size: HolderSize, socket: z.string().min(1).refine(checks.wellFormed, checks.wellFormed.message), tags: HolderTags, terminalId: HolderTerminalId, theme: HolderTheme.optional() });
+export const HolderSpawnSpec = z.object({ argv: HolderArgv, containment: HolderContainment.optional(), cwd: z.string().min(1).refine(checks.wellFormed, checks.wellFormed.message), env: HolderEnv, generation: z.number().int().min(0).max(9007199254740991), historyLines: z.number().int().min(0).max(100000).default(10000), protocol: HolderVersions, size: HolderSize, socket: z.string().min(1).refine(checks.wellFormed, checks.wellFormed.message), tags: HolderTags, terminalId: HolderTerminalId, theme: HolderTheme.optional() });
 export type HolderSpawnSpec = z.infer<typeof HolderSpawnSpec>;
 
 export const HolderSubscribeRequest = z.object({ from: HolderSubscribeFrom.optional() });

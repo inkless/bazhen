@@ -10,6 +10,21 @@
       "minItems": 1,
       "type": "array"
     },
+    "containment": {
+      "properties": {
+        "memoryMax": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "swapMax": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
     "cwd": {
       "minLength": 1,
       "type": "string",

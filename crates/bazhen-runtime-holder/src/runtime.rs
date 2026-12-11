@@ -1000,6 +1000,7 @@ impl HolderRuntime {
             tags: encode_tags(&spec.tags).map_err(|e| invalid(e.to_string()))?,
             size: spec.size,
             history_lines: spec.history_lines,
+            containment: None,
         };
         let mut options =
             StartHolderOptions::new(binary, self.options.root.path().to_path_buf(), holder_spec);
@@ -2954,7 +2955,7 @@ mod tests {
                     }
                     fixture.runtime.health(&recorded).await
                 });
-                assert_eq!(state.version, "holder/1.5");
+                assert_eq!(state.version, "holder/1.6");
                 (state.state, host.rebound.lock().unwrap().len())
             })
             .collect();

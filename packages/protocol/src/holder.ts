@@ -36,7 +36,7 @@ import { ProtocolVersion } from "./version.ts";
  * This is the version this codec implements, and the one its `hello` claims: a test holds it to
  * bazhen-holder-proto's, so a bump there fails until the codec speaks what the bump adds.
  */
-export const HOLDER_PROTOCOL_VERSION = "1.5";
+export const HOLDER_PROTOCOL_VERSION = "1.6";
 
 /**
  * The frame limits, the most history lines and the error codes `error` carries are

@@ -107,11 +107,14 @@ pub struct CapsRefused {
     pub why: &'static str,
 }
 
-/// What starts a command in a scope: argv to put before it, and the env it needs.
+/// What starts a command in a scope: argv to put before it, the env it needs, and the caps the
+/// command's child runs under, in bytes or `None` for none.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScopeLaunch {
     pub argv: Vec<OsString>,
     pub env: Vec<(OsString, OsString)>,
+    pub child_memory: Option<u64>,
+    pub child_swap: Option<u64>,
 }
 
 /// What a probe read from inside a scope.
@@ -285,6 +288,8 @@ pub fn terminal_scope(scoped: &Scoped, terminal_id: &str, random: &str) -> Scope
     ScopeLaunch {
         argv,
         env: vec![("XDG_RUNTIME_DIR".into(), scoped.runtime_dir.clone())],
+        child_memory: scoped.enforced.terminal,
+        child_swap: scoped.enforced.swap,
     }
 }
 
@@ -993,6 +998,20 @@ mod tests {
         assert_eq!(
             terminal_scope(&scoped(true), "t", "0").env,
             [("XDG_RUNTIME_DIR".into(), XDG.into())]
+        );
+    }
+
+    #[test]
+    fn caps_a_terminals_child_as_the_kernel_enforces_its_caps() {
+        let mut uncapped = scoped(true);
+        uncapped.enforced.terminal = None;
+        let caps = |scoped: &Scoped| {
+            let launch = terminal_scope(scoped, "t", "0");
+            (launch.child_memory, launch.child_swap)
+        };
+        assert_eq!(
+            [caps(&scoped(true)), caps(&uncapped)],
+            [(Some(32 * GIB), Some(0)), (None, Some(0))]
         );
     }
 

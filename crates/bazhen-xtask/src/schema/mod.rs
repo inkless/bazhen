@@ -537,7 +537,7 @@ mod tests {
         let mut host = fake(&defs);
         host.printed
             .insert(fixtures::TRACKED.join(" "), Some(String::new()));
-        let holder = json!({ "1.5/frames.json": "[]\n" }).to_string();
+        let holder = json!({ "1.6/frames.json": "[]\n" }).to_string();
         host.printed
             .insert(fixtures::EMIT_HOLDER.join(" "), Some(holder));
         let roles = json!({ "cases.json": "[]\n" }).to_string();
@@ -551,7 +551,7 @@ mod tests {
         assert!(fixtures.iter().all(|line| host.ran.contains(line)));
         for (path, text) in [
             ("packages/protocol/fixtures/api/Role.json", role),
-            ("packages/protocol/fixtures/holder/1.5/frames.json", "[]\n"),
+            ("packages/protocol/fixtures/holder/1.6/frames.json", "[]\n"),
             ("packages/protocol/fixtures/roles/cases.json", "[]\n"),
         ] {
             assert_eq!(
@@ -572,7 +572,7 @@ mod tests {
             let mut host = fake(&defs);
             host.printed
                 .insert(fixtures::TRACKED.join(" "), Some(String::new()));
-            let holder = json!({ "1.5/frames.json": "[]\n" }).to_string();
+            let holder = json!({ "1.6/frames.json": "[]\n" }).to_string();
             host.printed
                 .insert(fixtures::EMIT_HOLDER.join(" "), Some(holder));
             let roles = json!({ "cases.json": "[]\n" }).to_string();

@@ -17,7 +17,7 @@ const FROZEN_HOLDER_WHY: &str = "It is what that holder protocol version's peers
 
 /// The holder protocol versions whose fixtures are frozen, as `FROZEN_HOLDER_FIXTURES` in
 /// `HOLDER_FIXTURES_FILE` pins them by hash. The two lists must agree.
-pub const FROZEN_HOLDER_VERSIONS: [&str; 5] = ["1.0", "1.1", "1.2", "1.3", "1.4"];
+pub const FROZEN_HOLDER_VERSIONS: [&str; 6] = ["1.0", "1.1", "1.2", "1.3", "1.4", "1.5"];
 
 const HOLDER_FIXTURES_FILE: &str = "crates/bazhen-xtask/src/schema/fixtures.rs";
 
@@ -280,7 +280,7 @@ mod tests {
     fn takes_the_frozen_fixtures_as_they_were_on_main() {
         let base = shipped();
         let mut now = shipped();
-        now.insert("packages/protocol/fixtures/holder/1.5/a.json", "new");
+        now.insert("packages/protocol/fixtures/holder/1.6/a.json", "new");
         now.insert("packages/protocol/fixtures/store/other.json", "new");
         assert_eq!(found(&base, &now), Vec::<String>::new());
     }
@@ -347,7 +347,7 @@ mod tests {
     fn takes_the_versions_frozen_holder_versions_holds() {
         let rust = "pub(crate) const FROZEN_HOLDER_FIXTURES: &[(&str, &str)] = &[\
                     (\"1.0\", \"a\"), (\"1.1\", \"b\"), (\"1.2\", \"c\"), (\"1.3\", \"d\"), \
-                    (\"1.4\", \"e\"),];";
+                    (\"1.4\", \"e\"), (\"1.5\", \"f\"),];";
         assert_eq!(versions(rust), Vec::<String>::new());
     }
 
@@ -358,8 +358,8 @@ mod tests {
             versions(short),
             [
                 "FROZEN_HOLDER_FIXTURES pins 1.0, while FROZEN_HOLDER_VERSIONS in \
-              crates/bazhen-standards/src/frozen.rs holds 1.0, 1.1, 1.2, 1.3, 1.4. Freeze a \
-              version in both."
+              crates/bazhen-standards/src/frozen.rs holds 1.0, 1.1, 1.2, 1.3, 1.4, 1.5. Freeze \
+              a version in both."
             ]
         );
         let empty = "const FROZEN_HOLDER_FIXTURES: &[(&str, &str)] = &[];";
@@ -417,6 +417,7 @@ mod tests {
                 "packages/protocol/fixtures/holder/1.2/",
                 "packages/protocol/fixtures/holder/1.3/",
                 "packages/protocol/fixtures/holder/1.4/",
+                "packages/protocol/fixtures/holder/1.5/",
             ]
         );
     }
@@ -429,7 +430,7 @@ mod tests {
         for other in [
             "packages/protocol/fixtures/api/x.json",
             "packages/protocol/fixtures/store/other.json",
-            "packages/protocol/fixtures/holder/1.5/a.json",
+            "packages/protocol/fixtures/holder/1.6/a.json",
         ] {
             base.insert(other, "{}");
         }
@@ -442,7 +443,7 @@ mod tests {
         now.insert("packages/protocol/fixtures/store/events-old.json", "{}");
         now.insert("packages/protocol/fixtures/api/x.json", "changed");
         now.insert("packages/protocol/fixtures/holder/1.4/a.json", "changed");
-        now.insert("packages/protocol/fixtures/holder/1.5/a.json", "changed");
+        now.insert("packages/protocol/fixtures/holder/1.6/a.json", "changed");
         assert_eq!(
             found(&base, &now),
             [
@@ -566,23 +567,23 @@ mod tests {
         let differ = |pins: &str| {
             format!(
                 "FROZEN_HOLDER_FIXTURES pins {pins}, while FROZEN_HOLDER_VERSIONS in \
-                 crates/bazhen-standards/src/frozen.rs holds 1.0, 1.1, 1.2, 1.3, 1.4. Freeze a \
-                 version in both."
+                 crates/bazhen-standards/src/frozen.rs holds 1.0, 1.1, 1.2, 1.3, 1.4, 1.5. Freeze \
+                 a version in both."
             )
         };
         assert_eq!(
             [
-                versions(&pinned(&["1.0", "1.1", "1.2", "1.3", "1.4"])),
                 versions(&pinned(&["1.0", "1.1", "1.2", "1.3", "1.4", "1.5"])),
+                versions(&pinned(&["1.0", "1.1", "1.2", "1.3", "1.4", "1.5", "1.6"])),
                 versions(&pinned(&["1.0", "1.1", "1.2"])),
-                versions(&pinned(&["1.1", "1.0", "1.2", "1.3", "1.4"])),
+                versions(&pinned(&["1.1", "1.0", "1.2", "1.3", "1.4", "1.5"])),
                 versions("const OTHER: u8 = 0;"),
             ],
             [
                 vec![],
-                vec![differ("1.0, 1.1, 1.2, 1.3, 1.4, 1.5")],
+                vec![differ("1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6")],
                 vec![differ("1.0, 1.1, 1.2")],
-                vec![differ("1.1, 1.0, 1.2, 1.3, 1.4")],
+                vec![differ("1.1, 1.0, 1.2, 1.3, 1.4, 1.5")],
                 vec![
                     "no FROZEN_HOLDER_FIXTURES list, a `&[(\"<version>\", \"<hash>\"), ...]` \
                      defined once, to hold the frozen fixtures to."
