@@ -1192,7 +1192,7 @@ fn makes_a_first_launch_ready_on_a_prompt_its_tui_gave_before_the_launch_recorde
 fn logs_a_prompt_its_tui_gave_that_an_agent_on_no_session_refused_and_none_from_another_session() {
     let said = crate::shells::tests::Said::default();
     let _logging = said.logging();
-    let Launching { rt, f, .. } = launching(Duration::from_millis(50));
+    let Launching { rt, launch, f, .. } = launching(Duration::from_millis(50));
     let peer = peer_on(&[(ROOT, "claude")]);
     let prompted = |f: &Fixture, session: &str| {
         let hook = f.request(HOOK_PROTOCOL_VERSION, "UserPromptSubmit", &prompt(session));
@@ -1214,6 +1214,9 @@ fn logs_a_prompt_its_tui_gave_that_an_agent_on_no_session_refused_and_none_from_
         "{}",
         said.text()
     );
+    // The launch, still held at its create, ends before the fixture closes its writer.
+    launch.abort();
+    assert!(rt.block_on(launch).is_err_and(|e| e.is_cancelled()));
 }
 
 #[test]
