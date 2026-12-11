@@ -1996,42 +1996,68 @@ fn a_run_refused_after_it_took_the_lock_lets_go_of_it() {
 /// The text of xtask's clean counts, started and ended, as the test writes them.
 type Counts<'a> = (&'a str, &'a str);
 
-/// The cargo calls of a run that waits on a live holder of the lock, with xtask's clean counts
-/// holding `before` as it begins and `during` while it waits.
-fn calls_of_a_run_counting(
-    name: &str,
-    before: Counts<'_>,
-    during: Counts<'_>,
-) -> Result<(Option<i32>, Vec<String>)> {
-    let dir = Scratch::new("bz-cargo-config-")?;
-    let copy = workspace(dir.path())?;
-    let marks = dir.path().join("marks");
-    fs::create_dir(&marks)?;
-    let path = holding(dir.path(), "cargo", name, &[], &marks)?;
-    let lock = lock_in(&copy);
-    let build = lock.parent().ok_or("no build folder")?;
-    fs::create_dir_all(build)?;
-    let count = |(started, ended): Counts<'_>| -> Result<()> {
-        fs::write(
-            build.join("cleans-bazhen-xtask.started"),
-            format!("{started}\n"),
-        )?;
-        fs::write(
-            build.join("cleans-bazhen-xtask.ended"),
-            format!("{ended}\n"),
-        )?;
-        Ok(())
-    };
-    count(before)?;
-    let holder = live_process()?;
-    hand_lock(&lock, holder.id())?;
-    let run = spawn_waiting(&copy, &path, "600")?;
-    thread::sleep(Duration::from_secs(1));
-    count(during)?;
-    fs::remove_file(&lock)?;
-    let run = run.wait_with_output()?;
-    end(holder)?;
-    Ok((run.status.code(), calls(&marks, name)))
+/// A copy of the workspace that runs of the wrapper take in turn, each beginning as in a fresh
+/// copy: no clean counted and no cleaned build recorded. Cargo's build of the dependencies stays,
+/// so a run after the first builds again only what its clean removes, the wrapper's members.
+struct Counting {
+    dir: Scratch,
+    copy: PathBuf,
+    marks: PathBuf,
+}
+
+impl Counting {
+    fn new() -> Result<Self> {
+        let dir = Scratch::new("bz-cargo-config-")?;
+        let copy = workspace(dir.path())?;
+        let marks = dir.path().join("marks");
+        fs::create_dir(&marks)?;
+        Ok(Self { dir, copy, marks })
+    }
+
+    /// The cargo calls of a run that waits on a live holder of the lock, with xtask's clean counts
+    /// holding `before` as it begins and `during` while it waits.
+    fn calls(
+        &self,
+        name: &str,
+        before: Counts<'_>,
+        during: Counts<'_>,
+    ) -> Result<(Option<i32>, Vec<String>)> {
+        let path = holding(self.dir.path(), "cargo", name, &[], &self.marks)?;
+        let lock = lock_in(&self.copy);
+        let build = lock.parent().ok_or("no build folder")?;
+        fs::create_dir_all(build)?;
+        // What a run before this one left: its counts, and the copy and inputs of its build, which
+        // a run whose inputs are the same would build on instead of cleaning.
+        for entry in fs::read_dir(build)? {
+            let entry = entry?;
+            let file = entry.file_name();
+            let file = file.to_string_lossy();
+            if file.starts_with("cleans-bazhen-xtask") || file.starts_with("trusted-bazhen-xtask") {
+                fs::remove_file(entry.path())?;
+            }
+        }
+        let count = |(started, ended): Counts<'_>| -> Result<()> {
+            fs::write(
+                build.join("cleans-bazhen-xtask.started"),
+                format!("{started}\n"),
+            )?;
+            fs::write(
+                build.join("cleans-bazhen-xtask.ended"),
+                format!("{ended}\n"),
+            )?;
+            Ok(())
+        };
+        count(before)?;
+        let holder = live_process()?;
+        hand_lock(&lock, holder.id())?;
+        let run = spawn_waiting(&self.copy, &path, "600")?;
+        thread::sleep(Duration::from_secs(1));
+        count(during)?;
+        fs::remove_file(&lock)?;
+        let run = run.wait_with_output()?;
+        end(holder)?;
+        Ok((run.status.code(), calls(&self.marks, name)))
+    }
 }
 
 /// A run that ended and asked cargo for `calls`, first arguments in order.
@@ -2044,12 +2070,13 @@ fn ran(calls: &[&str]) -> (Option<i32>, Vec<String>) {
 // that never ended, is no clean for it.
 #[test]
 fn a_run_builds_on_a_clean_that_started_after_it_began_and_ended() {
+    let copy = Counting::new().unwrap();
     assert_eq!(
         [
-            calls_of_a_run_counting("a", ("0", "0"), ("1", "1")).unwrap(),
-            calls_of_a_run_counting("b", ("1", "0"), ("1", "1")).unwrap(),
-            calls_of_a_run_counting("c", ("0", "0"), ("1", "0")).unwrap(),
-            calls_of_a_run_counting("d", ("0", "0"), ("0", "0")).unwrap(),
+            copy.calls("a", ("0", "0"), ("1", "1")).unwrap(),
+            copy.calls("b", ("1", "0"), ("1", "1")).unwrap(),
+            copy.calls("c", ("0", "0"), ("1", "0")).unwrap(),
+            copy.calls("d", ("0", "0"), ("0", "0")).unwrap(),
         ],
         [
             ran(&["build"]),
@@ -2078,12 +2105,11 @@ fn a_run_cleans_when_the_counts_make_no_sense() {
         (("0", "0"), ("2", "1x")),
         (("x", "0"), ("2", "1")),
     ];
+    let copy = Counting::new().unwrap();
     let runs: Vec<_> = cases
         .iter()
         .enumerate()
-        .map(|(i, (before, during))| {
-            calls_of_a_run_counting(&format!("n{i}"), *before, *during).unwrap()
-        })
+        .map(|(i, (before, during))| copy.calls(&format!("n{i}"), *before, *during).unwrap())
         .collect();
     assert_eq!(runs, vec![ran(&["clean", "build"]); cases.len()]);
 }
