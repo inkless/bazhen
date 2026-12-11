@@ -36,6 +36,10 @@ test-group = "chaos"
 [profile.default]
 default-filter = "not (binary_id(bazhen-capped::namespace) | binary_id(bazhen-capped::scope) | binary_id(bazhen-host-guard::containment) | binary_id(bazhen-daemon::make_dev))"
 
+# Each test's time, which CI keeps from every leg, to read what a slice's tests took.
+[profile.default.junit]
+path = "junit.xml"
+
 [profile.namespace]
 default-filter = "binary_id(bazhen-capped::namespace)"
 
