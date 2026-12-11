@@ -2,7 +2,8 @@
 
 use bazhen_protocol::agents::FleetAgent;
 use bazhen_protocol::mail::{AttentionKind, AttentionState};
-use bazhen_protocol::tasks::{AssignmentEndReason, TaskDetail};
+use bazhen_protocol::tasks::{AssignmentEndReason, CreateTaskResponse, TaskDetail};
+use bazhen_protocol::text::TASK_BRIEF_MAX_CHARS;
 use bazhen_testkit::fake_anthropic::FakeAnthropic;
 
 use crate::support::{Daemon, Res, UP, printed_after, wait_within};
@@ -438,4 +439,51 @@ fn hands_on_a_delegated_title_as_one_quoted_value_so_it_cant_write_a_line_of_baz
     };
     let ((sent, why), quoted) = daemon.explained(run()).unwrap();
     assert_eq!((sent, quoted), (200, true), "{why}");
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn assigns_a_task_made_with_no_one_and_a_brief_too_long_to_carry_cutting_it_short_in_the_mail() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let daemon = Daemon::start_with(&[("ANTHROPIC_BASE_URL", model.url())]).unwrap();
+    let brief = "x".repeat(TASK_BRIEF_MAX_CHARS);
+    let run = || -> Res<_> {
+        let worker = daemon.launch_up("worker")?.agent_id.to_string();
+        let created: CreateTaskResponse = daemon
+            .call(
+                "POST",
+                "/v1/tasks",
+                Some(&serde_json::json!({
+                    "idempotencyKey": "long",
+                    "title": "Pin Node",
+                    "brief": brief,
+                })),
+            )?
+            .json()?;
+        let task = created.task_id.to_string();
+        let assigned = daemon.call(
+            "POST",
+            &format!("/v1/tasks/{task}/assign"),
+            Some(&serde_json::json!({
+                "idempotencyKey": "assign",
+                "agentId": worker,
+                "role": "worker",
+            })),
+        )?;
+        let cut = format!(
+            "The brief is cut short here, to fit in one message: bazhen tasks show {task} has all \
+             of it."
+        );
+        if assigned.status == 200 {
+            wait_within("the cut brief in the worker's prompt", UP, || {
+                Ok(model.requests().iter().any(|r| r.contains(&cut)))
+            })?;
+        }
+        let detail: TaskDetail = daemon
+            .call("GET", &format!("/v1/tasks/{task}"), None::<&()>)?
+            .json()?;
+        Ok((assigned.status, detail.brief == brief))
+    };
+    assert_eq!(daemon.explained(run()).unwrap(), (200, true));
 }

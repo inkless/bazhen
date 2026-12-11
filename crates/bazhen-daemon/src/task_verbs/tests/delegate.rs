@@ -509,19 +509,21 @@ fn answers_a_replayed_delegation_as_it_first_did_handing_nothing_over_again() {
 }
 
 #[test]
-fn refuses_a_delegation_whose_brief_mail_would_run_past_the_limit_making_no_task() {
+fn delegates_a_brief_too_long_to_carry_cutting_it_short_in_the_workers_mail() {
     let f = fixture(pull());
     coordinated(&f, "p", &f.to);
     let mut body = delegating("d", f.peer.as_str(), "worker", None);
-    body["brief"] = json!("x".repeat(19_950));
-    let (status, message) = refused(&delegate_as(&f, Some(&f.to), &body));
+    body["brief"] = json!("x".repeat(TASK_BRIEF_MAX_CHARS));
+    let task = subtask(&delegate_as(&f, Some(&f.to), &body));
+    let mail = bodies(&f).pop().unwrap_or_default();
+    let cut = crate::task_mail::brief_cut(&TaskId::parse(&task).unwrap());
     assert_eq!(
         (
-            status,
-            message.starts_with("the message to the agent would be "),
-            tasks(&f).len()
+            tasks(&f).len(),
+            crate::task_mail::tests::last_line_before(&mail, &cut).starts_with("> xxx"),
+            length(&mail) <= MAIL_LIMIT
         ),
-        (400, true, 1)
+        (2, true, true)
     );
 }
 

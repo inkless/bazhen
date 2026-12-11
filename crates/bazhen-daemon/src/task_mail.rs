@@ -1,7 +1,7 @@
 //! What the task verbs tell agents. An agent may know nothing of Bazhen, so the mail that gives it
 //! a task carries everything it needs to answer.
 
-use bazhen_protocol::ids::AgentId;
+use bazhen_protocol::ids::{AgentId, TaskId};
 use bazhen_protocol::names::Role;
 use bazhen_protocol::roles::RoleDefinition;
 use bazhen_protocol::tasks::{Task, TaskDetail, TaskOutcome};
@@ -58,8 +58,10 @@ fn by(who: Who<'_>) -> String {
 }
 
 /// What an agent is told when it is given a task: the brief, written by `brief_by`, and the
-/// commands to answer with. A handoff note too long to carry is pointed at instead, and left out
-/// when even that won't fit: the task is still given, and `tasks show` still has it.
+/// commands to answer with. A handoff note too long to carry is pointed at instead, and a brief
+/// still too long is cut to the most that fits beside that pointer, under a line saying where it
+/// is whole. The edge took the brief, so Bazhen's lines around it never stop the task being
+/// given, and a pending note is never left unmentioned: it goes to this grant alone.
 pub(crate) fn assigned_mail(
     task: &TaskDetail,
     role: &Role,
@@ -68,24 +70,44 @@ pub(crate) fn assigned_mail(
     brief_by: Who<'_>,
     handoff: Option<Handoff<'_>>,
 ) -> String {
-    let mail = |note: &[String]| assigned(task, role, grants, from, brief_by, note);
-    let Some(handoff) = handoff else {
-        return mail(&[]);
+    let mail = |note: &[String], kept: Option<usize>| {
+        assigned(task, role, grants, from, brief_by, note, kept)
     };
-    let full = mail(&handoff_lines(handoff));
-    if length(&full) <= MAIL_LIMIT {
-        return full;
+    let mut pointer = Vec::new();
+    if let Some(handoff) = handoff {
+        let full = mail(&handoff_lines(handoff), None);
+        if length(&full) <= MAIL_LIMIT {
+            return full;
+        }
+        pointer.push(format!(
+            "{} is too long to carry here: bazhen tasks show {} has it.",
+            handoff_head(handoff),
+            task.id
+        ));
     }
-    let pointed = mail(&[format!(
-        "{} is too long to carry here: bazhen tasks show {} has it.",
-        handoff_head(handoff),
-        task.id
-    )]);
-    if length(&pointed) <= MAIL_LIMIT {
-        pointed
-    } else {
-        mail(&[])
+    let uncut = mail(&pointer, None);
+    if length(&uncut) <= MAIL_LIMIT {
+        return uncut;
     }
+    // The mail grows with each character of the brief kept, so the most that fits is searched
+    // for; `brief_of` refuses what is still too long with none of it.
+    let (mut fits, mut over) = (0, length(&task.brief));
+    while over - fits > 1 {
+        let mid = fits + (over - fits) / 2;
+        if length(&mail(&pointer, Some(mid))) <= MAIL_LIMIT {
+            fits = mid;
+        } else {
+            over = mid;
+        }
+    }
+    mail(&pointer, Some(fits))
+}
+
+/// The line after a brief cut short, Bazhen's own, never among the quoted lines of an agent's.
+pub(crate) fn brief_cut(task: &TaskId) -> String {
+    format!(
+        "The brief is cut short here, to fit in one message: bazhen tasks show {task} has all of it."
+    )
 }
 
 fn handoff_head(handoff: Handoff<'_>) -> String {
@@ -119,16 +141,21 @@ fn handoff_lines(handoff: Handoff<'_>) -> [String; 3] {
 
 /// The brief as the human wrote it, the instructions the task stands for; an agent's quoted under
 /// a line naming it, so none of it passes for Bazhen's own lines around it. Either is escaped as
-/// a note is shown, for a brief stored before the rule held it.
-fn brief(text: &str, by: Who<'_>) -> String {
-    let text = note_escaped(text);
-    match by {
+/// a note is shown, for a brief stored before the rule held it. Cut to its first `kept` UTF-16
+/// units, it is cut before it is escaped, so no escape is left half written.
+fn brief(task: &TaskDetail, by: Who<'_>, kept: Option<usize>) -> String {
+    let text = note_escaped(kept.map_or(&task.brief, |kept| whole(&task.brief, kept)));
+    let brief = match by {
         None => text,
         Some(agent) => format!(
             "The task's brief, written by {}, each line quoted:\n{}",
             agent_named(agent),
             quote_note(&text)
         ),
+    };
+    match kept {
+        None => brief,
+        Some(_) => format!("{brief}\n\n{}", brief_cut(&task.id)),
     }
 }
 
@@ -139,6 +166,7 @@ fn assigned(
     from: Who<'_>,
     brief_by: Who<'_>,
     handoff: &[String],
+    kept: Option<usize>,
 ) -> String {
     let id = &task.id;
     let part = task
@@ -153,7 +181,7 @@ fn assigned(
             by(from)
         ),
         format!("Title: {}", literal(&task.title)),
-        brief(&task.brief, brief_by),
+        brief(task, brief_by, kept),
     ];
     lines.extend(handoff.iter().cloned());
     lines.push("When it is finished, run:".to_owned());
@@ -369,4 +397,4 @@ pub(crate) fn fell_to_the_human(task: &Task, previous: &AgentId) -> String {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
