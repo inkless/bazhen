@@ -8,10 +8,11 @@ const SEEDED = "tests/support/fast-check-setup.ts";
 export default defineConfig({
   test: {
     // Read only when a run asks for coverage, as make coverage-ts does: which lines the small and
-    // medium tests run, in target/coverage/ts.
+    // medium tests run, in coverage/ts, which git ignores. Not under the Rust build's folder: the
+    // census of what falsify runs from there reads every path into it.
     coverage: {
       provider: "v8",
-      reportsDirectory: "target/coverage/ts",
+      reportsDirectory: "coverage/ts",
       reporter: ["text-summary", "json-summary", "json", "lcov"],
       include: ["packages/*/src/**", "apps/*/src/**", "scripts/**", "tests/support/**"],
       exclude: ["**/*.test.ts", "**/node_modules/**"],
