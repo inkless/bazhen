@@ -7,6 +7,15 @@ const SEEDED = "tests/support/fast-check-setup.ts";
 
 export default defineConfig({
   test: {
+    // Read only when a run asks for coverage, as make coverage-ts does: which lines the small and
+    // medium tests run, in target/coverage/ts.
+    coverage: {
+      provider: "v8",
+      reportsDirectory: "target/coverage/ts",
+      reporter: ["text-summary", "json-summary", "json", "lcov"],
+      include: ["packages/*/src/**", "apps/*/src/**", "scripts/**", "tests/support/**"],
+      exclude: ["**/*.test.ts", "**/node_modules/**"],
+    },
     projects: [
       {
         test: {

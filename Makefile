@@ -177,6 +177,13 @@ test-medium: ## The medium tests, their binaries built first
 	$(MAKE) rust-schema-check
 	exec scripts/xtask.sh capped --memory 8G --time 20m -- node_modules/.bin/vitest run --project medium $(value ARGS)
 
+.PHONY: coverage-ts
+coverage-ts: ## Which lines the small and medium tests run, in target/coverage/ts: on demand, no gate
+	$(MAKE) build-hook
+	$(MAKE) build-engine
+	$(MAKE) rust-schema-check
+	exec scripts/xtask.sh capped --memory 8G --time 30m -- node_modules/.bin/vitest run --project unit --project medium --coverage.enabled $(value ARGS)
+
 .PHONY: test-bench
 test-bench: ## The benchmarks' tests
 	$(MAKE) build-hook
