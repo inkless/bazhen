@@ -416,7 +416,8 @@ impl Server {
         let spawned = Pty::open(WindowSize::from(self.shared.terminal.size))
             .map_err(|e| e.to_string())
             .and_then(|(pty, slave)| {
-                let child = pty::spawn(slave, spec, holder.reaper()).map_err(|e| e.to_string())?;
+                let child = pty::spawn(slave, spec, holder.reaper(), holder.cgroup())
+                    .map_err(|e| e.to_string())?;
                 Ok((pty, child))
             });
         let (pty, child) = match spawned {
@@ -1350,6 +1351,7 @@ mod tests {
     use rustix::event::PollFlags;
 
     use super::*;
+    use crate::cgroup::ChildCgroup;
     use crate::conn::QUEUE_MARK;
     use crate::ring::Ring;
 
@@ -1438,7 +1440,7 @@ mod tests {
             };
             let reaper = Reaper::new().unwrap();
             let (pty, slave) = Pty::open(WindowSize::from(size)).unwrap();
-            let child = pty::spawn(slave, &process, &reaper).unwrap();
+            let child = pty::spawn(slave, &process, &reaper, &ChildCgroup::none()).unwrap();
             let engine_size = bazhen_holder_engine::Size { cols: 80, rows: 24 };
             let history = bazhen_holder_engine::HistoryRows(history);
             let engine = Walled::new(make, engine_size, history, None);
