@@ -1,7 +1,8 @@
 // Reruns a CI run's failed jobs when one of them never got a runner
 // (.github/workflows/rerun-unacquired.yml), but only when nothing else failed except the gates
 // reporting it: rerunning failed jobs retries every one of them, and a failure on a runner must
-// stay red until a push fixes it.
+// stay red until a push fixes it. A pull request's run is rerun only for a job a check the branch
+// ruleset requires waits on: one that only reports, such as macOS's, merges without it.
 //
 // Usage: node scripts/rerun-unacquired.ts [--dry-run] <run-id>
 // Reads GH_TOKEN and GITHUB_REPOSITORY, and GITHUB_API_URL if set.
@@ -29,6 +30,8 @@ export interface RunFacts {
   attempt: number;
   superseded: boolean;
   jobs: JobFacts[];
+  /** The checks a pull request's run must pass to merge, or null where every job counts. */
+  required: Set<string> | null;
 }
 
 export interface Verdict {
@@ -57,9 +60,51 @@ export function gateNames(workflow: string): Set<string> {
   return names;
 }
 
+/** A job's `name:`, or else its key. */
+const nameOf = (key: string, lines: string[]): string =>
+  lines
+    .find((line) => line.startsWith("    name:"))
+    ?.slice(10)
+    .trim() ?? key;
+
+/** What a job's runs are named, each expression in its name standing for any text. */
+function namesOf(key: string, lines: string[]): RegExp {
+  const escaped = nameOf(key, lines)
+    .split(/\$\{\{.*?\}\}/)
+    .map((part) => part.replace(/[.*+?^$()[\]{}|\\]/g, "\\$&"));
+  return new RegExp(`^${escaped.join(".+")}$`);
+}
+
+/** Each check of `gateNames`, with what the runs of the jobs it needs are named. */
+export function reportedBy(workflow: string): Map<string, RegExp[]> {
+  const jobs = workflowJobs(workflow);
+  const gates = gateNames(workflow);
+  const reports = new Map<string, RegExp[]>();
+  for (const [key, lines] of jobs) {
+    const gate = nameOf(key, lines);
+    if (!gates.has(gate)) continue;
+    const needs = (lines.find((line) => line.startsWith("    needs:"))?.slice(10) ?? "")
+      .replace(/[[\]]/g, "")
+      .split(",")
+      .map((need) => need.trim());
+    reports.set(
+      gate,
+      needs.flatMap((need) => {
+        const job = jobs.get(need);
+        return job === undefined ? [] : [namesOf(need, job)];
+      }),
+    );
+  }
+  return reports;
+}
+
 const quoted = (jobs: JobFacts[]) => jobs.map((job) => JSON.stringify(job.name)).join(", ");
 
-export function decide(run: RunFacts, gates: Set<string>): Verdict {
+export function decide(
+  run: RunFacts,
+  gates: Set<string>,
+  reports: Map<string, RegExp[]> = new Map(),
+): Verdict {
   if (run.conclusion !== "failure") {
     return {
       rerun: false,
@@ -84,6 +129,22 @@ export function decide(run: RunFacts, gates: Set<string>): Verdict {
       why:
         `${quoted(own)} failed on a runner, and a rerun of the failed jobs would retry it too; ` +
         `${quoted(unacquired)} never got a runner, and the next push runs it.`,
+    };
+  }
+  const { required } = run;
+  if (
+    required !== null &&
+    !unacquired.some(
+      (job) =>
+        required.has(job.name) ||
+        [...reports].some(
+          ([gate, names]) => required.has(gate) && names.some((name) => name.test(job.name)),
+        ),
+    )
+  ) {
+    return {
+      rerun: false,
+      why: `${quoted(unacquired)} never got a runner, and no check a pull request must pass waits on it.`,
     };
   }
   return { rerun: true, why: `${quoted(unacquired)} never got a runner.` };
@@ -233,12 +294,43 @@ async function notAcquired(api: Api, job: ApiJob): Promise<boolean> {
   return mayBeUnacquired(job) && saysUnacquired(await api(`check-runs/${job.id}/annotations`));
 }
 
+/** The status checks the rules of a branch, as the API lists them, require; null when they hold no
+ * rule that requires checks, as then the checks may be required where this list doesn't show. */
+export function requiredChecks(rules: unknown): Set<string> | null {
+  let checks: Set<string> | null = null;
+  for (const rule of list(rules, "rules")) {
+    if (at(rule, "type") !== "required_status_checks") continue;
+    checks ??= new Set();
+    for (const check of list(at(at(rule, "parameters"), "required_status_checks"), "checks")) {
+      checks.add(text(at(check, "context"), "check context"));
+    }
+  }
+  return checks;
+}
+
+/** What a pull request's run must pass to merge; null, so every job counts, for any other run, a
+ * fork's, whose base the run doesn't say, or one whose base's rules can't be read. */
+export async function mustPass(
+  api: Api,
+  run: Pick<ApiRun, "event" | "pull">,
+): Promise<Set<string> | null> {
+  if (run.event !== "pull_request" || run.pull === undefined) return null;
+  try {
+    const base = text(at(at(await api(`pulls/${run.pull}`), "base"), "ref"), "pull request base");
+    return requiredChecks(await api(`rules/branches/${encodeURIComponent(base)}`));
+  } catch (error) {
+    console.log(`the base's required checks are unknown, so every job counts: ${String(error)}`);
+    return null;
+  }
+}
+
 async function facts(api: Api, id: string, run: ApiRun): Promise<RunFacts> {
   const jobs = await readJobs(api, id, run.attempt);
   return {
     conclusion: run.conclusion,
     attempt: run.attempt,
     superseded: await superseded(api, id, run),
+    required: await mustPass(api, run),
     jobs: await Promise.all(
       jobs.map(async (job) => ({
         name: job.name,
@@ -268,7 +360,7 @@ async function main(args: string[]): Promise<number> {
     return 0;
   }
   const ci = readFileSync(fileURLToPath(new URL(`../${CI_PATH}`, import.meta.url)), "utf8");
-  const verdict = decide(await facts(api, id, run), gateNames(ci));
+  const verdict = decide(await facts(api, id, run), gateNames(ci), reportedBy(ci));
   console.log(`run ${id}: ${verdict.rerun ? "rerun" : "leave"}: ${verdict.why}`);
   if (verdict.rerun && !dryRun) await api(`actions/runs/${id}/rerun-failed-jobs`, "POST");
   return 0;
