@@ -294,11 +294,13 @@ async function notAcquired(api: Api, job: ApiJob): Promise<boolean> {
   return mayBeUnacquired(job) && saysUnacquired(await api(`check-runs/${job.id}/annotations`));
 }
 
-/** The status checks the rules of a branch, as the API lists them, require. */
-export function requiredChecks(rules: unknown): Set<string> {
-  const checks = new Set<string>();
+/** The status checks the rules of a branch, as the API lists them, require; null when they hold no
+ * rule that requires checks, as then the checks may be required where this list doesn't show. */
+export function requiredChecks(rules: unknown): Set<string> | null {
+  let checks: Set<string> | null = null;
   for (const rule of list(rules, "rules")) {
     if (at(rule, "type") !== "required_status_checks") continue;
+    checks ??= new Set();
     for (const check of list(at(at(rule, "parameters"), "required_status_checks"), "checks")) {
       checks.add(text(at(check, "context"), "check context"));
     }
@@ -306,12 +308,20 @@ export function requiredChecks(rules: unknown): Set<string> {
   return checks;
 }
 
-/** What a pull request's run must pass to merge; null for any other run, or a fork's, whose base
- * the run doesn't say, so every job of it counts. */
-async function mustPass(api: Api, run: ApiRun): Promise<Set<string> | null> {
+/** What a pull request's run must pass to merge; null, so every job counts, for any other run, a
+ * fork's, whose base the run doesn't say, or one whose base's rules can't be read. */
+export async function mustPass(
+  api: Api,
+  run: Pick<ApiRun, "event" | "pull">,
+): Promise<Set<string> | null> {
   if (run.event !== "pull_request" || run.pull === undefined) return null;
-  const base = text(at(at(await api(`pulls/${run.pull}`), "base"), "ref"), "pull request base");
-  return requiredChecks(await api(`rules/branches/${encodeURIComponent(base)}`));
+  try {
+    const base = text(at(at(await api(`pulls/${run.pull}`), "base"), "ref"), "pull request base");
+    return requiredChecks(await api(`rules/branches/${encodeURIComponent(base)}`));
+  } catch (error) {
+    console.log(`the base's required checks are unknown, so every job counts: ${String(error)}`);
+    return null;
+  }
 }
 
 async function facts(api: Api, id: string, run: ApiRun): Promise<RunFacts> {

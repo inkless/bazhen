@@ -5,6 +5,7 @@ import {
   decide,
   gateNames,
   mayBeUnacquired,
+  mustPass,
   newerRunListed,
   pullMovedOn,
   reportedBy,
@@ -169,7 +170,40 @@ describe("requiredChecks", () => {
       },
     ];
 
-    expect([...requiredChecks(rules)]).toEqual(["rust (linux)", "e2e"]);
+    expect(requiredChecks(rules)).toEqual(new Set(["rust (linux)", "e2e"]));
+  });
+
+  it("knows of none when no rule requires checks, as they may be required elsewhere", () => {
+    expect(requiredChecks([{ type: "deletion" }])).toBeNull();
+  });
+});
+
+/** An API that answers the paths it is given, and fails any other as GitHub's limit would. */
+const answering =
+  (answers: Record<string, unknown>) =>
+  async (path: string): Promise<unknown> => {
+    if (path in answers) return answers[path];
+    throw new Error(`GET ${path}: 403 secondary rate limit`);
+  };
+
+describe("mustPass", () => {
+  const pull = { event: "pull_request", pull: 7 };
+  const base = { base: { ref: "main" } };
+
+  it("reads what a pull request's base requires", async () => {
+    const rules = [
+      {
+        type: "required_status_checks",
+        parameters: { required_status_checks: [{ context: "e2e" }] },
+      },
+    ];
+    const api = answering({ "pulls/7": base, "rules/branches/main": rules });
+
+    expect(await mustPass(api, pull)).toEqual(new Set(["e2e"]));
+  });
+
+  it("counts every job when the base's rules can't be read", async () => {
+    expect(await mustPass(answering({ "pulls/7": base }), pull)).toBeNull();
   });
 });
 
