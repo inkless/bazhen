@@ -1220,6 +1220,81 @@ fn logs_a_prompt_its_tui_gave_that_an_agent_on_no_session_refused_and_none_from_
 }
 
 #[test]
+fn refuses_a_prompt_from_another_session_that_waited_on_the_start_once_the_agent_is_on_its_own() {
+    let said = crate::shells::tests::Said::default();
+    let _logging = said.logging();
+    let Launching {
+        rt,
+        held,
+        launch,
+        f,
+    } = launching(DEADLINE);
+    let (hooks, agent) = (&f.shared.hooks, f.agent.clone());
+    let hook = f.request(
+        HOOK_PROTOCOL_VERSION,
+        "UserPromptSubmit",
+        &prompt("session-9"),
+    );
+    let peer = peer_on(&[(ROOT, "claude")]);
+    let (waited, ingested) = rt.block_on(async {
+        let mut ingesting = std::pin::pin!(hooks.ingest(&f.shared, &agent, &hook, Some(&peer)));
+        let early = until_on_start_or_taken(hooks, &agent, &mut ingesting).await;
+        // The start binds the agent to its own session, session-1.
+        held.go.add_permits(1);
+        launch.await.unwrap().unwrap();
+        let waited = early.is_none();
+        let ingested = match early {
+            Some(ingested) => ingested,
+            None => ingesting.await,
+        };
+        (waited, ingested.is_ok())
+    });
+    assert_eq!(
+        (
+            waited,
+            ingested,
+            f.of("agent.ready"),
+            said.times("dropped the")
+        ),
+        (true, true, vec![], 0),
+        "{}",
+        said.text()
+    );
+}
+
+#[test]
+fn stops_waiting_on_a_start_before_the_hook_s_client_gives_up_on_it() {
+    let Launching { rt, launch, f, .. } = launching(START_WAIT);
+    let fold = json!({
+        "hook_event_name": "PostToolUse", "session_id": "session-1", "tool_use_id": "toolu_1",
+        "prompt_id": "prompt-1", "tool_name": "Bash", "tool_input": { "command": "ls" },
+        "tool_response": { "stdout": "" },
+    });
+    let fold = f.request(HOOK_PROTOCOL_VERSION, "PostToolUse", &fold);
+    let peer = peer_on(&[(ROOT, "claude")]);
+    let began = std::time::Instant::now();
+    let ingested = rt.block_on(
+        f.shared
+            .hooks
+            .ingest(&f.shared, &f.agent, &fold, Some(&peer)),
+    );
+    let took = began.elapsed();
+    launch.abort();
+    assert!(rt.block_on(launch).is_err_and(|e| e.is_cancelled()));
+    // Claude Code's harness bounds a fold's wait at 1 s, a second short of bazhen-hook's 2 s:
+    // its client is still there to be refused, which the caller logs.
+    assert_eq!(
+        (
+            took >= Duration::from_secs(1),
+            took < DEADLINE,
+            ingested.err().as_deref(),
+        ),
+        (true, true, Some(UNBOUND)),
+        "took {took:?}"
+    );
+}
+
+#[test]
 fn forgets_the_agent_once_a_hook_waiting_on_its_start_fails() {
     let f = fixture_waiting(DEADLINE);
     let (hooks, agent) = (&f.shared.hooks, f.agent.clone());

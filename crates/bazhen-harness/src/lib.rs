@@ -88,6 +88,12 @@ pub trait Harness: Send + Sync {
     /// What to tell the user when an agent's TUI never says it is up, for a harness whose sign
     /// of it can fail to come.
     fn not_ready_hint(&self) -> Option<&'static str>;
+    /// The longest a hook of `event` may wait for its agent's start to be recorded, short of when
+    /// its client gives up on it: a hook its client dropped is never answered, and its refusal
+    /// never logged. None when the client outlasts any start.
+    fn hook_start_wait(&self, _event: &str) -> Option<Duration> {
+        None
+    }
     /// Whether the agent can be sent mail now, asked before the mail is queued.
     ///
     /// # Errors

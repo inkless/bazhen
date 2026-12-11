@@ -56,7 +56,9 @@ use crate::writer::Writer;
 
 /// How long a hook that asks for the agent's owner, from a session the agent isn't on, waits for
 /// the agent's start to be recorded: the TUI can start its session, and take a prompt in it,
-/// before its terminal says it runs, and a launch binds the agent to its session only then.
+/// before its terminal says it runs, and a launch binds the agent to its session only then. A
+/// hook whose client gives up sooner waits less, as its harness says
+/// ([`bazhen_harness::Harness::hook_start_wait`]).
 const START_WAIT: Duration = Duration::from_secs(30);
 
 /// The longest text from a hook a log line quotes, in characters.
@@ -636,7 +638,8 @@ impl Hooks {
         // agent, and whether the hook moves it, is decided in its turn.
         if may_own && !binding::in_session(&binding, &origin) {
             let _waiting = came.waiting_on_start();
-            self.started(&shared.store, agent).await?;
+            let within = harness.hook_start_wait(hook.event.as_str());
+            self.started(&shared.store, agent, within).await?;
         }
         let turn = came.into_turn().await;
         let rebinds = may_own && starts && !turn.overtaken();
@@ -1263,8 +1266,14 @@ impl Hooks {
         Ok(())
     }
 
-    /// Waits, at most the start wait, while `agent`'s start is still being recorded.
-    async fn started(&self, store: &Writer, agent: &AgentId) -> Result<(), String> {
+    /// Waits, at most the start wait and at most `within`, while `agent`'s start is still being
+    /// recorded.
+    async fn started(
+        &self,
+        store: &Writer,
+        agent: &AgentId,
+        within: Option<Duration>,
+    ) -> Result<(), String> {
         let mut committed = store.committed();
         let recorded = async {
             loop {
@@ -1278,9 +1287,8 @@ impl Hooks {
                 }
             }
         };
-        tokio::time::timeout(self.start_wait, recorded)
-            .await
-            .unwrap_or(Ok(()))
+        let wait = within.map_or(self.start_wait, |within| within.min(self.start_wait));
+        tokio::time::timeout(wait, recorded).await.unwrap_or(Ok(()))
     }
 }
 

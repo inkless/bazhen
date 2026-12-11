@@ -921,3 +921,20 @@ fn says_mail_reaches_the_waiter_and_a_turn_only_while_working() {
         [true, true, false, false]
     );
 }
+
+#[test]
+fn bounds_a_hook_s_wait_on_a_start_a_second_short_of_when_its_client_gives_up() {
+    let harness = ClaudeCode::new(deps(&[], None));
+    let waits = [
+        "UserPromptSubmit",
+        "PreToolUse",
+        "PostToolUse",
+        "PermissionRequest",
+        "wait",
+    ]
+    .map(|event| harness.hook_start_wait(event));
+    let secs = |s| Some(Duration::from_secs(s));
+    // Claude Code kills a prompt's hook at 10 s; bazhen-hook gives up on a fold at 2 s; a
+    // permission request's 60 s hold the inbox's 50 s inside them; a waiter outlives any start.
+    assert_eq!(waits, [secs(9), secs(9), secs(1), secs(9), None]);
+}
