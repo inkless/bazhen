@@ -358,6 +358,13 @@ impl FullHistory {
         clear_wide_chars_cut_off(&mut self.term);
     }
 
+    /// [`FullHistory::resize`] in one reflow, as alacritty resizes.
+    fn resize_in_one(&mut self, size: Size) {
+        self.term.resize(size.usable());
+        mark_widened_rows(&mut self.term);
+        clear_wide_chars_cut_off(&mut self.term);
+    }
+
     fn size(&self) -> Size {
         let grid = self.term.grid();
         Size {
@@ -739,6 +746,29 @@ fn assert_same_visible_cells(
     );
 }
 
+/// Each line, its rows joined where they wrap, as the cells that draw something, a background or
+/// an attribute a blank shows, history first: a reflow may move blanks within a line, but not
+/// where one line ends and the next starts.
+fn lines(rows: &[Cells]) -> Vec<Vec<Cell>> {
+    let mut lines = Vec::new();
+    let mut line = Vec::new();
+    for row in rows {
+        line.push(row.clone());
+        if !wraps(row) {
+            lines.push(coloured(&line));
+            line.clear();
+        }
+    }
+    if !line.is_empty() {
+        lines.push(coloured(&line));
+    }
+    lines
+}
+
+fn text_of_lines(lines: &[Vec<Cell>]) -> String {
+    lines.iter().map(|line| text_of(line) + "\n").collect()
+}
+
 fn text_of(cells: &[Cell]) -> String {
     cells.iter().map(|cell| cell.c).collect()
 }
@@ -952,7 +982,7 @@ proptest! {
     }
 
     #[test]
-    fn a_resize_in_steps_keeps_every_cell_one_reflow_keeps_in_order(
+    fn a_resize_in_steps_keeps_the_lines_and_cursor_one_reflow_keeps(
         size in size(),
         actions in prop::collection::vec(output(), 0..80),
         (cols, rows) in (1u16..30, 1u16..12),
@@ -963,18 +993,41 @@ proptest! {
             stepped.advance(bytes.as_bytes());
             once.advance(bytes.as_bytes());
         }
+        let offset = |side: &FullHistory| {
+            cursor_offset(&side.term, |lines| write_scrollback(side.term.grid(), lines))
+        };
+        let wide = once.rows().iter().flatten().any(|cell| cell.flags.contains(Flags::WIDE_CHAR));
+        let primary = !once.alternate();
+        let before = offset(&once);
         let to = Size { cols, rows }.usable();
         stepped.resize(to);
-        once.term.resize(to);
-        mark_widened_rows(&mut once.term);
-        clear_wide_chars_cut_off(&mut once.term);
-        let (ours, theirs) = (coloured(&stepped.rows()), coloured(&once.rows()));
+        once.resize_in_one(to);
+        let kept = primary && !wide && offset(&once) == before;
+        for side in [&mut stepped, &mut once] {
+            // Back to the primary, as the steps left it, so its lines are compared too: putting
+            // the primary back sets its saved cursor to its cursor, as `Engine::resize` does, for
+            // the return to restore.
+            drop(PrimaryShown::new(&mut side.term));
+            side.advance(b"\x1b[?1049l");
+        }
+        let (ours, theirs) = (lines(&stepped.rows()), lines(&once.rows()));
         prop_assert!(
             ours == theirs,
             "in steps:\n{}\nin one:\n{}",
-            text_of(&ours),
-            text_of(&theirs)
+            text_of_lines(&ours),
+            text_of_lines(&theirs)
         );
+        // alacritty doesn't always keep the cursor as far into its line: beside a wide char a
+        // step moves to the next row (see `Engine::resize`), and where its line grows taller than
+        // the screen it is held on the screen, as far into a row as each width leaves it. Where
+        // one reflow keeps it, without wide chars, the steps must too.
+        if kept {
+            let cursor = |side: &FullHistory| {
+                let cursor = &side.term.grid().cursor;
+                (cursor.point, cursor.input_needs_wrap)
+            };
+            prop_assert_eq!(cursor(&stepped), cursor(&once));
+        }
     }
 
     #[test]
