@@ -337,9 +337,18 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: make test-rust-all ARGS=shell_integration
 
-  e2e:
+  # The browser suite in two shards side by side, each building what it runs: its tests took
+  # 4.6 minutes on one worker after 3.5 of builds, the longest job but the Rust legs. Playwright
+  # deals the spec files out, so between them the shards run each test once. Each shard starts
+  # its own daemons.
+  e2e-shard:
+    name: e2e (${{ matrix.shard }}/2)
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -360,8 +369,11 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @bazhen/e2e-tests exec playwright install --with-deps chromium
       # Under the job's 20 minutes, so the upload below still gets its turn when a run hangs.
-      - run: make test-e2e
+      - name: make test-e2e
         timeout-minutes: 17
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: make test-e2e ARGS="--shard $SHARD/2"
       # The report and traces of a run that failed or hit its time limit; always(), since a hang
       # is what they are for. Anyone can download them: they hold only the run's throwaway
       # daemons' device cookie and pairing codes, and screens of synthetic sessions, and no
@@ -369,12 +381,27 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: e2e-report
+          name: e2e-report-${{ matrix.shard }}
           path: |
             tests/e2e/playwright-report
             tests/e2e/test-results
           retention-days: 7
           if-no-files-found: ignore
+
+  # The check the branch ruleset requires, standing for the shards as `rust (linux)` does for its
+  # legs: it passes only when both did, and a cancelled run cancels it.
+  e2e:
+    needs: e2e-shard
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Both shards passed
+        env:
+          RESULT: ${{ needs.e2e-shard.result }}
+        run: |
+          echo "e2e (1/2) and e2e (2/2): $RESULT"
+          test "$RESULT" = success
 
   # The branch's falsify, and the base's for a branch that changes falsify (`falsify --by-base`),
   # each on a runner of its own: one triggered base run does the head's work over again, and the two
