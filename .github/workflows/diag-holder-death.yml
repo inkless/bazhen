@@ -1,0 +1,65 @@
+name: Diag holder death at cap, against the fix
+on:
+  push:
+    branches: [gz/bz-769-diag-loop-fixed]
+permissions:
+  contents: read
+env:
+  HUSKY: 0
+jobs:
+  containment:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: [1, 2, 3, 4]
+    steps:
+      # It starts holders and drives an OOM kill, so it runs only on a host thrown away after use.
+      - name: Mark the runner disposable
+        run: sudo touch /etc/bazhen-disposable-host
+      - name: Start a systemd user manager for the runner's user
+        run: |
+          sudo loginctl enable-linger "$USER"
+          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+      # The suite says why terminals can't be contained, if they can't; this shows what it saw.
+      - name: Wait for the user manager, and show its memory controller
+        run: |
+          for _ in $(seq 30); do systemctl --user show-environment >/dev/null 2>&1 && break; sleep 1; done
+          systemctl --user --no-pager status || true
+          uid=$(id -u)
+          cat "/sys/fs/cgroup/user.slice/user-$uid.slice/user@$uid.service/cgroup.subtree_control" || true
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+      # The Rust half runs through nextest's containment profile.
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: cargo-nextest@0.9.152
+      - run: pnpm install --frozen-lockfile
+      - run: make test-containment
+        continue-on-error: true
+      - name: Loop the cap case
+        run: |
+          pass=0; fail=0
+          for i in $(seq 70); do
+            if make test-rust-containment ARGS=kills_only_the_process_past_a_terminals_memory_cap_its_holder_and_other_terminals_run_on > "run-$i.txt" 2>&1 &&
+               make test-rust-containment ARGS=keeps_a_terminals_holder_when_memory_its_child_left_holds_the_cap >> "run-$i.txt" 2>&1; then
+              pass=$((pass+1))
+            else
+              fail=$((fail+1)); echo "=== FAILED iteration $i"; tail -60 "run-$i.txt"
+            fi
+          done
+          echo "pass=$pass fail=$fail"
+          grep -h "DIAG holder" run-*.txt | grep -v "exited ExitStatus(unix_wait_status(0))" | sort | uniq -c | head -40 || true
+      - name: Kernel OOM reports
+        if: always()
+        run: |
+          sudo dmesg -T | grep -E "invoked oom-killer|oom-kill:|Killed process|Memory cgroup out of memory" | sed -E 's/^\[[^]]*\] //' | sed -E 's/pid=[0-9]+|pid [0-9]+/pid N/g' | sort | uniq -c | sort -rn | head -40
+          echo ---- reports naming the holder as a victim
+          sudo dmesg -T | grep -B60 "Killed process [0-9]* (bazhen-holder)" | head -300 || true
