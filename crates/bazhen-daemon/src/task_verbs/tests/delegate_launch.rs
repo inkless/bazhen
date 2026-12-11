@@ -408,7 +408,7 @@ fn delegates_nothing_for_a_request_repeated_while_its_launch_fails() {
 }
 
 #[test]
-fn launches_for_a_brief_whose_mail_is_at_the_limit_and_nothing_for_one_past_it() {
+fn launches_for_a_brief_whose_mail_is_past_the_limit_cutting_it_short_in_the_mail() {
     let f = fixture(pull());
     coordinated(&f, "p", &f.to);
     // The brief's mail to a running agent is as long as the one a launched agent gets.
@@ -423,21 +423,30 @@ fn launches_for_a_brief_whose_mail_is_at_the_limit_and_nothing_for_one_past_it()
         body["brief"] = json!("x".repeat(brief));
         body
     };
-    let at = delegate_as(&f, Some(&f.to), &with("d1", MAIL_LIMIT - around));
+    let at = subtask(&delegate_as(
+        &f,
+        Some(&f.to),
+        &with("d1", MAIL_LIMIT - around),
+    ));
+    let at_mail = bodies(&f).pop().unwrap();
     let count = agents(&f);
-    let past = refused(&delegate_as(
+    let past = subtask(&delegate_as(
         &f,
         Some(&f.to),
         &with("d2", MAIL_LIMIT - around + 1),
     ));
+    let past_mail = bodies(&f).pop().unwrap();
+    let cut = |task: &str| crate::task_mail::brief_cut(&TaskId::parse(task).unwrap());
     assert_eq!(
         (
-            at.0,
-            past.0,
-            past.1.starts_with("the message to the agent would be "),
+            (at_mail.contains(&cut(&at)), length(&at_mail)),
+            (
+                past_mail.contains(&cut(&past)),
+                length(&past_mail) <= MAIL_LIMIT
+            ),
             agents(&f)
         ),
-        (200, 400, true, count)
+        ((false, MAIL_LIMIT), (true, true), count + 1)
     );
 }
 

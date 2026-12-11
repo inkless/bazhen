@@ -6,6 +6,7 @@ use axum::body::Body;
 use bazhen_core::roles::RoleBook;
 use bazhen_harness::Delivery;
 use bazhen_protocol::agents::{HarnessId, LaunchAgentRequest};
+use bazhen_protocol::text::TASK_BRIEF_MAX_CHARS;
 use bazhen_store::{NewNote, NewTask};
 use serde_json::{Value, json};
 use tower::ServiceExt as _;
@@ -353,17 +354,20 @@ fn hands_over_the_mail_of_an_assignment_whose_caller_left_before_it_committed() 
 }
 
 #[test]
-fn refuses_a_brief_too_long_for_the_mailbox_recording_nothing() {
+fn gives_out_a_task_made_with_a_brief_too_long_to_carry_cutting_it_short_in_the_mail() {
     let f = fixture(pull());
-    let task = made(&f, "c", &"x".repeat(19_950));
-    let (status, message) = refused(&assign_as(&f, None, &task, "a", f.to.as_str(), "worker"));
+    let task = made(&f, "c", &"x".repeat(TASK_BRIEF_MAX_CHARS));
+    let status = assign_as(&f, None, &task, "a", f.to.as_str(), "worker").0;
+    let mail = bodies(&f).pop().unwrap_or_default();
+    let cut = crate::task_mail::brief_cut(&TaskId::parse(&task).unwrap());
     assert_eq!(
         (
             status,
-            message.starts_with("the message to the agent would be "),
-            granted(&f)
+            granted(&f),
+            mail.contains(&format!("xxx\n\n{cut}\n\n")),
+            length(&mail) <= MAIL_LIMIT
         ),
-        (400, true, 0)
+        (200, 1, true, true)
     );
 }
 
