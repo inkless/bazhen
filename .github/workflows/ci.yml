@@ -296,7 +296,7 @@ jobs:
           test "$RESULT" = success
 
   # The rust legs run the daemon's api tests. This job runs make dev's suite, and the api tests of
-  # shell integration again on each image's own fish. Its name and matrix are the checks the branch
+  # shell integration again on 24.04's own fish. Its name and matrix are the check the branch
   # ruleset requires.
   api:
     name: api (${{ matrix.os }})
@@ -309,8 +309,8 @@ jobs:
       matrix:
         # Linux only, as in `check`: the real suites refuse any host but a marked Linux one.
         # 24.04's fish (3.7) is one the shell integration types a restarted shell's line back into,
-        # and the latest image's isn't, so between them the shell-integration tests cover both.
-        os: [ubuntu-latest, ubuntu-24.04]
+        # and the latest image's isn't: the rust legs, on the latest image, cover the other.
+        os: [ubuntu-24.04]
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
