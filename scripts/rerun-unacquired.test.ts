@@ -7,6 +7,8 @@ import {
   mayBeUnacquired,
   newerRunListed,
   pullMovedOn,
+  reportedBy,
+  requiredChecks,
   saysUnacquired,
 } from "./rerun-unacquired.ts";
 
@@ -25,6 +27,7 @@ const run = (jobs: JobFacts[], over: Partial<RunFacts> = {}): RunFacts => ({
   attempt: 1,
   superseded: false,
   jobs,
+  required: null,
   ...over,
 });
 
@@ -84,6 +87,89 @@ describe("decide", () => {
         decide(run(jobs), GATES),
       ].map((verdict) => verdict.rerun),
     ).toEqual([false, false, false, true]);
+  });
+});
+
+describe("decide, on a pull request's run", () => {
+  const reports = new Map([
+    ["rust (linux)", [/^rust \(linux, .+\)$/]],
+    ["rust (macos)", [/^rust \(macos, .+\)$/]],
+  ]);
+  const required = new Set(["rust (linux)", "api (ubuntu-24.04)"]);
+
+  it("leaves it when no check the pull request must pass waits on a leg without a runner", () => {
+    const verdict = decide(
+      run([unacquired("rust (macos, tests 1/3)"), failed("rust (macos)")], { required }),
+      GATES,
+      reports,
+    );
+
+    expect(verdict).toEqual({
+      rerun: false,
+      why: '"rust (macos, tests 1/3)" never got a runner, and no check a pull request must pass waits on it.',
+    });
+  });
+
+  it("reruns it for a leg a required check reports, or a required job, though another is optional", () => {
+    const verdicts = [
+      [unacquired("rust (linux, tests 2/3)"), unacquired("rust (macos, gates)")],
+      [unacquired("api (ubuntu-24.04)")],
+    ].map((jobs) => decide(run([...jobs, failed("rust (macos)")], { required }), GATES, reports));
+
+    expect(verdicts.map((verdict) => verdict.rerun)).toEqual([true, true]);
+  });
+
+  it("counts every job of a run that isn't a pull request's", () => {
+    const verdict = decide(
+      run([unacquired("rust (macos, tests 1/3)"), failed("rust (macos)")]),
+      GATES,
+      reports,
+    );
+
+    expect(verdict.rerun).toBe(true);
+  });
+});
+
+describe("reportedBy", () => {
+  it("gives each check that reports others the names its needed jobs' runs take", () => {
+    const workflow = [
+      "jobs:",
+      "  rust-macos:",
+      "    name: rust (macos, ${{ matrix.leg }})",
+      "  e2e-shard:",
+      "    name: e2e (${{ matrix.shard }}/2)",
+      "  rust-macos-passed:",
+      "    name: rust (macos)",
+      "    needs: rust-macos",
+      "    if: ${{ !cancelled() }}",
+      "  e2e:",
+      "    needs: [e2e-shard, rust-macos]",
+      "    if: ${{ !cancelled() }}",
+    ].join("\n");
+    const reports = reportedBy(workflow);
+    const reporting = (name: string) =>
+      [...reports].filter(([, names]) => names.some((n) => n.test(name))).map(([gate]) => gate);
+
+    expect([
+      reporting("rust (macos, tests 1/3)"),
+      reporting("e2e (2/2)"),
+      reporting("rust (macos)"),
+      reporting("rust (linux, gates)"),
+    ]).toEqual([["rust (macos)", "e2e"], ["e2e"], [], []]);
+  });
+});
+
+describe("requiredChecks", () => {
+  it("names the status checks a branch's rules require, and no other rule's", () => {
+    const rules = [
+      { type: "deletion" },
+      {
+        type: "required_status_checks",
+        parameters: { required_status_checks: [{ context: "rust (linux)" }, { context: "e2e" }] },
+      },
+    ];
+
+    expect([...requiredChecks(rules)]).toEqual(["rust (linux)", "e2e"]);
   });
 });
 
