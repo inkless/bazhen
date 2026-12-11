@@ -389,7 +389,8 @@ impl Reads<'_> {
             .and_then(|payload| payload.get("detail")?.as_str().map(str::to_owned)))
     }
 
-    /// Every terminal not yet ended that a runtime holds.
+    /// Every terminal not yet ended that a runtime holds, a lost one included: what ran it isn't
+    /// proved gone.
     ///
     /// # Errors
     ///

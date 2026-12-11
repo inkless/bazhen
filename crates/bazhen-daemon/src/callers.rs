@@ -1654,6 +1654,40 @@ mod tests {
             thread.finish();
         }
 
+        /// A shell lost while its holder, pid 30, may still run, the holder adopted by a Codex
+        /// app-server, pid 900: a process in the shell, root 300, naming agent 1's thread runs in
+        /// Bazhen's terminal and is refused, not taken for the thread's agent.
+        #[test]
+        fn refuses_a_caller_naming_a_thread_under_a_lost_shells_holder_an_app_server_adopted() {
+            let (dir, store, thread) = daemon();
+            rusqlite::Connection::open(dir.path().join("bazhen.db"))
+                .unwrap()
+                .execute_batch(
+                    "INSERT INTO terminals (id, host_id, state, generation, locator, kind,
+                       created_event_id, updated_event_id)
+                       SELECT 'term_2', id, 'lost', 0, '{\"childPid\":300,\"holderPid\":30}',
+                         'shell', 1, 1 FROM host;",
+                )
+                .unwrap();
+            let in_shell = peer(350, &[300, 30, 900, 1], Some(900));
+            assert_eq!(
+                ask(
+                    router(&store, Some(reading(Ok(in_shell)))),
+                    "GET",
+                    "/v1/caller",
+                    &[("bazhen-codex-thread", THREAD)],
+                    None,
+                    true
+                ),
+                refused(
+                    "forbidden",
+                    "the caller runs in Bazhen's terminal, which no app-server above it started \
+                     as a tool call"
+                )
+            );
+            thread.finish();
+        }
+
         #[test]
         fn refuses_a_caller_under_the_runtime_in_no_terminal_but_on_the_routes_that_identify_their_own()
          {

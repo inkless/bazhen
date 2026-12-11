@@ -855,9 +855,13 @@ impl Reading {
 /// and the holder starts the root. One of them between the caller and the app-server puts the
 /// caller in Bazhen's terminal, under a server that runs Bazhen or adopted part of it, as one that
 /// is a child subreaper does when the `capped` it ran the daemon over exits. That caller is
-/// refused too, whatever made its line, and before the daemon's line is read. An agent's root
-/// there needs no check: the caller is read by it, or refused, before it is taken for a tool call.
-/// Nor does the daemon: a line that holds it holds the daemon's own line above it.
+/// refused too, whatever made its line, and before the daemon's line is read. A lost terminal's
+/// holder and root count as well: what ran it isn't proved gone, and a holder whose socket has
+/// gone may still run. The pid of one that has gone may be another process's by now, so a tool
+/// call can be refused for it, rarely; missing a holder that still runs would take its terminal's
+/// process for a tool call. An agent's root there needs no check: the caller is read by it, or
+/// refused, before it is taken for a tool call. Nor does the daemon: a line that holds it holds
+/// the daemon's own line above it.
 pub(crate) fn reading_of(peer: &Peer, terminals: &TerminalPids, probes: Probes<'_>) -> Reading {
     let line: Vec<i32> = std::iter::once(peer.pid)
         .chain(peer.ancestors.iter().copied())
