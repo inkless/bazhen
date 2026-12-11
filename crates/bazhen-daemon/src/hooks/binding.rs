@@ -36,11 +36,18 @@ pub(crate) fn ran_by_pane(peer: &Peer, root: i32) -> bool {
 
 /// Whether `origin` is the session the agent is bound to.
 pub(crate) fn in_session(binding: &AgentBinding, origin: &Origin) -> bool {
-    let bound = binding.session.as_ref().map(|session| SessionRef {
-        kind: session.kind,
-        id: session.id.clone(),
-    });
-    origin.session.is_some() && origin.session == bound
+    origin
+        .session
+        .as_ref()
+        .is_some_and(|session| on(binding, session))
+}
+
+/// Whether the agent is bound to `session`.
+pub(crate) fn on(binding: &AgentBinding, session: &SessionRef) -> bool {
+    binding
+        .session
+        .as_ref()
+        .is_some_and(|bound| bound.kind == session.kind && bound.id == session.id)
 }
 
 /// Whether the agent's start is still being recorded: a hook from it may come before its

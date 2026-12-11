@@ -17,10 +17,10 @@ use crate::readiness::{Source, StoreSource, follow};
 /// A deadline short enough to wait out, and long enough that a look before it comes in time.
 const SOON: Duration = Duration::from_millis(600);
 /// A deadline no test waits out.
-const LATER: Duration = Duration::from_secs(600);
+pub(super) const LATER: Duration = Duration::from_secs(600);
 
 /// A follower on a task of its own, until it is stopped.
-struct Following {
+pub(super) struct Following {
     stop: CancellationToken,
     task: tokio::task::JoinHandle<()>,
 }
@@ -32,13 +32,17 @@ impl Following {
     }
 
     /// Stops the follower; whether it ended by the deadline.
-    async fn stopped(self) -> bool {
+    pub(super) async fn stopped(self) -> bool {
         self.stop.cancel();
         tokio::time::timeout(DEADLINE, self.task).await.is_ok()
     }
 }
 
-fn following(f: &Fixture, source: impl Source + 'static, deadline: Duration) -> Following {
+pub(super) fn following(
+    f: &Fixture,
+    source: impl Source + 'static,
+    deadline: Duration,
+) -> Following {
     let stop = CancellationToken::new();
     let task = TaskTracker::new().spawn(follow(f.shared.clone(), source, deadline, stop.clone()));
     Following { stop, task }
@@ -51,9 +55,9 @@ fn follows(f: &Fixture, deadline: Duration) -> Following {
 /// The log, read through a source that says when the follower has booted and how far it has read
 /// and taken the events, and fails its first `boot_failures` reads of the starts waiting and its
 /// first `failures` reads of events.
-struct Watched {
+pub(super) struct Watched {
     store: StoreSource,
-    booted: Arc<AtomicBool>,
+    pub(super) booted: Arc<AtomicBool>,
     /// The newest event a read has handed the follower.
     read: Arc<AtomicU64>,
     /// The newest event the follower has read past, having taken it and every one before it.
@@ -63,7 +67,7 @@ struct Watched {
 }
 
 impl Watched {
-    fn new(f: &Fixture, failures: usize) -> Self {
+    pub(super) fn new(f: &Fixture, failures: usize) -> Self {
         Self {
             store: StoreSource::new(f.shared.store.clone()),
             booted: Arc::new(AtomicBool::new(false)),
@@ -111,7 +115,7 @@ impl Source for Watched {
 }
 
 /// Waits on the wall clock until `done`, or the deadline; whether it was done.
-async fn eventually(mut done: impl FnMut() -> bool) -> bool {
+pub(super) async fn eventually(mut done: impl FnMut() -> bool) -> bool {
     let start = std::time::Instant::now();
     while !done() {
         if start.elapsed() > DEADLINE {
@@ -377,13 +381,13 @@ fn from_session_1() -> Origin {
 }
 
 /// How far a follower reading through [`Watched`] has gone.
-struct Progress {
-    read: Arc<AtomicU64>,
-    taken: Arc<AtomicU64>,
+pub(super) struct Progress {
+    pub(super) read: Arc<AtomicU64>,
+    pub(super) taken: Arc<AtomicU64>,
 }
 
 impl Watched {
-    fn progress(&self) -> Progress {
+    pub(super) fn progress(&self) -> Progress {
         Progress {
             read: Arc::clone(&self.read),
             taken: Arc::clone(&self.taken),

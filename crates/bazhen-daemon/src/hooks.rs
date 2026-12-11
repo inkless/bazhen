@@ -8,7 +8,7 @@
 
 mod activity;
 pub(crate) mod approvals;
-mod binding;
+pub(crate) mod binding;
 pub(crate) mod channel;
 pub(crate) mod limits;
 pub(crate) mod mailbox;
@@ -30,7 +30,7 @@ use bazhen_harness::{
 };
 use bazhen_peer::Peer;
 use bazhen_protocol::agent_events::{CompactedHook, ReadySign};
-use bazhen_protocol::agents::{Activity, ActivitySource, ActivityValue, AgentState};
+use bazhen_protocol::agents::{Activity, ActivitySource, ActivityValue, AgentState, Usage};
 use bazhen_protocol::edge::edge;
 use bazhen_protocol::ids::{AgentId, AttentionId};
 use bazhen_protocol::mail::{
@@ -50,7 +50,7 @@ use crate::accept::Holdable;
 use crate::callers::{Identity, Presented, identified, presented_by};
 use crate::channels::follow::shows_untracked;
 use crate::peer::{PeerRead, PeerSocket, root_of};
-use crate::readiness::Signs;
+use crate::readiness::{Reports, Sign, Signs, StatusLine};
 use crate::routes::{Shared, retry_soon};
 use crate::writer::Writer;
 
@@ -82,6 +82,8 @@ pub(crate) struct Hooks {
     pub(crate) limits: Arc<Limits>,
     /// The signs of life kept for starts not yet recorded.
     pub(crate) signs: Arc<Signs>,
+    /// The status lines kept for starts not yet recorded.
+    pub(crate) reports: Arc<Reports>,
     /// The terminals of starts that wait on their title.
     pub(crate) titles: Arc<crate::titles::Titles>,
     /// The agents whose queued mail is being pushed.
@@ -576,6 +578,7 @@ impl Hooks {
             approvals: Arc::default(),
             limits: Arc::default(),
             signs: Arc::default(),
+            reports: Arc::default(),
             titles: Arc::default(),
             pushers: Arc::default(),
             follows: Arc::default(),
@@ -735,7 +738,14 @@ impl Hooks {
         let mut asked = None;
         for keyed in observed {
             let ours = matches!(&keyed.key, Key::Agent(id) if id == agent);
-            if !ours || !passes.passes(keyed.gate) {
+            if !ours {
+                continue;
+            }
+            if let (Observed::Usage(usage), Gate::InSession) = (&keyed.fact, keyed.gate) {
+                self.usage(shared, agent, origin, usage).await?;
+                continue;
+            }
+            if !passes.passes(keyed.gate) {
                 continue;
             }
             let request = (&keyed.fact, session, source.server());
@@ -1253,7 +1263,7 @@ impl Hooks {
                 }
                 if let Some(peer) = peer {
                     let stamp = store.reads().latest_event_id()?;
-                    signs.remember(&id, sign, stamp, peer);
+                    signs.remember(&id, Sign { sign, peer }, stamp);
                 }
                 Ok(false)
             })
@@ -1264,6 +1274,47 @@ impl Hooks {
             crate::mail::push_queued(shared, agent);
         }
         Ok(())
+    }
+
+    /// The usage the agent's status line reports from `origin`. While the agent's start is being
+    /// recorded, it is kept for that start, which records it only if it binds the agent to the
+    /// report's session: a launch binds its session only once its start is recorded, and a
+    /// respawn's start clears the usage the process before it reported. Otherwise it is recorded
+    /// when it is from the agent's session, and what was kept goes, as this is newer. One job on
+    /// the writer decides which, so the start's commit, and the follower's taking of a report kept
+    /// for it, come either wholly before it or after it.
+    async fn usage(
+        &self,
+        shared: &Shared,
+        agent: &AgentId,
+        origin: &Origin,
+        usage: &Usage,
+    ) -> Result<(), String> {
+        let (reports, limits) = (Arc::clone(&self.reports), Arc::clone(&self.limits));
+        let (id, origin, usage) = (agent.clone(), origin.clone(), usage.clone());
+        shared
+            .store
+            .run(move |store| -> Result<(), bazhen_store::AppendError> {
+                let Some(binding) = store.reads().agent_binding(id.as_str())? else {
+                    return Ok(());
+                };
+                if binding::starting(&binding) {
+                    if let (Some(session), None) = (origin.session, origin.subagent) {
+                        let stamp = store.reads().latest_event_id()?;
+                        reports.remember(&id, StatusLine { usage, session }, stamp);
+                    }
+                    return Ok(());
+                }
+                if binding::in_session(&binding, &origin) {
+                    reports.forget(&id);
+                    let now = jiff::Timestamp::now();
+                    store.write(|w| limits.usage(w, &id, &usage, now))?;
+                }
+                Ok(())
+            })
+            .await
+            .map_err(|err| err.to_string())?
+            .map_err(|err| err.to_string())
     }
 
     /// Waits, at most the start wait and at most `within`, while `agent`'s start is still being
