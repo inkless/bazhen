@@ -154,6 +154,22 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
           overwrite: true
+      - if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: xtask-lock-probe-${{ strategy.job-index }}
+          path: /tmp/xtask-lock-probe.log
+          retention-days: 3
+          if-no-files-found: warn
+      - if: matrix.leg == 'gates'
+        continue-on-error: true
+        run: |
+          set +e
+          rustup target add aarch64-apple-darwin
+          start=$(date +%s)
+          cargo clippy --workspace --all-targets --target aarch64-apple-darwin -- -D warnings
+          echo "cross clippy exit $? after $(( $(date +%s) - start )) s"
       # capped in PID namespaces of its own, as a container's, with tini as pid 1
       # (crates/bazhen-capped/tests/namespace.rs). Only these tests run the copy of unshare that may
       # make them, given with no --kill-child: nothing is signalled, and each namespace ends when its

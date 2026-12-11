@@ -17,6 +17,7 @@ refuse() {
 [ "$#" -gt 0 ] || refuse "name a rail. The rails: bench-engine, bench-hook, build-notify, capped, falsify, holder-mutants, standards, test-real, xtask."
 # Each rail's package, its binary, and the workspace members its build links: the package and those
 # in its normal and build dependencies, on every platform. A test holds each list to cargo's.
+probe_rail=$1
 case $1 in
   bench-engine)
     package=bazhen-tools
@@ -189,6 +190,10 @@ take_over() {
 }
 release() {
   [ "$holds_lock" = 1 ] || return 0
+  probe_held=$(date +%s%N)
+  printf '%s rail=%s root=%s wait_ms=%s hold_ms=%s\n' "$probe_began" "$probe_rail" "$root" \
+    $(((probe_got - probe_began) / 1000000)) $(((probe_held - probe_got) / 1000000)) \
+    >> /tmp/xtask-lock-probe.log
   holds_lock=0
   [ "$(readlink -- "$lock" 2>/dev/null)" = "$$" ] && rm -f -- "$lock"
 }
@@ -269,7 +274,9 @@ count_clean() {
 began=$(cleans_so_far started)
 # A run refused here leaves nothing; exec runs no trap.
 trap 'release; rm -f -- "$link"; rmdir -- "$run"' EXIT
+probe_began=$(date +%s%N)
 acquire
+probe_got=$(date +%s%N)
 cargo_build() {
   isolated build --package "$package" --bin "$bin" --message-format=json-render-diagnostics
 }
