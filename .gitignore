@@ -4,6 +4,10 @@ dist/
 coverage/
 *.tsbuildinfo
 /target/
+# Profiles a coverage run leaves where a test starts an instrumented binary with a cleared
+# environment, which drops cargo-llvm-cov's LLVM_PROFILE_FILE: LLVM then writes to the folder the
+# binary runs in.
+*.profraw
 dist-types/
 test-results/
 playwright-report/
