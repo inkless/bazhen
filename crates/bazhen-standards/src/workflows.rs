@@ -1,11 +1,13 @@
-//! CI runs what the checks pass on: a job split into partitions runs every slice of its tests
-//! once, and a job that runs a target bounded by capped's `--time` outlasts it, so capped's stop,
+//! CI runs what the checks pass on: a job split into partitions or legs runs every slice or leg of
+//! its tests once, and a job that runs a target bounded by capped's `--time` outlasts it, so capped's stop,
 //! which says why it stopped, always comes first.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 
 use regex_automata::meta::Regex;
+
+use bazhen_rails::test_legs::LEGS;
 
 use crate::finding::Finding;
 use crate::make::Target;
@@ -32,6 +34,9 @@ struct Patterns {
     partition: Regex,
     carrier: Regex,
     from_matrix: Regex,
+    test_leg: Regex,
+    leg_carrier: Regex,
+    leg_from_matrix: Regex,
     timeout: Regex,
     matrix_value: Regex,
     cap_time: Regex,
@@ -42,6 +47,9 @@ static PATTERNS: LazyLock<Result<Patterns, String>> = LazyLock::new(|| {
         partition: regex(r#"^\s+(?:-\s+)?partition:\s*["']?(\d+)/(\d+)["']?\s*$"#)?,
         carrier: regex(r"^\s+(\w+):\s*\$\{\{\s*matrix\.partition\s*\}\}\s*$")?,
         from_matrix: regex(r"\$\{\{\s*matrix\.partition\s*\}\}")?,
+        test_leg: regex(r#"^\s+(?:-\s+)?test-leg:\s*["']?([a-z][a-z0-9-]*)["']?\s*$"#)?,
+        leg_carrier: regex(r"^\s+(\w+):\s*\$\{\{\s*matrix\.test-leg\s*\}\}\s*$")?,
+        leg_from_matrix: regex(r"\$\{\{\s*matrix\.test-leg\s*\}\}")?,
         timeout: regex(r"^ {4}timeout-minutes:\s*(\d+)\s*$")?,
         matrix_value: regex(r"^\s+(?:-\s+)?[\w-]+:\s*([a-z][a-z0-9-]*)\s*$")?,
         cap_time: regex(r"scripts/xtask\.sh capped --memory \d+G --time (\d+)m")?,
@@ -170,6 +178,76 @@ fn partition_failures(p: &Patterns, file: &str, job: &str, lines: &[&str]) -> Ve
     out
 }
 
+/// Why a job's legs would not run each leg of `LEGS` once. A job whose matrix names `test-leg:
+/// <name>` hands each leg's to `--leg`, which runs the tests of that leg's crates alone, so between
+/// them its legs must name each of `LEGS` once: a leg left out drops its crates' tests, with every
+/// check still green.
+fn leg_failures(p: &Patterns, file: &str, job: &str, lines: &[&str]) -> Vec<Finding> {
+    let mut out = Vec::new();
+    let mut given: Vec<&str> = lines
+        .iter()
+        .filter_map(|line| groups(&p.test_leg, line)?.get(1).copied().flatten())
+        .collect();
+    let code: Vec<&str> = lines
+        .iter()
+        .copied()
+        .filter(|line| !line.trim_start().starts_with('#'))
+        .collect();
+    let passing: Vec<&str> = code
+        .iter()
+        .copied()
+        .filter(|l| l.contains("--leg"))
+        .collect();
+    if given.is_empty() {
+        if !passing.is_empty() {
+            out.push(Finding::new(
+                "legs.no-matrix",
+                file,
+                format!(
+                    "job {job} passes --leg but its matrix names no `test-leg: <name>`, so \
+                     nothing shows its legs run every leg."
+                ),
+            ));
+        }
+        return out;
+    }
+    let carriers: Vec<&str> = code
+        .iter()
+        .filter_map(|line| groups(&p.leg_carrier, line)?.get(1).copied().flatten())
+        .collect();
+    for line in passing {
+        if !found(&p.leg_from_matrix, line)
+            && !carriers.iter().any(|name| names_variable(line, name))
+        {
+            out.push(Finding::new(
+                "legs.fixed",
+                file,
+                format!(
+                    "job {job} passes --leg other than its leg's `matrix.test-leg`: `{}`, so \
+                     every leg could run one leg's tests.",
+                    line.trim()
+                ),
+            ));
+        }
+    }
+    given.sort_unstable();
+    let mut every: Vec<&str> = LEGS.iter().map(|leg| leg.name).collect();
+    every.sort_unstable();
+    if given != every {
+        out.push(Finding::new(
+            "legs.not-every-leg",
+            file,
+            format!(
+                "job {job}'s legs name {}: they must name each of {} once, the legs in \
+                 crates/bazhen-rails/src/test_legs.rs, or a leg's tests run nowhere.",
+                given.join(", "),
+                every.join(", ")
+            ),
+        ));
+    }
+    out
+}
+
 /// The longest `--time` of the capped steps a target's own command runs, in minutes.
 fn cap_minutes(p: &Patterns, target: &Target) -> Option<u64> {
     let command = target.command.as_deref()?;
@@ -251,7 +329,7 @@ fn cap_timeout_failures(
     out
 }
 
-/// Why a workflow job would skip a slice of its tests, or stop before its target's cap.
+/// Why a workflow job would skip a slice or a leg of its tests, or stop before its target's cap.
 pub fn failures(tree: &dyn Tree, targets: &BTreeMap<String, Target>) -> Vec<Finding> {
     let p = match &*PATTERNS {
         Ok(p) => p,
@@ -276,6 +354,7 @@ pub fn failures(tree: &dyn Tree, targets: &BTreeMap<String, Target>) -> Vec<Find
         };
         for (job, lines) in jobs(&text) {
             out.extend(partition_failures(p, file, &job, &lines));
+            out.extend(leg_failures(p, file, &job, &lines));
             out.extend(cap_timeout_failures(p, file, &job, &lines, targets));
         }
     }
@@ -468,5 +547,63 @@ mod tests {
                 (".github/workflows/e.yml".into(), "workflows.unreadable"),
             ]
         );
+    }
+
+    /// A job named `j` whose matrix gives each of `legs` as its test leg, and whose step is `step`.
+    fn leg_job(legs: &[&str], step: &str) -> String {
+        let mut text = String::from("name: CI\non: push\njobs:\n  j:\n    timeout-minutes: 30\n");
+        if !legs.is_empty() {
+            text.push_str("    strategy:\n      matrix:\n        include:\n");
+            let legs: String = legs
+                .iter()
+                .flat_map(|leg| ["          - os: x\n            test-leg: ", leg, "\n"])
+                .collect();
+            text.push_str(&legs);
+        }
+        text + &format!(
+            "    steps:\n      - env:\n          L: ${{{{ matrix.test-leg }}}}\n        run: {step}\n"
+        )
+    }
+
+    const LEG_RUN: &str = r#"make test-rust-all ARGS="--leg $L""#;
+
+    #[test]
+    fn passes_legs_that_name_each_leg_once_in_any_order() {
+        let mut names: Vec<&str> = LEGS.iter().map(|leg| leg.name).collect();
+        assert_eq!(rules(&leg_job(&names, LEG_RUN)), Vec::<&str>::new());
+        names.reverse();
+        assert_eq!(rules(&leg_job(&names, LEG_RUN)), Vec::<&str>::new());
+        let direct = r#"make test-rust-all ARGS="--leg ${{ matrix.test-leg }}""#;
+        assert_eq!(rules(&leg_job(&names, direct)), Vec::<&str>::new());
+    }
+
+    #[test]
+    fn refuses_legs_that_leave_one_out_name_one_twice_or_name_one_there_is_not() {
+        let names: Vec<&str> = LEGS.iter().map(|leg| leg.name).collect();
+        let missing = &names[1..];
+        let twice: Vec<&str> = names.iter().chain(&names[..1]).copied().collect();
+        let unknown: Vec<&str> = names.iter().copied().chain(["nope"]).collect();
+        for legs in [missing, &twice, &unknown] {
+            assert_eq!(
+                rules(&leg_job(legs, LEG_RUN)),
+                ["legs.not-every-leg"],
+                "{legs:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn refuses_a_leg_passed_but_not_from_the_matrix_or_with_no_matrix() {
+        let names: Vec<&str> = LEGS.iter().map(|leg| leg.name).collect();
+        assert_eq!(
+            rules(&leg_job(
+                &names,
+                "make test-rust-all ARGS=\"--leg falsify\""
+            )),
+            ["legs.fixed"]
+        );
+        assert_eq!(rules(&leg_job(&[], LEG_RUN)), ["legs.no-matrix"]);
+        let commented = leg_job(&[], "true\n        # x --leg falsify");
+        assert_eq!(rules(&commented), Vec::<&str>::new());
     }
 }

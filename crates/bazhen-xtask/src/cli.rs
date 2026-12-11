@@ -4,7 +4,7 @@ use std::io::Write;
 use clap::error::ErrorKind;
 use clap::{Arg, ArgAction, Command, value_parser};
 
-use crate::gate::{self, Env, Host, Places};
+use crate::gate::{self, Env, Host, Places, Slice};
 use crate::schema;
 
 /// How a command ended: a contract the scripts that call xtask branch on.
@@ -47,6 +47,11 @@ fn command() -> Command {
                 .arg(
                     Arg::new("partition")
                         .long("partition")
+                        .value_parser(value_parser!(OsString)),
+                )
+                .arg(
+                    Arg::new("leg")
+                        .long("leg")
                         .value_parser(value_parser!(OsString)),
                 )
                 .arg(
@@ -125,10 +130,14 @@ pub(crate) fn run<H: Host>(
     let given = matches
         .get_one::<OsString>("partition")
         .map(OsString::as_os_str);
+    let leg = matches.get_one::<OsString>("leg").map(OsString::as_os_str);
     match gate::parse(name, &tests).and_then(|(gate, tests)| {
-        gate::partition(gate, given).map(|partition| (gate, tests, partition))
+        let partition = gate::partition(gate, given)?;
+        let leg = gate::leg(gate, leg, partition)?;
+        let slice = leg.map(Slice::Leg).or(partition.map(Slice::Partition));
+        Ok((gate, tests, slice))
     }) {
-        Ok((gate, tests, partition)) => {
+        Ok((gate, tests, slice)) => {
             // The daemon's router test reads the corpus the schema's run writes.
             if gate.takes_tests() {
                 let known = schema::KNOWN_MISMATCHES;
@@ -148,7 +157,7 @@ pub(crate) fn run<H: Host>(
             gate::run(
                 gate,
                 &tests,
-                partition,
+                slice,
                 world.env,
                 &world.places,
                 world.host,

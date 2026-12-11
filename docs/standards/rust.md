@@ -324,7 +324,8 @@ with a `cargo` or `ln` on `PATH` that waits.
 
 `crates/bazhen-standards` pins the script's text. xtask holds the
 gate's command, calls the subcommand's own binary (`cargo-clippy`, not `cargo clippy`), refuses
-any option after the gate but `--partition` (`make test-rust ARGS='<name>'` may name tests),
+any option after the gate but `--partition` and `test-all`'s `--leg` (`make test-rust ARGS='<name>'`
+may name tests),
 removes the variables that change flags, tools or the test runner, sets `CARGO_ENCODED_RUSTFLAGS` empty (which outranks
 every other source of rustflags), and overrides any configured compiler or wrapper.
 
@@ -355,11 +356,21 @@ failure.
 `--partition <k>/<n>`, given to `test`, `test-all`, `test-namespace`, `test-containment`,
 `test-make-dev` or `test-holder`, runs the `k`th of `n` slices of the tests:
 nextest's `--partition slice:<k>/<n>`, every `n`th test of the run, counted across all its test
-binaries. It is the one option a gate takes, and it narrows the run, so CI runs every slice of
+binaries. It narrows the run, so CI's macOS job runs every slice of
 `test-all` side by side, each a leg of the check `rust (linux)` or `rust (macos)` that passes only
 when all of them did, and between them they run each test once
 (`crates/bazhen-standards/src/workflows.rs` checks that a job's legs name each slice once). xtask takes it only as two numbers
 with `1 <= k <= n`, and writes the argument nextest gets itself.
+
+`--leg <name>`, given to `test-all` alone and not with `--partition`, runs the tests of one leg's
+crates, as `crates/bazhen-rails/src/test_legs.rs` lists them: nextest's `--workspace`, less
+`--exclude` of every other crate, so the leg builds only those crates' tests. It builds every binary
+of the workspace first, so a test that runs another crate's binary (the daemon's tests run the
+CLI, the hook and the holder) finds it in any leg. CI's Linux job runs each leg side by side, in
+place of slices: a leg's build is the tests it runs, not every crate's. xtask reads the workspace's
+crates from `cargo metadata` and runs no leg while one is in no leg or in two, so a new crate's
+tests can't go unrun, and `crates/bazhen-standards/src/workflows.rs` checks that a job's legs name
+each leg once.
 
 Every gate, fmt and deny too, refuses to run under a cargo config that sets what it can't override:
 

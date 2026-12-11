@@ -11,6 +11,7 @@ use std::process::ExitStatus;
 
 use bazhen_rails::cargo_config::{self, Read};
 pub(crate) use bazhen_rails::gate_env::gate_env;
+use bazhen_rails::test_legs::{self, LEGS, Leg};
 
 use crate::cli::Exit;
 use crate::tools;
@@ -112,6 +113,24 @@ pub(crate) const MEMBERS: &[&str] = &[
     "--locked",
 ];
 const DENY: &[&str] = &["cargo-deny", "deny", "--locked", "check"];
+
+/// Every binary of the workspace, built as nextest builds the tests, which a leg builds first.
+const BINS: &[&str] = &[
+    "cargo",
+    "build",
+    "--workspace",
+    "--bins",
+    "--all-features",
+    "--locked",
+    "--profile",
+    "test",
+    "--config",
+    "build.rustc-wrapper=\"\"",
+    "--config",
+    "build.rustc-workspace-wrapper=\"\"",
+    "--config",
+    "build.rustc=\"rustc\"",
+];
 const TEST: &[&str] = &[
     "cargo-nextest",
     "nextest",
@@ -337,9 +356,11 @@ impl Gate {
 fn usage() -> String {
     format!(
         "usage: cargo xtask gate <{}>, or test [--partition <k>/<n>] <name>... test-all, \
-         test-namespace, test-containment, test-make-dev, test-holder and coverage take them too. A gate takes no other \
-         arguments: its command is fixed in crates/bazhen-xtask/src/gate.rs.",
-        NAMES.join("|")
+         test-namespace, test-containment, test-make-dev, test-holder and coverage take them too, \
+         and test-all a --leg <{}> in place of a partition. A gate takes no other arguments: its \
+         command is fixed in crates/bazhen-xtask/src/gate.rs.",
+        NAMES.join("|"),
+        LEGS.map(|leg| leg.name).join("|")
     )
 }
 
@@ -410,6 +431,47 @@ pub(crate) fn partition(gate: Gate, given: Option<&OsStr>) -> Result<Option<Part
         return Err(malformed());
     }
     Ok(Some(Partition { index, count }))
+}
+
+/// Which of a test gate's tests a run takes: a slice of all of them, or the tests of a leg's
+/// crates.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Slice {
+    Partition(Partition),
+    Leg(&'static Leg),
+}
+
+/// The leg `given` names for `gate`, `None` when none is given. Only `test-all` takes one, and
+/// only without a partition, which would slice the leg's tests again.
+pub(crate) fn leg(
+    gate: Gate,
+    given: Option<&OsStr>,
+    partition: Option<Partition>,
+) -> Result<Option<&'static Leg>, String> {
+    let Some(given) = given else {
+        return Ok(None);
+    };
+    let names = LEGS
+        .iter()
+        .map(|leg| leg.name)
+        .collect::<Vec<_>>()
+        .join("|");
+    if gate != Gate::TestAll || partition.is_some() {
+        return Err(format!(
+            "Only test-all takes --leg <{names}>, and not with --partition. {}",
+            usage()
+        ));
+    }
+    LEGS.iter()
+        .find(|leg| given.to_str() == Some(leg.name))
+        .map(Some)
+        .ok_or_else(|| {
+            format!(
+                "--leg takes <{names}>, not \"{}\". {}",
+                given.display(),
+                usage()
+            )
+        })
 }
 
 /// `name::path::to_test`: words of letters, digits and `_`, joined by `::`.
@@ -536,18 +598,27 @@ pub(crate) fn member_names(json: &str) -> Result<Vec<String>, String> {
     Ok(names)
 }
 
+/// The workspace's crates, as cargo lists them.
+fn members(host: &mut impl Host, env: &Env) -> Result<Vec<String>, String> {
+    match host.output(MEMBERS, env) {
+        Ok(Some(json)) => member_names(&json),
+        Ok(None) => Err("it failed".to_owned()),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
 /// Where a run looks for cargo configs: the repository, and the cargo home.
 pub(crate) struct Places {
     pub(crate) root: PathBuf,
     pub(crate) cargo_home: PathBuf,
 }
 
-/// Runs `gate` with `tests`, in `partition` if one is given, in `env` cleaned of every flag a caller
+/// Runs `gate` with `tests`, in `slice` if one is given, in `env` cleaned of every flag a caller
 /// could pass.
 pub(crate) fn run(
     gate: Gate,
     tests: &[String],
-    partition: Option<Partition>,
+    slice: Option<Slice>,
     env: Env,
     places: &Places,
     host: &mut impl Host,
@@ -581,14 +652,37 @@ pub(crate) fn run(
             return Exit::Failed;
         }
     }
-    let slice: Vec<String> = partition
-        .into_iter()
-        .flat_map(|p| ["--partition".to_owned(), p.arg()])
-        .collect();
+    let mut narrowing: Vec<String> = Vec::new();
+    if let Some(Slice::Partition(p)) = slice {
+        narrowing.extend(["--partition".to_owned(), p.arg()]);
+    }
+    if let Some(Slice::Leg(leg)) = slice {
+        let members = match members(host, &env) {
+            Ok(members) => members,
+            Err(why) => {
+                let _ = writeln!(err, "cargo metadata, which names the crates to deal: {why}");
+                return Exit::Failed;
+            }
+        };
+        let failures = test_legs::failures(&LEGS, &members);
+        if !failures.is_empty() {
+            let _ = writeln!(err, "{}", failures.join("\n"));
+            return Exit::Failed;
+        }
+        if let Some(exit) = failed(host.run(BINS, &env, false), BINS, err) {
+            return exit;
+        }
+        narrowing.extend(
+            members
+                .into_iter()
+                .filter(|member| !leg.crates.contains(&member.as_str()))
+                .flat_map(|member| ["--exclude".to_owned(), member]),
+        );
+    }
     for command in gate.commands() {
         let argv: Vec<&str> = command
             .into_iter()
-            .chain(slice.iter().map(String::as_str))
+            .chain(narrowing.iter().map(String::as_str))
             .chain(report_every_failure.then_some(NO_FAIL_FAST))
             .chain(tests.iter().map(String::as_str))
             .collect();
@@ -602,12 +696,7 @@ pub(crate) fn run(
         }
     }
     if gate == Gate::Lint {
-        let members = match host.output(MEMBERS, &env) {
-            Ok(Some(json)) => member_names(&json),
-            Ok(None) => Err("it failed".to_owned()),
-            Err(error) => Err(error.to_string()),
-        };
-        let members = match members {
+        let members = match members(host, &env) {
             Ok(members) => members,
             Err(why) => {
                 let _ = writeln!(err, "cargo metadata, which names the crates to lint: {why}");
@@ -765,7 +854,7 @@ mod tests {
         for pass in &clippy_passes {
             assert_eq!(pass[pass.len() - 3..], ["--", "-D", "warnings"]);
         }
-        let others = [TEST.to_vec(), TEST_ALL.to_vec()];
+        let others = [TEST.to_vec(), TEST_ALL.to_vec(), BINS.to_vec()];
         for gate in clippy_passes.iter().chain(&others) {
             assert!(
                 gate.join(" ").contains(
@@ -780,9 +869,14 @@ mod tests {
     #[test]
     fn lints_and_tests_every_feature_so_no_code_hides_behind_one() {
         assert!(
-            [clippy(WORKSPACE_SCOPE), TEST.to_vec(), TEST_ALL.to_vec()]
-                .iter()
-                .all(|g| g.contains(&"--all-features"))
+            [
+                clippy(WORKSPACE_SCOPE),
+                TEST.to_vec(),
+                TEST_ALL.to_vec(),
+                BINS.to_vec()
+            ]
+            .iter()
+            .all(|g| g.contains(&"--all-features"))
         );
     }
 
@@ -1225,7 +1319,7 @@ mod tests {
                 let exit = run(
                     gate,
                     &tests,
-                    slice,
+                    slice.map(Slice::Partition),
                     ci.clone(),
                     &places,
                     &mut host,
@@ -1364,5 +1458,121 @@ mod tests {
         let (exit, _, err) = ran(&mut host, "lint", &[]);
         assert_eq!(exit, Exit::Failed);
         assert!(err.contains("install rustup"), "{err}");
+    }
+
+    /// The workspace's crates, as their manifests under `crates/` name them.
+    fn workspace_crates() -> Vec<String> {
+        let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let mut names: Vec<String> = std::fs::read_dir(crates)
+            .unwrap()
+            .filter_map(|entry| {
+                std::fs::read_to_string(entry.unwrap().path().join("Cargo.toml")).ok()
+            })
+            .map(|manifest| {
+                manifest
+                    .lines()
+                    .skip_while(|line| line.trim() != "[package]")
+                    .find_map(|line| line.trim().strip_prefix("name = \"")?.strip_suffix('"'))
+                    .unwrap()
+                    .to_owned()
+            })
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn deals_each_crate_of_the_workspace_to_one_leg() {
+        let crates = workspace_crates();
+        assert!(crates.contains(&"bazhen-xtask".to_owned()), "{crates:?}");
+        assert_eq!(test_legs::failures(&LEGS, &crates), Vec::<String>::new());
+    }
+
+    /// `cargo metadata --no-deps` as it would list `crates`.
+    fn metadata_of(crates: &[String]) -> &'static str {
+        let packages: Vec<String> = crates
+            .iter()
+            .map(|name| format!(r#"{{"name":"{name}"}}"#))
+            .collect();
+        format!(r#"{{"packages":[{}]}}"#, packages.join(",")).leak()
+    }
+
+    fn ran_leg(host: &mut Fake, leg: &'static Leg) -> (Exit, String) {
+        let places = Places {
+            root: "/a/repo".into(),
+            cargo_home: "/home/u/.cargo".into(),
+        };
+        let mut err = Vec::new();
+        let exit = run(
+            Gate::TestAll,
+            &[],
+            Some(Slice::Leg(leg)),
+            Env::new(),
+            &places,
+            host,
+            &mut err,
+        );
+        (exit, String::from_utf8(err).unwrap())
+    }
+
+    #[test]
+    fn a_leg_builds_every_binary_then_tests_its_crates_alone() {
+        let crates = workspace_crates();
+        for leg in &LEGS {
+            let mut host = Fake::new(true);
+            host.metadata = Some(metadata_of(&crates));
+            let (exit, err) = ran_leg(&mut host, leg);
+            assert_eq!(exit, Exit::Done, "{}: {err}", leg.name);
+            assert_eq!(host.runs[1], MEMBERS, "{}", leg.name);
+            assert_eq!(host.runs[2], BINS, "{}", leg.name);
+            let test = &host.runs[3];
+            assert_eq!(test[..TEST_ALL.len()], *TEST_ALL, "{}", leg.name);
+            let excluded: Vec<&String> = test
+                .windows(2)
+                .filter(|pair| pair[0] == "--exclude")
+                .map(|pair| &pair[1])
+                .collect();
+            let others: Vec<&String> = crates
+                .iter()
+                .filter(|c| !leg.crates.contains(&c.as_str()))
+                .collect();
+            assert_eq!(excluded, others, "{}", leg.name);
+            assert_eq!(host.runs.len(), 4, "{}", leg.name);
+        }
+    }
+
+    #[test]
+    fn a_leg_builds_and_runs_nothing_while_a_crate_is_in_no_leg() {
+        let mut crates = workspace_crates();
+        crates.push("bazhen-new".to_owned());
+        let mut host = Fake::new(true);
+        host.metadata = Some(metadata_of(&crates));
+        let (exit, err) = ran_leg(&mut host, &LEGS[0]);
+        assert_eq!(exit, Exit::Failed);
+        assert!(err.starts_with("bazhen-new is in no leg"), "{err}");
+        assert_eq!(host.runs.len(), 2, "{:?}", host.runs);
+    }
+
+    #[test]
+    fn takes_a_leg_by_name_for_test_all_alone_and_never_with_a_partition() {
+        assert_eq!(leg(Gate::TestAll, None, None), Ok(None));
+        assert_eq!(
+            leg(Gate::TestAll, Some("xtask".as_ref()), None),
+            Ok(Some(&LEGS[1]))
+        );
+        let sliced = partition(Gate::TestAll, Some("1/3".as_ref())).unwrap();
+        for (gate, given, slice) in [
+            (Gate::Test, "xtask", None),
+            (Gate::Coverage, "xtask", None),
+            (Gate::TestAll, "xtask", sliced),
+            (Gate::TestAll, "nope", None),
+            (Gate::TestAll, "", None),
+        ] {
+            let why = leg(gate, Some(given.as_ref()), slice).unwrap_err();
+            assert!(
+                why.contains("takes no other arguments"),
+                "{gate:?} {given:?}: {why}"
+            );
+        }
     }
 }

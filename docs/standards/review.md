@@ -68,8 +68,9 @@ A guard's or a control's break and its `Guard:` or `Control:` lines go in a comm
   and e2e suites; `make test-real` runs each in a container), run on its disposable runners. CI
   reports every failing Rust test, not the first. It runs on Linux, on the pinned Node. On macOS it
   runs the Rust gates (`make lint-rust`, `make test-rust-all`). On each OS the Rust gates run
-  in one job, beside Linux's `make check-ts`, and `make test-rust-all` in slices beside them,
-  three on each OS (`ARGS='--partition 1/3'` and so on); the checks `rust (linux)` and
+  in one job, beside Linux's `make check-ts`, and `make test-rust-all` in three legs beside them:
+  on Linux each the tests of whole crates (`ARGS='--leg falsify'` and so on), on macOS slices
+  (`ARGS='--partition 1/3'` and so on); the checks `rust (linux)` and
   `rust (macos)` pass when all of an OS's did. A leg GitHub never gives a runner is cancelled
   with "The job was not acquired by Runner"; `.github/workflows/rerun-unacquired.yml` reruns its
   run's failed jobs once, unless another job also failed on a runner. A change to the holder or its tests is checked

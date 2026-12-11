@@ -10,6 +10,7 @@ use std::path::{Component, Path, PathBuf};
 
 pub mod cargo_config;
 pub mod gate_env;
+pub mod test_legs;
 
 /// A program's environment, by name.
 pub type Env = BTreeMap<OsString, OsString>;
